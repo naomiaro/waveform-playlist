@@ -97,6 +97,15 @@ describe('carveTrackClipRange: loading clips are carved in seconds (#859)', () =
     expect(result).toEqual([loading({ id: 'u2', start: 4, offset: 0.5 })]);
   });
 
+  it('… and when a clip that lies wholly under the take starts after it (#962 delta review)', () => {
+    // Before the take u's audio would end where c starts (3.2 s): all of it
+    // under the take. Counted after the carve, c was gone and u was moved.
+    expect(carve([loading({ id: 'u', start: 3 }), loaded('c', 32, 4)])).toEqual([]);
+    expect(
+      carve([loading({ id: 'u', start: 3 }), loading({ id: 'k', start: 3.5, duration: 0.3 })])
+    ).toEqual([]);
+  });
+
   it('… but moved to the end of the range when the next clip starts after it', () => {
     expect(carve([loading({ id: 'u', start: 3 }), loaded('b', 50, 10)])).toEqual([
       loading({ id: 'u', start: 4, offset: 1 }),

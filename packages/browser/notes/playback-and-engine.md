@@ -54,7 +54,7 @@ const selectTrack = useCallback((index: number) => {
 }, []); // Stable function - no dependencies
 ```
 
-**Applied in:** `WaveformRoot` (`selectTrack` reads `tracksRef`), `ClipInteractionProvider` (`getTracks` for the modifiers and the track selection on drag start), and in the provider for `isPlayingRef`, `durationRef`, `trackEffectsRef` and `soundFontCacheRef`. The provider has no `tracksRef` since #812: code that changes tracks (`useClipDragHandlers`, `useClipSplitting`, `useArrangementEditing`) calls the arrangement, and reads `arrangement.getTracks()` when it runs. The effects hooks used a ref until #679; their state now lives in an `EffectsRack` store read at call time (see "Audio Effects Architecture").
+**Applied in:** `WaveformRoot` (`selectTrack` reads `tracksRef`), `ClipInteractionProvider` (the track selection on drag start; since #859 its modifiers' `getTracks` reads `arrangement.getTracks()`, clips still loading included), and in the provider for `isPlayingRef`, `durationRef`, `trackEffectsRef` and `soundFontCacheRef`. The provider has no `tracksRef` since #812: code that changes tracks (`useClipDragHandlers`, `useClipSplitting`, `useArrangementEditing`) calls the arrangement, and reads `arrangement.getTracks()` when it runs. The effects hooks used a ref until #679; their state now lives in an `EffectsRack` store read at call time (see "Audio Effects Architecture").
 
 ## Smooth Playback Animation Pattern
 

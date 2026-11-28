@@ -774,6 +774,10 @@ isLoadingClip(clip: AudioClip | LoadingClip): clip is LoadingClip;  // True for 
 interface LoadingClipSpan { startSample: number; endSample: number | null }
 loadingClipSpan(clip: LoadingClip, sampleRate: number): LoadingClipSpan | null;
 
+// A clip's length from seconds: the rounded end minus the rounded start, so clips that touch in seconds
+// touch in samples. createClipFromSeconds, audioTrack and the arrival of a loading clip use it.
+durationSamplesFromSeconds(startSeconds, durationSeconds, sampleRate): number;
+
 // Punch-in replace over a track that can hold loading clips: loaded clips as carveClipRange does,
 // loading clips in seconds. Keeps the order of the list.
 carveTrackClipRange(clips, rangeStart, rangeEnd, sampleRate): (AudioClip | LoadingClip)[];

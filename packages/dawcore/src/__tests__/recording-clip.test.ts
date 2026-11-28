@@ -246,5 +246,7 @@ describe('a take the arrangement refuses (#859 review)', () => {
     expect(host._clipBuffers.size).toBe(0);
     expect(host._peaksData.size).toBe(0);
     expect(trackOf(host).clips).toEqual([]);
+    // The zoom floor of a take that never entered is not raised.
+    expect(host._raiseZoomFloor).not.toHaveBeenCalled();
   });
 });

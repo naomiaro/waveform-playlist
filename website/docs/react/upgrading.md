@@ -4259,7 +4259,7 @@ function Editor() {
 
 ## Clips on a track cannot overlap
 
-**Packages:** `@waveform-playlist/engine`, `@waveform-playlist/browser`.
+**Packages:** `@waveform-playlist/engine`, `@waveform-playlist/browser`, `@waveform-playlist/core` (lengths from seconds).
 
 A track whose clips overlap is refused like the tracks above: `createArrangement`, `useCreateArrangement`, the arrangement's `setTracks`, `addTrack` and `updateTrack`, and `EditorEngine`'s `setTracks`, `addTrack` and `updateTrack` throw before changing anything:
 
@@ -4269,9 +4269,9 @@ A track whose clips overlap is refused like the tracks above: `createArrangement
 
 Clips that touch (one ends on the sample where the next starts) are accepted. A clip still loading counts where its length is known (a `duration`, or `waveformData`), and a clip of unknown length counts at its start: no other clip may start where it starts or cover that point. Before, overlapping clips were accepted, played on top of each other, and a move of 0 pixels next to one could commit a negative start.
 
-Moves and trims stop at a clip still loading, as they stop at a loaded one. When the audio of a clip of unknown length arrives and runs into the next clip, the clip ends where the next one starts, with a warning (`its audio ran into clip "…" and was cut where it starts`). A take does not start on a track that holds a clip still loading; when an Undo during the take brings one back, the take trims or splits it in seconds where its length is known, and one of unknown length that starts under the take is removed when the next clip starts at or before the take's end (it starts at the take's end otherwise).
+Moves and trims stop at a clip still loading, as they stop at a loaded one. When the audio of a clip of unknown length arrives and runs into the next clip, the clip ends where the next one starts, with a warning (`its audio ran into clip "…" and was cut where it starts`). A take does not start on a track that holds a clip still loading; when an Undo during the take brings one back, the take trims, removes or splits it in seconds where its length is known; one of unknown length that starts under the take is removed when the next clip starts at or before the take's end (it starts at the take's end otherwise), and one that starts before the take is kept and cut where the take starts when its audio arrives.
 
-A clip built from seconds (`createClipFromSeconds`, a loading clip whose audio arrives) gets the rounded end minus the rounded start as its length, so clips that touch in seconds touch in samples. Before, the duration was rounded by itself: about one boundary in eight between back-to-back clips overlapped by one sample, which is now refused. A length can differ from before by one sample; `durationSamplesFromSeconds(start, duration, sampleRate)` from `@waveform-playlist/core` computes it the same way for clips you build in samples.
+A clip built from seconds (`createClipFromSeconds`, `audioTrack` with an `audioBuffer`, a loading clip whose audio arrives) gets the rounded end minus the rounded start as its length, never past the end of its source, so clips that touch in seconds touch in samples. Before, the duration was rounded by itself: about one boundary in eight between back-to-back clips overlapped by one sample, which is now refused. A length can differ from before by one sample; `durationSamplesFromSeconds(start, duration, sampleRate)` from `@waveform-playlist/core` computes it the same way for clips you build in samples.
 
 **Find:** tracks your code builds with several clips (`clips: [`); clips placed by a computed start, a file's timestamps or a server's list; two clips on one track that both default to a start of 0.
 

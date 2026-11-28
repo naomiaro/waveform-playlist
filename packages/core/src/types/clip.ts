@@ -579,16 +579,22 @@ export function createClipFromSeconds(options: CreateClipOptionsSeconds): AudioC
   // Default clip duration to full source duration
   const duration = options.duration ?? sourceDuration;
 
+  const offsetSamples = Math.round(offset * sampleRate);
+  const sourceDurationSamples = Math.ceil(sourceDuration * sampleRate);
   return createClip({
     audioBuffer,
     startSample: Math.round(startTime * sampleRate),
     startTick: options.startTick,
     // The rounded end minus the rounded start (#859): clips that touch in
-    // seconds touch in samples.
-    durationSamples: durationSamplesFromSeconds(startTime, duration, sampleRate),
-    offsetSamples: Math.round(offset * sampleRate),
+    // seconds touch in samples. Never past the end of the source: rounded that
+    // way, the rest of a file from an offset could end one sample past it.
+    durationSamples: Math.min(
+      durationSamplesFromSeconds(startTime, duration, sampleRate),
+      sourceDurationSamples - offsetSamples
+    ),
+    offsetSamples,
     sampleRate,
-    sourceDurationSamples: Math.ceil(sourceDuration * sampleRate),
+    sourceDurationSamples,
     gain,
     name,
     color,

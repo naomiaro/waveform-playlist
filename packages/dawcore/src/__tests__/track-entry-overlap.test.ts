@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { AudioClip } from '@waveform-playlist/core';
+import type { AudioClip, LoadingClip } from '@waveform-playlist/core';
 import { buildArrangementTrack } from '../interactions/track-entry';
 import type { DomClipDescriptor, StoredTrackDescriptor } from '../types';
 
@@ -63,6 +63,21 @@ describe('buildArrangementTrack: the overlap check sees where a moved clip is (#
       MIX,
       RATE,
       (id) => (id === 'a' ? held : undefined)
+    );
+    expect(built.refused).toEqual([]);
+    expect(built.track.clips.map((c) => c.id)).toEqual(['a', 'b']);
+  });
+
+  it('a clip held as the other kind blocks nothing: it will be refused, not taken over', () => {
+    // `a` is held by another track as an AUDIO loading clip at 0.5 to 1.5 s;
+    // this is a MIDI track, so the take-over refuses it and `b` must enter.
+    const heldAudio = { id: 'a', src: 'a.wav', start: 0.5, duration: 1 } as LoadingClip;
+    const built = buildArrangementTrack(
+      't',
+      descriptor([midiClip('a', 5), midiClip('b', 1)]),
+      MIX,
+      RATE,
+      (id) => (id === 'a' ? heldAudio : undefined)
     );
     expect(built.refused).toEqual([]);
     expect(built.track.clips.map((c) => c.id)).toEqual(['a', 'b']);

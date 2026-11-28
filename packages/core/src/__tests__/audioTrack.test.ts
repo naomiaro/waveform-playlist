@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { audioTrack } from '../audioTrack';
 import { isLoadingClip } from '../types/clip';
+import { durationSamplesFromSeconds } from '../utils/conversions';
 import type { AudioClip, LoadingClip, WaveformDataObject } from '../types/clip';
 import type { SpectrogramConfig } from '../types/spectrogram';
 
@@ -310,5 +311,22 @@ describe('audioTrack clip name', () => {
     expect(audioTrack({ src: '/x/drums.mp3' }).clips[0].name).toBe('drums');
     expect(audioTrack({ audioBuffer: buffer }).clips[0].name).toBe('Untitled');
     expect(audioTrack({ src: 'a.mp3', audioBuffer: buffer }).clips[0].name).toBe('a');
+  });
+});
+
+describe('audioTrack with an audioBuffer: round-end lengths (#962 delta review)', () => {
+  it('the length is the rounded end minus the rounded start, as for a src that loads', () => {
+    const long = { sampleRate: 48000, length: 100 * 48000, duration: 100, numberOfChannels: 1 };
+    for (let i = 0; i < 5000; i++) {
+      const start = Math.random() * 40;
+      const duration = 0.01 + Math.random() * 50;
+      const track = audioTrack({
+        audioBuffer: long as unknown as AudioBuffer,
+        start,
+        duration,
+      });
+      const clip = track.clips[0] as AudioClip;
+      expect(clip.durationSamples).toBe(durationSamplesFromSeconds(start, duration, 48000));
+    }
   });
 });

@@ -112,7 +112,9 @@ function fitToAudio(
       `[waveform-playlist] audioTrack: offset + duration of "${name}" runs past the end of the audio; the clip is cut to the end.`
     );
   }
-  return Math.min(wanted, remaining) / sampleRate;
+  // Not rounded here: createClipFromSeconds takes the rounded end minus the
+  // rounded start (#859) and keeps the clip inside its source.
+  return wanted > remaining ? remaining / sampleRate : duration;
 }
 
 function buildLoadingClip(

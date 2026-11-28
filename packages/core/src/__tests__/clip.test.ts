@@ -806,3 +806,22 @@ describe('src on created clips', () => {
     expect('src' in clip).toBe(false);
   });
 });
+
+describe('createClipFromSeconds keeps the clip inside its source (#962 delta review)', () => {
+  it('the rest of the file from an offset never ends past the source', () => {
+    for (let i = 0; i < 20000; i++) {
+      const sourceDuration = 1 + Math.random() * 100;
+      const offset = Math.random() * (sourceDuration - 0.5);
+      const clip = createClipFromSeconds({
+        startTime: Math.random() * 50,
+        duration: sourceDuration - offset,
+        offset,
+        sampleRate: 48000,
+        sourceDuration,
+      });
+      expect(clip.offsetSamples + clip.durationSamples).toBeLessThanOrEqual(
+        clip.sourceDurationSamples
+      );
+    }
+  });
+});

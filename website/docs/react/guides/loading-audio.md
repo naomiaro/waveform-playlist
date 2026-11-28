@@ -91,7 +91,7 @@ function MultiClipPlaylist() {
 }
 ```
 
-One URL is one source however many clips name it: it is fetched once, and every clip that names it becomes playable when it has decoded. Give each clip of a track its own `id`. While its audio loads, a clip cannot be moved, trimmed or split; the clips that have loaded can, and a move or a trim of one stops at it: at its end when its length is known (a `duration`, or `waveformData`), at its start when it is not. Clips on a track cannot overlap: when the audio of a clip of unknown length runs into the next clip, the clip ends where the next one starts, with a console warning.
+One URL is one source however many clips name it: it is fetched once, and every clip that names it becomes playable when it has decoded. Give each clip of a track its own `id`. While its audio loads, a clip cannot be moved, trimmed or split; the clips that have loaded can, and a move or a trim of one stops at the loading clip's span: at its start or its end when its length is known (a `duration`, or `waveformData`); when it is not, the loading clip holds its start (one sample), which nothing may cover. Clips on a track cannot overlap: when the audio of a clip of unknown length runs into the next clip, the clip ends where the next one starts, with a console warning.
 
 ## Adding Tracks at Runtime
 

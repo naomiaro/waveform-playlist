@@ -184,6 +184,11 @@ export function clipOverlapError(
   );
 }
 
+/** A MIDI clip is one with notes (core's `clipKind`); a loading clip is audio. */
+function isMidiClip(clip: AudioClip | LoadingClip): boolean {
+  return 'midiNotes' in clip && clip.midiNotes != null;
+}
+
 /** A clip of the descriptor that was refused for its kind or for an overlap. */
 export interface RefusedClip {
   clipId: string;
@@ -235,7 +240,14 @@ export function buildArrangementTrack(
       return identified;
     }
     const clip = isMidi ? buildMidiClip(identified, sampleRate) : buildLoadingClip(identified);
-    const where = heldOf(identified.clipId) ?? clip;
+    const held = heldOf(identified.clipId);
+    if (held && isMidiClip(held) !== (descriptor.kind === 'midi')) {
+      // Held by another track and of the other kind: the editor refuses to
+      // take it over (`daw-clip-error` there), so it is nowhere on this track.
+      clips.push(clip);
+      return identified;
+    }
+    const where = held ?? clip;
     const overlapError = clipOverlapError(descriptor.name, placed, where, label);
     if (overlapError) {
       refused.push({ clipId: identified.clipId, error: overlapError });

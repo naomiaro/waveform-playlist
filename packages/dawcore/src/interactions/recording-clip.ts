@@ -81,10 +81,6 @@ export function addRecordedClip(
         return;
       }
       host._peaksData = new Map(host._peaksData).set(clip.id, pd);
-      // The same floor policy as every loaded clip (_clipPeaksReady): the worker cached this
-      // buffer's WaveformData at the base scale — zooming finer than it
-      // would render the recorded waveform squeezed in its container.
-      host._raiseZoomFloor(host._peakPipeline.getCachedScale(trimmedBuf));
       // One undo step, in the function form so the track's loading clips
       // stay. Punch-in replace (#579): the recorded clip owns [startSample,
       // startSample + durSamples) — carve overlapped content out before
@@ -131,6 +127,10 @@ export function addRecordedClip(
         }
         return;
       }
+      // Once the take is in (a refused take raises nothing). The same floor policy as every loaded clip (_clipPeaksReady): the worker cached this
+      // buffer's WaveformData at the base scale — zooming finer than it
+      // would render the recorded waveform squeezed in its container.
+      host._raiseZoomFloor(host._peakPipeline.getCachedScale(trimmedBuf));
       // daw-recording-complete fires BEFORE the clip exists (it is
       // cancelable), so it cannot carry the id. This follow-up fires once
       // the clip is in the engine and addressable (#659).

@@ -1481,12 +1481,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     const src = clip && typeof clip.src === 'string' ? clip.src : '';
     this._applyClipUpdate(holderId, clipId, { ...current, ...partial, src });
   }
-  /**
-   * The clips of an entering track that another track of the arrangement
-   * holds (the page moved their `<daw-clip>` here while the track waited):
-   * the track takes the held clip as it is, and `from` names what leaves
-   * where. A held clip of the other kind is refused and stays.
-   */
   /** The clip of that id another track of the arrangement holds (a `<daw-clip>` the page moved here), if any. */
   private _heldElsewhere(trackId: string, clipId: string): AudioClip | LoadingClip | undefined {
     for (const t of this._arrangement.getTracks()) {
@@ -1496,6 +1490,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     }
     return undefined;
   }
+  /**
+   * The clips of an entering track that another track of the arrangement
+   * holds (the page moved their `<daw-clip>` here while the track waited):
+   * the track takes the held clip as it is, and `from` names what leaves
+   * where. A held clip of the other kind, or one that would overlap a clip of
+   * the entering track (#859), is refused and stays.
+   */
   private _takeOverMovedClips(
     trackId: string,
     track: ArrangementTrack
@@ -1511,8 +1512,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     const others = this._arrangement.getTracks().filter((t) => t.id !== trackId);
     const kind = trackKind(track);
     const clips: ArrangementTrack['clips'] = [];
-    // Where each later clip will be: the held clip for one that moves in.
-    const finalOf = (c: AudioClip | LoadingClip) => this._heldElsewhere(trackId, c.id) ?? c;
+    // Where each later clip will be: the held clip for one that moves in; one
+    // held of the other kind is refused and will be nowhere on this track.
+    const isMidiOf = (c: AudioClip | LoadingClip) => 'midiNotes' in c && c.midiNotes != null;
+    const finalOf = (c: AudioClip | LoadingClip): (AudioClip | LoadingClip)[] => {
+      const held = this._heldElsewhere(trackId, c.id);
+      if (!held) return [c];
+      return isMidiOf(held) === (kind === 'midi') ? [held] : [];
+    };
     for (const [i, clip] of track.clips.entries()) {
       const holder = others.find((t) => t.clips.some((c) => c.id === clip.id));
       const held = holder?.clips.find((c) => c.id === clip.id);
@@ -1521,7 +1528,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
         continue;
       }
       const isMidi = 'midiNotes' in held && held.midiNotes != null;
-      const neighbours = [...clips, ...track.clips.slice(i + 1).map(finalOf)];
+      const neighbours = [...clips, ...track.clips.slice(i + 1).flatMap(finalOf)];
       const error =
         clipKindError(track.name ?? '', kind, isMidi, held.name || held.id) ??
         clipOverlapError(track.name ?? '', neighbours, held, held.name || held.id);

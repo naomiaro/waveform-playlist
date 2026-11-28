@@ -177,9 +177,10 @@ export function carveTrackClipRange(
       ? carveLoadingClip(clip, rangeStart, rangeEnd, sampleRate)
       : carveClipRange([clip], rangeStart, rangeEnd);
   });
-  // The starts after the carve: what each unknown clip in the range runs into.
-  const starts = carved
-    .flat()
+  // What each unknown clip in the range runs into: the starts after the carve,
+  // and the starts before it (a clip wholly under the take is gone after the
+  // carve, but the unknown clip's audio would have ended where it began).
+  const starts = [...clips, ...carved.flat()]
     .map((clip) => ({ clip, start: startSampleOf(clip, sampleRate) }))
     .filter(
       (entry): entry is { clip: AudioClip | LoadingClip; start: number } => entry.start !== null
