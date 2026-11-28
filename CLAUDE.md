@@ -152,7 +152,7 @@ Task-specific notes live in project skills (`.claude/skills/<name>/SKILL.md`), l
 
 ### Unused Code Is Removed
 
-**Unused code is removed, without asking (maintainer, 2026-11-28).** The one exception is a name exported on purpose for third parties (documented for consumers). On #957 core's `PlaylistConfig` (added in #265 and never read) was removed. "Unused" is checked by its readers first (skill `design-proposals`).
+**Unused code is removed, without asking (maintainer, 2026-11-28).** The one exception is a name exported on purpose for third parties. On #957 core's `PlaylistConfig` (added in #265 and never read) was removed. "Unused" is checked by its readers first (skill `design-proposals`).
 
 ### One Owner per Exported Name (#770)
 
