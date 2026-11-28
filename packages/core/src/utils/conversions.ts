@@ -36,15 +36,17 @@ export function secondsToPixels(
  * duration rounded by itself. Rounded apart, a clip's end can land one
  * sample past the start of a clip that touches it in seconds (about one
  * boundary in eight), and clips on a track cannot overlap. Every clip built
- * from seconds uses this.
+ * from seconds uses this. A duration that rounds to one sample or more is
+ * never 0 samples long (start and end of a clip under two samples can round
+ * to one sample).
  */
 export function durationSamplesFromSeconds(
   startSeconds: number,
   durationSeconds: number,
   sampleRate: number
 ): number {
-  return (
+  const length =
     Math.round((startSeconds + durationSeconds) * sampleRate) -
-    Math.round(startSeconds * sampleRate)
-  );
+    Math.round(startSeconds * sampleRate);
+  return length < 1 && Math.round(durationSeconds * sampleRate) >= 1 ? 1 : length;
 }

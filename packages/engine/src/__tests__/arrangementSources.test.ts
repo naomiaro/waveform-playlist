@@ -532,10 +532,13 @@ describe('the switch reaches every state the arrangement can return to', () => {
   });
 });
 
+// Rule (#859): an offset at or past the end of the audio was the unusable
+// clip of these tests; such a clip is now removed when its audio arrives
+// (arrangementOverlaps.test.ts), so they use a duration that is not usable.
 describe('a clip that cannot be made, and a source that fails', () => {
   it('an unusable clip stays a loading clip everywhere; its source is shown as failed with the reason', async () => {
     const { arrangement, loads } = await setup([
-      track('A', [loading('L', 'a.opus', 0, { offset: 60 }), clip('a1', 2 * SECOND)]),
+      track('A', [loading('L', 'a.opus', 0, { duration: -1 }), clip('a1', 2 * SECOND)]),
     ]);
     arrangement.moveClip('A', 'a1', SECOND);
     const held = clipOf(arrangement, 'A', 'L');
@@ -549,7 +552,9 @@ describe('a clip that cannot be made, and a source that fails', () => {
     expect(told).not.toHaveBeenCalled();
     const state = arrangement.sources.getSnapshot().sources.get('a.opus');
     expect(state?.status).toBe('failed');
-    expect(state?.error?.message).toBe('clip "L": offset is at or past the end of the audio');
+    expect(state?.error?.message).toBe(
+      'clip "L": duration must be a positive, finite number of seconds, got -1'
+    );
     expect(arrangement.sources.getSnapshot()).toMatchObject({ failedCount: 1, pendingCount: 0 });
     // An edit that changes no status leaves the value, and its error, as they are.
     const value = arrangement.sources.getSnapshot();
@@ -562,7 +567,7 @@ describe('a clip that cannot be made, and a source that fails', () => {
 
   it('a source with a usable and an unusable clip: the usable one is loaded, the source is failed', async () => {
     const { arrangement, loads } = await setup([
-      track('A', [loading('ok', 'a.opus'), loading('bad', 'a.opus', 2, { offset: 60 })]),
+      track('A', [loading('ok', 'a.opus'), loading('bad', 'a.opus', 2, { duration: -1 })]),
     ]);
     loads.calls[0].resolve(fakeBuffer(4));
     await flush();
@@ -591,7 +596,7 @@ describe('a clip that cannot be made, and a source that fails', () => {
   it('a clip that cannot be made and is only in a stored state does not fail its source', async () => {
     const { arrangement, loads } = await setup([
       track('A', [loading('ok', 'a.opus')]),
-      track('B', [loading('bad', 'a.opus', 0, { offset: 60 })]),
+      track('B', [loading('bad', 'a.opus', 0, { duration: -1 })]),
     ]);
     arrangement.removeTrack('B');
     loads.calls[0].resolve(fakeBuffer(4));
@@ -601,14 +606,14 @@ describe('a clip that cannot be made, and a source that fails', () => {
     arrangement.undo();
     expect(statusOf(arrangement, 'a.opus')).toBe('failed');
     expect(arrangement.sources.getSnapshot().sources.get('a.opus')?.error?.message).toBe(
-      'clip "bad": offset is at or past the end of the audio'
+      'clip "bad": duration must be a positive, finite number of seconds, got -1'
     );
   });
 
   it('a failure whose reason changes is a new value', async () => {
     const { arrangement, loads } = await setup([
       track('A', [
-        loading('bad1', 'a.opus', 0, { offset: 60 }),
+        loading('bad1', 'a.opus', 0, { duration: Number.NaN }),
         // Not at 0: a clip whose length cannot be told holds its start (#859).
         loading('bad2', 'a.opus', 2, { duration: -1 }),
       ]),

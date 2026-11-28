@@ -4,16 +4,26 @@
  * Times in seconds become integer samples at the BUFFER's rate; the clip
  * keeps its id and its display fields. A duration that runs past the end of
  * the audio is cut to it, with one warning per loading-clip object. A clip
- * that cannot be made (its numbers are not usable, its offset is past the
- * end) is not left out: the caller gets the reason and keeps the loading
- * clip. Never throws.
+ * that cannot be made (its numbers are not usable) is not left out: the
+ * caller gets the reason and keeps the loading clip. One with nothing of its
+ * audio left after its offset is `removed` (maintainer, #859): the
+ * arrangement takes it out of every state. Never throws.
  */
 
 import { createClip, durationSamplesFromSeconds } from '@waveform-playlist/core';
 import type { AudioClip, LoadingClip } from '@waveform-playlist/core';
 import type { ClipSpan } from '../operations/clipOperations';
 
-export type ResolvedLoadingClip = { clip: AudioClip } | { unusable: string };
+/**
+ * What a loading clip becomes with its audio: a loaded clip; a clip that
+ * cannot be made (it stays loading, its source shows failed with the reason);
+ * or, when nothing of the audio is left after its offset, a clip that is
+ * removed from the tracks (maintainer, #859).
+ */
+export type ResolvedLoadingClip = { clip: AudioClip } | { unusable: string } | { removed: string };
+
+/** `fitDuration`'s answer when the offset is at or past the end of the audio. */
+const NOTHING_LEFT = Symbol('nothing left');
 
 /** Messages already written, per loading-clip object, for the life of the page. */
 const warned = new WeakMap<LoadingClip, Set<string>>();
@@ -58,8 +68,8 @@ function fitDuration(
   offsetSamples: number,
   total: number,
   rate: number
-): { samples: number } | { problem: string } {
-  if (!(offsetSamples < total)) return { problem: 'offset is at or past the end of the audio' };
+): { samples: number } | { problem: string } | typeof NOTHING_LEFT {
+  if (!(offsetSamples < total)) return NOTHING_LEFT;
   const rest = total - offsetSamples;
   const duration = givenDuration(loading);
   // The rounded end minus the rounded start, as the span the entry check saw
@@ -73,7 +83,10 @@ function fitDuration(
   return { samples: Math.min(wanted, rest) };
 }
 
-function convert(loading: LoadingClip, buffer: AudioBuffer): AudioClip | string {
+function convert(
+  loading: LoadingClip,
+  buffer: AudioBuffer
+): AudioClip | string | typeof NOTHING_LEFT {
   const rate = buffer?.sampleRate;
   if (!(Number.isFinite(rate) && rate > 0 && buffer.length >= 1)) {
     return 'the decoded buffer is empty or has no usable sample rate';
@@ -86,6 +99,7 @@ function convert(loading: LoadingClip, buffer: AudioBuffer): AudioClip | string 
     return 'start or offset is too large';
   }
   const fitted = fitDuration(loading, offsetSamples, buffer.length, rate);
+  if (fitted === NOTHING_LEFT) return NOTHING_LEFT;
   if ('problem' in fitted) return fitted.problem;
   return {
     ...createClip({
@@ -106,12 +120,20 @@ function convert(loading: LoadingClip, buffer: AudioBuffer): AudioClip | string 
 }
 
 export function resolveLoadingClip(loading: LoadingClip, buffer: AudioBuffer): ResolvedLoadingClip {
-  let converted: AudioClip | string;
+  let converted: AudioClip | string | typeof NOTHING_LEFT;
   try {
     converted = convert(loading, buffer);
   } catch (error) {
     // The clip factory checks its input too; whatever it refuses is a reason.
     converted = error instanceof Error ? error.message : String(error);
+  }
+  if (converted === NOTHING_LEFT) {
+    // Nothing of the audio is left after the offset (a take moved the clip to
+    // its end and its audio ended under the take, or the app gave such an
+    // offset): the clip is removed (maintainer, #859). A clip of unknown
+    // length is not drawn, so a failed one would sit unseen on the track.
+    warnOnce(loading, 'its offset is at or past the end of its audio; the clip is removed');
+    return { removed: `${label(loading)}: its offset is at or past the end of its audio` };
   }
   return typeof converted === 'string'
     ? { unusable: `${label(loading)}: ${converted}` }

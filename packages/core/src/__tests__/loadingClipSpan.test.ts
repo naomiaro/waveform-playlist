@@ -102,6 +102,13 @@ describe('durationSamplesFromSeconds: clips that touch in seconds touch in sampl
     );
   });
 
+  it('a duration that rounds to a sample or more is never 0 samples long (#962 review)', () => {
+    // Start and end both round to sample 1001.
+    expect(durationSamplesFromSeconds(1000.6 / 48000, 0.6 / 48000, 48000)).toBe(1);
+    // A duration that rounds to nothing stays nothing.
+    expect(durationSamplesFromSeconds(1000.6 / 48000, 0.2 / 48000, 48000)).toBe(0);
+  });
+
   it('a whole number of samples is that number', () => {
     expect(durationSamplesFromSeconds(1.5, 0.5, 48000)).toBe(24000);
   });

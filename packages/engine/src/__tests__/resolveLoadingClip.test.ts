@@ -19,7 +19,8 @@ const wd = (sample_rate: number, duration: number): WaveformDataObject =>
 const TEN_SECONDS = () => fakeBuffer(44100, 441000);
 
 const clipOf = (result: ReturnType<typeof resolveLoadingClip>) => {
-  if (!('clip' in result)) throw new Error('unusable: ' + result.unusable);
+  if (!('clip' in result))
+    throw new Error('not made: ' + ('unusable' in result ? result.unusable : result.removed));
   return result.clip;
 };
 const reasonOf = (result: ReturnType<typeof resolveLoadingClip>) => {
@@ -122,8 +123,6 @@ describe('resolveLoadingClip: a clip that can be made', () => {
 
 describe('resolveLoadingClip: a clip that cannot be made', () => {
   it.each([
-    ['an offset past the end', { offset: 11 }, 'offset is at or past the end of the audio'],
-    ['an offset at the end', { offset: 10 }, 'offset is at or past the end of the audio'],
     [
       'a zero duration',
       { duration: 0 },
@@ -192,5 +191,17 @@ describe('resolveLoadingClip: a clip that cannot be made', () => {
     expect(reasonOf(resolveLoadingClip(odd, TEN_SECONDS()))).toBe(
       'clip "c": start must be a finite number of seconds >= 0, got soon'
     );
+  });
+});
+
+describe('resolveLoadingClip: nothing of the audio is left (#859)', () => {
+  it.each([
+    ['an offset past the end', { offset: 11 }],
+    ['an offset at the end', { offset: 10 }],
+  ])('%s: the clip is to be removed, with the reason', (_label, fields) => {
+    const loading = { id: 'c', src: 'a', ...fields } as LoadingClip;
+    expect(resolveLoadingClip(loading, TEN_SECONDS())).toEqual({
+      removed: 'clip "c": its offset is at or past the end of its audio',
+    });
   });
 });

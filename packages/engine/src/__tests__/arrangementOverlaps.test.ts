@@ -4,7 +4,12 @@
  * a clip whose audio arrives is cut where the next clip starts.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createClip, createTrack, isLoadingClip } from '@waveform-playlist/core';
+import {
+  carveTrackClipRange,
+  createClip,
+  createTrack,
+  isLoadingClip,
+} from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
   AudioClip,
@@ -283,5 +288,56 @@ describe('clips that touch in seconds touch in samples once loaded (#859 review)
     const n = clipOf(arrangement, 'A', 'N') as AudioClip;
     expect(l.startSample + l.durationSamples).toBe(n.startSample);
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('a clip with nothing of its audio left is removed when the audio arrives (maintainer, #859)', () => {
+  it('in the current tracks, with a warning, not as an undo step; its source is not failed', async () => {
+    const { arrangement, loads } = await loadingSetup([
+      track('A', [clip('a1', 0), loading('L', 2, { offset: 5 })]),
+    ]);
+    loads.settle('L.opus', fakeBuffer(4));
+    await flush();
+    expect(clipOf(arrangement, 'A', 'L')).toBeUndefined();
+    expect(clipOf(arrangement, 'A', 'a1')).toBeDefined();
+    expect(arrangement.canUndo).toBe(false);
+    expect(arrangement.sources.getSnapshot().failedCount).toBe(0);
+    expect(warn).toHaveBeenCalledWith(
+      '[waveform-playlist] clip "L": its offset is at or past the end of its audio; the clip is removed'
+    );
+  });
+
+  it('in every state that holds it; a step that only added it is dropped', async () => {
+    const { arrangement, loads } = await loadingSetup([track('A', [clip('a1', 0)])]);
+    arrangement.updateTrack('A', (t) => ({
+      ...t,
+      clips: [...t.clips, loading('L', 2, { offset: 5 })],
+    }));
+    expect(arrangement.canUndo).toBe(true);
+    await flush(); // the load starts
+    loads.settle('L.opus', fakeBuffer(4));
+    await flush();
+    expect(clipOf(arrangement, 'A', 'L')).toBeUndefined();
+    // The undo step held the track without L: it no longer differs.
+    expect(arrangement.canUndo).toBe(false);
+  });
+
+  it('a take that moved an unknown-length clip to its end, whose audio ends under the take', async () => {
+    // U at 3 s, a take over [2 s, 4 s): U starts at 4 s, offset 1 s. Its
+    // audio is half a second long: all of it was under the take.
+    const { arrangement, loads } = await loadingSetup([track('A', [loading('U', 3)])]);
+    const take = clip('take', 2 * SECOND, 2 * SECOND);
+    arrangement.updateTrack('A', (t) => ({
+      ...t,
+      clips: [...carveTrackClipRange(t.clips, 2 * SECOND, 4 * SECOND, RATE), take],
+    }));
+    expect(clipOf(arrangement, 'A', 'U')).toMatchObject({ start: 4, offset: 1 });
+    loads.settle('U.opus', fakeBuffer(0.5));
+    await flush();
+    expect(clipOf(arrangement, 'A', 'U')).toBeUndefined();
+    expect(clipOf(arrangement, 'A', 'take')).toBeDefined();
+    // The undo of the take still holds U as it was, under no take.
+    arrangement.undo();
+    expect(clipOf(arrangement, 'A', 'U')).toMatchObject({ startSample: 3 * SECOND });
   });
 });

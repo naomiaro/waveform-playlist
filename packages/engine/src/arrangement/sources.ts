@@ -205,12 +205,20 @@ export class ArrangementSources {
   beginPass(tickAt: (startSample: number) => number | undefined): {
     current(tracks: Tracks): Tracks;
     stored(tracks: Tracks): Tracks;
+    /**
+     * The loading clips with nothing of their audio left, by track id (#859):
+     * the pass leaves them where they are, and the arrangement takes these
+     * objects out of every state.
+     */
+    removals(): ReadonlyMap<string, ReadonlySet<LoadingClip>>;
   } {
     const loaded = this._loader.getSnapshot();
     const unusable = new Map<ClipSource, string>();
     this._unusable = unusable;
     const seen = new Map<ArrangementTrack, ArrangementTrack>();
     let inCurrentTracks = false;
+    const removals = new Map<string, Set<LoadingClip>>();
+    let trackIdNow = '';
 
     const refuse = (clip: LoadingClip, reason: string): LoadingClip => {
       if (inCurrentTracks && !unusable.has(clip.src)) unusable.set(clip.src, reason);
@@ -220,7 +228,14 @@ export class ArrangementSources {
       const state = loaded.get(clip.src);
       if (state?.status !== 'loaded') return clip;
       const result = this._resolve(clip, state.value, tickAt);
-      return 'clip' in result ? result.clip : refuse(clip, result.unusable);
+      if ('clip' in result) return result.clip;
+      if ('removed' in result) {
+        // Nothing of its audio is left: removed by the arrangement after the pass.
+        const set = removals.get(trackIdNow) ?? new Set<LoadingClip>();
+        removals.set(trackIdNow, set.add(clip));
+        return clip;
+      }
+      return refuse(clip, result.unusable);
     };
 
     const mapTrack = (track: ArrangementTrack): ArrangementTrack => {
@@ -228,6 +243,7 @@ export class ArrangementSources {
       if (known) return known;
       let next = track;
       if (this._sourcesOf(track).loading.length > 0) {
+        trackIdNow = track.id;
         const clips = fitArrivals(
           track.clips,
           track.clips.map((clip) => (isLoadingClip(clip) ? switched(clip) : clip)),
@@ -253,6 +269,7 @@ export class ArrangementSources {
         }
       },
       stored: (tracks) => apply(tracks),
+      removals: () => removals,
     };
   }
 
@@ -348,7 +365,8 @@ function fitArrivals(
     );
     const loading = before[i] as LoadingClip;
     const fit = fitArrivedClip(loading, clip, others);
-    result[i] = 'clip' in fit ? fit.clip : refuse(loading, fit.unusable);
+    result[i] =
+      'clip' in fit ? fit.clip : refuse(loading, 'unusable' in fit ? fit.unusable : fit.removed);
   }
   return result;
 }

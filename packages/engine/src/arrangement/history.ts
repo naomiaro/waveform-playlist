@@ -196,7 +196,27 @@ export function purgeClip(
   return purgeStates(
     history,
     current,
-    stateWithoutClip(history, current, trackId, clipId, base),
+    stateWithoutClip(history, current, trackId, (c) => c.id === clipId, base),
+    base
+  );
+}
+
+/**
+ * These clip OBJECTS of a track out of every state (#859: a loading clip with
+ * nothing of its audio left, removed when the audio arrives). By object, not
+ * by id: another state can hold a clip of that id that is usable.
+ */
+export function purgeClipObjects(
+  history: History,
+  current: SavedState,
+  trackId: string,
+  clips: ReadonlySet<object>,
+  base: SavedState | null = null
+): { history: History; current: SavedState; base: SavedState | null } {
+  return purgeStates(
+    history,
+    current,
+    stateWithoutClip(history, current, trackId, (c) => clips.has(c), base),
     base
   );
 }
@@ -218,7 +238,7 @@ export function stateWithoutClip(
   history: History,
   current: SavedState,
   trackId: string,
-  clipId: string,
+  isGone: (clip: SavedTrack['clips'][number]) => boolean,
   base: SavedState | null = null
 ): (state: SavedState) => SavedState {
   const inOrder = [
@@ -238,8 +258,8 @@ export function stateWithoutClip(
     }
     const track = state.tracks.find((t) => t.id === trackId);
     let next: SavedTrack | undefined = track;
-    if (track?.clips.some((c) => c.id === clipId)) {
-      next = { ...track, clips: track.clips.filter((c) => c.id !== clipId) };
+    if (track?.clips.some(isGone)) {
+      next = { ...track, clips: track.clips.filter((c) => !isGone(c)) };
       stripped = true;
     }
     // Once a state was stripped, an equal track next to it is the same object.

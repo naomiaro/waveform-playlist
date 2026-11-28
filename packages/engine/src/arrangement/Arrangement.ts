@@ -50,6 +50,7 @@ import {
   mapHistoryStates,
   mapHistoryTracks,
   purgeClip,
+  purgeClipObjects,
   purgeTrack,
   pushStep,
   redoStep,
@@ -981,8 +982,24 @@ export class ArrangementImpl implements Arrangement {
         state: withStateTracks(state, pass.stored(state.tracks)),
       };
     }
+    // A clip with nothing of its audio left is taken out of every state
+    // (maintainer, #859), as `removeClip(…, { undoable: false })` takes one:
+    // a step that only added it no longer differs, and is dropped.
+    for (const [trackId, clips] of pass.removals()) this._purgeClipObjects(trackId, clips);
     this._decidePanLaws();
     return this._tracks === previous ? null : previous;
+  }
+
+  /** These clip objects of a track out of every state, with no undo step and nothing announced. */
+  private _purgeClipObjects(trackId: string, clips: ReadonlySet<object>): void {
+    const base = this._transaction?.state ?? null;
+    const purged = purgeClipObjects(this._history, this._currentState(), trackId, clips, base);
+    if (purged.history !== this._history) this._gesture = null;
+    this._history = purged.history;
+    if (this._transaction && purged.base) {
+      this._transaction = { ...this._transaction, state: purged.base };
+    }
+    this._tracks = purged.current.tracks;
   }
 
   /**
@@ -1053,7 +1070,9 @@ export class ArrangementImpl implements Arrangement {
       this._tracksVersion++;
       this._emit({ type: 'load', previous });
     } else {
-      this._sources.finishPass();
+      // A clip removed from stored states only (#859) may have been the last
+      // to name its source: declare again, with nothing to announce.
+      this._resyncSourcesQuietly();
     }
   }
 

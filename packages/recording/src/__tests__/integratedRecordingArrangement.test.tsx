@@ -241,15 +241,15 @@ describe('startRecording refuses before anything is recorded (#812)', () => {
         '(404 Not Found). Retry it with arrangement.retry(), or remove the clip.'
     );
 
-    // An offset past the end of the audio: the audio loads, the clip cannot be made.
+    // A duration that is not usable: the audio loads, the clip cannot be made.
     const unusable = arrangementOf(
-      [track('track-1', [{ id: 'u', src: '/short.wav', offset: 10 }], 'Vocals')],
+      [track('track-1', [{ id: 'u', src: '/short.wav', duration: -1 }], 'Vocals')],
       async () => fakeBuffer(1000)
     );
     await waitFor(() => expect(unusable.sources.getSnapshot().failedCount).toBe(1));
     expect(await refusal(unusable)).toBe(
       'Cannot start recording: a clip on "Vocals" cannot be made from its audio ' +
-        '(clip "u": offset is at or past the end of the audio). Correct or remove the clip.'
+        '(clip "u": duration must be a positive, finite number of seconds, got -1). Correct or remove the clip.'
     );
   });
 
