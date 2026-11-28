@@ -17,7 +17,7 @@ import type {
   AnnotationStore,
   DecidedPanLaw,
 } from '@waveform-playlist/core';
-import type { Arrangement, MixerChangeOptions, PlaylistEngine } from '@waveform-playlist/engine';
+import type { Arrangement, MixerChangeOptions, EditorEngine } from '@waveform-playlist/engine';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import type { TimeFormat } from '@waveform-playlist/ui-components';
 import type { AnnotationPreviewHandle } from '../hooks/useAnnotationDragHandlers';
@@ -25,12 +25,12 @@ import type { FrameData } from '../providerInternals/useFrameCallbacks';
 import type { TrackDragPreview } from '../utils/trackOrderPreview';
 import type { TrimPreviewHandle, TrimPreviewPeaksValue } from '../providerInternals/useTrimPreview';
 import type { DragGuard } from '../providerInternals/dragGuard';
-import type { TrackClipPeaks, TrackState } from '../WaveformPlaylistContext';
+import type { TrackClipPeaks, TrackState } from '../WebAudioProvider';
 
 export type { FrameData };
 
-const WEB_AUDIO = 'WaveformPlaylistProvider';
-const MEDIA_ELEMENT = 'MediaElementPlaylistProvider';
+const WEB_AUDIO = 'WebAudioProvider';
+const MEDIA_ELEMENT = 'MediaElementProvider';
 
 /** The id of the one track of a MediaElement player (its row and its clip carry it). */
 export const MEDIA_ELEMENT_TRACK_ID = 'media-element-track-0';
@@ -151,9 +151,9 @@ export interface PlaybackControlsContextValue {
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
-   *  MediaElementPlaylistProvider also at the length of the audio. A call with a time that is
+   *  MediaElementProvider also at the length of the audio. A call with a time that is
    *  NaN changes nothing. During playback, playback
-   *  restarts: a range is played start to end (open-ended under WaveformPlaylistProvider with
+   *  restarts: a range is played start to end (open-ended under WebAudioProvider with
    *  looping on), a collapsed one carries on from there. */
   setSelection: (start: number, end: number) => void;
 
@@ -184,8 +184,8 @@ export interface PlaybackControlsContextValue {
    * annotation becomes the active one and is played from its start. With
    * continuous play off, playback ends where the annotation ends. Call it
    * from a box or a row of your own. Each provider plays an annotation its
-   * own way: `WaveformPlaylistProvider` starts a play of the annotation's
-   * length, `MediaElementPlaylistProvider` starts an open-ended play that its
+   * own way: `WebAudioProvider` starts a play of the annotation's
+   * length, `MediaElementProvider` starts an open-ended play that its
    * loop ends with the active annotation. Left alone, both end at the
    * annotation's end. They differ when something changes during the play:
    * under MediaElement the play follows an end that is moved, and continuous
@@ -203,9 +203,9 @@ export interface PlaybackControlsContextValue {
  * The options that only affect how a view draws (row height, bar style,
  * playhead width, the filled layout) are not here: they are
  * `<WaveformViewOptions>`, and what is drawn reads them from ui-components'
- * `usePlaylistInfo()` inside a root.
+ * `useWaveformViewInfo()` inside a root.
  */
-export interface PlaylistViewContextValue {
+export interface AudioSettingsContextValue {
   sampleRate: number;
   /**
    * Whether tracks are drawn and analysed as one channel. On the provider
@@ -223,11 +223,11 @@ export interface PlaylistViewContextValue {
 }
 
 /**
- * The two settings a user toggles (#768). Apart from the view value because
+ * The two settings a user toggles (#768). Apart from the audio settings value because
  * every clip overlay and the visualization shell read that one: a toggle here
  * renders only the components that show the setting.
  */
-export interface PlaylistSettingsContextValue {
+export interface DisplaySettingsContextValue {
   timeFormat: TimeFormat;
   isAutomaticScroll: boolean;
 }
@@ -237,14 +237,14 @@ export interface PlaylistSettingsContextValue {
  * the level is its `samplesPerPixel` prop (followed, no finer than the
  * waveform data); `canZoomIn` and `canZoomOut` are always false.
  */
-export interface PlaylistZoomContextValue {
+export interface ZoomContextValue {
   samplesPerPixel: number;
   canZoomIn: boolean;
   canZoomOut: boolean;
 }
 
 // ---------------------------------------------------------------------------
-// WaveformPlaylistProvider only
+// WebAudioProvider only
 // ---------------------------------------------------------------------------
 
 /**
@@ -357,7 +357,7 @@ export interface EngineRefsContextValue {
    * setters of `usePlaybackControls()` and `useEditorControls()`. A call on
    * the engine for one of them is not followed by the view.
    */
-  playoutRef: React.RefObject<PlaylistEngine | null>;
+  playoutRef: React.RefObject<EditorEngine | null>;
 }
 
 /** Loop region (separate from selection), Audacity-style loop points (#768). */
@@ -382,10 +382,10 @@ export interface UndoRedoContextValue {
  * What is on the timeline (#768). Changes on every clip operation (a trim
  * once, on release: its moves are a preview only the dragged clip follows,
  * #812) and on a zoom (the peaks are computed per zoom level), so call
- * `usePlaylistTimeline()` only in a component
+ * `useTimeline()` only in a component
  * that draws tracks or needs the timeline length during render.
  */
-export interface PlaylistTimelineContextValue {
+export interface TimelineContextValue {
   /**
    * The arrangement's tracks without the clips that are still loading
    * (#812): derived from the arrangement, never written back. Change them
@@ -408,7 +408,7 @@ export interface PlaylistTimelineContextValue {
 }
 
 /** Mixer state (#768). Changes on every mute, solo, volume or pan change. */
-export interface PlaylistMixerContextValue {
+export interface MixerContextValue {
   trackStates: TrackState[];
   masterVolume: number;
 }
@@ -435,7 +435,7 @@ export interface RecordingTrackContextValue {
 }
 
 // ---------------------------------------------------------------------------
-// MediaElementPlaylistProvider only
+// MediaElementProvider only
 // ---------------------------------------------------------------------------
 
 /** The playback speed and its setter (#688). Changes when the speed does. */
@@ -479,9 +479,9 @@ export const ActiveAnnotationContext = slot<ActiveAnnotationContextValue>();
 export const AnnotationsContext = slot<AnnotationsContextValue>();
 export const AnnotationOptionsContext = slot<AnnotationOptionsContextValue>();
 export const PlaybackControlsContext = slot<PlaybackControlsContextValue>();
-export const PlaylistViewContext = slot<PlaylistViewContextValue>();
-export const PlaylistSettingsContext = slot<PlaylistSettingsContextValue>();
-export const PlaylistZoomContext = slot<PlaylistZoomContextValue>();
+export const AudioSettingsContext = slot<AudioSettingsContextValue>();
+export const DisplaySettingsContext = slot<DisplaySettingsContextValue>();
+export const ZoomContext = slot<ZoomContextValue>();
 /**
  * INTERNAL (the context and its hook are not exported from the package): which
  * row the view draws as selected. Both providers serve it, so the tracks part
@@ -491,7 +491,7 @@ export const PlaylistZoomContext = slot<PlaylistZoomContextValue>();
  */
 export const SelectedRowContext = slot<SelectedTrackIdContextValue>();
 
-// WaveformPlaylistProvider only
+// WebAudioProvider only
 /** The arrangement the provider was given (#812). Never changes for a mount. */
 export const ArrangementContext = slot<Arrangement>();
 export const EditorControlsContext = slot<EditorControlsContextValue>();
@@ -499,8 +499,8 @@ export const EngineRefsContext = slot<EngineRefsContextValue>();
 export const LoopContext = slot<LoopContextValue>();
 export const SelectedTrackIdContext = slot<SelectedTrackIdContextValue>();
 export const UndoRedoContext = slot<UndoRedoContextValue>();
-export const PlaylistTimelineContext = slot<PlaylistTimelineContextValue>();
-export const PlaylistMixerContext = slot<PlaylistMixerContextValue>();
+export const TimelineContext = slot<TimelineContextValue>();
+export const MixerContext = slot<MixerContextValue>();
 export const TrackReorderPreviewContext = slot<TrackReorderPreviewContextValue>();
 /**
  * INTERNAL (neither context is exported from the package, #812): a clip trim
@@ -521,7 +521,7 @@ export const DragGuardContext = slot<DragGuard>();
 /** INTERNAL (#812): see {@link RecordingTrackContextValue}. */
 export const RecordingTrackContext = slot<RecordingTrackContextValue>();
 
-// MediaElementPlaylistProvider only
+// MediaElementProvider only
 export const PlaybackRateContext = slot<PlaybackRateContextValue>();
 export const MediaElementTrackContext = slot<MediaElementTrackContextValue>();
 
@@ -606,17 +606,17 @@ export const usePlaybackControls = () =>
  * `{ sampleRate, mono, indefinitePlayback }`: what the provider was
  * configured with that a view also reads. Re-renders on a prop change.
  */
-export const usePlaylistView = () => useSlot(PlaylistViewContext, 'usePlaylistView', EITHER);
+export const useAudioSettings = () => useSlot(AudioSettingsContext, 'useAudioSettings', EITHER);
 
 /** `{ timeFormat, isAutomaticScroll }`. Re-renders when the user changes either. */
-export const usePlaylistSettings = () =>
-  useSlot(PlaylistSettingsContext, 'usePlaylistSettings', EITHER);
+export const useDisplaySettings = () =>
+  useSlot(DisplaySettingsContext, 'useDisplaySettings', EITHER);
 
 /** `{ samplesPerPixel, canZoomIn, canZoomOut }`. Re-renders on a zoom. */
-export const usePlaylistZoom = () => useSlot(PlaylistZoomContext, 'usePlaylistZoom', EITHER);
+export const useZoom = () => useSlot(ZoomContext, 'useZoom', EITHER);
 
 /**
- * The arrangement of the nearest WaveformPlaylistProvider: the owner of the
+ * The arrangement of the nearest WebAudioProvider: the owner of the
  * tracks, the mix, the undo history and the loading (#812). Change the tracks
  * through it; the provider and the engine follow. The value never changes,
  * so calling this never re-renders.
@@ -625,7 +625,7 @@ export const useArrangement = () => useSlot(ArrangementContext, 'useArrangement'
 
 /**
  * The multitrack editor's actions: track mixer and order, zoom, loop, undo,
- * annotation editing settings, recording. WaveformPlaylistProvider only. The
+ * annotation editing settings, recording. WebAudioProvider only. The
  * value never changes.
  */
 export const useEditorControls = () =>
@@ -633,7 +633,7 @@ export const useEditorControls = () =>
 
 /**
  * The multitrack engine's refs and clock functions (`playoutRef`,
- * `getPlaybackTime`, `getLookAhead`, …). WaveformPlaylistProvider only. The
+ * `getPlaybackTime`, `getLookAhead`, …). WebAudioProvider only. The
  * value never changes.
  */
 export const useEngineRefs = () => useSlot(EngineRefsContext, 'useEngineRefs', WEB_AUDIO);
@@ -660,14 +660,13 @@ export const useUndoRedo = () => useSlot(UndoRedoContext, 'useUndoRedo', WEB_AUD
  * re-renders on every clip operation (a trim once, on release), on a zoom and
  * when audio arrives for a clip.
  */
-export const usePlaylistTimeline = () =>
-  useSlot(PlaylistTimelineContext, 'usePlaylistTimeline', WEB_AUDIO);
+export const useTimeline = () => useSlot(TimelineContext, 'useTimeline', WEB_AUDIO);
 
 /**
  * `{ trackStates, masterVolume }`. A component that calls this re-renders on
  * every mute, solo, volume or pan change (each step of a slider drag).
  */
-export const usePlaylistMixer = () => useSlot(PlaylistMixerContext, 'usePlaylistMixer', WEB_AUDIO);
+export const useMixer = () => useSlot(MixerContext, 'useMixer', WEB_AUDIO);
 
 /**
  * `{ trackDragPreview }`. A component that calls this
@@ -683,19 +682,19 @@ export const useTrackReorderPreview = () =>
 export const useRecordingTrack = () =>
   useSlot(RecordingTrackContext, 'useRecordingTrack', WEB_AUDIO);
 
-/** `{ playbackRate, setPlaybackRate }`. MediaElementPlaylistProvider only. */
+/** `{ playbackRate, setPlaybackRate }`. MediaElementProvider only. */
 export const usePlaybackRate = () => useSlot(PlaybackRateContext, 'usePlaybackRate', MEDIA_ELEMENT);
 
 /**
  * `{ duration, isReady, peaksDataArray, playoutRef }`: the
- * one track of a MediaElement player. MediaElementPlaylistProvider only.
+ * one track of a MediaElement player. MediaElementProvider only.
  */
 export const useMediaElementTrack = () =>
   useSlot(MediaElementTrackContext, 'useMediaElementTrack', MEDIA_ELEMENT);
 
 /**
  * INTERNAL (not exported from the package): throws under
- * MediaElementPlaylistProvider, in the name of a hook that reads only shared
+ * MediaElementProvider, in the name of a hook that reads only shared
  * contexts but is not meant to run there. `usePlaybackShortcuts()` listens on
  * the window; what keys do for the single-track player is not decided yet.
  */
@@ -716,12 +715,12 @@ const orNull = <T>(value: T | typeof BLOCKED | null): T | null =>
   value === BLOCKED ? null : value;
 
 /**
- * INTERNAL (not exported from the package): like {@link usePlaylistView} and
- * {@link usePlaylistZoom} but `null` when there is no provider above. For a
+ * INTERNAL (not exported from the package): like {@link useAudioSettings} and
+ * {@link useZoom} but `null` when there is no provider above. For a
  * hook that may also be called outside one with explicit options.
  */
-export const usePlaylistViewOptional = () => orNull(use(PlaylistViewContext));
-export const usePlaylistZoomOptional = () => orNull(use(PlaylistZoomContext));
+export const useAudioSettingsOptional = () => orNull(use(AudioSettingsContext));
+export const useZoomOptional = () => orNull(use(ZoomContext));
 
 /**
  * INTERNAL (not exported from the package): the trim preview source and the
@@ -731,5 +730,5 @@ export const usePlaylistZoomOptional = () => orNull(use(PlaylistZoomContext));
  */
 export const useTrimPreviewOptional = () => orNull(use(TrimPreviewContext));
 export const useTrimPreviewPeaksOptional = () => orNull(use(TrimPreviewPeaksContext));
-/** The provider's drag guard; null outside a `WaveformPlaylistProvider`. */
+/** The provider's drag guard; null outside a `WebAudioProvider`. */
 export const useDragGuardOptional = () => orNull(use(DragGuardContext));

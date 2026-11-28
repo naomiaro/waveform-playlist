@@ -40,12 +40,12 @@ const internals = vi.hoisted(() => {
 });
 
 // The inner progress child reads these; the channel itself reads none of them.
-vi.mock('../contexts/playlistContexts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../contexts/playlistContexts')>()),
+vi.mock('../contexts/providerContexts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../contexts/providerContexts')>()),
   useIsPlaying: () => animation,
   useCurrentTime: () => ({ currentTime: 0 }),
-  usePlaylistView: () => ({ sampleRate: 1000 }),
-  usePlaylistZoom: () => ({ samplesPerPixel: 100 }),
+  useAudioSettings: () => ({ sampleRate: 1000 }),
+  useZoom: () => ({ samplesPerPixel: 100 }),
   usePlaybackRefs: () => internals,
 }));
 

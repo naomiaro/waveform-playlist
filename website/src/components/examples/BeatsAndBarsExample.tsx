@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import styled from 'styled-components';
 import { createTrack, type ArrangementTrack, type LoadingClip } from '@waveform-playlist/core';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   ClipInteractionProvider,
   KeyboardShortcuts,
   PlayButton,
@@ -167,7 +167,7 @@ export function BeatsAndBarsExample() {
   const snap = scaleMode === 'beats' ? snapTo !== 'off' : temporalSnap;
 
   return (
-    <WaveformPlaylistProvider
+    <WebAudioProvider
       arrangement={arrangement}
       sampleRate={48000}
       samplesPerPixel={1024}
@@ -289,6 +289,6 @@ export function BeatsAndBarsExample() {
           </LoadingBadgeFrame>
         </ClipInteractionProvider>
       </BeatsAndBarsProvider>
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }

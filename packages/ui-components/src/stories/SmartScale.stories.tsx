@@ -1,12 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import React from 'react';
 import { SmartScale } from '../components/SmartScale';
-import { PlaylistInfoContext } from '../contexts/PlaylistInfo';
+import { WaveformViewInfoContext } from '../contexts/WaveformViewInfo';
 import { DevicePixelRatioProvider } from '../contexts/DevicePixelRatio';
 import { BeatsAndBarsProvider } from '../contexts/BeatsAndBars';
 
 // Different zoom levels to demonstrate SmartScale behavior
-const createPlaylistInfo = (samplesPerPixel: number) => ({
+const createViewInfo = (samplesPerPixel: number) => ({
   sampleRate: 48000,
   samplesPerPixel,
   waveHeight: 80,
@@ -36,14 +36,14 @@ export const TemporalZoomedIn: Story = {
   decorators: [
     (Story) => (
       <DevicePixelRatioProvider>
-        <PlaylistInfoContext value={createPlaylistInfo(500)}>
+        <WaveformViewInfoContext value={createViewInfo(500)}>
           <div style={{ padding: '1rem' }}>
             <p style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
               Temporal · Samples per pixel: 500 (zoomed in)
             </p>
             <Story />
           </div>
-        </PlaylistInfoContext>
+        </WaveformViewInfoContext>
       </DevicePixelRatioProvider>
     ),
   ],
@@ -54,14 +54,14 @@ export const TemporalMediumZoom: Story = {
   decorators: [
     (Story) => (
       <DevicePixelRatioProvider>
-        <PlaylistInfoContext value={createPlaylistInfo(1500)}>
+        <WaveformViewInfoContext value={createViewInfo(1500)}>
           <div style={{ padding: '1rem' }}>
             <p style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
               Temporal · Samples per pixel: 1500 (medium zoom)
             </p>
             <Story />
           </div>
-        </PlaylistInfoContext>
+        </WaveformViewInfoContext>
       </DevicePixelRatioProvider>
     ),
   ],
@@ -72,14 +72,14 @@ export const TemporalZoomedOut: Story = {
   decorators: [
     (Story) => (
       <DevicePixelRatioProvider>
-        <PlaylistInfoContext value={createPlaylistInfo(5000)}>
+        <WaveformViewInfoContext value={createViewInfo(5000)}>
           <div style={{ padding: '1rem' }}>
             <p style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
               Temporal · Samples per pixel: 5000 (zoomed out)
             </p>
             <Story />
           </div>
-        </PlaylistInfoContext>
+        </WaveformViewInfoContext>
       </DevicePixelRatioProvider>
     ),
   ],
@@ -90,14 +90,14 @@ export const TemporalVeryZoomedOut: Story = {
   decorators: [
     (Story) => (
       <DevicePixelRatioProvider>
-        <PlaylistInfoContext value={createPlaylistInfo(12000)}>
+        <WaveformViewInfoContext value={createViewInfo(12000)}>
           <div style={{ padding: '1rem' }}>
             <p style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
               Temporal · Samples per pixel: 12000 (very zoomed out)
             </p>
             <Story />
           </div>
-        </PlaylistInfoContext>
+        </WaveformViewInfoContext>
       </DevicePixelRatioProvider>
     ),
   ],
@@ -123,14 +123,14 @@ export const TemporalCustomLabels: Story = {
   decorators: [
     (Story) => (
       <DevicePixelRatioProvider>
-        <PlaylistInfoContext value={createPlaylistInfo(1000)}>
+        <WaveformViewInfoContext value={createViewInfo(1000)}>
           <div style={{ padding: '1rem' }}>
             <p style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
               Temporal · Custom labels (seconds only, blue)
             </p>
             <Story />
           </div>
-        </PlaylistInfoContext>
+        </WaveformViewInfoContext>
       </DevicePixelRatioProvider>
     ),
   ],
@@ -143,7 +143,7 @@ export const BeatsAndBars120BPM: Story = {
   decorators: [
     (Story) => (
       <DevicePixelRatioProvider>
-        <PlaylistInfoContext value={createPlaylistInfo(1000)}>
+        <WaveformViewInfoContext value={createViewInfo(1000)}>
           <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]} snapTo="beat">
             <div style={{ padding: '1rem' }}>
               <p style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
@@ -152,7 +152,7 @@ export const BeatsAndBars120BPM: Story = {
               <Story />
             </div>
           </BeatsAndBarsProvider>
-        </PlaylistInfoContext>
+        </WaveformViewInfoContext>
       </DevicePixelRatioProvider>
     ),
   ],
@@ -163,7 +163,7 @@ export const BeatsAndBars119BPM: Story = {
   decorators: [
     (Story) => (
       <DevicePixelRatioProvider>
-        <PlaylistInfoContext value={createPlaylistInfo(1000)}>
+        <WaveformViewInfoContext value={createViewInfo(1000)}>
           <BeatsAndBarsProvider bpm={119} timeSignature={[4, 4]} snapTo="beat">
             <div style={{ padding: '1rem' }}>
               <p style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
@@ -172,7 +172,7 @@ export const BeatsAndBars119BPM: Story = {
               <Story />
             </div>
           </BeatsAndBarsProvider>
-        </PlaylistInfoContext>
+        </WaveformViewInfoContext>
       </DevicePixelRatioProvider>
     ),
   ],
@@ -183,7 +183,7 @@ export const BeatsAndBarsWaltzTime: Story = {
   decorators: [
     (Story) => (
       <DevicePixelRatioProvider>
-        <PlaylistInfoContext value={createPlaylistInfo(1000)}>
+        <WaveformViewInfoContext value={createViewInfo(1000)}>
           <BeatsAndBarsProvider bpm={140} timeSignature={[3, 4]} snapTo="beat">
             <div style={{ padding: '1rem' }}>
               <p style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
@@ -192,7 +192,7 @@ export const BeatsAndBarsWaltzTime: Story = {
               <Story />
             </div>
           </BeatsAndBarsProvider>
-        </PlaylistInfoContext>
+        </WaveformViewInfoContext>
       </DevicePixelRatioProvider>
     ),
   ],
@@ -203,7 +203,7 @@ export const BeatsAndBars78Time: Story = {
   decorators: [
     (Story) => (
       <DevicePixelRatioProvider>
-        <PlaylistInfoContext value={createPlaylistInfo(1000)}>
+        <WaveformViewInfoContext value={createViewInfo(1000)}>
           <BeatsAndBarsProvider bpm={160} timeSignature={[7, 8]} snapTo="beat">
             <div style={{ padding: '1rem' }}>
               <p style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
@@ -212,7 +212,7 @@ export const BeatsAndBars78Time: Story = {
               <Story />
             </div>
           </BeatsAndBarsProvider>
-        </PlaylistInfoContext>
+        </WaveformViewInfoContext>
       </DevicePixelRatioProvider>
     ),
   ],
@@ -223,7 +223,7 @@ export const BeatsAndBarsZoomedOut: Story = {
   decorators: [
     (Story) => (
       <DevicePixelRatioProvider>
-        <PlaylistInfoContext value={createPlaylistInfo(3000)}>
+        <WaveformViewInfoContext value={createViewInfo(3000)}>
           <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]} snapTo="bar">
             <div style={{ padding: '1rem' }}>
               <p style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
@@ -232,7 +232,7 @@ export const BeatsAndBarsZoomedOut: Story = {
               <Story />
             </div>
           </BeatsAndBarsProvider>
-        </PlaylistInfoContext>
+        </WaveformViewInfoContext>
       </DevicePixelRatioProvider>
     ),
   ],
@@ -259,7 +259,7 @@ export const BeatsAndBarsCustomLabels: Story = {
   decorators: [
     (Story) => (
       <DevicePixelRatioProvider>
-        <PlaylistInfoContext value={createPlaylistInfo(1000)}>
+        <WaveformViewInfoContext value={createViewInfo(1000)}>
           <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]} snapTo="beat">
             <div style={{ padding: '1rem' }}>
               <p style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
@@ -268,7 +268,7 @@ export const BeatsAndBarsCustomLabels: Story = {
               <Story />
             </div>
           </BeatsAndBarsProvider>
-        </PlaylistInfoContext>
+        </WaveformViewInfoContext>
       </DevicePixelRatioProvider>
     ),
   ],

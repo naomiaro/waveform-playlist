@@ -1,8 +1,8 @@
 import { useState, useCallback, useRef, type RefObject } from 'react';
-import type { PlaylistEngine } from '@waveform-playlist/engine';
+import type { EditorEngine } from '@waveform-playlist/engine';
 
 export interface UseSelectionStateProps {
-  engineRef: RefObject<PlaylistEngine | null>;
+  engineRef: RefObject<EditorEngine | null>;
 }
 
 /** A selection as it is stored: `start <= end`, both 0 or later. */

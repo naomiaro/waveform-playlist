@@ -17,7 +17,7 @@ test.describe('Stem Tracks Example', () => {
     // Wait for Docusaurus to hydrate
     await page.waitForSelector('h1:has-text("Stem Tracks")', { timeout: 30000 });
     // Wait for playlist to be ready (all tracks loaded)
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
   });
 
   test.describe('Playback Controls', () => {
@@ -489,7 +489,7 @@ test.describe('Stem Tracks Example — track controls while loading', () => {
     const pan = page.getByRole('slider', { name: 'Pan', exact: true }).first();
 
     await expect(mute).toBeVisible({ timeout: 30000 });
-    await expect(page.locator('[data-playlist-state="ready"]')).toHaveCount(0);
+    await expect(page.locator('[data-waveform-state="ready"]')).toHaveCount(0);
     await expect(mute).toBeEnabled();
     await expect(solo).toBeEnabled();
     await expect(volume).toBeEnabled();
@@ -500,10 +500,10 @@ test.describe('Stem Tracks Example — track controls while loading', () => {
     await expect(mute).toHaveAttribute('aria-pressed', 'false');
     await mute.click();
     await expect(mute).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('[data-playlist-state="ready"]')).toHaveCount(0);
+    await expect(page.locator('[data-waveform-state="ready"]')).toHaveCount(0);
 
     release();
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
 
     // The audio arriving does not reset the mix, and every control stays enabled.
     await expect(mute).toHaveAttribute('aria-pressed', 'true');
@@ -535,17 +535,17 @@ test.describe('Stem Tracks Example — while a file is loading', () => {
     });
 
     await page.goto(`${baseURL}/examples/stem-tracks`);
-    await expect(page.locator('[data-playlist-state="loading"]')).toHaveCount(1, {
+    await expect(page.locator('[data-waveform-state="loading"]')).toHaveCount(1, {
       timeout: 30000,
     });
     await expect(page.locator('[data-clip-container]').first()).toBeVisible({ timeout: 30000 });
     await expect.poll(() => held).toBe(1);
-    const playlist = page.locator('[data-playlist-state]');
+    const playlist = page.locator('[data-waveform-state]');
     const before = await playlist.boundingBox();
     expect(before).toBeTruthy();
 
     release();
-    await expect(page.locator('[data-playlist-state="ready"]')).toHaveCount(1, { timeout: 30000 });
+    await expect(page.locator('[data-waveform-state="ready"]')).toHaveCount(1, { timeout: 30000 });
     const after = await playlist.boundingBox();
     expect(after).toBeTruthy();
     expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(0.5);

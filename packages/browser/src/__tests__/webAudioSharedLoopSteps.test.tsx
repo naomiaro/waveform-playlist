@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// #769: the steps of the WaveformPlaylistProvider animation loop that now come
+// #769: the steps of the WebAudioProvider animation loop that now come
 // from the shared provider internals, seen through the real provider: frame
 // callbacks get the frame's two times, automatic scroll follows the visual
 // time from the first frame when the prop is set, and an annotation that
@@ -13,13 +13,13 @@ import React from 'react';
 import { TestProvider } from './helpers/arrangementProvider';
 import {
   usePlaybackControls,
-  usePlaylistTimeline,
+  useTimeline,
   usePlaybackRefs,
   useIsPlaying,
   useCurrentTime,
   useActiveAnnotation,
   type FrameData,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import type { ClipTrack, AudioClip, AnnotationData } from '@waveform-playlist/core';
 import { createAnnotationStore } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
@@ -111,7 +111,7 @@ let probe: {
 const ProbeChild: React.FC = () => {
   probe = {
     isPlaying: useIsPlaying().isPlaying,
-    isReady: usePlaylistTimeline().isReady,
+    isReady: useTimeline().isReady,
     currentTime: useCurrentTime().currentTime,
     activeAnnotationId: useActiveAnnotation().activeAnnotationId,
     controls: usePlaybackControls(),
@@ -147,7 +147,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-describe('WaveformPlaylistProvider loop, shared steps', () => {
+describe('WebAudioProvider loop, shared steps', () => {
   it('calls registered frame callbacks with the raw and the visual time of the frame', async () => {
     const adapter = await mount();
     const seen: FrameData[] = [];

@@ -2,7 +2,7 @@
 
 React Provider + UI for rendering waveform-playlist tracks as FFT spectrograms — color-mapped time-frequency plots instead of (or alongside) the time-domain waveform.
 
-Wraps [`@dawcore/spectrogram`](https://www.npmjs.com/package/@dawcore/spectrogram), which owns the FFT computation, Web Worker, and chunked rendering. This package supplies the React layer: mount `<SpectrogramProvider>` inside `<WaveformPlaylistProvider>` from [`@waveform-playlist/browser`](https://www.npmjs.com/package/@waveform-playlist/browser).
+Wraps [`@dawcore/spectrogram`](https://www.npmjs.com/package/@dawcore/spectrogram), which owns the FFT computation, Web Worker, and chunked rendering. This package supplies the React layer: mount `<SpectrogramProvider>` inside `<WebAudioProvider>` from [`@waveform-playlist/browser`](https://www.npmjs.com/package/@waveform-playlist/browser).
 
 ## Features
 
@@ -26,7 +26,7 @@ Requires `@waveform-playlist/browser`, `react`, and `styled-components` as peer 
 Wrap your editor with `<SpectrogramProvider>` and set a track's `renderMode`:
 
 ```tsx
-import { WaveformPlaylistProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
 import { audioTrack } from '@waveform-playlist/core';
 import { SpectrogramProvider } from '@waveform-playlist/spectrogram';
 
@@ -36,11 +36,11 @@ function MyEditor() {
   ]);
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement}>
       <SpectrogramProvider config={{ fftSize: 2048, frequencyScale: 'mel' }} colorMap="viridis">
         <Waveform />
       </SpectrogramProvider>
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 ```

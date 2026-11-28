@@ -8,20 +8,20 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
 import React from 'react';
 import { ThemeProvider } from 'styled-components';
-import { Playlist } from '../components/Playlist';
+import { WaveformFrame } from '../components/WaveformFrame';
 import { defaultTheme } from '../wfpl-theme';
 
 afterEach(cleanup);
 
-describe('Playlist className', () => {
+describe('WaveformFrame className', () => {
   it('puts className on the outermost element, next to the state attribute', () => {
     const { container } = render(
       <ThemeProvider theme={defaultTheme}>
-        <Playlist className="my-playlist" data-playlist-state="ready" />
+        <WaveformFrame className="my-playlist" data-waveform-state="ready" />
       </ThemeProvider>
     );
     const root = container.firstElementChild as HTMLElement;
-    expect(root.getAttribute('data-playlist-state')).toBe('ready');
+    expect(root.getAttribute('data-waveform-state')).toBe('ready');
     expect(root.classList.contains('my-playlist')).toBe(true);
   });
 });

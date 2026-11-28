@@ -340,7 +340,7 @@ test.describe('React: an outside change cancels a drag (#848 PR 3)', () => {
   /** The provider's arrangement, reached through React's fiber tree (test code only). */
   const exposeArrangement = (page: Page) =>
     page.evaluate(() => {
-      const el = document.querySelector('[data-playlist-state]') as unknown as Record<
+      const el = document.querySelector('[data-waveform-state]') as unknown as Record<
         string,
         unknown
       >;
@@ -372,7 +372,7 @@ test.describe('React: an outside change cancels a drag (#848 PR 3)', () => {
     baseURL,
   }) => {
     await page.goto(`${baseURL}/examples/multi-clip`);
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
     expect(await exposeArrangement(page)).toBe(true);
     const header = page.locator('[data-clip-id]').first();
     await expect(header).toBeVisible();

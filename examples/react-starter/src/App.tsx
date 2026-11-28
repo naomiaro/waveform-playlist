@@ -1,6 +1,6 @@
 import styled from 'styled-components';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   Waveform,
   PlayButton,
   PauseButton,
@@ -14,7 +14,7 @@ import {
   useArrangementSources,
 } from '@waveform-playlist/browser';
 import { audioTrack } from '@waveform-playlist/core';
-import type { WaveformPlaylistTheme } from '@waveform-playlist/ui-components';
+import type { WaveformTheme } from '@waveform-playlist/ui-components';
 
 // Audio stems served from website/static (Vite publicDir).
 const audioConfigs = [
@@ -25,7 +25,7 @@ const audioConfigs = [
 
 // Amber/gold gradient bars on a dark surface — matches the page chrome.
 // waveOutlineColor is the canvas background; waveFillColor draws the bars.
-const theme: Partial<WaveformPlaylistTheme> = {
+const theme: Partial<WaveformTheme> = {
   waveOutlineColor: '#1d1d26',
   waveFillColor: {
     type: 'linear',
@@ -47,7 +47,7 @@ const theme: Partial<WaveformPlaylistTheme> = {
       { offset: 1, color: '#e8c090' },
     ],
   },
-  playlistBackgroundColor: '#16161e',
+  tracksBackgroundColor: '#16161e',
   timescaleBackgroundColor: '#1d1d26',
   timeColor: '#9a9aa6',
   playheadColor: '#d08070',
@@ -125,13 +125,13 @@ export function App() {
       <Header>
         <h1>Waveform Playlist — React multitrack starter</h1>
         <p>
-          <code>WaveformPlaylistProvider</code> with the default Tone.js engine: three stems,
+          <code>WebAudioProvider</code> with the default Tone.js engine: three stems,
           mute/solo/volume/pan per track, zoom, and master volume. Audio starts on the first
           Play click — never before a user gesture.
         </p>
       </Header>
 
-      <WaveformPlaylistProvider
+      <WebAudioProvider
         arrangement={arrangement}
         sampleRate={48000}
         samplesPerPixel={1024}
@@ -162,7 +162,7 @@ export function App() {
         <WaveformViewOptions waveHeight={90} barWidth={3} barGap={1} roundedBars>
           <Waveform />
         </WaveformViewOptions>
-      </WaveformPlaylistProvider>
+      </WebAudioProvider>
     </Page>
   );
 }

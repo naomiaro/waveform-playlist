@@ -2,7 +2,7 @@
 '@waveform-playlist/engine': major
 ---
 
-engine: mixer moves are undo steps (#843). `setTrackVolume`, `setTrackMute`, `setTrackSolo` and `setTrackPan`, on the arrangement and on `PlaylistEngine`, take a last argument `options?: MixerChangeOptions` (exported type):
+engine: mixer moves are undo steps (#843). `setTrackVolume`, `setTrackMute`, `setTrackSolo` and `setTrackPan`, on the arrangement and on `EditorEngine`, take a last argument `options?: MixerChangeOptions` (exported type):
 
 - By default each call is an undo step (it clears redo, like every other edit). Before, the mix was never an undo step.
 - `{ gesture: id }`: calls with the same id, one after another, are one undo step (a fader drag from press to release). Another undo step, an undo, a redo, `clearHistory`, `setTracks` or a transaction in between ends that step; a take's mute (`setTrackRecording`), a call that changes nothing and an `{ undoable: false }` call that leaves the step do not. A gesture that ends where its step began leaves no step, and the history it found comes back: the redo states its first call cleared, and a step the undo limit evicted for it.
@@ -13,6 +13,6 @@ Undo, redo and `abortTransaction` bring back the mix of the state they return to
 
 The gesture ids of one control are made by `createMixerGesture()` from `@waveform-playlist/core`.
 
-The take's mute: `setTrackRecording(trackId, recording)` (arrangement and engine) marks the track a take is recording onto, and `arrangement.recordingTrackIds` is the set of those ids (`PlaylistEngine.recordingTrackIds` reads the same set). Such a track plays muted for the take (`getState().tracks` and the adapter have it muted) while its mute in `getMixer()` stays as it is and comes back when the take ends. It is not an undo step, and undo, redo, an abort, `setTracks` and `clearHistory` do not change which tracks are recording. It is not a record-arm.
+The take's mute: `setTrackRecording(trackId, recording)` (arrangement and engine) marks the track a take is recording onto, and `arrangement.recordingTrackIds` is the set of those ids (`EditorEngine.recordingTrackIds` reads the same set). Such a track plays muted for the take (`getState().tracks` and the adapter have it muted) while its mute in `getMixer()` stays as it is and comes back when the take ends. It is not an undo step, and undo, redo, an abort, `setTracks` and `clearHistory` do not change which tracks are recording. It is not a record-arm.
 
 The keys an engine recognises an arrangement by moved on (to `/v3`, with `addTrack`'s `index`: see that changeset), because the interface the engine uses by name changed: an engine and an arrangement from copies of the package on either side of this change refuse each other (the engine throws that the `arrangement` option must be an arrangement made by `createArrangement()`).

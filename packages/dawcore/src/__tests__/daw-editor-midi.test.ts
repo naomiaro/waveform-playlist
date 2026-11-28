@@ -442,9 +442,9 @@ describe('splitAtPlayhead on a MIDI clip (#838)', () => {
   ];
 
   async function engineWithMidiTrack() {
-    const { PlaylistEngine } = await import('@waveform-playlist/engine');
+    const { EditorEngine } = await import('@waveform-playlist/engine');
     const { createClip, createTrack } = await import('@waveform-playlist/core');
-    const engine = new PlaylistEngine({ sampleRate: 48000 });
+    const engine = new EditorEngine({ sampleRate: 48000 });
     const clip = {
       ...createClip({
         startSample: 0,

@@ -24,10 +24,10 @@ vi.mock('../hooks/useExportWav', () => ({
     error: null,
   }),
 }));
-vi.mock('../contexts/playlistContexts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../contexts/playlistContexts')>()),
-  usePlaylistTimeline: () => ({ tracks: [{ id: 'A', clips: [] }] }),
-  usePlaylistMixer: () => ({ trackStates: [{ muted: false, soloed: false, volume: 1, pan: 0 }] }),
+vi.mock('../contexts/providerContexts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../contexts/providerContexts')>()),
+  useTimeline: () => ({ tracks: [{ id: 'A', clips: [] }] }),
+  useMixer: () => ({ trackStates: [{ muted: false, soloed: false, volume: 1, pan: 0 }] }),
 }));
 
 import { act, cleanup, render } from '@testing-library/react';

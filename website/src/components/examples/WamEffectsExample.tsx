@@ -7,7 +7,7 @@ import {
   supportsNativeContextMode,
 } from '@waveform-playlist/playout';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   PlayButton,
   PauseButton,
   StopButton,
@@ -731,7 +731,7 @@ export function WamEffectsExample() {
         </div>
       </RacksRow>
 
-      <WaveformPlaylistProvider
+      <WebAudioProvider
         arrangement={arrangement}
         trackEffects={trackFx.getTrackEffectsFunction}
         sampleRate={48000}
@@ -746,7 +746,7 @@ export function WamEffectsExample() {
           offlineMaster={offlineMaster}
           createOfflineTrackEffects={trackFx.createOfflineTrackEffectsFunction}
         />
-      </WaveformPlaylistProvider>
+      </WebAudioProvider>
     </Container>
   );
 }

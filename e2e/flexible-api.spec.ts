@@ -13,7 +13,7 @@ test.describe('Flexible API Example', () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/flexible-api`);
     await page.waitForSelector('h1:has-text("Flexible API Example")', { timeout: 30000 });
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
   });
 
   // The page's own selection fields (Radix) commit on blur or Enter (#815):

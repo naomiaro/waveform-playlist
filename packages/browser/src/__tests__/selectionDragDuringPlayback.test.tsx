@@ -18,12 +18,12 @@ import {
   IsPlayingContext,
   PlaybackControlsContext,
   SelectionContext,
-  PlaylistSettingsContext,
-  PlaylistViewContext,
-  PlaylistZoomContext,
+  DisplaySettingsContext,
+  AudioSettingsContext,
+  ZoomContext,
   type PlaybackControlsContextValue,
-  type PlaylistViewContextValue,
-} from '../contexts/playlistContexts';
+  type AudioSettingsContextValue,
+} from '../contexts/providerContexts';
 import {
   useSelectionDrag,
   AutomaticScrollFlag,
@@ -74,11 +74,11 @@ interface Scene {
 function mount(initial: Scene) {
   const ui = ({ isPlaying, isAutomaticScroll = false }: Scene) => (
     <PlaybackControlsContext value={CONTROLS}>
-      <PlaylistSettingsContext value={{ timeFormat: 'hh:mm:ss.uuu', isAutomaticScroll }}>
+      <DisplaySettingsContext value={{ timeFormat: 'hh:mm:ss.uuu', isAutomaticScroll }}>
         <IsPlayingContext value={{ isPlaying }}>
           <Surface />
         </IsPlayingContext>
-      </PlaylistSettingsContext>
+      </DisplaySettingsContext>
     </PlaybackControlsContext>
   );
   const utils = render(ui(initial));
@@ -373,7 +373,7 @@ describe('while playing, with automatic scroll on, a press and its release are o
 });
 
 describe('the selection highlight shows the preview in place of the selection', () => {
-  const VIEW = { sampleRate: 1000 } as unknown as PlaylistViewContextValue;
+  const VIEW = { sampleRate: 1000 } as unknown as AudioSettingsContextValue;
   const ZOOM = { samplesPerPixel: 1000, canZoomIn: false, canZoomOut: false };
 
   function highlight(): { left: string; width: string } | null {
@@ -386,15 +386,15 @@ describe('the selection highlight shows the preview in place of the selection', 
     const handle = createValueSource<SelectionRange | null>(null);
     render(
       <ThemeProvider theme={defaultTheme}>
-        <PlaylistViewContext value={VIEW}>
-          <PlaylistZoomContext value={ZOOM}>
+        <AudioSettingsContext value={VIEW}>
+          <ZoomContext value={ZOOM}>
             <SelectionContext value={{ selectionStart: 10, selectionEnd: 30 }}>
               <SelectionPreviewContext value={handle.source}>
                 <WaveformSelection />
               </SelectionPreviewContext>
             </SelectionContext>
-          </PlaylistZoomContext>
-        </PlaylistViewContext>
+          </ZoomContext>
+        </AudioSettingsContext>
       </ThemeProvider>
     );
     expect(highlight()).toEqual({ left: '10px', width: '20px' });
@@ -414,13 +414,13 @@ describe('the selection highlight shows the preview in place of the selection', 
   it('with no preview source above (no view around it) it draws the selection', () => {
     render(
       <ThemeProvider theme={defaultTheme}>
-        <PlaylistViewContext value={VIEW}>
-          <PlaylistZoomContext value={ZOOM}>
+        <AudioSettingsContext value={VIEW}>
+          <ZoomContext value={ZOOM}>
             <SelectionContext value={{ selectionStart: 10, selectionEnd: 30 }}>
               <WaveformSelection />
             </SelectionContext>
-          </PlaylistZoomContext>
-        </PlaylistViewContext>
+          </ZoomContext>
+        </AudioSettingsContext>
       </ThemeProvider>
     );
     expect(highlight()).toEqual({ left: '10px', width: '20px' });

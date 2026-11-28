@@ -17,11 +17,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import { TestProvider, testArrangement } from './helpers/arrangementProvider';
-import {
-  usePlaybackControls,
-  usePlaylistTimeline,
-  useIsPlaying,
-} from '../contexts/playlistContexts';
+import { usePlaybackControls, useTimeline, useIsPlaying } from '../contexts/providerContexts';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { Arrangement, PlayoutAdapter } from '@waveform-playlist/engine';
 import type { EffectsFunction } from '@waveform-playlist/playout';
@@ -113,7 +109,7 @@ let probe: Probe;
 const ProbeChild: React.FC = () => {
   const { isPlaying } = useIsPlaying();
   const { play, stop, pause, seekTo } = usePlaybackControls();
-  const { isReady } = usePlaylistTimeline();
+  const { isReady } = useTimeline();
   probe = { isPlaying, isReady, play, stop, pause, seekTo };
   return null;
 };

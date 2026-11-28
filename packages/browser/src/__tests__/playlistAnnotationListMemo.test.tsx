@@ -9,7 +9,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import { TestProvider } from './helpers/arrangementProvider';
-import { usePlaybackControls, usePlaylistTimeline } from '../contexts/playlistContexts';
+import { usePlaybackControls, useTimeline } from '../contexts/providerContexts';
 import {
   AnnotationIntegrationContext,
   type AnnotationIntegration,
@@ -94,13 +94,13 @@ const INTEGRATION = { AnnotationText: FakeAnnotationText } as unknown as Annotat
 
 let probe: {
   controls: ReturnType<typeof usePlaybackControls>;
-  data: ReturnType<typeof usePlaylistTimeline>;
+  data: ReturnType<typeof useTimeline>;
 };
 
 const ProbeChild: React.FC = () => {
   probe = {
     controls: usePlaybackControls(),
-    data: usePlaylistTimeline(),
+    data: useTimeline(),
   };
   return null;
 };
@@ -137,7 +137,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-describe('AnnotationList under WaveformPlaylistProvider (#740)', () => {
+describe('AnnotationList under WebAudioProvider (#740)', () => {
   it('an active-annotation change reaches the list and changes nothing else it is given', async () => {
     await mount();
     const before = last();

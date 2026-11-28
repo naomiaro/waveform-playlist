@@ -27,10 +27,10 @@ import {
   useEngineRefs,
   useIsPlaying,
   usePlaybackControls,
-  usePlaylistMixer,
-  usePlaylistTimeline,
+  useMixer,
+  useTimeline,
   useSelection,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts';
 import {
   adapterFactory,
@@ -48,8 +48,8 @@ if (typeof globalThis.requestAnimationFrame === 'undefined') {
 }
 
 interface Probe {
-  timeline: ReturnType<typeof usePlaylistTimeline>;
-  mixer: ReturnType<typeof usePlaylistMixer>;
+  timeline: ReturnType<typeof useTimeline>;
+  mixer: ReturnType<typeof useMixer>;
   isPlaying: boolean;
   currentTime: number;
   selection: ReturnType<typeof useSelection>;
@@ -63,8 +63,8 @@ let probe: Probe;
 
 const ProbeChild: React.FC = () => {
   probe = {
-    timeline: usePlaylistTimeline(),
-    mixer: usePlaylistMixer(),
+    timeline: useTimeline(),
+    mixer: useMixer(),
     isPlaying: useIsPlaying().isPlaying,
     currentTime: useCurrentTime().currentTime,
     selection: useSelection(),
@@ -354,7 +354,7 @@ describe('Play before the first ready (#812)', () => {
   it('what the warning says to do works: a play from `onReady`, and from a child effect when `isReady` turns true', async () => {
     let playsFromChild = 0;
     const PlayWhenReady: React.FC = () => {
-      const { isReady } = usePlaylistTimeline();
+      const { isReady } = useTimeline();
       const { play } = usePlaybackControls();
       React.useEffect(() => {
         if (!isReady) return;
@@ -395,7 +395,7 @@ describe('Play before the first ready (#812)', () => {
   it('a child that calls play() from a layout effect on the first isReady plays', async () => {
     let playsFromLayout = 0;
     const PlayWhenReadyInLayout: React.FC = () => {
-      const { isReady } = usePlaylistTimeline();
+      const { isReady } = useTimeline();
       const { play } = usePlaybackControls();
       React.useLayoutEffect(() => {
         if (!isReady) return;

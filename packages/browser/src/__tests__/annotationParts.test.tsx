@@ -5,7 +5,7 @@
 // edge drag wired inside), `AnnotationList` (anywhere under either provider),
 // and one home for editable / link endpoints / continuous play: provider
 // state, read with `useAnnotationOptions()`. Every case below runs under
-// `WaveformPlaylistProvider` and under `MediaElementPlaylistProvider`.
+// `WebAudioProvider` and under `MediaElementProvider`.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, waitFor, cleanup, fireEvent } from '@testing-library/react';
@@ -76,15 +76,15 @@ import { createAnnotationStore } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import * as browser from '../index';
 import { TestProvider } from './helpers/arrangementProvider';
-import { MediaElementPlaylistProvider } from '../MediaElementPlaylistContext';
+import { MediaElementProvider } from '../MediaElementProvider';
 import {
   usePlaybackControls,
   useAnnotations,
   useActiveAnnotation,
   useAnnotationOptions,
   useIsPlaying,
-  usePlaylistTimeline,
-} from '../contexts/playlistContexts';
+  useTimeline,
+} from '../contexts/providerContexts';
 import {
   AnnotationIntegrationContext,
   type AnnotationIntegration,
@@ -251,11 +251,11 @@ const ProbeChild: React.FC = () => {
 // The multitrack provider is ready when its engine is built.
 let timelineReady = false;
 const TimelineReadyProbe: React.FC = () => {
-  timelineReady = usePlaylistTimeline().isReady;
+  timelineReady = useTimeline().isReady;
   return null;
 };
 
-type Kind = 'WaveformPlaylistProvider' | 'MediaElementPlaylistProvider';
+type Kind = 'WebAudioProvider' | 'MediaElementProvider';
 type AnnotationListProp = {
   annotations?: AnnotationData[];
   editable?: boolean;
@@ -303,7 +303,7 @@ async function mount(kind: Kind, children: React.ReactNode, options: MountOption
   };
   const tree = (content: React.ReactNode, annotationList: AnnotationListProp = firstList) => (
     <AnnotationIntegrationContext value={integration}>
-      {kind === 'WaveformPlaylistProvider' ? (
+      {kind === 'WebAudioProvider' ? (
         <TestProvider
           tracks={options.tracks ?? TRACKS}
           sampleRate={SAMPLE_RATE}
@@ -318,7 +318,7 @@ async function mount(kind: Kind, children: React.ReactNode, options: MountOption
           {content}
         </TestProvider>
       ) : (
-        <MediaElementPlaylistProvider
+        <MediaElementProvider
           track={MEDIA_TRACK}
           samplesPerPixel={882}
           createPlayout={createPlayout}
@@ -328,14 +328,12 @@ async function mount(kind: Kind, children: React.ReactNode, options: MountOption
         >
           <ProbeChild />
           {content}
-        </MediaElementPlaylistProvider>
+        </MediaElementProvider>
       )}
     </AnnotationIntegrationContext>
   );
   const view = render(tree(children));
-  await waitFor(() =>
-    expect(kind === 'WaveformPlaylistProvider' ? timelineReady : ready).toBe(true)
-  );
+  await waitFor(() => expect(kind === 'WebAudioProvider' ? timelineReady : ready).toBe(true));
   await act(async () => {});
   return {
     ...view,
@@ -357,7 +355,7 @@ const lastDrag = () => dragOptions[dragOptions.length - 1];
 
 /** A root of the right kind with the tracks and the given parts. */
 const view = (kind: Kind, parts: React.ReactNode) =>
-  kind === 'WaveformPlaylistProvider' ? (
+  kind === 'WebAudioProvider' ? (
     <WaveformRoot>
       <WaveformTracks />
       {parts}
@@ -408,7 +406,7 @@ describe('the annotation exports (#686)', () => {
   });
 });
 
-describe.each<Kind>(['WaveformPlaylistProvider', 'MediaElementPlaylistProvider'])(
+describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
   'annotation options under %s (#686)',
   (kind) => {
     it('start from the annotationList prop and have one home', async () => {
@@ -511,7 +509,7 @@ describe.each<Kind>(['WaveformPlaylistProvider', 'MediaElementPlaylistProvider']
   }
 );
 
-describe.each<Kind>(['WaveformPlaylistProvider', 'MediaElementPlaylistProvider'])(
+describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
   'AnnotationList under %s (#686)',
   (kind) => {
     it('hands the list the annotations and the options of the provider', async () => {
@@ -660,7 +658,7 @@ describe.each<Kind>(['WaveformPlaylistProvider', 'MediaElementPlaylistProvider']
   }
 );
 
-describe.each<Kind>(['WaveformPlaylistProvider', 'MediaElementPlaylistProvider'])(
+describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
   'WaveformAnnotationBoxes under %s (#686)',
   (kind) => {
     it('draws a box per annotation, 30 px high, labelled with the id', async () => {
@@ -788,12 +786,12 @@ describe.each<Kind>(['WaveformPlaylistProvider', 'MediaElementPlaylistProvider']
   }
 );
 
-describe.each<Kind>(['WaveformPlaylistProvider', 'MediaElementPlaylistProvider'])(
+describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
   'the ready-made composition under %s (#686)',
   (kind) => {
-    const Composition = (
-      kind === 'WaveformPlaylistProvider' ? Waveform : MediaElementWaveform
-    ) as React.FC<Record<string, unknown>>;
+    const Composition = (kind === 'WebAudioProvider' ? Waveform : MediaElementWaveform) as React.FC<
+      Record<string, unknown>
+    >;
 
     it('draws the boxes and the list with their defaults', async () => {
       const { container } = await mount(kind, <Composition />);
@@ -849,7 +847,7 @@ describe('how far the edge of an annotation can be dragged (#686)', () => {
     // Four seconds of audio in a timeline drawn 60 s long (a view that fills
     // its container, a take being recorded): given through the extent.
     await mount(
-      'WaveformPlaylistProvider',
+      'WebAudioProvider',
       <WaveformExtentContext value={{ displayDuration: 60, tracksFullWidth: 3000 }}>
         <WaveformAnnotationBoxes />
       </WaveformExtentContext>
@@ -860,8 +858,8 @@ describe('how far the edge of an annotation can be dragged (#686)', () => {
 
   it('multitrack, no audio: over the 60 s that an empty timeline is drawn', async () => {
     const { container } = await mount(
-      'WaveformPlaylistProvider',
-      view('WaveformPlaylistProvider', <WaveformAnnotationBoxes />),
+      'WebAudioProvider',
+      view('WebAudioProvider', <WaveformAnnotationBoxes />),
       { tracks: [] }
     );
     expect(container.querySelectorAll('[data-box]')).toHaveLength(3);
@@ -874,7 +872,7 @@ describe('how far the edge of an annotation can be dragged (#686)', () => {
 describe('the annotation shortcuts read the options of the provider (#686)', () => {
   it('Shift+{ moves the end of the active annotation, and the next start with link endpoints on', async () => {
     const onStoreChange = vi.fn();
-    await mount('WaveformPlaylistProvider', <KeyboardShortcuts annotations />, {
+    await mount('WebAudioProvider', <KeyboardShortcuts annotations />, {
       annotationList: { annotations: ANNOTATIONS, linkEndpoints: true },
       onStoreChange,
     });
@@ -897,7 +895,7 @@ describe('the annotation shortcuts read the options of the provider (#686)', () 
 });
 
 // Here because this file mounts both providers; not an annotation part.
-describe.each<Kind>(['WaveformPlaylistProvider', 'MediaElementPlaylistProvider'])(
+describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
   'SelectionTimeInputs under %s (#770)',
   (kind) => {
     it('shows the provider time format, also when it is set from code and no select is on the page', async () => {

@@ -25,11 +25,7 @@ vi.mock('../hooks/useDragSensors', () => ({ useDragSensors: () => [] }));
 import { act, cleanup, waitFor } from '@testing-library/react';
 import React, { startTransition } from 'react';
 import type { Arrangement } from '@waveform-playlist/engine';
-import {
-  useArrangement,
-  useEditorControls,
-  usePlaylistTimeline,
-} from '../contexts/playlistContexts';
+import { useArrangement, useEditorControls, useTimeline } from '../contexts/providerContexts';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { renderWithArrangement } from './helpers/arrangementProvider';
 import { clip, track } from './helpers/engineHarness';
@@ -41,7 +37,7 @@ let ready = false;
 const Probe: React.FC = () => {
   editor = useEditorControls();
   arrangement = useArrangement();
-  ready = usePlaylistTimeline().isReady;
+  ready = useTimeline().isReady;
   return null;
 };
 

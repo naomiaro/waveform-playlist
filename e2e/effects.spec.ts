@@ -108,7 +108,7 @@ test.describe('Effects Example', () => {
     // Wait for page to load
     await page.waitForSelector('h1:has-text("Effects")', { timeout: 30000 });
     // Wait for playlist to be ready (all tracks loaded)
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
   });
 
   test.describe('Effect Selection', () => {
@@ -264,7 +264,7 @@ test.describe('Effects Example', () => {
       await expect(page.getByRole('button', { name: 'FX 1' }).first()).toBeVisible();
     });
 
-    // `waveform-playlist:ready` fires once per provider mount (#812), so it
+    // `webaudio-provider:ready` fires once per provider mount (#812), so it
     // cannot count engine builds any more; that an added track builds no
     // engine is a unit test of the browser package (`engineLifetime.test.tsx`).
     // Here: the added file gets its own track with an FX button, its clip
@@ -288,7 +288,7 @@ test.describe('Effects Example', () => {
       await expect(rows.nth(4).locator('[data-clip-placeholder="true"]')).toHaveCount(0, {
         timeout: 10000,
       });
-      await expect(page.locator('[data-playlist-state="ready"]')).toHaveCount(1);
+      await expect(page.locator('[data-waveform-state="ready"]')).toHaveCount(1);
     });
   });
 

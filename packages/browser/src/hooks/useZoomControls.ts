@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, startTransition, type RefObject } from 'react';
-import type { PlaylistEngine } from '@waveform-playlist/engine';
+import type { EditorEngine } from '@waveform-playlist/engine';
 
 /** The levels zoom steps through when the provider is given none. */
 export const DEFAULT_ZOOM_LEVELS: readonly number[] = [256, 512, 1024, 2048, 4096, 8192];
@@ -32,7 +32,7 @@ export interface ZoomControls {
 }
 
 export interface UseZoomControlsProps {
-  engineRef: RefObject<PlaylistEngine | null>;
+  engineRef: RefObject<EditorEngine | null>;
   /**
    * Where the zoom is kept outside render, holding the initial zoom. Made by
    * the caller, because a new engine is built with it and the engine's

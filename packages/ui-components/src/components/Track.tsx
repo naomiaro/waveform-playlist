@@ -1,6 +1,6 @@
 import React, { FunctionComponent, ReactNode } from 'react';
 import styled from 'styled-components';
-import { usePlaylistInfo } from '../contexts/PlaylistInfo';
+import { useWaveformViewInfo } from '../contexts/WaveformViewInfo';
 import { CLIP_HEADER_HEIGHT } from './ClipHeader';
 
 interface ContainerProps {
@@ -60,7 +60,7 @@ export const Track: FunctionComponent<TrackProps> = ({
   trackId,
   isSelected = false,
 }) => {
-  const { waveHeight } = usePlaylistInfo();
+  const { waveHeight } = useWaveformViewInfo();
   return (
     <Container
       $numChannels={numChannels}

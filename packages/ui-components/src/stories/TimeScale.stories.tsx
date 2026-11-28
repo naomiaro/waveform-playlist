@@ -3,11 +3,11 @@ import React from 'react';
 import { useTheme } from 'styled-components';
 import { TimeScale } from '../components/TimeScale';
 import type { PrecomputedTickData } from '../components/TimeScale';
-import { PlaylistInfoContext } from '../contexts/PlaylistInfo';
+import { WaveformViewInfoContext } from '../contexts/WaveformViewInfo';
 import { DevicePixelRatioProvider } from '../contexts/DevicePixelRatio';
-import type { WaveformPlaylistTheme } from '../wfpl-theme';
+import type { WaveformTheme } from '../wfpl-theme';
 
-const playlistInfo = {
+const viewInfo = {
   sampleRate: 48000,
   samplesPerPixel: 1000,
   waveHeight: 80,
@@ -57,7 +57,7 @@ function buildTickData(
 
 // Wrapper component that gets theme from context and passes it as prop
 const TimeScaleWithTheme = (props: Omit<React.ComponentProps<typeof TimeScale>, 'theme'>) => {
-  const theme = useTheme() as WaveformPlaylistTheme;
+  const theme = useTheme() as WaveformTheme;
   return <TimeScale {...props} theme={theme} />;
 };
 
@@ -76,11 +76,11 @@ const meta: Meta<typeof TimeScaleWithTheme> = {
           : { backgroundColor: '#f5f5f5' };
       return (
         <DevicePixelRatioProvider>
-          <PlaylistInfoContext value={playlistInfo}>
+          <WaveformViewInfoContext value={viewInfo}>
             <div style={{ background: theme.backgroundColor, padding: '1rem' }}>
               <Story />
             </div>
-          </PlaylistInfoContext>
+          </WaveformViewInfoContext>
         </DevicePixelRatioProvider>
       );
     },

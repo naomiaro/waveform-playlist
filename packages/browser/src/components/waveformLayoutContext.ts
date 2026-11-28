@@ -10,7 +10,7 @@
  */
 import { createContext, use } from 'react';
 import type { RenderMode, TrackKind } from '@waveform-playlist/core';
-import type { TrackClipPeaks } from '../WaveformPlaylistContext';
+import type { TrackClipPeaks } from '../WebAudioProvider';
 import type { TrackLayout } from '../utils/trackOrderPreview';
 import type { SpectrogramTrackHelpers } from './TrackRows';
 

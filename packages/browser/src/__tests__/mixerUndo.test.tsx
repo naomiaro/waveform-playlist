@@ -17,8 +17,8 @@ import {
   WaveformTrackControls,
   WaveformTracks,
   useTrack,
-  usePlaylistMixer,
-  usePlaylistTimeline,
+  useMixer,
+  useTimeline,
   useEditorControls,
   useUndoRedo,
   type EditorControlsContextValue,
@@ -64,8 +64,8 @@ let probe: {
   controls: EditorControlsContextValue;
 };
 const Probe: React.FC = () => {
-  const { isReady } = usePlaylistTimeline();
-  const { trackStates } = usePlaylistMixer();
+  const { isReady } = useTimeline();
+  const { trackStates } = useMixer();
   const { canUndo, canRedo } = useUndoRedo();
   probe = { isReady, trackStates, canUndo, canRedo, controls: useEditorControls() };
   return null;

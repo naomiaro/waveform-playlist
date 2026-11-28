@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
-// #688, part 1: MediaElementPlaylistProvider plays, stops, seeks and selects
-// the way WaveformPlaylistProvider does, so one set of controls can serve
+// #688, part 1: MediaElementProvider plays, stops, seeks and selects
+// the way WebAudioProvider does, so one set of controls can serve
 // both. Each case here is a behaviour the maintainer chose (2026-11-11).
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -10,7 +10,7 @@ import React from 'react';
 import WaveformData from 'waveform-data';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import { createAnnotationStore } from '@waveform-playlist/core';
-import { MediaElementPlaylistProvider } from '../MediaElementPlaylistContext';
+import { MediaElementProvider } from '../MediaElementProvider';
 import {
   useIsPlaying,
   useCurrentTime,
@@ -19,7 +19,7 @@ import {
   useMediaElementTrack,
   useActiveAnnotation,
   useSelection,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import { ComposedMediaElementWaveform } from './testCompositions';
 
 const SAMPLE_RATE = 44100;
@@ -192,7 +192,7 @@ async function mount(options: MountOptions = {}) {
   const { annotations: storeStart = [], ...annotationOptions } = options.annotationList ?? {};
   const annotationStore = createAnnotationStore(storeStart);
   const tree = (track = TRACK) => (
-    <MediaElementPlaylistProvider
+    <MediaElementProvider
       track={track}
       samplesPerPixel={SAMPLES_PER_PIXEL}
       createPlayout={createPlayout}
@@ -204,7 +204,7 @@ async function mount(options: MountOptions = {}) {
     >
       <ProbeChild />
       {options.playlist ? <ComposedMediaElementWaveform /> : null}
-    </MediaElementPlaylistProvider>
+    </MediaElementProvider>
   );
   const view = render(tree());
   await act(async () => {});
@@ -715,9 +715,9 @@ describe('Play before the player exists is queued', () => {
       throw new Error('no engine');
     }) as unknown as () => MediaElementPlayout;
     render(
-      <MediaElementPlaylistProvider track={TRACK} createPlayout={createPlayout} onError={onError}>
+      <MediaElementProvider track={TRACK} createPlayout={createPlayout} onError={onError}>
         <ProbeChild />
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     );
     await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
     await act(async () => {
@@ -736,9 +736,9 @@ describe('a custom playout must report its events', () => {
     const bare = { ...createFakePlayout(), on: undefined };
     const createPlayout = (() => bare) as unknown as () => MediaElementPlayout;
     render(
-      <MediaElementPlaylistProvider track={TRACK} createPlayout={createPlayout} onError={onError}>
+      <MediaElementProvider track={TRACK} createPlayout={createPlayout} onError={onError}>
         <ProbeChild />
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     );
     await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
     expect(probe.data.isReady).toBe(false);
@@ -1003,9 +1003,9 @@ describe('players that are gone', () => {
       });
     }) as unknown as () => MediaElementPlayout;
     const tree = (track: typeof TRACK) => (
-      <MediaElementPlaylistProvider track={track} createPlayout={createPlayout} onError={onError}>
+      <MediaElementProvider track={track} createPlayout={createPlayout} onError={onError}>
         <ProbeChild />
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     );
     const view = render(tree(TRACK));
     await act(async () => {});
@@ -1063,10 +1063,10 @@ describe('review round 1 (#782)', () => {
     const playout = createFakePlayout();
     const createPlayout = (() => playout) as unknown as () => MediaElementPlayout;
     render(
-      <MediaElementPlaylistProvider track={TRACK} createPlayout={createPlayout}>
+      <MediaElementProvider track={TRACK} createPlayout={createPlayout}>
         <ProbeChild />
         <PlayOnMount source={TRACK.source} />
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     );
     await act(async () => {});
     expect(playout.play).toHaveBeenCalledExactlyOnceWith(undefined, 2);
@@ -1084,10 +1084,10 @@ describe('review round 1 (#782)', () => {
     }) as unknown as () => MediaElementPlayout;
     const onError = vi.fn();
     const tree = (track: typeof TRACK, playOnMount: boolean) => (
-      <MediaElementPlaylistProvider track={track} createPlayout={createPlayout} onError={onError}>
+      <MediaElementProvider track={track} createPlayout={createPlayout} onError={onError}>
         <ProbeChild />
         {playOnMount ? <PlayOnMount source={track.source} /> : null}
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     );
     const view = render(tree(TRACK, false));
     await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
@@ -1224,10 +1224,10 @@ describe('review round 2 (#782)', () => {
     };
     render(
       <React.StrictMode>
-        <MediaElementPlaylistProvider track={TRACK} createPlayout={createPlayout}>
+        <MediaElementProvider track={TRACK} createPlayout={createPlayout}>
           <ProbeChild />
           <PlayOnMount />
-        </MediaElementPlaylistProvider>
+        </MediaElementProvider>
       </React.StrictMode>
     );
     await act(async () => {});

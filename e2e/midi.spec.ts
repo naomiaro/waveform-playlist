@@ -17,7 +17,7 @@ test.describe('MIDI Example', () => {
     // Wait for Docusaurus to hydrate
     await page.waitForSelector('h1:has-text("MIDI Playback")', { timeout: 30000 });
     // Wait for playlist to be ready (all tracks loaded)
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
   });
 
   test('renders one piano-roll track per MIDI channel', async ({ page }) => {
@@ -56,7 +56,7 @@ test.describe('MIDI Example', () => {
     page.on('pageerror', (error) => errors.push(String(error)));
 
     await page.goto(`${baseURL}/examples/midi`);
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
     await expect(page.locator('[data-track-row]')).toHaveCount(TRACK_COUNT);
 
     // A reload loop in the hook would keep re-fetching or re-rendering the
@@ -65,7 +65,7 @@ test.describe('MIDI Example', () => {
 
     expect(midiRequests).toHaveLength(1);
     await expect(page.locator('[data-track-row]')).toHaveCount(TRACK_COUNT);
-    await expect(page.locator('[data-playlist-state="ready"]')).toHaveCount(1);
+    await expect(page.locator('[data-waveform-state="ready"]')).toHaveCount(1);
     expect(errors).toEqual([]);
   });
 

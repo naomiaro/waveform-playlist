@@ -53,4 +53,4 @@ const context = await browser.newContext({
 ```
 
 This produces 2400x1260 retina PNGs in dark mode. Each page waits for
-`[data-playlist-state="ready"]` before capture (except pages without playlists).
+`[data-waveform-state="ready"]` before capture (except pages without playlists).

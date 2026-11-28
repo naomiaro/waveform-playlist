@@ -30,7 +30,7 @@ import {
 } from '@phosphor-icons/react';
 import '@radix-ui/themes/styles.css';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   usePlaybackControls,
   useEditorControls,
   useEngineRefs,
@@ -38,9 +38,9 @@ import {
   useSelection,
   KeyboardShortcuts,
   ClipInteractionProvider,
-  usePlaylistSettings,
-  usePlaylistTimeline,
-  usePlaylistMixer,
+  useDisplaySettings,
+  useTimeline,
+  useMixer,
   useTrack,
   usePlaybackRefs,
   useLoop,
@@ -320,7 +320,7 @@ const TimeField: React.FC<{
 const CustomSelectionInputs: React.FC = () => {
   const { selectionStart, selectionEnd } = useSelection();
   const { setSelection } = usePlaybackControls();
-  const { timeFormat } = usePlaylistSettings();
+  const { timeFormat } = useDisplaySettings();
   const format = timeFormat as TimeFormat;
 
   return (
@@ -347,9 +347,9 @@ const FlexibleApiContent: React.FC = () => {
   const { play, pause, stop, seekTo, setTimeFormat, setAutomaticScroll } = usePlaybackControls();
   const { setMasterVolume, setLoopEnabled, setLoopRegion, zoomIn, zoomOut } = useEditorControls();
   const { currentTimeRef } = usePlaybackRefs();
-  const { timeFormat, isAutomaticScroll } = usePlaylistSettings();
-  const { duration } = usePlaylistTimeline();
-  const { masterVolume } = usePlaylistMixer();
+  const { timeFormat, isAutomaticScroll } = useDisplaySettings();
+  const { duration } = useTimeline();
+  const { masterVolume } = useMixer();
   const { isLoopEnabled, loopStart, loopEnd } = useLoop();
   const { selectionStart, selectionEnd } = useSelection();
   const format = timeFormat as TimeFormat;
@@ -597,7 +597,7 @@ export function FlexibleApiExample() {
             </Flex>
           </Card>
         )}
-        <WaveformPlaylistProvider
+        <WebAudioProvider
           arrangement={arrangement}
           sampleRate={48000}
           samplesPerPixel={512}
@@ -606,7 +606,7 @@ export function FlexibleApiExample() {
           theme={customTheme}
         >
           <FlexibleApiContent />
-        </WaveformPlaylistProvider>
+        </WebAudioProvider>
 
         <Card style={{ marginTop: '2rem', background: 'var(--gray-2)' }}>
           <Flex direction="column" gap="2">
@@ -619,9 +619,9 @@ export function FlexibleApiExample() {
             <ul style={{ margin: 0, paddingLeft: '1.5rem' }}>
               <li><Text size="2" color="gray"><code>usePlaybackControls()</code> - Get <code>play</code>, <code>pause</code>, <code>stop</code> functions; <code>useEditorControls()</code> - Get the mixer, zoom and loop setters</Text></li>
               <li><Text size="2" color="gray"><code>useIsPlaying()</code> and <code>usePlaybackRefs()</code> - Get <code>isPlaying</code>, and <code>currentTimeRef</code> for the live position</Text></li>
-              <li><Text size="2" color="gray"><code>usePlaylistTimeline()</code> and <code>usePlaylistMixer()</code> - Get <code>duration</code>, <code>tracks</code>, <code>masterVolume</code></Text></li>
+              <li><Text size="2" color="gray"><code>useTimeline()</code> and <code>useMixer()</code> - Get <code>duration</code>, <code>tracks</code>, <code>masterVolume</code></Text></li>
               <li><Text size="2" color="gray"><code>useTrack()</code> - Inside the track controls: the track's name, <code>muted</code>, <code>soloed</code>, <code>volume</code> and their setters</Text></li>
-              <li><Text size="2" color="gray"><code>usePlaylistSettings()</code>, <code>usePlaylistView()</code> and <code>useLoop()</code> - Get <code>timeFormat</code>, <code>isAutomaticScroll</code>, <code>sampleRate</code>, and the loop region</Text></li>
+              <li><Text size="2" color="gray"><code>useDisplaySettings()</code>, <code>useAudioSettings()</code> and <code>useLoop()</code> - Get <code>timeFormat</code>, <code>isAutomaticScroll</code>, <code>sampleRate</code>, and the loop region</Text></li>
               <li><Text size="2" color="gray"><code>useSelection()</code> - Get <code>selectionStart</code> and <code>selectionEnd</code></Text></li>
               <li><Text size="2" color="gray"><code>useTimeFormat()</code> - Get <code>formatTime</code> and <code>parseTime</code> for time display/input</Text></li>
               <li><Text size="2" color="gray"><code>renderPlayhead</code> - Custom playhead with triangle marker (see <code>PlayheadWithMarker</code>)</Text></li>

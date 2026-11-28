@@ -25,7 +25,7 @@ Read before touching peak generation, the peak worker, `waveformDataLoader.ts`, 
 
 ### Contexts and render boundaries: `notes/contexts.md`
 
-Read before adding a field to a context, reading a context in a component, changing a hook in `contexts/playlistContexts.ts`, or changing a memo boundary in the visualization.
+Read before adding a field to a context, reading a context in a component, changing a hook in `contexts/providerContexts.ts`, or changing a memo boundary in the visualization.
 
 - Memo Boundaries in the Visualization (#693)
 - Selection Has Its Own Context (#733)
@@ -34,14 +34,14 @@ Read before adding a field to a context, reading a context in a component, chang
 
 ### Provider internals and the shared context objects: `notes/provider-internals.md`
 
-Read before changing `WaveformPlaylistContext.tsx`, `MediaElementPlaylistContext.tsx` or `providerInternals/` (the list of its files, with the hooks `WaveformPlaylistProvider` is made of since #812, is in the first section), or moving a hook between the two providers.
+Read before changing `WebAudioProvider.tsx`, `MediaElementProvider.tsx` or `providerInternals/` (the list of its files, with the hooks `WebAudioProvider` is made of since #812, is in the first section), or moving a hook between the two providers.
 
 - Provider Internals Exist Once (#769)
 - One Set of Context Objects for Both Providers (#688, part 2)
 
 ### The MediaElement provider: `notes/media-element.md`
 
-Read before changing playback, progress or time under `MediaElementPlaylistProvider`.
+Read before changing playback, progress or time under `MediaElementProvider`.
 
 - MediaElement Playback Follows the WebAudio Rules (#688, part 1)
 - MediaElement Progress Overlay
@@ -140,11 +140,11 @@ Moved to the project skill `react-patterns` (they are not specific to this packa
 
 ## The Provider Plays an Arrangement
 
-`WaveformPlaylistProvider` takes a required `arrangement` prop (an `Arrangement` from `@waveform-playlist/engine`, made with `useCreateArrangement`) and has no `tracks`, `onTracksChange` or `deferEngineRebuild` prop (#812). It is a wrapper that keys its body on the arrangement object, so one mount has one arrangement. Each piece of state has one owner, as built:
+`WebAudioProvider` takes a required `arrangement` prop (an `Arrangement` from `@waveform-playlist/engine`, made with `useCreateArrangement`) and has no `tracks`, `onTracksChange` or `deferEngineRebuild` prop (#812). It is a wrapper that keys its body on the arrangement object, so one mount has one arrangement. Each piece of state has one owner, as built:
 
 | State | Owner | Where it is kept | How it is changed and read |
 | --- | --- | --- | --- |
-| Tracks and clips, clips still loading included | the arrangement | the arrangement | Its methods, reached below the provider with `useArrangement()`; `useClipDragHandlers` and `useClipSplitting` call `moveClip`, `trimClip`, `splitClip`. Read with `useArrangementTracks(arrangement)`, or as the provider's derived `usePlaylistTimeline()` |
+| Tracks and clips, clips still loading included | the arrangement | the arrangement | Its methods, reached below the provider with `useArrangement()`; `useClipDragHandlers` and `useClipSplitting` call `moveClip`, `trimClip`, `splitClip`. Read with `useArrangementTracks(arrangement)`, or as the provider's derived `useTimeline()` |
 | Mix by track id, and the mix of every undo and redo state | the arrangement | its mixer map; each saved state holds its own | `setTrackMute` / `Solo` / `Volume` / `Pan` of `useEditorControls()` (and `useTrack()`'s bound actions) call the arrangement's setters with the caller's `MixerChangeOptions` (`useArrangementEditing`): each call an undo step, a `gesture` id makes one drag one step (`<TrackVolumeSlider />` and `<TrackPanSlider />` hold one `createMixerGesture()` (core) each, `useSliderGesture` in `TrackControlPieces.tsx`). Undo and redo bring the mix back (#843). `trackStates` is derived |
 | Undo and redo history | the arrangement | the arrangement | `undo`, `redo` of `useEditorControls()` call it; `canUndo` / `canRedo` are read from it. An engine rebuild does not touch it |
 | Loading state: which sources are pending, loaded or failed | the arrangement (`arrangement.sources`) | the arrangement | `arrangement.retry(src)`. Read with `useArrangementSources(arrangement)`; the provider reads only `pendingCount`, for ready |
@@ -152,12 +152,12 @@ Moved to the project skill `react-patterns` (they are not specific to this packa
 | The trim preview (a trim drag in progress) | the provider | one value source made by `useTrimPreview` | The drag handlers publish and clear it. The dragged clip's view and the root subscribe |
 | Drags in progress (undo and redo do nothing meanwhile, #848) | the provider | one `createDragGuard()` counter (`providerInternals/dragGuard.ts`), not React state | `useClipDragHandlers` (clip move, trim) and `ClipInteractionProvider` (track reorder) begin it at dragstart and end it at dragend and on unmount; `useArrangementEditing`'s `undo` / `redo` read it. Nothing re-renders on it |
 | The engine's lifetime (`engineRef`, `adapterRef`) | the provider | the build effect of `useEngineLifetime` | Nobody else builds or disposes. Built on mount, for a new `effects` function and for other zoom levels; never for a track change |
-| `isReady` and "ready has fired" | the provider | `useReadyOnce` (state `hasBeenReady`, refs `firedRef` and `firstReadyRef`) over `isEngineAttached` of `useEngineLifetime` | Nobody. Read as `usePlaylistTimeline().isReady` |
+| `isReady` and "ready has fired" | the provider | `useReadyOnce` (state `hasBeenReady`, refs `firedRef` and `firstReadyRef`) over `isEngineAttached` of `useEngineLifetime` | Nobody. Read as `useTimeline().isReady` |
 | The take's mute: which track a take is recording onto | the arrangement (`recordingTrackIds`, outside the history) | the arrangement; the provider keeps only `recordingActiveRef` (whether a session is active) | `setRecordingActive` calls `arrangement.setTrackRecording` (one track at a time; `false` clears every recording id). `RecordingTrackContext` reads the set with `useSyncExternalStore`; `trackStates` derives `muted: stored \|\| recording`. The stored mute is never written by a take, so nothing is remembered or written back (#843) |
 | Selection, loop, zoom, master volume, selected track | the provider (#826) | State and refs in the hooks `useSelectionState`, `useLoopState`, `useZoomControls`, `useMasterVolume`, `useSelectedTrack`. The engine there is holds what it was given, as the adapter does: a new engine is given the values when it is built (zoom in its constructor, from the ref `useZoomControls` writes; the rest in `seed`), and nothing is read back from an engine. `useSelectedTrack` clears the id when its track leaves the arrangement | The hooks' setters, engine or not. A call on the engine itself (`useEngineRefs().playoutRef.current.setSelection(…)`) does not reach the provider |
-| `isPlaying`, the cursor position | the provider | React state and refs in `WaveformPlaylistContext.tsx` | `play`, `pause`, `stop`, `seekTo`, `setSelection`, the animation loop, the engine-stop mirror |
+| `isPlaying`, the cursor position | the provider | React state and refs in `WebAudioProvider.tsx` | `play`, `pause`, `stop`, `seekTo`, `setSelection`, the animation loop, the engine-stop mirror |
 
-Derived during render and never written back (`providerInternals/useArrangementView.ts`): `usePlaylistTimeline().tracks` (the arrangement's tracks without their loading clips), `peaksDataArray` (with a placeholder record, `isPlaceholder: true`, for a clip still loading), `duration` (loaded audio only), `trackStates`, `canUndo` / `canRedo`. The refs in that hook and the adapter's audio graph are one-way caches.
+Derived during render and never written back (`providerInternals/useArrangementView.ts`): `useTimeline().tracks` (the arrangement's tracks without their loading clips), `peaksDataArray` (with a placeholder record, `isPlaceholder: true`, for a clip still loading), `duration` (loaded audio only), `trackStates`, `canUndo` / `canRedo`. The refs in that hook and the adapter's audio graph are one-way caches.
 
 - The provider's own writes to the arrangement are the ones a caller asked for through `useEditorControls()` (mixer setters, `reorderTrack`, `undo`, `redo`, the take's mute of `setRecordingActive`) and clearing a recording track's take mute in its cleanup. Nothing in the library edits tracks from inside `arrangement.subscribe` or a `statechange` listener.
 - The arrangement outlives every engine and the provider itself: an engine rebuild, a StrictMode remount and an `<Activity>` hide keep tracks, mix and history.
@@ -177,9 +177,9 @@ package it does not peer on (spectrogram) (#884; root `CLAUDE.md`,
 "Install Hints Name a Range Inside the Peer Range, or a Caret for a Name
 That Is Not a Peer").
 
-- `WaveformPlaylistProvider` accepts `createAdapter?: () => PlayoutAdapter`. When supplied,
+- `WebAudioProvider` accepts `createAdapter?: () => PlayoutAdapter`. When supplied,
   neither `@waveform-playlist/playout` nor `tone` is imported.
-- `MediaElementPlaylistProvider` accepts `createPlayout?: () => MediaElementPlayout`.
+- `MediaElementProvider` accepts `createPlayout?: () => MediaElementPlayout`.
 - **The provider static import graph must stay engine-free** — enforced by
   `src/__tests__/staticEngineImports.test.ts`. Use `import type` for engine types and
   `await import()` for engine values. Adding a static engine import to those files fails CI.
@@ -192,7 +192,7 @@ That Is Not a Peer").
   consumer at 44100 Hz that passes no `sampleRate` prop sees 48000 until then; placeholder
   records are not built before the rate is known (`isSampleRateKnown`).
 - **Removed in 14.0.0:** the `Tone` convenience re-export. Import `tone` directly.
-- **Async effect cancel-race:** making a provider's init effect async (via `await import`) opens a dispose-before-resolve window. Both providers guard with a cancelled flag. For **WaveformPlaylistProvider** it is in `providerInternals/useEngineLifetime.ts`: the build effect's cleanup sets `run.cancelled = true`, and an adapter that resolves after that is disposed inside `buildEngine`'s `if (run.cancelled) { adapter.dispose(); return; }` (the live engine is disposed by the same cleanup: see "The Engine Is Disposed on Unmount"). In **MediaElementPlaylistContext** the cleanup itself disposes the `createdPlayout` capture.
+- **Async effect cancel-race:** making a provider's init effect async (via `await import`) opens a dispose-before-resolve window. Both providers guard with a cancelled flag. For **WebAudioProvider** it is in `providerInternals/useEngineLifetime.ts`: the build effect's cleanup sets `run.cancelled = true`, and an adapter that resolves after that is disposed inside `buildEngine`'s `if (run.cancelled) { adapter.dispose(); return; }` (the live engine is disposed by the same cleanup: see "The Engine Is Disposed on Unmount"). In **MediaElementProvider** the cleanup itself disposes the `createdPlayout` capture.
 - **Test the dynamic-import seam, not the provider:** factory-or-dynamic-import logic lives in
   tiny pure async modules (`resolvePlayoutAdapter`/`resolveMediaElementPlayout`), unit-tested
   directly — `vi.doMock(pkg, () => { throw })` simulates a missing peer (no-peer install-hint
@@ -224,8 +224,8 @@ Uses tsup (same as all other packages). tsup auto-externalizes `dependencies` an
 
 **Key Hooks:**
 
-- `useClipDragHandlers` - Drag-to-move and boundary trimming on the provider's arrangement (`{ snapSamplePosition? }`, the zoom read from `usePlaylistZoom()`; no `tracks`, `engineRef` or `samplesPerPixel` option): a move is one `arrangement.moveClip()` on drop, a trim a view-only preview and then one `arrangement.trimClip()` on release; clips found by id
-- `useClipSplitting` - Split clips at playhead (no options: the zoom is read from `usePlaylistZoom()`); `splitClipAt(trackId, clipId, splitTime)` takes ids and makes one `arrangement.splitClip()`
+- `useClipDragHandlers` - Drag-to-move and boundary trimming on the provider's arrangement (`{ snapSamplePosition? }`, the zoom read from `useZoom()`; no `tracks`, `engineRef` or `samplesPerPixel` option): a move is one `arrangement.moveClip()` on drop, a trim a view-only preview and then one `arrangement.trimClip()` on release; clips found by id
+- `useClipSplitting` - Split clips at playhead (no options: the zoom is read from `useZoom()`); `splitClipAt(trackId, clipId, splitTime)` takes ids and makes one `arrangement.splitClip()`
 - `useKeyboardShortcuts` - Flexible keyboard shortcut system
 - `usePlaybackShortcuts` - Default playback shortcuts (0 = rewind to start)
 - `useAnnotationKeyboardControls` - Annotation navigation, editing, auto-scroll, and playback (`{ store, activeAnnotationId, … }`: the boundary keys update the store's current list, the active annotation found by id)
@@ -235,11 +235,11 @@ Uses tsup (same as all other packages). tsup auto-externalizes `dependencies` an
 - `useSelectionState` - Owns the selection (start/end) and hands it to the engine there is (#826)
 - `useLoopState` - Owns the loop (enabled, start, end), likewise
 - `useSelectedTrack` - Owns the selected track ID, likewise; clears it when the track leaves the arrangement
-- `useZoomControls` - Owns the zoom (samplesPerPixel; steps through the zoom levels itself; canZoomIn/Out computed from the two) (internal since #828, like the three above: consumers read `usePlaylistZoom()`)
-- `useMasterVolume` - Owns the master volume and hands it to the engine there is (internal since #828: `usePlaylistMixer().masterVolume`, `useEditorControls().setMasterVolume`)
-- `useCreateArrangement`, `useArrangementTracks`, `useArrangementSources` - Over an engine `Arrangement` (`src/hooks/useCreate*.ts`, `useArrangement*.ts`; core entry). `useCreateArrangement` reads `init` and `options` once and an initializer that throws goes to the render's error boundary; the other two are `useSyncExternalStore` over `arrangement.subscribe` and `arrangement.sources` (`arrangementHooks.test.tsx`). `WaveformPlaylistProvider` takes the arrangement as its `arrangement` prop, and `useArrangement()` returns it below the provider: see "The Provider Plays an Arrangement".
+- `useZoomControls` - Owns the zoom (samplesPerPixel; steps through the zoom levels itself; canZoomIn/Out computed from the two) (internal since #828, like the three above: consumers read `useZoom()`)
+- `useMasterVolume` - Owns the master volume and hands it to the engine there is (internal since #828: `useMixer().masterVolume`, `useEditorControls().setMasterVolume`)
+- `useCreateArrangement`, `useArrangementTracks`, `useArrangementSources` - Over an engine `Arrangement` (`src/hooks/useCreate*.ts`, `useArrangement*.ts`; core entry). `useCreateArrangement` reads `init` and `options` once and an initializer that throws goes to the render's error boundary; the other two are `useSyncExternalStore` over `arrangement.subscribe` and `arrangement.sources` (`arrangementHooks.test.tsx`). `WebAudioProvider` takes the arrangement as its `arrangement` prop, and `useArrangement()` returns it below the provider: see "The Provider Plays an Arrangement".
 - `useRecordingSession` - Tells the provider that a take is recorded into a track while `isRecording` (`setRecordingActive` in an effect with cleanup)
-- `ClipPeaks.isPlaceholder` (required) marks the record of a clip that is still loading, built by the internal `placeholderPeaks` (`src/utils/placeholderPeaks.ts`, not exported from the entry); `ui-components`' `Clip` draws it without drag and trim handles. `WaveformPlaylistProvider` puts such a record in a track's row of `peaksDataArray` for each clip still loading that has usable `waveformData` or a `duration` (`deriveRows` in `providerInternals/useArrangementView.ts`); records of loaded clips (`derivePeaks.ts`) and every record of `MediaElementPlaylistProvider` have it `false`, and `sameClipPeaks` compares it.
+- `ClipPeaks.isPlaceholder` (required) marks the record of a clip that is still loading, built by the internal `placeholderPeaks` (`src/utils/placeholderPeaks.ts`, not exported from the entry); `ui-components`' `Clip` draws it without drag and trim handles. `WebAudioProvider` puts such a record in a track's row of `peaksDataArray` for each clip still loading that has usable `waveformData` or a `duration` (`deriveRows` in `providerInternals/useArrangementView.ts`); records of loaded clips (`derivePeaks.ts`) and every record of `MediaElementProvider` have it `false`, and `sameClipPeaks` compares it.
 - `useTimeFormat`, etc.
 
 **Location:** `src/hooks/`

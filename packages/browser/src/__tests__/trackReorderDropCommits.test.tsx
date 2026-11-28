@@ -29,9 +29,9 @@ import { act, cleanup, waitFor } from '@testing-library/react';
 import React, { startTransition, useLayoutEffect } from 'react';
 import {
   useEditorControls,
-  usePlaylistTimeline,
+  useTimeline,
   useTrackReorderPreview,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { renderWithArrangement } from './helpers/arrangementProvider';
 import { clip, track } from './helpers/engineHarness';
@@ -42,7 +42,7 @@ let editor: ReturnType<typeof useEditorControls>;
 let ready = false;
 
 const Probe: React.FC = () => {
-  const { tracks, isReady } = usePlaylistTimeline();
+  const { tracks, isReady } = useTimeline();
   const { trackDragPreview } = useTrackReorderPreview();
   editor = useEditorControls();
   ready = isReady;

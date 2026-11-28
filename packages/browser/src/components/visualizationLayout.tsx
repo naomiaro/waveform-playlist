@@ -1,6 +1,6 @@
 import styled from 'styled-components';
 import type { RecordingProgressSource } from '@waveform-playlist/core';
-import type { ClipPeaks } from '../WaveformPlaylistContext';
+import type { ClipPeaks } from '../WebAudioProvider';
 
 /** Live recording state for the real-time waveform preview. */
 export interface WaveformRecordingState {

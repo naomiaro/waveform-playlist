@@ -1,8 +1,8 @@
 import { useState, useCallback, useRef, type RefObject } from 'react';
-import type { PlaylistEngine } from '@waveform-playlist/engine';
+import type { EditorEngine } from '@waveform-playlist/engine';
 
 export interface UseMasterVolumeProps {
-  engineRef: RefObject<PlaylistEngine | null>;
+  engineRef: RefObject<EditorEngine | null>;
   initialVolume?: number; // 0-1.0 (linear gain, consistent with Web Audio API)
 }
 

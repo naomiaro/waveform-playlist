@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createClip, createTrack } from '@waveform-playlist/core';
 import type { ClipSource, ClipTrack } from '@waveform-playlist/core';
-import { PlaylistEngine } from '../PlaylistEngine';
+import { EditorEngine } from '../EditorEngine';
 import { splitClip } from '../operations/clipOperations';
 
 // A clip the provider loaded carries `src`; every operation that makes a clip
@@ -20,18 +20,18 @@ function makeTrack(src: ClipSource): ClipTrack {
   return createTrack({ name: 'T', clips: [clip] });
 }
 
-function firstClipSrc(engine: PlaylistEngine): ClipSource | undefined {
+function firstClipSrc(engine: EditorEngine): ClipSource | undefined {
   return engine.getState().tracks[0].clips[0].src;
 }
 
 describe('a clip keeps its src through engine operations', () => {
-  let engine: PlaylistEngine;
+  let engine: EditorEngine;
   let track: ClipTrack;
   let trackId: string;
   let clipId: string;
 
   beforeEach(() => {
-    engine = new PlaylistEngine({ sampleRate: 48000 });
+    engine = new EditorEngine({ sampleRate: 48000 });
     track = makeTrack('a.mp3');
     engine.setTracks([track]);
     trackId = track.id;
@@ -43,7 +43,7 @@ describe('a clip keeps its src through engine operations', () => {
   });
 
   it('addTrack', () => {
-    const e = new PlaylistEngine({ sampleRate: 48000 });
+    const e = new EditorEngine({ sampleRate: 48000 });
     e.addTrack(track);
     expect(firstClipSrc(e)).toBe('a.mp3');
   });
@@ -81,7 +81,7 @@ describe('a clip keeps its src through engine operations', () => {
 
   it('splitClip gives both halves the same Blob object', () => {
     const blob = new Blob(['x']);
-    const e = new PlaylistEngine({ sampleRate: 48000 });
+    const e = new EditorEngine({ sampleRate: 48000 });
     const t = makeTrack(blob);
     e.setTracks([t]);
     e.splitClip(t.id, t.clips[0].id, 25000);

@@ -1,14 +1,14 @@
 /**
  * useReadyOnce
  *
- * "Ready" for `WaveformPlaylistProvider` on an arrangement (#812, QE). The
+ * "Ready" for `WebAudioProvider` on an arrangement (#812, QE). The
  * provider is the one owner of `isReady` and of "ready has fired".
  *
  * - `isReady` is false until an engine is attached and no source of the
  *   arrangement is pending, for the first time; from then on it is "an
  *   engine is attached" (false while a later engine is being built, true
  *   again when it is assigned, whatever is still loading then).
- * - `onReady` and the `waveform-playlist:ready` event fire ONCE per mount, at
+ * - `onReady` and the `webaudio-provider:ready` event fire ONCE per mount, at
  *   that first time: not again after a rebuild, a StrictMode remount or an
  *   `<Activity>` hide and reveal. The event's `trackCount` counts every track
  *   of the arrangement, its `duration` the loaded audio (A5).
@@ -26,12 +26,12 @@ import type { Arrangement } from '@waveform-playlist/engine';
 import { useArrangementSources } from '../hooks/useArrangementSources';
 import { isDevelopmentBuild } from '../utils/isDevelopmentBuild';
 
-const READY_EVENT = 'waveform-playlist:ready';
+const READY_EVENT = 'webaudio-provider:ready';
 
 const PLAY_BEFORE_READY_WARNING =
   '[waveform-playlist] play() was called before the playlist was ready and did nothing: ' +
   'playback starts once the playlist is ready. Wait for `isReady` ' +
-  '(usePlaylistTimeline) or the `onReady` callback before calling play().';
+  '(useTimeline) or the `onReady` callback before calling play().';
 
 interface ReadyEventDetail {
   trackCount: number;

@@ -1,7 +1,7 @@
 /**
  * arrangementIdentity
  *
- * Which arrangement object `WaveformPlaylistProvider` was given (#812). The
+ * Which arrangement object `WebAudioProvider` was given (#812). The
  * provider keys its body with the arrangement's number, so a new object is a
  * new mount of everything below it, and it says so once in development.
  *
@@ -17,7 +17,7 @@ const arrangementKeys = new WeakMap<Arrangement, number>();
 let lastArrangementKey = 0;
 
 const MISSING_ARRANGEMENT_ERROR =
-  '[waveform-playlist] WaveformPlaylistProvider needs an `arrangement` prop: an ' +
+  '[waveform-playlist] WebAudioProvider needs an `arrangement` prop: an ' +
   'arrangement made with `useCreateArrangement`, which owns the tracks. The `tracks` and ' +
   '`onTracksChange` props were removed. See ' +
   'https://naomiaro.github.io/waveform-playlist/docs/react/upgrading';
@@ -41,7 +41,7 @@ export function keyOf(arrangement: Arrangement): number {
 }
 
 const NEW_ARRANGEMENT_WARNING =
-  '[waveform-playlist] WaveformPlaylistProvider was given a new `arrangement` prop: ' +
+  '[waveform-playlist] WebAudioProvider was given a new `arrangement` prop: ' +
   'everything below it mounts again (a new engine, the view and its state). Keep one ' +
   'arrangement for the life of the playlist (`useCreateArrangement`) and change it ' +
   'through its methods.';

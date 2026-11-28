@@ -3,8 +3,8 @@ import { createValueSource, type ValueSource } from '@waveform-playlist/core';
 import {
   useIsPlaying,
   usePlaybackControls,
-  usePlaylistSettings,
-} from '../contexts/playlistContexts';
+  useDisplaySettings,
+} from '../contexts/providerContexts';
 import { useWindowDrag, clampedOffsetX } from './useWindowDrag';
 
 /** A time range in seconds, `start` before `end`. */
@@ -58,7 +58,7 @@ export interface SelectionDrag {
  * nothing.
  *
  * The drag needs the setting only when an event arrives. Read with
- * `usePlaylistSettings()` in a root of the view, a toggle of the setting would
+ * `useDisplaySettings()` in a root of the view, a toggle of the setting would
  * render that root and its frame for a value they never draw. This component
  * is the one that follows the setting; the frame renders it and nothing else
  * changes.
@@ -71,7 +71,7 @@ export const AutomaticScrollFlag = memo(function AutomaticScrollFlag({
 }: {
   flagRef: React.RefObject<boolean>;
 }) {
-  const { isAutomaticScroll } = usePlaylistSettings();
+  const { isAutomaticScroll } = useDisplaySettings();
   useLayoutEffect(() => {
     flagRef.current = isAutomaticScroll;
   });

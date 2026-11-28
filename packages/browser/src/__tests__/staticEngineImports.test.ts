@@ -18,10 +18,10 @@ import { fileURLToPath } from 'node:url';
 const srcDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const FILES = [
-  'WaveformPlaylistContext.tsx',
+  'WebAudioProvider.tsx',
   'playout/resolvePlayoutAdapter.ts',
   'playout/resolveMediaElementPlayout.ts',
-  'MediaElementPlaylistContext.tsx',
+  'MediaElementProvider.tsx',
   'components/Waveform.tsx',
   'components/MediaElementWaveform.tsx',
   'components/partWarnings.ts',

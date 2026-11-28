@@ -7,13 +7,13 @@ import { ClipBoundary } from './ClipBoundary';
 import { FadeOverlay } from './FadeOverlay';
 import { clipPixelWidth, type Fade } from '@waveform-playlist/core';
 import { ClipViewportOriginProvider } from '../contexts/ClipViewportOrigin';
-import type { WaveformPlaylistTheme } from '../wfpl-theme';
+import type { WaveformTheme } from '../wfpl-theme';
 
 /** The opacity of a placeholder clip when the theme sets no `placeholderClipOpacity`. */
 const DEFAULT_PLACEHOLDER_CLIP_OPACITY = 0.5;
 
 /** The theme's value when it is a number from 0 to 1, else the default (never throws). */
-function placeholderOpacity(theme: Partial<WaveformPlaylistTheme> | undefined): number {
+function placeholderOpacity(theme: Partial<WaveformTheme> | undefined): number {
   const value = theme?.placeholderClipOpacity;
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1
     ? value

@@ -35,7 +35,7 @@ import { configureGlobalContext } from '@waveform-playlist/playout';
 configureGlobalContext({ nativeAudioContext: true });
 ```
 
-`configureGlobalContext` must run before `getGlobalContext()` is called by anything else (`createToneAdapter()`, which `WaveformPlaylistProvider` calls for its default adapter when it builds its first engine, in an effect after its first render; or a call of your own) — once the context exists, native mode can no longer be applied and a console warning is logged instead.
+`configureGlobalContext` must run before `getGlobalContext()` is called by anything else (`createToneAdapter()`, which `WebAudioProvider` calls for its default adapter when it builds its first engine, in an effect after its first render; or a call of your own) — once the context exists, native mode can no longer be applied and a console warning is logged instead.
 
 ### Browser support (Tone backends)
 
@@ -71,7 +71,7 @@ WAM support is layered onto the existing effects hooks — `useDynamicEffects()`
 ### Adding a WAM plugin
 
 ```tsx
-import { WaveformPlaylistProvider, Waveform } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform } from '@waveform-playlist/browser';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
   useDynamicEffects,
@@ -88,10 +88,10 @@ function App({ arrangement }: { arrangement: Arrangement }) {
   const masterFx = useDynamicEffects();
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement} effects={masterFx.masterEffects}>
+    <WebAudioProvider arrangement={arrangement} effects={masterFx.masterEffects}>
       <MasterRack masterFx={masterFx} />
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 

@@ -5,7 +5,7 @@ import type { ClipTrack } from '@waveform-playlist/core';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const played = (editor: any, id: string) => editor._loadedTracks().find((t: any) => t.id === id);
 
-// Regression test for #501: PlaylistEngine's per-track mixer setters
+// Regression test for #501: EditorEngine's per-track mixer setters
 // (setTrackVolume/Mute/Solo/Pan) emit statechange + bump the dedicated
 // `mixerVersion` counter (NOT `tracksVersion`). <daw-editor> draws again
 // when EITHER counter changes, reading the mix from the arrangement (#848:

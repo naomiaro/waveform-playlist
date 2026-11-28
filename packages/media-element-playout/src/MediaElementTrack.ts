@@ -47,7 +47,7 @@ export interface MediaElementTrackOptions {
 
 /**
  * Typed event map for MediaElementTrack's emitter. Mirrors the on()/off()
- * pattern used by @waveform-playlist/engine's PlaylistEngine so consumers and
+ * pattern used by @waveform-playlist/engine's EditorEngine so consumers and
  * the dawcore web-components layer can wire events uniformly across engines.
  */
 export interface MediaElementTrackEvents {
@@ -513,7 +513,7 @@ export class MediaElementTrack {
 
   /**
    * Subscribe to a track lifecycle event. Multiple listeners per event are
-   * supported. Mirrors PlaylistEngine's on()/off() emitter.
+   * supported. Mirrors EditorEngine's on()/off() emitter.
    */
   on<K extends keyof MediaElementTrackEvents>(
     event: K,

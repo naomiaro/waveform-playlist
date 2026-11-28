@@ -17,7 +17,7 @@ The simplest possible setup with basic playback controls.
 
 ```tsx
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   Waveform,
   PlayButton,
   PauseButton,
@@ -32,12 +32,12 @@ function MinimalExample() {
   ]);
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement}>
       <PlayButton />
       <PauseButton />
       <StopButton />
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 ```
@@ -138,7 +138,7 @@ Host third-party [Web Audio Modules (WAM 2.0)](https://www.webaudiomodules.com/)
 [View WAM! Kick It Up a Notch](/examples/wam-effects)
 
 ```tsx
-import { WaveformPlaylistProvider, Waveform } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform } from '@waveform-playlist/browser';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
   useDynamicEffects,
@@ -155,10 +155,10 @@ function App({ arrangement }: { arrangement: Arrangement }) {
   const masterFx = useDynamicEffects();
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement} effects={masterFx.masterEffects}>
+    <WebAudioProvider arrangement={arrangement} effects={masterFx.masterEffects}>
       <MasterRack masterFx={masterFx} />
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 
@@ -256,9 +256,9 @@ function FileUploader() {
     <>
       <input type="file" accept="audio/*" onChange={handleFileSelect} />
       {tracks.length > 0 && (
-        <WaveformPlaylistProvider arrangement={arrangement}>
+        <WebAudioProvider arrangement={arrangement}>
           <Waveform />
-        </WaveformPlaylistProvider>
+        </WebAudioProvider>
       )}
     </>
   );
@@ -273,10 +273,10 @@ The provider is mounted with the first file in the arrangement, so its [ready](/
 import { KeyboardShortcuts } from '@waveform-playlist/browser';
 
 // Declarative — just enable the features you want
-<WaveformPlaylistProvider arrangement={arrangement} {...}>
+<WebAudioProvider arrangement={arrangement} {...}>
   <KeyboardShortcuts playback clipSplitting undo />
   <Waveform />
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 
 // With custom shortcuts
 <KeyboardShortcuts
@@ -293,10 +293,10 @@ import { KeyboardShortcuts } from '@waveform-playlist/browser';
 // Zoom is not saved: there is no setter for samplesPerPixel (only zoomIn /
 // zoomOut), so a saved zoom level could not be restored.
 function SaveLoadState() {
-  const { tracks } = usePlaylistTimeline();
+  const { tracks } = useTimeline();
   // trackStates[i] is the { name, muted, soloed, volume, pan } of tracks[i],
   // also while that track is still loading
-  const { trackStates } = usePlaylistMixer();
+  const { trackStates } = useMixer();
   // The ref, not useCurrentTime(): the position is only read when Save is pressed
   const { currentTimeRef } = usePlaybackRefs();
   const { seekTo } = usePlaybackControls();
@@ -308,11 +308,11 @@ function SaveLoadState() {
       // Saved by track id: a position is not an identity.
       mixer: tracks.map((track, i) => ({ id: track.id, ...trackStates[i] })),
     };
-    localStorage.setItem('playlistState', JSON.stringify(state));
+    localStorage.setItem('waveformState', JSON.stringify(state));
   };
 
   const loadState = () => {
-    const saved = localStorage.getItem('playlistState');
+    const saved = localStorage.getItem('waveformState');
     if (saved) {
       const state = JSON.parse(saved);
       seekTo(state.cursorPosition);
@@ -399,5 +399,5 @@ Visit `http://localhost:3000` to see the examples.
 ## See Also
 
 - [Getting Started](/docs/react/getting-started/installation)
-- [API Reference](/docs/react/api/providers/waveform-playlist-provider)
+- [API Reference](/docs/react/api/providers/web-audio-provider)
 - [GitHub Repository](https://github.com/naomiaro/waveform-playlist)

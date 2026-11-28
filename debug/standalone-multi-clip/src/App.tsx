@@ -3,7 +3,7 @@ import styled from 'styled-components';
 import { getGlobalAudioContext } from '@waveform-playlist/playout';
 import { createTrack, createClipFromSeconds, type ClipTrack } from '@waveform-playlist/core';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   ClipInteractionProvider,
   PlayButton,
   PauseButton,
@@ -132,7 +132,7 @@ export function App() {
         Drag clips to verify horizontal constraint (#317).
         {loadedCount < audioFiles.length && ` Loading ${loadedCount}/${audioFiles.length}...`}
       </p>
-      <WaveformPlaylistProvider
+      <WebAudioProvider
         tracks={tracks}
         onTracksChange={setTracks}
         samplesPerPixel={1024}
@@ -157,7 +157,7 @@ export function App() {
             </WaveformRoot>
           </WaveformViewOptions>
         </ClipInteractionProvider>
-      </WaveformPlaylistProvider>
+      </WebAudioProvider>
     </>
   );
 }

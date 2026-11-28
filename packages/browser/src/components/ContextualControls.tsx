@@ -14,17 +14,17 @@ import {
   usePlaybackControls,
   useEditorControls,
   usePlaybackRate,
-  usePlaylistSettings,
-  usePlaylistMixer,
+  useDisplaySettings,
+  useMixer,
   usePlaybackRefs,
   useIsPlaying,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 
 /**
  * Master volume control that uses the playlist context
  */
 export const MasterVolumeControl: React.FC<{ className?: string }> = ({ className }) => {
-  const { masterVolume } = usePlaylistMixer();
+  const { masterVolume } = useMixer();
   const { setMasterVolume } = useEditorControls();
 
   return (
@@ -40,7 +40,7 @@ export const MasterVolumeControl: React.FC<{ className?: string }> = ({ classNam
  * Time format selector that uses the playlist context
  */
 export const TimeFormatSelect: React.FC<{ className?: string }> = ({ className }) => {
-  const { timeFormat } = usePlaylistSettings();
+  const { timeFormat } = useDisplaySettings();
   const { setTimeFormat } = usePlaybackControls();
 
   return <BaseTimeFormatSelect value={timeFormat} onChange={setTimeFormat} className={className} />;
@@ -65,7 +65,7 @@ export const AudioPosition: React.FC<{ className?: string }> = ({ className }) =
   const { isPlaying } = useIsPlaying();
   // Subscribed for the re-render only: what is shown comes from the ref.
   useCurrentTime();
-  const { timeFormat: format } = usePlaylistSettings();
+  const { timeFormat: format } = useDisplaySettings();
 
   // Its own id in the frame registry: under a shared one, a second readout
   // under the same provider replaced the first one's callback.
@@ -98,7 +98,7 @@ export const AudioPosition: React.FC<{ className?: string }> = ({ className }) =
 };
 
 /**
- * Playback speed dropdown. MediaElementPlaylistProvider only (#688).
+ * Playback speed dropdown. MediaElementProvider only (#688).
  * `rates` lists the speeds to offer (default 0.5× to 2×).
  */
 export const PlaybackRateSelect: React.FC<{ rates?: readonly number[]; className?: string }> = ({
@@ -122,7 +122,7 @@ export const PlaybackRateSelect: React.FC<{ rates?: readonly number[]; className
  */
 export const SelectionTimeInputs: React.FC<{ className?: string }> = ({ className }) => {
   const { selectionStart, selectionEnd } = useSelection();
-  const { timeFormat } = usePlaylistSettings();
+  const { timeFormat } = useDisplaySettings();
   const { setSelection } = usePlaybackControls();
 
   return (
@@ -141,7 +141,7 @@ export const SelectionTimeInputs: React.FC<{ className?: string }> = ({ classNam
  * Uses split contexts to avoid re-rendering during animation
  */
 export const AutomaticScrollCheckbox: React.FC<{ className?: string }> = ({ className }) => {
-  const { isAutomaticScroll } = usePlaylistSettings();
+  const { isAutomaticScroll } = useDisplaySettings();
   const { setAutomaticScroll } = usePlaybackControls();
 
   return (

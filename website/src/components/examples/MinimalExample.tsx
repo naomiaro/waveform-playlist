@@ -11,7 +11,7 @@ import { sitePath } from '../../utils/sitePath';
 import React from 'react';
 import styled from 'styled-components';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   PlayButton,
   PauseButton,
   StopButton,
@@ -26,13 +26,13 @@ import {
 } from '@waveform-playlist/browser';
 import { audioTrack } from '@waveform-playlist/core';
 import type { AudioTrackOptions } from '@waveform-playlist/core';
-import type { WaveformPlaylistTheme } from '@waveform-playlist/ui-components';
+import type { WaveformTheme } from '@waveform-playlist/ui-components';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { SourceLoadError } from './SourceLoadError';
 import { LoadingBadge, LoadingBadgeFrame } from './LoadingBadge';
 
 // Dark mode: Amber/gold gradient waveform on dark brown background
-const darkModeGradientTheme: Partial<WaveformPlaylistTheme> = {
+const darkModeGradientTheme: Partial<WaveformTheme> = {
   waveformDrawMode: 'inverted',
   waveOutlineColor: {
     type: 'linear',
@@ -58,7 +58,7 @@ const darkModeGradientTheme: Partial<WaveformPlaylistTheme> = {
 };
 
 // Light mode: Teal gradient waveform bars on light background
-const lightModeGradientTheme: Partial<WaveformPlaylistTheme> = {
+const lightModeGradientTheme: Partial<WaveformTheme> = {
   waveformDrawMode: 'normal',
   waveOutlineColor: '#f5f5f5', // Background
   waveFillColor: {
@@ -113,7 +113,7 @@ export function MinimalExample() {
   const sources = useArrangementSources(arrangement);
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement} sampleRate={48000} samplesPerPixel={2048} mono theme={{ ...theme, ...gradientTheme }}>
+    <WebAudioProvider arrangement={arrangement} sampleRate={48000} samplesPerPixel={2048} mono theme={{ ...theme, ...gradientTheme }}>
       <Controls>
         <PlayButton />
         <PauseButton />
@@ -132,6 +132,6 @@ export function MinimalExample() {
         </WaveformViewOptions>
         <LoadingBadge active={sources.isLoading} placement="editor-no-timescale">Loading...</LoadingBadge>
       </LoadingBadgeFrame>
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }

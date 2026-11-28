@@ -53,9 +53,9 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
     },
     // Rendered unconditionally by the view's root (`WaveformRoot`), so this counts the
     // shell's own renders (#733).
-    Playlist: (props: React.ComponentProps<typeof actual.Playlist>) => {
+    WaveformFrame: (props: React.ComponentProps<typeof actual.WaveformFrame>) => {
       counts.shell++;
-      return createElement(actual.Playlist, props);
+      return createElement(actual.WaveformFrame, props);
     },
     SmartScale: (props: React.ComponentProps<typeof actual.SmartScale>) => {
       counts.scale++;
@@ -71,12 +71,12 @@ import {
   useEditorControls,
   useSelection,
   useActiveAnnotation,
-  usePlaylistMixer,
-  usePlaylistTimeline,
-  usePlaylistZoom,
+  useMixer,
+  useTimeline,
+  useZoom,
   useSelectedTrackId,
   useTrimPreviewOptional,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import { ComposedWaveform } from './testCompositions';
 import { AudioPosition } from '../components/ContextualControls';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
@@ -158,9 +158,7 @@ function createFakeAdapter(): PlayoutAdapter {
 let probe: {
   controls: ReturnType<typeof usePlaybackControls>;
   editor: ReturnType<typeof useEditorControls>;
-  data: ReturnType<typeof usePlaylistTimeline> &
-    ReturnType<typeof usePlaylistZoom> &
-    ReturnType<typeof usePlaylistMixer>;
+  data: ReturnType<typeof useTimeline> & ReturnType<typeof useZoom> & ReturnType<typeof useMixer>;
   state: ReturnType<typeof useSelectedTrackId>;
   selection: ReturnType<typeof useSelection>;
   activeAnnotationId: string | null;
@@ -171,7 +169,7 @@ const ProbeChild: React.FC = () => {
   probe = {
     controls: usePlaybackControls(),
     editor: useEditorControls(),
-    data: { ...usePlaylistTimeline(), ...usePlaylistZoom(), ...usePlaylistMixer() },
+    data: { ...useTimeline(), ...useZoom(), ...useMixer() },
     state: useSelectedTrackId(),
     selection: useSelection(),
     activeAnnotationId: useActiveAnnotation().activeAnnotationId,
@@ -289,7 +287,7 @@ describe('the shell and the channels follow only the groups they draw (#768)', (
     expect(counts.controls).toBe(0);
   });
 
-  // The timeline length is not in `PlaylistInfoContext` any more: every
+  // The timeline length is not in `WaveformViewInfoContext` any more: every
   // channel reads that context, and the length changes with a trim at the end
   // of the timeline (once, on release, since #812; the moves widen the view in
   // 10-second steps, trimPreview.test.tsx).

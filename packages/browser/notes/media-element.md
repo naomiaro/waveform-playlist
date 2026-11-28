@@ -1,10 +1,10 @@
 # The MediaElement provider
 
-Notes of Browser Package (`@waveform-playlist/browser`), moved out of the package's `CLAUDE.md`. Read before changing playback, progress or time under `MediaElementPlaylistProvider`.
+Notes of Browser Package (`@waveform-playlist/browser`), moved out of the package's `CLAUDE.md`. Read before changing playback, progress or time under `MediaElementProvider`.
 
 ## MediaElement Playback Follows the WebAudio Rules (#688, part 1)
 
-The maintainer chose, question by question (2026-11-11), that `MediaElementPlaylistProvider` behaves as `WaveformPlaylistProvider` does, so that one control can serve both. This step left the public hook names unchanged; part 2 ("One Set of Context Objects for Both Providers") replaced them with the shared ones.
+The maintainer chose, question by question (2026-11-11), that `MediaElementProvider` behaves as `WebAudioProvider` does, so that one control can serve both. This step left the public hook names unchanged; part 2 ("One Set of Context Objects for Both Providers") replaced them with the shared ones.
 
 - **`restAt(cursor)` is the one way playback ends.** It pauses the player and seeks it to `cursor` (never the engine's `stop()`, which rewinds the element to 0), stops the loop, sets `isPlaying` false and writes the cursor. Stop, the end of the audio (`setOnPlaybackComplete`), the end of an annotation and the end of a range all go through it. The player's own time must agree with the cursor because the element reports its position back (`timeupdate` writes `currentTimeRef`).
 - **Three refs describe the play that is running or queued**, with the WebAudio provider's meanings: `playStartPositionRef` (where Stop and the ends return the cursor; the selection's start for selection playback, even when resumed part-way), `playbackEndTimeRef` (a bounded play's end, or null) and `isSelectionPlayRef`. `play()` sets all three; `seekTo` and `setSelection` replace them. The engine's own duration timer (`playout.play(when, offset, duration)`) is NOT used: it is a `setTimeout` that does not follow a pause or a rate change.

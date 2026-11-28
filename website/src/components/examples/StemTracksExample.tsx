@@ -2,7 +2,7 @@ import { sitePath } from '../../utils/sitePath';
 import React from 'react';
 import styled from 'styled-components';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   ClipInteractionProvider,
   PlayButton,
   PauseButton,
@@ -127,7 +127,7 @@ export function StemTracksExample() {
 
   return (
     <Container>
-      <WaveformPlaylistProvider
+      <WebAudioProvider
         arrangement={arrangement}
         sampleRate={48000}
         samplesPerPixel={512}
@@ -181,7 +181,7 @@ export function StemTracksExample() {
             <LoadingBadge active={sources.isLoading}>Loading: {loadedCount}/{totalCount}</LoadingBadge>
           </LoadingBadgeFrame>
         </ClipInteractionProvider>
-      </WaveformPlaylistProvider>
+      </WebAudioProvider>
     </Container>
   );
 }

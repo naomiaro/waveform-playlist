@@ -24,8 +24,8 @@ vi.mock('../components/WaveformAnnotationBoxes', () => ({
   },
 }));
 
-import { MediaElementPlaylistProvider } from '../MediaElementPlaylistContext';
-import { useAnnotationOptions } from '../contexts/playlistContexts';
+import { MediaElementProvider } from '../MediaElementProvider';
+import { useAnnotationOptions } from '../contexts/providerContexts';
 import type { AnnotationListProp } from '../providerInternals/useAnnotationState';
 import { ComposedMediaElementWaveform } from './testCompositions';
 
@@ -74,7 +74,7 @@ function mount(playlist: React.ReactElement, annotationList?: AnnotationListProp
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   seen.props = [];
   render(
-    <MediaElementPlaylistProvider
+    <MediaElementProvider
       track={{ source: 'x.mp3', waveformData: WAVEFORM_DATA }}
       samplesPerPixel={882}
       createPlayout={fakePlayout}
@@ -82,7 +82,7 @@ function mount(playlist: React.ReactElement, annotationList?: AnnotationListProp
     >
       <OptionsProbe />
       {playlist}
-    </MediaElementPlaylistProvider>
+    </MediaElementProvider>
   );
 }
 

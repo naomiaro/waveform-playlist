@@ -6,7 +6,7 @@ import { createAnnotationLookup, type AnnotationLookup } from '../utils/annotati
 import type {
   AnnotationOptionsContextValue,
   AnnotationsContextValue,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 
 /**
  * The `annotationList` prop of both providers: the three annotation options.

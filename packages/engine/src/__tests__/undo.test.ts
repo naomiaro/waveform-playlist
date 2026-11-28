@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { PlaylistEngine } from '../PlaylistEngine';
+import { EditorEngine } from '../EditorEngine';
 import { createClip, createTrack } from '@waveform-playlist/core';
 
 function makeClip(startSample: number, durationSamples: number) {
@@ -16,11 +16,11 @@ function makeTrack(clips: ReturnType<typeof makeClip>[]) {
   return createTrack({ name: 'Test', clips });
 }
 
-describe('PlaylistEngine — Undo/Redo', () => {
-  let engine: PlaylistEngine;
+describe('EditorEngine — Undo/Redo', () => {
+  let engine: EditorEngine;
 
   beforeEach(() => {
-    engine = new PlaylistEngine({ sampleRate: 48000 });
+    engine = new EditorEngine({ sampleRate: 48000 });
   });
 
   describe('basic undo/redo', () => {
@@ -139,7 +139,7 @@ describe('PlaylistEngine — Undo/Redo', () => {
 
   describe('stack limit', () => {
     it('respects undoLimit', () => {
-      engine = new PlaylistEngine({ sampleRate: 48000, undoLimit: 3 });
+      engine = new EditorEngine({ sampleRate: 48000, undoLimit: 3 });
       const clip = makeClip(0, 48000);
       const track = makeTrack([clip]);
       engine.setTracks([track]);

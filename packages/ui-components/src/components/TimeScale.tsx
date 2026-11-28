@@ -1,22 +1,22 @@
 import React, { FunctionComponent, useLayoutEffect, use, useMemo } from 'react';
 import styled, { withTheme, DefaultTheme } from 'styled-components';
-import { PlaylistInfoContext } from '../contexts/PlaylistInfo';
+import { WaveformViewInfoContext } from '../contexts/WaveformViewInfo';
 import { useDevicePixelRatio } from '../contexts/DevicePixelRatio';
 import { useVisibleChunkIndices } from '../contexts/ScrollViewport';
 import { useChunkedCanvasRefs } from '../hooks/useChunkedCanvasRefs';
 import { useIdentityVersion } from '../hooks/useIdentityVersion';
 import { MAX_CANVAS_WIDTH } from '@waveform-playlist/core';
 
-interface PlaylistTimeScaleScrollProps {
+interface TimeScaleScrollProps {
   readonly $cssWidth: number;
   readonly $timeScaleHeight: number;
 }
-const PlaylistTimeScaleScroll = styled.div.attrs<PlaylistTimeScaleScrollProps>((props) => ({
+const TimeScaleScroll = styled.div.attrs<TimeScaleScrollProps>((props) => ({
   style: {
     width: `${props.$cssWidth}px`,
     height: `${props.$timeScaleHeight}px`,
   },
-}))<PlaylistTimeScaleScrollProps>`
+}))<TimeScaleScrollProps>`
   position: relative;
   overflow: visible; /* Allow time labels to render above the container */
   border-bottom: 1px solid ${(props) => props.theme.timeColor};
@@ -72,7 +72,7 @@ export const TimeScale: FunctionComponent<TimeScalePropsWithTheme> = (props) => 
     tickData,
   } = props;
   const { canvasRef, canvasMapRef } = useChunkedCanvasRefs();
-  const { timeScaleHeight } = use(PlaylistInfoContext);
+  const { timeScaleHeight } = use(WaveformViewInfoContext);
   const devicePixelRatio = useDevicePixelRatio();
 
   const { widthX, canvasInfo, timeMarkersWithPositions } = tickData;
@@ -165,10 +165,10 @@ export const TimeScale: FunctionComponent<TimeScalePropsWithTheme> = (props) => 
   ]);
 
   return (
-    <PlaylistTimeScaleScroll $cssWidth={widthX} $timeScaleHeight={timeScaleHeight}>
+    <TimeScaleScroll $cssWidth={widthX} $timeScaleHeight={timeScaleHeight}>
       {visibleMarkers}
       {visibleChunks}
-    </PlaylistTimeScaleScroll>
+    </TimeScaleScroll>
   );
 };
 

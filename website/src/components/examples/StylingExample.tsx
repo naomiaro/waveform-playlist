@@ -6,7 +6,7 @@
  * - Custom theme colors
  * - Different visual styles for waveforms
  *
- * Uses MediaElementPlaylistProvider for isolated playback — no shared
+ * Uses MediaElementProvider for isolated playback — no shared
  * Tone.js Transport, so pressing play on one doesn't affect the others.
  */
 
@@ -14,7 +14,7 @@ import { sitePath } from '../../utils/sitePath';
 import React from 'react';
 import styled from 'styled-components';
 import {
-  MediaElementPlaylistProvider,
+  MediaElementProvider,
   PlayButton,
   StopButton,
   loadWaveformData,
@@ -24,7 +24,7 @@ import {
   WaveformPlayhead,
   WaveformViewOptions,
 } from '@waveform-playlist/browser';
-import type { WaveformPlaylistTheme } from '@waveform-playlist/ui-components';
+import type { WaveformTheme } from '@waveform-playlist/ui-components';
 import type WaveformData from 'waveform-data';
 
 const Grid = styled.div`
@@ -67,7 +67,7 @@ const Code = styled.code`
 // Theme variants for demonstration
 // Note: waveOutlineColor = waveform bars, waveFillColor = background
 // IMPORTANT: Set selectedWave* colors to match unselected to prevent color change on track selection
-const defaultTheme: Partial<WaveformPlaylistTheme> = {
+const defaultTheme: Partial<WaveformTheme> = {
   waveOutlineColor: '#E0EFF1',
   waveFillColor: '#4a9eff',
   waveProgressColor: 'orange',
@@ -77,7 +77,7 @@ const defaultTheme: Partial<WaveformPlaylistTheme> = {
   selectedWaveFillColor: '#4a9eff',
 };
 
-const neonTheme: Partial<WaveformPlaylistTheme> = {
+const neonTheme: Partial<WaveformTheme> = {
   waveOutlineColor: '#00ff88',
   waveFillColor: '#0a0a1a',
   waveProgressColor: '#ff00ff',
@@ -87,7 +87,7 @@ const neonTheme: Partial<WaveformPlaylistTheme> = {
   selectedWaveFillColor: '#0a1a2a',
 };
 
-const retroTheme: Partial<WaveformPlaylistTheme> = {
+const retroTheme: Partial<WaveformTheme> = {
   waveOutlineColor: '#ff6b35',
   waveFillColor: '#1a1a1a',
   waveProgressColor: '#ffcc00',
@@ -97,7 +97,7 @@ const retroTheme: Partial<WaveformPlaylistTheme> = {
   selectedWaveFillColor: '#2a1a0a',
 };
 
-const boldTheme: Partial<WaveformPlaylistTheme> = {
+const boldTheme: Partial<WaveformTheme> = {
   waveOutlineColor: '#E0EFF1',
   waveFillColor: '#4a9eff',
   waveProgressColor: 'transparent',
@@ -107,7 +107,7 @@ const boldTheme: Partial<WaveformPlaylistTheme> = {
   selectedWaveFillColor: '#4a9eff',
 };
 
-const minimalTheme: Partial<WaveformPlaylistTheme> = {
+const minimalTheme: Partial<WaveformTheme> = {
   waveOutlineColor: '#333333',
   waveFillColor: '#f0f0f0',
   waveProgressColor: '#f0f0f0',
@@ -134,7 +134,7 @@ interface WaveformVariantProps {
   barWidth?: number;
   barGap?: number;
   roundedBars?: boolean;
-  theme?: Partial<WaveformPlaylistTheme>;
+  theme?: Partial<WaveformTheme>;
   waveformData: WaveformData;
   loading?: boolean;
 }
@@ -157,7 +157,7 @@ function WaveformVariant({
   );
 
   return (
-    <MediaElementPlaylistProvider
+    <MediaElementProvider
       track={trackConfig}
       samplesPerPixel={4096}
       theme={theme}
@@ -170,7 +170,7 @@ function WaveformVariant({
           <WaveformPlayhead />
         </MediaElementWaveformRoot>
       </WaveformViewOptions>
-    </MediaElementPlaylistProvider>
+    </MediaElementProvider>
   );
 }
 

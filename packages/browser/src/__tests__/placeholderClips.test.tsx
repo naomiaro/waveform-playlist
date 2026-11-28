@@ -11,11 +11,11 @@ import { DragDropProvider } from '@dnd-kit/react';
 import { Clip, defaultTheme } from '@waveform-playlist/ui-components';
 
 // The tracks part reads these from the providers; the test supplies them.
-vi.mock('../contexts/playlistContexts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../contexts/playlistContexts')>()),
+vi.mock('../contexts/providerContexts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../contexts/providerContexts')>()),
   useEngineRefs: () => ({}),
-  usePlaylistView: () => ({ sampleRate: 48000, mono: false }),
-  usePlaylistZoom: () => ({ samplesPerPixel: 500 }),
+  useAudioSettings: () => ({ sampleRate: 48000, mono: false }),
+  useZoom: () => ({ samplesPerPixel: 500 }),
   useSelectedRow: () => ({ selectedTrackId: null }),
 }));
 
@@ -30,7 +30,7 @@ import { WaveformTracks, WaveformClipHeaders } from '../components/TrackRows';
 import { WaveformExtentContext, WaveformRowsContext } from '../components/waveformLayoutContext';
 import type { WaveformRowsValue } from '../components/waveformLayoutContext';
 import { ClipInteractionOptions } from '../contexts/ClipInteractionContext';
-import type { ClipPeaks } from '../WaveformPlaylistContext';
+import type { ClipPeaks } from '../WebAudioProvider';
 
 afterEach(cleanup);
 

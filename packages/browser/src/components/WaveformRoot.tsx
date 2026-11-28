@@ -10,12 +10,12 @@ import React, {
 import { createPortal } from 'react-dom';
 import { DevicePixelRatioProvider, CLIP_HEADER_HEIGHT } from '@waveform-playlist/ui-components';
 import {
-  usePlaylistView,
-  usePlaylistZoom,
-  usePlaylistTimeline,
+  useAudioSettings,
+  useZoom,
+  useTimeline,
   useTrackReorderPreview,
   useEditorControls,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import {
   applyTrackOrderPreview,
   computeTrackLayout,
@@ -54,7 +54,7 @@ export interface WaveformRootProps {
  * timeline, the vertical layout of the rows (one layout for the tracks and
  * the controls column, so they cannot disagree), what a press on the tracks
  * does beyond the selection drag, and the spectrogram settings modal. The
- * scrolling frame (`Playlist`), the selection drag and the context for the
+ * scrolling frame (`WaveformFrame`), the selection drag and the context for the
  * drawing primitives are shared with the MediaElement root: `useWaveformFrame`.
  *
  * It renders on its own state (a drag in progress, the settings modal, the
@@ -72,11 +72,11 @@ export interface WaveformRootProps {
  */
 export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children }) => {
   const { setSelectedTrackId, setCurrentTime } = useEditorControls();
-  const { sampleRate, mono, indefinitePlayback } = usePlaylistView();
+  const { sampleRate, mono, indefinitePlayback } = useAudioSettings();
   const viewOptions = useResolvedViewOptions();
   const { waveHeight, fillViewport } = viewOptions;
-  const { samplesPerPixel } = usePlaylistZoom();
-  const { peaksDataArray, tracks, duration, isReady } = usePlaylistTimeline();
+  const { samplesPerPixel } = useZoom();
+  const { peaksDataArray, tracks, duration, isReady } = useTimeline();
   const { trackDragPreview } = useTrackReorderPreview();
 
   // Optional spectrogram integration (only available when SpectrogramProvider is present)
@@ -275,7 +275,7 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
     parts,
     displayDuration,
     rows,
-    playlistState: isReady ? 'ready' : 'loading',
+    waveformState: isReady ? 'ready' : 'loading',
     controlsWidth: parts.controlsWidth,
     onScrollContainer: setScrollContainerElement,
     onPress: ({ offsetY }) => {

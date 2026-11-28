@@ -10,11 +10,11 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { ThemeProvider } from 'styled-components';
 import { DragDropProvider } from '@dnd-kit/react';
 import { Clip } from '../components/Clip';
-import { defaultTheme, type WaveformPlaylistTheme } from '../wfpl-theme';
+import { defaultTheme, type WaveformTheme } from '../wfpl-theme';
 
 afterEach(cleanup);
 
-function opacityOf(isPlaceholder: boolean, theme: Partial<WaveformPlaylistTheme> = {}): string {
+function opacityOf(isPlaceholder: boolean, theme: Partial<WaveformTheme> = {}): string {
   const { container } = render(
     <ThemeProvider theme={{ ...defaultTheme, ...theme }}>
       <DragDropProvider>

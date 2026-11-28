@@ -7,7 +7,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 async function ready(page: Page, baseURL: string | undefined, route: string) {
   await page.goto(`${baseURL}/examples/${route}`);
-  await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+  await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
 }
 
 /** Name, mute and volume of every panel, top to bottom. */

@@ -20,18 +20,14 @@ import React, {
   type ReactNode,
 } from 'react';
 import {
-  Playlist,
-  PlaylistInfoContext,
+  WaveformFrame,
+  WaveformViewInfoContext,
   useTheme,
   waveformColorToCss,
-  type PlaylistInfo,
-  type WaveformPlaylistTheme,
+  type WaveformViewInfo,
+  type WaveformTheme,
 } from '@waveform-playlist/ui-components';
-import {
-  usePlaybackControls,
-  usePlaylistView,
-  usePlaylistZoom,
-} from '../contexts/playlistContexts';
+import { usePlaybackControls, useAudioSettings, useZoom } from '../contexts/providerContexts';
 import {
   useSelectionDrag,
   AutomaticScrollFlag,
@@ -124,7 +120,7 @@ export interface WaveformFrameOptions {
   displayDuration: number;
   /** Memoized by the root: the tracks part and the controls part follow it. */
   rows: WaveformRowsValue;
-  playlistState: 'ready' | 'loading';
+  waveformState: 'ready' | 'loading';
   /** Width of the controls column in pixels; 0 draws none. */
   controlsWidth: number;
   /** Also told the scroll container (the frame registers it with the provider itself). Must be stable. */
@@ -150,20 +146,20 @@ export function useWaveformFrame({
   parts,
   displayDuration,
   rows,
-  playlistState,
+  waveformState,
   controlsWidth,
   onScrollContainer,
   onPress,
   onClickWhileStopped,
 }: WaveformFrameOptions): ReactElement {
-  const theme = useTheme() as WaveformPlaylistTheme;
+  const theme = useTheme() as WaveformTheme;
   const { setScrollContainer } = usePlaybackControls();
-  const { sampleRate } = usePlaylistView();
+  const { sampleRate } = useAudioSettings();
   const { waveHeight, barWidth, barGap, roundedBars, progressBarWidth } = viewOptions;
   // The strip exists when a part is drawn in it: rendering the timescale (or
   // the loop region) is the one switch, and the timescale part says how tall.
   const timeScaleHeight = parts.timescaleHeight;
-  const { samplesPerPixel } = usePlaylistZoom();
+  const { samplesPerPixel } = useZoom();
 
   const handleScrollContainerRef = useCallback(
     (element: HTMLDivElement | null) => {
@@ -187,7 +183,7 @@ export function useWaveformFrame({
   // rate and the strip height. Memoized so that its readers (every channel,
   // the timescale, the playhead) are not re-rendered by a render of the root
   // that changed none of it.
-  const playlistInfo = useMemo<PlaylistInfo>(
+  const viewInfo = useMemo<WaveformViewInfo>(
     () => ({
       samplesPerPixel,
       sampleRate,
@@ -218,17 +214,17 @@ export function useWaveformFrame({
   return (
     <>
       <AutomaticScrollFlag flagRef={automaticScrollRef} />
-      <PlaylistInfoContext value={playlistInfo}>
+      <WaveformViewInfoContext value={viewInfo}>
         <WaveformExtentContext value={extent}>
           <WaveformRowsContext value={rows}>
             <RootSeesRecordingPreviewContext
               value={parts.tracksOptions.recordingState !== undefined}
             >
               <SelectionPreviewContext value={selectionPreview}>
-                <Playlist
+                <WaveformFrame
                   className={className}
                   backgroundColor={
-                    theme.playlistBackgroundColor || waveformColorToCss(theme.waveOutlineColor)
+                    theme.tracksBackgroundColor || waveformColorToCss(theme.waveOutlineColor)
                   }
                   timescaleBackgroundColor={theme.timescaleBackgroundColor}
                   timescaleWidth={tracksFullWidth}
@@ -237,18 +233,18 @@ export function useWaveformFrame({
                   onTracksMouseDown={handleMouseDown}
                   scrollContainerRef={handleScrollContainerRef}
                   isSelecting={isSelecting}
-                  data-playlist-state={playlistState}
+                  data-waveform-state={waveformState}
                   trackControlsSlots={parts.controls}
                   timescaleGapHeight={timeScaleHeight > 0 ? timeScaleHeight + 1 : 0}
                   timescale={parts.timescale ?? undefined}
                 >
                   {parts.content}
-                </Playlist>
+                </WaveformFrame>
               </SelectionPreviewContext>
             </RootSeesRecordingPreviewContext>
           </WaveformRowsContext>
         </WaveformExtentContext>
-      </PlaylistInfoContext>
+      </WaveformViewInfoContext>
     </>
   );
 }

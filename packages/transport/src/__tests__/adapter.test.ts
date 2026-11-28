@@ -291,7 +291,7 @@ describe('NativePlayoutAdapter', () => {
   });
 
   it('setLoop with the engine default zero-length region disables the loop instead of throwing', () => {
-    // PlaylistEngine starts with loopStart = loopEnd = 0 and forwards
+    // EditorEngine starts with loopStart = loopEnd = 0 and forwards
     // setLoopEnabled(true) before any region is chosen. Transport.setLoop
     // rejects a degenerate enabled range, so the adapter must translate it.
     const ctx = mockAudioContext();

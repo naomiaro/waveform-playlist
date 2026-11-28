@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createClip, createTrack } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, ClipTrack } from '@waveform-playlist/core';
-import { PlaylistEngine, createArrangement } from '../index';
+import { EditorEngine, createArrangement } from '../index';
 import type { Arrangement, EngineState, TrackMixerValues } from '../index';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import { loaded } from './helpers/loadedTracks';
@@ -171,7 +171,7 @@ describe('subscribe', () => {
   it('a subscriber that throws does not fail an engine call either, and the adapter is still in step', () => {
     const arrangement = createArrangement({ tracks: fixture() });
     const adapter = recordingAdapter();
-    const engine = new PlaylistEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
     arrangement.subscribe(() => {
       throw new Error('save failed');
     });
@@ -183,7 +183,7 @@ describe('subscribe', () => {
   it('an adapter that throws still fails the call that caused it', () => {
     const arrangement = createArrangement({ tracks: fixture() });
     const adapter = recordingAdapter();
-    new PlaylistEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
+    new EditorEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
     adapter.updateTrack = () => {
       throw new Error('adapter broke');
     };
@@ -193,7 +193,7 @@ describe('subscribe', () => {
   it('the adapter is brought in step before subscribers are told', () => {
     const arrangement = createArrangement({ tracks: fixture() });
     const adapter = recordingAdapter();
-    const engine = new PlaylistEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
     adapter.reset();
     const callsWhenTold: number[] = [];
     // Subscribed before the engine's second run would be: order must not depend on that.
@@ -426,7 +426,7 @@ describe('removeTrack with undoable: false', () => {
   it('under an engine: the adapter is told once, and a later undo sends no such track', () => {
     const arrangement = createArrangement({ tracks: fixture() });
     const adapter = recordingAdapter();
-    new PlaylistEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
+    new EditorEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
     arrangement.addTrack(C());
     arrangement.moveClip('A', 'a1', 1000);
     adapter.reset();
@@ -456,7 +456,7 @@ describe('removeTrack with undoable: false', () => {
 describe('an engine given an arrangement', () => {
   it('without one, an engine makes its own and behaves as before', () => {
     const adapter = recordingAdapter();
-    const engine = new PlaylistEngine({ adapter, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ adapter, sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     engine.moveClip('A', 'a1', 1000);
     expect(adapter.calls.map((c) => c.method)).toEqual(['setTracks', 'updateTrack']);
@@ -468,7 +468,7 @@ describe('an engine given an arrangement', () => {
     arrangement.setTrackVolume('A', 0.3);
     const adapter = recordingAdapter();
 
-    const engine = new PlaylistEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
 
     expect(adapter.calls.map((c) => c.method)).toEqual(['setTracks']);
     const sent = adapter.rawCalls[0].args[0] as ClipTrack[];
@@ -482,7 +482,7 @@ describe('an engine given an arrangement', () => {
 
   it('does not call the adapter in the constructor when the arrangement is empty', () => {
     const adapter = recordingAdapter();
-    new PlaylistEngine({ adapter, arrangement: createArrangement(), sampleRate: SAMPLE_RATE });
+    new EditorEngine({ adapter, arrangement: createArrangement(), sampleRate: SAMPLE_RATE });
     expect(adapter.calls).toEqual([]);
   });
 
@@ -492,7 +492,7 @@ describe('an engine given an arrangement', () => {
     arrangement.subscribe(listener);
     expect(loaded(arrangement)[0].clips[1].startTick).toBeUndefined();
 
-    new PlaylistEngine({ arrangement, sampleRate: SAMPLE_RATE, bpm: 120, ppqn: 960 });
+    new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, bpm: 120, ppqn: 960 });
 
     expect(loaded(arrangement)[0].clips.map((c) => c.startTick)).toEqual([0, 3840]);
     expect(listener).toHaveBeenCalledTimes(1);
@@ -506,7 +506,7 @@ describe('an engine given an arrangement', () => {
     const tracks = arrangement.getTracks();
     const listener = vi.fn();
     arrangement.subscribe(listener);
-    new PlaylistEngine({ arrangement, sampleRate: SAMPLE_RATE });
+    new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE });
     expect(arrangement.getTracks()).toBe(tracks);
     expect(listener).not.toHaveBeenCalled();
   });
@@ -514,7 +514,7 @@ describe('an engine given an arrangement', () => {
   it('a change made on the arrangement directly reaches the adapter and emits statechange', () => {
     const arrangement = createArrangement({ tracks: fixture() });
     const adapter = recordingAdapter();
-    const engine = new PlaylistEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
     const states: EngineState[] = [];
     engine.on('statechange', (state) => states.push(state));
     adapter.reset();
@@ -539,7 +539,7 @@ describe('an engine given an arrangement', () => {
   it('after dispose, the arrangement can still be changed: no adapter call, no throw', () => {
     const arrangement = createArrangement({ tracks: fixture() });
     const adapter = recordingAdapter();
-    const engine = new PlaylistEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
     engine.dispose();
     adapter.reset();
     expect(() => {
@@ -553,7 +553,7 @@ describe('an engine given an arrangement', () => {
 
   it('a second engine built after the first was disposed has the same tracks, mix and undo history', () => {
     const arrangement = createArrangement({ tracks: fixture() });
-    const first = new PlaylistEngine({
+    const first = new EditorEngine({
       adapter: recordingAdapter(),
       arrangement,
       sampleRate: SAMPLE_RATE,
@@ -563,7 +563,7 @@ describe('an engine given an arrangement', () => {
     first.dispose();
 
     const adapter = recordingAdapter();
-    const second = new PlaylistEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
+    const second = new EditorEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
 
     expect(warn).not.toHaveBeenCalled();
     const state = second.getState();
@@ -589,24 +589,24 @@ describe('an engine given an arrangement', () => {
 
   it('clips added while no engine was attached get their ticks from the next engine', () => {
     const arrangement = createArrangement();
-    new PlaylistEngine({ arrangement, sampleRate: SAMPLE_RATE }).dispose();
+    new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE }).dispose();
     arrangement.addTrack(track('A', [clip('a1', 48000)]));
     expect(loaded(arrangement)[0].clips[0].startTick).toBeUndefined();
-    new PlaylistEngine({ arrangement, sampleRate: SAMPLE_RATE, bpm: 120, ppqn: 960 });
+    new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, bpm: 120, ppqn: 960 });
     expect(loaded(arrangement)[0].clips[0].startTick).toBe(1920);
   });
 
   it('a second engine attached while the first is alive warns once', () => {
     const arrangement = createArrangement({ tracks: fixture() });
-    new PlaylistEngine({ arrangement, sampleRate: SAMPLE_RATE });
+    new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE });
     expect(warn).not.toHaveBeenCalled();
-    new PlaylistEngine({ arrangement, sampleRate: SAMPLE_RATE });
+    new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE });
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0][0])).toMatch(/\[waveform-playlist\].*one engine/i);
   });
 
   it('undoLimit on the engine applies when the engine makes the arrangement', () => {
-    const engine = new PlaylistEngine({ sampleRate: SAMPLE_RATE, undoLimit: 1 });
+    const engine = new EditorEngine({ sampleRate: SAMPLE_RATE, undoLimit: 1 });
     engine.setTracks(fixture());
     engine.moveClip('A', 'a1', 100);
     engine.moveClip('A', 'a1', 100);
@@ -617,7 +617,7 @@ describe('an engine given an arrangement', () => {
 
   it('undoLimit on the engine is ignored, with a warning, when an arrangement is given', () => {
     const arrangement = createArrangement({ tracks: fixture(), undoLimit: 5 });
-    const engine = new PlaylistEngine({ arrangement, sampleRate: SAMPLE_RATE, undoLimit: 1 });
+    const engine = new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, undoLimit: 1 });
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0][0])).toMatch(/undoLimit/);
     expect(engine.undoLimit).toBe(5);
@@ -629,7 +629,7 @@ describe('an engine given an arrangement', () => {
 
   it('refuses something that is not an arrangement made by createArrangement', () => {
     const fake = { getTracks: () => [] } as unknown as Arrangement;
-    expect(() => new PlaylistEngine({ arrangement: fake })).toThrow(
+    expect(() => new EditorEngine({ arrangement: fake })).toThrow(
       /\[waveform-playlist\].*createArrangement/
     );
   });

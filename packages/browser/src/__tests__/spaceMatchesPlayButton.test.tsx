@@ -11,11 +11,11 @@ import { TestProvider } from './helpers/arrangementProvider';
 import {
   usePlaybackControls,
   useEditorControls,
-  usePlaylistTimeline,
+  useTimeline,
   useIsPlaying,
   useSelection,
   useLoop,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import { PlayButton } from '../components/PlaybackControls';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts';
@@ -123,7 +123,7 @@ const ProbeChild: React.FC = () => {
   const { isPlaying } = useIsPlaying();
   const { setSelection, stop, pause } = usePlaybackControls();
   const { setCurrentTime, setLoopEnabled } = useEditorControls();
-  const { isReady } = usePlaylistTimeline();
+  const { isReady } = useTimeline();
   probe = { isReady, isPlaying, setSelection, setCurrentTime, setLoopEnabled, stop, pause };
   return null;
 };

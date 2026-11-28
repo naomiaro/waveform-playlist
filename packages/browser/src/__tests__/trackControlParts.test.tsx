@@ -37,7 +37,7 @@ import { DragDropProvider } from '@dnd-kit/react';
 import { DragDropManager } from '@dnd-kit/dom';
 import * as api from '../index';
 import {
-  MediaElementPlaylistProvider,
+  MediaElementProvider,
   WaveformRoot,
   WaveformTrackControls,
   WaveformTracks,
@@ -51,8 +51,8 @@ import {
   TrackReorderGrip,
   TrackRemoveButton,
   useTrack,
-  usePlaylistMixer,
-  usePlaylistTimeline,
+  useMixer,
+  useTimeline,
   useSelectedTrackId,
   useEditorControls,
   type EditorControlsContextValue,
@@ -150,7 +150,7 @@ let probe: {
   isReady: boolean;
   /** The order of the tracks, as the provider publishes it. */
   trackIds: string[];
-  trackStates: ReturnType<typeof usePlaylistMixer>['trackStates'];
+  trackStates: ReturnType<typeof useMixer>['trackStates'];
   selectedTrackId: string | null;
   controls: EditorControlsContextValue;
 };
@@ -164,8 +164,8 @@ const MountSpy: React.FC = () => {
   return null;
 };
 const Probe: React.FC = () => {
-  const { isReady, tracks } = usePlaylistTimeline();
-  const { trackStates } = usePlaylistMixer();
+  const { isReady, tracks } = useTimeline();
+  const { trackStates } = useMixer();
   const { selectedTrackId } = useSelectedTrackId();
   probe = {
     isReady,
@@ -1175,7 +1175,7 @@ describe('under the MediaElement provider', () => {
     };
     expect(() =>
       render(
-        <MediaElementPlaylistProvider
+        <MediaElementProvider
           track={{
             source: 'x.mp3',
             waveformData: WaveformData.create({
@@ -1191,7 +1191,7 @@ describe('under the MediaElement provider', () => {
           createPlayout={() => playout as never}
         >
           <TrackVolumeSlider />
-        </MediaElementPlaylistProvider>
+        </MediaElementProvider>
       )
     ).toThrow(/useTrack.*<WaveformTrackControls>/);
   });

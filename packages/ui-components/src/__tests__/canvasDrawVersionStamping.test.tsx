@@ -20,7 +20,7 @@ import { SmartChannel } from '../components/SmartChannel';
 import { StyledTimeScale, type PrecomputedTickData } from '../components/TimeScale';
 import { SmartScale } from '../components/SmartScale';
 import { defaultTheme } from '../wfpl-theme';
-import { PlaylistInfoContext, usePlaylistInfo } from '../contexts/PlaylistInfo';
+import { WaveformViewInfoContext, useWaveformViewInfo } from '../contexts/WaveformViewInfo';
 import { BeatsAndBarsProvider } from '../contexts/BeatsAndBars';
 
 // TimeScale reads its tick colour from the theme.
@@ -210,9 +210,9 @@ function tickData(canvasInfo: Map<number, number>, label = 'a'): PrecomputedTick
 }
 
 // The context's default value, read once through the hook.
-let playlistInfoDefaults: ReturnType<typeof usePlaylistInfo>;
+let viewInfoDefaults: ReturnType<typeof useWaveformViewInfo>;
 const CaptureDefaults: React.FC = () => {
-  playlistInfoDefaults = usePlaylistInfo();
+  viewInfoDefaults = useWaveformViewInfo();
   return null;
 };
 
@@ -290,9 +290,9 @@ describe('TimeScale', () => {
     const data = tickData(TICKS);
     const scale = (timeScaleHeight: number, timeColor: string) => (
       <ThemeProvider theme={{ ...defaultTheme, timeColor }}>
-        <PlaylistInfoContext value={{ ...playlistInfoDefaults, timeScaleHeight }}>
+        <WaveformViewInfoContext value={{ ...viewInfoDefaults, timeScaleHeight }}>
           <StyledTimeScale tickData={data} />
-        </PlaylistInfoContext>
+        </WaveformViewInfoContext>
       </ThemeProvider>
     );
     const { rerender } = render(scale(15, '#000'));
@@ -315,7 +315,7 @@ describe('TimeScale', () => {
 });
 
 describe('SmartScale', () => {
-  // 30 s at the default PlaylistInfo's 48 px per second = 1440 px = two chunks.
+  // 30 s at the default WaveformViewInfo's 48 px per second = 1440 px = two chunks.
   it('does not redraw the ticks when renderTick is a new function', () => {
     visibleChunks = [0, 1];
     const { rerender } = render(

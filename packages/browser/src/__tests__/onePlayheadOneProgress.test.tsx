@@ -6,9 +6,9 @@
 //
 // - a `renderPlayhead` function receives the same seven props under either
 //   provider (a plain object: the five removed props are simply absent);
-// - under MediaElementPlaylistProvider the resting playhead is hidden while a
-//   range is highlighted, as it always was under WaveformPlaylistProvider;
-// - two visualizations under one WaveformPlaylistProvider each animate their
+// - under MediaElementProvider the resting playhead is hidden while a
+//   range is highlighted, as it always was under WebAudioProvider;
+// - two visualizations under one WebAudioProvider each animate their
 //   playhead (they used to share one frame-callback id).
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -22,15 +22,11 @@ import type { PlayheadProps } from '@waveform-playlist/ui-components';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
-import { MediaElementPlaylistProvider } from '../MediaElementPlaylistContext';
+import { MediaElementProvider } from '../MediaElementProvider';
 import { TestProvider } from './helpers/arrangementProvider';
 import { ComposedMediaElementWaveform } from './testCompositions';
 import { ComposedWaveform } from './testCompositions';
-import {
-  usePlaybackControls,
-  usePlaylistTimeline,
-  usePlaylistZoom,
-} from '../contexts/playlistContexts';
+import { usePlaybackControls, useTimeline, useZoom } from '../contexts/providerContexts';
 
 const SHARED_PROPS = [
   'color',
@@ -150,14 +146,10 @@ async function mountMediaElement(playlist: React.ReactElement = <ComposedMediaEl
   const fake = createFakePlayout();
   const createPlayout = () => fake as unknown as MediaElementPlayout;
   const view = render(
-    <MediaElementPlaylistProvider
-      track={ME_TRACK}
-      samplesPerPixel={ME_SPP}
-      createPlayout={createPlayout}
-    >
+    <MediaElementProvider track={ME_TRACK} samplesPerPixel={ME_SPP} createPlayout={createPlayout}>
       {playlist}
       <ControlsProbe />
-    </MediaElementPlaylistProvider>
+    </MediaElementProvider>
   );
   await waitFor(() => expect(fake.addTrack).toHaveBeenCalled());
   await act(async () => {
@@ -225,8 +217,8 @@ function createFakeAdapter() {
 let isReady = false;
 let waSamplesPerPixel = 0;
 const ReadyProbe: React.FC = () => {
-  isReady = usePlaylistTimeline().isReady;
-  waSamplesPerPixel = usePlaylistZoom().samplesPerPixel;
+  isReady = useTimeline().isReady;
+  waSamplesPerPixel = useZoom().samplesPerPixel;
   return null;
 };
 const waPx = (seconds: number) => (seconds * WA_RATE) / waSamplesPerPixel;
@@ -268,7 +260,7 @@ function expectRemovedPropsToBeAbsent(props: PlayheadProps) {
 }
 
 describe('a custom playhead gets the same props under both providers', () => {
-  it('MediaElementPlaylistProvider: the seven shared props, visualTimeRef included', async () => {
+  it('MediaElementProvider: the seven shared props, visualTimeRef included', async () => {
     const { calls, renderPlayhead, last } = capturePlayhead();
     await mountMediaElement(<ComposedMediaElementWaveform renderPlayhead={renderPlayhead} />);
     expect(calls.length).toBeGreaterThan(0);
@@ -284,7 +276,7 @@ describe('a custom playhead gets the same props under both providers', () => {
     expect(last().samplesPerPixel).toBe(ME_SPP);
   });
 
-  it('WaveformPlaylistProvider: the same seven', async () => {
+  it('WebAudioProvider: the same seven', async () => {
     const { calls, renderPlayhead, last } = capturePlayhead();
     await mountWebAudio(<ComposedWaveform renderPlayhead={renderPlayhead} />);
     expect(calls.length).toBeGreaterThan(0);
@@ -339,7 +331,7 @@ describe('a custom playhead gets the same props under both providers', () => {
   });
 });
 
-describe('the resting playhead under MediaElementPlaylistProvider', () => {
+describe('the resting playhead under MediaElementProvider', () => {
   const playhead = (container: HTMLElement) =>
     container.querySelector<HTMLElement>('[data-playhead]');
 
@@ -383,7 +375,7 @@ describe('the resting playhead under MediaElementPlaylistProvider', () => {
   });
 });
 
-describe('two visualizations under one WaveformPlaylistProvider', () => {
+describe('two visualizations under one WebAudioProvider', () => {
   it('each animates its own playhead', async () => {
     const { adapter, view } = await mountWebAudio(
       <>

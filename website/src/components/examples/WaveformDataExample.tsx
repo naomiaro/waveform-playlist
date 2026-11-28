@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import styled from 'styled-components';
 import type WaveformData from 'waveform-data';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   Waveform,
   PlayButton,
   PauseButton,
@@ -226,7 +226,7 @@ export function WaveformDataExample() {
 
       {!peaksSettled && <div style={MUTED_TEXT_STYLE}>Loading peaks...</div>}
       {peaksSettled && (
-        <WaveformPlaylistProvider
+        <WebAudioProvider
           arrangement={arrangement}
           sampleRate={48000}
           samplesPerPixel={1024}
@@ -262,7 +262,7 @@ export function WaveformDataExample() {
           <WaveformViewOptions waveHeight={100} barWidth={4} barGap={0}>
             <Waveform />
           </WaveformViewOptions>
-        </WaveformPlaylistProvider>
+        </WebAudioProvider>
       )}
     </Container>
   );

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import React from 'react';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   useCreateArrangement,
   PlayButton,
   PauseButton,
@@ -14,7 +14,7 @@ import {
   SetLoopRegionButton,
 } from '@waveform-playlist/browser';
 
-// A simple decorator that provides the WaveformPlaylistProvider context
+// A simple decorator that provides the WebAudioProvider context
 // with an empty track list for UI demonstration
 const WaveformProviderDecorator = (Story: React.FC) => <ProviderWithNoTracks Story={Story} />;
 
@@ -23,9 +23,9 @@ const WaveformProviderDecorator = (Story: React.FC) => <ProviderWithNoTracks Sto
 const ProviderWithNoTracks: React.FC<{ Story: React.FC }> = ({ Story }) => {
   const arrangement = useCreateArrangement();
   return (
-    <WaveformPlaylistProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
       <Story />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 };
 
@@ -37,7 +37,7 @@ const meta: Meta = {
     docs: {
       description: {
         component: `
-Playback control buttons that work with the WaveformPlaylistProvider context.
+Playback control buttons that work with the WebAudioProvider context.
 
 These components automatically connect to the playlist state and handle:
 - Play/Pause/Stop operations

@@ -3,7 +3,7 @@ import {
   usePlaybackControls,
   useIsPlaying,
   useWebAudioProviderOnly,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import { usePlayFromSelectionOrCursor } from './usePlayFromSelectionOrCursor';
 import type { KeyboardShortcut } from '@waveform-playlist/core';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';

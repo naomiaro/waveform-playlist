@@ -2,7 +2,7 @@
  * loadedTracks
  *
  * An arrangement's tracks without their loading clips (#812): what the
- * provider publishes as `usePlaylistTimeline().tracks` and what the engine
+ * provider publishes as `useTimeline().tracks` and what the engine
  * plays. A clip that is still loading is drawn from its placeholder record
  * (`placeholderPeaks`) and is in no tracks array.
  *

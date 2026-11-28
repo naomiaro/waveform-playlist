@@ -1,13 +1,13 @@
 import React, { useRef, useEffect, useId } from 'react';
 import styled from 'styled-components';
-import { usePlaylistInfo } from '@waveform-playlist/ui-components';
+import { useWaveformViewInfo } from '@waveform-playlist/ui-components';
 import {
   useCurrentTime,
-  usePlaylistView,
-  usePlaylistZoom,
+  useAudioSettings,
+  useZoom,
   usePlaybackRefs,
   useIsPlaying,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 
 const PlayheadLine = styled.div.attrs<{ $color: string; $width: number }>((props) => ({
   style: {
@@ -45,10 +45,10 @@ export const AnimatedPlayhead: React.FC<AnimatedPlayheadProps> = ({ color = '#ff
   // Subscribed for the re-render only: the resting-position effect below
   // reads the refs.
   useCurrentTime();
-  const { sampleRate } = usePlaylistView();
+  const { sampleRate } = useAudioSettings();
   // The view option, published by the root (#689).
-  const { progressBarWidth } = usePlaylistInfo();
-  const { samplesPerPixel } = usePlaylistZoom();
+  const { progressBarWidth } = useWaveformViewInfo();
+  const { samplesPerPixel } = useZoom();
 
   // Register per-frame callback during playback
   useEffect(() => {

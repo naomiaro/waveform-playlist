@@ -1,8 +1,8 @@
 import { useState, useCallback, useEffect, useRef, type RefObject } from 'react';
-import type { Arrangement, PlaylistEngine } from '@waveform-playlist/engine';
+import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
 
 export interface UseSelectedTrackProps {
-  engineRef: RefObject<PlaylistEngine | null>;
+  engineRef: RefObject<EditorEngine | null>;
   /** The selected id names one of its tracks. */
   arrangement: Arrangement;
 }

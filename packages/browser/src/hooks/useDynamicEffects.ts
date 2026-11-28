@@ -81,7 +81,7 @@ export function useDynamicEffects(fftSize: number = 256): UseDynamicEffectsRetur
   // instances are released when the rack is collected (see EffectsRack) or by
   // clearAllEffects().
 
-  // The effects function that gets passed to WaveformPlaylistProvider.
+  // The effects function that gets passed to WebAudioProvider.
   const masterEffects: EffectsFunction = useCallback(
     (masterGainNode, destination, _isOffline) => {
       const analyserNode = new Analyser('fft', fftSize);

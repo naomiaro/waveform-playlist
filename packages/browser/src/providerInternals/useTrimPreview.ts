@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { createValueSource } from '@waveform-playlist/core';
 import type { ClipTrack, ValueSourceHandle } from '@waveform-playlist/core';
 import { clipPeaksFor, type DerivePeaksOptions, type PeaksCache } from '../utils/derivePeaks';
-import type { ClipPeaks } from '../WaveformPlaylistContext';
+import type { ClipPeaks } from '../WebAudioProvider';
 
 /**
  * A clip trim drag in progress (#812): where the dragged clip would be if the
@@ -63,7 +63,7 @@ export interface TrimPreviewState {
 }
 
 /**
- * The trim preview of `WaveformPlaylistProvider`: the source, made once, and
+ * The trim preview of `WebAudioProvider`: the source, made once, and
  * the stable function that draws a previewed clip. Both are put in internal
  * contexts (`TrimPreviewContext`, `TrimPreviewPeaksContext`), read by
  * `useClipDragHandlers`, the clip view and the root.

@@ -5,9 +5,9 @@ import {
   MEDIA_ELEMENT_TRACK_ID,
   useMediaElementTrack,
   usePlaybackControls,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import { computeTrackLayout } from '../utils/trackOrderPreview';
-import type { TrackClipPeaks } from '../WaveformPlaylistContext';
+import type { TrackClipPeaks } from '../WebAudioProvider';
 import type { SpectrogramTrackHelpers } from './TrackRows';
 import { getTrackChannelCount } from './visualizationLayout';
 import type { WaveformRow, WaveformRowsValue } from './waveformLayoutContext';
@@ -34,7 +34,7 @@ export interface MediaElementWaveformRootProps {
 /**
  * The root of the MediaElement view (#685), exported from the package.
  *
- * The counterpart of `WaveformRoot` for `MediaElementPlaylistProvider`: it
+ * The counterpart of `WaveformRoot` for `MediaElementProvider`: it
  * works out what only this provider knows (the timeline is as long as the
  * audio; there is one row, empty when its peaks could not be extracted) and hands it to
  * the shared frame. The parts are the multitrack view's.
@@ -114,7 +114,7 @@ export const MediaElementWaveformRoot: React.FC<MediaElementWaveformRootProps> =
     rows,
     // The waveform is drawn from the provider's first render: it does not
     // wait for the player (`useMediaElementTrack().isReady` is that).
-    playlistState: 'ready',
+    waveformState: 'ready',
     controlsWidth: 0,
     onClickWhileStopped: collapseSelectionAt,
   });

@@ -1,15 +1,15 @@
 import React, { use } from 'react';
 import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
-import { useTheme, type WaveformPlaylistTheme } from '@waveform-playlist/ui-components';
+import { useTheme, type WaveformTheme } from '@waveform-playlist/ui-components';
 import {
   useActiveAnnotation,
   useAnnotationOptions,
   useAnnotations,
   usePlaybackControls,
-  usePlaylistView,
-  usePlaylistZoom,
-} from '../contexts/playlistContexts';
+  useAudioSettings,
+  useZoom,
+} from '../contexts/providerContexts';
 import { AnnotationIntegrationContext } from '../AnnotationIntegrationContext';
 import { useClipInteraction } from '../contexts/ClipInteractionContext';
 import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
@@ -69,10 +69,10 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
   const { editable, linkEndpoints } = useAnnotationOptions();
   const { activeAnnotationId } = useActiveAnnotation();
   const { annotationStore, annotationPreview, playAnnotation } = usePlaybackControls();
-  const { sampleRate } = usePlaylistView();
-  const { samplesPerPixel } = usePlaylistZoom();
+  const { sampleRate } = useAudioSettings();
+  const { samplesPerPixel } = useZoom();
   const { touchOptimized } = useClipInteraction();
-  const theme = useTheme() as Partial<WaveformPlaylistTheme>;
+  const theme = useTheme() as Partial<WaveformTheme>;
   // While an edge is dragged, the boxes follow the drag.
   const shownAnnotations = useAnnotationsWithPreview(annotations, annotationPreview);
   const sensors = useDragSensors({ touchOptimized });

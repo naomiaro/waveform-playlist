@@ -10,7 +10,7 @@
 import { describe, it, expect } from 'vitest';
 import { createClip, createTrack, TRACK_VIEW_FIELDS } from '@waveform-playlist/core';
 import type { ArrangementTrack, ClipTrack } from '@waveform-playlist/core';
-import { PlaylistEngine } from '../PlaylistEngine';
+import { EditorEngine } from '../EditorEngine';
 import { createArrangement } from '../arrangement';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import type { RecordingAdapterOptions } from './helpers/recordingAdapter';
@@ -42,7 +42,7 @@ function track(id: string): ClipTrack {
 function setup(options: RecordingAdapterOptions = {}) {
   const adapter = recordingAdapter(options);
   const arrangement = createArrangement();
-  const engine = new PlaylistEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
+  const engine = new EditorEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
   engine.setTracks([track('A'), track('B')]);
   let statechanges = 0;
   engine.on('statechange', () => statechanges++);

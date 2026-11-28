@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
 import { Channel } from '../components/Channel';
 import { barStep } from '../utils/peakRendering';
-import { PlaylistInfoContext, usePlaylistInfo } from '../contexts/PlaylistInfo';
+import { WaveformViewInfoContext, useWaveformViewInfo } from '../contexts/WaveformViewInfo';
 
 // #689: the distance from one bar to the next is at least one pixel. With a
 // step of 0 the first bar position was NaN and nothing was drawn; with a
@@ -75,11 +75,11 @@ describe('Channel with bars that give no step', () => {
   });
 });
 
-describe('PlaylistInfoContext', () => {
+describe('WaveformViewInfoContext', () => {
   it('has exactly the fields a view draws with, and their defaults', () => {
-    let info: ReturnType<typeof usePlaylistInfo> | undefined;
+    let info: ReturnType<typeof useWaveformViewInfo> | undefined;
     const Reader = () => {
-      info = usePlaylistInfo();
+      info = useWaveformViewInfo();
       return null;
     };
     render(<Reader />);
@@ -93,6 +93,6 @@ describe('PlaylistInfoContext', () => {
       roundedBars: false,
       progressBarWidth: 1,
     });
-    expect(PlaylistInfoContext).toBeDefined();
+    expect(WaveformViewInfoContext).toBeDefined();
   });
 });

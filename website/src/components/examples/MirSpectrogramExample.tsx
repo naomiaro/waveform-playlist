@@ -2,7 +2,7 @@ import { sitePath } from '../../utils/sitePath';
 import React, { useCallback } from 'react';
 import styled from 'styled-components';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   PlayButton,
   PauseButton,
   StopButton,
@@ -141,7 +141,7 @@ export function MirSpectrogramExample() {
       {/* The provider stays mounted when every track is cleared; only the
           controls and the editor follow the track count. So the badge's
           status region exists before a dropped file's loading text appears. */}
-      <WaveformPlaylistProvider
+      <WebAudioProvider
         arrangement={arrangement}
         sampleRate={48000}
         theme={theme}
@@ -188,7 +188,7 @@ export function MirSpectrogramExample() {
           )}
           <LoadingBadge active={isLoading}>Loading tracks...</LoadingBadge>
         </LoadingBadgeFrame>
-      </WaveformPlaylistProvider>
+      </WebAudioProvider>
 
       <StyledDropZone
         accept="audio/*"

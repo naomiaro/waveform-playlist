@@ -6,7 +6,7 @@ import {
   useAnnotationOptions,
   useAnnotations,
   usePlaybackControls,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import { useAnnotationsWithPreview } from '../hooks/useAnnotationsWithPreview';
 import { warnOnce } from './partWarnings';
 import { installCommand } from '../utils/installCommand';

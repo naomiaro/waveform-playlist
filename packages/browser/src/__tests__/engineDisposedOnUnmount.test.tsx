@@ -17,10 +17,10 @@ import {
   useEngineRefs,
   useIsPlaying,
   usePlaybackControls,
-  usePlaylistTimeline,
-} from '../contexts/playlistContexts';
+  useTimeline,
+} from '../contexts/providerContexts';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
-import type { Arrangement, PlayoutAdapter, PlaylistEngine } from '@waveform-playlist/engine';
+import type { Arrangement, PlayoutAdapter, EditorEngine } from '@waveform-playlist/engine';
 import type { EffectsFunction } from '@waveform-playlist/playout';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
@@ -90,7 +90,7 @@ const createAdapter = () => {
   return adapter as unknown as PlayoutAdapter;
 };
 
-let engineRef: React.RefObject<PlaylistEngine | null>;
+let engineRef: React.RefObject<EditorEngine | null>;
 let isReady: boolean;
 let isPlaying: boolean;
 let play: (startTime?: number) => Promise<void>;
@@ -98,7 +98,7 @@ let arrangement: Arrangement;
 
 const Probe: React.FC = () => {
   engineRef = useEngineRefs().playoutRef;
-  isReady = usePlaylistTimeline().isReady;
+  isReady = useTimeline().isReady;
   isPlaying = useIsPlaying().isPlaying;
   play = usePlaybackControls().play;
   return null;
@@ -138,7 +138,7 @@ function reset() {
   arrangement = testArrangement([drums()]);
 }
 
-describe('WaveformPlaylistProvider disposes its engine on unmount (#811)', () => {
+describe('WebAudioProvider disposes its engine on unmount (#811)', () => {
   beforeEach(reset);
 
   afterEach(() => {

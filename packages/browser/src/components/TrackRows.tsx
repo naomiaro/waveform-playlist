@@ -13,9 +13,9 @@ import {
   ClipPlaceholderBody,
   SpectrogramLabels,
   useTheme,
-  usePlaylistInfo,
+  useWaveformViewInfo,
   waveformColorToCss,
-  type WaveformPlaylistTheme,
+  type WaveformTheme,
 } from '@waveform-playlist/ui-components';
 import {
   resolveRecordingOffsetSamples,
@@ -24,13 +24,13 @@ import {
   type TrackKind,
   type SpectrogramConfig,
 } from '@waveform-playlist/core';
-import { type ClipPeaks, type TrackClipPeaks } from '../WaveformPlaylistContext';
+import { type ClipPeaks, type TrackClipPeaks } from '../WebAudioProvider';
 import {
   useEngineRefs,
-  usePlaylistView,
-  usePlaylistZoom,
+  useAudioSettings,
+  useZoom,
   useSelectedRow,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import {
   SpectrogramIntegrationContext,
   type SpectrogramIntegration,
@@ -335,7 +335,7 @@ const TrackRow = React.memo(function TrackRow({
   sampleRate,
   showClipHeaders,
 }: TrackRowProps) {
-  const theme = useTheme() as WaveformPlaylistTheme;
+  const theme = useTheme() as WaveformTheme;
 
   return (
     <TrackRowPositioner
@@ -516,10 +516,10 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = fal
   const rows = useWaveformRows('The tracks');
   const { tracksFullWidth: width } = useWaveformExtent('The tracks');
   const { selectedTrackId } = useSelectedRow();
-  const { sampleRate, mono } = usePlaylistView();
+  const { sampleRate, mono } = useAudioSettings();
   // Published by the root from `<WaveformViewOptions>` (#689).
-  const { waveHeight } = usePlaylistInfo();
-  const { samplesPerPixel } = usePlaylistZoom();
+  const { waveHeight } = useWaveformViewInfo();
+  const { samplesPerPixel } = useZoom();
   const spectrogram = use(SpectrogramIntegrationContext);
   const rootSeesRecordingPreview = use(RootSeesRecordingPreviewContext);
   const scanned = scanTracksParts(children);

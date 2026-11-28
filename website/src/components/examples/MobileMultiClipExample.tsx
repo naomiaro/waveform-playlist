@@ -16,7 +16,7 @@ import styled from 'styled-components';
 import type WaveformData from 'waveform-data';
 import { createTrack, type ArrangementTrack, type LoadingClip } from '@waveform-playlist/core';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   ClipInteractionProvider,
   loadWaveformData,
   PlayButton,
@@ -254,7 +254,7 @@ export function MobileMultiClipExample() {
       </Instructions>
 
       {peaksSettled && (
-        <WaveformPlaylistProvider
+        <WebAudioProvider
           arrangement={arrangement}
           sampleRate={48000}
           samplesPerPixel={1024}
@@ -295,7 +295,7 @@ export function MobileMultiClipExample() {
               </WaveformRoot>
             </WaveformViewOptions>
           </ClipInteractionProvider>
-        </WaveformPlaylistProvider>
+        </WebAudioProvider>
       )}
     </Container>
   );

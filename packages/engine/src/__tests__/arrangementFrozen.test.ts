@@ -8,7 +8,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createClip, createTrack } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { ArrangementImpl as Arrangement } from '../arrangement/Arrangement';
-import { PlaylistEngine } from '../PlaylistEngine';
+import { EditorEngine } from '../EditorEngine';
 import type { EngineState } from '../types';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import { loaded } from './helpers/loadedTracks';
@@ -121,7 +121,7 @@ describe('outside production builds', () => {
   });
 
   it('getState().tracks is frozen, also the tracks that carry a changed mix', () => {
-    const engine = new PlaylistEngine({ sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     expectFrozen(engine.getState().tracks, true);
     engine.setTrackVolume('A', 0.4);
@@ -135,7 +135,7 @@ describe('outside production builds', () => {
 
   it('what the adapter is sent is frozen', () => {
     const adapter = recordingAdapter();
-    const engine = new PlaylistEngine({ adapter, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ adapter, sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     engine.setTrackPan('A', 0.5);
     engine.moveClip('A', 'a1', 1000);
@@ -158,7 +158,7 @@ describe('outside production builds, at the moment the adapter is called', () =>
       frozenAtCall.push(Object.isFrozen(sent) && Object.isFrozen(sent.clips));
       updateTrack(trackId, sent);
     };
-    const engine = new PlaylistEngine({ adapter, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ adapter, sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     engine.setTrackVolume('A', 0.4);
     // No listener and no getState() in between: nothing else has frozen it.
@@ -171,7 +171,7 @@ describe('outside production builds, at the moment the adapter is called', () =>
 describe('in a production build', () => {
   it('nothing is frozen', () => {
     vi.stubEnv('NODE_ENV', 'production');
-    const engine = new PlaylistEngine({ sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     engine.setTrackVolume('A', 0.4);
     engine.moveClip('A', 'a1', 1000);
@@ -181,7 +181,7 @@ describe('in a production build', () => {
 
 describe('the types', () => {
   it('EngineState.tracks is a readonly array', () => {
-    const engine = new PlaylistEngine({ sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     const state: EngineState = engine.getState();
     // @ts-expect-error tracks is readonly: no push
@@ -196,7 +196,7 @@ describe('the types', () => {
   });
 
   it('setTracks accepts a readonly array', () => {
-    const engine = new PlaylistEngine({ sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ sampleRate: SAMPLE_RATE });
     const tracks: readonly ClipTrack[] = fixture();
     engine.setTracks(tracks);
     engine.setTracks(engine.getState().tracks);

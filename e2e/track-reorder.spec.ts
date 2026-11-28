@@ -14,7 +14,7 @@ function trackNameFromButton(btn: Element): string | null {
 test.describe('Track Reordering', () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/stem-tracks`);
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
   });
 
   test('move down button swaps track order', async ({ page }) => {

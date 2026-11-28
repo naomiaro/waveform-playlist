@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // Regression test for final-review CRITICAL 1 (fix/annotation-playback-followups,
-// #608 follow-up): PlaylistEngine now stops ITSELF (via a queued microtask) when
+// #608 follow-up): EditorEngine now stops ITSELF (via a queued microtask) when
 // a bounded play(start, end) completes on an adapter that reports onPlaybackEnded
 // (the Tone path). That self-stop rewinds the engine's own current time to
 // playStartPosition BEFORE the rAF loop's own end-of-playback checks
@@ -11,11 +11,11 @@
 //
 // The fix subscribes the provider to the engine's 'stop' event and mirrors it
 // into React state (isPlaying, animation loop, time refs) — see
-// WaveformPlaylistContext.tsx's `engine.on('stop', ...)` handler and the
+// WebAudioProvider.tsx's `engine.on('stop', ...)` handler and the
 // `suppressEngineStopMirrorRef` guard around provider-initiated restarts.
 //
 // This test drives the mirror directly by capturing the adapter's
-// onPlaybackEnded callback (PlaylistEngine subscribes to it in its
+// onPlaybackEnded callback (EditorEngine subscribes to it in its
 // constructor) and invoking it without ever advancing the adapter's clock
 // past the bound — proving the rAF loop's own end-time detection could not
 // have caught this on its own.
@@ -24,11 +24,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import { TestProvider } from './helpers/arrangementProvider';
-import {
-  usePlaybackControls,
-  usePlaylistTimeline,
-  useIsPlaying,
-} from '../contexts/playlistContexts';
+import { usePlaybackControls, useTimeline, useIsPlaying } from '../contexts/providerContexts';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
@@ -127,7 +123,7 @@ let probe: Probe;
 const ProbeChild: React.FC = () => {
   const { isPlaying } = useIsPlaying();
   const { play, setSelection } = usePlaybackControls();
-  const { isReady } = usePlaylistTimeline();
+  const { isReady } = useTimeline();
   probe = {
     isPlaying,
     isReady,
@@ -145,7 +141,7 @@ function mountProvider(adapter: FakeAdapter, tracks: ClipTrack[]) {
   );
 }
 
-// Flushes the queueMicrotask PlaylistEngine defers its self-stop through
+// Flushes the queueMicrotask EditorEngine defers its self-stop through
 // (constructor's onPlaybackEnded subscription — see engine/CLAUDE.md).
 const flushEngineMicrotask = () => Promise.resolve().then(() => Promise.resolve());
 

@@ -23,7 +23,12 @@ describe('ui-components exports (#770)', () => {
     }
     // Still there: the kit the bound controls of browser are built from.
     expect(names).toEqual(
-      expect.arrayContaining(['BaseCheckbox', 'TimeFormatSelect', 'usePlaylistInfo', 'TrackMenu'])
+      expect.arrayContaining([
+        'BaseCheckbox',
+        'TimeFormatSelect',
+        'useWaveformViewInfo',
+        'TrackMenu',
+      ])
     );
   });
 });

@@ -2,7 +2,7 @@
 
 Time-synchronized text annotations for waveform-playlist — mark up an audio timeline with editable regions for transcripts, podcast chapters, cue points, or music markers.
 
-Used with [`@waveform-playlist/browser`](https://www.npmjs.com/package/@waveform-playlist/browser): make an annotation store with `useCreateAnnotationStore`, pass it as `annotationStore` to `WaveformPlaylistProvider` or `MediaElementPlaylistProvider`, and render `AnnotationProvider` above the view. `<Waveform />` and `<MediaElementWaveform />` then render the annotation boxes and the annotation text list. To give either one an option, compose the view with `<WaveformAnnotationBoxes>` and `<AnnotationList>` from `@waveform-playlist/browser`.
+Used with [`@waveform-playlist/browser`](https://www.npmjs.com/package/@waveform-playlist/browser): make an annotation store with `useCreateAnnotationStore`, pass it as `annotationStore` to `WebAudioProvider` or `MediaElementProvider`, and render `AnnotationProvider` above the view. `<Waveform />` and `<MediaElementWaveform />` then render the annotation boxes and the annotation text list. To give either one an option, compose the view with `<WaveformAnnotationBoxes>` and `<AnnotationList>` from `@waveform-playlist/browser`.
 
 ## Features
 
@@ -26,7 +26,7 @@ Peer dependencies: `react` and `react-dom` (^19.0.0), `styled-components` (^6.0.
 
 ```tsx
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   Waveform,
   useCreateArrangement,
   useCreateAnnotationStore,
@@ -45,7 +45,7 @@ function AnnotatedPlaylist() {
   ]);
 
   return (
-    <WaveformPlaylistProvider
+    <WebAudioProvider
       arrangement={arrangement}
       annotationStore={annotationStore}
       annotationList={{ editable: true }}
@@ -53,7 +53,7 @@ function AnnotatedPlaylist() {
       <AnnotationProvider>
         <Waveform />
       </AnnotationProvider>
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 ```

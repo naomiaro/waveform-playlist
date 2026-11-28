@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import type * as ToneNs from 'tone';
 import {
-  MediaElementPlaylistProvider,
+  MediaElementProvider,
   usePlaybackControls,
   useMediaElementTrack,
   loadWaveformData,
@@ -158,7 +158,7 @@ function StartAtQueryTime() {
 
 /**
  * Child component that wires the MediaElement output into a Tone.js effect chain.
- * Must be rendered inside MediaElementPlaylistProvider to access playoutRef.
+ * Must be rendered inside MediaElementProvider to access playoutRef.
  *
  * Uses the global AudioContext shared with Tone.js — no separate context needed.
  * Bridge pattern: native GainNode → Tone.Gain.input (native→native) → Tone effect chain
@@ -245,7 +245,7 @@ function EffectWiring() {
 /**
  * MediaElementExample
  *
- * Demonstrates the MediaElementPlaylistProvider for single-track playback
+ * Demonstrates the MediaElementProvider for single-track playback
  * with pitch-preserving playback rate control.
  *
  * Shows three independent players:
@@ -312,7 +312,7 @@ export function MediaElementExample() {
         {trackConfigs[0] && (
           <Section>
             <SectionLabel>Default Playhead</SectionLabel>
-            <MediaElementPlaylistProvider
+            <MediaElementProvider
               track={trackConfigs[0]}
               samplesPerPixel={512}
               theme={theme}
@@ -342,14 +342,14 @@ export function MediaElementExample() {
                 <WaveformSelection />
                 <WaveformPlayhead />
               </MediaElementWaveformRoot>
-            </MediaElementPlaylistProvider>
+            </MediaElementProvider>
           </Section>
         )}
 
         {trackConfigs[1] && (
           <Section>
             <SectionLabel>Custom Playhead (PlayheadWithMarker) + Timescale</SectionLabel>
-            <MediaElementPlaylistProvider
+            <MediaElementProvider
               track={trackConfigs[1]}
               samplesPerPixel={512}
               theme={{ ...theme, playheadColor: '#00bcd4' }}
@@ -361,14 +361,14 @@ export function MediaElementExample() {
                 <WaveformSelection />
                 <WaveformPlayhead renderPlayhead={PlayheadWithMarker} />
               </MediaElementWaveformRoot>
-            </MediaElementPlaylistProvider>
+            </MediaElementProvider>
           </Section>
         )}
 
         {trackConfigs[0] && (
           <Section>
             <SectionLabel>Tone.js Effect (BitCrusher via native→Tone bridge)</SectionLabel>
-            <MediaElementPlaylistProvider
+            <MediaElementProvider
               track={trackConfigs[0]}
               audioContext={getGlobalAudioContext()}
               samplesPerPixel={512}
@@ -381,7 +381,7 @@ export function MediaElementExample() {
                 <WaveformSelection />
                 <WaveformPlayhead />
               </MediaElementWaveformRoot>
-            </MediaElementPlaylistProvider>
+            </MediaElementProvider>
           </Section>
         )}
       </Container>

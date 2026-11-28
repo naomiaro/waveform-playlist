@@ -8,7 +8,7 @@ import type { ArrangementTrack, AudioClip, ClipSource, LoadingClip } from '@wave
 import type {
   Arrangement,
   LoadSource,
-  PlaylistEngine,
+  EditorEngine,
   PlayoutAdapter,
 } from '@waveform-playlist/engine';
 import type { EffectsFunction } from '@waveform-playlist/playout';
@@ -176,8 +176,8 @@ export interface LifetimeProps {
   zoomLevels?: number[];
   sampleRate?: number;
   onError?: (error: Error) => void;
-  seedEngine?: (engine: PlaylistEngine) => void;
-  onEngine?: (engine: PlaylistEngine) => void;
+  seedEngine?: (engine: EditorEngine) => void;
+  onEngine?: (engine: EditorEngine) => void;
   resolveTrackEffects?: () => undefined;
   stopAnimationFrameLoop?: () => void;
 }

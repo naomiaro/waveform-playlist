@@ -5,17 +5,17 @@ description: "Load audio files, AudioBuffers, dropped files and pre-computed wav
 
 # Loading Audio
 
-The tracks of a multitrack playlist belong to an **arrangement**: the object that owns the tracks and their clips, the mix, the undo history, and the loading of the audio the clips name. You make it with `useCreateArrangement`, give it to `WaveformPlaylistProvider`, and change it through its methods. A clip can name its audio (a URL or a file) instead of carrying it; the arrangement fetches and decodes it, and the clip becomes playable when its audio has arrived.
+The tracks of a multitrack playlist belong to an **arrangement**: the object that owns the tracks and their clips, the mix, the undo history, and the loading of the audio the clips name. You make it with `useCreateArrangement`, give it to `WebAudioProvider`, and change it through its methods. A clip can name its audio (a URL or a file) instead of carrying it; the arrangement fetches and decodes it, and the clip becomes playable when its audio has arrived.
 
 ## Basic Loading
 
 Declare the tracks in the initializer of `useCreateArrangement`. `audioTrack()` from `@waveform-playlist/core` builds a track with one clip that names its audio:
 
 ```tsx
-import { WaveformPlaylistProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
 import { audioTrack } from '@waveform-playlist/core';
 
-function MyPlaylist() {
+function MyEditor() {
   // One arrangement per component instance; the initializer runs on the first render only
   const arrangement = useCreateArrangement(() => [
     audioTrack({ src: '/audio/track1.mp3', name: 'Track 1' }),
@@ -23,9 +23,9 @@ function MyPlaylist() {
   ]);
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement}>
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 ```
@@ -172,7 +172,7 @@ Common errors are `Failed to fetch <url>` (a network error or a refused cross-or
 
 ## Placeholders While Audio Loads
 
-A clip whose audio is still loading is not in `usePlaylistTimeline().tracks` and is not played. What the view draws for it depends on what the clip says about itself:
+A clip whose audio is still loading is not in `useTimeline().tracks` and is not played. What the view draws for it depends on what the clip says about itself:
 
 | The loading clip has | What is drawn |
 |---|---|
@@ -180,11 +180,11 @@ A clip whose audio is still loading is not in `usePlaylistTimeline().tracks` and
 | a `duration` (no `waveformData`) | A placeholder box with no waveform in it, at its place and length, filled with the colour the waveform's bars are drawn in (`waveFillColor`, or `selectedWaveFillColor` on the selected track; `grey` when the theme gives no usable colour); it carries `data-clip-placeholder-body="true"` and is drawn with or without clip headers, on a spectrogram track too |
 | only a `src` | Nothing, until its audio has loaded (the track's row and controls are there) |
 
-A placeholder is dimmed (theme key `placeholderClipOpacity`, 0.5 by default), has no drag handle and no trim handles, and its container carries `data-clip-placeholder="true"`. The box of a placeholder without peaks is `<ClipPlaceholderBody />` from `@waveform-playlist/ui-components`, the clip's first child: the played-portion tint (`waveProgressColor`) and the fade curves of `<WaveformFades />` are drawn over it. Its record is in `usePlaylistTimeline().peaksDataArray` with `isPlaceholder: true`; there is no clip for it in `tracks`, so look a record up by `clipId`, not by its position in the row.
+A placeholder is dimmed (theme key `placeholderClipOpacity`, 0.5 by default), has no drag handle and no trim handles, and its container carries `data-clip-placeholder="true"`. The box of a placeholder without peaks is `<ClipPlaceholderBody />` from `@waveform-playlist/ui-components`, the clip's first child: the played-portion tint (`waveProgressColor`) and the fade curves of `<WaveformFades />` are drawn over it. Its record is in `useTimeline().peaksDataArray` with `isPlaceholder: true`; there is no clip for it in `tracks`, so look a record up by `clipId`, not by its position in the row.
 
 No placeholder is drawn until the provider has a sample rate: from mount at the provider's `sampleRate` prop when you pass it (a request: when the first adapter's context runs at another rate, placeholders are drawn again at that rate), otherwise once its first adapter exists. If the adapter can never be built (a missing optional peer, a `createAdapter` that throws) and no `sampleRate` prop is given, no placeholder is ever drawn. Pass `sampleRate` if placeholders must appear whatever happens to the engine. A placeholder's position and length are at the provider's sample rate, also when its peaks file was made at another rate.
 
-`duration` in `usePlaylistTimeline()` counts loaded audio only. The view is drawn wide enough for a placeholder that ends later. A click on such a placeholder past the end of the loaded audio puts the cursor there; Play from there starts and stops at once, because the position is past the end of the loaded audio, and the cursor stays where it was. `seekTo` clamps to the loaded audio.
+`duration` in `useTimeline()` counts loaded audio only. The view is drawn wide enough for a placeholder that ends later. A click on such a placeholder past the end of the loaded audio puts the cursor there; Play from there starts and stops at once, because the position is past the end of the loaded audio, and the cursor stays where it was. `seekTo` clamps to the loaded audio.
 
 ### Immediate Mode (Progressive Loading)
 
@@ -251,7 +251,7 @@ Pre-computed peaks embed the source audio's sample rate (e.g., 48000 Hz). The br
 
 ```tsx
 // React
-<WaveformPlaylistProvider sampleRate={48000} arrangement={arrangement} />
+<WebAudioProvider sampleRate={48000} arrangement={arrangement} />
 
 // Web Components: the editor's rate is its adapter's AudioContext rate
 import { NativePlayoutAdapter } from '@dawcore/transport';
@@ -269,14 +269,14 @@ Load the peaks first, then add the tracks with the peaks attached, and render th
 ```tsx
 import { useEffect, useState } from 'react';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   Waveform,
   useCreateArrangement,
   loadWaveformData,
 } from '@waveform-playlist/browser';
 import { audioTrack } from '@waveform-playlist/core';
 
-function MyPlaylist() {
+function MyEditor() {
   // Starts empty: the track is added once its peaks have loaded (or failed)
   const arrangement = useCreateArrangement();
   const [peaksSettled, setPeaksSettled] = useState(false);
@@ -305,9 +305,9 @@ function MyPlaylist() {
   if (!peaksSettled) return <div>Loading peaks…</div>;
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement} sampleRate={48000}>
+    <WebAudioProvider arrangement={arrangement} sampleRate={48000}>
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 ```
@@ -411,7 +411,7 @@ A page that has to load something before its tracks exist (MIDI with `loadMidiTr
 
 ### Custom Event
 
-The provider dispatches `waveform-playlist:ready` on the window at the first ready:
+The provider dispatches `webaudio-provider:ready` on the window at the first ready:
 
 ```tsx
 useEffect(() => {
@@ -420,8 +420,8 @@ useEffect(() => {
     console.log('Playlist ready:', trackCount, 'tracks,', duration, 'seconds of loaded audio');
   };
 
-  window.addEventListener('waveform-playlist:ready', handleReady);
-  return () => window.removeEventListener('waveform-playlist:ready', handleReady);
+  window.addEventListener('webaudio-provider:ready', handleReady);
+  return () => window.removeEventListener('webaudio-provider:ready', handleReady);
 }, []);
 ```
 
@@ -429,13 +429,13 @@ useEffect(() => {
 
 ### React Hook
 
-Under `MediaElementPlaylistProvider` there is no `waveform-playlist:ready` event, and the hook is `useMediaElementTrack().isReady`. Under `WaveformPlaylistProvider`, read `isReady` from `usePlaylistTimeline()`:
+Under `MediaElementProvider` there is no `webaudio-provider:ready` event, and the hook is `useMediaElementTrack().isReady`. Under `WebAudioProvider`, read `isReady` from `useTimeline()`:
 
 ```tsx
-import { usePlaylistTimeline } from '@waveform-playlist/browser';
+import { useTimeline } from '@waveform-playlist/browser';
 
 function LoadingIndicator() {
-  const { isReady, tracks } = usePlaylistTimeline();
+  const { isReady, tracks } = useTimeline();
 
   if (!isReady) {
     return <div>Loading tracks...</div>;
@@ -447,16 +447,16 @@ function LoadingIndicator() {
 
 ### Data Attribute (CSS/Testing)
 
-The playlist container has a `data-playlist-state` attribute, `"loading"` or `"ready"`, that follows `isReady`. Under `MediaElementPlaylistProvider` it is `"ready"` from the first render, because the waveform is drawn from pre-computed peaks and does not wait for the player (`useMediaElementTrack().isReady` says whether the player has loaded):
+The playlist container has a `data-waveform-state` attribute, `"loading"` or `"ready"`, that follows `isReady`. Under `MediaElementProvider` it is `"ready"` from the first render, because the waveform is drawn from pre-computed peaks and does not wait for the player (`useMediaElementTrack().isReady` says whether the player has loaded):
 
 ```css
 /* Dim the playlist while loading */
-[data-playlist-state="loading"] {
+[data-waveform-state="loading"] {
   opacity: 0.5;
   pointer-events: none;
 }
 
-[data-playlist-state="ready"] {
+[data-waveform-state="ready"] {
   opacity: 1;
 }
 ```
@@ -465,21 +465,21 @@ For E2E tests (Playwright, Cypress):
 
 ```typescript
 // Playwright
-await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
 
 // Cypress
-cy.get('[data-playlist-state="ready"]', { timeout: 30000 });
+cy.get('[data-waveform-state="ready"]', { timeout: 30000 });
 ```
 
 ### Provider Callback
 
 ```tsx
-<WaveformPlaylistProvider
+<WebAudioProvider
   arrangement={arrangement}
   onReady={() => console.log('Ready to play')}
 >
   <Waveform />
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 ```
 
 `onReady` is read when it is called, so an inline arrow builds nothing. If it throws, the provider logs the error and calls `onError` with it.
@@ -499,21 +499,21 @@ Each kind of failure reaches a different place:
 The arrangement refuses a track whose clips do not match its `kind` (a clip still loading on a MIDI track included), a duplicate track id, and two clips with one id on a track. It checks before changing anything.
 
 ```tsx
-import { PlaylistErrorBoundary } from '@waveform-playlist/ui-components';
+import { WaveformErrorBoundary } from '@waveform-playlist/ui-components';
 
 // The boundary wraps the component that calls useCreateArrangement
-function MyPlaylist() {
+function MyEditor() {
   const arrangement = useCreateArrangement(() => initialTracks);
   return (
-    <WaveformPlaylistProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement}>
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 
-<PlaylistErrorBoundary fallback={<div>The playlist could not be created.</div>}>
-  <MyPlaylist />
-</PlaylistErrorBoundary>
+<WaveformErrorBoundary fallback={<div>The playlist could not be created.</div>}>
+  <MyEditor />
+</WaveformErrorBoundary>
 ```
 
 ```tsx

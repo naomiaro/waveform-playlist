@@ -65,7 +65,7 @@ vi.mock('../providerInternals/useFrameCallbacks', async (importOriginal) => {
   };
 });
 
-import { MediaElementPlaylistProvider } from '../MediaElementPlaylistContext';
+import { MediaElementProvider } from '../MediaElementProvider';
 import {
   useIsPlaying,
   useCurrentTime,
@@ -73,7 +73,7 @@ import {
   usePlaybackControls,
   useMediaElementTrack,
   useActiveAnnotation,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import { ComposedMediaElementWaveform } from './testCompositions';
 
 const SAMPLE_RATE = 44100;
@@ -263,7 +263,7 @@ async function mount(options: MountOptions = {}) {
   let annotationList = optionsOf(options.annotationList);
   const tree = (showPlaylist: boolean, playlists = 1, track = TRACK) => (
     <Wrapper>
-      <MediaElementPlaylistProvider
+      <MediaElementProvider
         track={track}
         samplesPerPixel={SAMPLES_PER_PIXEL}
         createPlayout={createPlayout}
@@ -279,7 +279,7 @@ async function mount(options: MountOptions = {}) {
               <ComposedMediaElementWaveform key={i} renderPlayhead={options.renderPlayhead} />
             ))
           : null}
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     </Wrapper>
   );
   const view = render(tree(true));

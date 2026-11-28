@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 /**
- * Media Element Annotations example: MediaElementPlaylistProvider (streamed
+ * Media Element Annotations example: MediaElementProvider (streamed
  * audio, pre-computed peaks) with annotation boxes and the annotation list.
  */
 

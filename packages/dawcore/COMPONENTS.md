@@ -396,7 +396,7 @@ Render-less element that adds keyboard shortcuts to the editor. Must be a direct
 ## Engine Lifecycle
 
 1. Import `@dawcore/components` registers all custom elements. A `<daw-editor>` owns an arrangement (`createArrangement()` from `@waveform-playlist/engine`) from the moment it is created.
-2. Setting `editor.adapter` on a connected editor (or connecting an editor that has one) builds the `PlaylistEngine` on that arrangement. Without an adapter, tracks wait.
+2. Setting `editor.adapter` on a connected editor (or connecting an editor that has one) builds the `EditorEngine` on that arrangement. Without an adapter, tracks wait.
 3. `<daw-track>` connects to the DOM → dispatches `daw-track-connected` → enters the arrangement at its DOM position, each audio `<daw-clip>` as a loading clip. The arrangement fetches and decodes; `daw-clip-ready` / `daw-track-ready` (or `daw-clip-error` / `daw-track-error`) follow.
 4. A clip still loading is drawn dimmed where its length is known (a `duration`, or its `peaks-src` `.dat`); a clip whose audio failed stays, drawn failed where its length is known, until `retryTrack(trackId)` loads it or the app removes the track.
 5. Waveforms render from peaks as each clip loads (no play required)

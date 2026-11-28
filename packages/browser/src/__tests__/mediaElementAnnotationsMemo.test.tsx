@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // #744: the MediaElement player's annotation boxes and text list, through the
-// real MediaElementPlaylistProvider. An active-annotation change (every
+// real MediaElementProvider. An active-annotation change (every
 // annotation boundary during playback) may render the two boxes involved and
 // may change only `activeAnnotationId` among the props the list is given.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
@@ -44,14 +44,14 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
   };
 });
 
-import { MediaElementPlaylistProvider } from '../MediaElementPlaylistContext';
+import { MediaElementProvider } from '../MediaElementProvider';
 import {
   usePlaybackControls,
   useMediaElementTrack,
   useAnnotations,
   useAnnotationOptions,
   useActiveAnnotation,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import {
   AnnotationIntegrationContext,
   type AnnotationIntegration,
@@ -174,7 +174,7 @@ async function mount(
   const store = createAnnotationStore(annotations);
   const tree = (content: React.ReactNode) => (
     <AnnotationIntegrationContext value={INTEGRATION}>
-      <MediaElementPlaylistProvider
+      <MediaElementProvider
         track={TRACK}
         samplesPerPixel={SAMPLES_PER_PIXEL}
         createPlayout={createPlayout}
@@ -183,7 +183,7 @@ async function mount(
       >
         <ProbeChild />
         {content}
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     </AnnotationIntegrationContext>
   );
   const { rerender } = render(tree(children));

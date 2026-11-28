@@ -43,8 +43,8 @@ vi.mock('../playout/resolveMediaElementPlayout', () => ({
   },
 }));
 
-import { MediaElementPlaylistProvider } from '../MediaElementPlaylistContext';
-import { usePlaybackRate } from '../contexts/playlistContexts';
+import { MediaElementProvider } from '../MediaElementProvider';
+import { usePlaybackRate } from '../contexts/providerContexts';
 
 const LENGTH = 800;
 const waveformData = WaveformData.create({
@@ -74,9 +74,9 @@ afterEach(async () => {
 });
 
 const ui = (playbackRate: number, track = TRACK) => (
-  <MediaElementPlaylistProvider track={track} playbackRate={playbackRate}>
+  <MediaElementProvider track={track} playbackRate={playbackRate}>
     <Probe />
-  </MediaElementPlaylistProvider>
+  </MediaElementProvider>
 );
 
 describe('the bundled engine and the playbackRate prop', () => {

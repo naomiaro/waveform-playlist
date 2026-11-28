@@ -1,4 +1,4 @@
-// What the tests that mount `WaveformPlaylistProvider` share (#812): an
+// What the tests that mount `WebAudioProvider` share (#812): an
 // arrangement that fetches nothing, a fake adapter that records every call
 // that reaches it, a factory that makes one per engine build (and can hold a
 // build open or fail it), and `renderWithArrangement`, which mounts the
@@ -8,10 +8,7 @@ import React, { useState, type ReactNode } from 'react';
 import { createArrangement } from '@waveform-playlist/engine';
 import type { Arrangement, LoadSource, PlayoutAdapter } from '@waveform-playlist/engine';
 import type { ArrangementTrack } from '@waveform-playlist/core';
-import {
-  WaveformPlaylistProvider,
-  type WaveformPlaylistProviderProps,
-} from '../../WaveformPlaylistContext';
+import { WebAudioProvider, type WebAudioProviderProps } from '../../WebAudioProvider';
 
 export const TEST_SAMPLE_RATE = 48000;
 
@@ -155,7 +152,7 @@ export function adapterFactory(sampleRate = TEST_SAMPLE_RATE) {
 
 export type AdapterFactory = ReturnType<typeof adapterFactory>;
 
-type ProviderOptions = Partial<Omit<WaveformPlaylistProviderProps, 'arrangement' | 'children'>>;
+type ProviderOptions = Partial<Omit<WebAudioProviderProps, 'arrangement' | 'children'>>;
 
 export interface RenderWithArrangementOptions extends ProviderOptions {
   children?: ReactNode;
@@ -176,7 +173,7 @@ export interface ArrangementRender extends RenderResult {
 }
 
 /**
- * Mount `WaveformPlaylistProvider` on an arrangement of `tracks`, with a
+ * Mount `WebAudioProvider` on an arrangement of `tracks`, with a
  * recording adapter per build (unless `createAdapter` is given) and the
  * sample rate known from the first render (unless `sampleRate` is given).
  */
@@ -194,9 +191,9 @@ export function renderWithArrangement(
   };
   let content = children;
   const ui = () => (
-    <WaveformPlaylistProvider arrangement={arrangement} {...props}>
+    <WebAudioProvider arrangement={arrangement} {...props}>
       {content}
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
   const result = render(ui(), wrapper ? { wrapper } : undefined);
   return {
@@ -226,7 +223,7 @@ export interface TestProviderProps extends ProviderOptions {
 }
 
 /**
- * `WaveformPlaylistProvider` on an arrangement of `tracks`, made once per
+ * `WebAudioProvider` on an arrangement of `tracks`, made once per
  * mount, for a test whose subject is not the tracks. To change them, change
  * the arrangement (`useArrangement()`, or pass `arrangement`): a later render
  * with other track ids throws, so a test cannot keep relying on a `tracks`
@@ -247,9 +244,9 @@ export const TestProvider: React.FC<TestProviderProps> = ({
     );
   }
   return (
-    <WaveformPlaylistProvider arrangement={given ?? made} {...providerProps}>
+    <WebAudioProvider arrangement={given ?? made} {...providerProps}>
       {children}
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 };
 

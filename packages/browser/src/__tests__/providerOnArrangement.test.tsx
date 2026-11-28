@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// `WaveformPlaylistProvider` on an arrangement (#812). The arrangement owns the
+// `WebAudioProvider` on an arrangement (#812). The arrangement owns the
 // tracks, the mix, the undo history and the loading; the provider builds and
 // disposes engines around it and derives what it publishes. No app wiring is
 // needed for an edit to land, a track edit builds no engine, and nothing in
@@ -42,15 +42,15 @@ import {
   useEngineRefs,
   useIsPlaying,
   usePlaybackControls,
-  usePlaylistMixer,
-  usePlaylistTimeline,
-  usePlaylistZoom,
-} from '../contexts/playlistContexts';
+  useMixer,
+  useTimeline,
+  useZoom,
+} from '../contexts/providerContexts';
 import { useClipDragHandlers } from '../hooks/useClipDragHandlers';
 import { useClipSplitting } from '../hooks/useClipSplitting';
 import { ExportWavButton } from '../components/ExportControls';
 import { Waveform } from '../components/Waveform';
-import { WaveformPlaylistProvider } from '../WaveformPlaylistContext';
+import { WebAudioProvider } from '../WebAudioProvider';
 import { renderWithArrangement, testArrangement } from './helpers/arrangementProvider';
 import { clip, fakeBuffer, fakeLoads, flush, loading, track, RATE } from './helpers/engineHarness';
 
@@ -65,8 +65,8 @@ const SAMPLES_PER_PIXEL = 1024;
 type DragHandlers = ReturnType<typeof useClipDragHandlers>;
 
 interface Probe {
-  timeline: ReturnType<typeof usePlaylistTimeline>;
-  mixer: ReturnType<typeof usePlaylistMixer>;
+  timeline: ReturnType<typeof useTimeline>;
+  mixer: ReturnType<typeof useMixer>;
   isPlaying: boolean;
   currentTime: number;
   controls: ReturnType<typeof usePlaybackControls>;
@@ -75,7 +75,7 @@ interface Probe {
   split: ReturnType<typeof useClipSplitting>;
   arrangement: ReturnType<typeof useArrangement>;
   engineRefs: ReturnType<typeof useEngineRefs>;
-  zoom: ReturnType<typeof usePlaylistZoom>;
+  zoom: ReturnType<typeof useZoom>;
 }
 
 let probe: Probe;
@@ -83,8 +83,8 @@ const renders = { timeline: 0, mixer: 0 };
 
 const ProbeChild: React.FC = () => {
   probe = {
-    timeline: usePlaylistTimeline(),
-    mixer: usePlaylistMixer(),
+    timeline: useTimeline(),
+    mixer: useMixer(),
     isPlaying: useIsPlaying().isPlaying,
     currentTime: useCurrentTime().currentTime,
     controls: usePlaybackControls(),
@@ -93,18 +93,18 @@ const ProbeChild: React.FC = () => {
     split: useClipSplitting(),
     arrangement: useArrangement(),
     engineRefs: useEngineRefs(),
-    zoom: usePlaylistZoom(),
+    zoom: useZoom(),
   };
   return null;
 };
 
 const TimelineReader: React.FC = () => {
-  usePlaylistTimeline();
+  useTimeline();
   renders.timeline += 1;
   return null;
 };
 const MixerReader: React.FC = () => {
-  usePlaylistMixer();
+  useMixer();
   renders.mixer += 1;
   return null;
 };
@@ -213,7 +213,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-describe('WaveformPlaylistProvider on an arrangement (#812)', () => {
+describe('WebAudioProvider on an arrangement (#812)', () => {
   it('a clip move needs no app wiring: the view shows the moved clip and the adapter got one `updateTrack`', async () => {
     const view = renderWithArrangement([track('A', [clip('a1', 0, 1)])], { children: CHILDREN });
     await ready();
@@ -496,9 +496,9 @@ describe('WaveformPlaylistProvider on an arrangement (#812)', () => {
       caught = undefined;
       render(
         <Boundary>
-          <WaveformPlaylistProvider arrangement={arrangement as Arrangement}>
+          <WebAudioProvider arrangement={arrangement as Arrangement}>
             <ProbeChild />
-          </WaveformPlaylistProvider>
+          </WebAudioProvider>
         </Boundary>
       );
       cleanup();
@@ -507,7 +507,7 @@ describe('WaveformPlaylistProvider on an arrangement (#812)', () => {
     };
     for (const missing of [undefined, null, 'tracks']) {
       const text = message(missing);
-      expect(text).toMatch(/^\[waveform-playlist\] WaveformPlaylistProvider /);
+      expect(text).toMatch(/^\[waveform-playlist\] WebAudioProvider /);
       expect(text).toContain('`arrangement`');
       expect(text).toContain('useCreateArrangement');
       expect(text).toContain('`tracks` and `onTracksChange`');
@@ -520,7 +520,7 @@ describe('WaveformPlaylistProvider on an arrangement (#812)', () => {
     expect(probe.timeline.tracks).toEqual([]);
   });
 
-  it('`usePlaylistTimeline().tracks` never holds a loading clip; the row of `peaksDataArray[i]` has more records than `tracks[i].clips` while one loads', async () => {
+  it('`useTimeline().tracks` never holds a loading clip; the row of `peaksDataArray[i]` has more records than `tracks[i].clips` while one loads', async () => {
     const view = renderWithArrangement(
       [track('A', [clip('a1', 0, 1), loading('LA', { start: 2 })])],
       {

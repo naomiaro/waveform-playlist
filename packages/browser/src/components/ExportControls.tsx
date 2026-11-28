@@ -1,6 +1,6 @@
 import React from 'react';
 import { BaseControlButton } from '@waveform-playlist/ui-components';
-import { usePlaylistTimeline, usePlaylistMixer } from '../contexts/playlistContexts';
+import { useTimeline, useMixer } from '../contexts/providerContexts';
 import {
   useExportWav,
   type ExportResult,
@@ -59,8 +59,8 @@ export const ExportWavButton: React.FC<ExportWavButtonProps> = ({
   onExportComplete,
   onExportError,
 }) => {
-  const { tracks } = usePlaylistTimeline();
-  const { trackStates } = usePlaylistMixer();
+  const { tracks } = useTimeline();
+  const { trackStates } = useMixer();
   const { exportWav, isExporting, progress } = useExportWav();
 
   const handleExport = async () => {

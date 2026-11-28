@@ -47,7 +47,7 @@ function drawnPixels(page: Page, index: number): Promise<number> {
 
 /** The page ended with one row and one set of controls per track, in config order. */
 async function expectFourRowsOfFour(page: Page) {
-  await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+  await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
   await expect(page.locator('[data-track-row]')).toHaveCount(4);
   await expect(page.getByRole('button', { name: 'Mute' })).toHaveCount(4);
   await expect(page.locator('[data-clip-placeholder="true"]')).toHaveCount(0);
@@ -135,7 +135,7 @@ test.describe('BBC Waveform Data Example', () => {
     // Wait for page to load
     await page.waitForSelector('h1:has-text("BBC Waveform Data")', { timeout: 30000 });
     // Wait for playlist to be ready (all tracks loaded)
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
   });
 
   test.describe('Page Structure', () => {

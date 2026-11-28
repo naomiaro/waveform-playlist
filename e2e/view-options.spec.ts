@@ -56,7 +56,7 @@ test.describe('View options', () => {
 
   test('a page with no row height is drawn at the default of 80', async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/minimal`);
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
     await expect(async () => {
       const heights = await rowHeights(page);
       expect(heights.length).toBeGreaterThan(0);
@@ -92,7 +92,7 @@ test.describe('View options', () => {
     baseURL,
   }) => {
     await page.goto(`${baseURL}/examples/mir-spectrogram`);
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
     const firstRow = page.locator('[data-track-row]').first();
     const menuButton = page.getByRole('button', { name: 'Track menu' }).first();
 

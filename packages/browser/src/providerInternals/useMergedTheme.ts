@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { defaultTheme, type WaveformPlaylistTheme } from '@waveform-playlist/ui-components';
+import { defaultTheme, type WaveformTheme } from '@waveform-playlist/ui-components';
 import { useShallowStable } from '../hooks/useShallowStable';
 
 /**
@@ -12,9 +12,7 @@ import { useShallowStable } from '../hooks/useShallowStable';
  * The transport controls, the checkboxes and the annotation list are drawn
  * outside a root and read it too.
  */
-export function useMergedTheme(
-  themeProp: Partial<WaveformPlaylistTheme> | undefined
-): WaveformPlaylistTheme {
+export function useMergedTheme(themeProp: Partial<WaveformTheme> | undefined): WaveformTheme {
   const userTheme = useShallowStable(themeProp);
   return useMemo(() => ({ ...defaultTheme, ...userTheme }), [userTheme]);
 }

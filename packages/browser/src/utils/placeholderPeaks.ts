@@ -12,7 +12,7 @@
  */
 import type { LoadingClip } from '@waveform-playlist/core';
 import type WaveformData from 'waveform-data';
-import type { ClipPeaks, TrackClipPeaks } from '../WaveformPlaylistContext';
+import type { ClipPeaks, TrackClipPeaks } from '../WebAudioProvider';
 import { extractFromOwnWaveformData } from './derivePeaks';
 
 export interface PlaceholderPeaksOptions {

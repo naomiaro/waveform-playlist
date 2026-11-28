@@ -14,18 +14,18 @@ import {
   TimescaleLoopRegion,
   useTheme,
   type RenderPlayheadFunction,
-  type WaveformPlaylistTheme,
+  type WaveformTheme,
 } from '@waveform-playlist/ui-components';
 import {
   useCurrentTime,
   useSelection,
-  usePlaylistView,
-  usePlaylistZoom,
+  useAudioSettings,
+  useZoom,
   usePlaybackRefs,
   useLoop,
   useIsPlaying,
   useEditorControls,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import { AnimatedPlayhead } from './AnimatedPlayhead';
 import { useWaveformExtent, WaveformPartPlaceContext } from './waveformLayoutContext';
 import { warnMisplacedPart } from './partWarnings';
@@ -42,10 +42,10 @@ const noPreview = (): SelectionRange | null => null;
  * and the theme are.
  */
 export const WaveformSelection: React.FC = React.memo(function WaveformSelection() {
-  const theme = useTheme() as WaveformPlaylistTheme;
+  const theme = useTheme() as WaveformTheme;
   const { selectionStart, selectionEnd } = useSelection();
-  const { sampleRate } = usePlaylistView();
-  const { samplesPerPixel } = usePlaylistZoom();
+  const { sampleRate } = useAudioSettings();
+  const { samplesPerPixel } = useZoom();
   // The range a drag is drawing during playback (see useSelectionDrag). It is
   // not the selection yet, and it is shown in its place until the release.
   // Called as methods (not detached), so a source written as a class works.
@@ -112,11 +112,11 @@ export interface WaveformPlayheadProps {
  * The same under either provider.
  */
 export const WaveformPlayhead: React.FC<WaveformPlayheadProps> = ({ renderPlayhead }) => {
-  const theme = useTheme() as WaveformPlaylistTheme;
+  const theme = useTheme() as WaveformTheme;
   const { isPlaying } = useIsPlaying();
   const { selectionStart, selectionEnd } = useSelection();
-  const { sampleRate } = usePlaylistView();
-  const { samplesPerPixel } = usePlaylistZoom();
+  const { sampleRate } = useAudioSettings();
+  const { samplesPerPixel } = useZoom();
 
   if (!isPlaying && selectionStart !== selectionEnd) return null;
 
@@ -145,11 +145,11 @@ export const WaveformLoopRegion = React.memo(function WaveformLoopRegion() {
         'is fine), not wrapped in another component.'
     );
   }
-  const theme = useTheme() as WaveformPlaylistTheme;
+  const theme = useTheme() as WaveformTheme;
   const { isLoopEnabled, loopStart, loopEnd } = useLoop();
   const { setLoopRegion } = useEditorControls();
-  const { sampleRate } = usePlaylistView();
-  const { samplesPerPixel } = usePlaylistZoom();
+  const { sampleRate } = useAudioSettings();
+  const { samplesPerPixel } = useZoom();
 
   if (!isLoopEnabled) return null;
 

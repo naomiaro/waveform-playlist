@@ -27,10 +27,10 @@ What you gain on `tone@next`: `configureGlobalContext({ sampleRate })` is honour
 
 ```typescript
 import { createToneAdapter } from '@waveform-playlist/playout';
-import { PlaylistEngine } from '@waveform-playlist/engine';
+import { EditorEngine } from '@waveform-playlist/engine';
 
 const adapter = createToneAdapter();
-const engine = new PlaylistEngine({ adapter });
+const engine = new EditorEngine({ adapter });
 
 engine.setTracks(tracks); // ClipTrack[]
 engine.play(0);

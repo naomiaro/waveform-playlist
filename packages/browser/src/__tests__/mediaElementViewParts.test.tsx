@@ -35,9 +35,9 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
       counts.track++;
       return createElement(actual.Track, props);
     },
-    Playlist: (props: React.ComponentProps<typeof actual.Playlist>) => {
+    WaveformFrame: (props: React.ComponentProps<typeof actual.WaveformFrame>) => {
       counts.frame++;
-      return createElement(actual.Playlist, props);
+      return createElement(actual.WaveformFrame, props);
     },
     SmartScale: (props: React.ComponentProps<typeof actual.SmartScale>) => {
       counts.scale++;
@@ -75,13 +75,13 @@ vi.mock('../components/visualizationLayout', async (importOriginal) => {
 });
 
 import {
-  MediaElementPlaylistProvider,
-  type MediaElementPlaylistProviderProps,
+  MediaElementProvider,
+  type MediaElementProviderProps,
   type MediaElementTrackConfig,
-} from '../MediaElementPlaylistContext';
+} from '../MediaElementProvider';
 import { WaveformViewOptions } from '../components/WaveformViewOptions';
 import { ComposedMediaElementWaveform } from './testCompositions';
-import { usePlaybackControls, useMediaElementTrack } from '../contexts/playlistContexts';
+import { usePlaybackControls, useMediaElementTrack } from '../contexts/providerContexts';
 import {
   AnnotationIntegrationContext,
   type AnnotationIntegration,
@@ -178,7 +178,7 @@ afterEach(async () => {
 
 interface MountOptions {
   playlist?: React.ReactElement;
-  provider?: Partial<MediaElementPlaylistProviderProps>;
+  provider?: Partial<MediaElementProviderProps>;
   /** Leave the player without its metadata. */
   notReady?: boolean;
 }
@@ -188,7 +188,7 @@ async function mount({ playlist, provider, notReady = false }: MountOptions = {}
   const createPlayout = () => fake as unknown as MediaElementPlayout;
   const view = render(
     <AnnotationIntegrationContext value={INTEGRATION}>
-      <MediaElementPlaylistProvider
+      <MediaElementProvider
         track={TRACK}
         samplesPerPixel={SAMPLES_PER_PIXEL}
         createPlayout={createPlayout}
@@ -196,7 +196,7 @@ async function mount({ playlist, provider, notReady = false }: MountOptions = {}
       >
         {playlist ?? <ComposedMediaElementWaveform />}
         <Probe />
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     </AnnotationIntegrationContext>
   );
   await waitFor(() => expect(fake.addTrack).toHaveBeenCalled());
@@ -209,7 +209,7 @@ async function mount({ playlist, provider, notReady = false }: MountOptions = {}
   return { fake, view };
 }
 
-const root = () => document.querySelector('[data-playlist-state]') as HTMLElement | null;
+const root = () => document.querySelector('[data-waveform-state]') as HTMLElement | null;
 const scrollArea = () => document.querySelector('[data-scroll-container]') as HTMLElement;
 
 /** The click overlay: the last, childless child of the tracks container. */
@@ -222,27 +222,27 @@ function clickOverlay(): HTMLElement {
 }
 
 describe('the MediaElement view is a root over the frame of the multitrack view', () => {
-  it('className is on the element with data-playlist-state, which holds the scroll area', async () => {
+  it('className is on the element with data-waveform-state, which holds the scroll area', async () => {
     await mount({ playlist: <ComposedMediaElementWaveform className="mine" /> });
     expect(root()).not.toBeNull();
     expect(root()!.classList.contains('mine')).toBe(true);
     expect(root()!.contains(scrollArea())).toBe(true);
   });
 
-  it('data-playlist-state is "ready" from the first render: the waveform does not wait for the player', async () => {
+  it('data-waveform-state is "ready" from the first render: the waveform does not wait for the player', async () => {
     const { fake } = await mount({ notReady: true });
     expect(trackValue.isReady).toBe(false);
-    expect(root()!.getAttribute('data-playlist-state')).toBe('ready');
+    expect(root()!.getAttribute('data-waveform-state')).toBe('ready');
     expect(document.querySelectorAll('[data-clip-container]').length).toBe(1);
     await act(async () => {
       fake.emit('loadedmetadata');
     });
     expect(trackValue.isReady).toBe(true);
-    expect(root()!.getAttribute('data-playlist-state')).toBe('ready');
+    expect(root()!.getAttribute('data-waveform-state')).toBe('ready');
   });
 
-  it('theme.playlistBackgroundColor is the background, when set', async () => {
-    await mount({ provider: { theme: { playlistBackgroundColor: 'rgb(1, 2, 3)' } } });
+  it('theme.tracksBackgroundColor is the background, when set', async () => {
+    await mount({ provider: { theme: { tracksBackgroundColor: 'rgb(1, 2, 3)' } } });
     const inner = scrollArea().firstElementChild as HTMLElement;
     expect(getComputedStyle(inner).background).toContain('rgb(1, 2, 3)');
   });
@@ -283,13 +283,13 @@ describe('the MediaElement view is a root over the frame of the multitrack view'
     expect(counts.scale).toBe(0);
     cleanup();
     render(
-      <MediaElementPlaylistProvider
+      <MediaElementProvider
         track={TRACK}
         samplesPerPixel={SAMPLES_PER_PIXEL}
         createPlayout={() => createFakePlayout() as unknown as MediaElementPlayout}
       >
         <ComposedMediaElementWaveform />
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     );
     expect(counts.scale).toBeGreaterThan(0);
   });
@@ -297,13 +297,13 @@ describe('the MediaElement view is a root over the frame of the multitrack view'
   it('no timescale is drawn without its part', async () => {
     counts.scale = 0;
     render(
-      <MediaElementPlaylistProvider
+      <MediaElementProvider
         track={TRACK}
         samplesPerPixel={SAMPLES_PER_PIXEL}
         createPlayout={() => createFakePlayout() as unknown as MediaElementPlayout}
       >
         <ComposedMediaElementWaveform noTimescale />
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     );
     expect(counts.scale).toBe(0);
   });
@@ -416,14 +416,14 @@ describe('fades are the clip’s', () => {
   it('a change of the fades alone does not extract the peaks again', async () => {
     const fake = createFakePlayout();
     const ui = (track: MediaElementTrackConfig) => (
-      <MediaElementPlaylistProvider
+      <MediaElementProvider
         track={track}
         samplesPerPixel={SAMPLES_PER_PIXEL}
         createPlayout={() => fake as unknown as MediaElementPlayout}
       >
         <ComposedMediaElementWaveform showFades />
         <Probe />
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     );
     const view = render(ui(FADED));
     const before = trackValue.peaksDataArray[0][0];
@@ -447,14 +447,14 @@ describe('fades are the clip’s', () => {
       fadeOut: { duration: 2, type: 'sCurve' },
     });
     const ui = (track: MediaElementTrackConfig) => (
-      <MediaElementPlaylistProvider
+      <MediaElementProvider
         track={track}
         samplesPerPixel={SAMPLES_PER_PIXEL}
         createPlayout={created}
       >
         <ComposedMediaElementWaveform showFades />
         <Probe />
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     );
     const view = render(ui(inline()));
     await waitFor(() => expect(fake.addTrack).toHaveBeenCalledTimes(1));
@@ -487,13 +487,13 @@ describe('fades are the clip’s', () => {
     const fake = createFakePlayout();
     const created = vi.fn(() => fake as unknown as MediaElementPlayout);
     const ui = (track: MediaElementTrackConfig) => (
-      <MediaElementPlaylistProvider
+      <MediaElementProvider
         track={track}
         samplesPerPixel={SAMPLES_PER_PIXEL}
         createPlayout={created}
       >
         <ComposedMediaElementWaveform showFades />
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     );
     const view = render(ui(FADED));
     await waitFor(() => expect(created).toHaveBeenCalledTimes(1));
@@ -518,13 +518,13 @@ describe('the root renders alone', () => {
   it('the counters work: a mount renders the frame, the row, the clip and the channel', async () => {
     resetCounts();
     render(
-      <MediaElementPlaylistProvider
+      <MediaElementProvider
         track={TRACK}
         samplesPerPixel={SAMPLES_PER_PIXEL}
         createPlayout={() => createFakePlayout() as unknown as MediaElementPlayout}
       >
         <ComposedMediaElementWaveform />
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     );
     expect(counts.frame).toBeGreaterThan(0);
     expect(counts.track).toBeGreaterThan(0);
@@ -668,13 +668,13 @@ describe('the selected row is the nearest provider\u2019s', () => {
     const fake = createFakePlayout();
     render(
       <TestProvider tracks={[]}>
-        <MediaElementPlaylistProvider
+        <MediaElementProvider
           track={TRACK}
           samplesPerPixel={SAMPLES_PER_PIXEL}
           createPlayout={() => fake as unknown as MediaElementPlayout}
         >
           <ComposedMediaElementWaveform />
-        </MediaElementPlaylistProvider>
+        </MediaElementProvider>
       </TestProvider>
     );
     await waitFor(() => expect(fake.addTrack).toHaveBeenCalled());

@@ -14,7 +14,7 @@ import type { AnnotationData, AudioClip, ClipTrack } from '@waveform-playlist/co
 import { createAnnotationStore } from '@waveform-playlist/core';
 import * as publicApi from '../index';
 import { TestProvider } from './helpers/arrangementProvider';
-import { MediaElementPlaylistProvider } from '../MediaElementPlaylistContext';
+import { MediaElementProvider } from '../MediaElementProvider';
 import {
   useIsPlaying,
   useCurrentTime,
@@ -23,9 +23,9 @@ import {
   useAnnotations,
   usePlaybackControls,
   usePlaybackRefs,
-  usePlaylistView,
-  usePlaylistSettings,
-  usePlaylistZoom,
+  useAudioSettings,
+  useDisplaySettings,
+  useZoom,
   useArrangement,
   useEditorControls,
   useEngineRefs,
@@ -33,15 +33,15 @@ import {
   useLoop,
   useSelectedTrackId,
   useUndoRedo,
-  usePlaylistTimeline,
-  usePlaylistMixer,
+  useTimeline,
+  useMixer,
   useTrackReorderPreview,
   usePlaybackRate,
   useMediaElementTrack,
   useLoopOptional,
   useTrimPreviewOptional,
   useTrimPreviewPeaksOptional,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import {
   PlayButton,
   PauseButton,
@@ -182,9 +182,9 @@ const SHARED = {
   annotationOptions: useAnnotationOptions,
   controls: usePlaybackControls,
   refs: usePlaybackRefs,
-  view: usePlaylistView,
-  settings: usePlaylistSettings,
-  zoom: usePlaylistZoom,
+  view: useAudioSettings,
+  settings: useDisplaySettings,
+  zoom: useZoom,
 } as const;
 const WEB_AUDIO_ONLY = {
   arrangement: useArrangement,
@@ -193,8 +193,8 @@ const WEB_AUDIO_ONLY = {
   loop: useLoop,
   selectedTrack: useSelectedTrackId,
   undo: useUndoRedo,
-  timeline: usePlaylistTimeline,
-  mixer: usePlaylistMixer,
+  timeline: useTimeline,
+  mixer: useMixer,
   reorder: useTrackReorderPreview,
 } as const;
 const MEDIA_ELEMENT_ONLY = {
@@ -325,14 +325,14 @@ async function mountMediaElement(children: React.ReactNode) {
   const fake = createFakePlayout();
   const createPlayout = () => fake as unknown as MediaElementPlayout;
   render(
-    <MediaElementPlaylistProvider
+    <MediaElementProvider
       track={TRACK}
       samplesPerPixel={882}
       createPlayout={createPlayout}
       annotationStore={ANNOTATION_STORE}
     >
       {children}
-    </MediaElementPlaylistProvider>
+    </MediaElementProvider>
   );
   await waitFor(() => expect(fake.addTrack).toHaveBeenCalled());
   await act(async () => {
@@ -365,15 +365,15 @@ const webAudio = (
 );
 
 const mediaElement = (children: React.ReactNode) => (
-  <MediaElementPlaylistProvider
+  <MediaElementProvider
     track={TRACK}
     createPlayout={() => createFakePlayout() as unknown as MediaElementPlayout}
   >
     {children}
-  </MediaElementPlaylistProvider>
+  </MediaElementProvider>
 );
 
-describe('the shared hooks under MediaElementPlaylistProvider', () => {
+describe('the shared hooks under MediaElementProvider', () => {
   it('each returns exactly its documented fields', async () => {
     const readers = makeReaders(SHARED);
     await mountMediaElement(readers.children);
@@ -517,9 +517,9 @@ describe('the shared hooks under MediaElementPlaylistProvider', () => {
       const fake = createFakePlayout();
       const createPlayout = () => fake as unknown as MediaElementPlayout;
       render(
-        <MediaElementPlaylistProvider track={TRACK} createPlayout={createPlayout}>
+        <MediaElementProvider track={TRACK} createPlayout={createPlayout}>
           {readers.children}
-        </MediaElementPlaylistProvider>
+        </MediaElementProvider>
       );
       await waitFor(() => expect(fake.addTrack).toHaveBeenCalled());
       readers.reset();
@@ -553,35 +553,35 @@ describe('the shared hooks under MediaElementPlaylistProvider', () => {
 
 describe('what only one provider has throws under the other', () => {
   for (const [name, hook] of Object.entries(WEB_AUDIO_ONLY)) {
-    it(`${hook.name || name} under MediaElementPlaylistProvider`, () => {
+    it(`${hook.name || name} under MediaElementProvider`, () => {
       const message = thrownBy(hook, mediaElement);
-      expect(message).toContain('WaveformPlaylistProvider');
+      expect(message).toContain('WebAudioProvider');
     });
 
     it(`${hook.name || name} under a MediaElement provider nested in a WebAudio provider`, () => {
       const message = thrownBy(hook, (child) => webAudio(mediaElement(child)));
-      expect(message).toMatch(/needs WaveformPlaylistProvider/);
-      expect(message).toMatch(/nearest playlist provider here is MediaElementPlaylistProvider/);
+      expect(message).toMatch(/needs WebAudioProvider/);
+      expect(message).toMatch(/nearest playlist provider here is MediaElementProvider/);
     });
   }
 
   for (const [name, hook] of Object.entries(MEDIA_ELEMENT_ONLY)) {
-    it(`${hook.name || name} under WaveformPlaylistProvider`, () => {
+    it(`${hook.name || name} under WebAudioProvider`, () => {
       const message = thrownBy(hook, (child) => webAudio(child));
-      expect(message).toContain('MediaElementPlaylistProvider');
+      expect(message).toContain('MediaElementProvider');
     });
 
     it(`${hook.name || name} under a WebAudio provider nested in a MediaElement provider`, () => {
       const message = thrownBy(hook, (child) => mediaElement(webAudio(child)));
-      expect(message).toMatch(/needs MediaElementPlaylistProvider/);
-      expect(message).toMatch(/nearest playlist provider here is WaveformPlaylistProvider/);
+      expect(message).toMatch(/needs MediaElementProvider/);
+      expect(message).toMatch(/nearest playlist provider here is WebAudioProvider/);
     });
   }
 
   it('a shared hook outside any provider names both', () => {
     const message = thrownBy(useIsPlaying, (child) => <>{child}</>);
     expect(message).toBe(
-      'useIsPlaying must be used within WaveformPlaylistProvider or MediaElementPlaylistProvider'
+      'useIsPlaying must be used within WebAudioProvider or MediaElementProvider'
     );
   });
 
@@ -589,7 +589,7 @@ describe('what only one provider has throws under the other', () => {
   // preview" under the MediaElement provider instead of throwing; the
   // provider blocks both contexts, so an outer WebAudio provider's preview is
   // not reached through it.
-  it('the trim preview readers are null under MediaElementPlaylistProvider, also inside a WebAudio provider', () => {
+  it('the trim preview readers are null under MediaElementProvider, also inside a WebAudio provider', () => {
     const outer = makeReaders({
       preview: useTrimPreviewOptional,
       peaks: useTrimPreviewPeaksOptional,
@@ -613,8 +613,8 @@ describe('what only one provider has throws under the other', () => {
   });
 
   it('the shared hooks read the NEAREST provider when the two are nested', async () => {
-    const inner = makeReaders({ view: usePlaylistView, zoom: usePlaylistZoom });
-    const outer = makeReaders({ view: usePlaylistView });
+    const inner = makeReaders({ view: useAudioSettings, zoom: useZoom });
+    const outer = makeReaders({ view: useAudioSettings });
     render(
       webAudio(
         <>
@@ -639,7 +639,7 @@ describe('the WebAudio provider splits its actions and refs', () => {
       engineRefs: useEngineRefs,
       annotations: useAnnotations,
       options: useAnnotationOptions,
-      timeline: usePlaylistTimeline,
+      timeline: useTimeline,
     });
     render(webAudio(readers.children));
     await waitFor(() => expect(readers.values.timeline.isReady).toBe(true));
@@ -688,7 +688,7 @@ describe('the WebAudio provider splits its actions and refs', () => {
       controls: usePlaybackControls,
       annotations: useAnnotations,
       options: useAnnotationOptions,
-      timeline: usePlaylistTimeline,
+      timeline: useTimeline,
     });
     render(webAudio(readers.children));
     await waitFor(() => expect(readers.values.timeline.isReady).toBe(true));
@@ -736,7 +736,7 @@ describe('the package exports', () => {
   });
 });
 
-describe('the library controls under MediaElementPlaylistProvider', () => {
+describe('the library controls under MediaElementProvider', () => {
   const CONTROLS = (
     <>
       <PlayButton />
@@ -928,7 +928,7 @@ describe('the library controls under MediaElementPlaylistProvider', () => {
   it('the automatic-scroll checkbox and the selection inputs read and write the provider', async () => {
     const readers = makeReaders({
       controls: usePlaybackControls,
-      settings: usePlaylistSettings,
+      settings: useDisplaySettings,
     });
     await mountMediaElement(
       <>
@@ -954,7 +954,7 @@ describe('the library controls under MediaElementPlaylistProvider', () => {
         )
     );
     expect(message).toBeNull();
-    expect(caught).toContain('WaveformPlaylistProvider');
+    expect(caught).toContain('WebAudioProvider');
   });
 });
 
@@ -975,13 +975,13 @@ class ErrorCatcher extends React.Component<
   }
 }
 
-describe('the library transport under WaveformPlaylistProvider', () => {
+describe('the library transport under WebAudioProvider', () => {
   it('the 0 shortcut moves the cursor to the start', async () => {
     installTimerFrames();
     const readers = makeReaders({
       controls: usePlaybackControls,
       currentTime: useCurrentTime,
-      timeline: usePlaylistTimeline,
+      timeline: useTimeline,
     });
     render(
       webAudio(
@@ -1006,7 +1006,7 @@ describe('the library transport under WaveformPlaylistProvider', () => {
     const readers = makeReaders({
       controls: usePlaybackControls,
       currentTime: useCurrentTime,
-      timeline: usePlaylistTimeline,
+      timeline: useTimeline,
     });
     render(
       webAudio(
@@ -1067,9 +1067,9 @@ describe('review fixes', () => {
     'playoutRef',
   ] as const;
 
-  it('usePlaybackShortcuts throws under MediaElementPlaylistProvider, naming itself', () => {
+  it('usePlaybackShortcuts throws under MediaElementProvider, naming itself', () => {
     const message = thrownBy(() => usePlaybackShortcuts(), mediaElement);
-    expect(message).toMatch(/^usePlaybackShortcuts needs WaveformPlaylistProvider/);
+    expect(message).toMatch(/^usePlaybackShortcuts needs WebAudioProvider/);
   });
 
   it('usePlaybackShortcuts outside any provider, and in each nesting', () => {
@@ -1078,7 +1078,7 @@ describe('review fixes', () => {
         () => usePlaybackShortcuts(),
         (child) => <>{child}</>
       )
-    ).toBe('usePlaybackShortcuts must be used within WaveformPlaylistProvider');
+    ).toBe('usePlaybackShortcuts must be used within WebAudioProvider');
     cleanup();
     // The nearest provider decides.
     expect(
@@ -1086,7 +1086,7 @@ describe('review fixes', () => {
         () => usePlaybackShortcuts(),
         (child) => webAudio(mediaElement(child))
       )
-    ).toMatch(/^usePlaybackShortcuts needs WaveformPlaylistProvider/);
+    ).toMatch(/^usePlaybackShortcuts needs WebAudioProvider/);
     cleanup();
     expect(
       thrownBy(
@@ -1096,14 +1096,14 @@ describe('review fixes', () => {
     ).toBeNull();
   });
 
-  it('the Fast Forward button is enabled under MediaElementPlaylistProvider', async () => {
+  it('the Fast Forward button is enabled under MediaElementProvider', async () => {
     await mountMediaElement(<FastForwardButton />);
     expect(
       (screen.getByRole('button', { name: 'Fast Forward' }) as HTMLButtonElement).disabled
     ).toBe(false);
   });
 
-  it('usePlaybackShortcuts still works under WaveformPlaylistProvider', () => {
+  it('usePlaybackShortcuts still works under WebAudioProvider', () => {
     expect(
       thrownBy(
         () => usePlaybackShortcuts(),
@@ -1129,14 +1129,14 @@ describe('review fixes', () => {
     }
   });
 
-  describe('seekTo past the end of the audio under WaveformPlaylistProvider (4 s of audio)', () => {
+  describe('seekTo past the end of the audio under WebAudioProvider (4 s of audio)', () => {
     async function mountWebAudio(props: { indefinitePlayback?: boolean } = {}) {
       installTimerFrames();
       const readers = makeReaders({
         controls: usePlaybackControls,
         editor: useEditorControls,
         currentTime: useCurrentTime,
-        timeline: usePlaylistTimeline,
+        timeline: useTimeline,
       });
       render(
         webAudio(
@@ -1205,7 +1205,7 @@ describe('review fixes', () => {
     });
   });
 
-  describe('setSelection under MediaElementPlaylistProvider (8 s of audio)', () => {
+  describe('setSelection under MediaElementProvider (8 s of audio)', () => {
     it('orders a reversed pair, so the highlight and Play agree', async () => {
       const readers = makeReaders({
         controls: usePlaybackControls,
@@ -1274,13 +1274,13 @@ describe('review fixes', () => {
     };
     const readers = makeReaders({ rate: usePlaybackRate });
     const ui = (playbackRate: number, name = 'Test') => (
-      <MediaElementPlaylistProvider
+      <MediaElementProvider
         track={name === 'Test' ? TRACK : RENAMED_TRACK}
         playbackRate={playbackRate}
         createPlayout={createPlayout}
       >
         {readers.children}
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     );
     const view = render(ui(1.25));
     await waitFor(() => expect(fakes[0]?.addTrack).toHaveBeenCalled());
@@ -1307,13 +1307,13 @@ describe('review fixes', () => {
   it('a playbackRate that is not a number does not loop the provider', async () => {
     const readers = makeReaders({ rate: usePlaybackRate });
     render(
-      <MediaElementPlaylistProvider
+      <MediaElementProvider
         track={TRACK}
         playbackRate={NaN}
         createPlayout={() => createFakePlayout() as unknown as MediaElementPlayout}
       >
         {readers.children}
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     );
     expect(readers.values.rate.playbackRate).toBeNaN();
     expect(readers.renders.rate).toBeLessThan(5);
@@ -1341,14 +1341,10 @@ describe('review fixes', () => {
       return null;
     };
     const ui = (playbackRate: number) => (
-      <MediaElementPlaylistProvider
-        track={TRACK}
-        playbackRate={playbackRate}
-        createPlayout={createPlayout}
-      >
+      <MediaElementProvider track={TRACK} playbackRate={playbackRate} createPlayout={createPlayout}>
         <Restore prop={playbackRate} />
         {readers.children}
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     );
     const view = render(ui(1));
     await waitFor(() => expect(fakes[0]?.addTrack).toHaveBeenCalled());
@@ -1383,10 +1379,10 @@ describe('review fixes', () => {
         return null;
       };
       render(
-        <MediaElementPlaylistProvider track={TRACK} createPlayout={createPlayout}>
+        <MediaElementProvider track={TRACK} createPlayout={createPlayout}>
           <SetOnMount />
           {readers.children}
-        </MediaElementPlaylistProvider>
+        </MediaElementProvider>
       );
       await waitFor(() => expect(fakes[0]?.addTrack).toHaveBeenCalled());
       expect(readers.values.rate.playbackRate).toBe(2);
@@ -1408,10 +1404,10 @@ describe('review fixes', () => {
       };
       render(
         <React.StrictMode>
-          <MediaElementPlaylistProvider track={TRACK} createPlayout={createPlayout}>
+          <MediaElementProvider track={TRACK} createPlayout={createPlayout}>
             <SetOnce />
             {readers.children}
-          </MediaElementPlaylistProvider>
+          </MediaElementProvider>
         </React.StrictMode>
       );
       await waitFor(() =>
@@ -1428,9 +1424,9 @@ describe('review fixes', () => {
       const readers = makeReaders({ rate: usePlaybackRate });
       const ui = (mode: 'visible' | 'hidden') => (
         <React.Activity mode={mode}>
-          <MediaElementPlaylistProvider track={TRACK} createPlayout={createPlayout}>
+          <MediaElementProvider track={TRACK} createPlayout={createPlayout}>
             {readers.children}
-          </MediaElementPlaylistProvider>
+          </MediaElementProvider>
         </React.Activity>
       );
       const view = render(ui('visible'));
@@ -1449,13 +1445,13 @@ describe('review fixes', () => {
       const readers = makeReaders({ rate: usePlaybackRate });
       const ui = (mode: 'visible' | 'hidden', playbackRate: number) => (
         <React.Activity mode={mode}>
-          <MediaElementPlaylistProvider
+          <MediaElementProvider
             track={TRACK}
             playbackRate={playbackRate}
             createPlayout={createPlayout}
           >
             {readers.children}
-          </MediaElementPlaylistProvider>
+          </MediaElementProvider>
         </React.Activity>
       );
       const view = render(ui('visible', 1));
@@ -1484,9 +1480,9 @@ describe('review fixes', () => {
     };
     const readers = makeReaders({ rate: usePlaybackRate });
     const ui = (track: typeof TRACK) => (
-      <MediaElementPlaylistProvider track={track} createPlayout={createPlayout}>
+      <MediaElementProvider track={track} createPlayout={createPlayout}>
         {readers.children}
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     );
     const view = render(ui(TRACK));
     await waitFor(() => expect(fakes).toHaveLength(1));

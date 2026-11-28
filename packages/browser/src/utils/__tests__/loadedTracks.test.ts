@@ -1,5 +1,5 @@
 // An arrangement's tracks without their loading clips (#812): what the
-// provider publishes as `usePlaylistTimeline().tracks`.
+// provider publishes as `useTimeline().tracks`.
 import { describe, it, expect } from 'vitest';
 import { createClip, createTrack } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';

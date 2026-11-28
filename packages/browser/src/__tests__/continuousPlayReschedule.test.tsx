@@ -14,10 +14,10 @@ import {
   useCurrentTime,
   useActiveAnnotation,
   usePlaybackControls,
-  usePlaylistTimeline,
+  useTimeline,
   useAnnotationOptions,
   useIsPlaying,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import type { ClipTrack, AudioClip, AnnotationData } from '@waveform-playlist/core';
 import { createAnnotationStore } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
@@ -120,7 +120,7 @@ const ProbeChild: React.FC = () => {
   const { isPlaying } = useIsPlaying();
   const { currentTime } = useCurrentTime();
   const { play, setContinuousPlay, setSelection, stop } = usePlaybackControls();
-  const { isReady, duration } = usePlaylistTimeline();
+  const { isReady, duration } = useTimeline();
   const { continuousPlay } = useAnnotationOptions();
   const { activeAnnotationId } = useActiveAnnotation();
   probe = {

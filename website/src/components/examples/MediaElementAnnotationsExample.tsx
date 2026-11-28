@@ -2,7 +2,7 @@ import { sitePath } from '../../utils/sitePath';
 import React, { useEffect, useMemo, useState } from 'react';
 import styled from 'styled-components';
 import {
-  MediaElementPlaylistProvider,
+  MediaElementProvider,
   MediaElementWaveformRoot,
   WaveformTimescale,
   WaveformTracks,
@@ -116,7 +116,7 @@ export function MediaElementAnnotationsExample() {
   return (
     <Container>
       <AnnotationProvider>
-        <MediaElementPlaylistProvider
+        <MediaElementProvider
           track={track}
           samplesPerPixel={1024}
           theme={theme}
@@ -135,7 +135,7 @@ export function MediaElementAnnotationsExample() {
             </MediaElementWaveformRoot>
           </WaveformViewOptions>
           <AnnotationList height={300} />
-        </MediaElementPlaylistProvider>
+        </MediaElementProvider>
       </AnnotationProvider>
     </Container>
   );

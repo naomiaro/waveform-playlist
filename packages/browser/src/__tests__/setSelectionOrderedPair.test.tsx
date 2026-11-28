@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// #825. `setSelection(start, end)` under WaveformPlaylistProvider takes its
+// #825. `setSelection(start, end)` under WebAudioProvider takes its
 // two times in either order (`SelectionTimeInputs` passes typed times as
 // they are, so a start typed after the end arrives reversed). The selection
 // state ordered them; the cursor, the play-start position and a restarted
@@ -22,11 +22,11 @@ import {
   useIsPlaying,
   usePlaybackControls,
   usePlaybackRefs,
-  usePlaylistTimeline,
+  useTimeline,
   useSelection,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
-import type { PlaylistEngine } from '@waveform-playlist/engine';
+import type { EditorEngine } from '@waveform-playlist/engine';
 
 const SAMPLE_RATE = 48000;
 const AUDIO_SECONDS = 10;
@@ -61,7 +61,7 @@ interface Probe {
   isReady: boolean;
   controls: Pick<ReturnType<typeof usePlaybackControls>, 'setSelection' | 'play' | 'stop'>;
   setCurrentTime: (time: number) => void;
-  engine: () => PlaylistEngine | null;
+  engine: () => EditorEngine | null;
 }
 
 let probe: Probe;
@@ -70,7 +70,7 @@ const ProbeChild: React.FC = () => {
   const selection = useSelection();
   const { currentTime } = useCurrentTime();
   const isPlaying = useIsPlaying();
-  const { isReady } = usePlaylistTimeline();
+  const { isReady } = useTimeline();
   const { setSelection, play, stop } = usePlaybackControls();
   const { setCurrentTime } = useEditorControls();
   const { playoutRef, audioStartPositionRef } = useEngineRefs();
@@ -103,7 +103,7 @@ function lastCall(view: ArrangementRender, method: string): unknown[] | undefine
 }
 const lastPlay = (view: ArrangementRender) => lastCall(view, 'play');
 
-describe('setSelection under WaveformPlaylistProvider uses the ordered pair (#825)', () => {
+describe('setSelection under WebAudioProvider uses the ordered pair (#825)', () => {
   afterEach(async () => {
     await act(async () => {
       cleanup();

@@ -24,10 +24,10 @@ const PlayheadLine = styled.div.attrs<PlayheadLineProps>((props) => ({
 
 /**
  * Props passed to the default playhead component or custom render function.
- * The same seven under `WaveformPlaylistProvider` and
- * `MediaElementPlaylistProvider`. Engine values (`getPlaybackTime`,
+ * The same seven under `WebAudioProvider` and
+ * `MediaElementProvider`. Engine values (`getPlaybackTime`,
  * `getAudioContextTime`, `playbackStartTimeRef`, `audioStartPositionRef`) are
- * not props: a playhead for `WaveformPlaylistProvider` that needs them calls
+ * not props: a playhead for `WebAudioProvider` that needs them calls
  * `useEngineRefs()` from `@waveform-playlist/browser`.
  */
 export interface PlayheadProps {
@@ -44,9 +44,9 @@ export interface PlayheadProps {
   currentTimeRef: React.RefObject<number>;
   /**
    * Ref to the time a playhead should be drawn at, in seconds. Under
-   * `WaveformPlaylistProvider`, while playing, it is the audible time (raw
+   * `WebAudioProvider`, while playing, it is the audible time (raw
    * minus output latency and look-ahead), and at rest the commanded position
-   * (seek, pause, stop). Under `MediaElementPlaylistProvider` it is the same
+   * (seek, pause, stop). Under `MediaElementProvider` it is the same
    * ref as `currentTimeRef`. The provider keeps it current on every frame of
    * playback, so a playhead that reads it stays in step with the progress fill.
    */

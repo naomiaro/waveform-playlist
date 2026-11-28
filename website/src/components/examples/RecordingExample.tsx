@@ -17,7 +17,7 @@ import '@radix-ui/themes/styles.css';
 import { audioTrack, createTrack } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   // PlayButton, PauseButton, StopButton omitted — recording example uses
   // custom versions that are disabled during recording
   AudioPosition,
@@ -27,9 +27,9 @@ import {
   useEditorControls,
   useSelection,
   KeyboardShortcuts,
-  usePlaylistView,
-  usePlaylistSettings,
-  usePlaylistZoom,
+  useAudioSettings,
+  useDisplaySettings,
+  useZoom,
   usePlaybackRefs,
   useLoop,
   useSelectedTrackId,
@@ -189,9 +189,9 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   const { currentTimeRef } = usePlaybackRefs();
   const { isPlaying } = useIsPlaying();
   const { currentTime } = useCurrentTime();
-  const { sampleRate } = usePlaylistView();
-  const { isAutomaticScroll } = usePlaylistSettings();
-  const { samplesPerPixel } = usePlaylistZoom();
+  const { sampleRate } = useAudioSettings();
+  const { isAutomaticScroll } = useDisplaySettings();
+  const { samplesPerPixel } = useZoom();
   const { scrollContainerRef, play, stop, pause, seekTo } = usePlaybackControls();
   const { setSelectedTrackId: setProviderSelectedTrackId, setRecordingActive } = useEditorControls();
   const { isLoopEnabled } = useLoop();
@@ -791,7 +791,7 @@ export function RecordingExample() {
   return (
     <Theme appearance={isDark ? 'dark' : 'light'} accentColor="blue" grayColor="slate" radius="medium">
       <Container>
-        <WaveformPlaylistProvider
+        <WebAudioProvider
           arrangement={arrangement}
           sampleRate={48000}
           samplesPerPixel={1024}
@@ -805,7 +805,7 @@ export function RecordingExample() {
             setSelectedTrackId={setSelectedTrackId}
             onAddTrack={handleAddTrack}
           />
-        </WaveformPlaylistProvider>
+        </WebAudioProvider>
       </Container>
     </Theme>
   );

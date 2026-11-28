@@ -66,7 +66,7 @@ The optional packages are listed under [Packages](#packages); [Installation](htt
 
 ```tsx
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   Waveform,
   PlayButton,
   PauseButton,
@@ -80,14 +80,14 @@ function App() {
   const arrangement = useCreateArrangement(() => [audioTrack({ src: '/audio/song.mp3', name: 'My Track' })]);
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement}>
       <div>
         <PlayButton />
         <PauseButton />
         <StopButton />
       </div>
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 ```
@@ -163,7 +163,7 @@ This is the next API. The stable equivalent is in the [stable Getting Started](h
 ## Key Hooks
 
 ```tsx
-// The arrangement owns the tracks and loads their audio: pass it to <WaveformPlaylistProvider arrangement>
+// The arrangement owns the tracks and loads their audio: pass it to <WebAudioProvider arrangement>
 const arrangement = useCreateArrangement(() => [
   audioTrack({ src: '/audio/vocals.mp3', name: 'Vocals' }),
   audioTrack({ src: '/audio/drums.mp3', name: 'Drums' }),
@@ -187,7 +187,7 @@ const { currentTime } = useCurrentTime();
 
 // Zoom controls, and the zoom level (re-renders on a zoom)
 const { zoomIn, zoomOut } = useEditorControls();
-const { samplesPerPixel } = usePlaylistZoom();
+const { samplesPerPixel } = useZoom();
 
 // Master effects chain (from @waveform-playlist/browser/tone)
 const { masterEffects, toggleBypass, updateParameter } = useDynamicEffects();
@@ -280,7 +280,7 @@ pnpm example:react-starter   # Full multitrack React starter (Tone engine) — l
 ```
 
 The **[react-starter](examples/react-starter/)** is the smallest correct setup for the full
-multitrack editor — `WaveformPlaylistProvider` on the default Tone.js engine with mixer
+multitrack editor — `WebAudioProvider` on the default Tone.js engine with mixer
 controls, plus a README section explaining the "AudioContext was prevented from starting"
 browser warning and how the provider's gesture-safe startup avoids it (see its
 [README](examples/react-starter/README.md)).

@@ -76,10 +76,10 @@ Volume
 The simplest way to add fades is through the options of `audioTrack()`:
 
 ```tsx
-import { WaveformPlaylistProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
 import { audioTrack } from '@waveform-playlist/core';
 
-function MyPlaylist() {
+function MyEditor() {
   const arrangement = useCreateArrangement(() => [
     audioTrack({
       src: '/audio/vocals.mp3',
@@ -90,9 +90,9 @@ function MyPlaylist() {
   ]);
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement}>
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 ```
@@ -268,7 +268,7 @@ When overlapping clips (one fading out while another fades in):
 ```tsx
 import React from 'react';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   Waveform,
   PlayButton,
   PauseButton,
@@ -306,14 +306,14 @@ function FadesDemo() {
   ]);
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
         <PlayButton />
         <PauseButton />
         <StopButton />
       </div>
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 

@@ -7,10 +7,10 @@ import { loadedClipsOf } from '../utils/loadedTracks';
 import {
   useArrangement,
   useDragGuardOptional,
-  usePlaylistView,
-  usePlaylistZoom,
+  useAudioSettings,
+  useZoom,
   useTrimPreviewOptional,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import type { TrimPreview } from '../providerInternals/useTrimPreview';
 
 interface UseClipDragHandlersOptions {
@@ -129,7 +129,7 @@ function proposedTrimDelta({
  *
  * It changes the provider's arrangement (`useArrangement()`), so it works
  * whether an engine is attached or not, and throws outside
- * `WaveformPlaylistProvider`.
+ * `WebAudioProvider`.
  *
  * **Move:** `onDragStart` notes the clip and its track by id; `onDragEnd`
  * makes one `arrangement.moveClip()` of that clip on that track, also when
@@ -150,8 +150,8 @@ function proposedTrimDelta({
  *
  * @example
  * ```tsx
- * const { tracks } = usePlaylistTimeline();
- * const { samplesPerPixel } = usePlaylistZoom();
+ * const { tracks } = useTimeline();
+ * const { samplesPerPixel } = useZoom();
  * const { onDragStart, onDragMove, onDragEnd } = useClipDragHandlers();
  *
  * return (
@@ -168,8 +168,8 @@ function proposedTrimDelta({
  */
 export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersOptions = {}) {
   const arrangement = useArrangement();
-  const { samplesPerPixel } = usePlaylistZoom();
-  const { sampleRate } = usePlaylistView();
+  const { samplesPerPixel } = useZoom();
+  const { sampleRate } = useAudioSettings();
   // The provider's trim preview; none under another provider or outside one,
   // and then a trim is committed on release without being shown.
   const preview = useTrimPreviewOptional();

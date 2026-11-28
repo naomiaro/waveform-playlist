@@ -11,8 +11,8 @@ import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
 import WaveformData from 'waveform-data';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import { TestProvider } from './helpers/arrangementProvider';
-import { MediaElementPlaylistProvider } from '../MediaElementPlaylistContext';
-import { useAnnotations, usePlaybackControls } from '../contexts/playlistContexts';
+import { MediaElementProvider } from '../MediaElementProvider';
+import { useAnnotations, usePlaybackControls } from '../contexts/providerContexts';
 import { useStoredAnnotations } from '../hooks/useStoredAnnotations';
 
 const note = (id: string, start = 0, end = 1): AnnotationData => ({
@@ -61,27 +61,27 @@ const Probe: React.FC = () => {
   return null;
 };
 
-type Kind = 'WaveformPlaylistProvider' | 'MediaElementPlaylistProvider';
-const KINDS: Kind[] = ['WaveformPlaylistProvider', 'MediaElementPlaylistProvider'];
+type Kind = 'WebAudioProvider' | 'MediaElementProvider';
+const KINDS: Kind[] = ['WebAudioProvider', 'MediaElementProvider'];
 
 function mount(kind: Kind, store: AnnotationStore | undefined, extra?: React.ReactNode) {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   const playout = createFakePlayout();
   const tree = (current: AnnotationStore | undefined) =>
-    kind === 'WaveformPlaylistProvider' ? (
+    kind === 'WebAudioProvider' ? (
       <TestProvider annotationStore={current}>
         <Probe />
         {extra}
       </TestProvider>
     ) : (
-      <MediaElementPlaylistProvider
+      <MediaElementProvider
         track={{ source: 'test.mp3', name: 'Test', waveformData: WAVEFORM_DATA }}
         createPlayout={() => playout as unknown as MediaElementPlayout}
         annotationStore={current}
       >
         <Probe />
         {extra}
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     );
   const view = render(tree(store));
   return { swap: (next: AnnotationStore | undefined) => view.rerender(tree(next)) };

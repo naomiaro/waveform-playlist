@@ -26,9 +26,9 @@ For React 19 projects. Hooks + components.
 ```tsx
 const arrangement = useCreateArrangement(() => [audioTrack({ src: '/drums.mp3' })]);
 return (
-  <WaveformPlaylistProvider arrangement={arrangement}>
+  <WebAudioProvider arrangement={arrangement}>
     <Waveform />
-  </WaveformPlaylistProvider>
+  </WebAudioProvider>
 );
 ```
 

@@ -16,17 +16,17 @@ const SAMPLE_RATE = 48000;
 
 let selectedTrackId: string | null = 'track-1';
 let currentTime = 0;
-vi.mock('../contexts/playlistContexts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../contexts/playlistContexts')>()),
-  usePlaylistView: () => ({ sampleRate: SAMPLE_RATE }),
-  usePlaylistZoom: () => ({ samplesPerPixel: 1000, canZoomIn: false, canZoomOut: false }),
+vi.mock('../contexts/providerContexts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../contexts/providerContexts')>()),
+  useAudioSettings: () => ({ sampleRate: SAMPLE_RATE }),
+  useZoom: () => ({ samplesPerPixel: 1000, canZoomIn: false, canZoomOut: false }),
   usePlaybackRefs: () => ({ currentTimeRef: { current: currentTime } }),
   useSelectedTrackId: () => ({ selectedTrackId }),
 }));
 
 import { useClipDragHandlers } from '../hooks/useClipDragHandlers';
 import { useClipSplitting } from '../hooks/useClipSplitting';
-import { ArrangementContext, TrimPreviewContext } from '../contexts/playlistContexts';
+import { ArrangementContext, TrimPreviewContext } from '../contexts/providerContexts';
 import type { TrimPreview } from '../providerInternals/useTrimPreview';
 import { ClipCollisionModifier } from '../modifiers/ClipCollisionModifier';
 

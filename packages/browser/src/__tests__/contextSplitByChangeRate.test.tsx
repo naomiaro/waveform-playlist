@@ -9,7 +9,7 @@ import './jsdom-polyfills'; // must be first — sets globals the import graph n
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
-import * as contextModule from '../WaveformPlaylistContext';
+import * as contextModule from '../WebAudioProvider';
 import * as publicApi from '../index';
 import { TestProvider } from './helpers/arrangementProvider';
 import {
@@ -19,11 +19,11 @@ import {
   useEngineRefs,
   useAnnotations,
   useAnnotationOptions,
-  usePlaylistView,
-  usePlaylistSettings,
-  usePlaylistZoom,
-  usePlaylistTimeline,
-  usePlaylistMixer,
+  useAudioSettings,
+  useDisplaySettings,
+  useZoom,
+  useTimeline,
+  useMixer,
   useTrackReorderPreview,
   useLoop,
   useSelectedTrackId,
@@ -36,7 +36,7 @@ import {
   useRecordingTrack,
   useTrimPreviewOptional,
   useTrimPreviewPeaksOptional,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import type { AnnotationData, ClipTrack, AudioClip } from '@waveform-playlist/core';
 import { createAnnotationStore } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
@@ -101,11 +101,11 @@ function createFakeAdapter(): PlayoutAdapter {
 // One reader per hook. Each records the value it was given and how many times
 // it rendered.
 const HOOKS = {
-  view: usePlaylistView,
-  settings: usePlaylistSettings,
-  zoom: usePlaylistZoom,
-  timeline: usePlaylistTimeline,
-  mixer: usePlaylistMixer,
+  view: useAudioSettings,
+  settings: useDisplaySettings,
+  zoom: useZoom,
+  timeline: useTimeline,
+  mixer: useMixer,
   reorder: useTrackReorderPreview,
   annotations: useAnnotations,
   annotationOptions: useAnnotationOptions,
@@ -131,7 +131,7 @@ const HOOKS = {
   recordingTrack: useRecordingTrack,
 } as const;
 
-// The hooks both providers serve (#688); the rest need WaveformPlaylistProvider.
+// The hooks both providers serve (#688); the rest need WebAudioProvider.
 const SHARED_HOOKS: HookName[] = [
   'view',
   'settings',
@@ -354,7 +354,7 @@ describe('an action re-renders only the readers of the group it changes (#768)',
     expect(values.mixer.masterVolume).toBe(0.5);
   });
 
-  // The two settings a user toggles are apart from the view value: every clip
+  // The two settings a user toggles are apart from the audio settings value: every clip
   // overlay and the visualization shell read that one for `sampleRate`.
   it('a time-format change: the settings', async () => {
     await mount();
@@ -619,11 +619,11 @@ describe('the hooks the groups replace are gone (#768)', () => {
   });
 
   it.each([
-    'usePlaylistView',
-    'usePlaylistSettings',
-    'usePlaylistZoom',
-    'usePlaylistTimeline',
-    'usePlaylistMixer',
+    'useAudioSettings',
+    'useDisplaySettings',
+    'useZoom',
+    'useTimeline',
+    'useMixer',
     'useTrackReorderPreview',
     'useAnnotations',
     'useAnnotationOptions',
@@ -638,8 +638,8 @@ describe('the hooks the groups replace are gone (#768)', () => {
   });
 
   it('the optional readers stay internal to the package', () => {
-    expect('usePlaylistViewOptional' in publicApi).toBe(false);
-    expect('usePlaylistZoomOptional' in publicApi).toBe(false);
+    expect('useAudioSettingsOptional' in publicApi).toBe(false);
+    expect('useZoomOptional' in publicApi).toBe(false);
     expect('useTrimPreviewOptional' in publicApi).toBe(false);
     expect('useTrimPreviewPeaksOptional' in publicApi).toBe(false);
     expect('useRecordingTrack' in publicApi).toBe(false);
@@ -664,8 +664,8 @@ describe('the hooks the groups replace are gone (#768)', () => {
     };
     // A hook both providers serve names both (#688).
     const provider = SHARED_HOOKS.includes(name)
-      ? 'WaveformPlaylistProvider or MediaElementPlaylistProvider'
-      : 'WaveformPlaylistProvider';
+      ? 'WebAudioProvider or MediaElementProvider'
+      : 'WebAudioProvider';
     let message: string | null = null;
     try {
       render(<Reader />);

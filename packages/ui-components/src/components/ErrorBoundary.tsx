@@ -14,7 +14,7 @@ const errorContainerStyle: React.CSSProperties = {
   justifyContent: 'center',
 };
 
-export interface PlaylistErrorBoundaryProps {
+export interface WaveformErrorBoundaryProps {
   children: React.ReactNode;
   /** Custom fallback UI to show when an error occurs */
   fallback?: React.ReactNode;
@@ -41,22 +41,22 @@ interface ErrorBoundaryState {
  * function Editor() {
  *   const arrangement = useCreateArrangement(() => [audioTrack({ src: '/vocals.mp3' })]);
  *   return (
- *     <WaveformPlaylistProvider arrangement={arrangement}>
+ *     <WebAudioProvider arrangement={arrangement}>
  *       <Waveform />
- *     </WaveformPlaylistProvider>
+ *     </WebAudioProvider>
  *   );
  * }
  *
- * <PlaylistErrorBoundary>
+ * <WaveformErrorBoundary>
  *   <Editor />
- * </PlaylistErrorBoundary>
+ * </WaveformErrorBoundary>
  * ```
  */
-export class PlaylistErrorBoundary extends React.Component<
-  PlaylistErrorBoundaryProps,
+export class WaveformErrorBoundary extends React.Component<
+  WaveformErrorBoundaryProps,
   ErrorBoundaryState
 > {
-  constructor(props: PlaylistErrorBoundaryProps) {
+  constructor(props: WaveformErrorBoundaryProps) {
     super(props);
     this.state = { hasError: false, error: null };
   }

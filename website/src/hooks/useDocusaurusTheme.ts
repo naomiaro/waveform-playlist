@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
-import { defaultTheme, darkTheme, type WaveformPlaylistTheme } from '@waveform-playlist/ui-components';
+import { defaultTheme, darkTheme, type WaveformTheme } from '@waveform-playlist/ui-components';
 
 interface DocusaurusThemeResult {
-  theme: WaveformPlaylistTheme;
+  theme: WaveformTheme;
   isDarkMode: boolean;
 }
 

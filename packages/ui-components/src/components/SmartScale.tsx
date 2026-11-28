@@ -1,6 +1,6 @@
 import React, { FunctionComponent, use, useMemo, type ReactNode } from 'react';
 import styled from 'styled-components';
-import { PlaylistInfoContext } from '../contexts/PlaylistInfo';
+import { WaveformViewInfoContext } from '../contexts/WaveformViewInfo';
 import { useBeatsAndBars } from '../contexts/BeatsAndBars';
 import { StyledTimeScale } from './TimeScale';
 import type { PrecomputedTickData } from './TimeScale';
@@ -26,7 +26,7 @@ function ticksToBarBeatLabel(ticks: number, timeSignature: [number, number], ppq
 export interface SmartScaleProps {
   /**
    * Length of the timeline the scale covers, in milliseconds. A prop and not a
-   * field of `PlaylistInfoContext` (#768): the length changes on every pointer
+   * field of `WaveformViewInfoContext` (#768): the length changes on every pointer
    * move of a trim at the end of the timeline, and every channel and track
    * reads that context.
    */
@@ -102,7 +102,7 @@ export const SmartScale: FunctionComponent<SmartScaleProps> = ({
   durationMs: duration,
   renderTick,
 }) => {
-  const { samplesPerPixel, sampleRate, timeScaleHeight } = use(PlaylistInfoContext);
+  const { samplesPerPixel, sampleRate, timeScaleHeight } = use(WaveformViewInfoContext);
   const beatsAndBars = useBeatsAndBars();
 
   // Pre-compute tick data for beats & bars mode using integer PPQN math.

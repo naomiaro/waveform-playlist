@@ -4,7 +4,7 @@ import { DragDropProvider } from '@dnd-kit/react';
 import { Clip } from '../components/Clip';
 import { ClipPlaceholderBody } from '../components/ClipPlaceholderBody';
 import { Channel } from '../components/Channel';
-import type { WaveformPlaylistTheme } from '../wfpl-theme';
+import type { WaveformTheme } from '../wfpl-theme';
 
 // Generate sample waveform data for stories
 function generateSamplePeaks(length: number, bits: 8 | 16 = 8): Int8Array | Int16Array {
@@ -38,7 +38,7 @@ const ThemedChannel = ({
   outlineColor?: string;
   fillColor?: string;
 }) => {
-  const theme = useTheme() as WaveformPlaylistTheme;
+  const theme = useTheme() as WaveformTheme;
   return (
     <Channel
       {...props}

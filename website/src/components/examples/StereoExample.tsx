@@ -11,7 +11,7 @@ import { sitePath } from '../../utils/sitePath';
 import React from 'react';
 import styled from 'styled-components';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   PlayButton,
   PauseButton,
   StopButton,
@@ -66,7 +66,7 @@ export function StereoExample() {
   const loadedCount = totalCount - sources.pendingCount - sources.failedCount;
 
   return (
-    <WaveformPlaylistProvider
+    <WebAudioProvider
       arrangement={arrangement}
       sampleRate={48000}
       samplesPerPixel={1024}
@@ -91,6 +91,6 @@ export function StereoExample() {
         </WaveformViewOptions>
         <LoadingBadge active={sources.isLoading} placement="editor-no-timescale">Loading: {loadedCount}/{totalCount}</LoadingBadge>
       </LoadingBadgeFrame>
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }

@@ -22,7 +22,7 @@ import React from 'react';
 import { useDragDropManager } from '@dnd-kit/react';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { WaveformEditor } from '../components/Waveform';
-import { usePlaylistTimeline } from '../contexts/playlistContexts';
+import { useTimeline } from '../contexts/providerContexts';
 import { renderWithArrangement } from './helpers/arrangementProvider';
 import { clip, fakeBuffer, fakeLoads, flush, loading, track, RATE } from './helpers/engineHarness';
 
@@ -34,12 +34,12 @@ if (typeof globalThis.requestAnimationFrame === 'undefined') {
 
 type Manager = NonNullable<ReturnType<typeof useDragDropManager>>;
 let manager: Manager | null = null;
-let timeline: ReturnType<typeof usePlaylistTimeline>;
+let timeline: ReturnType<typeof useTimeline>;
 let probeTransform: { x: number; y: number } | null = null;
 
 const Probe: React.FC = () => {
   manager = useDragDropManager();
-  timeline = usePlaylistTimeline();
+  timeline = useTimeline();
   return null;
 };
 

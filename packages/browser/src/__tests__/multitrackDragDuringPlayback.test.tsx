@@ -19,7 +19,7 @@ import {
   useIsPlaying,
   usePlaybackControls,
   useEngineRefs,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import { Waveform } from '../components/Waveform';
 import { WaveformViewOptions } from '../components/WaveformViewOptions';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
@@ -150,7 +150,7 @@ async function mount({ automaticScroll = false } = {}) {
   );
   await waitFor(() => {
     expect(document.querySelectorAll('[data-track-row]').length).toBe(2);
-    expect(document.querySelector('[data-playlist-state="ready"]')).not.toBeNull();
+    expect(document.querySelector('[data-waveform-state="ready"]')).not.toBeNull();
   });
   const overlay = clickOverlay();
   overlay.getBoundingClientRect = () =>

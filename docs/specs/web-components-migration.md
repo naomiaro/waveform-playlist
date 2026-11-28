@@ -81,7 +81,7 @@ React packages without a Web Components equivalent yet: the recording arming sur
 
 | Element                     | Wraps                                      | Responsibilities                                                                                                                                                                                                                                                            |
 | --------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<daw-editor>`              | PlaylistEngine + external `PlayoutAdapter` | Root element. Manages engine, tracks, state. Requires a consumer-provided adapter (`editor.adapter`) — it creates no AudioContext or adapter of its own (#378).                                                                                                             |
+| `<daw-editor>`              | EditorEngine + external `PlayoutAdapter` | Root element. Manages engine, tracks, state. Requires a consumer-provided adapter (`editor.adapter`) — it creates no AudioContext or adapter of its own (#378).                                                                                                             |
 | `<daw-track>`               | Track state                                | Declares a track. Contains `<daw-clip>` children. Attributes: `name`, `volume`, `pan`, `pan-law`, `muted`, `soloed`, `record-armed`, `input-device` (not implemented, #469), `kind`, `render-mode`. `src` is shorthand for a track with a single implicit clip.                                |
 | `<daw-clip>`                | AudioClip                                  | Audio or MIDI clip within a track. Attributes: `src`, `peaks-src`, `start`, `duration`, `offset`, `gain`, `name`, `color`, `fade-in`, `fade-out`, `fade-type`. Multiple clips sharing the same `src` share one decoded AudioBuffer.                                         |
 | `<daw-waveform>`            | Canvas rendering                           | Waveform visualization. Renders peaks to canvas.                                                                                                                                                                                                                            |
@@ -349,7 +349,7 @@ editor.spectrogramConfig: SpectrogramConfig | null  // Global spectrogram defaul
 editor.canUndo: boolean              // Has undo history
 editor.canRedo: boolean              // Has redo history
 editor.undoLimit: number             // Max undo steps (default 100) — not implemented (#466)
-editor.engine: PlaylistEngine        // Direct engine access
+editor.engine: EditorEngine        // Direct engine access
 ```
 
 **Methods:**
@@ -379,7 +379,7 @@ editor.zoomIn(): void                              // not implemented (#462)
 editor.zoomOut(): void                             // not implemented (#462)
 editor.setMasterVolume(volume: number): void       // not implemented (#467)
 // Programmatic track/clip mutation (see "Programmatic Track Mutation" section)
-editor.ready(): Promise<PlaylistEngine>                                  // Ensure engine is built; resolves with it
+editor.ready(): Promise<EditorEngine>                                  // Ensure engine is built; resolves with it
 editor.addTrack(config: TrackConfig, options?: EditorCallOptions): Promise<string> // Add a track to the arrangement played at the call (no element, #848; a swap before it enters rejects); resolves with its id once it has entered (before its audio loads)
 editor.retryTrack(trackId: string): void                                 // Load the track's failed sources again
 editor.removeTrack(trackId: string): void                                // Remove track by ID
@@ -638,7 +638,7 @@ All bubble and compose (cross Shadow DOM boundaries). `daw-annotation-select` is
 
 > Core implemented in #473 (epic #454). Wraps `@waveform-playlist/media-element-playout`. Outstanding follow-ups: effects (#475), `<daw-playback-rate>` element (#476), transport-compat tests (#474), annotations (#477).
 
-A lightweight single-track audio player that uses `HTMLMediaElement` (`<audio>`) internally — no Tone.js, no PlaylistEngine. Ideal for podcast players, music previews, audiobook readers, or any scenario that needs waveform visualization without multi-track editing.
+A lightweight single-track audio player that uses `HTMLMediaElement` (`<audio>`) internally — no Tone.js, no EditorEngine. Ideal for podcast players, music previews, audiobook readers, or any scenario that needs waveform visualization without multi-track editing.
 
 **Attributes (reflected):**
 
@@ -1592,12 +1592,12 @@ Two consumer-facing ways to mutate tracks at runtime exist by design: **declarat
 
 ### Engine Lifecycle
 
-`<daw-editor>` owns an arrangement from the moment it is created and builds its `PlaylistEngine` on it as soon as it is connected with an `editor.adapter` (#848). Before that, `editor.engine` is `null` and `<daw-track>` elements wait to enter. `await editor.ready()` resolves with the engine (it rejects without an adapter).
+`<daw-editor>` owns an arrangement from the moment it is created and builds its `EditorEngine` on it as soon as it is connected with an `editor.adapter` (#848). Before that, `editor.engine` is `null` and `<daw-track>` elements wait to enter. `await editor.ready()` resolves with the engine (it rejects without an adapter).
 
 ```javascript
 console.log(editor.engine); // null: no adapter yet
 editor.adapter = new NativePlayoutAdapter(new AudioContext());
-console.log(editor.engine); // PlaylistEngine
+console.log(editor.engine); // EditorEngine
 ```
 
 ### Declarative DOM Mutation
@@ -2351,12 +2351,12 @@ The React packages are **not** being replaced — both surfaces coexist (see Pac
 | -------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `@waveform-playlist/browser` (React)               | `@dawcore/components` (Web Components)                                        |
 | `@waveform-playlist/ui-components` (React)         | Merged into `@dawcore/components`                                             |
-| `WaveformPlaylistProvider` (React context)         | `<daw-editor>` element                                                        |
+| `WebAudioProvider` (React context)         | `<daw-editor>` element                                                        |
 | `usePlaybackControls()`, `useEditorControls()`     | `element.play()`, `element.stop()`, etc.                                      |
 | `useIsPlaying()`                                   | `element.isPlaying`                                                           |
 | `useSelection()`                                   | `element.selection`                                                           |
 | `useCurrentTime()`                                 | `element.currentTime`                                                         |
-| `usePlaylistTimeline()`                            | `element.tracks`, `element.duration`, etc.                                    |
+| `useTimeline()`                            | `element.tracks`, `element.duration`, etc.                                    |
 | `usePlaybackRefs()` (frame callbacks)              | `daw-timeupdate` event                                                        |
 | `arrangement.subscribe()` / `useArrangementTracks()` | `editor.arrangement.subscribe()`                                              |
 | styled-components theme                            | CSS custom properties                                                         |
@@ -2368,7 +2368,7 @@ The React packages are **not** being replaced — both surfaces coexist (see Pac
 | `useAnnotationKeyboardControls()` hook             | `<daw-annotation-track keyboard-controls>` attribute                          |
 | `arrangement.addTrack(audioTrack({ src: file }))`  | `editor.loadFiles()` method + `file-drop` attribute                           |
 | `useUndoRedo()` hook                               | `engine.undo()` / `engine.redo()` + `<daw-undo-button>` / `<daw-redo-button>` (not implemented, #466) |
-| `MediaElementPlaylistProvider` (React context)     | `<daw-player>` element                                                        |
+| `MediaElementProvider` (React context)     | `<daw-player>` element                                                        |
 | `usePlaybackControls()` under that provider        | `player.play()`, `player.pause()`, etc.                                       |
 
 React 19+ users consume `@dawcore/components` directly in JSX — no wrapper package needed. React 18 is not supported.

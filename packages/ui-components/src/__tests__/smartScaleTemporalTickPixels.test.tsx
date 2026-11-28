@@ -9,11 +9,11 @@ import { render, cleanup } from '@testing-library/react';
 import { ThemeProvider } from 'styled-components';
 import { SmartScale } from '../components/SmartScale';
 import { defaultTheme } from '../wfpl-theme';
-import { PlaylistInfoContext, type PlaylistInfo } from '../contexts/PlaylistInfo';
+import { WaveformViewInfoContext, type WaveformViewInfo } from '../contexts/WaveformViewInfo';
 
 afterEach(cleanup);
 
-const baseInfo: PlaylistInfo = {
+const baseInfo: WaveformViewInfo = {
   sampleRate: 48000,
   samplesPerPixel: 1000,
   waveHeight: 80,
@@ -25,11 +25,11 @@ const baseInfo: PlaylistInfo = {
 };
 
 /** Every label's pixel, keyed by its text, as SmartScale hands them to `renderTick`. */
-function labelPixels(info: Partial<PlaylistInfo>, durationMs: number): Map<string, number> {
+function labelPixels(info: Partial<WaveformViewInfo>, durationMs: number): Map<string, number> {
   const pixels = new Map<string, number>();
   render(
     <ThemeProvider theme={defaultTheme}>
-      <PlaylistInfoContext value={{ ...baseInfo, ...info }}>
+      <WaveformViewInfoContext value={{ ...baseInfo, ...info }}>
         <SmartScale
           durationMs={durationMs}
           renderTick={(label, pix) => {
@@ -37,7 +37,7 @@ function labelPixels(info: Partial<PlaylistInfo>, durationMs: number): Map<strin
             return null;
           }}
         />
-      </PlaylistInfoContext>
+      </WaveformViewInfoContext>
     </ThemeProvider>
   );
   return pixels;
