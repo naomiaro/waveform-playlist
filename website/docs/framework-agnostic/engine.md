@@ -501,7 +501,7 @@ A `src` is a URL string, a `Blob` or a `File`. A string is one source however ma
 #### What a loading clip is, and is not
 
 - It is copied on its way in, stays the same object through every operation on its track, keeps its place among the track's clips and is part of the undo steps. It has no `startTick`.
-- It cannot be edited. `moveClip()`, `trimClip()` and `splitClip()` on it log a console warning (`… is still loading and cannot be edited until its audio has loaded`) and change nothing; `getClipBounds()` returns `null` and `constrainTrimDelta()` returns `0`. A loaded clip that is moved or trimmed does not collide with it.
+- It cannot be edited. `moveClip()`, `trimClip()` and `splitClip()` on it log a console warning (`… is still loading and cannot be edited until its audio has loaded`) and change nothing; `getClipBounds()` returns `null` and `constrainTrimDelta()` returns `0`. A move or a trim of a loaded clip stops at it: where its length is known (a `duration`, or `waveformData`), at its end; where it is not, at its start.
 - It is an audio clip, whatever else it carries. `createArrangement({ tracks })`, `setTracks()`, `addTrack()` and `updateTrack()` throw for a `kind: 'midi'` track that holds one, with the same error as for a MIDI track that holds a loaded audio clip, and change nothing.
 - An engine neither plays nor reports it. The tracks an adapter is sent and `getState().tracks` are each track without its loading clips, and `getState().duration` counts loaded clips only. Read `arrangement.getTracks()` to draw the clips that are still loading.
 - A change that leaves a track's loaded clips (the same objects in the same order) and its own fields other than the view fields as they were makes no adapter call for that track: adding, replacing or removing a loading clip, a change of a view field, and an undo or a redo of those. The `statechange` is still emitted. `engine.updateTrack(id)` with no track always sends.
@@ -749,7 +749,7 @@ const clipIndex = sortedClips.indexOf(clip);
 const safeDelta = constrainClipDrag(clip, deltaSamples, sortedClips, clipIndex);
 
 // Constrain a boundary trim
-const safeTrim = constrainBoundaryTrim(clip, delta, 'left', sortedClips, index, minDuration);
+const safeTrim = constrainBoundaryTrim(clip, delta, 'left', sortedClips, clipIndex, minDuration);
 
 // Check if a split is valid, then split
 if (canSplitAt(clip, samplePosition, minDuration)) {

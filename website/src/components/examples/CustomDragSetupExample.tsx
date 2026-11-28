@@ -1,5 +1,5 @@
 import { sitePath } from '../../utils/sitePath';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import styled from 'styled-components';
 import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
@@ -17,6 +17,7 @@ import {
   useEditorControls,
   useZoom,
   useTimeline,
+  useArrangement,
   useCreateArrangement,
   WaveformEditor,
   WaveformViewOptions,
@@ -105,10 +106,13 @@ interface ClipDragSetupProps {
  */
 function ClipDragSetup({ touchOptimized, children }: ClipDragSetupProps) {
   const { samplesPerPixel } = useZoom();
-  // The arrangement's tracks with their loaded clips: what a drag moves and
-  // collides with, in the order of the rows (the handlers read the
-  // arrangement themselves)
+  // The arrangement's tracks with their loaded clips, in the order of the
+  // rows: which track a drag starts on (the handlers read the arrangement
+  // themselves)
   const { tracks } = useTimeline();
+  // What a move collides with: the arrangement's tracks, clips still loading
+  // included, as for the moveClip of the drop (#859)
+  const arrangement = useArrangement();
   const { setSelectedTrackId } = useEditorControls();
 
   // With touchOptimized, a touch has to hold for 250ms before a drag starts,
@@ -133,9 +137,7 @@ function ClipDragSetup({ touchOptimized, children }: ClipDragSetupProps) {
   // The collision modifier takes a function for `tracks`, so the modifiers
   // array is not rebuilt when the tracks change (a move or a trim, once each
   // on release).
-  const tracksRef = useRef(tracks);
-  tracksRef.current = tracks;
-  const getTracks = useCallback(() => tracksRef.current, []);
+  const getTracks = useCallback(() => arrangement.getTracks(), [arrangement]);
   const modifiers = useMemo(
     () => [
       RestrictToHorizontalAxis,

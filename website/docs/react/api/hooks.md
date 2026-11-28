@@ -553,7 +553,7 @@ function Editor() {
 }
 ```
 
-An initializer that throws (a track of the wrong kind, a clip still loading on a MIDI track, a duplicate track id, two clips with one id on a track) throws out of the render, so it lands in the nearest error boundary above the component that calls the hook, not in a provider's `onError`. Under StrictMode the initializer runs twice and one result is kept.
+An initializer that throws (a track of the wrong kind, a clip still loading on a MIDI track, a duplicate track id, two clips with one id on a track, clips on a track that overlap) throws out of the render, so it lands in the nearest error boundary above the component that calls the hook, not in a provider's `onError`. Under StrictMode the initializer runs twice and one result is kept.
 
 Creating an arrangement fetches nothing. A loading clip's source is fetched and decoded once a decode context is attached: `WebAudioProvider` attaches its adapter's `AudioContext` when its first adapter exists, and takes it away again when it unmounts.
 

@@ -91,7 +91,7 @@ function MultiClipPlaylist() {
 }
 ```
 
-One URL is one source however many clips name it: it is fetched once, and every clip that names it becomes playable when it has decoded. Give each clip of a track its own `id`. While its audio loads, a clip cannot be moved, trimmed or split; the clips that have loaded can, and they do not collide with it.
+One URL is one source however many clips name it: it is fetched once, and every clip that names it becomes playable when it has decoded. Give each clip of a track its own `id`. While its audio loads, a clip cannot be moved, trimmed or split; the clips that have loaded can, and a move or a trim of one stops at it: at its end when its length is known (a `duration`, or `waveformData`), at its start when it is not. Clips on a track cannot overlap: when the audio of a clip of unknown length runs into the next clip, the clip ends where the next one starts, with a console warning.
 
 ## Adding Tracks at Runtime
 
@@ -496,7 +496,7 @@ Each kind of failure reaches a different place:
 | The engine or its adapter cannot be built | The provider's `onError`, and a console error; the playlist stays in its loading state |
 | `onReady` throws | A console error and `onError`; the playlist is ready all the same |
 
-The arrangement refuses a track whose clips do not match its `kind` (a clip still loading on a MIDI track included), a duplicate track id, and two clips with one id on a track. It checks before changing anything.
+The arrangement refuses a track whose clips do not match its `kind` (a clip still loading on a MIDI track included), a duplicate track id, two clips with one id on a track, and a track whose clips overlap (clips that touch are accepted). It checks before changing anything.
 
 ```tsx
 import { WaveformErrorBoundary } from '@waveform-playlist/ui-components';
