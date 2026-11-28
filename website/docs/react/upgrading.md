@@ -17,10 +17,10 @@ Each package is versioned independently, so "the next major" is a different numb
 
 Apply this entry before any other. **The rest of this page uses the new names**, in its **Find** patterns and in its "Before" code too, so they match your code once it is renamed. The package names (`@waveform-playlist/*`) do not change.
 
-**Find:** each name in the left column as a whole word, in TypeScript and JavaScript, in tests and in your own docs. `-w` makes `grep` match whole words only, so `MediaElementPlaylistProps` (a different name, removed with its component: see [the MediaElement player's view](#mediaelement-player-the-waveform-is-built-from-the-parts-of-the-multitrack-view)) does not match `PlaylistProps`:
+**Find:** each name in the left column as a whole word, in TypeScript and JavaScript, in tests and in your own docs. `-w` makes `grep` match whole words only, so `MediaElementPlaylistProps` (a different name, removed with its component: see [the view is composed from parts](#the-view-is-composed-from-parts-the-show-and-render-props-and-the-providers-timescale-and-controls-are-removed)) does not match `PlaylistProps`:
 
 ```bash
-grep -rnwE 'WaveformPlaylistProvider(Props)?|MediaElementPlaylistProvider(Props)?|Playlist|PlaylistProps|PlaylistErrorBoundary(Props)?|PlaylistInfo(Context)?|usePlaylistInfo|WaveformPlaylistTheme|PlaylistEngine(Options)?|PlaylistConfig' src
+grep -rnwE 'WaveformPlaylistProvider(Props)?|MediaElementPlaylistProvider(Props)?|Playlist|PlaylistProps|PlaylistErrorBoundary(Props)?|PlaylistInfoContext|usePlaylistInfo|WaveformPlaylistTheme|PlaylistEngine(Options)?|PlaylistConfig' src
 ```
 
 `Playlist` on its own is the frame component of `ui-components`; the same pattern also finds the words "Waveform Playlist" in your text, which do not change.
@@ -33,7 +33,7 @@ grep -rnwE 'WaveformPlaylistProvider(Props)?|MediaElementPlaylistProvider(Props)
 | browser | `MediaElementPlaylistProvider`, `MediaElementPlaylistProviderProps` | `MediaElementProvider`, `MediaElementProviderProps` |
 | ui-components | `Playlist`, `PlaylistProps` | `WaveformFrame`, `WaveformFrameProps` |
 | ui-components | `PlaylistErrorBoundary`, `PlaylistErrorBoundaryProps` | `WaveformErrorBoundary`, `WaveformErrorBoundaryProps` |
-| ui-components | `PlaylistInfoContext`, `PlaylistInfo`, `usePlaylistInfo()` | `WaveformViewInfoContext`, `WaveformViewInfo`, `useWaveformViewInfo()` |
+| ui-components | `PlaylistInfoContext`, `usePlaylistInfo()` | `WaveformViewInfoContext`, `useWaveformViewInfo()` |
 | ui-components | `WaveformPlaylistTheme` | `WaveformTheme` |
 | engine | `PlaylistEngine`, `PlaylistEngineOptions` | `EditorEngine`, `EditorEngineOptions` (also the type of `<daw-editor>`'s `engine` and of what its `ready()` resolves to) |
 | core | `PlaylistConfig` | nothing: it was never read by any package. Delete the import and the object |
