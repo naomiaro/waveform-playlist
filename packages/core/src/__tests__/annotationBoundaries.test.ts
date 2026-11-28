@@ -302,10 +302,10 @@ describe('updateAnnotationBoundaries', () => {
     const cases: Array<[AnnotationData[], number, boolean, number]> = [
       [[ann('a', 0, 1.006), ann('b', 1, 1.09)], 0, false, 1.5], // short b, drag right
       [[ann('a', 0, 1.006), ann('b', 1, 1.09)], 0, false, 1.003], // short b, small step right
-      [[ann('a', 0, 1.009), ann('b', 1, 3)], 0, false, 0.5], // long b, drag left
+      [[ann('a', 0, 1.009), ann('b', 1, 3)], 0, false, 0.5], // control: long b, drag left
       [[ann('a', 0.95, 1.004), ann('b', 1, 2)], 1, true, 0.2], // short a, drag left
       [[ann('a', 0.95, 1.004), ann('b', 1, 2)], 1, true, 0.999], // short a, small step left
-      [[ann('a', 0, 1.007), ann('b', 1, 2)], 1, true, 1.5], // long a, drag right
+      [[ann('a', 0, 1.007), ann('b', 1, 2)], 1, true, 1.5], // control: long a, drag right
     ];
     for (const [annotations, annotationIndex, isDraggingStart, newTime] of cases) {
       const result = updateAnnotationBoundaries({

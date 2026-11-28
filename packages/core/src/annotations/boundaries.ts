@@ -87,8 +87,9 @@ function moveStart(
     // minimum duration allows, or than where it is when that annotation is
     // already shorter (#748). It stays between where the dragged edge was and
     // where it is going (`start`), which an input that already overlaps within
-    // the threshold would otherwise break; the neighbour can then be left
-    // short by less than that overlap.
+    // the threshold would otherwise break; there `between` wins, and the
+    // neighbour's edge can stop up to that overlap short of its limit (below
+    // the minimum, or, for a neighbour already shorter, below where it was).
     const limit = Math.min(prev.start + minDuration, prev.end);
     const shared = between(Math.max(start, limit), annotation.start, start);
     updated[annotationIndex - 1] = { ...prev, end: shared };
@@ -118,7 +119,8 @@ function moveEnd(
   } else if (linkEndpoints && Math.abs(next.start - annotation.end) < linkThreshold) {
     // As in moveStart: the linked edge takes the dragged edge's position, no
     // later than the next annotation's minimum duration allows, and between
-    // where the dragged edge was and where it is going (`end`).
+    // where the dragged edge was and where it is going (`end`); where the two
+    // disagree, on an input that already overlaps, `between` wins.
     const limit = Math.max(next.end - minDuration, next.start);
     const shared = between(Math.min(end, limit), annotation.end, end);
     updated[annotationIndex] = { ...annotation, end: shared };

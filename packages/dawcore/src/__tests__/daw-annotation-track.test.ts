@@ -137,6 +137,28 @@ describe('<daw-annotation-track>', () => {
     expect(track.annotations[0].start).toBe(0);
   });
 
+  it('moveEndBoundary with link-endpoints on a list that already overlaps does not move the end back (#748)', async () => {
+    // b is short and overlaps a by 5 ms. Children are written before the
+    // track connects, as makeTrack does (innerHTML after Lit's render breaks it).
+    const overlapping = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
+    overlapping.innerHTML = `
+      <daw-annotation id="a" start="0" end="1.005">First</daw-annotation>
+      <daw-annotation id="b" start="1" end="1.05">Second</daw-annotation>
+    `;
+    document.body.appendChild(overlapping);
+    await flush();
+    try {
+      overlapping.editable = true;
+      overlapping.linkEndpoints = true;
+      overlapping.activeAnnotationId = 'a';
+      overlapping.moveEndBoundary(200);
+      expect(overlapping.annotations[0].end).toBe(1.005);
+      expect(overlapping.annotations[1].start).toBe(1.005);
+    } finally {
+      overlapping.remove();
+    }
+  });
+
   it('moveEndBoundary moves the active end', () => {
     track.editable = true;
     track.activeAnnotationId = 'c';
