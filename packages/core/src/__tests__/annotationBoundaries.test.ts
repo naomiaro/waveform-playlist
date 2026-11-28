@@ -270,7 +270,7 @@ describe('updateAnnotationBoundaries', () => {
     expect(result[3]).toEqual(ann('d', 4.05, 6));
   });
 
-  it('linked mode: an edge never moves away from the pointer, also on a list that overlaps (#748)', () => {
+  it('linked mode: on a list that overlaps, the shared edge does not go back past where it was (#748)', () => {
     // b is short and already overlaps a by 5 ms: a's end dragged right must
     // not go back to b's start.
     const end = updateAnnotationBoundaries({
@@ -295,6 +295,34 @@ describe('updateAnnotationBoundaries', () => {
     });
     expect(start[1].start).toBe(1.005);
     expect(start[0]).toMatchObject({ start: 1, end: 1.005 });
+  });
+
+  it('linked mode: on lists that overlap within the threshold, the shared edge stays between the old edge and its target (#748)', () => {
+    // [list, dragged index, edge, newTime]
+    const cases: Array<[AnnotationData[], number, boolean, number]> = [
+      [[ann('a', 0, 1.006), ann('b', 1, 1.09)], 0, false, 1.5], // short b, drag right
+      [[ann('a', 0, 1.006), ann('b', 1, 1.09)], 0, false, 1.003], // short b, small step right
+      [[ann('a', 0, 1.009), ann('b', 1, 3)], 0, false, 0.5], // long b, drag left
+      [[ann('a', 0.95, 1.004), ann('b', 1, 2)], 1, true, 0.2], // short a, drag left
+      [[ann('a', 0.95, 1.004), ann('b', 1, 2)], 1, true, 0.999], // short a, small step left
+      [[ann('a', 0, 1.007), ann('b', 1, 2)], 1, true, 1.5], // long a, drag right
+    ];
+    for (const [annotations, annotationIndex, isDraggingStart, newTime] of cases) {
+      const result = updateAnnotationBoundaries({
+        annotationIndex,
+        newTime,
+        isDraggingStart,
+        annotations,
+        duration: 10,
+        linkEndpoints: true,
+      });
+      const old = isDraggingStart ? annotations[1].start : annotations[0].end;
+      const moved = isDraggingStart ? result[1].start : result[0].end;
+      expect(moved).toBeGreaterThanOrEqual(Math.min(old, newTime));
+      expect(moved).toBeLessThanOrEqual(Math.max(old, newTime));
+      expect(result[1].start).toBe(result[0].end);
+      for (const a of result) expect(a.end).toBeGreaterThanOrEqual(a.start);
+    }
   });
 
   it('unlinked mode: colliding start pushes previous end back', () => {
