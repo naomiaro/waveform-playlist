@@ -168,6 +168,9 @@ describe('setSelection under WaveformPlaylistProvider uses the ordered pair (#82
     act(() => probe.controls.setSelection(1, 2));
     act(() => probe.controls.setSelection(3, NaN));
     act(() => probe.controls.setSelection(NaN, 3));
+    // From plain JavaScript: values that do not convert to a number.
+    act(() => probe.controls.setSelection(3, undefined as unknown as number));
+    act(() => probe.controls.setSelection('abc' as unknown as number, 3));
     expect(probe.selection).toEqual({ selectionStart: 1, selectionEnd: 2 });
     expect(probe.currentTime).toBe(1);
     expect(probe.engine()!.getState()).toMatchObject({ selectionStart: 1, selectionEnd: 2 });
