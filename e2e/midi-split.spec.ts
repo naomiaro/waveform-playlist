@@ -155,6 +155,10 @@ test.describe('MIDI Clip Splitting Example', () => {
     await expect(clipsOfRow(page, 0)).toHaveCount(1);
   });
 
+  // A smoke test: it runs startMidClipSources on a right half in a real Tone
+  // graph. It would pass before the window fix too (that fix stops extra
+  // notes, which raise no error); the regression tests for it are the
+  // startMidClipSources tests in packages/playout.
   test('playback started inside the right half of a split runs with no page error', async ({
     page,
   }) => {
