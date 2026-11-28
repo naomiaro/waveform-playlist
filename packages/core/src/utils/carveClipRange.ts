@@ -7,7 +7,9 @@
  * spans the whole range is split into two.
  */
 
-import type { AudioClip } from '../types/clip';
+import type { AudioClip, LoadingClip } from '../types/clip';
+import { isLoadingClip } from '../types/clip';
+import { loadingClipSpan } from '../loadingClipSpan';
 
 /**
  * Return a new clip list with the sample range [rangeStart, rangeEnd)
@@ -80,4 +82,68 @@ export function carveClipRange(
   }
 
   return result;
+}
+
+/**
+ * A loading clip with the range [rangeStart, rangeEnd) (samples at
+ * `sampleRate`) carved out, in seconds: the same cases as `carveClipRange`,
+ * told apart by `loadingClipSpan` so that they agree with the engine's
+ * entry check. A clip of unknown length that starts in the range starts at
+ * its end; one that starts before it is kept, and the engine cuts it when
+ * its audio arrives. A clip with numbers that are not usable is kept.
+ */
+function carveLoadingClip(
+  clip: LoadingClip,
+  rangeStart: number,
+  rangeEnd: number,
+  sampleRate: number
+): LoadingClip[] {
+  const span = loadingClipSpan(clip, sampleRate);
+  if (!span) return [clip];
+  const { startSample, endSample } = span;
+  if (startSample >= rangeEnd || (endSample !== null && endSample <= rangeStart)) return [clip];
+  if (endSample === null && startSample < rangeStart) return [clip];
+
+  const start = clip.start ?? 0;
+  const rangeStartSeconds = rangeStart / sampleRate;
+  const rangeEndSeconds = rangeEnd / sampleRate;
+  const result: LoadingClip[] = [];
+  const keepHead = startSample < rangeStart;
+  const keepTail = endSample === null || endSample > rangeEnd;
+  if (keepHead) result.push({ ...clip, duration: rangeStartSeconds - start });
+  if (keepTail) {
+    const carved = rangeEndSeconds - start;
+    // A duration that was given shrinks; one that came from peaks stays the rest of the file.
+    const duration = clip.duration ?? undefined;
+    const tail: LoadingClip = {
+      ...clip,
+      id: keepHead ? `${clip.id}-carve-${rangeEnd}` : clip.id,
+      start: rangeEndSeconds,
+      offset: (clip.offset ?? 0) + carved,
+    };
+    if (duration !== undefined) tail.duration = duration - carved;
+    result.push(tail);
+  }
+  return result;
+}
+
+/**
+ * Punch-in replace on a track that can hold loading clips (#859): every clip
+ * keeps its place in the list; a loaded clip is carved as `carveClipRange`
+ * does, a loading clip in seconds (`sampleRate` is the rate the range is
+ * counted in, the take's). After it, no clip of the list covers the range,
+ * so the arrangement accepts the take beside them.
+ */
+export function carveTrackClipRange(
+  clips: readonly (AudioClip | LoadingClip)[],
+  rangeStart: number,
+  rangeEnd: number,
+  sampleRate: number
+): (AudioClip | LoadingClip)[] {
+  if (!(rangeEnd > rangeStart)) return [...clips];
+  return clips.flatMap((clip): (AudioClip | LoadingClip)[] =>
+    isLoadingClip(clip)
+      ? carveLoadingClip(clip, rangeStart, rangeEnd, sampleRate)
+      : carveClipRange([clip], rangeStart, rangeEnd)
+  );
 }
