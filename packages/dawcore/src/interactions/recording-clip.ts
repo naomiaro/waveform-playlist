@@ -7,7 +7,7 @@ import type { PeakData } from '@waveform-playlist/core';
 import { carveTrackClipRange, createClip } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type { PeakPipeline } from '../workers/peakPipeline';
-import type { DawErrorDetail, DawRecordingClipAddDetail } from '../events';
+import type { DawErrorDetail, DawRecordingClipAddDetail, DawRecordingErrorDetail } from '../events';
 
 export interface RecordingClipHost {
   readonly samplesPerPixel: number;
@@ -91,18 +91,46 @@ export function addRecordedClip(
       // inserting (parity with the React provider), a clip still loading in
       // seconds (#859: clips do not overlap, and the arrangement refuses a
       // track whose clips do).
-      host._arrangement.updateTrack(trackId, (current) => ({
-        ...current,
-        clips: [
-          ...carveTrackClipRange(
-            current.clips,
-            startSample,
-            startSample + durSamples,
-            clip.sampleRate
+      try {
+        host._arrangement.updateTrack(trackId, (current) => ({
+          ...current,
+          clips: [
+            ...carveTrackClipRange(
+              current.clips,
+              startSample,
+              startSample + durSamples,
+              clip.sampleRate
+            ),
+            clip,
+          ],
+        }));
+      } catch (refusal) {
+        // The arrangement refused the track with the take (its kind changed
+        // during the take, say): the take is lost, and said so as a recording
+        // error, not as a peaks failure.
+        forgetClip(host, clip.id);
+        const cause = refusal instanceof Error ? refusal : new Error(String(refusal));
+        const error = Object.assign(
+          new Error(
+            'Recording completed but the take could not be saved on track "' +
+              trackId +
+              '": ' +
+              cause.message
           ),
-          clip,
-        ],
-      }));
+          { cause }
+        );
+        console.warn('[dawcore] ' + error.message);
+        if (host.isConnected) {
+          host.dispatchEvent(
+            new CustomEvent<DawRecordingErrorDetail>('daw-recording-error', {
+              bubbles: true,
+              composed: true,
+              detail: { trackId, error },
+            })
+          );
+        }
+        return;
+      }
       // daw-recording-complete fires BEFORE the clip exists (it is
       // cancelable), so it cannot carry the id. This follow-up fires once
       // the clip is in the engine and addressable (#659).
@@ -118,10 +146,7 @@ export function addRecordedClip(
     })
     .catch((err) => {
       console.warn('[dawcore] Failed to generate peaks for recorded clip: ' + String(err));
-      const next = new Map(host._clipBuffers);
-      next.delete(clip.id);
-      host._clipBuffers = next;
-      host._clipOffsets.delete(clip.id);
+      forgetClip(host, clip.id);
       if (host.isConnected) {
         host.dispatchEvent(
           new CustomEvent<DawErrorDetail>('daw-error', {
@@ -132,4 +157,17 @@ export function addRecordedClip(
         );
       }
     });
+}
+
+/** Drop the caches a recorded clip that never entered the arrangement left. */
+function forgetClip(host: RecordingClipHost, clipId: string): void {
+  const next = new Map(host._clipBuffers);
+  next.delete(clipId);
+  host._clipBuffers = next;
+  host._clipOffsets.delete(clipId);
+  if (host._peaksData.has(clipId)) {
+    const peaks = new Map(host._peaksData);
+    peaks.delete(clipId);
+    host._peaksData = peaks;
+  }
 }

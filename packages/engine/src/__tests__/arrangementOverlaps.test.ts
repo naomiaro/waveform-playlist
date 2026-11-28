@@ -154,6 +154,22 @@ describe('a track whose clips overlap is refused where it enters', () => {
     ).toThrow(/clip "(a1|U)" overlaps clip "(a1|U)"/);
   });
 
+  it('a clip whose length cannot be told still holds its start (#859 review)', () => {
+    // Peaks shorter than the offset leave no length; until the review the clip
+    // was invisible here and only failed when its audio came.
+    const peaks = { sample_rate: 8000, duration: 1 } as WaveformDataObject;
+    expect(() =>
+      createArrangement({
+        tracks: [
+          track('A', [
+            clip('a1', 0, 3 * SECOND),
+            loading('L', 1, { offset: 2, waveformData: peaks }),
+          ]),
+        ],
+      })
+    ).toThrow('clip "a1" overlaps clip "L"');
+  });
+
   it('a clip after the start of a clip of unknown length is accepted (the arrival is cut)', () => {
     expect(() =>
       createArrangement({ tracks: [track('A', [loading('U', 0), clip('a1', SECOND)])] })
@@ -248,5 +264,24 @@ describe('findClipOverlap: the rule, for a host that refuses one clip', () => {
       first: 'U',
       second: 'a',
     });
+  });
+});
+
+describe('clips that touch in seconds touch in samples once loaded (#859 review)', () => {
+  it('back-to-back loading clips are not cut, and nothing warns', async () => {
+    // Rounded apart, 1.000011 s + 0.500077 s ended one sample past 1.500088 s.
+    const { arrangement, loads } = await loadingSetup([
+      track('A', [
+        loading('L', 1.000011, { duration: 0.500077 }),
+        loading('N', 1.500088, { duration: 1 }),
+      ]),
+    ]);
+    loads.settle('L.opus', fakeBuffer(4));
+    loads.settle('N.opus', fakeBuffer(4));
+    await flush();
+    const l = clipOf(arrangement, 'A', 'L') as AudioClip;
+    const n = clipOf(arrangement, 'A', 'N') as AudioClip;
+    expect(l.startSample + l.durationSamples).toBe(n.startSample);
+    expect(warn).not.toHaveBeenCalled();
   });
 });

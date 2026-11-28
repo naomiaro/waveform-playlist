@@ -52,8 +52,11 @@ export interface ClipOverlap {
  * clips, not a loaded clip and a loading clip of known length, and no clip
  * starts inside another or where a clip of unknown length starts. Spans are
  * counted at the rate of the loaded clips, the rate edits use; with none, at
- * any rate: both ends of a loading clip are rounded from their own time, so
- * clips that do not overlap in seconds do not at any rate. The rule the
+ * any rate for clips of known length: both ends of a loading clip are rounded
+ * from their own time, so they do not overlap in samples when they do not in
+ * seconds. Two starts of clips of unknown length less than one sample apart
+ * can round to one sample at another rate (#859 review); at the rate the
+ * audio decodes at, the arrival is cut or refused. The rule the
  * arrangement refuses a track by, for a host that refuses one clip instead.
  */
 export function findClipOverlap(clips: readonly (AudioClip | LoadingClip)[]): ClipOverlap | null {

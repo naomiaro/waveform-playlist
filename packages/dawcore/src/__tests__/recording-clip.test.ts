@@ -225,3 +225,26 @@ describe('addRecordedClip clip addressability (#659)', () => {
     expect(host.dispatchEvent).not.toHaveBeenCalled();
   });
 });
+
+describe('a take the arrangement refuses (#859 review)', () => {
+  it('is reported as daw-recording-error, not as a peaks failure, and leaves no cache', async () => {
+    // A MIDI track refuses an audio take.
+    const host = makeHost({
+      _arrangement: createArrangement({
+        tracks: [{ ...createTrack({ name: 't1', kind: 'midi', clips: [] }), id: 't1' }],
+      }),
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024, 0);
+    await vi.waitFor(() => expect(host.dispatchEvent).toHaveBeenCalled());
+    const event = vi.mocked(host.dispatchEvent).mock.calls[0][0] as CustomEvent;
+    expect(event.type).toBe('daw-recording-error');
+    expect(event.detail.trackId).toBe('t1');
+    expect(String(event.detail.error.message)).toMatch(
+      /^Recording completed but the take could not be saved on track "t1": /
+    );
+    expect(host._clipBuffers.size).toBe(0);
+    expect(host._peaksData.size).toBe(0);
+    expect(trackOf(host).clips).toEqual([]);
+  });
+});

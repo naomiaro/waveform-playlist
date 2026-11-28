@@ -9,7 +9,7 @@
  * clip. Never throws.
  */
 
-import { createClip } from '@waveform-playlist/core';
+import { createClip, durationSamplesFromSeconds } from '@waveform-playlist/core';
 import type { AudioClip, LoadingClip } from '@waveform-playlist/core';
 import type { ClipSpan } from '../operations/clipOperations';
 
@@ -62,7 +62,10 @@ function fitDuration(
   if (!(offsetSamples < total)) return { problem: 'offset is at or past the end of the audio' };
   const rest = total - offsetSamples;
   const duration = givenDuration(loading);
-  const wanted = duration === undefined ? rest : Math.round(duration * rate);
+  // The rounded end minus the rounded start, as the span the entry check saw
+  // (#859): clips that touch in seconds touch in samples.
+  const wanted =
+    duration === undefined ? rest : durationSamplesFromSeconds(loading.start ?? 0, duration, rate);
   if (!(wanted >= 1)) return { problem: 'duration is shorter than one sample' };
   if (wanted > rest + 1) {
     warnOnce(loading, 'duration runs past the end of the audio and was cut to it');
@@ -125,7 +128,8 @@ const cuts = new WeakMap<AudioClip, Map<number, AudioClip>>();
  * clip off a loading clip's start, so only its end can run into a clip: a
  * clip whose length was not known (or whose audio is longer than its peaks
  * said) is cut where the next clip starts, with one warning. A start that
- * another clip covers (possible only at another sample rate) leaves nothing,
+ * another clip covers (at the decoding rate: two starts less than a sample
+ * apart, or a clip at another sample rate) leaves nothing,
  * and the clip is not usable.
  */
 export function fitArrivedClip(

@@ -362,7 +362,8 @@ export function useIntegratedRecording(
       try {
         arrangement.updateTrack(trackId, (track) => withTake(track, newClip));
       } catch (err) {
-        // The arrangement refused the track (its kind changed during the take).
+        // The arrangement refused the track (its kind changed during the take,
+        // or its clips would overlap: #859).
         const notSaved = takeNotSaved(trackId, err);
         console.warn(`[waveform-playlist] ${notSaved.message}`);
         setHookError(notSaved);

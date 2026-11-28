@@ -144,7 +144,7 @@ function proposedTrimDelta({
  *
  * @example
  * ```tsx
- * const { tracks } = useTimeline();
+ * const arrangement = useArrangement();
  * const { samplesPerPixel } = useZoom();
  * const { onDragStart, onDragMove, onDragEnd } = useClipDragHandlers();
  *
@@ -153,7 +153,11 @@ function proposedTrimDelta({
  *     onDragStart={onDragStart}
  *     onDragMove={onDragMove}
  *     onDragEnd={onDragEnd}
- *     modifiers={[RestrictToHorizontalAxis, ClipCollisionModifier.configure({ tracks, samplesPerPixel })]}
+ *     modifiers={[
+ *       RestrictToHorizontalAxis,
+ *       // The arrangement's tracks: a move stops at a clip still loading (#859).
+ *       ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel }),
+ *     ]}
  *   >
  *     <WaveformEditor />
  *   </DragDropProvider>
@@ -187,6 +191,8 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
   // move: a change of the tracks under the drag recomputes the preview from
   // it, so the release commits what is shown without another move (#859).
   const lastPixelDeltaRef = React.useRef<number | null>(null);
+  // Whether this trim has published a preview yet.
+  const publishedRef = React.useRef(false);
   // The move in progress: the clip's track by id, so a reorder before the
   // drop does not move a clip of another track.
   const moveDragRef = React.useRef<MoveDrag | null>(null);
@@ -224,6 +230,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       moveDragRef.current = null;
       lastBoundaryDeltaRef.current = 0;
       lastPixelDeltaRef.current = null;
+      publishedRef.current = false;
       // The row the drag began on is the arrangement's track at that index.
       const track = arrangement.getTracks()[data.trackIndex];
       if (!track) return;
@@ -291,7 +298,12 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
         proposed
       );
 
+      // The same edge publishes nothing: a change of the tracks that does not
+      // move the limit (a mixer change, an edit on another track) must not
+      // redraw the dragged clip. The first move always publishes.
+      if (delta === lastBoundaryDeltaRef.current && publishedRef.current) return;
       lastBoundaryDeltaRef.current = delta;
+      publishedRef.current = true;
       const next: TrimPreview = {
         trackId: drag.trackId,
         clipId: drag.clipId,
@@ -353,6 +365,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       moveDragRef.current = null;
       lastBoundaryDeltaRef.current = 0;
       lastPixelDeltaRef.current = null;
+      publishedRef.current = false;
 
       // Canceled (Escape, focus loss, unmount): nothing was changed but the
       // preview. A canceled move needs nothing: the Feedback plugin puts the

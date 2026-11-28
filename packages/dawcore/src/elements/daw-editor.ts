@@ -31,6 +31,7 @@ import { isDomClip, normalizeRenderMode, trackDescriptorRenderMode } from '../ty
 import {
   createMixerGesture,
   clipPixelWidth,
+  durationSamplesFromSeconds,
   isDecidedPanLaw,
   isLoadingClip,
   trackKind,
@@ -1486,6 +1487,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
    * the track takes the held clip as it is, and `from` names what leaves
    * where. A held clip of the other kind is refused and stays.
    */
+  /** The clip of that id another track of the arrangement holds (a `<daw-clip>` the page moved here), if any. */
+  private _heldElsewhere(trackId: string, clipId: string): AudioClip | LoadingClip | undefined {
+    for (const t of this._arrangement.getTracks()) {
+      if (t.id === trackId) continue;
+      const held = t.clips.find((c) => c.id === clipId);
+      if (held) return held;
+    }
+    return undefined;
+  }
   private _takeOverMovedClips(
     trackId: string,
     track: ArrangementTrack
@@ -1501,7 +1511,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     const others = this._arrangement.getTracks().filter((t) => t.id !== trackId);
     const kind = trackKind(track);
     const clips: ArrangementTrack['clips'] = [];
-    for (const clip of track.clips) {
+    // Where each later clip will be: the held clip for one that moves in.
+    const finalOf = (c: AudioClip | LoadingClip) => this._heldElsewhere(trackId, c.id) ?? c;
+    for (const [i, clip] of track.clips.entries()) {
       const holder = others.find((t) => t.clips.some((c) => c.id === clip.id));
       const held = holder?.clips.find((c) => c.id === clip.id);
       if (!holder || !held) {
@@ -1509,7 +1521,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
         continue;
       }
       const isMidi = 'midiNotes' in held && held.midiNotes != null;
-      const neighbours = [...clips, ...track.clips.slice(track.clips.indexOf(clip) + 1)];
+      const neighbours = [...clips, ...track.clips.slice(i + 1).map(finalOf)];
       const error =
         clipKindError(track.name ?? '', kind, isMidi, held.name || held.id) ??
         clipOverlapError(track.name ?? '', neighbours, held, held.name || held.id);
@@ -2320,7 +2332,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     }
     const error = moveClipToTrack(arrangement, fromTrackId, trackId, clipId, toExtras.kind);
     if (error) {
-      // Refused (a clip of the other kind): nothing changes, no undo step,
+      // Refused (a clip of the other kind, or one that would overlap: #859):
+      // nothing changes, no undo step,
       // and the element stays where the page put it (the editor moves no
       // element, #848). It is taken here too, so a later announcement does
       // not try again, and it stays linked to its clip by id.
@@ -2569,7 +2582,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
         (clipEl.midiProgram ?? undefined) === oldClip.midiProgram &&
         Math.round(clipEl.start * sr) === oldClip.startSample &&
         Math.round(clipEl.offset * sr) === oldClip.offsetSamples &&
-        (clipEl.duration <= 0 || Math.round(clipEl.duration * sr) === oldClip.durationSamples) &&
+        (clipEl.duration <= 0 ||
+          durationSamplesFromSeconds(clipEl.start, clipEl.duration, sr) ===
+            oldClip.durationSamples) &&
         clipEl.gain === (oldClip.gain ?? 1) &&
         (clipEl.name || oldClip.name) === oldClip.name
       ) {
@@ -2581,7 +2596,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
         : 0;
       const sourceDurationSamples = Math.ceil(Math.max(noteSpanSeconds, clipEl.duration, 1) * sr);
       const requestedDurationSamples =
-        clipEl.duration > 0 ? Math.round(clipEl.duration * sr) : sourceDurationSamples;
+        clipEl.duration > 0
+          ? durationSamplesFromSeconds(clipEl.start, clipEl.duration, sr)
+          : sourceDurationSamples;
 
       const updatedClip: AudioClip = {
         ...oldClip,
@@ -2603,8 +2620,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     }
 
     const newStartSample = Math.round(clipEl.start * sr);
+    // The rounded end minus the rounded start (#859), as at entry.
     const newDurationSamples =
-      clipEl.duration > 0 ? Math.round(clipEl.duration * sr) : oldClip.durationSamples;
+      clipEl.duration > 0
+        ? durationSamplesFromSeconds(clipEl.start, clipEl.duration, sr)
+        : oldClip.durationSamples;
     const newOffsetSamples = Math.round(clipEl.offset * sr);
     const updatedClip = {
       ...oldClip,
@@ -2880,7 +2900,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       trackId,
       descriptor,
       this._mixOf(trackId),
-      this.effectiveSampleRate
+      this.effectiveSampleRate,
+      (clipId) => this._heldElsewhere(trackId, clipId)
     );
     // From here the arrangement holds it; the editor keeps only what the
     // arrangement has no field for (#848 PR 3).

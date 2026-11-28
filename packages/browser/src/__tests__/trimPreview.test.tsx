@@ -704,6 +704,15 @@ describe('a trim next to a clip still loading (#859)', () => {
     expect(probe.preview()?.startSample).toBe(U_START + 1);
   });
 
+  it('a change that does not move the limit publishes no new preview (#859 review)', async () => {
+    await mount();
+    dispatch('onDragStart', trimEvent(0));
+    dispatch('onDragMove', trimEvent(-10));
+    const shown = probe.preview();
+    act(() => arrangement.setTrackVolume('t2', 0.5));
+    expect(probe.preview()).toBe(shown);
+  });
+
   it('audio arriving under an open trim moves the preview; the release commits it', async () => {
     const load = heldLoad();
     await mount(withLoading(), singleAdapter(), load.loadSource);

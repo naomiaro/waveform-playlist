@@ -6,7 +6,12 @@
  * Pure functions; the editor
  * calls the arrangement.
  */
-import { createClip, createTrack, isDecidedPanLaw } from '@waveform-playlist/core';
+import {
+  createClip,
+  createTrack,
+  durationSamplesFromSeconds,
+  isDecidedPanLaw,
+} from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
   AudioClip,
@@ -108,8 +113,12 @@ export function buildMidiClip(clipDesc: ClipDescriptor, sampleRate: number): Aud
   const sourceDurationSamples = Math.ceil(
     Math.max(noteSpanSeconds, clipDesc.duration, 1) * sampleRate
   );
+  // The rounded end minus the rounded start (#859): clips that touch in
+  // seconds touch in samples.
   const requestedDurationSamples =
-    clipDesc.duration > 0 ? Math.round(clipDesc.duration * sampleRate) : sourceDurationSamples;
+    clipDesc.duration > 0
+      ? durationSamplesFromSeconds(clipDesc.start, clipDesc.duration, sampleRate)
+      : sourceDurationSamples;
   const clip = createClip({
     startSample: Math.round(clipDesc.start * sampleRate),
     durationSamples: requestedDurationSamples,
@@ -199,9 +208,17 @@ export function buildArrangementTrack(
   trackId: string,
   descriptor: StoredTrackDescriptor,
   mix: TrackMixerValues,
-  sampleRate: number
+  sampleRate: number,
+  /**
+   * The clip another track holds under this id, when the page moved its
+   * `<daw-clip>` here: the editor takes that clip over as it is, so the
+   * overlap check compares where it IS, not where its element declares it.
+   */
+  heldOf: (clipId: string) => AudioClip | LoadingClip | undefined = () => undefined
 ): BuiltTrack {
   const clips: (AudioClip | LoadingClip)[] = [];
+  // Where each accepted clip will be: the held clip for one taken over.
+  const placed: (AudioClip | LoadingClip)[] = [];
   const refused: RefusedClip[] = [];
   let changed = false;
   const descClips = descriptor.clips.map((clipDesc) => {
@@ -218,9 +235,14 @@ export function buildArrangementTrack(
       return identified;
     }
     const clip = isMidi ? buildMidiClip(identified, sampleRate) : buildLoadingClip(identified);
-    const overlapError = clipOverlapError(descriptor.name, clips, clip, label);
-    if (overlapError) refused.push({ clipId: identified.clipId, error: overlapError });
-    else clips.push(clip);
+    const where = heldOf(identified.clipId) ?? clip;
+    const overlapError = clipOverlapError(descriptor.name, placed, where, label);
+    if (overlapError) {
+      refused.push({ clipId: identified.clipId, error: overlapError });
+    } else {
+      clips.push(clip);
+      placed.push(where);
+    }
     return identified;
   });
   const { panLaw, ...fields } = mix;

@@ -76,6 +76,34 @@ describe('carveTrackClipRange: loading clips are carved in seconds (#859)', () =
     ]);
   });
 
+  // #859 review: moved to the end of the range, it landed on whatever starts
+  // there, and the take was refused. Its audio would end where the next clip
+  // starts: when that is at or before the end of the range it lies under the
+  // take and is removed.
+  it('a clip of unknown length in the range is removed when a clip starts at its end', () => {
+    expect(carve([loading({ id: 'u', start: 3 }), loaded('b', 40, 10)])).toEqual([
+      loaded('b', 40, 10),
+    ]);
+  });
+
+  it('… also when the next clip starts at its end only after the carve', () => {
+    // b covers the end of the range: its tail starts at 40.
+    const result = carve([loading({ id: 'u', start: 3 }), loaded('b', 30, 30)]);
+    expect(result.map((c) => c.id)).toEqual(['b']);
+  });
+
+  it('… and when another clip starts after it inside the range', () => {
+    const result = carve([loading({ id: 'u1', start: 2.5 }), loading({ id: 'u2', start: 3.5 })]);
+    expect(result).toEqual([loading({ id: 'u2', start: 4, offset: 0.5 })]);
+  });
+
+  it('… but moved to the end of the range when the next clip starts after it', () => {
+    expect(carve([loading({ id: 'u', start: 3 }), loaded('b', 50, 10)])).toEqual([
+      loading({ id: 'u', start: 4, offset: 1 }),
+      loaded('b', 50, 10),
+    ]);
+  });
+
   it('a clip of unknown length that starts before the range is kept (its arrival is cut)', () => {
     const u = loading({ id: 'u', start: 1 });
     expect(carve([u])[0]).toBe(u);

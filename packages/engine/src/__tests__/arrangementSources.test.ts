@@ -609,7 +609,8 @@ describe('a clip that cannot be made, and a source that fails', () => {
     const { arrangement, loads } = await setup([
       track('A', [
         loading('bad1', 'a.opus', 0, { offset: 60 }),
-        loading('bad2', 'a.opus', 0, { duration: -1 }),
+        // Not at 0: a clip whose length cannot be told holds its start (#859).
+        loading('bad2', 'a.opus', 2, { duration: -1 }),
       ]),
     ]);
     loads.calls[0].resolve(fakeBuffer(4));
@@ -617,7 +618,7 @@ describe('a clip that cannot be made, and a source that fails', () => {
     const first = arrangement.sources.getSnapshot();
     expect(first.sources.get('a.opus')?.error?.message).toMatch(/^clip "bad1"/);
 
-    arrangement.setTracks([track('A', [loading('bad2', 'a.opus', 0, { duration: -1 })])]);
+    arrangement.setTracks([track('A', [loading('bad2', 'a.opus', 2, { duration: -1 })])]);
     const second = arrangement.sources.getSnapshot();
     expect(second.sources.get('a.opus')?.error?.message).toMatch(/^clip "bad2"/);
     expect(second).not.toBe(first);

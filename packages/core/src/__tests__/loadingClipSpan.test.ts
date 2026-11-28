@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { loadingClipSpan } from '../loadingClipSpan';
+import { durationSamplesFromSeconds } from '../utils/conversions';
 import type { LoadingClip, WaveformDataObject } from '../types/clip';
 
 const RATE = 48000;
@@ -59,13 +60,24 @@ describe('loadingClipSpan', () => {
   it.each([
     ['a negative start', { start: -1 }],
     ['a NaN start', { start: Number.NaN }],
-    ['a negative offset', { offset: -1 }],
-    ['a zero duration', { duration: 0 }],
-    ['an infinite duration', { duration: Number.POSITIVE_INFINITY }],
-    ['an offset at the end of the peaks', { offset: 2, waveformData: peaks(2) }],
-    ['a span shorter than one sample', { duration: 1e-9 }],
   ])('%s has no span', (_label, fields) => {
     expect(loadingClipSpan(loading(fields as Partial<LoadingClip>), RATE)).toBeNull();
+  });
+
+  // #859 review: with no span at all such a clip was invisible to the entry
+  // check and to edits; with a usable start it holds that start.
+  it.each([
+    ['a negative offset', { start: 1, offset: -1 }],
+    ['a zero duration', { start: 1, duration: 0 }],
+    ['an infinite duration', { start: 1, duration: Number.POSITIVE_INFINITY }],
+    ['an offset at the end of the peaks', { start: 1, offset: 2, waveformData: peaks(2) }],
+    ['peaks shorter than the offset', { start: 1, offset: 2, waveformData: peaks(1) }],
+    ['a span shorter than one sample', { start: 1, duration: 1e-9 }],
+  ])('%s: the length is unknown, the start is held', (_label, fields) => {
+    expect(loadingClipSpan(loading(fields as Partial<LoadingClip>), RATE)).toEqual({
+      startSample: 48000,
+      endSample: null,
+    });
   });
 
   it('peaks that are not usable are ignored', () => {
@@ -77,5 +89,29 @@ describe('loadingClipSpan', () => {
 
   it.each([0, -1, Number.NaN])('a sample rate of %s gives no span', (rate) => {
     expect(loadingClipSpan(loading({ duration: 1 }), rate)).toBeNull();
+  });
+});
+
+describe('durationSamplesFromSeconds: clips that touch in seconds touch in samples (#859)', () => {
+  it('is the rounded end minus the rounded start', () => {
+    // Rounded apart, 0.06 s + 0.16 s at 10 Hz would be 1 + 2 = 3 samples, one
+    // past a clip at 0.22 s (sample 2).
+    expect(durationSamplesFromSeconds(0.06, 0.16, 10)).toBe(1);
+    expect(Math.round(0.06 * 10) + durationSamplesFromSeconds(0.06, 0.16, 10)).toBe(
+      Math.round(0.22 * 10)
+    );
+  });
+
+  it('a whole number of samples is that number', () => {
+    expect(durationSamplesFromSeconds(1.5, 0.5, 48000)).toBe(24000);
+  });
+
+  it('back-to-back clips never overlap or leave a gap, at any boundary', () => {
+    for (let i = 0; i < 20000; i++) {
+      const start = Math.random() * 100;
+      const duration = Math.random() * 10 + 0.001;
+      const end = Math.round(start * 48000) + durationSamplesFromSeconds(start, duration, 48000);
+      expect(end).toBe(Math.round((start + duration) * 48000));
+    }
   });
 });

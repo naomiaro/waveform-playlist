@@ -164,7 +164,8 @@ export interface Arrangement {
   reorderTrack(trackId: string, toIndex: number): void;
 
   // clips (a clip that is still loading cannot be edited: these treat it as
-  // a clip that is not there, and loaded clips do not collide with it)
+  // a clip that is not there; a move or a trim of a loaded clip collides with
+  // it, at its span or at its start: trackClipSpans, #859)
   /** Move a clip. Returns the delta actually applied (0 when it cannot move). */
   moveClip(trackId: string, clipId: string, deltaSamples: number): number;
   trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', deltaSamples: number): void;

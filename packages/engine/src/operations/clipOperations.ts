@@ -26,8 +26,9 @@ const spansMemo = new WeakMap<
  * its `loadingClipSpan` at `sampleRate` (the rate of the edited clip, which
  * is the rate its audio will be decoded at); when only its start is known it
  * holds that one sample, so no edit covers the start, and the arrangement
- * cuts the clip where the next one starts when its audio arrives. A loading
- * clip whose numbers are not usable is left out. The result is the same
+ * cuts the clip where the next one starts when its audio arrives (also one
+ * whose duration, offset or peaks leave no usable length). A loading clip
+ * whose start is not usable is left out. The result is the same
  * array for the same clips array and rate; do not mutate it.
  */
 export function trackClipSpans(

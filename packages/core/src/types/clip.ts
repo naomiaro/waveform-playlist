@@ -12,6 +12,7 @@
 import { Fade } from './index';
 import type { RenderMode, SpectrogramConfig, ColorMapValue } from './spectrogram';
 import type { PanLaw } from '../panLaw';
+import { durationSamplesFromSeconds } from '../utils/conversions';
 
 /**
  * WaveformData object from waveform-data.js library.
@@ -582,7 +583,9 @@ export function createClipFromSeconds(options: CreateClipOptionsSeconds): AudioC
     audioBuffer,
     startSample: Math.round(startTime * sampleRate),
     startTick: options.startTick,
-    durationSamples: Math.round(duration * sampleRate),
+    // The rounded end minus the rounded start (#859): clips that touch in
+    // seconds touch in samples.
+    durationSamples: durationSamplesFromSeconds(startTime, duration, sampleRate),
     offsetSamples: Math.round(offset * sampleRate),
     sampleRate,
     sourceDurationSamples: Math.ceil(sourceDuration * sampleRate),

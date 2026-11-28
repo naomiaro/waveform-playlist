@@ -120,6 +120,34 @@ describe('clips that would overlap are refused (#859)', () => {
     expect(adapter.setTracks.mock.lastCall![0][0].clips).toHaveLength(2);
   });
 
+  it('clips that touch in seconds both enter (round-end, #859 review)', async () => {
+    // Rounded apart, 1.000011 s + 0.500077 s ended one sample past 1.500088 s.
+    const { editor, clipErrors } = makeEditor();
+    const track = midiTrack(midiClipEl(1.000011, 0.500077), midiClipEl(1.500088));
+    editor.appendChild(track);
+    expect(await settled(editor, track.trackId)).toBe('ready');
+    expect(clipErrors).toEqual([]);
+    const [a, b] = editor._arrangement.getTracks()[0].clips;
+    expect(a.startSample + a.durationSamples).toBe(b.startSample);
+  });
+
+  it('addClip where the clip would overlap rejects and adds nothing', async () => {
+    const { editor } = makeEditor();
+    const track = document.createElement('daw-track') as any;
+    track.setAttribute('name', 'Audio');
+    const a = document.createElement('daw-clip') as any;
+    a.setAttribute('src', '/a.wav');
+    a.setAttribute('duration', '2');
+    track.append(a);
+    editor.appendChild(track);
+    // The fetch fails: the clip stays a loading clip of known length (0 to 2 s).
+    await settled(editor, track.trackId);
+    await expect(
+      editor.addClip(track.trackId, { src: '/b.wav', start: 1, duration: 1 })
+    ).rejects.toThrow(/overlaps/);
+    expect(editor._arrangement.getTracks()[0].clips).toHaveLength(1);
+  });
+
   it('updateClip onto another clip changes nothing and reports it', async () => {
     const { editor, clipErrors } = makeEditor();
     const a = midiClipEl(0);

@@ -127,12 +127,42 @@ function carveLoadingClip(
   return result;
 }
 
+/** Whether `clip` is a loading clip of unknown length that starts in [rangeStart, rangeEnd). */
+function startsUnknownInRange(
+  clip: AudioClip | LoadingClip,
+  rangeStart: number,
+  rangeEnd: number,
+  sampleRate: number
+): boolean {
+  if (!isLoadingClip(clip)) return false;
+  const span = loadingClipSpan(clip, sampleRate);
+  return (
+    span !== null &&
+    span.endSample === null &&
+    span.startSample >= rangeStart &&
+    span.startSample < rangeEnd
+  );
+}
+
+/** The start in samples of each clip of `clips` (a loading clip's at `sampleRate`); null when not usable. */
+function startSampleOf(clip: AudioClip | LoadingClip, sampleRate: number): number | null {
+  if (!isLoadingClip(clip)) return clip.startSample;
+  return loadingClipSpan(clip, sampleRate)?.startSample ?? null;
+}
+
 /**
  * Punch-in replace on a track that can hold loading clips (#859): every clip
  * keeps its place in the list; a loaded clip is carved as `carveClipRange`
  * does, a loading clip in seconds (`sampleRate` is the rate the range is
  * counted in, the take's). After it, no clip of the list covers the range,
  * so the arrangement accepts the take beside them.
+ *
+ * A loading clip of unknown length that starts in the range is treated as its
+ * audio will be when it arrives: it ends, at the latest, where the next clip
+ * starts. When that is at or before the end of the range (a clip starts
+ * there, or a clip carved by the range now does, or another clip starts after
+ * it inside the range) it lies under the take and is removed; otherwise it
+ * starts at the end of the range, its offset advanced.
  */
 export function carveTrackClipRange(
   clips: readonly (AudioClip | LoadingClip)[],
@@ -141,9 +171,27 @@ export function carveTrackClipRange(
   sampleRate: number
 ): (AudioClip | LoadingClip)[] {
   if (!(rangeEnd > rangeStart)) return [...clips];
-  return clips.flatMap((clip): (AudioClip | LoadingClip)[] =>
-    isLoadingClip(clip)
+  const carved = clips.map((clip): (AudioClip | LoadingClip)[] => {
+    if (startsUnknownInRange(clip, rangeStart, rangeEnd, sampleRate)) return [clip];
+    return isLoadingClip(clip)
       ? carveLoadingClip(clip, rangeStart, rangeEnd, sampleRate)
-      : carveClipRange([clip], rangeStart, rangeEnd)
-  );
+      : carveClipRange([clip], rangeStart, rangeEnd);
+  });
+  // The starts after the carve: what each unknown clip in the range runs into.
+  const starts = carved
+    .flat()
+    .map((clip) => ({ clip, start: startSampleOf(clip, sampleRate) }))
+    .filter(
+      (entry): entry is { clip: AudioClip | LoadingClip; start: number } => entry.start !== null
+    );
+  return carved.flatMap((pieces, i): (AudioClip | LoadingClip)[] => {
+    const clip = clips[i];
+    if (!startsUnknownInRange(clip, rangeStart, rangeEnd, sampleRate)) return pieces;
+    const own = startSampleOf(clip, sampleRate) as number;
+    const next = starts
+      .filter((entry) => entry.clip !== clip && entry.start > own)
+      .reduce((min, entry) => Math.min(min, entry.start), Number.POSITIVE_INFINITY);
+    if (next <= rangeEnd) return [];
+    return carveLoadingClip(clip as LoadingClip, rangeStart, rangeEnd, sampleRate);
+  });
 }
