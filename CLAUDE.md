@@ -36,7 +36,7 @@ Waveform-playlist is a multitrack Web Audio editor and player with HTML canvas w
 
 ## Publishing Convention
 
-**Every PR that changes `packages/*/src` adds a changeset** (`pnpm changeset`; pick `patch` for `@dawcore/*` — zerover, never minor/major). **Merging it publishes:** a push to `dev` runs `.github/workflows/publish-next.yml`, which versions the packages the new changesets name and their dependents as `x.y.z-next.N`, commits that bump to `dev` as `github-actions[bot]` (pull before branching again) and publishes them to npm under the dist-tag `next`. A merge without a changeset publishes nothing. A stable release (`latest`) is still made by hand. Each package follows its own semver independently, and `changeset version` computes the bumps and the dependent cascade at the release.
+**Every PR that changes `packages/*/src` adds a changeset** (`pnpm changeset`; pick `patch` for `@dawcore/*` — zerover, never minor/major). **Merging it publishes:** a push to `dev` runs `.github/workflows/publish-next.yml`, which versions the packages the new changesets name and their dependents as `x.y.z-next.N`, commits that bump to `dev` as `github-actions[bot]` (pull before branching again: on #957 a branch cut before that commit named a peer floor, `>=14.0.0-next.8`, that npm already had without the new export; read `origin/dev`'s manifest and `npm view <pkg> dist-tags` before naming a version) and publishes them to npm under the dist-tag `next`. A merge without a changeset publishes nothing. A stable release (`latest`) is still made by hand. Each package follows its own semver independently, and `changeset version` computes the bumps and the dependent cascade at the release.
 
 **API that is on `dev` and not on `main` was never in a stable release** (`git show origin/main:<file>`): changing it is a correction of its pending changeset, not a removal, and the bump level is counted from `main` (#684: the pan stage's signatures).
 
@@ -102,6 +102,8 @@ Waveform-playlist is a multitrack Web Audio editor and player with HTML canvas w
 
 **The "Before" half of an upgrade snippet is checked against the old source too.** On #812 part 6 the first `useMidiTracks` snippet had `name: 'Piano'` on a `src` config before and on `loadMidiTracks` after; the hook ignored `name` for a file (`git show dev:<file>`), the function applies it, so the two were not equivalent. For each option copied across, read what the removed code did with it.
 
+**A rename entry goes first, and the rest of the upgrade guide uses the new names, "Before" samples and Find patterns included (maintainer, #957).** The "Rename first" entry has the old-to-new table and a `grep -rnwE` Find; names on `dev` only (`git show origin/main:<file>`; a type can exist there unexported, as `PlaylistInfo` did) get no row.
+
 **Render a CSS or markup example before committing it.** The first `data-selected` example (an `outline` on the row) was invisible in the browser. Inject it with `page.addStyleTag` on an example page and look at a screenshot.
 
 **Moving/Renaming Doc Pages:** Run `pnpm --filter website build` after moving docs — Docusaurus broken link checker will find all internal links that need updating.
@@ -147,6 +149,10 @@ Task-specific notes live in project skills (`.claude/skills/<name>/SKILL.md`), l
 ### No Cross-Package Re-Exports
 
 **Rule:** Packages must not re-export symbols from other packages. Consumers import from the canonical source directly. This prevents transitive dependency issues (e.g., #373 where dawcore pulled in React via recording's re-exports). When moving functions between packages, update all import sites — don't leave re-exports for backwards compat.
+
+### Unused Code Is Removed
+
+**Unused code is removed, without asking (maintainer, 2026-11-28).** The one exception is a name exported on purpose for third parties (documented for consumers). On #957 core's `PlaylistConfig` (read by nothing since #265) was removed.
 
 ### One Owner per Exported Name (#770)
 
@@ -257,6 +263,7 @@ The exceptions that stay, decided on #828 (do not copy them as precedent): `pres
 - **zsh does not split an unquoted variable into words.** `npx eslint $FILES` and `perl -pi … $FILES` hand the whole list over as one argument ("No such file or directory", or an empty result that looks like a pass). Pipe the list through `xargs`.
 - **A `cd` in one Bash call stays for the next ones.** After `cd packages/browser && npx vitest …` a later `packages/…` path or `git` command resolves from there. Run a package command in a subshell, `(cd packages/browser && npx vitest run …)`, or start each call with `cd` to the repo root.
 - **A script that rewrites an import list drops a comment inside it** (a second time on #685: `// PlayButton, PauseButton, StopButton omitted …` became three names). After a codemod over imports, diff for removed `//` lines.
+- **After a rename codemod, sweep every tracked text file, `.json` included, for the old names** (#957: `examples/react-starter/package.json`'s description), and exclude only history (`CHANGELOG.md`, `TODO.md`, the blog).
 - **Quote grep globs: the shell here is zsh.** `grep -rn x packages --include=*.ts` stops with `no matches found: --include=*.ts` when no file in the current directory matches the glob, and in a chained command the output of the other parts still prints, so the search looks complete. On #752 this hid `buildTrackFromConfig.ts`, the one WRITER of the field being removed, until typecheck was run. Write `--include='*.ts'`, and when any part of a command prints an error, run the search again before using its result.
 - **`echo =====X` fails in zsh** (`=name` is expanded as a command path: "====X not found", and the rest of the chain does not run). Quote separators: `echo '-----'`.
 - **zsh reads `$var[` as an array subscript:** `grep "id=$id[\" >]"` fails with "bad math expression". Write `${id}` before a `[`.
