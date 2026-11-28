@@ -436,90 +436,64 @@ describe('<daw-editor> MIDI loading', () => {
   });
 });
 
-describe('splitAtPlayhead MIDI guard', () => {
-  function makeMidiTrack(
-    clipId: string,
-    durationSamples: number,
-    midiNotes: import('@waveform-playlist/core').MidiNoteData[]
-  ) {
-    return {
-      id: 't1',
-      kind: 'midi' as const,
-      name: 'MIDI Track',
-      volume: 1,
-      pan: 0,
-      muted: false,
-      soloed: false,
-      clips: [
-        {
-          id: clipId,
-          startSample: 0,
-          durationSamples,
-          offsetSamples: 0,
-          sourceDurationSamples: durationSamples,
-          sampleRate: 48000,
-          gain: 1,
-          midiNotes,
-        },
-      ],
+describe('splitAtPlayhead on a MIDI clip (#838)', () => {
+  const notes: import('@waveform-playlist/core').MidiNoteData[] = [
+    { midi: 60, name: 'C4', time: 0.5, duration: 1, velocity: 0.8 },
+  ];
+
+  async function engineWithMidiTrack() {
+    const { PlaylistEngine } = await import('@waveform-playlist/engine');
+    const { createClip, createTrack } = await import('@waveform-playlist/core');
+    const engine = new PlaylistEngine({ sampleRate: 48000 });
+    const clip = {
+      ...createClip({
+        startSample: 0,
+        durationSamples: 96000,
+        offsetSamples: 0,
+        sampleRate: 48000,
+        sourceDurationSamples: 96000,
+        midiNotes: notes,
+        midiChannel: 3,
+        midiProgram: 5,
+      }),
+      id: 'c1',
     };
+    engine.setTracks([{ ...createTrack({ name: 'Keys', kind: 'midi', clips: [clip] }), id: 't1' }]);
+    engine.selectTrack('t1');
+    return engine;
   }
 
-  it('returns false and does not dispatch daw-clip-split for a MIDI clip', async () => {
+  it('splits the clip; both halves keep the notes, channel and program', async () => {
     const { splitAtPlayhead } = await import('../interactions/split-handler');
-
-    const splitClipFn = vi.fn();
-    const dispatchEventFn = vi.fn(() => true);
-
-    const host: Parameters<typeof splitAtPlayhead>[0] = {
+    const engine = await engineWithMidiTrack();
+    const events: CustomEvent[] = [];
+    const result = splitAtPlayhead({
       effectiveSampleRate: 48000,
       currentTime: 1.0,
       isPlaying: false,
-      engine: {
-        getState: () => ({
-          selectedTrackId: 't1',
-          tracks: [
-            makeMidiTrack('c1', 96000, [
-              { midi: 60, name: 'C4', time: 0, duration: 1, velocity: 0.8 },
-            ]),
-          ],
-        }),
-        splitClip: splitClipFn,
+      engine,
+      dispatchEvent: (event: Event) => {
+        events.push(event as CustomEvent);
+        return true;
       },
-      dispatchEvent: dispatchEventFn,
       stop: vi.fn(),
       play: vi.fn(),
-    };
+    });
 
-    const result = splitAtPlayhead(host);
-
-    expect(result).toBe(false);
-    expect(splitClipFn).not.toHaveBeenCalled();
-    expect(dispatchEventFn).not.toHaveBeenCalled();
-  });
-
-  it('returns false for MIDI clip even when playhead is well inside clip bounds', async () => {
-    const { splitAtPlayhead } = await import('../interactions/split-handler');
-
-    // Playhead at 2.0s, clip is 4s long (192000 samples at 48kHz).
-    // Without the MIDI guard this would be a valid split position.
-    const host: Parameters<typeof splitAtPlayhead>[0] = {
-      effectiveSampleRate: 48000,
-      currentTime: 2.0,
-      isPlaying: false,
-      engine: {
-        getState: () => ({
-          selectedTrackId: 't1',
-          tracks: [makeMidiTrack('c1', 192000, [])],
-        }),
-        splitClip: vi.fn(),
-      },
-      dispatchEvent: vi.fn(() => true),
-      stop: vi.fn(),
-      play: vi.fn(),
-    };
-
-    const result = splitAtPlayhead(host);
-    expect(result).toBe(false);
+    expect(result).toBe(true);
+    const clips = engine.getState().tracks[0].clips;
+    expect(clips.map((c) => [c.startSample, c.offsetSamples, c.durationSamples])).toEqual([
+      [0, 0, 48000],
+      [48000, 48000, 48000],
+    ]);
+    expect(clips.map((c) => [c.midiNotes, c.midiChannel, c.midiProgram])).toEqual([
+      [notes, 3, 5],
+      [notes, 3, 5],
+    ]);
+    expect(events.map((e) => [e.type, e.detail.originalClipId, e.detail.leftClipId])).toEqual([
+      ['daw-clip-split', 'c1', 'c1'],
+    ]);
+    expect(events[0].detail.rightClipId).toBe(clips[1].id);
+    engine.dispose();
   });
 });

@@ -48,8 +48,7 @@ export function assertTrackKind(track: ClipTrack): void {
   throw new Error(
     '[waveform-playlist] Track ' +
       label(track) +
-      ' is an ' +
-      kind +
+      (kind === 'audio' ? ' is an audio' : ' is a midi') +
       ' track but its clip ' +
       label(stray) +
       ' is ' +

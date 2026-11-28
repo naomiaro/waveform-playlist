@@ -354,6 +354,37 @@ describe('Arrangement: clips', () => {
     ]);
   });
 
+  it('splitClip on a MIDI track leaves two MIDI clips the arrangement accepts again (#838)', () => {
+    const arrangement = new Arrangement({ timeBase: timeBase() });
+    const notes = [{ midi: 60, name: 'C4', time: 0.25, duration: 1, velocity: 0.8 }];
+    const midiClip = { ...clip('m1', 0), midiNotes: notes, midiChannel: 3, midiProgram: 5 };
+    arrangement.setTracks([{ ...track('M', [midiClip]), kind: 'midi' }]);
+    arrangement.splitClip('M', 'm1', 24000);
+
+    const halves = loaded(arrangement)[0].clips;
+    expect(halves.map((c) => [c.id === 'm1', c.midiNotes, c.midiChannel, c.midiProgram])).toEqual([
+      [true, notes, 3, 5],
+      [false, notes, 3, 5],
+    ]);
+    // Until #838 the halves were audio clips, and the next entry of the track threw.
+    const split = loaded(arrangement)[0];
+    expect(() => arrangement.updateTrack('M', { ...split })).not.toThrow();
+    expect(() => arrangement.setTracks([...loaded(arrangement)])).not.toThrow();
+  });
+
+  it('an undo of a MIDI split brings back the one clip with its notes (#838)', () => {
+    const arrangement = new Arrangement({ timeBase: timeBase() });
+    const notes = [{ midi: 60, name: 'C4', time: 0.25, duration: 1, velocity: 0.8 }];
+    const midiClip = { ...clip('m1', 0), midiNotes: notes, midiChannel: 3 };
+    arrangement.setTracks([{ ...track('M', [midiClip]), kind: 'midi' }]);
+    arrangement.splitClip('M', 'm1', 24000);
+    arrangement.undo();
+    const clips = loaded(arrangement)[0].clips;
+    expect(clips.map((c) => [c.id, c.durationSamples, c.midiNotes, c.midiChannel])).toEqual([
+      ['m1', 48000, notes, 3],
+    ]);
+  });
+
   it('splitClip too close to an edge warns and changes nothing', () => {
     const { arrangement, changes } = setup();
     arrangement.splitClip('A', 'a1', 100);

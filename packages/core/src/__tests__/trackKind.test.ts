@@ -66,6 +66,17 @@ describe('assertTrackKind', () => {
     expect(() => assertTrackKind(track)).toThrow(/"Drums".*audio.*"Fill".*midi/s);
   });
 
+  it('the message reads "a midi track" and "an audio track" (#838)', () => {
+    const keys = createTrack({ name: 'Keys', kind: 'midi', clips: [audioClip('Take 1')] });
+    expect(() => assertTrackKind(keys)).toThrow(
+      /Track "Keys" is a midi track but its clip "Take 1" is an audio clip\./
+    );
+    const drums = createTrack({ name: 'Drums', clips: [midiClip('Fill')] });
+    expect(() => assertTrackKind(drums)).toThrow(
+      /Track "Drums" is an audio track but its clip "Fill" is a midi clip\./
+    );
+  });
+
   it('throws for an audio clip on a MIDI track', () => {
     const track = createTrack({ name: 'Keys', kind: 'midi', clips: [audioClip('Take 1')] });
     expect(() => assertTrackKind(track)).toThrow(/"Keys".*midi.*"Take 1".*audio/s);

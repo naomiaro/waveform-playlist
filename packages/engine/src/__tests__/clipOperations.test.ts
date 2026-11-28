@@ -218,6 +218,52 @@ describe('splitClip', () => {
   });
 });
 
+describe('splitClip of a MIDI clip (#838)', () => {
+  const notes = [
+    { midi: 60, name: 'C4', time: 0.25, duration: 0.5, velocity: 0.8 },
+    // Crosses the cut at 1 s: each half plays the part inside its window.
+    { midi: 64, name: 'E4', time: 0.75, duration: 0.5, velocity: 0.6 },
+    { midi: 67, name: 'G4', time: 1.5, duration: 0.25, velocity: 1 },
+  ];
+  const midi = makeClip({
+    id: 'm1',
+    startSample: 44100,
+    durationSamples: 88200,
+    offsetSamples: 0,
+    midiNotes: notes,
+    midiChannel: 3,
+    midiProgram: 5,
+  });
+
+  it('both halves keep the whole note list, the channel and the program', () => {
+    const { left, right } = splitClip(midi, 88200);
+    expect(left.midiNotes).toBe(notes);
+    expect(right.midiNotes).toBe(notes);
+    expect([left.midiChannel, right.midiChannel]).toEqual([3, 3]);
+    expect([left.midiProgram, right.midiProgram]).toEqual([5, 5]);
+  });
+
+  it('the halves are windows on the notes, as for audio: the right one starts at the cut', () => {
+    const { left, right } = splitClip(midi, 88200);
+    expect([left.offsetSamples, left.durationSamples]).toEqual([0, 44100]);
+    expect([right.startSample, right.offsetSamples, right.durationSamples]).toEqual([
+      88200, 44100, 44100,
+    ]);
+  });
+
+  it('an audio clip still gets no MIDI fields', () => {
+    const { left, right } = splitClip(
+      makeClip({ id: 'a', startSample: 0, durationSamples: 1000 }),
+      500
+    );
+    for (const half of [left, right]) {
+      expect(half.midiNotes).toBeUndefined();
+      expect(half.midiChannel).toBeUndefined();
+      expect(half.midiProgram).toBeUndefined();
+    }
+  });
+});
+
 describe('canSplitAt', () => {
   const minDuration = 256;
 

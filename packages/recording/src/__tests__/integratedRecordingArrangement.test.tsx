@@ -197,7 +197,7 @@ describe('a take is an edit of the arrangement (#812)', () => {
     expect(arrangement.getTracks()).toBe(after);
     const error = rendered.result.current.error as Error & { cause?: unknown };
     expect(error.message).toMatch(
-      /^Recording completed but the take could not be saved on track "track-1": \[waveform-playlist\] Track "track-1" is an midi track/
+      /^Recording completed but the take could not be saved on track "track-1": \[waveform-playlist\] Track "track-1" is a midi track/
     );
     // The arrangement's own error is kept.
     expect(error.cause).toBeInstanceOf(Error);

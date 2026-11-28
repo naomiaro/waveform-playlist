@@ -221,6 +221,8 @@ engine.splitClip(trackId: string, clipId: string, atSample: number): void;
 
 A split keeps the clip's `id` on the left half and gives the right half a new one, so whatever names the clip (a selection, an element, a cache keyed by id) follows its left half. An undo brings the whole clip back under the same id.
 
+A MIDI clip splits the same way. Both halves keep the clip's whole `midiNotes` array, its `midiChannel` and its `midiProgram`; as with audio, each half is a window on that source (`offsetSamples` and `durationSamples`), and playback and the piano roll use only the notes inside it. A note that crosses the split is cut there: the left half plays it up to the split, the right half from the split.
+
 All three methods:
 - Validate track and clip IDs (warn to console if not found)
 - Apply collision constraints automatically (no overlaps)
