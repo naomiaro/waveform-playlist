@@ -4257,6 +4257,39 @@ function Editor() {
 
 `WaveformErrorBoundary` is exported by `@waveform-playlist/ui-components`.
 
+## Clips on a track cannot overlap
+
+**Packages:** `@waveform-playlist/engine`, `@waveform-playlist/browser`.
+
+A track whose clips overlap is refused like the tracks above: `createArrangement`, `useCreateArrangement`, the arrangement's `setTracks`, `addTrack` and `updateTrack`, and `EditorEngine`'s `setTracks`, `addTrack` and `updateTrack` throw before changing anything:
+
+```text
+[waveform-playlist] Track "vocals": clip "take-1" overlaps clip "take-2". Clips on a track cannot overlap.
+```
+
+Clips that touch (one ends on the sample where the next starts) are accepted. A clip still loading counts where its length is known (a `duration`, or `waveformData`), and a clip of unknown length counts at its start: no other clip may start where it starts or cover that point. Before, overlapping clips were accepted, played on top of each other, and a move of 0 pixels next to one could commit a negative start.
+
+Moves and trims stop at a clip still loading, as they stop at a loaded one. When the audio of a clip of unknown length arrives and runs into the next clip, the clip ends where the next one starts, with a warning (`its audio ran into clip "…" and was cut where it starts`). A take recorded over a clip still loading trims, removes or splits it, as it does a loaded clip.
+
+**Find:** tracks your code builds with several clips (`clips: [`); clips placed by a computed start, a file's timestamps or a server's list; two clips on one track that both default to a start of 0.
+
+**Replace with:** give each clip a start after the previous one ends, and catch the throw where clips come from outside your code. To check a list before offering it, `findClipOverlap(clips)` from `@waveform-playlist/engine` names the first two that overlap:
+
+```ts
+// Before: t1 holds a clip at 0, and the added clip starts at 0 too:
+// the two played over each other
+arrangement.updateTrack('t1', (t) => ({ ...t, clips: [...t.clips, { id: 'b', src: '/b.opus' }] }));
+
+// After: the second clip starts after the first
+arrangement.updateTrack('t1', (t) => ({
+  ...t,
+  clips: [...t.clips, { id: 'b', src: '/b.opus', start: 30 }],
+}));
+
+const overlap = findClipOverlap(clips);
+if (overlap) showProblem(`"${overlap.first}" overlaps "${overlap.second}"`);
+```
+
 ## `ClipPeaks` has a required `isPlaceholder` field
 
 **Packages:** `@waveform-playlist/browser`, `@waveform-playlist/ui-components`.

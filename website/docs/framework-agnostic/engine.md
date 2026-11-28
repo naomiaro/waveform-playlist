@@ -736,9 +736,16 @@ import {
   splitClip,
   canSplitAt,
   calculateSplitPoint,
+  trackClipSpans,
+  findClipOverlap,
 } from '@waveform-playlist/engine';
 
-// Constrain a drag delta to prevent overlaps
+// What a move or a trim of `clip` collides with: the track's loaded clips and
+// the spans of its clips still loading, in time order
+const sortedClips = trackClipSpans(track.clips, clip.sampleRate);
+const clipIndex = sortedClips.indexOf(clip);
+
+// Constrain a drag delta to prevent overlaps (a delta of 0 never moves the clip)
 const safeDelta = constrainClipDrag(clip, deltaSamples, sortedClips, clipIndex);
 
 // Constrain a boundary trim
@@ -748,6 +755,10 @@ const safeTrim = constrainBoundaryTrim(clip, delta, 'left', sortedClips, index, 
 if (canSplitAt(clip, samplePosition, minDuration)) {
   const { left, right } = splitClip(clip, samplePosition); // left.id === clip.id
 }
+
+// Clips on a track cannot overlap: the arrangement refuses a track whose clips
+// do. To check a list first:
+const overlap = findClipOverlap(track.clips); // { first, second } or null
 
 // Snap split point to pixel boundary
 const snapped = calculateSplitPoint(samplePosition, samplesPerPixel);

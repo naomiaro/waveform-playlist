@@ -26,7 +26,8 @@ import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import {
   useAudioSettings,      // Only for the snap examples (sampleRate)
   useZoom,
-  useTimeline,  // The loaded tracks, for the collision modifier
+  useTimeline,  // The loaded tracks, to select the dragged clip's track
+  useArrangement, // The arrangement's tracks, for the collision modifier
   useEditorControls,
   useClipDragHandlers,
   useDragSensors,
@@ -44,6 +45,7 @@ The minimal setup for interactive clips with collision detection:
 ```tsx
 function PlaylistWithDrag() {
   const { tracks } = useTimeline();
+  const arrangement = useArrangement();
   const { samplesPerPixel } = useZoom();
   const { setSelectedTrackId } = useEditorControls();
 
@@ -74,7 +76,12 @@ function PlaylistWithDrag() {
       onDragEnd={onDragEnd}
       modifiers={[
         RestrictToHorizontalAxis,
-        ClipCollisionModifier.configure({ tracks, samplesPerPixel }),
+        // A function of the arrangement's tracks: clips still loading are
+        // neighbours too, as for the moveClip of the drop.
+        ClipCollisionModifier.configure({
+          tracks: () => arrangement.getTracks(),
+          samplesPerPixel,
+        }),
       ]}
     >
       <ClipInteractionOptions enabled>
@@ -89,7 +96,7 @@ function PlaylistWithDrag() {
 
 - **`useDragSensors()`** — Configures pointer activation. Pass `{ touchOptimized: true }` for mobile (250ms touch delay).
 - **`useClipDragHandlers()`** — Returns `onDragStart`, `onDragMove`, `onDragEnd` for clip movement and boundary trimming, on the provider's arrangement (it reads it from context, so the component must be under `WebAudioProvider`; it throws elsewhere). A move is one `arrangement.moveClip()` on drop; a trim is previewed in the view while it is dragged and is one `arrangement.trimClip()` on release, so the tracks change once per drag and not per pointer move. Each is one undo step, and one made while no engine is attached is kept. From a clip drag's start to its end (or the unmount of the component that holds the handlers), `useEditorControls().undo()` / `redo()` and the undo keys do nothing, so a drag in a `DragDropProvider` of your own is covered too. A track-reorder drag is covered when `ClipInteractionProvider` handles it; an `onDragEnd` of your own for track reordering is not.
-- **`ClipCollisionModifier`** — Prevents clips from overlapping on the same track. `tracks` can also be a function returning the current tracks, e.g. `ClipCollisionModifier.configure({ tracks: () => tracksRef.current, samplesPerPixel })`, which lets you memoise the `modifiers` array without rebuilding it each time tracks change.
+- **`ClipCollisionModifier`** — Prevents clips from overlapping on the same track. Give it the arrangement's tracks, `tracks: () => arrangement.getTracks()`: a move stops at a clip still loading as `arrangement.moveClip()` does on the drop (where its length is known from a `duration` or peaks, else at its start). `useTimeline().tracks` holds loaded clips only, so a move drawn from them can pass over a clip still loading and then land short of where it was drawn. A function also keeps the configured modifier stable, so you can memoise the `modifiers` array without rebuilding it each time tracks change.
 - **Feedback plugin config is per-entity** — the clip components declare their own `@dnd-kit` Feedback settings (no drop animation on clip moves, no Feedback on trim handles) via `useDraggable({ plugins })`, so a plain `DragDropProvider` needs no `plugins` prop for them.
 - **`RestrictToHorizontalAxis`** — Constrains drag to horizontal movement only.
 
@@ -112,7 +119,7 @@ import {
 import { useBeatsAndBars } from '@waveform-playlist/ui-components';
 
 function PlaylistWithBeatsSnap() {
-  const { tracks } = useTimeline();
+  const arrangement = useArrangement();
   const { sampleRate } = useAudioSettings();
   const { samplesPerPixel } = useZoom();
   const beatsAndBars = useBeatsAndBars();
@@ -153,9 +160,11 @@ function PlaylistWithBeatsSnap() {
       );
     }
 
-    mods.push(ClipCollisionModifier.configure({ tracks, samplesPerPixel }));
+    mods.push(
+      ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel })
+    );
     return mods;
-  }, [snapTo, bpm, timeSignature, tracks, samplesPerPixel, sampleRate]);
+  }, [snapTo, bpm, timeSignature, arrangement, samplesPerPixel, sampleRate]);
 
   return (
     <DragDropProvider
@@ -230,7 +239,10 @@ A clip drag setup has no annotation branch. `<WaveformAnnotationBoxes>` has its 
   onDragStart={onDragStart}
   onDragMove={onDragMove}
   onDragEnd={onDragEnd}
-  modifiers={[RestrictToHorizontalAxis, ClipCollisionModifier.configure({ tracks, samplesPerPixel })]}
+  modifiers={[
+    RestrictToHorizontalAxis,
+    ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel }),
+  ]}
 >
   <ClipInteractionOptions enabled>
     {/* The clip handlers above; the annotation boxes inside the view handle their own edges. */}
@@ -307,7 +319,7 @@ The tracks, the engine and the zoom level are not options: the hook works on the
 
 | Option | Type | Description |
 |--------|------|-------------|
-| `tracks` | `readonly ClipTrack[] \| (() => readonly ClipTrack[])` | The loaded tracks (`useTimeline().tracks`) for collision detection, or a function returning them (keeps the configured modifier stable while tracks change) |
+| `tracks` | `readonly ArrangementTrack[] \| (() => readonly ArrangementTrack[])` | The tracks to collide with, or a function returning them (keeps the configured modifier stable while tracks change). Pass the arrangement's, `() => arrangement.getTracks()`: clips still loading are neighbours as they are for `moveClip`. `useTimeline().tracks` (loaded clips only) is accepted too |
 | `samplesPerPixel` | `number` | Current zoom level |
 
 ### `SnapToGridModifier.configure(options)`

@@ -462,7 +462,7 @@ Implement this against your own audio backend to use the engine outside Tone.js 
 
 ### Pure operations
 
-`src/operations` exports framework-free helper functions the engine itself is built on — `constrainClipDrag`, `constrainBoundaryTrim`, `splitClip`, `canSplitAt`, `calculateDuration`, `findClosestZoomIndex`, `calculateViewportBounds`, `getVisibleChunkIndices`, and more — useful if you need the raw math without the stateful class.
+`src/operations` exports framework-free helper functions the engine itself is built on — `constrainClipDrag`, `constrainBoundaryTrim`, `trackClipSpans` (what a move or a trim collides with, clips still loading included), `splitClip`, `canSplitAt`, `calculateDuration`, `findClosestZoomIndex`, `calculateViewportBounds`, `getVisibleChunkIndices`, and more — useful if you need the raw math without the stateful class. `findClipOverlap(clips)` names the first two clips of a list that overlap: an arrangement refuses a track whose clips do.
 
 ## Examples & Documentation
 

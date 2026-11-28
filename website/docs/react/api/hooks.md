@@ -1466,14 +1466,15 @@ import {
   ClipCollisionModifier,
   ClipInteractionOptions,
   WaveformEditor,
+  useArrangement,
   useClipDragHandlers,
   useDragSensors,
-  useTimeline,
   useZoom,
 } from '@waveform-playlist/browser';
 
 function EditablePlaylist() {
-  const { tracks } = useTimeline();
+  // The arrangement's tracks: a move stops at a clip still loading, as moveClip does.
+  const arrangement = useArrangement();
   const { samplesPerPixel } = useZoom();
   const sensors = useDragSensors();
 
@@ -1485,7 +1486,10 @@ function EditablePlaylist() {
       onDragStart={onDragStart}
       onDragMove={onDragMove}
       onDragEnd={onDragEnd}
-      modifiers={[RestrictToHorizontalAxis, ClipCollisionModifier.configure({ tracks, samplesPerPixel })]}
+      modifiers={[
+        RestrictToHorizontalAxis,
+        ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel }),
+      ]}
     >
       <ClipInteractionOptions enabled>
         <WaveformEditor />

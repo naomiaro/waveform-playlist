@@ -767,6 +767,17 @@ type ArrangementTrack = Omit<ClipTrack, 'clips'> & { clips: (AudioClip | Loading
 
 isLoadingClip(clip: AudioClip | LoadingClip): clip is LoadingClip;  // True for a clip with no sampleRate
 
+// Where a loading clip lies, in samples at the rate its audio will be decoded at (#859). Its length
+// comes from `duration`, else from `waveformData` (the rest of the file after `offset`), the shorter
+// of the two when both; endSample is null when neither gives one. Null for times that are not usable.
+interface LoadingClipSpan { startSample: number; endSample: number | null }
+loadingClipSpan(clip: LoadingClip, sampleRate: number): LoadingClipSpan | null;
+
+// Punch-in replace over a track that can hold loading clips: loaded clips as carveClipRange does,
+// loading clips in seconds. Keeps the order of the list.
+carveTrackClipRange(clips, rangeStart, rangeEnd, sampleRate): (AudioClip | LoadingClip)[];
+// Clips on a track cannot overlap: the arrangement refuses a track whose clips do (findClipOverlap, engine).
+
 // AudioClip.src?: ClipSource            // The source the clip was loaded from. createClip, createClipFromSeconds
 //                                       // and createClipFromTicks take `src` and carry it onto the clip.
 
@@ -1555,13 +1566,13 @@ Returns configured PointerSensor descriptors for DragDropProvider's `sensors` pr
 ```typescript
 class ClipCollisionModifier extends Modifier {
   static configure(options: {
-    tracks: readonly ClipTrack[] | (() => readonly ClipTrack[]);
+    tracks: readonly ArrangementTrack[] | (() => readonly ArrangementTrack[]);
     samplesPerPixel: number;
   }): PluginDescriptor;
 }
 ```
 
-Collision detection modifier for clip moves — constrains horizontal drag to prevent overlapping clips. Passed to DragDropProvider's `modifiers` array alongside `RestrictToHorizontalAxis`. `tracks` may be a function that returns the current tracks (reading a ref, for example): the configured modifier then keeps its identity while tracks change, so a memoised `modifiers` array is not rebuilt on every edit.
+Collision detection modifier for clip moves — constrains horizontal drag to prevent overlapping clips, with the engine's `trackClipSpans`, as `moveClip` does on the drop. Pass the arrangement's tracks (`() => arrangement.getTracks()`, from `useArrangement()`): a clip still loading is a neighbour where its length is known and at its start where it is not; `useTimeline().tracks` (loaded clips only) is accepted too. Passed to DragDropProvider's `modifiers` array alongside `RestrictToHorizontalAxis`. `tracks` may be a function that returns the current tracks (reading a ref, for example): the configured modifier then keeps its identity while tracks change, so a memoised `modifiers` array is not rebuilt on every edit.
 
 ### SnapToGridModifier
 
@@ -1951,6 +1962,14 @@ interface EngineState {
 
 // Pure operations (also exported for use without EditorEngine):
 import { constrainClipDrag, constrainBoundaryTrim, canSplitAt, splitClip, calculateSplitPoint } from '@waveform-playlist/engine';
+// constrainClipDrag(clip, delta, sortedClips: readonly ClipSpan[], index) and constrainBoundaryTrim(…):
+//   a bound only stops a change towards it; a delta of 0 always changes nothing (#859)
+// trackClipSpans(clips: readonly (AudioClip | LoadingClip)[], sampleRate): ClipSpan[] — what a move or a
+//   trim collides with, sorted: loaded clips as themselves, loading clips as their loadingClipSpan
+//   (one sample at the start when the length is unknown); interface ClipSpan { id; startSample; durationSamples }
+// findClipOverlap(clips): { first: string; second: string } | null — the first two clips that overlap;
+//   createArrangement / setTracks / addTrack / updateTrack throw for a track that has one
+import { trackClipSpans, findClipOverlap } from '@waveform-playlist/engine';
 import { calculateDuration, clampSeekPosition, findClosestZoomIndex } from '@waveform-playlist/engine';
 ```
 

@@ -111,7 +111,7 @@ const normalized = gainToNormalized(rawPeak);
 
 **Pattern:** `useIntegratedRecording` captures timeline position at record start (not stop) via `recordingStartTimeRef`. During overdub, `currentTime` advances with playback — using it at stop time would place the clip at the wrong position.
 
-**Punch-in replace (#579):** The finalized clip lands exactly at the captured start position and REPLACES overlapped content via `carveClipRange` from core (trim partial overlaps, remove fully-covered clips, split spanning clips). There is no clamp-to-last-clip-end. dawcore's `addRecordedClip` applies the same carve — keep both consumers in sync.
+**Punch-in replace (#579):** The finalized clip lands exactly at the captured start position and REPLACES overlapped content via `carveClipRange` from core (trim partial overlaps, remove fully-covered clips, split spanning clips). There is no clamp-to-last-clip-end. dawcore's `addRecordedClip` applies the same carve — keep both consumers in sync. Both use core's `carveTrackClipRange` (#859), which also carves a clip still loading (in seconds; one an Undo brought back during the take): clips on a track do not overlap, and the arrangement refuses a track whose clips do, so a take that kept it under it would be lost.
 
 **Latency compensation:** Two sources of delay between worklet capture and audible playback:
 1. `getGlobalContext().lookAhead` (~100ms) — Tone.js Transport schedules audio ahead of real time
