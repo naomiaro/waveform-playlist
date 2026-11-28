@@ -828,11 +828,16 @@ export const MediaElementPlaylistProvider: React.FC<MediaElementPlaylistProvider
     (requestedStart: number, requestedEnd: number) => {
       // Ordered and inside the audio, whoever asks: the highlight, the cursor
       // and what Play plays must be one range (typed times can be reversed
-      // or past the end; the multitrack engine orders its pair too).
+      // or past the end). The multitrack provider orders its pair too, and
+      // holds it at 0 only: its view can be drawn past the audio (#825).
       const length = latestAudioRef.current.waveformData.duration;
       const clamp = (time: number) => Math.max(0, Math.min(time, length));
       const start = clamp(Math.min(requestedStart, requestedEnd));
       const end = clamp(Math.max(requestedStart, requestedEnd));
+      // A NaN time (or from plain JavaScript one that does not convert to a
+      // number) is refused under both: nothing changes, playback included
+      // (`Math.max(0, NaN)` is NaN, and would reach the cursor and the play).
+      if (Number.isNaN(start) || Number.isNaN(end)) return;
       const previous = selectionRef.current;
       if (previous.selectionStart !== start || previous.selectionEnd !== end) {
         selectionRef.current = { selectionStart: start, selectionEnd: end };

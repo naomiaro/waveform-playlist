@@ -469,6 +469,27 @@ test.describe('Annotations Example', () => {
         await expect(endInput).toHaveValue('00:00:03.250');
       }
     });
+
+    // #825: a start typed after the end was shown in order, and the cursor
+    // went to the far end of the range (the position read 00:00:05.000).
+    test('a start typed after the end: the cursor goes to the start of the range', async ({
+      page,
+    }) => {
+      const startInput = page.getByRole('textbox', { name: 'Start of audio selection' });
+      const endInput = page.getByRole('textbox', { name: 'End of audio selection' });
+      const position = page.getByLabel('Audio position').first();
+
+      await endInput.fill('3');
+      await endInput.press('Enter');
+      await startInput.fill('1');
+      await startInput.press('Enter');
+      await startInput.fill('5');
+      await startInput.press('Enter');
+
+      await expect(startInput).toHaveValue('00:00:03.000');
+      await expect(endInput).toHaveValue('00:00:05.000');
+      await expect(position).toHaveText('00:00:03.000');
+    });
   });
 
   test.describe('Documentation', () => {

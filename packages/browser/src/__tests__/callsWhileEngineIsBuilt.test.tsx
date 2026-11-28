@@ -188,6 +188,17 @@ describe('calls made while the engine is being rebuilt (#826)', () => {
     expect([probe.selectionStart, probe.selectionEnd]).toEqual([5, 7]);
   });
 
+  // #825: the new engine is given the selection from the hook's refs, so
+  // they hold the times as the highlight shows them (0 or later).
+  it('a time before 0 given while no engine exists reaches the new engine as 0', async () => {
+    const view = await mountReady();
+    const finishBuild = startHeldRebuild(view);
+    act(() => probe.setSelection(2, -1.5));
+    expect([probe.selectionStart, probe.selectionEnd]).toEqual([0, 2]);
+    await finishBuild();
+    expect(probe.engine()!.getState()).toMatchObject({ selectionStart: 0, selectionEnd: 2 });
+  });
+
   it('the loop region and the loop switch are kept and reach the new adapter', async () => {
     const view = await mountReady();
     const finishBuild = startHeldRebuild(view);
@@ -550,6 +561,23 @@ describe('calls made while the engine is being rebuilt (#826)', () => {
     await finishBuild();
 
     expect([probe.selectionStart, probe.selectionEnd]).toEqual([5, 7]);
+    const plays = view.adapters[1].calls.filter((call) => call.method === 'play');
+    expect(plays[plays.length - 1].args).toEqual([5, 7]);
+  });
+
+  // #825: the queued play was given the arguments as passed, so a reversed
+  // pair started open-ended from the larger time.
+  it('a reversed pair given to a play queued behind the rebuild plays the ordered range', async () => {
+    const view = await mountReady();
+    act(() => probe.setSelection(1, 2));
+    await act(async () => {
+      await probe.play();
+    });
+
+    const finishBuild = startHeldRebuild(view);
+    act(() => probe.setSelection(7, 5));
+    await finishBuild();
+
     const plays = view.adapters[1].calls.filter((call) => call.method === 'play');
     expect(plays[plays.length - 1].args).toEqual([5, 7]);
   });

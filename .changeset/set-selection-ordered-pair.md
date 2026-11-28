@@ -1,0 +1,5 @@
+---
+'@waveform-playlist/browser': patch
+---
+
+`setSelection(start, end)` under `WaveformPlaylistProvider` uses the range it stores, in order, for everything it does (#825). The highlight was already ordered, but the cursor, the position Stop returns to and the play restarted during playback were taken from the two arguments as given: with a reversed pair (a start typed in `SelectionTimeInputs` after the end) the cursor sat at the far end of the highlight, a running or queued play went on open-ended from there instead of playing the range, and with looping on the Play button and Space started from there. A time before 0 is now held at 0, in the highlight, the cursor and the engine, so a range wholly before 0 becomes a cursor at 0 (during playback, playback carries on open-ended from 0); a time past the end of the audio is kept, as a drag in a view that fills its container can already select there. A call with a time that is NaN (or, from plain JavaScript, a value that does not convert to a number, such as `undefined`) changes nothing. Before, the highlight became NaN to NaN, and when the start was NaN the cursor and the engine's play did too.

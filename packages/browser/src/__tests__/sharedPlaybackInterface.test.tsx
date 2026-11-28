@@ -1242,6 +1242,25 @@ describe('review fixes', () => {
         selectionEnd: SECONDS,
       });
     });
+
+    // #825: `Math.max(0, NaN)` is NaN, so a NaN time reached the highlight
+    // and the cursor.
+    it('refuses a NaN time: the selection and the cursor stay as they were', async () => {
+      const readers = makeReaders({
+        controls: usePlaybackControls,
+        selection: useSelection,
+        currentTime: useCurrentTime,
+      });
+      await mountMediaElement(readers.children);
+      act(() => readers.values.controls.setSelection(1, 2));
+      act(() => readers.values.controls.setSelection(3, NaN));
+      act(() => readers.values.controls.setSelection(NaN, 3));
+      // From plain JavaScript: values that do not convert to a number.
+      act(() => readers.values.controls.setSelection(3, undefined as unknown as number));
+      act(() => readers.values.controls.setSelection('abc' as unknown as number, 3));
+      expect(readers.values.selection).toEqual({ selectionStart: 1, selectionEnd: 2 });
+      expect(readers.values.currentTime.currentTime).toBe(1);
+    });
   });
 
   // "The latest instruction wins" (maintainer, 2026-11-12): a changed prop is
