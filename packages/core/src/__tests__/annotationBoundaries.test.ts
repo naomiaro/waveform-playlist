@@ -68,16 +68,23 @@ describe('updateAnnotationBoundaries', () => {
       linkEndpoints: false,
     });
     expect(start[0].start).toBe(0);
-    // 0.05 s long at the end of a 10 s timeline.
-    const end = updateAnnotationBoundaries({
-      annotationIndex: 0,
-      newTime: 9.96,
-      isDraggingStart: false,
-      annotations: [ann('a', 9.95, 10)],
-      duration: 10,
-      linkEndpoints: false,
-    });
-    expect(end[0].end).toBe(10);
+  });
+
+  it('keeps the end of an annotation past the timeline after its start (#748)', () => {
+    // Annotations can lie past the audio (dawcore widens the timeline for
+    // them; the React keys get the audio's length, 0 before any loads).
+    for (const linkEndpoints of [false, true]) {
+      const result = updateAnnotationBoundaries({
+        annotationIndex: 0,
+        newTime: 12.5,
+        isDraggingStart: false,
+        annotations: [ann('a', 11, 12)],
+        duration: 10,
+        linkEndpoints,
+      });
+      expect(result[0].start).toBe(11);
+      expect(result[0].end).toBeCloseTo(11.1);
+    }
   });
 
   it('clamps end to [start + 0.1, duration]', () => {
@@ -263,6 +270,33 @@ describe('updateAnnotationBoundaries', () => {
     expect(result[3]).toEqual(ann('d', 4.05, 6));
   });
 
+  it('linked mode: an edge never moves away from the pointer, also on a list that overlaps (#748)', () => {
+    // b is short and already overlaps a by 5 ms: a's end dragged right must
+    // not go back to b's start.
+    const end = updateAnnotationBoundaries({
+      annotationIndex: 0,
+      newTime: 1.2,
+      isDraggingStart: false,
+      annotations: [ann('a', 0, 1.005), ann('b', 1, 1.05)],
+      duration: 10,
+      linkEndpoints: true,
+    });
+    expect(end[0].end).toBe(1.005);
+    expect(end[1].start).toBe(1.005);
+    // a is 8 ms long and overlaps b by 3 ms: b's start dragged left must not
+    // go past where it was, which left b's start after a's end inverted.
+    const start = updateAnnotationBoundaries({
+      annotationIndex: 1,
+      newTime: 0.5,
+      isDraggingStart: true,
+      annotations: [ann('a', 1, 1.008), ann('b', 1.005, 2)],
+      duration: 10,
+      linkEndpoints: true,
+    });
+    expect(start[1].start).toBe(1.005);
+    expect(start[0]).toMatchObject({ start: 1, end: 1.005 });
+  });
+
   it('unlinked mode: colliding start pushes previous end back', () => {
     const result = updateAnnotationBoundaries({
       annotationIndex: 1,
@@ -291,7 +325,7 @@ describe('updateAnnotationBoundaries', () => {
     expect(result[2]).toEqual(ann('c', 4, 6));
   });
 
-  it('unlinked mode: colliding end pushes and cascades next starts forward', () => {
+  it('unlinked mode: a colliding end pushes the next start, and not the start after it', () => {
     const result = updateAnnotationBoundaries({
       annotationIndex: 0,
       newTime: 4.5,
@@ -302,14 +336,24 @@ describe('updateAnnotationBoundaries', () => {
     });
     expect(result[0].end).toBeCloseTo(4.5);
     expect(result[1].start).toBeCloseTo(4.5); // pushed
-    // Hand-traced against the unlinked push branch of boundaries.ts: after the push, b becomes
-    // (start: 4.5, end: 4.2) — the function does NOT reconcile start > end in the unlinked
-    // push branch. The cascade re-check uses `current.end > next.start`, i.e.
-    // b.end (4.2, UNCHANGED — only b.start was reassigned) vs c.start (4.2).
-    // 4.2 > 4.2 is false (strict), so the cascade loop breaks immediately and c is
-    // NOT pushed. The brief's draft assertion (4.5) contradicted its own inline note;
-    // corrected here to match actual hook behavior (characterization, not a "fix").
-    expect(result[2].start).toBeCloseTo(4.2); // NOT pushed — current.end === next.start, not >
+    // b is left as (4.5, 4.2): only starts are pushed, and b's end (4.2) does
+    // not pass c's start, so c is not pushed.
+    expect(result[1].end).toBe(4.2);
+    expect(result[2].start).toBeCloseTo(4.2);
+  });
+
+  it('unlinked mode: a start that already overlapped the end before it is moved to that end', () => {
+    // b (3–4) and c (3.5–6) overlap before the drag.
+    const result = updateAnnotationBoundaries({
+      annotationIndex: 0,
+      newTime: 3.2,
+      isDraggingStart: false,
+      annotations: [ann('a', 0, 2), ann('b', 3, 4), ann('c', 3.5, 6)],
+      duration: 10,
+      linkEndpoints: false,
+    });
+    expect(result[1].start).toBe(3.2);
+    expect(result[2].start).toBe(4);
   });
 });
 
@@ -386,6 +430,49 @@ describe('updateAnnotationBoundaries — parameterized units', () => {
     );
     expect(result[0].end).toBe(1890);
     expect(result[1].start).toBe(1890);
+  });
+
+  it('an edge exactly the link threshold away is not linked', () => {
+    const drag = (gap: number) =>
+      updateAnnotationBoundaries(
+        {
+          annotationIndex: 0,
+          newTime: 1000,
+          isDraggingStart: false,
+          annotations: [
+            { id: 'a', start: 0, end: 960, lines: [''] },
+            { id: 'b', start: 960 + gap, end: 1920, lines: [''] },
+          ],
+          duration: 3840,
+          linkEndpoints: true,
+        },
+        { linkThreshold: 0.5, minDuration: 30 }
+      );
+    // 0.5 ticks: not linked, so the end stops at b and b stays.
+    expect(drag(0.5).map((a) => [a.start, a.end])).toEqual([
+      [0, 960.5],
+      [960.5, 1920],
+    ]);
+    // 0.25 ticks: linked, b's start follows.
+    expect(drag(0.25)[1].start).toBe(1000);
+    const startDrag = (gap: number) =>
+      updateAnnotationBoundaries(
+        {
+          annotationIndex: 1,
+          newTime: 900,
+          isDraggingStart: true,
+          annotations: [
+            { id: 'a', start: 0, end: 960 - gap, lines: [''] },
+            { id: 'b', start: 960, end: 1920, lines: [''] },
+          ],
+          duration: 3840,
+          linkEndpoints: true,
+        },
+        { linkThreshold: 0.5, minDuration: 30 }
+      );
+    expect(startDrag(0.5)[0].end).toBe(959.5);
+    expect(startDrag(0.5)[1].start).toBe(959.5);
+    expect(startDrag(0.25)[0].end).toBe(900);
   });
 
   it('tick min duration clamps start drags', () => {

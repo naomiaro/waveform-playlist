@@ -117,6 +117,16 @@ describe('<daw-annotation-track>', () => {
     expect(track.annotations[0].end).toBeCloseTo(1.5);
   });
 
+  it("moveEndBoundary with link-endpoints stops at the neighbour's minimum duration (#748)", () => {
+    track.editable = true;
+    track.linkEndpoints = true;
+    track.activeAnnotationId = 'b';
+    track.moveEndBoundary(5000); // b.end 4 → 9 asked; c (4–6) keeps 0.1 s
+    expect(track.annotations[1].end).toBeCloseTo(5.9);
+    expect(track.annotations[2].start).toBe(track.annotations[1].end);
+    expect(track.annotations[2].end).toBe(6);
+  });
+
   it('moveEndBoundary moves the active end', () => {
     track.editable = true;
     track.activeAnnotationId = 'c';

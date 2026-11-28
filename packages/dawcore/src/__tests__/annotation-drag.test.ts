@@ -90,6 +90,20 @@ describe('AnnotationDragHandler', () => {
     expect(track.annotations[0].end).toBeCloseTo(3.5);
   });
 
+  it("a linked drag stops at the neighbour's minimum duration and follows the pointer back (#748)", () => {
+    track.linkEndpoints = true;
+    const boundary = lane.querySelector('.annotation-boundary') as HTMLElement;
+    handler.onPointerDown(fakePointer(boundary, 300), track); // a's end, at 3 s
+    handler._onPointerMove(fakePointer(boundary, 600)); // +3 s, past b's end (5 s)
+    expect(track.annotations[0].end).toBeCloseTo(4.9);
+    expect(track.annotations[1].start).toBe(track.annotations[0].end);
+    expect(track.annotations[1].end).toBe(5);
+    handler._onPointerMove(fakePointer(boundary, 350)); // back to +0.5 s
+    handler._onPointerUp(fakePointer(boundary, 350));
+    expect(track.annotations[0].end).toBeCloseTo(3.5);
+    expect(track.annotations[1].start).toBeCloseTo(3.5);
+  });
+
   it('pointercancel restores the drag-start snapshot', () => {
     const boundary = lane.querySelector('.annotation-boundary') as HTMLElement;
     handler.onPointerDown(fakePointer(boundary, 300), track);

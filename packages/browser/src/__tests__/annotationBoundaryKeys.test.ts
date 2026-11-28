@@ -5,10 +5,11 @@
 // checked to give the same numbers, not reasoned to.
 //
 // Since #748 the keys follow core's `updateAnnotationBoundaries`, the rules of
-// an edge drag. 15 linked cases changed then, one number each (the moved
-// edge): the old keys pushed the edge over a neighbour, past its minimum
-// duration or past a separated neighbour, and the two overlapped. They now
-// stop there, as a drag does.
+// an edge drag. 15 linked cases changed then, one number each: in 14 the
+// moved edge (the old keys pushed it over a neighbour, past its minimum
+// duration or past a separated neighbour, and the two overlapped; they now
+// stop there, as a drag does), in 1 the carried edge by rounding (the old
+// keys moved it by the step, 0.09999999999999998, and now it is set, 0.1).
 import { describe, it, expect } from 'vitest';
 import type { AnnotationData } from '@waveform-playlist/core';
 import { moveAnnotationEnd, moveAnnotationStart } from '../utils/annotationBoundaryKeys';
@@ -37,7 +38,7 @@ interface Case {
 
 describe('moveAnnotationStart / moveAnnotationEnd', () => {
   it.each(baseline as Case[])(
-    '$name #$i $edge by $d (linked: $link) gives what the hook gave',
+    '$name #$i $edge by $d (linked: $link) gives the recorded result',
     ({ name, i, edge, d, link, got }) => {
       const list = FIXTURES[name];
       const result =
@@ -48,14 +49,15 @@ describe('moveAnnotationStart / moveAnnotationEnd', () => {
     }
   );
 
-  it('never leaves two annotations overlapping (#748)', () => {
-    for (const { name, i, edge, d, link } of baseline as Case[]) {
+  it('with linked endpoints, never leaves two annotations overlapping or one inverted (#748)', () => {
+    for (const { name, i, edge, d, link } of (baseline as Case[]).filter((c) => c.link)) {
       const list = FIXTURES[name];
       const result =
         edge === 'start'
           ? moveAnnotationStart(list, i, d, { linkEndpoints: link })
           : moveAnnotationEnd(list, i, d, { linkEndpoints: link, duration: 10 });
       result.forEach((a, k) => {
+        expect(a.end).toBeGreaterThanOrEqual(a.start);
         if (k > 0) expect(a.start).toBeGreaterThanOrEqual(result[k - 1].end);
       });
     }

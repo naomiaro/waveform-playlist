@@ -12,9 +12,11 @@ function unlessUnchanged(
 /**
  * Move the start of `list[index]` by `delta` seconds, as the `[` and `]` keys
  * do. The rules are core's `updateAnnotationBoundaries`, the ones an edge drag
- * follows (#748): clamped to 0 and to the minimum duration before the end;
- * with linked endpoints the touching previous end moves with it and stops at
- * that annotation's minimum duration; without, the previous end is pushed back.
+ * follows (#748), except the upper limit: the keys get the end of the audio,
+ * a drag the end of the drawn timeline (#801). Clamped to 0 and to the
+ * minimum duration before the end; with linked endpoints the touching
+ * previous end moves with it and stops at that annotation's minimum duration;
+ * without, the previous end is pushed back.
  * Returns a new list, or `list` itself when nothing moved.
  */
 export function moveAnnotationStart(
@@ -38,7 +40,7 @@ export function moveAnnotationStart(
  * Move the end of `list[index]` by `delta` seconds, as the `{` and `}` keys
  * do, by the same rules: clamped to `duration` and to the minimum duration
  * after the start; with linked endpoints the touching next start moves with it
- * and stops at that annotation's minimum duration; without, the next starts are
+ * and stops at that annotation's minimum duration; without, the next start is
  * pushed forward. Returns a new list, or `list` itself when nothing moved.
  */
 export function moveAnnotationEnd(
