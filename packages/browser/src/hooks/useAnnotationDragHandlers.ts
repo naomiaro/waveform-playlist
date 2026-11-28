@@ -209,10 +209,11 @@ export function useAnnotationDragHandlers({
       const newTime = drag.edge === 'start' ? drag.start + timeDelta : drag.end + timeDelta;
 
       // Each move runs over the store's current list with the drag's moves so
-      // far on top: a neighbour the app moved during the drag collides where
-      // it is now (maintainer's choice, 2026-11-24), and #747 still holds (an
-      // edge dragged into a separated neighbour carries it along, because the
-      // carried neighbour stays in `touched`). The dragged annotation is found
+      // far on top: a neighbour the app moved during the drag stops the edge,
+      // or is carried by it, from where it is now (maintainer's choice,
+      // 2026-11-24), and #747 still holds with link endpoints on (an edge
+      // dragged into a separated neighbour carries it along once they touch,
+      // because the carried neighbour stays in `touched`). The dragged annotation is found
       // by id: an insert before it shifts its index.
       const base = shownDuringDrag(drag);
       const annotationIndex = base.findIndex((a) => a.id === drag.draggedId);
@@ -220,7 +221,7 @@ export function useAnnotationDragHandlers({
         abandon();
         return;
       }
-      // The boundary logic (linked endpoints, collisions) is core's, shared with
+      // The boundary logic (linked endpoints, hard stops) is core's, shared with
       // dawcore's annotation track.
       const updated = updateAnnotationBoundaries({
         annotationIndex,

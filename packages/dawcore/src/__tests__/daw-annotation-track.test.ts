@@ -137,6 +137,17 @@ describe('<daw-annotation-track>', () => {
     expect(track.annotations[0].start).toBe(0);
   });
 
+  it('moveStartBoundary without link-endpoints stops at the previous annotation (#748)', () => {
+    track.editable = true;
+    track.activeAnnotationId = 'b';
+    track.moveStartBoundary(-500); // into a (0–2): a hard stop
+    expect(track.annotations[1].start).toBe(2);
+    expect(track.annotations[0]).toMatchObject({ start: 0, end: 2 });
+    track.moveStartBoundary(500); // away from a
+    expect(track.annotations[1].start).toBeCloseTo(2.5);
+    expect(track.annotations[0].end).toBe(2);
+  });
+
   it('moveEndBoundary moves the active end', () => {
     track.editable = true;
     track.activeAnnotationId = 'c';

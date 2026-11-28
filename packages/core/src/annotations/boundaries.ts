@@ -40,7 +40,8 @@ interface BoundaryUnits {
  * keys, used by `@waveform-playlist/browser` and by the dawcore annotation
  * elements, and exported for a custom annotation UI. Returns a NEW array;
  * never mutates inputs. Expects annotations in time order that do not
- * overlap; an overlapping list is invalid data (maintainer, #748).
+ * overlap; an overlapping list is invalid data (maintainer, #748), and an
+ * out-of-order one is too (dawcore sorts its elements; React's store does not).
  *
  * A neighbour is a hard stop: a dragged edge stops at the neighbour's edge,
  * and the neighbour does not move (#748). With `linkEndpoints`, a neighbour
@@ -66,8 +67,8 @@ function moveStart(
   const updated = [...annotations];
   const annotation = annotations[annotationIndex];
   const prev = annotationIndex > 0 ? annotations[annotationIndex - 1] : undefined;
-  // The timeline's bounds come last: an annotation already shorter than the
-  // minimum stays inside them (#748).
+  // The 0 bound comes last: an annotation already shorter than the minimum
+  // stays inside the timeline (#748).
   const start = Math.max(0, Math.min(annotation.end - minDuration, newTime));
 
   if (!prev) {

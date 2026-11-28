@@ -11,8 +11,8 @@
 // stop there, as a drag does), in 1 the carried edge by rounding (the old
 // keys moved it by the step, 0.09999999999999998, and now it is set, 0.1).
 // 24 unlinked cases changed too, two numbers each: the old keys pushed the
-// neighbour's edge (11 times past its other edge); a neighbour is now a hard
-// stop, and the edge stops at it.
+// neighbour's edge (9 times past its other edge, 3 times onto it); a
+// neighbour is now a hard stop, and the edge stops at it.
 import { describe, it, expect } from 'vitest';
 import type { AnnotationData } from '@waveform-playlist/core';
 import { moveAnnotationEnd, moveAnnotationStart } from '../utils/annotationBoundaryKeys';
