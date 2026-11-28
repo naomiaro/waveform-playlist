@@ -64,6 +64,8 @@ The store still holds the annotations and `useAnnotations()` still returns them.
 
 `start` and `end` must be finite numbers (seconds), and no two annotations may have the same `id`. The store checks every annotation it is given, in every build, and throws a `TypeError` for a list that breaks either rule (see [What the store refuses](#what-the-store-refuses)). Convert Aeneas fragments with [`parseAeneas`](#aeneas-format) first.
 
+Keep the list in time order, without overlaps: an edge drag and the boundary keys take an annotation's neighbours from its place in the list. The store does not check this.
+
 ## Annotation Structure
 
 ```typescript

@@ -526,7 +526,7 @@ describe('useAnnotationDragHandlers', () => {
       expect(times(second.getAnnotations())).toEqual([[5, 6]]);
     });
 
-    it("a move collides with a neighbour where the store has it now (maintainer's choice a)", () => {
+    it("a move stops at a neighbour where the store has it now (maintainer's choice a)", () => {
       const store = createAnnotationStore(initial());
       const preview = createValueSource<AnnotationData[] | null>(null);
       const { run } = mountWith(store, preview);
