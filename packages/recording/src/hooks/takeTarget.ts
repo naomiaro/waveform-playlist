@@ -6,7 +6,7 @@ import {
   type ArrangementTrack,
   type AudioClip,
   type LoadingClip,
-  carveClipRange,
+  carveTrackClipRange,
   isLoadingClip,
   trackKind,
 } from '@waveform-playlist/core';
@@ -105,16 +105,15 @@ export function takeNotSaved(trackId: string, refusal: unknown): Error {
 
 /**
  * The track with the take added: the take owns [start, start + duration) and
- * the loaded clips it overlaps are trimmed, removed or split (#579). A clip
- * that is still loading (one an undo brought back during the take) is kept
- * as it is.
+ * the clips it overlaps are trimmed, removed or split (#579). A clip that is
+ * still loading (one an undo brought back during the take) is carved in
+ * seconds (#859: clips do not overlap, and the arrangement refuses a track
+ * whose clips do).
  */
 export function withTake(track: ArrangementTrack, take: AudioClip): ArrangementTrack {
-  const loaded = track.clips.filter((c): c is AudioClip => !isLoadingClip(c));
-  const loading = track.clips.filter(isLoadingClip);
   const end = take.startSample + take.durationSamples;
   return {
     ...track,
-    clips: [...carveClipRange(loaded, take.startSample, end), ...loading, take],
+    clips: [...carveTrackClipRange(track.clips, take.startSample, end, take.sampleRate), take],
   };
 }

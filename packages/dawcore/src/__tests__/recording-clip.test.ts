@@ -82,7 +82,9 @@ describe('addRecordedClip', () => {
   });
 
   // #848: the track is in the arrangement while its audio loads.
-  it('a take on a track with a loading clip keeps the loading clip, as one undo step', async () => {
+  // Rule (#859): until #859 the loading clip was kept as it was, under the
+  // take; clips do not overlap now, so the take carves it too, in seconds.
+  it('a take on a track with a loading clip carves the loading clip, as one undo step', async () => {
     const loading: LoadingClip = { id: 'later', src: '/later.wav', start: 0, duration: 1 };
     const host = makeHost({ _arrangement: arrangementWith([loading]) });
 
@@ -90,8 +92,9 @@ describe('addRecordedClip', () => {
     await vi.waitFor(() => expect(trackOf(host).clips).toHaveLength(2));
 
     const [kept, take] = trackOf(host).clips;
-    expect(kept.id).toBe('later');
     expect(isLoadingClip(kept)).toBe(true);
+    expect(kept).toMatchObject({ id: 'later', start: 1024 / 48000, offset: 1024 / 48000 });
+    expect((kept as LoadingClip).duration).toBeCloseTo(1 - 1024 / 48000, 12);
     expect(isLoadingClip(take)).toBe(false);
     host._arrangement.undo();
     expect(trackOf(host).clips.map((c) => c.id)).toEqual(['later']);

@@ -142,7 +142,7 @@ describe('a swap back (D2)', () => {
     expect(first.value).toBe('rejected');
     ed.arrangement = null;
     await tick(4); // the first clip's decode is held: nothing to settle
-    const o = outcomeOf(ed.addClip(trackId, { src: '/c.wav' }));
+    const o = outcomeOf(ed.addClip(trackId, { src: '/c.wav', start: 10 }));
     await tick(3);
     expect(o.value).toBe('pending');
     ed.arrangement = handed();

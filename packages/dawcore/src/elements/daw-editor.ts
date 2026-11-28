@@ -114,6 +114,7 @@ import {
   buildLoadingClip,
   buildMidiClip,
   clipKindError,
+  clipOverlapError,
   clipSourceOf,
   entryIndex,
   isMidiDescriptor,
@@ -1508,7 +1509,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
         continue;
       }
       const isMidi = 'midiNotes' in held && held.midiNotes != null;
-      const error = clipKindError(track.name ?? '', kind, isMidi, held.name || held.id);
+      const neighbours = [...clips, ...track.clips.slice(track.clips.indexOf(clip) + 1)];
+      const error =
+        clipKindError(track.name ?? '', kind, isMidi, held.name || held.id) ??
+        clipOverlapError(track.name ?? '', neighbours, held, held.name || held.id);
       if (error) {
         refused.push({ clipId: clip.id, error });
         continue;
@@ -2481,10 +2485,32 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
    * function form, so the track's loading clips stay as they are (#848).
    */
   private _replaceClip(trackId: string, clipId: string, clip: AudioClip) {
+    if (this._refusedForOverlap(trackId, clip)) return;
     this._arrangement.updateTrack(trackId, (current) => ({
       ...current,
       clips: current.clips.map((c) => (c.id === clipId ? clip : c)),
     }));
+  }
+  /**
+   * A clip change that would make `clip` overlap another clip of its track
+   * (#859) changes nothing and is reported with `daw-clip-error`, as a change
+   * that would give it the other kind is. True when refused.
+   */
+  private _refusedForOverlap(trackId: string, clip: AudioClip | LoadingClip): boolean {
+    const track = this._arrangement.getTracks().find((t) => t.id === trackId);
+    if (!track) return false;
+    const others = track.clips.filter((c) => c.id !== clip.id);
+    const error = clipOverlapError(track.name ?? '', others, clip, clip.name || clip.id);
+    if (!error) return false;
+    console.warn('[dawcore] ' + error.message);
+    this.dispatchEvent(
+      new CustomEvent<DawClipErrorDetail>('daw-clip-error', {
+        bubbles: true,
+        composed: true,
+        detail: { trackId, clipId: clip.id, error },
+      })
+    );
+    return true;
   }
   private _applyClipUpdate(trackId: string, clipId: string, clipEl: ClipUpdateValues) {
     const t = this._arrangement.getTracks().find((track) => track.id === trackId);
@@ -2635,6 +2661,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     ) {
       return;
     }
+    if (this._refusedForOverlap(trackId, next)) return;
     this._arrangement.updateTrack(trackId, (current) => ({
       ...current,
       clips: current.clips.map((c) => (c.id === clip.id ? next : c)),

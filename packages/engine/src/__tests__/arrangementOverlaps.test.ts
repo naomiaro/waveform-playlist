@@ -12,7 +12,7 @@ import type {
   LoadingClip,
   WaveformDataObject,
 } from '@waveform-playlist/core';
-import { EditorEngine, attachDecodeContext, createArrangement } from '../index';
+import { EditorEngine, attachDecodeContext, createArrangement, findClipOverlap } from '../index';
 import type { Arrangement, LoadSource } from '../index';
 
 const RATE = 48000;
@@ -233,5 +233,20 @@ describe('a clip whose audio arrives is cut where the next clip starts', () => {
     const now = clipOf(arrangement, 'A', 'U');
     arrangement.undo();
     expect(clipOf(arrangement, 'A', 'U')).toBe(now);
+  });
+});
+
+describe('findClipOverlap: the rule, for a host that refuses one clip', () => {
+  it('names the first two clips that overlap, in time order, or null', () => {
+    expect(findClipOverlap([clip('b', SECOND), clip('a', 0, 2 * SECOND)])).toEqual({
+      first: 'a',
+      second: 'b',
+    });
+    expect(findClipOverlap([clip('a', 0), clip('b', SECOND)])).toBeNull();
+    // Two clips at one start: in the order the list has them.
+    expect(findClipOverlap([loading('U', 1), clip('a', SECOND)])).toEqual({
+      first: 'U',
+      second: 'a',
+    });
   });
 });

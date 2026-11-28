@@ -3,8 +3,8 @@
  * Operates on the editor instance via a narrow interface.
  */
 
-import type { AudioClip, LoadingClip, PeakData } from '@waveform-playlist/core';
-import { carveClipRange, createClip, isLoadingClip } from '@waveform-playlist/core';
+import type { PeakData } from '@waveform-playlist/core';
+import { carveTrackClipRange, createClip } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type { PeakPipeline } from '../workers/peakPipeline';
 import type { DawErrorDetail, DawRecordingClipAddDetail } from '../events';
@@ -87,14 +87,18 @@ export function addRecordedClip(
       host._raiseZoomFloor(host._peakPipeline.getCachedScale(trimmedBuf));
       // One undo step, in the function form so the track's loading clips
       // stay. Punch-in replace (#579): the recorded clip owns [startSample,
-      // startSample + durSamples) — carve overlapped LOADED content out
-      // before inserting (parity with the React provider); a clip still
-      // loading has no samples to carve and is kept as it is.
+      // startSample + durSamples) — carve overlapped content out before
+      // inserting (parity with the React provider), a clip still loading in
+      // seconds (#859: clips do not overlap, and the arrangement refuses a
+      // track whose clips do).
       host._arrangement.updateTrack(trackId, (current) => ({
         ...current,
         clips: [
-          ...current.clips.flatMap((c): (AudioClip | LoadingClip)[] =>
-            isLoadingClip(c) ? [c] : carveClipRange([c], startSample, startSample + durSamples)
+          ...carveTrackClipRange(
+            current.clips,
+            startSample,
+            startSample + durSamples,
+            clip.sampleRate
           ),
           clip,
         ],

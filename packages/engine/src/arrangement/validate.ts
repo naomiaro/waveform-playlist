@@ -4,8 +4,11 @@
  */
 
 import { assertTrackKind, isLoadingClip } from '@waveform-playlist/core';
-import type { ArrangementTrack, ClipTrack } from '@waveform-playlist/core';
+import type { ArrangementTrack, AudioClip, ClipTrack, LoadingClip } from '@waveform-playlist/core';
 import { trackClipSpans } from '../operations/clipOperations';
+
+/** The rate a loading clip's span is counted at when the track holds no loaded clip. */
+const SPAN_RATE_WITHOUT_AUDIO = 48000;
 
 /**
  * A track holds audio clips or MIDI clips, never both (#756). A clip that is
@@ -37,30 +40,43 @@ export function assertUniqueClipIds(track: ArrangementTrack): void {
   }
 }
 
-/** The rate a loading clip's span is counted at when the track holds no loaded clip. */
-const SPAN_RATE_WITHOUT_AUDIO = 48000;
+/** Two clips of a track that overlap, by id, in time order. */
+export interface ClipOverlap {
+  first: string;
+  second: string;
+}
 
 /**
- * Clips on a track do not overlap (maintainer, #748 and #859): not two
- * loaded clips, not a loaded clip and a loading clip of known length, and
- * no clip starts inside another or where a clip of unknown length starts.
- * Spans are counted at the rate of the track's loaded clips, the rate edits
- * use; with none, at any rate: both ends of a loading clip are rounded from
- * their own time, so clips that do not overlap in seconds do not at any rate.
+ * The first two clips of `clips` that overlap, or null (#859; the
+ * maintainer's rule of #748: clips on a track do not overlap). Not two loaded
+ * clips, not a loaded clip and a loading clip of known length, and no clip
+ * starts inside another or where a clip of unknown length starts. Spans are
+ * counted at the rate of the loaded clips, the rate edits use; with none, at
+ * any rate: both ends of a loading clip are rounded from their own time, so
+ * clips that do not overlap in seconds do not at any rate. The rule the
+ * arrangement refuses a track by, for a host that refuses one clip instead.
  */
-export function assertNoOverlappingClips(track: ArrangementTrack): void {
-  const loaded = track.clips.find((clip) => !isLoadingClip(clip));
-  const rate = loaded && !isLoadingClip(loaded) ? loaded.sampleRate : SPAN_RATE_WITHOUT_AUDIO;
-  const spans = trackClipSpans(track.clips, rate);
+export function findClipOverlap(clips: readonly (AudioClip | LoadingClip)[]): ClipOverlap | null {
+  const loaded = clips.find((clip): clip is AudioClip => !isLoadingClip(clip));
+  const spans = trackClipSpans(clips, loaded ? loaded.sampleRate : SPAN_RATE_WITHOUT_AUDIO);
   for (let i = 1; i < spans.length; i++) {
     const before = spans[i - 1];
     const after = spans[i];
     if (before.startSample + before.durationSamples > after.startSample) {
-      throw new Error(
-        `[waveform-playlist] Track "${track.id}": clip "${before.id}" overlaps clip ` +
-          `"${after.id}". Clips on a track cannot overlap.`
-      );
+      return { first: before.id, second: after.id };
     }
+  }
+  return null;
+}
+
+/** A track whose clips overlap (`findClipOverlap`) cannot enter. */
+export function assertNoOverlappingClips(track: ArrangementTrack): void {
+  const overlap = findClipOverlap(track.clips);
+  if (overlap) {
+    throw new Error(
+      `[waveform-playlist] Track "${track.id}": clip "${overlap.first}" overlaps clip ` +
+        `"${overlap.second}". Clips on a track cannot overlap.`
+    );
   }
 }
 

@@ -732,7 +732,7 @@ describe('review fixes, round 2 (#917)', () => {
       html: MIDI_TRACK.replace('kind="midi"', '').replace('<daw-clip duration="1"></daw-clip>', ''),
     })) as any;
     const trackId = editor.tracks[0].trackId;
-    const outcome = editor.addClip(trackId, { src: '/a.wav', duration: 1 }).then(
+    const outcome = editor.addClip(trackId, { src: '/a.wav', start: 10, duration: 1 }).then(
       () => 'resolved',
       (err: Error) => err.message
     );
@@ -752,7 +752,9 @@ describe('review fixes, round 2 (#917)', () => {
     fake.holdDecode('/b.wav');
     const added = vi.spyOn(editor, 'addEventListener');
     const removed = vi.spyOn(editor, 'removeEventListener');
-    const outcome = editor.addClip(trackId, { src: '/b.wav', duration: 1 }).catch(() => 'rejected');
+    const outcome = editor
+      .addClip(trackId, { src: '/b.wav', start: 10, duration: 1 })
+      .catch(() => 'rejected');
     await vi.waitFor(() => expect(editor._arrangement.getTracks()[0].clips).toHaveLength(2));
     editor.removeClip(trackId, editor._arrangement.getTracks()[0].clips[1].id);
     expect(await outcome).toBe('rejected');
@@ -795,7 +797,7 @@ describe('review fixes, round 3 (#917)', () => {
     const editor = await mount(makeFakeAdapter(), audioTrack('A', '/a.wav'));
     await settle(editor);
     const trackId = editor._arrangement.getTracks()[0].id;
-    const outcome = pending(editor.addClip(trackId, { src: '/b.wav', duration: 1 }));
+    const outcome = pending(editor.addClip(trackId, { src: '/b.wav', start: 10, duration: 1 }));
     editor.removeTrack(trackId);
     expect(await outcome).toMatch(/removed before/);
   });
@@ -854,7 +856,7 @@ describe('review fixes, round 4 (#917)', () => {
     const editor = await mount(makeFakeAdapter(), audioTrack('A', '/a.wav'));
     await settle(editor);
     const trackId = editor._arrangement.getTracks()[0].id;
-    const outcome = pending(editor.addClip(trackId, { src: '/b.wav', duration: 1 }));
+    const outcome = pending(editor.addClip(trackId, { src: '/b.wav', start: 10, duration: 1 }));
     const added = editor._arrangement.getTracks()[0].clips.at(-1);
     editor.removeClip(trackId, added.id);
     expect(await outcome).toMatch(/removed before/);
