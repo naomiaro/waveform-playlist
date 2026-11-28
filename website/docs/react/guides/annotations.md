@@ -64,7 +64,7 @@ The store still holds the annotations and `useAnnotations()` still returns them.
 
 `start` and `end` must be finite numbers (seconds), and no two annotations may have the same `id`. The store checks every annotation it is given, in every build, and throws a `TypeError` for a list that breaks either rule (see [What the store refuses](#what-the-store-refuses)). Convert Aeneas fragments with [`parseAeneas`](#aeneas-format) first.
 
-Keep the list in time order, without overlaps: an edge drag and the boundary keys take an annotation's neighbours from its place in the list. The store does not check this.
+Keep the list in time order, without overlaps: see [What a List Must Be](#what-a-list-must-be).
 
 ## Annotation Structure
 
@@ -79,6 +79,18 @@ interface AnnotationData {
   endTick?: number;
 }
 ```
+
+### What a List Must Be
+
+| Rule | Checked by the store |
+|------|----------------------|
+| Every `start` and `end` is a finite number (seconds). | Yes: a `TypeError` (see [What the Store Refuses](#what-the-store-refuses)) |
+| No two annotations have the same `id`. | Yes: a `TypeError` |
+| Each annotation starts before it ends. | No |
+| The annotations are in time order, by `start`. | No |
+| No two annotations overlap. They may touch: one's `end` equal to the next one's `start`. | No |
+
+An edge drag and the boundary keys take an annotation's neighbours from its place in the list, so a list that breaks one of the last three rules gets edits that stop at or move the wrong annotation, or leave one ending before it starts. Sort the list before you give it to the store, and keep it sorted when you insert. An annotation may be shorter than the 0.1 s minimum of an edge drag (loaded that way).
 
 ## The Annotation Store
 
@@ -223,7 +235,7 @@ Return `current` to refuse; do not throw. A throw from `beforeChange` reaches th
 
 ### What the Store Refuses
 
-Every list the store is given (the initial list, `set`, what `update`'s function returns, what `beforeChange` returns) is checked: each annotation has a finite numeric `start` and `end`, and no two annotations have the same `id`. A list that fails either check throws a `TypeError` from the call, and the store keeps its value:
+Every list the store is given (the initial list, `set`, what `update`'s function returns, what `beforeChange` returns) is checked: each annotation has a finite numeric `start` and `end`, and no two annotations have the same `id`. A list that fails either check throws a `TypeError` from the call, and the store keeps its value. The store does not check the order of the list, overlaps, or that each annotation starts before it ends (see [What a List Must Be](#what-a-list-must-be)):
 
 ```text
 [waveform-playlist] Invalid annotations: annotation "f001" needs numeric start and end (got string and string). Parse text formats first, e.g. parseAeneas() from @waveform-playlist/annotations.

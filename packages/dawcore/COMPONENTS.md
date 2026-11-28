@@ -200,7 +200,7 @@ Boundary edits (drag or `moveEndBoundary`) clamp `end` to the parent `<daw-edito
 
 ### `<daw-annotation>`
 
-Declarative annotation data element (light DOM). Its `start`/`end` attributes and text content ARE the single source of truth — must be a child of `<daw-annotation-track>`.
+Declarative annotation data element (light DOM). Its `start`/`end` attributes and text content ARE the single source of truth — must be a child of `<daw-annotation-track>`. The track sorts its children by `start`, so their order in the page does not matter; each annotation must start before it ends, and no two may overlap (they may touch). Nothing checks those two: an edge drag or a boundary method on a list that breaks them stops at or moves the wrong annotation.
 
 **Attributes:**
 
