@@ -105,6 +105,7 @@
     "selection-context",
     "selection-drag-commits-on-release",
     "selection-drag-release-outside",
+    "set-selection-ordered-pair",
     "shared-effect-registry",
     "shared-hooks-and-controls",
     "shared-pan-stage",
