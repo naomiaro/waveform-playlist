@@ -102,7 +102,7 @@ Waveform-playlist is a multitrack Web Audio editor and player with HTML canvas w
 
 **The "Before" half of an upgrade snippet is checked against the old source too.** On #812 part 6 the first `useMidiTracks` snippet had `name: 'Piano'` on a `src` config before and on `loadMidiTracks` after; the hook ignored `name` for a file (`git show dev:<file>`), the function applies it, so the two were not equivalent. For each option copied across, read what the removed code did with it.
 
-**A rename entry goes first, and the rest of the upgrade guide uses the new names, "Before" samples and Find patterns included (maintainer, #957).** The "Rename first" entry has the old-to-new table and a `grep -rnwE` Find; names on `dev` only (`git show origin/main:<file>`; a type can exist there unexported, as `PlaylistInfo` did) get no row.
+**A rename entry goes first, and the rest of the upgrade guide uses the new names, "Before" samples and Find patterns included (maintainer, #957).** The "Rename first" entry has the old-to-new table and a `grep -rnwE` Find. Names on `dev` only get no row (skill `design-proposals`, "Removing, moving and renaming"): check each with `git show origin/main:<file>`, since a type can exist there unexported, as `PlaylistInfo` did.
 
 **Render a CSS or markup example before committing it.** The first `data-selected` example (an `outline` on the row) was invisible in the browser. Inject it with `page.addStyleTag` on an example page and look at a screenshot.
 
@@ -152,7 +152,7 @@ Task-specific notes live in project skills (`.claude/skills/<name>/SKILL.md`), l
 
 ### Unused Code Is Removed
 
-**Unused code is removed, without asking (maintainer, 2026-11-28).** The one exception is a name exported on purpose for third parties (documented for consumers). On #957 core's `PlaylistConfig` (read by nothing since #265) was removed.
+**Unused code is removed, without asking (maintainer, 2026-11-28).** The one exception is a name exported on purpose for third parties (documented for consumers). On #957 core's `PlaylistConfig` (added in #265 and never read) was removed. "Unused" is checked by its readers first (skill `design-proposals`).
 
 ### One Owner per Exported Name (#770)
 
