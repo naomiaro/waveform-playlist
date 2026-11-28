@@ -553,4 +553,21 @@ describe('calls made while the engine is being rebuilt (#826)', () => {
     const plays = view.adapters[1].calls.filter((call) => call.method === 'play');
     expect(plays[plays.length - 1].args).toEqual([5, 7]);
   });
+
+  // #825: the queued play was given the arguments as passed, so a reversed
+  // pair started open-ended from the larger time.
+  it('a reversed pair given to a play queued behind the rebuild plays the ordered range', async () => {
+    const view = await mountReady();
+    act(() => probe.setSelection(1, 2));
+    await act(async () => {
+      await probe.play();
+    });
+
+    const finishBuild = startHeldRebuild(view);
+    act(() => probe.setSelection(7, 5));
+    await finishBuild();
+
+    const plays = view.adapters[1].calls.filter((call) => call.method === 'play');
+    expect(plays[plays.length - 1].args).toEqual([5, 7]);
+  });
 });

@@ -828,7 +828,8 @@ export const MediaElementPlaylistProvider: React.FC<MediaElementPlaylistProvider
     (requestedStart: number, requestedEnd: number) => {
       // Ordered and inside the audio, whoever asks: the highlight, the cursor
       // and what Play plays must be one range (typed times can be reversed
-      // or past the end; the multitrack engine orders its pair too).
+      // or past the end). The multitrack provider orders its pair too, and
+      // holds it at 0 only: its view can be drawn past the audio (#825).
       const length = latestAudioRef.current.waveformData.duration;
       const clamp = (time: number) => Math.max(0, Math.min(time, length));
       const start = clamp(Math.min(requestedStart, requestedEnd));

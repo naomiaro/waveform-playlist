@@ -1,0 +1,169 @@
+// @vitest-environment jsdom
+//
+// #825. `setSelection(start, end)` under WaveformPlaylistProvider takes its
+// two times in either order (`SelectionTimeInputs` passes typed times as
+// they are, so a start typed after the end arrives reversed). The selection
+// state ordered them; the cursor, the play-start position and a restarted
+// play used the arguments as given, so the cursor sat at the far end of the
+// highlight and a play during playback went on open-ended from there.
+//
+// Each time is held at 0 or later, and NOT at the end of the audio
+// (maintainer, 2026-11-28): a drag in a view that fills its container already
+// selects past the audio, and a click there puts the cursor past it too.
+import './jsdom-polyfills'; // must be first — sets globals the import graph needs
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { act, waitFor, cleanup } from '@testing-library/react';
+import React from 'react';
+import { renderWithArrangement, type ArrangementRender } from './helpers/arrangementProvider';
+import {
+  useCurrentTime,
+  useEditorControls,
+  useEngineRefs,
+  useIsPlaying,
+  usePlaybackControls,
+  usePlaylistTimeline,
+  useSelection,
+} from '../contexts/playlistContexts';
+import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
+import type { PlaylistEngine } from '@waveform-playlist/engine';
+
+const SAMPLE_RATE = 48000;
+const AUDIO_SECONDS = 10;
+
+function makeTrack(id: string): ClipTrack {
+  const clip = {
+    id: `${id}-clip`,
+    startSample: 0,
+    durationSamples: AUDIO_SECONDS * SAMPLE_RATE,
+    offsetSamples: 0,
+    sampleRate: SAMPLE_RATE,
+  } as AudioClip;
+  return {
+    id,
+    name: id,
+    clips: [clip],
+    muted: false,
+    soloed: false,
+    volume: 1,
+    pan: 0,
+  } as ClipTrack;
+}
+
+interface Probe {
+  selection: ReturnType<typeof useSelection>;
+  currentTime: number;
+  isPlaying: boolean;
+  isReady: boolean;
+  controls: Pick<ReturnType<typeof usePlaybackControls>, 'setSelection' | 'play' | 'stop'>;
+  setCurrentTime: (time: number) => void;
+  engine: () => PlaylistEngine | null;
+}
+
+let probe: Probe;
+
+const ProbeChild: React.FC = () => {
+  const selection = useSelection();
+  const { currentTime } = useCurrentTime();
+  const isPlaying = useIsPlaying();
+  const { isReady } = usePlaylistTimeline();
+  const { setSelection, play, stop } = usePlaybackControls();
+  const { setCurrentTime } = useEditorControls();
+  const { playoutRef } = useEngineRefs();
+  probe = {
+    selection,
+    currentTime,
+    isPlaying: isPlaying.isPlaying,
+    isReady,
+    controls: { setSelection, play, stop },
+    setCurrentTime,
+    engine: () => playoutRef.current,
+  };
+  return null;
+};
+
+async function mountReady(): Promise<ArrangementRender> {
+  const view = renderWithArrangement([makeTrack('track-a')], { children: <ProbeChild /> });
+  await waitFor(() => expect(probe.isReady).toBe(true));
+  return view;
+}
+
+/** The arguments of the last `method` call the current adapter was given. */
+function lastCall(view: ArrangementRender, method: string): unknown[] | undefined {
+  const calls = view.adapters[view.adapters.length - 1].calls;
+  const matching = calls.filter((call) => call.method === method);
+  return matching[matching.length - 1]?.args;
+}
+const lastPlay = (view: ArrangementRender) => lastCall(view, 'play');
+
+describe('setSelection under WaveformPlaylistProvider uses the ordered pair (#825)', () => {
+  afterEach(async () => {
+    await act(async () => {
+      cleanup();
+    });
+    vi.restoreAllMocks();
+  });
+
+  it('a reversed pair while stopped: the cursor goes to the smaller time', async () => {
+    await mountReady();
+    act(() => probe.controls.setSelection(3, 1));
+    expect(probe.selection).toEqual({ selectionStart: 1, selectionEnd: 3 });
+    expect(probe.currentTime).toBe(1);
+  });
+
+  it('a reversed pair while stopped: Stop returns the cursor to the smaller time', async () => {
+    await mountReady();
+    act(() => probe.controls.setSelection(3, 1));
+    // Moves the cursor and nothing else, so what Stop returns to is still
+    // the start setSelection recorded.
+    act(() => probe.setCurrentTime(2));
+    act(() => probe.controls.stop());
+    expect(probe.currentTime).toBe(1);
+  });
+
+  it('a reversed pair during playback plays the range, from the smaller time to the larger', async () => {
+    const view = await mountReady();
+    await act(async () => {
+      await probe.controls.play(0);
+    });
+    expect(probe.isPlaying).toBe(true);
+
+    act(() => probe.controls.setSelection(3, 1));
+    // The seek between the engine's stop and play: what the position reads
+    // in that window.
+    expect(lastCall(view, 'seek')).toEqual([1]);
+    expect(lastPlay(view)).toEqual([1, 3]);
+    expect(probe.currentTime).toBe(1);
+
+    // The play it started is a selection play: Stop returns to its start.
+    act(() => probe.controls.stop());
+    expect(probe.currentTime).toBe(1);
+  });
+
+  it('a time before 0 is held at 0, in the highlight, the cursor and the engine', async () => {
+    await mountReady();
+    act(() => probe.controls.setSelection(2, -1.5));
+    expect(probe.selection).toEqual({ selectionStart: 0, selectionEnd: 2 });
+    expect(probe.currentTime).toBe(0);
+    expect(probe.engine()!.getState()).toMatchObject({ selectionStart: 0, selectionEnd: 2 });
+
+    act(() => probe.controls.setSelection(-3, -1));
+    expect(probe.selection).toEqual({ selectionStart: 0, selectionEnd: 0 });
+    expect(probe.currentTime).toBe(0);
+  });
+
+  it('a range past the end of the audio is kept as given (not held to the audio)', async () => {
+    const view = await mountReady();
+    act(() => probe.controls.setSelection(AUDIO_SECONDS + 4, AUDIO_SECONDS - 2));
+    expect(probe.selection).toEqual({
+      selectionStart: AUDIO_SECONDS - 2,
+      selectionEnd: AUDIO_SECONDS + 4,
+    });
+    expect(probe.currentTime).toBe(AUDIO_SECONDS - 2);
+
+    await act(async () => {
+      await probe.controls.play(0);
+    });
+    act(() => probe.controls.setSelection(AUDIO_SECONDS + 6, AUDIO_SECONDS + 1));
+    expect(lastPlay(view)).toEqual([AUDIO_SECONDS + 1, AUDIO_SECONDS + 6]);
+  });
+});

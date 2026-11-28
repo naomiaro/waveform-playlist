@@ -278,7 +278,9 @@ interface PlaybackControlsContextValue {
   stop: () => void;
   /** Moves the cursor, clamped to the audio. During playback, playback restarts there. */
   seekTo: (time: number) => void;
-  /** Sets the selected range and moves the cursor to its start. During playback, playback
+  /** Sets the selected range and moves the cursor to its start. The two times may come in
+   *  either order (the smaller is the start), and each is held at 0 or later; under
+   *  MediaElementPlaylistProvider also at the length of the audio. During playback, playback
    *  restarts: a range is played start to end (open-ended under WaveformPlaylistProvider with
    *  looping on), a collapsed one carries on from there. */
   setSelection: (start: number, end: number) => void;

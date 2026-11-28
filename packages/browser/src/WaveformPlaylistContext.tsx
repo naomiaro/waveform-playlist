@@ -1149,8 +1149,12 @@ const ProviderOnArrangement: React.FC<WaveformPlaylistProviderProps> = ({
 
   // Selection — wraps hook setter with playback side-effects (provider concern).
   const setSelection = useCallback(
-    (start: number, end: number) => {
-      setSelectionEngine(start, end);
+    (requestedStart: number, requestedEnd: number) => {
+      // The pair as the selection state stored it: in order, each 0 or
+      // later. The cursor, the play-start position and what plays are taken
+      // from it, never from the arguments, so they agree with the highlight
+      // also for a reversed pair (a start typed after the end, #825).
+      const { start, end } = setSelectionEngine(requestedStart, requestedEnd);
       setCurrentTimeRefs(start);
       setCurrentTime(start);
 
