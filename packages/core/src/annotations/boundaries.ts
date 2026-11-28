@@ -29,111 +29,103 @@ export interface AnnotationBoundaryUpdate {
   linkEndpoints: boolean;
 }
 
+/** The two unit constants, resolved from `AnnotationBoundaryOptions`. */
+interface BoundaryUnits {
+  linkThreshold: number;
+  minDuration: number;
+}
+
 /**
  * Pure boundary-update logic shared by the React annotations package and the
- * dawcore annotation web components. Handles linked endpoints (moving one edge
- * drags the linked neighbor edge, with cascade) and collision push-back.
- * Returns a NEW array; never mutates inputs.
+ * dawcore annotation web components. Returns a NEW array; never mutates inputs.
+ *
+ * With `linkEndpoints`, an edge within the link threshold of its neighbour's
+ * edge moves that edge with it, and stops where the neighbour reaches the
+ * minimum duration, so the two never overlap; annotations further along are
+ * not moved (#748). An edge further from its neighbour stops when it reaches
+ * it. Without `linkEndpoints`, an edge dragged into a neighbour pushes the
+ * neighbour's edge, and a pushed end pushes the starts that follow.
  */
 export function updateAnnotationBoundaries(
   params: AnnotationBoundaryUpdate,
   options: AnnotationBoundaryOptions = {}
 ): AnnotationData[] {
-  const { annotationIndex, newTime, isDraggingStart, annotations, duration, linkEndpoints } =
-    params;
-  const linkThreshold = options.linkThreshold ?? LINK_THRESHOLD;
-  const minDuration = options.minDuration ?? MIN_ANNOTATION_DURATION;
+  const units: BoundaryUnits = {
+    linkThreshold: options.linkThreshold ?? LINK_THRESHOLD,
+    minDuration: options.minDuration ?? MIN_ANNOTATION_DURATION,
+  };
+  return params.isDraggingStart ? moveStart(params, units) : moveEnd(params, units);
+}
 
-  const updatedAnnotations = [...annotations];
+function moveStart(
+  { annotationIndex, newTime, annotations, linkEndpoints }: AnnotationBoundaryUpdate,
+  { linkThreshold, minDuration }: BoundaryUnits
+): AnnotationData[] {
+  const updated = [...annotations];
   const annotation = annotations[annotationIndex];
+  const prev = annotationIndex > 0 ? annotations[annotationIndex - 1] : undefined;
+  // The timeline's bounds come last: an annotation already shorter than the
+  // minimum stays inside them (#748).
+  const start = Math.max(0, Math.min(annotation.end - minDuration, newTime));
 
-  if (isDraggingStart) {
-    const constrainedStart = Math.min(annotation.end - minDuration, Math.max(0, newTime));
-
-    updatedAnnotations[annotationIndex] = { ...annotation, start: constrainedStart };
-
-    if (linkEndpoints && annotationIndex > 0) {
-      const prevAnnotation = updatedAnnotations[annotationIndex - 1];
-      if (Math.abs(prevAnnotation.end - annotation.start) < linkThreshold) {
-        // Linked edges share one position. Setting the neighbour's edge to the
-        // dragged edge (not moving it by the same amount) closes a gap smaller
-        // than the threshold instead of carrying it along for the whole drag.
-        updatedAnnotations[annotationIndex - 1] = {
-          ...prevAnnotation,
-          end: Math.max(prevAnnotation.start + minDuration, constrainedStart),
-        };
-      } else if (constrainedStart <= prevAnnotation.end) {
-        updatedAnnotations[annotationIndex] = {
-          ...updatedAnnotations[annotationIndex],
-          start: prevAnnotation.end,
-        };
-      }
-    } else if (
-      !linkEndpoints &&
-      annotationIndex > 0 &&
-      constrainedStart < updatedAnnotations[annotationIndex - 1].end
-    ) {
-      updatedAnnotations[annotationIndex - 1] = {
-        ...updatedAnnotations[annotationIndex - 1],
-        end: constrainedStart,
-      };
-    }
+  if (!prev) {
+    updated[annotationIndex] = { ...annotation, start };
+  } else if (linkEndpoints && Math.abs(prev.end - annotation.start) < linkThreshold) {
+    // Linked edges share one position. Setting the neighbour's edge to the
+    // dragged edge (not moving it by the same amount) closes a gap smaller
+    // than the threshold instead of carrying it along for the whole drag
+    // (#747). The shared edge goes no earlier than the previous annotation's
+    // minimum duration allows, or than where it is when that annotation is
+    // already shorter (#748).
+    const shared = Math.max(start, Math.min(prev.start + minDuration, prev.end));
+    updated[annotationIndex - 1] = { ...prev, end: shared };
+    updated[annotationIndex] = { ...annotation, start: shared };
+  } else if (linkEndpoints) {
+    updated[annotationIndex] = { ...annotation, start: Math.max(start, prev.end) };
   } else {
-    const constrainedEnd = Math.max(annotation.start + minDuration, Math.min(newTime, duration));
-
-    updatedAnnotations[annotationIndex] = { ...annotation, end: constrainedEnd };
-
-    if (linkEndpoints && annotationIndex < updatedAnnotations.length - 1) {
-      const nextAnnotation = updatedAnnotations[annotationIndex + 1];
-      if (Math.abs(nextAnnotation.start - annotation.end) < linkThreshold) {
-        // As above: the linked edge takes the dragged edge's position.
-        updatedAnnotations[annotationIndex + 1] = {
-          ...nextAnnotation,
-          start: Math.min(nextAnnotation.end - minDuration, constrainedEnd),
-        };
-
-        let currentIndex = annotationIndex + 1;
-        while (currentIndex < updatedAnnotations.length - 1) {
-          const current = updatedAnnotations[currentIndex];
-          const next = updatedAnnotations[currentIndex + 1];
-          if (Math.abs(next.start - current.end) < linkThreshold) {
-            const nextDelta = current.end - annotations[currentIndex].end;
-            updatedAnnotations[currentIndex + 1] = {
-              ...next,
-              start: Math.min(next.end - minDuration, next.start + nextDelta),
-            };
-            currentIndex++;
-          } else {
-            break;
-          }
-        }
-      } else if (constrainedEnd >= nextAnnotation.start) {
-        updatedAnnotations[annotationIndex] = {
-          ...updatedAnnotations[annotationIndex],
-          end: nextAnnotation.start,
-        };
-      }
-    } else if (
-      !linkEndpoints &&
-      annotationIndex < updatedAnnotations.length - 1 &&
-      constrainedEnd > updatedAnnotations[annotationIndex + 1].start
-    ) {
-      const nextAnnotation = updatedAnnotations[annotationIndex + 1];
-      updatedAnnotations[annotationIndex + 1] = { ...nextAnnotation, start: constrainedEnd };
-
-      let currentIndex = annotationIndex + 1;
-      while (currentIndex < updatedAnnotations.length - 1) {
-        const current = updatedAnnotations[currentIndex];
-        const next = updatedAnnotations[currentIndex + 1];
-        if (current.end > next.start) {
-          updatedAnnotations[currentIndex + 1] = { ...next, start: current.end };
-          currentIndex++;
-        } else {
-          break;
-        }
-      }
-    }
+    updated[annotationIndex] = { ...annotation, start };
+    if (start < prev.end) updated[annotationIndex - 1] = { ...prev, end: start };
   }
+  return updated;
+}
 
-  return updatedAnnotations;
+function moveEnd(
+  { annotationIndex, newTime, annotations, duration, linkEndpoints }: AnnotationBoundaryUpdate,
+  { linkThreshold, minDuration }: BoundaryUnits
+): AnnotationData[] {
+  const updated = [...annotations];
+  const annotation = annotations[annotationIndex];
+  const next = annotations[annotationIndex + 1] as AnnotationData | undefined;
+  const end = Math.min(duration, Math.max(annotation.start + minDuration, newTime));
+
+  if (!next) {
+    updated[annotationIndex] = { ...annotation, end };
+  } else if (linkEndpoints && Math.abs(next.start - annotation.end) < linkThreshold) {
+    // As in moveStart: the linked edge takes the dragged edge's position, no
+    // later than the next annotation's minimum duration allows.
+    const shared = Math.min(end, Math.max(next.end - minDuration, next.start));
+    updated[annotationIndex] = { ...annotation, end: shared };
+    updated[annotationIndex + 1] = { ...next, start: shared };
+  } else if (linkEndpoints) {
+    updated[annotationIndex] = { ...annotation, end: Math.min(end, next.start) };
+  } else {
+    updated[annotationIndex] = { ...annotation, end };
+    if (end > next.start) pushStartsForward(updated, annotationIndex, end);
+  }
+  return updated;
+}
+
+/**
+ * Unlinked collision: the annotation after `index` starts at `end`, and each
+ * following start that the previous end now passes is pushed to it. Writes
+ * into `updated`, the caller's fresh copy.
+ */
+function pushStartsForward(updated: AnnotationData[], index: number, end: number): void {
+  updated[index + 1] = { ...updated[index + 1], start: end };
+  for (let i = index + 1; i < updated.length - 1; i++) {
+    const current = updated[i];
+    const following = updated[i + 1];
+    if (!(current.end > following.start)) break;
+    updated[i + 1] = { ...following, start: current.end };
+  }
 }
