@@ -417,4 +417,26 @@ describe('SoundFontToneTrack startMidClipSources keeps to the clip window (#838)
     track.startMidClipSources(0.9, 0.1);
     expect(started).toEqual([[64, 0.1]]);
   });
+
+  it('a note that runs past the end of a clip is cut at its end, as the scheduled notes are', () => {
+    const track = new SoundFontToneTrack({
+      clips: [
+        {
+          notes: [{ midi: 60, name: 'C4', time: 0.5, duration: 2, velocity: 0.8 }],
+          startTime: 0,
+          duration: 1,
+          offset: 0,
+        },
+      ],
+      track: makeTrack(),
+      soundFontCache: cache,
+    });
+    const started: Array<[number, number]> = [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    vi.spyOn(track as any, 'triggerNote').mockImplementation((...args: unknown[]) => {
+      started.push([args[0] as number, Number((args[1] as number).toFixed(6))]);
+    });
+    track.startMidClipSources(0.75, 0.1);
+    expect(started).toEqual([[60, 0.25]]);
+  });
 });

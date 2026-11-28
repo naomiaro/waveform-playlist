@@ -138,7 +138,8 @@ export function calculateSplitPoint(splitSample: number, samplesPerPixel: number
  * are the source and each half is a window on them (`offsetSamples` and
  * `durationSamples`), the notes the Tone MIDI tracks play and the piano roll
  * draws. A note that crosses the split is released by the left half at the
- * split and struck again there by the right half.
+ * split (a SoundFont sample that does not loop rings on) and struck again
+ * there by the right half.
  * The left clip keeps the original's `id`; the right clip gets a new one.
  * If the clip has a name, suffixes " (1)" and " (2)" are appended.
  *

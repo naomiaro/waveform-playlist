@@ -60,7 +60,8 @@ export default function MidiSplitExamplePage(): React.ReactElement {
               Both halves of a split keep the clip's notes, channel and program; each half plays and
               draws the notes inside its own range. A note that crosses the split is played by both
               halves: the left half releases it at the split and the right half strikes it again
-              there
+              there (a SoundFont sample that does not loop, such as a piano, rings on past the
+              split)
             </li>
           </ul>
           <h3>Keyboard Shortcuts</h3>

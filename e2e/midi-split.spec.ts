@@ -36,12 +36,58 @@ async function paintedCanvases(container: ReturnType<Page['locator']>): Promise<
   );
 }
 
-/** Click inside the first clip of the clean guitar, `xOffset` px from its left edge, and press S. */
-async function splitCleanGuitar(page: Page, xOffset = 300) {
-  const clip = clipsOfRow(page, 0).first();
-  const box = await clip.boundingBox();
+/** A screenshot of the visible notes of the track at `index` (below its clip headers). */
+async function notesBand(page: Page, index: number): Promise<string> {
+  const row = await rowOf(page, index).boundingBox();
+  expect(row).toBeTruthy();
+  const viewport = page.viewportSize()!;
+  const width = Math.min(row!.width, viewport.width - row!.x);
+  const png = await page.screenshot({
+    clip: { x: row!.x, y: row!.y + 26, width, height: row!.height - 30 },
+  });
+  return png.toString('base64');
+}
+
+/** The fraction of pixels that differ visibly between two screenshots of one size. */
+async function differingFraction(page: Page, a: string, b: string): Promise<number> {
+  return page.evaluate(
+    async ([first, second]) => {
+      const pixels = async (base64: string) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${base64}`;
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(img, 0, 0);
+        return ctx.getImageData(0, 0, img.width, img.height).data;
+      };
+      const [pa, pb] = [await pixels(first), await pixels(second)];
+      let differing = 0;
+      for (let i = 0; i < pa.length; i += 4) {
+        const d =
+          Math.abs(pa[i] - pb[i]) +
+          Math.abs(pa[i + 1] - pb[i + 1]) +
+          Math.abs(pa[i + 2] - pb[i + 2]);
+        if (d > 48) differing++;
+      }
+      return differing / (pa.length / 4);
+    },
+    [a, b]
+  );
+}
+
+/** Click inside the first clip of the clean guitar, `xOffset` px from its left edge. */
+async function clickCleanGuitar(page: Page, xOffset: number) {
+  const box = await clipsOfRow(page, 0).first().boundingBox();
   expect(box).toBeTruthy();
   await page.mouse.click(box!.x + xOffset, box!.y + box!.height / 2);
+}
+
+/** Click inside the clean guitar's clip, `xOffset` px from its left edge, and press S. */
+async function splitCleanGuitar(page: Page, xOffset = 300) {
+  await clickCleanGuitar(page, xOffset);
   await page.keyboard.press('s');
 }
 
@@ -68,7 +114,11 @@ test.describe('MIDI Clip Splitting Example', () => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
 
-    await splitCleanGuitar(page);
+    await clickCleanGuitar(page, 300);
+    // Let the click's redraw (selected track, playhead) settle before the picture
+    await page.waitForTimeout(300);
+    const before = await notesBand(page, 0);
+    await page.keyboard.press('s');
 
     const halves = clipsOfRow(page, 0);
     await expect(halves).toHaveCount(2);
@@ -80,6 +130,10 @@ test.describe('MIDI Clip Splitting Example', () => {
       expect(await paintedCanvases(halves.nth(0))).toBeGreaterThan(0);
       expect(await paintedCanvases(halves.nth(1))).toBeGreaterThan(0);
     }).toPass({ timeout: 5000 });
+    // Each half draws the notes of its own range: the picture of the row does not change.
+    // A half that ignored its offset would draw the song's first notes again at the cut.
+    await page.waitForTimeout(300);
+    expect(await differingFraction(page, before, await notesBand(page, 0))).toBeLessThan(0.01);
     // The other tracks are untouched
     await expect(clipsOfRow(page, 1)).toHaveCount(1);
     await expect(clipsOfRow(page, 2)).toHaveCount(1);
@@ -99,6 +153,31 @@ test.describe('MIDI Clip Splitting Example', () => {
 
     await page.keyboard.press('ControlOrMeta+z');
     await expect(clipsOfRow(page, 0)).toHaveCount(1);
+  });
+
+  test('playback started inside the right half of a split runs with no page error', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await splitCleanGuitar(page, 100);
+    await expect(clipsOfRow(page, 0)).toHaveCount(2);
+    // Put the cursor inside the right half: playback starts there, mid-clip
+    await clickCleanGuitar(page, 250);
+    const timeDisplay = page.getByText(/^\d{2}:\d{2}:\d{2}\.\d{3}$/).first();
+    const seconds = async () => {
+      const [h, m, s] = ((await timeDisplay.textContent()) ?? '').split(':').map(Number);
+      return h * 3600 + m * 60 + s;
+    };
+    const start = await seconds();
+    expect(start).toBeGreaterThan(0);
+
+    await page.getByRole('button', { name: 'Play' }).click();
+    await expect(async () => {
+      expect(await seconds()).toBeGreaterThan(start + 1);
+    }).toPass({ timeout: 15000 });
+    await page.getByRole('button', { name: 'Stop' }).click();
+    expect(errors).toEqual([]);
   });
 
   test('playback runs across a split with no page error', async ({ page }) => {
