@@ -53,6 +53,7 @@
     "dawcore-time-parse-null",
     "derive-peaks-and-duration",
     "device-pixel-ratio-provider",
+    "drop-playlist-names",
     "dynamic-tracks-and-peaks-fixes",
     "effect-prepare-hook",
     "effects-chain-rewire",
