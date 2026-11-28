@@ -4,18 +4,21 @@ import {
   type DragDropManager,
   type DragOperation,
 } from '@dnd-kit/abstract';
-import { constrainClipDrag } from '@waveform-playlist/engine';
-import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
-import { sortedClipsOf } from '../utils/sortedClips';
+import { constrainClipDrag, trackClipSpans } from '@waveform-playlist/engine';
+import { isLoadingClip } from '@waveform-playlist/core';
+import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
 
 interface ClipCollisionOptions {
   /**
-   * The tracks to check against, or a function returning them. Pass a function
+   * The tracks to check against, or a function returning them: the
+   * arrangement's (`arrangement.getTracks()`), so that a clip still loading
+   * is a neighbour as it is for `moveClip` (#859); a `ClipTrack` of loaded
+   * clips works too. Pass a function
    * (reading a ref, say) to keep the configured modifier's identity stable while
    * tracks change, so the modifiers array handed to DragDropProvider is not
    * rebuilt on every edit.
    */
-  tracks: readonly ClipTrack[] | (() => readonly ClipTrack[]);
+  tracks: readonly ArrangementTrack[] | (() => readonly ArrangementTrack[]);
   samplesPerPixel: number;
 }
 
@@ -56,14 +59,19 @@ export class ClipCollisionModifier extends Modifier<
     const track = tracks[trackIndex];
     if (!track) return transform;
 
-    const clip = track.clips.find((c: AudioClip) => c.id === clipId);
+    const clip = track.clips.find((c): c is AudioClip => c.id === clipId && !isLoadingClip(c));
     if (!clip) return transform;
 
-    // Convert pixel delta to samples, constrain, convert back
+    // Convert pixel delta to samples, constrain as moveClip will (loading
+    // clips are neighbours too), convert back
     const deltaSamples = transform.x * samplesPerPixel;
-    const sortedClips = sortedClipsOf(track.clips);
-    const sortedIndex = sortedClips.findIndex((c: AudioClip) => c.id === clip.id);
-    const constrainedDelta = constrainClipDrag(clip, deltaSamples, sortedClips, sortedIndex);
+    const sortedClips = trackClipSpans(track.clips, clip.sampleRate);
+    const constrainedDelta = constrainClipDrag(
+      clip,
+      deltaSamples,
+      sortedClips,
+      sortedClips.indexOf(clip)
+    );
 
     return { x: constrainedDelta / samplesPerPixel, y: 0 };
   }

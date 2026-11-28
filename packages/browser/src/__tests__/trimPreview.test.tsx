@@ -11,9 +11,14 @@ import './jsdom-polyfills'; // must be first — sets globals the import graph n
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, renderHook, act, waitFor, cleanup } from '@testing-library/react';
 import React, { startTransition, use } from 'react';
-import { createValueSource } from '@waveform-playlist/core';
-import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
-import type { Arrangement, EditorEngine, PlayoutAdapter } from '@waveform-playlist/engine';
+import { createValueSource, isLoadingClip } from '@waveform-playlist/core';
+import type { ArrangementTrack, ClipTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
+import type {
+  Arrangement,
+  EditorEngine,
+  LoadSource,
+  PlayoutAdapter,
+} from '@waveform-playlist/engine';
 import type { EffectsFunction } from '@waveform-playlist/playout';
 
 const counts = vi.hoisted(() => ({
@@ -161,15 +166,18 @@ const App: React.FC<{ createAdapter: () => PlayoutAdapter; effects?: EffectsFunc
 };
 
 async function mount(
-  initial = initialTracks(),
-  createAdapter: () => PlayoutAdapter = singleAdapter()
+  initial: ArrangementTrack[] = initialTracks(),
+  createAdapter: () => PlayoutAdapter = singleAdapter(),
+  loadSource?: LoadSource
 ) {
+  // Ready waits for every source; with one still loading, wait for the engine.
+  const waitsForLoad = initial.some((t) => t.clips.some(isLoadingClip));
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'log').mockImplementation(() => {});
   // jsdom has no canvas: without this every drawn channel logs "Not implemented".
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   tracksChanged.mockClear();
-  arrangement = testArrangement(initial);
+  arrangement = testArrangement(initial, { loadSource });
   let version = arrangement.tracksVersion;
   arrangement.subscribe(() => {
     if (arrangement.tracksVersion === version) return;
@@ -177,7 +185,11 @@ async function mount(
     tracksChanged(arrangement.getTracks());
   });
   const view = render(<App createAdapter={createAdapter} />);
-  await waitFor(() => expect(probe.timeline.isReady).toBe(true));
+  await waitFor(() =>
+    waitsForLoad
+      ? expect(probe.engineRefs.playoutRef.current).toBeTruthy()
+      : expect(probe.timeline.isReady).toBe(true)
+  );
   await act(async () => {});
   // The engine attaching gives every clip its tick (one 'recompute'): not an edit.
   tracksChanged.mockClear();
@@ -572,6 +584,8 @@ function renderHandlers(
     ),
     trimClip: vi.fn(),
     moveClip: vi.fn(),
+    // An open trim follows changes of the tracks (#859); these never change.
+    subscribe: () => () => {},
   };
   const view = { sampleRate: SAMPLE_RATE, mono: false, indefinitePlayback: false };
   const zoom = { samplesPerPixel: SPP, canZoomIn: false, canZoomOut: false };
@@ -656,5 +670,54 @@ describe('the preview is computed as the release commits', () => {
     });
     expect(engine.trimClip).toHaveBeenCalledTimes(1);
     expect(engine.trimClip).toHaveBeenCalledWith('track-1', 'b', 'left', -limit);
+  });
+});
+
+describe('a trim next to a clip still loading (#859)', () => {
+  // t1: a (0..1 s), U loading at 1.2 s with no length known yet, b (2..3 s).
+  function withLoading(): ArrangementTrack[] {
+    const [t1, t2] = initialTracks();
+    const u: LoadingClip = { id: 'U', src: 'u.opus', start: 1.2 };
+    return [{ ...t1, clips: [t1.clips[0], u, t1.clips[1]] }, t2];
+  }
+  function heldLoad() {
+    let settle: (buffer: AudioBuffer) => void = () => {};
+    const loadSource: LoadSource = () =>
+      new Promise<AudioBuffer>((resolve) => {
+        settle = resolve;
+      });
+    const halfSecond = {
+      sampleRate: SAMPLE_RATE,
+      length: SAMPLE_RATE / 2,
+      duration: 0.5,
+      numberOfChannels: 1,
+      getChannelData: () => new Float32Array(SAMPLE_RATE / 2),
+    } as unknown as AudioBuffer;
+    return { loadSource, arrive: () => settle(halfSecond) };
+  }
+  const U_START = 1.2 * SAMPLE_RATE;
+
+  it('the trim stops at the start of a clip of unknown length', async () => {
+    await mount(withLoading());
+    dispatch('onDragStart', trimEvent(0));
+    dispatch('onDragMove', trimEvent(-1000));
+    expect(probe.preview()?.startSample).toBe(U_START + 1);
+  });
+
+  it('audio arriving under an open trim moves the preview; the release commits it', async () => {
+    const load = heldLoad();
+    await mount(withLoading(), singleAdapter(), load.loadSource);
+    dispatch('onDragStart', trimEvent(0));
+    dispatch('onDragMove', trimEvent(-1000));
+    expect(probe.preview()?.startSample).toBe(U_START + 1);
+
+    // U turns out to be half a second long: b's edge now stops at 1.7 s,
+    // and no pointer move follows.
+    await act(async () => load.arrive());
+    await waitFor(() => expect(probe.preview()?.startSample).toBe(U_START + SAMPLE_RATE / 2));
+
+    dispatch('onDragEnd', trimEvent(-1000));
+    const b = clipOf(arrangement.getTracks() as ClipTrack[], 'b');
+    expect(b?.startSample).toBe(U_START + SAMPLE_RATE / 2);
   });
 });

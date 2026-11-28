@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('@waveform-playlist/engine', () => ({
+vi.mock('@waveform-playlist/engine', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@waveform-playlist/engine')>()),
   constrainClipDrag: vi.fn(),
 }));
 
@@ -17,6 +18,7 @@ function makeClip(overrides: Partial<AudioClip> & { id: string }): AudioClip {
     startSample: 0,
     durationSamples: 44100,
     offsetSamples: 0,
+    sampleRate: 44100,
     ...overrides,
   } as AudioClip;
 }

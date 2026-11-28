@@ -1,8 +1,8 @@
 import React from 'react';
 import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstract';
-import type { AudioClip } from '@waveform-playlist/core';
+import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
+import { trackClipSpans } from '@waveform-playlist/engine';
 import { calculateBoundaryTrim } from '../utils/boundaryTrim';
-import { sortedClipsOf } from '../utils/sortedClips';
 import { loadedClipsOf } from '../utils/loadedTracks';
 import {
   useArrangement,
@@ -46,23 +46,17 @@ interface MoveDrag {
   clipId: string;
 }
 
-/** A track's clips in timeline order, and where `clip` sits in it. */
-function trimOrderFor(clips: readonly AudioClip[], clip: AudioClip) {
-  const sortedClips = sortedClipsOf(clips);
-  return { clips, sortedClips, sortedIndex: sortedClips.indexOf(clip) };
+/**
+ * What a trim of `clip` collides with, in timeline order (loaded clips and
+ * the spans of loading ones, as `trimClip` sees them: #859), and where the
+ * clip sits in it. `clips` is the array it was computed from.
+ */
+function trimOrderFor(track: ArrangementTrack, clip: AudioClip) {
+  const sortedClips = trackClipSpans(track.clips, clip.sampleRate);
+  return { clips: track.clips, sortedClips, sortedIndex: sortedClips.indexOf(clip) };
 }
 
 type TrimOrder = ReturnType<typeof trimOrderFor>;
-
-/** Whether every clip except the one with id `clipId` is the same object in both arrays. */
-function sameNeighbours(a: readonly AudioClip[], b: readonly AudioClip[], clipId: string): boolean {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    if (a[i].id !== clipId && a[i] !== b[i]) return false;
-  }
-  return true;
-}
 
 /** The geometry of a clip whose `boundary` has moved by `delta` samples. */
 function trimmedGeometry(original: Geometry, boundary: Boundary, delta: number): Geometry {
@@ -179,15 +173,20 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
   // The trimmed clip's neighbours in timeline order. Collision constraints
   // keep the clip between the same two neighbours, so the order found at drag
   // start holds for the drag and is not re-sorted on every pointer move.
-  // `clips` is the array it was computed from: if any OTHER clip of the track
-  // has been replaced since (an undo during the drag, a recording landing on
-  // the track, audio arriving for it), it is recomputed.
+  // `clips` is the array it was computed from: when the track's clips have
+  // been replaced since (a recording landing on the track, audio arriving for
+  // it), it is recomputed. The trimmed clip itself is not changed during the
+  // drag: it is a preview.
   const trimOrderRef = React.useRef<TrimOrder | null>(null);
   // The trim in progress, with the clip's bounds at drag start (each move is
   // computed from them, never from the previous move).
   const trimDragRef = React.useRef<TrimDrag | null>(null);
   // The delta (samples) of the last published preview: what the release sends.
   const lastBoundaryDeltaRef = React.useRef(0);
+  // The pointer's distance (px) from where the trim started, at the last
+  // move: a change of the tracks under the drag recomputes the preview from
+  // it, so the release commits what is shown without another move (#859).
+  const lastPixelDeltaRef = React.useRef<number | null>(null);
   // The move in progress: the clip's track by id, so a reorder before the
   // drop does not move a clip of another track.
   const moveDragRef = React.useRef<MoveDrag | null>(null);
@@ -224,6 +223,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       trimOrderRef.current = null;
       moveDragRef.current = null;
       lastBoundaryDeltaRef.current = 0;
+      lastPixelDeltaRef.current = null;
       // The row the drag began on is the arrangement's track at that index.
       const track = arrangement.getTracks()[data.trackIndex];
       if (!track) return;
@@ -248,35 +248,35 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
           offsetSamples: clip.offsetSamples,
         },
       };
-      trimOrderRef.current = trimOrderFor(clips, clip);
+      trimOrderRef.current = trimOrderFor(track, clip);
     },
     [arrangement, dragGuard, endGuard]
   );
 
-  const onDragMove = React.useCallback(
-    (event: DragMoveEvent) => {
-      const data = event.operation.source?.data as ClipDragData | undefined;
+  /**
+   * Publish the trim the pointer `pixelDelta` px from the drag's start asks
+   * for, constrained as the release will be (`arrangement.constrainTrimDelta`
+   * over the tracks as they are now).
+   */
+  const previewTrim = React.useCallback(
+    (pixelDelta: number) => {
       const drag = trimDragRef.current;
-      if (!data?.boundary || !drag || !trimOrderRef.current) return;
+      if (!drag || !trimOrderRef.current) return;
+      lastPixelDeltaRef.current = pixelDelta;
       // By the id captured at drag start: the track's row can move mid-drag
       // (a reorder), and `data.trackIndex` is the row it had then. While the
       // track is gone, a move does nothing.
       const track = arrangement.getTracks().find((t) => t.id === drag.trackId);
-      const currentClips = track ? loadedClipsOf(track) : undefined;
-      const clip = currentClips?.find((c) => c.id === drag.clipId);
-      if (!currentClips || !clip) return;
-      if (!sameNeighbours(trimOrderRef.current.clips, currentClips, drag.clipId)) {
-        trimOrderRef.current = trimOrderFor(currentClips, clip);
+      const clip = track ? loadedClipsOf(track).find((c) => c.id === drag.clipId) : undefined;
+      if (!track || !clip) return;
+      if (trimOrderRef.current.clips !== track.clips) {
+        trimOrderRef.current = trimOrderFor(track, clip);
       }
 
-      // The dragmove event is dispatched BEFORE position.current is updated (happens
-      // in a microtask), so the snapshot's position.current is stale. Use event.to
-      // (the pointer's current coordinates from the sensor) for the correct position.
-      const currentX = event.to?.x ?? event.operation.position.current.x;
       const proposed = proposedTrimDelta({
         drag,
         clip,
-        pixelDelta: currentX - event.operation.position.initial.x,
+        pixelDelta,
         samplesPerPixel,
         sampleRate,
         order: trimOrderRef.current,
@@ -300,6 +300,30 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       preview?.publish(next);
     },
     [samplesPerPixel, sampleRate, arrangement, preview]
+  );
+
+  // Audio that arrives (or any other change of the tracks) under an open trim
+  // can move the limit: the preview follows at once, not at the next move.
+  React.useEffect(
+    () =>
+      arrangement.subscribe(() => {
+        const pixelDelta = lastPixelDeltaRef.current;
+        if (trimDragRef.current && pixelDelta !== null) previewTrim(pixelDelta);
+      }),
+    [arrangement, previewTrim]
+  );
+
+  const onDragMove = React.useCallback(
+    (event: DragMoveEvent) => {
+      const data = event.operation.source?.data as ClipDragData | undefined;
+      if (!data?.boundary || !trimDragRef.current) return;
+      // The dragmove event is dispatched BEFORE position.current is updated (happens
+      // in a microtask), so the snapshot's position.current is stale. Use event.to
+      // (the pointer's current coordinates from the sensor) for the correct position.
+      const currentX = event.to?.x ?? event.operation.position.current.x;
+      previewTrim(currentX - event.operation.position.initial.x);
+    },
+    [previewTrim]
   );
 
   /** Ends a trim: one `trimClip` with the last preview's delta, the preview cleared with it. */
@@ -328,6 +352,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       trimOrderRef.current = null;
       moveDragRef.current = null;
       lastBoundaryDeltaRef.current = 0;
+      lastPixelDeltaRef.current = null;
 
       // Canceled (Escape, focus loss, unmount): nothing was changed but the
       // preview. A canceled move needs nothing: the Feedback plugin puts the

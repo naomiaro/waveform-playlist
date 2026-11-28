@@ -1,5 +1,6 @@
 import type { AudioClip } from '@waveform-playlist/core';
 import { constrainBoundaryTrim } from '@waveform-playlist/engine';
+import type { ClipSpan } from '@waveform-playlist/engine';
 
 /**
  * Result of a boundary trim calculation — the new clip dimensions
@@ -24,8 +25,8 @@ export interface CalculateBoundaryTrimParams {
   sampleRate: number;
   /** Which boundary is being dragged */
   boundary: 'left' | 'right';
-  /** Clips on the same track, sorted by startSample (for collision detection) */
-  sortedClips: AudioClip[];
+  /** What the clip collides with on its track, sorted by startSample (`trackClipSpans`) */
+  sortedClips: readonly ClipSpan[];
   /** Index of the clip being trimmed within sortedClips */
   sortedIndex: number;
 }
