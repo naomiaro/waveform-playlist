@@ -86,7 +86,7 @@ interface AnnotationData {
 |------|----------------------|
 | Every `start` and `end` is a finite number (seconds). | Yes: a `TypeError` (see [What the Store Refuses](#what-the-store-refuses)) |
 | No two annotations have the same `id`. | Yes: a `TypeError` |
-| Each annotation starts before it ends. | No |
+| No annotation ends before it starts (a start equal to its end is allowed). | No |
 | The annotations are in time order, by `start`. | No |
 | No two annotations overlap. They may touch: one's `end` equal to the next one's `start`. | No |
 
@@ -235,7 +235,7 @@ Return `current` to refuse; do not throw. A throw from `beforeChange` reaches th
 
 ### What the Store Refuses
 
-Every list the store is given (the initial list, `set`, what `update`'s function returns, what `beforeChange` returns) is checked: each annotation has a finite numeric `start` and `end`, and no two annotations have the same `id`. A list that fails either check throws a `TypeError` from the call, and the store keeps its value. The store does not check the order of the list, overlaps, or that each annotation starts before it ends (see [What a List Must Be](#what-a-list-must-be)):
+Every list the store is given (the initial list, `set`, what `update`'s function returns, what `beforeChange` returns) is checked: each annotation has a finite numeric `start` and `end`, and no two annotations have the same `id`. A list that fails either check throws a `TypeError` from the call, and the store keeps its value. The store does not check the order of the list, overlaps, or that no annotation ends before it starts (see [What a List Must Be](#what-a-list-must-be)):
 
 ```text
 [waveform-playlist] Invalid annotations: annotation "f001" needs numeric start and end (got string and string). Parse text formats first, e.g. parseAeneas() from @waveform-playlist/annotations.
