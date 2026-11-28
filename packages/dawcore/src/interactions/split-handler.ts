@@ -78,12 +78,9 @@ function canSplitAtTime(host: SplitHost, time: number): boolean {
 
   const atSample = Math.round(time * host.effectiveSampleRate);
   const clip = findClipAtSample(track.clips, atSample);
-  if (!clip) return false;
-
-  // MIDI clip splitting requires note slicing — not implemented yet.
-  if (clip.midiNotes != null) return false;
-
-  return true;
+  // A MIDI clip splits like an audio clip: both halves keep its notes, each a
+  // window on them (#838).
+  return clip !== undefined;
 }
 
 /** Core split logic — finds clip at position, calls engine, diffs state for the right half's new id. */

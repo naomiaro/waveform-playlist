@@ -22,6 +22,7 @@ import {
   MusicNotesIcon,
   MetronomeIcon,
   PlugsConnectedIcon,
+  ScissorsIcon,
 } from '@phosphor-icons/react';
 import styles from './examples.module.css';
 
@@ -166,6 +167,13 @@ const examples = [
     path: 'midi',
     category: 'playback',
     icon: <MusicNotesIcon weight="light" aria-hidden="true" />,
+  },
+  {
+    title: 'MIDI Clip Splitting',
+    description: 'Cut the notes. Keep them all.',
+    path: 'midi-split',
+    category: 'advanced',
+    icon: <ScissorsIcon weight="light" aria-hidden="true" />,
   },
   {
     title: 'MIR Spectrogram',

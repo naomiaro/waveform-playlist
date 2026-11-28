@@ -518,6 +518,61 @@ describe('MidiToneTrack', () => {
     });
   });
 
+  describe('startMidClipSources keeps to the clip window (#838)', () => {
+    // A clip split at 1 s: both halves hold the same notes, each plays its window.
+    const notes = [
+      { midi: 60, name: 'C4', time: 0.25, duration: 0.5, velocity: 0.8 },
+      { midi: 64, name: 'E4', time: 0.75, duration: 0.5, velocity: 0.6 },
+      { midi: 67, name: 'G4', time: 1.5, duration: 0.25, velocity: 1 },
+    ];
+    const halves = () =>
+      createTrack({
+        clips: [
+          makeMidiClip({ notes, startTime: 0, duration: 1, offset: 0 }),
+          makeMidiClip({ notes, startTime: 1, duration: 1, offset: 1 }),
+        ],
+        track: makeTrack({ startTime: 0 }),
+      });
+    const triggered = () =>
+      mockTriggerAttackRelease.mock.calls.map(([name, duration]) => [
+        name,
+        Number(duration.toFixed(6)),
+      ]);
+
+    it('the right half starts only the notes of its window, for what is left of them', () => {
+      halves().startMidClipSources(1.1, 0.1);
+      // E4 sounds 1.0–1.25 in the right half; C4 ended at 0.75, before its window.
+      expect(triggered()).toEqual([['E4', 0.15]]);
+    });
+
+    it('nothing is started where the window holds no sounding note', () => {
+      halves().startMidClipSources(1.3, 0.1);
+      expect(mockTriggerAttackRelease).not.toHaveBeenCalled();
+    });
+
+    it('the left half cuts a crossing note at the split', () => {
+      halves().startMidClipSources(0.9, 0.1);
+      // E4 runs to 1.25 in the source; the left half's window ends at 1.0.
+      expect(triggered()).toEqual([['E4', 0.1]]);
+    });
+
+    it('a note that runs past the end of a clip is cut at its end, as the scheduled notes are', () => {
+      const track = createTrack({
+        clips: [
+          makeMidiClip({
+            notes: [{ midi: 60, name: 'C4', time: 0.5, duration: 2, velocity: 0.8 }],
+            startTime: 0,
+            duration: 1,
+            offset: 0,
+          }),
+        ],
+        track: makeTrack({ startTime: 0 }),
+      });
+      track.startMidClipSources(0.75, 0.1);
+      expect(triggered()).toEqual([['C4', 0.25]]);
+    });
+  });
+
   describe('stopAllSources resilience', () => {
     it('releases percussion synths even when the melodic releaseAll throws', () => {
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});

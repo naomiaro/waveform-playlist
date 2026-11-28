@@ -133,6 +133,13 @@ export function calculateSplitPoint(splitSample: number, samplesPerPixel: number
  *
  * The left clip retains the original fadeIn; the right clip retains the original fadeOut.
  * Both clips share the same waveformData reference and the same `src`.
+ * A MIDI clip's halves both keep its whole `midiNotes` list (the same array),
+ * `midiChannel` and `midiProgram` (#838): like an audio clip's buffer, the notes
+ * are the source and each half is a window on them (`offsetSamples` and
+ * `durationSamples`), the notes the Tone MIDI tracks play and the piano roll
+ * draws. A note that crosses the split is released by the left half at the
+ * split (a SoundFont sample that does not loop rings on) and struck again
+ * there by the right half.
  * The left clip keeps the original's `id`; the right clip gets a new one.
  * If the clip has a name, suffixes " (1)" and " (2)" are appended.
  *
@@ -146,6 +153,12 @@ export function splitClip(
 ): { left: AudioClip; right: AudioClip } {
   const leftDuration = splitSample - clip.startSample;
   const rightDuration = clip.durationSamples - leftDuration;
+
+  const midi = {
+    midiNotes: clip.midiNotes,
+    midiChannel: clip.midiChannel,
+    midiProgram: clip.midiProgram,
+  };
 
   const leftName = clip.name ? `${clip.name} (1)` : undefined;
   const rightName = clip.name ? `${clip.name} (2)` : undefined;
@@ -166,6 +179,7 @@ export function splitClip(
       audioBuffer: clip.audioBuffer,
       waveformData: clip.waveformData,
       src: clip.src,
+      ...midi,
     }),
     id: clip.id,
   };
@@ -183,6 +197,7 @@ export function splitClip(
     audioBuffer: clip.audioBuffer,
     waveformData: clip.waveformData,
     src: clip.src,
+    ...midi,
   });
 
   return { left, right };
