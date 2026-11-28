@@ -22,6 +22,7 @@ const ROUTES = [
   '/examples/media-element',
   '/examples/media-element-annotations',
   '/examples/midi',
+  '/examples/midi-split',
   '/examples/mir-spectrogram',
   '/examples/mobile-annotations',
   '/examples/mobile-multi-clip',

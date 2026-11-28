@@ -1,0 +1,121 @@
+import { test, expect, type Page } from '@playwright/test';
+
+/**
+ * MIDI clip splitting example (#838)
+ *
+ * The page loads RedHotChiliPeppers-ScarTissue.mid (three tracks, one clip
+ * each) and shows clip headers. Clicking inside a clip selects its track and
+ * puts the playhead there; S splits the clip at the playhead. Both halves keep
+ * the clip's notes, and each draws the part inside its own range.
+ */
+
+const TRACK_NAMES = ['Electric Guitar (Clean)', 'Distortion Guitar', 'Electric Bass (Finger)'];
+
+/** The track row of the track at `index`, in file order (the rows follow it). */
+const rowOf = (page: Page, index: number) => page.locator('[data-track-row]').nth(index);
+
+/** The clip containers of the track at `index`. */
+const clipsOfRow = (page: Page, index: number) =>
+  rowOf(page, index).locator('[data-clip-container]');
+
+/** A clip header in the track at `index`, by its exact text (headers without a drag provider carry no data attribute). */
+const headerOf = (page: Page, index: number, text: string) =>
+  rowOf(page, index).getByText(text, { exact: true });
+
+/** How many canvases inside `container` have at least one painted pixel. */
+async function paintedCanvases(container: ReturnType<Page['locator']>): Promise<number> {
+  return container.evaluate(
+    (el) =>
+      Array.from(el.querySelectorAll('canvas')).filter((canvas) => {
+        const ctx = canvas.getContext('2d');
+        if (!ctx || canvas.width === 0 || canvas.height === 0) return false;
+        const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) return true;
+        return false;
+      }).length
+  );
+}
+
+/** Click inside the first clip of the clean guitar, `xOffset` px from its left edge, and press S. */
+async function splitCleanGuitar(page: Page, xOffset = 300) {
+  const clip = clipsOfRow(page, 0).first();
+  const box = await clip.boundingBox();
+  expect(box).toBeTruthy();
+  await page.mouse.click(box!.x + xOffset, box!.y + box!.height / 2);
+  await page.keyboard.press('s');
+}
+
+test.describe('MIDI Clip Splitting Example', () => {
+  test.beforeEach(async ({ page, baseURL }) => {
+    await page.goto(`${baseURL}/examples/midi-split`);
+    await page.waitForSelector('h1:has-text("MIDI Clip Splitting")', { timeout: 30000 });
+    await expect(page.locator('[data-track-row][data-track-kind="midi"]')).toHaveCount(3, {
+      timeout: 30000,
+    });
+  });
+
+  test('renders three MIDI tracks, one clip each, with a header named after its track', async ({
+    page,
+  }) => {
+    await expect(page.locator('[data-clip-container]')).toHaveCount(3);
+    for (const [index, name] of TRACK_NAMES.entries()) {
+      await expect(clipsOfRow(page, index)).toHaveCount(1);
+      await expect(headerOf(page, index, name)).toHaveCount(1);
+    }
+  });
+
+  test('S splits the clip under the playhead: two halves, both drawing notes', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+
+    await splitCleanGuitar(page);
+
+    const halves = clipsOfRow(page, 0);
+    await expect(halves).toHaveCount(2);
+    await expect(page.locator('[data-clip-container]')).toHaveCount(4);
+    // A header in the React view shows the track's name, so each half has one
+    await expect(headerOf(page, 0, TRACK_NAMES[0])).toHaveCount(2);
+    // Both halves keep the notes: each draws some (before #838 they lost them)
+    await expect(async () => {
+      expect(await paintedCanvases(halves.nth(0))).toBeGreaterThan(0);
+      expect(await paintedCanvases(halves.nth(1))).toBeGreaterThan(0);
+    }).toPass({ timeout: 5000 });
+    // The other tracks are untouched
+    await expect(clipsOfRow(page, 1)).toHaveCount(1);
+    await expect(clipsOfRow(page, 2)).toHaveCount(1);
+    expect(errors).toEqual([]);
+  });
+
+  test('Undo brings the clip back as one; Redo splits it again', async ({ page }) => {
+    await splitCleanGuitar(page);
+    await expect(clipsOfRow(page, 0)).toHaveCount(2);
+
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(clipsOfRow(page, 0)).toHaveCount(1);
+    await expect(headerOf(page, 0, TRACK_NAMES[0])).toHaveCount(1);
+
+    await page.getByRole('button', { name: 'Redo' }).click();
+    await expect(clipsOfRow(page, 0)).toHaveCount(2);
+
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(clipsOfRow(page, 0)).toHaveCount(1);
+  });
+
+  test('playback runs across a split with no page error', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    // Split near the start, then play from the start across the cut
+    await splitCleanGuitar(page, 40);
+    await expect(clipsOfRow(page, 0)).toHaveCount(2);
+    await page.keyboard.press('0');
+
+    await page.getByRole('button', { name: 'Play' }).click();
+    const timeDisplay = page.getByText(/^\d{2}:\d{2}:\d{2}\.\d{3}$/).first();
+    await expect(async () => {
+      const [h, m, s] = ((await timeDisplay.textContent()) ?? '').split(':').map(Number);
+      expect(h * 3600 + m * 60 + s).toBeGreaterThan(2);
+    }).toPass({ timeout: 15000 });
+    await page.getByRole('button', { name: 'Stop' }).click();
+    expect(errors).toEqual([]);
+  });
+});

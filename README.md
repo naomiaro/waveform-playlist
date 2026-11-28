@@ -123,6 +123,7 @@ This is the next API. The stable equivalent is in the [stable Getting Started](h
 | [Annotations](https://naomiaro.github.io/waveform-playlist/next/examples/annotations) | Time-synced text with keyboard navigation |
 | [Waveform Data](https://naomiaro.github.io/waveform-playlist/next/examples/waveform-data) | Pre-computed peaks for fast loading |
 | [MIDI](https://naomiaro.github.io/waveform-playlist/next/examples/midi) | MIDI file playback with piano roll and SoundFont samples |
+| [MIDI Clip Splitting](https://naomiaro.github.io/waveform-playlist/next/examples/midi-split) | Split MIDI clips at the playhead (S) and undo; clip headers show the halves |
 | [Beats & Bars](https://naomiaro.github.io/waveform-playlist/next/examples/beats-and-bars) | Tempo-synced timescale with beats and bars ruler |
 | [Fades](https://naomiaro.github.io/waveform-playlist/next/examples/fades) | Fade in/out with configurable curves |
 | [Stereo](https://naomiaro.github.io/waveform-playlist/next/examples/stereo) | Stereo waveform rendering and pan controls |
