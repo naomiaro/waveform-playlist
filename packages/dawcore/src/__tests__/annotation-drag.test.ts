@@ -84,10 +84,10 @@ describe('AnnotationDragHandler', () => {
     const down = fakePointer(boundary, 300); // at end=3s (100px/s)
     handler.onPointerDown(down, track);
     expect(down.stopPropagation).toHaveBeenCalled();
-    handler._onPointerMove(fakePointer(boundary, 350)); // +0.5s
-    expect(track.annotations[0].end).toBeCloseTo(3.5);
-    handler._onPointerUp(fakePointer(boundary, 350));
-    expect(track.annotations[0].end).toBeCloseTo(3.5);
+    handler._onPointerMove(fakePointer(boundary, 250)); // -0.5s (b at 3 s is a hard stop to the right)
+    expect(track.annotations[0].end).toBeCloseTo(2.5);
+    handler._onPointerUp(fakePointer(boundary, 250));
+    expect(track.annotations[0].end).toBeCloseTo(2.5);
   });
 
   it("a linked drag stops at the neighbour's minimum duration and follows the pointer back (#748)", () => {
@@ -104,12 +104,24 @@ describe('AnnotationDragHandler', () => {
     expect(track.annotations[1].start).toBeCloseTo(3.5);
   });
 
+  it('without link-endpoints, the next annotation is a hard stop for a dragged end (#748)', () => {
+    const boundary = lane.querySelector('.annotation-boundary') as HTMLElement;
+    handler.onPointerDown(fakePointer(boundary, 300), track); // a's end, at 3 s = b's start
+    handler._onPointerMove(fakePointer(boundary, 400)); // +1 s, into b
+    expect(track.annotations[0].end).toBe(3);
+    expect(track.annotations[1]).toMatchObject({ start: 3, end: 5 });
+    handler._onPointerMove(fakePointer(boundary, 250)); // back, away from b
+    handler._onPointerUp(fakePointer(boundary, 250));
+    expect(track.annotations[0].end).toBeCloseTo(2.5);
+    expect(track.annotations[1].start).toBe(3);
+  });
+
   it('pointercancel restores the drag-start snapshot', () => {
     const boundary = lane.querySelector('.annotation-boundary') as HTMLElement;
     handler.onPointerDown(fakePointer(boundary, 300), track);
-    handler._onPointerMove(fakePointer(boundary, 380));
-    expect(track.annotations[0].end).toBeCloseTo(3.8);
-    handler._onPointerCancel(fakePointer(boundary, 380));
+    handler._onPointerMove(fakePointer(boundary, 220));
+    expect(track.annotations[0].end).toBeCloseTo(2.2);
+    handler._onPointerCancel(fakePointer(boundary, 220));
     expect(track.annotations[0].end).toBeCloseTo(3); // restored
   });
 
@@ -130,8 +142,8 @@ describe('AnnotationDragHandler', () => {
     expect(handler.isActive).toBe(false);
     handler.onPointerDown(fakePointer(boundary, 300), track);
     expect(handler.isActive).toBe(true);
-    handler._onPointerMove(fakePointer(boundary, 380));
-    expect(track.annotations[0].end).toBeCloseTo(3.8);
+    handler._onPointerMove(fakePointer(boundary, 220));
+    expect(track.annotations[0].end).toBeCloseTo(2.2);
     handler.cancel();
     expect(track.annotations[0].end).toBeCloseTo(3);
     expect(handler.isActive).toBe(false);
@@ -209,33 +221,32 @@ describe('AnnotationDragHandler', () => {
     // b.start = 3s at 100px/s (_renderSpp 480 / 48000 sampleRate) = 300px.
     handler.onPointerDown(fakePointer(bBoundary, 300), track);
 
-    // Frame 1: drag start edge far left, from 300px to 40px -> newTime 0.4s.
-    // Core math (linkEndpoints=false): constrainedStart = min(b.end-0.1, max(0,0.4)) = 0.4;
-    // 0.4 < a.end(3) so a's end is pushed back to 0.4 (collision, not link).
-    handler._onPointerMove(fakePointer(bBoundary, 40));
+    // Frame 1: drag b's start right, from 300px to 350px -> 3.5 s.
+    handler._onPointerMove(fakePointer(bBoundary, 350));
     const aEl = track.annotationElements.find((el) => el.annotationId === 'a')!;
     const bEl = track.annotationElements.find((el) => el.annotationId === 'b')!;
-    expect(aEl.start).toBeCloseTo(1);
-    expect(aEl.end).toBeCloseTo(0.4);
-    expect(bEl.start).toBeCloseTo(0.4);
-    expect(bEl.end).toBeCloseTo(5);
+    expect(bEl.start).toBeCloseTo(3.5);
 
-    // Live start-sort order is now [b(0.4), a(1)] — flipped versus the
-    // drag-start snapshot order [a, b]. A second frame exercises the
-    // mismatch: with the OLD index-based write-back this cross-writes the
-    // two elements' data.
-    handler._onPointerMove(fakePointer(bBoundary, 20)); // -280px -> newTime 0.2s
-    // Core math (always recomputed from the FROZEN drag-start snapshot,
-    // where a.end is still 3): constrainedStart = min(4.9, 0.2) = 0.2;
-    // 0.2 < a.end(3) (frozen) so a's end -> 0.2, b's start -> 0.2.
+    // The page moves a past b during the drag, so the live start-sort order
+    // is now [b, a], flipped versus the drag-start snapshot order [a, b].
+    // (Until #748 the drag itself flipped it, by pushing a's end before its
+    // start; a neighbour is now a hard stop.) With the OLD index-based
+    // write-back, the next frame cross-writes the two elements' data.
+    aEl.start = 6;
+    aEl.end = 7;
+    expect(track.annotationElements.map((el) => el.annotationId)).toEqual(['b', 'a']);
+
+    handler._onPointerMove(fakePointer(bBoundary, 380)); // -> 3.8 s
+    // Core math runs on the FROZEN drag-start snapshot (a at 1–3), and the
+    // results are written by id: b's start 3.8, a back to its snapshot.
     expect(aEl.annotationId).toBe('a');
     expect(bEl.annotationId).toBe('b');
-    expect(aEl.start).toBeCloseTo(1); // a's start never touched by this drag
-    expect(aEl.end).toBeCloseTo(0.2);
-    expect(bEl.start).toBeCloseTo(0.2);
+    expect(bEl.start).toBeCloseTo(3.8);
     expect(bEl.end).toBeCloseTo(5); // b's end never touched by this drag
+    expect(aEl.start).toBeCloseTo(1);
+    expect(aEl.end).toBeCloseTo(3);
 
-    handler._onPointerUp(fakePointer(bBoundary, 20));
+    handler._onPointerUp(fakePointer(bBoundary, 380));
   });
 
   it('tick annotation drag edits ticks via beats-mode pixel math', async () => {

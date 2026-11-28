@@ -16,7 +16,7 @@ function unlessUnchanged(
  * a drag the end of the drawn timeline (#801). Clamped to 0 and to the
  * minimum duration before the end; with linked endpoints the touching
  * previous end moves with it and stops at that annotation's minimum duration;
- * without, the previous end is pushed back.
+ * otherwise the previous annotation's end is a hard stop.
  * Returns a new list, or `list` itself when nothing moved.
  */
 export function moveAnnotationStart(
@@ -40,8 +40,9 @@ export function moveAnnotationStart(
  * Move the end of `list[index]` by `delta` seconds, as the `{` and `}` keys
  * do, by the same rules: clamped to `duration` and to the minimum duration
  * after the start; with linked endpoints the touching next start moves with it
- * and stops at that annotation's minimum duration; without, the next start is
- * pushed forward. Returns a new list, or `list` itself when nothing moved.
+ * and stops at that annotation's minimum duration; otherwise the next
+ * annotation's start is a hard stop. Returns a new list, or `list` itself
+ * when nothing moved.
  */
 export function moveAnnotationEnd(
   list: readonly AnnotationData[],

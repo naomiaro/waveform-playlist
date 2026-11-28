@@ -39,16 +39,14 @@ interface BoundaryUnits {
  * Pure boundary-update logic of an annotation edge drag and of the boundary
  * keys, used by `@waveform-playlist/browser` and by the dawcore annotation
  * elements, and exported for a custom annotation UI. Returns a NEW array;
- * never mutates inputs.
+ * never mutates inputs. Expects annotations in time order that do not
+ * overlap; an overlapping list is invalid data (maintainer, #748).
  *
- * With `linkEndpoints`, an edge within the link threshold of its neighbour's
- * edge moves that edge with it, and stops where the neighbour reaches the
- * minimum duration, so the two never overlap; annotations further along are
- * not moved (#748). An edge further from its neighbour stops when it reaches
- * it. Without `linkEndpoints`, an edge dragged into a neighbour sets the
- * neighbour's edge to its own, with no limit (the neighbour can be left with
- * its start after its end); a later start that already overlapped the end
- * before it is moved to that end.
+ * A neighbour is a hard stop: a dragged edge stops at the neighbour's edge,
+ * and the neighbour does not move (#748). With `linkEndpoints`, a neighbour
+ * whose edge is within the link threshold is carried instead: its edge moves
+ * with the dragged edge, which stops where the neighbour reaches the minimum
+ * duration. Annotations further along never move.
  */
 export function updateAnnotationBoundaries(
   params: AnnotationBoundaryUpdate,
@@ -59,11 +57,6 @@ export function updateAnnotationBoundaries(
     minDuration: options.minDuration ?? MIN_ANNOTATION_DURATION,
   };
   return params.isDraggingStart ? moveStart(params, units) : moveEnd(params, units);
-}
-
-/** `value` held between `a` and `b`, in either order. */
-function between(value: number, a: number, b: number): number {
-  return Math.min(Math.max(a, b), Math.max(Math.min(a, b), value));
 }
 
 function moveStart(
@@ -85,20 +78,13 @@ function moveStart(
     // than the threshold instead of carrying it along for the whole drag
     // (#747). The shared edge goes no earlier than the previous annotation's
     // minimum duration allows, or than where it is when that annotation is
-    // already shorter (#748). It stays between where the dragged edge was and
-    // where it is going (`start`), which an input that already overlaps within
-    // the threshold would otherwise break; there `between` wins, and the
-    // neighbour's edge can stop up to that overlap short of its limit (below
-    // the minimum, or, for a neighbour already shorter, below where it was).
-    const limit = Math.min(prev.start + minDuration, prev.end);
-    const shared = between(Math.max(start, limit), annotation.start, start);
+    // already shorter (#748).
+    const shared = Math.max(start, Math.min(prev.start + minDuration, prev.end));
     updated[annotationIndex - 1] = { ...prev, end: shared };
     updated[annotationIndex] = { ...annotation, start: shared };
-  } else if (linkEndpoints) {
-    updated[annotationIndex] = { ...annotation, start: Math.max(start, prev.end) };
   } else {
-    updated[annotationIndex] = { ...annotation, start };
-    if (start < prev.end) updated[annotationIndex - 1] = { ...prev, end: start };
+    // A hard stop at the previous annotation's end (#748).
+    updated[annotationIndex] = { ...annotation, start: Math.max(start, prev.end) };
   }
   return updated;
 }
@@ -118,38 +104,13 @@ function moveEnd(
     updated[annotationIndex] = { ...annotation, end };
   } else if (linkEndpoints && Math.abs(next.start - annotation.end) < linkThreshold) {
     // As in moveStart: the linked edge takes the dragged edge's position, no
-    // later than the next annotation's minimum duration allows, and between
-    // where the dragged edge was and where it is going (`end`); where the two
-    // disagree, on an input that already overlaps, `between` wins.
-    const limit = Math.max(next.end - minDuration, next.start);
-    const shared = between(Math.min(end, limit), annotation.end, end);
+    // later than the next annotation's minimum duration allows.
+    const shared = Math.min(end, Math.max(next.end - minDuration, next.start));
     updated[annotationIndex] = { ...annotation, end: shared };
     updated[annotationIndex + 1] = { ...next, start: shared };
-  } else if (linkEndpoints) {
-    updated[annotationIndex] = { ...annotation, end: Math.min(end, next.start) };
   } else {
-    updated[annotationIndex] = { ...annotation, end };
-    if (end > next.start) return pushStartsForward(updated, annotationIndex, end);
+    // A hard stop at the next annotation's start (#748).
+    updated[annotationIndex] = { ...annotation, end: Math.min(end, next.start) };
   }
   return updated;
-}
-
-/**
- * Unlinked collision: a new list in which the annotation after `index` starts
- * at `end`. Each following start that the end before it passes is moved to
- * that end; only starts change, so on a list that did not overlap this moves
- * nothing past `index + 1`.
- */
-function pushStartsForward(
-  list: readonly AnnotationData[],
-  index: number,
-  end: number
-): AnnotationData[] {
-  const pushed = [...list];
-  pushed[index + 1] = { ...list[index + 1], start: end };
-  for (let i = index + 1; i < pushed.length - 1; i++) {
-    if (!(pushed[i].end > pushed[i + 1].start)) break;
-    pushed[i + 1] = { ...pushed[i + 1], start: pushed[i].end };
-  }
-  return pushed;
 }

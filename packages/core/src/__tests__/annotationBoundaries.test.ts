@@ -270,62 +270,7 @@ describe('updateAnnotationBoundaries', () => {
     expect(result[3]).toEqual(ann('d', 4.05, 6));
   });
 
-  it('linked mode: on a list that overlaps, the shared edge does not go back past where it was (#748)', () => {
-    // b is short and already overlaps a by 5 ms: a's end dragged right must
-    // not go back to b's start.
-    const end = updateAnnotationBoundaries({
-      annotationIndex: 0,
-      newTime: 1.2,
-      isDraggingStart: false,
-      annotations: [ann('a', 0, 1.005), ann('b', 1, 1.05)],
-      duration: 10,
-      linkEndpoints: true,
-    });
-    expect(end[0].end).toBe(1.005);
-    expect(end[1].start).toBe(1.005);
-    // a is 8 ms long and overlaps b by 3 ms: b's start dragged left must not
-    // go past where it was, which left b's start after a's end inverted.
-    const start = updateAnnotationBoundaries({
-      annotationIndex: 1,
-      newTime: 0.5,
-      isDraggingStart: true,
-      annotations: [ann('a', 1, 1.008), ann('b', 1.005, 2)],
-      duration: 10,
-      linkEndpoints: true,
-    });
-    expect(start[1].start).toBe(1.005);
-    expect(start[0]).toMatchObject({ start: 1, end: 1.005 });
-  });
-
-  it('linked mode: on lists that overlap within the threshold, the shared edge stays between the old edge and its target (#748)', () => {
-    // [list, dragged index, edge, newTime]
-    const cases: Array<[AnnotationData[], number, boolean, number]> = [
-      [[ann('a', 0, 1.006), ann('b', 1, 1.09)], 0, false, 1.5], // short b, drag right
-      [[ann('a', 0, 1.006), ann('b', 1, 1.09)], 0, false, 1.003], // short b, small step right
-      [[ann('a', 0, 1.009), ann('b', 1, 3)], 0, false, 0.5], // control: long b, drag left
-      [[ann('a', 0.95, 1.004), ann('b', 1, 2)], 1, true, 0.2], // short a, drag left
-      [[ann('a', 0.95, 1.004), ann('b', 1, 2)], 1, true, 0.999], // short a, small step left
-      [[ann('a', 0, 1.007), ann('b', 1, 2)], 1, true, 1.5], // control: long a, drag right
-    ];
-    for (const [annotations, annotationIndex, isDraggingStart, newTime] of cases) {
-      const result = updateAnnotationBoundaries({
-        annotationIndex,
-        newTime,
-        isDraggingStart,
-        annotations,
-        duration: 10,
-        linkEndpoints: true,
-      });
-      const old = isDraggingStart ? annotations[1].start : annotations[0].end;
-      const moved = isDraggingStart ? result[1].start : result[0].end;
-      expect(moved).toBeGreaterThanOrEqual(Math.min(old, newTime));
-      expect(moved).toBeLessThanOrEqual(Math.max(old, newTime));
-      expect(result[1].start).toBe(result[0].end);
-      for (const a of result) expect(a.end).toBeGreaterThanOrEqual(a.start);
-    }
-  });
-
-  it('unlinked mode: colliding start pushes previous end back', () => {
+  it('unlinked mode: the previous annotation is a hard stop for a dragged start (#748)', () => {
     const result = updateAnnotationBoundaries({
       annotationIndex: 1,
       newTime: 1.0,
@@ -334,8 +279,8 @@ describe('updateAnnotationBoundaries', () => {
       duration: 10,
       linkEndpoints: false,
     });
-    expect(result[1].start).toBeCloseTo(1.0);
-    expect(result[0].end).toBeCloseTo(1.0);
+    expect(result[1].start).toBe(1.5);
+    expect(result[0]).toEqual(ann('a', 0, 1.5));
   });
 
   it('linked mode: moving an end moves only the touching start; the rest of the chain stays', () => {
@@ -353,7 +298,7 @@ describe('updateAnnotationBoundaries', () => {
     expect(result[2]).toEqual(ann('c', 4, 6));
   });
 
-  it('unlinked mode: a colliding end pushes the next start, and not the start after it', () => {
+  it('unlinked mode: the next annotation is a hard stop for a dragged end (#748)', () => {
     const result = updateAnnotationBoundaries({
       annotationIndex: 0,
       newTime: 4.5,
@@ -362,26 +307,32 @@ describe('updateAnnotationBoundaries', () => {
       duration: 10,
       linkEndpoints: false,
     });
-    expect(result[0].end).toBeCloseTo(4.5);
-    expect(result[1].start).toBeCloseTo(4.5); // pushed
-    // b is left as (4.5, 4.2): only starts are pushed, and b's end (4.2) does
-    // not pass c's start, so c is not pushed.
-    expect(result[1].end).toBe(4.2);
-    expect(result[2].start).toBeCloseTo(4.2);
+    // Before #748, b's start was pushed to 4.5, past its own end (4.2).
+    expect(result[0].end).toBe(4);
+    expect(result[1]).toEqual(ann('b', 4, 4.2));
+    expect(result[2]).toEqual(ann('c', 4.2, 6));
   });
 
-  it('unlinked mode: a start that already overlapped the end before it is moved to that end', () => {
-    // b (3–4) and c (3.5–6) overlap before the drag.
-    const result = updateAnnotationBoundaries({
+  it('unlinked mode: touching annotations stay where they are when one is dragged into the other (#748)', () => {
+    const list = [ann('a', 0, 1), ann('b', 1, 2), ann('c', 2, 3)];
+    const end = updateAnnotationBoundaries({
       annotationIndex: 0,
-      newTime: 3.2,
+      newTime: 3.5,
       isDraggingStart: false,
-      annotations: [ann('a', 0, 2), ann('b', 3, 4), ann('c', 3.5, 6)],
+      annotations: list,
       duration: 10,
       linkEndpoints: false,
     });
-    expect(result[1].start).toBe(3.2);
-    expect(result[2].start).toBe(4);
+    expect(end).toEqual(list);
+    const start = updateAnnotationBoundaries({
+      annotationIndex: 2,
+      newTime: 0.5,
+      isDraggingStart: true,
+      annotations: list,
+      duration: 10,
+      linkEndpoints: false,
+    });
+    expect(start).toEqual(list);
   });
 });
 

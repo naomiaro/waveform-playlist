@@ -449,7 +449,7 @@ With `linkEndpoints` on:
 
 With `linkEndpoints` off:
 
-- An edge dragged past its neighbour's edge moves the neighbour's edge to where it is.
+- An edge stops at its neighbour's edge; the neighbour does not move. Between two annotations that touch, the shared edge can only move away from the neighbour: turn `linkEndpoints` on to move both.
 - Gaps between annotations stay.
 
 In both cases an annotation cannot be made shorter than 0.1 s by dragging one of its own edges.

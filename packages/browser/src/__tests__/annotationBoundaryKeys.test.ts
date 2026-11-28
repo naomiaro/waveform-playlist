@@ -10,6 +10,9 @@
 // duration or past a separated neighbour, and the two overlapped; they now
 // stop there, as a drag does), in 1 the carried edge by rounding (the old
 // keys moved it by the step, 0.09999999999999998, and now it is set, 0.1).
+// 24 unlinked cases changed too, two numbers each: the old keys pushed the
+// neighbour's edge (11 times past its other edge); a neighbour is now a hard
+// stop, and the edge stops at it.
 import { describe, it, expect } from 'vitest';
 import type { AnnotationData } from '@waveform-playlist/core';
 import { moveAnnotationEnd, moveAnnotationStart } from '../utils/annotationBoundaryKeys';
@@ -49,8 +52,8 @@ describe('moveAnnotationStart / moveAnnotationEnd', () => {
     }
   );
 
-  it('with linked endpoints, never leaves two annotations overlapping or one inverted (#748)', () => {
-    for (const { name, i, edge, d, link } of (baseline as Case[]).filter((c) => c.link)) {
+  it('never leaves two annotations overlapping or one inverted (#748)', () => {
+    for (const { name, i, edge, d, link } of baseline as Case[]) {
       const list = FIXTURES[name];
       const result =
         edge === 'start'
@@ -61,6 +64,14 @@ describe('moveAnnotationStart / moveAnnotationEnd', () => {
         if (k > 0) expect(a.start).toBeGreaterThanOrEqual(result[k - 1].end);
       });
     }
+  });
+
+  it('without linked endpoints, a neighbour is a hard stop (#748)', () => {
+    const list = FIXTURES.linked; // all touching
+    expect(moveAnnotationEnd(list, 0, 0.6, { linkEndpoints: false, duration: 10 })).toBe(list);
+    expect(moveAnnotationStart(list, 1, -0.01, { linkEndpoints: false })).toBe(list);
+    const gaps = FIXTURES.gaps; // a 0–1, b 1.5–2
+    expect(moveAnnotationEnd(gaps, 0, 5, { linkEndpoints: false, duration: 10 })[0].end).toBe(1.5);
   });
 
   it('with linked endpoints, an edge stops at a separated neighbour, as a drag does (#748)', () => {
