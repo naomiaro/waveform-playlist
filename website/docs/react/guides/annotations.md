@@ -64,6 +64,8 @@ The store still holds the annotations and `useAnnotations()` still returns them.
 
 `start` and `end` must be finite numbers (seconds), and no two annotations may have the same `id`. The store checks every annotation it is given, in every build, and throws a `TypeError` for a list that breaks either rule (see [What the store refuses](#what-the-store-refuses)). Convert Aeneas fragments with [`parseAeneas`](#aeneas-format) first.
 
+Keep the list in time order, without overlaps: see [What a List Must Be](#what-a-list-must-be).
+
 ## Annotation Structure
 
 ```typescript
@@ -77,6 +79,18 @@ interface AnnotationData {
   endTick?: number;
 }
 ```
+
+### What a List Must Be
+
+| Rule | Checked by the store |
+|------|----------------------|
+| Every `start` and `end` is a finite number (seconds). | Yes: a `TypeError` (see [What the Store Refuses](#what-the-store-refuses)) |
+| No two annotations have the same `id`. | Yes: a `TypeError` |
+| No annotation ends before it starts (a start equal to its end is allowed). | No |
+| The annotations are in time order, by `start`. | No |
+| No two annotations overlap. They may touch: one's `end` equal to the next one's `start`. | No |
+
+An edge drag and the boundary keys take an annotation's neighbours from its place in the list, so a list that breaks one of the last three rules gets edits that stop at or move the wrong annotation, or leave one ending before it starts. Sort the list before you give it to the store, and keep it sorted when you insert. An annotation may be shorter than the 0.1 s minimum of an edge drag (loaded that way).
 
 ## The Annotation Store
 
@@ -221,7 +235,7 @@ Return `current` to refuse; do not throw. A throw from `beforeChange` reaches th
 
 ### What the Store Refuses
 
-Every list the store is given (the initial list, `set`, what `update`'s function returns, what `beforeChange` returns) is checked: each annotation has a finite numeric `start` and `end`, and no two annotations have the same `id`. A list that fails either check throws a `TypeError` from the call, and the store keeps its value:
+Every list the store is given (the initial list, `set`, what `update`'s function returns, what `beforeChange` returns) is checked: each annotation has a finite numeric `start` and `end`, and no two annotations have the same `id`. A list that fails either check throws a `TypeError` from the call, and the store keeps its value. The store does not check the order of the list, overlaps, or that no annotation ends before it starts (see [What a List Must Be](#what-a-list-must-be)):
 
 ```text
 [waveform-playlist] Invalid annotations: annotation "f001" needs numeric start and end (got string and string). Parse text formats first, e.g. parseAeneas() from @waveform-playlist/annotations.
@@ -232,7 +246,7 @@ The id field of the annotation list writes nothing for a duplicate id and shows 
 
 ### Changes During an Edge Drag
 
-While an edge is dragged, the boxes and the list show the store's current list with the drag's moves on top. A change made elsewhere during the drag (a live feed that adds annotations, a text edit, a `set`) is drawn at once, and each move of the pointer is worked out over that current list: a neighbour your app moved during the drag is collided with where it is now, and an edge dragged into a neighbour still carries it along (see [Linked Endpoints](#linked-endpoints)).
+While an edge is dragged, the boxes and the list show the store's current list with the drag's moves on top. A change made elsewhere during the drag (a live feed that adds annotations, a text edit, a `set`) is drawn at once, and each move of the pointer is worked out over that current list: a neighbour your app moved during the drag stops the edge, or is carried by it, from where it is now, and with `linkEndpoints` on an edge dragged into a neighbour still carries it along (see [Linked Endpoints](#linked-endpoints)).
 
 The drag keeps the `start` and `end` of every annotation it has touched, the dragged one and each neighbour it moved, also one moved back to where it was. On release it writes those bounds, found by id in the store's list as it is then; nothing else is written, so an annotation added during the drag stays, and so does any other edit made elsewhere, except to the `start` and `end` of an annotation the drag has touched: those are the drag's.
 
@@ -277,7 +291,7 @@ What each option does:
 | Option | On |
 |--------|----|
 | `editable` | The boxes show a handle on each edge, and an edge can be dragged. In the list, the text and the id of a row can be edited in place, and the `actions` buttons are shown. |
-| `linkEndpoints` | See [Linked Endpoints](#linked-endpoints) for the edge drag. The boundary shortcuts read it too: with it on, a nudged edge moves the touching edge of the neighbour by the same step. It is also handed to list actions. |
+| `linkEndpoints` | See [Linked Endpoints](#linked-endpoints) for the edge drag. The boundary shortcuts read it too, and follow the same rules as a drag (their upper limit is the end of the audio): with it on, a nudged edge moves the touching edge of the neighbour with it, and stops at a neighbour it does not touch. It is also handed to list actions. |
 | `continuousPlay` | A clicked annotation plays from its start and playback runs on. Off: playback ends where the annotation ends. |
 
 ## The Two Components
@@ -444,13 +458,13 @@ The download button writes the provider's annotations as Aeneas JSON. Its props:
 
 With `linkEndpoints` on:
 
-- An edge that is within 10 ms of its neighbour's edge moves that edge with it, so the two annotations stay joined.
+- An edge that is within 10 ms of its neighbour's edge moves that edge with it, so the two annotations stay joined. It stops where the neighbour reaches 0.1 s; the neighbour is never covered, and the annotations after it do not move.
 - An edge that is further from its neighbour stops when it reaches the neighbour. From there the two edges touch, and a drag that goes on carries the neighbour's edge along.
 
 With `linkEndpoints` off:
 
-- An edge dragged past its neighbour's edge moves the neighbour's edge to where it is.
-- Gaps between annotations stay.
+- An edge stops at its neighbour's edge; the neighbour does not move. Between two annotations that touch, the shared edge can only move away from the neighbour: turn `linkEndpoints` on to move both.
+- A gap under 10 ms is not closed for you; an edge can be dragged up to its neighbour.
 
 In both cases an annotation cannot be made shorter than 0.1 s by dragging one of its own edges.
 

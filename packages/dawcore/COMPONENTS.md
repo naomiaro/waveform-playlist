@@ -168,7 +168,7 @@ Declarative annotation track (light DOM). Owns the ephemeral selection state and
 | Attribute           | Type    | Default  | Description                                                                                                                                                                                                                            |
 | ------------------- | ------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `editable`          | boolean | `false`  | Allow drag/resize of annotation boxes and boundary-editing shortcuts                                                                                                                                                                   |
-| `link-endpoints`    | boolean | `false`  | Snap adjacent annotation boundaries together; boundary moves cascade to linked neighbors                                                                                                                                               |
+| `link-endpoints`    | boolean | `false`  | Snap adjacent annotation boundaries together; a moved edge moves the touching edge of its neighbour and stops at the neighbour's minimum duration. Without it, a neighbour is a hard stop                                              |
 | `continuous-play`   | boolean | `false`  | `playActive()` plays past the annotation's end instead of stopping there                                                                                                                                                               |
 | `keyboard-controls` | boolean | `false`  | Enable keyboard navigation and boundary-editing shortcuts (capture-phase, see Key Patterns below)                                                                                                                                      |
 | `box-label`         | string  | `'text'` | Lane box label mode: `'text'` (all text lines joined with spaces), `'id'` (`id` attribute or 1-based position fallback), `'none'` (bare region bars). Only affects the timeline lane — `<daw-annotation-list>` always shows full text. |
@@ -200,7 +200,7 @@ Boundary edits (drag or `moveEndBoundary`) clamp `end` to the parent `<daw-edito
 
 ### `<daw-annotation>`
 
-Declarative annotation data element (light DOM). Its `start`/`end` attributes and text content ARE the single source of truth — must be a child of `<daw-annotation-track>`.
+Declarative annotation data element (light DOM). Its `start`/`end` attributes and text content ARE the single source of truth — must be a child of `<daw-annotation-track>`. The track sorts its children by `start`, so their order in the page does not matter; no annotation may end before it starts, and no two may overlap (they may touch). Nothing checks those two: an edge drag or a boundary method on a list that breaks them stops at or moves the wrong annotation.
 
 **Attributes:**
 

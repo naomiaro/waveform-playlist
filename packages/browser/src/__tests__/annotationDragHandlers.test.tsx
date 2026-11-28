@@ -123,6 +123,32 @@ describe('useAnnotationDragHandlers', () => {
       expect(current()[2].start).toBe(current()[1].end);
     });
 
+    // #748: the carried neighbour stops at its minimum duration and the dragged
+    // edge stops with it; back again, both follow the pointer.
+    it("a linked edge stops at the neighbour's minimum and follows the pointer back", () => {
+      const { run, current } = setup();
+
+      run((h) => h.onDragStart(startEvent(0, 'end')));
+      for (let px = 10; px <= 200; px += 10) {
+        run((h) => h.onDragMove(moveEvent(0, 'end', px)));
+        const [a, b] = current();
+        expect(b.start).toBe(a.end);
+        expect(b.end - b.start).toBeGreaterThanOrEqual(0.1 - 1e-9);
+      }
+      expect(current()[0].end).toBeCloseTo(1.9, 9);
+      expect(current()[2]).toEqual(annotation('c', 3, 4));
+
+      for (let px = 190; px >= 50; px -= 10) {
+        run((h) => h.onDragMove(moveEvent(0, 'end', px)));
+      }
+      run((h) => h.onDragEnd(endEvent(false)));
+      expect(times(current())).toEqual([
+        [0, 1.5],
+        [1.5, 2],
+        [3, 4],
+      ]);
+    });
+
     it('a release keeps what the moves reported and reports nothing more', () => {
       const { run, storeChanges, current } = setup();
 
@@ -500,7 +526,7 @@ describe('useAnnotationDragHandlers', () => {
       expect(times(second.getAnnotations())).toEqual([[5, 6]]);
     });
 
-    it("a move collides with a neighbour where the store has it now (maintainer's choice a)", () => {
+    it("a move stops at a neighbour where the store has it now (maintainer's choice a)", () => {
       const store = createAnnotationStore(initial());
       const preview = createValueSource<AnnotationData[] | null>(null);
       const { run } = mountWith(store, preview);

@@ -57,6 +57,36 @@ describe('updateAnnotationBoundaries', () => {
     expect(result2[0].start).toBeCloseTo(1.9); // end - MIN_ANNOTATION_DURATION
   });
 
+  it('keeps an annotation shorter than the minimum inside the timeline (#748)', () => {
+    // 0.05 s long at 0: the minimum would put its start at -0.05.
+    const start = updateAnnotationBoundaries({
+      annotationIndex: 0,
+      newTime: 0.01,
+      isDraggingStart: true,
+      annotations: [ann('a', 0, 0.05)],
+      duration: 10,
+      linkEndpoints: false,
+    });
+    expect(start[0].start).toBe(0);
+  });
+
+  it('keeps the end of an annotation past the timeline after its start (#748)', () => {
+    // Annotations can lie past the audio (dawcore widens the timeline for
+    // them; the React keys get the audio's length, 0 before any loads).
+    for (const linkEndpoints of [false, true]) {
+      const result = updateAnnotationBoundaries({
+        annotationIndex: 0,
+        newTime: 12.5,
+        isDraggingStart: false,
+        annotations: [ann('a', 11, 12)],
+        duration: 10,
+        linkEndpoints,
+      });
+      expect(result[0].start).toBe(11);
+      expect(result[0].end).toBeCloseTo(11.1);
+    }
+  });
+
   it('clamps end to [start + 0.1, duration]', () => {
     const result = updateAnnotationBoundaries({
       annotationIndex: 0,
@@ -145,7 +175,7 @@ describe('updateAnnotationBoundaries', () => {
     }
   });
 
-  it('linked mode: the linked neighbour keeps its minimum duration', () => {
+  it('linked mode: a dragged end stops where the linked neighbour reaches its minimum (#748)', () => {
     const result = updateAnnotationBoundaries({
       annotationIndex: 0,
       newTime: 3.98,
@@ -156,9 +186,91 @@ describe('updateAnnotationBoundaries', () => {
     });
     expect(result[1].start).toBeCloseTo(3.9);
     expect(result[1].end).toBe(4);
+    // The dragged edge stops with the neighbour's start: no overlap.
+    expect(result[0].end).toBe(result[1].start);
   });
 
-  it('unlinked mode: colliding start pushes previous end back', () => {
+  it('linked mode: a dragged end never passes the neighbour, however far it goes (#748)', () => {
+    const result = updateAnnotationBoundaries({
+      annotationIndex: 0,
+      newTime: 5,
+      isDraggingStart: false,
+      annotations: [ann('a', 0, 2), ann('b', 2, 4), ann('c', 4, 6)],
+      duration: 10,
+      linkEndpoints: true,
+    });
+    expect(result[0].end).toBeCloseTo(3.9);
+    expect(result[1]).toMatchObject({ start: result[0].end, end: 4 });
+    expect(result[2]).toEqual(ann('c', 4, 6));
+  });
+
+  it('linked mode: a dragged start stops where the linked previous annotation reaches its minimum (#748)', () => {
+    const result = updateAnnotationBoundaries({
+      annotationIndex: 1,
+      newTime: 0,
+      isDraggingStart: true,
+      annotations: [ann('a', 1, 2), ann('b', 2, 4)],
+      duration: 10,
+      linkEndpoints: true,
+    });
+    expect(result[0].start).toBe(1);
+    expect(result[0].end).toBeCloseTo(1.1);
+    expect(result[1].start).toBe(result[0].end);
+  });
+
+  it('linked mode: a neighbour already shorter than the minimum holds the shared edge where it is (#748)', () => {
+    // b is 0.05 s long (loaded that way). Dragging a's end right cannot
+    // shorten b, and must not pull the edge back either.
+    const right = updateAnnotationBoundaries({
+      annotationIndex: 0,
+      newTime: 2.5,
+      isDraggingStart: false,
+      annotations: [ann('a', 0, 2), ann('b', 2, 2.05)],
+      duration: 10,
+      linkEndpoints: true,
+    });
+    expect(right[0].end).toBe(2);
+    expect(right[1]).toEqual(ann('b', 2, 2.05));
+
+    const left = updateAnnotationBoundaries({
+      annotationIndex: 0,
+      newTime: 1.5,
+      isDraggingStart: false,
+      annotations: [ann('a', 0, 2), ann('b', 2, 2.05)],
+      duration: 10,
+      linkEndpoints: true,
+    });
+    expect(left[0].end).toBe(1.5);
+    expect(left[1].start).toBe(1.5);
+
+    const start = updateAnnotationBoundaries({
+      annotationIndex: 1,
+      newTime: 1.5,
+      isDraggingStart: true,
+      annotations: [ann('a', 1.95, 2), ann('b', 2, 4)],
+      duration: 10,
+      linkEndpoints: true,
+    });
+    expect(start[1].start).toBe(2);
+    expect(start[0]).toEqual(ann('a', 1.95, 2));
+  });
+
+  it('linked mode: an annotation further along that is shorter than the minimum is left alone (#748)', () => {
+    // The loop removed in #748 pulled c's start back to 3.95, into b.
+    const result = updateAnnotationBoundaries({
+      annotationIndex: 0,
+      newTime: 2.5,
+      isDraggingStart: false,
+      annotations: [ann('a', 0, 2), ann('b', 2, 4), ann('c', 4, 4.05), ann('d', 4.05, 6)],
+      duration: 10,
+      linkEndpoints: true,
+    });
+    expect(result[1]).toMatchObject({ start: 2.5, end: 4 });
+    expect(result[2]).toEqual(ann('c', 4, 4.05));
+    expect(result[3]).toEqual(ann('d', 4.05, 6));
+  });
+
+  it('unlinked mode: the previous annotation is a hard stop for a dragged start (#748)', () => {
     const result = updateAnnotationBoundaries({
       annotationIndex: 1,
       newTime: 1.0,
@@ -167,11 +279,11 @@ describe('updateAnnotationBoundaries', () => {
       duration: 10,
       linkEndpoints: false,
     });
-    expect(result[1].start).toBeCloseTo(1.0);
-    expect(result[0].end).toBeCloseTo(1.0);
+    expect(result[1].start).toBe(1.5);
+    expect(result[0]).toEqual(ann('a', 0, 1.5));
   });
 
-  it('linked mode: moving an end cascades through consecutively linked neighbors', () => {
+  it('linked mode: moving an end moves only the touching start; the rest of the chain stays', () => {
     const result = updateAnnotationBoundaries({
       annotationIndex: 0,
       newTime: 2.5,
@@ -182,12 +294,11 @@ describe('updateAnnotationBoundaries', () => {
     });
     expect(result[0].end).toBeCloseTo(2.5);
     expect(result[1].start).toBeCloseTo(2.5);
-    // cascade: b's end did not move, so c is untouched (delta applies to starts only
-    // when segments remain linked after b.start shifted — matches hook behavior)
-    expect(result[2].start).toBeCloseTo(4);
+    // b's end does not move, so c is untouched.
+    expect(result[2]).toEqual(ann('c', 4, 6));
   });
 
-  it('unlinked mode: colliding end pushes and cascades next starts forward', () => {
+  it('unlinked mode: the next annotation is a hard stop for a dragged end (#748)', () => {
     const result = updateAnnotationBoundaries({
       annotationIndex: 0,
       newTime: 4.5,
@@ -196,16 +307,32 @@ describe('updateAnnotationBoundaries', () => {
       duration: 10,
       linkEndpoints: false,
     });
-    expect(result[0].end).toBeCloseTo(4.5);
-    expect(result[1].start).toBeCloseTo(4.5); // pushed
-    // Hand-traced against the unlinked push branch of boundaries.ts: after the push, b becomes
-    // (start: 4.5, end: 4.2) — the function does NOT reconcile start > end in the unlinked
-    // push branch. The cascade re-check uses `current.end > next.start`, i.e.
-    // b.end (4.2, UNCHANGED — only b.start was reassigned) vs c.start (4.2).
-    // 4.2 > 4.2 is false (strict), so the cascade loop breaks immediately and c is
-    // NOT pushed. The brief's draft assertion (4.5) contradicted its own inline note;
-    // corrected here to match actual hook behavior (characterization, not a "fix").
-    expect(result[2].start).toBeCloseTo(4.2); // NOT pushed — current.end === next.start, not >
+    // Before #748, b's start was pushed to 4.5, past its own end (4.2).
+    expect(result[0].end).toBe(4);
+    expect(result[1]).toEqual(ann('b', 4, 4.2));
+    expect(result[2]).toEqual(ann('c', 4.2, 6));
+  });
+
+  it('unlinked mode: touching annotations stay where they are when one is dragged into the other (#748)', () => {
+    const list = [ann('a', 0, 1), ann('b', 1, 2), ann('c', 2, 3)];
+    const end = updateAnnotationBoundaries({
+      annotationIndex: 0,
+      newTime: 3.5,
+      isDraggingStart: false,
+      annotations: list,
+      duration: 10,
+      linkEndpoints: false,
+    });
+    expect(end).toEqual(list);
+    const start = updateAnnotationBoundaries({
+      annotationIndex: 2,
+      newTime: 0.5,
+      isDraggingStart: true,
+      annotations: list,
+      duration: 10,
+      linkEndpoints: false,
+    });
+    expect(start).toEqual(list);
   });
 });
 
@@ -263,6 +390,68 @@ describe('updateAnnotationBoundaries — parameterized units', () => {
     );
     expect(linked[1].start).toBe(480);
     expect(linked[0].end).toBe(480);
+  });
+
+  it("tick units: a linked drag stops at the neighbour's minimum in ticks (#748)", () => {
+    const result = updateAnnotationBoundaries(
+      {
+        annotationIndex: 0,
+        newTime: 3000,
+        isDraggingStart: false,
+        annotations: [
+          { id: 'a', start: 0, end: 960, lines: [''] },
+          { id: 'b', start: 960, end: 1920, lines: [''] },
+        ],
+        duration: 3840,
+        linkEndpoints: true,
+      },
+      { linkThreshold: 0.5, minDuration: 30 }
+    );
+    expect(result[0].end).toBe(1890);
+    expect(result[1].start).toBe(1890);
+  });
+
+  it('an edge exactly the link threshold away is not linked', () => {
+    const drag = (gap: number) =>
+      updateAnnotationBoundaries(
+        {
+          annotationIndex: 0,
+          newTime: 1000,
+          isDraggingStart: false,
+          annotations: [
+            { id: 'a', start: 0, end: 960, lines: [''] },
+            { id: 'b', start: 960 + gap, end: 1920, lines: [''] },
+          ],
+          duration: 3840,
+          linkEndpoints: true,
+        },
+        { linkThreshold: 0.5, minDuration: 30 }
+      );
+    // 0.5 ticks: not linked, so the end stops at b and b stays.
+    expect(drag(0.5).map((a) => [a.start, a.end])).toEqual([
+      [0, 960.5],
+      [960.5, 1920],
+    ]);
+    // 0.25 ticks: linked, b's start follows.
+    expect(drag(0.25)[1].start).toBe(1000);
+    const startDrag = (gap: number) =>
+      updateAnnotationBoundaries(
+        {
+          annotationIndex: 1,
+          newTime: 900,
+          isDraggingStart: true,
+          annotations: [
+            { id: 'a', start: 0, end: 960 - gap, lines: [''] },
+            { id: 'b', start: 960, end: 1920, lines: [''] },
+          ],
+          duration: 3840,
+          linkEndpoints: true,
+        },
+        { linkThreshold: 0.5, minDuration: 30 }
+      );
+    expect(startDrag(0.5)[0].end).toBe(959.5);
+    expect(startDrag(0.5)[1].start).toBe(959.5);
+    expect(startDrag(0.25)[0].end).toBe(900);
   });
 
   it('tick min duration clamps start drags', () => {

@@ -58,7 +58,7 @@ function AnnotatedPlaylist() {
 }
 ```
 
-Change the annotations with `annotationStore.set(list)` and `annotationStore.update((current) => next)`; read them with `useStoredAnnotations(annotationStore)` (also above the provider) or `useAnnotations()` below it. To save them, subscribe to the store. The store refuses an annotation without finite numeric `start` and `end`, and two annotations with one id (a `TypeError`). See the [Annotations guide](https://naomiaro.github.io/waveform-playlist/docs/react/guides/annotations#the-annotation-store).
+Change the annotations with `annotationStore.set(list)` and `annotationStore.update((current) => next)`; read them with `useStoredAnnotations(annotationStore)` (also above the provider) or `useAnnotations()` below it. To save them, subscribe to the store. The store refuses an annotation without finite numeric `start` and `end`, and two annotations with one id (a `TypeError`). Keep the list in time order, without overlaps, and with no annotation ending before it starts: the store does not check that ([What a List Must Be](https://naomiaro.github.io/waveform-playlist/docs/react/guides/annotations#what-a-list-must-be)). See the [Annotations guide](https://naomiaro.github.io/waveform-playlist/docs/react/guides/annotations#the-annotation-store).
 
 Each annotation is a plain object:
 

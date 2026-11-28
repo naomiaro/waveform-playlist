@@ -13,7 +13,7 @@ Used by nearly every `@waveform-playlist/*` and `@dawcore/*` package (`engine`, 
 - **Peaks generation** — real-time min/max peak extraction during recording
 - **Musical time** — PPQN tick math, bar/beat conversion, time-signature meter detection, grid snapping
 - **Keyboard shortcuts** — a framework-agnostic shortcut matcher shared by the React and Web Components layers
-- **Annotation store** — `createAnnotationStore`, the one owner of a list of annotations that both React providers take as `annotationStore`: `set` / `update` apply at once, every list is validated, and an optional `beforeChange` rule can accept, refuse or adjust each change
+- **Annotation store** — `createAnnotationStore`, the one owner of a list of annotations that both React providers take as `annotationStore`: `set` / `update` apply at once, every list is checked for finite times and unique ids (not for order, overlaps or an end before its start), and an optional `beforeChange` rule can accept, refuse or adjust each change
 - **Spectrogram canvas-ID contract** — canonical build/parse helpers for the `${clipId}-ch${n}-chunk${m}` canvas ID format shared by the worker pool and rendering layers
 - **HTTP range support probing** — detect whether an audio host supports byte-range seeking
 
