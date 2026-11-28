@@ -213,18 +213,20 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', () => {
     page,
   }) => {
     // Real Element.moveBefore() (Chromium): the elements' connectedMoveCallback
-    // must reach the editor (an empty hook missed both cases).
+    // must reach the editor (an empty hook missed both cases). The second Claps
+    // clip (16 to 20 s) starts where HiHat's (4 to 16 s) ends, so it fits
+    // there (#859: clips on a track do not overlap).
     const where = await page.evaluate(() => {
       const editor = document.querySelector('daw-editor') as unknown as Editor & {
         _trackLinkState(id: string): string;
       };
-      const kick = editor.querySelector('daw-track[name="Kick"]') as HTMLElement & {
+      const claps = editor.querySelector('daw-track[name="Claps"]') as HTMLElement & {
         trackId: string;
       };
       const hihat = editor.querySelector('daw-track[name="HiHat"]') as HTMLElement & {
         trackId: string;
       };
-      const clip = kick.querySelector('daw-clip') as HTMLElement & { clipId: string };
+      const clip = claps.querySelectorAll('daw-clip')[1] as HTMLElement & { clipId: string };
       (hihat as unknown as { moveBefore(n: Node, c: Node | null): void }).moveBefore(clip, null);
       const shakers = editor.querySelector('daw-track[name="Shakers"]') as HTMLElement & {
         trackId: string;
@@ -236,7 +238,7 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', () => {
         null
       );
       return {
-        kick: kick.trackId,
+        claps: claps.trackId,
         hihat: hihat.trackId,
         clip: clip.clipId,
         shakers: shakers.trackId,
@@ -251,12 +253,12 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', () => {
         const holds = (id: string) =>
           tracks.find((t) => t.id === id)?.clips.some((c) => c.id === w.clip);
         return {
-          inKick: holds(w.kick),
+          inClaps: holds(w.claps),
           inHiHat: holds(w.hihat),
           shakers: editor._trackLinkState(w.shakers),
         };
       }, where);
-    await expect.poll(state).toEqual({ inKick: false, inHiHat: true, shakers: 'pending' });
+    await expect.poll(state).toEqual({ inClaps: false, inHiHat: true, shakers: 'pending' });
     await page.evaluate((w) => {
       const editor = document.querySelector('daw-editor') as unknown as HTMLElement & {
         moveBefore(n: Node, c: Node | null): void;
@@ -266,7 +268,52 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', () => {
       )!;
       editor.moveBefore(shakers, null);
     }, where);
-    await expect.poll(state).toEqual({ inKick: false, inHiHat: true, shakers: 'live' });
+    await expect.poll(state).toEqual({ inClaps: false, inHiHat: true, shakers: 'live' });
+  });
+
+  test('moveBefore() of a <daw-clip> into a track where it would overlap is refused (#859)', async ({
+    page,
+  }) => {
+    const result = await page.evaluate(() => {
+      const editor = document.querySelector('daw-editor') as unknown as Editor & {
+        canUndo: boolean;
+      };
+      const kick = editor.querySelector('daw-track[name="Kick"]') as HTMLElement & {
+        trackId: string;
+      };
+      const hihat = editor.querySelector('daw-track[name="HiHat"]') as HTMLElement & {
+        trackId: string;
+      };
+      // Kick's first clip (0 to 8 s) would overlap HiHat's (4 to 16 s).
+      const clip = kick.querySelector('daw-clip') as HTMLElement & { clipId: string };
+      const errors: string[] = [];
+      (window as unknown as { clipErrors: string[] }).clipErrors = errors;
+      editor.addEventListener('daw-clip-error', (e) =>
+        errors.push(String((e as CustomEvent<{ error: Error }>).detail.error.message))
+      );
+      const canUndo = editor.canUndo;
+      (hihat as unknown as { moveBefore(n: Node, c: Node | null): void }).moveBefore(clip, null);
+      return { kick: kick.trackId, hihat: hihat.trackId, clip: clip.clipId, canUndo };
+    });
+    await expect
+      .poll(() =>
+        page.evaluate((w) => {
+          const editor = document.querySelector('daw-editor') as unknown as Editor & {
+            canUndo: boolean;
+          };
+          const tracks = editor.arrangement!.getTracks();
+          const holds = (id: string) =>
+            tracks.find((t) => t.id === id)?.clips.some((c) => c.id === w.clip);
+          const errors = (window as unknown as { clipErrors: string[] }).clipErrors;
+          return {
+            inKick: holds(w.kick),
+            inHiHat: holds(w.hihat),
+            canUndo: editor.canUndo,
+            errors: errors.map((m) => /overlaps clip/.test(m)),
+          };
+        }, result)
+      )
+      .toEqual({ inKick: true, inHiHat: false, canUndo: result.canUndo, errors: [true] });
   });
 
   test('moveBefore() of an audio <daw-clip> into a MIDI track is refused: nothing changes, the element stays linked to its clip', async ({
