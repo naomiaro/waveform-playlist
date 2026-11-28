@@ -830,6 +830,9 @@ export const MediaElementPlaylistProvider: React.FC<MediaElementPlaylistProvider
       // and what Play plays must be one range (typed times can be reversed
       // or past the end). The multitrack provider orders its pair too, and
       // holds it at 0 only: its view can be drawn past the audio (#825).
+      // A NaN time is refused under both: nothing changes, playback included
+      // (`Math.max(0, NaN)` is NaN, and would reach the cursor and the play).
+      if (Number.isNaN(requestedStart) || Number.isNaN(requestedEnd)) return;
       const length = latestAudioRef.current.waveformData.duration;
       const clamp = (time: number) => Math.max(0, Math.min(time, length));
       const start = clamp(Math.min(requestedStart, requestedEnd));

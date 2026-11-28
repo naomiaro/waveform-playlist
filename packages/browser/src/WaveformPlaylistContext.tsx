@@ -1153,8 +1153,11 @@ const ProviderOnArrangement: React.FC<WaveformPlaylistProviderProps> = ({
       // The pair as the selection state stored it: in order, each 0 or
       // later. The cursor, the play-start position and what plays are taken
       // from it, never from the arguments, so they agree with the highlight
-      // also for a reversed pair (a start typed after the end, #825).
-      const { start, end } = setSelectionEngine(requestedStart, requestedEnd);
+      // also for a reversed pair (a start typed after the end, #825). A
+      // refused pair (a NaN time) changes nothing, playback included.
+      const stored = setSelectionEngine(requestedStart, requestedEnd);
+      if (stored === null) return;
+      const { start, end } = stored;
       setCurrentTimeRefs(start);
       setCurrentTime(start);
 

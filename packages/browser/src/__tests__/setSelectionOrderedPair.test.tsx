@@ -21,6 +21,7 @@ import {
   useEngineRefs,
   useIsPlaying,
   usePlaybackControls,
+  usePlaybackRefs,
   usePlaylistTimeline,
   useSelection,
 } from '../contexts/playlistContexts';
@@ -52,6 +53,10 @@ function makeTrack(id: string): ClipTrack {
 interface Probe {
   selection: ReturnType<typeof useSelection>;
   currentTime: number;
+  /** What Play and Space start from (`usePlayFromSelectionOrCursor`). */
+  currentTimeRef: () => number;
+  /** Where the running play started, handed to consumers by `useEngineRefs()`. */
+  audioStartPosition: () => number;
   isPlaying: boolean;
   isReady: boolean;
   controls: Pick<ReturnType<typeof usePlaybackControls>, 'setSelection' | 'play' | 'stop'>;
@@ -68,10 +73,13 @@ const ProbeChild: React.FC = () => {
   const { isReady } = usePlaylistTimeline();
   const { setSelection, play, stop } = usePlaybackControls();
   const { setCurrentTime } = useEditorControls();
-  const { playoutRef } = useEngineRefs();
+  const { playoutRef, audioStartPositionRef } = useEngineRefs();
+  const { currentTimeRef } = usePlaybackRefs();
   probe = {
     selection,
     currentTime,
+    currentTimeRef: () => currentTimeRef.current,
+    audioStartPosition: () => audioStartPositionRef.current,
     isPlaying: isPlaying.isPlaying,
     isReady,
     controls: { setSelection, play, stop },
@@ -108,6 +116,9 @@ describe('setSelection under WaveformPlaylistProvider uses the ordered pair (#82
     act(() => probe.controls.setSelection(3, 1));
     expect(probe.selection).toEqual({ selectionStart: 1, selectionEnd: 3 });
     expect(probe.currentTime).toBe(1);
+    // The ref too: Play and Space start from it (with looping on, from the
+    // cursor), and it was the larger time before the fix.
+    expect(probe.currentTimeRef()).toBe(1);
   });
 
   it('a reversed pair while stopped: Stop returns the cursor to the smaller time', async () => {
@@ -133,6 +144,7 @@ describe('setSelection under WaveformPlaylistProvider uses the ordered pair (#82
     expect(lastCall(view, 'seek')).toEqual([1]);
     expect(lastPlay(view)).toEqual([1, 3]);
     expect(probe.currentTime).toBe(1);
+    expect(probe.audioStartPosition()).toBe(1);
 
     // The play it started is a selection play: Stop returns to its start.
     act(() => probe.controls.stop());
@@ -149,6 +161,25 @@ describe('setSelection under WaveformPlaylistProvider uses the ordered pair (#82
     act(() => probe.controls.setSelection(-3, -1));
     expect(probe.selection).toEqual({ selectionStart: 0, selectionEnd: 0 });
     expect(probe.currentTime).toBe(0);
+  });
+
+  it('a NaN time is refused: the selection, the cursor and playback stay as they were', async () => {
+    const view = await mountReady();
+    act(() => probe.controls.setSelection(1, 2));
+    act(() => probe.controls.setSelection(3, NaN));
+    act(() => probe.controls.setSelection(NaN, 3));
+    expect(probe.selection).toEqual({ selectionStart: 1, selectionEnd: 2 });
+    expect(probe.currentTime).toBe(1);
+    expect(probe.engine()!.getState()).toMatchObject({ selectionStart: 1, selectionEnd: 2 });
+
+    await act(async () => {
+      await probe.controls.play(0);
+    });
+    const playsBefore = view.adapters[0].calls.filter((call) => call.method === 'play').length;
+    act(() => probe.controls.setSelection(3, NaN));
+    const playsAfter = view.adapters[0].calls.filter((call) => call.method === 'play').length;
+    expect(playsAfter).toBe(playsBefore);
+    expect(probe.isPlaying).toBe(true);
   });
 
   it('a range past the end of the audio is kept as given (not held to the audio)', async () => {

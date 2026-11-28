@@ -16,8 +16,9 @@ export interface SelectionControls {
   selectionEnd: number;
   /** Stores the two times in order, each held at 0 or later, and returns
    *  what it stored. Not held to the end of the audio (#825): a view that
-   *  fills its container is drawn, and selected, past it. */
-  setSelection: (start: number, end: number) => StoredSelection;
+   *  fills its container is drawn, and selected, past it. A time that is NaN
+   *  is refused: nothing changes, and the setter returns `null`. */
+  setSelection: (start: number, end: number) => StoredSelection | null;
   selectionStartRef: React.RefObject<number>;
   selectionEndRef: React.RefObject<number>;
 }
@@ -41,7 +42,10 @@ export function useSelectionState({ engineRef }: UseSelectionStateProps): Select
   const selectionEndRef = useRef(0);
 
   const setSelection = useCallback(
-    (start: number, end: number): StoredSelection => {
+    (start: number, end: number): StoredSelection | null => {
+      // `Math.max(0, NaN)` is NaN: a NaN time would reach the highlight, the
+      // cursor and the engine's play. Refused, as a typed non-time is (#951).
+      if (Number.isNaN(start) || Number.isNaN(end)) return null;
       const from = Math.max(0, Math.min(start, end));
       const to = Math.max(0, start, end);
       selectionStartRef.current = from;

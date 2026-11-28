@@ -188,6 +188,17 @@ describe('calls made while the engine is being rebuilt (#826)', () => {
     expect([probe.selectionStart, probe.selectionEnd]).toEqual([5, 7]);
   });
 
+  // #825: the new engine is given the selection from the hook's refs, so
+  // they hold the times as the highlight shows them (0 or later).
+  it('a time before 0 given while no engine exists reaches the new engine as 0', async () => {
+    const view = await mountReady();
+    const finishBuild = startHeldRebuild(view);
+    act(() => probe.setSelection(2, -1.5));
+    expect([probe.selectionStart, probe.selectionEnd]).toEqual([0, 2]);
+    await finishBuild();
+    expect(probe.engine()!.getState()).toMatchObject({ selectionStart: 0, selectionEnd: 2 });
+  });
+
   it('the loop region and the loop switch are kept and reach the new adapter', async () => {
     const view = await mountReady();
     const finishBuild = startHeldRebuild(view);
