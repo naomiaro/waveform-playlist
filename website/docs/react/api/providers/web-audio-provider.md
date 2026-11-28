@@ -467,7 +467,7 @@ interface EditorControlsContextValue {
 }
 ```
 
-### View (useAudioSettings)
+### Audio settings (useAudioSettings)
 
 Either provider. What the provider was configured with that a view also reads. Changes on a prop change (and once when the real sample rate is known), not on a settings click.
 
@@ -484,7 +484,7 @@ interface AudioSettingsContextValue {
 
 The view options (`waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`, `fillViewport`) are not in this value. They are set with `<WaveformViewOptions>`; a component drawn inside a root reads the resolved values with `useWaveformViewInfo()` from `@waveform-playlist/ui-components` (all but `fillViewport`, which has no reader).
 
-### Settings (useDisplaySettings)
+### Display settings (useDisplaySettings)
 
 The two settings a user toggles. Changes when the user changes either.
 

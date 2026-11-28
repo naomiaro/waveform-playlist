@@ -95,7 +95,7 @@ export interface ArrangementChangeInfo {
 /**
  * The owner of the tracks, of the mix and of the undo history. Everything
  * else reads it (`getTracks`, `getMixer`, `subscribe`) and changes it by
- * calling its methods. A `EditorEngine` built on it plays it.
+ * calling its methods. An `EditorEngine` built on it plays it.
  *
  * Nothing it returns is a copy: never write to a tracks array, a track, a
  * clip or the mixer Map. Outside production builds the tracks are frozen.

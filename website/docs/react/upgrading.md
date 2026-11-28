@@ -13,15 +13,17 @@ Each package is versioned independently, so "the next major" is a different numb
 
 ## Rename first: "Playlist" is dropped from the names
 
-**Packages:** `@waveform-playlist/browser`, `ui-components`, `engine`, `core`; `@dawcore/components` (types only).
+**Packages:** `@waveform-playlist/browser`, `ui-components`, `engine`, `core`; `@dawcore/components` (it constructs `EditorEngine`, so it needs the engine of this release).
 
 Apply this entry before any other. **The rest of this page uses the new names**, in its **Find** patterns and in its "Before" code too, so they match your code once it is renamed. The package names (`@waveform-playlist/*`) do not change.
 
-**Find:** each name in the left column, as a whole word (in TypeScript and JavaScript, in tests, and in your own docs):
+**Find:** each name in the left column as a whole word, in TypeScript and JavaScript, in tests and in your own docs. `-w` makes `grep` match whole words only, so `MediaElementPlaylistProps` (a different name, removed with its component: see [the MediaElement player's view](#mediaelement-player-the-waveform-is-built-from-the-parts-of-the-multitrack-view)) does not match `PlaylistProps`:
 
-```text
-WaveformPlaylistProvider|MediaElementPlaylistProvider|usePlaylist(View|Settings|Zoom|Timeline|Mixer|Info)|Playlist(View|Settings|Zoom|Timeline|Mixer)ContextValue|PlaylistInfo(Context)?|PlaylistErrorBoundary|WaveformPlaylistTheme|PlaylistEngine|PlaylistProps|\bPlaylist\b|PlaylistConfig
+```bash
+grep -rnwE 'WaveformPlaylistProvider(Props)?|MediaElementPlaylistProvider(Props)?|Playlist|PlaylistProps|PlaylistErrorBoundary(Props)?|PlaylistInfo(Context)?|usePlaylistInfo|WaveformPlaylistTheme|PlaylistEngine(Options)?|PlaylistConfig' src
 ```
+
+`Playlist` on its own is the frame component of `ui-components`; the same pattern also finds the words "Waveform Playlist" in your text, which do not change.
 
 **Replace with:**
 
@@ -29,11 +31,6 @@ WaveformPlaylistProvider|MediaElementPlaylistProvider|usePlaylist(View|Settings|
 | --- | --- | --- |
 | browser | `WaveformPlaylistProvider`, `WaveformPlaylistProviderProps` | `WebAudioProvider`, `WebAudioProviderProps` |
 | browser | `MediaElementPlaylistProvider`, `MediaElementPlaylistProviderProps` | `MediaElementProvider`, `MediaElementProviderProps` |
-| browser | `usePlaylistView()`, `PlaylistViewContextValue` | `useAudioSettings()`, `AudioSettingsContextValue` |
-| browser | `usePlaylistSettings()`, `PlaylistSettingsContextValue` | `useDisplaySettings()`, `DisplaySettingsContextValue` |
-| browser | `usePlaylistZoom()`, `PlaylistZoomContextValue` | `useZoom()`, `ZoomContextValue` |
-| browser | `usePlaylistTimeline()`, `PlaylistTimelineContextValue` | `useTimeline()`, `TimelineContextValue` |
-| browser | `usePlaylistMixer()`, `PlaylistMixerContextValue` | `useMixer()`, `MixerContextValue` |
 | ui-components | `Playlist`, `PlaylistProps` | `WaveformFrame`, `WaveformFrameProps` |
 | ui-components | `PlaylistErrorBoundary`, `PlaylistErrorBoundaryProps` | `WaveformErrorBoundary`, `WaveformErrorBoundaryProps` |
 | ui-components | `PlaylistInfoContext`, `PlaylistInfo`, `usePlaylistInfo()` | `WaveformViewInfoContext`, `WaveformViewInfo`, `useWaveformViewInfo()` |
@@ -41,11 +38,9 @@ WaveformPlaylistProvider|MediaElementPlaylistProvider|usePlaylist(View|Settings|
 | engine | `PlaylistEngine`, `PlaylistEngineOptions` | `EditorEngine`, `EditorEngineOptions` (also the type of `<daw-editor>`'s `engine` and of what its `ready()` resolves to) |
 | core | `PlaylistConfig` | nothing: it was never read by any package. Delete the import and the object |
 
-The five hooks of browser keep their fields and their providers: `useAudioSettings()` is `{ sampleRate, mono, indefinitePlayback }`, `useDisplaySettings()` is `{ timeFormat, isAutomaticScroll }`.
-
 TypeScript reports each old name at its import. Without TypeScript, an old name imports nothing, and what follows depends on your bundler, so search for the names either way.
 
-Three names are strings, and nothing reports them: a selector that no longer matches, a listener that never runs and a theme key that is ignored all fail silently.
+Three names are strings. A selector that no longer matches and a listener that never runs fail silently. TypeScript reports `playlistBackgroundColor` in an object literal given as `theme`, and in an object that has no other theme key; a theme object with other keys, built elsewhere and passed in, and plain JavaScript get no error, and the key is ignored.
 
 **Find:** `data-playlist-state` (CSS selectors, `querySelector`, Playwright's `waitForSelector`), `waveform-playlist:ready` (`addEventListener`) and `playlistBackgroundColor` (theme objects).
 
@@ -3433,7 +3428,7 @@ What sets it:
 
 An `onReady` callback that throws is a separate report: `[waveform-playlist] The onReady callback threw: …` is logged as a console error and `onError` is called with the error, and the playlist is ready.
 
-If you call a `EditorEngine` yourself, the throw is synchronous: wrap the call in `try`/`catch`, or call `assertTrackKind(track)` from `@waveform-playlist/core` first.
+If you call an `EditorEngine` yourself, the throw is synchronous: wrap the call in `try`/`catch`, or call `assertTrackKind(track)` from `@waveform-playlist/core` first.
 
 :::
 
@@ -3668,7 +3663,7 @@ Also changed: `EffectDefinition['category']` is now `EffectCategory`, the known 
 
 **Packages:** `@waveform-playlist/engine`, `@waveform-playlist/browser`.
 
-This entry is for code that calls a `EditorEngine` itself: an engine you construct, or the one behind `useEngineRefs().playoutRef`. A React app on `WebAudioProvider` makes the arrangement itself and gives it to the provider: see [`WebAudioProvider` takes an `arrangement`](#webaudioprovider-takes-an-arrangement-tracks-ontrackschange-and-deferenginerebuild-are-removed).
+This entry is for code that calls an `EditorEngine` itself: an engine you construct, or the one behind `useEngineRefs().playoutRef`. A React app on `WebAudioProvider` makes the arrangement itself and gives it to the provider: see [`WebAudioProvider` takes an `arrangement`](#webaudioprovider-takes-an-arrangement-tracks-ontrackschange-and-deferenginerebuild-are-removed).
 
 The tracks, the per-track mix and the undo history now have one owner, the arrangement (`createArrangement()` from `@waveform-playlist/engine`). An engine built without the new `arrangement` option makes its own, so constructing and calling an engine works as before, except for the seven changes that have a heading below and the seven listed under [Also changed](#also-changed-in-the-engine) at the end. One more heading, [The arrangement's own API](#the-arrangements-own-api-clips-that-are-still-loading), is about code written against the arrangement itself, which is new. The [engine guide](/docs/framework-agnostic/engine#the-arrangement) describes the arrangement.
 

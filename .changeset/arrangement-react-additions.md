@@ -3,7 +3,7 @@
 '@waveform-playlist/ui-components': minor
 ---
 
-browser: `useCreateArrangement(init?, options?)`, `useArrangementTracks(arrangement)` and `useArrangementSources(arrangement)` (#812). The first makes the engine's `Arrangement` once per component instance (an initializer that throws goes to the render's error boundary), the second returns its tracks, loading clips included, and re-renders when they change but not on a mix change, the third returns where each audio source is (`pending`, `loaded` or `failed`). They also go with a `EditorEngine` an app builds itself (`new EditorEngine({ adapter, arrangement })`); `WebAudioProvider` takes the arrangement as its `arrangement` prop (see the changeset of that change).
+browser: `useCreateArrangement(init?, options?)`, `useArrangementTracks(arrangement)` and `useArrangementSources(arrangement)` (#812). The first makes the engine's `Arrangement` once per component instance (an initializer that throws goes to the render's error boundary), the second returns its tracks, loading clips included, and re-renders when they change but not on a mix change, the third returns where each audio source is (`pending`, `loaded` or `failed`). They also go with an `EditorEngine` an app builds itself (`new EditorEngine({ adapter, arrangement })`); `WebAudioProvider` takes the arrangement as its `arrangement` prop (see the changeset of that change).
 
 browser: `ClipPeaks` has a new required field, `isPlaceholder: boolean`, true for the record of a clip whose audio is still loading. `WebAudioProvider` sets it for clips still loading and `MediaElementProvider` sets it to `false` on every record. An app that builds a `ClipPeaks` object adds `isPlaceholder: false`.
 

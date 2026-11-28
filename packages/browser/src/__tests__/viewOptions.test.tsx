@@ -125,7 +125,7 @@ const ProviderProbe: React.FC = () => {
   ready = useTimeline().isReady;
   return null;
 };
-/** Reads the provider's view value only, as a `sampleRate` reader does. */
+/** Reads the provider's audio settings value only, as a `sampleRate` reader does. */
 const ViewReader = React.memo(function ViewReader() {
   view = useAudioSettings();
   viewReaderRenders++;

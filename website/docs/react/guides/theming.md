@@ -403,7 +403,7 @@ interface WaveformTheme {
    */
   annotationTextItemActiveColor?: string;
 
-  // Playlist container background (falls back to waveOutlineColor when unset)
+  // Tracks area background (falls back to waveOutlineColor when unset)
   tracksBackgroundColor?: string;
 
   // Piano roll colors (MIDI visualization)

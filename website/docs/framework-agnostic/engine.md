@@ -378,7 +378,7 @@ With `{ keepAdapter: true }` the adapter is not disposed: playback is stopped fi
 
 ## The Arrangement
 
-An arrangement is the owner of three things: the tracks with their clips, the mix (volume, mute, solo, pan and pan law by track ID), and the undo history with its transactions. Everything else reads it and changes it by calling its methods. A `EditorEngine` plays an arrangement: it follows it by subscription, and for each change it makes the adapter call and emits `statechange`. The engine owns the rest: transport, selection, loop, zoom, the selected track and the master volume.
+An arrangement is the owner of three things: the tracks with their clips, the mix (volume, mute, solo, pan and pan law by track ID), and the undo history with its transactions. Everything else reads it and changes it by calling its methods. An `EditorEngine` plays an arrangement: it follows it by subscription, and for each change it makes the adapter call and emits `statechange`. The engine owns the rest: transport, selection, loop, zoom, the selected track and the master volume.
 
 An engine built without the `arrangement` option makes an arrangement of its own, and every example above works that way. Make the arrangement yourself when it has to exist before the engine does, or outlive it:
 

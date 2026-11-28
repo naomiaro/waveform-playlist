@@ -140,7 +140,7 @@ export const EmptyEditor: Story = {
   parameters: {
     docs: {
       description: {
-        story: 'An empty playlist with one track, ready for recording or loading audio.',
+        story: 'An empty editor with one track, ready for recording or loading audio.',
       },
     },
   },

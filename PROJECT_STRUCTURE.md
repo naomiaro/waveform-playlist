@@ -879,7 +879,7 @@ Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus 
 
 10. **DisplaySettingsContext** (`useDisplaySettings()`) - The two settings a user toggles
    - `timeFormat`, `isAutomaticScroll`
-   - Apart from the view value because every clip's progress overlay and the visualization read that one
+   - Apart from the audio settings value because every clip's progress overlay and the visualization read that one
 
 11. **ZoomContext** (`useZoom()`) - Changes on a zoom (under the MediaElement provider: its `samplesPerPixel` prop)
 
