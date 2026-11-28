@@ -1,0 +1,237 @@
+/**
+ * Clips on a track do not overlap (#859; the maintainer's rule of #748 for
+ * annotations). A track whose clips overlap is refused where it enters, and
+ * a clip whose audio arrives is cut where the next clip starts.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { createClip, createTrack, isLoadingClip } from '@waveform-playlist/core';
+import type {
+  ArrangementTrack,
+  AudioClip,
+  ClipSource,
+  LoadingClip,
+  WaveformDataObject,
+} from '@waveform-playlist/core';
+import { EditorEngine, attachDecodeContext, createArrangement } from '../index';
+import type { Arrangement, LoadSource } from '../index';
+
+const RATE = 48000;
+const SECOND = RATE;
+
+const fakeBuffer = (seconds: number): AudioBuffer =>
+  ({
+    sampleRate: RATE,
+    length: seconds * RATE,
+    duration: seconds,
+    numberOfChannels: 1,
+  }) as AudioBuffer;
+
+function clip(id: string, startSample: number, durationSamples = SECOND): AudioClip {
+  return {
+    ...createClip({
+      startSample,
+      durationSamples,
+      offsetSamples: 0,
+      sampleRate: RATE,
+      sourceDurationSamples: 8 * SECOND,
+    }),
+    id,
+  };
+}
+
+const loading = (id: string, start: number, extra: Partial<LoadingClip> = {}): LoadingClip => ({
+  id,
+  src: `${id}.opus`,
+  start,
+  ...extra,
+});
+
+const track = (id: string, clips: ArrangementTrack['clips']): ArrangementTrack => ({
+  ...createTrack({ name: id, clips: [] }),
+  id,
+  clips,
+});
+
+function fakeLoads() {
+  const pending = new Map<ClipSource, (buffer: AudioBuffer) => void>();
+  const loadSource: LoadSource = (src) =>
+    new Promise<AudioBuffer>((resolve) => {
+      pending.set(src, resolve);
+    });
+  return {
+    loadSource,
+    settle: (src: ClipSource, buffer: AudioBuffer) => pending.get(src)?.(buffer),
+  };
+}
+
+const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+async function loadingSetup(tracks: ArrangementTrack[]) {
+  const loads = fakeLoads();
+  const arrangement = createArrangement({ tracks, loadSource: loads.loadSource });
+  attachDecodeContext(arrangement, async () => ({}) as BaseAudioContext);
+  await flush();
+  return { arrangement, loads };
+}
+
+const clipOf = (arrangement: Arrangement, trackId: string, clipId: string) =>
+  arrangement
+    .getTracks()
+    .find((t) => t.id === trackId)
+    ?.clips.find((c) => c.id === clipId);
+
+const spanOf = (c: AudioClip | LoadingClip | undefined) => {
+  if (!c || isLoadingClip(c)) return c;
+  return [c.startSample, c.startSample + c.durationSamples, c.offsetSamples];
+};
+
+let warn: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('a track whose clips overlap is refused where it enters', () => {
+  const overlapping = () => track('A', [clip('a1', 0, 2 * SECOND), clip('a2', SECOND)]);
+  const message = 'Track "A": clip "a1" overlaps clip "a2". Clips on a track cannot overlap.';
+
+  it('by createArrangement, setTracks, addTrack and updateTrack', () => {
+    expect(() => createArrangement({ tracks: [overlapping()] })).toThrow(message);
+    const arrangement = createArrangement({ tracks: [track('A', [clip('a1', 0)])] });
+    expect(() => arrangement.setTracks([overlapping()])).toThrow(message);
+    expect(() => arrangement.addTrack({ ...overlapping(), id: 'B' })).toThrow('Track "B"');
+    expect(() => arrangement.updateTrack('A', overlapping())).toThrow(message);
+    expect(() => arrangement.updateTrack('A', () => overlapping())).toThrow(message);
+  });
+
+  it('a refusal changes nothing', () => {
+    const arrangement = createArrangement({ tracks: [track('A', [clip('a1', 0)])] });
+    const before = arrangement.getTracks();
+    const version = arrangement.tracksVersion;
+    expect(() => arrangement.updateTrack('A', overlapping())).toThrow();
+    expect(arrangement.getTracks()).toBe(before);
+    expect(arrangement.tracksVersion).toBe(version);
+    expect(arrangement.canUndo).toBe(false);
+  });
+
+  it("by the engine's setTracks too", () => {
+    const engine = new EditorEngine({ sampleRate: RATE });
+    expect(() => engine.setTracks([overlapping() as never])).toThrow(message);
+    engine.dispose();
+  });
+
+  it('clips that touch are accepted', () => {
+    expect(() =>
+      createArrangement({ tracks: [track('A', [clip('a1', 0), clip('a2', SECOND)])] })
+    ).not.toThrow();
+  });
+
+  it('a loaded clip over a loading clip of known length', () => {
+    expect(() =>
+      createArrangement({
+        tracks: [track('A', [clip('a1', 0, 2 * SECOND), loading('L', 1.5, { duration: 1 })])],
+      })
+    ).toThrow('clip "a1" overlaps clip "L"');
+  });
+
+  it('two loading clips of known length', () => {
+    const peaks = { sample_rate: 8000, duration: 3 } as WaveformDataObject;
+    expect(() =>
+      createArrangement({
+        tracks: [track('A', [loading('L1', 0, { waveformData: peaks }), loading('L2', 2)])],
+      })
+    ).toThrow('clip "L1" overlaps clip "L2"');
+  });
+
+  it('a clip of unknown length that starts inside a clip, or where one starts', () => {
+    expect(() =>
+      createArrangement({ tracks: [track('A', [clip('a1', 0, 2 * SECOND), loading('U', 1)])] })
+    ).toThrow('clip "a1" overlaps clip "U"');
+    expect(() =>
+      createArrangement({ tracks: [track('A', [clip('a1', SECOND), loading('U', 1)])] })
+    ).toThrow(/clip "(a1|U)" overlaps clip "(a1|U)"/);
+  });
+
+  it('a clip after the start of a clip of unknown length is accepted (the arrival is cut)', () => {
+    expect(() =>
+      createArrangement({ tracks: [track('A', [loading('U', 0), clip('a1', SECOND)])] })
+    ).not.toThrow();
+  });
+});
+
+describe('a clip whose audio arrives is cut where the next clip starts', () => {
+  it('a clip of unknown length ends where the next clip starts, with a warning', async () => {
+    const { arrangement, loads } = await loadingSetup([
+      track('A', [loading('U', 1), clip('a2', 3 * SECOND)]),
+    ]);
+    loads.settle('U.opus', fakeBuffer(4));
+    await flush();
+
+    expect(spanOf(clipOf(arrangement, 'A', 'U'))).toEqual([SECOND, 3 * SECOND, 0]);
+    expect(arrangement.sources.getSnapshot().sources.get('U.opus')?.status).toBe('loaded');
+    expect(warn).toHaveBeenCalledWith(
+      '[waveform-playlist] clip "U": its audio ran into clip "a2" and was cut where it starts'
+    );
+  });
+
+  it('peaks that were shorter than the decoded audio', async () => {
+    const peaks = { sample_rate: 8000, duration: 1 } as WaveformDataObject;
+    const { arrangement, loads } = await loadingSetup([
+      track('A', [loading('P', 1, { waveformData: peaks }), clip('a2', 2 * SECOND)]),
+    ]);
+    loads.settle('P.opus', fakeBuffer(3));
+    await flush();
+    expect(spanOf(clipOf(arrangement, 'A', 'P'))).toEqual([SECOND, 2 * SECOND, 0]);
+  });
+
+  it('a clip that fits is not cut and not warned about', async () => {
+    const { arrangement, loads } = await loadingSetup([
+      track('A', [loading('U', 1), clip('a2', 3 * SECOND)]),
+    ]);
+    loads.settle('U.opus', fakeBuffer(2));
+    await flush();
+    expect(spanOf(clipOf(arrangement, 'A', 'U'))).toEqual([SECOND, 3 * SECOND, 0]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('two clips whose audio arrives together: the first is cut at the second', async () => {
+    const { arrangement, loads } = await loadingSetup([
+      track('A', [loading('U2', 2, { src: 'same.opus' }), loading('U1', 0, { src: 'same.opus' })]),
+    ]);
+    loads.settle('same.opus', fakeBuffer(4));
+    await flush();
+    expect(spanOf(clipOf(arrangement, 'A', 'U1'))).toEqual([0, 2 * SECOND, 0]);
+    expect(spanOf(clipOf(arrangement, 'A', 'U2'))).toEqual([2 * SECOND, 6 * SECOND, 0]);
+  });
+
+  it('each state is cut against its own neighbours', async () => {
+    const { arrangement, loads } = await loadingSetup([
+      track('A', [loading('U', 1), clip('a2', 3 * SECOND)]),
+    ]);
+    // An undo step with a2 at 3 s; the current state has it at 4 s.
+    expect(arrangement.moveClip('A', 'a2', SECOND)).toBe(SECOND);
+    loads.settle('U.opus', fakeBuffer(8));
+    await flush();
+
+    expect(spanOf(clipOf(arrangement, 'A', 'U'))).toEqual([SECOND, 4 * SECOND, 0]);
+    arrangement.undo();
+    expect(spanOf(clipOf(arrangement, 'A', 'U'))).toEqual([SECOND, 3 * SECOND, 0]);
+    arrangement.redo();
+    expect(spanOf(clipOf(arrangement, 'A', 'U'))).toEqual([SECOND, 4 * SECOND, 0]);
+  });
+
+  it('the cut clip is the same object in states with the same neighbours', async () => {
+    const { arrangement, loads } = await loadingSetup([
+      track('A', [loading('U', 1), clip('a2', 3 * SECOND)]),
+    ]);
+    // A step that renames track A: two track objects, the same clip objects.
+    arrangement.updateTrack('A', (t) => ({ ...t, name: 'renamed' }));
+    loads.settle('U.opus', fakeBuffer(8));
+    await flush();
+    const now = clipOf(arrangement, 'A', 'U');
+    arrangement.undo();
+    expect(clipOf(arrangement, 'A', 'U')).toBe(now);
+  });
+});

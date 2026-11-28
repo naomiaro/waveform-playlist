@@ -5,49 +5,102 @@
  * and splitting clips on a timeline. All positions are in samples (integers).
  */
 
-import type { AudioClip } from '@waveform-playlist/core';
-import { createClip } from '@waveform-playlist/core';
+import type { AudioClip, LoadingClip } from '@waveform-playlist/core';
+import { createClip, isLoadingClip, loadingClipSpan } from '@waveform-playlist/core';
+
+/** What a move or a trim collides with: a clip's place on the timeline, in samples. */
+export interface ClipSpan {
+  readonly id: string;
+  readonly startSample: number;
+  readonly durationSamples: number;
+}
+
+const spansMemo = new WeakMap<
+  readonly (AudioClip | LoadingClip)[],
+  { sampleRate: number; spans: ClipSpan[] }
+>();
+
+/**
+ * A track's clips as a move or a trim sees them, in timeline order (#859).
+ * A loaded clip is itself (so `indexOf(clip)` finds it). A loading clip is
+ * its `loadingClipSpan` at `sampleRate` (the rate of the edited clip, which
+ * is the rate its audio will be decoded at); when only its start is known it
+ * holds that one sample, so no edit covers the start, and the arrangement
+ * cuts the clip where the next one starts when its audio arrives. A loading
+ * clip whose numbers are not usable is left out. The result is the same
+ * array for the same clips array and rate; do not mutate it.
+ */
+export function trackClipSpans(
+  clips: readonly (AudioClip | LoadingClip)[],
+  sampleRate: number
+): ClipSpan[] {
+  const memo = spansMemo.get(clips);
+  if (memo && memo.sampleRate === sampleRate) return memo.spans;
+  const spans: ClipSpan[] = [];
+  for (const clip of clips) {
+    if (!isLoadingClip(clip)) {
+      spans.push(clip);
+      continue;
+    }
+    const span = loadingClipSpan(clip, sampleRate);
+    if (!span) continue;
+    const durationSamples = span.endSample === null ? 1 : span.endSample - span.startSample;
+    spans.push({ id: clip.id, startSample: span.startSample, durationSamples });
+  }
+  spans.sort((a, b) => a.startSample - b.startSample);
+  spansMemo.set(clips, { sampleRate, spans });
+  return spans;
+}
+
+/**
+ * `delta` within [lower, upper], each bound widened to include 0 (#859): a
+ * bound only stops a change TOWARDS it and never forces one away from where
+ * the clip is. On valid clips the bounds already hold 0 and this is the plain
+ * clamp; on clips that overlap, start before 0 or are shorter than the
+ * minimum, a delta of 0 changes nothing and an edit can reduce what is wrong
+ * but not add to it.
+ */
+function clampKeepingZero(delta: number, lower: number, upper: number): number {
+  const clamped = Math.min(Math.max(delta, Math.min(lower, 0)), Math.max(upper, 0));
+  // -0 (a bound of -offsetSamples with offset 0) reads as 0.
+  return clamped === 0 ? 0 : clamped;
+}
 
 /**
  * Constrain clip movement delta to prevent overlaps with adjacent clips
- * and going before sample 0.
+ * and going before sample 0. A clip that already overlaps a neighbour or
+ * starts before 0 can move away from it, not further in.
  *
  * @param clip - The clip being dragged
  * @param deltaSamples - Requested movement in samples (negative = left, positive = right)
- * @param sortedClips - All clips on the track, sorted by startSample
+ * @param sortedClips - Everything on the track it collides with, sorted by startSample
+ *   (`trackClipSpans`: loaded clips and the spans of loading ones)
  * @param clipIndex - Index of the dragged clip in sortedClips
  * @returns Constrained delta that prevents overlaps
  */
 export function constrainClipDrag(
   clip: AudioClip,
   deltaSamples: number,
-  sortedClips: AudioClip[],
+  sortedClips: readonly ClipSpan[],
   clipIndex: number
 ): number {
-  let delta = deltaSamples;
+  // Cannot go before sample 0
+  let lower = -clip.startSample;
+  let upper = Number.POSITIVE_INFINITY;
 
-  // Constraint 1: Cannot go before sample 0
-  const minDelta = -clip.startSample;
-  delta = Math.max(delta, minDelta);
-
-  // Constraint 2: Cannot overlap previous clip
+  // Cannot overlap previous clip: clip.startSample + delta >= prevClipEnd
   if (clipIndex > 0) {
     const prevClip = sortedClips[clipIndex - 1];
-    const prevClipEnd = prevClip.startSample + prevClip.durationSamples;
-    // clip.startSample + delta >= prevClipEnd
-    const minDeltaPrev = prevClipEnd - clip.startSample;
-    delta = Math.max(delta, minDeltaPrev);
+    lower = Math.max(lower, prevClip.startSample + prevClip.durationSamples - clip.startSample);
   }
 
-  // Constraint 3: Cannot overlap next clip
+  // Cannot overlap next clip: clip end + delta <= nextClip.startSample
   if (clipIndex < sortedClips.length - 1) {
     const nextClip = sortedClips[clipIndex + 1];
-    // clip.startSample + clip.durationSamples + delta <= nextClip.startSample
-    const maxDeltaNext = nextClip.startSample - (clip.startSample + clip.durationSamples);
-    delta = Math.min(delta, maxDeltaNext);
+    upper = Math.min(upper, nextClip.startSample - (clip.startSample + clip.durationSamples));
   }
 
-  return delta;
+  return clampKeepingZero(deltaSamples, lower, upper);
 }
 
 /**
@@ -59,10 +112,14 @@ export function constrainClipDrag(
  * RIGHT boundary: delta applied to durationSamples (positive = expand, negative = shrink)
  * - durationSamples += delta
  *
+ * A bound the clip already breaks (an edge inside a neighbour, a clip shorter
+ * than the minimum) stops the edge where it is: a delta of 0 changes nothing.
+ *
  * @param clip - The clip being trimmed
  * @param deltaSamples - Requested trim delta in samples
  * @param boundary - Which edge is being trimmed: 'left' or 'right'
- * @param sortedClips - All clips on the track, sorted by startSample
+ * @param sortedClips - Everything on the track it collides with, sorted by startSample
+ *   (`trackClipSpans`)
  * @param clipIndex - Index of the trimmed clip in sortedClips
  * @param minDurationSamples - Minimum allowed clip duration in samples
  * @returns Constrained delta
@@ -71,50 +128,33 @@ export function constrainBoundaryTrim(
   clip: AudioClip,
   deltaSamples: number,
   boundary: 'left' | 'right',
-  sortedClips: AudioClip[],
+  sortedClips: readonly ClipSpan[],
   clipIndex: number,
   minDurationSamples: number
 ): number {
-  let delta = deltaSamples;
-
   if (boundary === 'left') {
-    // Constraint 1: startSample + delta >= 0
-    delta = Math.max(delta, -clip.startSample);
-
-    // Constraint 2: offsetSamples + delta >= 0
-    delta = Math.max(delta, -clip.offsetSamples);
-
-    // Constraint 3: Cannot overlap previous clip
+    // startSample + delta >= 0, and offsetSamples + delta >= 0
+    let lower = Math.max(-clip.startSample, -clip.offsetSamples);
+    // Cannot overlap previous clip: startSample + delta >= prevClipEnd
     if (clipIndex > 0) {
       const prevClip = sortedClips[clipIndex - 1];
-      const prevClipEnd = prevClip.startSample + prevClip.durationSamples;
-      // startSample + delta >= prevClipEnd
-      delta = Math.max(delta, prevClipEnd - clip.startSample);
+      lower = Math.max(lower, prevClip.startSample + prevClip.durationSamples - clip.startSample);
     }
-
-    // Constraint 4: durationSamples - delta >= minDurationSamples
-    // delta <= durationSamples - minDurationSamples
-    delta = Math.min(delta, clip.durationSamples - minDurationSamples);
-  } else {
-    // RIGHT boundary
-
-    // Constraint 1: durationSamples + delta >= minDurationSamples
-    // delta >= minDurationSamples - durationSamples
-    delta = Math.max(delta, minDurationSamples - clip.durationSamples);
-
-    // Constraint 2: offsetSamples + (durationSamples + delta) <= sourceDurationSamples
-    // delta <= sourceDurationSamples - offsetSamples - durationSamples
-    delta = Math.min(delta, clip.sourceDurationSamples - clip.offsetSamples - clip.durationSamples);
-
-    // Constraint 3: startSample + (durationSamples + delta) <= nextClip.startSample
-    if (clipIndex < sortedClips.length - 1) {
-      const nextClip = sortedClips[clipIndex + 1];
-      // delta <= nextClip.startSample - startSample - durationSamples
-      delta = Math.min(delta, nextClip.startSample - clip.startSample - clip.durationSamples);
-    }
+    // durationSamples - delta >= minDurationSamples
+    const upper = clip.durationSamples - minDurationSamples;
+    return clampKeepingZero(deltaSamples, lower, upper);
   }
 
-  return delta;
+  // RIGHT boundary: durationSamples + delta >= minDurationSamples
+  const lower = minDurationSamples - clip.durationSamples;
+  // offsetSamples + (durationSamples + delta) <= sourceDurationSamples
+  let upper = clip.sourceDurationSamples - clip.offsetSamples - clip.durationSamples;
+  // startSample + (durationSamples + delta) <= nextClip.startSample
+  if (clipIndex < sortedClips.length - 1) {
+    const nextClip = sortedClips[clipIndex + 1];
+    upper = Math.min(upper, nextClip.startSample - clip.startSample - clip.durationSamples);
+  }
+  return clampKeepingZero(deltaSamples, lower, upper);
 }
 
 /**

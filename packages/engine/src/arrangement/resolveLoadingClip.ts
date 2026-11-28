@@ -11,6 +11,7 @@
 
 import { createClip } from '@waveform-playlist/core';
 import type { AudioClip, LoadingClip } from '@waveform-playlist/core';
+import type { ClipSpan } from '../operations/clipOperations';
 
 export type ResolvedLoadingClip = { clip: AudioClip } | { unusable: string };
 
@@ -112,4 +113,43 @@ export function resolveLoadingClip(loading: LoadingClip, buffer: AudioBuffer): R
   return typeof converted === 'string'
     ? { unusable: `${label(loading)}: ${converted}` }
     : { clip: converted };
+}
+
+/** Per arrived clip and the sample it is cut at: the same cut clip in every state. */
+const cuts = new WeakMap<AudioClip, Map<number, AudioClip>>();
+
+/**
+ * A clip whose audio arrived, fitted among the other clips of its track
+ * (#859: clips do not overlap). `others` is what the rest of the track holds,
+ * in time order (`trackClipSpans`). The entry check and the edits keep every
+ * clip off a loading clip's start, so only its end can run into a clip: a
+ * clip whose length was not known (or whose audio is longer than its peaks
+ * said) is cut where the next clip starts, with one warning. A start that
+ * another clip covers (possible only at another sample rate) leaves nothing,
+ * and the clip is not usable.
+ */
+export function fitArrivedClip(
+  loading: LoadingClip,
+  clip: AudioClip,
+  others: readonly ClipSpan[]
+): ResolvedLoadingClip {
+  const start = clip.startSample;
+  const end = start + clip.durationSamples;
+  const covering = others.find(
+    (o) => o.startSample <= start && o.startSample + o.durationSamples > start
+  );
+  if (covering) {
+    return { unusable: `${label(loading)}: its start lies inside clip "${covering.id}"` };
+  }
+  const next = others.find((o) => o.startSample > start);
+  if (!next || next.startSample >= end) return { clip };
+
+  warnOnce(loading, `its audio ran into clip "${next.id}" and was cut where it starts`);
+  const byEnd = cuts.get(clip) ?? new Map<number, AudioClip>();
+  cuts.set(clip, byEnd);
+  const known = byEnd.get(next.startSample);
+  if (known) return { clip: known };
+  const cut: AudioClip = { ...clip, durationSamples: next.startSample - start };
+  byEnd.set(next.startSample, cut);
+  return { clip: cut };
 }

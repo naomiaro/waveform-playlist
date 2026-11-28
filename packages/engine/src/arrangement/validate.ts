@@ -5,6 +5,7 @@
 
 import { assertTrackKind, isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, ClipTrack } from '@waveform-playlist/core';
+import { trackClipSpans } from '../operations/clipOperations';
 
 /**
  * A track holds audio clips or MIDI clips, never both (#756). A clip that is
@@ -33,6 +34,33 @@ export function assertUniqueClipIds(track: ArrangementTrack): void {
       );
     }
     seen.add(clip.id);
+  }
+}
+
+/** The rate a loading clip's span is counted at when the track holds no loaded clip. */
+const SPAN_RATE_WITHOUT_AUDIO = 48000;
+
+/**
+ * Clips on a track do not overlap (maintainer, #748 and #859): not two
+ * loaded clips, not a loaded clip and a loading clip of known length, and
+ * no clip starts inside another or where a clip of unknown length starts.
+ * Spans are counted at the rate of the track's loaded clips, the rate edits
+ * use; with none, at any rate: both ends of a loading clip are rounded from
+ * their own time, so clips that do not overlap in seconds do not at any rate.
+ */
+export function assertNoOverlappingClips(track: ArrangementTrack): void {
+  const loaded = track.clips.find((clip) => !isLoadingClip(clip));
+  const rate = loaded && !isLoadingClip(loaded) ? loaded.sampleRate : SPAN_RATE_WITHOUT_AUDIO;
+  const spans = trackClipSpans(track.clips, rate);
+  for (let i = 1; i < spans.length; i++) {
+    const before = spans[i - 1];
+    const after = spans[i];
+    if (before.startSample + before.durationSamples > after.startSample) {
+      throw new Error(
+        `[waveform-playlist] Track "${track.id}": clip "${before.id}" overlaps clip ` +
+          `"${after.id}". Clips on a track cannot overlap.`
+      );
+    }
   }
 }
 

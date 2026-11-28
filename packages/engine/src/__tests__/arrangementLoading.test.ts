@@ -90,7 +90,7 @@ describe('a loading clip enters the arrangement', () => {
 
   it('a tempo change leaves it as it is, also one that came with a tick from plain JavaScript', () => {
     // LoadingClip has no startTick; an untyped caller can still pass one.
-    const withTick = { ...loading('L'), startTick: 960 } as LoadingClip;
+    const withTick = { ...loading('L', 3), startTick: 960 } as LoadingClip;
     const arrangement = createArrangement({ tracks: [track('A', [clip('a1', SECOND), withTick])] });
     const engine = new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE });
     const before = heldLoading(arrangement);
@@ -227,23 +227,31 @@ describe('a loading clip cannot be edited', () => {
   });
 });
 
-describe('loaded clips take no notice of a loading clip beside them', () => {
-  // a1 is at 0 to 1 s and the loading clip says it starts at 1 s: if it
-  // counted as a neighbour, a1 could neither move right nor grow.
-  it('a move is constrained by loaded neighbours only', () => {
+describe('a loading clip of known length is a neighbour (#859)', () => {
+  // Rule (#859): until #859 a1 (0 to 1 s) moved and grew through the loading
+  // clip at 1 s, which counted for nothing until its audio arrived; dropped
+  // or released before then, the two overlapped once it did.
+  it('a move stops at a loading clip', () => {
     const arrangement = createArrangement({ tracks: fixture() });
-    expect(arrangement.moveClip('A', 'a1', SECOND)).toBe(SECOND);
-    // The loaded neighbour (a2 at 3 s) still stops it: a1 is at 1 to 2 s now.
-    expect(arrangement.moveClip('A', 'a1', 5 * SECOND)).toBe(SECOND);
+    expect(arrangement.moveClip('A', 'a1', SECOND)).toBe(0);
+    // a2 (3 s) moves left as far as the loading clip's end, 2 s.
+    expect(arrangement.moveClip('A', 'a2', -5 * SECOND)).toBe(-SECOND);
   });
 
-  it('a trim is constrained by loaded neighbours only', () => {
+  it('a trim stops at a loading clip', () => {
     const arrangement = createArrangement({ tracks: fixture() });
-    expect(arrangement.constrainTrimDelta('A', 'a1', 'right', SECOND)).toBe(SECOND);
-    arrangement.trimClip('A', 'a1', 'right', SECOND);
-    expect((clipsOf(arrangement, 'A')[0] as AudioClip).durationSamples).toBe(2 * SECOND);
-    // a2 at 3 s is the limit.
-    expect(arrangement.constrainTrimDelta('A', 'a1', 'right', 5 * SECOND)).toBe(SECOND);
+    expect(arrangement.constrainTrimDelta('A', 'a1', 'right', SECOND)).toBe(0);
+    expect(arrangement.constrainTrimDelta('A', 'a2', 'left', -5 * SECOND)).toBe(0);
+    // a2's source starts at its offset 0: give it room to the left first.
+    arrangement.trimClip('A', 'a2', 'left', SECOND / 2);
+    expect(arrangement.constrainTrimDelta('A', 'a2', 'left', -5 * SECOND)).toBe(-SECOND / 2);
+  });
+
+  it('a clip of unknown length holds its start: a move stops there', () => {
+    const unknown: LoadingClip = { id: 'U', src: '/media/U.opus', start: 2 };
+    const arrangement = createArrangement({ tracks: [track('A', [clip('a1', 0), unknown])] });
+    expect(arrangement.moveClip('A', 'a1', 5 * SECOND)).toBe(SECOND);
+    expect(arrangement.constrainTrimDelta('A', 'a1', 'right', 5 * SECOND)).toBe(0);
   });
 });
 
@@ -503,9 +511,12 @@ describe('a change to loading clips only is not sent to the adapter', () => {
 
   it('a clip object held by ANOTHER track is copied when it is put on this one', () => {
     const { arrangement, engine } = setup(true);
-    const ofB = arrangement.getTracks()[1].clips[0];
+    const ofB = arrangement.getTracks()[1].clips[0] as AudioClip;
     const a = arrangement.getTracks()[0];
-    arrangement.updateTrack('A', { ...a, clips: [{ ...ofB, id: 'x' }, ofB] });
+    arrangement.updateTrack('A', {
+      ...a,
+      clips: [{ ...ofB, id: 'x', startSample: ofB.startSample + 2 * SECOND }, ofB],
+    });
     const stored = arrangement.getTracks()[0].clips;
     expect(stored[1]).toEqual(ofB);
     expect(stored[1]).not.toBe(ofB);

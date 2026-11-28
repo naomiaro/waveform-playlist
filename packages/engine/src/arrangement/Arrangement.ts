@@ -75,6 +75,7 @@ import { forLoadedClips, tickPreparer, withClips } from './ticks';
 import {
   assertClipsOfTrackKind,
   assertUniqueClipIds,
+  assertNoOverlappingClips,
   assertUniqueTrackIds,
   duplicateTrackId,
 } from './validate';
@@ -408,13 +409,14 @@ export class ArrangementImpl implements Arrangement {
   // ---------------------------------------------------------------------------
 
   // A track holds audio clips or MIDI clips, never both (#756); track ids are
-  // unique, and so are clip ids within a track. The three methods that take a
+  // unique, and so are clip ids within a track; its clips do not overlap (#859). The three methods that take a
   // track check it before they change anything, so a throw leaves the tracks,
   // the undo history, the mixer and every subscriber untouched.
   setTracks(tracks: readonly ArrangementTrack[]): void {
     tracks.forEach(assertClipsOfTrackKind);
     assertUniqueTrackIds(tracks);
     tracks.forEach(assertUniqueClipIds);
+    tracks.forEach(assertNoOverlappingClips);
     // Everything before is replaced, an open transaction included.
     this._transaction = null;
     this._history = EMPTY_HISTORY;
@@ -432,6 +434,7 @@ export class ArrangementImpl implements Arrangement {
     const index = insertIndex(options?.index, this._tracks.length);
     assertClipsOfTrackKind(track);
     assertUniqueClipIds(track);
+    assertNoOverlappingClips(track);
     if (this._tracks.some((t) => t.id === track.id)) throw duplicateTrackId(track.id);
     this._pushUndoSnapshot();
     const enriched = this._ingest(track);
@@ -517,6 +520,7 @@ export class ArrangementImpl implements Arrangement {
 
     assertClipsOfTrackKind(track);
     assertUniqueClipIds(track);
+    assertNoOverlappingClips(track);
     if (track.id !== trackId && this._tracks.some((t) => t.id === track.id)) {
       throw duplicateTrackId(track.id);
     }
