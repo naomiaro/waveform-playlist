@@ -30,9 +30,9 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
   const { createElement } = await import('react');
   return {
     ...actual,
-    Playlist: (props: React.ComponentProps<typeof actual.Playlist>) => {
+    WaveformFrame: (props: React.ComponentProps<typeof actual.WaveformFrame>) => {
       counts.shell++;
-      return createElement(actual.Playlist, props);
+      return createElement(actual.WaveformFrame, props);
     },
     SmartScale: (props: React.ComponentProps<typeof actual.SmartScale>) => {
       counts.scale++;
@@ -82,14 +82,14 @@ import {
 import { TestProvider } from './helpers/arrangementProvider';
 import {
   useEditorControls,
-  usePlaylistTimeline,
+  useTimeline,
   useSelectedTrackId,
   IsPlayingContext,
   PlaybackRefsContext,
   CurrentTimeContext,
-  PlaylistSettingsContext,
+  DisplaySettingsContext,
   type PlaybackRefsContextValue,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import { useTrack } from '../components/trackContext';
 import { ComposedWaveform } from './testCompositions';
 import { AudioPosition } from '../components/ContextualControls';
@@ -182,7 +182,7 @@ let probe: {
 const ProbeChild: React.FC = () => {
   probe = {
     editor: useEditorControls(),
-    isReady: usePlaylistTimeline().isReady,
+    isReady: useTimeline().isReady,
     selectedTrackId: useSelectedTrackId().selectedTrackId,
   };
   return null;
@@ -404,12 +404,12 @@ describe('AudioPosition registers under its own id (#685)', () => {
       <PlaybackRefsContext value={refs}>
         <IsPlayingContext value={{ isPlaying: true }}>
           <CurrentTimeContext value={{ currentTime: 0 }}>
-            <PlaylistSettingsContext
+            <DisplaySettingsContext
               value={{ timeFormat: 'hh:mm:ss.uuu', isAutomaticScroll: false }}
             >
               <AudioPosition />
               <AudioPosition />
-            </PlaylistSettingsContext>
+            </DisplaySettingsContext>
           </CurrentTimeContext>
         </IsPlayingContext>
       </PlaybackRefsContext>

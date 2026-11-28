@@ -16,7 +16,7 @@ import type { MediaElementPlayout } from '@waveform-playlist/media-element-playo
 import type { WaveformDataObject, ClipTrack, AudioClip } from '@waveform-playlist/core';
 import { createAnnotationStore } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
-import { usePlaylistInfo } from '@waveform-playlist/ui-components';
+import { useWaveformViewInfo } from '@waveform-playlist/ui-components';
 import { warnMisplacedPart, resetPartWarnings } from '../components/partWarnings';
 import {
   AnnotationIntegrationContext,
@@ -77,7 +77,7 @@ vi.mock('../components/visualizationLayout', async (importOriginal) => {
 
 import * as api from '../index';
 import {
-  MediaElementPlaylistProvider,
+  MediaElementProvider,
   Waveform,
   WaveformEditor,
   MediaElementWaveform,
@@ -97,8 +97,8 @@ import {
   WaveformAnnotationBoxes,
   AnnotationList,
   useEditorControls,
-  usePlaylistTimeline,
-  usePlaylistView,
+  useTimeline,
+  useAudioSettings,
   usePlaybackControls,
   type WaveformRecordingState,
 } from '../index';
@@ -177,15 +177,15 @@ function createFakeAdapter() {
 let probe: {
   editor: ReturnType<typeof useEditorControls>;
   isReady: boolean;
-  view: ReturnType<typeof usePlaylistView>;
+  view: ReturnType<typeof useAudioSettings>;
   controls: ReturnType<typeof usePlaybackControls>;
   selectedTrackId: string | null;
 };
 const Probe: React.FC = () => {
   probe = {
     editor: useEditorControls(),
-    isReady: usePlaylistTimeline().isReady,
-    view: usePlaylistView(),
+    isReady: useTimeline().isReady,
+    view: useAudioSettings(),
     controls: usePlaybackControls(),
     selectedTrackId: useSelectedTrackId().selectedTrackId,
   };
@@ -314,7 +314,7 @@ async function mountMediaElement(
   const createPlayout = () => fake as unknown as MediaElementPlayout;
   const ui = () => (
     <AnnotationIntegrationContext value={annotations ? ANNOTATION_INTEGRATION : null}>
-      <MediaElementPlaylistProvider
+      <MediaElementProvider
         track={ME_FADED}
         samplesPerPixel={1000}
         createPlayout={createPlayout}
@@ -322,7 +322,7 @@ async function mountMediaElement(
       >
         {typeof tree === 'function' ? tree() : tree}
         <MediaProbe />
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     </AnnotationIntegrationContext>
   );
   const view = render(ui());
@@ -339,7 +339,7 @@ afterEach(async () => {
   resetPartWarnings();
 });
 
-const root = () => document.querySelector('[data-playlist-state]') as HTMLElement;
+const root = () => document.querySelector('[data-waveform-state]') as HTMLElement;
 const scrollArea = () => document.querySelector('[data-scroll-container]') as HTMLElement;
 /** The controls column: the root's first child when there is one beside the scroll area. */
 const controlsColumn = () =>
@@ -509,9 +509,9 @@ describe('a part is drawn by being rendered', () => {
   });
 
   it('what the drawing primitives are told: the strip height, from the parts; the column is not their business', async () => {
-    let info: ReturnType<typeof usePlaylistInfo> | undefined;
+    let info: ReturnType<typeof useWaveformViewInfo> | undefined;
     const Mine: React.FC = () => {
-      info = usePlaylistInfo();
+      info = useWaveformViewInfo();
       return null;
     };
     let withTimescale = true;
@@ -553,7 +553,7 @@ describe('a part is drawn by being rendered', () => {
     expect(scrollArea().querySelector('[data-mine]')).not.toBeNull();
   });
 
-  it('the view value has neither `controls` nor `timeScaleHeight`', async () => {
+  it('the audio settings value has neither `controls` nor `timeScaleHeight`', async () => {
     await mountMultitrack(() => <Waveform />);
     expect('controls' in probe.view).toBe(false);
     expect('timeScaleHeight' in probe.view).toBe(false);
@@ -773,8 +773,8 @@ describe('where a part works and where it throws', () => {
         </MediaElementWaveformRoot>
       )
     ).toBe(
-      'useLoop needs WaveformPlaylistProvider, and the nearest playlist provider here is ' +
-        'MediaElementPlaylistProvider, which does not provide it'
+      'useLoop needs WebAudioProvider, and the nearest playlist provider here is ' +
+        'MediaElementProvider, which does not provide it'
     );
   });
 
@@ -806,7 +806,7 @@ describe('where a part works and where it throws', () => {
         </MediaElementWaveformRoot>
       )
     ).toMatch(
-      /needs WaveformPlaylistProvider, and the nearest playlist provider here is MediaElementPlaylistProvider/
+      /needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider/
     );
   });
 
@@ -818,7 +818,7 @@ describe('where a part works and where it throws', () => {
           <WaveformTracks />
         </WaveformRoot>
       )
-    ).toMatch(/needs WaveformPlaylistProvider/);
+    ).toMatch(/needs WebAudioProvider/);
     await act(async () => {
       cleanup();
     });
@@ -829,7 +829,7 @@ describe('where a part works and where it throws', () => {
           <WaveformTracks />
         </MediaElementWaveformRoot>
       )
-    ).toMatch(/needs MediaElementPlaylistProvider/);
+    ).toMatch(/needs MediaElementProvider/);
   });
 
   it('two roots under one provider both draw, each with its own playhead', async () => {
@@ -845,7 +845,7 @@ describe('where a part works and where it throws', () => {
         </WaveformRoot>
       </>
     ));
-    expect(document.querySelectorAll('[data-playlist-state]')).toHaveLength(2);
+    expect(document.querySelectorAll('[data-waveform-state]')).toHaveLength(2);
     expect(document.querySelectorAll('[data-track-row]')).toHaveLength(4);
     expect(document.querySelectorAll('[data-playhead]')).toHaveLength(2);
   });
@@ -884,9 +884,9 @@ describe('where a part works and where it throws', () => {
   });
 
   it('a loop region without a timescale has the strip to itself', async () => {
-    let info: ReturnType<typeof usePlaylistInfo> | undefined;
+    let info: ReturnType<typeof useWaveformViewInfo> | undefined;
     const Mine: React.FC = () => {
-      info = usePlaylistInfo();
+      info = useWaveformViewInfo();
       return null;
     };
     await mountMultitrack(() => (

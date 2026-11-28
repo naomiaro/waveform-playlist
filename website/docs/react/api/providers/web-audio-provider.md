@@ -1,26 +1,26 @@
 ---
 sidebar_position: 1
-description: "WaveformPlaylistProvider API — the root React context provider for multitrack Web Audio editing"
+description: "WebAudioProvider API — the root React context provider for multitrack Web Audio editing"
 ---
 
-# WaveformPlaylistProvider
+# WebAudioProvider
 
-The `WaveformPlaylistProvider` is the core component that manages all playlist state and provides context to child components. It uses the Web Audio API (via Tone.js) for multi-track playback, mixing, and effects processing.
+The `WebAudioProvider` is the core component that manages all playlist state and provides context to child components. It uses the Web Audio API (via Tone.js) for multi-track playback, mixing, and effects processing.
 
 :::caution Single Instance Per Page
-Only one `WaveformPlaylistProvider` should be mounted at a time. It uses a shared Tone.js Transport singleton for scheduling — multiple instances will conflict with each other's playback, timing, and effects. For multiple independent players on the same page, use [`MediaElementPlaylistProvider`](/docs/react/api/providers/media-element-playlist-provider) which creates independent `HTMLAudioElement` instances.
+Only one `WebAudioProvider` should be mounted at a time. It uses a shared Tone.js Transport singleton for scheduling — multiple instances will conflict with each other's playback, timing, and effects. For multiple independent players on the same page, use [`MediaElementProvider`](/docs/react/api/providers/media-element-provider) which creates independent `HTMLAudioElement` instances.
 :::
 
 ## Import
 
 ```tsx
-import { WaveformPlaylistProvider } from '@waveform-playlist/browser';
+import { WebAudioProvider } from '@waveform-playlist/browser';
 ```
 
 ## Basic Usage
 
 ```tsx
-import { WaveformPlaylistProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
 import { audioTrack } from '@waveform-playlist/core';
 
 function Editor() {
@@ -30,9 +30,9 @@ function Editor() {
   ]);
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 ```
@@ -40,12 +40,12 @@ function Editor() {
 The options that only affect how a view draws (row height, bar style, playhead width, the filled layout) are not provider props. Set them with [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions), above or below the provider:
 
 ```tsx
-import { WaveformPlaylistProvider, Waveform, WaveformViewOptions } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playlist/browser';
 
 <WaveformViewOptions waveHeight={128} barWidth={2} barGap={1}>
-  <WaveformPlaylistProvider arrangement={arrangement} samplesPerPixel={1024}>
+  <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
     <Waveform />
-  </WaveformPlaylistProvider>
+  </WebAudioProvider>
 </WaveformViewOptions>
 ```
 
@@ -57,7 +57,7 @@ import { WaveformPlaylistProvider, Waveform, WaveformViewOptions } from '@wavefo
 
 **Type:** `Arrangement` (from `@waveform-playlist/engine`)
 
-What the provider plays and draws. The arrangement owns the tracks and their clips, the mix (volume, mute, solo and pan by track id), the undo history and the loading of the audio the clips name. The provider derives everything it publishes from it (`usePlaylistTimeline()`, `usePlaylistMixer()`, `useUndoRedo()`) and never keeps a copy of its own. Make it with [`useCreateArrangement`](/docs/react/api/hooks#usecreatearrangement), declare the first tracks in its initializer, and change it through its methods: `addTrack`, `removeTrack`, `updateTrack`, `setTracks`, the mixer setters, `undo` and so on. Below the provider, `useArrangement()` returns the same object.
+What the provider plays and draws. The arrangement owns the tracks and their clips, the mix (volume, mute, solo and pan by track id), the undo history and the loading of the audio the clips name. The provider derives everything it publishes from it (`useTimeline()`, `useMixer()`, `useUndoRedo()`) and never keeps a copy of its own. Make it with [`useCreateArrangement`](/docs/react/api/hooks#usecreatearrangement), declare the first tracks in its initializer, and change it through its methods: `addTrack`, `removeTrack`, `updateTrack`, `setTracks`, the mixer setters, `undo` and so on. Below the provider, `useArrangement()` returns the same object.
 
 ```tsx
 const arrangement = useCreateArrangement(() => [audioTrack({ src: '/audio/track.mp3', name: 'Track' })]);
@@ -65,10 +65,10 @@ const arrangement = useCreateArrangement(() => [audioTrack({ src: '/audio/track.
 // From a handler: the provider and the engine follow
 const addFile = (file: File) => arrangement.addTrack(audioTrack({ src: file }));
 
-<WaveformPlaylistProvider arrangement={arrangement}>
+<WebAudioProvider arrangement={arrangement}>
 ```
 
-The prop is required: without it (or with a value that is not an object) the provider throws an `Error` while it renders, in every build, whose message starts `` [waveform-playlist] WaveformPlaylistProvider needs an `arrangement` prop `` and links to the [upgrade guide](/docs/react/upgrading).
+The prop is required: without it (or with a value that is not an object) the provider throws an `Error` while it renders, in every build, whose message starts `` [waveform-playlist] WebAudioProvider needs an `arrangement` prop `` and links to the [upgrade guide](/docs/react/upgrading).
 
 Keep one arrangement for the life of the playlist. A new `arrangement` object is a new playlist: everything below the provider mounts again, with a new engine. Playback stops, and the zoom, the selection, the loop, the master volume and the scroll position start from their initial values. A development build says so once with a console warning.
 
@@ -101,12 +101,12 @@ The time ruler and the column of track controls are not provider props. They are
 
 #### `theme`
 
-**Type:** `Partial<WaveformPlaylistTheme>`
+**Type:** `Partial<WaveformTheme>`
 
 Theme keys to change. The provider merges the object over `defaultTheme` (`{ ...defaultTheme, ...theme }`), so a key left out keeps its `defaultTheme` value; without the prop the theme is `defaultTheme`. See [Theming Guide](/docs/react/guides/theming).
 
 ```tsx
-<WaveformPlaylistProvider
+<WebAudioProvider
   arrangement={arrangement}
   theme={{
     waveFillColor: '#00ff00',
@@ -134,7 +134,7 @@ Returns the effects function of a track, looked up by track id. Pass `getTrackEf
 ```tsx
 const trackFx = useTrackDynamicEffects();
 
-<WaveformPlaylistProvider arrangement={arrangement} trackEffects={trackFx.getTrackEffectsFunction}>
+<WebAudioProvider arrangement={arrangement} trackEffects={trackFx.getTrackEffectsFunction}>
 ```
 
 Tracks are plain data and have no `effects` field. The provider calls the function when it builds a track's audio graph, using the function from the latest render, so a new function identity (an inline arrow) rebuilds nothing. If it returns a different effects function for a track that is already built, that takes effect the next time the track is built.
@@ -154,7 +154,7 @@ Without it there are no annotations: `useAnnotations().annotations` is `[]`, and
 ```tsx
 const annotationStore = useCreateAnnotationStore(() => initialAnnotations);
 
-<WaveformPlaylistProvider arrangement={arrangement} annotationStore={annotationStore}>
+<WebAudioProvider arrangement={arrangement} annotationStore={annotationStore}>
 ```
 
 To save the annotations, subscribe to the store (`annotationStore.subscribe(…)`) or read it with `useStoredAnnotations(annotationStore)`. See [The Annotation Store](/docs/react/guides/annotations#the-annotation-store) for `beforeChange` and what the store refuses.
@@ -181,7 +181,7 @@ There is no `onTracksChange`: a clip move, trim or split, a reorder, an undo and
 
 **Type:** `() => void`
 
-Called once per mount of the provider: the first time an engine is attached and no source of the arrangement is still pending. A source whose load failed counts as settled. An empty arrangement is ready as soon as its engine is attached. It is not called again after a later engine build, a StrictMode remount or an `<Activity>` hide and reveal. At the same moment the provider dispatches the window event `waveform-playlist:ready` and `usePlaylistTimeline().isReady` turns true (see [Loading Audio](/docs/react/guides/loading-audio#ready)).
+Called once per mount of the provider: the first time an engine is attached and no source of the arrangement is still pending. A source whose load failed counts as settled. An empty arrangement is ready as soon as its engine is attached. It is not called again after a later engine build, a StrictMode remount or an `<Activity>` hide and reveal. At the same moment the provider dispatches the window event `webaudio-provider:ready` and `useTimeline().isReady` turns true (see [Loading Audio](/docs/react/guides/loading-audio#ready)).
 
 `play()` does nothing before that moment. `play()` called from `onReady` itself works.
 
@@ -256,7 +256,7 @@ The provider exposes state and controls through React Context. Access them using
 
 Each hook returns one group of fields that change together, and a component re-renders only when the value of a hook it calls changes. See [hooks.md](/docs/react/api/hooks#core-context-hooks) for what triggers each one and for the full interfaces with JSDoc comments.
 
-The hooks marked "either provider" below are the same hooks `MediaElementPlaylistProvider` serves, so a component written against them works under both. The others need `WaveformPlaylistProvider` and throw when the nearest playlist provider is a `MediaElementPlaylistProvider`.
+The hooks marked "either provider" below are the same hooks `MediaElementProvider` serves, so a component written against them works under both. The others need `WebAudioProvider` and throw when the nearest playlist provider is a `MediaElementProvider`.
 
 ### Playing (useIsPlaying)
 
@@ -286,7 +286,7 @@ interface PlaybackRefsContextValue {
 
 ### Engine refs (useEngineRefs)
 
-`WaveformPlaylistProvider` only. The value never changes.
+`WebAudioProvider` only. The value never changes.
 
 ```typescript
 interface EngineRefsContextValue {
@@ -301,7 +301,7 @@ interface EngineRefsContextValue {
   /** Adapter AudioContext output latency in seconds. */
   getOutputLatency: () => number;
   /** The engine. `current` is null until the first build and during a rebuild. */
-  playoutRef: RefObject<PlaylistEngine | null>;
+  playoutRef: RefObject<EditorEngine | null>;
 }
 ```
 
@@ -398,9 +398,9 @@ interface PlaybackControlsContextValue {
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
-   *  MediaElementPlaylistProvider also at the length of the audio. A call with a time that is
+   *  MediaElementProvider also at the length of the audio. A call with a time that is
    *  NaN changes nothing. During playback, playback
-   *  restarts: a range is played start to end (open-ended under WaveformPlaylistProvider with
+   *  restarts: a range is played start to end (open-ended under WebAudioProvider with
    *  looping on), a collapsed one carries on from there. */
   setSelection: (start: number, end: number) => void;
   setTimeFormat: (format: TimeFormat) => void;
@@ -419,7 +419,7 @@ interface PlaybackControlsContextValue {
 
 ### Editor controls (useEditorControls)
 
-`WaveformPlaylistProvider` only. The actions only the multitrack editor has. The value never changes.
+`WebAudioProvider` only. The actions only the multitrack editor has. The value never changes.
 
 ```typescript
 interface EditorControlsContextValue {
@@ -467,12 +467,12 @@ interface EditorControlsContextValue {
 }
 ```
 
-### View (usePlaylistView)
+### Audio settings (useAudioSettings)
 
 Either provider. What the provider was configured with that a view also reads. Changes on a prop change (and once when the real sample rate is known), not on a settings click.
 
 ```typescript
-interface PlaylistViewContextValue {
+interface AudioSettingsContextValue {
   sampleRate: number;
   /** Whether tracks are drawn and analysed as one channel. Always false under the MediaElement provider. */
   mono: boolean;
@@ -482,35 +482,35 @@ interface PlaylistViewContextValue {
 }
 ```
 
-The view options (`waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`, `fillViewport`) are not in this value. They are set with `<WaveformViewOptions>`; a component drawn inside a root reads the resolved values with `usePlaylistInfo()` from `@waveform-playlist/ui-components` (all but `fillViewport`, which has no reader).
+The view options (`waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`, `fillViewport`) are not in this value. They are set with `<WaveformViewOptions>`; a component drawn inside a root reads the resolved values with `useWaveformViewInfo()` from `@waveform-playlist/ui-components` (all but `fillViewport`, which has no reader).
 
-### Settings (usePlaylistSettings)
+### Display settings (useDisplaySettings)
 
 The two settings a user toggles. Changes when the user changes either.
 
 ```typescript
-interface PlaylistSettingsContextValue {
+interface DisplaySettingsContextValue {
   timeFormat: TimeFormat;
   isAutomaticScroll: boolean;
 }
 ```
 
-### Zoom (usePlaylistZoom)
+### Zoom (useZoom)
 
 ```typescript
-interface PlaylistZoomContextValue {
+interface ZoomContextValue {
   samplesPerPixel: number;
   canZoomIn: boolean;
   canZoomOut: boolean;
 }
 ```
 
-### Timeline (usePlaylistTimeline)
+### Timeline (useTimeline)
 
 Changes on every clip operation (a trim once, on release), on a zoom (`peaksDataArray` is computed per zoom level), when audio arrives for a clip, when peaks arrive and when `isReady` changes.
 
 ```typescript
-interface PlaylistTimelineContextValue {
+interface TimelineContextValue {
   /** The arrangement's tracks without the clips that are still loading. Never write to them. */
   tracks: readonly ClipTrack[];
   /** One row per track. A row also holds a placeholder record (isPlaceholder: true)
@@ -524,22 +524,22 @@ interface PlaylistTimelineContextValue {
 }
 ```
 
-`tracks`, `peaksDataArray` and `trackStates` (from `usePlaylistMixer()`) have one entry per track of the arrangement, in its order, so `tracks[i]`, `peaksDataArray[i]` and `trackStates[i]` are the same track. Below the track, nothing pairs by position: a placeholder record in `peaksDataArray[i]` has no clip in `tracks[i].clips`, so find a clip's record by `clipId`. A track whose clips are all loaded is the arrangement's own object, frozen outside production builds; one that holds a clip still loading is a copy without that clip. Change tracks through the arrangement.
+`tracks`, `peaksDataArray` and `trackStates` (from `useMixer()`) have one entry per track of the arrangement, in its order, so `tracks[i]`, `peaksDataArray[i]` and `trackStates[i]` are the same track. Below the track, nothing pairs by position: a placeholder record in `peaksDataArray[i]` has no clip in `tracks[i].clips`, so find a clip's record by `clipId`. A track whose clips are all loaded is the arrangement's own object, frozen outside production builds; one that holds a clip still loading is a copy without that clip. Change tracks through the arrangement.
 
 `duration` counts loaded audio only; the view is still drawn wide enough for a placeholder that ends later.
 
-### Mixer (usePlaylistMixer)
+### Mixer (useMixer)
 
 Changes on every mute, solo, volume or pan change (each step of a slider drag, and an undo or a redo that moves one), when a take starts or ends on a track, and when tracks are added, removed, renamed or reordered.
 
 ```typescript
-interface PlaylistMixerContextValue {
+interface MixerContextValue {
   trackStates: TrackState[];
   masterVolume: number;
 }
 ```
 
-`trackStates` has one entry per track, in the order of `tracks`, from the moment the track enters the arrangement (also while its audio loads). The values are the arrangement's mix (`arrangement.getMixer()`), kept by track id, so a track keeps its mute, solo, volume and pan when other tracks are removed, added or moved. A mixer change is an undo step: an undo or a redo brings back the values of the state it returns to. While a take is recorded onto a track its `muted` is true (the take's mute), while `getMixer()` holds its own mute. A track's own `volume`, `muted`, `soloed` and `pan` fields are only the values it entered with. Details: [`usePlaylistMixer`](/docs/react/api/hooks#useplaylistmixer). Inside a track's control panel, [`useTrack()`](/docs/react/api/hooks#usetrack) has the state and the setters of that track.
+`trackStates` has one entry per track, in the order of `tracks`, from the moment the track enters the arrangement (also while its audio loads). The values are the arrangement's mix (`arrangement.getMixer()`), kept by track id, so a track keeps its mute, solo, volume and pan when other tracks are removed, added or moved. A mixer change is an undo step: an undo or a redo brings back the values of the state it returns to. While a take is recorded onto a track its `muted` is true (the take's mute), while `getMixer()` holds its own mute. A track's own `volume`, `muted`, `soloed` and `pan` fields are only the values it entered with. Details: [`useMixer`](/docs/react/api/hooks#usemixer). Inside a track's control panel, [`useTrack()`](/docs/react/api/hooks#usetrack) has the state and the setters of that track.
 
 ### Track reorder preview (useTrackReorderPreview)
 
@@ -556,23 +556,23 @@ Create a custom wrapper with your application's defaults:
 
 ```tsx
 import type { ComponentProps, ReactNode } from 'react';
-import { WaveformPlaylistProvider, WaveformViewOptions } from '@waveform-playlist/browser';
+import { WebAudioProvider, WaveformViewOptions } from '@waveform-playlist/browser';
 import type { Arrangement } from '@waveform-playlist/engine';
 
 // The props type is not exported; take it from the component.
-type ProviderProps = ComponentProps<typeof WaveformPlaylistProvider>;
+type ProviderProps = ComponentProps<typeof WebAudioProvider>;
 
-interface MyPlaylistProps extends Partial<ProviderProps> {
+interface MyEditorProps extends Partial<ProviderProps> {
   arrangement: Arrangement;
   children: ReactNode;
 }
 
-function MyPlaylistProvider({ arrangement, children, ...props }: MyPlaylistProps) {
+function MyEditorProvider({ arrangement, children, ...props }: MyEditorProps) {
   return (
     <WaveformViewOptions waveHeight={100}>
-      <WaveformPlaylistProvider arrangement={arrangement} samplesPerPixel={1024} theme={myTheme} {...props}>
+      <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024} theme={myTheme} {...props}>
         {children}
-      </WaveformPlaylistProvider>
+      </WebAudioProvider>
     </WaveformViewOptions>
   );
 }
@@ -583,7 +583,7 @@ function MyPlaylistProvider({ arrangement, children, ...props }: MyPlaylistProps
 Full type definition:
 
 ```typescript
-interface WaveformPlaylistProviderProps {
+interface WebAudioProviderProps {
   // Required
   /** The tracks, the mix, the undo history and the loading. A new object mounts everything below again. */
   arrangement: Arrangement;
@@ -597,7 +597,7 @@ interface WaveformPlaylistProviderProps {
   automaticScroll?: boolean;
 
   // Theming
-  theme?: Partial<WaveformPlaylistTheme>;
+  theme?: Partial<WaveformTheme>;
 
   // Audio
   effects?: EffectsFunction;

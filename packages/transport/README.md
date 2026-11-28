@@ -47,7 +47,7 @@ transport.setTracks([
 transport.play();
 ```
 
-### With PlaylistEngine (dawcore)
+### With EditorEngine (dawcore)
 
 ```typescript
 import { NativePlayoutAdapter } from '@dawcore/transport';
@@ -200,7 +200,7 @@ The pan stage implements the same two laws — its output matches a `StereoPanne
 
 **Which law a track has.** `trackPanLaw(track)` is the track's own `panLaw` when that is `'mono'` or `'stereo'`. A track that carries none (or `'auto'`) gets the law of its clips: `'stereo'` if any clip's buffer has two or more channels, else `'mono'`.
 
-- **Under a `PlaylistEngine`** (the React provider, `<daw-editor>`), the arrangement decides each track's law from the first decoded audio the track holds, keeps it, and sends it in `track.panLaw`. Adding or removing clips then never moves the level of the audio already on the track.
+- **Under an `EditorEngine`** (the React provider, `<daw-editor>`), the arrangement decides each track's law from the first decoded audio the track holds, keeps it, and sends it in `track.panLaw`. Adding or removing clips then never moves the level of the audio already on the track.
 - **Used on its own**, the transport holds no such memory: a track you pass without `panLaw` follows its clips each time you pass it. Adding the first stereo clip to a track of mono clips, or removing the last one, then moves the mono clips by 3 dB at centre (on `updateTrack` the gains ramp over 10 ms, so the step does not click; `setTracks` rebuilds every track node at its law, with no ramp). Put `panLaw: 'mono'` or `'stereo'` on the tracks you pass in to keep the level where it is.
 
 `setTrackPanLaw(trackId, panLaw)` switches a track's law without touching its clips: playing sources go on playing. `'auto'` there means "from the clips of the track the transport holds".

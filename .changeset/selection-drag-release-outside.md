@@ -12,4 +12,4 @@ A selection drag now follows the pointer outside the waveform, in both `<Wavefor
 - During playback, a press on the waveform followed by a release anywhere seeks to the pressed position, as a release over the waveform already did.
 - Page text is not selected while the drag passes over it (`user-select: none` on the root element for the length of the drag).
 
-`@waveform-playlist/ui-components`' `<Playlist>` keeps its `onTracksMouseMove` and `onTracksMouseUp` props; the browser package no longer passes them.
+`@waveform-playlist/ui-components`' `<WaveformFrame>` keeps its `onTracksMouseMove` and `onTracksMouseUp` props; the browser package no longer passes them.

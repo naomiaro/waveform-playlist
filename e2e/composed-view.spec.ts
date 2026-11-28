@@ -16,7 +16,7 @@ test.describe('Composed views: each page draws the parts it renders', () => {
     baseURL,
   }) => {
     await page.goto(`${baseURL}/examples/media-element`);
-    const roots = page.locator('[data-playlist-state="ready"]');
+    const roots = page.locator('[data-waveform-state="ready"]');
     await expect(roots).toHaveCount(3, { timeout: 30000 });
     await expect(roots.nth(0)).not.toContainText(ruler);
     await expect(roots.nth(1)).toContainText(ruler);
@@ -35,7 +35,7 @@ test.describe('Composed views: each page draws the parts it renders', () => {
     baseURL,
   }) => {
     await page.goto(`${baseURL}/examples/effects`);
-    const root = page.locator('[data-playlist-state="ready"]');
+    const root = page.locator('[data-waveform-state="ready"]');
     await expect(root).toHaveCount(1, { timeout: 30000 });
     await expect(root).toContainText(ruler);
     await expect(root.locator('> *')).toHaveCount(2);
@@ -50,7 +50,7 @@ test.describe('Composed views: each page draws the parts it renders', () => {
     baseURL,
   }) => {
     await page.goto(`${baseURL}/examples/mobile-annotations`);
-    const root = page.locator('[data-playlist-state="ready"]');
+    const root = page.locator('[data-waveform-state="ready"]');
     await expect(root).toHaveCount(1, { timeout: 30000 });
     await expect(root).toContainText(ruler);
     await expect(root.locator('> *')).toHaveCount(1);
@@ -62,7 +62,7 @@ test.describe('Composed views: each page draws the parts it renders', () => {
     baseURL,
   }) => {
     await page.goto(`${baseURL}/examples/multi-clip`);
-    const root = page.locator('[data-playlist-state="ready"]');
+    const root = page.locator('[data-waveform-state="ready"]');
     await expect(root).toHaveCount(1, { timeout: 30000 });
     await expect(async () => {
       expect(await root.locator('[data-clip-id]').count()).toBeGreaterThan(0);

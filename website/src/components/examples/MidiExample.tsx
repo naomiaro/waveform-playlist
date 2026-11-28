@@ -9,7 +9,7 @@ import { sitePath } from '../../utils/sitePath';
 import React from 'react';
 import styled from 'styled-components';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   PlayButton,
   PauseButton,
   StopButton,
@@ -17,7 +17,7 @@ import {
   AudioPosition,
   KeyboardShortcuts,
   usePlaybackControls,
-  usePlaylistSettings,
+  useDisplaySettings,
   WaveformRoot,
   WaveformTimescale,
   WaveformLoopRegion,
@@ -31,7 +31,7 @@ import {
   useCreateArrangement,
   useArrangementTracks,
 } from '@waveform-playlist/browser';
-import type { WaveformPlaylistTheme } from '@waveform-playlist/ui-components';
+import type { WaveformTheme } from '@waveform-playlist/ui-components';
 import { audioTrack } from '@waveform-playlist/core';
 import { loadMidiTracks } from '@dawcore/midi';
 import { getGlobalAudioContext } from '@waveform-playlist/playout';
@@ -40,7 +40,7 @@ import { FileDropZone } from '../FileDropZone';
 import { FailedDropsAlert, useFailedDrops, type FailedDrop } from './FailedDrops';
 import { errorMessage, useBaseMidi, useSoundFontCache } from './midiLoading';
 
-const darkThemeOverrides: Partial<WaveformPlaylistTheme> = {
+const darkThemeOverrides: Partial<WaveformTheme> = {
   waveformDrawMode: 'inverted',
   waveOutlineColor: {
     type: 'linear',
@@ -63,10 +63,10 @@ const darkThemeOverrides: Partial<WaveformPlaylistTheme> = {
     ],
   },
   selectedWaveFillColor: '#241c14',
-  playlistBackgroundColor: '#0d0d14',
+  tracksBackgroundColor: '#0d0d14',
 };
 
-const lightThemeOverrides: Partial<WaveformPlaylistTheme> = {
+const lightThemeOverrides: Partial<WaveformTheme> = {
   waveformDrawMode: 'normal',
   waveOutlineColor: '#f5f5f5',
   waveFillColor: {
@@ -89,7 +89,7 @@ const lightThemeOverrides: Partial<WaveformPlaylistTheme> = {
       { offset: 1, color: '#4a9e9e' },
     ],
   },
-  playlistBackgroundColor: '#1a1a2e',
+  tracksBackgroundColor: '#1a1a2e',
 };
 
 const Controls = styled.div`
@@ -176,7 +176,7 @@ const StyledDropZone = styled(FileDropZone)`
 `;
 
 function AutoScrollToggle() {
-  const { isAutomaticScroll } = usePlaylistSettings();
+  const { isAutomaticScroll } = useDisplaySettings();
   const { setAutomaticScroll } = usePlaybackControls();
 
   return (
@@ -319,7 +319,7 @@ export function MidiExample() {
       </InfoBanner>
 
       {trackCount > 0 ? (
-        <WaveformPlaylistProvider
+        <WebAudioProvider
           arrangement={arrangement}
           samplesPerPixel={2048}
           mono
@@ -356,7 +356,7 @@ export function MidiExample() {
               <WaveformPlayhead />
             </WaveformRoot>
           </WaveformViewOptions>
-        </WaveformPlaylistProvider>
+        </WebAudioProvider>
       ) : (
         <LoadingOverlay>
           <div>All tracks removed.</div>

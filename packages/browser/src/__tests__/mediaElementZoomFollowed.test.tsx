@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// #828. MediaElementPlaylistProvider has no zoom control, so its
+// #828. MediaElementProvider has no zoom control, so its
 // `samplesPerPixel` prop is the one place the zoom level is set, and the
 // provider follows it: a new value redraws the waveform at it, on the same
 // player, no finer than the waveform data. `automaticScroll` is different: the provider owns the setting
@@ -34,14 +34,14 @@ vi.mock('../playout/resolveMediaElementPlayout', () => ({
   },
 }));
 
-import { MediaElementPlaylistProvider } from '../MediaElementPlaylistContext';
+import { MediaElementProvider } from '../MediaElementProvider';
 import {
   useMediaElementTrack,
   usePlaybackControls,
   usePlaybackRefs,
-  usePlaylistSettings,
-  usePlaylistZoom,
-} from '../contexts/playlistContexts';
+  useDisplaySettings,
+  useZoom,
+} from '../contexts/providerContexts';
 
 const LENGTH = 800;
 const WAVEFORM_SPP = 441;
@@ -57,14 +57,14 @@ const waveformData = WaveformData.create({
 const TRACK = { source: 'test.mp3', waveformData, name: 'Test' };
 
 const seen = {
-  zoom: null as ReturnType<typeof usePlaylistZoom> | null,
+  zoom: null as ReturnType<typeof useZoom> | null,
   track: null as ReturnType<typeof useMediaElementTrack> | null,
-  settings: null as ReturnType<typeof usePlaylistSettings> | null,
+  settings: null as ReturnType<typeof useDisplaySettings> | null,
 };
 const Probe: React.FC = () => {
-  seen.zoom = usePlaylistZoom();
+  seen.zoom = useZoom();
   seen.track = useMediaElementTrack();
-  seen.settings = usePlaylistSettings();
+  seen.settings = useDisplaySettings();
   return null;
 };
 
@@ -77,14 +77,14 @@ afterEach(async () => {
 });
 
 const ui = (props: { samplesPerPixel?: number; automaticScroll?: boolean }) => (
-  <MediaElementPlaylistProvider track={TRACK} {...props}>
+  <MediaElementProvider track={TRACK} {...props}>
     <Probe />
-  </MediaElementPlaylistProvider>
+  </MediaElementProvider>
 );
 
 const drawnLength = () => seen.track!.peaksDataArray[0][0].peaks.length;
 
-describe('MediaElementPlaylistProvider follows its samplesPerPixel prop', () => {
+describe('MediaElementProvider follows its samplesPerPixel prop', () => {
   it('a new value is the zoom level and redraws the peaks at it, on the same player', async () => {
     const view = render(ui({ samplesPerPixel: WAVEFORM_SPP }));
     await waitFor(() => expect(engine.created).toBe(1));
@@ -158,7 +158,7 @@ describe('the animation loop uses the committed zoom', () => {
         return null;
       };
       const Committed: React.FC = () => {
-        const z = usePlaylistZoom().samplesPerPixel;
+        const z = useZoom().samplesPerPixel;
         React.useLayoutEffect(() => {
           committedZoom = z;
         });
@@ -174,13 +174,13 @@ describe('the animation loop uses the committed zoom', () => {
         const [spp, set] = useState(WAVEFORM_SPP);
         setSpp = set;
         return (
-          <MediaElementPlaylistProvider track={TRACK} samplesPerPixel={spp}>
+          <MediaElementProvider track={TRACK} samplesPerPixel={spp}>
             <Loop />
             <Committed />
             <Suspense fallback={null}>
               <Suspender spp={spp} />
             </Suspense>
-          </MediaElementPlaylistProvider>
+          </MediaElementProvider>
         );
       };
       render(<App />);

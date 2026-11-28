@@ -1,13 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import React, { useState } from 'react';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   useCreateArrangement,
   useEditorControls,
   useTimeFormat,
   useKeyboardShortcuts,
-  usePlaylistZoom,
-  usePlaylistMixer,
+  useZoom,
+  useMixer,
 } from '@waveform-playlist/browser';
 import type { KeyboardShortcut } from '@waveform-playlist/core';
 import { BaseButton, BaseSlider, BaseSelect } from '../styled';
@@ -36,14 +36,12 @@ const shortcutLabel = (shortcut: KeyboardShortcut): string =>
 
 // Zoom controls via context hooks demo
 const ZoomControlsDemo: React.FC = () => {
-  const { samplesPerPixel, canZoomIn, canZoomOut } = usePlaylistZoom();
+  const { samplesPerPixel, canZoomIn, canZoomOut } = useZoom();
   const { zoomIn, zoomOut } = useEditorControls();
 
   return (
     <div style={{ padding: '1rem', border: '1px solid #ddd', borderRadius: '8px' }}>
-      <h3 style={{ margin: '0 0 1rem 0', fontSize: '1rem' }}>
-        usePlaylistZoom + useEditorControls (zoom)
-      </h3>
+      <h3 style={{ margin: '0 0 1rem 0', fontSize: '1rem' }}>useZoom + useEditorControls (zoom)</h3>
       <div style={{ marginBottom: '1rem' }}>
         <strong>Current:</strong> {samplesPerPixel} samples/pixel
       </div>
@@ -106,10 +104,10 @@ const TimeFormatDemo: React.FC = () => {
 };
 
 // useMasterVolume via context demo
-// Note: useMasterVolume is an internal hook used by WaveformPlaylistProvider.
-// Components should access masterVolume via usePlaylistMixer/useEditorControls.
+// Note: useMasterVolume is an internal hook used by WebAudioProvider.
+// Components should access masterVolume via useMixer/useEditorControls.
 const MasterVolumeDemo: React.FC = () => {
-  const { masterVolume } = usePlaylistMixer();
+  const { masterVolume } = useMixer();
   const { setMasterVolume } = useEditorControls();
   const [muted, setMuted] = useState(false);
   const [previousVolume, setPreviousVolume] = useState(masterVolume);
@@ -128,7 +126,7 @@ const MasterVolumeDemo: React.FC = () => {
   return (
     <div style={{ padding: '1rem', border: '1px solid #ddd', borderRadius: '8px' }}>
       <h3 style={{ margin: '0 0 1rem 0', fontSize: '1rem' }}>
-        usePlaylistMixer + useEditorControls (masterVolume)
+        useMixer + useEditorControls (masterVolume)
       </h3>
       <div style={{ marginBottom: '1rem' }}>
         <label style={{ display: 'block', marginBottom: '0.5rem' }}>
@@ -239,9 +237,9 @@ const KeyboardShortcutsDemo: React.FC = () => {
 const HookDemoWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const arrangement = useCreateArrangement();
   return (
-    <WaveformPlaylistProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
       {children}
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 };
 
@@ -264,7 +262,7 @@ These stories demonstrate how to test and visualize custom React hooks.
 ## Available Hooks
 
 ### Demoed in Storybook
-- \`usePlaylistZoom\` / \`usePlaylistMixer\` + \`useEditorControls\` - Zoom controls and master volume (via context)
+- \`useZoom\` / \`useMixer\` + \`useEditorControls\` - Zoom controls and master volume (via context)
 - \`useTimeFormat\` - Format and parse time values
 - \`useKeyboardShortcuts\` - Flexible keyboard shortcut system
 
@@ -300,7 +298,7 @@ export const ZoomControls: StoryObj = {
     docs: {
       description: {
         story:
-          'Zoom controls accessed via `usePlaylistZoom` (state) and `useEditorControls` (actions). Engine owns zoom state.',
+          'Zoom controls accessed via `useZoom` (state) and `useEditorControls` (actions). Engine owns zoom state.',
       },
     },
   },
@@ -331,7 +329,7 @@ export const MasterVolume: StoryObj = {
     docs: {
       description: {
         story:
-          'Master volume accessed via `usePlaylistMixer` (state) and `useEditorControls` (actions). Engine owns volume state.',
+          'Master volume accessed via `useMixer` (state) and `useEditorControls` (actions). Engine owns volume state.',
       },
     },
   },

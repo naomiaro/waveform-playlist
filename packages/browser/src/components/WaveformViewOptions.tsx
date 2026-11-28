@@ -97,7 +97,7 @@ const isPositive = (value: number) => value > 0;
 /**
  * INTERNAL: the options a root draws with. Called by the two roots only; what
  * is drawn below a root reads the resolved values from ui-components'
- * `PlaylistInfoContext`, where the root publishes them once (memoized there).
+ * `WaveformViewInfoContext`, where the root publishes them once (memoized there).
  *
  * Values that cannot be drawn are replaced, with one development warning per
  * message: a row height or a bar width that is not above 0 becomes the

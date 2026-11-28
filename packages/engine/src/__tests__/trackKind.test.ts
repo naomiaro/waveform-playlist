@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { AudioClip, ClipTrack, TrackKind } from '@waveform-playlist/core';
-import { PlaylistEngine } from '../PlaylistEngine';
+import { EditorEngine } from '../EditorEngine';
 import type { PlayoutAdapter } from '../types';
 
 function audioClip(id: string): AudioClip {
@@ -52,7 +52,7 @@ function createMockAdapter(): PlayoutAdapter {
 
 function setup() {
   const adapter = createMockAdapter();
-  const engine = new PlaylistEngine({ adapter, sampleRate: 44100 });
+  const engine = new EditorEngine({ adapter, sampleRate: 44100 });
   const good = makeTrack('a', 'audio', [audioClip('c1')]);
   engine.setTracks([good]);
   vi.mocked(adapter.setTracks).mockClear();

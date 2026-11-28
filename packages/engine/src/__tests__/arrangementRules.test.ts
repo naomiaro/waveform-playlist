@@ -7,7 +7,7 @@ import { createClip, createTrack } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { ArrangementImpl as Arrangement } from '../arrangement/Arrangement';
 import type { ArrangementChange } from '../arrangement/Arrangement';
-import { PlaylistEngine } from '../PlaylistEngine';
+import { EditorEngine } from '../EditorEngine';
 import type { EngineState } from '../types';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import { loaded } from './helpers/loadedTracks';
@@ -58,7 +58,7 @@ function setup() {
 
 function setupEngine(options: { incremental?: boolean } = {}) {
   const adapter = recordingAdapter(options);
-  const engine = new PlaylistEngine({ adapter, sampleRate: SAMPLE_RATE });
+  const engine = new EditorEngine({ adapter, sampleRate: SAMPLE_RATE });
   const states: EngineState[] = [];
   engine.on('statechange', (state) => states.push(state));
   engine.setTracks(fixture());
@@ -445,7 +445,7 @@ describe('delivery is ordered', () => {
 describe('the engine follows the arrangement by subscription', () => {
   it('an adapter that throws: the error reaches the caller of the engine method, and no statechange is emitted', () => {
     const adapter = recordingAdapter();
-    const engine = new PlaylistEngine({ adapter, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ adapter, sampleRate: SAMPLE_RATE });
     const states: EngineState[] = [];
     engine.on('statechange', (state) => states.push(state));
     adapter.setTracks = () => {

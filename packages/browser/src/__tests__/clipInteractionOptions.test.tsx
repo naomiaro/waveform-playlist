@@ -47,7 +47,7 @@ vi.mock('../hooks/useDragSensors', async (importOriginal) => {
 });
 
 import { TestProvider } from './helpers/arrangementProvider';
-import { usePlaylistTimeline } from '../contexts/playlistContexts';
+import { useTimeline } from '../contexts/providerContexts';
 import { Waveform, WaveformEditor } from '../components/Waveform';
 import { ComposedWaveform } from './testCompositions';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
@@ -131,7 +131,7 @@ function createFakeAdapter(): PlayoutAdapter {
 let isReady = false;
 let enabledSeen: boolean | null = null;
 const ReadyProbe: React.FC = () => {
-  isReady = usePlaylistTimeline().isReady;
+  isReady = useTimeline().isReady;
   enabledSeen = useClipInteractionEnabled();
   return null;
 };

@@ -74,7 +74,7 @@ const rows = (page: Page) => page.locator('[data-track-row]');
 async function playOneFile(page: Page, name: string, audio: Buffer) {
   await fileInput(page).setInputFiles({ name, mimeType: 'audio/wav', buffer: audio });
   await expect(rows(page)).toHaveCount(1, { timeout: 30000 });
-  await expect(page.locator('[data-playlist-state="ready"]')).toHaveCount(1, { timeout: 30000 });
+  await expect(page.locator('[data-waveform-state="ready"]')).toHaveCount(1, { timeout: 30000 });
   await expect(page.locator('[data-clip-placeholder="true"]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expectTimeAdvancing(page);

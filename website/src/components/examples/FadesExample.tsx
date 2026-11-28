@@ -4,7 +4,7 @@
  * Demonstrates fade in/out functionality with 4 individual mini players,
  * each showcasing a different fade curve type.
  *
- * Uses MediaElementPlaylistProvider with Web Audio routing for isolated
+ * Uses MediaElementProvider with Web Audio routing for isolated
  * playback with fade effects. All players share a single AudioContext
  * (each has its own HTMLAudioElement/MediaElementSourceNode). No shared
  * Tone.js Transport, so pressing play on one doesn't affect the others.
@@ -14,7 +14,7 @@ import { sitePath } from '../../utils/sitePath';
 import React from 'react';
 import styled from 'styled-components';
 import {
-  MediaElementPlaylistProvider,
+  MediaElementProvider,
   PlayButton,
   PauseButton,
   StopButton,
@@ -112,7 +112,7 @@ function FadePlayer({ fadeType, title, description, waveformData, audioContext, 
     <FadeCard>
       <FadeTitle>{title}</FadeTitle>
       <FadeDescription>{description}</FadeDescription>
-      <MediaElementPlaylistProvider
+      <MediaElementProvider
         track={trackConfig}
         audioContext={audioContext}
         samplesPerPixel={SAMPLES_PER_PIXEL}
@@ -128,7 +128,7 @@ function FadePlayer({ fadeType, title, description, waveformData, audioContext, 
             </MediaElementWaveformRoot>
           </WaveformViewOptions>
         </WaveformWrapper>
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     </FadeCard>
   );
 }
@@ -226,7 +226,7 @@ export function FadesExample() {
         />
         Show fade overlays
       </CheckboxLabel>
-      {fadeTypes.map(({ type, title, description }, index) => (
+      {fadeTypes.map(({ type, title, description }) => (
         <FadePlayer
           key={type}
           fadeType={type}

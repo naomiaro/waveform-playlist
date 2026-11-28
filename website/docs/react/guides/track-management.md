@@ -12,9 +12,9 @@ Control individual tracks with mute, solo, volume, and pan controls.
 `<Waveform />` draws the built-in track controls panel in a 200 px column:
 
 ```tsx
-<WaveformPlaylistProvider arrangement={arrangement}>
+<WebAudioProvider arrangement={arrangement}>
   <Waveform />
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 ```
 
 The tracks, their mix and the undo history belong to the arrangement (`useCreateArrangement`, see [Loading Audio](/docs/react/guides/loading-audio)). Everything on this page reads it through the provider and changes it through its methods.
@@ -221,14 +221,14 @@ A change to one track (a volume step, a mute) renders the components of that tra
 
 ## Mixer State Outside the Panel
 
-Outside the controls column (a mixer strip elsewhere on the page, a keyboard shortcut, restoring a saved session) read the state with `usePlaylistMixer()` and change it with the setters of `useEditorControls()`. The setters take the track's **id**:
+Outside the controls column (a mixer strip elsewhere on the page, a keyboard shortcut, restoring a saved session) read the state with `useMixer()` and change it with the setters of `useEditorControls()`. The setters take the track's **id**:
 
 ```tsx
 import { useEffect, useRef, useState } from 'react';
 import {
   useEditorControls,
-  usePlaylistMixer,
-  usePlaylistTimeline,
+  useMixer,
+  useTimeline,
 } from '@waveform-playlist/browser';
 import { createMixerGesture } from '@waveform-playlist/core';
 
@@ -256,8 +256,8 @@ function VolumeSlider({ trackId, volume }: { trackId: string; volume: number }) 
 }
 
 function MixerStrip() {
-  const { tracks } = usePlaylistTimeline();
-  const { trackStates } = usePlaylistMixer();
+  const { tracks } = useTimeline();
+  const { trackStates } = useMixer();
   const { setTrackMute } = useEditorControls();
 
   return (
@@ -280,7 +280,7 @@ function MixerStrip() {
 }
 ```
 
-`trackStates` has one entry per track, in the order of `tracks`, so `trackStates[i]` belongs to `tracks[i]`. A component that calls `usePlaylistMixer()` renders on every mixer change of any track, and one that calls `usePlaylistTimeline()` on every clip edit, so keep such a component small.
+`trackStates` has one entry per track, in the order of `tracks`, so `trackStates[i]` belongs to `tracks[i]`. A component that calls `useMixer()` renders on every mixer change of any track, and one that calls `useTimeline()` on every clip edit, so keep such a component small.
 
 A setter called with something that is not a string (an index, from code written for an earlier version) does nothing, and in development says so once in the console. An id that no track has is ignored.
 
@@ -394,11 +394,11 @@ Select tracks for operations like deletion or effects:
 import {
   useSelectedTrackId,
   useEditorControls,
-  usePlaylistTimeline,
+  useTimeline,
 } from '@waveform-playlist/browser';
 
 function TrackSelector() {
-  const { tracks } = usePlaylistTimeline();
+  const { tracks } = useTimeline();
   const { selectedTrackId } = useSelectedTrackId();
   const { setSelectedTrackId } = useEditorControls();
 
@@ -444,7 +444,7 @@ Tracks are added and removed through the arrangement: `arrangement.addTrack(trac
 ```tsx
 import { useCallback } from 'react';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   WaveformRoot,
   WaveformTimescale,
   WaveformTrackControls,
@@ -471,7 +471,7 @@ function TrackManagementExample() {
   return (
     <>
       <input type="file" accept="audio/*" onChange={(e) => e.target.files?.[0] && addFile(e.target.files[0])} />
-      <WaveformPlaylistProvider arrangement={arrangement}>
+      <WebAudioProvider arrangement={arrangement}>
         <WaveformRoot>
           <WaveformTimescale />
           <WaveformTrackControls>
@@ -483,13 +483,13 @@ function TrackManagementExample() {
           <WaveformSelection />
           <WaveformPlayhead />
         </WaveformRoot>
-      </WaveformPlaylistProvider>
+      </WebAudioProvider>
     </>
   );
 }
 ```
 
-A track is removed even while its audio loads; its load is dropped once no undo step names it. To read the tracks in your own component, `useArrangementTracks(arrangement)` (every clip, loading or not) or, below the provider, `usePlaylistTimeline().tracks` (loaded clips only). Make track changes from a handler or an effect, not from inside an `arrangement.subscribe()` listener: see [Loading Audio](/docs/react/guides/loading-audio#adding-tracks-at-runtime).
+A track is removed even while its audio loads; its load is dropped once no undo step names it. To read the tracks in your own component, `useArrangementTracks(arrangement)` (every clip, loading or not) or, below the provider, `useTimeline().tracks` (loaded clips only). Make track changes from a handler or an effect, not from inside an `arrangement.subscribe()` listener: see [Loading Audio](/docs/react/guides/loading-audio#adding-tracks-at-runtime).
 
 ### Reordering from code
 
@@ -539,7 +539,7 @@ A horizontal panel of its own for every track, with a remove button:
 ```tsx
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   WaveformRoot,
   WaveformTimescale,
   WaveformTrackControls,
@@ -638,7 +638,7 @@ function TrackManagementExample() {
   const removeTrack = useCallback((trackId: string) => arrangement.removeTrack(trackId), [arrangement]);
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement}>
       {/* Rows of 128 px: the panel below has four lines of controls. */}
       <WaveformViewOptions waveHeight={128}>
         <WaveformRoot>
@@ -652,7 +652,7 @@ function TrackManagementExample() {
           <WaveformPlayhead />
         </WaveformRoot>
       </WaveformViewOptions>
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 ```

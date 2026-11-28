@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createClip, createTrack } from '@waveform-playlist/core';
 import type { ClipTrack } from '@waveform-playlist/core';
-import { PlaylistEngine } from '../PlaylistEngine';
+import { EditorEngine } from '../EditorEngine';
 import type { EngineState } from '../types';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import { withoutViewFields } from './helpers/viewFields';
@@ -56,7 +56,7 @@ const updateTrackCall = (summary: TrackSummary): AdapterCall => ({
 
 function setup(options: RecordingAdapterOptions = {}) {
   const adapter = recordingAdapter(options);
-  const engine = new PlaylistEngine({ adapter, sampleRate: SAMPLE_RATE });
+  const engine = new EditorEngine({ adapter, sampleRate: SAMPLE_RATE });
   const states: EngineState[] = [];
   engine.on('statechange', (state) => states.push(state));
   engine.setTracks(fixture());
@@ -227,12 +227,12 @@ describe.each([
     // did not touch is the same object before and after and is NOT sent. Only
     // the tracks that differ are. (Before: every track, one by one.)
     it.each([
-      ['a move', (engine: PlaylistEngine) => void engine.moveClip('A', 'a1', 1000)],
-      ['a trim', (engine: PlaylistEngine) => engine.trimClip('A', 'a1', 'right', -1000)],
-      ['a split', (engine: PlaylistEngine) => engine.splitClip('A', 'a1', 24000)],
+      ['a move', (engine: EditorEngine) => void engine.moveClip('A', 'a1', 1000)],
+      ['a trim', (engine: EditorEngine) => engine.trimClip('A', 'a1', 'right', -1000)],
+      ['a split', (engine: EditorEngine) => engine.splitClip('A', 'a1', 24000)],
       [
         'an updateTrack',
-        (engine: PlaylistEngine) => engine.updateTrack('A', track('A', [clip('a3', 0)])),
+        (engine: EditorEngine) => engine.updateTrack('A', track('A', [clip('a3', 0)])),
       ],
     ])('of %s: only the track that differs is sent, one emission each way', (_, edit) => {
       const { adapter, engine, states, summaries } = setup({ incremental });
@@ -449,14 +449,10 @@ describe.each([
 
   describe('mixer setters', () => {
     const setters = [
-      [
-        'setTrackVolume',
-        (engine: PlaylistEngine, id: string) => engine.setTrackVolume(id, 0.5),
-        0.5,
-      ],
-      ['setTrackMute', (engine: PlaylistEngine, id: string) => engine.setTrackMute(id, true), true],
-      ['setTrackSolo', (engine: PlaylistEngine, id: string) => engine.setTrackSolo(id, true), true],
-      ['setTrackPan', (engine: PlaylistEngine, id: string) => engine.setTrackPan(id, -0.5), -0.5],
+      ['setTrackVolume', (engine: EditorEngine, id: string) => engine.setTrackVolume(id, 0.5), 0.5],
+      ['setTrackMute', (engine: EditorEngine, id: string) => engine.setTrackMute(id, true), true],
+      ['setTrackSolo', (engine: EditorEngine, id: string) => engine.setTrackSolo(id, true), true],
+      ['setTrackPan', (engine: EditorEngine, id: string) => engine.setTrackPan(id, -0.5), -0.5],
     ] as const;
 
     it.each(setters)(
@@ -646,15 +642,15 @@ describe('what the adapter is handed, and when', () => {
   });
 
   it.each([
-    ['moveClip', (engine: PlaylistEngine) => void engine.moveClip('A', 'a1', 1000)],
-    ['trimClip', (engine: PlaylistEngine) => engine.trimClip('A', 'a1', 'right', -1000)],
-    ['splitClip', (engine: PlaylistEngine) => engine.splitClip('A', 'a1', 24000)],
-    ['addTrack', (engine: PlaylistEngine) => engine.addTrack(track('C', []))],
-    ['removeTrack', (engine: PlaylistEngine) => engine.removeTrack('A')],
-    ['updateTrack', (engine: PlaylistEngine) => engine.updateTrack('A', track('A', []))],
-    ['setTracks', (engine: PlaylistEngine) => engine.setTracks(fixture())],
-    ['setTrackVolume', (engine: PlaylistEngine) => engine.setTrackVolume('A', 0.5)],
-    ['undo', (engine: PlaylistEngine) => engine.undo()],
+    ['moveClip', (engine: EditorEngine) => void engine.moveClip('A', 'a1', 1000)],
+    ['trimClip', (engine: EditorEngine) => engine.trimClip('A', 'a1', 'right', -1000)],
+    ['splitClip', (engine: EditorEngine) => engine.splitClip('A', 'a1', 24000)],
+    ['addTrack', (engine: EditorEngine) => engine.addTrack(track('C', []))],
+    ['removeTrack', (engine: EditorEngine) => engine.removeTrack('A')],
+    ['updateTrack', (engine: EditorEngine) => engine.updateTrack('A', track('A', []))],
+    ['setTracks', (engine: EditorEngine) => engine.setTracks(fixture())],
+    ['setTrackVolume', (engine: EditorEngine) => engine.setTrackVolume('A', 0.5)],
+    ['undo', (engine: EditorEngine) => engine.undo()],
   ])('%s: the adapter is called before statechange is emitted', (_, run) => {
     const { adapter, engine } = setup();
     engine.moveClip('A', 'a2', 1000); // something for the undo case to undo

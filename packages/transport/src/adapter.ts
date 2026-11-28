@@ -157,7 +157,7 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
 
   setLoop(enabled: boolean, start: number, end: number): void {
     // Transport.setLoopSeconds throws on an empty or inverted enabled range.
-    // The engine legitimately reaches here with one: PlaylistEngine starts with
+    // The engine legitimately reaches here with one: EditorEngine starts with
     // loopStart = loopEnd = 0 and forwards setLoopEnabled(true) before any
     // region is chosen, and its own play() path already treats a region the
     // playhead can't loop in as disabled. Mirror that here rather than throw

@@ -2,10 +2,10 @@
 //
 // Regression test (track-reordering feature, #612): trackStates is a
 // positionally-indexed array (name/mute/solo/volume/pan per track index) with
-// no track id of its own. PlaylistEngine.reorderTrack is "purely organizational"
+// no track id of its own. EditorEngine.reorderTrack is "purely organizational"
 // — it reorders the engine's own tracks array without ever calling
 // adapter.setTracks() or rebuilding — so before this fix, the mirror handler in
-// WaveformPlaylistContext's `engine.on('statechange', ...)` forwarded the
+// WebAudioProvider's `engine.on('statechange', ...)` forwarded the
 // reordered `tracks` array via onTracksChange but never touched trackStates.
 // Consumers' control panels are rendered from `tracks[i]` (which DID move) paired
 // with `trackStates[i]` (which did NOT move), so after a reorder the panel at
@@ -21,11 +21,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import { TestProvider } from './helpers/arrangementProvider';
-import {
-  useEditorControls,
-  usePlaylistTimeline,
-  usePlaylistMixer,
-} from '../contexts/playlistContexts';
+import { useEditorControls, useTimeline, useMixer } from '../contexts/providerContexts';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
@@ -100,8 +96,8 @@ let probe: {
 };
 
 const ProbeChild: React.FC = () => {
-  const { tracks, isReady } = usePlaylistTimeline();
-  const { trackStates } = usePlaylistMixer();
+  const { tracks, isReady } = useTimeline();
+  const { trackStates } = useMixer();
   const { reorderTrack } = useEditorControls();
   probe = { tracks, trackStates, isReady, reorderTrack };
   return null;

@@ -13,12 +13,12 @@ import {
 import { useBeatsAndBars, getScaleInfo } from '@waveform-playlist/ui-components';
 
 import {
-  usePlaylistView,
-  usePlaylistZoom,
-  usePlaylistTimeline,
+  useAudioSettings,
+  useZoom,
+  useTimeline,
   useEditorControls,
   useDragGuardOptional,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import { useClipDragHandlers } from '../hooks/useClipDragHandlers';
 import { DragWatch } from '../providerInternals/DragWatch';
 import { useDragSensors } from '../hooks/useDragSensors';
@@ -49,9 +49,9 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
   // below resolves the same way): the prop, else what is set above.
   const inherited = useClipInteraction();
   const touchOptimized = touchOptimizedProp ?? inherited.touchOptimized;
-  const { sampleRate } = usePlaylistView();
-  const { samplesPerPixel } = usePlaylistZoom();
-  const { tracks } = usePlaylistTimeline();
+  const { sampleRate } = useAudioSettings();
+  const { samplesPerPixel } = useZoom();
+  const { tracks } = useTimeline();
   const { setSelectedTrackId, reorderTrack, setTrackDragPreview } = useEditorControls();
   const beatsAndBars = useBeatsAndBars();
 

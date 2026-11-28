@@ -11,6 +11,54 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 Each package is versioned independently, so "the next major" is a different number per package. Upgrade all `@waveform-playlist/*` packages together.
 
+## Rename first: "Playlist" is dropped from the names
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`, `engine`, `core`; `@dawcore/components` (it constructs `EditorEngine`, so it needs the engine of this release).
+
+Apply this entry before any other. **The rest of this page uses the new names**, in its **Find** patterns and in its "Before" code too, so they match your code once it is renamed. The package names (`@waveform-playlist/*`) do not change.
+
+**Find:** each name in the left column as a whole word, in TypeScript and JavaScript, in tests and in your own docs. `-w` makes `grep` match whole words only, so `MediaElementPlaylistProps` (a different name, removed with its component: see [the view is composed from parts](#the-view-is-composed-from-parts-the-show-and-render-props-and-the-providers-timescale-and-controls-are-removed)) does not match `PlaylistProps`:
+
+```bash
+grep -rnwE 'WaveformPlaylistProvider(Props)?|MediaElementPlaylistProvider(Props)?|Playlist|PlaylistProps|PlaylistErrorBoundary(Props)?|PlaylistInfoContext|usePlaylistInfo|WaveformPlaylistTheme|PlaylistEngine(Options)?|PlaylistConfig' src
+```
+
+`Playlist` on its own is the frame component of `ui-components`; the same pattern also finds the words "Waveform Playlist" in your text, which do not change.
+
+**Replace with:**
+
+| Package | Old name | New name |
+| --- | --- | --- |
+| browser | `WaveformPlaylistProvider`, `WaveformPlaylistProviderProps` | `WebAudioProvider`, `WebAudioProviderProps` |
+| browser | `MediaElementPlaylistProvider`, `MediaElementPlaylistProviderProps` | `MediaElementProvider`, `MediaElementProviderProps` |
+| ui-components | `Playlist`, `PlaylistProps` | `WaveformFrame`, `WaveformFrameProps` |
+| ui-components | `PlaylistErrorBoundary`, `PlaylistErrorBoundaryProps` | `WaveformErrorBoundary`, `WaveformErrorBoundaryProps` |
+| ui-components | `PlaylistInfoContext`, `usePlaylistInfo()` | `WaveformViewInfoContext`, `useWaveformViewInfo()` |
+| ui-components | `WaveformPlaylistTheme` | `WaveformTheme` |
+| engine | `PlaylistEngine`, `PlaylistEngineOptions` | `EditorEngine`, `EditorEngineOptions` (also the type of `<daw-editor>`'s `engine` and of what its `ready()` resolves to) |
+| core | `PlaylistConfig` | nothing: it was never read by any package. Delete the import and the object |
+
+TypeScript reports each old name at its import. Without TypeScript, an old name imports nothing, and what follows depends on your bundler, so search for the names either way.
+
+Three names are strings. A selector that no longer matches and a listener that never runs fail silently. TypeScript reports `playlistBackgroundColor` in an object literal given as `theme`, and in an object that has no other theme key; a theme object with other keys, built elsewhere and passed in, and plain JavaScript get no error, and the key is ignored.
+
+**Find:** `data-playlist-state` (CSS selectors, `querySelector`, Playwright's `waitForSelector`), `waveform-playlist:ready` (`addEventListener`) and `playlistBackgroundColor` (theme objects).
+
+**Replace with:**
+
+| Old | New |
+| --- | --- |
+| `[data-playlist-state="ready"]`, `[data-playlist-state="loading"]` | `[data-waveform-state="ready"]`, `[data-waveform-state="loading"]` (same element, same values) |
+| `window.addEventListener('waveform-playlist:ready', …)` | `window.addEventListener('webaudio-provider:ready', …)` (same `detail: { trackCount, duration }`; it is sent by `WebAudioProvider` only, as before) |
+| theme key `playlistBackgroundColor` | `tracksBackgroundColor` (the background of the tracks area; without it, `waveOutlineColor` is used, as before) |
+
+```css
+/* Before */
+[data-playlist-state='loading'] { pointer-events: none; }
+/* After */
+[data-waveform-state='loading'] { pointer-events: none; }
+```
+
 ## React 19 is required
 
 **Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`, `spectrogram`, `recording`. (`@waveform-playlist/midi` is no longer published, and its replacement `@dawcore/midi` has no `react` peer dependency: see [`@waveform-playlist/midi` is replaced by `@dawcore/midi`](#waveform-playlistmidi-is-replaced-by-dawcoremidi).)
@@ -50,16 +98,16 @@ The `styled-components` peer is now `^6.0.0` (was `>=5.0.0`), matching every oth
 
 **Package:** `@waveform-playlist/ui-components`, which every install of `@waveform-playlist/browser` brings in.
 
-`ui-components` no longer depends on `@waveform-playlist/playout`. It never imported it, but because it was listed, every install of `@waveform-playlist/browser` also installed `playout` and its peer `tone`. A project that uses `WaveformPlaylistProvider`'s default Tone.js engine without listing `playout` in its own `package.json` (the stable README's `npm install @waveform-playlist/browser tone @dnd-kit/react` is one) got the engine only that way, and now has none: the bundler cannot resolve `@waveform-playlist/playout`, or, when the build goes through, the provider reports "@waveform-playlist/playout (and its peer `tone`) is required for the default WebAudio engine" through `onError`.
+`ui-components` no longer depends on `@waveform-playlist/playout`. It never imported it, but because it was listed, every install of `@waveform-playlist/browser` also installed `playout` and its peer `tone`. A project that uses `WebAudioProvider`'s default Tone.js engine without listing `playout` in its own `package.json` (the stable README's `npm install @waveform-playlist/browser tone @dnd-kit/react` is one) got the engine only that way, and now has none: the bundler cannot resolve `@waveform-playlist/playout`, or, when the build goes through, the provider reports "@waveform-playlist/playout (and its peer `tone`) is required for the default WebAudio engine" through `onError`.
 
-Projects on `MediaElementPlaylistProvider` or an adapter of their own (`createAdapter`) no longer install `playout` and `tone`. Their code needs no change, but browser's build still contains `import("@waveform-playlist/playout")`, and some tools follow it although the app never reaches it ([#892](https://github.com/naomiaro/waveform-playlist/issues/892)):
+Projects on `MediaElementProvider` or an adapter of their own (`createAdapter`) no longer install `playout` and `tone`. Their code needs no change, but browser's build still contains `import("@waveform-playlist/playout")`, and some tools follow it although the app never reaches it ([#892](https://github.com/naomiaro/waveform-playlist/issues/892)):
 
 - esbuild (`--bundle`) stops with `Could not resolve "@waveform-playlist/playout"`. Mark it external, as below.
 - webpack 5 builds and prints the warning `Module not found: Error: Can't resolve '@waveform-playlist/playout'`.
 - Vite builds as before.
 - TypeScript with `skipLibCheck: false` reports `Cannot find module '@waveform-playlist/playout'` from browser's type declarations. With `skipLibCheck: true` it does not.
 
-**Find:** `@waveform-playlist/playout` in your `package.json`. If it is missing and the project renders `WaveformPlaylistProvider` without `createAdapter`, or imports from `@waveform-playlist/browser/tone` or `@waveform-playlist/playout`, add it.
+**Find:** `@waveform-playlist/playout` in your `package.json`. If it is missing and the project renders `WebAudioProvider` without `createAdapter`, or imports from `@waveform-playlist/browser/tone` or `@waveform-playlist/playout`, add it.
 
 **Replace with:**
 
@@ -144,7 +192,7 @@ const { setTrackPanLaw } = useEditorControls();
 setTrackPanLaw(trackId, 'stereo');
 ```
 
-**Find:** code that builds a `TrackState` object (the items of `usePlaylistMixer().trackStates`), for example in a test or a story.
+**Find:** code that builds a `TrackState` object (the items of `useMixer().trackStates`), for example in a test or a story.
 
 **Replace with:** the same object with a `panLaw`:
 
@@ -302,7 +350,7 @@ Inside `BeatsAndBarsProvider` with `scaleMode="beats"` the label is bar and beat
 
 **Package:** `@waveform-playlist/browser`.
 
-`usePlaylistData().audioBuffers` was a flat list of every clip's `AudioBuffer`, filled in by an effect, so it lagged `tracks` by at least one render. Nothing in the library read it. The buffers are on the clips. (`usePlaylistData()` itself is replaced by smaller hooks: see [one hook per group of fields](#useplaylistdata-useplayliststate-and-useplaybackanimation-are-replaced-by-one-hook-per-group-of-fields). `tracks` is on `usePlaylistTimeline()`.)
+`usePlaylistData().audioBuffers` was a flat list of every clip's `AudioBuffer`, filled in by an effect, so it lagged `tracks` by at least one render. Nothing in the library read it. The buffers are on the clips. (`usePlaylistData()` itself is replaced by smaller hooks: see [one hook per group of fields](#useplaylistdata-useplayliststate-and-useplaybackanimation-are-replaced-by-one-hook-per-group-of-fields). `tracks` is on `useTimeline()`.)
 
 **Find:** `audioBuffers` read from `usePlaylistData()`.
 
@@ -313,18 +361,18 @@ Inside `BeatsAndBarsProvider` with `scaleMode="beats"` the label is bar and beat
 const { audioBuffers } = usePlaylistData();
 
 // After
-const { tracks } = usePlaylistTimeline();
+const { tracks } = useTimeline();
 const audioBuffers = tracks.flatMap((track) =>
   track.clips.flatMap((clip) => (clip.audioBuffer ? [clip.audioBuffer] : []))
 );
 ```
 
-Two related values keep their names and types (now on `usePlaylistTimeline()`) but are derived from the tracks during render instead of being set by an effect:
+Two related values keep their names and types (now on `useTimeline()`) but are derived from the tracks during render instead of being set by an effect:
 
 - `duration` and `peaksDataArray` already match `tracks` in the render that has the new tracks. Code that waited a render for them (for example an effect that compared `peaksDataArray.length` with `tracks.length`) no longer needs to.
 - `peaksDataArray` keeps the identity of everything that did not change: a clip's `peaks`, its entry, and its track's array. It is safe to use them as memo or effect dependencies.
 - `<Waveform>` no longer renders the text "Loading waveform..." before the first peaks; clips render at once and their waveforms fill in.
-- `<Waveform className="…">` (and `<WaveformRoot className="…">`) now sets the class on the playlist's outermost element (the one with `data-playlist-state`). Before, the class was only on the "Loading waveform..." placeholder and disappeared once the playlist rendered, so check that a class you pass there has the styles you want on the whole playlist.
+- `<Waveform className="…">` (and `<WaveformRoot className="…">`) now sets the class on the playlist's outermost element (the one with `data-waveform-state`). Before, the class was only on the "Loading waveform..." placeholder and disappeared once the playlist rendered, so check that a class you pass there has the styles you want on the whole playlist.
 
 ## `formatTime` is removed from `usePlaylistControls()`, and `minimumPlaylistHeight` from `usePlaylistData()`
 
@@ -336,7 +384,7 @@ Nothing in the library read either field.
 
 **Find:** `formatTime` read from `usePlaylistControls()`.
 
-**Replace with:** `formatTime` from `@waveform-playlist/ui-components` and the `timeFormat` from `usePlaylistSettings()`:
+**Replace with:** `formatTime` from `@waveform-playlist/ui-components` and the `timeFormat` from `useDisplaySettings()`:
 
 ```tsx
 // Before
@@ -346,7 +394,7 @@ const label = formatTime(seconds);
 // After
 import { formatTime } from '@waveform-playlist/ui-components';
 
-const { timeFormat } = usePlaylistSettings();
+const { timeFormat } = useDisplaySettings();
 const label = formatTime(seconds, timeFormat);
 ```
 
@@ -354,17 +402,17 @@ const label = formatTime(seconds, timeFormat);
 
 **Find:** `minimumPlaylistHeight` read from `usePlaylistData()`.
 
-**Replace with:** the same sum, from the values that hold it now: the tracks from `usePlaylistTimeline()`, and inside a root of the view the row height and the timescale height from `usePlaylistInfo()` (`@waveform-playlist/ui-components`; `waveHeight` is set with `<WaveformViewOptions>`, see [the view options entry](#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers)):
+**Replace with:** the same sum, from the values that hold it now: the tracks from `useTimeline()`, and inside a root of the view the row height and the timescale height from `useWaveformViewInfo()` (`@waveform-playlist/ui-components`; `waveHeight` is set with `<WaveformViewOptions>`, see [the view options entry](#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers)):
 
 ```tsx
 // Before
 const { minimumPlaylistHeight } = usePlaylistData();
 
 // After (in a component drawn inside a root)
-import { usePlaylistInfo } from '@waveform-playlist/ui-components';
+import { useWaveformViewInfo } from '@waveform-playlist/ui-components';
 
-const { tracks } = usePlaylistTimeline();
-const { waveHeight, timeScaleHeight } = usePlaylistInfo();
+const { tracks } = useTimeline();
+const { waveHeight, timeScaleHeight } = useWaveformViewInfo();
 const minimumPlaylistHeight = tracks.length * waveHeight + timeScaleHeight;
 ```
 
@@ -552,7 +600,7 @@ const { annotations } = useAnnotations();
 const { activeAnnotationId } = useActiveAnnotation();
 ```
 
-`setActiveAnnotationId(id)` is on `usePlaybackControls()`. `useActiveAnnotation()` works under either provider (under `MediaElementPlaylistProvider` it replaces `useMediaElementState().activeAnnotationId`).
+`setActiveAnnotationId(id)` is on `usePlaybackControls()`. `useActiveAnnotation()` works under either provider (under `MediaElementProvider` it replaces `useMediaElementState().activeAnnotationId`).
 
 A component that calls `useActiveAnnotation()` re-renders at every annotation boundary during playback, so call it in a small component that shows the active annotation, not in the component that renders the whole page.
 
@@ -566,28 +614,28 @@ Four hooks are removed from `@waveform-playlist/browser`: `usePlaylistData()`, `
 
 ### The new hooks
 
-All of them are exported from `@waveform-playlist/browser`. The first group works under either provider; the second needs `WaveformPlaylistProvider`. Outside a provider a hook throws `<hook name> must be used within …`, naming the provider or providers that serve it; under the other kind of provider it throws `<hook name> needs WaveformPlaylistProvider, and the nearest playlist provider here is MediaElementPlaylistProvider, which does not provide it` (or the reverse).
+All of them are exported from `@waveform-playlist/browser`. The first group works under either provider; the second needs `WebAudioProvider`. Outside a provider a hook throws `<hook name> must be used within …`, naming the provider or providers that serve it; under the other kind of provider it throws `<hook name> needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it` (or the reverse).
 
 | Hook | Returns | The component re-renders on |
 | --- | --- | --- |
-| `usePlaylistView()` (either provider) | `sampleRate`, `mono`, `indefinitePlayback` | a provider prop change (and once when the real sample rate is known) |
-| `usePlaylistSettings()` (either provider) | `timeFormat`, `isAutomaticScroll` | the user changing either setting |
-| `usePlaylistZoom()` (either provider) | `samplesPerPixel`, `canZoomIn`, `canZoomOut` | a zoom |
+| `useAudioSettings()` (either provider) | `sampleRate`, `mono`, `indefinitePlayback` | a provider prop change (and once when the real sample rate is known) |
+| `useDisplaySettings()` (either provider) | `timeFormat`, `isAutomaticScroll` | the user changing either setting |
+| `useZoom()` (either provider) | `samplesPerPixel`, `canZoomIn`, `canZoomOut` | a zoom |
 | `useIsPlaying()` (either provider) | `isPlaying` | play, pause, stop |
 | `usePlaybackRefs()` (either provider) | `currentTimeRef`, `visualTimeRef`, `registerFrameCallback`, `unregisterFrameCallback` | never (the value keeps its identity) |
 | `useAnnotations()` (either provider) | `annotations` | an annotation edit |
 | `useAnnotationOptions()` (either provider) | `editable`, `linkEndpoints`, `continuousPlay` | one of the three being toggled |
-| `usePlaylistTimeline()` | `tracks`, `peaksDataArray`, `duration`, `isReady` | every clip operation (a trim once, on release), a zoom (`peaksDataArray` is computed per zoom level), audio or peaks arriving, `isReady` changing |
-| `usePlaylistMixer()` | `trackStates`, `masterVolume` | every mute, solo, volume or pan change (each step of a slider drag); tracks added, removed, renamed or reordered |
+| `useTimeline()` | `tracks`, `peaksDataArray`, `duration`, `isReady` | every clip operation (a trim once, on release), a zoom (`peaksDataArray` is computed per zoom level), audio or peaks arriving, `isReady` changing |
+| `useMixer()` | `trackStates`, `masterVolume` | every mute, solo, volume or pan change (each step of a slider drag); tracks added, removed, renamed or reordered |
 | `useTrackReorderPreview()` | `trackDragPreview` | every drag-over of a track reorder |
 | `useLoop()` | `isLoopEnabled`, `loopStart`, `loopEnd` | a loop change |
 | `useSelectedTrackId()` | `selectedTrackId` | another track being selected |
 | `useUndoRedo()` | `canUndo`, `canRedo` | after an edit |
 | `useEngineRefs()` | `playoutRef`, `playbackStartTimeRef`, `audioStartPositionRef`, `getPlaybackTime`, `getAudioContextTime`, `getLookAhead`, `getOutputLatency` | never (the value keeps its identity) |
 
-The value types are exported too: `PlaylistViewContextValue`, `PlaylistSettingsContextValue`, `PlaylistZoomContextValue`, `IsPlayingContextValue`, `PlaybackRefsContextValue`, `AnnotationsContextValue`, `AnnotationOptionsContextValue`, `PlaylistTimelineContextValue`, `PlaylistMixerContextValue`, `TrackReorderPreviewContextValue`, `LoopContextValue`, `SelectedTrackIdContextValue`, `UndoRedoContextValue` and `EngineRefsContextValue`. `ClipPeaks`, `TrackClipPeaks` and `TrackDragPreview` are exported as well, so every field of these values can be named.
+The value types are exported too: `AudioSettingsContextValue`, `DisplaySettingsContextValue`, `ZoomContextValue`, `IsPlayingContextValue`, `PlaybackRefsContextValue`, `AnnotationsContextValue`, `AnnotationOptionsContextValue`, `TimelineContextValue`, `MixerContextValue`, `TrackReorderPreviewContextValue`, `LoopContextValue`, `SelectedTrackIdContextValue`, `UndoRedoContextValue` and `EngineRefsContextValue`. `ClipPeaks`, `TrackClipPeaks` and `TrackDragPreview` are exported as well, so every field of these values can be named.
 
-`timeFormat` and `isAutomaticScroll`, the two settings a user toggles, have their own hook and are not part of `usePlaylistView()`: every clip's progress overlay and the view read the view value, so a toggle there would re-render all of them.
+`timeFormat` and `isAutomaticScroll`, the two settings a user toggles, have their own hook and are not part of `useAudioSettings()`: every clip's progress overlay and the view read `useAudioSettings()`, so a toggle there would re-render all of them.
 
 ### Where each field went
 
@@ -599,16 +647,16 @@ From `usePlaylistData()`:
 
 | Field | Now from |
 | --- | --- |
-| `sampleRate` | `usePlaylistView()` |
-| `mono` | `usePlaylistView()` |
-| `waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth` | props of `<WaveformViewOptions>`; inside a root of the view, `usePlaylistInfo()` from `@waveform-playlist/ui-components` (see [the view options entry](#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers)) |
-| `timeScaleHeight` | the `height` of `<WaveformTimescale>` (30 px without one); inside a root, `usePlaylistInfo().timeScaleHeight` (see [the view is composed from parts](#the-view-is-composed-from-parts-the-show-and-render-props-and-the-providers-timescale-and-controls-are-removed)) |
+| `sampleRate` | `useAudioSettings()` |
+| `mono` | `useAudioSettings()` |
+| `waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth` | props of `<WaveformViewOptions>`; inside a root of the view, `useWaveformViewInfo()` from `@waveform-playlist/ui-components` (see [the view options entry](#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers)) |
+| `timeScaleHeight` | the `height` of `<WaveformTimescale>` (30 px without one); inside a root, `useWaveformViewInfo().timeScaleHeight` (see [the view is composed from parts](#the-view-is-composed-from-parts-the-show-and-render-props-and-the-providers-timescale-and-controls-are-removed)) |
 | `controls` | removed: the column is the `<WaveformTrackControls width>` part (same entry) |
-| `timeFormat` | `usePlaylistSettings()` |
-| `samplesPerPixel`, `canZoomIn`, `canZoomOut` | `usePlaylistZoom()` |
-| `tracks`, `peaksDataArray`, `duration`, `isReady` | `usePlaylistTimeline()` |
-| `onTracksChange` | removed: see [`WaveformPlaylistProvider` takes an `arrangement`](#waveformplaylistprovider-takes-an-arrangement-tracks-ontrackschange-and-deferenginerebuild-are-removed) |
-| `trackStates`, `masterVolume` | `usePlaylistMixer()` |
+| `timeFormat` | `useDisplaySettings()` |
+| `samplesPerPixel`, `canZoomIn`, `canZoomOut` | `useZoom()` |
+| `tracks`, `peaksDataArray`, `duration`, `isReady` | `useTimeline()` |
+| `onTracksChange` | removed: see [`WebAudioProvider` takes an `arrangement`](#webaudioprovider-takes-an-arrangement-tracks-ontrackschange-and-deferenginerebuild-are-removed) |
+| `trackStates`, `masterVolume` | `useMixer()` |
 | `trackDragPreview` | `useTrackReorderPreview()` |
 | `trackReorderEpoch` | removed: see [`trackReorderEpoch` and `bumpTrackReorderEpoch` are removed](#trackreorderepoch-and-bumptrackreorderepoch-are-removed-a-reorder-drag-keeps-the-track-panels-mounted) |
 | `playoutRef` | `useEngineRefs()` |
@@ -624,8 +672,8 @@ From `usePlaylistState()`:
 | `isLoopEnabled`, `loopStart`, `loopEnd` | `useLoop()` |
 | `selectedTrackId` | `useSelectedTrackId()` |
 | `canUndo`, `canRedo` | `useUndoRedo()` |
-| `isAutomaticScroll` | `usePlaylistSettings()` |
-| `indefinitePlayback` | `usePlaylistView()` |
+| `isAutomaticScroll` | `useDisplaySettings()` |
+| `indefinitePlayback` | `useAudioSettings()` |
 | `fillViewport` | a prop of `<WaveformViewOptions>` (no reader) |
 
 From `usePlaybackAnimation()`:
@@ -662,11 +710,11 @@ function Toolbar() {
 
 // After
 import {
-  usePlaylistView,
-  usePlaylistSettings,
-  usePlaylistZoom,
-  usePlaylistTimeline,
-  usePlaylistMixer,
+  useAudioSettings,
+  useDisplaySettings,
+  useZoom,
+  useTimeline,
+  useMixer,
   useAnnotations,
   useLoop,
   useSelectedTrackId,
@@ -678,11 +726,11 @@ import {
 } from '@waveform-playlist/browser';
 
 function Toolbar() {
-  const { sampleRate } = usePlaylistView();
-  const { isAutomaticScroll } = usePlaylistSettings();
-  const { samplesPerPixel } = usePlaylistZoom();
-  const { tracks, duration } = usePlaylistTimeline();
-  const { trackStates, masterVolume } = usePlaylistMixer();
+  const { sampleRate } = useAudioSettings();
+  const { isAutomaticScroll } = useDisplaySettings();
+  const { samplesPerPixel } = useZoom();
+  const { tracks, duration } = useTimeline();
+  const { trackStates, masterVolume } = useMixer();
   const { annotations } = useAnnotations();
   const { isLoopEnabled } = useLoop();
   const { selectedTrackId } = useSelectedTrackId();
@@ -695,11 +743,11 @@ function Toolbar() {
 }
 ```
 
-The "After" above is the mechanical translation, and it re-renders as often as the "Before" did. To get the benefit, move each group into the component that shows it: a loop button calls `useLoop()`, a master volume slider calls `usePlaylistMixer()`, and the toolbar that contains them calls neither.
+The "After" above is the mechanical translation, and it re-renders as often as the "Before" did. To get the benefit, move each group into the component that shows it: a loop button calls `useLoop()`, a master volume slider calls `useMixer()`, and the toolbar that contains them calls neither.
 
 ### What to check after the replacement
 
-1. **A component re-renders only for the group it reads.** Code that relied on being re-rendered by an unrelated change stops updating, with no type error. The two usual cases: an effect without a dependency array that reads a ref (`currentTimeRef.current`, `visualTimeRef.current`), and `playoutRef.current` read while rendering. `usePlaybackRefs()` never causes a re-render (the component still renders when its parent does or when its own state changes). Search for `.current` reads from these refs that are not inside an event handler, an effect with dependencies or a frame callback, and add a call to the hook that carries the value the code needs: `useCurrentTime()` for the resting cursor position, `useIsPlaying()` for play, pause and stop, `usePlaylistTimeline()` for `tracks`, `duration` and `isReady`.
+1. **A component re-renders only for the group it reads.** Code that relied on being re-rendered by an unrelated change stops updating, with no type error. The two usual cases: an effect without a dependency array that reads a ref (`currentTimeRef.current`, `visualTimeRef.current`), and `playoutRef.current` read while rendering. `usePlaybackRefs()` never causes a re-render (the component still renders when its parent does or when its own state changes). Search for `.current` reads from these refs that are not inside an event handler, an effect with dependencies or a frame callback, and add a call to the hook that carries the value the code needs: `useCurrentTime()` for the resting cursor position, `useIsPlaying()` for play, pause and stop, `useTimeline()` for `tracks`, `duration` and `isReady`.
 
    ```tsx
    // Before: usePlaybackAnimation() re-rendered this on play and stop
@@ -717,38 +765,38 @@ The "After" above is the mechanical translation, and it re-renders as often as t
 
    The same applies to render props. `renderPlayhead` is no longer called on a mixer, loop, undo, annotation, time-format or automatic-scroll change. It is still called when playback starts or stops, on a seek, a selection change, a view change, a zoom, a track selection and every timeline change (a clip operation, a pointer move of a trim, peaks arriving); the last two only while the component that renders `<Waveform>` re-renders with them, see "One playhead and one progress overlay for both providers", under "On screen", below. A custom playhead that positioned itself from refs on each call must not rely on the calls that are gone.
 
-   `playoutRef.current` is `null` until the engine is first built and during a rebuild. Read it in an event handler, or in an effect that depends on `isReady` from `usePlaylistTimeline()`.
+   `playoutRef.current` is `null` until the engine is first built and during a rebuild. Read it in an event handler, or in an effect that depends on `isReady` from `useTimeline()`.
 
 2. **In plain JavaScript a call to a removed hook fails loudly.** Under webpack or Rspack the missing import is `undefined` and the call throws at the first render. In native ES modules and the Vite dev server a missing named export fails earlier, when the module is linked ("does not provide an export named …"). Either way nothing fails silently, and TypeScript reports the import.
 
-3. **Call `usePlaylistTimeline()` and `usePlaylistMixer()` in the smallest component that needs them.** The timeline value changes on every clip operation (a trim once, on release) and on a zoom (`peaksDataArray` is computed per zoom level), and also when audio or peaks arrive and when `isReady` changes. The mixer value changes on every mute, solo, volume or pan change (each step of a slider drag), and when tracks are added, removed, renamed or reordered. A page-level component that calls either re-renders its whole subtree that often. `useTrackReorderPreview()` changes on every drag-over of a track reorder, and the same advice applies.
+3. **Call `useTimeline()` and `useMixer()` in the smallest component that needs them.** The timeline value changes on every clip operation (a trim once, on release) and on a zoom (`peaksDataArray` is computed per zoom level), and also when audio or peaks arrive and when `isReady` changes. The mixer value changes on every mute, solo, volume or pan change (each step of a slider drag), and when tracks are added, removed, renamed or reordered. A page-level component that calls either re-renders its whole subtree that often. `useTrackReorderPreview()` changes on every drag-over of a track reorder, and the same advice applies.
 
 4. **`trackDragPreview`** is in `useTrackReorderPreview()`, not in `usePlaylistData()`, and `trackReorderEpoch` is removed ([its entry](#trackreorderepoch-and-bumptrackreorderepoch-are-removed-a-reorder-drag-keeps-the-track-panels-mounted)). A custom track panel needs neither: `renderTrackControls` and `SortableTrackControls` are removed, and the slot around a panel is keyed by the part (see [track controls are composed from pieces](#track-controls-are-composed-from-pieces-bound-to-a-track-the-mixer-setters-take-a-track-id)).
 
 5. **A small timing difference, nothing to migrate.** A `play()` called while a later engine is being built (an `effects` or `zoomLevels` change; a track change builds none) is queued. The playhead, the clip progress overlays and `AudioPosition` move to the queued start position when playback actually starts. Before, they jumped there when the rebuild finished, slightly earlier. If the build fails, playback shows stopped and the cursor stays where it was. (Before the playlist's first ready a `play()` does nothing at all: see [Ready comes once per mount](#ready-comes-once-per-mount-after-the-first-sources-play-does-nothing-before-it).)
 
-### `PlaylistInfoContext` has no `duration`; `SmartScale` takes `durationMs`
+### `WaveformViewInfoContext` has no `duration`; `SmartScale` takes `durationMs`
 
 **Package:** `@waveform-playlist/ui-components`.
 
-This affects you only if you render `PlaylistInfoContext` or `<SmartScale>` yourself. The roots of the view (`<WaveformRoot>`, `<MediaElementWaveformRoot>` and the compositions built on them) do it for you and need no change.
+This affects you only if you render `WaveformViewInfoContext` or `<SmartScale>` yourself. The roots of the view (`<WaveformRoot>`, `<MediaElementWaveformRoot>` and the compositions built on them) do it for you and need no change.
 
-The context value no longer has a `duration` field. Every channel and track reads `PlaylistInfoContext`, and the displayed length changes when a clip operation moves the end of the timeline, and in steps of 10 seconds while a trim is dragged past it. `<SmartScale>` now takes the length as a required prop, `durationMs`, in milliseconds (the unit the removed field had).
+The context value no longer has a `duration` field. Every channel and track reads `WaveformViewInfoContext`, and the displayed length changes when a clip operation moves the end of the timeline, and in steps of 10 seconds while a trim is dragged past it. `<SmartScale>` now takes the length as a required prop, `durationMs`, in milliseconds (the unit the removed field had).
 
-**Find:** `duration` in a value passed to `PlaylistInfoContext.Provider`; `duration` read from `usePlaylistInfo()` or `useContext(PlaylistInfoContext)`; every `<SmartScale`.
+**Find:** `duration` in a value passed to `WaveformViewInfoContext.Provider`; `duration` read from `useWaveformViewInfo()` or `useContext(WaveformViewInfoContext)`; every `<SmartScale`.
 
 **Replace with:** remove the field from the context value and pass the length to `SmartScale`:
 
 ```tsx
 // Before
-<PlaylistInfoContext.Provider value={{ ...info, duration: durationSeconds * 1000 }}>
+<WaveformViewInfoContext.Provider value={{ ...info, duration: durationSeconds * 1000 }}>
   <SmartScale />
-</PlaylistInfoContext.Provider>
+</WaveformViewInfoContext.Provider>
 
 // After
-<PlaylistInfoContext value={info}>
+<WaveformViewInfoContext value={info}>
   <SmartScale durationMs={durationSeconds * 1000} />
-</PlaylistInfoContext>
+</WaveformViewInfoContext>
 ```
 
 In TypeScript both are compile errors (an unknown `duration` property, a missing `durationMs` prop). In plain JavaScript a `<SmartScale>` without `durationMs` renders the timescale with no ticks and no labels and throws nothing, so check every `<SmartScale` by hand. A component of your own that read `duration` from the context takes it as a prop instead.
@@ -803,9 +851,9 @@ const handlers = useAnnotationDragHandlers({
 
 // After
 const { annotationStore, annotationPreview } = usePlaybackControls();
-const { sampleRate } = usePlaylistView();
-const { samplesPerPixel } = usePlaylistZoom();
-const { duration } = usePlaylistTimeline();
+const { sampleRate } = useAudioSettings();
+const { samplesPerPixel } = useZoom();
+const { duration } = useTimeline();
 const handlers = useAnnotationDragHandlers({
   store: annotationStore,
   preview: annotationPreview,
@@ -822,19 +870,19 @@ The built-in annotation boxes (`<WaveformAnnotationBoxes>`) and `<AnnotationList
 
 **Package:** `@waveform-playlist/browser`.
 
-`MediaElementPlaylistProvider` now keeps the time selection that `MediaElementPlaylist` used to keep in its own state (`MediaElementPlaylist` is replaced by `<MediaElementWaveform />` and the view's parts: see [the view is composed from parts](#the-view-is-composed-from-parts-the-show-and-render-props-and-the-providers-timescale-and-controls-are-removed); "the view" below is either), and its animation loop draws the playhead and the progress overlay, which used to run a `requestAnimationFrame` loop each. Seven things behave differently:
+`MediaElementProvider` now keeps the time selection that `MediaElementPlaylist` used to keep in its own state (`MediaElementPlaylist` is replaced by `<MediaElementWaveform />` and the view's parts: see [the view is composed from parts](#the-view-is-composed-from-parts-the-show-and-render-props-and-the-providers-timescale-and-controls-are-removed); "the view" below is either), and its animation loop draws the playhead and the progress overlay, which used to run a `requestAnimationFrame` loop each. Seven things behave differently:
 
 1. **The selection survives a remount of `MediaElementPlaylist`** (or `MediaElementWaveform`). Before, unmounting the component dropped the highlighted range. It is now kept for as long as the provider is mounted.
 2. **Two `MediaElementPlaylist` under one provider show the same selection.** Before, each had its own. A press on either one while stopped (a click to seek, or the start of a drag) therefore clears the range highlighted in both; during playback the release does.
 3. **A custom `renderPlayhead` is not called on each pointer move of a selection drag.** A move re-renders the highlighted range only; the rest of `MediaElementPlaylist` (timescale, waveform, annotation boxes, your playhead) renders on the press and on the release, not in between. Once the waveform is shown, the function is still called each time `MediaElementPlaylist` renders for another reason, among them: playback starting, pausing, stopping or ending, a seek, the press and the release of a click or drag, and the track's data arriving.
-4. **Automatic scroll positions are whole pixels**, as under `WaveformPlaylistProvider`.
+4. **Automatic scroll positions are whole pixels**, as under `WebAudioProvider`.
 5. **When the provider replaces its player during playback, `isPlaying` becomes `false`.** The player is replaced when the track's `source`, `waveformData`, `name`, `fadeIn` or `fadeOut` changes, when the `audioContext`, `playbackRate` or `preservesPitch` prop changes, and when `onReady`, `onError` or `createPlayout` gets a new identity. The audio always stopped at that moment; `isPlaying` used to stay `true`, so a Play button stayed disabled and nothing played. Playback does not resume by itself.
 6. **New audio starts at 0.** When the track's `source` or `waveformData` changes, playing or not, the cursor goes to 0 and the active annotation is cleared; before, both were kept, so the old position was applied to the new audio. When the player is replaced for the same audio (any other reason in item 5), both are kept, `currentTime` is brought up to the position playback had reached, and the next `play()` continues from there. `waveformData` is compared by identity, so pass the same object while the audio is the same. The selection is kept either way. To start new audio somewhere else (a saved position per file), call `seekTo` or `setActiveAnnotationId` from a `useEffect` keyed on the source in a component under the provider, or from `onReady`: both run after the reset. A `useLayoutEffect` runs before it and is overwritten.
 7. **`seekTo` clamps to the length of the current track (`track.waveformData.duration`), not to the `duration` value.** `duration` is 0 until the first player is ready and stays at the previous file's length while the next one loads, so a `seekTo` made before the player was ready went to 0, and a position restored for a longer file was cut off at the old file's length. Both now go where they were asked to: the position is shown at once, the player is moved to it when it is ready, and `play()` starts there.
 
 What a click, a drag and Play do is in the next entry (the cursor follows the start of a dragged range, and a range can be played).
 
-**Find:** `onReady`, `onError` or `createPlayout` passed to `MediaElementPlaylistProvider` as inline functions (`onReady={() => …}`), or a `track` built with inline `fadeIn` / `fadeOut` objects (`fadeIn: { duration: 1 }`), by a component that re-renders during playback: each render replaces the player, and playback now visibly stops. Also a `renderPlayhead` passed to `MediaElementWaveform` or `MediaElementPlaylist` that reads something of your own during a selection drag and relied on being called per pointer move; code that unmounts and remounts `MediaElementPlaylist` to clear the highlighted range.
+**Find:** `onReady`, `onError` or `createPlayout` passed to `MediaElementProvider` as inline functions (`onReady={() => …}`), or a `track` built with inline `fadeIn` / `fadeOut` objects (`fadeIn: { duration: 1 }`), by a component that re-renders during playback: each render replaces the player, and playback now visibly stops. Also a `renderPlayhead` passed to `MediaElementWaveform` or `MediaElementPlaylist` that reads something of your own during a selection drag and relied on being called per pointer move; code that unmounts and remounts `MediaElementPlaylist` to clear the highlighted range.
 
 **Replace with:** for the callbacks, a stable function (`useCallback`, or one defined outside the component); for the track, a `useMemo` or a constant, so the fade objects keep their identity. For the playhead, position from `visualTimeRef` of `usePlaybackRefs()` in your own effect or animation frame, as `PlayheadWithMarker` does; it does not need the call. To clear the range, call `usePlaybackControls().setSelection(t, t)` (a collapsed range; it also moves the cursor to `t`); `useSelection()` reads the range.
 
@@ -842,7 +890,7 @@ What a click, a drag and Play do is in the next entry (the cursor follows the st
 
 **Package:** `@waveform-playlist/browser`.
 
-`MediaElementPlaylistProvider` now plays, stops, seeks and selects the way `WaveformPlaylistProvider` does, so that one set of controls means the same thing under both. The actions are on `usePlaybackControls()` and `duration`, `isReady` and `playoutRef` on `useMediaElementTrack()` (they replace `useMediaElementControls()` and `useMediaElementData()`: see [one set of hooks and controls for both providers](#one-set-of-hooks-and-controls-for-both-providers)). One signature changes (`play`), one field is added (`isReady`), and the meaning of `duration`, `onReady` and `onError` changes.
+`MediaElementProvider` now plays, stops, seeks and selects the way `WebAudioProvider` does, so that one set of controls means the same thing under both. The actions are on `usePlaybackControls()` and `duration`, `isReady` and `playoutRef` on `useMediaElementTrack()` (they replace `useMediaElementControls()` and `useMediaElementData()`: see [one set of hooks and controls for both providers](#one-set-of-hooks-and-controls-for-both-providers)). One signature changes (`play`), one field is added (`isReady`), and the meaning of `duration`, `onReady` and `onError` changes.
 
 | What | Before | Now |
 | --- | --- | --- |
@@ -912,11 +960,11 @@ useEffect(() => {
 
 ```tsx
 // Before: nothing told you that the file was missing
-<MediaElementPlaylistProvider track={track}>
+<MediaElementProvider track={track}>
 
 // After: pass a stable onError to show it
 const handleError = useCallback((error: Error) => setProblem(error.message), []);
-<MediaElementPlaylistProvider track={track} onError={handleError}>
+<MediaElementProvider track={track} onError={handleError}>
 ```
 
 A custom playout created from the package's own `MediaElementPlayout` class needs no change. One written from scratch needs `on(event, listener)`. The provider subscribes to four events: `loadedmetadata` must be emitted (without it the player is never ready); `timeupdate` (the position, used as the hidden-tab fallback), `error` and `playrejected` are optional to emit. `getTrack()` is no longer called.
@@ -925,19 +973,19 @@ A custom playout created from the package's own `MediaElementPlayout` class need
 
 **Package:** `@waveform-playlist/browser` (and a new base component, `PlaybackRateSelect`, in `@waveform-playlist/ui-components`).
 
-`WaveformPlaylistProvider` and `MediaElementPlaylistProvider` now publish what they share through the same hooks, so a component written against `useIsPlaying()` or `usePlaybackControls()` works under either. The library's transport buttons, position display, time-format select, selection inputs and automatic-scroll checkbox are such components, and now work under `MediaElementPlaylistProvider` too.
+`WebAudioProvider` and `MediaElementProvider` now publish what they share through the same hooks, so a component written against `useIsPlaying()` or `usePlaybackControls()` works under either. The library's transport buttons, position display, time-format select, selection inputs and automatic-scroll checkbox are such components, and now work under `MediaElementProvider` too.
 
 Five hooks are removed: `usePlaylistControls()`, `useMediaElementAnimation()`, `useMediaElementState()`, `useMediaElementControls()` and `useMediaElementData()`. A leftover call to a removed hook fails at import (the export is missing), not silently: under webpack or Rspack the import is `undefined` and the call throws at the first render; in native ES modules and the Vite dev server the module fails to link ("does not provide an export named …"). TypeScript reports the import.
 
-The engine and its clock (`playoutRef`, `getPlaybackTime`, `getAudioContextTime`, `getLookAhead`, `getOutputLatency`, `playbackStartTimeRef`, `audioStartPositionRef`) are on `useEngineRefs()` (`WaveformPlaylistProvider` only), and `usePlaybackRefs()` has the four fields both providers have: `currentTimeRef`, `visualTimeRef`, `registerFrameCallback`, `unregisterFrameCallback` (see [one hook per group of fields](#useplaylistdata-useplayliststate-and-useplaybackanimation-are-replaced-by-one-hook-per-group-of-fields)). Under `MediaElementPlaylistProvider` the player is `useMediaElementTrack().playoutRef`.
+The engine and its clock (`playoutRef`, `getPlaybackTime`, `getAudioContextTime`, `getLookAhead`, `getOutputLatency`, `playbackStartTimeRef`, `audioStartPositionRef`) are on `useEngineRefs()` (`WebAudioProvider` only), and `usePlaybackRefs()` has the four fields both providers have: `currentTimeRef`, `visualTimeRef`, `registerFrameCallback`, `unregisterFrameCallback` (see [one hook per group of fields](#useplaylistdata-useplayliststate-and-useplaybackanimation-are-replaced-by-one-hook-per-group-of-fields)). Under `MediaElementProvider` the player is `useMediaElementTrack().playoutRef`.
 
 | Removed | Replace with |
 | --- | --- |
 | `usePlaylistControls()` | `usePlaybackControls()` (the actions both providers have) and `useEditorControls()` (the rest) |
 | `useMediaElementAnimation()` | `useIsPlaying()`, `useCurrentTime()`, `usePlaybackRefs()` |
-| `useMediaElementState()` | `useAnnotations()`, `useAnnotationOptions()`, `useActiveAnnotation()`, `usePlaybackRate()`, `usePlaylistSettings()` |
+| `useMediaElementState()` | `useAnnotations()`, `useAnnotationOptions()`, `useActiveAnnotation()`, `usePlaybackRate()`, `useDisplaySettings()` |
 | `useMediaElementControls()` | `usePlaybackControls()`, and `usePlaybackRate()` for `setPlaybackRate` |
-| `useMediaElementData()` | `useMediaElementTrack()`, `usePlaylistView()`, `usePlaylistZoom()` |
+| `useMediaElementData()` | `useMediaElementTrack()`, `useAudioSettings()`, `useZoom()` |
 
 ### The hooks after this change
 
@@ -955,20 +1003,20 @@ Under either provider:
 | `useAnnotationOptions()` | `editable`, `linkEndpoints`, `continuousPlay` |
 | `usePlaybackControls()` | `play`, `pause`, `stop`, `seekTo`, `setSelection`, `setTimeFormat`, `setAutomaticScroll`, `setScrollContainer`, `scrollContainerRef`, `setContinuousPlay`, `setAnnotationsEditable`, `setLinkEndpoints`, `annotationPreview`, `annotationStore`, `setActiveAnnotationId`, `playAnnotation` |
 | `usePlaybackRefs()` | `currentTimeRef`, `visualTimeRef`, `registerFrameCallback`, `unregisterFrameCallback` |
-| `usePlaylistView()` | `sampleRate`, `mono`, `indefinitePlayback` (the last two are always `false` under `MediaElementPlaylistProvider`) |
-| `usePlaylistSettings()` | `timeFormat`, `isAutomaticScroll` |
-| `usePlaylistZoom()` | `samplesPerPixel`, `canZoomIn`, `canZoomOut` (the last two are always `false` under `MediaElementPlaylistProvider`) |
+| `useAudioSettings()` | `sampleRate`, `mono`, `indefinitePlayback` (the last two are always `false` under `MediaElementProvider`) |
+| `useDisplaySettings()` | `timeFormat`, `isAutomaticScroll` |
+| `useZoom()` | `samplesPerPixel`, `canZoomIn`, `canZoomOut` (the last two are always `false` under `MediaElementProvider`) |
 
-`WaveformPlaylistProvider` only:
+`WebAudioProvider` only:
 
 | Hook | Returns |
 | --- | --- |
-| `useArrangement()` | the arrangement the provider plays (see [`WaveformPlaylistProvider` takes an `arrangement`](#waveformplaylistprovider-takes-an-arrangement-tracks-ontrackschange-and-deferenginerebuild-are-removed)) |
+| `useArrangement()` | the arrangement the provider plays (see [`WebAudioProvider` takes an `arrangement`](#webaudioprovider-takes-an-arrangement-tracks-ontrackschange-and-deferenginerebuild-are-removed)) |
 | `useEditorControls()` | `setCurrentTime`, `setTrackMute`, `setTrackSolo`, `setTrackVolume`, `setTrackPan`, `reorderTrack`, `setTrackDragPreview`, `setSelectedTrackId`, `zoomIn`, `zoomOut`, `setMasterVolume`, `setLoopEnabled`, `setLoopRegion`, `setLoopRegionFromSelection`, `clearLoopRegion`, `undo`, `redo`, `setRecordingActive` |
 | `useEngineRefs()` | `playbackStartTimeRef`, `audioStartPositionRef`, `getPlaybackTime`, `getAudioContextTime`, `getLookAhead`, `getOutputLatency`, `playoutRef` |
-| `usePlaylistTimeline()`, `usePlaylistMixer()`, `useTrackReorderPreview()`, `useLoop()`, `useSelectedTrackId()`, `useUndoRedo()` | see [one hook per group of fields](#useplaylistdata-useplayliststate-and-useplaybackanimation-are-replaced-by-one-hook-per-group-of-fields) |
+| `useTimeline()`, `useMixer()`, `useTrackReorderPreview()`, `useLoop()`, `useSelectedTrackId()`, `useUndoRedo()` | see [one hook per group of fields](#useplaylistdata-useplayliststate-and-useplaybackanimation-are-replaced-by-one-hook-per-group-of-fields) |
 
-`MediaElementPlaylistProvider` only:
+`MediaElementProvider` only:
 
 | Hook | Returns |
 | --- | --- |
@@ -1044,7 +1092,7 @@ From `useMediaElementState()`:
 | `continuousPlay` | `useAnnotationOptions()` |
 | `activeAnnotationId` | `useActiveAnnotation()` |
 | `playbackRate` | `usePlaybackRate()` |
-| `isAutomaticScroll` | `usePlaylistSettings()` |
+| `isAutomaticScroll` | `useDisplaySettings()` |
 
 From `useMediaElementControls()`:
 
@@ -1073,15 +1121,15 @@ From `useMediaElementData()`:
 | `fadeIn` | `useMediaElementTrack().peaksDataArray[0]?.[0]?.fadeIn` ([the fades entry](#usemediaelementtrack-fadein-and-fadeout-are-removed)) |
 | `fadeOut` | `useMediaElementTrack().peaksDataArray[0]?.[0]?.fadeOut` |
 | `playoutRef` | `useMediaElementTrack()` |
-| `sampleRate` | `usePlaylistView()` |
-| `waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth` | props of `<WaveformViewOptions>`; inside a root, `usePlaylistInfo()` (see [the view options entry](#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers)) |
-| `timeScaleHeight` | the `height` of `<WaveformTimescale>`; inside a root, `usePlaylistInfo().timeScaleHeight` |
+| `sampleRate` | `useAudioSettings()` |
+| `waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth` | props of `<WaveformViewOptions>`; inside a root, `useWaveformViewInfo()` (see [the view options entry](#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers)) |
+| `timeScaleHeight` | the `height` of `<WaveformTimescale>`; inside a root, `useWaveformViewInfo().timeScaleHeight` |
 | `controls` | removed (this player has no controls column) |
-| `samplesPerPixel` | `usePlaylistZoom()` |
+| `samplesPerPixel` | `useZoom()` |
 
-New under `MediaElementPlaylistProvider`, with no earlier equivalent: `useSelection()`, `usePlaybackControls().setSelection`, `usePlaybackControls().setTimeFormat`, `usePlaylistSettings().timeFormat`, and `visualTimeRef`, `registerFrameCallback` and `unregisterFrameCallback` on `usePlaybackRefs()`. There, `visualTimeRef` is the same ref as `currentTimeRef`.
+New under `MediaElementProvider`, with no earlier equivalent: `useSelection()`, `usePlaybackControls().setSelection`, `usePlaybackControls().setTimeFormat`, `useDisplaySettings().timeFormat`, and `visualTimeRef`, `registerFrameCallback` and `unregisterFrameCallback` on `usePlaybackRefs()`. There, `visualTimeRef` is the same ref as `currentTimeRef`.
 
-**A toolbar under `WaveformPlaylistProvider`:**
+**A toolbar under `WebAudioProvider`:**
 
 ```tsx
 // Before
@@ -1106,7 +1154,7 @@ function Toolbar() {
 
 `useClipDragHandlers` takes neither ref any more, nor `tracks` and `onTracksChange`: see [`useClipDragHandlers` and `useClipSplitting` read the arrangement from the provider](#useclipdraghandlers-and-useclipsplitting-read-the-arrangement-from-the-provider).
 
-**A hand-built transport under `MediaElementPlaylistProvider`:** the library's buttons replace it. `AudioPosition` shows the position in the provider's time format and follows playback through the provider's animation loop, so the `requestAnimationFrame` loop goes too.
+**A hand-built transport under `MediaElementProvider`:** the library's buttons replace it. `AudioPosition` shows the position in the provider's time format and follows playback through the provider's animation loop, so the `requestAnimationFrame` loop goes too.
 
 ```tsx
 // Before
@@ -1172,7 +1220,7 @@ function Controls() {
 }
 ```
 
-`PlaybackRateSelect` is new and works under `MediaElementPlaylistProvider` only. It is a native `<select>` labelled "Playback speed"; `rates` (optional) lists the speeds to offer, by default 0.5, 0.75, 1, 1.25, 1.5 and 2. To keep your own buttons instead, read `usePlaybackRate()`:
+`PlaybackRateSelect` is new and works under `MediaElementProvider` only. It is a native `<select>` labelled "Playback speed"; `rates` (optional) lists the speeds to offer, by default 0.5, 0.75, 1, 1.25, 1.5 and 2. To keep your own buttons instead, read `usePlaybackRate()`:
 
 ```tsx
 const { playbackRate, setPlaybackRate } = usePlaybackRate();
@@ -1190,12 +1238,12 @@ function Info() {
 }
 
 // After
-import { useMediaElementTrack, usePlaylistView, usePlaylistZoom } from '@waveform-playlist/browser';
+import { useMediaElementTrack, useAudioSettings, useZoom } from '@waveform-playlist/browser';
 
 function Info() {
   const { duration, isReady, playoutRef } = useMediaElementTrack();
-  const { sampleRate } = usePlaylistView();
-  const { samplesPerPixel } = usePlaylistZoom();
+  const { sampleRate } = useAudioSettings();
+  const { samplesPerPixel } = useZoom();
   // ...
 }
 ```
@@ -1204,28 +1252,28 @@ function Info() {
 
 Under either provider: `PlayButton`, `PauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox`, `AnnotationList`, and the four annotation controls of `@waveform-playlist/annotations` (`ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox`, `DownloadAnnotationsButton`; see [One owner per exported name](#one-owner-per-exported-name-the-annotation-controls-move-to-the-annotations-package-re-exports-and-unused-exports-are-removed)).
 
-`MediaElementPlaylistProvider` only: `PlaybackRateSelect`.
+`MediaElementProvider` only: `PlaybackRateSelect`.
 
-`WaveformPlaylistProvider` only (they throw under `MediaElementPlaylistProvider`): `LoopButton`, `SetLoopRegionButton`, `ZoomInButton`, `ZoomOutButton`, `MasterVolumeControl`, `KeyboardShortcuts`, and `ExportWavButton` from `@waveform-playlist/browser/tone`.
+`WebAudioProvider` only (they throw under `MediaElementProvider`): `LoopButton`, `SetLoopRegionButton`, `ZoomInButton`, `ZoomOutButton`, `MasterVolumeControl`, `KeyboardShortcuts`, and `ExportWavButton` from `@waveform-playlist/browser/tone`.
 
 `MediaElementWaveform` keeps its name. `MediaElementPlaylist` and `MediaElementAnnotationList` are replaced: see [the view is composed from parts](#the-view-is-composed-from-parts-the-show-and-render-props-and-the-providers-timescale-and-controls-are-removed) and [the annotation UI entry](#the-annotation-ui-is-two-parts-with-their-own-options-the-annotation-options-have-one-home-under-both-providers).
 
 ### Behaviour
 
-- **`StopButton` is disabled unless playback is running, under both providers.** Before: no library Stop button worked under `MediaElementPlaylistProvider`, and the hand-built Stop on the MediaElement example pages was always enabled. Now: after Pause, `StopButton` is disabled and the cursor stays at the pause point. `stop()` called from code after a pause still returns the cursor to where playback started.
-- **`RewindButton`, `FastForwardButton`, `SkipBackwardButton` and `SkipForwardButton` call only `seekTo`.** Before: each called `setCurrentTime(t)` and then, when playing, `play(t)`; Fast Forward and Skip Forward read `duration` from `usePlaylistTimeline()` to clamp. Now: `seekTo(0)`, `seekTo(Infinity)` and `seekTo(currentTimeRef.current ± skipAmount)`. `seekTo` clamps (see the next item for `WaveformPlaylistProvider`) and, during playback, restarts playback at the new position.
+- **`StopButton` is disabled unless playback is running, under both providers.** Before: no library Stop button worked under `MediaElementProvider`, and the hand-built Stop on the MediaElement example pages was always enabled. Now: after Pause, `StopButton` is disabled and the cursor stays at the pause point. `stop()` called from code after a pause still returns the cursor to where playback started.
+- **`RewindButton`, `FastForwardButton`, `SkipBackwardButton` and `SkipForwardButton` call only `seekTo`.** Before: each called `setCurrentTime(t)` and then, when playing, `play(t)`; Fast Forward and Skip Forward read `duration` from `useTimeline()` to clamp. Now: `seekTo(0)`, `seekTo(Infinity)` and `seekTo(currentTimeRef.current ± skipAmount)`. `seekTo` clamps (see the next item for `WebAudioProvider`) and, during playback, restarts playback at the new position.
 - **The `0` shortcut is `seekTo(0)`.** Before: `rewindToStart` of `usePlaybackShortcuts()` (the `0` key of the hook and of `<KeyboardShortcuts playback>`) called `setCurrentTime(0)` and then, when playing, `play(0)`. Now: it calls `seekTo(0)`, as `RewindButton` does.
-- **`seekTo` under `WaveformPlaylistProvider` accepts a position past the end of the audio in two modes.** Before: `seekTo(t)` always clamped `t` to 0…the length of the timeline. `SkipBackwardButton` did not go through it: it called `setCurrentTime(Math.max(0, currentTimeRef.current - skipAmount))`, and `setCurrentTime` does not clamp. Now: with the `indefinitePlayback` prop, or during a recording session (after `setRecordingActive(true)`, until `setRecordingActive(false)`), a finite `t` past the end of the audio is kept as it is. `seekTo(Infinity)` still means the end of the audio, in every mode. The result is never below 0. Otherwise `seekTo` clamps to the audio as before. So `seekTo` called from your code in those two modes can now put the cursor past the end, and Skip Backward from a position past the end lands where it did before this change (from 30 s over 10 s of audio, at 25 s). `SkipForwardButton` changes in those two modes: before, it stopped at the end of the audio (`Math.min(duration, …)`); now each press moves the cursor on by `skipAmount`, past the end, because there the transport has no end. `FastForwardButton` is disabled under a provider with `indefinitePlayback` (before: enabled, and it jumped to the end of the audio); it is not disabled by a recording session.
-- **`seekTo` under `WaveformPlaylistProvider` during playback, while the engine is being rebuilt.** Before: the cursor moved, and `play` was not called because there was no engine. Now: `seekTo` calls `play(t)` whenever playback is running, and `play` re-points the play that is waiting for the rebuilt engine to the new position. The re-pointed play is open-ended: if the waiting play was a selection or another range, its end is dropped, as for any `seekTo` during playback.
-- **`PlayButton` under `MediaElementPlaylistProvider` plays a highlighted selection as a range.** Before: no library Play button worked there, and a hand-built one calling `play()` played open-ended from the cursor. Now: as under `WaveformPlaylistProvider`, with a selection highlighted the button plays it and stops at its end (resuming from the cursor when the cursor is inside the selection), and plays from the cursor otherwise. There is no loop under `MediaElementPlaylistProvider`.
-- **`setSelection` under `MediaElementPlaylistProvider` orders and clamps its two times.** Before: `setSelection` was not public under this provider, and the provider stored the two times as it was given them (the drag on the waveform passed them ordered). Now: `usePlaybackControls().setSelection(a, b)` works there; the smaller time is the start, and both are clamped to 0…the length of the audio (the `duration` of the track's waveform data); a call with a time that is NaN (or, from plain JavaScript, a value that does not convert to a number, such as `undefined`) changes nothing. `SelectionTimeInputs` works under this provider now, and a typed time can be past the end or after the other one; after the call the highlight, the cursor and what Play plays are one range. Two consequences: `setSelection(5, 100)` on 30 s of audio stores 5 to 30, so a following `play(5, 95)` is not recognised as playing the selection (it plays to the end of the audio and rests there; `play(5, 25)` is the selection); and a selection that is kept while the track changes to shorter audio is not clamped again until the next call.
-- **A replaced `MediaElementPlaylistProvider` player keeps the speed the user chose.** The provider replaces its player when the track or certain props change. Before: every new player ran at the speed of the `playbackRate` prop, while `playbackRate` in the provider's state (what a speed select shows) kept the speed chosen with `setPlaybackRate`. Now the latest instruction wins, for the audio and for the state alike: a new player is set to the speed last chosen with `setPlaybackRate` (which `PlaybackRateSelect` calls), and a `playbackRate` prop that changes after mount replaces that choice (the state takes the prop's value) until the user chooses again. Before, a changed prop changed the audio's speed and left the state at the old value. The bundled engine is created at the prop's speed, as before, and is told a speed with `setPlaybackRate` only when the current one differs from that prop (after a choice of the user). **A custom `createPlayout` is now told the current speed on every new player** (before: the provider told a custom player a speed only after the user had chosen one, and the prop never reached it): a speed set inside your factory is replaced by the prop's (default 1), so pass the speed as the prop. The provider's `setPlaybackRate` clamps to 0.5–2; the provider does not clamp the prop (the bundled engine's own setter clamps to 0.25–4, its constructor does not; a custom `createPlayout` that returns the package's `MediaElementPlayout` is told the speed through that setter, so there a prop outside 0.25–4 plays clamped while `usePlaybackRate()` shows the prop). Two orderings to know: a prop change and a `setPlaybackRate` call in the same event handler leave the prop's speed, whichever came first; and a child that answers a prop change by setting a speed must do so in a `useEffect`, not a `useLayoutEffect` (a child's layout effect runs before the provider records the new prop, so its speed shows in the select but the new player gets the prop's).
-- **Nested providers.** Before: the hooks of the two providers were different functions, so a `usePlaylist*` hook inside a `MediaElementPlaylistProvider` that was itself inside a `WaveformPlaylistProvider` read the outer provider. Now: a shared hook reads the nearest provider, and a hook the nearest provider does not serve throws, for example: "useLoop needs WaveformPlaylistProvider, and the nearest playlist provider here is MediaElementPlaylistProvider, which does not provide it". The same holds the other way round for `usePlaybackRate()` and `useMediaElementTrack()`.
-- **A shared hook outside any provider.** Before: "useIsPlaying must be used within WaveformPlaylistProvider". Now: "useIsPlaying must be used within WaveformPlaylistProvider or MediaElementPlaylistProvider". A hook that only one provider serves names that provider.
-- **`MediaElementPlaylistProvider` has a time format.** Before: none. Now: `usePlaylistSettings().timeFormat` and `usePlaybackControls().setTimeFormat`, default `'hh:mm:ss.uuu'`, read by `AudioPosition` and `TimeFormatSelect`.
-- **`KeyboardShortcuts` and `usePlaybackShortcuts()` are `WaveformPlaylistProvider` only**, before and now: both throw under `MediaElementPlaylistProvider`, also when that provider is nested inside a `WaveformPlaylistProvider` (before, the hook then drove the outer playlist) (now with "usePlaybackShortcuts needs WaveformPlaylistProvider, and the nearest playlist provider here is MediaElementPlaylistProvider, which does not provide it"). `usePlaybackShortcuts()` listens on the window, and what keys do for the single-track player is not decided ([#723](https://github.com/naomiaro/waveform-playlist/issues/723), [#730](https://github.com/naomiaro/waveform-playlist/issues/730)). `useKeyboardShortcuts()` reads no context, and `useAnnotationKeyboardControls()` does not throw there, so your own component can call either under `MediaElementPlaylistProvider`.
-- **`useAnnotationKeyboardControls()` under `MediaElementPlaylistProvider` reads `samplesPerPixel` and `sampleRate` from the provider.** Before: under that provider the hook scrolled to the active annotation only when `scrollContainerRef`, `samplesPerPixel` and `sampleRate` were all passed as options. Now: with a `scrollContainerRef` and without the other two it reads them from the provider and scrolls the active annotation into view. An option that is passed still wins. Inside nested providers it reads the nearest one.
-- **`useClipDragHandlers()` and `useClipSplitting()` need `WaveformPlaylistProvider`**: they work on its arrangement and throw under `MediaElementPlaylistProvider`.
+- **`seekTo` under `WebAudioProvider` accepts a position past the end of the audio in two modes.** Before: `seekTo(t)` always clamped `t` to 0…the length of the timeline. `SkipBackwardButton` did not go through it: it called `setCurrentTime(Math.max(0, currentTimeRef.current - skipAmount))`, and `setCurrentTime` does not clamp. Now: with the `indefinitePlayback` prop, or during a recording session (after `setRecordingActive(true)`, until `setRecordingActive(false)`), a finite `t` past the end of the audio is kept as it is. `seekTo(Infinity)` still means the end of the audio, in every mode. The result is never below 0. Otherwise `seekTo` clamps to the audio as before. So `seekTo` called from your code in those two modes can now put the cursor past the end, and Skip Backward from a position past the end lands where it did before this change (from 30 s over 10 s of audio, at 25 s). `SkipForwardButton` changes in those two modes: before, it stopped at the end of the audio (`Math.min(duration, …)`); now each press moves the cursor on by `skipAmount`, past the end, because there the transport has no end. `FastForwardButton` is disabled under a provider with `indefinitePlayback` (before: enabled, and it jumped to the end of the audio); it is not disabled by a recording session.
+- **`seekTo` under `WebAudioProvider` during playback, while the engine is being rebuilt.** Before: the cursor moved, and `play` was not called because there was no engine. Now: `seekTo` calls `play(t)` whenever playback is running, and `play` re-points the play that is waiting for the rebuilt engine to the new position. The re-pointed play is open-ended: if the waiting play was a selection or another range, its end is dropped, as for any `seekTo` during playback.
+- **`PlayButton` under `MediaElementProvider` plays a highlighted selection as a range.** Before: no library Play button worked there, and a hand-built one calling `play()` played open-ended from the cursor. Now: as under `WebAudioProvider`, with a selection highlighted the button plays it and stops at its end (resuming from the cursor when the cursor is inside the selection), and plays from the cursor otherwise. There is no loop under `MediaElementProvider`.
+- **`setSelection` under `MediaElementProvider` orders and clamps its two times.** Before: `setSelection` was not public under this provider, and the provider stored the two times as it was given them (the drag on the waveform passed them ordered). Now: `usePlaybackControls().setSelection(a, b)` works there; the smaller time is the start, and both are clamped to 0…the length of the audio (the `duration` of the track's waveform data); a call with a time that is NaN (or, from plain JavaScript, a value that does not convert to a number, such as `undefined`) changes nothing. `SelectionTimeInputs` works under this provider now, and a typed time can be past the end or after the other one; after the call the highlight, the cursor and what Play plays are one range. Two consequences: `setSelection(5, 100)` on 30 s of audio stores 5 to 30, so a following `play(5, 95)` is not recognised as playing the selection (it plays to the end of the audio and rests there; `play(5, 25)` is the selection); and a selection that is kept while the track changes to shorter audio is not clamped again until the next call.
+- **A replaced `MediaElementProvider` player keeps the speed the user chose.** The provider replaces its player when the track or certain props change. Before: every new player ran at the speed of the `playbackRate` prop, while `playbackRate` in the provider's state (what a speed select shows) kept the speed chosen with `setPlaybackRate`. Now the latest instruction wins, for the audio and for the state alike: a new player is set to the speed last chosen with `setPlaybackRate` (which `PlaybackRateSelect` calls), and a `playbackRate` prop that changes after mount replaces that choice (the state takes the prop's value) until the user chooses again. Before, a changed prop changed the audio's speed and left the state at the old value. The bundled engine is created at the prop's speed, as before, and is told a speed with `setPlaybackRate` only when the current one differs from that prop (after a choice of the user). **A custom `createPlayout` is now told the current speed on every new player** (before: the provider told a custom player a speed only after the user had chosen one, and the prop never reached it): a speed set inside your factory is replaced by the prop's (default 1), so pass the speed as the prop. The provider's `setPlaybackRate` clamps to 0.5–2; the provider does not clamp the prop (the bundled engine's own setter clamps to 0.25–4, its constructor does not; a custom `createPlayout` that returns the package's `MediaElementPlayout` is told the speed through that setter, so there a prop outside 0.25–4 plays clamped while `usePlaybackRate()` shows the prop). Two orderings to know: a prop change and a `setPlaybackRate` call in the same event handler leave the prop's speed, whichever came first; and a child that answers a prop change by setting a speed must do so in a `useEffect`, not a `useLayoutEffect` (a child's layout effect runs before the provider records the new prop, so its speed shows in the select but the new player gets the prop's).
+- **Nested providers.** Before: the hooks of the two providers were different functions, so a `usePlaylist*` hook inside a `MediaElementProvider` that was itself inside a `WebAudioProvider` read the outer provider. Now: a shared hook reads the nearest provider, and a hook the nearest provider does not serve throws, for example: "useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it". The same holds the other way round for `usePlaybackRate()` and `useMediaElementTrack()`.
+- **A shared hook outside any provider.** Before: "useIsPlaying must be used within WebAudioProvider". Now: "useIsPlaying must be used within WebAudioProvider or MediaElementProvider". A hook that only one provider serves names that provider.
+- **`MediaElementProvider` has a time format.** Before: none. Now: `useDisplaySettings().timeFormat` and `usePlaybackControls().setTimeFormat`, default `'hh:mm:ss.uuu'`, read by `AudioPosition` and `TimeFormatSelect`.
+- **`KeyboardShortcuts` and `usePlaybackShortcuts()` are `WebAudioProvider` only**, before and now: both throw under `MediaElementProvider`, also when that provider is nested inside a `WebAudioProvider` (before, the hook then drove the outer playlist) (now with "usePlaybackShortcuts needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it"). `usePlaybackShortcuts()` listens on the window, and what keys do for the single-track player is not decided ([#723](https://github.com/naomiaro/waveform-playlist/issues/723), [#730](https://github.com/naomiaro/waveform-playlist/issues/730)). `useKeyboardShortcuts()` reads no context, and `useAnnotationKeyboardControls()` does not throw there, so your own component can call either under `MediaElementProvider`.
+- **`useAnnotationKeyboardControls()` under `MediaElementProvider` reads `samplesPerPixel` and `sampleRate` from the provider.** Before: under that provider the hook scrolled to the active annotation only when `scrollContainerRef`, `samplesPerPixel` and `sampleRate` were all passed as options. Now: with a `scrollContainerRef` and without the other two it reads them from the provider and scrolls the active annotation into view. An option that is passed still wins. Inside nested providers it reads the nearest one.
+- **`useClipDragHandlers()` and `useClipSplitting()` need `WebAudioProvider`**: they work on its arrangement and throw under `MediaElementProvider`.
 
 ### What to check after the replacement of the MediaElement hooks
 
@@ -1244,9 +1292,9 @@ A component re-renders only for the hooks it calls. The four removed hooks carri
    ```
 
 2. **A `useMediaElementState()` reader** no longer re-renders when the active annotation changes, unless it calls `useActiveAnnotation()`.
-3. **A `useMediaElementData()` reader of the view fields** (`sampleRate` and `samplesPerPixel`, now on `usePlaylistView()` and `usePlaylistZoom()`) no longer re-renders when `isReady` or the peaks change. `useMediaElementTrack()` does.
+3. **A `useMediaElementData()` reader of the view fields** (`sampleRate` and `samplesPerPixel`, now on `useAudioSettings()` and `useZoom()`) no longer re-renders when `isReady` or the peaks change. `useMediaElementTrack()` does.
 4. **A `useMediaElementState()` reader of `continuousPlay`** reads `useAnnotationOptions()`, which re-renders when one of the three annotation options is toggled; `useAnnotations()` does not.
-5. **A custom `renderPlayhead` under `MediaElementPlaylistProvider`** is called on play, pause and stop and on a seek; while a range is highlighted and playback is stopped or paused it is not called, so then only play and a seek during playback call it.
+5. **A custom `renderPlayhead` under `MediaElementProvider`** is called on play, pause and stop and on a seek; while a range is highlighted and playback is stopped or paused it is not called, so then only play and a seek during playback call it.
 
 ## One playhead and one progress overlay for both providers; `PlayheadProps` has seven props
 
@@ -1262,7 +1310,7 @@ A `renderPlayhead` function (and `Playhead`, `PlayheadWithMarker` from `@wavefor
 | `color` | the theme's `playheadColor` |
 | `isPlaying` | |
 | `currentTimeRef` | the raw playback position, in seconds |
-| `visualTimeRef` | the time to draw the playhead at, in seconds. Always passed now (it was optional, and `MediaElementPlaylistProvider` did not pass it). Under `MediaElementPlaylistProvider` it is the same ref as `currentTimeRef` |
+| `visualTimeRef` | the time to draw the playhead at, in seconds. Always passed now (it was optional, and `MediaElementProvider` did not pass it). Under `MediaElementProvider` it is the same ref as `currentTimeRef` |
 | `samplesPerPixel` | |
 | `sampleRate` | |
 
@@ -1270,13 +1318,13 @@ Five props are removed:
 
 | Removed prop | Replace with |
 | --- | --- |
-| `getPlaybackTime` | place the playhead from `visualTimeRef.current`; for the raw engine time, `useEngineRefs().getPlaybackTime` (`WaveformPlaylistProvider` only) |
-| `getAudioContextTime` | `useEngineRefs().getAudioContextTime` (`WaveformPlaylistProvider` only) |
-| `playbackStartTimeRef` | `useEngineRefs().playbackStartTimeRef` (`WaveformPlaylistProvider` only) |
-| `audioStartPositionRef` | `useEngineRefs().audioStartPositionRef` (`WaveformPlaylistProvider` only) |
+| `getPlaybackTime` | place the playhead from `visualTimeRef.current`; for the raw engine time, `useEngineRefs().getPlaybackTime` (`WebAudioProvider` only) |
+| `getAudioContextTime` | `useEngineRefs().getAudioContextTime` (`WebAudioProvider` only) |
+| `playbackStartTimeRef` | `useEngineRefs().playbackStartTimeRef` (`WebAudioProvider` only) |
+| `audioStartPositionRef` | `useEngineRefs().audioStartPositionRef` (`WebAudioProvider` only) |
 | `controlsOffset` | delete it: it was always `0` |
 
-Under `MediaElementPlaylistProvider` the two refs were placeholders that always held `0`, and the two functions were never passed.
+Under `MediaElementProvider` the two refs were placeholders that always held `0`, and the two functions were never passed.
 
 **Find:** in every function or component passed as `renderPlayhead`, the names `getPlaybackTime`, `getAudioContextTime`, `playbackStartTimeRef`, `audioStartPositionRef` and `controlsOffset`.
 
@@ -1307,7 +1355,7 @@ function MyPlayhead({ isPlaying, visualTimeRef, samplesPerPixel, sampleRate }) {
 The props object is a plain object: reading a removed prop gives `undefined`, with no error.
 
 - **A playhead copied from the old `PlayheadWithMarker`** destructures all five removed props: it uses four of them only as a fallback for a missing `visualTimeRef`, and adds `controlsOffset`, which it defaults to `0`. `visualTimeRef` is now always passed, so in plain JavaScript such a copy keeps drawing at the right place; delete the dead branches. TypeScript reports each removed name.
-- **A playhead that computes its position from `getPlaybackTime()` or from `getAudioContextTime()` and the two start refs** calls `undefined` ("getPlaybackTime is not a function"), reads a ref that is not there ("Cannot read properties of undefined (reading 'current')"), or, where it adds a `controlsOffset` without a default or uses `?.current` in arithmetic, draws at `NaN` pixels. Use `visualTimeRef`, which under `WaveformPlaylistProvider` is also what keeps the playhead in step with the progress fill (the raw engine time runs ahead of what is heard, by the output latency and the engine's look-ahead).
+- **A playhead that computes its position from `getPlaybackTime()` or from `getAudioContextTime()` and the two start refs** calls `undefined` ("getPlaybackTime is not a function"), reads a ref that is not there ("Cannot read properties of undefined (reading 'current')"), or, where it adds a `controlsOffset` without a default or uses `?.current` in arithmetic, draws at `NaN` pixels. Use `visualTimeRef`, which under `WebAudioProvider` is also what keeps the playhead in step with the progress fill (the raw engine time runs ahead of what is heard, by the output latency and the engine's look-ahead).
 - A playhead that needs an engine value calls `useEngineRefs()` itself. The function passed as `renderPlayhead` is called inside a component of its own, so it may call hooks, as long as it calls the same hooks on every render; the simplest form is to return your own component, `(props) => <MyPlayhead {...props} />`. State held by a custom playhead is reset each time the playhead is hidden and shown again (see "On screen").
 - **`PlayheadWithMarker` rendered by your own code** (not through `renderPlayhead`) must be given `visualTimeRef`. It used to fall back to the other props when it was missing; now it fails with "Cannot read properties of undefined (reading 'current')". `Playhead` reads only `position` and `color` and works without it. TypeScript reports the missing prop on both, and each removed one.
 
@@ -1315,33 +1363,33 @@ The props object is a plain object: reading a removed prop gives `undefined`, wi
 
 ### On screen
 
-- **`MediaElementPlaylistProvider`: the resting playhead is hidden while a range is highlighted.** Before: the playhead line stayed visible on the left edge of the highlight. Now: with a range selected and playback stopped or paused there is no playhead (default or custom: `renderPlayhead` is not called); it is shown during playback, and again at rest once the selection is collapsed (a click). `WaveformPlaylistProvider` already did this. A custom playhead is unmounted while hidden, so its own state and effects start again when it returns. The default playhead's element, `[data-playhead]`, is absent in that state (your CSS or tests may look for it).
-- **`MediaElementPlaylistProvider`: the progress overlay is as wide as the clip.** Before: as wide as the waveform's peak data, which on the example pages was one pixel wider than the clip. Now: the clip's width, as under `WaveformPlaylistProvider`.
-- **`WaveformPlaylistProvider`: two visualizations under one provider each animate their playhead.** Before: the default playheads of two `<Waveform>` / `<PlaylistVisualization>` under the same provider registered under one id, so only one of them moved during playback. Now: each has its own.
-- **The library's playhead no longer uses the frame-callback id `'playhead'`.** Before: under `WaveformPlaylistProvider` a callback of your own registered as `registerFrameCallback('playhead', …)` and the default playhead replaced each other, because the registry keeps one callback per id. Now: the default playhead registers under a generated id, and yours is left alone.
+- **`MediaElementProvider`: the resting playhead is hidden while a range is highlighted.** Before: the playhead line stayed visible on the left edge of the highlight. Now: with a range selected and playback stopped or paused there is no playhead (default or custom: `renderPlayhead` is not called); it is shown during playback, and again at rest once the selection is collapsed (a click). `WebAudioProvider` already did this. A custom playhead is unmounted while hidden, so its own state and effects start again when it returns. The default playhead's element, `[data-playhead]`, is absent in that state (your CSS or tests may look for it).
+- **`MediaElementProvider`: the progress overlay is as wide as the clip.** Before: as wide as the waveform's peak data, which on the example pages was one pixel wider than the clip. Now: the clip's width, as under `WebAudioProvider`.
+- **`WebAudioProvider`: two visualizations under one provider each animate their playhead.** Before: the default playheads of two `<Waveform>` / `<PlaylistVisualization>` under the same provider registered under one id, so only one of them moved during playback. Now: each has its own.
+- **The library's playhead no longer uses the frame-callback id `'playhead'`.** Before: under `WebAudioProvider` a callback of your own registered as `registerFrameCallback('playhead', …)` and the default playhead replaced each other, because the registry keeps one callback per id. Now: the default playhead registers under a generated id, and yours is left alone.
 - **`AudioPosition` no longer uses the frame-callback id `'audio-position'`** (either provider). Before: two `<AudioPosition />` under one provider replaced each other's callback, so one stood still during playback, and a callback of your own registered as `registerFrameCallback('audio-position', …)` and the readout replaced or removed each other. Now: each readout registers under a generated id.
-- **`WaveformPlaylistProvider`: `getAnnotationBoxLabel` is called less often.** Before: for every annotation on every render of the view. Now: when the row of boxes itself renders, which is when the annotations change (also on each move of an edge drag), the active annotation, the editable, link-endpoints or continuous-play setting, the zoom, the view settings or the width of the timeline change, or when the function itself is a new one. It matters only for a label function that reads something else that changes; pass a new function when the labels should change.
-- **`WaveformPlaylistProvider`: a custom `renderPlayhead` is called less often.** Before: on every render of the view, so also on every timeline change (a clip operation, each pointer move of a trim), track selection and reorder drag-over. Now: on play, pause and stop, a seek, a selection change, a zoom, a view-setting or theme change, and when the component that renders `<Waveform>` re-renders (and, as before, not while a range is highlighted at rest). Also gone: the extra call on the release of a click on the tracks (the press still moves the cursor, so it still calls it once), the calls on a spectrogram setting, a container resize with `fillViewport` and a step of the recording layout. If that component holds the tracks in its state (as in the examples), it re-renders with them and you will see no difference. A playhead that must follow something else should read it with the hook for it.
-- **`WaveformPlaylistProvider`: the background of a selected track falls back to the unselected colour** when the theme's `selectedWaveFillColor` (or, in `'normal'` draw mode, `selectedWaveOutlineColor`) is explicitly `undefined` or empty. Before: no background colour. The bars drawn on the canvas do not fall back. Under `MediaElementPlaylistProvider` this was already so. A theme that leaves the key out gets the default theme's value and is not affected.
+- **`WebAudioProvider`: `getAnnotationBoxLabel` is called less often.** Before: for every annotation on every render of the view. Now: when the row of boxes itself renders, which is when the annotations change (also on each move of an edge drag), the active annotation, the editable, link-endpoints or continuous-play setting, the zoom, the view settings or the width of the timeline change, or when the function itself is a new one. It matters only for a label function that reads something else that changes; pass a new function when the labels should change.
+- **`WebAudioProvider`: a custom `renderPlayhead` is called less often.** Before: on every render of the view, so also on every timeline change (a clip operation, each pointer move of a trim), track selection and reorder drag-over. Now: on play, pause and stop, a seek, a selection change, a zoom, a view-setting or theme change, and when the component that renders `<Waveform>` re-renders (and, as before, not while a range is highlighted at rest). Also gone: the extra call on the release of a click on the tracks (the press still moves the cursor, so it still calls it once), the calls on a spectrogram setting, a container resize with `fillViewport` and a step of the recording layout. If that component holds the tracks in its state (as in the examples), it re-renders with them and you will see no difference. A playhead that must follow something else should read it with the hook for it.
+- **`WebAudioProvider`: the background of a selected track falls back to the unselected colour** when the theme's `selectedWaveFillColor` (or, in `'normal'` draw mode, `selectedWaveOutlineColor`) is explicitly `undefined` or empty. Before: no background colour. The bars drawn on the canvas do not fall back. Under `MediaElementProvider` this was already so. A theme that leaves the key out gets the default theme's value and is not affected.
 
 ### What renders when
 
-- Under `MediaElementPlaylistProvider`, a custom `renderPlayhead` is not called at all while a range is highlighted at rest, and one small extra component (the playhead overlay) renders per pointer move of a rightward selection drag and whenever the waveform shell renders (play, pause, stop, a click).
-- Under `WaveformPlaylistProvider` the selection highlight no longer renders when the visualization around it does (play, pause); it renders when the selection, the zoom, the theme or a view setting (`usePlaylistView()`) changes.
+- Under `MediaElementProvider`, a custom `renderPlayhead` is not called at all while a range is highlighted at rest, and one small extra component (the playhead overlay) renders per pointer move of a rightward selection drag and whenever the waveform shell renders (play, pause, stop, a click).
+- Under `WebAudioProvider` the selection highlight no longer renders when the visualization around it does (play, pause); it renders when the selection, the zoom, the theme or a view setting (`useAudioSettings()`) changes.
 
 ## During playback, a press on the waveform waits for the release, and a drag selects a range
 
 **Packages:** `@waveform-playlist/browser`. Both providers.
 
-Nothing is committed while the mouse button is down during playback. In the last release a press under `WaveformPlaylistProvider` moved playback at once and the release moved it there a second time, a press under `MediaElementPlaylistProvider` moved it on the release, and under both a drag made while playing selected nothing.
+Nothing is committed while the mouse button is down during playback. In the last release a press under `WebAudioProvider` moved playback at once and the release moved it there a second time, a press under `MediaElementProvider` moved it on the release, and under both a drag made while playing selected nothing.
 
 What the release does now depends on automatic scroll (the provider's `automaticScroll` prop, `setAutomaticScroll`, `<AutomaticScrollCheckbox />`):
 
 | During playback | Automatic scroll off | Automatic scroll on |
 | --- | --- | --- |
-| Press | nothing changes; under `WaveformPlaylistProvider` the track under the pointer is still selected | the same |
+| Press | nothing changes; under `WebAudioProvider` the track under the pointer is still selected | the same |
 | Drag | once it is at least 0.1 s long, the range is highlighted as it is drawn, in place of the current selection's highlight (only in the view being dragged, when two views share a provider); playback carries on undisturbed | nothing is drawn |
-| Release after a drag | the range becomes the selection and is played from its start to its end; playback stops there and the cursor returns to the start of the range. Under `WaveformPlaylistProvider` with looping on, playback carries on open-ended from the range's start instead (`MediaElementPlaylistProvider` has no loop) | playback moves to where the press landed and carries on: the same as a click |
+| Release after a drag | the range becomes the selection and is played from its start to its end; playback stops there and the cursor returns to the start of the range. Under `WebAudioProvider` with looping on, playback carries on open-ended from the range's start instead (`MediaElementProvider` has no loop) | playback moves to where the press landed and carries on: the same as a click |
 | Release after a click (a range shorter than 0.1 s) | playback moves to where the press landed and carries on | the same |
 | The window loses focus before the release | the drawn range is dropped; the selection and playback are untouched | nothing happens |
 
@@ -1352,7 +1400,7 @@ While playback is stopped nothing changes: the selection follows the pointer on 
 **Find:** nothing in code. Check anything that relies on the old timing:
 
 - A test or a script that presses on the waveform during playback and expects playback to have moved before the release.
-- `useSelection()` readers (`SelectionTimeInputs`, your own): during a drag made while playing, `selectionStart` / `selectionEnd` keep the OLD selection until the release. Only the highlight shows the range being drawn. `SetLoopRegionButton` (`WaveformPlaylistProvider`) acts on the old selection until then.
+- `useSelection()` readers (`SelectionTimeInputs`, your own): during a drag made while playing, `selectionStart` / `selectionEnd` keep the OLD selection until the release. Only the highlight shows the range being drawn. `SetLoopRegionButton` (`WebAudioProvider`) acts on the old selection until then.
 - A press during playback no longer changes `currentTime` or restarts playback. The release does both, once, through `setSelection`: the engine or the player is restarted, and the `play()` of `usePlaybackControls()` is not called.
 
 Four things that follow from it:
@@ -1366,15 +1414,15 @@ Four things that follow from it:
 
 ## MediaElement player: the waveform is built from the parts of the multitrack view
 
-**Packages:** `@waveform-playlist/browser`. `MediaElementPlaylistProvider` only; nothing changes under `WaveformPlaylistProvider`.
+**Packages:** `@waveform-playlist/browser`. `MediaElementProvider` only; nothing changes under `WebAudioProvider`.
 
 The MediaElement waveform (`<MediaElementWaveform>`, or a composition on `<MediaElementWaveformRoot>`; `<MediaElementPlaylist>` and the show and render props are replaced by the view's parts, see [the next entry](#the-view-is-composed-from-parts-the-show-and-render-props-and-the-providers-timescale-and-controls-are-removed)) is drawn by the same components as the multitrack view (one row of tracks, the timescale, the selection highlight, the playhead), so its markup and a few details follow the multitrack view.
 
 | | Before | Now |
 | --- | --- | --- |
 | `className` | reached an element only when the peak data could not be read (see that row below) | is on the playlist's outermost element, as for `<Waveform>` |
-| `theme.playlistBackgroundColor` | ignored; the background was always `waveOutlineColor` | used when set; `waveOutlineColor` otherwise |
-| `data-playlist-state` | absent | on the outermost element, and always `"ready"`: the waveform is drawn from the first render and does not wait for the player. Whether the player has loaded its media is `useMediaElementTrack().isReady`, as before |
+| `theme.tracksBackgroundColor` | ignored; the background was always `waveOutlineColor` | used when set; `waveOutlineColor` otherwise |
+| `data-waveform-state` | absent | on the outermost element, and always `"ready"`: the waveform is drawn from the first render and does not wait for the player. Whether the player has loaded its media is `useMediaElementTrack().isReady`, as before |
 | The track's row | the track's element was a direct child of the tracks container | one `[data-track-row]` element with `data-track-id="media-element-track-0"`, `data-track-kind="audio"` and `data-selected="true"` (the one track is always drawn in the selected colours, as before), inside a positioning container: two more `div`s around the track. The row is positioned absolutely inside that container, which has the row's height |
 | Fades (`showFades`, now the `<WaveformFades />` part) | the fade-out curve was placed from the length of the peak data | placed from the clip's width, so it ends where the clip ends: up to one pixel further left |
 | `useMediaElementTrack().peaksDataArray` | the one clip had no fades | the one clip carries the track's `fadeIn` / `fadeOut` (`peaksDataArray[0][0].fadeIn`). The array is a new one when the fades or the name change; the peaks inside (`peaksDataArray[0][0].peaks`) keep their identity then. The fades are compared by value (`duration`, `type`), so a fade written inline (`fadeIn: { duration: 1 }` in a `track` object that is built on every render) changes nothing while its values are the same |
@@ -1385,9 +1433,9 @@ The MediaElement waveform (`<MediaElementWaveform>`, or a composition on `<Media
 
 **Find:** nothing in code. Check:
 
-- CSS or tests that reach the waveform by its position in the markup (a child or sibling selector from the scroll container down to the clip). Use the attributes: `[data-playlist-state]`, `[data-scroll-container]`, `[data-track-row]`, `[data-clip-container]`.
-- A test can wait for `[data-playlist-state="ready"]` to know the view is mounted (when the peak data cannot be read it is `"ready"` over an empty row). It does not mean the player has loaded: use `useMediaElementTrack().isReady` or the provider's `onReady` for that. CSS for `[data-playlist-state="loading"]` never applies to this player.
-- CSS or tests written for the multitrack view now match this player too. `[data-track-row]`, `[data-track-kind]` and `[data-selected="true"]` match its one row, always (a rule that highlights the selected row highlights it permanently); `[data-playlist-state]` and `[data-playlist-state="ready"]` match its root from the first render (never `"loading"`), so a count of playlists on a page with both kinds of player goes up; `[data-track-id="media-element-track-0"]` matches three elements (the row, the track, the clip), was two (the row and the track when the peak data cannot be read).
+- CSS or tests that reach the waveform by its position in the markup (a child or sibling selector from the scroll container down to the clip). Use the attributes: `[data-waveform-state]`, `[data-scroll-container]`, `[data-track-row]`, `[data-clip-container]`.
+- A test can wait for `[data-waveform-state="ready"]` to know the view is mounted (when the peak data cannot be read it is `"ready"` over an empty row). It does not mean the player has loaded: use `useMediaElementTrack().isReady` or the provider's `onReady` for that. CSS for `[data-waveform-state="loading"]` never applies to this player.
+- CSS or tests written for the multitrack view now match this player too. `[data-track-row]`, `[data-track-kind]` and `[data-selected="true"]` match its one row, always (a rule that highlights the selected row highlights it permanently); `[data-waveform-state]` and `[data-waveform-state="ready"]` match its root from the first render (never `"loading"`), so a count of playlists on a page with both kinds of player goes up; `[data-track-id="media-element-track-0"]` matches three elements (the row, the track, the clip), was two (the row and the track when the peak data cannot be read).
 - When the peak data cannot be read, everything but the waveform is still there and works over the empty row: the annotation boxes, the selection highlight, the playhead, and a click or a drag on the row.
 - A layout that relied on the empty controls column for a left margin: give the element around the waveform that margin.
 - A `renderPlayhead` or `getAnnotationBoxLabel` that reads something that changes without any of the things listed: read it with the hook for it (the playhead function may call hooks), or pass a new function when it changes.
@@ -1432,15 +1480,15 @@ import {
 
 | Part | Draws | Options | Provider |
 | --- | --- | --- | --- |
-| `WaveformRoot` | the frame: the scrolling area, and the places the parts go to | `className` | `WaveformPlaylistProvider` |
-| `MediaElementWaveformRoot` | the same for the MediaElement player | `className` | `MediaElementPlaylistProvider` |
+| `WaveformRoot` | the frame: the scrolling area, and the places the parts go to | `className` | `WebAudioProvider` |
+| `MediaElementWaveformRoot` | the same for the MediaElement player | `className` | `MediaElementProvider` |
 | `WaveformTimescale` | the time ruler, in a strip above the tracks | `renderTick` | either |
-| `WaveformLoopRegion` | the draggable loop region, in the same strip | none | `WaveformPlaylistProvider` |
-| `WaveformTrackControls` | the column of track controls, left of the scrolling area | `width` (pixels, default 200); children: the panel of one track (see [track controls are composed from pieces](#track-controls-are-composed-from-pieces-bound-to-a-track-the-mixer-setters-take-a-track-id), which removed the `renderTrackControls`, `onRemoveTrack` and `trackReordering` options this part had at first) | `WaveformPlaylistProvider` |
+| `WaveformLoopRegion` | the draggable loop region, in the same strip | none | `WebAudioProvider` |
+| `WaveformTrackControls` | the column of track controls, left of the scrolling area | `width` (pixels, default 200); children: the panel of one track (see [track controls are composed from pieces](#track-controls-are-composed-from-pieces-bound-to-a-track-the-mixer-setters-take-a-track-id), which removed the `renderTrackControls`, `onRemoveTrack` and `trackReordering` options this part had at first) | `WebAudioProvider` |
 | `WaveformTracks` | the track rows with their clips | `gainScaled`; children: the three below | either |
 | `WaveformClipHeaders` | a header on every clip; inside a `ClipInteractionProvider` it is what a clip is dragged by, and the trim handles come with it | none | either (under the MediaElement provider the header shows the track's `name`, or "Track" without one; nothing there supports dragging the clip, so leave clip interaction off above that provider) |
 | `WaveformFades` | each clip's fade-in and fade-out curves | none | either |
-| `WaveformRecordingPreview` | the take being recorded, in its track | `recordingState` | `WaveformPlaylistProvider` |
+| `WaveformRecordingPreview` | the take being recorded, in its track | `recordingState` | `WebAudioProvider` |
 | `WaveformAnnotationBoxes` | the row of annotation boxes, with the drag of their edges | `getLabel`, `height` (see [the annotation UI entry](#the-annotation-ui-is-two-parts-with-their-own-options-the-annotation-options-have-one-home-under-both-providers)) | either |
 | `WaveformSelection` | the highlighted selection | none | either |
 | `WaveformPlayhead` | the playhead | `renderPlayhead` | either |
@@ -1461,18 +1509,18 @@ For anything else (a part left out, an option on a part, a narrower column, your
 | --- | --- |
 | `showClipHeaders`, `showFades`, `gainScaledWaveforms`, `trackReordering`, `onRemoveTrack`, `recordingState`, `renderTrackControls`, `renderTick`, `renderPlayhead` | `<Waveform>` |
 | `renderPlayhead`, `showFades` | `<MediaElementWaveform>` |
-| `timescale`, `controls` | `<WaveformPlaylistProvider>`, `<MediaElementPlaylistProvider>` |
-| `timeScaleHeight`, `controls` | the value of `usePlaylistView()` |
+| `timescale`, `controls` | `<WebAudioProvider>`, `<MediaElementProvider>` |
+| `timeScaleHeight`, `controls` | the value of `useAudioSettings()` |
 | `PlaylistVisualization`, `PlaylistVisualizationProps` | exports |
 | `MediaElementPlaylist`, `MediaElementPlaylistProps` | exports |
 
-A removed prop that is still passed is ignored (TypeScript reports it; plain JavaScript does not): no headers and so no drag handles for a leftover `showClipHeaders`, no close button for `onRemoveTrack`, the default panel for `renderTrackControls`, no grip for `trackReordering`, no preview for `recordingState`, the default playhead for `renderPlayhead`. A leftover read of `usePlaylistView().controls` is `undefined`, so `usePlaylistView().controls.show` throws a `TypeError`.
+A removed prop that is still passed is ignored (TypeScript reports it; plain JavaScript does not): no headers and so no drag handles for a leftover `showClipHeaders`, no close button for `onRemoveTrack`, the default panel for `renderTrackControls`, no grip for `trackReordering`, no preview for `recordingState`, the default playhead for `renderPlayhead`. A leftover read of `useAudioSettings().controls` is `undefined`, so `useAudioSettings().controls.show` throws a `TypeError`.
 
 ### Find and replace
 
 Decide per `<Waveform>` (or `<MediaElementWaveform>`) from the props it has and from the two props of the provider above it.
 
-**1. The provider.** Delete `timescale` and `controls` from `<WaveformPlaylistProvider>` and `<MediaElementPlaylistProvider>`, and remember what they were.
+**1. The provider.** Delete `timescale` and `controls` from `<WebAudioProvider>` and `<MediaElementProvider>`, and remember what they were.
 
 **2. `<Waveform>` with none of the removed props**, under a provider that had `timescale` and `controls={{ show: true, width: 200 }}`: keep `<Waveform />`.
 
@@ -1548,7 +1596,7 @@ then apply each row that matches. The annotation props of the last release's `<W
 
 The same holds for the two annotation elements here.
 
-**6. A recording.** The view used to tell the provider that a take was running: for as long as `recordingState.isRecording` was true, the provider kept playback running past the end of the audio and muted what the take's track already held. `<WaveformRecordingPreview>` only draws the take. Call the hook in the component that calls `useIntegratedRecording` (it must be under `WaveformPlaylistProvider`):
+**6. A recording.** The view used to tell the provider that a take was running: for as long as `recordingState.isRecording` was true, the provider kept playback running past the end of the audio and muted what the take's track already held. `<WaveformRecordingPreview>` only draws the take. Call the hook in the component that calls `useIntegratedRecording` (it must be under `WebAudioProvider`):
 
 ```tsx
 import { useRecordingSession } from '@waveform-playlist/browser';
@@ -1559,7 +1607,7 @@ useRecordingSession({ isRecording, trackId: recordingTrackId });
 
 Without it a punch-in plays the old audio of the take's track under the take, and a take on an empty timeline stops playback at once. The type of the `recordingState` prop is exported as `WaveformRecordingState`.
 
-**7. `usePlaylistView()`.** Search for `controls` and `timeScaleHeight` next to `usePlaylistView()` (also a destructuring: `const { sampleRate, controls } = usePlaylistView()`), and replace each read. The fields are `undefined` now, so `controls.show` throws at the moment the code runs, which may be inside an effect or a handler and not on first render.
+**7. `useAudioSettings()`.** Search for `controls` and `timeScaleHeight` next to `useAudioSettings()` (also a destructuring: `const { sampleRate, controls } = useAudioSettings()`), and replace each read. The fields are `undefined` now, so `controls.show` throws at the moment the code runs, which may be inside an effect or a handler and not on first render.
 
 - The width of the controls column is the `width` you gave `<WaveformTrackControls>` (200 without one). Code that needs the number (scroll arithmetic, a layout beside the playlist) keeps it in a constant and passes the same constant to the part:
 
@@ -1581,8 +1629,8 @@ The root recognises a part by the type of the element, and so does `<WaveformTra
 - `<WaveformClipHeaders>`, `<WaveformFades>` and `<WaveformRecordingPreview>` are children of `<WaveformTracks>` and draw nothing anywhere else. `<WaveformTracks>` renders no other child.
 - One `<WaveformTracks>` per root, and it must be the root's own child (not wrapped): the root reads the clip headers from it for the row heights, and the recording preview for the length of the timeline during a take. Text among its children is dropped without a warning.
 - `<WaveformTrackControls width>` must be a positive number: with `0`, a negative number or `NaN` no column is drawn. One `<WaveformTrackControls>` per root: a second one draws a second panel for every track in the same column.
-- Each root throws under the other provider (`useEditorControls needs WaveformPlaylistProvider, …` for `<WaveformRoot>`, `useMediaElementTrack needs MediaElementPlaylistProvider, …` for `<MediaElementWaveformRoot>`).
-- `<WaveformLoopRegion>`, `<WaveformTrackControls>` and `<WaveformRecordingPreview>` need `WaveformPlaylistProvider` (`<WaveformAnnotationBoxes>` works under either). Under `MediaElementPlaylistProvider` the loop region throws (`useLoop needs WaveformPlaylistProvider, and the nearest playlist provider here is MediaElementPlaylistProvider, which does not provide it`); the track controls draw nothing as a child of the root, and throw the same kind of message when they are wrapped in a component and so rendered among the tracks; the recording preview throws once a take runs into the player's track.
+- Each root throws under the other provider (`useEditorControls needs WebAudioProvider, …` for `<WaveformRoot>`, `useMediaElementTrack needs MediaElementProvider, …` for `<MediaElementWaveformRoot>`).
+- `<WaveformLoopRegion>`, `<WaveformTrackControls>` and `<WaveformRecordingPreview>` need `WebAudioProvider` (`<WaveformAnnotationBoxes>` works under either). Under `MediaElementProvider` the loop region throws (`useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it`); the track controls draw nothing as a child of the root, and throw the same kind of message when they are wrapped in a component and so rendered among the tracks; the recording preview throws once a take runs into the player's track.
 - `<WaveformTimescale>`, `<WaveformTracks>`, `<WaveformLoopRegion>`, `<WaveformTrackControls>` and `<WaveformAnnotationBoxes>` throw outside a root (`The timescale must be rendered inside the waveform root`). `<WaveformSelection>` and `<WaveformPlayhead>` draw wherever they are rendered under a provider; they are positioned for the tracks area.
 - Switching a part on and off: write `{flag ? <Part /> : null}` (or `flag && <Part />`). The parts after it then keep their state. A list whose length changes (`parts.filter(Boolean)`) remounts the parts after the one that went, unless they have keys.
 - Two roots under one provider both draw the playlist, each with its own playhead and selection drag; automatic scroll follows the root that mounted last.
@@ -1598,7 +1646,7 @@ In development a part that is not where it can work says so once in the console 
 | `<Waveform />` under a provider with `controls.width` other than 200 | a column of that width | 200 px |
 | `<MediaElementWaveform />` under a provider without `timescale` | no ruler | a ruler |
 | `<WaveformEditor />` where `<Waveform showClipHeaders />` was, with clips that have fades | no fade curves | the fade curves are drawn |
-| `usePlaylistInfo()` of `@waveform-playlist/ui-components`, read inside a root: `controls` (removed in [the view options entry](#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers)), `timeScaleHeight` | what the provider's `controls` and `timescale` props said | worked out from the parts: `{ show: true, width }` of the controls part, or `{ show: false, width: 0 }` without one or with a width that is not positive (always under the MediaElement provider), and 30 or 0 |
+| `useWaveformViewInfo()` of `@waveform-playlist/ui-components`, read inside a root: `controls` (removed in [the view options entry](#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers)), `timeScaleHeight` | what the provider's `controls` and `timescale` props said | worked out from the parts: `{ show: true, width }` of the controls part, or `{ show: false, width: 0 }` without one or with a width that is not positive (always under the MediaElement provider), and 30 or 0 |
 | The fades of the clip in `useMediaElementTrack().peaksDataArray` (the hook's own `fadeIn` / `fadeOut` were removed later: [see below](#usemediaelementtrack-fadein-and-fadeout-are-removed)) | the object of the latest `track` prop | the first object seen while `duration` and `type` are the same, so the hook's value no longer changes on every render of a parent that writes the fade inline |
 | A composition with `<WaveformLoopRegion />` and no `<WaveformTimescale />` | (not possible) | the 30 px strip is there for the loop region alone |
 | `<WaveformTimescale>` switched off and on beside a `<WaveformLoopRegion>` | (not possible) | the loop region stays mounted |
@@ -1614,7 +1662,7 @@ In development a part that is not where it can work says so once in the console 
 
 ## Track controls are composed from pieces bound to a track; the mixer setters take a track id
 
-**Packages:** `@waveform-playlist/browser`. `WaveformPlaylistProvider` only.
+**Packages:** `@waveform-playlist/browser`. `WebAudioProvider` only.
 
 The control panel of a track is no longer described by props of `<Waveform>` (`renderTrackControls`, `onRemoveTrack`, `trackReordering` in the last release). The **children** of the part are the panel of ONE track. The part renders them once per track, each copy inside that track's context, and a component in the panel reads its track with `useTrack()`. The built-in pieces do that already and take no prop for the track:
 
@@ -1636,7 +1684,7 @@ import {
 
 `<WaveformTrackControls />` without children draws `<DefaultTrackControls />`. Its props are `width` and `children`.
 
-At the same time the four mixer setters (on `useEditorControls()`; they were on `usePlaylistControls()`) take a track **id** where they took an index, and the mixer state (mute, solo, volume, pan) is kept by track id: it is the arrangement's mix (see [`WaveformPlaylistProvider` takes an `arrangement`](#waveformplaylistprovider-takes-an-arrangement-tracks-ontrackschange-and-deferenginerebuild-are-removed)).
+At the same time the four mixer setters (on `useEditorControls()`; they were on `usePlaylistControls()`) take a track **id** where they took an index, and the mixer state (mute, solo, volume, pan) is kept by track id: it is the arrangement's mix (see [`WebAudioProvider` takes an `arrangement`](#webaudioprovider-takes-an-arrangement-tracks-ontrackschange-and-deferenginerebuild-are-removed)).
 
 ### New exports
 
@@ -1828,13 +1876,13 @@ setTrackMute(0, true);
 tracks.forEach((_, i) => setTrackVolume(i, 0.8));
 
 // After
-const { tracks } = usePlaylistTimeline();
+const { tracks } = useTimeline();
 const { setTrackMute, setTrackVolume } = useEditorControls();
 setTrackMute(tracks[0].id, true);
 tracks.forEach((track) => setTrackVolume(track.id, 0.8));
 ```
 
-Replace every `setTrackMute(i, v)`, `setTrackSolo(i, v)`, `setTrackVolume(i, v)` and `setTrackPan(i, v)` with the id of that track, `tracks[i].id`. `tracks` is your own state or `usePlaylistTimeline().tracks`. `usePlaylistMixer().trackStates` stays an array in the order of `tracks`, so `trackStates[i]` still belongs to `tracks[i]`.
+Replace every `setTrackMute(i, v)`, `setTrackSolo(i, v)`, `setTrackVolume(i, v)` and `setTrackPan(i, v)` with the id of that track, `tracks[i].id`. `tracks` is your own state or `useTimeline().tracks`. `useMixer().trackStates` stays an array in the order of `tracks`, so `trackStates[i]` still belongs to `tracks[i]`.
 
 **6. `SortableTrackControls`**
 
@@ -1896,13 +1944,13 @@ There is no `ref` for the item any more: the element that moves is the slot the 
 | `setTrackMute(0, true)` (an index; the same for the other three) | muted the first track | does nothing. In development each of the four setters warns once in the console (`[waveform-playlist] setTrackMute() takes a track id…`). A string that is no track's id is ignored without a warning |
 | A track is removed, or one is added in front of the others (the number of tracks changes and the provider rebuilds) | the panels showed every remaining track back at the `muted`, `soloed`, `volume` and `pan` of its `ClipTrack`, and the rebuilt engine took its values from the old list by position, so a track could sound with a neighbour's values (read from the code, not reproduced as audio) | the other tracks keep what the user set |
 | The list is replaced by one of the same length with other tracks, or the same tracks in another order | state stayed at its position | a track keeps its mixer state for as long as its id is in `tracks`; a new id starts from the fields of its `ClipTrack` |
-| `usePlaylistMixer().trackStates` while tracks are loading | filled by position: shorter than `tracks` | one entry per track of the arrangement, in the order of `tracks`, from the moment the track enters it: `trackStates.length` equals `tracks.length`, and no entry is `undefined` |
+| `useMixer().trackStates` while tracks are loading | filled by position: shorter than `tracks` | one entry per track of the arrangement, in the order of `tracks`, from the moment the track enters it: `trackStates.length` equals `tracks.length`, and no entry is `undefined` |
 | The identity of the `trackStates` array | a new array with new state objects whenever the provider loaded `tracks` again | the same array while no entry changed: a trim or another clip edit does not change it, and a mute changes the object of that track only |
 | A click in a panel of your own | selected nothing (only the default panel selected its track) | a click anywhere in a track's slot selects the track. `<TrackRemoveButton>`, the button of `<TrackMenuButton>` and the grip and buttons of `<TrackReorderGrip>` do not select. A render-mode choice in the open track menu selects the track, as it did in the default panel |
 | The remove callback | `onRemoveTrack(trackIndex)` | `onRemove(trackId)` |
 | The element a reorder drag moves | the element you gave `ref` from `SortableTrackControls` | the slot the part draws; your grip only starts the drag |
 | Children written inline | (the equivalent: an unstable `renderTrackControls` or `onRemoveTrack` rendered every panel on each render of your component) | the part compares the children with the previous ones (element types, keys and props, `children` recursively, `style` one level deep) and keeps the previous ones while they are equal, so inline children cost nothing while their props are stable. A function or an object written inline as a prop (other than `style`) makes every panel render on each render of the component that composes the view |
-| `useTrack()` outside the children of `<WaveformTrackControls>` | (new) | throws `useTrack must be used within <WaveformTrackControls>…`. For a mixer strip elsewhere on the page use `usePlaylistMixer()` and the id setters of `useEditorControls()`. Under `MediaElementPlaylistProvider` those two throw as well: it has one track and no mixer |
+| `useTrack()` outside the children of `<WaveformTrackControls>` | (new) | throws `useTrack must be used within <WaveformTrackControls>…`. For a mixer strip elsewhere on the page use `useMixer()` and the id setters of `useEditorControls()`. Under `MediaElementProvider` those two throw as well: it has one track and no mixer |
 | A track whose audio is still loading | the default panel's controls were disabled | the panel works: the values are the arrangement's mix for the track, a value set then is kept, and every piece is enabled. While a take is recorded onto a track its mute button is disabled (`useTrack().isRecording`) |
 | `<DefaultTrackControls>` | drew the close button and the grip itself, from props of the part | has neither. `<TrackRemoveButton>` places itself at the top left of the slot and `<TrackReorderGrip>` at its right edge; the default panel makes room for the grip on both sides (CSS `:has()`) |
 | The size of a custom panel | the slot, as now | the slot is as wide as the column (`width` of the part) and as tall as the track's row, with `overflow: hidden`. Fill it with `height: 100%`; do not compute the row height |
@@ -1923,7 +1971,7 @@ There is no `ref` for the item any more: the element that moves is the slot the 
 
 ### `trackStates` is complete from the start
 
-In the last release `trackStates` was filled by position while tracks loaded, so it could be shorter than `tracks`. It now has one entry per track from the moment the track enters the arrangement. Code that waited for `trackStates.length === tracks.length` to know that loading had finished is always true now: read `useArrangementSources(arrangement).isLoading` (or `pendingCount`) for the audio, or `usePlaylistTimeline().isReady` for the first ready.
+In the last release `trackStates` was filled by position while tracks loaded, so it could be shorter than `tracks`. It now has one entry per track from the moment the track enters the arrangement. Code that waited for `trackStates.length === tracks.length` to know that loading had finished is always true now: read `useArrangementSources(arrangement).isLoading` (or `pendingCount`) for the audio, or `useTimeline().isReady` for the first ready.
 
 ```tsx
 // Before
@@ -1954,7 +2002,7 @@ const loadingDone = !isLoading;
 
 ## `trackReorderEpoch` and `bumpTrackReorderEpoch` are removed; a reorder drag keeps the track panels mounted
 
-**Package:** `@waveform-playlist/browser`. `WaveformPlaylistProvider` only.
+**Package:** `@waveform-playlist/browser`. `WebAudioProvider` only.
 
 A track-reorder drag no longer remounts the control panels when it ends. Until now `onDragEnd` bumped a counter, `trackReorderEpoch`, and the controls column keyed every panel with it, so each reorder drag mounted every panel again. That remount worked around dnd-kit moving a panel's element into the neighbouring slot during the drag. The slot itself is now what dnd-kit moves, which React can follow, so the counter and the call that bumped it are removed. React state inside a panel (`useState`, refs) now survives a reorder drag, as it already survived a reorder by the move buttons. Focus, though, is not kept: in Chromium, pressing the grip moves focus to it, and a drag that passes another track leaves focus on the page's body.
 
@@ -1988,7 +2036,7 @@ While a track is dragged, dnd-kit's `popover` attribute, `data-dnd-dragging` and
 
 It covers the annotation props of the last release's `<Waveform>` and `<MediaElementWaveform>`, `PlaylistAnnotationList`, `MediaElementAnnotationList` (with their `controls`, `annotationListConfig` and `renderAnnotationItem` props) and `onAnnotationUpdate`. The view entry above lists the parts; this one says where the annotation options went.
 
-The annotation options no longer sit on the ready-made views. There are two components, the same under `WaveformPlaylistProvider` and `MediaElementPlaylistProvider`, and each takes its own options:
+The annotation options no longer sit on the ready-made views. There are two components, the same under `WebAudioProvider` and `MediaElementProvider`, and each takes its own options:
 
 ```tsx
 import {
@@ -2042,9 +2090,9 @@ The row of boxes wires the drag of its edges itself. `<Waveform />`, `<WaveformE
 | `annotationListConfig` (`<Waveform>`, `<WaveformEditor>`, the two list components) | nothing: an action's fourth argument is always the provider's `{ linkEndpoints, continuousPlay }` |
 | `<MediaElementWaveform>` props `annotationTextHeight`, `renderAnnotationItem`, `scrollActivePosition`, `scrollActiveContainer` | compose the view; the props of `<AnnotationList>` |
 | `<MediaElementWaveform>` props `editable`, `linkEndpoints` | `annotationList={{ …, editable, linkEndpoints }}` on the provider |
-| `onAnnotationUpdate` on `<MediaElementWaveform>`, the two list components, and (deprecated, never called) on `WaveformPlaylistProvider`; the type `OnAnnotationUpdateFn` | the provider's `annotationStore`: every annotation change is written there ([the annotation store entry](#the-annotations-are-an-annotation-stores-annotationlistannotations-and-onannotationschange-are-removed)) |
+| `onAnnotationUpdate` on `<MediaElementWaveform>`, the two list components, and (deprecated, never called) on `WebAudioProvider`; the type `OnAnnotationUpdateFn` | the provider's `annotationStore`: every annotation change is written there ([the annotation store entry](#the-annotations-are-an-annotation-stores-annotationlistannotations-and-onannotationschange-are-removed)) |
 | `PlaylistAnnotationList`, `MediaElementAnnotationList`, their props types | `AnnotationList` (`controls` is `actions`; `renderAnnotationItem` is the child; `editable` is the provider's) |
-| `annotationList.controls` on `WaveformPlaylistProvider` (declared, never read) | `<AnnotationList actions>` |
+| `annotationList.controls` on `WebAudioProvider` (declared, never read) | `<AnnotationList actions>` |
 
 Removed names do not throw and have no shim. In plain JavaScript a leftover prop is ignored, a leftover field read is `undefined`, and a leftover call of a removed setter is a `TypeError`; TypeScript reports each of them.
 
@@ -2091,23 +2139,23 @@ For `<WaveformEditor>`, `<WaveformTracks>` holds `<WaveformClipHeaders />` and `
 
 ```tsx
 // Before
-<MediaElementPlaylistProvider track={track} annotationList={{ annotations }}>
+<MediaElementProvider track={track} annotationList={{ annotations }}>
   <MediaElementWaveform editable={editable} linkEndpoints={linkEndpoints} />
-</MediaElementPlaylistProvider>
+</MediaElementProvider>
 
 // After (annotationStore from useCreateAnnotationStore: see the annotation store entry)
 const annotationStore = useCreateAnnotationStore(() => initialAnnotations);
 const annotationList = useMemo(() => ({ editable, linkEndpoints }), [editable, linkEndpoints]);
-<MediaElementPlaylistProvider
+<MediaElementProvider
   track={track}
   annotationStore={annotationStore}
   annotationList={annotationList}
 >
   <MediaElementWaveform />
-</MediaElementPlaylistProvider>
+</MediaElementProvider>
 ```
 
-Or drop your own state and render `<EditableCheckbox />` and `<LinkEndpointsCheckbox />`, which now work under `MediaElementPlaylistProvider` (import them from `@waveform-playlist/annotations`: [One owner per exported name](#one-owner-per-exported-name-the-annotation-controls-move-to-the-annotations-package-re-exports-and-unused-exports-are-removed)).
+Or drop your own state and render `<EditableCheckbox />` and `<LinkEndpointsCheckbox />`, which now work under `MediaElementProvider` (import them from `@waveform-playlist/annotations`: [One owner per exported name](#one-owner-per-exported-name-the-annotation-controls-move-to-the-annotations-package-re-exports-and-unused-exports-are-removed)).
 
 **Find:** `onAnnotationUpdate`.
 
@@ -2171,7 +2219,7 @@ const { onDragStart, onDragMove, onDragEnd } = useAnnotationDragHandlers({
 
 `useAnnotationDragHandlers` and `useAnnotationsWithPreview` stay exported, for a row of boxes of your own.
 
-**Find:** `annotationList={{ … controls: … }}` on `WaveformPlaylistProvider`.
+**Find:** `annotationList={{ … controls: … }}` on `WebAudioProvider`.
 
 **Replace with:** `<AnnotationList actions={…}>`. The field was never read.
 
@@ -2186,45 +2234,45 @@ const { onDragStart, onDragMove, onDragEnd } = useAnnotationDragHandlers({
 | The annotation props left on `<Waveform>`, `<WaveformEditor>` or `<MediaElementWaveform>` in plain JavaScript | applied | ignored: default boxes (label: the id; 30 px) and default list |
 | `editable` / `linkEndpoints` left on `<MediaElementWaveform>` in plain JavaScript | applied | ignored: annotations are not editable until the provider's option says so |
 | `annotationList.editable`, `.linkEndpoints`, `.isContinuousPlay` change after mount | ignored: initial values | the option takes the new value (a field left out says `false`). Between two changes of the prop, a setter or a checkbox changes the option; the prop is not told, and its next change wins for the field that changed |
-| `annotationList.editable` / `.linkEndpoints` on `MediaElementPlaylistProvider` | not accepted | accepted |
-| `WaveformPlaylistProvider`, `editable` on, no drag wiring of your own | handles shown, an edge could not be dragged | an edge can be dragged |
+| `annotationList.editable` / `.linkEndpoints` on `MediaElementProvider` | not accepted | accepted |
+| `WebAudioProvider`, `editable` on, no drag wiring of your own | handles shown, an edge could not be dragged | an edge can be dragged |
 | Your own `DragDropProvider` + `useAnnotationDragHandlers` around the view | moved the edges | receives no annotation drag; the part's own wiring moves them. Harmless, and dead code |
-| Touch drag of an edge | `MediaElementPlaylistProvider`: dnd-kit's default sensors. `WaveformPlaylistProvider`: the sensors of your own wiring | a pointer sensor that activates after 1 px; with `ClipInteractionOptions touchOptimized` above, a touch must be held 250 ms |
-| `useAnnotationOptions()`, `<LinkEndpointsCheckbox />`, `<EditableCheckbox />` under `MediaElementPlaylistProvider` | the two checkboxes threw (they read `usePlaylistState()`) | work |
-| The annotation list under `MediaElementPlaylistProvider`, link endpoints | an action always got `linkEndpoints: false` from the list used on its own; the composition's prop from `<MediaElementWaveform>` | the provider's value |
+| Touch drag of an edge | `MediaElementProvider`: dnd-kit's default sensors. `WebAudioProvider`: the sensors of your own wiring | a pointer sensor that activates after 1 px; with `ClipInteractionOptions touchOptimized` above, a touch must be held 250 ms |
+| `useAnnotationOptions()`, `<LinkEndpointsCheckbox />`, `<EditableCheckbox />` under `MediaElementProvider` | the two checkboxes threw (they read `usePlaylistState()`) | work |
+| The annotation list under `MediaElementProvider`, link endpoints | an action always got `linkEndpoints: false` from the list used on its own; the composition's prop from `<MediaElementWaveform>` | the provider's value |
 | An action's `continuousPlay` under `<MediaElementWaveform>` | always `false` (and no action could be given there) | the provider's value |
 | A click on a row of the list | nothing; the `onClick` given to a custom row did nothing | the annotation becomes active and plays from its start, as a click on its box does. In the default row a click in a field that is being edited, or on an action button, does not |
 | A click on a box | each provider's box part started playback its own way | the same two ways, through `usePlaybackControls().playAnnotation`: nothing changes in how a clicked annotation plays, under either provider |
-| A clicked annotation whose playback fails to start, under `WaveformPlaylistProvider` | `console.error` with the error object | `console.warn` with one string that names the annotation and the error, as under `MediaElementPlaylistProvider` |
-| The last annotation is removed while one of its edges is being dragged | `MediaElementPlaylistProvider`: the drag was cancelled. `WaveformPlaylistProvider`: whatever your own wiring did | the drag is cancelled and the removal stays, under both providers (read from the code, not tried in a browser) |
+| A clicked annotation whose playback fails to start, under `WebAudioProvider` | `console.error` with the error object | `console.warn` with one string that names the annotation and the error, as under `MediaElementProvider` |
+| The last annotation is removed while one of its edges is being dragged | `MediaElementProvider`: the drag was cancelled. `WebAudioProvider`: whatever your own wiring did | the drag is cancelled and the removal stays, under both providers (read from the code, not tried in a browser) |
 | The list with no annotations, rendered on its own | an empty box (as high as `height`) | nothing |
 | The list without `<AnnotationProvider>` | threw (also `<Waveform />` and `<MediaElementWaveform />` with annotations) | draws nothing; one development warning |
-| How far an edge can be dragged under `WaveformPlaylistProvider` | with your own wiring: as far as the `duration` you gave `useAnnotationDragHandlers` (the examples gave the audio's length: 0 on an empty timeline, where a dragged edge collapsed) | as far as the timeline is drawn, under both roots: past the end of the audio where the timeline is longer (an empty timeline's 60 s, a recording, a view that fills its container). Under `MediaElementPlaylistProvider` the drawn timeline is the audio, as before |
+| How far an edge can be dragged under `WebAudioProvider` | with your own wiring: as far as the `duration` you gave `useAnnotationDragHandlers` (the examples gave the audio's length: 0 on an empty timeline, where a dragged edge collapsed) | as far as the timeline is drawn, under both roots: past the end of the audio where the timeline is longer (an empty timeline's 60 s, a recording, a view that fills its container). Under `MediaElementProvider` the drawn timeline is the audio, as before |
 | The boundary shortcuts of `<KeyboardShortcuts annotations>` (`Shift+[`, `Shift+]`) | stop at the end of the audio | unchanged, and now reachable in a new way: an end that was dragged past the audio is pulled back to the end of the audio by one press, and on an empty timeline one press sets the end to the start plus 0.1 s. Drag the edge there. Tracked in #801 |
 | A theme with its own `annotationBoxBorder` | ignored: the border of a box, and the glow of the active box, were a fixed `#ff9800` | applied to both. The dark default of the key changed from `#c49a6c` to `#ff9800`, so the default themes draw what they drew |
 | The tints and glows of the active list row, an edited field and the active box | fixed `rgba()` colours | `color-mix()` of the theme colour. In a browser without `color-mix()` (Safari before 16.2, Chrome before 111, Firefox before 113) they are not drawn; the active row keeps its edge and the active box its border |
-| A view with a `<WaveformAnnotationBoxes />` and annotations, under `WaveformPlaylistProvider` | no drag provider of the library's for annotations | the part's own `DragDropProvider` around the row (nothing is mounted while there are no annotations or no `<AnnotationProvider>`) |
+| A view with a `<WaveformAnnotationBoxes />` and annotations, under `WebAudioProvider` | no drag provider of the library's for annotations | the part's own `DragDropProvider` around the row (nothing is mounted while there are no annotations or no `<AnnotationProvider>`) |
 | Two annotation lists on one page | (one list) | each scrolls its own container to the active annotation. In a browser where `scrollIntoView` has no `container` option, both also scroll the page; give one of them `scrollActivePosition="none"` |
-| A row of the list and the keyboard | (a row did nothing) | a row is played with the pointer only: it cannot be focused. The annotation shortcuts of `<KeyboardShortcuts annotations>` (arrows, Enter) play and move between annotations, under `WaveformPlaylistProvider` |
-| `WaveformPlaylistTheme` | no `annotationTextItemActiveColor` | the key is optional in the type, so a complete theme object of yours still compiles; without it the colour is `#ff9800` |
+| A row of the list and the keyboard | (a row did nothing) | a row is played with the pointer only: it cannot be focused. The annotation shortcuts of `<KeyboardShortcuts annotations>` (arrows, Enter) play and move between annotations, under `WebAudioProvider` |
+| `WaveformTheme` | no `annotationTextItemActiveColor` | the key is optional in the type, so a complete theme object of yours still compiles; without it the colour is `#ff9800` |
 | The ids of the three checkboxes | `continuous-play`, `link-endpoints`, `editable-annotations` | generated (two of one checkbox no longer share an id) |
-| Components rendered per move of an edge drag and per annotation boundary under `WaveformPlaylistProvider` | 47 and 50 on the annotations example | the same: the part gained its `DragDropProvider` and the list lost a wrapper. A view with boxes and no list renders one component more per move and per boundary |
+| Components rendered per move of an edge drag and per annotation boundary under `WebAudioProvider` | 47 and 50 on the annotations example | the same: the part gained its `DragDropProvider` and the list lost a wrapper. A view with boxes and no list renders one component more per move and per boundary |
 
-Not changed by this entry: `useAnnotationDragHandlers`, `useAnnotationsWithPreview`, `useAnnotationKeyboardControls` ([the annotation store entries](#useannotationdraghandlers-and-useannotationkeyboardcontrols-take-the-annotation-store) change their options and types), `<KeyboardShortcuts annotations>` (still `WaveformPlaylistProvider` only), `<ContinuousPlayCheckbox />`, `<DownloadAnnotationsButton />` (not changed by this entry; [One owner per exported name](#one-owner-per-exported-name-the-annotation-controls-move-to-the-annotations-package-re-exports-and-unused-exports-are-removed) moves the four controls to `@waveform-playlist/annotations`), the `AnnotationProvider` of `@waveform-playlist/annotations`, the annotation theme keys other than the two above, and the keys an edge can not be dragged with (a handle can be focused; the keyboard does not move it, as before).
+Not changed by this entry: `useAnnotationDragHandlers`, `useAnnotationsWithPreview`, `useAnnotationKeyboardControls` ([the annotation store entries](#useannotationdraghandlers-and-useannotationkeyboardcontrols-take-the-annotation-store) change their options and types), `<KeyboardShortcuts annotations>` (still `WebAudioProvider` only), `<ContinuousPlayCheckbox />`, `<DownloadAnnotationsButton />` (not changed by this entry; [One owner per exported name](#one-owner-per-exported-name-the-annotation-controls-move-to-the-annotations-package-re-exports-and-unused-exports-are-removed) moves the four controls to `@waveform-playlist/annotations`), the `AnnotationProvider` of `@waveform-playlist/annotations`, the annotation theme keys other than the two above, and the keys an edge can not be dragged with (a handle can be focused; the keyboard does not move it, as before).
 
 ## The options that only affect how a view draws are `<WaveformViewOptions>`; they leave the providers
 
-**Packages:** `@waveform-playlist/browser` (major), `@waveform-playlist/ui-components` (major: the shape of `PlaylistInfoContext`), `@waveform-playlist/spectrogram`. Both providers.
+**Packages:** `@waveform-playlist/browser` (major), `@waveform-playlist/ui-components` (major: the shape of `WaveformViewInfoContext`), `@waveform-playlist/spectrogram`. Both providers.
 
-The row height, the bar style, the playhead width and the filled layout are no longer props of `WaveformPlaylistProvider` and `MediaElementPlaylistProvider`. One component sets them, for every waveform root below it, under either provider:
+The row height, the bar style, the playhead width and the filled layout are no longer props of `WebAudioProvider` and `MediaElementProvider`. One component sets them, for every waveform root below it, under either provider:
 
 ```tsx
-import { WaveformPlaylistProvider, Waveform, WaveformViewOptions } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playlist/browser';
 
 <WaveformViewOptions waveHeight={100} barWidth={3} barGap={1} roundedBars>
-  <WaveformPlaylistProvider arrangement={arrangement}>
+  <WebAudioProvider arrangement={arrangement}>
     <Waveform />
-  </WaveformPlaylistProvider>
+  </WebAudioProvider>
 </WaveformViewOptions>
 ```
 
@@ -2238,42 +2286,42 @@ import { WaveformPlaylistProvider, Waveform, WaveformViewOptions } from '@wavefo
 | --- | --- |
 | `<WaveformViewOptions>` (`@waveform-playlist/browser`) | the view options. Props: `waveHeight` (pixels of one channel of a track; default 80), `barWidth` (default 1), `barGap` (default 0), `roundedBars` (default `false`), `progressBarWidth` (pixels of the playhead line; default `barWidth + barGap`), `fillViewport` (default `false`; `WaveformRoot` only, `MediaElementWaveformRoot` ignores it), `children`. Type: `WaveformViewOptionsProps` |
 | `<WaveformTimescale height>` | height in pixels of the timescale strip (default 30). The root reads it from the element. The first `<WaveformTimescale>` among the root's children decides; a strip with only a `<WaveformLoopRegion>` is 30 px |
-| `PlaylistInfo` (`@waveform-playlist/ui-components`) | the type of the `usePlaylistInfo()` value |
+| `WaveformViewInfo` (`@waveform-playlist/ui-components`) | the type of the `useWaveformViewInfo()` value |
 | `DEFAULT_WAVE_HEIGHT`, `DEFAULT_BAR_WIDTH`, `DEFAULT_BAR_GAP` (`@waveform-playlist/ui-components`) | 80, 1, 0 |
-| theme key `spectrogramBackgroundColor` | the background of the area a spectrogram is drawn in: what shows until the spectrogram has been drawn and where a part of it is not mounted (a drawn spectrogram is opaque and covers it). Optional in `WaveformPlaylistTheme`; `#000` in both default themes and when the key is missing (the value that was fixed) |
+| theme key `spectrogramBackgroundColor` | the background of the area a spectrogram is drawn in: what shows until the spectrogram has been drawn and where a part of it is not mounted (a drawn spectrogram is opaque and covers it). Optional in `WaveformTheme`; `#000` in both default themes and when the key is missing (the value that was fixed) |
 
 ### Removed
 
 | Removed | Use |
 | --- | --- |
-| `waveHeight` on `WaveformPlaylistProvider` and `MediaElementPlaylistProvider` | `<WaveformViewOptions waveHeight>` |
+| `waveHeight` on `WebAudioProvider` and `MediaElementProvider` | `<WaveformViewOptions waveHeight>` |
 | `barWidth` on both providers | `<WaveformViewOptions barWidth>` |
 | `barGap` on both providers | `<WaveformViewOptions barGap>` |
 | `roundedBars` on both providers | `<WaveformViewOptions roundedBars>` |
 | `progressBarWidth` on both providers | `<WaveformViewOptions progressBarWidth>` |
-| `fillViewport` on `WaveformPlaylistProvider` | `<WaveformViewOptions fillViewport>` |
-| `usePlaylistView().waveHeight` | inside a root: `usePlaylistInfo().waveHeight` from `@waveform-playlist/ui-components` |
-| `usePlaylistView().barWidth` | inside a root: `usePlaylistInfo().barWidth` |
-| `usePlaylistView().barGap` | inside a root: `usePlaylistInfo().barGap` |
-| `usePlaylistView().roundedBars` | inside a root: `usePlaylistInfo().roundedBars` |
-| `usePlaylistView().progressBarWidth` | inside a root: `usePlaylistInfo().progressBarWidth` |
-| `usePlaylistView().fillViewport` | nothing reads it back: keep the value where you pass it to `<WaveformViewOptions>` |
-| `usePlaylistInfo().controls` (`@waveform-playlist/ui-components`) | nothing: no component read it. The width of the controls column is the `width` you give `<WaveformTrackControls>` |
-| `usePlaylistInfo().zoomLevels` | nothing: no component read it. The zoom levels are the provider's `zoomLevels` prop |
+| `fillViewport` on `WebAudioProvider` | `<WaveformViewOptions fillViewport>` |
+| `useAudioSettings().waveHeight` | inside a root: `useWaveformViewInfo().waveHeight` from `@waveform-playlist/ui-components` |
+| `useAudioSettings().barWidth` | inside a root: `useWaveformViewInfo().barWidth` |
+| `useAudioSettings().barGap` | inside a root: `useWaveformViewInfo().barGap` |
+| `useAudioSettings().roundedBars` | inside a root: `useWaveformViewInfo().roundedBars` |
+| `useAudioSettings().progressBarWidth` | inside a root: `useWaveformViewInfo().progressBarWidth` |
+| `useAudioSettings().fillViewport` | nothing reads it back: keep the value where you pass it to `<WaveformViewOptions>` |
+| `useWaveformViewInfo().controls` (`@waveform-playlist/ui-components`) | nothing: no component read it. The width of the controls column is the `width` you give `<WaveformTrackControls>` |
+| `useWaveformViewInfo().zoomLevels` | nothing: no component read it. The zoom levels are the provider's `zoomLevels` prop |
 
-`usePlaylistView()` is now `{ sampleRate, mono, indefinitePlayback }`.
+`useAudioSettings()` is now `{ sampleRate, mono, indefinitePlayback }`.
 
 Removed names do not throw and have no shim. In plain JavaScript a leftover provider prop is ignored and a leftover field read is `undefined`; TypeScript reports each of them.
 
 ### Find and replace
 
-**Find:** `waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth` or `fillViewport` on `<WaveformPlaylistProvider>` or `<MediaElementPlaylistProvider>`.
+**Find:** `waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth` or `fillViewport` on `<WebAudioProvider>` or `<MediaElementProvider>`.
 
 **Replace with:** the same props on a `<WaveformViewOptions>` around the view, or around the provider.
 
 ```tsx
 // Before
-<WaveformPlaylistProvider
+<WebAudioProvider
   tracks={tracks}
   mono
   theme={theme}
@@ -2284,67 +2332,67 @@ Removed names do not throw and have no shim. In plain JavaScript a leftover prov
   fillViewport
 >
   <Waveform />
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 
 // After (`arrangement` replaces `tracks`: see the arrangement entry below)
-<WaveformPlaylistProvider arrangement={arrangement} mono theme={theme}>
+<WebAudioProvider arrangement={arrangement} mono theme={theme}>
   <WaveformViewOptions waveHeight={100} barWidth={3} barGap={1} roundedBars fillViewport>
     <Waveform />
   </WaveformViewOptions>
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 ```
 
 Several players with the same options need one element:
 
 ```tsx
 // Before
-<MediaElementPlaylistProvider track={first} waveHeight={60} barWidth={2} barGap={1}>
+<MediaElementProvider track={first} waveHeight={60} barWidth={2} barGap={1}>
   <MediaElementWaveform />
-</MediaElementPlaylistProvider>
-<MediaElementPlaylistProvider track={second} waveHeight={60} barWidth={2} barGap={1}>
+</MediaElementProvider>
+<MediaElementProvider track={second} waveHeight={60} barWidth={2} barGap={1}>
   <MediaElementWaveform />
-</MediaElementPlaylistProvider>
+</MediaElementProvider>
 
 // After
 <WaveformViewOptions waveHeight={60} barWidth={2} barGap={1}>
-  <MediaElementPlaylistProvider track={first}>
+  <MediaElementProvider track={first}>
     <MediaElementWaveform />
-  </MediaElementPlaylistProvider>
-  <MediaElementPlaylistProvider track={second}>
+  </MediaElementProvider>
+  <MediaElementProvider track={second}>
     <MediaElementWaveform />
-  </MediaElementPlaylistProvider>
+  </MediaElementProvider>
 </WaveformViewOptions>
 ```
 
-**Find:** `<MediaElementPlaylistProvider` without a `waveHeight` prop.
+**Find:** `<MediaElementProvider` without a `waveHeight` prop.
 
 **Replace with:** if the row must stay 100 px tall, `<WaveformViewOptions waveHeight={100}>` around it. The default is 80 under both providers now.
 
-**Find:** `waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth` or `fillViewport` next to `usePlaylistView(`, including destructurings (`const { sampleRate, waveHeight } = usePlaylistView()`).
+**Find:** `waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth` or `fillViewport` next to `useAudioSettings(`, including destructurings (`const { sampleRate, waveHeight } = useAudioSettings()`).
 
-**Replace with:** in a component drawn inside a root (a child of the root that is not a part, a custom playhead, a panel of the track controls), `usePlaylistInfo()` of `@waveform-playlist/ui-components`:
+**Replace with:** in a component drawn inside a root (a child of the root that is not a part, a custom playhead, a panel of the track controls), `useWaveformViewInfo()` of `@waveform-playlist/ui-components`:
 
 ```tsx
 // Before
-const { sampleRate, waveHeight, barWidth } = usePlaylistView();
+const { sampleRate, waveHeight, barWidth } = useAudioSettings();
 
 // After
-import { usePlaylistView } from '@waveform-playlist/browser';
-import { usePlaylistInfo } from '@waveform-playlist/ui-components';
+import { useAudioSettings } from '@waveform-playlist/browser';
+import { useWaveformViewInfo } from '@waveform-playlist/ui-components';
 
-const { sampleRate } = usePlaylistView();
-const { waveHeight, barWidth } = usePlaylistInfo();
+const { sampleRate } = useAudioSettings();
+const { waveHeight, barWidth } = useWaveformViewInfo();
 ```
 
-Outside a root `usePlaylistInfo()` returns its defaults, not the options of a `<WaveformViewOptions>` above. A component there that needs one of the numbers keeps it in a constant or in state and passes the same value to `<WaveformViewOptions>`.
+Outside a root `useWaveformViewInfo()` returns its defaults, not the options of a `<WaveformViewOptions>` above. A component there that needs one of the numbers keeps it in a constant or in state and passes the same value to `<WaveformViewOptions>`.
 
-**Find:** `PlaylistInfoContext.Provider` rendered by your own code (around `Track`, `SmartChannel`, `SmartScale` or `TimeScale` of `@waveform-playlist/ui-components` used directly).
+**Find:** `WaveformViewInfoContext.Provider` rendered by your own code (around `Track`, `SmartChannel`, `SmartScale` or `TimeScale` of `@waveform-playlist/ui-components` used directly).
 
 **Replace with:** a value of the new shape. Remove `controls` and `zoomLevels`; add `roundedBars` and `progressBarWidth`, which are required now:
 
 ```tsx
 // Before
-<PlaylistInfoContext.Provider
+<WaveformViewInfoContext.Provider
   value={{
     sampleRate,
     samplesPerPixel,
@@ -2358,7 +2406,7 @@ Outside a root `usePlaylistInfo()` returns its defaults, not the options of a `<
 >
 
 // After
-<PlaylistInfoContext
+<WaveformViewInfoContext
   value={{
     sampleRate,
     samplesPerPixel,
@@ -2372,7 +2420,7 @@ Outside a root `usePlaylistInfo()` returns its defaults, not the options of a `<
 >
 ```
 
-**Find:** `controls` or `zoomLevels` read from `usePlaylistInfo()` or `useContext(PlaylistInfoContext)`.
+**Find:** `controls` or `zoomLevels` read from `useWaveformViewInfo()` or `useContext(WaveformViewInfoContext)`.
 
 **Replace with:** your own values (see the table above). Both reads are `undefined` now.
 
@@ -2381,11 +2429,11 @@ Outside a root `usePlaylistInfo()` returns its defaults, not the options of a `<
 | | Before | Now |
 | --- | --- | --- |
 | One of the six props left on a provider in plain JavaScript | applied | ignored: the defaults are drawn (80 px rows, bars 1 px wide with no gap and square ends, a playhead line 1 px wide, a timeline that does not fill its container) |
-| `waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`, `fillViewport` read from `usePlaylistView()` in plain JavaScript | the provider's values | `undefined` |
-| `waveHeight` under `MediaElementPlaylistProvider` when none is set | 100 | 80, the one default under both providers. Add `<WaveformViewOptions waveHeight={100}>` to look as before |
-| A change of one of the options | changed the value of `usePlaylistView()`: every reader of that hook rendered | renders the roots below that `<WaveformViewOptions>` and what reads `usePlaylistInfo()` in them. The value of `usePlaylistView()` does not change |
+| `waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`, `fillViewport` read from `useAudioSettings()` in plain JavaScript | the provider's values | `undefined` |
+| `waveHeight` under `MediaElementProvider` when none is set | 100 | 80, the one default under both providers. Add `<WaveformViewOptions waveHeight={100}>` to look as before |
+| A change of one of the options | changed the value of `useAudioSettings()`: every reader of that hook rendered | renders the roots below that `<WaveformViewOptions>` and what reads `useWaveformViewInfo()` in them. The value of `useAudioSettings()` does not change |
 | A spectrogram in "both" mode (spectrogram above waveform, each half a row tall) | the worker rendered the spectrogram at the full row height into a canvas half a row tall | the worker renders at the height the canvas has: half the row. `SpectrogramProvider` no longer reads a row height; it uses the height each canvas registered with |
-| The value of `PlaylistInfoContext` (`usePlaylistInfo()`) | had `controls` and `zoomLevels`; `roundedBars` and `progressBarWidth` were optional in the type, and inside a root `progressBarWidth` was not provided | no `controls`, no `zoomLevels`; `roundedBars` and `progressBarWidth` are required in the type and provided inside a root. A `PlaylistInfoContext.Provider` of your own must give the new shape |
+| The value of `WaveformViewInfoContext` (`useWaveformViewInfo()`) | had `controls` and `zoomLevels`; `roundedBars` and `progressBarWidth` were optional in the type, and inside a root `progressBarWidth` was not provided | no `controls`, no `zoomLevels`; `roundedBars` and `progressBarWidth` are required in the type and provided inside a root. A `WaveformViewInfoContext.Provider` of your own must give the new shape |
 | `barWidth={0}` with `barGap={0}` | a blank waveform, and a playhead line 0 px wide | the bar width becomes 1 (the `barWidth` warning) and the gap stays 0: bars 1 px wide with no gap, and a playhead line 1 px wide |
 | A `barWidth` above 0 with a `barGap` that makes `barWidth + barGap` less than 1 | a sum of 0 (1 and -1) drew a blank waveform. A negative sum on `main` was read from the code and not tried; during this work a test of the new code with the guard removed did not end: the loop that draws the bars never reached its end | the gap is raised until the next bar is one pixel on (`1 - barWidth`), with one warning in development: 1 and -1 give a gap of 0, 2 and -5 a gap of -1 |
 | A `barGap` that is not a number (`NaN`) | used as given | replaced by 0, with one warning in development |
@@ -2393,21 +2441,21 @@ Outside a root `usePlaylistInfo()` returns its defaults, not the options of a `<
 | A `waveHeight` or a `barWidth` that is not above 0 (0, a negative number, `NaN`) | used as given | replaced by the default (80, 1), with one warning in development. The default playhead width is worked out from the corrected bar and gap |
 | `Channel` of `@waveform-playlist/ui-components` used directly, with `barWidth + barGap` less than 1 | as in the "less than 1" row above | steps one pixel from bar to bar, without a warning |
 | The height of the timescale strip | 30 px | 30 px, or the `height` of the first `<WaveformTimescale>`. A `height` that is not a positive number: 30 is drawn, with one warning in development |
-| The background of the area a spectrogram is drawn in (what shows until the spectrogram has been drawn, and where a part of it is not mounted; a drawn spectrogram is opaque and covers it) | a fixed `#000` | the theme's `spectrogramBackgroundColor`, `#000` in both default themes and without the key. `SpectrogramChannel` of `@waveform-playlist/ui-components` reads it too. The key is optional in `WaveformPlaylistTheme`, so a complete theme object of yours still compiles |
-| Two views under one provider | the same row height, bar style and playhead width in both (the provider's) | each root draws with the `<WaveformViewOptions>` above it, so the two may differ in row height, bar style and playhead width. They share the provider's zoom, selection and playback, as before. A view at another zoom level: under `MediaElementPlaylistProvider`, another provider (each is independent); under `WaveformPlaylistProvider` with the default Tone.js engine it is not available by adding a provider, because only one such provider should be mounted on a page (they share one Tone.js transport), tracked in [#805](https://github.com/naomiaro/waveform-playlist/issues/805). Two limits of two views under one provider, tracked in [#803](https://github.com/naomiaro/waveform-playlist/issues/803): automatic scroll moves only the view that mounted last, and a spectrogram track is drawn in only one of the two views |
+| The background of the area a spectrogram is drawn in (what shows until the spectrogram has been drawn, and where a part of it is not mounted; a drawn spectrogram is opaque and covers it) | a fixed `#000` | the theme's `spectrogramBackgroundColor`, `#000` in both default themes and without the key. `SpectrogramChannel` of `@waveform-playlist/ui-components` reads it too. The key is optional in `WaveformTheme`, so a complete theme object of yours still compiles |
+| Two views under one provider | the same row height, bar style and playhead width in both (the provider's) | each root draws with the `<WaveformViewOptions>` above it, so the two may differ in row height, bar style and playhead width. They share the provider's zoom, selection and playback, as before. A view at another zoom level: under `MediaElementProvider`, another provider (each is independent); under `WebAudioProvider` with the default Tone.js engine it is not available by adding a provider, because only one such provider should be mounted on a page (they share one Tone.js transport), tracked in [#805](https://github.com/naomiaro/waveform-playlist/issues/805). Two limits of two views under one provider, tracked in [#803](https://github.com/naomiaro/waveform-playlist/issues/803): automatic scroll moves only the view that mounted last, and a spectrogram track is drawn in only one of the two views |
 | A `<WaveformViewOptions>` nested in another, with a prop left out (or `null`) | (new) | inherits the value from the one above. A nested one therefore cannot return an option to its default or to its derived value: with `progressBarWidth={7}` outside and `barWidth={4}` inside the playhead stays 7 px wide. Write the value |
 | A `<WaveformViewOptions>` among the children of a root | (new) | does nothing for that root, which reads the options above itself; the parts inside it are not recognised (they count as wrapped in a component). One warning in development. Put it around the root |
-| A change of `progressBarWidth` alone | changed the value of `usePlaylistView()`: every reader of that hook rendered | changes the value of `usePlaylistInfo()` in the views below: every reader of it in such a view renders (each track, each channel, the timescale, the tracks part, the default playhead). No waveform canvas is drawn again |
-| The timescale strip appears, disappears or changes height | rendered the readers of `usePlaylistInfo()` | the same, and those now include the tracks part (`<WaveformTracks>`) and the default playhead |
+| A change of `progressBarWidth` alone | changed the value of `useAudioSettings()`: every reader of that hook rendered | changes the value of `useWaveformViewInfo()` in the views below: every reader of it in such a view renders (each track, each channel, the timescale, the tracks part, the default playhead). No waveform canvas is drawn again |
+| The timescale strip appears, disappears or changes height | rendered the readers of `useWaveformViewInfo()` | the same, and those now include the tracks part (`<WaveformTracks>`) and the default playhead |
 | The row height changes while a spectrogram is shown | the canvases stayed mounted | `SpectrogramChannel` mounts new canvases at the new height and registers them again (`onCanvasRegister`); they show the theme's spectrogram background until the worker has drawn them |
 
-Not changed: `theme`, `samplesPerPixel` and `automaticScroll` on both providers; `mono`, `indefinitePlayback`, `zoomLevels` and `sampleRate` on `WaveformPlaylistProvider`; `usePlaylistView().sampleRate`, `.mono` and `.indefinitePlayback`; `usePlaylistInfo().sampleRate`, `.samplesPerPixel`, `.waveHeight`, `.timeScaleHeight`, `.barWidth` and `.barGap`. The empty timeline is still 60 s long and a timeline being recorded still grows in steps of 10 s; both are fixed values ([#804](https://github.com/naomiaro/waveform-playlist/issues/804)).
+Not changed: `theme`, `samplesPerPixel` and `automaticScroll` on both providers; `mono`, `indefinitePlayback`, `zoomLevels` and `sampleRate` on `WebAudioProvider`; `useAudioSettings().sampleRate`, `.mono` and `.indefinitePlayback`; `useWaveformViewInfo().sampleRate`, `.samplesPerPixel`, `.waveHeight`, `.timeScaleHeight`, `.barWidth` and `.barGap`. The empty timeline is still 60 s long and a timeline being recorded still grows in steps of 10 s; both are fixed values ([#804](https://github.com/naomiaro/waveform-playlist/issues/804)).
 
 ### What to check after the replacement
 
 1. Search the whole project (examples and tests too) for `waveHeight=`, `barWidth=`, `barGap=`, `roundedBars`, `progressBarWidth=` and `fillViewport`: each remaining match must be on a `<WaveformViewOptions>`.
 2. Every MediaElement player whose provider had no `waveHeight`: each channel is drawn 80 px tall where it was 100.
-3. Every destructuring of `usePlaylistView()`: only `sampleRate`, `mono` and `indefinitePlayback` exist.
+3. Every destructuring of `useAudioSettings()`: only `sampleRate`, `mono` and `indefinitePlayback` exist.
 
 ## One owner per exported name: the annotation controls move to the annotations package; re-exports and unused exports are removed
 
@@ -2425,7 +2473,7 @@ import {
   DownloadAnnotationsButton,
 } from '@waveform-playlist/annotations';
 
-// Under WaveformPlaylistProvider or MediaElementPlaylistProvider. No <AnnotationProvider> needed.
+// Under WebAudioProvider or MediaElementProvider. No <AnnotationProvider> needed.
 <ContinuousPlayCheckbox />
 <LinkEndpointsCheckbox />
 <EditableCheckbox>Allow editing</EditableCheckbox>
@@ -2495,7 +2543,7 @@ Removed names do not throw and have no shim. TypeScript reports each leftover im
 ```tsx
 // Before
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   Waveform,
   ContinuousPlayCheckbox,
   EditableCheckbox,
@@ -2504,7 +2552,7 @@ import {
 import { AnnotationProvider } from '@waveform-playlist/annotations';
 
 // After
-import { WaveformPlaylistProvider, Waveform } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform } from '@waveform-playlist/browser';
 import {
   AnnotationProvider,
   ContinuousPlayCheckbox,
@@ -2524,13 +2572,13 @@ const [linkEndpoints, setLinkEndpoints] = useState(true);
 
 // After (annotationStore from useCreateAnnotationStore: see the annotation store entry)
 const annotationStore = useCreateAnnotationStore(() => initialAnnotations);
-<WaveformPlaylistProvider
+<WebAudioProvider
   arrangement={arrangement}
   annotationStore={annotationStore}
   annotationList={{ linkEndpoints: true }}
 >
   <LinkEndpointsCheckbox />
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 ```
 
 Without a playlist provider, build the checkbox:
@@ -2656,7 +2704,7 @@ const shortcutLabel = (shortcut: KeyboardShortcut): string =>
 ```tsx
 // Before
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   Waveform,
   type ClipTrack,
   type AnnotationData,
@@ -2665,7 +2713,7 @@ import {
 } from '@waveform-playlist/browser';
 
 // After
-import { WaveformPlaylistProvider, Waveform } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform } from '@waveform-playlist/browser';
 import type { ClipTrack, AnnotationData } from '@waveform-playlist/core';
 import type { TimeFormat } from '@waveform-playlist/ui-components';
 import type { EffectsFunction } from '@waveform-playlist/playout';
@@ -2710,7 +2758,7 @@ const [snapTo, setSnapTo] = useState<BeatsAndBarsSnapTo>('beat');
 | Tree or code | Before | After |
 | --- | --- | --- |
 | The four controls under a playlist provider, without `<AnnotationProvider>` | threw: `useAnnotationIntegration must be used within <AnnotationProvider>. …` | work: they read the playlist provider only |
-| The four controls without a playlist provider | browser's threw (with or without `<AnnotationProvider>`); the controlled ones of the annotations package worked | throw the playlist hook's message (it names `WaveformPlaylistProvider or MediaElementPlaylistProvider`) |
+| The four controls without a playlist provider | browser's threw (with or without `<AnnotationProvider>`); the controlled ones of the annotations package worked | throw the playlist hook's message (it names `WebAudioProvider or MediaElementProvider`) |
 | One of the four still imported from `@waveform-playlist/browser` | the bound control | a TypeScript error. Without TypeScript: a failed build, or `undefined` at runtime (React reports "Element type is invalid" where it is rendered), depending on the bundler (see above) |
 | `<ContinuousPlayCheckbox checked={…} onChange={…} />` (also the other two) imported from `@waveform-playlist/annotations`, under a playlist provider | showed `checked`, called `onChange`; the provider's option was not touched | `checked` and `onChange` are ignored: the box shows the provider's option and a click sets it; your `onChange` is not called. No error in plain JavaScript; a TypeScript error |
 | The same code without a playlist provider | worked | throws the playlist hook's message |
@@ -2723,7 +2771,7 @@ const [snapTo, setSnapTo] = useState<BeatsAndBarsSnapTo>('beat');
 | `disabled` on the three checkboxes | the controlled `ContinuousPlayCheckbox` and `LinkEndpointsCheckbox` of `@waveform-playlist/annotations` took it; `EditableCheckbox` and browser's three did not | all three take it: the input is disabled and a click changes nothing |
 | `children={null}` on a checkbox | not taken | counts as not given, like leaving it out: the default label is drawn. Only `null` and `undefined` do: `false` or `''` (as from `{condition && 'Label'}`) draws an empty label, and the input then has no accessible name. On `DownloadAnnotationsButton` only `undefined` is "not given": `null` draws an empty button |
 | `useAnnotationIntegration().ContinuousPlayCheckbox` (or one of the other three control entries) read in your own code | the component | `undefined`: the integration no longer carries the controls. Import them from `@waveform-playlist/annotations` |
-| The bound `SelectionTimeInputs` when the automatic-scroll setting changes | did not render | renders once per change: it reads `usePlaylistSettings()`, whose value holds the time format and the automatic-scroll setting. (Seen once with a throwaway test; no test in the repository counts it) |
+| The bound `SelectionTimeInputs` when the automatic-scroll setting changes | did not render | renders once per change: it reads `useDisplaySettings()`, whose value holds the time format and the automatic-scroll setting. (Seen once with a throwaway test; no test in the repository counts it) |
 | `className` on the four controls, the input classes `continuous-play` and `link-endpoints`, the generated ids | | unchanged |
 | `AutomaticScrollCheckbox`, `MasterVolumeControl`, `SelectionTimeInputs` (the controlled ones of `@waveform-playlist/ui-components` and the bound ones of `@waveform-playlist/browser`, which render them) | the inputs had the fixed ids `automatic-scroll`, `master-gain`, `audio_start` and `audio_end`, so two of one control on a page shared an id and a label reached the first one's input | each input has a generated id (`useId()`); the input classes `automatic-scroll`, `audio-start` and `audio-end` are unchanged. A selector such as `#master-gain` in your own CSS or tests no longer matches: use the class, the label or the accessible name |
 | `SelectionTimeInputs`: the format the two times are shown and parsed in | the component looked in the page for the first element with the class `time-format` when it mounted and followed that element's `change` events. So it stayed on `hh:mm:ss.uuu` when no `TimeFormatSelect` was on the page or one was mounted later, did not follow `setTimeFormat()` called from code, and on a page with two players followed the first player's select | the bound one of `@waveform-playlist/browser` shows the provider's `timeFormat` under both providers, whatever is on the page. The controlled one of `@waveform-playlist/ui-components` takes `format` (default `hh:mm:ss.uuu`) and reads nothing from the page: pass it the format your own select holds |
@@ -3099,10 +3147,10 @@ const { effects, removeEffect } = useDynamicEffects();
 const activeEffects = useActiveEffects(effects);
 ```
 
-Both versions are lines from the body of one component. That is the smallest change, and that component re-renders on every chain change as it did before. Keep a single `useDynamicEffects()` call per master chain, the one whose `masterEffects` is given to `<WaveformPlaylistProvider effects={…}>`: a second call creates a second, empty chain. To stop the page re-rendering, move the `useActiveEffects()` call into the rack component:
+Both versions are lines from the body of one component. That is the smallest change, and that component re-renders on every chain change as it did before. Keep a single `useDynamicEffects()` call per master chain, the one whose `masterEffects` is given to `<WebAudioProvider effects={…}>`: a second call creates a second, empty chain. To stop the page re-rendering, move the `useActiveEffects()` call into the rack component:
 
 ```tsx
-import { WaveformPlaylistProvider, Waveform } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform } from '@waveform-playlist/browser';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
   useDynamicEffects,
@@ -3114,10 +3162,10 @@ function App({ arrangement }: { arrangement: Arrangement }) {
   const masterFx = useDynamicEffects();
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement} effects={masterFx.masterEffects}>
+    <WebAudioProvider arrangement={arrangement} effects={masterFx.masterEffects}>
       <MasterRack masterFx={masterFx} />
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 
@@ -3305,15 +3353,15 @@ const tracksWithEffects = useMemo(
   [tracks, getTrackEffectsFunction]
 );
 
-<WaveformPlaylistProvider tracks={tracksWithEffects} onTracksChange={setTracks}>
+<WebAudioProvider tracks={tracksWithEffects} onTracksChange={setTracks}>
 
 // After
 const { getTrackEffectsFunction } = useTrackDynamicEffects();
 
-<WaveformPlaylistProvider arrangement={arrangement} trackEffects={getTrackEffectsFunction}>
+<WebAudioProvider arrangement={arrangement} trackEffects={getTrackEffectsFunction}>
 ```
 
-Delete the memo. (`arrangement` replaces `tracks` and `onTracksChange`: see [`WaveformPlaylistProvider` takes an `arrangement`](#waveformplaylistprovider-takes-an-arrangement-tracks-ontrackschange-and-deferenginerebuild-are-removed).)
+Delete the memo. (`arrangement` replaces `tracks` and `onTracksChange`: see [`WebAudioProvider` takes an `arrangement`](#webaudioprovider-takes-an-arrangement-tracks-ontrackschange-and-deferenginerebuild-are-removed).)
 
 A fixed effects function per track, which used to be `effects` in the track config, is keyed by track id as well. Give the track an id you know, `audioTrack({ id, src })` (without it an id is generated and is on the track once it is in the arrangement; an empty string counts as no id). Ids must be unique: the arrangement refuses a duplicate track id.
 
@@ -3324,7 +3372,7 @@ const { tracks } = useAudioTracks([
   { src: 'drums.mp3', name: 'Drums' },
 ]);
 
-<WaveformPlaylistProvider tracks={tracks}>
+<WebAudioProvider tracks={tracks}>
 
 // After
 const arrangement = useCreateArrangement(() => [
@@ -3337,7 +3385,7 @@ const effectsByTrackId: Record<string, TrackEffectsFunction | undefined> = {
   vocals: vocalReverb,
 };
 
-<WaveformPlaylistProvider arrangement={arrangement} trackEffects={(trackId) => effectsByTrackId[trackId]}>
+<WebAudioProvider arrangement={arrangement} trackEffects={(trackId) => effectsByTrackId[trackId]}>
 ```
 
 **When the function is called:** each time a track's audio graph is built, with the `trackEffects` function from the latest render. Passing a new function identity rebuilds nothing, so an inline arrow is fine. Returning a different effects function for a track that is already built takes effect the next time that track is built. So return the same function for the same track id for as long as the track exists; to change what a track's chain does while it plays, change the chain behind a stable function, which is what `useTrackDynamicEffects()` does.
@@ -3346,10 +3394,10 @@ const effectsByTrackId: Record<string, TrackEffectsFunction | undefined> = {
 
 ```tsx
 // Before
-<WaveformPlaylistProvider tracks={tracksWithEffects} createAdapter={() => createToneAdapter()}>
+<WebAudioProvider tracks={tracksWithEffects} createAdapter={() => createToneAdapter()}>
 
 // After
-<WaveformPlaylistProvider
+<WebAudioProvider
   arrangement={arrangement}
   createAdapter={() => createToneAdapter({ trackEffects: getTrackEffectsFunction })}
 >
@@ -3374,13 +3422,13 @@ What sets it:
 
 :::danger A track that breaks the rule throws
 
-`PlaylistEngine.setTracks()`, `addTrack()` and `updateTrack(id, track)` throw an `Error` for a track whose clips do not match its kind, before changing anything. The message names the track and the clip.
+`EditorEngine.setTracks()`, `addTrack()` and `updateTrack(id, track)` throw an `Error` for a track whose clips do not match its kind, before changing anything. The message names the track and the clip.
 
-**Under `WaveformPlaylistProvider` the throw reaches whoever offered the track.** The provider takes an arrangement (see [A refused track throws at the call](#a-refused-track-throws-at-the-call-onerror-is-for-an-engine-that-cannot-be-built)), whose `setTracks()`, `addTrack()` and `updateTrack()` check the track the same way: a track refused in the `useCreateArrangement` initializer is a render error for the nearest error boundary above the component that calls it, and one refused by `arrangement.addTrack()` is that call's exception. The provider's `onError` is not called for it.
+**Under `WebAudioProvider` the throw reaches whoever offered the track.** The provider takes an arrangement (see [A refused track throws at the call](#a-refused-track-throws-at-the-call-onerror-is-for-an-engine-that-cannot-be-built)), whose `setTracks()`, `addTrack()` and `updateTrack()` check the track the same way: a track refused in the `useCreateArrangement` initializer is a render error for the nearest error boundary above the component that calls it, and one refused by `arrangement.addTrack()` is that call's exception. The provider's `onError` is not called for it.
 
 An `onReady` callback that throws is a separate report: `[waveform-playlist] The onReady callback threw: …` is logged as a console error and `onError` is called with the error, and the playlist is ready.
 
-If you call a `PlaylistEngine` yourself, the throw is synchronous: wrap the call in `try`/`catch`, or call `assertTrackKind(track)` from `@waveform-playlist/core` first.
+If you call an `EditorEngine` yourself, the throw is synchronous: wrap the call in `try`/`catch`, or call `assertTrackKind(track)` from `@waveform-playlist/core` first.
 
 :::
 
@@ -3611,11 +3659,11 @@ The nodes are typed `ToneAudioNode | AudioNode`, so use Tone's `connect()` helpe
 
 Also changed: `EffectDefinition['category']` is now `EffectCategory`, the known category names or any other string (a registered custom effect names its own). `BuiltInEffectCategory` is the closed union it used to be. An exhaustive `switch` over `category` needs a `default` case.
 
-## `PlaylistEngine`: the arrangement owns the tracks, the mix and the undo history
+## `EditorEngine`: the arrangement owns the tracks, the mix and the undo history
 
 **Packages:** `@waveform-playlist/engine`, `@waveform-playlist/browser`.
 
-This entry is for code that calls a `PlaylistEngine` itself: an engine you construct, or the one behind `useEngineRefs().playoutRef`. A React app on `WaveformPlaylistProvider` makes the arrangement itself and gives it to the provider: see [`WaveformPlaylistProvider` takes an `arrangement`](#waveformplaylistprovider-takes-an-arrangement-tracks-ontrackschange-and-deferenginerebuild-are-removed).
+This entry is for code that calls an `EditorEngine` itself: an engine you construct, or the one behind `useEngineRefs().playoutRef`. A React app on `WebAudioProvider` makes the arrangement itself and gives it to the provider: see [`WebAudioProvider` takes an `arrangement`](#webaudioprovider-takes-an-arrangement-tracks-ontrackschange-and-deferenginerebuild-are-removed).
 
 The tracks, the per-track mix and the undo history now have one owner, the arrangement (`createArrangement()` from `@waveform-playlist/engine`). An engine built without the new `arrangement` option makes its own, so constructing and calling an engine works as before, except for the seven changes that have a heading below and the seven listed under [Also changed](#also-changed-in-the-engine) at the end. One more heading, [The arrangement's own API](#the-arrangements-own-api-clips-that-are-still-loading), is about code written against the arrangement itself, which is new. The [engine guide](/docs/framework-agnostic/engine#the-arrangement) describes the arrangement.
 
@@ -3623,7 +3671,7 @@ The tracks, the per-track mix and the undo history now have one owner, the arran
 
 `EngineState.tracks` is now `readonly ClipTrack[]` and is no longer a copy: it is the engine's own array, shared with the undo history. Before, every `getState()` and every `statechange` carried a fresh copy of each track and of its `clips` array, so a write to a track or to the array of clips changed only your copy; the clip objects were already the engine's. `PlayoutAdapter.setTracks` receives a `readonly ClipTrack[]` too.
 
-Under `WaveformPlaylistProvider` the tracks you read (`arrangement.getTracks()`, `useArrangementTracks(arrangement)`, `usePlaylistTimeline().tracks`) are read-only too. The arrangement's own tracks are frozen as described next; in `usePlaylistTimeline().tracks` a track that holds a clip still loading is a copy without that clip, not frozen itself (its clips are). Do not write to either.
+Under `WebAudioProvider` the tracks you read (`arrangement.getTracks()`, `useArrangementTracks(arrangement)`, `useTimeline().tracks`) are read-only too. The arrangement's own tracks are frozen as described next; in `useTimeline().tracks` a track that holds a clip still loading is a copy without that clip, not frozen itself (its clips are). Do not write to either.
 
 Outside production builds (`process.env.NODE_ENV` is not `'production'`) the tracks array, each track, its `clips` array and each clip are frozen, so a write throws a `TypeError` in a module. In a production build nothing is frozen and a write silently changes the engine's state and its undo history. What a clip refers to (its `AudioBuffer`, peaks, fades, notes) is not frozen.
 
@@ -3651,7 +3699,7 @@ if (track) {
 ```
 
 ```tsx
-// Under WaveformPlaylistProvider: change a track through the arrangement
+// Under WebAudioProvider: change a track through the arrangement
 arrangement.updateTrack(id, (track) => ({ ...track, name: 'Bass' }));
 ```
 
@@ -3735,7 +3783,7 @@ For a recording mute, use `engine.setTrackRecording(trackId, true)` and `false` 
 - two tracks with the same id (`setTracks`), a track whose id another track has (`addTrack`), or a track given a new id that another track has (`updateTrack`);
 - two clips with the same id on one track. The same clip id on two different tracks is accepted.
 
-Before, such tracks were accepted. Under `WaveformPlaylistProvider` the arrangement refuses them at the call that offers them, as for a track of the wrong kind (see [A refused track throws at the call](#a-refused-track-throws-at-the-call-onerror-is-for-an-engine-that-cannot-be-built)).
+Before, such tracks were accepted. Under `WebAudioProvider` the arrangement refuses them at the call that offers them, as for a track of the wrong kind (see [A refused track throws at the call](#a-refused-track-throws-at-the-call-onerror-is-for-an-engine-that-cannot-be-built)).
 
 **Find:** places that build track or clip ids by hand (an index, a file name, a copied clip that keeps its id), and saved projects.
 
@@ -3956,7 +4004,7 @@ setTracks(tracks: readonly PlayoutTrack[]): void {
 }
 ```
 
-## `WaveformPlaylistProvider` takes an `arrangement`: `tracks`, `onTracksChange` and `deferEngineRebuild` are removed
+## `WebAudioProvider` takes an `arrangement`: `tracks`, `onTracksChange` and `deferEngineRebuild` are removed
 
 **Packages:** `@waveform-playlist/browser`.
 
@@ -3964,20 +4012,20 @@ The provider no longer takes a tracks array from your state and hands changes ba
 
 What goes with it:
 
-- **No copy of the tracks in your state.** Change tracks through the arrangement's methods (`addTrack`, `removeTrack`, `updateTrack`, `setTracks`, `reorderTrack`, the mixer setters, `undo`, `redo`), from a handler or an effect. Below the provider `useArrangement()` returns it. Read the tracks with `useArrangementTracks(arrangement)` (every clip, loading or not) or, below the provider, `usePlaylistTimeline().tracks` (loaded clips only).
-- **One arrangement per playlist.** `useCreateArrangement` reads its initializer once and returns the same object on every render. A new `arrangement` object passed to the provider is a new playlist: everything below the provider mounts again, with a new engine; playback stops, and the zoom, the selection, the loop, the master volume and the scroll position start from their initial values. A development build says so once with a console warning (`WaveformPlaylistProvider was given a new \`arrangement\` prop: everything below it mounts again …`).
+- **No copy of the tracks in your state.** Change tracks through the arrangement's methods (`addTrack`, `removeTrack`, `updateTrack`, `setTracks`, `reorderTrack`, the mixer setters, `undo`, `redo`), from a handler or an effect. Below the provider `useArrangement()` returns it. Read the tracks with `useArrangementTracks(arrangement)` (every clip, loading or not) or, below the provider, `useTimeline().tracks` (loaded clips only).
+- **One arrangement per playlist.** `useCreateArrangement` reads its initializer once and returns the same object on every render. A new `arrangement` object passed to the provider is a new playlist: everything below the provider mounts again, with a new engine; playback stops, and the zoom, the selection, the loop, the master volume and the scroll position start from their initial values. A development build says so once with a console warning (`WebAudioProvider was given a new \`arrangement\` prop: everything below it mounts again …`).
 - **A track change never builds a new engine.** Before, a `tracks` array that did not come from the engine (a set of tracks that replaced the previous one) disposed the engine and built a new one, and `deferEngineRebuild` held that back during progressive loading. Now an engine is built when the provider mounts, when `effects` changes identity and when `zoomLevels` changes content; adding, removing or replacing tracks changes the running engine. `deferEngineRebuild` has nothing left to defer.
 - **Not an undo step:** the tracks the initializer returns. Tracks you add later with `addTrack` are; call `arrangement.clearHistory()` once after a first load you make yourself (see [Loading Audio](/docs/react/guides/loading-audio#ready)).
 
 In plain JavaScript a leftover `tracks`, `onTracksChange` or `deferEngineRebuild` prop is ignored: nothing reads it, nothing warns. A provider given no `arrangement` at all (or anything that is not an object, `null` included) throws an `Error` while it renders, in development and production builds alike, with this message:
 
 ```text
-[waveform-playlist] WaveformPlaylistProvider needs an `arrangement` prop: an arrangement made with `useCreateArrangement`, which owns the tracks. The `tracks` and `onTracksChange` props were removed. See https://naomiaro.github.io/waveform-playlist/docs/react/upgrading
+[waveform-playlist] WebAudioProvider needs an `arrangement` prop: an arrangement made with `useCreateArrangement`, which owns the tracks. The `tracks` and `onTracksChange` props were removed. See https://naomiaro.github.io/waveform-playlist/docs/react/upgrading
 ```
 
 The nearest error boundary above the provider catches it. TypeScript reports each leftover prop and the missing `arrangement`.
 
-**Find:** `<WaveformPlaylistProvider` with `tracks=`, `onTracksChange=` or `deferEngineRebuild=`; the `useState` that holds the tracks you passed to it (often `useState<ClipTrack[]>`), and the `useEffect` that copied loaded tracks into that state.
+**Find:** `<WebAudioProvider` with `tracks=`, `onTracksChange=` or `deferEngineRebuild=`; the `useState` that holds the tracks you passed to it (often `useState<ClipTrack[]>`), and the `useEffect` that copied loaded tracks into that state.
 
 **Replace with:**
 
@@ -3991,21 +4039,21 @@ useEffect(() => {
 
 const removeTrack = (id: string) => setTracks((prev) => prev.filter((t) => t.id !== id));
 
-<WaveformPlaylistProvider tracks={tracks} onTracksChange={setTracks} deferEngineRebuild={loading}>
+<WebAudioProvider tracks={tracks} onTracksChange={setTracks} deferEngineRebuild={loading}>
   <Waveform />
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 
 // After
-import { WaveformPlaylistProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
 import { audioTrack } from '@waveform-playlist/core';
 
 const arrangement = useCreateArrangement(() => configs.map((config) => audioTrack(config)));
 
 const removeTrack = (id: string) => arrangement.removeTrack(id);
 
-<WaveformPlaylistProvider arrangement={arrangement}>
+<WebAudioProvider arrangement={arrangement}>
   <Waveform />
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 ```
 
 `configs` above are `audioTrack()` options, not the old `AudioTrackConfig`: see the next entry for the differences (`startTime` is `start`).
@@ -4038,7 +4086,7 @@ A leftover import of a removed name fails the build (`useAudioTracks` is not exp
 
 | Before | After |
 |---|---|
-| `useAudioTracks().tracks` | `useArrangementTracks(arrangement)`, or `usePlaylistTimeline().tracks` below the provider |
+| `useAudioTracks().tracks` | `useArrangementTracks(arrangement)`, or `useTimeline().tracks` below the provider |
 | `loading` | `useArrangementSources(arrangement).isLoading` (the provider need not wait for it; Play works from the first ready) |
 | `loadedCount`, `totalCount` | `sources.size - pendingCount - failedCount`, `sources.size` of `useArrangementSources(arrangement)` |
 | `error` (a string) | the `error` (an `Error`) of each `failed` entry in `useArrangementSources(arrangement).sources`; `arrangement.retry(src)` starts it again |
@@ -4090,15 +4138,15 @@ Several clips on one track are `LoadingClip` objects (`{ id, src, start, duratio
 
 **MIDI:** `useMidiTracks` from `@waveform-playlist/midi` is removed. Load with `loadMidiTracks(src, { sampleRate })` from `@dawcore/midi`, add each track to the arrangement, call `arrangement.clearHistory()` once, and render the provider after that: see [`useMidiTracks` is removed: load with `loadMidiTracks`](#usemiditracks-is-removed-load-with-loadmiditracks).
 
-## `usePlaylistTimeline()`: `onTracksChange` is removed; `tracks` is read-only and holds loaded clips
+## `useTimeline()`: `onTracksChange` is removed; `tracks` is read-only and holds loaded clips
 
 **Packages:** `@waveform-playlist/browser`.
 
-In the last release these four values and `onTracksChange` were on `usePlaylistData()`. They are on `usePlaylistTimeline()` now ([one hook per group of fields](#useplaylistdata-useplayliststate-and-useplaybackanimation-are-replaced-by-one-hook-per-group-of-fields)), whose value is `{ tracks, peaksDataArray, duration, isReady }`, and what they hold changed:
+In the last release these four values and `onTracksChange` were on `usePlaylistData()`. They are on `useTimeline()` now ([one hook per group of fields](#useplaylistdata-useplayliststate-and-useplaybackanimation-are-replaced-by-one-hook-per-group-of-fields)), whose value is `{ tracks, peaksDataArray, duration, isReady }`, and what they hold changed:
 
 - **`onTracksChange` is removed.** It is on no hook; a leftover read from the value is `undefined`, and calling it throws a `TypeError`. Change tracks through the arrangement (`useArrangement()`).
 - **`tracks` is `readonly ClipTrack[]` and holds loaded clips only.** It is the arrangement's tracks without the clips whose audio is still loading. A track whose clips are all loaded is the arrangement's own object, frozen outside production builds; a track that holds a clip still loading is a copy without that clip. Do not write to either. Every track is there, also while all its clips load.
-- **`peaksDataArray` can hold placeholder records.** A clip still loading that has a `duration` or `waveformData` has a record with `isPlaceholder: true` in its track's row, and no clip in `tracks`. So below the track, the two arrays do not line up: find a record by `clipId`. At track level they still do: `tracks[i]`, `peaksDataArray[i]` and `usePlaylistMixer().trackStates[i]` are the same track.
+- **`peaksDataArray` can hold placeholder records.** A clip still loading that has a `duration` or `waveformData` has a record with `isPlaceholder: true` in its track's row, and no clip in `tracks`. So below the track, the two arrays do not line up: find a record by `clipId`. At track level they still do: `tracks[i]`, `peaksDataArray[i]` and `useMixer().trackStates[i]` are the same track.
 - **`duration` counts loaded audio only**, and equals the engine's. The view is drawn wide enough for a placeholder that ends later; `seekTo` clamps to `duration`.
 - **An export renders what has loaded.** `ExportWavButton` and `useExportWav().exportWav(tracks, trackStates)` with these `tracks` render the loaded clips; a clip still loading is left out.
 - **Read-only parameters (not breaking).** `useExportWav().exportWav(tracks, trackStates, options?)` now takes `readonly ClipTrack[]` and `readonly TrackState[]`, and `ClipCollisionModifier.configure({ tracks })` takes `readonly ClipTrack[]` (or a function returning one), so these `tracks` can be passed as they are; a mutable array is still accepted.
@@ -4115,7 +4163,7 @@ const record = peaksDataArray[i][j];
 onTracksChange?.(tracks.map((t) => (t.id === id ? { ...t, name } : t)));
 
 // After
-const { tracks, peaksDataArray } = usePlaylistTimeline();
+const { tracks, peaksDataArray } = useTimeline();
 const arrangement = useArrangement();
 const clip = tracks[i].clips[j];
 const record = peaksDataArray[i].find((r) => r.clipId === clip.id);
@@ -4126,9 +4174,9 @@ arrangement.updateTrack(id, (track) => ({ ...track, name }));
 
 **Packages:** `@waveform-playlist/browser`.
 
-Before, `onReady` was called and the window event `waveform-playlist:ready` dispatched after every engine build: the first load and every full rebuild. Now both happen **once per mount of the provider**: the first time an engine is attached and no source of the arrangement is still pending. A source that failed counts as settled; an empty arrangement is ready when its engine is attached; a file added during the first load extends the wait; a source that never settles means never ready. A later engine build, a StrictMode remount or an `<Activity>` hide and reveal does not repeat them.
+Before, `onReady` was called and the window event `webaudio-provider:ready` dispatched after every engine build: the first load and every full rebuild. Now both happen **once per mount of the provider**: the first time an engine is attached and no source of the arrangement is still pending. A source that failed counts as settled; an empty arrangement is ready when its engine is attached; a file added during the first load extends the wait; a source that never settles means never ready. A later engine build, a StrictMode remount or an `<Activity>` hide and reveal does not repeat them.
 
-`usePlaylistTimeline().isReady` (and `data-playlist-state` on the view) turns true at the same moment. After that it is false only while a later engine is being built (an `effects` or `zoomLevels` change) and true again when that engine is attached, whatever is still loading.
+`useTimeline().isReady` (and `data-waveform-state` on the view) turns true at the same moment. After that it is false only while a later engine is being built (an `effects` or `zoomLevels` change) and true again when that engine is attached, whatever is still loading.
 
 The event's `detail` is `{ trackCount, duration }`: `trackCount` counts every track of the arrangement, loaded or not; `duration` is the length of the loaded audio in seconds.
 
@@ -4136,7 +4184,7 @@ The event's `detail` is `{ trackCount, duration }`: `trackCount` counts every tr
 
 A page that loads something before its tracks exist (MIDI, peaks files) adds the tracks and then renders the provider, so that its one ready means "the tracks are in".
 
-**Find:** `onReady` and `waveform-playlist:ready` handlers that expect to run again after a rebuild or a change of tracks; code that calls `play()` on mount, from a timer, or from a handler that can run during the first load (autoplay, a "play" deep link); tests that count ready events.
+**Find:** `onReady` and `webaudio-provider:ready` handlers that expect to run again after a rebuild or a change of tracks; code that calls `play()` on mount, from a timer, or from a handler that can run during the first load (autoplay, a "play" deep link); tests that count ready events.
 
 **Replace with:**
 
@@ -4147,13 +4195,13 @@ useEffect(() => {
 }, []);
 
 // After: play when the playlist is ready
-const { isReady } = usePlaylistTimeline();
+const { isReady } = useTimeline();
 useEffect(() => {
   if (isReady) play();
 }, [isReady, play]);
 
 // Or
-<WaveformPlaylistProvider arrangement={arrangement} onReady={() => startPlaybackOnce()}>
+<WebAudioProvider arrangement={arrangement} onReady={() => startPlaybackOnce()}>
 ```
 
 :::note Fixed: an inline `onReady` or `onError` no longer rebuilds the engine
@@ -4179,7 +4227,7 @@ The arrangement refuses a track whose clips do not match its `kind`, a clip stil
 
 ```tsx
 // Before: a bad track came back through onError
-<WaveformPlaylistProvider tracks={tracks} onError={(e) => showProblem(e.message)}>
+<WebAudioProvider tracks={tracks} onError={(e) => showProblem(e.message)}>
 
 // After: catch it where the track is offered
 try {
@@ -4193,27 +4241,27 @@ try {
 function Editor() {
   const arrangement = useCreateArrangement(() => initialTracks);
   return (
-    <WaveformPlaylistProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement}>
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 
-<PlaylistErrorBoundary fallback={<p>The playlist could not be created.</p>}>
+<WaveformErrorBoundary fallback={<p>The playlist could not be created.</p>}>
   <Editor />
-</PlaylistErrorBoundary>
+</WaveformErrorBoundary>
 
 // onError stays for engine build failures
-<WaveformPlaylistProvider arrangement={arrangement} onError={(e) => showProblem(e.message)}>
+<WebAudioProvider arrangement={arrangement} onError={(e) => showProblem(e.message)}>
 ```
 
-`PlaylistErrorBoundary` is exported by `@waveform-playlist/ui-components`.
+`WaveformErrorBoundary` is exported by `@waveform-playlist/ui-components`.
 
 ## `ClipPeaks` has a required `isPlaceholder` field
 
 **Packages:** `@waveform-playlist/browser`, `@waveform-playlist/ui-components`.
 
-`ClipPeaks` has a new required field, `isPlaceholder: boolean`. It is true for the record of a clip whose audio is still loading: `WaveformPlaylistProvider` puts such a record in `usePlaylistTimeline().peaksDataArray` for each clip still loading that has a `duration` or `waveformData` (see [`usePlaylistTimeline()`](#useplaylisttimeline-ontrackschange-is-removed-tracks-is-read-only-and-holds-loaded-clips)); `MediaElementPlaylistProvider` sets it to `false` on every record.
+`ClipPeaks` has a new required field, `isPlaceholder: boolean`. It is true for the record of a clip whose audio is still loading: `WebAudioProvider` puts such a record in `useTimeline().peaksDataArray` for each clip still loading that has a `duration` or `waveformData` (see [`useTimeline()`](#usetimeline-ontrackschange-is-removed-tracks-is-read-only-and-holds-loaded-clips)); `MediaElementProvider` sets it to `false` on every record.
 
 `Clip` (`@waveform-playlist/ui-components`) takes the matching `isPlaceholder?: boolean` (default `false`). A placeholder clip is drawn without a drag handle and without trim handles, and dimmed: the whole clip container, header included, gets `opacity` from the theme key `placeholderClipOpacity` (optional; 0.5 when the theme does not set it or sets something that is not a number from 0 to 1), and its container carries `data-clip-placeholder="true"`. A placeholder that has no peaks (only a `duration`) is drawn by the multitrack view with the new `<ClipPlaceholderBody />` (`@waveform-playlist/ui-components`) as its first child: a box of the clip's extent in the colour of the waveform's bars, `data-clip-placeholder-body="true"`.
 
@@ -4235,7 +4283,7 @@ const record: ClipPeaks = { clipId, trackName, peaks, startSample, durationSampl
 
 **Package:** `@waveform-playlist/browser`.
 
-In the last release `usePlaylistData()` returned `isDraggingRef`, and `useClipDragHandlers` took it as an option: while it was true, `WaveformPlaylistProvider` ignored changes to `tracks`, so that the per-move `onTracksChange` of a trim did not rebuild the engine. It is removed and has no replacement: a trim no longer changes the tracks while it is dragged (see [A clip trim previews in the view and is one undo step](#a-clip-trim-previews-in-the-view-and-is-one-undo-step)), and the provider has no `tracks` prop to hold back. `EngineRefsContextValue` (`useEngineRefs()`) has seven fields: `playbackStartTimeRef`, `audioStartPositionRef`, `getPlaybackTime`, `getAudioContextTime`, `getLookAhead`, `getOutputLatency` and `playoutRef`.
+In the last release `usePlaylistData()` returned `isDraggingRef`, and `useClipDragHandlers` took it as an option: while it was true, `WebAudioProvider` ignored changes to `tracks`, so that the per-move `onTracksChange` of a trim did not rebuild the engine. It is removed and has no replacement: a trim no longer changes the tracks while it is dragged (see [A clip trim previews in the view and is one undo step](#a-clip-trim-previews-in-the-view-and-is-one-undo-step)), and the provider has no `tracks` prop to hold back. `EngineRefsContextValue` (`useEngineRefs()`) has seven fields: `playbackStartTimeRef`, `audioStartPositionRef`, `getPlaybackTime`, `getAudioContextTime`, `getLookAhead`, `getOutputLatency` and `playoutRef`.
 
 A leftover read of `isDraggingRef` is `undefined`, with no error at the read; code that sets `isDraggingRef.current` throws where it does. A TypeScript build reports the property as missing.
 
@@ -4257,7 +4305,7 @@ const { playoutRef } = useEngineRefs();
 
 **Package:** `@waveform-playlist/browser`.
 
-In the last release `useClipDragHandlers` took `{ tracks, onTracksChange, samplesPerPixel, engineRef, isDraggingRef, snapSamplePosition? }` and `useClipSplitting` took `{ tracks, samplesPerPixel, engineRef }`. Now `useClipDragHandlers({ snapSamplePosition? })` has one option and can be called with none, and `useClipSplitting()` has none: both hooks work on the arrangement of the nearest `WaveformPlaylistProvider` (`useArrangement()`) at its zoom level (`usePlaylistZoom().samplesPerPixel`, read by the hooks since #828), and both throw outside it (`useArrangement must be used within WaveformPlaylistProvider`) and under `MediaElementPlaylistProvider` (`useArrangement needs WaveformPlaylistProvider, and the nearest playlist provider here is MediaElementPlaylistProvider, which does not provide it`).
+In the last release `useClipDragHandlers` took `{ tracks, onTracksChange, samplesPerPixel, engineRef, isDraggingRef, snapSamplePosition? }` and `useClipSplitting` took `{ tracks, samplesPerPixel, engineRef }`. Now `useClipDragHandlers({ snapSamplePosition? })` has one option and can be called with none, and `useClipSplitting()` has none: both hooks work on the arrangement of the nearest `WebAudioProvider` (`useArrangement()`) at its zoom level (`useZoom().samplesPerPixel`, read by the hooks since #828), and both throw outside it (`useArrangement must be used within WebAudioProvider`) and under `MediaElementProvider` (`useArrangement needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it`).
 
 - **One call per gesture, one undo step each.** A move is one `arrangement.moveClip()` on drop, a trim one `arrangement.trimClip()` on release (see [the trim entry](#a-clip-trim-previews-in-the-view-and-is-one-undo-step)), a split one `arrangement.splitClip()`. Before, a drag opened an engine transaction at its start and committed it at its end, and a trim called `onTracksChange` on every pointer move.
 - **A move, trim or split made while no engine is attached is kept** (before the first build, during a rebuild), and the next engine plays it. Before, it was not synced and a console warning said so (`engineRef is null — move not synced to adapter`, and the same for a trim and a split). `splitClipAt(trackId, clipId, time)` returns `true` with no engine attached.
@@ -4265,7 +4313,7 @@ In the last release `useClipDragHandlers` took `{ tracks, onTracksChange, sample
 - **A clip still loading** cannot be dragged, trimmed or split: its placeholder has no handles, and `splitClipAt` returns `false` for it.
 - **The handlers' identity:** within one mount of the provider (the arrangement and the provider's trim preview do not change then) `onDragStart` keeps its identity, `onDragMove` changes with `samplesPerPixel` or the sample rate, and `onDragEnd` with `samplesPerPixel`.
 
-In plain JavaScript leftover `tracks`, `onTracksChange`, `samplesPerPixel`, `engineRef` and `isDraggingRef` options are ignored. A leftover `samplesPerPixel` changes nothing when it was `usePlaylistZoom().samplesPerPixel`, as the docs said to pass; a different value (a constant, a state of your own) is now replaced by the provider's zoom level where pixels become samples: the distance of a move and of a trim, and the snapping of a split. TypeScript reports them: `Object literal may only specify known properties` for `useClipDragHandlers`, `Expected 0 arguments, but got 1` for `useClipSplitting`. `ClipCollisionModifier.configure({ tracks, samplesPerPixel })` still takes tracks: give it `usePlaylistTimeline().tracks` (its `tracks` is typed `readonly ClipTrack[]` or a function returning one).
+In plain JavaScript leftover `tracks`, `onTracksChange`, `samplesPerPixel`, `engineRef` and `isDraggingRef` options are ignored. A leftover `samplesPerPixel` changes nothing when it was `useZoom().samplesPerPixel`, as the docs said to pass; a different value (a constant, a state of your own) is now replaced by the provider's zoom level where pixels become samples: the distance of a move and of a trim, and the snapping of a split. TypeScript reports them: `Object literal may only specify known properties` for `useClipDragHandlers`, `Expected 0 arguments, but got 1` for `useClipSplitting`. `ClipCollisionModifier.configure({ tracks, samplesPerPixel })` still takes tracks: give it `useTimeline().tracks` (its `tracks` is typed `readonly ClipTrack[]` or a function returning one).
 
 **Find:** `useClipDragHandlers({` and `useClipSplitting({` with `tracks`, `onTracksChange`, `samplesPerPixel`, `engineRef` or `isDraggingRef`.
 
@@ -4303,9 +4351,9 @@ The clip drags find their clip by id too. The drag data of a clip keeps its shap
 **Replace with:**
 
 ```tsx
-import { useClipSplitting, usePlaylistTimeline } from '@waveform-playlist/browser';
+import { useClipSplitting, useTimeline } from '@waveform-playlist/browser';
 
-const { tracks } = usePlaylistTimeline();
+const { tracks } = useTimeline();
 const { splitClipAt } = useClipSplitting();
 
 // Before
@@ -4350,7 +4398,7 @@ The preview is internal to the library. `useClipDragHandlers` and the clip view 
 
 **Find:** a test or a component that counts track changes during a trim (`onTracksChange` calls in the last release), or reads the tracks while a trim handle is dragged to learn the clip's new bounds.
 
-**Replace with:** read the tracks after the release, from the arrangement (`arrangement.getTracks()`, `useArrangementTracks(arrangement)`) or `usePlaylistTimeline().tracks`. Nothing has to draw the trim during the drag: the library's clip view does.
+**Replace with:** read the tracks after the release, from the arrangement (`arrangement.getTracks()`, `useArrangementTracks(arrangement)`) or `useTimeline().tracks`. Nothing has to draw the trim during the drag: the library's clip view does.
 
 ## Edits and undo work with no engine attached
 
@@ -4370,7 +4418,7 @@ The undo history is the arrangement's: it survives an engine rebuild (an `effect
 
 A mute, solo, volume or pan change is an undo step, in the same history as the clip edits, and an undo or a redo brings back the mix of the state it returns to. With the built-in controls (`<TrackMuteButton />`, `<TrackSoloButton />`, `<TrackVolumeSlider />`, `<TrackPanSlider />`, so also `<WaveformEditor />` and `<DefaultTrackControls>`), Undo after a fader move moves the fader back. A drag of a slider is one step, a key press on it is one (a held arrow key that repeats is one), and a click on mute or solo is one. Before, a mixer change made no step: Undo after a fader move took back the edit before it and left the fader where it was.
 
-A mixer change clears the redo steps, as any other edit does. `usePlaylistMixer().trackStates` and `useTrack()` follow an undo with no code of yours; `useUndoRedo().canUndo` is true after a fader move.
+A mixer change clears the redo steps, as any other edit does. `useMixer().trackStates` and `useTrack()` follow an undo with no code of yours; `useUndoRedo().canUndo` is true after a fader move.
 
 Keyboard Undo (`<KeyboardShortcuts undo />`) does not fire while a slider has focus, and a slider keeps the focus after a mouse drag: press the key after focus has left the slider (a click elsewhere, Tab), or give the page an Undo button (`useEditorControls().undo`, enabled by `useUndoRedo().canUndo`). This is not new (no shortcut fires while an `<input>` has focus); it now matters for the mixer ([#730](https://github.com/naomiaro/waveform-playlist/issues/730)).
 
@@ -4501,7 +4549,7 @@ In plain JavaScript the old call does not work: the arguments are read in the ne
 const recording = useIntegratedRecording(tracks, setTracks, selectedTrackId, { currentTime });
 
 // After
-const arrangement = useArrangement(); // under WaveformPlaylistProvider; or the one you made
+const arrangement = useArrangement(); // under WebAudioProvider; or the one you made
 const recording = useIntegratedRecording(arrangement, selectedTrackId, { currentTime });
 ```
 
@@ -4511,7 +4559,7 @@ const recording = useIntegratedRecording(arrangement, selectedTrackId, { current
 
 While a take records onto a track (`useRecordingSession`, or `setRecordingActive(true, trackId)`), the provider marks that track in the arrangement as the one the take is recording onto (`arrangement.setTrackRecording(trackId, true)`), so what it already holds does not play under the punch-in. That track plays muted for the take; the take's mute is not an undo step, and undo and redo do not change it. Before (the last stable release), the provider muted the track in the engine for the take while the mixer and the Mute button still showed it unmuted; a mute or an unmute made during the take went to the engine (an unmute made the track heard under the take), and when the take ended the provider set the engine's mute from before the take back, whatever the Mute button showed. Now:
 
-- `usePlaylistMixer().trackStates` and the track's Mute button show it muted during the take: its `muted` is the track's own mute or the take's mute;
+- `useMixer().trackStates` and the track's Mute button show it muted during the take: its `muted` is the track's own mute or the take's mute;
 - `arrangement.getMixer()` holds the track's own mute, which the take does not change: a mute set on that track during the take stays after it, and the mute from before the take is not written back (there is nothing to write back);
 - the built-in `<TrackMuteButton />` of that track is disabled during the take; solo, volume and pan stay enabled;
 - `useTrack().isRecording` is true for that track, for a mute control of your own;
@@ -4534,7 +4582,7 @@ const { muted, isRecording, setMuted } = useTrack();
 ```tsx
 // Is the track heard? Its own mute or the take's mute
 const silent = arrangement.getMixer().get(id)?.muted || arrangement.recordingTrackIds.has(id);
-// or, under the provider: usePlaylistMixer().trackStates[i].muted
+// or, under the provider: useMixer().trackStates[i].muted
 ```
 
 Code that saved a track's mute before a take and set it back after can go.
@@ -4598,7 +4646,7 @@ const { tracks, loading, error } = useMidiTracks([{ src: '/music/song.mid' }], {
 });
 if (loading) return <p>Loading MIDI…</p>;
 if (error) return <p>Error: {error}</p>;
-return <WaveformPlaylistProvider tracks={tracks}>…</WaveformPlaylistProvider>;
+return <WebAudioProvider tracks={tracks}>…</WebAudioProvider>;
 
 // After
 import { loadMidiTracks } from '@dawcore/midi';
@@ -4626,7 +4674,7 @@ useEffect(() => {
 
 if (error) return <p>Error: {error}</p>;
 if (!loaded) return <p>Loading MIDI…</p>;
-return <WaveformPlaylistProvider arrangement={arrangement}>…</WaveformPlaylistProvider>;
+return <WebAudioProvider arrangement={arrangement}>…</WebAudioProvider>;
 ```
 
 Render the provider after the tracks are in: the playlist's ready happens once per mount and waits only for audio sources ([MIDI guide](/docs/react/guides/midi#basic-usage)). `sampleRate` means what it meant for the hook; the MIDI guide recommends passing the rate of the context the playlist plays on (`getGlobalAudioContext().sampleRate` with the default adapter) rather than a fixed number.
@@ -4669,7 +4717,7 @@ What goes with it:
 
 In plain JavaScript a leftover `annotationList.annotations` or `onAnnotationsChange` is ignored: the provider shows no annotations, and nothing warns. TypeScript reports both.
 
-**Find:** `onAnnotationsChange=` on `WaveformPlaylistProvider` or `MediaElementPlaylistProvider`; `annotations` inside their `annotationList`; the `useState` that held those annotations.
+**Find:** `onAnnotationsChange=` on `WebAudioProvider` or `MediaElementProvider`; `annotations` inside their `annotationList`; the `useState` that held those annotations.
 
 **Replace with:**
 
@@ -4677,7 +4725,7 @@ In plain JavaScript a leftover `annotationList.annotations` or `onAnnotationsCha
 // Before
 const [annotations, setAnnotations] = useState<AnnotationData[]>(initialAnnotations);
 
-<WaveformPlaylistProvider
+<WebAudioProvider
   arrangement={arrangement}
   annotationList={{ annotations, editable: true }}
   onAnnotationsChange={(next) => {
@@ -4688,7 +4736,7 @@ const [annotations, setAnnotations] = useState<AnnotationData[]>(initialAnnotati
   <AnnotationProvider>
     <Waveform />
   </AnnotationProvider>
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 
 // After
 import { useCreateAnnotationStore, useStoredAnnotations } from '@waveform-playlist/browser';
@@ -4700,7 +4748,7 @@ useEffect(() => {
   save(annotations);
 }, [annotations]);
 
-<WaveformPlaylistProvider
+<WebAudioProvider
   arrangement={arrangement}
   annotationStore={annotationStore}
   annotationList={{ editable: true }}
@@ -4708,7 +4756,7 @@ useEffect(() => {
   <AnnotationProvider>
     <Waveform />
   </AnnotationProvider>
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 ```
 
 The effect above also runs once on mount, with the initial annotations. To save only the changes, subscribe instead: `useEffect(() => annotationStore.subscribe(() => save(annotationStore.getAnnotations())), [annotationStore])`.
@@ -4941,7 +4989,7 @@ Reading the removed `trackSpectrogramOverrides` gives `undefined`, so `.get(…)
 
 **Find:** `trackSpectrogramOverrides` and `TrackSpectrogramOverrides`.
 
-**Replace with:** the track's own fields, from `usePlaylistTimeline().tracks` (or `arrangement.getTracks()`):
+**Replace with:** the track's own fields, from `useTimeline().tracks` (or `arrangement.getTracks()`):
 
 ```ts
 // Before
@@ -4965,7 +5013,7 @@ An app that keeps its own copy of the tracks and hands them to `arrangement.setT
 - **An engine build that fails during playback shows stopped.** When a rebuild started during playback and the new engine cannot be built, `isPlaying` turns false and the cursor stays where it was; nothing starts by itself after a later successful build.
 - **A load in flight across an engine rebuild** carries on with the previous adapter's `AudioContext`. A `createAdapter` whose adapter closes its context in `dispose()` can make such a load fail; `arrangement.retry(src)` loads it again.
 - **Loading is aborted and restarted around an `<Activity>` hide**: the provider gives the arrangement its decode context on mount and takes it back on unmount or a hide; loads in flight are aborted and start again on the reveal.
-- **`useArrangement()`** is new: the provider's arrangement, below `WaveformPlaylistProvider`.
+- **`useArrangement()`** is new: the provider's arrangement, below `WebAudioProvider`.
 
 **Find:** nothing to change for these unless your code depended on the old behaviour (a playback that resumed after a failed rebuild, an adapter that closes its context).
 
@@ -5020,8 +5068,8 @@ They were the provider's own hooks: they took an engine ref and held a copy of t
 const { samplesPerPixel, zoomIn, zoomOut, canZoomIn, canZoomOut } = useZoomControls({ engineRef, initialSamplesPerPixel });
 const { masterVolume, setMasterVolume } = useMasterVolume({ engineRef });
 // After
-const { samplesPerPixel, canZoomIn, canZoomOut } = usePlaylistZoom();
-const { masterVolume } = usePlaylistMixer();
+const { samplesPerPixel, canZoomIn, canZoomOut } = useZoom();
+const { masterVolume } = useMixer();
 const { zoomIn, zoomOut, setMasterVolume } = useEditorControls();
 ```
 
@@ -5031,15 +5079,15 @@ const { zoomIn, zoomOut, setMasterVolume } = useEditorControls();
 
 | Removed | What it did | Replace with |
 | --- | --- | --- |
-| `theme` of `Playlist` (it was required) | nothing: the component reads the theme from styled-components | remove the prop |
-| `StyledPlaylist` | `Playlist` with the theme injected into the unread `theme` prop | `Playlist` |
+| `theme` of `WaveformFrame` (it was required) | nothing: the component reads the theme from styled-components | remove the prop |
+| `StyledPlaylist` | `WaveformFrame` with the theme injected into the unread `theme` prop | `WaveformFrame` |
 | `LoopRegion`, `LoopRegionProps` | an overlay with two markers; the views draw the loop with `TimescaleLoopRegion`, which stays | `TimescaleLoopRegion`, or an overlay of your own |
 | `trackIndex`, `clipIndex` of `ClipHeader` and `ClipBoundary` | nothing (`Clip` keeps both: they are in the drag data) | remove the props |
 | `isOverlay` of `Clip` | drew the clip in the flow (not at its position) for a drag overlay, without drag or trim handles; nothing in the packages renders a drag overlay | no replacement: a `Clip` is placed at its `startSample`. A copy left with `isOverlay` in plain JavaScript is now a real clip: with `showHeader` (and without `disableHeaderDrag`) it registers the header and both edges as draggables under the clip's own ids, beside the clip it copies |
 | `offset` of `Track` (the views passed 0) | a `padding-left` inside the track. It moved only children placed in the flow, such as a `Channel` rendered straight in the track; a `Clip` sets its own `left` and was not moved | remove it; for content of your own, a wrapper with `padding-left`. The track's row element no longer has an inline `padding-left: 0px`, so a `padding-left` your CSS gives that element now applies |
 | `offset` of `AnnotationBoxesWrapper` (`@waveform-playlist/annotations`) | a `padding-left` inside the wrapper. It moved only children placed in the flow; an `AnnotationBox` sets its own `left` and was not moved | remove it; for content of your own, a wrapper with `padding-left` |
 | `samplesPerPixel` of `SpectrogramChannel` (it was required) | nothing | remove the prop |
-| `samplesPerPixel` of `SmartChannel` | overrode the `PlaylistInfoContext` value for a piano roll (the spectrogram did not read it) | the `samplesPerPixel` of the `PlaylistInfoContext` value around it |
+| `samplesPerPixel` of `SmartChannel` | overrode the `WaveformViewInfoContext` value for a piano roll (the spectrogram did not read it) | the `samplesPerPixel` of the `WaveformViewInfoContext` value around it |
 | `label` of `TrackMenuItem` | nothing: `TrackMenu` draws each item's `content` | remove the field |
 
 In plain JavaScript a leftover prop is ignored (`isOverlay` aside, above); for `offset` that removes the padding it made, which moved no clip and no annotation box, and for `SmartChannel`'s `samplesPerPixel` the context's value is used. TypeScript reports each one.
@@ -5050,11 +5098,11 @@ In plain JavaScript a leftover prop is ignored (`isOverlay` aside, above); for `
 
 ```tsx
 // Before
-<Playlist theme={theme} tracksWidth={width}>{rows}</Playlist>
+<WaveformFrame theme={theme} tracksWidth={width}>{rows}</WaveformFrame>
 <ClipBoundary clipId={id} trackIndex={t} clipIndex={c} edge="left" />
 <SpectrogramChannel index={0} length={w} waveHeight={80} samplesPerPixel={1024} clipId={id} onCanvasRegister={reg} onCanvasUnregister={unreg} />
 // After
-<Playlist tracksWidth={width}>{rows}</Playlist>
+<WaveformFrame tracksWidth={width}>{rows}</WaveformFrame>
 <ClipBoundary clipId={id} edge="left" />
 <SpectrogramChannel index={0} length={w} waveHeight={80} clipId={id} onCanvasRegister={reg} onCanvasUnregister={unreg} />
 ```
@@ -5204,13 +5252,13 @@ The fades are also the `fadeIn` and `fadeOut` of the `track` you give the provid
 
 **Package:** `@waveform-playlist/browser`.
 
-`MediaElementPlaylistProvider` read `samplesPerPixel` once, at mount. There is no zoom control under this provider, so the prop is the only place the zoom level is set, and the provider now follows it: a new value redraws the waveform at it (`usePlaylistZoom().samplesPerPixel` takes it), and the player is not rebuilt. The view stays anchored as described in [the next entry](#a-zoom-change-keeps-the-pointer-the-selection-the-cursor-or-the-centre-in-place).
+`MediaElementProvider` read `samplesPerPixel` once, at mount. There is no zoom control under this provider, so the prop is the only place the zoom level is set, and the provider now follows it: a new value redraws the waveform at it (`useZoom().samplesPerPixel` takes it), and the player is not rebuilt. The view stays anchored as described in [the next entry](#a-zoom-change-keeps-the-pointer-the-selection-the-cursor-or-the-centre-in-place).
 
-A value finer than the waveform data (below its `scale`, the samples per pixel the `.dat` file was made at) is drawn at the data's own resolution, and `usePlaylistZoom().samplesPerPixel` reports that value. Before, such a value (at mount) left the track's row empty, with the console warning `Failed to extract peaks from waveform data: … Zoom level … too low`.
+A value finer than the waveform data (below its `scale`, the samples per pixel the `.dat` file was made at) is drawn at the data's own resolution, and `useZoom().samplesPerPixel` reports that value. Before, such a value (at mount) left the track's row empty, with the console warning `Failed to extract peaks from waveform data: … Zoom level … too low`.
 
-`automaticScroll` (both providers) and the `samplesPerPixel` of `WaveformPlaylistProvider` stay initial values. The provider owns them afterwards (`setAutomaticScroll` of `usePlaybackControls()`; `zoomIn` and `zoomOut` of `useEditorControls()`), and a later change of the prop is not followed, as before.
+`automaticScroll` (both providers) and the `samplesPerPixel` of `WebAudioProvider` stay initial values. The provider owns them afterwards (`setAutomaticScroll` of `usePlaybackControls()`; `zoomIn` and `zoomOut` of `useEditorControls()`), and a later change of the prop is not followed, as before.
 
-**Find:** a `samplesPerPixel` on `MediaElementPlaylistProvider` that changes after mount (state of the app, a prop passed down). If the old behaviour, a level fixed at mount, is what you want, pass a value that does not change.
+**Find:** a `samplesPerPixel` on `MediaElementProvider` that changes after mount (state of the app, a prop passed down). If the old behaviour, a level fixed at mount, is what you want, pass a value that does not change.
 
 **Replace with:** nothing to change: the change now shows.
 
@@ -5218,25 +5266,25 @@ A value finer than the waveform data (below its `scale`, the samples per pixel t
 
 **Package:** `@waveform-playlist/browser` (both providers).
 
-When the zoom level changes (`zoomIn()` / `zoomOut()` of `useEditorControls()`, the MediaElement provider's `samplesPerPixel` prop), the view keeps one point in place, as far as the scroll range allows. Before, `WaveformPlaylistProvider` kept the centre of the view (except on an empty timeline, below); the MediaElement player could not change its zoom until this release. The point is the first of:
+When the zoom level changes (`zoomIn()` / `zoomOut()` of `useEditorControls()`, the MediaElement provider's `samplesPerPixel` prop), the view keeps one point in place, as far as the scroll range allows. Before, `WebAudioProvider` kept the centre of the view (except on an empty timeline, below); the MediaElement player could not change its zoom until this release. The point is the first of:
 
 1. **The time under a mouse or pen hovering over the timeline** (the tracks or the ruler), hit-tested at the zoom: an element drawn above the timeline (a toolbar, a popover) is not the timeline. A touch does not hover: after a tap this step is passed over.
 2. **A selected range that is on screen** and does not fill the view: its centre, or the centre of its visible part when its centre is off screen. A point selection (after a click) is not a range.
 3. **The cursor** (where Play starts; the playhead during playback), when it is on screen.
 4. **The centre of the view.**
 
-A click on the Zoom In or Zoom Out button puts the pointer on the button, so the buttons use the range, the cursor or the centre. Pressed from the keyboard while the mouse rests over the timeline, they keep the time under the mouse. On an empty timeline `WaveformPlaylistProvider` left the view alone on a zoom; it now anchors too (at scroll 0 with the cursor at 0, the start stays in view). With automatic scroll on (and audio on the timeline), the playhead is centred again on the next frame of playback.
+A click on the Zoom In or Zoom Out button puts the pointer on the button, so the buttons use the range, the cursor or the centre. Pressed from the keyboard while the mouse rests over the timeline, they keep the time under the mouse. On an empty timeline `WebAudioProvider` left the view alone on a zoom; it now anchors too (at scroll 0 with the cursor at 0, the start stays in view). With automatic scroll on (and audio on the timeline), the playhead is centred again on the next frame of playback.
 
 Two more changes:
 
-- **A zoom out from a scrolled view no longer jumps.** `WaveformPlaylistProvider` read the scroll position after the content had shrunk, when the browser had already clamped it to the new width, and kept the wrong time at the centre (on the multi-clip example, a Zoom Out from the middle of the timeline moved the centre by 12% of the timeline's length: `e2e/multi-clip.spec.ts`, "a zoom button keeps the time at the centre of the view where it is", run against the previous provider). The anchor now starts from the position before the zoom.
+- **A zoom out from a scrolled view no longer jumps.** `WebAudioProvider` read the scroll position after the content had shrunk, when the browser had already clamped it to the new width, and kept the wrong time at the centre (on the multi-clip example, a Zoom Out from the middle of the timeline moved the centre by 12% of the timeline's length: `e2e/multi-clip.spec.ts`, "a zoom button keeps the time at the centre of the view where it is", run against the previous provider). The anchor now starts from the position before the zoom.
 - **The scroll is set before the new zoom is painted** (a layout effect), not after (an effect).
 
 A Ctrl/⌘ + wheel or pinch zoom gesture is not part of the library yet: [#933](https://github.com/naomiaro/waveform-playlist/issues/933).
 
 **Find:** code that sets the scroll container's `scrollLeft` after a zoom of its own, to keep a point in view: in a `useEffect` it now runs after the provider's adjustment and replaces it (before, the provider's ran after it).
 
-**Replace with:** nothing for most apps. To keep a point the four steps do not cover (a marker, an annotation, the playhead while a range is on screen), set `scrollLeft` in a `useEffect` that depends on `usePlaylistZoom().samplesPerPixel`, in a component below the provider. A `useLayoutEffect` there would not do: a child's layout effects run before the provider's, whose adjustment would replace the value.
+**Replace with:** nothing for most apps. To keep a point the four steps do not cover (a marker, an annotation, the playhead while a range is on screen), set `scrollLeft` in a `useEffect` that depends on `useZoom().samplesPerPixel`, in a component below the provider. A `useLayoutEffect` there would not do: a child's layout effects run before the provider's, whose adjustment would replace the value.
 
 ## `AnnotationIntegrationProvider` and `SpectrogramIntegrationProvider` are replaced by their contexts
 
@@ -5278,13 +5326,13 @@ const items = spectrogramMenuItems({ renderMode, onRenderModeChange, onOpenSetti
 
 ## Selection, loop, zoom, selected track and master volume are the provider's
 
-**Package:** `@waveform-playlist/browser`, `WaveformPlaylistProvider`.
+**Package:** `@waveform-playlist/browser`, `WebAudioProvider`.
 
 The provider now owns these five values and gives them to its engine. Before, the engine owned them and the provider followed the engine's `statechange` event.
 
 What this fixes: a call to `setSelection`, `setLoopEnabled`, `setLoopRegion`, `clearLoopRegion`, `setSelectedTrackId`, `zoomIn` or `zoomOut` made while the provider had no engine did nothing. That is before the first engine of a mount exists, and while a new engine is being built after the `effects` function or the `zoomLevels` changed. These calls now take effect at once, and the next engine starts with the values.
 
-What changes for an app: a call made on the engine object itself is no longer followed. `playoutRef.current.setSelection(1, 2)` or `playoutRef.current.zoomIn()` (the engine from `useEngineRefs()`) changes that engine's copy only: the highlight, the zoom and the values of `useSelection()`, `useLoop()`, `usePlaylistZoom()`, `useSelectedTrackId()` and `usePlaylistMixer().masterVolume` stay as they were, and the next engine the provider builds starts with the provider's values. `setLoopRegion`, `setLoopEnabled` and `setMasterVolume` called on the engine still reach the audio until then.
+What changes for an app: a call made on the engine object itself is no longer followed. `playoutRef.current.setSelection(1, 2)` or `playoutRef.current.zoomIn()` (the engine from `useEngineRefs()`) changes that engine's copy only: the highlight, the zoom and the values of `useSelection()`, `useLoop()`, `useZoom()`, `useSelectedTrackId()` and `useMixer().masterVolume` stay as they were, and the next engine the provider builds starts with the provider's values. `setLoopRegion`, `setLoopEnabled` and `setMasterVolume` called on the engine still reach the audio until then.
 
 `canZoomIn` and `canZoomOut` are now right from the first render. Before, both were `true` until the first engine existed.
 
@@ -5368,7 +5416,7 @@ await exportWav(tracks, trackStates, {
   createOfflineTrackEffects: trackFx.createOfflineTrackEffectsFunction,
 });
 
-// After (`tracks` is `usePlaylistTimeline().tracks`, the tracks the button exports)
+// After (`tracks` is `useTimeline().tracks`, the tracks the button exports)
 <ExportWavButton trackId={tracks[0]?.id} filename="stem" />
 <ExportWavButton effectsFunction={offlineMaster} />
 <ExportWavButton />

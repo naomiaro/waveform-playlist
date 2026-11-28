@@ -234,10 +234,10 @@ function App() {
   const masterFx = useDynamicEffects();
 
   return (
-    <WaveformPlaylistProvider effects={masterFx.masterEffects} arrangement={arrangement}>
+    <WebAudioProvider effects={masterFx.masterEffects} arrangement={arrangement}>
       <EffectsRack masterFx={masterFx} />
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 
@@ -322,7 +322,7 @@ If a change cannot be wired (for example an effect whose nodes belong to another
 `useTrackDynamicEffects()` keeps one chain per track id. Pass its `getTrackEffectsFunction` to the provider's `trackEffects` prop, and read one track's chain with `useActiveEffects(getTrackEffects(trackId))`.
 
 ```tsx
-import { WaveformPlaylistProvider, Waveform, useArrangementTracks } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform, useArrangementTracks } from '@waveform-playlist/browser';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
   useTrackDynamicEffects,
@@ -337,12 +337,12 @@ function App({ arrangement }: { arrangement: Arrangement }) {
   // The provider looks a track's effects function up by track id: nothing is
   // attached to the track objects.
   return (
-    <WaveformPlaylistProvider arrangement={arrangement} trackEffects={trackFx.getTrackEffectsFunction}>
+    <WebAudioProvider arrangement={arrangement} trackEffects={trackFx.getTrackEffectsFunction}>
       {tracks.map((track) => (
         <TrackRack key={track.id} trackId={track.id} trackFx={trackFx} />
       ))}
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 
@@ -412,14 +412,14 @@ Bypassed effects are left out of a WAV export.
 Pass the offline effects functions to `useExportWav()` or `ExportWavButton`. Both hooks always return a function, the same one on every call, and it reads the chain when the export runs. With no active effect it passes the audio straight through.
 
 ```tsx
-import { usePlaylistTimeline, usePlaylistMixer } from '@waveform-playlist/browser';
+import { useTimeline, useMixer } from '@waveform-playlist/browser';
 import {
   useExportWav,
   type UseDynamicEffectsReturn,
   type UseTrackDynamicEffectsReturn,
 } from '@waveform-playlist/browser/tone';
 
-// Rendered inside WaveformPlaylistProvider. masterFx and trackFx are the
+// Rendered inside WebAudioProvider. masterFx and trackFx are the
 // objects returned by the single useDynamicEffects() / useTrackDynamicEffects()
 // calls in the component that renders the provider.
 function ExportButton({
@@ -429,8 +429,8 @@ function ExportButton({
   masterFx: UseDynamicEffectsReturn;
   trackFx: UseTrackDynamicEffectsReturn;
 }) {
-  const { tracks } = usePlaylistTimeline();
-  const { trackStates } = usePlaylistMixer();
+  const { tracks } = useTimeline();
+  const { trackStates } = useMixer();
   const { exportWav, isExporting } = useExportWav();
 
   const handleExport = async () => {

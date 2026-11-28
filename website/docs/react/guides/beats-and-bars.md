@@ -12,14 +12,14 @@ Waveform Playlist can display a musical timescale with bar and beat markers inst
 Wrap your playlist content with `BeatsAndBarsProvider` from `@waveform-playlist/ui-components`:
 
 ```tsx
-import { WaveformPlaylistProvider, WaveformEditor } from '@waveform-playlist/browser';
+import { WebAudioProvider, WaveformEditor } from '@waveform-playlist/browser';
 import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
 
-<WaveformPlaylistProvider arrangement={arrangement}>
+<WebAudioProvider arrangement={arrangement}>
   <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]} snapTo="beat">
     <WaveformEditor />
   </BeatsAndBarsProvider>
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 ```
 
 `<WaveformEditor />` is `<Waveform />` with clip headers and fade curves; both draw the timescale. When `BeatsAndBarsProvider` is present, the timescale automatically switches from temporal (minutes:seconds) to bar and beat markers.
@@ -38,16 +38,16 @@ import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
 Wrap the view with `ClipInteractionProvider` to enable drag/move/trim with snap-to-grid. Set `snap` to enable snapping — it auto-detects beats mode from `BeatsAndBarsProvider` context:
 
 ```tsx
-import { WaveformPlaylistProvider, WaveformEditor, ClipInteractionProvider } from '@waveform-playlist/browser';
+import { WebAudioProvider, WaveformEditor, ClipInteractionProvider } from '@waveform-playlist/browser';
 import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
 
-<WaveformPlaylistProvider arrangement={arrangement}>
+<WebAudioProvider arrangement={arrangement}>
   <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]} snapTo="beat">
     <ClipInteractionProvider snap>
       <WaveformEditor />
     </ClipInteractionProvider>
   </BeatsAndBarsProvider>
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 ```
 
 `ClipInteractionProvider` handles all the drag sensors, collision detection, snap modifiers, and drag handlers internally. Clips inside a `ClipInteractionProvider` can be dragged and trimmed; `Waveform` needs no prop for it.

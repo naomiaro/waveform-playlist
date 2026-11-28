@@ -23,7 +23,7 @@
 import type { AudioClip, ClipTrack, PeakData } from '@waveform-playlist/core';
 import type WaveformData from 'waveform-data';
 import { extractPeaksFromWaveformDataFull } from '../waveformDataLoader';
-import type { ClipPeaks, TrackClipPeaks } from '../WaveformPlaylistContext';
+import type { ClipPeaks, TrackClipPeaks } from '../WebAudioProvider';
 import { sameItems } from './sameItems';
 
 export interface DerivePeaksOptions {

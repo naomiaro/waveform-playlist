@@ -12,7 +12,7 @@ import { ThemeProvider } from 'styled-components';
 import { DragDropProvider } from '@dnd-kit/react';
 import { Clip } from '../components/Clip';
 import { ClipPlaceholderBody } from '../components/ClipPlaceholderBody';
-import { defaultTheme, type WaveformGradient, type WaveformPlaylistTheme } from '../wfpl-theme';
+import { defaultTheme, type WaveformGradient, type WaveformTheme } from '../wfpl-theme';
 
 afterEach(cleanup);
 
@@ -21,7 +21,7 @@ const DURATION_SAMPLES = 48000;
 const CLIP_WIDTH_PX = DURATION_SAMPLES / SAMPLES_PER_PIXEL;
 
 interface Options {
-  theme?: Partial<WaveformPlaylistTheme>;
+  theme?: Partial<WaveformTheme>;
   isSelected?: boolean;
   showHeader?: boolean;
 }

@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createClip, createTrack } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { ArrangementImpl as Arrangement } from '../arrangement/Arrangement';
-import { PlaylistEngine } from '../PlaylistEngine';
+import { EditorEngine } from '../EditorEngine';
 import { pushStep, undoStep, redoStep, beginBase, EMPTY_HISTORY } from '../arrangement/history';
 import type { SavedState } from '../arrangement/history';
 import { EMPTY_MIXER } from '../arrangement/mixer';
@@ -311,7 +311,7 @@ describe('frozen tracks', () => {
 
 describe('the engine hands out the arrangement’s array', () => {
   it('getState().tracks is the same array across calls and across selection, zoom, loop and playback changes', () => {
-    const engine = new PlaylistEngine({ sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     const tracks = engine.getState().tracks;
 
@@ -327,7 +327,7 @@ describe('the engine hands out the arrangement’s array', () => {
   });
 
   it('getState().tracks is a new array after a track change, with untouched tracks the same objects', () => {
-    const engine = new PlaylistEngine({ sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     const before = engine.getState().tracks;
     engine.moveClip('A', 'a1', 1000);
@@ -338,7 +338,7 @@ describe('the engine hands out the arrangement’s array', () => {
   });
 
   it('a state handed to a listener keeps its tracks when the engine changes afterwards', () => {
-    const engine = new PlaylistEngine({ sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ sampleRate: SAMPLE_RATE });
     const states: Array<{ tracks: readonly ClipTrack[] }> = [];
     engine.on('statechange', (state) => states.push(state));
     engine.setTracks(fixture());
@@ -352,7 +352,7 @@ describe('the engine hands out the arrangement’s array', () => {
 
   it('an undo sends the adapter only the tracks that differ', () => {
     const adapter = recordingAdapter();
-    const engine = new PlaylistEngine({ adapter, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ adapter, sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     engine.moveClip('B', 'b1', 1000);
     adapter.reset();

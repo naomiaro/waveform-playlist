@@ -13,9 +13,9 @@ import type {
   TrackEffectsFunction,
   SoundFontCache,
 } from '@waveform-playlist/playout';
-import type { Arrangement, PlaylistEngine, PlayoutAdapter } from '@waveform-playlist/engine';
+import type { Arrangement, EditorEngine, PlayoutAdapter } from '@waveform-playlist/engine';
 import { type Fade, type MidiNoteData } from '@waveform-playlist/core';
-import { type WaveformPlaylistTheme } from '@waveform-playlist/ui-components';
+import { type WaveformTheme } from '@waveform-playlist/ui-components';
 import { syncSoundFontCacheToAdapter } from './soundFontSync';
 import type { TrackDragPreview } from './utils/trackOrderPreview';
 import type { PanLaw, PeakData } from '@waveform-playlist/core';
@@ -53,7 +53,7 @@ import { useArrangementKey } from './providerInternals/arrangementIdentity';
  *
  * `isPlaceholder` is true for the record of a clip whose audio is still loading
  * (`placeholderPeaks`): it is drawn without drag or trim handles, and there is
- * NO clip for it in `usePlaylistTimeline().tracks`, so look it up by `clipId`,
+ * NO clip for it in `useTimeline().tracks`, so look it up by `clipId`,
  * never by position. Every other record has it false.
  */
 export interface ClipPeaks {
@@ -106,11 +106,11 @@ import {
   PlaybackControlsContext,
   PlaybackRateContext,
   PlaybackRefsContext,
-  PlaylistMixerContext,
-  PlaylistSettingsContext,
-  PlaylistTimelineContext,
-  PlaylistViewContext,
-  PlaylistZoomContext,
+  MixerContext,
+  DisplaySettingsContext,
+  TimelineContext,
+  AudioSettingsContext,
+  ZoomContext,
   SelectedTrackIdContext,
   SelectedRowContext,
   SelectionContext,
@@ -128,18 +128,18 @@ import {
   type LoopContextValue,
   type PlaybackControlsContextValue,
   type PlaybackRefsContextValue,
-  type PlaylistMixerContextValue,
-  type PlaylistSettingsContextValue,
-  type PlaylistTimelineContextValue,
-  type PlaylistViewContextValue,
-  type PlaylistZoomContextValue,
+  type MixerContextValue,
+  type DisplaySettingsContextValue,
+  type TimelineContextValue,
+  type AudioSettingsContextValue,
+  type ZoomContextValue,
   type SelectedTrackIdContextValue,
   type SelectionContextValue,
   type TrackReorderPreviewContextValue,
   type UndoRedoContextValue,
-} from './contexts/playlistContexts';
+} from './contexts/providerContexts';
 
-export interface WaveformPlaylistProviderProps {
+export interface WebAudioProviderProps {
   /**
    * What the provider plays and draws: the tracks, their mix, the undo
    * history and the loading of their audio (#812). Make it with
@@ -170,7 +170,7 @@ export interface WaveformPlaylistProviderProps {
    * followed.
    */
   automaticScroll?: boolean;
-  theme?: Partial<WaveformPlaylistTheme>;
+  theme?: Partial<WaveformTheme>;
   /**
    * The owner of the annotations (#867): make it with
    * `useCreateAnnotationStore` and change the annotations with its methods.
@@ -237,7 +237,7 @@ export interface WaveformPlaylistProviderProps {
   children: ReactNode;
 }
 
-export const WaveformPlaylistProvider: React.FC<WaveformPlaylistProviderProps> = (props) => {
+export const WebAudioProvider: React.FC<WebAudioProviderProps> = (props) => {
   // A new arrangement object is a new playlist: everything below mounts again.
   const key = useArrangementKey(props.arrangement);
   return <ProviderOnArrangement key={key} {...props} />;
@@ -255,11 +255,11 @@ function toVisualTime(rawTime: number): number {
 
 /** What a new engine is given and how the provider follows it; set after the hooks that own it. */
 interface EngineFollowers {
-  seed: (engine: PlaylistEngine) => void;
-  follow: (engine: PlaylistEngine) => void;
+  seed: (engine: EditorEngine) => void;
+  follow: (engine: EditorEngine) => void;
 }
 
-const ProviderOnArrangement: React.FC<WaveformPlaylistProviderProps> = ({
+const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   arrangement,
   mono = false,
   samplesPerPixel: initialSamplesPerPixel = 1024,
@@ -402,14 +402,8 @@ const ProviderOnArrangement: React.FC<WaveformPlaylistProviderProps> = ({
   // What a new engine is given comes from the hooks below, which need the
   // engine ref first; these two reach them through a ref set after them.
   const followersRef = useRef<EngineFollowers | null>(null);
-  const seedEngine = useCallback(
-    (engine: PlaylistEngine) => followersRef.current?.seed(engine),
-    []
-  );
-  const onEngine = useCallback(
-    (engine: PlaylistEngine) => followersRef.current?.follow(engine),
-    []
-  );
+  const seedEngine = useCallback((engine: EditorEngine) => followersRef.current?.seed(engine), []);
+  const onEngine = useCallback((engine: EditorEngine) => followersRef.current?.follow(engine), []);
 
   // The engine around the arrangement: built on mount and when `effects` or
   // the zoom levels change, disposed in every cleanup (#812). A track edit
@@ -618,7 +612,7 @@ const ProviderOnArrangement: React.FC<WaveformPlaylistProviderProps> = ({
   }, [adapterRef]);
 
   // Engine-initiated stop mirror (final-review CRITICAL 1, #608 follow-up).
-  // PlaylistEngine self-stops when a bounded play(start, end) completes on
+  // EditorEngine self-stops when a bounded play(start, end) completes on
   // an adapter that reports onPlaybackEnded (Tone) — see engine CLAUDE.md
   // "onPlaybackEnded hook". That self-stop rewinds the engine's own current
   // time to playStartPosition BEFORE the rAF loop's own end-of-playback
@@ -642,7 +636,7 @@ const ProviderOnArrangement: React.FC<WaveformPlaylistProviderProps> = ({
   // as plain refs, not batched state — simply overwrites the mirror's write
   // with no other code observing the transient value in between.
   const mirrorEngineStop = useCallback(
-    (engine: PlaylistEngine) => {
+    (engine: EditorEngine) => {
       if (suppressEngineStopMirrorRef.current) return;
       setIsPlaying(false);
       stopAnimationFrameLoop();
@@ -1444,7 +1438,7 @@ const ProviderOnArrangement: React.FC<WaveformPlaylistProviderProps> = ({
     ]
   );
 
-  const viewValue: PlaylistViewContextValue = useMemo(
+  const viewValue: AudioSettingsContextValue = useMemo(
     () => ({
       sampleRate,
       mono,
@@ -1453,12 +1447,12 @@ const ProviderOnArrangement: React.FC<WaveformPlaylistProviderProps> = ({
     [sampleRate, mono, indefinitePlayback]
   );
 
-  const settingsValue: PlaylistSettingsContextValue = useMemo(
+  const settingsValue: DisplaySettingsContextValue = useMemo(
     () => ({ timeFormat, isAutomaticScroll }),
     [timeFormat, isAutomaticScroll]
   );
 
-  const zoomValue: PlaylistZoomContextValue = useMemo(
+  const zoomValue: ZoomContextValue = useMemo(
     () => ({ samplesPerPixel, canZoomIn: zoom.canZoomIn, canZoomOut: zoom.canZoomOut }),
     [samplesPerPixel, zoom.canZoomIn, zoom.canZoomOut]
   );
@@ -1467,13 +1461,13 @@ const ProviderOnArrangement: React.FC<WaveformPlaylistProviderProps> = ({
   // the trim preview, #812), on a zoom (the peaks are computed per zoom
   // level) and when audio arrives for a clip.
   const { peaksDataArray, trackStates } = view;
-  const timelineValue: PlaylistTimelineContextValue = useMemo(
+  const timelineValue: TimelineContextValue = useMemo(
     () => ({ tracks, peaksDataArray, duration, isReady }),
     [tracks, peaksDataArray, duration, isReady]
   );
 
   // Changes on every mute, solo, volume or pan change.
-  const mixerValue: PlaylistMixerContextValue = useMemo(
+  const mixerValue: MixerContextValue = useMemo(
     () => ({ trackStates, masterVolume }),
     [trackStates, masterVolume]
   );
@@ -1500,9 +1494,9 @@ const ProviderOnArrangement: React.FC<WaveformPlaylistProviderProps> = ({
                     <TrimPreviewPeaksContext value={trimPreviewPeaks}>
                       <PlaybackControlsContext value={controlsValue}>
                         <EditorControlsContext value={editorControlsValue}>
-                          <PlaylistViewContext value={viewValue}>
-                            <PlaylistSettingsContext value={settingsValue}>
-                              <PlaylistZoomContext value={zoomValue}>
+                          <AudioSettingsContext value={viewValue}>
+                            <DisplaySettingsContext value={settingsValue}>
+                              <ZoomContext value={zoomValue}>
                                 <UndoRedoContext value={undoRedoValue}>
                                   <SelectedTrackIdContext value={selectedTrackIdValue}>
                                     <SelectedRowContext value={selectedTrackIdValue}>
@@ -1518,17 +1512,15 @@ const ProviderOnArrangement: React.FC<WaveformPlaylistProviderProps> = ({
                                                     <TrackReorderPreviewContext
                                                       value={reorderPreviewValue}
                                                     >
-                                                      <PlaylistMixerContext value={mixerValue}>
-                                                        <PlaylistTimelineContext
-                                                          value={timelineValue}
-                                                        >
+                                                      <MixerContext value={mixerValue}>
+                                                        <TimelineContext value={timelineValue}>
                                                           <RecordingTrackContext
                                                             value={editing.recordingTrack}
                                                           >
                                                             {children}
                                                           </RecordingTrackContext>
-                                                        </PlaylistTimelineContext>
-                                                      </PlaylistMixerContext>
+                                                        </TimelineContext>
+                                                      </MixerContext>
                                                     </TrackReorderPreviewContext>
                                                   </SelectionContext>
                                                 </CurrentTimeContext>
@@ -1540,9 +1532,9 @@ const ProviderOnArrangement: React.FC<WaveformPlaylistProviderProps> = ({
                                     </SelectedRowContext>
                                   </SelectedTrackIdContext>
                                 </UndoRedoContext>
-                              </PlaylistZoomContext>
-                            </PlaylistSettingsContext>
-                          </PlaylistViewContext>
+                              </ZoomContext>
+                            </DisplaySettingsContext>
+                          </AudioSettingsContext>
                         </EditorControlsContext>
                       </PlaybackControlsContext>
                     </TrimPreviewPeaksContext>

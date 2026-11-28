@@ -29,15 +29,15 @@ vi.mock('../components/visualizationLayout', async (importOriginal) => {
     },
   };
 });
-import { useRecordingTrack } from '../contexts/playlistContexts';
+import { useRecordingTrack } from '../contexts/providerContexts';
 import {
-  MediaElementPlaylistProvider,
+  MediaElementProvider,
   WaveformRoot,
   WaveformTrackControls,
   WaveformTracks,
   TrackMuteButton,
   useTrack,
-  usePlaylistTimeline,
+  useTimeline,
   useEditorControls,
   useRecordingSession,
   type EditorControlsContextValue,
@@ -86,7 +86,7 @@ const Spy: React.FC = () => {
 
 let probe: { isReady: boolean; controls: EditorControlsContextValue };
 const Probe: React.FC = () => {
-  probe = { isReady: usePlaylistTimeline().isReady, controls: useEditorControls() };
+  probe = { isReady: useTimeline().isReady, controls: useEditorControls() };
   return null;
 };
 
@@ -487,7 +487,7 @@ describe('the recording-track context is internal and WebAudio only', () => {
     };
     expect(() =>
       render(
-        <MediaElementPlaylistProvider
+        <MediaElementProvider
           track={{
             source: 'x.mp3',
             waveformData: WaveformData.create({
@@ -503,11 +503,11 @@ describe('the recording-track context is internal and WebAudio only', () => {
           createPlayout={() => playout as never}
         >
           <Reader />
-        </MediaElementPlaylistProvider>
+        </MediaElementProvider>
       )
     ).toThrow(
-      'useRecordingTrack needs WaveformPlaylistProvider, and the nearest playlist provider here ' +
-        'is MediaElementPlaylistProvider, which does not provide it'
+      'useRecordingTrack needs WebAudioProvider, and the nearest playlist provider here ' +
+        'is MediaElementProvider, which does not provide it'
     );
   });
 });

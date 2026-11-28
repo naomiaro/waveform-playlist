@@ -34,7 +34,7 @@ The three options (`editable`, `linkEndpoints`, `isContinuousPlay`) are provider
 
 ```typescript
 const annotationStore = useCreateAnnotationStore(() => initialAnnotations);
-<WaveformPlaylistProvider annotationStore={annotationStore} annotationList={{ editable: true }}>
+<WebAudioProvider annotationStore={annotationStore} annotationList={{ editable: true }}>
 ```
 
 **dnd-kit:** the Feedback plugin on the annotation resize handles is in the project skill `dnd-kit`, "Annotation resize handles".

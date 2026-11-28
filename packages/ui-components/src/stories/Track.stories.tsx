@@ -2,8 +2,8 @@ import type { Meta, StoryObj } from '@storybook/react';
 import { useTheme } from 'styled-components';
 import { Track } from '../components/Track';
 import { Channel } from '../components/Channel';
-import { PlaylistInfoContext } from '../contexts/PlaylistInfo';
-import type { WaveformPlaylistTheme } from '../wfpl-theme';
+import { WaveformViewInfoContext } from '../contexts/WaveformViewInfo';
+import type { WaveformTheme } from '../wfpl-theme';
 
 // Generate sample waveform data for stories
 function generateSamplePeaks(length: number, bits: 8 | 16 = 8): Int8Array | Int16Array {
@@ -23,7 +23,7 @@ function generateSamplePeaks(length: number, bits: 8 | 16 = 8): Int8Array | Int1
 
 const sampleData = generateSamplePeaks(500, 8);
 
-const playlistInfo = {
+const viewInfo = {
   sampleRate: 48000,
   samplesPerPixel: 1000,
   waveHeight: 80,
@@ -48,7 +48,7 @@ const ThemedChannel = ({
   outlineColor?: string;
   fillColor?: string;
 }) => {
-  const theme = useTheme() as WaveformPlaylistTheme;
+  const theme = useTheme() as WaveformTheme;
   return (
     <Channel
       {...props}
@@ -67,9 +67,9 @@ const meta: Meta<typeof Track> = {
   tags: ['autodocs'],
   decorators: [
     (Story) => (
-      <PlaylistInfoContext value={playlistInfo}>
+      <WaveformViewInfoContext value={viewInfo}>
         <Story />
-      </PlaylistInfoContext>
+      </WaveformViewInfoContext>
     ),
   ],
 };

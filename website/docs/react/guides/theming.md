@@ -9,10 +9,10 @@ Customize the appearance of Waveform Playlist with the built-in theming system.
 
 ## Theme Structure
 
-Themes are applied at the provider level, under both `WaveformPlaylistProvider` and `MediaElementPlaylistProvider`:
+Themes are applied at the provider level, under both `WebAudioProvider` and `MediaElementProvider`:
 
 ```tsx
-import { WaveformPlaylistProvider, Waveform } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform } from '@waveform-playlist/browser';
 
 const myTheme = {
   waveOutlineColor: '#005BBB',
@@ -23,9 +23,9 @@ const myTheme = {
 
 function ThemedPlaylist() {
   return (
-    <WaveformPlaylistProvider arrangement={arrangement} theme={myTheme}>
+    <WebAudioProvider arrangement={arrangement} theme={myTheme}>
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 ```
@@ -175,7 +175,7 @@ const customTheme = {
 };
 
 // Other properties use defaults
-<WaveformPlaylistProvider arrangement={arrangement} theme={customTheme}>
+<WebAudioProvider arrangement={arrangement} theme={customTheme}>
 ```
 
 ## Docusaurus Integration
@@ -191,9 +191,9 @@ function DocusaurusExample() {
   const theme = colorMode === 'dark' ? darkTheme : defaultTheme;
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement} theme={theme}>
+    <WebAudioProvider arrangement={arrangement} theme={theme}>
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 ```
@@ -256,7 +256,7 @@ This approach allows theme switching without re-rendering the React component tr
 
 ```tsx
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   Waveform,
   PlayButton,
   PauseButton,
@@ -303,7 +303,7 @@ function OceanThemedPlaylist() {
   ]);
 
   return (
-    <WaveformPlaylistProvider
+    <WebAudioProvider
       arrangement={arrangement}
       theme={oceanTheme}
     >
@@ -313,7 +313,7 @@ function OceanThemedPlaylist() {
         <StopButton />
       </div>
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 ```
@@ -323,7 +323,7 @@ function OceanThemedPlaylist() {
 From `packages/ui-components/src/wfpl-theme.ts`. `WaveformColor` is a string or a gradient (see [Gradient Colors](#gradient-colors)). The optional keys have a fallback in the component that reads them: `spectrogramBackgroundColor` is the background of the area a spectrogram is drawn in. It is what shows until the spectrogram has been drawn and where a part of it is not mounted; a drawn spectrogram is opaque and covers it. It is `#000` in both built-in themes and when the key is missing. `placeholderClipOpacity` is the opacity of a `Clip` drawn with `isPlaceholder` (a clip whose audio is still loading), the whole clip including its header; neither built-in theme sets it, and it is 0.5 when the key is missing or is not a number from 0 to 1. No provider produces a placeholder clip yet, so it shows only where an app renders `Clip` with that prop itself.
 
 ```typescript
-interface WaveformPlaylistTheme {
+interface WaveformTheme {
   // Waveform drawing mode - controls how colors are applied
   waveformDrawMode?: WaveformDrawMode;
 
@@ -403,8 +403,8 @@ interface WaveformPlaylistTheme {
    */
   annotationTextItemActiveColor?: string;
 
-  // Playlist container background (falls back to waveOutlineColor when unset)
-  playlistBackgroundColor?: string;
+  // Tracks area background (falls back to waveOutlineColor when unset)
+  tracksBackgroundColor?: string;
 
   // Piano roll colors (MIDI visualization)
   pianoRollNoteColor: string;
@@ -525,5 +525,5 @@ For scrolling playlists, prefer solid colors instead.
 ## Next Steps
 
 - [Custom Playhead](/docs/react/api/components#custom-playhead) - Create a custom playhead component
-- [API Reference: Provider](/docs/react/api/providers/waveform-playlist-provider) - Full provider configuration
+- [API Reference: Provider](/docs/react/api/providers/web-audio-provider) - Full provider configuration
 - [Examples](/examples) - See themed examples in action

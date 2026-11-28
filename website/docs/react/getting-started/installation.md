@@ -20,11 +20,11 @@ If you already have React and styled-components in your project, you're ready to
 `@waveform-playlist/browser` exports its own components, hooks and types and re-exports nothing from the other packages. The types of the data you pass in (`ClipTrack`, `AudioClip`, `Fade`, `AnnotationData`) and the helpers that build it (`audioTrack`, `createTrack`, `createClipFromSeconds`) are exports of `@waveform-playlist/core`, and the pages of this documentation import them from there:
 
 ```tsx
-import { WaveformPlaylistProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
 import { audioTrack, type ClipTrack } from '@waveform-playlist/core';
 ```
 
-`@waveform-playlist/core` is a dependency of `@waveform-playlist/browser`, so it is always installed with it. An import of it in your own code resolves under a package manager with a flat `node_modules` (npm) even when your project does not list it; under a strict one (pnpm) it does not. The install line above therefore names it. The same holds for `@waveform-playlist/ui-components`, also a dependency of browser, when you import from it (for example the `TimeFormat` type or `usePlaylistInfo`), and for `@waveform-playlist/engine` when you import the `Arrangement` type (the object `useCreateArrangement` returns): add it to your project then. Keep all `@waveform-playlist/*` packages on the versions of one release, so that a single copy of each is installed.
+`@waveform-playlist/core` is a dependency of `@waveform-playlist/browser`, so it is always installed with it. An import of it in your own code resolves under a package manager with a flat `node_modules` (npm) even when your project does not list it; under a strict one (pnpm) it does not. The install line above therefore names it. The same holds for `@waveform-playlist/ui-components`, also a dependency of browser, when you import from it (for example the `TimeFormat` type or `useWaveformViewInfo`), and for `@waveform-playlist/engine` when you import the `Arrangement` type (the object `useCreateArrangement` returns): add it to your project then. Keep all `@waveform-playlist/*` packages on the versions of one release, so that a single copy of each is installed.
 
 ## Peer Dependencies
 
@@ -35,13 +35,13 @@ Waveform Playlist requires the following peer dependencies:
 | `react` | ^19.0.0 | UI framework |
 | `react-dom` | ^19.0.0 | React DOM rendering |
 | `styled-components` | ^6.0.0 | CSS-in-JS styling |
-| `tone` | ^15.0.0 | Web Audio framework. An optional peer: needed for `WaveformPlaylistProvider`'s default engine, not for `MediaElementPlaylistProvider` or an adapter of your own |
-| `@waveform-playlist/playout` | the range `browser` declares as its peer (the two packages have their own version numbers) | The Tone.js engine `WaveformPlaylistProvider` loads by default. An optional peer, so a package manager does not install it for you |
+| `tone` | ^15.0.0 | Web Audio framework. An optional peer: needed for `WebAudioProvider`'s default engine, not for `MediaElementProvider` or an adapter of your own |
+| `@waveform-playlist/playout` | the range `browser` declares as its peer (the two packages have their own version numbers) | The Tone.js engine `WebAudioProvider` loads by default. An optional peer, so a package manager does not install it for you |
 | `@dnd-kit/react` | ^0.5.0 | React bindings for drag and drop (includes `@dnd-kit/dom` and `@dnd-kit/abstract`) |
 
 ### Bundling without the Tone.js engine
 
-With `MediaElementPlaylistProvider` or an adapter of your own, install neither `tone` nor `@waveform-playlist/playout`. For the MediaElement provider:
+With `MediaElementProvider` or an adapter of your own, install neither `tone` nor `@waveform-playlist/playout`. For the MediaElement provider:
 
 ```bash npm2yarn
 npm install @waveform-playlist/browser @waveform-playlist/media-element-playout @dnd-kit/react
@@ -77,7 +77,7 @@ import { AnnotationProvider } from '@waveform-playlist/annotations';
 
 const annotationStore = useCreateAnnotationStore(() => annotations);
 
-<WaveformPlaylistProvider
+<WebAudioProvider
   arrangement={arrangement}
   annotationStore={annotationStore}
   annotationList={{ editable: true }}
@@ -85,7 +85,7 @@ const annotationStore = useCreateAnnotationStore(() => annotations);
   <AnnotationProvider>
     <Waveform />
   </AnnotationProvider>
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 ```
 
 ### Recording
@@ -98,7 +98,7 @@ npm install @waveform-playlist/recording
 
 This automatically installs `@waveform-playlist/worklets`, which provides the AudioWorklet processors for recording and VU metering. See the [AudioWorklet setup guide](/docs/react/guides/recording#audioworklet-setup) for bundler configuration.
 
-Use `useIntegratedRecording` inside a `WaveformPlaylistProvider` to combine mic access, recording, and track management:
+Use `useIntegratedRecording` inside a `WebAudioProvider` to combine mic access, recording, and track management:
 
 ```tsx
 import { useArrangement, useSelectedTrackId } from '@waveform-playlist/browser';
@@ -123,10 +123,10 @@ function RecordingControls() {
   );
 }
 
-<WaveformPlaylistProvider arrangement={arrangement}>
+<WebAudioProvider arrangement={arrangement}>
   <RecordingControls />
   <Waveform />
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 ```
 
 ### Spectrogram
@@ -142,11 +142,11 @@ Wrap your playlist with `SpectrogramProvider` to enable spectrogram features:
 ```tsx
 import { SpectrogramProvider } from '@waveform-playlist/spectrogram';
 
-<WaveformPlaylistProvider arrangement={arrangement}>
+<WebAudioProvider arrangement={arrangement}>
   <SpectrogramProvider config={spectrogramConfig} colorMap="viridis">
     <Waveform />
   </SpectrogramProvider>
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 ```
 
 ## TypeScript

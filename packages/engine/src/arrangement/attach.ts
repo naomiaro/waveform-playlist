@@ -74,7 +74,7 @@ export function isArrangement(value: unknown): boolean {
  * flight are aborted and start again at the next attach; what is loaded
  * stays. One context at a time: a second attach warns and replaces the first.
  *
- * A `PlaylistEngine` with an adapter does this itself with the adapter's
+ * An `EditorEngine` with an adapter does this itself with the adapter's
  * context (see its `attachDecodeContext` option).
  */
 export function attachDecodeContext(

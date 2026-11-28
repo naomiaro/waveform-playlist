@@ -1,7 +1,7 @@
 /**
  * useArrangementView
  *
- * What `WaveformPlaylistProvider` publishes about an arrangement (#812),
+ * What `WebAudioProvider` publishes about an arrangement (#812),
  * DERIVED from it during render and never written back: the loaded tracks,
  * one drawing row per track (the loaded clips' records and the placeholder
  * records of the clips still loading, in the arrangement's clip order), the
@@ -18,7 +18,7 @@ import { useMemo, useRef, useSyncExternalStore } from 'react';
 import { isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, ClipTrack } from '@waveform-playlist/core';
 import type { Arrangement, TrackMixerValues } from '@waveform-playlist/engine';
-import type { ClipPeaks, TrackClipPeaks, TrackState } from '../WaveformPlaylistContext';
+import type { ClipPeaks, TrackClipPeaks, TrackState } from '../WebAudioProvider';
 import { useArrangementTracks } from '../hooks/useArrangementTracks';
 import { useWaveformDataCache } from '../hooks/useWaveformDataCache';
 import {

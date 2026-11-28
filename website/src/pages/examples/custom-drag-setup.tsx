@@ -57,8 +57,8 @@ export default function CustomDragSetupExamplePage(): React.ReactElement {
             overflow: 'auto',
           }}>
 {`const sensors = useDragSensors({ touchOptimized });
-const { tracks } = usePlaylistTimeline();
-const { samplesPerPixel } = usePlaylistZoom();
+const { tracks } = useTimeline();
+const { samplesPerPixel } = useZoom();
 const { onDragStart, onDragMove, onDragEnd } = useClipDragHandlers();
 
 <DragDropProvider

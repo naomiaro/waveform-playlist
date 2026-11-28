@@ -89,9 +89,9 @@ vi.mock('@waveform-playlist/browser', () => ({
     return children;
   },
   usePlaybackControls: () => ({ scrollContainerRef: fake.scrollContainerRef }),
-  usePlaylistView: () => fake.view,
-  usePlaylistZoom: () => fake.zoom,
-  usePlaylistTimeline: () => fake.timeline,
+  useAudioSettings: () => fake.view,
+  useZoom: () => fake.zoom,
+  useTimeline: () => fake.timeline,
   // The setters' writes are covered with a real arrangement in
   // choicesOnTheTrack.test.tsx; here the tracks are set by the test.
   // One object, as the real hook returns.

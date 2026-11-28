@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { PlaylistEngine } from '../PlaylistEngine';
+import { EditorEngine } from '../EditorEngine';
 import type { PlayoutAdapter } from '../types';
 
 interface AdapterHarness {
@@ -49,17 +49,17 @@ function makeAdapter(
   };
 }
 
-describe('PlaylistEngine.getAudibleTime', () => {
+describe('EditorEngine.getAudibleTime', () => {
   it('returns 0 initially', () => {
     const { adapter } = makeAdapter();
-    const engine = new PlaylistEngine({ adapter });
+    const engine = new EditorEngine({ adapter });
     expect(engine.getAudibleTime()).toBe(0);
     engine.dispose();
   });
 
   it('returns the exact seeked position while stopped (no compensation)', () => {
     const { adapter } = makeAdapter({ lookAhead: 0.1, outputLatency: 0.01 });
-    const engine = new PlaylistEngine({ adapter });
+    const engine = new EditorEngine({ adapter });
     engine.seek(5);
     expect(engine.getAudibleTime()).toBe(5);
     engine.dispose();
@@ -67,7 +67,7 @@ describe('PlaylistEngine.getAudibleTime', () => {
 
   it('returns the raw pause position (no compensation while resting)', () => {
     const { adapter, setPosition } = makeAdapter({ lookAhead: 0.1, outputLatency: 0.01 });
-    const engine = new PlaylistEngine({ adapter });
+    const engine = new EditorEngine({ adapter });
     engine.play(2);
     setPosition(10);
     engine.pause();
@@ -77,7 +77,7 @@ describe('PlaylistEngine.getAudibleTime', () => {
 
   it('returns exactly the play-start position after stop', () => {
     const { adapter, setPosition } = makeAdapter({ lookAhead: 0.1, outputLatency: 0.01 });
-    const engine = new PlaylistEngine({ adapter });
+    const engine = new EditorEngine({ adapter });
     engine.play(3);
     setPosition(8);
     engine.stop();
@@ -87,7 +87,7 @@ describe('PlaylistEngine.getAudibleTime', () => {
 
   it('holds at the play-start position during the pre-roll window', () => {
     const { adapter, setPosition } = makeAdapter({ lookAhead: 0.1, outputLatency: 0.01 });
-    const engine = new PlaylistEngine({ adapter });
+    const engine = new EditorEngine({ adapter });
     engine.play(5);
     // raw 5.02 → compensated 5.02 − 0.11 = 4.91 < playStart 5 → hold at 5
     setPosition(5.02);
@@ -97,7 +97,7 @@ describe('PlaylistEngine.getAudibleTime', () => {
 
   it('subtracts outputLatency + lookAhead once past the pre-roll window', () => {
     const { adapter, setPosition } = makeAdapter({ lookAhead: 0.1, outputLatency: 0.01 });
-    const engine = new PlaylistEngine({ adapter });
+    const engine = new EditorEngine({ adapter });
     engine.play(5);
     setPosition(5.5);
     expect(engine.getAudibleTime()).toBeCloseTo(5.39, 10);
@@ -106,7 +106,7 @@ describe('PlaylistEngine.getAudibleTime', () => {
 
   it('does not hold when raw drops below play-start (loop wrap)', () => {
     const { adapter, setPosition } = makeAdapter({ lookAhead: 0.1, outputLatency: 0.01 });
-    const engine = new PlaylistEngine({ adapter });
+    const engine = new EditorEngine({ adapter });
     engine.play(5);
     // Transport loop wrapped to a region starting before the play start.
     setPosition(2);
@@ -116,7 +116,7 @@ describe('PlaylistEngine.getAudibleTime', () => {
 
   it('clamps to 0 while playing near time zero', () => {
     const { adapter, setPosition } = makeAdapter({ lookAhead: 0.1, outputLatency: 0.01 });
-    const engine = new PlaylistEngine({ adapter });
+    const engine = new EditorEngine({ adapter });
     engine.play(0);
     setPosition(0);
     // hold condition: raw 0 >= playStart 0 and −0.11 < 0 → hold at 0
@@ -126,7 +126,7 @@ describe('PlaylistEngine.getAudibleTime', () => {
 
   it('is a near no-op for native adapters (lookAhead 0, no outputLatency)', () => {
     const { adapter, setPosition } = makeAdapter({ lookAhead: 0, outputLatency: undefined });
-    const engine = new PlaylistEngine({ adapter });
+    const engine = new EditorEngine({ adapter });
     engine.play(1);
     setPosition(4);
     expect(engine.getAudibleTime()).toBe(4);
@@ -135,7 +135,7 @@ describe('PlaylistEngine.getAudibleTime', () => {
 
   it('guards non-finite outputLatency', () => {
     const { adapter, setPosition } = makeAdapter({ lookAhead: 0.1, outputLatency: NaN });
-    const engine = new PlaylistEngine({ adapter });
+    const engine = new EditorEngine({ adapter });
     engine.play(1);
     setPosition(4);
     expect(engine.getAudibleTime()).toBe(0);
@@ -143,7 +143,7 @@ describe('PlaylistEngine.getAudibleTime', () => {
   });
 
   it('returns raw _currentTime with no adapter', () => {
-    const engine = new PlaylistEngine();
+    const engine = new EditorEngine();
     engine.seek(7);
     expect(engine.getAudibleTime()).toBe(7);
     engine.dispose();

@@ -11,7 +11,7 @@ import { sitePath } from '../../utils/sitePath';
 import React from 'react';
 import styled from 'styled-components';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   PlayButton,
   PauseButton,
   StopButton,
@@ -94,7 +94,7 @@ export function MidiSplitExample() {
         : '';
 
   return (
-    <WaveformPlaylistProvider
+    <WebAudioProvider
       arrangement={arrangement}
       samplesPerPixel={2048}
       mono
@@ -132,6 +132,6 @@ export function MidiSplitExample() {
           {midi.status === 'loading' ? 'Loading MIDI...' : 'Loading SoundFont...'}
         </LoadingBadge>
       </LoadingBadgeFrame>
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }

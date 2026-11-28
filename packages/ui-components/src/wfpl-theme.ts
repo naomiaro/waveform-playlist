@@ -57,7 +57,7 @@ export function waveformColorToCss(color: WaveformColor): string {
  */
 export type WaveformDrawMode = 'inverted' | 'normal';
 
-export interface WaveformPlaylistTheme {
+export interface WaveformTheme {
   // Waveform drawing mode - controls how colors are applied
   waveformDrawMode?: WaveformDrawMode;
 
@@ -137,8 +137,8 @@ export interface WaveformPlaylistTheme {
    */
   annotationTextItemActiveColor?: string;
 
-  // Playlist container background (falls back to waveOutlineColor when unset)
-  playlistBackgroundColor?: string;
+  // Tracks area background (falls back to waveOutlineColor when unset)
+  tracksBackgroundColor?: string;
 
   // Piano roll colors (MIDI visualization)
   pianoRollNoteColor: string;
@@ -167,7 +167,7 @@ export interface WaveformPlaylistTheme {
   fontSizeSmall: string;
 }
 
-export const defaultTheme: WaveformPlaylistTheme = {
+export const defaultTheme: WaveformTheme = {
   waveformDrawMode: 'inverted',
   waveOutlineColor: '#ffffff',
   waveFillColor: '#1a7f8e', // White background for crisp look
@@ -241,7 +241,7 @@ export const defaultTheme: WaveformPlaylistTheme = {
   fontSizeSmall: '12px',
 };
 
-export const darkTheme: WaveformPlaylistTheme = {
+export const darkTheme: WaveformTheme = {
   // Normal mode: waveOutlineColor = bars, waveFillColor = background
   waveformDrawMode: 'inverted',
   // Dark bars on warm amber background

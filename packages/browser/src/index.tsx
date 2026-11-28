@@ -1,18 +1,15 @@
 // Export new flexible/headless API
-export { WaveformPlaylistProvider } from './WaveformPlaylistContext';
+export { WebAudioProvider } from './WebAudioProvider';
 export type {
-  WaveformPlaylistProviderProps,
+  WebAudioProviderProps,
   TrackState,
   ClipPeaks,
   TrackClipPeaks,
-} from './WaveformPlaylistContext';
+} from './WebAudioProvider';
 
 // Export MediaElement-based provider (single-track with playback rate control)
-export { MediaElementPlaylistProvider } from './MediaElementPlaylistContext';
-export type {
-  MediaElementPlaylistProviderProps,
-  MediaElementTrackConfig,
-} from './MediaElementPlaylistContext';
+export { MediaElementProvider } from './MediaElementProvider';
+export type { MediaElementProviderProps, MediaElementTrackConfig } from './MediaElementProvider';
 
 // The context hooks (#688). Under either provider:
 export {
@@ -24,23 +21,23 @@ export {
   useAnnotationOptions,
   usePlaybackControls,
   usePlaybackRefs,
-  usePlaylistView,
-  usePlaylistSettings,
-  usePlaylistZoom,
-  // WaveformPlaylistProvider only:
+  useAudioSettings,
+  useDisplaySettings,
+  useZoom,
+  // WebAudioProvider only:
   useArrangement,
   useEditorControls,
   useEngineRefs,
-  usePlaylistTimeline,
-  usePlaylistMixer,
+  useTimeline,
+  useMixer,
   useTrackReorderPreview,
   useLoop,
   useSelectedTrackId,
   useUndoRedo,
-  // MediaElementPlaylistProvider only:
+  // MediaElementProvider only:
   usePlaybackRate,
   useMediaElementTrack,
-} from './contexts/playlistContexts';
+} from './contexts/providerContexts';
 export type {
   FrameData,
   IsPlayingContextValue,
@@ -50,21 +47,21 @@ export type {
   AnnotationsContextValue,
   PlaybackControlsContextValue,
   PlaybackRefsContextValue,
-  PlaylistViewContextValue,
-  PlaylistSettingsContextValue,
-  PlaylistZoomContextValue,
+  AudioSettingsContextValue,
+  DisplaySettingsContextValue,
+  ZoomContextValue,
   EditorControlsContextValue,
   EngineRefsContextValue,
   AnnotationOptionsContextValue,
-  PlaylistTimelineContextValue,
-  PlaylistMixerContextValue,
+  TimelineContextValue,
+  MixerContextValue,
   TrackReorderPreviewContextValue,
   LoopContextValue,
   SelectedTrackIdContextValue,
   UndoRedoContextValue,
   PlaybackRateContextValue,
   MediaElementTrackContextValue,
-} from './contexts/playlistContexts';
+} from './contexts/providerContexts';
 export type { TrackDragPreview } from './utils/trackOrderPreview';
 export type { AnnotationPreviewHandle } from './hooks';
 export {

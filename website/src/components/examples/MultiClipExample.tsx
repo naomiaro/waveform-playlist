@@ -3,7 +3,7 @@ import React from 'react';
 import styled from 'styled-components';
 import { createTrack, type ArrangementTrack, type LoadingClip } from '@waveform-playlist/core';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   ClipInteractionProvider,
   KeyboardShortcuts,
   PlayButton,
@@ -152,7 +152,7 @@ export function MultiClipExample() {
   const loadedCount = totalCount - sources.pendingCount - sources.failedCount;
 
   return (
-    <WaveformPlaylistProvider
+    <WebAudioProvider
       arrangement={arrangement}
       sampleRate={48000}
       samplesPerPixel={1024}
@@ -192,6 +192,6 @@ export function MultiClipExample() {
           <LoadingBadge active={sources.isLoading}>Loading: {loadedCount}/{totalCount}</LoadingBadge>
         </LoadingBadgeFrame>
       </ClipInteractionProvider>
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }

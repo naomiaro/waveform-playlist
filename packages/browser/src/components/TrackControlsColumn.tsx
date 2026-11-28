@@ -3,11 +3,11 @@ import type { DecidedPanLaw, PanLaw, RenderMode, TrackKind } from '@waveform-pla
 import type { MixerChangeOptions } from '@waveform-playlist/engine';
 import { warnMisplacedPart } from './partWarnings';
 import {
-  usePlaylistMixer,
+  useMixer,
   useEditorControls,
   useRecordingTrack,
   useSelectedTrackId,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import { SpectrogramIntegrationContext } from '../SpectrogramIntegrationContext';
 import { useWaveformRows, WaveformPartPlaceContext } from './waveformLayoutContext';
 import { DefaultTrackControls } from './DefaultTrackControls';
@@ -255,7 +255,7 @@ function WaveformTrackControlsImpl({ children }: WaveformTrackControlsProps) {
   // The track a take is recorded onto (#812): its slot alone renders when a take starts or ends.
   const { recordingTrackId } = useRecordingTrack();
   const spectrogram = use(SpectrogramIntegrationContext);
-  const { trackStates } = usePlaylistMixer();
+  const { trackStates } = useMixer();
 
   // `null` and `undefined` both mean "not given".
   const template = useStableTemplate(children ?? DEFAULT_TEMPLATE);

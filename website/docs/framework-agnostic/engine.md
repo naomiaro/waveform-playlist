@@ -1,13 +1,13 @@
 ---
 sidebar_position: 9
-description: "Use the PlaylistEngine directly for Svelte, Vue, vanilla JS, or headless editing without React"
+description: "Use the EditorEngine directly for Svelte, Vue, vanilla JS, or headless editing without React"
 ---
 
 # Using the Engine Directly
 
 The `@waveform-playlist/engine` package is **framework-agnostic** — no React, Vue, or Svelte dependencies. It provides:
 
-- A stateful `PlaylistEngine` class with event-driven state management
+- A stateful `EditorEngine` class with event-driven state management
 - An arrangement (`createArrangement()`): the owner of the tracks, the mix and the undo history, which an engine plays
 - A pluggable `PlayoutAdapter` interface for any audio backend
 - Pure functions for clip/timeline operations
@@ -25,11 +25,11 @@ The engine's only peer dependency is `@waveform-playlist/core` (data model types
 ## Quick Start
 
 ```typescript
-import { PlaylistEngine } from '@waveform-playlist/engine';
+import { EditorEngine } from '@waveform-playlist/engine';
 import { createTrack, createClipFromSeconds } from '@waveform-playlist/core';
 
 // 1. Create an engine (use AudioContext.sampleRate for the hardware rate)
-const engine = new PlaylistEngine({
+const engine = new EditorEngine({
   sampleRate: 48000, // Match your AudioContext.sampleRate
   samplesPerPixel: 1024, // must be one of the zoom levels
 });
@@ -68,12 +68,12 @@ engine.dispose();
 The `adapter` option is optional. Without an adapter, the engine handles all state management (tracks, selection, zoom, etc.) but playback methods are no-ops. This is useful for headless editing, testing, or building a custom audio layer.
 :::
 
-## PlaylistEngine
+## EditorEngine
 
 ### Constructor Options
 
 ```typescript
-const engine = new PlaylistEngine(options?: PlaylistEngineOptions);
+const engine = new EditorEngine(options?: EditorEngineOptions);
 ```
 
 | Option | Type | Default | Description |
@@ -378,19 +378,19 @@ With `{ keepAdapter: true }` the adapter is not disposed: playback is stopped fi
 
 ## The Arrangement
 
-An arrangement is the owner of three things: the tracks with their clips, the mix (volume, mute, solo, pan and pan law by track ID), and the undo history with its transactions. Everything else reads it and changes it by calling its methods. A `PlaylistEngine` plays an arrangement: it follows it by subscription, and for each change it makes the adapter call and emits `statechange`. The engine owns the rest: transport, selection, loop, zoom, the selected track and the master volume.
+An arrangement is the owner of three things: the tracks with their clips, the mix (volume, mute, solo, pan and pan law by track ID), and the undo history with its transactions. Everything else reads it and changes it by calling its methods. An `EditorEngine` plays an arrangement: it follows it by subscription, and for each change it makes the adapter call and emits `statechange`. The engine owns the rest: transport, selection, loop, zoom, the selected track and the master volume.
 
 An engine built without the `arrangement` option makes an arrangement of its own, and every example above works that way. Make the arrangement yourself when it has to exist before the engine does, or outlive it:
 
 ```typescript
-import { createArrangement, PlaylistEngine } from '@waveform-playlist/engine';
+import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
 
 const arrangement = createArrangement({
   tracks: [track], // the first tracks; not an undo step
   undoLimit: 50,   // default 100
 });
 
-const engine = new PlaylistEngine({ adapter, arrangement });
+const engine = new EditorEngine({ adapter, arrangement });
 ```
 
 ### Reading
@@ -455,7 +455,7 @@ An arrangement's tracks are `ArrangementTrack` (from `@waveform-playlist/core`):
 `audioTrack()` from core builds a track with one clip. With `src` and no `audioBuffer` that clip is a `LoadingClip`:
 
 ```typescript
-import { createArrangement, PlaylistEngine } from '@waveform-playlist/engine';
+import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
 import { audioTrack, isLoadingClip } from '@waveform-playlist/core';
 
 const arrangement = createArrangement({
@@ -469,7 +469,7 @@ const arrangement = createArrangement({
 arrangement.sources.getSnapshot().pendingCount; // 2
 
 // An engine with an adapter attaches adapter.audioContext, and the loads start.
-const engine = new PlaylistEngine({ adapter, arrangement });
+const engine = new EditorEngine({ adapter, arrangement });
 
 // Where each source is
 const stop = arrangement.sources.subscribe(({ sources, isLoading }) => {
@@ -593,7 +593,7 @@ In these, `<source>` is the URL without its query string, its fragment and a use
 
 Nothing is fetched until the arrangement has an audio context to decode with. Until then its sources are `pending`.
 
-- `new PlaylistEngine({ adapter, arrangement })` attaches `adapter.audioContext` in its constructor and takes it away in `dispose()`.
+- `new EditorEngine({ adapter, arrangement })` attaches `adapter.audioContext` in its constructor and takes it away in `dispose()`.
 - An engine without an adapter attaches nothing.
 - With `attachDecodeContext: false` the engine leaves it to you.
 
@@ -623,14 +623,14 @@ An arrangement outlives its engine. Dispose the engine, build another on the sam
 
 ```typescript
 const arrangement = createArrangement();
-let engine = new PlaylistEngine({ adapter: adapterA, arrangement });
+let engine = new EditorEngine({ adapter: adapterA, arrangement });
 engine.setTracks(tracks);
 engine.setTrackVolume(trackId, 0.5);
 engine.moveClip(trackId, clipId, 48000);
 
 engine.dispose();
 
-engine = new PlaylistEngine({ adapter: adapterB, arrangement });
+engine = new EditorEngine({ adapter: adapterB, arrangement });
 engine.getState().tracks.length; // as before
 engine.canUndo;                  // true
 ```
@@ -712,7 +712,7 @@ class MyAudioAdapter implements PlayoutAdapter {
 }
 
 // Use it:
-const engine = new PlaylistEngine({
+const engine = new EditorEngine({
   adapter: new MyAudioAdapter(),
 });
 ```
@@ -880,10 +880,10 @@ A plain DOM UI that reacts to engine state — no framework required:
 </div>
 
 <script type="module">
-  import { PlaylistEngine } from '@waveform-playlist/engine';
+  import { EditorEngine } from '@waveform-playlist/engine';
   import { createTrack, createClipFromSeconds } from '@waveform-playlist/core';
 
-  const engine = new PlaylistEngine({ sampleRate: 48000 });
+  const engine = new EditorEngine({ sampleRate: 48000 });
 
   // Update DOM on every state change
   engine.on('statechange', (state) => {
@@ -912,9 +912,9 @@ A minimal Svelte store that subscribes to engine state:
 <script>
   import { onMount, onDestroy } from 'svelte';
   import { writable } from 'svelte/store';
-  import { PlaylistEngine } from '@waveform-playlist/engine';
+  import { EditorEngine } from '@waveform-playlist/engine';
 
-  const engine = new PlaylistEngine({ sampleRate: 48000 });
+  const engine = new EditorEngine({ sampleRate: 48000 });
 
   const state = writable(engine.getState());
 
@@ -953,7 +953,7 @@ All types are exported from `@waveform-playlist/engine`:
 import type {
   EngineState,
   EngineEvents,
-  PlaylistEngineOptions,
+  EditorEngineOptions,
   PlayoutAdapter,
   Arrangement,
   CreateArrangementOptions,
@@ -1013,10 +1013,10 @@ interface EngineState {
 }
 ```
 
-### PlaylistEngineOptions
+### EditorEngineOptions
 
 ```typescript
-interface PlaylistEngineOptions {
+interface EditorEngineOptions {
   adapter?: PlayoutAdapter;
   arrangement?: Arrangement;
   sampleRate?: number;
@@ -1227,5 +1227,5 @@ interface EngineEvents {
 ## See Also
 
 - [Hooks Reference](/docs/react/api/hooks) — React hooks that wrap the engine
-- [Loading Audio](/docs/react/guides/loading-audio) — `WaveformPlaylistProvider` on an arrangement: `useCreateArrangement`, `audioTrack()`, loading state and ready
+- [Loading Audio](/docs/react/guides/loading-audio) — `WebAudioProvider` on an arrangement: `useCreateArrangement`, `audioTrack()`, loading state and ready
 - [Track Management](/docs/react/guides/track-management) — Adding and removing tracks

@@ -9,10 +9,10 @@ Used internally by [`@waveform-playlist/browser`](https://www.npmjs.com/package/
 - **Canvas waveform rendering** — `Channel` draws peaks as bars, with an optional `roundedBars` mode
 - **Spectrogram & piano-roll channels** — `SpectrogramChannel` and `PianoRollChannel` render alongside waveform as alternate track visualizations
 - **Track controls** — mute/solo/volume, track menu, and other transport-adjacent controls
-- **Theming** — `ThemeProvider` + `WaveformPlaylistTheme` (with `defaultTheme` and `darkTheme`) drive every styled component from a single theme object
+- **Theming** — `ThemeProvider` + `WaveformTheme` (with `defaultTheme` and `darkTheme`) drive every styled component from a single theme object
 - **Virtual scrolling** — chunked canvases and viewport tracking so long timelines don't render off-screen content
 - **`SegmentedVUMeter`** — standalone level meter with configurable color stops, orientation, and scale
-- **`PlaylistErrorBoundary`** — catches render errors without depending on `ThemeProvider`
+- **`WaveformErrorBoundary`** — catches render errors without depending on `ThemeProvider`
 
 ## Installation
 
@@ -63,12 +63,12 @@ function PeakReadout({ meter }: { meter: MeterSource }) {
 }
 ```
 
-## The drawing context: `usePlaylistInfo()`
+## The drawing context: `useWaveformViewInfo()`
 
-The drawing primitives (`Track`, `SmartChannel`, `SmartScale`, `TimeScale`) read what they need from the view they are drawn in through `PlaylistInfoContext`. A root of `@waveform-playlist/browser` (`WaveformRoot`, `MediaElementWaveformRoot`) always publishes it for its view: the options of the `<WaveformViewOptions>` above it (the defaults for those not set), the provider's sample rate, the zoom and the height of the timescale strip. Only where there is no root above do the context's own defaults apply: `sampleRate` 48000, `samplesPerPixel` 1000, `waveHeight` 80, `timeScaleHeight` 15, `barWidth` 1, `barGap` 0, `roundedBars` false, `progressBarWidth` 1.
+The drawing primitives (`Track`, `SmartChannel`, `SmartScale`, `TimeScale`) read what they need from the view they are drawn in through `WaveformViewInfoContext`. A root of `@waveform-playlist/browser` (`WaveformRoot`, `MediaElementWaveformRoot`) always publishes it for its view: the options of the `<WaveformViewOptions>` above it (the defaults for those not set), the provider's sample rate, the zoom and the height of the timescale strip. Only where there is no root above do the context's own defaults apply: `sampleRate` 48000, `samplesPerPixel` 1000, `waveHeight` 80, `timeScaleHeight` 15, `barWidth` 1, `barGap` 0, `roundedBars` false, `progressBarWidth` 1.
 
 ```tsx
-import { usePlaylistInfo, type PlaylistInfo } from '@waveform-playlist/ui-components';
+import { useWaveformViewInfo, type WaveformViewInfo } from '@waveform-playlist/ui-components';
 
 const {
   sampleRate,
@@ -79,10 +79,10 @@ const {
   barGap, // default 0
   roundedBars, // default false
   progressBarWidth, // px of the playhead line; default barWidth + barGap
-}: PlaylistInfo = usePlaylistInfo();
+}: WaveformViewInfo = useWaveformViewInfo();
 ```
 
-If you render `<PlaylistInfoContext value={…}>` yourself, give it every field of `PlaylistInfo` (`roundedBars` and `progressBarWidth` are required; `controls` and `zoomLevels` are no longer part of it). `DEFAULT_WAVE_HEIGHT` (80), `DEFAULT_BAR_WIDTH` (1) and `DEFAULT_BAR_GAP` (0) are exported.
+If you render `<WaveformViewInfoContext value={…}>` yourself, give it every field of `WaveformViewInfo` (`roundedBars` and `progressBarWidth` are required; `controls` and `zoomLevels` are no longer part of it). `DEFAULT_WAVE_HEIGHT` (80), `DEFAULT_BAR_WIDTH` (1) and `DEFAULT_BAR_GAP` (0) are exported.
 
 `Channel` never steps less than one pixel from one bar to the next: a `barWidth + barGap` under 1 is drawn with a step of 1.
 
@@ -92,7 +92,7 @@ A `Clip` given `isPlaceholder` (the clip's audio is still loading) is drawn with
 
 ## Theming
 
-Wrap your tree in styled-components' `ThemeProvider` with a `WaveformPlaylistTheme` object — `defaultTheme` and `darkTheme` are exported as starting points and can be partially overridden:
+Wrap your tree in styled-components' `ThemeProvider` with a `WaveformTheme` object — `defaultTheme` and `darkTheme` are exported as starting points and can be partially overridden:
 
 ```tsx
 import { ThemeProvider } from 'styled-components';
@@ -103,7 +103,7 @@ import { defaultTheme } from '@waveform-playlist/ui-components';
 </ThemeProvider>;
 ```
 
-`@waveform-playlist/browser`'s `WaveformPlaylistProvider` sets this up for you via its own `theme` prop — you only need `ThemeProvider` directly when using `ui-components` outside that provider.
+`@waveform-playlist/browser`'s `WebAudioProvider` sets this up for you via its own `theme` prop — you only need `ThemeProvider` directly when using `ui-components` outside that provider.
 
 ## Examples & Documentation
 

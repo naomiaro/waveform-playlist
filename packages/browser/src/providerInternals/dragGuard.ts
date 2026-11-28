@@ -1,6 +1,6 @@
 /**
  * The drags in progress, during which undo and redo do nothing (#848): a clip
- * move, a clip trim, a track-reorder drag. One per `WaveformPlaylistProvider`, which
+ * move, a clip trim, a track-reorder drag. One per `WebAudioProvider`, which
  * owns it; the drag handlers begin and end it, `undo` / `redo` read it.
  *
  * Not React state: nothing re-renders when a drag starts or ends, and the

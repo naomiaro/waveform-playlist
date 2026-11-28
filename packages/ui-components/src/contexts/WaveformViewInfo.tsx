@@ -5,7 +5,7 @@ import { createContext, use } from 'react';
  * `TimeScale`) need from the view they are drawn in. The browser package's
  * roots publish it once per view; without one above, the defaults apply.
  */
-export type PlaylistInfo = {
+export type WaveformViewInfo = {
   sampleRate: number;
   samplesPerPixel: number;
   /** Height in pixels of one channel. Default: 80 */
@@ -26,7 +26,7 @@ export const DEFAULT_WAVE_HEIGHT = 80;
 export const DEFAULT_BAR_WIDTH = 1;
 export const DEFAULT_BAR_GAP = 0;
 
-export const PlaylistInfoContext = createContext<PlaylistInfo>({
+export const WaveformViewInfoContext = createContext<WaveformViewInfo>({
   sampleRate: 48000,
   samplesPerPixel: 1000,
   waveHeight: DEFAULT_WAVE_HEIGHT,
@@ -37,4 +37,4 @@ export const PlaylistInfoContext = createContext<PlaylistInfo>({
   progressBarWidth: DEFAULT_BAR_WIDTH + DEFAULT_BAR_GAP,
 });
 
-export const usePlaylistInfo = () => use(PlaylistInfoContext);
+export const useWaveformViewInfo = () => use(WaveformViewInfoContext);

@@ -9,12 +9,12 @@ import React from 'react';
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import { render, act, cleanup, screen, fireEvent } from '@testing-library/react';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   useCreateArrangement,
   Waveform,
   SpectrogramIntegrationContext,
   useEditorControls,
-  usePlaylistZoom,
+  useZoom,
   type SpectrogramIntegration,
 } from '@waveform-playlist/browser';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
@@ -116,7 +116,7 @@ let zoomIn: () => void = () => {};
 let samplesPerPixel = 0;
 const Probe: React.FC = () => {
   zoomIn = useEditorControls().zoomIn;
-  samplesPerPixel = usePlaylistZoom().samplesPerPixel;
+  samplesPerPixel = useZoom().samplesPerPixel;
   return null;
 };
 
@@ -128,16 +128,16 @@ afterEach(async () => {
 });
 
 // The provider on an arrangement of TRACKS, made as an app makes it (#812).
-const Playlist: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+const Editor: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const arrangement = useCreateArrangement(() => TRACKS);
   return (
-    <WaveformPlaylistProvider
+    <WebAudioProvider
       arrangement={arrangement}
       sampleRate={SAMPLE_RATE}
       createAdapter={createAdapter}
     >
       {children}
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 };
 
@@ -147,12 +147,12 @@ describe('spectrogram settings modal on a track with no config', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
     render(
-      <Playlist>
+      <Editor>
         <SpectrogramIntegrationContext value={INTEGRATION}>
           <Probe />
           <Waveform />
         </SpectrogramIntegrationContext>
-      </Playlist>
+      </Editor>
     );
 
     fireEvent.click(await screen.findByRole('button', { name: 'Track menu' }));
@@ -189,9 +189,9 @@ describe('spectrogram settings modal: the default top frequency', () => {
     const At44k: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       const arrangement = useCreateArrangement(() => TRACKS);
       return (
-        <WaveformPlaylistProvider arrangement={arrangement} createAdapter={adapterAt44k as never}>
+        <WebAudioProvider arrangement={arrangement} createAdapter={adapterAt44k as never}>
           {children}
-        </WaveformPlaylistProvider>
+        </WebAudioProvider>
       );
     };
 

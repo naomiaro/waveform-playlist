@@ -3,7 +3,7 @@ import type { Arrangement } from './arrangement';
 
 /**
  * Interface for pluggable audio playback adapters.
- * Implement this to connect PlaylistEngine to any audio backend
+ * Implement this to connect EditorEngine to any audio backend
  * (Tone.js, openDAW, HTMLAudioElement, etc.)
  */
 export interface PlayoutAdapter {
@@ -82,7 +82,7 @@ export interface PlayoutAdapter {
    *  what the listener actually hears. Tone.js Transport reports a position that's
    *  `lookAhead` ahead of audible (default 0.1s); native AudioContext-based adapters
    *  have no lookahead. Consumers visualizing playback position should use
-   *  `PlaylistEngine.getAudibleTime()`, which applies this (plus
+   *  `EditorEngine.getAudibleTime()`, which applies this (plus
    *  `audioContext.outputLatency`) only while playing. Returns 0 or undefined when
    *  there's no lookahead. */
   readonly lookAhead?: number;
@@ -135,7 +135,7 @@ export interface EngineState {
   canRedo: boolean;
 }
 
-/** Options of `PlaylistEngine.dispose()`. */
+/** Options of `EditorEngine.dispose()`. */
 export interface EngineDisposeOptions {
   /**
    * Leave the adapter undisposed (#848), for a host that plays another
@@ -147,9 +147,9 @@ export interface EngineDisposeOptions {
 }
 
 /**
- * Configuration options for PlaylistEngine constructor.
+ * Configuration options for EditorEngine constructor.
  */
-export interface PlaylistEngineOptions {
+export interface EditorEngineOptions {
   adapter?: PlayoutAdapter;
   /**
    * The arrangement to play, from `createArrangement()`. It outlives the
@@ -181,7 +181,7 @@ export interface PlaylistEngineOptions {
 }
 
 /**
- * Events emitted by PlaylistEngine.
+ * Events emitted by EditorEngine.
  */
 export interface EngineEvents {
   statechange: (state: EngineState) => void;

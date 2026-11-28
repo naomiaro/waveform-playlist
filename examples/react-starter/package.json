@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Full multitrack React starter — WaveformPlaylistProvider with the Tone.js engine, mixer controls, and gesture-safe audio startup.",
+  "description": "Full multitrack React starter — WebAudioProvider with the Tone.js engine, mixer controls, and gesture-safe audio startup.",
   "scripts": {
     "dev": "vite",
     "build": "vite build"

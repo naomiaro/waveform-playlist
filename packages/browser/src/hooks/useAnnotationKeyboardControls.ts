@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useEffect, useSyncExternalStore } from 'react';
 import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
-import { usePlaylistViewOptional, usePlaylistZoomOptional } from '../contexts/playlistContexts';
+import { useAudioSettingsOptional, useZoomOptional } from '../contexts/providerContexts';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { moveAnnotationEnd, moveAnnotationStart } from '../utils/annotationBoundaryKeys';
 
@@ -28,7 +28,7 @@ interface UseAnnotationKeyboardControlsOptions {
   onPlay?: (startTime: number, duration?: number) => void;
   /**
    * Pixels-per-sample for auto-scroll positioning. Falls back to the
-   * WaveformPlaylistProvider context when omitted (WebAudio path). Pass
+   * WebAudioProvider context when omitted (WebAudio path). Pass
    * explicitly when used outside that provider (e.g. the MediaElement path).
    */
   samplesPerPixel?: number;
@@ -103,10 +103,10 @@ export function useAnnotationKeyboardControls({
   // props (works in the MediaElement path); otherwise read them from the
   // provider's contexts (either provider renders them). The optional readers
   // return null instead of throwing, so this hook is safe outside a provider.
-  const playlistView = usePlaylistViewOptional();
-  const playlistZoom = usePlaylistZoomOptional();
-  const samplesPerPixel = samplesPerPixelProp ?? playlistZoom?.samplesPerPixel;
-  const sampleRate = sampleRateProp ?? playlistView?.sampleRate;
+  const audioSettings = useAudioSettingsOptional();
+  const zoom = useZoomOptional();
+  const samplesPerPixel = samplesPerPixelProp ?? zoom?.samplesPerPixel;
+  const sampleRate = sampleRateProp ?? audioSettings?.sampleRate;
 
   const activeIndex = useMemo(() => {
     if (!activeAnnotationId) return -1;

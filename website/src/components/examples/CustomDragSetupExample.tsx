@@ -5,7 +5,7 @@ import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import { createTrack, type ArrangementTrack, type LoadingClip } from '@waveform-playlist/core';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   ClipInteractionOptions,
   ClipCollisionModifier,
   PlayButton,
@@ -15,8 +15,8 @@ import {
   useClipDragHandlers,
   useDragSensors,
   useEditorControls,
-  usePlaylistZoom,
-  usePlaylistTimeline,
+  useZoom,
+  useTimeline,
   useCreateArrangement,
   WaveformEditor,
   WaveformViewOptions,
@@ -104,11 +104,11 @@ interface ClipDragSetupProps {
  * collision modifier.
  */
 function ClipDragSetup({ touchOptimized, children }: ClipDragSetupProps) {
-  const { samplesPerPixel } = usePlaylistZoom();
+  const { samplesPerPixel } = useZoom();
   // The arrangement's tracks with their loaded clips: what a drag moves and
   // collides with, in the order of the rows (the handlers read the
   // arrangement themselves)
-  const { tracks } = usePlaylistTimeline();
+  const { tracks } = useTimeline();
   const { setSelectedTrackId } = useEditorControls();
 
   // With touchOptimized, a touch has to hold for 250ms before a drag starts,
@@ -165,7 +165,7 @@ export function CustomDragSetupExample() {
   const [touchOptimized, setTouchOptimized] = useState(false);
 
   return (
-    <WaveformPlaylistProvider
+    <WebAudioProvider
       arrangement={arrangement}
       sampleRate={48000}
       samplesPerPixel={1024}
@@ -204,6 +204,6 @@ export function CustomDragSetupExample() {
           </WaveformViewOptions>
         </ClipInteractionOptions>
       </ClipDragSetup>
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }

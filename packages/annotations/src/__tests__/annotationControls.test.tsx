@@ -8,9 +8,9 @@ import React from 'react';
 import { render, cleanup, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   useCreateArrangement,
-  MediaElementPlaylistProvider,
+  MediaElementProvider,
   useAnnotationOptions,
   useAnnotationIntegration,
 } from '@waveform-playlist/browser';
@@ -42,7 +42,7 @@ const MEDIA_TRACK = {
   waveformData: { sample_rate: 44100, duration: 3 },
 } as never;
 
-type Kind = 'WaveformPlaylistProvider' | 'MediaElementPlaylistProvider';
+type Kind = 'WebAudioProvider' | 'MediaElementProvider';
 type ListProp = {
   annotations?: AnnotationData[];
   editable?: boolean;
@@ -98,10 +98,10 @@ const OptionsProbe: React.FC = () => {
 
 // The multitrack provider on an empty arrangement, made as an app makes it (#812).
 const MultitrackProvider: React.FC<
-  Omit<React.ComponentProps<typeof WaveformPlaylistProvider>, 'arrangement'>
+  Omit<React.ComponentProps<typeof WebAudioProvider>, 'arrangement'>
 > = (props) => {
   const arrangement = useCreateArrangement();
-  return <WaveformPlaylistProvider arrangement={arrangement} {...props} />;
+  return <WebAudioProvider arrangement={arrangement} {...props} />;
 };
 
 async function mount(kind: Kind, children: React.ReactNode, annotationList: ListProp = {}) {
@@ -110,7 +110,7 @@ async function mount(kind: Kind, children: React.ReactNode, annotationList: List
   const { annotations = ANNOTATIONS, ...list } = annotationList;
   const store = createAnnotationStore(annotations);
   const view = render(
-    kind === 'WaveformPlaylistProvider' ? (
+    kind === 'WebAudioProvider' ? (
       <MultitrackProvider
         sampleRate={44100}
         createAdapter={fakeAdapter}
@@ -121,7 +121,7 @@ async function mount(kind: Kind, children: React.ReactNode, annotationList: List
         {children}
       </MultitrackProvider>
     ) : (
-      <MediaElementPlaylistProvider
+      <MediaElementProvider
         track={MEDIA_TRACK}
         createPlayout={fakePlayout}
         annotationStore={store}
@@ -129,7 +129,7 @@ async function mount(kind: Kind, children: React.ReactNode, annotationList: List
       >
         <OptionsProbe />
         {children}
-      </MediaElementPlaylistProvider>
+      </MediaElementProvider>
     )
   );
   await act(async () => {});
@@ -141,7 +141,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe.each<Kind>(['WaveformPlaylistProvider', 'MediaElementPlaylistProvider'])(
+describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
   'the annotation controls under %s, without <AnnotationProvider> (#770)',
   (kind) => {
     it('the three checkboxes show the provider options and set them', async () => {
@@ -319,10 +319,7 @@ describe('a control written for the controlled form these names had before (#770
 
   it('under a provider: its `checked` and `onChange` are ignored, the provider option is used', async () => {
     const onChange = vi.fn();
-    const { getByLabelText } = await mount(
-      'WaveformPlaylistProvider',
-      <Old checked onChange={onChange} />
-    );
+    const { getByLabelText } = await mount('WebAudioProvider', <Old checked onChange={onChange} />);
     const box = getByLabelText('Continuous Play') as HTMLInputElement;
     expect(box.checked).toBe(false);
     fireEvent.click(box);
@@ -333,10 +330,10 @@ describe('a control written for the controlled form these names had before (#770
   it('without a playlist provider: throws the provider hook message', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(() => render(<Old checked onChange={() => {}} />)).toThrow(
-      /WaveformPlaylistProvider or MediaElementPlaylistProvider/
+      /WebAudioProvider or MediaElementProvider/
     );
     expect(() => render(<DownloadAnnotationsButton />)).toThrow(
-      /WaveformPlaylistProvider or MediaElementPlaylistProvider/
+      /WebAudioProvider or MediaElementProvider/
     );
   });
 });

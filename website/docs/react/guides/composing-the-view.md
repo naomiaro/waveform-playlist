@@ -13,33 +13,33 @@ Three compositions are ready-made. Use one when it fits, and write your own when
 
 | Component | Provider | Is |
 | --- | --- | --- |
-| `<Waveform />` | `WaveformPlaylistProvider` | timescale, loop region, track controls (a 200 px column), tracks, annotation boxes, selection, playhead; the annotation text list below when there are annotations |
-| `<WaveformEditor />` | `WaveformPlaylistProvider` | `<Waveform />` with clip headers and fade curves |
-| `<MediaElementWaveform />` | `MediaElementPlaylistProvider` | timescale, the one track, annotation boxes, selection, playhead; the annotation text list below when there are annotations |
+| `<Waveform />` | `WebAudioProvider` | timescale, loop region, track controls (a 200 px column), tracks, annotation boxes, selection, playhead; the annotation text list below when there are annotations |
+| `<WaveformEditor />` | `WebAudioProvider` | `<Waveform />` with clip headers and fade curves |
+| `<MediaElementWaveform />` | `MediaElementProvider` | timescale, the one track, annotation boxes, selection, playhead; the annotation text list below when there are annotations |
 
 They take `className` only: nothing about what is drawn, no option of a part, and no row height or bar style (those are [view options](#view-options)). See the [Components reference](/docs/react/api/components#the-view-roots-parts-and-ready-made-compositions) for the props.
 
 ```tsx
-import { WaveformPlaylistProvider, Waveform } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform } from '@waveform-playlist/browser';
 
-<WaveformPlaylistProvider arrangement={arrangement}>
+<WebAudioProvider arrangement={arrangement}>
   <Waveform />
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 ```
 
 ## The Parts
 
 | Part | Draws | Options | Provider |
 | --- | --- | --- | --- |
-| `WaveformRoot` | the frame: the scrolling area and the places the parts go to | `className` | `WaveformPlaylistProvider` |
-| `MediaElementWaveformRoot` | the same for the MediaElement player | `className` | `MediaElementPlaylistProvider` |
+| `WaveformRoot` | the frame: the scrolling area and the places the parts go to | `className` | `WebAudioProvider` |
+| `MediaElementWaveformRoot` | the same for the MediaElement player | `className` | `MediaElementProvider` |
 | `WaveformTimescale` | the time ruler, in a strip above the tracks | `renderTick`, `height` (pixels, default 30) | either |
-| `WaveformLoopRegion` | the draggable loop region, in the same strip | none | `WaveformPlaylistProvider` |
-| `WaveformTrackControls` | the column of track controls, left of the scrolling area | `width` (pixels, default 200); children: the control panel of one track | `WaveformPlaylistProvider` |
+| `WaveformLoopRegion` | the draggable loop region, in the same strip | none | `WebAudioProvider` |
+| `WaveformTrackControls` | the column of track controls, left of the scrolling area | `width` (pixels, default 200); children: the control panel of one track | `WebAudioProvider` |
 | `WaveformTracks` | the track rows with their clips | `gainScaled`; children: the three below | either |
 | `WaveformClipHeaders` | a header on every clip | none | either |
 | `WaveformFades` | each clip's fade-in and fade-out curves | none | either |
-| `WaveformRecordingPreview` | the take being recorded, in its track | `recordingState` | `WaveformPlaylistProvider` |
+| `WaveformRecordingPreview` | the take being recorded, in its track | `recordingState` | `WebAudioProvider` |
 | `WaveformAnnotationBoxes` | the row of annotation boxes, with the drag of their edges | `getLabel`, `height` (pixels, default 30) | either |
 | `WaveformSelection` | the highlighted selection | none | either |
 | `WaveformPlayhead` | the playhead | `renderPlayhead` | either |
@@ -192,13 +192,13 @@ There are no track controls, no loop region and no recording for this player.
 The row height, the bar style, the playhead width and the filled layout are not props of a root, a part or a provider. They are props of `<WaveformViewOptions>`, which sets them for every root below it:
 
 ```tsx
-import { WaveformPlaylistProvider, Waveform, WaveformViewOptions } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playlist/browser';
 
-<WaveformPlaylistProvider arrangement={arrangement}>
+<WebAudioProvider arrangement={arrangement}>
   <WaveformViewOptions waveHeight={100} barWidth={3} barGap={1} roundedBars>
     <Waveform />
   </WaveformViewOptions>
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 ```
 
 | Prop | Default | Is |
@@ -223,7 +223,7 @@ The props are in the [Components reference](/docs/react/api/components#waveformv
 Two roots under one provider draw the same playlist. They share what the provider holds: the zoom, the selection, playback and the cursor. They can differ in the view options, because each root reads the `<WaveformViewOptions>` above it:
 
 ```tsx
-<WaveformPlaylistProvider arrangement={arrangement}>
+<WebAudioProvider arrangement={arrangement}>
   {/* tall rows, thin bars */}
   <WaveformViewOptions waveHeight={120}>
     <Waveform />
@@ -237,10 +237,10 @@ Two roots under one provider draw the same playlist. They share what the provide
       <WaveformPlayhead />
     </WaveformRoot>
   </WaveformViewOptions>
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 ```
 
-Views that share a provider share its zoom. Under `MediaElementPlaylistProvider` a view at another zoom level is another provider: each provider is independent. Under `WaveformPlaylistProvider` with the default Tone.js engine that is not available by adding a provider today: only one such provider should be mounted on a page, because they share one Tone.js transport. Tracked in [#805](https://github.com/naomiaro/waveform-playlist/issues/805).
+Views that share a provider share its zoom. Under `MediaElementProvider` a view at another zoom level is another provider: each provider is independent. Under `WebAudioProvider` with the default Tone.js engine that is not available by adding a provider today: only one such provider should be mounted on a page, because they share one Tone.js transport. Tracked in [#805](https://github.com/naomiaro/waveform-playlist/issues/805).
 
 Two limits of two views under one provider, tracked in [#803](https://github.com/naomiaro/waveform-playlist/issues/803):
 
@@ -270,11 +270,11 @@ A child of a root that is not a part is drawn in the scrolling tracks area, in t
 To place something at a time, convert seconds to pixels with the sample rate and the zoom:
 
 ```tsx
-import { usePlaylistView, usePlaylistZoom } from '@waveform-playlist/browser';
+import { useAudioSettings, useZoom } from '@waveform-playlist/browser';
 
 function Marker({ time }: { time: number }) {
-  const { sampleRate } = usePlaylistView();
-  const { samplesPerPixel } = usePlaylistZoom();
+  const { sampleRate } = useAudioSettings();
+  const { samplesPerPixel } = useZoom();
   const left = (time * sampleRate) / samplesPerPixel;
   return (
     <div
@@ -314,10 +314,10 @@ The root recognises a part by the type of the element, and so does `<WaveformTra
 
 ### Which Provider
 
-- `<WaveformRoot>` needs `WaveformPlaylistProvider`; `<MediaElementWaveformRoot>` needs `MediaElementPlaylistProvider`. Each throws under the other.
-- `<WaveformLoopRegion>`, `<WaveformTrackControls>` and `<WaveformRecordingPreview>` need `WaveformPlaylistProvider`. Under `MediaElementPlaylistProvider` the loop region throws ("useLoop needs WaveformPlaylistProvider, and the nearest playlist provider here is MediaElementPlaylistProvider, which does not provide it"); the track controls draw nothing as a child of the root, and throw the same kind of message when wrapped in a component; the recording preview throws once a take runs into the player's track.
+- `<WaveformRoot>` needs `WebAudioProvider`; `<MediaElementWaveformRoot>` needs `MediaElementProvider`. Each throws under the other.
+- `<WaveformLoopRegion>`, `<WaveformTrackControls>` and `<WaveformRecordingPreview>` need `WebAudioProvider`. Under `MediaElementProvider` the loop region throws ("useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it"); the track controls draw nothing as a child of the root, and throw the same kind of message when wrapped in a component; the recording preview throws once a take runs into the player's track.
 - `<WaveformAnnotationBoxes>` and `<AnnotationList>` work under both providers.
-- `<WaveformClipHeaders>` under `MediaElementPlaylistProvider` shows the track's `name` in the header ("Track" without one). Nothing under that provider supports dragging the clip: leave clip interaction off above it.
+- `<WaveformClipHeaders>` under `MediaElementProvider` shows the track's `name` in the header ("Track" without one). Nothing under that provider supports dragging the clip: leave clip interaction off above it.
 
 ### Development Warnings
 

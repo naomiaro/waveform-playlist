@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// End-of-audio playback semantics in the WaveformPlaylistProvider animation
+// End-of-audio playback semantics in the WebAudioProvider animation
 // loop (issues #589 / #590 — semantics matched with dawcore's <daw-editor>):
 //
 // 1. Default: playback auto-stops at the end of the timeline (player style)
@@ -28,9 +28,9 @@ import { TestProvider } from './helpers/arrangementProvider';
 import {
   usePlaybackControls,
   useEditorControls,
-  usePlaylistTimeline,
+  useTimeline,
   useIsPlaying,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
@@ -124,7 +124,7 @@ const ProbeChild: React.FC = () => {
   const { isPlaying } = useIsPlaying();
   const { play } = usePlaybackControls();
   const { setRecordingActive } = useEditorControls();
-  const { isReady } = usePlaylistTimeline();
+  const { isReady } = useTimeline();
   probe = {
     isPlaying,
     isReady,

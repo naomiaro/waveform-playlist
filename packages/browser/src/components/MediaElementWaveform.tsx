@@ -29,7 +29,7 @@ const ANNOTATION_BOXES = <WaveformAnnotationBoxes />;
 const ANNOTATION_LIST = <AnnotationList />;
 
 /**
- * The view of `MediaElementPlaylistProvider`, ready-made: the timescale, the
+ * The view of `MediaElementProvider`, ready-made: the timescale, the
  * one track, the annotation boxes, the selection and the playhead, with the
  * annotation text list below when there are annotations.
  *

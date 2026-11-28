@@ -27,7 +27,7 @@ let mockWorkletNode: any;
 let mockSource: any;
 
 import { RecordingController } from '../controllers/recording-controller';
-import { PlaylistEngine } from '@waveform-playlist/engine';
+import { EditorEngine } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
 
 function createMockHost() {
@@ -1520,11 +1520,11 @@ describe('RecordingController', () => {
           dispose: vi.fn(),
           isPlaying: vi.fn().mockReturnValue(false),
         };
-        const engine = new PlaylistEngine({ adapter: adapter as any, sampleRate: 48000 });
+        const engine = new EditorEngine({ adapter: adapter as any, sampleRate: 48000 });
         engine.setTracks([{ ...createTrack({ name: 'A' }), id: 'track-1' }]);
         return { engine, adapter };
       }
-      const mutedOf = (engine: PlaylistEngine) =>
+      const mutedOf = (engine: EditorEngine) =>
         engine.getState().tracks.find((t) => t.id === 'track-1')?.muted;
 
       it('a take plays its track muted and makes no undo step', async () => {

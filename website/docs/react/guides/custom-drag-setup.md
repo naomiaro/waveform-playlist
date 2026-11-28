@@ -24,9 +24,9 @@ For standard clip interactions, use `ClipInteractionProvider` instead — it eli
 import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import {
-  usePlaylistView,      // Only for the snap examples (sampleRate)
-  usePlaylistZoom,
-  usePlaylistTimeline,  // The loaded tracks, for the collision modifier
+  useAudioSettings,      // Only for the snap examples (sampleRate)
+  useZoom,
+  useTimeline,  // The loaded tracks, for the collision modifier
   useEditorControls,
   useClipDragHandlers,
   useDragSensors,
@@ -43,8 +43,8 @@ The minimal setup for interactive clips with collision detection:
 
 ```tsx
 function PlaylistWithDrag() {
-  const { tracks } = usePlaylistTimeline();
-  const { samplesPerPixel } = usePlaylistZoom();
+  const { tracks } = useTimeline();
+  const { samplesPerPixel } = useZoom();
   const { setSelectedTrackId } = useEditorControls();
 
   // Configure drag sensors (pointer activation with 1px distance threshold)
@@ -88,7 +88,7 @@ function PlaylistWithDrag() {
 :::note Key Components
 
 - **`useDragSensors()`** — Configures pointer activation. Pass `{ touchOptimized: true }` for mobile (250ms touch delay).
-- **`useClipDragHandlers()`** — Returns `onDragStart`, `onDragMove`, `onDragEnd` for clip movement and boundary trimming, on the provider's arrangement (it reads it from context, so the component must be under `WaveformPlaylistProvider`; it throws elsewhere). A move is one `arrangement.moveClip()` on drop; a trim is previewed in the view while it is dragged and is one `arrangement.trimClip()` on release, so the tracks change once per drag and not per pointer move. Each is one undo step, and one made while no engine is attached is kept. From a clip drag's start to its end (or the unmount of the component that holds the handlers), `useEditorControls().undo()` / `redo()` and the undo keys do nothing, so a drag in a `DragDropProvider` of your own is covered too. A track-reorder drag is covered when `ClipInteractionProvider` handles it; an `onDragEnd` of your own for track reordering is not.
+- **`useClipDragHandlers()`** — Returns `onDragStart`, `onDragMove`, `onDragEnd` for clip movement and boundary trimming, on the provider's arrangement (it reads it from context, so the component must be under `WebAudioProvider`; it throws elsewhere). A move is one `arrangement.moveClip()` on drop; a trim is previewed in the view while it is dragged and is one `arrangement.trimClip()` on release, so the tracks change once per drag and not per pointer move. Each is one undo step, and one made while no engine is attached is kept. From a clip drag's start to its end (or the unmount of the component that holds the handlers), `useEditorControls().undo()` / `redo()` and the undo keys do nothing, so a drag in a `DragDropProvider` of your own is covered too. A track-reorder drag is covered when `ClipInteractionProvider` handles it; an `onDragEnd` of your own for track reordering is not.
 - **`ClipCollisionModifier`** — Prevents clips from overlapping on the same track. `tracks` can also be a function returning the current tracks, e.g. `ClipCollisionModifier.configure({ tracks: () => tracksRef.current, samplesPerPixel })`, which lets you memoise the `modifiers` array without rebuilding it each time tracks change.
 - **Feedback plugin config is per-entity** — the clip components declare their own `@dnd-kit` Feedback settings (no drop animation on clip moves, no Feedback on trim handles) via `useDraggable({ plugins })`, so a plain `DragDropProvider` needs no `plugins` prop for them.
 - **`RestrictToHorizontalAxis`** — Constrains drag to horizontal movement only.
@@ -112,9 +112,9 @@ import {
 import { useBeatsAndBars } from '@waveform-playlist/ui-components';
 
 function PlaylistWithBeatsSnap() {
-  const { tracks } = usePlaylistTimeline();
-  const { sampleRate } = usePlaylistView();
-  const { samplesPerPixel } = usePlaylistZoom();
+  const { tracks } = useTimeline();
+  const { sampleRate } = useAudioSettings();
+  const { samplesPerPixel } = useZoom();
   const beatsAndBars = useBeatsAndBars();
 
   const { bpm, timeSignature, snapTo } = beatsAndBars;
@@ -301,13 +301,13 @@ A prop you leave out keeps the value from the nearest `ClipInteractionOptions` o
 |--------|------|----------|-------------|
 | `snapSamplePosition` | `(sample: number) => number` | No | Snap function for boundary trims |
 
-The tracks, the engine and the zoom level are not options: the hook works on the arrangement of the nearest `WaveformPlaylistProvider` (`useArrangement()`) at its zoom level (`usePlaylistZoom()`) and throws outside one and under `MediaElementPlaylistProvider`. It commits the clip and track picked up at drag start, by their ids (so a reorder or a clip arriving earlier in the row during the drag does not move another clip); a move whose clip is no longer in that track at the drop is dropped with a console warning. The draggable ids are `clip/<trackId>/<clipId>` for the move and `clip-boundary-left/<trackId>/<clipId>`, `clip-boundary-right/<trackId>/<clipId>` for the trim handles; the drag data (`clipId`, `trackIndex`, `clipIndex`, …) is as before. Each move of a trim handle is constrained by `arrangement.constrainTrimDelta` and drawn as a preview of the dragged clip only; the release makes one `arrangement.trimClip()`. A move or a trim released while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. See [`useClipDragHandlers` and `useClipSplitting` read the arrangement from the provider](/docs/react/upgrading#useclipdraghandlers-and-useclipsplitting-read-the-arrangement-from-the-provider).
+The tracks, the engine and the zoom level are not options: the hook works on the arrangement of the nearest `WebAudioProvider` (`useArrangement()`) at its zoom level (`useZoom()`) and throws outside one and under `MediaElementProvider`. It commits the clip and track picked up at drag start, by their ids (so a reorder or a clip arriving earlier in the row during the drag does not move another clip); a move whose clip is no longer in that track at the drop is dropped with a console warning. The draggable ids are `clip/<trackId>/<clipId>` for the move and `clip-boundary-left/<trackId>/<clipId>`, `clip-boundary-right/<trackId>/<clipId>` for the trim handles; the drag data (`clipId`, `trackIndex`, `clipIndex`, …) is as before. Each move of a trim handle is constrained by `arrangement.constrainTrimDelta` and drawn as a preview of the dragged clip only; the release makes one `arrangement.trimClip()`. A move or a trim released while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. See [`useClipDragHandlers` and `useClipSplitting` read the arrangement from the provider](/docs/react/upgrading#useclipdraghandlers-and-useclipsplitting-read-the-arrangement-from-the-provider).
 
 ### `ClipCollisionModifier.configure(options)`
 
 | Option | Type | Description |
 |--------|------|-------------|
-| `tracks` | `readonly ClipTrack[] \| (() => readonly ClipTrack[])` | The loaded tracks (`usePlaylistTimeline().tracks`) for collision detection, or a function returning them (keeps the configured modifier stable while tracks change) |
+| `tracks` | `readonly ClipTrack[] \| (() => readonly ClipTrack[])` | The loaded tracks (`useTimeline().tracks`) for collision detection, or a function returning them (keeps the configured modifier stable while tracks change) |
 | `samplesPerPixel` | `number` | Current zoom level |
 
 ### `SnapToGridModifier.configure(options)`

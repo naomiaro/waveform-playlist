@@ -13,7 +13,7 @@ import { render, renderHook, act, waitFor, cleanup } from '@testing-library/reac
 import React, { startTransition, use } from 'react';
 import { createValueSource } from '@waveform-playlist/core';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
-import type { Arrangement, PlaylistEngine, PlayoutAdapter } from '@waveform-playlist/engine';
+import type { Arrangement, EditorEngine, PlayoutAdapter } from '@waveform-playlist/engine';
 import type { EffectsFunction } from '@waveform-playlist/playout';
 
 const counts = vi.hoisted(() => ({
@@ -52,9 +52,9 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
       return createElement(actual.Track, props);
     },
     // Rendered unconditionally by the view's root: counts the root's renders.
-    Playlist: (props: React.ComponentProps<typeof actual.Playlist>) => {
+    WaveformFrame: (props: React.ComponentProps<typeof actual.WaveformFrame>) => {
       counts.shell++;
-      return createElement(actual.Playlist, props);
+      return createElement(actual.WaveformFrame, props);
     },
     SmartScale: (props: React.ComponentProps<typeof actual.SmartScale>) => {
       counts.scaleDurationMs = props.durationMs;
@@ -80,12 +80,12 @@ vi.mock('../hooks/useDragSensors', () => ({ useDragSensors: () => [] }));
 import { TestProvider, testArrangement } from './helpers/arrangementProvider';
 import {
   ArrangementContext,
-  PlaylistViewContext,
-  PlaylistZoomContext,
+  AudioSettingsContext,
+  ZoomContext,
   TrimPreviewContext,
   useEngineRefs,
-  usePlaylistTimeline,
-} from '../contexts/playlistContexts';
+  useTimeline,
+} from '../contexts/providerContexts';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { useClipDragHandlers } from '../hooks/useClipDragHandlers';
 import { clipPeaksFor } from '../utils/derivePeaks';
@@ -113,14 +113,14 @@ if (typeof globalThis.requestAnimationFrame === 'undefined') {
 }
 
 let probe: {
-  timeline: ReturnType<typeof usePlaylistTimeline>;
+  timeline: ReturnType<typeof useTimeline>;
   engineRefs: ReturnType<typeof useEngineRefs>;
   preview: () => TrimPreview | null;
 };
 const ProbeChild: React.FC = () => {
   const handle = use(TrimPreviewContext);
   probe = {
-    timeline: usePlaylistTimeline(),
+    timeline: useTimeline(),
     engineRefs: useEngineRefs(),
     preview: () =>
       handle && typeof handle === 'object' ? (handle.source.getSnapshot() ?? null) : null,
@@ -182,7 +182,7 @@ async function mount(
   // The engine attaching gives every clip its tick (one 'recompute'): not an edit.
   tracksChanged.mockClear();
   return {
-    engine: () => probe.engineRefs.playoutRef.current as PlaylistEngine,
+    engine: () => probe.engineRefs.playoutRef.current as EditorEngine,
     warn,
     view,
   };
@@ -577,11 +577,11 @@ function renderHandlers(
   const zoom = { samplesPerPixel: SPP, canZoomIn: false, canZoomOut: false };
   const wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     <ArrangementContext value={engine as unknown as Arrangement}>
-      <PlaylistViewContext value={view}>
-        <PlaylistZoomContext value={zoom}>
+      <AudioSettingsContext value={view}>
+        <ZoomContext value={zoom}>
           <TrimPreviewContext value={handle}>{children}</TrimPreviewContext>
-        </PlaylistZoomContext>
-      </PlaylistViewContext>
+        </ZoomContext>
+      </AudioSettingsContext>
     </ArrangementContext>
   );
   const hook = renderHook(

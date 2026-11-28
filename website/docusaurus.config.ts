@@ -272,6 +272,23 @@ const config: Config = {
   ],
 
   plugins: [
+    [
+      '@docusaurus/plugin-client-redirects',
+      {
+        // The provider pages were renamed with the providers (#781); links
+        // from outside the site to the old paths keep working.
+        redirects: [
+          {
+            from: '/docs/react/api/providers/waveform-playlist-provider',
+            to: '/docs/react/api/providers/web-audio-provider',
+          },
+          {
+            from: '/docs/react/api/providers/media-element-playlist-provider',
+            to: '/docs/react/api/providers/media-element-provider',
+          },
+        ],
+      },
+    ],
     function (context, options) {
       return {
         name: 'waveform-playlist-webpack',

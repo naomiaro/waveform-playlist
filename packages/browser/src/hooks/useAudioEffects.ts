@@ -5,7 +5,7 @@ import { Analyser } from 'tone';
 
 /**
  * Hook for master effects with frequency analyzer
- * Returns the analyser ref and the effects function to pass to WaveformPlaylistProvider
+ * Returns the analyser ref and the effects function to pass to WebAudioProvider
  *
  * For more advanced effects (reverb, delay, filters, etc.), use useDynamicEffects instead.
  */

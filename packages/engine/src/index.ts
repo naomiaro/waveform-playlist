@@ -25,7 +25,7 @@ export type {
 } from './arrangement';
 
 // Engine class
-export { PlaylistEngine } from './PlaylistEngine';
+export { EditorEngine } from './EditorEngine';
 
 // Engine types
 export * from './types';

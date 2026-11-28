@@ -18,7 +18,7 @@ test.describe('Annotations Example', () => {
     // Wait for page to load
     await page.waitForSelector('h1:has-text("Annotations")', { timeout: 30000 });
     // Wait for playlist to be ready (track loaded)
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
     // Wait for annotations to load
     await page.waitForSelector('text=f000001', { timeout: 30000 });
   });

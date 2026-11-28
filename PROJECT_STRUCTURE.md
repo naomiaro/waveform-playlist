@@ -33,7 +33,7 @@ waveform-playlist/
 │   ├── dawcore-native/    # Web Components + NativePlayoutAdapter (basic, multiclip, effects, record, …)
 │   ├── dawcore-tone/      # Web Components + TonePlayoutAdapter (Tone.js backend, MIDI, SoundFont)
 │   ├── dawcore-wam/       # WAM 2.0 plugins end-to-end (library picker, GUIs, Faust compilation, export)
-│   └── media-element-player/  # React MediaElementPlaylistProvider starter (no Tone.js/playout deps)
+│   └── media-element-player/  # React MediaElementProvider starter (no Tone.js/playout deps)
 │
 ├── debug/                 # Standalone reproductions and debug apps
 │   ├── tonejs/            # HTML reproductions of upstream Tone.js bugs
@@ -145,7 +145,7 @@ const clip = createClipFromSeconds({
 
 #### `@waveform-playlist/engine`
 
-- **Purpose:** Framework-agnostic timeline engine — stateful `PlaylistEngine` class with event emitter
+- **Purpose:** Framework-agnostic timeline engine — stateful `EditorEngine` class with event emitter
 - **Architecture:** Three layers — pure operations functions, the arrangement (owner of the tracks, the mix and the undo history), and the stateful class that plays an arrangement
   - `operations/clipOperations.ts` — Drag constraints, boundary trim, split
   - `operations/viewportOperations.ts` — Bounds, chunks, scroll threshold
@@ -164,11 +164,11 @@ const clip = createClipFromSeconds({
   - `arrangement/validate.ts` — A track's clips are of its kind (a loading clip is an audio clip), unique track ids, unique clip ids within a track
   - `arrangement/devFreeze.ts` — Freezes handed-out tracks outside production builds
   - `adapterSync.ts` — `AdapterSync`: the adapter call for each arrangement change, and the projection that `getState().tracks` and the adapter are given (each track without its loading clips, with the current mix)
-  - `PlaylistEngine.ts` — Transport, selection, loop, zoom + events; follows its arrangement by subscription and hands each change to its `AdapterSync`
+  - `EditorEngine.ts` — Transport, selection, loop, zoom + events; follows its arrangement by subscription and hands each change to its `AdapterSync`
 - **Build:** tsup (not vite) — `pnpm typecheck && tsup`. Outputs ESM + CJS + DTS.
 - **Testing:** vitest unit tests in `src/__tests__/`. Run with `npx vitest run` from `packages/engine/`.
 - **Key Types:** `PlayoutAdapter` (pluggable audio backend, optional `addTrack()` for incremental additions), `Arrangement` (from `createArrangement()`), `EngineState` (state incl. `tracksVersion`/`mixerVersion`; `tracks` is `readonly ClipTrack[]`, shared and not a copy), `EngineEvents` (statechange, play/pause/stop)
-- **State Ownership:** The arrangement owns the tracks, the per-track mix, the undo history (of the tracks and the mix), which tracks a take is recording onto and the audio sources its clips name (one loader; a loading clip becomes a loaded clip when its source arrives). The engine owns transport, and selection, loop, selectedTrackId, zoom and masterVolume for a host that uses it by itself and for dawcore; `WaveformPlaylistProvider` owns those five and gives them to its engine (#826), subscribing only to the engine's `stop`.
+- **State Ownership:** The arrangement owns the tracks, the per-track mix, the undo history (of the tracks and the mix), which tracks a take is recording onto and the audio sources its clips name (one loader; a loading clip becomes a loaded clip when its source arrives). The engine owns transport, and selection, loop, selectedTrackId, zoom and masterVolume for a host that uses it by itself and for dawcore; `WebAudioProvider` owns those five and gives them to its engine (#826), subscribing only to the engine's `stop`.
 - **Clip Mutations:** `moveClip()`, `trimClip()`, `splitClip()` change the arrangement (new array, new track and clip objects for what changed); the engine, told by the arrangement, syncs the adapter via `adapter.updateTrack()` (or `adapter.setTracks()` when the adapter has no `updateTrack`) and emits `statechange`. The browser package's provider is given the arrangement (`arrangement` prop) and derives what it publishes from it; nothing is mirrored back.
   - `moveClip()` returns constrained delta (number). Accepts optional `skipAdapter` parameter to skip adapter sync during high-frequency drags.
   - `trimClip()` accepts optional `skipAdapter` parameter.
@@ -188,7 +188,7 @@ const clip = createClipFromSeconds({
   ```
   src/
   ├── components/        # Public components
-  │   ├── Playlist.tsx           # Main container
+  │   ├── WaveformFrame.tsx           # Main container
   │   ├── Track.tsx              # Individual track
   │   ├── Clip.tsx               # Audio clip (draggable)
   │   ├── ClipHeader.tsx         # Draggable title bar
@@ -204,7 +204,7 @@ const clip = createClipFromSeconds({
   │   ├── LoopRegion.tsx         # TimescaleLoopRegion and LoopRegionMarkers (the loop in the timescale)
   │   ├── FadeOverlay.tsx        # Fade in/out visualization
   │   ├── SegmentedVUMeter.tsx   # LED-style VU meter (multi-channel; `meter` source or `levels` props)
-  │   ├── ErrorBoundary.tsx      # PlaylistErrorBoundary (plain CSS)
+  │   ├── ErrorBoundary.tsx      # WaveformErrorBoundary (plain CSS)
   │   ├── TimeInput.tsx          # Time value input
   │   ├── SelectionTimeInputs.tsx # Selection start/end inputs
   │   ├── TimeScale.tsx          # Timeline ruler
@@ -255,8 +255,8 @@ const clip = createClipFromSeconds({
     - Separate from `TrackControls/Button` (compact UI button)
   - **Benefits:** DRY principle, consistent styling, easier maintenance
 - **Theming System:**
-  - **Architecture:** Centralized theme defined in `wfpl-theme.ts`, provided via `WaveformPlaylistProvider` → styled-components `ThemeProvider` → `useTheme()` hook
-  - **Theme Interface:** `WaveformPlaylistTheme` defines all visual properties
+  - **Architecture:** Centralized theme defined in `wfpl-theme.ts`, provided via `WebAudioProvider` → styled-components `ThemeProvider` → `useTheme()` hook
+  - **Theme Interface:** `WaveformTheme` defines all visual properties
     - Waveform colors: `waveOutlineColor`, `waveFillColor`, `waveProgressColor`
     - Timescale: `timeColor`, `timescaleBackgroundColor`
     - Playback UI: `playheadColor`, `selectionColor`
@@ -277,7 +277,7 @@ const clip = createClipFromSeconds({
     - ✅ Consistent theming across all components
   - **Location:** `packages/ui-components/src/wfpl-theme.ts`, `packages/ui-components/src/styled.d.ts`
 - **Key components:**
-  - `Playlist` - Main container component
+  - `WaveformFrame` - Main container component
   - `Track` - Individual waveform track
   - `Clip` - Audio clip with optional draggable header
   - `ClipHeader` - Draggable title bar for clips (uses theme)
@@ -290,7 +290,7 @@ const clip = createClipFromSeconds({
   - `TimescaleLoopRegion` - The loop region in the timescale (draggable markers)
   - `SegmentedVUMeter` - LED-style VU meter (horizontal/vertical, multi-channel, configurable dB range/color stops/peak hold). Takes a `MeterSource` (`meter` prop, drawn directly to the DOM) or `levels`/`peakLevels` props
   - `useThrottledValue` / `useMeterLevels` (`src/hooks/useThrottledValue.ts`) - a `ValueSource` as React state, at most `updateRate` times a second
-  - `PlaylistErrorBoundary` - Error boundary with plain CSS (no ThemeProvider dependency)
+  - `WaveformErrorBoundary` - Error boundary with plain CSS (no ThemeProvider dependency)
   - `TimeInput` / `SelectionTimeInputs` - Time value inputs
   - `TimeScale` / `SmartScale` - Timeline ruler (`getScaleInfo()` exported for grid calculations)
   - `TimeFormatSelect` - Time format dropdown
@@ -317,19 +317,19 @@ const clip = createClipFromSeconds({
   ```
   src/
   ├── index.tsx                         # Main entry point + API exports
-  ├── WaveformPlaylistContext.tsx        # Context provider (flexible API)
-  ├── MediaElementPlaylistContext.tsx    # Context provider (HTMLAudioElement)
+  ├── WebAudioProvider.tsx        # Context provider (flexible API)
+  ├── MediaElementProvider.tsx    # Context provider (HTMLAudioElement)
   ├── AnnotationIntegrationContext.tsx   # Optional annotation integration
   ├── SpectrogramIntegrationContext.tsx  # Optional spectrogram integration
   ├── contexts/
-  │   ├── playlistContexts.ts           # The context objects, value types and hooks of both providers (imports no provider and no engine)
+  │   ├── providerContexts.ts           # The context objects, value types and hooks of both providers (imports no provider and no engine)
   │   └── ClipInteractionContext.tsx    # Clip interaction options (ClipInteractionOptions)
   ├── providerInternals/                # What both providers are built from (internal; only the FrameData type is exported)
-  │   ├── arrangementIdentity.ts        # WaveformPlaylistProvider: the key of its body per arrangement object (a new object remounts everything below), warned once in development
-  │   ├── useEngineLifetime.ts          # WaveformPlaylistProvider: builds an engine on the arrangement (mount, effects, zoomLevels), disposes it, attaches the decode context once per mount; the provider's sample rate
-  │   ├── useArrangementView.ts         # WaveformPlaylistProvider: what it publishes, derived from the arrangement: loaded tracks, peaks rows with placeholder records, duration, trackStates, canUndo/canRedo
-  │   ├── useArrangementEditing.ts      # WaveformPlaylistProvider: mixer setters, reorder, undo, redo and setRecordingActive on the arrangement; the take's track (RecordingTrackContext)
-  │   ├── useReadyOnce.ts               # WaveformPlaylistProvider: isReady, onReady and the ready event once per mount; Play refused before the first ready
+  │   ├── arrangementIdentity.ts        # WebAudioProvider: the key of its body per arrangement object (a new object remounts everything below), warned once in development
+  │   ├── useEngineLifetime.ts          # WebAudioProvider: builds an engine on the arrangement (mount, effects, zoomLevels), disposes it, attaches the decode context once per mount; the provider's sample rate
+  │   ├── useArrangementView.ts         # WebAudioProvider: what it publishes, derived from the arrangement: loaded tracks, peaks rows with placeholder records, duration, trackStates, canUndo/canRedo
+  │   ├── useArrangementEditing.ts      # WebAudioProvider: mixer setters, reorder, undo, redo and setRecordingActive on the arrangement; the take's track (RecordingTrackContext)
+  │   ├── useReadyOnce.ts               # WebAudioProvider: isReady, onReady and the ready event once per mount; Play refused before the first ready
   │   ├── useAnnotationState.ts         # the annotationStore prop's list (read, never written), getAnnotations for the loop, preview, active id, the three options (state that follows the annotationList prop); AnnotationListProp
   │   ├── useScrollFollow.ts            # scroll container, automatic scroll, centrePlayhead()
   │   ├── zoomAnchor.ts                 # useZoomAnchor: a zoom keeps the hovering pointer, else the selection, else the cursor, else the centre in place; the committed zoom for the loop
@@ -337,7 +337,7 @@ const clip = createClipFromSeconds({
   │   ├── followAnnotations.ts          # annotation step of the animation loop (pure)
   │   ├── useMergedTheme.ts             # the theme prop merged over defaultTheme
   │   ├── useTrimPreview.ts             # the clip trim preview source and the stable function that draws the previewed clip (internal contexts)
-  │   ├── dragGuard.ts                  # WaveformPlaylistProvider: the drags in progress (a counter), during which undo and redo do nothing (internal DragGuardContext)
+  │   ├── dragGuard.ts                  # WebAudioProvider: the drags in progress (a counter), during which undo and redo do nothing (internal DragGuardContext)
   │   └── DragWatch.tsx                 # inside ClipInteractionProvider: a change to the arrangement made elsewhere cancels a drag whose subject it changed (#848)
   ├── hooks/                            # Custom hooks
   │   ├── useAnimationFrameLoop.ts      # Shared rAF loop for providers
@@ -422,7 +422,7 @@ const clip = createClipFromSeconds({
   └── tone.ts                          # `/tone` subpath entry (Tone-coupled exports)
   ```
 - **Build:** tsup, two entry points (`src/index.tsx`, `src/tone.ts`) → core bundle + `/tone` subpath bundle. (Migrated off Vite; tsup auto-externalizes `dependencies`/`peerDependencies`, see root CLAUDE.md pattern 5.)
-- **Optional playout engines (#510):** `@waveform-playlist/playout`, `@waveform-playlist/media-element-playout`, and `tone` are optional `peerDependencies`, not static imports. `WaveformPlaylistProvider`/`MediaElementPlaylistProvider` resolve the default engine via dynamic `import()` (`src/playout/resolvePlayoutAdapter.ts` / `resolveMediaElementPlayout.ts`, factory-or-dynamic with install-hint rethrow) or accept a consumer-supplied `createAdapter?`/`createPlayout?` factory that skips the import entirely.
+- **Optional playout engines (#510):** `@waveform-playlist/playout`, `@waveform-playlist/media-element-playout`, and `tone` are optional `peerDependencies`, not static imports. `WebAudioProvider`/`MediaElementProvider` resolve the default engine via dynamic `import()` (`src/playout/resolvePlayoutAdapter.ts` / `resolveMediaElementPlayout.ts`, factory-or-dynamic with install-hint rethrow) or accept a consumer-supplied `createAdapter?`/`createPlayout?` factory that skips the import entirely.
 - **`/tone` subpath is the Tone-coupled surface:** the core `@waveform-playlist/browser` entry is structurally free of any static `tone`/`playout` import (enforced by `coreBarrelEngineFree.test.ts`). Tone-dependent exports — the effects hooks/factory/definitions, `useExportWav` + `ExportWavButton`, `useOutputMeter`, `useMasterAnalyser`, WAM effect GUI helpers — live at `@waveform-playlist/browser/tone` only. A MediaElement-only or custom-adapter consumer never resolves `tone`/`playout` under any bundler.
 
 ### 🔊 Audio Layer
@@ -465,16 +465,16 @@ const clip = createClipFromSeconds({
   - `setSource()`/`load()` for in-place source swap (reuses the element, so the once-per-element `MediaElementAudioSourceNode` and any effects routing survive)
   - Typed event emitter (`on`/`off` over `loadedmetadata`/`play`/`pause`/`error`/`ended`/`timeupdate`), with legacy callback setters retained for back-compat
 - **When to Use:**
-  - Choose `MediaElementPlaylistProvider` for streaming large files with pre-computed peaks
-  - Choose `WaveformPlaylistProvider` (Tone.js) for multi-track mixing, effects, recording
+  - Choose `MediaElementProvider` for streaming large files with pre-computed peaks
+  - Choose `WebAudioProvider` (Tone.js) for multi-track mixing, effects, recording
 - **Dependencies:** `@waveform-playlist/core` only (pure HTMLAudioElement, no Tone.js)
 - **Optional peer of `@waveform-playlist/browser`:** resolved via dynamic `import()`, same pattern as `playout`.
 - **Location:** `packages/media-element-playout/src/`
 - **Browser Integration:**
-  - `MediaElementPlaylistProvider` - Context provider for media element playback
+  - `MediaElementProvider` - Context provider for media element playback
   - `MediaElementWaveform` - Single-track waveform component
   - Hooks: the shared context hooks (`useIsPlaying`, `usePlaybackControls`, `usePlaybackRefs` and the others both providers serve), plus `usePlaybackRate` and `useMediaElementTrack`
-- **Web Components Integration:** `<daw-player>` in `@dawcore/components` wraps `MediaElementPlayout` directly — no `PlaylistEngine`, no adapter, no AudioContext
+- **Web Components Integration:** `<daw-player>` in `@dawcore/components` wraps `MediaElementPlayout` directly — no `EditorEngine`, no adapter, no AudioContext
 - **Example:** `website/src/pages/examples/media-element.tsx`, `examples/media-element-player/`
 
 ### 📊 BBC Waveform Data Support
@@ -652,16 +652,16 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - When no provider present, all spectrogram features are skipped (zero runtime cost)
   ```typescript
   // With spectrogram:
-  <WaveformPlaylistProvider arrangement={arrangement}>
+  <WebAudioProvider arrangement={arrangement}>
     <SpectrogramProvider config={config} colorMap="viridis">
       <Waveform />
     </SpectrogramProvider>
-  </WaveformPlaylistProvider>
+  </WebAudioProvider>
 
   // Without spectrogram (no change needed):
-  <WaveformPlaylistProvider arrangement={arrangement}>
+  <WebAudioProvider arrangement={arrangement}>
     <Waveform />
-  </WaveformPlaylistProvider>
+  </WebAudioProvider>
   ```
 - **Peer Dependencies:** React ^19.0.0, styled-components ^6.0.0, `@waveform-playlist/browser`
 - **Example:** `website/src/components/examples/MirSpectrogramExample.tsx`
@@ -670,7 +670,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 
 #### `@dawcore/components`
 
-- **Purpose:** Framework-agnostic Web Components (Lit) for multi-track audio editing. Wraps `PlaylistEngine` + a consumer-provided `PlayoutAdapter` (`NativePlayoutAdapter` from `@dawcore/transport` or `createToneAdapter()` from `@waveform-playlist/playout`).
+- **Purpose:** Framework-agnostic Web Components (Lit) for multi-track audio editing. Wraps `EditorEngine` + a consumer-provided `PlayoutAdapter` (`NativePlayoutAdapter` from `@dawcore/transport` or `createToneAdapter()` from `@waveform-playlist/playout`).
 - **Architecture:** Data elements (`<daw-track>`, `<daw-clip>`) use light DOM; visual elements (`<daw-waveform>`, `<daw-playhead>`, `<daw-ruler>`) use Shadow DOM with chunked canvas rendering. `<daw-editor>` orchestrates everything.
 - **Layout (frozen panes):** `.scroll-area` owns both scroll axes; the ruler band and controls column live in clipped viewports kept in sync via `translate3d` transforms by `ScrollSyncController` (also forwards wheel events — vertical over controls, horizontal scrub over the ruler). Track rows and `daw-track-controls` share identical border-box geometry from one per-track `trackHeight`, so the two columns align exactly.
 - **Build:** tsup — `pnpm typecheck && tsup`. `sideEffects: true` (element imports register custom elements globally).
@@ -686,7 +686,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `<daw-keyboard-shortcuts>` — Render-less element. Boolean attribute presets: `playback`, `splitting`, `undo`. JS properties for remapping (`playbackShortcuts`, `splittingShortcuts`, `undoShortcuts`) and custom shortcuts (`customShortcuts`). Listener on `document`. Uses `handleKeyboardEvent` from `@waveform-playlist/core`.
   - `<daw-piano-roll>`, `<daw-spectrogram>`, `<daw-grid>` — Render-mode-specific visual elements (MIDI notes, spectrogram FFT via `@dawcore/spectrogram`, beats/bars grid), same chunked-canvas (1000px) pattern as `<daw-waveform>`. Selected via `<daw-track render-mode="piano-roll" | "spectrogram">`.
   - `<daw-time-display>`, `<daw-time-format>` — Transport-adjacent readouts/controls (target resolution like the transport buttons); target owns the state, controls sync via bubbled events.
-  - `<daw-player>` — Lightweight single-track player, independent of `<daw-editor>`. Wraps `MediaElementPlayout` from `@waveform-playlist/media-element-playout` directly — no `PlaylistEngine`, no `PlayoutAdapter`, no AudioContext. Attributes: `src`, `peaks-src` (pre-computed BBC `.dat`/`.json` peaks), `wave-height`, `timescale`, `mono`, `bar-width`, `bar-gap`, `rounded-bars`, `playback-rate`. Composes `<daw-ruler>`/`<daw-waveform>`/`<daw-playhead>` internally; scrubber fallback when `peaks-src` is omitted.
+  - `<daw-player>` — Lightweight single-track player, independent of `<daw-editor>`. Wraps `MediaElementPlayout` from `@waveform-playlist/media-element-playout` directly — no `EditorEngine`, no `PlayoutAdapter`, no AudioContext. Attributes: `src`, `peaks-src` (pre-computed BBC `.dat`/`.json` peaks), `wave-height`, `timescale`, `mono`, `bar-width`, `bar-gap`, `rounded-bars`, `playback-rate`. Composes `<daw-ruler>`/`<daw-waveform>`/`<daw-playhead>` internally; scrubber fallback when `peaks-src` is omitted.
 - **Clip Interactions:**
   - `ClipPointerHandler` (`interactions/clip-pointer-handler.ts`) — Move (header drag) and trim (boundary drag) with engine delegation
   - `splitAtPlayhead` (`interactions/split-handler.ts`) — Split clip at current playhead position (S key)
@@ -712,7 +712,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 #### `@dawcore/transport`
 
 - **Purpose:** Native Web Audio transport — replaces Tone.js Transport/scheduling without Tone.js. Tone.js remains available only for effects (consumer-side, optional).
-- **Architecture:** Layered — core (clock/scheduler/timer) → timeline (samples/ticks/tempo: `TempoMap`, `MeterMap`, branded `Tick`/`Sample` types) → audio (track nodes, `ClipPlayer`, metronome) → transport (orchestrator) → adapter (`NativePlayoutAdapter`, the `PlayoutAdapter` bridge for `PlaylistEngine`)
+- **Architecture:** Layered — core (clock/scheduler/timer) → timeline (samples/ticks/tempo: `TempoMap`, `MeterMap`, branded `Tick`/`Sample` types) → audio (track nodes, `ClipPlayer`, metronome) → transport (orchestrator) → adapter (`NativePlayoutAdapter`, the `PlayoutAdapter` bridge for `EditorEngine`)
 - **Scheduler:** Sliding-window event generation driven by a Web Worker `setTimeout` tick (25 ms; keeps its cadence in a hidden tab) with ~200ms lookahead; integer-tick loop boundaries (no float drift at loop wrap)
 - **Effects insertion hooks:** `connectTrackEffects(trackId, input, output)` inserts any AudioNode chain (native, WAM, Tone.js) on a track as a pre-fader insert (clips → chain → volume → pan → mute); `connectMasterOutput(node)` / `disconnectMasterOutput()` do the same between the master gain and `audioContext.destination`. The transport has zero knowledge of plugin types.
 - **Events:** `seek(time)` emits a `seek` event (`{ seconds }`) — consumed by the WAM transport bridge among others
@@ -732,7 +732,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 #### `@dawcore/midi`
 
 - **Purpose:** Framework-agnostic MIDI file loading and parsing — no React, no DOM, no Lit. Houses `parseMidiFile()`/`parseMidiUrl()`, `loadMidiTracks()` (with `LoadMidiTracksOptions`) and the `MidiLoadOptions`/`MidiLoadResult` types. Separates `@tonejs/midi` into an opt-in package so audio-only users don't pay the bundle cost.
-- **`loadMidiTracks()`** (`src/loadMidiTracks.ts`): loads a URL, a `File` or a `Blob` and resolves to `ClipTrack[]` (`kind: 'midi'`, notes in `clip.midiNotes`), whose tracks a React app adds to the arrangement `WaveformPlaylistProvider` plays. One file gives one `ClipTrack` per MIDI track; `flatten: true` merges them into one, keeping per-note channel identity via `MidiNoteData.channel`. `sampleRate` is required (MIDI has no sample rate of its own). Moved here from `@waveform-playlist/midi`, which is no longer in the workspace (#807).
+- **`loadMidiTracks()`** (`src/loadMidiTracks.ts`): loads a URL, a `File` or a `Blob` and resolves to `ClipTrack[]` (`kind: 'midi'`, notes in `clip.midiNotes`), whose tracks a React app adds to the arrangement `WebAudioProvider` plays. One file gives one `ClipTrack` per MIDI track; `flatten: true` merges them into one, keeping per-note channel identity via `MidiNoteData.channel`. `sampleRate` is required (MIDI has no sample rate of its own). Moved here from `@waveform-playlist/midi`, which is no longer in the workspace (#807).
 - **Data pipeline only:** MIDI synthesis (PolySynth, SoundFont, Transport scheduling) lives in `@waveform-playlist/playout` via `MidiToneTrack`.
 - **Consumers:** `@dawcore/components` (optional peer — `editor.loadMidi()` dynamic-imports this package on first call and builds its tracks from the parser) and React apps (`loadMidiTracks()`).
 - **Dependencies:** `@waveform-playlist/core` (`MidiNoteData`, `ClipTrack`, `createClipFromSeconds`, `createTrack`), `@tonejs/midi`. No peer dependencies — truly framework-agnostic.
@@ -771,7 +771,7 @@ App component
     ↓  arrangement prop
 User Interaction (React Events)
     ↓
-WaveformPlaylistProvider (Split Contexts for Performance; everything below derived from the arrangement)
+WebAudioProvider (Split Contexts for Performance; everything below derived from the arrangement)
     ├─→ ArrangementContext (never changes)
     │   └─→ the Arrangement (useArrangement)
     ├─→ IsPlayingContext (play, pause, stop)
@@ -796,15 +796,15 @@ WaveformPlaylistProvider (Split Contexts for Performance; everything below deriv
     │   └─→ activeAnnotationId
     ├─→ PlaylistControlsContext (stable functions)
     │   └─→ play(), pause(), zoomIn(), setSelection(), etc.
-    ├─→ PlaylistViewContext (prop changes)
+    ├─→ AudioSettingsContext (prop changes)
     │   └─→ sampleRate, mono, indefinitePlayback
-    ├─→ PlaylistSettingsContext (the user changing a setting)
+    ├─→ DisplaySettingsContext (the user changing a setting)
     │   └─→ timeFormat, isAutomaticScroll
-    ├─→ PlaylistZoomContext (a zoom)
+    ├─→ ZoomContext (a zoom)
     │   └─→ samplesPerPixel, canZoomIn, canZoomOut
-    ├─→ PlaylistTimelineContext (every clip operation, a zoom, audio arriving)
+    ├─→ TimelineContext (every clip operation, a zoom, audio arriving)
     │   └─→ tracks (loaded clips), peaksDataArray (with placeholder records), duration, isReady
-    ├─→ PlaylistMixerContext (every mute, solo, volume or pan change; tracks added, removed, renamed or reordered)
+    ├─→ MixerContext (every mute, solo, volume or pan change; tracks added, removed, renamed or reordered)
     │   └─→ trackStates, masterVolume
     └─→ TrackReorderPreviewContext (every drag-over of a track reorder)
         └─→ trackDragPreview
@@ -818,7 +818,7 @@ WaveformPlaylistProvider (Split Contexts for Performance; everything below deriv
 ├─→ UI Components (React)
 │   └─→ Canvas Rendering (SmartChannel)
 │
-└─→ PlaylistEngine (state + events; built by the provider on mount, on an effects or zoomLevels change)
+└─→ EditorEngine (state + events; built by the provider on mount, on an effects or zoomLevels change)
     ├─→ Owns: transport
     ├─→ Is given by the provider: selection, loop, zoom, master volume, selectedTrackId (the provider's hooks own them)
     ├─→ Plays the provider's Arrangement (tracks, mix, undo history), following it by subscription
@@ -836,7 +836,7 @@ Arrangement changes its tracks, tells the engine (if one is attached; it syncs t
     ↓
 Provider (useSyncExternalStore over arrangement.subscribe / arrangement.sources):
     ├─→ useArrangementView derives tracks, peaksDataArray, duration, trackStates, canUndo/canRedo
-    └─→ useReadyOnce: first engine attached + no source pending → isReady, onReady, 'waveform-playlist:ready' (once per mount)
+    └─→ useReadyOnce: first engine attached + no source pending → isReady, onReady, 'webaudio-provider:ready' (once per mount)
 
 Provider setter for selection, loop, zoom, master volume or selected track (e.g., setSelection())
     ↓
@@ -845,9 +845,9 @@ The owning hook writes its state and ref, then calls the engine if there is one 
 
 **Context Splitting Architecture:**
 
-`packages/browser/src/contexts/playlistContexts.ts` defines **26 contexts** (22 public and the four internal `SelectedRowContext`, `TrimPreviewContext`, `TrimPreviewPeaksContext` and `RecordingTrackContext`), one per group of fields that change together, to optimize performance by isolating different update frequencies. Both providers render the same context objects for what they share; each provider puts a `BLOCKED` marker in the contexts it does not serve, so a hook reads the nearest provider or throws.
+`packages/browser/src/contexts/providerContexts.ts` defines **26 contexts** (22 public and the four internal `SelectedRowContext`, `TrimPreviewContext`, `TrimPreviewPeaksContext` and `RecordingTrackContext`), one per group of fields that change together, to optimize performance by isolating different update frequencies. Both providers render the same context objects for what they share; each provider puts a `BLOCKED` marker in the contexts it does not serve, so a hook reads the nearest provider or throws.
 
-Rendered by both `WaveformPlaylistProvider` and `MediaElementPlaylistProvider` (11 public, plus the internal `SelectedRowContext`):
+Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus the internal `SelectedRowContext`):
 
 1. **IsPlayingContext** (`useIsPlaying()`) - Changes on play, pause and stop
 
@@ -873,17 +873,17 @@ Rendered by both `WaveformPlaylistProvider` and `MediaElementPlaylistProvider` (
 8. **PlaybackControlsContext** (`usePlaybackControls()`) - The actions both providers have
    - The value never changes
 
-9. **PlaylistViewContext** (`usePlaylistView()`) - What the provider was configured with that a view also reads
-   - `sampleRate`, `mono`, `indefinitePlayback` (the last two always false under the MediaElement provider). Row height, bar style, playhead width and `fillViewport` are `<WaveformViewOptions>`; a root resolves them and publishes them in ui-components' `PlaylistInfoContext`
+9. **AudioSettingsContext** (`useAudioSettings()`) - What the provider was configured with that a view also reads
+   - `sampleRate`, `mono`, `indefinitePlayback` (the last two always false under the MediaElement provider). Row height, bar style, playhead width and `fillViewport` are `<WaveformViewOptions>`; a root resolves them and publishes them in ui-components' `WaveformViewInfoContext`
    - Changes on a prop change, not on a settings click
 
-10. **PlaylistSettingsContext** (`usePlaylistSettings()`) - The two settings a user toggles
+10. **DisplaySettingsContext** (`useDisplaySettings()`) - The two settings a user toggles
    - `timeFormat`, `isAutomaticScroll`
-   - Apart from the view value because every clip's progress overlay and the visualization read that one
+   - Apart from the audio settings value because every clip's progress overlay and the visualization read that one
 
-11. **PlaylistZoomContext** (`usePlaylistZoom()`) - Changes on a zoom (under the MediaElement provider: its `samplesPerPixel` prop)
+11. **ZoomContext** (`useZoom()`) - Changes on a zoom (under the MediaElement provider: its `samplesPerPixel` prop)
 
-Rendered by `WaveformPlaylistProvider` only, blocked by `MediaElementPlaylistProvider` (12, three of them internal):
+Rendered by `WebAudioProvider` only, blocked by `MediaElementProvider` (12, three of them internal):
 
 12. **ArrangementContext** (`useArrangement()`) - The arrangement the provider was given; never changes for a mount
 
@@ -897,11 +897,11 @@ Rendered by `WaveformPlaylistProvider` only, blocked by `MediaElementPlaylistPro
 
 17. **UndoRedoContext** (`useUndoRedo()`) - Whether undo and redo are available
 
-18. **PlaylistTimelineContext** (`usePlaylistTimeline()`) - Tracks (loaded clips), peaks (with placeholder records), duration (loaded audio), `isReady`
+18. **TimelineContext** (`useTimeline()`) - Tracks (loaded clips), peaks (with placeholder records), duration (loaded audio), `isReady`
     - Changes on every clip operation (a trim once, on release) and on a zoom (peaks are computed per zoom level)
     - Also when audio or peaks arrive and when `isReady` changes
 
-19. **PlaylistMixerContext** (`usePlaylistMixer()`) - Track states (the arrangement's mix, one per track) and master volume
+19. **MixerContext** (`useMixer()`) - Track states (the arrangement's mix, one per track) and master volume
     - Changes on every mute, solo, volume or pan change (each step of a slider drag)
     - Also when tracks are added, removed, renamed or reordered
 
@@ -914,7 +914,7 @@ Rendered by `WaveformPlaylistProvider` only, blocked by `MediaElementPlaylistPro
 
 23. **RecordingTrackContext** (internal, not exported) - The track a take is recorded onto; the controls part gives that track's panel `isRecording`
 
-Rendered by `MediaElementPlaylistProvider` only, blocked by `WaveformPlaylistProvider` (2):
+Rendered by `MediaElementProvider` only, blocked by `WebAudioProvider` (2):
 
 24. **PlaybackRateContext** (`usePlaybackRate()`) - The playback speed and its setter
 
@@ -922,23 +922,23 @@ Rendered by `MediaElementPlaylistProvider` only, blocked by `WaveformPlaylistPro
 
 **Key Files:**
 
-- `packages/browser/src/WaveformPlaylistContext.tsx` - Context provider (flexible API)
-- `packages/browser/src/contexts/playlistContexts.ts` - Context objects, value types and hooks of both providers
+- `packages/browser/src/WebAudioProvider.tsx` - Context provider (flexible API)
+- `packages/browser/src/contexts/providerContexts.ts` - Context objects, value types and hooks of both providers
 - `packages/browser/src/SpectrogramIntegrationContext.tsx` - Optional spectrogram integration
 - `packages/browser/src/hooks/` - Reusable business logic
 - `packages/browser/src/components/` - React components
-- `packages/engine/src/PlaylistEngine.ts` - Stateful timeline engine
+- `packages/engine/src/EditorEngine.ts` - Stateful timeline engine
 - `packages/engine/src/arrangement/` - The arrangement: tracks, mix, undo history
 - `packages/engine/src/adapterSync.ts` - Keeps the adapter in step with the arrangement
 - `packages/engine/src/operations/` - Pure clip/timeline/viewport operations
-- `packages/ui-components/src/components/Playlist.tsx` - UI container
+- `packages/ui-components/src/components/WaveformFrame.tsx` - UI container
 - `packages/playout/src/TonePlayout.ts` - Audio playback
 
 ## State Management
 
 ### Context Splitting for Performance (2025-01-21)
 
-The providers use **22 separate contexts** (20 served by `WaveformPlaylistProvider`, 13 by `MediaElementPlaylistProvider`, 11 of them by both; one of the 11 is internal), one per group of fields that change together, to optimize performance by isolating different update frequencies. This prevents unnecessary re-renders when frequently changing values (the selection during a drag, the cursor position on a seek, the active annotation during playback) update. Per-frame values never go through React state: they are read from refs and frame callbacks.
+The providers use **22 separate contexts** (20 served by `WebAudioProvider`, 13 by `MediaElementProvider`, 11 of them by both; one of the 11 is internal), one per group of fields that change together, to optimize performance by isolating different update frequencies. This prevents unnecessary re-renders when frequently changing values (the selection during a drag, the cursor position on a seek, the active annotation during playback) update. Per-frame values never go through React state: they are read from refs and frame callbacks.
 
 **Architecture:**
 
@@ -956,7 +956,7 @@ export interface PlaybackRefsContextValue {
   unregisterFrameCallback: (id: string) => void;
 }
 
-// 1c. Refs and functions of the multitrack engine - the value never changes (WaveformPlaylistProvider only)
+// 1c. Refs and functions of the multitrack engine - the value never changes (WebAudioProvider only)
 export interface EngineRefsContextValue {
   playbackStartTimeRef: React.RefObject<number>;   // context.currentTime when playback started
   audioStartPositionRef: React.RefObject<number>;   // Audio position when playback started
@@ -964,7 +964,7 @@ export interface EngineRefsContextValue {
   getAudioContextTime: () => number;
   getLookAhead: () => number;
   getOutputLatency: () => number;
-  playoutRef: React.RefObject<PlaylistEngine | null>;
+  playoutRef: React.RefObject<EditorEngine | null>;
 }
 
 // 2. User interaction state, one context per group that changes together
@@ -1031,7 +1031,7 @@ export interface PlaybackControlsContextValue {
   playAnnotation: (annotation: AnnotationData) => void; // a click on a box or a list row
 }
 
-// 3b. The actions only the multitrack editor has (WaveformPlaylistProvider only)
+// 3b. The actions only the multitrack editor has (WebAudioProvider only)
 export interface EditorControlsContextValue {
   setCurrentTime: (time: number) => void;
   // Track mixer, by track id; each call an undo step (MixerChangeOptions from engine)
@@ -1060,27 +1060,27 @@ export interface EditorControlsContextValue {
 }
 
 // 4. View - what the provider was configured with; changes on a prop change
-export interface PlaylistViewContextValue {
+export interface AudioSettingsContextValue {
   sampleRate: number;
   mono: boolean;
   indefinitePlayback: boolean;       // Whether playback continues past end of audio
 }
 
 // 4a. The two settings a user toggles
-export interface PlaylistSettingsContextValue {
+export interface DisplaySettingsContextValue {
   timeFormat: TimeFormat;
   isAutomaticScroll: boolean;
 }
 
 // 4b. Zoom - changes on a zoom
-export interface PlaylistZoomContextValue {
+export interface ZoomContextValue {
   samplesPerPixel: number;
   canZoomIn: boolean;
   canZoomOut: boolean;
 }
 
 // 4c. Timeline - changes on every clip operation (a trim once, on release), a zoom and audio arriving
-export interface PlaylistTimelineContextValue {
+export interface TimelineContextValue {
   tracks: readonly ClipTrack[]; // the arrangement's tracks without their loading clips
   peaksDataArray: TrackClipPeaks[]; // one row per track; placeholder records for loading clips
   duration: number; // loaded audio
@@ -1088,7 +1088,7 @@ export interface PlaylistTimelineContextValue {
 }
 
 // 4d. Mixer - changes on every mute, solo, volume or pan change, and when tracks are added, removed or reordered
-export interface PlaylistMixerContextValue {
+export interface MixerContextValue {
   // One entry per track, in the order of `tracks`, also while a track loads.
   // Derived from the arrangement's mixer (a map by track id).
   trackStates: TrackState[];
@@ -1100,7 +1100,7 @@ export interface TrackReorderPreviewContextValue {
   trackDragPreview: TrackDragPreview | null;
 }
 
-// 5. MediaElementPlaylistProvider only
+// 5. MediaElementProvider only
 export interface PlaybackRateContextValue {
   playbackRate: number;
   setPlaybackRate: (rate: number) => void;
@@ -1124,8 +1124,8 @@ export const Playhead = () => {
   const { isPlaying } = useIsPlaying();
   const { registerFrameCallback, unregisterFrameCallback } = usePlaybackRefs(); // never re-renders
   useCurrentTime(); // re-render on seek/pause/stop so the resting position is redrawn
-  const { sampleRate } = usePlaylistView(); // Static
-  const { samplesPerPixel } = usePlaylistZoom(); // Changes on a zoom
+  const { sampleRate } = useAudioSettings(); // Static
+  const { samplesPerPixel } = useZoom(); // Changes on a zoom
   // ... move the playhead element from the frame callback / an effect
 };
 
@@ -1145,7 +1145,7 @@ export const ContinuousPlayCheckbox = () => {
 - ✅ **Better performance:** Each component updates only when relevant data changes
 - ✅ **Type-safe:** Full TypeScript support with separate interfaces
 
-**Location:** `packages/browser/src/contexts/playlistContexts.ts` (contexts, value types, hooks); `packages/browser/src/WaveformPlaylistContext.tsx` and `packages/browser/src/MediaElementPlaylistContext.tsx` (the providers that render them)
+**Location:** `packages/browser/src/contexts/providerContexts.ts` (contexts, value types, hooks); `packages/browser/src/WebAudioProvider.tsx` and `packages/browser/src/MediaElementProvider.tsx` (the providers that render them)
 
 ### Custom Hooks Architecture
 
@@ -1187,7 +1187,7 @@ See `packages/browser/src/hooks/` for hook implementations.
 
 ### Component State (React useState)
 
-State lives in `WaveformPlaylistContext` and is distributed across the split contexts:
+State lives in `WebAudioProvider` and is distributed across the split contexts:
 
 ```typescript
 // IsPlayingContext
@@ -1209,7 +1209,7 @@ const [continuousPlay, setContinuousPlay] = useFollowedOption(annotationList?.is
 const [selectionStart, setSelectionStart] = useState(0);
 const [selectionEnd, setSelectionEnd] = useState(0);
 
-// PlaylistTimelineContext — derived from `tracks` during render, not state
+// TimelineContext — derived from `tracks` during render, not state
 const duration = useMemo(() => timelineDuration(tracks), [tracks]);
 const peaksDataArray = useMemo(/* derivePeaks(...) with a per-clip cache */);
 ```
@@ -1225,13 +1225,13 @@ const { selectionStart, selectionEnd } = useSelection();
 const { currentTime } = useCurrentTime();
 const { activeAnnotationId } = useActiveAnnotation();
 const { play, pause, setContinuousPlay } = usePlaybackControls();
-const { duration, tracks } = usePlaylistTimeline();
+const { duration, tracks } = useTimeline();
 ```
 
 ### Refs for Performance
 
 ```typescript
-const playoutRef = useRef<PlaylistEngine | null>(null); // Engine ref (renamed from TonePlayout)
+const playoutRef = useRef<EditorEngine | null>(null); // Engine ref (renamed from TonePlayout)
 const currentTimeRef = useRef<number>(0); // For animation loop
 const isSelectingRef = useRef(false); // For mouse interactions
 ```
@@ -1281,7 +1281,7 @@ Check for selection?
     ├─ Yes → engine.play(start, end)
     └─ No  → engine.play(currentTime)
     ↓
-PlaylistEngine → ToneAdapter → TonePlayout (Tone.js)
+EditorEngine → ToneAdapter → TonePlayout (Tone.js)
     ↓
 Web Audio API
     ↓
@@ -1294,7 +1294,7 @@ Re-render Playhead position
 
 ### Optional Engine Resolution (`@waveform-playlist/browser`)
 
-`WaveformPlaylistProvider`/`MediaElementPlaylistProvider` never statically import an audio engine — `playout`, `media-element-playout`, and `tone` are optional peer dependencies resolved at runtime:
+`WebAudioProvider`/`MediaElementProvider` never statically import an audio engine — `playout`, `media-element-playout`, and `tone` are optional peer dependencies resolved at runtime:
 
 ```
 Provider mounts
@@ -1384,7 +1384,7 @@ Examples are React components in `website/src/components/examples/`:
 
 1. **Component:** e.g., `AnnotationsExample.tsx`
    - Self-contained React component
-   - Uses `WaveformPlaylistProvider` pattern
+   - Uses `WebAudioProvider` pattern
    - Loads audio and annotations
 
 2. **Page Wrapper:** `website/src/pages/examples/annotations.tsx`
@@ -1499,10 +1499,10 @@ The playlist now provides a **flexible/headless API** using React Context and pr
 
 **Hybrid Approach:** Provider + Primitives + Composed Parts
 
-- `WaveformPlaylistProvider` wraps your app and provides state via context
+- `WebAudioProvider` wraps your app and provides state via context
 - Primitive components (PlayButton, ZoomInButton, etc.) work anywhere inside the provider
 - The view is composed from parts inside `WaveformRoot`. The children of `WaveformTrackControls` are the control panel of one track, rendered once per track inside that track's context (`useTrack()`); the default panel and its pieces are exported. `Waveform` is the ready-made composition
-- Split context hooks (`usePlaylistTimeline`, `usePlaybackControls`, `useEditorControls`, etc.) provide direct access to state/methods
+- Split context hooks (`useTimeline`, `usePlaybackControls`, `useEditorControls`, etc.) provide direct access to state/methods
 
 ### Benefits
 
@@ -1518,7 +1518,7 @@ The playlist now provides a **flexible/headless API** using React Context and pr
 
 ```typescript
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   PlayButton,
   StopButton,
   WaveformRoot,
@@ -1543,9 +1543,9 @@ const CustomTrackControls = () => {
 };
 
 // Your custom layout
-function MyPlaylist() {
+function MyEditor() {
   return (
-    <WaveformPlaylistProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
       <div className="my-layout">
         <div className="controls">
           <PlayButton />
@@ -1563,7 +1563,7 @@ function MyPlaylist() {
           <WaveformPlayhead />
         </WaveformRoot>
       </div>
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 ```

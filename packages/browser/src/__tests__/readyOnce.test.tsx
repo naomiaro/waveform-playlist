@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // "Ready" for a provider on an arrangement (#812, QE): `onReady` and the
-// `waveform-playlist:ready` event fire ONCE per mount, the first time an engine
+// `webaudio-provider:ready` event fire ONCE per mount, the first time an engine
 // is attached and no source is pending; `isReady` then means "an engine is
 // attached", and goes false and true again around each later engine.
 import './jsdom-polyfills'; // must be first
@@ -79,12 +79,12 @@ const onEvent = (event: Event) =>
 beforeEach(() => {
   readyByRender = [];
   events = [];
-  window.addEventListener('waveform-playlist:ready', onEvent);
+  window.addEventListener('webaudio-provider:ready', onEvent);
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => {
-  window.removeEventListener('waveform-playlist:ready', onEvent);
+  window.removeEventListener('webaudio-provider:ready', onEvent);
   cleanup();
   vi.restoreAllMocks();
 });

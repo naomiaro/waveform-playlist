@@ -7,7 +7,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createClip, createTrack, isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, ClipSource, LoadingClip } from '@waveform-playlist/core';
-import { PlaylistEngine, attachDecodeContext, createArrangement } from '../index';
+import { EditorEngine, attachDecodeContext, createArrangement } from '../index';
 import type { Arrangement, LoadSource } from '../index';
 import { ARRANGEMENT_ATTACH_DECODE, ARRANGEMENT_ATTACH_TIME_BASE } from '../arrangement/attach';
 import { recordingAdapter } from './helpers/recordingAdapter';
@@ -271,7 +271,7 @@ describe("an engine attaches its adapter's audio context", () => {
     const loads = fakeLoads();
     const arrangement = createArrangement({ tracks: twoSources(), loadSource: loads.loadSource });
     const adapter = recordingAdapter();
-    const engine = new PlaylistEngine({
+    const engine = new EditorEngine({
       adapter: options.adapter === false ? undefined : adapter,
       arrangement,
       sampleRate: RATE,
@@ -304,7 +304,7 @@ describe("an engine attaches its adapter's audio context", () => {
     expect(loads.calls.every((c) => c.signal.aborted)).toBe(true);
     expect(statusOf(arrangement, 'a.opus')).toBe('pending');
 
-    const next = new PlaylistEngine({
+    const next = new EditorEngine({
       adapter: recordingAdapter(),
       arrangement,
       sampleRate: RATE,
@@ -348,7 +348,7 @@ describe("an engine attaches its adapter's audio context", () => {
     bad.setTracks = () => {
       throw new Error('adapter refuses');
     };
-    expect(() => new PlaylistEngine({ adapter: bad, arrangement, sampleRate: RATE })).toThrow(
+    expect(() => new EditorEngine({ adapter: bad, arrangement, sampleRate: RATE })).toThrow(
       'adapter refuses'
     );
     await flush();
@@ -371,7 +371,7 @@ describe('an arrangement made by another copy of the package', () => {
       tracks: [track('A', [clip('a1', SECOND)])],
     });
     const adapter = recordingAdapter();
-    const engine = new PlaylistEngine({ adapter, arrangement, sampleRate: RATE });
+    const engine = new EditorEngine({ adapter, arrangement, sampleRate: RATE });
 
     // The time base arrived: the clip has its tick (1 s at 120 bpm is two beats).
     expect((clipOf(arrangement, 'A', 'a1') as AudioClip).startTick).toBe(
@@ -409,7 +409,7 @@ describe('an arrangement made by another copy of the package', () => {
     detach();
 
     const adapter = recordingAdapter();
-    const engine = new PlaylistEngine({ adapter, arrangement, sampleRate: RATE });
+    const engine = new EditorEngine({ adapter, arrangement, sampleRate: RATE });
     await flush();
     expect(loads.calls).toHaveLength(2);
     expect(loads.calls[1].audioContext).toBe(adapter.audioContext);
@@ -436,7 +436,7 @@ describe('an arrangement made by another copy of the package', () => {
       [Symbol.for('@waveform-playlist/engine/arrangement/time-base/v2')]: () => () => {},
       [Symbol.for('@waveform-playlist/engine/arrangement/attach-decode/v2')]: () => () => {},
     };
-    expect(() => new PlaylistEngine({ arrangement: v2 as unknown as Arrangement })).toThrow(
+    expect(() => new EditorEngine({ arrangement: v2 as unknown as Arrangement })).toThrow(
       /the `arrangement` option must be an arrangement made by createArrangement\(\)/
     );
   });
@@ -446,14 +446,14 @@ describe('an arrangement made by another copy of the package', () => {
       [Symbol.for('@waveform-playlist/engine/arrangement/time-base/v1')]: () => () => {},
       [Symbol.for('@waveform-playlist/engine/arrangement/attach-decode/v1')]: () => () => {},
     };
-    expect(() => new PlaylistEngine({ arrangement: v1 as unknown as Arrangement })).toThrow(
+    expect(() => new EditorEngine({ arrangement: v1 as unknown as Arrangement })).toThrow(
       /the `arrangement` option must be an arrangement made by createArrangement\(\)/
     );
   });
 
   it('an object that is not an arrangement is still refused by the engine', () => {
     const lookalike = { getTracks: () => [], subscribe: () => () => {} };
-    expect(() => new PlaylistEngine({ arrangement: lookalike as unknown as Arrangement })).toThrow(
+    expect(() => new EditorEngine({ arrangement: lookalike as unknown as Arrangement })).toThrow(
       /the `arrangement` option must be an arrangement made by createArrangement\(\)/
     );
   });

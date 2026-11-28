@@ -7,7 +7,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createClip, createTrack } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, PlayoutTrack } from '@waveform-playlist/core';
-import { PlaylistEngine, createArrangement } from '../index';
+import { EditorEngine, createArrangement } from '../index';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import type { RecordingAdapterOptions } from './helpers/recordingAdapter';
 
@@ -41,7 +41,7 @@ function track(
 function setup(tracks: ArrangementTrack[], options: RecordingAdapterOptions = {}) {
   const adapter = recordingAdapter(options);
   const arrangement = createArrangement({ tracks });
-  const engine = new PlaylistEngine({ arrangement, adapter, sampleRate: RATE });
+  const engine = new EditorEngine({ arrangement, adapter, sampleRate: RATE });
   adapter.reset();
   return { adapter, arrangement, engine };
 }
@@ -62,7 +62,7 @@ describe('the track an adapter is sent carries the law', () => {
     const arrangement = createArrangement({
       tracks: [track('mono', [audio('a', 1)]), track('stereo', [audio('b', 2)]), track('empty')],
     });
-    const engine = new PlaylistEngine({ arrangement, adapter, sampleRate: RATE });
+    const engine = new EditorEngine({ arrangement, adapter, sampleRate: RATE });
 
     const laws = lawsSent(adapter, 'setTracks');
     expect(laws.mono).toBe('mono');

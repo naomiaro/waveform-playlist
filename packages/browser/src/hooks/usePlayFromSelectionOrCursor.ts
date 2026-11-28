@@ -4,7 +4,7 @@ import {
   useSelection,
   usePlaybackRefs,
   useLoopOptional,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 
 /**
  * The one way playback is started by the built-in controls, so the Play button

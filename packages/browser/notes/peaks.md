@@ -30,14 +30,14 @@ When `clip.waveformData.sample_rate` differs from `clip.sampleRate` (e.g., after
 
 **Rule:** Never derive `sampleRate` from clips or AudioBuffers — use the AudioContext hardware rate. All decoded audio and recordings run at this rate.
 
-- `WaveformPlaylistProvider`: `useEngineLifetime` (`useKnownSampleRate`) holds the rate as state, `sampleRate` prop ?? `48000` (provisional, no playout call) until the first adapter exists, then `adapter.audioContext.sampleRate` (the real hardware rate), set in `buildEngine`. `isSampleRateKnown` is true from mount with the prop, else from the first adapter on, and stays true after a failed build. A Tone consumer that passes no `sampleRate` prop sees 48000 until the first adapter. The provider's `sampleRateRef` is the same value for the animation loop and the zoom scroll math.
+- `WebAudioProvider`: `useEngineLifetime` (`useKnownSampleRate`) holds the rate as state, `sampleRate` prop ?? `48000` (provisional, no playout call) until the first adapter exists, then `adapter.audioContext.sampleRate` (the real hardware rate), set in `buildEngine`. `isSampleRateKnown` is true from mount with the prop, else from the first adapter on, and stays true after a failed build. A Tone consumer that passes no `sampleRate` prop sees 48000 until the first adapter. The provider's `sampleRateRef` is the same value for the animation loop and the zoom scroll math.
 - Decoding (#812): the arrangement decodes its sources with the context the provider attaches, the current adapter's `audioContext` (`useDecodeContext` in `useEngineLifetime.ts`), so decoded audio is at that rate. (`useAudioTracks`, which decoded on the Tone global context, is removed.)
 - `useExportWav`: calls `getGlobalAudioContext().sampleRate` directly.
 - **Never** fall back to 44100 or derive from `tracks[0].clips[0]?.sampleRate` — that fails in recording-only workflows.
 
 ## sampleRate From Context (Not Props)
 
-Internal hooks (`useClipDragHandlers`, `useClipSplitting`) read `sampleRate` from `usePlaylistView()` — do NOT add it as a parameter. `useAnnotationKeyboardControls` takes it as an option and otherwise reads `usePlaylistViewOptional()`, which returns the value under either provider and `null` outside one. `useAnnotationDragHandlers` accepts optional `sampleRate` (defaults to `48000` — tone-free engine default; providers pass the real rate from context) because it's used in both WaveformPlaylist and MediaElement contexts. `SnapToGridModifier` and `calculateBoundaryTrim` are not hooks — they still receive `sampleRate` as a parameter from callers that have context access.
+Internal hooks (`useClipDragHandlers`, `useClipSplitting`) read `sampleRate` from `useAudioSettings()` — do NOT add it as a parameter. `useAnnotationKeyboardControls` takes it as an option and otherwise reads `useAudioSettingsOptional()`, which returns the value under either provider and `null` outside one. `useAnnotationDragHandlers` accepts optional `sampleRate` (defaults to `48000` — tone-free engine default; providers pass the real rate from context) because it's used in both WaveformPlaylist and MediaElement contexts. `SnapToGridModifier` and `calculateBoundaryTrim` are not hooks — they still receive `sampleRate` as a parameter from callers that have context access.
 
 ## Aligned Peak Resampling (waveformDataLoader.ts)
 

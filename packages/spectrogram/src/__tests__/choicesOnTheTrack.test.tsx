@@ -11,11 +11,11 @@ import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, cleanup } from '@testing-library/react';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   useCreateArrangement,
   useArrangement,
   useSpectrogramIntegration,
-  usePlaylistTimeline,
+  useTimeline,
   type SpectrogramIntegration,
 } from '@waveform-playlist/browser';
 import type { ArrangementTrack, AudioClip, ClipTrack, RenderMode } from '@waveform-playlist/core';
@@ -130,15 +130,15 @@ const seen: {
 const Probe: React.FC = () => {
   seen.integration = useSpectrogramIntegration();
   seen.arrangement = useArrangement();
-  seen.tracks = usePlaylistTimeline().tracks;
+  seen.tracks = useTimeline().tracks;
   return null;
 };
 
 function mount(tracks: ClipTrack[]) {
-  const Playlist: React.FC = () => {
+  const Editor: React.FC = () => {
     const arrangement = useCreateArrangement(() => tracks);
     return (
-      <WaveformPlaylistProvider
+      <WebAudioProvider
         arrangement={arrangement}
         sampleRate={SAMPLE_RATE}
         createAdapter={createAdapter}
@@ -146,10 +146,10 @@ function mount(tracks: ClipTrack[]) {
         <SpectrogramProvider>
           <Probe />
         </SpectrogramProvider>
-      </WaveformPlaylistProvider>
+      </WebAudioProvider>
     );
   };
-  render(<Playlist />);
+  render(<Editor />);
 }
 
 const settle = () => act(async () => {});

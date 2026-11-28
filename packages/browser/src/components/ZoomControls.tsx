@@ -1,13 +1,13 @@
 import React from 'react';
 import { BaseControlButton } from '@waveform-playlist/ui-components';
-import { useEditorControls, usePlaylistZoom } from '../contexts/playlistContexts';
+import { useEditorControls, useZoom } from '../contexts/providerContexts';
 
 export const ZoomInButton: React.FC<{ className?: string; disabled?: boolean }> = ({
   className,
   disabled,
 }) => {
   const { zoomIn } = useEditorControls();
-  const { canZoomIn } = usePlaylistZoom();
+  const { canZoomIn } = useZoom();
 
   return (
     <BaseControlButton onClick={zoomIn} disabled={disabled || !canZoomIn} className={className}>
@@ -21,7 +21,7 @@ export const ZoomOutButton: React.FC<{ className?: string; disabled?: boolean }>
   disabled,
 }) => {
   const { zoomOut } = useEditorControls();
-  const { canZoomOut } = usePlaylistZoom();
+  const { canZoomOut } = useZoom();
 
   return (
     <BaseControlButton onClick={zoomOut} disabled={disabled || !canZoomOut} className={className}>

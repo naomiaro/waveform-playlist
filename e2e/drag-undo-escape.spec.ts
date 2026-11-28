@@ -39,7 +39,7 @@ const SORTABLE = { steps: 15, pause: 60 };
 test.describe('React: undo and Escape during a clip drag (#848)', () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/multi-clip`);
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
   });
 
   /** The last clip on the page (the end of its track: room to its right). */
@@ -130,7 +130,7 @@ test.describe('React: undo during a track drag (#906)', () => {
     baseURL,
   }) => {
     await page.goto(`${baseURL}/examples/stem-tracks`);
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
     const grips = page.locator('button[aria-label="Drag to reorder track"]');
     await expect(async () => {
       expect(await grips.count()).toBeGreaterThanOrEqual(3);

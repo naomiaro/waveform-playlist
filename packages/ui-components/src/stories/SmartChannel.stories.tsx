@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { SmartChannel } from '../components/SmartChannel';
-import { PlaylistInfoContext } from '../contexts/PlaylistInfo';
+import { WaveformViewInfoContext } from '../contexts/WaveformViewInfo';
 import { DevicePixelRatioProvider } from '../contexts/DevicePixelRatio';
 
 // Generate sample waveform data for stories
@@ -21,7 +21,7 @@ function generateSamplePeaks(length: number, bits: 8 | 16 = 8): Int8Array | Int1
 
 const sampleData8bit = generateSamplePeaks(500, 8);
 
-const playlistInfo = {
+const viewInfo = {
   sampleRate: 48000,
   samplesPerPixel: 1000,
   waveHeight: 80,
@@ -42,9 +42,9 @@ const meta: Meta<typeof SmartChannel> = {
   decorators: [
     (Story) => (
       <DevicePixelRatioProvider>
-        <PlaylistInfoContext value={playlistInfo}>
+        <WaveformViewInfoContext value={viewInfo}>
           <Story />
-        </PlaylistInfoContext>
+        </WaveformViewInfoContext>
       </DevicePixelRatioProvider>
     ),
   ],

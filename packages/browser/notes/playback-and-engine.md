@@ -11,8 +11,8 @@ Notes of Browser Package (`@waveform-playlist/browser`), moved out of the packag
 - Hook: `src/hooks/useAnimationFrameLoop.ts`
 - Exported from: `src/hooks/index.ts`
 - Integrated into:
-  - `src/WaveformPlaylistContext.tsx`
-  - `src/MediaElementPlaylistContext.tsx`
+  - `src/WebAudioProvider.tsx`
+  - `src/MediaElementProvider.tsx`
 
 **Why:**
 
@@ -22,11 +22,11 @@ Notes of Browser Package (`@waveform-playlist/browser`), moved out of the packag
 
 ## Playlist Loading Detection
 
-Three ways to see that the playlist is ready (`WaveformPlaylistProvider`; under `MediaElementPlaylistProvider` there is no event; the attribute is always `"ready"`, see "Two Roots Over One Frame and the Same Parts", and the hook is `useMediaElementTrack().isReady`):
+Three ways to see that the playlist is ready (`WebAudioProvider`; under `MediaElementProvider` there is no event; the attribute is always `"ready"`, see "Two Roots Over One Frame and the Same Parts", and the hook is `useMediaElementTrack().isReady`):
 
-1. **Data Attribute** — `[data-playlist-state="ready"]` for CSS and E2E tests (Playwright `waitForSelector`); set on `Playlist`'s wrapper by `useWaveformFrame` for both roots (`WaveformRoot` passes `isReady ? 'ready' : 'loading'`)
-2. **Custom Event** — `waveform-playlist:ready` (CustomEvent with `detail: { trackCount, duration }`: every track of the arrangement, and the end of the loaded audio) for external integrations
-3. **React Hook** — `isReady` from `usePlaylistTimeline()` for internal components
+1. **Data Attribute** — `[data-waveform-state="ready"]` for CSS and E2E tests (Playwright `waitForSelector`); set on `WaveformFrame`'s wrapper by `useWaveformFrame` for both roots (`WaveformRoot` passes `isReady ? 'ready' : 'loading'`)
+2. **Custom Event** — `webaudio-provider:ready` (CustomEvent with `detail: { trackCount, duration }`: every track of the arrangement, and the end of the loaded audio) for external integrations
+3. **React Hook** — `isReady` from `useTimeline()` for internal components
 
 **Ready happens once per mount (#812, `providerInternals/useReadyOnce.ts`).** The provider owns `isReady` and "ready has fired".
 
@@ -37,7 +37,7 @@ Three ways to see that the playlist is ready (`WaveformPlaylistProvider`; under 
 
 Tests: `readyOnce.test.tsx`, `playBeforeFirstReady.test.tsx`.
 
-**Applied in:** `providerInternals/useReadyOnce.ts`, `WaveformPlaylistContext.tsx`, `waveformFrame.tsx`, `WaveformRoot.tsx`, ui-components' `Playlist.tsx`, all E2E tests
+**Applied in:** `providerInternals/useReadyOnce.ts`, `WebAudioProvider.tsx`, `waveformFrame.tsx`, `WaveformRoot.tsx`, ui-components' `WaveformFrame.tsx`, all E2E tests
 
 ## Refs for Dynamic Audio Callbacks
 
@@ -60,7 +60,7 @@ const selectTrack = useCallback((index: number) => {
 
 **Problem:** React state updates during playback cause flickering. Components need 60fps updates.
 
-**Solution:** Single `requestAnimationFrame` loop in `WaveformPlaylistContext` drives all visual updates via the **Animation Frame Registry**. Components register per-frame callbacks via `registerFrameCallback(id, cb)` / `unregisterFrameCallback(id)` from `usePlaybackRefs()`. Direct DOM manipulation via refs — no `setState` in the loop.
+**Solution:** Single `requestAnimationFrame` loop in `WebAudioProvider` drives all visual updates via the **Animation Frame Registry**. Components register per-frame callbacks via `registerFrameCallback(id, cb)` / `unregisterFrameCallback(id)` from `usePlaybackRefs()`. Direct DOM manipulation via refs — no `setState` in the loop.
 
 **FrameData:** The animation loop computes `FrameData { time, visualTime, sampleRate, samplesPerPixel }` once per frame and passes it to all registered callbacks. Callbacks must read `sampleRate`/`samplesPerPixel` from `FrameData`, not from closed-over render values — avoids stale closures during zoom changes.
 
@@ -74,7 +74,7 @@ const selectTrack = useCallback((index: number) => {
 
 **AudioContext Init Pattern:** `audioInitializedRef` guards `engine.init()` (AudioContext resume via `Tone.start()`). Only the first play call awaits init; subsequent plays skip it entirely — no microtask yield. Set to `false` at the start of every engine build (`buildEngine` in `providerInternals/useEngineLifetime.ts`). This keeps the stop→play path fully synchronous after first play, preventing audio layering race conditions.
 
-**The engine is built on mount, not for a track change (#812).** `useEngineLifetime` builds a `PlaylistEngine` and its adapter on the provider's arrangement when the provider mounts, also for an arrangement with no tracks, and builds another only when `effects` changes identity or `zoomLevels` changes content. Adding, removing or replacing tracks builds nothing: the engine follows the arrangement (`engineLifetime.test.tsx`, "`addTrack`, `removeTrack` and `setTracks([])` on the arrangement build nothing (#798)"). So a first take recorded into an empty timeline never waits for an engine build; until the engine was kept on an empty timeline, the overdub `play()` could win the race against the rebuild and do nothing (the "frozen recording playhead"). Lazy _module_ loading (dynamic import, #510) is unchanged: `resolvePlayoutAdapter` is awaited inside the build.
+**The engine is built on mount, not for a track change (#812).** `useEngineLifetime` builds an `EditorEngine` and its adapter on the provider's arrangement when the provider mounts, also for an arrangement with no tracks, and builds another only when `effects` changes identity or `zoomLevels` changes content. Adding, removing or replacing tracks builds nothing: the engine follows the arrangement (`engineLifetime.test.tsx`, "`addTrack`, `removeTrack` and `setTracks([])` on the arrangement build nothing (#798)"). So a first take recorded into an empty timeline never waits for an engine build; until the engine was kept on an empty timeline, the overdub `play()` could win the race against the rebuild and do nothing (the "frozen recording playhead"). Lazy _module_ loading (dynamic import, #510) is unchanged: `resolvePlayoutAdapter` is awaited inside the build.
 
 ## The Engine Is Disposed on Unmount (#811)
 
@@ -107,7 +107,7 @@ A rebuild (a new `effects` function, other zoom levels, a remount or an `<Activi
 
 **Testing this (`playDuringEngineRebuild.test.tsx`):** the fake `createAdapter` returns a PROMISE of the adapter (awaited by `resolvePlayoutAdapter`, like the real dynamic import) so the test holds the rebuild window open; with a synchronous adapter the new engine is ready one microtask later and the race never opens. The commit-to-effect ordering (rule 2) cannot be produced inside `act()` — it flushes effects before microtasks — so that one test changes `effects` outside `act()` (`IS_REACT_ACT_ENVIRONMENT = false`) and releases `init()` from a layout effect.
 
-**How it was found:** the "flaky" playback-start e2e tests on `/examples/waveform-data` (tracks streamed in, and at that time each arrival rebuilt the engine right after the first `ready`). Two standalone stress scripts never reproduced it (0/240); only the Playwright runner's timing did (~1 in 10 play tests with `--repeat-each` on the whole spec). A temporary spec that logged the console and the `data-playlist-state` transitions around the click showed both paths. After the fix: 1,776/1,776.
+**How it was found:** the "flaky" playback-start e2e tests on `/examples/waveform-data` (tracks streamed in, and at that time each arrival rebuilt the engine right after the first `ready`). Two standalone stress scripts never reproduced it (0/240); only the Playwright runner's timing did (~1 in 10 play tests with `--repeat-each` on the whole spec). A temporary spec that logged the console and the `data-waveform-state` transitions around the click showed both paths. After the fix: 1,776/1,776.
 
 ## Playhead outputLatency Compensation
 
@@ -133,9 +133,9 @@ A rebuild (a new `effects` function, other zoom levels, a remount or an `<Activi
 
 **React-only:** isPlaying (animation loop timing). `currentTime` is read from engine during playback via `getPlaybackTime()` (→ `engine.getCurrentTime()` → `Transport.seconds`).
 
-**Engine-initiated stop mirror (#608 follow-up, final-review CRITICAL 1):** `isPlaying` is React-owned for provider-initiated play/pause/stop, but the provider also subscribes to the engine's `'stop'` event to catch engine-_initiated_ stops — e.g. `PlaylistEngine` self-stopping when a bounded `play(start, end)` completes on an adapter with `onPlaybackEnded` (the Tone path). Without this, that self-stop rewinds the engine's own current time to `playStartPosition` before the rAF loop's own `time >= playbackEndTimeRef`/`time >= duration` checks can ever observe it, wedging React `isPlaying=true` with a frozen playhead. The `'stop'` handler sets `isPlaying=false`, stops the animation loop, and mirrors `engine.getCurrentTime()` into the time refs (the engine already rewound). For a selection play it seeks the engine to the selection start instead and mirrors that (`mirrorEngineStop`). It's suppressed via `suppressEngineStopMirrorRef` around every provider call site that calls `engine.stop()` as an implementation detail of an immediate restart (`play()`, `setSelection`, `reschedulePlayback`) — those already establish the correct target state themselves, and an unguarded mirror would clobber it mid-transition (refs aren't batched like `setState`). Stop paths that terminate playback (`stop()`, the rAF loop's own end-of-playback branches) don't need suppression: they write the identical value the mirror would, or run their own ref-write synchronously right after it.
+**Engine-initiated stop mirror (#608 follow-up, final-review CRITICAL 1):** `isPlaying` is React-owned for provider-initiated play/pause/stop, but the provider also subscribes to the engine's `'stop'` event to catch engine-_initiated_ stops — e.g. `EditorEngine` self-stopping when a bounded `play(start, end)` completes on an adapter with `onPlaybackEnded` (the Tone path). Without this, that self-stop rewinds the engine's own current time to `playStartPosition` before the rAF loop's own `time >= playbackEndTimeRef`/`time >= duration` checks can ever observe it, wedging React `isPlaying=true` with a frozen playhead. The `'stop'` handler sets `isPlaying=false`, stops the animation loop, and mirrors `engine.getCurrentTime()` into the time refs (the engine already rewound). For a selection play it seeks the engine to the selection start instead and mirrors that (`mirrorEngineStop`). It's suppressed via `suppressEngineStopMirrorRef` around every provider call site that calls `engine.stop()` as an implementation detail of an immediate restart (`play()`, `setSelection`, `reschedulePlayback`) — those already establish the correct target state themselves, and an unguarded mirror would clobber it mid-transition (refs aren't batched like `setState`). Stop paths that terminate playback (`stop()`, the rAF loop's own end-of-playback branches) don't need suppression: they write the identical value the mirror would, or run their own ref-write synchronously right after it.
 
-**Subscription location:** `buildEngine` (`useEngineLifetime`) calls `seedEngine(engine)` and then `onEngine(engine)`, then assigns `engineRef.current`. The two reach the provider through `followersRef`, which a layout effect in `WaveformPlaylistContext.tsx` fills after the hooks that own the state: `seed` (below) and `follow`, which subscribes `stop` (the mirror above) and nothing else.
+**Subscription location:** `buildEngine` (`useEngineLifetime`) calls `seedEngine(engine)` and then `onEngine(engine)`, then assigns `engineRef.current`. The two reach the provider through `followersRef`, which a layout effect in `WebAudioProvider.tsx` fills after the hooks that own the state: `seed` (below) and `follow`, which subscribes `stop` (the mirror above) and nothing else.
 
 **Seed on build:** each new engine is given the provider's values from the hooks' refs (`followersRef.current.seed`). **Checklist** (update when adding a value the engine must hold):
 
@@ -144,7 +144,7 @@ A rebuild (a new `effects` function, other zoom levels, a remount or an `<Activi
 - `if (isLoopEnabledRef.current) engine.setLoopEnabled(true)`
 - `engine.setMasterVolume(masterVolumeRef.current ?? 1.0)`
 - `if (selectedTrackIdRef.current) engine.selectTrack(selectedTrackIdRef.current)`
-- Zoom has no call in `seed`: `buildEngine` passes the provider's `zoomSamplesPerPixelRef` to the `PlaylistEngine` constructor (`samplesPerPixel`). `useZoomControls` is its only writer; the ref is made in the provider because `useEngineLifetime` is set up before the hook. It is not the committed view zoom (`samplesPerPixelRef` from `useZoomAnchor`, written in a layout effect on each commit with a new level). Before #828 that ref was written only when a view was mounted and the timeline was not empty, and seeding from it undid a zoom made on an empty timeline at the next rebuild (#901, `providerOnArrangement.test.tsx`, "preserves zoom on an empty timeline across rebuilds").
+- Zoom has no call in `seed`: `buildEngine` passes the provider's `zoomSamplesPerPixelRef` to the `EditorEngine` constructor (`samplesPerPixel`). `useZoomControls` is its only writer; the ref is made in the provider because `useEngineLifetime` is set up before the hook. It is not the committed view zoom (`samplesPerPixelRef` from `useZoomAnchor`, written in a layout effect on each commit with a new level). Before #828 that ref was written only when a view was mounted and the timeline was not empty, and seeding from it undid a zoom made on an empty timeline at the next rebuild (#901, `providerOnArrangement.test.tsx`, "preserves zoom on an empty timeline across rebuilds").
 - Tracks, mix and undo history need no seed: the new engine is constructed on the same arrangement, which holds them. The history survives a rebuild (until #812 a rebuild cleared it).
 
 **Tests:** `callsWhileEngineIsBuilt.test.tsx` holds a build open (`factory.holdNext()`) and calls each setter in the window, and `setSelection`, `setSelectedTrackId`, `setLoopRegion` and `zoomOut` before the first engine.
@@ -163,7 +163,7 @@ The `soundFontCache` prop is deliberately NOT a dependency of the engine build e
 **Matched with dawcore's `<daw-editor>` (#589/#590/#593, PR #592):**
 
 - **Default:** the animation loop auto-stops playback when raw engine time reaches `duration` and returns the cursor to the play-start position (player style).
-- **`indefinitePlayback` prop:** opt out — the transport rolls until an explicit stop/pause (DAW style; implies the fillViewport layout). Stored in a ref for the loop; exposed via `usePlaylistView()`.
+- **`indefinitePlayback` prop:** opt out — the transport rolls until an explicit stop/pause (DAW style; implies the fillViewport layout). Stored in a ref for the loop; exposed via `useAudioSettings()`.
 - **`fillViewport` (layout only; a prop of `<WaveformViewOptions>` since #689, no longer of the provider):** `WaveformRoot` floors `displayDuration` to fill the scroll container. `indefinitePlayback || fillViewport` gates the floor. Recording UIs want `fillViewport`, not `indefinitePlayback`. The container width is state: measured in a layout effect (first paint already fills) and kept current by a `ResizeObserver` on the scroll container, only while the floor is active. Never read `clientWidth` in the render body (`fillViewportContainerWidth.test.tsx`).
 - **Recording session suppression:** while `setRecordingActive(true, …)` is active, the auto-stop is skipped so punch-in takes run past existing material. Overdub flows MUST call it eagerly (before `play()`) — the recordingState render round-trip loses the race against the first animation frame (empty timeline: `time 0 >= duration 0` stops instantly). `duration` counts loaded audio only (#812), so a timeline whose clips are all still loading is an empty one here.
 

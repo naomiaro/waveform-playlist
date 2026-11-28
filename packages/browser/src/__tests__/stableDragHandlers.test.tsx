@@ -13,18 +13,18 @@ const SAMPLE_RATE = 48000;
 
 // The hooks read sampleRate (and the provider reads more) from the playlist
 // contexts. The tests supply those values directly.
-let playlistData: Record<string, unknown> = { sampleRate: SAMPLE_RATE, samplesPerPixel: 1000 };
-const playlistControls = {
+let contextValue: Record<string, unknown> = { sampleRate: SAMPLE_RATE, samplesPerPixel: 1000 };
+const editorControls = {
   setSelectedTrackId: vi.fn(),
   reorderTrack: vi.fn(),
   setTrackDragPreview: vi.fn(),
 };
-vi.mock('../contexts/playlistContexts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../contexts/playlistContexts')>()),
-  usePlaylistView: () => playlistData,
-  usePlaylistZoom: () => playlistData,
-  usePlaylistTimeline: () => playlistData,
-  useEditorControls: () => playlistControls,
+vi.mock('../contexts/providerContexts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../contexts/providerContexts')>()),
+  useAudioSettings: () => contextValue,
+  useZoom: () => contextValue,
+  useTimeline: () => contextValue,
+  useEditorControls: () => editorControls,
   // The arrangement the handlers edit (#812): a fake that hands out `tracks`.
   useArrangement: () => arrangement,
 }));
@@ -43,7 +43,7 @@ vi.mock('@dnd-kit/react', () => ({
 vi.mock('../hooks/useDragSensors', () => ({ useDragSensors: () => [] }));
 
 import { useClipDragHandlers } from '../hooks/useClipDragHandlers';
-import { TrimPreviewContext } from '../contexts/playlistContexts';
+import { TrimPreviewContext } from '../contexts/providerContexts';
 import type { TrimPreview } from '../providerInternals/useTrimPreview';
 import type { KeyboardShortcut } from '@waveform-playlist/core';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
@@ -240,7 +240,7 @@ describe('ClipInteractionProvider', () => {
       samplesPerPixel: 1000,
       sampleRate: SAMPLE_RATE,
     };
-    playlistData = { ...base, tracks: makeTracks() };
+    contextValue = { ...base, tracks: makeTracks() };
     // A new element each time: the mocked context hook is not reactive, and
     // React skips a re-render of the identical element.
     const ui = () => (
@@ -252,7 +252,7 @@ describe('ClipInteractionProvider', () => {
     const first = { ...dndProps };
 
     const nextTracks = makeTracks();
-    playlistData = { ...base, tracks: nextTracks };
+    contextValue = { ...base, tracks: nextTracks };
     rerender(ui());
 
     expect(dndProps.modifiers).toBe(first.modifiers);
@@ -279,12 +279,12 @@ describe('ClipInteractionProvider: the track-reorder preview', () => {
     const setTrackDragPreview = vi.fn((update: unknown) => {
       previews.push(typeof update === 'function' ? (update as (p: null) => unknown)(null) : update);
     });
-    playlistData = {
+    contextValue = {
       samplesPerPixel: 1000,
       sampleRate: SAMPLE_RATE,
       tracks: makeTracks(),
     };
-    playlistControls.setTrackDragPreview.mockImplementation(setTrackDragPreview);
+    editorControls.setTrackDragPreview.mockImplementation(setTrackDragPreview);
     render(
       <ClipInteractionProvider>
         <div />

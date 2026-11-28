@@ -1,4 +1,4 @@
-// Playlist components
+// WaveformFrame components
 export * from './AutomaticScrollCheckbox';
 export * from './Channel';
 export * from './ErrorBoundary';
@@ -10,7 +10,7 @@ export * from './FadeOverlay';
 export * from './MasterVolumeControl';
 export * from './PianoRollChannel';
 export * from './Playhead';
-export * from './Playlist';
+export * from './WaveformFrame';
 export * from './Selection';
 export * from './LoopRegion';
 export * from './SelectionTimeInputs';

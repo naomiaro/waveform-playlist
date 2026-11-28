@@ -1,6 +1,6 @@
 # @waveform-playlist/engine
 
-Framework-agnostic multitrack timeline engine for waveform-playlist — pure clip/track operations, an arrangement that owns the tracks, the mix and the undo history, and a stateful `PlaylistEngine` that plays an arrangement and manages selection, loop and zoom, decoupled from any audio backend via a pluggable `PlayoutAdapter`.
+Framework-agnostic multitrack timeline engine for waveform-playlist — pure clip/track operations, an arrangement that owns the tracks, the mix and the undo history, and a stateful `EditorEngine` that plays an arrangement and manages selection, loop and zoom, decoupled from any audio backend via a pluggable `PlayoutAdapter`.
 
 Used by `@waveform-playlist/browser` (the React provider) and `@dawcore/components` (the Lit web-components layer). Pair it with a `PlayoutAdapter` implementation such as `@waveform-playlist/playout` (Tone.js) or `@dawcore/transport` (native Web Audio) to actually produce sound — the engine itself never touches the audio graph directly.
 
@@ -26,12 +26,12 @@ npm install @waveform-playlist/engine @waveform-playlist/core
 ## Quick Start
 
 ```typescript
-import { PlaylistEngine } from '@waveform-playlist/engine';
+import { EditorEngine } from '@waveform-playlist/engine';
 import { createClipFromSeconds, type ClipTrack } from '@waveform-playlist/core';
 import { createToneAdapter } from '@waveform-playlist/playout'; // any PlayoutAdapter implementation
 
 const adapter = createToneAdapter();
-const engine = new PlaylistEngine({ adapter, sampleRate: 48000 });
+const engine = new EditorEngine({ adapter, sampleRate: 48000 });
 await engine.init();
 
 const track: ClipTrack = {
@@ -75,12 +75,12 @@ engine.redo();
 
 ## The arrangement
 
-An arrangement is the owner of three things: the tracks with their clips, the mix (volume, mute, solo and pan by track id) and the undo history with its transactions. Everything else reads it and changes it by calling its methods. A `PlaylistEngine` plays an arrangement: it follows it by subscription, and for each change it makes the adapter call and emits `statechange`.
+An arrangement is the owner of three things: the tracks with their clips, the mix (volume, mute, solo and pan by track id) and the undo history with its transactions. Everything else reads it and changes it by calling its methods. An `EditorEngine` plays an arrangement: it follows it by subscription, and for each change it makes the adapter call and emits `statechange`.
 
-An engine built without an `arrangement` option makes one of its own, so `new PlaylistEngine({ adapter })` works as in the Quick Start. Make the arrangement yourself when it has to exist before the engine does, or outlive it:
+An engine built without an `arrangement` option makes one of its own, so `new EditorEngine({ adapter })` works as in the Quick Start. Make the arrangement yourself when it has to exist before the engine does, or outlive it:
 
 ```typescript
-import { createArrangement, PlaylistEngine } from '@waveform-playlist/engine';
+import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
 
 const arrangement = createArrangement({ tracks: [track], undoLimit: 50 });
 
@@ -96,12 +96,12 @@ const unsubscribe = arrangement.subscribe(() => {
 });
 
 // Play it
-const engine = new PlaylistEngine({ adapter: createToneAdapter(), arrangement });
+const engine = new EditorEngine({ adapter: createToneAdapter(), arrangement });
 await engine.init();
 
 // The arrangement outlives the engine
 engine.dispose();
-const next = new PlaylistEngine({ adapter: createToneAdapter(), arrangement });
+const next = new EditorEngine({ adapter: createToneAdapter(), arrangement });
 // next has the same tracks, the same mix and the same undo history
 ```
 
@@ -147,7 +147,7 @@ slider.addEventListener('input', () => {
 A track of an arrangement is an `ArrangementTrack` (from `@waveform-playlist/core`): its clips are loaded clips (`AudioClip`) or clips whose audio is not loaded yet (`LoadingClip`: a `src` and times in seconds). `isLoadingClip(clip)` tells them apart; narrow with it before reading `startSample`, `durationSamples` or any other sample field of a clip from `arrangement.getTracks()`. `createArrangement({ tracks })`, `getTracks`, `setTracks`, `addTrack` and `updateTrack` of the arrangement use that type. The engine's own `setTracks`, `addTrack` and `updateTrack` still take `ClipTrack` (loaded clips only).
 
 ```typescript
-import { createArrangement, PlaylistEngine } from '@waveform-playlist/engine';
+import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
 import { audioTrack, isLoadingClip } from '@waveform-playlist/core';
 
 const arrangement = createArrangement({
@@ -161,7 +161,7 @@ const arrangement = createArrangement({
 arrangement.sources.getSnapshot(); // { sources: Map(2), pendingCount: 2, failedCount: 0, isLoading: true }
 
 // An engine with an adapter attaches adapter.audioContext, and the loads start.
-const engine = new PlaylistEngine({ adapter: createToneAdapter(), arrangement });
+const engine = new EditorEngine({ adapter: createToneAdapter(), arrangement });
 await engine.init();
 
 arrangement.sources.subscribe(({ sources, isLoading, failedCount }) => {
@@ -220,7 +220,7 @@ const arrangement = createArrangement({ loadSource });
 
 The messages of `defaultLoadSource`'s own errors (`Failed to fetch <source>: <status> <statusText>`, `Failed to fetch <source>` when `fetch` threw a `TypeError`, `Decoded audio is empty: <source>`) name a URL without its query string, its fragment and a user name or password before the host (a URL the browser's parser finds credentials in is named in its parsed, absolute form; a malformed one the parser refuses loses only its query string and fragment), never echo a `data:` or `blob:` URL, and call a `File` by its name and any other `Blob` "Blob". The browser's `TypeError` is kept in `cause` only when the name in the message is the source unchanged. When anything was left out of the name (a user name or password, a query string, a fragment, a `data:` or `blob:` URL) the error has no `cause`, because the browser's own message can quote the whole URL. An `Error` the browser's decoder rejects with is passed on as it is, so its message is the browser's and does not name the source.
 
-Nothing is fetched until the arrangement has an audio context to decode with; until then its sources are `pending`. A `PlaylistEngine` built with an adapter attaches `adapter.audioContext` in its constructor and detaches it in `dispose()`. Without an engine, or with `new PlaylistEngine({ adapter, arrangement, attachDecodeContext: false })`, attach one yourself:
+Nothing is fetched until the arrangement has an audio context to decode with; until then its sources are `pending`. An `EditorEngine` built with an adapter attaches `adapter.audioContext` in its constructor and detaches it in `dispose()`. Without an engine, or with `new EditorEngine({ adapter, arrangement, attachDecodeContext: false })`, attach one yourself:
 
 ```typescript
 import { attachDecodeContext } from '@waveform-playlist/engine';
@@ -246,13 +246,13 @@ Rules that hold for the engine and the arrangement alike:
 
 ## API
 
-### PlaylistEngine
+### EditorEngine
 
-Key methods (see `src/types.ts` for the full `EngineState` shape). `PlaylistEngineOptions` takes `adapter`, `arrangement`, `sampleRate`, `samplesPerPixel`, `zoomLevels`, `undoLimit`, `attachDecodeContext`, `bpm` and `ppqn`, all optional:
+Key methods (see `src/types.ts` for the full `EngineState` shape). `EditorEngineOptions` takes `adapter`, `arrangement`, `sampleRate`, `samplesPerPixel`, `zoomLevels`, `undoLimit`, `attachDecodeContext`, `bpm` and `ppqn`, all optional:
 
 ```typescript
-class PlaylistEngine {
-  constructor(options?: PlaylistEngineOptions);
+class EditorEngine {
+  constructor(options?: EditorEngineOptions);
 
   // Tracks
   setTracks(tracks: readonly ClipTrack[]): void; // replaces every track, clears the undo history

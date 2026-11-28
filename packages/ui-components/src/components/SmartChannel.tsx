@@ -1,5 +1,5 @@
 import React, { FunctionComponent } from 'react';
-import { useDevicePixelRatio, usePlaylistInfo, useTheme } from '../contexts';
+import { useDevicePixelRatio, useWaveformViewInfo, useTheme } from '../contexts';
 import { Channel } from './Channel';
 import { PianoRollChannel } from './PianoRollChannel';
 import { SpectrogramChannel } from './SpectrogramChannel';
@@ -70,7 +70,7 @@ export const SmartChannel: FunctionComponent<SmartChannelProps> = ({
     roundedBars,
     samplesPerPixel,
     sampleRate: contextSampleRate,
-  } = usePlaylistInfo();
+  } = useWaveformViewInfo();
   const devicePixelRatio = useDevicePixelRatio();
 
   // Use selected colors if track is selected

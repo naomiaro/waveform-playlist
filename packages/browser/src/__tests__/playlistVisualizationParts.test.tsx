@@ -54,11 +54,7 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
 });
 
 import { TestProvider } from './helpers/arrangementProvider';
-import {
-  usePlaylistTimeline,
-  usePlaylistZoom,
-  useEditorControls,
-} from '../contexts/playlistContexts';
+import { useTimeline, useZoom, useEditorControls } from '../contexts/providerContexts';
 import { useTrack } from '../components/trackContext';
 
 /** A panel that records the kind of the track it is drawn for. */
@@ -170,8 +166,8 @@ let isReady = false;
 let samplesPerPixel = 0;
 let editor: ReturnType<typeof useEditorControls>;
 const ProbeChild: React.FC = () => {
-  isReady = usePlaylistTimeline().isReady;
-  samplesPerPixel = usePlaylistZoom().samplesPerPixel;
+  isReady = useTimeline().isReady;
+  samplesPerPixel = useZoom().samplesPerPixel;
   editor = useEditorControls();
   return null;
 };
@@ -212,7 +208,7 @@ async function mount(
   );
   // Before the engine is built.
   seen.firstState =
-    document.querySelector('[data-playlist-state]')?.getAttribute('data-playlist-state') ?? null;
+    document.querySelector('[data-waveform-state]')?.getAttribute('data-waveform-state') ?? null;
   await waitFor(() => expect(isReady).toBe(true));
   await act(async () => {});
 }
@@ -242,7 +238,7 @@ describe('each option reaches its part (#685)', () => {
 
   it('className lands on the outermost element, beside the loading state', async () => {
     await mount({ className: 'my-view' });
-    const root = document.querySelector('[data-playlist-state]');
+    const root = document.querySelector('[data-waveform-state]');
     expect(root?.classList.contains('my-view')).toBe(true);
   });
 
@@ -250,7 +246,7 @@ describe('each option reaches its part (#685)', () => {
     await mount();
     expect(seen.firstState).toBe('loading');
     expect(
-      document.querySelector('[data-playlist-state]')?.getAttribute('data-playlist-state')
+      document.querySelector('[data-waveform-state]')?.getAttribute('data-waveform-state')
     ).toBe('ready');
   });
 
@@ -275,7 +271,7 @@ describe('each option reaches its part (#685)', () => {
 
   it('the controls column leaves a gap as tall as the timescale above the panels', async () => {
     await mount();
-    const column = document.querySelector('[data-playlist-state]')!
+    const column = document.querySelector('[data-waveform-state]')!
       .firstElementChild as HTMLElement;
     // 30 px of timescale and its 1 px border.
     expect((column.firstElementChild as HTMLElement).style.height).toBe('31px');

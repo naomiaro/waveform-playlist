@@ -4,18 +4,18 @@ import {
   useSelection,
   usePlaybackControls,
   useEditorControls,
-  usePlaylistTimeline,
+  useTimeline,
   usePlaybackRefs,
-  usePlaylistView,
+  useAudioSettings,
   useLoop,
   useIsPlaying,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import { usePlayFromSelectionOrCursor } from '../hooks/usePlayFromSelectionOrCursor';
 
 // Play, Pause, Stop, Rewind, Fast Forward and the two skips read only what
-// both providers have (#688), so they work under WaveformPlaylistProvider and
-// under MediaElementPlaylistProvider. The loop buttons below are
-// WaveformPlaylistProvider only.
+// both providers have (#688), so they work under WebAudioProvider and
+// under MediaElementProvider. The loop buttons below are
+// WebAudioProvider only.
 
 export const PlayButton: React.FC<{ className?: string }> = ({ className }) => {
   const { isPlaying } = useIsPlaying();
@@ -69,7 +69,7 @@ export const FastForwardButton: React.FC<{ className?: string }> = ({ className 
   const { seekTo } = usePlaybackControls();
   // A provider with `indefinitePlayback` has no end to go to: its transport
   // runs on past the audio (never set under the MediaElement provider).
-  const { indefinitePlayback } = usePlaylistView();
+  const { indefinitePlayback } = useAudioSettings();
   // An infinite time is the end of the audio.
   const handleClick = () => seekTo(Infinity);
 
@@ -113,7 +113,7 @@ export const SkipForwardButton: React.FC<{ skipAmount?: number; className?: stri
 export const LoopButton: React.FC<{ className?: string }> = ({ className }) => {
   const { isLoopEnabled, loopStart, loopEnd } = useLoop();
   const { setLoopEnabled, setLoopRegion } = useEditorControls();
-  const { duration } = usePlaylistTimeline();
+  const { duration } = useTimeline();
 
   const hasValidLoopRegion = loopStart !== loopEnd && loopEnd > loopStart;
 

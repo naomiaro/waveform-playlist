@@ -96,7 +96,7 @@ const ClickOverlay = styled.div<ClickOverlayProps>`
   z-index: ${(props) => (props.$isSelecting ? 110 : 1)};
 `;
 
-export interface PlaylistProps {
+export interface WaveformFrameProps {
   readonly children?: React.ReactNode;
   readonly backgroundColor?: string;
   readonly timescaleBackgroundColor?: string;
@@ -112,7 +112,7 @@ export interface PlaylistProps {
   /** When true, selection is in progress - raises z-index to prevent clip boundary interference */
   readonly isSelecting?: boolean;
   /** Data attribute indicating playlist loading state ('loading' | 'ready') */
-  readonly 'data-playlist-state'?: 'loading' | 'ready';
+  readonly 'data-waveform-state'?: 'loading' | 'ready';
   /** Track control slots rendered in the controls column, one per track */
   readonly trackControlsSlots?: React.ReactNode[];
   /** Height of the timescale gap spacer in the controls column (matches timescale height) */
@@ -120,7 +120,7 @@ export interface PlaylistProps {
   /** Class name for the outermost element. */
   readonly className?: string;
 }
-export const Playlist: FunctionComponent<PlaylistProps> = ({
+export const WaveformFrame: FunctionComponent<WaveformFrameProps> = ({
   children,
   backgroundColor,
   timescaleBackgroundColor,
@@ -134,7 +134,7 @@ export const Playlist: FunctionComponent<PlaylistProps> = ({
   onTracksMouseUp,
   scrollContainerRef,
   isSelecting,
-  'data-playlist-state': playlistState,
+  'data-waveform-state': waveformState,
   trackControlsSlots,
   timescaleGapHeight = 0,
   className,
@@ -152,7 +152,7 @@ export const Playlist: FunctionComponent<PlaylistProps> = ({
   const showControls = controlsWidth !== undefined && controlsWidth > 0;
 
   return (
-    <Wrapper className={className} data-playlist-state={playlistState}>
+    <Wrapper className={className} data-waveform-state={waveformState}>
       {showControls && (
         <ControlsColumn $width={controlsWidth}>
           {timescaleGapHeight > 0 && <TimescaleGap $height={timescaleGapHeight} />}

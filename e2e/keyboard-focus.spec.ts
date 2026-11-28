@@ -27,7 +27,7 @@ async function expectPlaying(page: Page) {
 test.describe('Shortcuts and focused controls', () => {
   test('Escape closes the spectrogram settings modal', async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/mir-spectrogram`);
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
 
     await page.getByRole('button', { name: /menu/i }).first().click();
     await page.getByText('Spectrogram Settings...').first().click();
@@ -42,7 +42,7 @@ test.describe('Shortcuts and focused controls', () => {
 
   test('Escape closes the modal after clicking its heading', async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/mir-spectrogram`);
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
 
     await page.getByRole('button', { name: /menu/i }).first().click();
     await page.getByText('Spectrogram Settings...').first().click();
@@ -60,7 +60,7 @@ test.describe('Shortcuts and focused controls', () => {
     baseURL,
   }) => {
     await page.goto(`${baseURL}/examples/annotations`);
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
 
     const select = page.locator('select.time-format').first();
     await select.scrollIntoViewIfNeeded();
@@ -85,7 +85,7 @@ test.describe('Shortcuts and focused controls', () => {
   test.describe('multi-clip', () => {
     test.beforeEach(async ({ page, baseURL }) => {
       await page.goto(`${baseURL}/examples/multi-clip`);
-      await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+      await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
     });
 
     test('Space activates a button reached with Tab', async ({ page }) => {

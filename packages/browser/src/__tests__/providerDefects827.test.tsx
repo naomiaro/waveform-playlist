@@ -52,14 +52,14 @@ vi.mock('../playout/resolveMediaElementPlayout', () => ({
   },
 }));
 
-import { MediaElementPlaylistProvider } from '../MediaElementPlaylistContext';
+import { MediaElementProvider } from '../MediaElementProvider';
 import {
   usePlaybackControls,
   useCurrentTime,
   useIsPlaying,
   usePlaybackRate,
-  usePlaylistTimeline,
-} from '../contexts/playlistContexts';
+  useTimeline,
+} from '../contexts/providerContexts';
 import {
   TestProvider,
   recordingAdapter,
@@ -106,9 +106,9 @@ describe('the MediaElement provider and a NaN time or speed', () => {
   };
 
   const ui = () => (
-    <MediaElementPlaylistProvider track={TRACK}>
+    <MediaElementProvider track={TRACK}>
       <Probe />
-    </MediaElementPlaylistProvider>
+    </MediaElementProvider>
   );
 
   it('a seek to NaN leaves the time alone', async () => {
@@ -156,7 +156,7 @@ describe('the WebAudio provider and a play that throws during a restart', () => 
   const Probe: React.FC = () => {
     probe = {
       isPlaying: useIsPlaying().isPlaying,
-      isReady: usePlaylistTimeline().isReady,
+      isReady: useTimeline().isReady,
       controls: usePlaybackControls(),
     };
     return null;

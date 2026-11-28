@@ -139,7 +139,7 @@ test.describe('Custom effects (registerEffect) in the React hooks', () => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(String(err)));
     await page.goto(`${baseURL}/examples/wam-effects`);
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 60_000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 60_000 });
     expect(errors).toEqual([]);
   });
 
@@ -192,7 +192,7 @@ test.describe('Custom effects (registerEffect) in the React hooks', () => {
   }) => {
     await tapTremoloOutput(page);
     await page.goto(`${baseURL}/examples/wam-effects`);
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 60_000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 60_000 });
 
     // Uncaught errors, and anything the library itself reports: it prefixes
     // its messages, and reports wiring and dispose problems as warnings. Not

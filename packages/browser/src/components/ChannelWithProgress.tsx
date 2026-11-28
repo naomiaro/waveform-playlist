@@ -8,17 +8,17 @@ import {
   SmartChannel,
   type SmartChannelProps,
   useTheme,
-  usePlaylistInfo,
-  type WaveformPlaylistTheme,
+  useWaveformViewInfo,
+  type WaveformTheme,
   waveformColorToCss,
 } from '@waveform-playlist/ui-components';
 import {
   useCurrentTime,
-  usePlaylistView,
-  usePlaylistZoom,
+  useAudioSettings,
+  useZoom,
   usePlaybackRefs,
   useIsPlaying,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 
 const ChannelWrapper = styled.div`
   position: relative;
@@ -132,8 +132,8 @@ const ClipProgress: React.FC<ClipProgressProps> = ({
   const { isPlaying } = useIsPlaying();
   // Subscribed for the re-render only: the effect below reads the refs.
   useCurrentTime();
-  const { sampleRate } = usePlaylistView();
-  const { samplesPerPixel } = usePlaylistZoom();
+  const { sampleRate } = useAudioSettings();
+  const { samplesPerPixel } = useZoom();
 
   // Use shared helper to compute clip pixel width (must match Clip.tsx sizing)
   // peaksData.length may be shorter than the clip when audio is shorter than configured duration
@@ -201,8 +201,8 @@ export const ChannelWithProgress: React.FC<ChannelWithProgressProps> = ({
   clipOffsetSeconds,
   ...smartChannelProps
 }) => {
-  const theme = useTheme() as WaveformPlaylistTheme;
-  const { waveHeight } = usePlaylistInfo();
+  const theme = useTheme() as WaveformTheme;
+  const { waveHeight } = useWaveformViewInfo();
 
   const progressColor = theme?.waveProgressColor || 'rgba(0, 0, 0, 0.1)';
 

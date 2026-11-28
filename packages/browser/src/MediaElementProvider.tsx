@@ -11,12 +11,12 @@ import { ThemeProvider } from 'styled-components';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import { resolveMediaElementPlayout } from './playout/resolveMediaElementPlayout';
 import { type WaveformDataObject } from '@waveform-playlist/core';
-import type { WaveformPlaylistTheme } from '@waveform-playlist/ui-components';
+import type { WaveformTheme } from '@waveform-playlist/ui-components';
 import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
 import { extractPeaksFromWaveformData } from './waveformDataLoader';
 import type WaveformData from 'waveform-data';
 import type { FadeConfig, PeakData } from '@waveform-playlist/core';
-import type { ClipPeaks, TrackClipPeaks } from './WaveformPlaylistContext';
+import type { ClipPeaks, TrackClipPeaks } from './WebAudioProvider';
 import { useAnimationFrameLoop } from './hooks/useAnimationFrameLoop';
 import { followAnnotations } from './providerInternals/followAnnotations';
 import {
@@ -44,11 +44,11 @@ import {
   PlaybackControlsContext,
   PlaybackRateContext,
   PlaybackRefsContext,
-  PlaylistMixerContext,
-  PlaylistSettingsContext,
-  PlaylistTimelineContext,
-  PlaylistViewContext,
-  PlaylistZoomContext,
+  MixerContext,
+  DisplaySettingsContext,
+  TimelineContext,
+  AudioSettingsContext,
+  ZoomContext,
   SelectedTrackIdContext,
   SelectedRowContext,
   MEDIA_ELEMENT_TRACK_ID,
@@ -65,11 +65,11 @@ import {
   type PlaybackControlsContextValue,
   type PlaybackRateContextValue,
   type PlaybackRefsContextValue,
-  type PlaylistSettingsContextValue,
-  type PlaylistViewContextValue,
-  type PlaylistZoomContextValue,
+  type DisplaySettingsContextValue,
+  type AudioSettingsContextValue,
+  type ZoomContextValue,
   type SelectionContextValue,
-} from './contexts/playlistContexts';
+} from './contexts/providerContexts';
 
 // The one row of the view is always drawn as selected. One object, so the
 // context value never changes.
@@ -89,7 +89,7 @@ export interface MediaElementTrackConfig {
   fadeOut?: FadeConfig;
 }
 
-export interface MediaElementPlaylistProviderProps {
+export interface MediaElementProviderProps {
   /** Single track configuration with source URL and waveform data */
   track: MediaElementTrackConfig;
   /** Samples per pixel (the zoom level; default 1024). Followed: a new value
@@ -97,7 +97,7 @@ export interface MediaElementPlaylistProviderProps {
    *  pointer hovering over the timeline, else a selected range on screen that
    *  does not fill the view, else the cursor on screen, else the centre. A value
    *  finer than the waveform data (its `scale`) is drawn at the data's own
-   *  resolution, which `usePlaylistZoom().samplesPerPixel` reports. There is
+   *  resolution, which `useZoom().samplesPerPixel` reports. There is
    *  no zoom control under this provider, so the prop is the only place the
    *  level is set. */
   samplesPerPixel?: number;
@@ -116,7 +116,7 @@ export interface MediaElementPlaylistProviderProps {
    *  is not followed. */
   automaticScroll?: boolean;
   /** Theme configuration */
-  theme?: Partial<WaveformPlaylistTheme>;
+  theme?: Partial<WaveformTheme>;
   /**
    * The owner of the annotations (#867): make it with
    * `useCreateAnnotationStore` and change the annotations with its methods.
@@ -158,20 +158,20 @@ export interface MediaElementPlaylistProviderProps {
 }
 
 /**
- * MediaElementPlaylistProvider
+ * MediaElementProvider
  *
  * A simplified playlist provider for single-track playback using HTMLAudioElement.
  * Key features:
  * - Pitch-preserving playback rate (0.5x - 2.0x)
  * - Pre-computed peaks visualization (no AudioBuffer needed)
- * - Simpler API than full WaveformPlaylistProvider
+ * - Simpler API than full WebAudioProvider
  *
  * Use this for:
  * - Language learning apps (speed control)
  * - Podcast players
  * - Single-track audio viewers
  *
- * For multi-track editing, use WaveformPlaylistProvider instead.
+ * For multi-track editing, use WebAudioProvider instead.
  */
 /**
  * The waveform data's own samples per pixel, the finest zoom its peaks can be
@@ -188,7 +188,7 @@ function dataSamplesPerPixel(data: WaveformDataObject): number {
   }
 }
 
-export const MediaElementPlaylistProvider: React.FC<MediaElementPlaylistProviderProps> = ({
+export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   track,
   samplesPerPixel: samplesPerPixelProp = 1024,
   playbackRate: initialPlaybackRate = 1,
@@ -906,7 +906,7 @@ export const MediaElementPlaylistProvider: React.FC<MediaElementPlaylistProvider
     () => ({ activeAnnotationId }),
     [activeAnnotationId]
   );
-  const settingsValue: PlaylistSettingsContextValue = useMemo(
+  const settingsValue: DisplaySettingsContextValue = useMemo(
     () => ({ timeFormat, isAutomaticScroll }),
     [timeFormat, isAutomaticScroll]
   );
@@ -984,11 +984,11 @@ export const MediaElementPlaylistProvider: React.FC<MediaElementPlaylistProvider
 
   // A single track, zoomed by the `samplesPerPixel` prop only: the two
   // provider modes and both zoom directions are always off.
-  const viewValue: PlaylistViewContextValue = useMemo(
+  const viewValue: AudioSettingsContextValue = useMemo(
     () => ({ sampleRate, mono: false, indefinitePlayback: false }),
     [sampleRate]
   );
-  const zoomValue: PlaylistZoomContextValue = useMemo(
+  const zoomValue: ZoomContextValue = useMemo(
     () => ({ samplesPerPixel, canZoomIn: false, canZoomOut: false }),
     [samplesPerPixel]
   );
@@ -1020,16 +1020,16 @@ export const MediaElementPlaylistProvider: React.FC<MediaElementPlaylistProvider
               <LoopContext value={BLOCKED}>
                 <SelectedTrackIdContext value={BLOCKED}>
                   <UndoRedoContext value={BLOCKED}>
-                    <PlaylistTimelineContext value={BLOCKED}>
-                      <PlaylistMixerContext value={BLOCKED}>
+                    <TimelineContext value={BLOCKED}>
+                      <MixerContext value={BLOCKED}>
                         <TrackReorderPreviewContext value={BLOCKED}>
                           <TrimPreviewContext value={BLOCKED}>
                             <TrimPreviewPeaksContext value={BLOCKED}>
                               <PlaybackRefsContext value={refsValue}>
                                 <PlaybackControlsContext value={controlsValue}>
-                                  <PlaylistViewContext value={viewValue}>
-                                    <PlaylistZoomContext value={zoomValue}>
-                                      <PlaylistSettingsContext value={settingsValue}>
+                                  <AudioSettingsContext value={viewValue}>
+                                    <ZoomContext value={zoomValue}>
+                                      <DisplaySettingsContext value={settingsValue}>
                                         <MediaElementTrackContext value={trackValue}>
                                           <PlaybackRateContext value={playbackRateValue}>
                                             <AnnotationsContext value={annotationsValue}>
@@ -1051,16 +1051,16 @@ export const MediaElementPlaylistProvider: React.FC<MediaElementPlaylistProvider
                                             </AnnotationsContext>
                                           </PlaybackRateContext>
                                         </MediaElementTrackContext>
-                                      </PlaylistSettingsContext>
-                                    </PlaylistZoomContext>
-                                  </PlaylistViewContext>
+                                      </DisplaySettingsContext>
+                                    </ZoomContext>
+                                  </AudioSettingsContext>
                                 </PlaybackControlsContext>
                               </PlaybackRefsContext>
                             </TrimPreviewPeaksContext>
                           </TrimPreviewContext>
                         </TrackReorderPreviewContext>
-                      </PlaylistMixerContext>
-                    </PlaylistTimelineContext>
+                      </MixerContext>
+                    </TimelineContext>
                   </UndoRedoContext>
                 </SelectedTrackIdContext>
               </LoopContext>

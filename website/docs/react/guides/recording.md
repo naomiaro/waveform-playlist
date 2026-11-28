@@ -19,7 +19,7 @@ npm install @waveform-playlist/recording
 
 ```tsx
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   Waveform,
   useCreateArrangement,
 } from '@waveform-playlist/browser';
@@ -58,10 +58,10 @@ function RecordingExample() {
   const arrangement = useCreateArrangement();
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement}>
       <RecordButton />
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 ```
@@ -502,7 +502,7 @@ For multi-track recording with automatic track management, use the `useIntegrate
 import { useArrangement } from '@waveform-playlist/browser';
 import { useIntegratedRecording } from '@waveform-playlist/recording';
 
-// Under <WaveformPlaylistProvider arrangement={arrangement}>
+// Under <WebAudioProvider arrangement={arrangement}>
 function RecordToPlaylist({ selectedTrackId }: { selectedTrackId: string | null }) {
   const arrangement = useArrangement();
 
@@ -643,13 +643,13 @@ useRecordingSession({ isRecording, trackId: recordingTrackId });
 </WaveformRoot>
 ```
 
-`<WaveformRecordingPreview>` only draws the take. [`useRecordingSession`](/docs/react/api/hooks#userecordingsession) is what tells the provider that a take is running; call it in the component that calls `useIntegratedRecording`, under `WaveformPlaylistProvider`. A handler that starts playback together with the recording (an overdub) should also call `useEditorControls().setRecordingActive(true, trackId)` before `play()`, because the hook's effect runs a render later.
+`<WaveformRecordingPreview>` only draws the take. [`useRecordingSession`](/docs/react/api/hooks#userecordingsession) is what tells the provider that a take is running; call it in the component that calls `useIntegratedRecording`, under `WebAudioProvider`. A handler that starts playback together with the recording (an overdub) should also call `useEditorControls().setRecordingActive(true, trackId)` before `play()`, because the hook's effect runs a render later.
 
 ### The Recorded Track Is Muted During the Take
 
 While a take records, the arrangement marks the track as the one the take is recording onto (`arrangement.setTrackRecording`), which plays it muted for the take, so what it already holds does not play under the punch-in that replaces it:
 
-- the mixer (`usePlaylistMixer().trackStates`) and the track's Mute button show it muted;
+- the mixer (`useMixer().trackStates`) and the track's Mute button show it muted;
 - the built-in `<TrackMuteButton />` of that track is disabled, and `useTrack().isRecording` is true for it, for a mute control of your own;
 - the take's mute is not an undo step and does not change the track's own mute: `arrangement.getMixer()` keeps it, so a mute changed on that track during the take (a `setTrackMute`) stays after it;
 - the take's mute is cleared when the take ends or the take's track changes, and when the provider unmounts or is hidden by `<Activity>` while a take is recording.
@@ -679,14 +679,14 @@ import { ExportWavButton } from '@waveform-playlist/browser/tone';
 
 function RecordingWithExport() {
   return (
-    <WaveformPlaylistProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement}>
       {/* Recording controls... */}
       <ExportWavButton
         label="Download Recording"
         filename="my-recording"
       />
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 ```
@@ -694,12 +694,12 @@ function RecordingWithExport() {
 Or use the hook for more control:
 
 ```tsx
-import { usePlaylistTimeline, usePlaylistMixer } from '@waveform-playlist/browser';
+import { useTimeline, useMixer } from '@waveform-playlist/browser';
 import { useExportWav } from '@waveform-playlist/browser/tone';
 
 function DownloadRecording() {
-  const { tracks } = usePlaylistTimeline();
-  const { trackStates } = usePlaylistMixer();
+  const { tracks } = useTimeline();
+  const { trackStates } = useMixer();
   const { exportWav, isExporting, progress } = useExportWav();
 
   const handleDownload = async () => {
@@ -748,7 +748,7 @@ This example uses `useIntegratedRecording` for automatic track management. Recor
 ```tsx
 import { useCallback, useState } from 'react';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   Waveform,
   WaveformViewOptions,
   PlayButton,
@@ -844,7 +844,7 @@ function RecordingExample() {
   }, [arrangement]);
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
         <PlayButton />
         <PauseButton />
@@ -859,7 +859,7 @@ function RecordingExample() {
       <WaveformViewOptions waveHeight={100}>
         <Waveform />
       </WaveformViewOptions>
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 

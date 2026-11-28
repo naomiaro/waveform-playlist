@@ -3,7 +3,7 @@ import React from 'react';
 import type { ClipTrack } from '@waveform-playlist/core';
 import { createAnnotationStore } from '@waveform-playlist/core';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   ClipInteractionProvider,
   Waveform,
   WaveformRoot,
@@ -58,19 +58,19 @@ The Waveform component provides the main visualization and interaction surface f
 To display actual waveforms, name the audio files in an arrangement; a track's row is empty until its audio has loaded (a placeholder is drawn only for a clip with a \`duration\` or peaks).
 
 \`\`\`tsx
-import { WaveformPlaylistProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
 import { audioTrack } from '@waveform-playlist/core';
 
-function MyPlaylist() {
+function MyEditor() {
   const arrangement = useCreateArrangement(() => [
     audioTrack({ src: '/audio/track1.mp3', name: 'Vocals' }),
     audioTrack({ src: '/audio/track2.mp3', name: 'Guitar' }),
   ]);
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 \`\`\`
@@ -99,7 +99,7 @@ const createEmptyTracks = (count: number): ClipTrack[] => {
 };
 
 type ProviderProps = Omit<
-  React.ComponentProps<typeof WaveformPlaylistProvider>,
+  React.ComponentProps<typeof WebAudioProvider>,
   'arrangement' | 'children'
 >;
 
@@ -113,9 +113,9 @@ const EmptyTracksProvider: React.FC<
 > = ({ makeTracks, children, ...providerProps }) => {
   const arrangement = useCreateArrangement(makeTracks);
   return (
-    <WaveformPlaylistProvider arrangement={arrangement} {...providerProps}>
+    <WebAudioProvider arrangement={arrangement} {...providerProps}>
       {children}
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 };
 
@@ -123,7 +123,7 @@ const makeOneTrack = () => createEmptyTracks(1);
 const makeTwoTracks = () => createEmptyTracks(2);
 const makeThreeTracks = () => createEmptyTracks(3);
 
-export const EmptyPlaylist: Story = {
+export const EmptyEditor: Story = {
   render: () => (
     <EmptyTracksProvider makeTracks={makeOneTrack} samplesPerPixel={1024}>
       <div style={{ padding: '1rem' }}>
@@ -140,7 +140,7 @@ export const EmptyPlaylist: Story = {
   parameters: {
     docs: {
       description: {
-        story: 'An empty playlist with one track, ready for recording or loading audio.',
+        story: 'An empty editor with one track, ready for recording or loading audio.',
       },
     },
   },
@@ -241,12 +241,12 @@ const TracksThatCanBeRemoved: React.FC<{
     [arrangement]
   );
   return (
-    <WaveformPlaylistProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
       {/* Handles a drag by the reorder grip. */}
       <ClipInteractionProvider>
         <div style={{ padding: '1rem' }}>{children(remove)}</div>
       </ClipInteractionProvider>
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 };
 

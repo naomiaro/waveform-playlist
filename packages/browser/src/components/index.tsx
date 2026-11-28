@@ -40,5 +40,5 @@ export type { TrackRemoveButtonProps } from './TrackControlPieces';
 export { useTrack } from './trackContext';
 export type { TrackContextValue } from './trackContext';
 
-// Re-export WaveformPlaylistProvider and types from context
-export { WaveformPlaylistProvider } from '../WaveformPlaylistContext';
+// Re-export WebAudioProvider and types from context
+export { WebAudioProvider } from '../WebAudioProvider';

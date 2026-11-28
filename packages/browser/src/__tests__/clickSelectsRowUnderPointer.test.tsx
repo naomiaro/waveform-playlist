@@ -10,7 +10,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 import { TestProvider } from './helpers/arrangementProvider';
-import { useSelectedTrackId } from '../contexts/playlistContexts';
+import { useSelectedTrackId } from '../contexts/providerContexts';
 import { Waveform, WaveformEditor } from '../components/Waveform';
 import { WaveformViewOptions } from '../components/WaveformViewOptions';
 import type { ClipTrack, AudioClip, RenderMode } from '@waveform-playlist/core';
@@ -116,7 +116,7 @@ async function mount(tracks: ClipTrack[], showClipHeaders = false) {
   );
   await waitFor(() => {
     expect(document.querySelectorAll('[data-track-row]').length).toBe(tracks.length);
-    expect(document.querySelector('[data-playlist-state="ready"]')).not.toBeNull();
+    expect(document.querySelector('[data-waveform-state="ready"]')).not.toBeNull();
   });
 }
 

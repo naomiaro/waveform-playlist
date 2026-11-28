@@ -72,9 +72,9 @@ vi.mock('@waveform-playlist/browser', () => ({
     return children;
   },
   usePlaybackControls: () => ({ scrollContainerRef: fake.scrollContainerRef }),
-  usePlaylistView: () => fake.view,
-  usePlaylistZoom: () => fake.zoom,
-  usePlaylistTimeline: () => fake.timeline,
+  useAudioSettings: () => fake.view,
+  useZoom: () => fake.zoom,
+  useTimeline: () => fake.timeline,
   // One object, as the real hook returns.
   useArrangement: () => fake.arrangement,
 }));

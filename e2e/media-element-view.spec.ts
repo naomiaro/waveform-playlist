@@ -11,9 +11,9 @@ test.describe('MediaElement view: root, row and fades', () => {
     baseURL,
   }) => {
     await page.goto(`${baseURL}/examples/media-element`);
-    const roots = page.locator('[data-playlist-state]');
+    const roots = page.locator('[data-waveform-state]');
     await expect(roots).toHaveCount(3, { timeout: 30000 });
-    await expect(page.locator('[data-playlist-state="ready"]')).toHaveCount(3, { timeout: 30000 });
+    await expect(page.locator('[data-waveform-state="ready"]')).toHaveCount(3, { timeout: 30000 });
 
     for (let index = 0; index < 3; index++) {
       const root = roots.nth(index);
@@ -32,7 +32,7 @@ test.describe('MediaElement view: root, row and fades', () => {
 
   test('a click on the waveform still moves the playhead there', async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/media-element`);
-    const root = page.locator('[data-playlist-state="ready"]').first();
+    const root = page.locator('[data-waveform-state="ready"]').first();
     await expect(root).toBeVisible({ timeout: 30000 });
     const row = root.locator('[data-track-row]');
     await row.scrollIntoViewIfNeeded();

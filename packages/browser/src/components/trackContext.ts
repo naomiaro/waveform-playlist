@@ -101,7 +101,7 @@ export function useTrack(): TrackContextValue {
       'useTrack must be used within <WaveformTrackControls>: it reads the track whose control ' +
         'panel is being drawn, so the component that calls it (a built-in piece such as ' +
         '<TrackMuteButton />, or your own) must be among the children of ' +
-        '<WaveformTrackControls>. Elsewhere, use usePlaylistMixer() and the setters of ' +
+        '<WaveformTrackControls>. Elsewhere, use useMixer() and the setters of ' +
         'useEditorControls(), which take a track id.'
     );
   }

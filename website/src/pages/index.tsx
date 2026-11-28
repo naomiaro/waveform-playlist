@@ -298,13 +298,13 @@ function CodeExample() {
             </p>
             <Link
               className={styles.primaryButton}
-              to="/docs/react/api/providers/waveform-playlist-provider">
+              to="/docs/react/api/providers/web-audio-provider">
               View API Docs
             </Link>
           </div>
           <div className="col col--6">
             <pre className={styles.codeBlock}>
-              <code>{`import { WaveformPlaylistProvider, Waveform, PlayButton, useCreateArrangement }
+              <code>{`import { WebAudioProvider, Waveform, PlayButton, useCreateArrangement }
   from '@waveform-playlist/browser';
 import { audioTrack } from '@waveform-playlist/core';
 
@@ -314,10 +314,10 @@ function App() {
   ]);
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement}>
       <PlayButton />
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }`}</code>
             </pre>

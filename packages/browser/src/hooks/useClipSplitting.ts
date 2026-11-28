@@ -2,11 +2,11 @@ import { useCallback } from 'react';
 import { calculateSplitPoint, canSplitAt } from '@waveform-playlist/engine';
 import {
   useArrangement,
-  usePlaylistView,
+  useAudioSettings,
   usePlaybackRefs,
-  usePlaylistZoom,
+  useZoom,
   useSelectedTrackId,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import { loadedClipsOf } from '../utils/loadedTracks';
 
 export interface UseClipSplittingResult {
@@ -19,8 +19,8 @@ export interface UseClipSplittingResult {
  *
  * Splitting is one `arrangement.splitClip()` on the provider's arrangement
  * (`useArrangement()`): an undo step, engine or not; the engine and the view
- * follow the arrangement. Throws outside `WaveformPlaylistProvider`. The
- * split point is snapped at the provider's zoom level (`usePlaylistZoom()`).
+ * follow the arrangement. Throws outside `WebAudioProvider`. The
+ * split point is snapped at the provider's zoom level (`useZoom()`).
  *
  * @returns Object with split functions
  *
@@ -38,8 +38,8 @@ export interface UseClipSplittingResult {
  */
 export const useClipSplitting = (): UseClipSplittingResult => {
   const arrangement = useArrangement();
-  const { samplesPerPixel } = usePlaylistZoom();
-  const { sampleRate } = usePlaylistView();
+  const { samplesPerPixel } = useZoom();
+  const { sampleRate } = useAudioSettings();
   const { currentTimeRef } = usePlaybackRefs();
   const { selectedTrackId } = useSelectedTrackId();
 

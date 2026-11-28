@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import styled from 'styled-components';
 import {
-  MediaElementPlaylistProvider,
+  MediaElementProvider,
   MediaElementWaveform,
   loadWaveformData,
   type MediaElementTrackConfig,
@@ -106,7 +106,7 @@ export function App() {
       {!error && !track && <Status>Loading waveform…</Status>}
 
       {!error && track && (
-        <MediaElementPlaylistProvider
+        <MediaElementProvider
           track={track}
           samplesPerPixel={512}
           preservesPitch={preservesPitch}
@@ -118,7 +118,7 @@ export function App() {
           <WaveformViewOptions waveHeight={140} barWidth={2} barGap={0}>
             <MediaElementWaveform />
           </WaveformViewOptions>
-        </MediaElementPlaylistProvider>
+        </MediaElementProvider>
       )}
     </Page>
   );

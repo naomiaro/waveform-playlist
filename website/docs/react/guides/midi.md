@@ -7,7 +7,7 @@ description: "Load MIDI files for piano roll visualization with SoundFont or syn
 
 Waveform Playlist supports MIDI file loading and playback in two flavors:
 
-- **React** — the `@dawcore/midi` package provides `loadMidiTracks`, which loads a `.mid` file as tracks for the arrangement of `WaveformPlaylistProvider`.
+- **React** — the `@dawcore/midi` package provides `loadMidiTracks`, which loads a `.mid` file as tracks for the arrangement of `WebAudioProvider`.
 - **Web Components** — `<daw-editor>` from `@dawcore/components` exposes an `editor.loadMidi(source, options)` method, backed by the optional `@dawcore/midi` peer dep.
 
 Both paths use the framework-agnostic `@dawcore/midi`: a React app calls its `loadMidiTracks`, and `editor.loadMidi()` imports it on first use. MIDI tracks render as piano roll visualizations and play back using SoundFont samples or Tone.js PolySynth synthesis.
@@ -31,7 +31,7 @@ import { useEffect, useState } from 'react';
 import { loadMidiTracks } from '@dawcore/midi';
 import { getGlobalAudioContext } from '@waveform-playlist/playout';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   Waveform,
   PlayButton,
   StopButton,
@@ -67,17 +67,17 @@ function MidiPlayer() {
   if (status !== 'loaded') return <div>Error: {status}</div>;
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement}>
       <PlayButton /> <StopButton />
       <Waveform />
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 ```
 
 The provider is rendered after the tracks are in because the playlist's [ready](/docs/react/guides/loading-audio#ready) happens once per mount and waits only for audio sources: a provider mounted over the empty arrangement would be ready at once. A dropped `.mid` file later is `loadMidiTracks(file, …)` followed by `arrangement.addTrack(track)` for each track, an undo step like any added track.
 
-`sampleRate` is the rate the clips are positioned at: pass the rate of the `AudioContext` the playlist plays on. With the default Tone.js adapter that is `getGlobalAudioContext().sampleRate` from `@waveform-playlist/playout`, as here; with `createAdapter`, the rate of your adapter's context. A fixed number is wrong on hardware that runs at another rate: the provider's [`sampleRate` prop](/docs/react/api/providers/waveform-playlist-provider#samplerate) only requests a rate, and the context can run at another one.
+`sampleRate` is the rate the clips are positioned at: pass the rate of the `AudioContext` the playlist plays on. With the default Tone.js adapter that is `getGlobalAudioContext().sampleRate` from `@waveform-playlist/playout`, as here; with `createAdapter`, the rate of your adapter's context. A fixed number is wrong on hardware that runs at another rate: the provider's [`sampleRate` prop](/docs/react/api/providers/web-audio-provider#samplerate) only requests a rate, and the context can run at another one.
 
 A single `.mid` file typically produces multiple `ClipTrack` objects — one per MIDI track of the file (e.g., Piano, Bass, Drums).
 
@@ -166,12 +166,12 @@ import { SoundFontCache } from '@waveform-playlist/playout';
 const cache = await SoundFontCache.fromUrl('/soundfonts/piano.sf2');
 
 // Pass to provider — MIDI tracks automatically use the SoundFont samples
-<WaveformPlaylistProvider
+<WebAudioProvider
   arrangement={arrangement}
   soundFontCache={cache}
 >
   <Waveform />
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 ```
 
 Without a `soundFontCache`, MIDI tracks fall back to Tone.js PolySynth synthesis. SoundFont playback uses the `midiProgram` field on each clip to select the correct instrument samples.
@@ -194,7 +194,7 @@ useEffect(() => {
     });
 }, []);
 
-<WaveformPlaylistProvider soundFontCache={cache} arrangement={arrangement} />
+<WebAudioProvider soundFontCache={cache} arrangement={arrangement} />
 ```
 
 With `fromUrl` an unloaded cache never reaches your state. The provider reacts to the

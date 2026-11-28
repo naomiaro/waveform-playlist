@@ -133,7 +133,7 @@ Each reading from `meter` holds:
 
 ## Output Metering
 
-The `useOutputMeter` hook monitors playback output levels. It must be used inside a `WaveformPlaylistProvider`:
+The `useOutputMeter` hook monitors playback output levels. It must be used inside a `WebAudioProvider`:
 
 ```tsx
 import { useOutputMeter } from '@waveform-playlist/browser/tone';

@@ -10,13 +10,13 @@ import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import WaveformData from 'waveform-data';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
-import { MediaElementPlaylistProvider } from '../MediaElementPlaylistContext';
+import { MediaElementProvider } from '../MediaElementProvider';
 import {
   useCurrentTime,
   usePlaybackControls,
   useMediaElementTrack,
-  usePlaylistSettings,
-} from '../contexts/playlistContexts';
+  useDisplaySettings,
+} from '../contexts/providerContexts';
 
 const SAMPLE_RATE = 44100;
 const SOURCE_SCALE = 441;
@@ -74,7 +74,7 @@ const ProbeChild: React.FC = () => {
     isReady: useMediaElementTrack().isReady,
     duration: useMediaElementTrack().duration,
     currentTime: useCurrentTime().currentTime,
-    isAutomaticScroll: usePlaylistSettings().isAutomaticScroll,
+    isAutomaticScroll: useDisplaySettings().isAutomaticScroll,
   };
   if (controlsSeen[controlsSeen.length - 1] !== controls) controlsSeen.push(controls);
   return null;
@@ -86,9 +86,9 @@ async function mount() {
   const playout = createFakePlayout();
   const createPlayout = () => playout as unknown as MediaElementPlayout;
   render(
-    <MediaElementPlaylistProvider track={TRACK} samplesPerPixel={882} createPlayout={createPlayout}>
+    <MediaElementProvider track={TRACK} samplesPerPixel={882} createPlayout={createPlayout}>
       <ProbeChild />
-    </MediaElementPlaylistProvider>
+    </MediaElementProvider>
   );
   // The first render is before the player is ready. The duration is known
   // from the waveform data all along (#688).

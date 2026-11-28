@@ -17,10 +17,10 @@ import { TestProvider, testArrangement } from './helpers/arrangementProvider';
 import {
   usePlaybackControls,
   useEditorControls,
-  usePlaylistView,
-  usePlaylistSettings,
-  usePlaylistTimeline,
-  usePlaylistMixer,
+  useAudioSettings,
+  useDisplaySettings,
+  useTimeline,
+  useMixer,
   usePlaybackRefs,
   useIsPlaying,
   useLoop,
@@ -32,7 +32,7 @@ import {
   useRecordingTrack,
   useTrimPreviewOptional,
   useTrimPreviewPeaksOptional,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
@@ -98,9 +98,9 @@ let adapterTime = 0;
 
 type Controls = ReturnType<typeof usePlaybackControls>;
 type EditorControls = ReturnType<typeof useEditorControls>;
-type View = ReturnType<typeof usePlaylistView>;
-type Timeline = ReturnType<typeof usePlaylistTimeline>;
-type Mixer = ReturnType<typeof usePlaylistMixer>;
+type View = ReturnType<typeof useAudioSettings>;
+type Timeline = ReturnType<typeof useTimeline>;
+type Mixer = ReturnType<typeof useMixer>;
 
 // The loop value stands for "state that is not the selection, the cursor or
 // the active annotation": each of those got its own context so that a reader
@@ -112,7 +112,7 @@ let probe: {
   controls: Controls;
   editor: EditorControls;
   view: View;
-  settings: ReturnType<typeof usePlaylistSettings>;
+  settings: ReturnType<typeof useDisplaySettings>;
   timeline: Timeline;
   mixer: Mixer;
   theme: unknown;
@@ -171,10 +171,10 @@ const ProbeChild: React.FC = () => {
   probe = {
     controls: usePlaybackControls(),
     editor: useEditorControls(),
-    view: usePlaylistView(),
-    settings: usePlaylistSettings(),
-    timeline: usePlaylistTimeline(),
-    mixer: usePlaylistMixer(),
+    view: useAudioSettings(),
+    settings: useDisplaySettings(),
+    timeline: useTimeline(),
+    mixer: useMixer(),
     theme: useTheme(),
     isPlaying: useIsPlaying().isPlaying,
   };
@@ -232,7 +232,7 @@ const ControlsProbeChild: React.FC = () => {
 let seekFromLayoutEffect: { target: number } | null = null;
 const LayoutSeekChild: React.FC = () => {
   const { seekTo } = usePlaybackControls();
-  const { duration } = usePlaylistTimeline();
+  const { duration } = useTimeline();
   React.useLayoutEffect(() => {
     if (seekFromLayoutEffect && duration === 2) seekTo(seekFromLayoutEffect.target);
   }, [duration, seekTo]);
@@ -601,7 +601,7 @@ describe('selection lives in its own context (#733)', () => {
   it('useSelection throws outside the provider', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(() => render(<SelectionProbeChild />)).toThrow(
-      'useSelection must be used within WaveformPlaylistProvider or MediaElementPlaylistProvider'
+      'useSelection must be used within WebAudioProvider or MediaElementProvider'
     );
   });
 });
@@ -704,7 +704,7 @@ describe('the resting cursor position lives in its own context (#740)', () => {
   it('useCurrentTime throws outside the provider', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(() => render(<CurrentTimeProbeChild />)).toThrow(
-      'useCurrentTime must be used within WaveformPlaylistProvider or MediaElementPlaylistProvider'
+      'useCurrentTime must be used within WebAudioProvider or MediaElementProvider'
     );
   });
 });
@@ -750,7 +750,7 @@ describe('the active annotation lives in its own context (#740)', () => {
   it('useActiveAnnotation throws outside the provider', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(() => render(<ActiveAnnotationProbeChild />)).toThrow(
-      'useActiveAnnotation must be used within WaveformPlaylistProvider or MediaElementPlaylistProvider'
+      'useActiveAnnotation must be used within WebAudioProvider or MediaElementProvider'
     );
   });
 });

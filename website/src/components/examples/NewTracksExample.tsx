@@ -10,7 +10,7 @@
 import React, { useCallback } from 'react';
 import styled from 'styled-components';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   PlayButton,
   PauseButton,
   StopButton,
@@ -125,7 +125,7 @@ export function NewTracksExample() {
       <FailedDropsAlert drops={failedDrops} />
 
       {tracks.length > 0 && (
-        <WaveformPlaylistProvider
+        <WebAudioProvider
           arrangement={arrangement}
           sampleRate={48000}
           samplesPerPixel={8192}
@@ -168,7 +168,7 @@ export function NewTracksExample() {
               <WaveformPlayhead />
             </WaveformRoot>
           </WaveformViewOptions>
-        </WaveformPlaylistProvider>
+        </WebAudioProvider>
       )}
     </Container>
   );

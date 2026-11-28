@@ -1,6 +1,6 @@
 import 'styled-components';
-import { WaveformPlaylistTheme } from './wfpl-theme';
+import { WaveformTheme } from './wfpl-theme';
 
 declare module 'styled-components' {
-  export interface DefaultTheme extends WaveformPlaylistTheme {}
+  export interface DefaultTheme extends WaveformTheme {}
 }

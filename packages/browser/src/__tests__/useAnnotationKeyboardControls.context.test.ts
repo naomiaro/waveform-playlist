@@ -3,9 +3,9 @@
 // Regression test for the MediaElement path.
 //
 // useAnnotationKeyboardControls is a general-purpose annotation keyboard hook and
-// must work WITHOUT a WaveformPlaylistProvider (e.g. inside MediaElementPlaylistProvider).
+// must work WITHOUT a WebAudioProvider (e.g. inside MediaElementProvider).
 // A v11 refactor made it call usePlaylistData() (since replaced, #768) unconditionally to read
-// samplesPerPixel/sampleRate, which THROWS outside WaveformPlaylistProvider — crashing
+// samplesPerPixel/sampleRate, which THROWS outside WebAudioProvider — crashing
 // every MediaElement consumer that uses keyboard annotation controls.
 //
 // Rendered via react-dom/server because the throw happens during the render phase
@@ -23,7 +23,7 @@ const annotations = [
   { id: 'b', start: 1, end: 2, lines: ['two'] },
 ];
 
-// Render the hook with NO WaveformPlaylistProvider and capture its return value.
+// Render the hook with NO WebAudioProvider and capture its return value.
 function renderHookOutsideProvider(overrides: Record<string, unknown> = {}) {
   let api: ReturnType<typeof useAnnotationKeyboardControls> | undefined;
   function Harness() {
@@ -32,7 +32,7 @@ function renderHookOutsideProvider(overrides: Record<string, unknown> = {}) {
       activeAnnotationId: 'a',
       duration: 10,
       linkEndpoints: false,
-      // MediaElement consumers pass these explicitly (no WaveformPlaylist context):
+      // MediaElement consumers pass these explicitly (no WebAudioProvider context):
       samplesPerPixel: 1000,
       sampleRate: 44100,
       ...overrides,
@@ -43,8 +43,8 @@ function renderHookOutsideProvider(overrides: Record<string, unknown> = {}) {
   return api!;
 }
 
-describe('useAnnotationKeyboardControls without WaveformPlaylistProvider (MediaElement path)', () => {
-  it('does not throw during render when no WaveformPlaylistProvider is present', () => {
+describe('useAnnotationKeyboardControls without WebAudioProvider (MediaElement path)', () => {
+  it('does not throw during render when no WebAudioProvider is present', () => {
     expect(() => renderHookOutsideProvider()).not.toThrow();
   });
 

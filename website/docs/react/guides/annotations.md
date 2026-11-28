@@ -5,7 +5,7 @@ description: "Create time-synced audio annotations with drag editing, keyboard n
 
 # Annotations
 
-Annotations are time ranges with text: a transcript, chapters, markers. An annotation store owns them: your app makes it and gives it to the provider, which shows what the store holds; a row of boxes under the waveform and a text list draw them. The same store and the same components work under `WaveformPlaylistProvider` and `MediaElementPlaylistProvider`.
+Annotations are time ranges with text: a transcript, chapters, markers. An annotation store owns them: your app makes it and gives it to the provider, which shows what the store holds; a row of boxes under the waveform and a text list draw them. The same store and the same components work under `WebAudioProvider` and `MediaElementProvider`.
 
 ## Installation
 
@@ -21,7 +21,7 @@ Make an annotation store with `useCreateAnnotationStore`, pass it to the provide
 
 ```tsx
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   Waveform,
   useCreateArrangement,
   useCreateAnnotationStore,
@@ -41,7 +41,7 @@ function AnnotatedPlaylist() {
   ]);
 
   return (
-    <WaveformPlaylistProvider
+    <WebAudioProvider
       arrangement={arrangement}
       annotationStore={annotationStore}
       annotationList={{ editable: true }}
@@ -49,7 +49,7 @@ function AnnotatedPlaylist() {
       <AnnotationProvider>
         <Waveform />
       </AnnotationProvider>
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 ```
@@ -313,7 +313,7 @@ const boxLabel = (annotation: AnnotationData, index: number) => String(index + 1
 <AnnotationList height={300} actions={annotationActions} />
 ```
 
-Under `MediaElementPlaylistProvider` the root is `<MediaElementWaveformRoot>` and its parts are `<WaveformTimescale />`, `<WaveformTracks />`, `<WaveformAnnotationBoxes />`, `<WaveformSelection />` and `<WaveformPlayhead />`. See [Composing the View](/docs/react/guides/composing-the-view).
+Under `MediaElementProvider` the root is `<MediaElementWaveformRoot>` and its parts are `<WaveformTimescale />`, `<WaveformTracks />`, `<WaveformAnnotationBoxes />`, `<WaveformSelection />` and `<WaveformPlayhead />`. See [Composing the View](/docs/react/guides/composing-the-view).
 
 ### WaveformAnnotationBoxes
 
@@ -338,7 +338,7 @@ import { ClipInteractionOptions } from '@waveform-playlist/browser';
 </ClipInteractionOptions>
 ```
 
-The keyboard does not move an edge handle. Under `WaveformPlaylistProvider`, the [keyboard shortcuts](#keyboard-shortcuts) move the edges of the active annotation.
+The keyboard does not move an edge handle. Under `WebAudioProvider`, the [keyboard shortcuts](#keyboard-shortcuts) move the edges of the active annotation.
 
 ### AnnotationList
 
@@ -456,7 +456,7 @@ In both cases an annotation cannot be made shorter than 0.1 s by dragging one of
 
 ## Keyboard Shortcuts
 
-`WaveformPlaylistProvider` only. `<KeyboardShortcuts annotations />` turns on the annotation shortcuts; it reads the annotations and the options from the provider.
+`WebAudioProvider` only. `<KeyboardShortcuts annotations />` turns on the annotation shortcuts; it reads the annotations and the options from the provider.
 
 ```tsx
 import { KeyboardShortcuts } from '@waveform-playlist/browser';
@@ -521,8 +521,8 @@ import {
   useAnnotations,
   useAnnotationOptions,
   usePlaybackControls,
-  usePlaylistView,
-  usePlaylistZoom,
+  useAudioSettings,
+  useZoom,
   useAnnotationDragHandlers,
   useAnnotationsWithPreview,
 } from '@waveform-playlist/browser';
@@ -533,8 +533,8 @@ function MyAnnotationBoxes({ duration }: { duration: number }) {
   const { annotations } = useAnnotations();
   const { linkEndpoints } = useAnnotationOptions();
   const { annotationStore, annotationPreview } = usePlaybackControls();
-  const { sampleRate } = usePlaylistView();
-  const { samplesPerPixel } = usePlaylistZoom();
+  const { sampleRate } = useAudioSettings();
+  const { samplesPerPixel } = useZoom();
 
   const { onDragStart, onDragMove, onDragEnd } = useAnnotationDragHandlers({
     store: annotationStore,              // written once, on release, when `preview` is passed
@@ -680,11 +680,11 @@ const theme = {
   annotationTextItemActiveColor: '#ff9800', // the active row (edge, tint, glow) and the list's focus rings
 };
 
-<WaveformPlaylistProvider arrangement={arrangement} theme={theme}>
+<WebAudioProvider arrangement={arrangement} theme={theme}>
   <AnnotationProvider>
     <Waveform />
   </AnnotationProvider>
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 ```
 
 The values shown are the defaults of the light theme. See [Theming](/docs/react/guides/theming).
@@ -764,7 +764,7 @@ The options start from `annotationList` and are changed with the checkboxes. The
 
 ```tsx
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   WaveformRoot,
   WaveformTimescale,
   WaveformLoopRegion,
@@ -815,7 +815,7 @@ function AnnotationsExample() {
   ]);
 
   return (
-    <WaveformPlaylistProvider
+    <WebAudioProvider
       arrangement={arrangement}
       samplesPerPixel={1024}
       annotationStore={annotationStore}
@@ -850,7 +850,7 @@ function AnnotationsExample() {
         </WaveformViewOptions>
         <AnnotationList height={200} actions={annotationActions} />
       </AnnotationProvider>
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 

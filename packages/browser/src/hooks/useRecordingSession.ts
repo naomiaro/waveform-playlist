@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useEditorControls } from '../contexts/playlistContexts';
+import { useEditorControls } from '../contexts/providerContexts';
 
 export interface RecordingSessionOptions {
   /** True while a take is being recorded. */
@@ -27,14 +27,14 @@ export interface RecordingSessionOptions {
  * track again.
  *
  * Call it in the component that calls `useIntegratedRecording`, under
- * `WaveformPlaylistProvider`. `<WaveformRecordingPreview>` only draws the
+ * `WebAudioProvider`. `<WaveformRecordingPreview>` only draws the
  * take: without this hook the track is not muted for the take and plays as it is.
  *
  * A handler that starts playback together with the recording should also call
  * `setRecordingActive(true, trackId)` (from `useEditorControls()`) before
  * `play()`: this effect runs after the render that follows, which is too late
  * for the first animation frame. `play()` does nothing before the playlist's
- * first ready (`usePlaylistTimeline().isReady`), so a take started during the
+ * first ready (`useTimeline().isReady`), so a take started during the
  * first load records without playback.
  */
 export function useRecordingSession({ isRecording, trackId }: RecordingSessionOptions): void {

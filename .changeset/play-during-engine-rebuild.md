@@ -2,7 +2,7 @@
 '@waveform-playlist/browser': patch
 ---
 
-Fix `WaveformPlaylistProvider` getting stuck in "playing" with no audio when Play is pressed around an engine rebuild (#675).
+Fix `WebAudioProvider` getting stuck in "playing" with no audio when Play is pressed around an engine rebuild (#675).
 
 When the engine is rebuilt (in this release: when `effects` changes identity or `zoomLevels` changes content), the old engine is disposed and the new one is created asynchronously. A Play in that window ran against the disposed engine: the UI switched to playing, nothing was scheduled, and the time display stayed at zero until Stop was pressed. The same happened when a play started on the old engine just before it was disposed.
 

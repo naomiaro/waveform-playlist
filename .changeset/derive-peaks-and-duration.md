@@ -9,4 +9,4 @@
 
 Worker-generated waveform data is looked up by `AudioBuffer`, and a worker job now keeps running when `tracks` changes instead of being started again for the same buffer. One visible consequence: a clip whose `audioBuffer` is replaced under the same clip id shows an empty waveform until the new buffer's peaks are ready, where it used to keep showing the old buffer's peaks.
 
-`<Waveform>` no longer renders the text "Loading waveform..." before the first peaks exist; clips render at once and their waveforms fill in. Its `className` used to reach only that placeholder; it is now set on the playlist's outermost element (the one carrying `data-playlist-state`), through a new `className` prop on `Playlist` in `@waveform-playlist/ui-components`.
+`<Waveform>` no longer renders the text "Loading waveform..." before the first peaks exist; clips render at once and their waveforms fill in. Its `className` used to reach only that placeholder; it is now set on the frame's outermost element (the one carrying `data-waveform-state`), through a new `className` prop on `WaveformFrame` in `@waveform-playlist/ui-components`.

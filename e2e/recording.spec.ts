@@ -163,7 +163,7 @@ async function openRecordingPage(page: Page, baseURL: string | undefined) {
   await expect(page.getByRole('button', { name: '+ New Track' })).toBeVisible({ timeout: 30000 });
   // The page starts with no tracks: ready as soon as an engine is attached.
   // Play does nothing before the first ready (#812).
-  await expect(page.locator('[data-playlist-state="ready"]')).toHaveCount(1, { timeout: 30000 });
+  await expect(page.locator('[data-waveform-state="ready"]')).toHaveCount(1, { timeout: 30000 });
   // The page opens no microphone by itself (#945). The permission is granted,
   // so the browser names the devices and the picker offers them: choosing one
   // opens it.
@@ -191,7 +191,7 @@ test.describe('Recording example', () => {
     await page.context().grantPermissions(['microphone'], { origin });
     await addFakeMicrophone(page, true);
     await page.goto(`${baseURL}/examples/recording`);
-    await expect(page.locator('[data-playlist-state="ready"]')).toHaveCount(1, { timeout: 30000 });
+    await expect(page.locator('[data-waveform-state="ready"]')).toHaveCount(1, { timeout: 30000 });
 
     const enable = page.getByRole('button', { name: /Enable Mic/ });
     await expect(enable).toBeVisible();

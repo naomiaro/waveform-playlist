@@ -3,7 +3,7 @@
 // #689: the options that only affect how a view draws (`waveHeight`,
 // `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`, `fillViewport`)
 // have one home, `<WaveformViewOptions>`, under both providers. The roots
-// resolve them and publish them once, in ui-components' `PlaylistInfoContext`.
+// resolve them and publish them once, in ui-components' `WaveformViewInfoContext`.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { TestProvider } from './helpers/arrangementProvider';
@@ -13,7 +13,7 @@ import WaveformData from 'waveform-data';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import type { WaveformDataObject, ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
-import { usePlaylistInfo } from '@waveform-playlist/ui-components';
+import { useWaveformViewInfo } from '@waveform-playlist/ui-components';
 import { resetPartWarnings } from '../components/partWarnings';
 import { useResolvedViewOptions } from '../components/WaveformViewOptions';
 import {
@@ -22,7 +22,7 @@ import {
 } from '../SpectrogramIntegrationContext';
 import * as api from '../index';
 import {
-  MediaElementPlaylistProvider,
+  MediaElementProvider,
   Waveform,
   MediaElementWaveform,
   WaveformRoot,
@@ -33,8 +33,8 @@ import {
   WaveformTracks,
   WaveformPlayhead,
   WaveformViewOptions,
-  usePlaylistTimeline,
-  usePlaylistView,
+  useTimeline,
+  useAudioSettings,
 } from '../index';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
@@ -108,26 +108,26 @@ function createFakeAdapter() {
   };
 }
 
-type Info = ReturnType<typeof usePlaylistInfo>;
+type Info = ReturnType<typeof useWaveformViewInfo>;
 /** Records what the drawing primitives are told, per `name`. */
 const seen: Record<string, Info> = {};
 const renders: Record<string, number> = {};
 const InfoProbe: React.FC<{ name?: string }> = ({ name = 'view' }) => {
-  seen[name] = usePlaylistInfo();
+  seen[name] = useWaveformViewInfo();
   renders[name] = (renders[name] ?? 0) + 1;
   return null;
 };
 
 let ready = false;
-let view: ReturnType<typeof usePlaylistView>;
+let view: ReturnType<typeof useAudioSettings>;
 let viewReaderRenders = 0;
 const ProviderProbe: React.FC = () => {
-  ready = usePlaylistTimeline().isReady;
+  ready = useTimeline().isReady;
   return null;
 };
-/** Reads the provider's view value only, as a `sampleRate` reader does. */
+/** Reads the provider's audio settings value only, as a `sampleRate` reader does. */
 const ViewReader = React.memo(function ViewReader() {
-  view = usePlaylistView();
+  view = useAudioSettings();
   viewReaderRenders++;
   return null;
 });
@@ -198,7 +198,7 @@ async function mountMediaElement(
   };
   const createPlayout = () => fake as unknown as MediaElementPlayout;
   const ui = () => (
-    <MediaElementPlaylistProvider
+    <MediaElementProvider
       track={ME_TRACK}
       samplesPerPixel={1000}
       createPlayout={createPlayout}
@@ -206,7 +206,7 @@ async function mountMediaElement(
     >
       <ViewReader />
       {tree()}
-    </MediaElementPlaylistProvider>
+    </MediaElementProvider>
   );
   const result = render(ui());
   await waitFor(() => expect(fake.addTrack).toHaveBeenCalled());
@@ -215,8 +215,8 @@ async function mountMediaElement(
 }
 
 const MOUNTS = [
-  ['WaveformPlaylistProvider', mountMultitrack, WaveformRoot],
-  ['MediaElementPlaylistProvider', mountMediaElement, MediaElementWaveformRoot],
+  ['WebAudioProvider', mountMultitrack, WaveformRoot],
+  ['MediaElementProvider', mountMediaElement, MediaElementWaveformRoot],
 ] as const;
 
 const rowHeights = (within: ParentNode = document) =>
@@ -422,7 +422,7 @@ describe('WaveformViewOptions (#689)', () => {
       await act(async () => {});
     });
 
-    it('the six option props left on the provider are ignored, and the view value does not carry them', async () => {
+    it('the six option props left on the provider are ignored, and the audio settings value does not carry them', async () => {
       await mount(
         () => (
           <Root>
@@ -814,7 +814,7 @@ describe('WaveformViewOptions (#689)', () => {
     expect(labels.map((canvas) => canvas.style.height)).toEqual(['64px']);
   });
 
-  it('the view value follows `mono` and `indefinitePlayback` on the provider', async () => {
+  it('the audio settings value follows `mono` and `indefinitePlayback` on the provider', async () => {
     let props: Record<string, unknown> = { mono: true, indefinitePlayback: false };
     const adapter = createFakeAdapter();
     const createAdapter = () => adapter as unknown as PlayoutAdapter;
@@ -1003,12 +1003,8 @@ function NestedProvider({ Root }: { Root: typeof WaveformRoot | typeof MediaElem
       {tree}
     </TestProvider>
   ) : (
-    <MediaElementPlaylistProvider
-      track={ME_TRACK}
-      samplesPerPixel={1000}
-      createPlayout={createPlayout}
-    >
+    <MediaElementProvider track={ME_TRACK} samplesPerPixel={1000} createPlayout={createPlayout}>
       {tree}
-    </MediaElementPlaylistProvider>
+    </MediaElementProvider>
   );
 }

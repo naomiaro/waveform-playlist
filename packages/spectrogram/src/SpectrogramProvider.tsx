@@ -41,9 +41,9 @@ import {
 import {
   useArrangement,
   usePlaybackControls,
-  usePlaylistView,
-  usePlaylistZoom,
-  usePlaylistTimeline,
+  useAudioSettings,
+  useZoom,
+  useTimeline,
 } from '@waveform-playlist/browser';
 
 export interface SpectrogramProviderProps {
@@ -63,9 +63,9 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   // By content: the guide writes `config={{ … }}` inline (#821).
   const spectrogramConfig = useStableByContent(config);
   const spectrogramColorMap = useStableByContent(colorMap);
-  const { mono } = usePlaylistView();
-  const { samplesPerPixel } = usePlaylistZoom();
-  const { tracks } = usePlaylistTimeline();
+  const { mono } = useAudioSettings();
+  const { samplesPerPixel } = useZoom();
+  const { tracks } = useTimeline();
   const { scrollContainerRef } = usePlaybackControls();
   // The owner of each track's render mode, spectrogram config and colour map
   // (#814): the setters below change the track, and everything here reads it.

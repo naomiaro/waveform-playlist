@@ -17,7 +17,7 @@ Among the React packages a name is exported by one package (#770). `browser`, `a
 `@waveform-playlist/browser`:
 
 - **Removed:** `ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox`, `DownloadAnnotationsButton` (import them from `@waveform-playlist/annotations`), and the four control entries of `AnnotationIntegration`, which is now `parseAeneas`, `serializeAeneas`, `AnnotationText`, `AnnotationBox`, `AnnotationBoxesWrapper`.
-- **Fixed:** `SelectionTimeInputs` shows the provider's time format under both providers (it now renders once when the automatic-scroll setting changes: it reads `usePlaylistSettings()`). It followed the first `.time-format` select in the page, so it ignored `setTimeFormat()` called from code, stayed on `hh:mm:ss.uuu` without a `TimeFormatSelect`, and followed another player's select on a page with two.
+- **Fixed:** `SelectionTimeInputs` shows the provider's time format under both providers (it now renders once when the automatic-scroll setting changes: it reads `useDisplaySettings()`). It followed the first `.time-format` select in the page, so it ignored `setTimeFormat()` called from code, stayed on `hh:mm:ss.uuu` without a `TimeFormatSelect`, and followed another player's select on a page with two.
 - **No longer re-exported:** `ClipTrack`, `AudioClip`, `Fade`, `AnnotationData` (from `@waveform-playlist/core`); `TimeFormat` (from `@waveform-playlist/ui-components`); `EffectsFunction`, `TrackEffectsFunction` (from `@waveform-playlist/playout`); `SpectrogramCanvasRegistration` (from `@waveform-playlist/core`); `getShortcutLabel` (removed, see core).
 
 `@waveform-playlist/ui-components`:

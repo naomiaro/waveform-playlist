@@ -28,7 +28,7 @@ npm install @waveform-playlist/recording
 | `styled-components` | ^6.0.0 — required transitively by `@waveform-playlist/ui-components` |
 | `tone` | ^15.0.0 — recording shares the global AudioContext with `@waveform-playlist/playout` |
 
-Pairs with `@waveform-playlist/browser` — see the [Recording guide](https://naomiaro.github.io/waveform-playlist/docs/react/guides/recording) for a full `WaveformPlaylistProvider` integration.
+Pairs with `@waveform-playlist/browser` — see the [Recording guide](https://naomiaro.github.io/waveform-playlist/docs/react/guides/recording) for a full `WebAudioProvider` integration.
 
 ## Usage
 
@@ -95,7 +95,7 @@ function MicMonitor() {
 
 ### Integrated Recording (into an arrangement)
 
-`useIntegratedRecording` combines microphone access, metering, and recording into one hook that adds the finalized clip to a track of an `Arrangement` — the object `@waveform-playlist/browser`'s `useCreateArrangement` makes and `WaveformPlaylistProvider` plays. This package depends on `@waveform-playlist/engine` and imports only types from it.
+`useIntegratedRecording` combines microphone access, metering, and recording into one hook that adds the finalized clip to a track of an `Arrangement` — the object `@waveform-playlist/browser`'s `useCreateArrangement` makes and `WebAudioProvider` plays. This package depends on `@waveform-playlist/engine` and imports only types from it.
 
 ```tsx
 import { useIntegratedRecording, useRecordingProgress } from '@waveform-playlist/recording';

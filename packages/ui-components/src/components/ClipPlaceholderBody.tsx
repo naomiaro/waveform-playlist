@@ -5,7 +5,7 @@ import {
   isWaveformGradient,
   waveformColorToCss,
   type WaveformColor,
-  type WaveformPlaylistTheme,
+  type WaveformTheme,
 } from '../wfpl-theme';
 
 /** `Channel`'s own default for `waveFillColor`: used when the theme gives nothing usable. */
@@ -26,7 +26,7 @@ function colorToCss(color: unknown): string | undefined {
  * a selected track) in both draw modes. In 'inverted' it is the background the
  * bars are cut out of, in 'normal' the colour the canvas paints them with.
  */
-function barColor(theme: Partial<WaveformPlaylistTheme> | undefined, isSelected: boolean): string {
+function barColor(theme: Partial<WaveformTheme> | undefined, isSelected: boolean): string {
   const selected = isSelected ? colorToCss(theme?.selectedWaveFillColor) : undefined;
   return selected ?? colorToCss(theme?.waveFillColor) ?? FALLBACK_BODY_COLOR;
 }
@@ -61,6 +61,6 @@ export interface ClipPlaceholderBodyProps {
 export const ClipPlaceholderBody: FunctionComponent<ClipPlaceholderBodyProps> = ({
   isSelected = false,
 }) => {
-  const theme = useTheme() as Partial<WaveformPlaylistTheme> | undefined;
+  const theme = useTheme() as Partial<WaveformTheme> | undefined;
   return <Body $color={barColor(theme, isSelected)} data-clip-placeholder-body="true" />;
 };

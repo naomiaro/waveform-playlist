@@ -14,9 +14,9 @@ const recorded = vi.hoisted(() => ({
 vi.mock('@waveform-playlist/engine', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@waveform-playlist/engine')>();
   // The real engine, with what it was built with and whether it was disposed.
-  class RecordedEngine extends actual.PlaylistEngine {
+  class RecordedEngine extends actual.EditorEngine {
     private readonly _record: { options: Record<string, unknown>; disposed: boolean };
-    constructor(options: ConstructorParameters<typeof actual.PlaylistEngine>[0]) {
+    constructor(options: ConstructorParameters<typeof actual.EditorEngine>[0]) {
       super(options);
       this._record = { options: { ...options }, disposed: false };
       recorded.built.push(this._record);
@@ -26,13 +26,13 @@ vi.mock('@waveform-playlist/engine', async (importOriginal) => {
       super.dispose();
     }
   }
-  return { ...actual, PlaylistEngine: RecordedEngine };
+  return { ...actual, EditorEngine: RecordedEngine };
 });
 
 import { render, act, cleanup } from '@testing-library/react';
 import React, { StrictMode } from 'react';
 import { attachDecodeContext, createArrangement } from '@waveform-playlist/engine';
-import type { Arrangement, PlaylistEngine } from '@waveform-playlist/engine';
+import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
 import type { EffectsFunction } from '@waveform-playlist/playout';
 import {
   adapterFactory,
@@ -408,7 +408,7 @@ describe('useEngineLifetime', () => {
       <Probe arrangement={arrangement} createAdapter={factory.createAdapter} effects={effectsA} />
     );
     await act(flush);
-    const engine = harness.lifetime.engineRef.current as PlaylistEngine;
+    const engine = harness.lifetime.engineRef.current as EditorEngine;
     engine.play(2, 6);
     harness.playbackEndTimeRef.current = 6;
 
@@ -464,7 +464,7 @@ describe('useEngineLifetime', () => {
     const factory = adapterFactory();
     // What the provider's resume effect will be: an effect on the epoch that
     // reads the engine of that moment.
-    const runs: Array<PlaylistEngine | null> = [];
+    const runs: Array<EditorEngine | null> = [];
     const Follower: React.FC<LifetimeProps> = (props) => {
       harness = useLifetimeForTest(props);
       const { engineEpoch, engineRef } = harness.lifetime;

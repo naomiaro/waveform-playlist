@@ -5,24 +5,24 @@ description: "Single-track playback with HTMLAudioElement, pitch-preserving spee
 
 # Media Element Playout
 
-Use `MediaElementPlaylistProvider` for single-track playback via `HTMLAudioElement`. Audio streams without downloading the entire file, and playback rate changes preserve pitch.
+Use `MediaElementProvider` for single-track playback via `HTMLAudioElement`. Audio streams without downloading the entire file, and playback rate changes preserve pitch.
 
 ## When to Use
 
-Choose `MediaElementPlaylistProvider` over `WaveformPlaylistProvider` when you need:
+Choose `MediaElementProvider` over `WebAudioProvider` when you need:
 
 - **Large audio files** — streams audio without downloading the entire file first
 - **Pre-computed peaks** — use [audiowaveform](https://github.com/bbc/audiowaveform) to generate peaks server-side
 - **Playback rate control** — 0.5x to 2.0x speed with pitch preservation
 - **Single-track playback** — simpler API, smaller bundle (no Tone.js)
 
-Use `WaveformPlaylistProvider` (Tone.js) when you need multi-track mixing, sample-accurate timing, or recording. For audio effects, the MediaElement provider supports bridging into Tone.js — see [Web Audio Routing](#web-audio-routing) below.
+Use `WebAudioProvider` (Tone.js) when you need multi-track mixing, sample-accurate timing, or recording. For audio effects, the MediaElement provider supports bridging into Tone.js — see [Web Audio Routing](#web-audio-routing) below.
 
 ## Basic Usage
 
 ```tsx
 import {
-  MediaElementPlaylistProvider,
+  MediaElementProvider,
   MediaElementWaveform,
   WaveformViewOptions,
   PlayButton,
@@ -43,7 +43,7 @@ function MyPlayer() {
   if (!waveformData) return <div>Loading...</div>;
 
   return (
-    <MediaElementPlaylistProvider
+    <MediaElementProvider
       track={{
         source: '/audio/track.mp3',
         waveformData,
@@ -55,7 +55,7 @@ function MyPlayer() {
       <WaveformViewOptions waveHeight={100}>
         <MediaElementWaveform />
       </WaveformViewOptions>
-    </MediaElementPlaylistProvider>
+    </MediaElementProvider>
   );
 }
 
@@ -74,7 +74,7 @@ function PlaybackControls() {
 
 The row height, the bar style and the playhead width are not provider props: they are props of [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions), which sets them for every view below it. It may sit above the provider, so one element can style several players on a page. Without it each channel of the row is 80 px tall.
 
-The transport buttons, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs` and `AutomaticScrollCheckbox` are the same components `WaveformPlaylistProvider` uses; each reads the nearest provider, so several players on one page each get their own set. `PlaybackRateSelect` works under `MediaElementPlaylistProvider` only: a `<select>` of speeds (`rates`, default 0.5, 0.75, 1, 1.25, 1.5, 2). See [Playback Controls](./playback-controls.md#which-controls-work-under-which-provider) for the full list.
+The transport buttons, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs` and `AutomaticScrollCheckbox` are the same components `WebAudioProvider` uses; each reads the nearest provider, so several players on one page each get their own set. `PlaybackRateSelect` works under `MediaElementProvider` only: a `<select>` of speeds (`rates`, default 0.5, 0.75, 1, 1.25, 1.5, 2). See [Playback Controls](./playback-controls.md#which-controls-work-under-which-provider) for the full list.
 
 For custom controls, use the hooks:
 
@@ -120,9 +120,9 @@ import { PlayheadWithMarker } from '@waveform-playlist/ui-components';
 </MediaElementWaveformRoot>
 ```
 
-Leave `<WaveformTimescale />` out for a player without a time ruler. With annotations, add `<WaveformAnnotationBoxes />` after the tracks and `<AnnotationList />` below the root: the same two components as under `WaveformPlaylistProvider`. The annotations are an annotation store's, passed as the provider's `annotationStore` (make it with `useCreateAnnotationStore`); whether they can be edited is the provider's option (`annotationList={{ editable: true }}`, or `<EditableCheckbox />` from `@waveform-playlist/annotations`); see the [Annotations guide](/docs/react/guides/annotations). See [Composing the View](/docs/react/guides/composing-the-view).
+Leave `<WaveformTimescale />` out for a player without a time ruler. With annotations, add `<WaveformAnnotationBoxes />` after the tracks and `<AnnotationList />` below the root: the same two components as under `WebAudioProvider`. The annotations are an annotation store's, passed as the provider's `annotationStore` (make it with `useCreateAnnotationStore`); whether they can be edited is the provider's option (`annotationList={{ editable: true }}`, or `<EditableCheckbox />` from `@waveform-playlist/annotations`); see the [Annotations guide](/docs/react/guides/annotations). See [Composing the View](/docs/react/guides/composing-the-view).
 
-`PlayheadWithMarker` adds a triangle marker above the playhead line. You can also write your own — the render function receives `PlayheadProps` (see [API reference](/docs/llm-reference)). The props are the same as under `WaveformPlaylistProvider`; read `visualTimeRef.current` to animate (here it is the same ref as `currentTimeRef`). The playhead is hidden while a range is highlighted and playback is stopped or paused.
+`PlayheadWithMarker` adds a triangle marker above the playhead line. You can also write your own — the render function receives `PlayheadProps` (see [API reference](/docs/llm-reference)). The props are the same as under `WebAudioProvider`; read `visualTimeRef.current` to animate (here it is the same ref as `currentTimeRef`). The playhead is hidden while a range is highlighted and playback is stopped or paused.
 
 ## Web Audio Routing
 
@@ -147,7 +147,7 @@ const track = useMemo(
   [waveformData]
 );
 
-<MediaElementPlaylistProvider track={track} audioContext={audioContext}>
+<MediaElementProvider track={track} audioContext={audioContext}>
   <MediaElementWaveformRoot>
     <WaveformTracks>
       <WaveformFades />
@@ -155,7 +155,7 @@ const track = useMemo(
     <WaveformSelection />
     <WaveformPlayhead />
   </MediaElementWaveformRoot>
-</MediaElementPlaylistProvider>;
+</MediaElementProvider>;
 ```
 
 `<WaveformFades />` inside `<WaveformTracks>` draws the curves over the waveform; the fades themselves need `audioContext`. Fade types: `'linear'`, `'logarithmic'`, `'exponential'`, `'sCurve'`. See the [Fades example](/examples/fades) for a comparison of all four curves.
@@ -174,9 +174,9 @@ Bridge the MediaElement output into a Tone.js effect chain using a `Tone.Gain` n
 import { getGlobalAudioContext } from '@waveform-playlist/playout';
 
 // Pass the global AudioContext to the provider:
-// <MediaElementPlaylistProvider audioContext={getGlobalAudioContext()}>
+// <MediaElementProvider audioContext={getGlobalAudioContext()}>
 
-// Inside a child component of MediaElementPlaylistProvider:
+// Inside a child component of MediaElementProvider:
 function EffectWiring() {
   const { playoutRef, isReady } = useMediaElementTrack();
   const audioContext = getGlobalAudioContext();
@@ -242,7 +242,7 @@ The key insight: `Tone.Gain.input` is a native `GainNode`, so `outputNode.connec
 
 ## Playback Rules
 
-The controls follow the same rules as `WaveformPlaylistProvider`'s:
+The controls follow the same rules as `WebAudioProvider`'s:
 
 - `stop()`, the audio reaching its end, and an annotation reaching its end with continuous play off all return the cursor to where playback started. `seekTo(0)` rewinds.
 - `play(start, duration)` plays a range and stops; the cursor rests at the end of the range. If an annotation is active and continuous play is off, playback stops at that annotation's end when it comes first.
@@ -251,13 +251,13 @@ The controls follow the same rules as `WaveformPlaylistProvider`'s:
 - `seekTo(time)` during playback restarts playback at `time`. A `stop()` while already stopped does not move the cursor.
 - `PlayButton` plays a highlighted selection as a range and stops at its end; with no selection it plays from the cursor. There is no loop under this provider.
 - `StopButton` is disabled unless playback is running. After Pause the cursor stays at the pause point; `stop()` called from code then still returns it to where playback started.
-- The library installs no keyboard shortcuts under this provider: `KeyboardShortcuts` and `usePlaybackShortcuts()` need `WaveformPlaylistProvider` and throw here. `useKeyboardShortcuts()` (it reads no context) and `useAnnotationKeyboardControls()` can be called here by your own component.
+- The library installs no keyboard shortcuts under this provider: `KeyboardShortcuts` and `usePlaybackShortcuts()` need `WebAudioProvider` and throw here. `useKeyboardShortcuts()` (it reads no context) and `useAnnotationKeyboardControls()` can be called here by your own component.
 - A drag on the waveform highlights a range and moves the cursor to its start. During playback nothing happens until the release: a click moves playback there, and a drag selects a range and plays it (with automatic scroll on, a drag is a seek to where it was pressed).
 - `duration` is the length from the track's waveform data and is known from the first render. `isReady` (and the `onReady` prop) tell you that the media element has loaded; `onError` tells you that it could not.
 
 ## Context Hooks
 
-`MediaElementPlaylistProvider` publishes what it shares with `WaveformPlaylistProvider` through the same hooks, and adds two of its own:
+`MediaElementProvider` publishes what it shares with `WebAudioProvider` through the same hooks, and adds two of its own:
 
 | Hook | The component re-renders on | Key returns |
 |------|-----------|-------------|
@@ -269,15 +269,15 @@ The controls follow the same rules as `WaveformPlaylistProvider`'s:
 | `useAnnotationOptions()` | one of the three annotation options being toggled | `editable`, `linkEndpoints`, `continuousPlay` |
 | `usePlaybackControls()` | a new `annotationStore` prop | `play`, `pause`, `stop`, `seekTo`, `setSelection`, `setTimeFormat`, `setAutomaticScroll`, `setScrollContainer`, `scrollContainerRef`, `setContinuousPlay`, `setAnnotationsEditable`, `setLinkEndpoints`, `annotationPreview`, `annotationStore`, `setActiveAnnotationId`, `playAnnotation` |
 | `usePlaybackRefs()` | never | `currentTimeRef` (advances during playback), `visualTimeRef` (the same ref here), `registerFrameCallback`, `unregisterFrameCallback` |
-| `usePlaylistView()` | a provider prop change | `sampleRate` (`mono` and `indefinitePlayback` are always `false` here) |
-| `usePlaylistSettings()` | the user changing either setting | `timeFormat`, `isAutomaticScroll` |
-| `usePlaylistZoom()` | a zoom level change | `samplesPerPixel` (`canZoomIn` and `canZoomOut` are always `false` here) |
+| `useAudioSettings()` | a provider prop change | `sampleRate` (`mono` and `indefinitePlayback` are always `false` here) |
+| `useDisplaySettings()` | the user changing either setting | `timeFormat`, `isAutomaticScroll` |
+| `useZoom()` | a zoom level change | `samplesPerPixel` (`canZoomIn` and `canZoomOut` are always `false` here) |
 | `usePlaybackRate()` | the speed changing | `playbackRate`, `setPlaybackRate` |
 | `useMediaElementTrack()` | the track or the zoom level changing, the player becoming ready | `duration`, `isReady`, `peaksDataArray`, `playoutRef` |
 
-`usePlaybackRate()` and `useMediaElementTrack()` exist under this provider only. The hooks that only `WaveformPlaylistProvider` serves (`useEditorControls()`, `useEngineRefs()`, `useLoop()`, `usePlaylistTimeline()`, `usePlaylistMixer()` and the others listed in the [hooks reference](/docs/react/api/hooks#core-context-hooks)) throw here.
+`usePlaybackRate()` and `useMediaElementTrack()` exist under this provider only. The hooks that only `WebAudioProvider` serves (`useEditorControls()`, `useEngineRefs()`, `useLoop()`, `useTimeline()`, `useMixer()` and the others listed in the [hooks reference](/docs/react/api/hooks#core-context-hooks)) throw here.
 
-**Nested providers:** every hook reads the nearest playlist provider. Inside a `MediaElementPlaylistProvider` that is itself inside a `WaveformPlaylistProvider`, `useIsPlaying()` is the media element's, and `useLoop()` throws ("useLoop needs WaveformPlaylistProvider, and the nearest playlist provider here is MediaElementPlaylistProvider, which does not provide it") instead of reading the outer provider. The same holds the other way round for `usePlaybackRate()` and `useMediaElementTrack()`.
+**Nested providers:** every hook reads the nearest playlist provider. Inside a `MediaElementProvider` that is itself inside a `WebAudioProvider`, `useIsPlaying()` is the media element's, and `useLoop()` throws ("useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it") instead of reading the outer provider. The same holds the other way round for `usePlaybackRate()` and `useMediaElementTrack()`.
 
 ## Live Example
 

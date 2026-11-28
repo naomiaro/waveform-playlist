@@ -185,7 +185,7 @@ describe.each([
     // Narrower than the audio: the audio's own width wins.
     resizeContainerTo(20);
     expect(tracksWidth(container)).toBe('48px');
-    await waitFor(() => expect(container.querySelector('[data-playlist-state]')).not.toBeNull());
+    await waitFor(() => expect(container.querySelector('[data-waveform-state]')).not.toBeNull());
   });
 
   it('does not read the container width while rendering', () => {

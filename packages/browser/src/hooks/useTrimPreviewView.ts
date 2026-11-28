@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { ValueSource } from '@waveform-playlist/core';
-import { useTrimPreviewOptional, useTrimPreviewPeaksOptional } from '../contexts/playlistContexts';
+import { useTrimPreviewOptional, useTrimPreviewPeaksOptional } from '../contexts/providerContexts';
 import type { TrimPreview } from '../providerInternals/useTrimPreview';
-import type { ClipPeaks } from '../WaveformPlaylistContext';
+import type { ClipPeaks } from '../WebAudioProvider';
 import { RECORDING_EXTENT_STEP_SECONDS } from './useRecordingLayout';
 
 /**

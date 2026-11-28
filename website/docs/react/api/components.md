@@ -26,10 +26,10 @@ The controls on this page read the nearest playlist provider. They are exports o
 | Works under | Components |
 | --- | --- |
 | Either provider | `PlayButton`, `PauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox`, `AnnotationList` (it draws nothing without `<AnnotationProvider>`), and, from `@waveform-playlist/annotations`, `ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` |
-| `MediaElementPlaylistProvider` only | `PlaybackRateSelect` |
-| `WaveformPlaylistProvider` only | `LoopButton`, `SetLoopRegionButton`, `ZoomInButton`, `ZoomOutButton`, `MasterVolumeControl`, `KeyboardShortcuts`, `ExportWavButton`, and, among the children of `<WaveformTrackControls>`, `DefaultTrackControls` and the [track control pieces](#track-controls) |
+| `MediaElementProvider` only | `PlaybackRateSelect` |
+| `WebAudioProvider` only | `LoopButton`, `SetLoopRegionButton`, `ZoomInButton`, `ZoomOutButton`, `MasterVolumeControl`, `KeyboardShortcuts`, `ExportWavButton`, and, among the children of `<WaveformTrackControls>`, `DefaultTrackControls` and the [track control pieces](#track-controls) |
 
-A control under a provider that does not serve it throws when it renders, also when a provider of the right kind is further out. The message names the hook and both providers, for example: "useLoop needs WaveformPlaylistProvider, and the nearest playlist provider here is MediaElementPlaylistProvider, which does not provide it".
+A control under a provider that does not serve it throws when it renders, also when a provider of the right kind is further out. The message names the hook and both providers, for example: "useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it".
 
 ## The View: Roots, Parts and Ready-Made Compositions
 
@@ -64,9 +64,9 @@ The roots, the parts and the three ready-made compositions take no option for ro
 The multitrack view, ready-made: the timescale, the loop region, the track controls (a 200 px column), the tracks, the annotation boxes, the selection and the playhead, with the annotation text list below when there are annotations.
 
 ```tsx
-<WaveformPlaylistProvider arrangement={arrangement}>
+<WebAudioProvider arrangement={arrangement}>
   <Waveform />
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 ```
 
 `arrangement` comes from `useCreateArrangement` (see [Loading Audio](/docs/react/guides/loading-audio)).
@@ -115,12 +115,12 @@ See [Custom Drag Setup](/docs/react/guides/custom-drag-setup#clipinteractionopti
 
 ### MediaElementWaveform
 
-The view of `MediaElementPlaylistProvider`, ready-made: the timescale, the one track, the annotation boxes, the selection and the playhead, with the annotation text list below when there are annotations.
+The view of `MediaElementProvider`, ready-made: the timescale, the one track, the annotation boxes, the selection and the playhead, with the annotation text list below when there are annotations.
 
 ```tsx
-<MediaElementPlaylistProvider track={track}>
+<MediaElementProvider track={track}>
   <MediaElementWaveform />
-</MediaElementPlaylistProvider>
+</MediaElementProvider>
 ```
 
 It renders this composition:
@@ -146,7 +146,7 @@ Whether annotations can be edited and whether a dragged edge takes its neighbour
 
 The frame of the view: the scrolling area, the timescale strip above it and the controls column beside it. A root sorts its children into those places by the type of the element; a child that is not a part is drawn in the scrolling tracks area, in the order written.
 
-`WaveformRoot` needs `WaveformPlaylistProvider`; `MediaElementWaveformRoot` needs `MediaElementPlaylistProvider`. Each throws under the other provider.
+`WaveformRoot` needs `WebAudioProvider`; `MediaElementWaveformRoot` needs `MediaElementProvider`. Each throws under the other provider.
 
 | Prop | Type | Description |
 |------|------|-------------|
@@ -160,12 +160,12 @@ A press on the tracks area starts the selection drag; under `WaveformRoot` it al
 | Part | Draws | Props | Provider |
 | --- | --- | --- | --- |
 | `WaveformTimescale` | the time ruler, in a strip above the tracks | `renderTick`, `height` | either |
-| `WaveformLoopRegion` | the draggable loop region, in the same strip; nothing while looping is off | none | `WaveformPlaylistProvider` |
-| `WaveformTrackControls` | the column of track controls, left of the scrolling area | `width`; children: the control panel of one track | `WaveformPlaylistProvider` |
+| `WaveformLoopRegion` | the draggable loop region, in the same strip; nothing while looping is off | none | `WebAudioProvider` |
+| `WaveformTrackControls` | the column of track controls, left of the scrolling area | `width`; children: the control panel of one track | `WebAudioProvider` |
 | `WaveformTracks` | the track rows with their clips | `gainScaled`; children: the three parts below | either |
 | `WaveformClipHeaders` | a header on every clip | none | either |
 | `WaveformFades` | each clip's fade-in and fade-out curves | none | either |
-| `WaveformRecordingPreview` | the take being recorded, in its track | `recordingState` | `WaveformPlaylistProvider` |
+| `WaveformRecordingPreview` | the take being recorded, in its track | `recordingState` | `WebAudioProvider` |
 | `WaveformAnnotationBoxes` | the row of annotation boxes, with the drag of their edges | `getLabel`, `height` | either |
 | `WaveformSelection` | the highlighted selection; nothing for a collapsed selection | none | either |
 | `WaveformPlayhead` | the playhead | `renderPlayhead` | either |
@@ -207,7 +207,7 @@ Under `MediaElementWaveformRoot` it draws nothing.
 | `gainScaled` | `boolean` | `false` | Draw each clip's waveform scaled by its `gain` (clamped to the channel height), so clips levelled with clip gain look the way they sound. Draw-time only: peaks are not regenerated |
 | `children` | `ReactNode` | - | `WaveformClipHeaders`, `WaveformFades`, `WaveformRecordingPreview`. Nothing else is rendered from here |
 
-`WaveformClipHeaders`, `WaveformFades` and `WaveformRecordingPreview` are markers: `WaveformTracks` and the root read them from its children, and they draw nothing anywhere else. With clip interaction enabled, the header is what a clip is dragged by, and the trim handles come with it. Under `MediaElementPlaylistProvider` the header shows the track's `name` ("Track" without one), and nothing supports dragging the clip: leave clip interaction off above that provider.
+`WaveformClipHeaders`, `WaveformFades` and `WaveformRecordingPreview` are markers: `WaveformTracks` and the root read them from its children, and they draw nothing anywhere else. With clip interaction enabled, the header is what a clip is dragged by, and the trim handles come with it. Under `MediaElementProvider` the header shows the track's `name` ("Track" without one), and nothing supports dragging the clip: leave clip interaction off above that provider.
 
 ```tsx
 <WaveformTracks gainScaled>
@@ -256,12 +256,12 @@ Sets the options that only affect how a view draws, for every root below it, und
 It goes above a root, not inside one. A root reads the options above itself: a `<WaveformViewOptions>` among a root's children does nothing for that root, the parts inside it are not recognised (they count as wrapped in a component), and a development build warns once.
 
 ```tsx
-import { WaveformPlaylistProvider, Waveform, WaveformViewOptions } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playlist/browser';
 
 <WaveformViewOptions waveHeight={100} barWidth={3} barGap={1} roundedBars>
-  <WaveformPlaylistProvider arrangement={arrangement}>
+  <WebAudioProvider arrangement={arrangement}>
     <Waveform />
-  </WaveformPlaylistProvider>
+  </WebAudioProvider>
 </WaveformViewOptions>
 ```
 
@@ -281,14 +281,14 @@ The type is `WaveformViewOptionsProps`.
 
 ```tsx
 <WaveformViewOptions waveHeight={100} barWidth={2} barGap={1}>
-  <MediaElementPlaylistProvider track={first}>
+  <MediaElementProvider track={first}>
     <MediaElementWaveform />
-  </MediaElementPlaylistProvider>
+  </MediaElementProvider>
   {/* this player: 60 px rows, the bar style from above */}
   <WaveformViewOptions waveHeight={60}>
-    <MediaElementPlaylistProvider track={second}>
+    <MediaElementProvider track={second}>
       <MediaElementWaveform />
-    </MediaElementPlaylistProvider>
+    </MediaElementProvider>
   </WaveformViewOptions>
 </WaveformViewOptions>
 ```
@@ -302,7 +302,7 @@ The type is `WaveformViewOptionsProps`.
 
 `null` for an option means "left out".
 
-**Reading the values.** A component drawn inside a root reads the resolved `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth` with `usePlaylistInfo()` from `@waveform-playlist/ui-components`. `usePlaylistView()` does not have them, and `fillViewport` has no reader.
+**Reading the values.** A component drawn inside a root reads the resolved `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth` with `useWaveformViewInfo()` from `@waveform-playlist/ui-components`. `useAudioSettings()` does not have them, and `fillViewport` has no reader.
 
 `mono`, `indefinitePlayback` and `theme` stay on the provider: the provider computes the peaks with `mono`, its animation loop and `seekTo` follow `indefinitePlayback`, and the theme is also read by controls drawn outside a view. With `indefinitePlayback` on, `WaveformRoot` draws the timeline as wide as its container, as `fillViewport` does.
 
@@ -361,11 +361,11 @@ interface PlayheadProps {
   /**
    * The time to draw the playhead at, in seconds. The provider keeps it current
    * on every frame of playback, and on a seek, a stop and the end of playback
-   * (after a pause under MediaElementPlaylistProvider it is not rewritten: it
+   * (after a pause under MediaElementProvider it is not rewritten: it
    * holds the last time the loop or the element's `timeupdate` reported,
    * normally within a frame of the paused position). Under
-   * WaveformPlaylistProvider it is the audible time while playing (raw minus
-   * output latency and look-ahead); under MediaElementPlaylistProvider it is
+   * WebAudioProvider it is the audible time while playing (raw minus
+   * output latency and look-ahead); under MediaElementProvider it is
    * the same ref as currentTimeRef.
    */
   visualTimeRef: React.RefObject<number>;
@@ -379,7 +379,7 @@ interface PlayheadProps {
 
 `<WaveformPlayhead>` renders nothing (and `renderPlayhead` is not called) while a range is highlighted and playback is stopped or paused.
 
-Engine values are not props. A playhead for `WaveformPlaylistProvider` that needs one calls [`useEngineRefs()`](/docs/react/api/hooks#useenginerefs); the function passed as `renderPlayhead` may call hooks, the same ones on every render (or return your own component: `(props) => <MyPlayhead {...props} />`). A custom playhead is unmounted while it is hidden, so state it holds starts again.
+Engine values are not props. A playhead for `WebAudioProvider` that needs one calls [`useEngineRefs()`](/docs/react/api/hooks#useenginerefs); the function passed as `renderPlayhead` may call hooks, the same ones on every render (or return your own component: `(props) => <MyPlayhead {...props} />`). A custom playhead is unmounted while it is hidden, so state it holds starts again.
 
 ### Built-in Playhead Components
 
@@ -464,9 +464,9 @@ Starts playback from the current cursor position, or plays the highlighted selec
 
 **Behavior:**
 - Disabled during playback
-- With a selection highlighted (and, under `WaveformPlaylistProvider`, looping off) it plays the selection and stops at its end. If the cursor is inside the selection, it resumes from the cursor
+- With a selection highlighted (and, under `WebAudioProvider`, looping off) it plays the selection and stops at its end. If the cursor is inside the selection, it resumes from the cursor
 - Otherwise it plays from the cursor
-- Works the same way under `MediaElementPlaylistProvider`, which has no loop
+- Works the same way under `MediaElementProvider`, which has no loop
 
 ### PauseButton
 
@@ -500,7 +500,7 @@ Moves the cursor to the start: `seekTo(0)`. During playback, playback restarts t
 
 ### FastForwardButton
 
-Moves the cursor to the end of the audio: `seekTo(Infinity)`, which the provider clamps. Disabled under a `WaveformPlaylistProvider` with `indefinitePlayback`, where the transport has no end.
+Moves the cursor to the end of the audio: `seekTo(Infinity)`, which the provider clamps. Disabled under a `WebAudioProvider` with `indefinitePlayback`, where the transport has no end.
 
 ```tsx
 <FastForwardButton />
@@ -508,7 +508,7 @@ Moves the cursor to the end of the audio: `seekTo(Infinity)`, which the provider
 
 ### SkipBackwardButton and SkipForwardButton
 
-Move the cursor back or forward by `skipAmount` seconds from the current playback position, clamped to the audio. Under a `WaveformPlaylistProvider` with `indefinitePlayback`, and during a recording session, the position is not clamped at the end of the audio: Skip Forward keeps going. During playback, playback restarts at the new position.
+Move the cursor back or forward by `skipAmount` seconds from the current playback position, clamped to the audio. Under a `WebAudioProvider` with `indefinitePlayback`, and during a recording session, the position is not clamped at the end of the audio: Skip Forward keeps going. During playback, playback restarts at the new position.
 
 ```tsx
 <SkipBackwardButton />
@@ -590,11 +590,11 @@ Slider for overall output volume.
 <MasterVolumeControl />
 ```
 
-The master volume is a number from 0 (silent) to 1 (full): that is what `usePlaylistMixer().masterVolume` holds and what the control passes to `setMasterVolume`. The `<input type="range">` it draws runs from 0 to 100, and the control divides by 100.
+The master volume is a number from 0 (silent) to 1 (full): that is what `useMixer().masterVolume` holds and what the control passes to `setMasterVolume`. The `<input type="range">` it draws runs from 0 to 100, and the control divides by 100.
 
 ### Track volume
 
-`<TrackVolumeSlider />`, among the children of `<WaveformTrackControls>`: see [Track Controls](#track-controls). For a slider outside the controls column, read the value from `usePlaylistMixer().trackStates[i].volume` (the entry of `tracks[i]`; every track has one, also while its audio loads) and set it with `useEditorControls().setTrackVolume(tracks[i].id, volume, { gesture: gesture.id })`, with one `createMixerGesture()` (from `@waveform-playlist/core`) per slider so that a drag is one undo step (see [Undo of Mixer Moves](/docs/react/guides/track-management#undo-of-mixer-moves)).
+`<TrackVolumeSlider />`, among the children of `<WaveformTrackControls>`: see [Track Controls](#track-controls). For a slider outside the controls column, read the value from `useMixer().trackStates[i].volume` (the entry of `tracks[i]`; every track has one, also while its audio loads) and set it with `useEditorControls().setTrackVolume(tracks[i].id, volume, { gesture: gesture.id })`, with one `createMixerGesture()` (from `@waveform-playlist/core`) per slider so that a drag is one undo step (see [Undo of Mixer Moves](/docs/react/guides/track-management#undo-of-mixer-moves)).
 
 ---
 
@@ -616,7 +616,7 @@ The format is the provider's current time format (`TimeFormatSelect`, or `setTim
 
 ### PlaybackRateSelect
 
-`MediaElementPlaylistProvider` only. A dropdown (a native `<select>` with the accessible name "Playback speed") that shows and sets the provider's playback rate.
+`MediaElementProvider` only. A dropdown (a native `<select>` with the accessible name "Playback speed") that shows and sets the provider's playback rate.
 
 ```tsx
 <PlaybackRateSelect />
@@ -861,11 +861,11 @@ function ExportMix() {
 The track named by `trackId` is exported as it sounds on its own: with its volume, pan and track effects, and through the master chain when `effectsFunction` is given; its mute and the other tracks' solo are ignored. The file lasts as long as the mix, so stems exported one by one line up when each is exported after loading has finished.
 
 ```tsx
-import { usePlaylistTimeline } from '@waveform-playlist/browser';
+import { useTimeline } from '@waveform-playlist/browser';
 import { ExportWavButton } from '@waveform-playlist/browser/tone';
 
 function ExportFirstTrack() {
-  const { tracks } = usePlaylistTimeline();
+  const { tracks } = useTimeline();
   return <ExportWavButton label="Export Stem" filename="stem" trackId={tracks[0]?.id} />;
 }
 ```
@@ -901,7 +901,7 @@ const createEffectsChain = (masterVolume, destination, isOffline) => {
 
 ```tsx
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   WaveformRoot,
   WaveformTimescale,
   WaveformLoopRegion,
@@ -936,7 +936,7 @@ function FullFeaturedPlaylist() {
   ]);
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
       {/* Transport Controls */}
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
         <RewindButton />
@@ -983,7 +983,7 @@ function FullFeaturedPlaylist() {
           <WaveformPlayhead />
         </WaveformRoot>
       </WaveformViewOptions>
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 ```
@@ -1023,6 +1023,6 @@ const StyledPlayButton = styled(PlayButton)`
 
 ## See Also
 
-- [WaveformPlaylistProvider](/docs/react/api/providers/waveform-playlist-provider)
+- [WebAudioProvider](/docs/react/api/providers/web-audio-provider)
 - [Hooks](/docs/react/api/hooks)
 - [Theming Guide](/docs/react/guides/theming)

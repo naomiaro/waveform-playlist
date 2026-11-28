@@ -1,6 +1,6 @@
 # MediaElement starter
 
-A minimal **single-track audio player** built on `MediaElementPlaylistProvider` —
+A minimal **single-track audio player** built on `MediaElementProvider` —
 waveform, transport, and **pitch-preserving playback speed** (0.5×–2×).
 
 The point of this example is the dependency list. It uses **only**:
@@ -29,7 +29,7 @@ so edits to the library are picked up without a rebuild. Audio + pre-computed
 ## What it shows
 
 - `loadWaveformData(peaksSrc)` → a `MediaElementTrackConfig` (`{ source, waveformData, name }`).
-- `MediaElementPlaylistProvider` + `MediaElementWaveform` for rendering.
+- `MediaElementProvider` + `MediaElementWaveform` for rendering.
 - The library transport on the shared hooks: `PlayButton`, `PauseButton`, `StopButton`,
   `AudioPosition`, and `PlaybackRateSelect` for the speed.
 - A preserve-pitch toggle (pitch-preserving rate control is the default).

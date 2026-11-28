@@ -16,7 +16,7 @@ test.describe('Multi-Clip Example', () => {
     // Wait for Docusaurus to hydrate - check for the page title
     await page.waitForSelector('h1:has-text("Multi-Clip")', { timeout: 30000 });
     // Wait for playlist to be ready (all tracks loaded)
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
   });
 
   test('every track is an audio track (#756)', async ({ page }) => {
@@ -1026,7 +1026,7 @@ async function holdAudio(page: Page, names: string[] = []) {
 const PLAY_BEFORE_READY_WARNING = 'playback starts once the playlist is ready';
 const BASS_AUDIO = '08_Bass.opus';
 const timeDisplay = (page: Page) => page.getByText(/^\d{2}:\d{2}:\d{2}\.\d{3}$/);
-const ready = (page: Page) => page.locator('[data-playlist-state="ready"]');
+const ready = (page: Page) => page.locator('[data-waveform-state="ready"]');
 const row = (page: Page, index: number) => page.locator('[data-track-row]').nth(index);
 const KICK_ROW = 0;
 const BASS_ROW = 4;
@@ -1226,8 +1226,8 @@ test.describe('Multi-Clip Example — while files are loading', () => {
       if (index !== BASS_ROW) await expectRowLoaded(page, index);
     }
     await expect.poll(() => hold.held()).toBe(1);
-    const playlist = page.locator('[data-playlist-state]');
-    await expect(page.locator('[data-playlist-state="loading"]')).toHaveCount(1);
+    const playlist = page.locator('[data-waveform-state]');
+    await expect(page.locator('[data-waveform-state="loading"]')).toHaveCount(1);
     const before = await playlist.boundingBox();
     expect(before).toBeTruthy();
 

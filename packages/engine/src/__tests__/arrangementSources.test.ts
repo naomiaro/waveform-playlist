@@ -12,7 +12,7 @@ import type {
   ClipTrack,
   LoadingClip,
 } from '@waveform-playlist/core';
-import { PlaylistEngine, attachDecodeContext, createArrangement } from '../index';
+import { EditorEngine, attachDecodeContext, createArrangement } from '../index';
 import type { Arrangement, ArrangementSourcesValue, LoadSource } from '../index';
 import { recordingAdapter } from './helpers/recordingAdapter';
 
@@ -356,7 +356,7 @@ describe('the switch: audio arrives', () => {
 
   it('with an engine attached the loaded clip has its tick', async () => {
     const { arrangement, loads } = await setup([track('A', [loading('L', 'a.opus', 1)])]);
-    const engine = new PlaylistEngine({ arrangement, sampleRate: RATE });
+    const engine = new EditorEngine({ arrangement, sampleRate: RATE });
     loads.calls[0].resolve(fakeBuffer());
     await flush();
     // 1 s at 120 bpm is two beats.
@@ -726,7 +726,7 @@ describe('found by the review of part 4', () => {
       loadSource: loads.loadSource,
     });
     const adapter = recordingAdapter({ incremental });
-    const engine = new PlaylistEngine({ adapter, arrangement, sampleRate: RATE });
+    const engine = new EditorEngine({ adapter, arrangement, sampleRate: RATE });
     const events = vi.fn();
     engine.on('statechange', events);
     await flush();
@@ -806,7 +806,7 @@ describe('found by the review of part 4', () => {
       loadSource: loads.loadSource,
     });
     const adapter = recordingAdapter();
-    const engine = new PlaylistEngine({ adapter, arrangement, sampleRate: RATE });
+    const engine = new EditorEngine({ adapter, arrangement, sampleRate: RATE });
     const events = vi.fn();
     engine.on('statechange', events);
     await flush();
@@ -920,7 +920,7 @@ describe('an engine playing the arrangement', () => {
     });
     attach(arrangement);
     const adapter = recordingAdapter({ incremental });
-    const engine = new PlaylistEngine({ adapter, arrangement, sampleRate: RATE });
+    const engine = new EditorEngine({ adapter, arrangement, sampleRate: RATE });
     const events = vi.fn();
     engine.on('statechange', events);
     await flush();

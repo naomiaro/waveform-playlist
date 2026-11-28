@@ -1,7 +1,7 @@
 # React multitrack starter
 
 The smallest **correct** setup for the full multitrack editor:
-`WaveformPlaylistProvider` on the default Tone.js engine, three stem tracks with
+`WebAudioProvider` on the default Tone.js engine, three stem tracks with
 the built-in track controls (mute / solo / volume / pan), transport buttons,
 zoom, and master volume.
 

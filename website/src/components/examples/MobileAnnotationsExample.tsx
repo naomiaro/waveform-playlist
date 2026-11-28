@@ -15,7 +15,7 @@ import React from 'react';
 import styled from 'styled-components';
 import { audioTrack } from '@waveform-playlist/core';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   PlayButton,
   PauseButton,
   StopButton,
@@ -369,7 +369,7 @@ export function MobileAnnotationsExample() {
   const annotationStore = useCreateAnnotationStore(() => mobileAnnotations.map(parseAeneas));
 
   return (
-    <WaveformPlaylistProvider
+    <WebAudioProvider
       arrangement={arrangement}
       sampleRate={48000}
       samplesPerPixel={1024}
@@ -386,6 +386,6 @@ export function MobileAnnotationsExample() {
       <AnnotationProvider>
         <MobileAnnotationsContent />
       </AnnotationProvider>
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }

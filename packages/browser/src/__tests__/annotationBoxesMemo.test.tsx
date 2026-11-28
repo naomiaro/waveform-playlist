@@ -12,9 +12,9 @@ import {
   usePlaybackControls,
   useEditorControls,
   useActiveAnnotation,
-  usePlaylistTimeline,
-  usePlaylistZoom,
-} from '../contexts/playlistContexts';
+  useTimeline,
+  useZoom,
+} from '../contexts/providerContexts';
 import {
   AnnotationIntegrationContext,
   type AnnotationIntegration,
@@ -112,7 +112,7 @@ const INTEGRATION = {
 let probe: {
   controls: ReturnType<typeof usePlaybackControls>;
   editor: ReturnType<typeof useEditorControls>;
-  data: ReturnType<typeof usePlaylistTimeline> & ReturnType<typeof usePlaylistZoom>;
+  data: ReturnType<typeof useTimeline> & ReturnType<typeof useZoom>;
   activeAnnotationId: string | null;
 };
 
@@ -120,7 +120,7 @@ const ProbeChild: React.FC = () => {
   probe = {
     controls: usePlaybackControls(),
     editor: useEditorControls(),
-    data: { ...usePlaylistTimeline(), ...usePlaylistZoom() },
+    data: { ...useTimeline(), ...useZoom() },
     activeAnnotationId: useActiveAnnotation().activeAnnotationId,
   };
   return null;

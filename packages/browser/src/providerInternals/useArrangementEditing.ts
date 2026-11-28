@@ -1,7 +1,7 @@
 /**
  * useArrangementEditing
  *
- * The editor actions of `WaveformPlaylistProvider` that change the
+ * The editor actions of `WebAudioProvider` that change the
  * arrangement (#812): the four mixer setters, `reorderTrack`, `undo`, `redo`
  * and `setRecordingActive`. Each asks the arrangement, which owns the tracks,
  * the mix and the history, and works whether an engine is attached or not;
@@ -17,7 +17,7 @@ import type { DecidedPanLaw } from '@waveform-playlist/core';
 import type { Arrangement, MixerChangeOptions } from '@waveform-playlist/engine';
 import type { DragGuard } from './dragGuard';
 import { warnOnce } from '../components/partWarnings';
-import type { RecordingTrackContextValue } from '../contexts/playlistContexts';
+import type { RecordingTrackContextValue } from '../contexts/providerContexts';
 
 type MixerSetter =
   | 'setTrackMute'

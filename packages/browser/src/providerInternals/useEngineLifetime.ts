@@ -1,7 +1,7 @@
 /**
  * useEngineLifetime
  *
- * The engine of `WaveformPlaylistProvider` around an arrangement (#812). The
+ * The engine of `WebAudioProvider` around an arrangement (#812). The
  * arrangement owns the tracks, the mix, the undo history and the loading, and
  * outlives every engine: this hook builds an engine on it on mount and when
  * `effects` changes identity or `zoomLevels` changes content (QG), disposes
@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   attachDecodeContext,
-  PlaylistEngine,
+  EditorEngine,
   type Arrangement,
   type PlayoutAdapter,
 } from '@waveform-playlist/engine';
@@ -54,9 +54,9 @@ export interface UseEngineLifetimeOptions {
   /** Where a bounded play stops: carried into the resume of a play a rebuild interrupts. */
   playbackEndTimeRef: React.RefObject<number | null>;
   /** Give a new engine the provider's selection, loop, volume and selected track. */
-  seedEngine: (engine: PlaylistEngine) => void;
+  seedEngine: (engine: EditorEngine) => void;
   /** Subscribe to a new engine (`stop`). */
-  onEngine: (engine: PlaylistEngine) => void;
+  onEngine: (engine: EditorEngine) => void;
   stopAnimationFrameLoop: () => void;
   /** The latest committed `onError` (QG). */
   onErrorRef: React.RefObject<((error: Error) => void) | undefined>;
@@ -68,7 +68,7 @@ export interface UseEngineLifetimeOptions {
 }
 
 export interface EngineLifetime {
-  engineRef: React.RefObject<PlaylistEngine | null>;
+  engineRef: React.RefObject<EditorEngine | null>;
   adapterRef: React.RefObject<PlayoutAdapter | null>;
   /** Bumped each time a freshly built engine is assigned. */
   engineEpoch: number;
@@ -110,7 +110,7 @@ interface BuildContext {
   effects: EffectsFunction | undefined;
   zoomLevels: readonly number[] | undefined;
   latest: React.RefObject<UseEngineLifetimeOptions>;
-  engineRef: React.RefObject<PlaylistEngine | null>;
+  engineRef: React.RefObject<EditorEngine | null>;
   adapterRef: React.RefObject<PlayoutAdapter | null>;
   engineBuildInFlightRef: React.RefObject<boolean>;
   pendingResumeRef: React.RefObject<PendingResume | null>;
@@ -127,7 +127,7 @@ interface BuildRun {
 }
 
 async function buildEngine(ctx: BuildContext, run: BuildRun): Promise<void> {
-  let engine: PlaylistEngine | null = null;
+  let engine: EditorEngine | null = null;
   try {
     const options = ctx.latest.current;
     // A new adapter needs its AudioContext resumed on the first play.
@@ -146,7 +146,7 @@ async function buildEngine(ctx: BuildContext, run: BuildRun): Promise<void> {
     }
     ctx.setSampleRate(adapter.audioContext.sampleRate);
     ctx.adapterRef.current = adapter;
-    engine = new PlaylistEngine({
+    engine = new EditorEngine({
       adapter,
       arrangement: ctx.arrangement,
       // The provider attaches the decode context itself, once per mount.
@@ -172,7 +172,7 @@ async function buildEngine(ctx: BuildContext, run: BuildRun): Promise<void> {
 function reportBuildFailure(
   ctx: BuildContext,
   run: BuildRun,
-  engine: PlaylistEngine | null,
+  engine: EditorEngine | null,
   error: unknown
 ): void {
   if (ctx.engineRef.current === null) {
@@ -205,7 +205,7 @@ function reportBuildFailure(
     '[waveform-playlist] The playlist could not be built and stays in its loading ' +
       'state (it cannot be played). Reason: ' +
       reason +
-      (onError ? '' : ' Pass `onError` to WaveformPlaylistProvider to show this in your app.')
+      (onError ? '' : ' Pass `onError` to WebAudioProvider to show this in your app.')
   );
   onError?.(error instanceof Error ? error : new Error(String(error)));
 }
@@ -293,7 +293,7 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
     [zoomLevels?.join(',')]
   );
 
-  const engineRef = useRef<PlaylistEngine | null>(null);
+  const engineRef = useRef<EditorEngine | null>(null);
   const adapterRef = useRef<PlayoutAdapter | null>(null);
   const engineBuildInFlightRef = useRef(false);
   const pendingResumeRef = useRef<PendingResume | null>(null);

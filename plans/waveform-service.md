@@ -72,10 +72,10 @@ GET /v1/peaks/:id/data        # raw peak data
 
 ```typescript
 // Current — client-side decoding
-<WaveformPlaylistProvider tracks={[{ src: '/audio/track.mp3' }]}>
+<WebAudioProvider tracks={[{ src: '/audio/track.mp3' }]}>
 
 // With service — pre-computed peaks
-<WaveformPlaylistProvider tracks={[{
+<WebAudioProvider tracks={[{
   src: '/audio/track.mp3',
   peaksUrl: 'https://peaks.waveformplaylist.com/abc123.json'
 }]}>

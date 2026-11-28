@@ -6,7 +6,7 @@
 import React from 'react';
 import styled from 'styled-components';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   Waveform,
   PlayButton,
   PauseButton,
@@ -17,11 +17,11 @@ import {
   useCreateArrangement,
   useArrangementTracks,
 } from '@waveform-playlist/browser';
-import type { WaveformPlaylistTheme } from '@waveform-playlist/ui-components';
+import type { WaveformTheme } from '@waveform-playlist/ui-components';
 import { loadMidiTracks } from '@dawcore/midi';
 import { SoundFontCache, getGlobalAudioContext } from '@waveform-playlist/playout';
 
-const darkThemeOverrides: Partial<WaveformPlaylistTheme> = {
+const darkThemeOverrides: Partial<WaveformTheme> = {
   waveformDrawMode: 'inverted',
   waveOutlineColor: {
     type: 'linear',
@@ -44,7 +44,7 @@ const darkThemeOverrides: Partial<WaveformPlaylistTheme> = {
     ],
   },
   selectedWaveFillColor: '#241c14',
-  playlistBackgroundColor: '#0d0d14',
+  tracksBackgroundColor: '#0d0d14',
 };
 
 const Controls = styled.div`
@@ -244,7 +244,7 @@ export function App() {
         {` Showing ${trackCount} individual MIDI tracks.`}
       </InfoBanner>
 
-      <WaveformPlaylistProvider
+      <WebAudioProvider
         arrangement={arrangement}
         samplesPerPixel={2048}
         mono
@@ -263,7 +263,7 @@ export function App() {
         <WaveformViewOptions waveHeight={100} progressBarWidth={2}>
           <Waveform />
         </WaveformViewOptions>
-      </WaveformPlaylistProvider>
+      </WebAudioProvider>
     </Container>
   );
 }

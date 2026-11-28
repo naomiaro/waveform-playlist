@@ -1,5 +1,5 @@
 /**
- * PlaylistEngine — Stateful, framework-agnostic timeline engine.
+ * EditorEngine — Stateful, framework-agnostic timeline engine.
  *
  * Composes an Arrangement (the tracks, the mix, the undo history and
  * transactions) with an event emitter and optional PlayoutAdapter for audio
@@ -20,7 +20,7 @@ import type {
   PlayoutAdapter,
   EngineState,
   EngineEvents,
-  PlaylistEngineOptions,
+  EditorEngineOptions,
   EngineDisposeOptions,
 } from './types';
 
@@ -30,7 +30,7 @@ const DEFAULT_ZOOM_LEVELS = [256, 512, 1024, 2048, 4096, 8192];
 
 type EventName = keyof EngineEvents;
 
-export class PlaylistEngine {
+export class EditorEngine {
   private _arrangement: ArrangementImpl;
   private _stopFollowingArrangement: () => void;
   private _detachFromArrangement: () => void;
@@ -58,7 +58,7 @@ export class PlaylistEngine {
 
   readonly undoLimit: number;
 
-  constructor(options: PlaylistEngineOptions = {}) {
+  constructor(options: EditorEngineOptions = {}) {
     this._sampleRate = options.sampleRate ?? DEFAULT_SAMPLE_RATE;
     this._zoomLevels = [...(options.zoomLevels ?? DEFAULT_ZOOM_LEVELS)];
     this._adapter = options.adapter ?? null;
@@ -78,14 +78,14 @@ export class PlaylistEngine {
     });
 
     if (this._zoomLevels.length === 0) {
-      throw new Error('PlaylistEngine: zoomLevels must not be empty');
+      throw new Error('EditorEngine: zoomLevels must not be empty');
     }
 
     const initialSpp = options.samplesPerPixel ?? DEFAULT_SAMPLES_PER_PIXEL;
     const zoomIndex = this._zoomLevels.indexOf(initialSpp);
     if (zoomIndex === -1) {
       throw new Error(
-        `PlaylistEngine: samplesPerPixel ${initialSpp} is not in zoomLevels [${this._zoomLevels.join(', ')}]. ` +
+        `EditorEngine: samplesPerPixel ${initialSpp} is not in zoomLevels [${this._zoomLevels.join(', ')}]. ` +
           `Either pass a samplesPerPixel value that exists in zoomLevels, or include ${initialSpp} in your zoomLevels array.`
       );
     }
@@ -104,7 +104,7 @@ export class PlaylistEngine {
       this._arrangement = asArrangementImpl(options.arrangement);
       if (options.undoLimit !== undefined) {
         console.warn(
-          '[waveform-playlist] PlaylistEngine: undoLimit is ignored when an arrangement is ' +
+          '[waveform-playlist] EditorEngine: undoLimit is ignored when an arrangement is ' +
             'passed. Set it on createArrangement({ undoLimit }).'
         );
       }
@@ -774,7 +774,7 @@ function asArrangementImpl(arrangement: unknown): ArrangementImpl {
   // By key, not `instanceof`: the arrangement may come from another copy of this package.
   if (isArrangement(arrangement)) return arrangement as ArrangementImpl;
   throw new Error(
-    '[waveform-playlist] PlaylistEngine: the `arrangement` option must be an arrangement ' +
+    '[waveform-playlist] EditorEngine: the `arrangement` option must be an arrangement ' +
       'made by createArrangement().'
   );
 }

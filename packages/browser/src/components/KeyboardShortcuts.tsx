@@ -5,12 +5,12 @@ import { useClipSplitting } from '../hooks/useClipSplitting';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
 import {
   useActiveAnnotation,
-  usePlaylistTimeline,
+  useTimeline,
   useAnnotations,
   useAnnotationOptions,
   usePlaybackControls,
   useEditorControls,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 
 export interface KeyboardShortcutsProps {
   /** Enable default playback shortcuts (Space, Escape, 0). Defaults to false. */
@@ -27,14 +27,14 @@ export interface KeyboardShortcutsProps {
 
 /**
  * Self-closing component that sets up keyboard shortcuts for the playlist.
- * Must be rendered inside a WaveformPlaylistProvider.
+ * Must be rendered inside a WebAudioProvider.
  *
  * @example
  * ```tsx
- * <WaveformPlaylistProvider arrangement={arrangement} {...}>
+ * <WebAudioProvider arrangement={arrangement} {...}>
  *   <KeyboardShortcuts playback clipSplitting />
  *   <Waveform />
- * </WaveformPlaylistProvider>
+ * </WebAudioProvider>
  * ```
  */
 export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
@@ -44,7 +44,7 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
   undo: undoEnabled = false,
   additionalShortcuts = [],
 }) => {
-  const { duration } = usePlaylistTimeline();
+  const { duration } = useTimeline();
   const { annotations: annotationList } = useAnnotations();
   const { linkEndpoints, continuousPlay } = useAnnotationOptions();
   const { activeAnnotationId } = useActiveAnnotation();

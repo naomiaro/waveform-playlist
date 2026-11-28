@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// #688, part 2. Under MediaElementPlaylistProvider the resting cursor has its
+// #688, part 2. Under MediaElementProvider the resting cursor has its
 // own context, so a seek, a stop and a leftward selection drag render the
 // playhead and the progress overlay, not the waveform shell around them. The
 // playhead and the overlay must still MOVE on each of those.
@@ -37,9 +37,9 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
   };
 });
 
-import { MediaElementPlaylistProvider } from '../MediaElementPlaylistContext';
+import { MediaElementProvider } from '../MediaElementProvider';
 import { ComposedMediaElementWaveform } from './testCompositions';
-import { usePlaybackControls } from '../contexts/playlistContexts';
+import { usePlaybackControls } from '../contexts/providerContexts';
 import type { PlayheadProps } from '@waveform-playlist/ui-components';
 
 const SAMPLE_RATE = 44100;
@@ -137,14 +137,14 @@ async function mount(playlist: React.ReactElement = <ComposedMediaElementWavefor
   const fake = createFakePlayout();
   const createPlayout = () => fake as unknown as MediaElementPlayout;
   const view = render(
-    <MediaElementPlaylistProvider
+    <MediaElementProvider
       track={TRACK}
       samplesPerPixel={SAMPLES_PER_PIXEL}
       createPlayout={createPlayout}
     >
       {playlist}
       <Probe />
-    </MediaElementPlaylistProvider>
+    </MediaElementProvider>
   );
   await waitFor(() => expect(fake.addTrack).toHaveBeenCalled());
   await act(async () => {

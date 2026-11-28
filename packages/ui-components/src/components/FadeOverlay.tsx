@@ -1,7 +1,7 @@
 import React, { FunctionComponent, useMemo } from 'react';
 import styled, { useTheme } from 'styled-components';
 import type { FadeType } from '@waveform-playlist/core';
-import type { WaveformPlaylistTheme } from '../wfpl-theme';
+import type { WaveformTheme } from '../wfpl-theme';
 
 interface FadeContainerProps {
   readonly $left: number;
@@ -117,7 +117,7 @@ export const FadeOverlay: FunctionComponent<FadeOverlayProps> = ({
   curveType = 'logarithmic',
   color,
 }) => {
-  const theme = useTheme() as WaveformPlaylistTheme;
+  const theme = useTheme() as WaveformTheme;
 
   // The path depends only on width and curve; left and colour change far more often
   // (a clip being dragged re-renders its overlays on every pointermove).

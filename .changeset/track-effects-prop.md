@@ -10,7 +10,7 @@ Track effects are looked up by track id instead of being a field of the track.
 
 - `@waveform-playlist/core`: `ClipTrack.effects` is removed; a track is plain data. Core's own `TrackEffectsFunction` type, which existed only to type that field, is removed too: import `TrackEffectsFunction` from `@waveform-playlist/playout`.
 - `@waveform-playlist/playout`: `createToneAdapter` no longer reads `track.effects`. New option `trackEffects: (trackId) => TrackEffectsFunction | undefined`, called each time the adapter builds a track's audio graph. An `effects` property left on a track object is ignored.
-- `@waveform-playlist/browser`: new `WaveformPlaylistProvider` prop `trackEffects` (pass `getTrackEffectsFunction` from `useTrackDynamicEffects()`), forwarded to the default Tone.js adapter. The deprecated `WaveformTrack` type is removed.
+- `@waveform-playlist/browser`: new `WebAudioProvider` prop `trackEffects` (pass `getTrackEffectsFunction` from `useTrackDynamicEffects()`), forwarded to the default Tone.js adapter. The deprecated `WaveformTrack` type is removed.
 
 An app keys `trackEffects` on ids it chooses: `audioTrack({ id, … })` from `@waveform-playlist/core` takes an optional `id`. Ids must be unique; the arrangement throws on a duplicate.
 

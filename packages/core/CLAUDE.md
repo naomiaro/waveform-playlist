@@ -69,7 +69,7 @@ Framework-agnostic types, pure functions, and utilities shared across all packag
 
 **A track field that only says how the track is drawn goes into `TRACK_VIEW_FIELDS`** (`types/clip.ts`). The engine leaves those fields out of what an adapter receives (`PlayoutTrack`) and makes no adapter call for a change of them alone. A drawn-only field left out of the list makes every change of it an adapter `updateTrack`; on the native transport that stops the track's playing sources (review of #930). Before adding one, check with `git grep -w` that no adapter reads it.
 
-**A track has one kind (#756).** `ClipTrack.kind: 'audio' | 'midi'` is required and every clip on the track is of that kind; `createTrack` defaults it to `'audio'`. The rule is enforced in one place, `assertTrackKind`, called by `PlaylistEngine.setTracks/addTrack/updateTrack`. Everything else that needs to know (the Tone adapter, the React view, recording, dawcore) reads `trackKind(track)`; none of them infers the kind from the clips. Do not add a second definition of "MIDI clip": use `clipKind`.
+**A track has one kind (#756).** `ClipTrack.kind: 'audio' | 'midi'` is required and every clip on the track is of that kind; `createTrack` defaults it to `'audio'`. The rule is enforced in one place, `assertTrackKind`, called by `EditorEngine.setTracks/addTrack/updateTrack`. Everything else that needs to know (the Tone adapter, the React view, recording, dawcore) reads `trackKind(track)`; none of them infers the kind from the clips. Do not add a second definition of "MIDI clip": use `clipKind`.
 
 ## Clip Constructors
 

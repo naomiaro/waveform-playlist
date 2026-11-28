@@ -15,8 +15,8 @@ import {
   WaveformTrackControls,
   WaveformTracks,
   useTrack,
-  usePlaylistMixer,
-  usePlaylistTimeline,
+  useMixer,
+  useTimeline,
   useEditorControls,
   type EditorControlsContextValue,
   type TrackContextValue,
@@ -60,8 +60,8 @@ let probe: {
   controls: EditorControlsContextValue;
 };
 const Probe: React.FC = () => {
-  const { isReady } = usePlaylistTimeline();
-  const { trackStates } = usePlaylistMixer();
+  const { isReady } = useTimeline();
+  const { trackStates } = useMixer();
   probe = { isReady, trackStates, controls: useEditorControls() };
   return null;
 };

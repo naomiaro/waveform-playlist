@@ -15,7 +15,7 @@ test.describe('Mobile Multi-Clip Example', () => {
     await page.goto(`${baseURL}/examples/mobile-multi-clip`);
     await page.waitForSelector('h1:has-text("Mobile Multi-Clip")', { timeout: 30000 });
     // Wait for playlist to be ready (all tracks loaded)
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
   });
 
   test.describe('Page Structure', () => {
@@ -201,7 +201,7 @@ test.describe('Mobile Multi-Clip Example', () => {
       // `[data-clip-container]` too (#812): wait for ready, then count the
       // loaded clips.
       await page.reload();
-      await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+      await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
 
       // Controls should still be visible
       await expect(page.getByRole('button', { name: /play/i })).toBeVisible();
@@ -331,12 +331,12 @@ test.describe('Mobile Multi-Clip Example — while the peaks load', () => {
     // The peaks are held: no editor yet, and the one loading text is shown.
     const status = page.getByRole('status').filter({ hasText: '(Loading: 0/3 files)' });
     await expect(status).toHaveCount(1);
-    await expect(page.locator('[data-playlist-state]')).toHaveCount(0);
+    await expect(page.locator('[data-waveform-state]')).toHaveCount(0);
     await expect(page.getByText(/Loading:/)).toHaveCount(1);
     const region = await status.elementHandle();
 
     release();
-    await expect(page.locator('[data-playlist-state="ready"]')).toHaveCount(1, { timeout: 30000 });
+    await expect(page.locator('[data-waveform-state="ready"]')).toHaveCount(1, { timeout: 30000 });
     // The same region, still mounted, now empty.
     expect(await region!.evaluate((el) => el.isConnected)).toBe(true);
     await expect.poll(() => region!.evaluate((el) => el.textContent)).toBe('');

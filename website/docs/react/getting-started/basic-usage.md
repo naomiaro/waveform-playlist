@@ -1,6 +1,6 @@
 ---
 sidebar_position: 2
-description: "Basic usage guide for creating a multitrack audio player with WaveformPlaylistProvider and React"
+description: "Basic usage guide for creating a multitrack audio player with WebAudioProvider and React"
 ---
 
 # Basic Usage
@@ -13,7 +13,7 @@ The simplest way to get started is an arrangement that names the audio files, an
 
 ```tsx
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   Waveform,
   WaveformViewOptions,
   PlayButton,
@@ -31,7 +31,7 @@ function App() {
   ]);
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
         <PlayButton />
         <PauseButton />
@@ -40,14 +40,14 @@ function App() {
       <WaveformViewOptions waveHeight={128}>
         <Waveform />
       </WaveformViewOptions>
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 ```
 
 ## Understanding the Structure
 
-### WaveformPlaylistProvider
+### WebAudioProvider
 
 The provider is the heart of the application. It manages:
 - Audio playback state
@@ -57,12 +57,12 @@ The provider is the heart of the application. It manages:
 The tracks, their mix (mute, solo, volume, pan) and the undo history belong to the arrangement. The provider plays and draws the arrangement and follows its changes.
 
 ```tsx
-<WaveformPlaylistProvider
+<WebAudioProvider
   arrangement={arrangement} // Required: from useCreateArrangement
   samplesPerPixel={1024}    // Zoom level (higher = more zoomed out)
 >
   {/* Children have access to playlist context */}
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 ```
 
 Keep one arrangement for the life of the playlist: a new `arrangement` object mounts everything below the provider again.
@@ -158,7 +158,7 @@ function Controls() {
 
 ```tsx
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   Waveform,
   WaveformViewOptions,
   PlayButton,
@@ -174,7 +174,7 @@ import {
 } from '@waveform-playlist/browser';
 import { audioTrack } from '@waveform-playlist/core';
 
-function MyPlaylist() {
+function MyEditor() {
   const arrangement = useCreateArrangement(() => [
     audioTrack({ src: '/audio/drums.mp3', name: 'Drums' }),
     audioTrack({ src: '/audio/bass.mp3', name: 'Bass' }),
@@ -183,7 +183,7 @@ function MyPlaylist() {
   ]);
 
   return (
-    <WaveformPlaylistProvider arrangement={arrangement} samplesPerPixel={1024}>
+    <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
       <div style={{ display: 'flex', gap: '0.5rem', padding: '1rem' }}>
         <RewindButton />
         <PlayButton />
@@ -198,11 +198,11 @@ function MyPlaylist() {
       <WaveformViewOptions waveHeight={100}>
         <Waveform />
       </WaveformViewOptions>
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 
-export default MyPlaylist;
+export default MyEditor;
 ```
 
 ## Next Steps

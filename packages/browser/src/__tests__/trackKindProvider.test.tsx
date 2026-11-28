@@ -11,7 +11,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, waitFor, cleanup, act } from '@testing-library/react';
 import React from 'react';
 import { TestProvider, testArrangement } from './helpers/arrangementProvider';
-import { usePlaylistTimeline } from '../contexts/playlistContexts';
+import { useTimeline } from '../contexts/providerContexts';
 import type { ClipTrack, AudioClip, TrackKind } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
@@ -74,7 +74,7 @@ function createFakeAdapter() {
 
 let isReady = false;
 const Probe: React.FC = () => {
-  isReady = usePlaylistTimeline().isReady;
+  isReady = useTimeline().isReady;
   return null;
 };
 

@@ -70,24 +70,6 @@ export type FadeType = 'logarithmic' | 'linear' | 'sCurve' | 'exponential';
  */
 export type FadeConfig = Fade;
 
-export interface PlaylistConfig {
-  samplesPerPixel?: number;
-  waveHeight?: number;
-  container?: HTMLElement;
-  isAutomaticScroll?: boolean;
-  timescale?: boolean;
-  colors?: {
-    waveOutlineColor?: string;
-    waveFillColor?: string;
-    waveProgressColor?: string;
-  };
-  controls?: {
-    show?: boolean;
-    width?: number;
-  };
-  zoomLevels?: number[];
-}
-
 export interface PlayoutState {
   isPlaying: boolean;
   isPaused: boolean;

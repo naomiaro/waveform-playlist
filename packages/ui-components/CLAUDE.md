@@ -17,24 +17,24 @@
 **Implementation Pattern:**
 
 1. Define theme interface in `src/wfpl-theme.ts`
-2. Export `WaveformPlaylistTheme` interface and `defaultTheme`
+2. Export `WaveformTheme` interface and `defaultTheme`
 3. Extend styled-components DefaultTheme via `src/styled.d.ts`
 4. Components access theme via `props.theme.propertyName` in styled components
 5. No color/styling props passed through component interfaces
 
-**Type Safety:** Use `Partial<WaveformPlaylistTheme>` for theme props. Single source of truth in `wfpl-theme.ts`.
+**Type Safety:** Use `Partial<WaveformTheme>` for theme props. Single source of truth in `wfpl-theme.ts`.
 
 **Location:** `src/wfpl-theme.ts`, `src/styled.d.ts`
 
 ## Theme Provider Pattern
 
-The theme stays on the providers (#689): it is not an option of one view, the controls outside a view read it. The view's sizes and bar style are `<WaveformViewOptions>` in the browser package, published to the primitives through `PlaylistInfoContext` (`{ sampleRate, samplesPerPixel, waveHeight, timeScaleHeight, barWidth, barGap, roundedBars, progressBarWidth }`; `controls` and `zoomLevels` were removed, nothing read them). `barStep()` in `utils/peakRendering.ts` keeps `Channel`'s bar loop at a step of at least one pixel. `SpectrogramChannel` keys its canvases on `waveHeight` so a new height registers new canvases.
+The theme stays on the providers (#689): it is not an option of one view, the controls outside a view read it. The view's sizes and bar style are `<WaveformViewOptions>` in the browser package, published to the primitives through `WaveformViewInfoContext` (`{ sampleRate, samplesPerPixel, waveHeight, timeScaleHeight, barWidth, barGap, roundedBars, progressBarWidth }`; `controls` and `zoomLevels` were removed, nothing read them). `barStep()` in `utils/peakRendering.ts` keeps `Channel`'s bar loop at a step of at least one pixel. `SpectrogramChannel` keys its canvases on `waveHeight` so a new height registers new canvases.
 
-**Decision:** Use styled-components `ThemeProvider` at the `WaveformPlaylistProvider` level.
+**Decision:** Use styled-components `ThemeProvider` at the `WebAudioProvider` level.
 
 **Implementation:**
 
-1. `WaveformPlaylistProvider` accepts `theme?: Partial<WaveformPlaylistTheme>`
+1. `WebAudioProvider` accepts `theme?: Partial<WaveformTheme>`
 2. Provider merges user theme with `defaultTheme`: `{ ...defaultTheme, ...userTheme }`
 3. Provider wraps children with styled-components `<ThemeProvider theme={mergedTheme}>`
 4. All child components access theme via `useTheme()` hook from `ui-components`
@@ -44,9 +44,9 @@ The theme stays on the providers (#689): it is not an option of one view, the co
 
 ```typescript
 // Application level
-<WaveformPlaylistProvider arrangement={arrangement} theme={darkTheme}>
+<WebAudioProvider arrangement={arrangement} theme={darkTheme}>
   <Waveform />  {/* Gets theme from context */}
-</WaveformPlaylistProvider>
+</WebAudioProvider>
 ```
 
 **Why NOT pass theme to Waveform:**
@@ -104,7 +104,7 @@ The theme stays on the providers (#689): it is not an option of one view, the co
 **Implementation:**
 
 - `ScrollViewportContext` in `src/contexts/ScrollViewport.tsx`
-- `ScrollViewportProvider` wraps content inside `Playlist.tsx`, observes `Wrapper` scroll element
+- `ScrollViewportProvider` wraps content inside `WaveformFrame.tsx`, observes `Wrapper` scroll element
 - `useScrollViewport()` returns `{ scrollLeft, containerWidth, visibleStart, visibleEnd }` or `null`
 - Buffer: 1.5x viewport width on each side
 - RAF-throttled scroll listener + ResizeObserver
@@ -151,7 +151,7 @@ The theme stays on the providers (#689): it is not an option of one view, the co
 
 **Note rendering:** Velocity maps to opacity (0.3–1.0), pitch range auto-fits to actual data (not full 0-127), minimum 2px note width/height.
 
-**Theme colors:** `pianoRollNoteColor`, `pianoRollSelectedNoteColor`, `pianoRollBackgroundColor` in `WaveformPlaylistTheme`.
+**Theme colors:** `pianoRollNoteColor`, `pianoRollSelectedNoteColor`, `pianoRollBackgroundColor` in `WaveformTheme`.
 
 **Location:** `src/components/PianoRollChannel.tsx`
 
@@ -165,7 +165,7 @@ The theme stays on the providers (#689): it is not an option of one view, the co
 
 **Scroll anchoring fix:** `ScrollArea` uses `overflow-anchor: none` to prevent browsers from adjusting scroll position when content size changes (e.g., 13 MIDI tracks rendering ~12,000px of wide content). Pure CSS, no JS event listeners.
 
-**Props:** `Playlist` accepts `trackControlsSlots?: React.ReactNode[]` and `timescaleGapHeight?: number`. Track is channels-only (no controls rendering).
+**Props:** `WaveformFrame` accepts `trackControlsSlots?: React.ReactNode[]` and `timescaleGapHeight?: number`. Track is channels-only (no controls rendering).
 
 **Implications:** No `controlsOffset` or `controlWidth` in click handlers, playhead positioning, selection, auto-scroll, or zoom calculations. `PlayheadProps.controlsOffset` was removed in #688 part 3.
 
@@ -249,7 +249,7 @@ All three draggables in `Clip.tsx` include `startSample` and `durationSamples` i
 
 ## Error Boundary
 
-`PlaylistErrorBoundary` from `@waveform-playlist/ui-components` catches render errors. Uses plain CSS (no styled-components) so it works without `ThemeProvider`.
+`WaveformErrorBoundary` from `@waveform-playlist/ui-components` catches render errors. Uses plain CSS (no styled-components) so it works without `ThemeProvider`.
 
 ## Clip-Gain Waveform Scaling (#662)
 

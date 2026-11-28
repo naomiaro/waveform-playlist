@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createClip, createTrack, isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, ClipTrack, LoadingClip } from '@waveform-playlist/core';
-import { PlaylistEngine, createArrangement } from '../index';
+import { EditorEngine, createArrangement } from '../index';
 import type { Arrangement } from '../index';
 import { isDevelopmentBuild } from '../arrangement/devFreeze';
 import { recordingAdapter } from './helpers/recordingAdapter';
@@ -63,7 +63,7 @@ describe('a loading clip enters the arrangement', () => {
   it('is held as a copy, with its fields, and is given no tick', () => {
     const mine = loading('L');
     const arrangement = createArrangement();
-    const engine = new PlaylistEngine({ arrangement, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE });
     arrangement.setTracks([track('A', [clip('a1', 0), mine])]);
 
     const held = heldLoading(arrangement);
@@ -79,7 +79,7 @@ describe('a loading clip enters the arrangement', () => {
   it('is the same object after an engine attaches', () => {
     const arrangement = createArrangement({ tracks: fixture() });
     const before = heldLoading(arrangement);
-    const engine = new PlaylistEngine({ arrangement, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE });
     // The attach gave the loaded clips their ticks ...
     expect((clipsOf(arrangement, 'A')[2] as AudioClip).startTick).toBeGreaterThan(0);
     // ... and left the loading clip alone.
@@ -92,7 +92,7 @@ describe('a loading clip enters the arrangement', () => {
     // LoadingClip has no startTick; an untyped caller can still pass one.
     const withTick = { ...loading('L'), startTick: 960 } as LoadingClip;
     const arrangement = createArrangement({ tracks: [track('A', [clip('a1', SECOND), withTick])] });
-    const engine = new PlaylistEngine({ arrangement, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE });
     const before = heldLoading(arrangement);
 
     engine.setTempo(60);
@@ -213,7 +213,7 @@ describe('a loading clip cannot be edited', () => {
 
   it('through the engine too', () => {
     const arrangement = createArrangement({ tracks: fixture() });
-    const engine = new PlaylistEngine({ arrangement, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE });
     const events = vi.fn();
     engine.on('statechange', events);
 
@@ -325,7 +325,7 @@ describe('what an engine plays and reports leaves loading clips out', () => {
     for (const incremental of [true, false]) {
       const adapter = recordingAdapter({ incremental });
       const arrangement = createArrangement({ tracks: fixture() });
-      const engine = new PlaylistEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
+      const engine = new EditorEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
 
       arrangement.addTrack(track('C', [loading('L2'), clip('c1', 0)]));
       arrangement.updateTrack('B', track('B', [clip('b1', 0), loading('L3', 2)]));
@@ -361,7 +361,7 @@ describe('what an engine plays and reports leaves loading clips out', () => {
 
   it('getState().tracks has the loaded clips only; the arrangement has all of them', () => {
     const arrangement = createArrangement({ tracks: fixture() });
-    const engine = new PlaylistEngine({ arrangement, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE });
 
     const state = engine.getState();
     expect(state.tracks.map((t) => t.clips.map((c) => c.id))).toEqual([['a1', 'a2'], ['b1']]);
@@ -375,7 +375,7 @@ describe('what an engine plays and reports leaves loading clips out', () => {
 
   it('the track without its loading clips is the same object until that track changes', () => {
     const arrangement = createArrangement({ tracks: fixture() });
-    const engine = new PlaylistEngine({ arrangement, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE });
 
     const first = engine.getState().tracks[0];
     arrangement.moveClip('B', 'b1', SECOND);
@@ -388,7 +388,7 @@ describe('what an engine plays and reports leaves loading clips out', () => {
   it('a track that holds only loading clips is played as an empty track', () => {
     const adapter = recordingAdapter();
     const arrangement = createArrangement();
-    const engine = new PlaylistEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
     arrangement.addTrack(track('A', [loading('L')]));
 
     expect(adapter.calls).toEqual([{ method: 'addTrack', args: [{ id: 'A', clips: [] }] }]);
@@ -401,7 +401,7 @@ describe('what an engine plays and reports leaves loading clips out', () => {
     const arrangement = createArrangement({
       tracks: [track('A', [clip('a1', 0), loading('L', 10), clip('a2', 3 * SECOND)])],
     });
-    const engine = new PlaylistEngine({ arrangement, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE });
     expect(engine.getState().duration).toBe(4);
 
     arrangement.setTracks([track('A', [loading('L', 10)])]);
@@ -416,7 +416,7 @@ describe('a change to loading clips only is not sent to the adapter', () => {
   const setup = (incremental: boolean) => {
     const adapter = recordingAdapter({ incremental });
     const arrangement = createArrangement({ tracks: fixture() });
-    const engine = new PlaylistEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
     const events = vi.fn();
     engine.on('statechange', events);
     adapter.reset();

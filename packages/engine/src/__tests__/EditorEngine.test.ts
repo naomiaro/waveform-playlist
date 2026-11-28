@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
-import { PlaylistEngine } from '../PlaylistEngine';
+import { EditorEngine } from '../EditorEngine';
 import { createArrangement } from '../arrangement';
 import type { PlayoutAdapter } from '../types';
 
@@ -63,10 +63,10 @@ function createMockAdapter(): PlayoutAdapter {
   };
 }
 
-describe('PlaylistEngine', () => {
+describe('EditorEngine', () => {
   describe('construction', () => {
     it('initializes with defaults', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       const state = engine.getState();
       expect(state.tracks).toEqual([]);
       expect(state.sampleRate).toBe(48000);
@@ -78,7 +78,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('accepts custom options', () => {
-      const engine = new PlaylistEngine({
+      const engine = new EditorEngine({
         sampleRate: 48000,
         samplesPerPixel: 512,
         zoomLevels: [256, 512, 1024],
@@ -90,11 +90,11 @@ describe('PlaylistEngine', () => {
     });
 
     it('throws on empty zoomLevels', () => {
-      expect(() => new PlaylistEngine({ zoomLevels: [] })).toThrow('zoomLevels must not be empty');
+      expect(() => new EditorEngine({ zoomLevels: [] })).toThrow('zoomLevels must not be empty');
     });
 
     it('throws when samplesPerPixel is not in zoomLevels', () => {
-      expect(() => new PlaylistEngine({ samplesPerPixel: 1500 })).toThrow(
+      expect(() => new EditorEngine({ samplesPerPixel: 1500 })).toThrow(
         'samplesPerPixel 1500 is not in zoomLevels'
       );
     });
@@ -103,7 +103,7 @@ describe('PlaylistEngine', () => {
     // own array instead of a copy. It is the same array until the tracks change
     // (this test asserted a fresh copy per call before).
     it('returns the same tracks array from getState until the tracks change', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       const clip = makeClip({ id: 'c1', startSample: 0, durationSamples: 44100 });
       engine.setTracks([makeTrack('t1', [clip])]);
 
@@ -120,9 +120,9 @@ describe('PlaylistEngine', () => {
   });
 
   describe('track management', () => {
-    let engine: PlaylistEngine;
+    let engine: EditorEngine;
     beforeEach(() => {
-      engine = new PlaylistEngine();
+      engine = new EditorEngine();
     });
 
     it('sets tracks and emits statechange', () => {
@@ -179,7 +179,7 @@ describe('PlaylistEngine', () => {
         setLoop: vi.fn(),
         dispose: vi.fn(),
       };
-      const eng = new PlaylistEngine({ adapter });
+      const eng = new EditorEngine({ adapter });
       eng.setTracks([makeTrack('t1', [])]);
       mockSetTracks.mockClear();
 
@@ -246,7 +246,7 @@ describe('PlaylistEngine', () => {
     it('removeTrack uses adapter.removeTrack when available', () => {
       const adapter = createMockAdapter();
       (adapter as any).removeTrack = vi.fn();
-      const eng = new PlaylistEngine({ adapter });
+      const eng = new EditorEngine({ adapter });
       eng.setTracks([makeTrack('t1', []), makeTrack('t2', [])]);
       (adapter.setTracks as ReturnType<typeof vi.fn>).mockClear();
 
@@ -260,7 +260,7 @@ describe('PlaylistEngine', () => {
 
     it('removeTrack falls back to setTracks when adapter lacks removeTrack', () => {
       const adapter = createMockAdapter();
-      const eng = new PlaylistEngine({ adapter });
+      const eng = new EditorEngine({ adapter });
       eng.setTracks([makeTrack('t1', []), makeTrack('t2', [])]);
       (adapter.setTracks as ReturnType<typeof vi.fn>).mockClear();
 
@@ -274,7 +274,7 @@ describe('PlaylistEngine', () => {
     it('removeTrack with non-existent ID does not call adapter', () => {
       const adapter = createMockAdapter();
       (adapter as any).removeTrack = vi.fn();
-      const eng = new PlaylistEngine({ adapter });
+      const eng = new EditorEngine({ adapter });
       eng.setTracks([makeTrack('t1', [])]);
       (adapter.setTracks as ReturnType<typeof vi.fn>).mockClear();
 
@@ -289,7 +289,7 @@ describe('PlaylistEngine', () => {
     it('removeTrack clears selectedTrackId when selected track is removed', () => {
       const adapter = createMockAdapter();
       (adapter as any).removeTrack = vi.fn();
-      const eng = new PlaylistEngine({ adapter });
+      const eng = new EditorEngine({ adapter });
       eng.setTracks([makeTrack('t1', []), makeTrack('t2', [])]);
       eng.selectTrack('t1');
       expect(eng.getState().selectedTrackId).toBe('t1');
@@ -303,7 +303,7 @@ describe('PlaylistEngine', () => {
     it('removeTrack does not clear selectedTrackId when a different track is removed', () => {
       const adapter = createMockAdapter();
       (adapter as any).removeTrack = vi.fn();
-      const eng = new PlaylistEngine({ adapter });
+      const eng = new EditorEngine({ adapter });
       eng.setTracks([makeTrack('t1', []), makeTrack('t2', [])]);
       eng.selectTrack('t1');
 
@@ -363,7 +363,7 @@ describe('PlaylistEngine', () => {
 
     it('reorderTrack never calls the adapter (order is not audible)', () => {
       const adapter = createMockAdapter();
-      const eng = new PlaylistEngine({ adapter });
+      const eng = new EditorEngine({ adapter });
       eng.setTracks([makeTrack('a', []), makeTrack('b', [])]);
       const setTracksCalls = (adapter.setTracks as ReturnType<typeof vi.fn>).mock.calls.length;
       eng.reorderTrack('a', 1);
@@ -375,7 +375,7 @@ describe('PlaylistEngine', () => {
   });
 
   describe('clip editing', () => {
-    let engine: PlaylistEngine;
+    let engine: EditorEngine;
     beforeEach(() => {
       const clip1 = makeClip({
         id: 'c1',
@@ -388,7 +388,7 @@ describe('PlaylistEngine', () => {
         startSample: 88200,
         durationSamples: 44100,
       });
-      engine = new PlaylistEngine();
+      engine = new EditorEngine();
       engine.setTracks([makeTrack('t1', [clip1, clip2])]);
     });
 
@@ -486,13 +486,13 @@ describe('PlaylistEngine', () => {
 
   describe('tracksVersion counter', () => {
     it('starts at 0', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       expect(engine.getState().tracksVersion).toBe(0);
       engine.dispose();
     });
 
     it('increments on setTracks, addTrack, removeTrack', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       engine.setTracks([makeTrack('t1', [])]);
       expect(engine.getState().tracksVersion).toBe(1);
 
@@ -505,7 +505,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('increments on moveClip, trimClip, splitClip', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       const clip = makeClip({ id: 'c1', startSample: 44100, durationSamples: 44100, name: 'C1' });
       engine.setTracks([makeTrack('t1', [clip])]);
       const versionAfterSet = engine.getState().tracksVersion;
@@ -522,7 +522,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('does NOT increment on per-track mixer setters (those bump mixerVersion)', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       engine.setTracks([makeTrack('t1', [])]);
       const version = engine.getState().tracksVersion;
 
@@ -536,7 +536,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('does not increment on selection, zoom, master volume, or loop changes', () => {
-      const engine = new PlaylistEngine({ zoomLevels: [256, 512, 1024] });
+      const engine = new EditorEngine({ zoomLevels: [256, 512, 1024] });
       engine.setTracks([makeTrack('t1', [])]);
       const version = engine.getState().tracksVersion;
 
@@ -552,7 +552,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('does not increment on no-op mutations', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       const clip = makeClip({ id: 'c1', startSample: 0, durationSamples: 44100 });
       engine.setTracks([makeTrack('t1', [clip])]);
       const version = engine.getState().tracksVersion;
@@ -575,13 +575,13 @@ describe('PlaylistEngine', () => {
 
   describe('mixerVersion counter', () => {
     it('starts at 0', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       expect(engine.getState().mixerVersion).toBe(0);
       engine.dispose();
     });
 
     it('increments on each per-track mixer setter (volume, mute, solo, pan)', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       engine.setTracks([makeTrack('t1', [])]);
       const version = engine.getState().mixerVersion;
 
@@ -600,7 +600,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('does not increment on structural mutations or other state changes', () => {
-      const engine = new PlaylistEngine({ zoomLevels: [256, 512, 1024] });
+      const engine = new EditorEngine({ zoomLevels: [256, 512, 1024] });
       const clip = makeClip({ id: 'c1', startSample: 44100, durationSamples: 44100 });
       engine.setTracks([makeTrack('t1', [clip])]);
       const version = engine.getState().mixerVersion;
@@ -622,7 +622,7 @@ describe('PlaylistEngine', () => {
     // arrangementMixer.test.ts assert the forward). Before, this test asserted
     // a bump and an emission for the absent track.
     it('does not bump mixerVersion or emit when the target track is absent', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       const listener = vi.fn();
       engine.on('statechange', listener);
       const version = engine.getState().mixerVersion;
@@ -635,7 +635,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('advances independently from tracksVersion across interleaved changes', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       const clip = makeClip({ id: 'c1', startSample: 0, durationSamples: 44100 });
       engine.setTracks([makeTrack('t1', [clip])]);
       const tracksV0 = engine.getState().tracksVersion;
@@ -670,7 +670,7 @@ describe('PlaylistEngine', () => {
     it.each(setters)(
       "the engine's %s passes its options on: a gesture of three calls is one undo",
       (method, values, field, initial) => {
-        const engine = new PlaylistEngine({ adapter: createMockAdapter() });
+        const engine = new EditorEngine({ adapter: createMockAdapter() });
         engine.setTracks([makeTrack('t1', [])]);
         const set = engine[method] as Setter;
         for (const value of values) set.call(engine, 't1', value, { gesture: 'g' });
@@ -687,7 +687,7 @@ describe('PlaylistEngine', () => {
     it.each(setters)(
       "the engine's %s passes undoable: false on: no step",
       (method, values, field) => {
-        const engine = new PlaylistEngine({ adapter: createMockAdapter() });
+        const engine = new EditorEngine({ adapter: createMockAdapter() });
         engine.setTracks([makeTrack('t1', [])]);
         const set = engine[method] as Setter;
         set.call(engine, 't1', values[0], { undoable: false });
@@ -698,7 +698,7 @@ describe('PlaylistEngine', () => {
     );
 
     it('without options each call is a step', () => {
-      const engine = new PlaylistEngine({ adapter: createMockAdapter() });
+      const engine = new EditorEngine({ adapter: createMockAdapter() });
       engine.setTracks([makeTrack('t1', [])]);
       engine.setTrackVolume('t1', 0.5);
       engine.setTrackVolume('t1', 0.4);
@@ -712,7 +712,7 @@ describe('PlaylistEngine', () => {
     it('setTrackRecording reaches the arrangement: the track plays muted, the stored mute stays, no step', () => {
       const arrangement = createArrangement({ tracks: [makeTrack('t1', [])] });
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter, arrangement });
+      const engine = new EditorEngine({ adapter, arrangement });
       const listener = vi.fn();
       engine.on('statechange', listener);
       const tracksVersion = engine.getState().tracksVersion;
@@ -739,7 +739,7 @@ describe('PlaylistEngine', () => {
 
     it("recordingTrackIds is the arrangement's set, read-only, and follows setTrackRecording", () => {
       const arrangement = createArrangement({ tracks: [makeTrack('t1', [])] });
-      const engine = new PlaylistEngine({ adapter: createMockAdapter(), arrangement });
+      const engine = new EditorEngine({ adapter: createMockAdapter(), arrangement });
       expect(engine.recordingTrackIds.size).toBe(0);
       engine.setTrackRecording('t1', true);
       expect(engine.recordingTrackIds.has('t1')).toBe(true);
@@ -752,7 +752,7 @@ describe('PlaylistEngine', () => {
     it('a disposed engine: setTrackRecording still changes the arrangement and calls no adapter', () => {
       const arrangement = createArrangement({ tracks: [makeTrack('t1', [])] });
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter, arrangement });
+      const engine = new EditorEngine({ adapter, arrangement });
       engine.dispose();
 
       engine.setTrackRecording('t1', true);
@@ -764,7 +764,7 @@ describe('PlaylistEngine', () => {
   describe('clip editing adapter sync', () => {
     it('moveClip syncs adapter with updated tracks', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       const clip1 = makeClip({ id: 'c1', startSample: 0, durationSamples: 44100 });
       const clip2 = makeClip({ id: 'c2', startSample: 88200, durationSamples: 44100 });
       engine.setTracks([makeTrack('t1', [clip1, clip2])]);
@@ -779,7 +779,7 @@ describe('PlaylistEngine', () => {
 
     it('trimClip syncs adapter with updated tracks', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       const clip = makeClip({ id: 'c1', startSample: 0, durationSamples: 44100 });
       engine.setTracks([makeTrack('t1', [clip])]);
       (adapter.setTracks as ReturnType<typeof vi.fn>).mockClear();
@@ -793,7 +793,7 @@ describe('PlaylistEngine', () => {
 
     it('splitClip syncs adapter with updated tracks', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       const clip = makeClip({ id: 'c1', startSample: 0, durationSamples: 44100, name: 'Clip 1' });
       engine.setTracks([makeTrack('t1', [clip])]);
       (adapter.setTracks as ReturnType<typeof vi.fn>).mockClear();
@@ -817,7 +817,7 @@ describe('PlaylistEngine', () => {
 
     it('no-op operations do not call adapter.setTracks', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       const clip = makeClip({ id: 'c1', startSample: 0, durationSamples: 44100 });
       engine.setTracks([makeTrack('t1', [clip])]);
       (adapter.setTracks as ReturnType<typeof vi.fn>).mockClear();
@@ -848,7 +848,7 @@ describe('PlaylistEngine', () => {
   describe('zoom', () => {
     it('zooms in and out', () => {
       const levels = [256, 512, 1024, 2048];
-      const engine = new PlaylistEngine({
+      const engine = new EditorEngine({
         samplesPerPixel: 1024,
         zoomLevels: levels,
       });
@@ -864,7 +864,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('does nothing when zooming past limits', () => {
-      const engine = new PlaylistEngine({
+      const engine = new EditorEngine({
         samplesPerPixel: 256,
         zoomLevels: [256, 512],
       });
@@ -876,7 +876,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('setZoomLevel changes to closest level', () => {
-      const engine = new PlaylistEngine({
+      const engine = new EditorEngine({
         samplesPerPixel: 256,
         zoomLevels: [256, 512, 1024, 2048],
       });
@@ -886,7 +886,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('setZoomLevel does not emit when level unchanged', () => {
-      const engine = new PlaylistEngine({
+      const engine = new EditorEngine({
         samplesPerPixel: 1024,
         zoomLevels: [256, 512, 1024, 2048],
       });
@@ -901,7 +901,7 @@ describe('PlaylistEngine', () => {
   describe('playback delegation', () => {
     it('delegates init to adapter', async () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       await engine.init();
       expect(adapter.init).toHaveBeenCalled();
       engine.dispose();
@@ -909,7 +909,7 @@ describe('PlaylistEngine', () => {
 
     it('delegates play/pause/stop to adapter', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 441000 })]),
       ]);
@@ -924,7 +924,7 @@ describe('PlaylistEngine', () => {
 
     it('delegates track audio controls to adapter', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setTrackVolume('t1', 0.5);
       expect(adapter.setTrackVolume).toHaveBeenCalledWith('t1', 0.5);
       engine.setTrackMute('t1', true);
@@ -938,7 +938,7 @@ describe('PlaylistEngine', () => {
 
     it('persists track audio state into _tracks for adapter rebuilds', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 44100, durationSamples: 88200 })]),
       ]);
@@ -969,7 +969,7 @@ describe('PlaylistEngine', () => {
 
     it('emits statechange carrying updated mixer state for each per-track setter', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 44100 })]),
       ]);
@@ -999,14 +999,14 @@ describe('PlaylistEngine', () => {
 
     it('delegates setMasterVolume to adapter', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setMasterVolume(0.75);
       expect(adapter.setMasterVolume).toHaveBeenCalledWith(0.75);
       engine.dispose();
     });
 
     it('works without adapter (state-only mode)', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       engine.play();
       engine.pause();
       engine.stop();
@@ -1016,7 +1016,7 @@ describe('PlaylistEngine', () => {
     it('pause captures currentTime from adapter', () => {
       const adapter = createMockAdapter();
       (adapter.getCurrentTime as ReturnType<typeof vi.fn>).mockReturnValue(3.5);
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 441000 })]),
       ]);
@@ -1027,7 +1027,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('updates currentTime on seek', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 441000 })]),
       ]);
@@ -1037,7 +1037,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('seek beyond duration is allowed (recording/empty timeline)', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 44100 })]),
       ]);
@@ -1047,14 +1047,14 @@ describe('PlaylistEngine', () => {
     });
 
     it('seek clamps negative to 0', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       engine.seek(-5);
       expect(engine.getState().currentTime).toBe(0);
       engine.dispose();
     });
 
     it('play beyond duration is allowed (recording/empty timeline)', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 44100 })]),
       ]);
@@ -1065,7 +1065,7 @@ describe('PlaylistEngine', () => {
 
     it('stop() returns currentTime to play start position (Audacity-style)', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 441000 })]),
       ]);
@@ -1077,7 +1077,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('stop() returns to 0 when play() was called without startTime', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       engine.play();
       engine.stop();
       expect(engine.getState().currentTime).toBe(0);
@@ -1089,7 +1089,7 @@ describe('PlaylistEngine', () => {
       (adapter.play as ReturnType<typeof vi.fn>).mockImplementation(() => {
         throw new Error('AudioContext not resumed');
       });
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       expect(() => engine.play()).toThrow('AudioContext not resumed');
       expect(engine.getState().isPlaying).toBe(false);
       engine.dispose();
@@ -1097,7 +1097,7 @@ describe('PlaylistEngine', () => {
 
     it('restores currentTime and playStartPosition when adapter.play throws', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 441000 })]),
       ]);
@@ -1119,7 +1119,7 @@ describe('PlaylistEngine', () => {
 
     it('play() enables Transport loop when starting inside loop region', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 441000 })]),
       ]);
@@ -1134,7 +1134,7 @@ describe('PlaylistEngine', () => {
 
     it('play() enables Transport loop when starting before loopEnd', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 441000 })]),
       ]);
@@ -1151,7 +1151,7 @@ describe('PlaylistEngine', () => {
 
     it('play() at exact loopEnd disables Transport loop', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 441000 })]),
       ]);
@@ -1167,7 +1167,7 @@ describe('PlaylistEngine', () => {
 
     it('play() past loopEnd disables Transport loop', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 441000 })]),
       ]);
@@ -1183,7 +1183,7 @@ describe('PlaylistEngine', () => {
 
     it('play(start, end) disables Transport loop for selection playback', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 441000 })]),
       ]);
@@ -1198,7 +1198,7 @@ describe('PlaylistEngine', () => {
 
     it('play() does not call setLoop when loop is disabled', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setLoopRegion(1.0, 3.0);
       // Loop is disabled (default)
       (adapter.setLoop as ReturnType<typeof vi.fn>).mockClear();
@@ -1210,7 +1210,7 @@ describe('PlaylistEngine', () => {
 
     it('pause() does not disable Transport loop', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setLoopRegion(1.0, 3.0);
       engine.setLoopEnabled(true);
       engine.play();
@@ -1223,7 +1223,7 @@ describe('PlaylistEngine', () => {
 
     it('stop() disables Transport loop before stopping', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setLoopRegion(1.0, 3.0);
       engine.setLoopEnabled(true);
       engine.play();
@@ -1241,7 +1241,7 @@ describe('PlaylistEngine', () => {
 
     it('setLoopEnabled(true) during playback does not activate at exact loopEnd', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 441000 })]),
       ]);
@@ -1258,7 +1258,7 @@ describe('PlaylistEngine', () => {
 
     it('setLoopEnabled(true) during playback does not activate when past loopEnd', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 441000 })]),
       ]);
@@ -1275,7 +1275,7 @@ describe('PlaylistEngine', () => {
 
     it('setLoopEnabled(true) during playback activates when before loopEnd', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 441000 })]),
       ]);
@@ -1292,7 +1292,7 @@ describe('PlaylistEngine', () => {
 
     it('setLoopRegion() during playback activates when before new loopEnd', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 441000 })]),
       ]);
@@ -1309,7 +1309,7 @@ describe('PlaylistEngine', () => {
 
     it('setLoopRegion() during playback does not activate when past new loopEnd', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 441000 })]),
       ]);
@@ -1326,7 +1326,7 @@ describe('PlaylistEngine', () => {
 
     it('setLoopEnabled(true) when not playing always activates Transport loop', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setLoopRegion(1.0, 3.0);
       (adapter.setLoop as ReturnType<typeof vi.fn>).mockClear();
 
@@ -1341,7 +1341,7 @@ describe('PlaylistEngine', () => {
     it('returns adapter.getCurrentTime when playing', () => {
       const adapter = createMockAdapter();
       (adapter.getCurrentTime as ReturnType<typeof vi.fn>).mockReturnValue(2.5);
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.play();
 
       expect(engine.getCurrentTime()).toBe(2.5);
@@ -1349,7 +1349,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('returns stored currentTime when not playing', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 441000 })]),
       ]);
@@ -1360,7 +1360,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('returns stored currentTime without adapter', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 441000 })]),
       ]);
@@ -1374,7 +1374,7 @@ describe('PlaylistEngine', () => {
 
   describe('events', () => {
     it('supports on/off for statechange', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       const listener = vi.fn();
       engine.on('statechange', listener);
       engine.setTracks([]);
@@ -1387,7 +1387,7 @@ describe('PlaylistEngine', () => {
 
     it('emits play/pause/stop events', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       const playListener = vi.fn();
       const pauseListener = vi.fn();
       const stopListener = vi.fn();
@@ -1404,7 +1404,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('isolates listener errors from other listeners', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       const errorListener = vi.fn(() => {
         throw new Error('listener bug');
       });
@@ -1425,7 +1425,7 @@ describe('PlaylistEngine', () => {
 
   describe('selection', () => {
     it('sets selection and emits statechange', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       const listener = vi.fn();
       engine.on('statechange', listener);
 
@@ -1438,7 +1438,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('normalizes start > end so selectionStart <= selectionEnd', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       engine.setSelection(5.0, 2.0);
       const state = engine.getState();
       expect(state.selectionStart).toBe(2.0);
@@ -1447,7 +1447,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('emits when only start changes', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       engine.setSelection(1.0, 3.0);
       const listener = vi.fn();
       engine.on('statechange', listener);
@@ -1461,7 +1461,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('does not emit when selection unchanged', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       engine.setSelection(1.0, 2.0);
       const listener = vi.fn();
       engine.on('statechange', listener);
@@ -1474,7 +1474,7 @@ describe('PlaylistEngine', () => {
 
   describe('loop region', () => {
     it('sets loop region and emits statechange', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       const listener = vi.fn();
       engine.on('statechange', listener);
 
@@ -1487,7 +1487,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('normalizes start > end so loopStart <= loopEnd', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       engine.setLoopRegion(8.0, 3.0);
       const state = engine.getState();
       expect(state.loopStart).toBe(3.0);
@@ -1496,7 +1496,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('does not emit when loop region unchanged', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       engine.setLoopRegion(1.0, 3.0);
       const listener = vi.fn();
       engine.on('statechange', listener);
@@ -1507,7 +1507,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('sets loop enabled and emits statechange', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       const listener = vi.fn();
       engine.on('statechange', listener);
 
@@ -1518,7 +1518,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('does not emit when loop enabled unchanged', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       const listener = vi.fn();
       engine.on('statechange', listener);
 
@@ -1529,7 +1529,7 @@ describe('PlaylistEngine', () => {
 
     it('setLoopRegion delegates to adapter.setLoop', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
 
       engine.setLoopRegion(2.0, 5.0);
       expect(adapter.setLoop).toHaveBeenCalledWith(false, 2.0, 5.0);
@@ -1538,7 +1538,7 @@ describe('PlaylistEngine', () => {
 
     it('setLoopEnabled delegates to adapter.setLoop', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
 
       engine.setLoopRegion(1.0, 3.0);
       (adapter.setLoop as ReturnType<typeof vi.fn>).mockClear();
@@ -1550,7 +1550,7 @@ describe('PlaylistEngine', () => {
 
     it('setLoopRegion includes current isLoopEnabled state', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
 
       engine.setLoopEnabled(true);
       (adapter.setLoop as ReturnType<typeof vi.fn>).mockClear();
@@ -1564,7 +1564,7 @@ describe('PlaylistEngine', () => {
   describe('master volume', () => {
     it('stores value, delegates to adapter, and emits statechange', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       const listener = vi.fn();
       engine.on('statechange', listener);
 
@@ -1576,7 +1576,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('does not emit when volume unchanged', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       const listener = vi.fn();
       engine.on('statechange', listener);
 
@@ -1588,7 +1588,7 @@ describe('PlaylistEngine', () => {
 
   describe('getState defaults', () => {
     it('includes all new fields with correct defaults', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       const state = engine.getState();
       expect(state.selectionStart).toBe(0);
       expect(state.selectionEnd).toBe(0);
@@ -1602,14 +1602,14 @@ describe('PlaylistEngine', () => {
 
   describe('tempo management', () => {
     it('has default bpm of 120 and ppqn of 960', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       const state = engine.getState();
       expect(state.bpm).toBe(120);
       expect(state.ppqn).toBe(960);
     });
 
     it('accepts bpm and ppqn in constructor', () => {
-      const engine = new PlaylistEngine({ bpm: 140, ppqn: 480 });
+      const engine = new EditorEngine({ bpm: 140, ppqn: 480 });
       const state = engine.getState();
       expect(state.bpm).toBe(140);
       expect(state.ppqn).toBe(480);
@@ -1617,7 +1617,7 @@ describe('PlaylistEngine', () => {
 
     it('setTempo updates bpm and forwards to adapter', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setTempo(140);
       expect(engine.getState().bpm).toBe(140);
       expect(adapter.setTempo).toHaveBeenCalledWith(140, undefined);
@@ -1625,13 +1625,13 @@ describe('PlaylistEngine', () => {
 
     it('setTempo with atTick forwards to adapter', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setTempo(140, 960);
       expect(adapter.setTempo).toHaveBeenCalledWith(140, 960);
     });
 
     it('setTempo emits statechange', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       const listener = vi.fn();
       engine.on('statechange', listener);
       engine.setTempo(140);
@@ -1641,7 +1641,7 @@ describe('PlaylistEngine', () => {
     it('setTempo keeps prior bpm and emits nothing when the adapter refuses', () => {
       const adapter = createMockAdapter();
       adapter.setTempo = vi.fn().mockReturnValue(false); // transport multi-entry guard (#407)
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       const listener = vi.fn();
       engine.on('statechange', listener);
 
@@ -1654,7 +1654,7 @@ describe('PlaylistEngine', () => {
     it('setTempo with the same bpm forwards again after an earlier refusal', () => {
       const adapter = createMockAdapter();
       adapter.setTempo = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
 
       engine.setTempo(140); // refused — _bpm must NOT stick at 140
       engine.setTempo(140); // consumer fixed the map (e.g. clearTempos) and retried
@@ -1665,7 +1665,7 @@ describe('PlaylistEngine', () => {
 
     it('setTempo treats a void-returning adapter as accepted', () => {
       const adapter = createMockAdapter(); // setTempo: vi.fn() → returns undefined
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.setTempo(140);
       expect(engine.getState().bpm).toBe(140);
     });
@@ -1674,7 +1674,7 @@ describe('PlaylistEngine', () => {
   describe('startTick enrichment', () => {
     it('setTracks enriches clips without startTick', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter, bpm: 120, ppqn: 960 });
+      const engine = new EditorEngine({ adapter, bpm: 120, ppqn: 960 });
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 24000, durationSamples: 48000 })]),
       ]);
@@ -1685,7 +1685,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('setTracks preserves existing startTick', () => {
-      const engine = new PlaylistEngine({ bpm: 120, ppqn: 960 });
+      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
       engine.setTracks([
         makeTrack('t1', [
           makeClip({ id: 'c1', startSample: 24000, durationSamples: 48000, startTick: 500 }),
@@ -1695,7 +1695,7 @@ describe('PlaylistEngine', () => {
     });
 
     it('setTempo recomputes startSample from startTick', () => {
-      const engine = new PlaylistEngine({ bpm: 120, ppqn: 960 });
+      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
       engine.setTracks([
         makeTrack('t1', [
           makeClip({ id: 'c1', startSample: 24000, durationSamples: 48000, startTick: 960 }),
@@ -1714,12 +1714,12 @@ describe('PlaylistEngine', () => {
     it('reads from adapter even when not playing', () => {
       const adapter = createMockAdapter();
       (adapter.getCurrentTime as ReturnType<typeof vi.fn>).mockReturnValue(2.5);
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       expect(engine.getCurrentTime()).toBe(2.5);
     });
 
     it('returns cached time when no adapter', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       expect(engine.getCurrentTime()).toBe(0);
     });
   });
@@ -1728,19 +1728,19 @@ describe('PlaylistEngine', () => {
     it('proxies to adapter.lookAhead when present (Tone-style adapter)', () => {
       const adapter = createMockAdapter();
       (adapter as unknown as { lookAhead: number }).lookAhead = 0.1;
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       expect(engine.lookAhead).toBe(0.1);
     });
 
     it('returns 0 when adapter does not implement lookAhead (native-style)', () => {
       const adapter = createMockAdapter();
       // No lookAhead property defined — adapter.lookAhead is undefined
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       expect(engine.lookAhead).toBe(0);
     });
 
     it('returns 0 when there is no adapter', () => {
-      const engine = new PlaylistEngine();
+      const engine = new EditorEngine();
       expect(engine.lookAhead).toBe(0);
     });
   });
@@ -1748,7 +1748,7 @@ describe('PlaylistEngine', () => {
   describe('dispose', () => {
     it('disposes adapter and clears listeners', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       const listener = vi.fn();
       engine.on('statechange', listener);
       engine.dispose();
@@ -1757,7 +1757,7 @@ describe('PlaylistEngine', () => {
 
     it('is idempotent — double dispose does not call adapter.dispose twice', () => {
       const adapter = createMockAdapter();
-      const engine = new PlaylistEngine({ adapter });
+      const engine = new EditorEngine({ adapter });
       engine.dispose();
       engine.dispose();
       expect(adapter.dispose).toHaveBeenCalledTimes(1);
@@ -1769,7 +1769,7 @@ describe('PlaylistEngine', () => {
       arrangement.addTrack(
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 48000 })])
       );
-      const engine = new PlaylistEngine({ adapter, arrangement, sampleRate: 48000 });
+      const engine = new EditorEngine({ adapter, arrangement, sampleRate: 48000 });
       engine.play(0);
       engine.dispose({ keepAdapter: true });
       expect(adapter.dispose).not.toHaveBeenCalled();
@@ -1791,12 +1791,12 @@ describe('PlaylistEngine', () => {
       arrangement.addTrack(
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 48000 })])
       );
-      const engine = new PlaylistEngine({ adapter, arrangement, sampleRate: 48000 });
+      const engine = new EditorEngine({ adapter, arrangement, sampleRate: 48000 });
       vi.mocked(adapter.setTracks).mockClear();
       engine.dispose({ keepAdapter: true });
       expect(adapter.setTracks).toHaveBeenLastCalledWith([]);
       // The next engine on an empty arrangement has nothing to send; the adapter holds nothing.
-      new PlaylistEngine({ adapter, arrangement: createArrangement(), sampleRate: 48000 });
+      new EditorEngine({ adapter, arrangement: createArrangement(), sampleRate: 48000 });
       expect(vi.mocked(adapter.setTracks).mock.lastCall?.[0]).toEqual([]);
     });
 
@@ -1812,14 +1812,14 @@ describe('PlaylistEngine', () => {
       first.addTrack(
         makeTrack('a', [makeClip({ id: 'ca', startSample: 0, durationSamples: 48000 })])
       );
-      const engineA = new PlaylistEngine({ adapter, arrangement: first, sampleRate: 48000 });
+      const engineA = new EditorEngine({ adapter, arrangement: first, sampleRate: 48000 });
       engineA.dispose({ keepAdapter: true });
       const second = createArrangement();
       second.addTrack(
         makeTrack('b', [makeClip({ id: 'cb', startSample: 0, durationSamples: 48000 })])
       );
       vi.mocked(adapter.setTracks).mockClear();
-      const engineB = new PlaylistEngine({ adapter, arrangement: second, sampleRate: 48000 });
+      const engineB = new EditorEngine({ adapter, arrangement: second, sampleRate: 48000 });
       const sent = vi.mocked(adapter.setTracks).mock.lastCall?.[0] ?? [];
       expect(sent.map((t) => t.id)).toEqual(['b']);
       engineB.play(0);
@@ -1833,7 +1833,7 @@ describe('PlaylistEngine', () => {
 
   describe('split ids (#848)', () => {
     it('a split keeps the original id on the left half; undo brings the whole clip back under it', () => {
-      const engine = new PlaylistEngine({ sampleRate: 48000 });
+      const engine = new EditorEngine({ sampleRate: 48000 });
       engine.setTracks([
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 48000 })]),
       ]);
@@ -1856,7 +1856,7 @@ describe('PlaylistEngine', () => {
 
   describe('startTick propagation', () => {
     function setupWithTick() {
-      const engine = new PlaylistEngine({ bpm: 120, ppqn: 960 });
+      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
       engine.setTracks([
         makeTrack('t1', [
           makeClip({
@@ -1871,7 +1871,7 @@ describe('PlaylistEngine', () => {
     }
 
     function setupWithoutTick() {
-      const engine = new PlaylistEngine({ bpm: 120, ppqn: 960 });
+      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
       const clip = makeClip({ id: 'c1', startSample: 24000, durationSamples: 48000 });
       // Remove startTick that setTracks would add
       engine.setTracks([makeTrack('t1', [clip])]);
@@ -1948,7 +1948,7 @@ describe('PlaylistEngine', () => {
     // --- setTempo ---
 
     it('setTempo does not modify clips without startTick', () => {
-      const engine = new PlaylistEngine({ bpm: 120, ppqn: 960 });
+      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
       // Bypass setTracks enrichment by directly setting _tracks
       // (simulating a legacy clip that somehow has no startTick)
       engine.setTracks([
@@ -1963,7 +1963,7 @@ describe('PlaylistEngine', () => {
     // --- addTrack enrichment ---
 
     it('addTrack enriches clips with startTick', () => {
-      const engine = new PlaylistEngine({ bpm: 120, ppqn: 960 });
+      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
       engine.setTracks([]);
       engine.addTrack(
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 24000, durationSamples: 48000 })])
@@ -1977,7 +1977,7 @@ describe('PlaylistEngine', () => {
 
     it('setTempo rejects zero bpm', () => {
       const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const engine = new PlaylistEngine({ bpm: 120, ppqn: 960 });
+      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
       engine.setTempo(0);
       expect(engine.getState().bpm).toBe(120); // unchanged
       expect(spy).toHaveBeenCalled();
@@ -1986,7 +1986,7 @@ describe('PlaylistEngine', () => {
 
     it('setTempo rejects negative bpm', () => {
       const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const engine = new PlaylistEngine({ bpm: 120, ppqn: 960 });
+      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
       engine.setTempo(-90);
       expect(engine.getState().bpm).toBe(120); // unchanged
       spy.mockRestore();
@@ -1994,7 +1994,7 @@ describe('PlaylistEngine', () => {
 
     it('setTempo rejects NaN bpm', () => {
       const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const engine = new PlaylistEngine({ bpm: 120, ppqn: 960 });
+      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
       engine.setTempo(NaN);
       expect(engine.getState().bpm).toBe(120); // unchanged
       spy.mockRestore();
@@ -2005,7 +2005,7 @@ describe('PlaylistEngine', () => {
     it('subscribes when the adapter exposes the hook and stops on completion', async () => {
       const adapter = createMockAdapter();
       adapter.onPlaybackEnded = vi.fn();
-      const engine = new PlaylistEngine({ adapter, sampleRate: 48000 });
+      const engine = new EditorEngine({ adapter, sampleRate: 48000 });
       expect(adapter.onPlaybackEnded).toHaveBeenCalledTimes(1);
       const cb = (adapter.onPlaybackEnded as ReturnType<typeof vi.fn>).mock
         .calls[0][0] as () => void;
@@ -2026,7 +2026,7 @@ describe('PlaylistEngine', () => {
     it('completion callback is a no-op when not playing (and after a consumer stop raced in)', async () => {
       const adapter = createMockAdapter();
       adapter.onPlaybackEnded = vi.fn();
-      const engine = new PlaylistEngine({ adapter, sampleRate: 48000 });
+      const engine = new EditorEngine({ adapter, sampleRate: 48000 });
       const cb = (adapter.onPlaybackEnded as ReturnType<typeof vi.fn>).mock
         .calls[0][0] as () => void;
       const stopEvents: number[] = [];
@@ -2047,7 +2047,7 @@ describe('PlaylistEngine', () => {
     it('completion callback is a no-op when engine is disposed (race with dispose)', async () => {
       const adapter = createMockAdapter();
       adapter.onPlaybackEnded = vi.fn();
-      const engine = new PlaylistEngine({ adapter, sampleRate: 48000 });
+      const engine = new EditorEngine({ adapter, sampleRate: 48000 });
       const cb = (adapter.onPlaybackEnded as ReturnType<typeof vi.fn>).mock
         .calls[0][0] as () => void;
       const stopEvents: number[] = [];
@@ -2078,7 +2078,7 @@ describe('PlaylistEngine', () => {
       const calls: string[] = [];
       adapter.onPlaybackEnded = vi.fn(() => calls.push('sub'));
       adapter.dispose = vi.fn(() => calls.push('dispose'));
-      const engine = new PlaylistEngine({ adapter, sampleRate: 48000 });
+      const engine = new EditorEngine({ adapter, sampleRate: 48000 });
       engine.dispose();
       expect(adapter.onPlaybackEnded).toHaveBeenLastCalledWith(null);
       expect(calls[calls.length - 1]).toBe('dispose'); // null-unsubscribe precedes dispose
@@ -2087,7 +2087,7 @@ describe('PlaylistEngine', () => {
     it('adapters without the hook work unchanged', () => {
       const adapter = createMockAdapter();
       delete (adapter as unknown as Record<string, unknown>).onPlaybackEnded;
-      expect(() => new PlaylistEngine({ adapter, sampleRate: 48000 })).not.toThrow();
+      expect(() => new EditorEngine({ adapter, sampleRate: 48000 })).not.toThrow();
     });
   });
 });

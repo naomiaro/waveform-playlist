@@ -2,7 +2,7 @@
 '@waveform-playlist/browser': major
 ---
 
-`MediaElementPlaylistProvider` plays, stops, seeks and selects by the same rules as `WaveformPlaylistProvider`.
+`MediaElementProvider` plays, stops, seeks and selects by the same rules as `WebAudioProvider`.
 
 - `stop()`, the audio reaching its end, and an annotation reaching its end with continuous play off return the cursor to where playback started (before: 0).
 - `play` is `(startTime?, playDuration?) => Promise<void>`: with a duration it plays a range and stops. A range that is the highlighted selection returns the cursor to the selection's start. A `play()` made before the player exists is queued.

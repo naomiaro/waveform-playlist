@@ -1,15 +1,15 @@
 ---
 sidebar_position: 2
-description: "MediaElementPlaylistProvider API — single-track HTMLAudioElement provider with pitch-preserving playback rate"
+description: "MediaElementProvider API — single-track HTMLAudioElement provider with pitch-preserving playback rate"
 ---
 
-# MediaElementPlaylistProvider
+# MediaElementProvider
 
 A simplified playlist provider for single-track playback using `HTMLAudioElement`. Ideal for language learning apps, podcast players, and single-track audio viewers.
 
-## Key Differences from WaveformPlaylistProvider
+## Key Differences from WebAudioProvider
 
-| Feature | MediaElementPlaylistProvider | WaveformPlaylistProvider |
+| Feature | MediaElementProvider | WebAudioProvider |
 |---------|------------------------------|--------------------------|
 | Instances | Multiple per page | **Single instance only** (shared Tone.js Transport) |
 | Tracks | Single track (`track` prop) | Multiple tracks (`tracks` prop) |
@@ -22,15 +22,15 @@ A simplified playlist provider for single-track playback using `HTMLAudioElement
 ## Import
 
 ```tsx
-import { MediaElementPlaylistProvider } from '@waveform-playlist/browser';
+import { MediaElementProvider } from '@waveform-playlist/browser';
 ```
 
 ## Basic Usage
 
 ```tsx
-import { MediaElementPlaylistProvider, MediaElementWaveform } from '@waveform-playlist/browser';
+import { MediaElementProvider, MediaElementWaveform } from '@waveform-playlist/browser';
 
-<MediaElementPlaylistProvider
+<MediaElementProvider
   track={{
     source: '/audio/episode.mp3',
     waveformData: waveformDataJson,
@@ -39,25 +39,25 @@ import { MediaElementPlaylistProvider, MediaElementWaveform } from '@waveform-pl
   samplesPerPixel={1024}
 >
   <MediaElementWaveform />
-</MediaElementPlaylistProvider>
+</MediaElementProvider>
 ```
 
 The options that only affect how the view draws (row height, bar style, playhead width) are not provider props. Set them with [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions), which may sit above several providers:
 
 ```tsx
 import {
-  MediaElementPlaylistProvider,
+  MediaElementProvider,
   MediaElementWaveform,
   WaveformViewOptions,
 } from '@waveform-playlist/browser';
 
 <WaveformViewOptions waveHeight={100} barWidth={2} barGap={1}>
-  <MediaElementPlaylistProvider track={episodeOne}>
+  <MediaElementProvider track={episodeOne}>
     <MediaElementWaveform />
-  </MediaElementPlaylistProvider>
-  <MediaElementPlaylistProvider track={episodeTwo}>
+  </MediaElementProvider>
+  <MediaElementProvider track={episodeTwo}>
     <MediaElementWaveform />
-  </MediaElementPlaylistProvider>
+  </MediaElementProvider>
 </WaveformViewOptions>
 ```
 
@@ -103,7 +103,7 @@ interface FadeConfig {
 
 Zoom level for waveform rendering. The provider follows it: a new value redraws the waveform at it, and the player is not rebuilt. There is no zoom control under this provider (`canZoomIn` and `canZoomOut` are always `false`), so this prop is the only place the level is set.
 
-On a change the view keeps one point in place, as far as the scroll range allows: the time under a mouse or pen hovering over the timeline (the tracks or the ruler); without one, a selected range that is on screen and does not fill the view (its centre, or the centre of its visible part); else the cursor, when it is on screen; else the centre of the view. A value finer than the waveform data (below its `scale`, the samples per pixel the `.dat` file was made at) is drawn at the data's own resolution, and `usePlaylistZoom().samplesPerPixel` reports that value.
+On a change the view keeps one point in place, as far as the scroll range allows: the time under a mouse or pen hovering over the timeline (the tracks or the ruler); without one, a selected range that is on screen and does not fill the view (its centre, or the centre of its visible part); else the cursor, when it is on screen; else the centre of the view. A value finer than the waveform data (below its `scale`, the samples per pixel the `.dat` file was made at) is drawn at the data's own resolution, and `useZoom().samplesPerPixel` reports that value.
 
 `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth` are props of [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions), not of the provider. `waveHeight` is the height of one channel and is 80 px by default (it was 100 while it was a prop of this provider); the row is that times the number of channels, plus the clip header when the view has one. A leftover one on the provider is a compile error in TypeScript and is ignored in plain JavaScript (the defaults are drawn). See the [upgrade guide](/docs/react/upgrading#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers).
 
@@ -144,7 +144,7 @@ Auto-scroll to keep the playhead centered during playback. This is the initial v
 
 #### `theme`
 
-**Type:** `Partial<WaveformPlaylistTheme>`
+**Type:** `Partial<WaveformTheme>`
 
 Theme keys to change. The provider merges the object over `defaultTheme` (`{ ...defaultTheme, ...theme }`), so a key left out keeps its `defaultTheme` value; without the prop the theme is `defaultTheme`. It is a provider prop and not a view option: the transport controls, the checkboxes and the annotation list are drawn outside a view and read it too. See [Theming Guide](/docs/react/guides/theming).
 
@@ -161,7 +161,7 @@ Without it there are no annotations: `useAnnotations().annotations` is `[]`, and
 ```tsx
 const annotationStore = useCreateAnnotationStore(() => initialAnnotations);
 
-<MediaElementPlaylistProvider track={track} annotationStore={annotationStore}>
+<MediaElementProvider track={track} annotationStore={annotationStore}>
 ```
 
 To save the annotations, subscribe to the store (`annotationStore.subscribe(…)`) or read it with `useStoredAnnotations(annotationStore)`. See [The Annotation Store](/docs/react/guides/annotations#the-annotation-store) for `beforeChange` and what the store refuses.
@@ -196,7 +196,7 @@ Called when the player could not be created (a missing optional peer, a throwing
 
 ## Context Hooks
 
-`MediaElementPlaylistProvider` publishes what it shares with `WaveformPlaylistProvider` through the same hooks, so a component written against them works under either provider. The interfaces are in the [hooks reference](/docs/react/api/hooks#core-context-hooks).
+`MediaElementProvider` publishes what it shares with `WebAudioProvider` through the same hooks, so a component written against them works under either provider. The interfaces are in the [hooks reference](/docs/react/api/hooks#core-context-hooks).
 
 | Hook | Returns under this provider |
 |------|-----------|
@@ -208,9 +208,9 @@ Called when the player could not be created (a missing optional peer, a throwing
 | `useAnnotationOptions()` | `editable`, `linkEndpoints`, `continuousPlay` |
 | `usePlaybackControls()` | `play`, `pause`, `stop`, `seekTo`, `setSelection`, `setTimeFormat`, `setAutomaticScroll`, `setScrollContainer`, `scrollContainerRef`, `setContinuousPlay`, `setAnnotationsEditable`, `setLinkEndpoints`, `annotationPreview`, `annotationStore`, `setActiveAnnotationId`, `playAnnotation` |
 | `usePlaybackRefs()` | `currentTimeRef`, `visualTimeRef` (the same ref as `currentTimeRef` here: a media element reports the audible position), `registerFrameCallback`, `unregisterFrameCallback` |
-| `usePlaylistView()` | `sampleRate`; `mono` and `indefinitePlayback` are always `false`. The view options are not here: inside a root, `usePlaylistInfo()` from `@waveform-playlist/ui-components` has the resolved `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth` |
-| `usePlaylistSettings()` | `timeFormat` (default `'hh:mm:ss.uuu'`), `isAutomaticScroll` |
-| `usePlaylistZoom()` | `samplesPerPixel`; `canZoomIn` and `canZoomOut` are always `false` |
+| `useAudioSettings()` | `sampleRate`; `mono` and `indefinitePlayback` are always `false`. The view options are not here: inside a root, `useWaveformViewInfo()` from `@waveform-playlist/ui-components` has the resolved `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth` |
+| `useDisplaySettings()` | `timeFormat` (default `'hh:mm:ss.uuu'`), `isAutomaticScroll` |
+| `useZoom()` | `samplesPerPixel`; `canZoomIn` and `canZoomOut` are always `false` |
 
 Two hooks exist under this provider only:
 
@@ -249,7 +249,7 @@ interface MediaElementTrackContextValue {
 
 ### Hooks that throw under this provider
 
-`useEditorControls()`, `useEngineRefs()`, `usePlaylistTimeline()`, `usePlaylistMixer()`, `useTrackReorderPreview()`, `useLoop()`, `useSelectedTrackId()` and `useUndoRedo()` need `WaveformPlaylistProvider`. Under this provider they throw, also when it is nested inside a `WaveformPlaylistProvider`: every hook reads the nearest playlist provider. The message reads, for example, "useLoop needs WaveformPlaylistProvider, and the nearest playlist provider here is MediaElementPlaylistProvider, which does not provide it".
+`useEditorControls()`, `useEngineRefs()`, `useTimeline()`, `useMixer()`, `useTrackReorderPreview()`, `useLoop()`, `useSelectedTrackId()` and `useUndoRedo()` need `WebAudioProvider`. Under this provider they throw, also when it is nested inside a `WebAudioProvider`: every hook reads the nearest playlist provider. The message reads, for example, "useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it".
 
 ### Controls
 
@@ -262,7 +262,7 @@ The library's `PlayButton`, `PauseButton`, `StopButton`, `RewindButton`, `FastFo
 Full type definition:
 
 ```typescript
-interface MediaElementPlaylistProviderProps {
+interface MediaElementProviderProps {
   // Required
   track: MediaElementTrackConfig;
   children: React.ReactNode;
@@ -279,7 +279,7 @@ interface MediaElementPlaylistProviderProps {
   automaticScroll?: boolean;
 
   // Theming
-  theme?: Partial<WaveformPlaylistTheme>;
+  theme?: Partial<WaveformTheme>;
 
   // Annotations
   annotationStore?: AnnotationStore;
@@ -298,4 +298,4 @@ interface MediaElementPlaylistProviderProps {
 
 ## See Also
 
-- [WaveformPlaylistProvider](/docs/react/api/providers/waveform-playlist-provider) - Multi-track provider with full editing support
+- [WebAudioProvider](/docs/react/api/providers/web-audio-provider) - Multi-track provider with full editing support

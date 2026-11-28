@@ -4,7 +4,7 @@ import styled from 'styled-components';
 import { FileDropZone } from '../FileDropZone';
 import { audioTrack, keyBelongsToFocusedControl } from '@waveform-playlist/core';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   PlayButton,
   PauseButton,
   StopButton,
@@ -29,7 +29,7 @@ import {
   usePlaybackControls,
   KeyboardShortcuts,
   ClearAllButton,
-  usePlaylistTimeline,
+  useTimeline,
   usePlaybackRefs,
   useCreateAnnotationStore,
   WaveformViewOptions,
@@ -221,7 +221,7 @@ const AnnotationsAppContent: React.FC<AnnotationsAppContentProps> = ({
   defaultAnnotationDuration = 3.0,
   minAnnotationDuration = 0.5,
 }) => {
-  const { duration } = usePlaylistTimeline();
+  const { duration } = useTimeline();
   // The store owns the annotations (#867): the add button changes its list
   // as it is when the button is pressed.
   const { annotationStore } = usePlaybackControls();
@@ -510,7 +510,7 @@ export function AnnotationsExample() {
   }, [arrangement, annotationStore]);
 
   return (
-    <WaveformPlaylistProvider
+    <WebAudioProvider
       arrangement={arrangement}
       sampleRate={48000}
       samplesPerPixel={1024}
@@ -530,6 +530,6 @@ export function AnnotationsExample() {
           onClearAll={handleClearAll}
         />
       </AnnotationProvider>
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }

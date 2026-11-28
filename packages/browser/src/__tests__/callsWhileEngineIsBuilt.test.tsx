@@ -26,14 +26,14 @@ import {
   useEngineRefs,
   useLoop,
   usePlaybackControls,
-  usePlaylistMixer,
-  usePlaylistTimeline,
-  usePlaylistZoom,
+  useMixer,
+  useTimeline,
+  useZoom,
   useSelectedTrackId,
   useSelection,
-} from '../contexts/playlistContexts';
+} from '../contexts/providerContexts';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
-import type { PlaylistEngine } from '@waveform-playlist/engine';
+import type { EditorEngine } from '@waveform-playlist/engine';
 import type { EffectsFunction } from '@waveform-playlist/playout';
 
 const SAMPLE_RATE = 48000;
@@ -59,7 +59,7 @@ function makeTrack(id: string): ClipTrack {
 
 type Probe = ReturnType<typeof useSelection> &
   ReturnType<typeof useLoop> &
-  ReturnType<typeof usePlaylistZoom> &
+  ReturnType<typeof useZoom> &
   ReturnType<typeof useSelectedTrackId> &
   Pick<ReturnType<typeof usePlaybackControls>, 'setSelection' | 'play'> &
   Pick<
@@ -75,7 +75,7 @@ type Probe = ReturnType<typeof useSelection> &
     masterVolume: number;
     isReady: boolean;
     arrangement: ReturnType<typeof useArrangement>;
-    engine: () => PlaylistEngine | null;
+    engine: () => EditorEngine | null;
   };
 
 let probe: Probe;
@@ -83,7 +83,7 @@ let probe: Probe;
 const ProbeChild: React.FC = () => {
   const selection = useSelection();
   const loop = useLoop();
-  const zoom = usePlaylistZoom();
+  const zoom = useZoom();
   const selectedTrack = useSelectedTrackId();
   const { setSelection, play } = usePlaybackControls();
   const {
@@ -95,8 +95,8 @@ const ProbeChild: React.FC = () => {
     zoomOut,
     setMasterVolume,
   } = useEditorControls();
-  const { masterVolume } = usePlaylistMixer();
-  const { isReady } = usePlaylistTimeline();
+  const { masterVolume } = useMixer();
+  const { isReady } = useTimeline();
   const arrangement = useArrangement();
   const { playoutRef } = useEngineRefs();
   probe = {

@@ -19,7 +19,7 @@ import { useDragDropManager, useDragDropMonitor } from '@dnd-kit/react';
 import type { DragStartEvent } from '@dnd-kit/abstract';
 import { isLoadingClip } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
-import { useArrangement } from '../contexts/playlistContexts';
+import { useArrangement } from '../contexts/providerContexts';
 
 /** What a drag holds of the arrangement when it starts. */
 export type DragSnapshot =

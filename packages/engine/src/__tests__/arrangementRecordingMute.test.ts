@@ -11,7 +11,7 @@ import { createClip, createTrack } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { ArrangementImpl as Arrangement } from '../arrangement/Arrangement';
 import type { ArrangementChange } from '../arrangement/Arrangement';
-import { PlaylistEngine } from '../PlaylistEngine';
+import { EditorEngine } from '../EditorEngine';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import type { AdapterCall } from './helpers/recordingAdapter';
 
@@ -42,7 +42,7 @@ function setup() {
   const arrangement = new Arrangement();
   arrangement.setTracks(fixture());
   const adapter = recordingAdapter();
-  const engine = new PlaylistEngine({ arrangement, adapter, sampleRate: SAMPLE_RATE });
+  const engine = new EditorEngine({ arrangement, adapter, sampleRate: SAMPLE_RATE });
   const changes: ArrangementChange[] = [];
   arrangement.onChange((change) => changes.push(change));
   adapter.reset();
@@ -54,7 +54,7 @@ const muteCall = (trackId: string, muted: boolean): AdapterCall => ({
   args: [trackId, muted],
 });
 
-const mutedInState = (engine: PlaylistEngine, trackId = 'A'): boolean | undefined =>
+const mutedInState = (engine: EditorEngine, trackId = 'A'): boolean | undefined =>
   engine.getState().tracks.find((t) => t.id === trackId)?.muted;
 
 const muteCalls = (calls: readonly AdapterCall[]): AdapterCall[] =>

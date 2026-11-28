@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createClip, createTrack } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
-import { PlaylistEngine, createArrangement } from '../index';
+import { EditorEngine, createArrangement } from '../index';
 import type { Arrangement } from '../index';
 import { isDevelopmentBuild } from '../arrangement/devFreeze';
 import { recordingAdapter } from './helpers/recordingAdapter';
@@ -80,12 +80,12 @@ describe('an engine constructor that fails', () => {
     bad.setTracks = () => {
       throw new Error('boom');
     };
-    expect(
-      () => new PlaylistEngine({ adapter: bad, arrangement, sampleRate: SAMPLE_RATE })
-    ).toThrow('boom');
+    expect(() => new EditorEngine({ adapter: bad, arrangement, sampleRate: SAMPLE_RATE })).toThrow(
+      'boom'
+    );
 
     const good = recordingAdapter();
-    new PlaylistEngine({ adapter: good, arrangement, sampleRate: SAMPLE_RATE });
+    new EditorEngine({ adapter: good, arrangement, sampleRate: SAMPLE_RATE });
     expect(warn).not.toHaveBeenCalled(); // no "one engine at a time": the first never attached
 
     good.reset();
@@ -99,7 +99,7 @@ describe('an engine constructor that fails', () => {
 describe('an engine that cannot attach', () => {
   it('leaves the arrangement exactly as it was, and unattached', () => {
     const arrangement = createArrangement({ tracks: fixture() });
-    new PlaylistEngine({ arrangement, sampleRate: SAMPLE_RATE, ppqn: 192 }).dispose();
+    new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, ppqn: 192 }).dispose();
     arrangement.addTrack(track('C', [clip('c1', 48000)])); // no tick: no engine
     const tracks = arrangement.getTracks();
     const version = arrangement.tracksVersion;
@@ -111,7 +111,7 @@ describe('an engine that cannot attach', () => {
       throw new Error('tempo map broke');
     };
     expect(
-      () => new PlaylistEngine({ adapter: broken, arrangement, sampleRate: SAMPLE_RATE })
+      () => new EditorEngine({ adapter: broken, arrangement, sampleRate: SAMPLE_RATE })
     ).toThrow('tempo map broke');
 
     expect(arrangement.getTracks()).toBe(tracks);
@@ -120,7 +120,7 @@ describe('an engine that cannot attach', () => {
     expect(arrangement.canUndo).toBe(true);
     // Not attached: an edit needs no tempo map, and the next engine is the first.
     expect(() => arrangement.moveClip('A', 'a1', 1000)).not.toThrow();
-    new PlaylistEngine({ arrangement, sampleRate: SAMPLE_RATE, ppqn: 192 });
+    new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, ppqn: 192 });
     expect(warn).not.toHaveBeenCalled();
     expect(loaded(arrangement)[2].clips[0].startTick).toBe(384);
   });
@@ -129,8 +129,8 @@ describe('an engine that cannot attach', () => {
 describe('two engines on one arrangement', () => {
   it('disposing the first after the second attached leaves the second its time base', () => {
     const arrangement = createArrangement();
-    const first = new PlaylistEngine({ arrangement, sampleRate: SAMPLE_RATE });
-    new PlaylistEngine({ arrangement, sampleRate: SAMPLE_RATE, bpm: 120, ppqn: 960 });
+    const first = new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE });
+    new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, bpm: 120, ppqn: 960 });
     first.dispose();
     arrangement.addTrack(track('A', [clip('a1', 48000)]));
     expect(loaded(arrangement)[0].clips[0].startTick).toBe(1920);
@@ -139,9 +139,9 @@ describe('two engines on one arrangement', () => {
 
 describe('changes delivered later than they were made', () => {
   /** Runs `changes` from inside a statechange listener, once, during the delivery of a first change. */
-  function fromInsideAListener(changes: (engine: PlaylistEngine) => void, incremental = true) {
+  function fromInsideAListener(changes: (engine: EditorEngine) => void, incremental = true) {
     const adapter = recordingAdapter({ incremental });
-    const engine = new PlaylistEngine({ adapter, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ adapter, sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     let done = false;
     engine.on('statechange', () => {
@@ -153,7 +153,7 @@ describe('changes delivered later than they were made', () => {
     return { adapter, engine };
   }
 
-  const sequences: Array<[string, (engine: PlaylistEngine) => void]> = [
+  const sequences: Array<[string, (engine: EditorEngine) => void]> = [
     [
       'setTracks then addTrack',
       (e) => {
@@ -246,7 +246,7 @@ describe('changes delivered later than they were made', () => {
   it.each([
     [
       'two setTracks',
-      (e: PlaylistEngine) => {
+      (e: EditorEngine) => {
         e.setTracks([track('X', [])]);
         e.setTracks([track('Y', [])]);
       },
@@ -254,7 +254,7 @@ describe('changes delivered later than they were made', () => {
     ],
     [
       'setTracks then an edit',
-      (e: PlaylistEngine) => {
+      (e: EditorEngine) => {
         e.setTracks([track('X', [clip('x1', 0)])]);
         e.moveClip('X', 'x1', 1000);
       },
@@ -262,7 +262,7 @@ describe('changes delivered later than they were made', () => {
     ],
     [
       'a track added and removed, then an edit and its undo',
-      (e: PlaylistEngine) => {
+      (e: EditorEngine) => {
         e.addTrack(track('Y', []));
         e.removeTrack('Y');
         e.moveClip('A', 'a1', 1000);
@@ -284,13 +284,13 @@ describe('changes delivered later than they were made', () => {
   // Only a change that is followed by ANOTHER track change before it is
   // delivered costs a full send. One edit from inside a listener is still the
   // current state when it is delivered, and goes as the small update.
-  const singleEdits: Array<[string, (engine: PlaylistEngine) => void, string[]]> = [
-    ['a move', (e: PlaylistEngine) => void e.moveClip('B', 'b1', 500), ['updateTrack']],
-    ['an addTrack', (e: PlaylistEngine) => e.addTrack(track('Y', [])), ['addTrack']],
-    ['a removeTrack', (e: PlaylistEngine) => e.removeTrack('B'), ['removeTrack']],
+  const singleEdits: Array<[string, (engine: EditorEngine) => void, string[]]> = [
+    ['a move', (e: EditorEngine) => void e.moveClip('B', 'b1', 500), ['updateTrack']],
+    ['an addTrack', (e: EditorEngine) => e.addTrack(track('Y', [])), ['addTrack']],
+    ['a removeTrack', (e: EditorEngine) => e.removeTrack('B'), ['removeTrack']],
     [
       'a move and a fader',
-      (e: PlaylistEngine) => {
+      (e: EditorEngine) => {
         e.moveClip('B', 'b1', 500);
         e.setTrackPan('B', 0.5);
       },
@@ -309,7 +309,7 @@ describe('changes delivered later than they were made', () => {
 
   it('a full send that fails is not taken as done: the changes after it still reach the adapter', () => {
     const adapter = recordingAdapter();
-    const engine = new PlaylistEngine({ adapter, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ adapter, sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     const setTracks = adapter.setTracks.bind(adapter);
     let failures = 1;
@@ -338,7 +338,7 @@ describe('changes delivered later than they were made', () => {
       arrangement.removeTrack('A');
       arrangement.removeTrack('B');
       arrangement.removeTrack('C');
-      new PlaylistEngine({ adapter: late, arrangement, sampleRate: SAMPLE_RATE });
+      new EditorEngine({ adapter: late, arrangement, sampleRate: SAMPLE_RATE });
     });
     arrangement.addTrack(track('C', []));
     expect(arrangement.getTracks()).toEqual([]);
@@ -347,7 +347,7 @@ describe('changes delivered later than they were made', () => {
 
   it('each of those changes is still one statechange, in order', () => {
     const adapter = recordingAdapter();
-    const engine = new PlaylistEngine({ adapter, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ adapter, sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     const versions: number[] = [];
     let done = false;
@@ -384,7 +384,7 @@ describe('a clip edit whose tempo map throws', () => {
       if (fail) throw new Error('tempo map broke');
       return Math.round(seconds * 1920);
     };
-    const engine = new PlaylistEngine({ adapter, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ adapter, sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     const tracks = engine.getState().tracks;
     fail = true;
@@ -404,7 +404,7 @@ describe('skipAdapter when the arrangement call throws', () => {
       if (fail) throw new Error('tempo map broke');
       return Math.round(seconds * 1920);
     };
-    const engine = new PlaylistEngine({ adapter, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ adapter, sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     adapter.reset();
 
@@ -511,7 +511,7 @@ describe('mixer entries of tracks that are gone', () => {
 
   it('through the engine: a setter for a removed track still reaches the adapter, with no statechange', () => {
     const adapter = recordingAdapter();
-    const engine = new PlaylistEngine({ adapter, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ adapter, sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     engine.removeTrack('B');
     adapter.reset();
@@ -585,7 +585,7 @@ describe('a track that is given a new id', () => {
   });
 
   it('through the engine: the selected track id is cleared when it named the old id', () => {
-    const engine = new PlaylistEngine({ sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     engine.selectTrack('A');
     engine.updateTrack('A', track('Z', []));
@@ -593,7 +593,7 @@ describe('a track that is given a new id', () => {
   });
 
   it('through the engine: setTracks leaves the selected track id alone, as it always has', () => {
-    const engine = new PlaylistEngine({ sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     engine.selectTrack('A');
     // A host empties the tracks and adds them again (the React provider does): the selection stays.
@@ -605,7 +605,7 @@ describe('a track that is given a new id', () => {
   });
 
   it('through the engine: the selected track id stays for an ordinary update', () => {
-    const engine = new PlaylistEngine({ sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     engine.selectTrack('A');
     engine.updateTrack('A', track('A', []));
@@ -642,7 +642,7 @@ describe('an engine with another tick resolution (ppqn) takes over', () => {
       .find((t) => t.id === trackId)
       ?.clips.find((c) => c.id === clipId)?.startSample;
   const engineAt = (arrangement: Arrangement, ppqn: number) =>
-    new PlaylistEngine({ arrangement, sampleRate: SAMPLE_RATE, bpm: 120, ppqn });
+    new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, bpm: 120, ppqn });
 
   it('the ticks are converted, so a tempo change puts no clip somewhere else', () => {
     const arrangement = createArrangement({ tracks: fixture() }); // a2 at 2 s
@@ -786,7 +786,7 @@ describe('a disposed engine', () => {
   it('does not ask its adapter for a tempo change', () => {
     const adapter = recordingAdapter({ setTempoResult: true });
     const arrangement = createArrangement({ tracks: fixture() });
-    const engine = new PlaylistEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
+    const engine = new EditorEngine({ adapter, arrangement, sampleRate: SAMPLE_RATE });
     engine.dispose();
     adapter.reset();
     engine.setTempo(90);

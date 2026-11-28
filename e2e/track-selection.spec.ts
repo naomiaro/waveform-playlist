@@ -31,7 +31,7 @@ async function expectOnlySelected(page: Page, index: number) {
 test.describe('Selecting a track by pressing on its row', () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/mir-spectrogram`);
-    await page.waitForSelector('[data-playlist-state="ready"]', { timeout: 30000 });
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
     await expect(rows(page)).toHaveCount(4);
   });
 

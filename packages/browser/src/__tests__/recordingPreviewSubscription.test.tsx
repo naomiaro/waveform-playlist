@@ -50,7 +50,7 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
 });
 
 import { TestProvider } from './helpers/arrangementProvider';
-import { usePlaylistTimeline } from '../contexts/playlistContexts';
+import { useTimeline } from '../contexts/providerContexts';
 import { ComposedWaveform } from './testCompositions';
 import { recordingDisplayEnd } from '../hooks/useRecordingLayout';
 import {
@@ -135,7 +135,7 @@ function createFakeAdapter(): PlayoutAdapter {
 
 let isReady = false;
 const ProbeChild: React.FC = () => {
-  isReady = usePlaylistTimeline().isReady;
+  isReady = useTimeline().isReady;
   return null;
 };
 

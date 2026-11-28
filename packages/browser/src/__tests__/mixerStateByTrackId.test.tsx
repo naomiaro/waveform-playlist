@@ -17,11 +17,11 @@ import React from 'react';
 import { TestProvider, testArrangement } from './helpers/arrangementProvider';
 import {
   useEditorControls,
-  usePlaylistTimeline,
-  usePlaylistMixer,
+  useTimeline,
+  useMixer,
   type EditorControlsContextValue,
-} from '../contexts/playlistContexts';
-import type { TrackState } from '../WaveformPlaylistContext';
+} from '../contexts/providerContexts';
+import type { TrackState } from '../WebAudioProvider';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
@@ -114,8 +114,8 @@ let probe: {
 };
 
 const ProbeChild: React.FC = () => {
-  const { tracks, isReady } = usePlaylistTimeline();
-  const { trackStates } = usePlaylistMixer();
+  const { tracks, isReady } = useTimeline();
+  const { trackStates } = useMixer();
   const controls = useEditorControls();
   probe = { tracks, trackStates, isReady, controls };
   return null;

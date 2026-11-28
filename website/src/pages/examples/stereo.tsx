@@ -69,10 +69,10 @@ export default function StereoExamplePage(): React.ReactElement {
             overflow: 'auto'
           }}>
 {`// Stereo rendering (default)
-<WaveformPlaylistProvider arrangement={arrangement}>
+<WebAudioProvider arrangement={arrangement}>
 
 // Mono rendering (collapsed)
-<WaveformPlaylistProvider arrangement={arrangement} mono>`}
+<WebAudioProvider arrangement={arrangement} mono>`}
           </pre>
         </div>
 

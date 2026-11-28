@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { useTheme } from 'styled-components';
-import { Playlist } from '../components/Playlist';
+import { WaveformFrame } from '../components/WaveformFrame';
 import { Track } from '../components/Track';
 import { Channel } from '../components/Channel';
-import { PlaylistInfoContext } from '../contexts/PlaylistInfo';
-import type { WaveformPlaylistTheme } from '../wfpl-theme';
+import { WaveformViewInfoContext } from '../contexts/WaveformViewInfo';
+import type { WaveformTheme } from '../wfpl-theme';
 import { fn } from 'storybook/test';
 
 // Generate sample waveform data for stories
@@ -26,7 +26,7 @@ function generateSamplePeaks(length: number, bits: 8 | 16 = 8): Int8Array | Int1
 const sampleData = generateSamplePeaks(500, 8);
 const sampleData2 = generateSamplePeaks(400, 8);
 
-const playlistInfo = {
+const viewInfo = {
   sampleRate: 48000,
   samplesPerPixel: 1000,
   waveHeight: 80,
@@ -72,7 +72,7 @@ const ThemedChannel = ({
   outlineColor?: string;
   fillColor?: string;
 }) => {
-  const theme = useTheme() as WaveformPlaylistTheme;
+  const theme = useTheme() as WaveformTheme;
   return (
     <Channel
       {...props}
@@ -82,35 +82,35 @@ const ThemedChannel = ({
   );
 };
 
-const meta: Meta<typeof Playlist> = {
-  title: 'Components/Playlist',
-  component: Playlist,
+const meta: Meta<typeof WaveformFrame> = {
+  title: 'Components/WaveformFrame',
+  component: WaveformFrame,
   parameters: {
     layout: 'padded',
   },
   tags: ['autodocs'],
   decorators: [
     (Story) => (
-      <PlaylistInfoContext value={playlistInfo}>
+      <WaveformViewInfoContext value={viewInfo}>
         <Story />
-      </PlaylistInfoContext>
+      </WaveformViewInfoContext>
     ),
   ],
 };
 
 export default meta;
-type Story = StoryObj<typeof Playlist>;
+type Story = StoryObj<typeof WaveformFrame>;
 
 export const Default: Story = {
   args: {
     tracksWidth: 600,
   },
   render: (args) => (
-    <Playlist {...args}>
+    <WaveformFrame {...args}>
       <Track numChannels={1}>
         <ThemedChannel index={0} data={sampleData} bits={8} length={500} waveHeight={80} />
       </Track>
-    </Playlist>
+    </WaveformFrame>
   ),
 };
 
@@ -121,11 +121,11 @@ export const WithTimescale: Story = {
     timescale: <SimpleTimescale />,
   },
   render: (args) => (
-    <Playlist {...args}>
+    <WaveformFrame {...args}>
       <Track numChannels={1}>
         <ThemedChannel index={0} data={sampleData} bits={8} length={500} waveHeight={80} />
       </Track>
-    </Playlist>
+    </WaveformFrame>
   ),
 };
 
@@ -136,7 +136,7 @@ export const MultipleTracks: Story = {
     timescale: <SimpleTimescale />,
   },
   render: (args) => (
-    <Playlist {...args}>
+    <WaveformFrame {...args}>
       <Track numChannels={1} backgroundColor="#e8f4ff">
         <ThemedChannel index={0} data={sampleData} bits={8} length={500} waveHeight={80} />
       </Track>
@@ -162,7 +162,7 @@ export const MultipleTracks: Story = {
           fillColor="#90EE90"
         />
       </Track>
-    </Playlist>
+    </WaveformFrame>
   ),
 };
 
@@ -175,11 +175,11 @@ export const WithClickHandler: Story = {
     onTracksMouseUp: fn(),
   },
   render: (args) => (
-    <Playlist {...args}>
+    <WaveformFrame {...args}>
       <Track numChannels={1}>
         <ThemedChannel index={0} data={sampleData} bits={8} length={500} waveHeight={80} />
       </Track>
-    </Playlist>
+    </WaveformFrame>
   ),
 };
 
@@ -189,18 +189,18 @@ export const Scrollable: Story = {
   },
   decorators: [
     (Story) => (
-      <PlaylistInfoContext value={playlistInfo}>
+      <WaveformViewInfoContext value={viewInfo}>
         <div style={{ width: '600px', overflow: 'hidden' }}>
           <Story />
         </div>
-      </PlaylistInfoContext>
+      </WaveformViewInfoContext>
     ),
   ],
   render: (args) => (
-    <Playlist {...args}>
+    <WaveformFrame {...args}>
       <Track numChannels={1}>
         <ThemedChannel index={0} data={sampleData} bits={8} length={500} waveHeight={80} />
       </Track>
-    </Playlist>
+    </WaveformFrame>
   ),
 };

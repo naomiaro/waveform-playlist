@@ -6,7 +6,7 @@ import { FileDropZone } from '../FileDropZone';
 import JSZip from 'jszip';
 import { audioTrack, type AudioTrackOptions } from '@waveform-playlist/core';
 import {
-  WaveformPlaylistProvider,
+  WebAudioProvider,
   PlayButton,
   PauseButton,
   StopButton,
@@ -19,8 +19,8 @@ import {
   ZoomInButton,
   ZoomOutButton,
   KeyboardShortcuts,
-  usePlaylistTimeline,
-  usePlaylistMixer,
+  useTimeline,
+  useMixer,
   useTrack,
   TrackName,
   TrackMuteButton,
@@ -417,8 +417,8 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
   // The last export that failed, shown under the export controls
   const [exportError, setExportError] = useState<string | null>(null);
   const [zipProgress, setZipProgress] = useState(0);
-  const { tracks: contextTracks } = usePlaylistTimeline();
-  const { trackStates } = usePlaylistMixer();
+  const { tracks: contextTracks } = useTimeline();
+  const { trackStates } = useMixer();
   const { exportWav } = useExportWav();
   // The track to export alone: the one chosen, else the first
   const selectedTrack =
@@ -702,7 +702,7 @@ export function EffectsExample() {
     <Container>
       <EffectRack effectsManager={effectsManager} />
 
-      <WaveformPlaylistProvider
+      <WebAudioProvider
         arrangement={arrangement}
         trackEffects={getTrackEffectsFunction}
         sampleRate={48000}
@@ -723,7 +723,7 @@ export function EffectsExample() {
           loadedCount={loadedCount}
           totalCount={totalCount}
         />
-      </WaveformPlaylistProvider>
+      </WebAudioProvider>
     </Container>
   );
 }

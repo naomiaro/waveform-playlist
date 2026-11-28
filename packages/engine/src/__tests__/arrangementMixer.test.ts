@@ -10,7 +10,7 @@ import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { ArrangementImpl as Arrangement } from '../arrangement/Arrangement';
 import type { ArrangementChange } from '../arrangement/Arrangement';
 import { withMixerValues } from '../arrangement/mixer';
-import { PlaylistEngine } from '../PlaylistEngine';
+import { EditorEngine } from '../EditorEngine';
 import type { EngineState } from '../types';
 import { recordingAdapter } from './helpers/recordingAdapter';
 
@@ -61,7 +61,7 @@ function setup() {
 
 function setupEngine(options: { incremental?: boolean } = {}) {
   const adapter = recordingAdapter(options);
-  const engine = new PlaylistEngine({ adapter, sampleRate: SAMPLE_RATE });
+  const engine = new EditorEngine({ adapter, sampleRate: SAMPLE_RATE });
   const states: EngineState[] = [];
   engine.on('statechange', (state) => states.push(state));
   engine.setTracks(fixture());
@@ -387,10 +387,10 @@ describe('the engine’s projection: tracks with the current mix', () => {
 
   // Review Focus 4: dawcore sets values for a track that is still loading.
   it.each([
-    ['setTrackVolume', (e: PlaylistEngine) => e.setTrackVolume('still-loading', 0.5), 0.5],
-    ['setTrackMute', (e: PlaylistEngine) => e.setTrackMute('still-loading', true), true],
-    ['setTrackSolo', (e: PlaylistEngine) => e.setTrackSolo('still-loading', true), true],
-    ['setTrackPan', (e: PlaylistEngine) => e.setTrackPan('still-loading', 0.5), 0.5],
+    ['setTrackVolume', (e: EditorEngine) => e.setTrackVolume('still-loading', 0.5), 0.5],
+    ['setTrackMute', (e: EditorEngine) => e.setTrackMute('still-loading', true), true],
+    ['setTrackSolo', (e: EditorEngine) => e.setTrackSolo('still-loading', true), true],
+    ['setTrackPan', (e: EditorEngine) => e.setTrackPan('still-loading', 0.5), 0.5],
   ] as const)(
     '%s for a track the arrangement does not hold: the adapter is called, nothing changes, no statechange, no throw',
     (method, run, value) => {

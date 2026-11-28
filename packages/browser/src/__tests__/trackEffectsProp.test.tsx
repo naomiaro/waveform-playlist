@@ -13,7 +13,7 @@ import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { TrackEffectsFunction } from '@waveform-playlist/playout';
-import type { Arrangement, PlaylistEngine } from '@waveform-playlist/engine';
+import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
 
 const SAMPLE_RATE = 48000;
 
@@ -57,7 +57,7 @@ vi.mock('@waveform-playlist/playout', () => ({
 }));
 
 import { TestProvider, testArrangement } from './helpers/arrangementProvider';
-import { useEngineRefs, usePlaylistTimeline } from '../contexts/playlistContexts';
+import { useEngineRefs, useTimeline } from '../contexts/providerContexts';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
   globalThis.requestAnimationFrame = (cb: FrameRequestCallback) =>
@@ -80,13 +80,13 @@ function makeTrack(id: string, clips: AudioClip[]): ClipTrack {
   return { id, name: id, clips, muted: false, soloed: false, volume: 1, pan: 0 } as ClipTrack;
 }
 
-let engineRef: React.RefObject<PlaylistEngine | null>;
+let engineRef: React.RefObject<EditorEngine | null>;
 let isReady = false;
 let arrangement: Arrangement;
 
 const Probe: React.FC = () => {
   engineRef = useEngineRefs().playoutRef;
-  isReady = usePlaylistTimeline().isReady;
+  isReady = useTimeline().isReady;
   return null;
 };
 
@@ -112,7 +112,7 @@ const lookupGivenToAdapter = () => {
   return options!.trackEffects!;
 };
 
-describe('WaveformPlaylistProvider trackEffects', () => {
+describe('WebAudioProvider trackEffects', () => {
   beforeEach(() => {
     h.adapters.length = 0;
     h.createToneAdapter.mockClear();

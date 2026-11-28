@@ -19,7 +19,7 @@ const MAX_RATE = 4.0;
 /**
  * `<daw-player>` — lightweight single-track HTMLMediaElement player.
  * Wraps a MediaElementPlayout engine for playback and composes
- * <daw-ruler>/<daw-waveform>/<daw-playhead> for visuals. No PlaylistEngine,
+ * <daw-ruler>/<daw-waveform>/<daw-playhead> for visuals. No EditorEngine,
  * no adapter, no AudioContext. See docs/specs/2026-06-29-daw-player-core-design.md.
  */
 @customElement('daw-player')

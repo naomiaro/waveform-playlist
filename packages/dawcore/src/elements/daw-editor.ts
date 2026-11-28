@@ -50,7 +50,7 @@ import type { WaveformSegment } from './daw-waveform';
 import './daw-playhead';
 import './daw-waveform';
 import './daw-ruler';
-import { createArrangement, PlaylistEngine } from '@waveform-playlist/engine';
+import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
 import type {
   Arrangement,
   EngineState,
@@ -951,7 +951,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     }
     return this._externalAdapter.audioContext;
   }
-  _engine: PlaylistEngine | null = null;
+  _engine: EditorEngine | null = null;
   private _warnedMissingTicksToSeconds = false;
   private _warnedMissingSecondsToTicks = false;
   private _peaksCache = new Map<string, Promise<import('waveform-data').default>>();
@@ -3213,7 +3213,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
    * Rejects without an adapter, and on a detached editor (an engine built
    * there would hold the adapter's graph with nothing to dispose it).
    */
-  _ensureEngine(): Promise<PlaylistEngine> {
+  _ensureEngine(): Promise<EditorEngine> {
     if (this._engine) return Promise.resolve(this._engine);
     try {
       if (!this.isConnected && this._externalAdapter) {
@@ -3254,7 +3254,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
   /** Last versions the statechange handler worked from; reset for each engine. */
   private _lastTracksVersion = -1;
   private _lastMixerVersion = -1;
-  private _buildEngine(): PlaylistEngine {
+  private _buildEngine(): EditorEngine {
     if (!this._externalAdapter) {
       throw new Error(noAdapterError());
     }
@@ -3280,7 +3280,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     adapter.setPpqn?.(this._ppqn);
     this.ppqn = adapter.ppqn;
 
-    const engine = new PlaylistEngine({
+    const engine = new EditorEngine({
       adapter,
       arrangement: this._arrangement,
       sampleRate: adapter.audioContext.sampleRate,
@@ -3369,8 +3369,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       this._annotations.deriveSecondsCaches();
     }
   }
-  private _onEngineStop(engine: PlaylistEngine): void {
-    // Fires synchronously from PlaylistEngine.stop() (see engine CLAUDE.md
+  private _onEngineStop(engine: EditorEngine): void {
+    // Fires synchronously from EditorEngine.stop() (see engine CLAUDE.md
     // "Bounded playback" / #608) — reached via EITHER a consumer-initiated
     // stop (editor.stop(), or a seek-adjacent stop+reschedule guarded by
     // _inSeekTransition — pointer-handler seek, seekTo, splitAtPlayhead,
@@ -3462,7 +3462,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
    * non-null `editor.engine` before any track has been loaded — useful for
    * wiring analyzers, effects, or master taps before content arrives.
    */
-  async ready(): Promise<PlaylistEngine> {
+  async ready(): Promise<EditorEngine> {
     return this._ensureEngine();
   }
   /**
@@ -3939,7 +3939,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       this.dispatchEvent(new CustomEvent('daw-play', { bubbles: true, composed: true }));
     } catch (err) {
       // _startPlayhead() above runs BEFORE engine.play() (see the ordering
-      // comment above), so a throwing engine.play() (PlaylistEngine rolls
+      // comment above), so a throwing engine.play() (EditorEngine rolls
       // back its own state and rethrows on adapter.play() failure) leaves a
       // dangling rAF loop unless we undo the pre-start here — mirrors stop().
       this._stopPlayhead();

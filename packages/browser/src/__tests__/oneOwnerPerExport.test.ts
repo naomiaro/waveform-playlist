@@ -185,7 +185,7 @@ describe('one owner per exported name (#770)', () => {
     expect(names.get('core')!.has('samplesToPixels')).toBe(true);
     expect(names.get('core')!.has('SnapTo')).toBe(true);
     expect(names.get('browser/tone')!.has('useExportWav')).toBe(true);
-    expect(names.get('browser')!.has('WaveformPlaylistProvider')).toBe(true);
+    expect(names.get('browser')!.has('WebAudioProvider')).toBe(true);
     expect(names.get('ui-components')!.has('BaseCheckbox')).toBe(true);
     const shared: string[] = [];
     const isPartOf = (part: string, main: string) =>
@@ -229,5 +229,79 @@ describe('no fixed element ids (maintainer, 2026-11-13: "we should never have fi
       '<input id="master-gain" />\n<label htmlFor={\'x\'}>\n<div aria-labelledby="title" />';
     expect([...sample.matchAll(FIXED_ID)]).toHaveLength(3);
     expect([...'<input id={id} /> <a trackId="t1" />'.matchAll(FIXED_ID)]).toHaveLength(0);
+  });
+});
+
+// Kept in this file because it is the same scan of the same entries.
+describe('no exported name says "Playlist" (#781)', () => {
+  // The React API is a multitrack editor and a single-element player, not a
+  // playlist. The package scope `@waveform-playlist/*` is not a name (#670).
+  const entries = ALL_PACKAGES.flatMap(entriesOf);
+  const names = new Map(entries.map(([entry, file]) => [entry, exportedNames(file)]));
+
+  it('no entry point exports a name containing "Playlist"', () => {
+    const found = [...names].flatMap(([entry, exported]) =>
+      [...exported].filter((name) => /playlist/i.test(name)).map((name) => `${entry}: ${name}`)
+    );
+    expect(found).toEqual([]);
+  });
+
+  it('the new names are exported, each by its package', () => {
+    const owners = (name: string) => [...names].filter(([, s]) => s.has(name)).map(([e]) => e);
+    expect(
+      Object.fromEntries(
+        [
+          'WebAudioProvider',
+          'WebAudioProviderProps',
+          'MediaElementProvider',
+          'MediaElementProviderProps',
+          'useAudioSettings',
+          'useDisplaySettings',
+          'useZoom',
+          'useTimeline',
+          'useMixer',
+          'AudioSettingsContextValue',
+          'DisplaySettingsContextValue',
+          'ZoomContextValue',
+          'TimelineContextValue',
+          'MixerContextValue',
+          'WaveformFrame',
+          'WaveformFrameProps',
+          'WaveformErrorBoundary',
+          'WaveformErrorBoundaryProps',
+          'WaveformViewInfoContext',
+          'WaveformViewInfo',
+          'useWaveformViewInfo',
+          'WaveformTheme',
+          'EditorEngine',
+          'EditorEngineOptions',
+        ].map((name) => [name, owners(name)])
+      )
+    ).toEqual({
+      WebAudioProvider: ['browser'],
+      WebAudioProviderProps: ['browser'],
+      MediaElementProvider: ['browser'],
+      MediaElementProviderProps: ['browser'],
+      useAudioSettings: ['browser'],
+      useDisplaySettings: ['browser'],
+      useZoom: ['browser'],
+      useTimeline: ['browser'],
+      useMixer: ['browser'],
+      AudioSettingsContextValue: ['browser'],
+      DisplaySettingsContextValue: ['browser'],
+      ZoomContextValue: ['browser'],
+      TimelineContextValue: ['browser'],
+      MixerContextValue: ['browser'],
+      WaveformFrame: ['ui-components'],
+      WaveformFrameProps: ['ui-components'],
+      WaveformErrorBoundary: ['ui-components'],
+      WaveformErrorBoundaryProps: ['ui-components'],
+      WaveformViewInfoContext: ['ui-components'],
+      WaveformViewInfo: ['ui-components'],
+      useWaveformViewInfo: ['ui-components'],
+      WaveformTheme: ['ui-components'],
+      EditorEngine: ['engine'],
+      EditorEngineOptions: ['engine'],
+    });
   });
 });

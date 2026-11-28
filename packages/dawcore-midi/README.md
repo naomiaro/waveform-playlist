@@ -35,13 +35,13 @@ Note timings are in seconds, already tempo-adjusted by `@tonejs/midi`. Tracks wi
 
 ## Loading tracks for an arrangement
 
-`loadMidiTracks(src, options)` loads a URL, a `File` or a `Blob` as `ClipTrack[]` with `kind: 'midi'`, one track per MIDI track of the file (one in all with `flatten`). It is a function, not a hook: the app keeps its own loading and error state and adds the tracks to the arrangement that `WaveformPlaylistProvider` plays. Every call makes new track and clip ids.
+`loadMidiTracks(src, options)` loads a URL, a `File` or a `Blob` as `ClipTrack[]` with `kind: 'midi'`, one track per MIDI track of the file (one in all with `flatten`). It is a function, not a hook: the app keeps its own loading and error state and adds the tracks to the arrangement that `WebAudioProvider` plays. Every call makes new track and clip ids.
 
 ```tsx
 import { useEffect, useState } from 'react';
 import { loadMidiTracks } from '@dawcore/midi';
 import { getGlobalAudioContext } from '@waveform-playlist/playout';
-import { WaveformPlaylistProvider, useCreateArrangement } from '@waveform-playlist/browser';
+import { WebAudioProvider, useCreateArrangement } from '@waveform-playlist/browser';
 
 function MidiPlaylist() {
   // Starts empty; the MIDI tracks are added once the file has loaded
@@ -74,9 +74,9 @@ function MidiPlaylist() {
 
   // Rendered once the tracks are in: the playlist's ready happens once per mount
   return (
-    <WaveformPlaylistProvider arrangement={arrangement}>
+    <WebAudioProvider arrangement={arrangement}>
       {/* your UI */}
-    </WaveformPlaylistProvider>
+    </WebAudioProvider>
   );
 }
 ```

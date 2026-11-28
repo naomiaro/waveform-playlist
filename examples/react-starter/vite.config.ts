@@ -3,7 +3,7 @@ import path from 'node:path';
 
 const repoRoot = path.resolve(import.meta.dirname, '../..');
 
-// Full multitrack starter: WaveformPlaylistProvider on the default Tone.js
+// Full multitrack starter: WebAudioProvider on the default Tone.js
 // engine. Unlike the media-element-player example, this path DOES resolve
 // `@waveform-playlist/playout` and `tone` — the provider dynamically imports
 // them when no `createAdapter` prop is given. Workspace packages resolve from
