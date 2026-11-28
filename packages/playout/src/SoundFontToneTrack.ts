@@ -3,6 +3,7 @@ import { Track, gainToDb, createPanStage, type PanStage } from '@waveform-playli
 import type { TrackEffectsFunction } from './ToneTrack';
 import type { PlayableTrack, MidiClipInfo } from './MidiToneTrack';
 import type { SoundFontCache } from './SoundFontCache';
+import { noteInWindow } from './midiWindow';
 
 export interface SoundFontToneTrackOptions {
   clips: MidiClipInfo[];
@@ -297,10 +298,12 @@ export class SoundFontToneTrack implements PlayableTrack {
       const absClipEnd = absClipStart + clipInfo.duration;
 
       if (absClipStart < transportOffset && absClipEnd > transportOffset) {
+        // Notes that should be sounding now, inside the clip's window
         for (const note of clipInfo.notes) {
-          const adjustedTime = note.time - clipInfo.offset;
-          const noteAbsStart = absClipStart + Math.max(0, adjustedTime);
-          const noteAbsEnd = noteAbsStart + note.duration;
+          const sounding = noteInWindow(note, clipInfo);
+          if (!sounding) continue;
+          const noteAbsStart = absClipStart + sounding.start;
+          const noteAbsEnd = noteAbsStart + sounding.duration;
 
           if (noteAbsStart < transportOffset && noteAbsEnd > transportOffset) {
             const remainingDuration = noteAbsEnd - transportOffset;

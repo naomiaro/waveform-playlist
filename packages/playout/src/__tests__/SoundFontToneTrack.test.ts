@@ -368,3 +368,53 @@ describe('SoundFontToneTrack duration', () => {
     expect(track.duration).toBe(10);
   });
 });
+
+describe('SoundFontToneTrack startMidClipSources keeps to the clip window (#838)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockPartInstances.length = 0;
+  });
+
+  const notes = [
+    { midi: 60, name: 'C4', time: 0.25, duration: 0.5, velocity: 0.8 },
+    { midi: 64, name: 'E4', time: 0.75, duration: 0.5, velocity: 0.6 },
+    { midi: 67, name: 'G4', time: 1.5, duration: 0.25, velocity: 1 },
+  ];
+  const cache = { isLoaded: true, getAudioBuffer: vi.fn(() => null) } as unknown as SoundFontCache;
+
+  // The halves of a clip split at 1 s, with what each start of a note was given.
+  function halves() {
+    const track = new SoundFontToneTrack({
+      clips: [
+        { notes, startTime: 0, duration: 1, offset: 0 },
+        { notes, startTime: 1, duration: 1, offset: 1 },
+      ],
+      track: makeTrack(),
+      soundFontCache: cache,
+    });
+    const started: Array<[number, number]> = [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    vi.spyOn(track as any, 'triggerNote').mockImplementation((...args: unknown[]) => {
+      started.push([args[0] as number, Number((args[1] as number).toFixed(6))]);
+    });
+    return { track, started };
+  }
+
+  it('the right half starts only the notes of its window, for what is left of them', () => {
+    const { track, started } = halves();
+    track.startMidClipSources(1.1, 0.1);
+    expect(started).toEqual([[64, 0.15]]);
+  });
+
+  it('nothing is started where the window holds no sounding note', () => {
+    const { track, started } = halves();
+    track.startMidClipSources(1.3, 0.1);
+    expect(started).toEqual([]);
+  });
+
+  it('the left half cuts a crossing note at the split', () => {
+    const { track, started } = halves();
+    track.startMidClipSources(0.9, 0.1);
+    expect(started).toEqual([[64, 0.1]]);
+  });
+});

@@ -496,4 +496,23 @@ describe('splitAtPlayhead on a MIDI clip (#838)', () => {
     expect(events[0].detail.rightClipId).toBe(clips[1].id);
     engine.dispose();
   });
+
+  it('while playing: stops, splits, and plays again from the playhead', async () => {
+    const { splitAtPlayhead } = await import('../interactions/split-handler');
+    const engine = await engineWithMidiTrack();
+    const calls: string[] = [];
+    const result = splitAtPlayhead({
+      effectiveSampleRate: 48000,
+      currentTime: 1.0,
+      isPlaying: true,
+      engine,
+      dispatchEvent: () => true,
+      stop: () => calls.push('stop'),
+      play: (time?: number) =>
+        calls.push(`play ${time} with ${engine.getState().tracks[0].clips.length} clips`),
+    });
+    expect(result).toBe(true);
+    expect(calls).toEqual(['stop', 'play 1 with 2 clips']);
+    engine.dispose();
+  });
 });

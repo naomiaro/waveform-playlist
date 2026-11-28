@@ -136,8 +136,9 @@ export function calculateSplitPoint(splitSample: number, samplesPerPixel: number
  * A MIDI clip's halves both keep its whole `midiNotes` list (the same array),
  * `midiChannel` and `midiProgram` (#838): like an audio clip's buffer, the notes
  * are the source and each half is a window on them (`offsetSamples` and
- * `durationSamples`), which is what playback and the piano roll draw. A note
- * that crosses the split sounds in both halves, cut at the split.
+ * `durationSamples`), the notes the Tone MIDI tracks play and the piano roll
+ * draws. A note that crosses the split is released by the left half at the
+ * split and struck again there by the right half.
  * The left clip keeps the original's `id`; the right clip gets a new one.
  * If the clip has a name, suffixes " (1)" and " (2)" are appended.
  *

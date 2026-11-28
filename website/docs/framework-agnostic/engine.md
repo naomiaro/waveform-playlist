@@ -221,7 +221,7 @@ engine.splitClip(trackId: string, clipId: string, atSample: number): void;
 
 A split keeps the clip's `id` on the left half and gives the right half a new one, so whatever names the clip (a selection, an element, a cache keyed by id) follows its left half. An undo brings the whole clip back under the same id.
 
-A MIDI clip splits the same way. Both halves keep the clip's whole `midiNotes` array, its `midiChannel` and its `midiProgram`; as with audio, each half is a window on that source (`offsetSamples` and `durationSamples`), and playback and the piano roll use only the notes inside it. A note that crosses the split is cut there: the left half plays it up to the split, the right half from the split.
+A MIDI clip splits the same way. Both halves keep the clip's whole `midiNotes` array, its `midiChannel` and its `midiProgram`; as with audio, each half is a window on that source (`offsetSamples` and `durationSamples`). The piano roll draws only the notes inside a clip's window, and the Tone adapter (`@waveform-playlist/playout`, the adapter that plays MIDI) plays only those. A note that crosses the split is played by both halves: the left half releases it at the split and the right half strikes it again there. A SoundFont sample that does not loop (a piano, a drum) rings for its whole length, also past the split.
 
 All three methods:
 - Validate track and clip IDs (warn to console if not found)

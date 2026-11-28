@@ -21,6 +21,7 @@ import {
   type PanStage,
 } from '@waveform-playlist/core';
 import type { TrackEffectsFunction } from './ToneTrack';
+import { noteInWindow } from './midiWindow';
 
 /**
  * Shared interface for tracks managed by TonePlayout.
@@ -311,11 +312,12 @@ export class MidiToneTrack implements PlayableTrack {
       const absClipEnd = absClipStart + clipInfo.duration;
 
       if (absClipStart < transportOffset && absClipEnd > transportOffset) {
-        // Find notes that should be currently sounding
+        // Find notes that should be currently sounding, inside the clip's window
         for (const note of clipInfo.notes) {
-          const adjustedTime = note.time - clipInfo.offset;
-          const noteAbsStart = absClipStart + Math.max(0, adjustedTime);
-          const noteAbsEnd = noteAbsStart + note.duration;
+          const sounding = noteInWindow(note, clipInfo);
+          if (!sounding) continue;
+          const noteAbsStart = absClipStart + sounding.start;
+          const noteAbsEnd = noteAbsStart + sounding.duration;
 
           if (noteAbsStart < transportOffset && noteAbsEnd > transportOffset) {
             const remainingDuration = noteAbsEnd - transportOffset;
