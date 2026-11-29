@@ -201,7 +201,9 @@ If the adapter throws while an engine applies audio that arrived, there is no ca
 A source is `failed` in two cases:
 
 - **Its load failed** (the fetch, the decode, or getting the audio context). No track changes. `arrangement.retry(src)` starts it again; nothing else does.
-- **A clip in the current tracks could not be made from its audio**: an `offset` at or past the end of the audio, or a `start`, `offset` or `duration` that is not a usable number. That clip stays a loading clip, the error's message is `clip "<id>": <reason>`, and other clips of the same source are still loaded. `retry` does nothing here. Only a clip in the current tracks counts: replacing or removing the clip clears the failure at once, also while an undo step still holds it, and an undo that brings the clip back brings the failure back.
+- **A clip in the current tracks could not be made from its audio**: a `start`, `offset` or `duration` that is not a usable number. That clip stays a loading clip, the error's message is `clip "<id>": <reason>`, and other clips of the same source are still loaded. `retry` does nothing here. Only a clip in the current tracks counts: replacing or removing the clip clears the failure at once, also while an undo step still holds it, and an undo that brings the clip back brings the failure back.
+
+A clip whose `offset` is at or past the end of its audio has nothing of it left: it is removed from every state when the audio arrives, with a console warning, and is not an undo step. Its source is not failed: it stays `loaded` while another clip names it, and leaves `sources` otherwise.
 
 `createArrangement({ loadSource })` replaces how a source becomes an `AudioBuffer`. The default is the exported `defaultLoadSource`: `fetch` for a string, `arrayBuffer()` for a `Blob` or `File`, then `audioContext.decodeAudioData`, with the abort signal checked after each step.
 

@@ -993,13 +993,30 @@ export class ArrangementImpl implements Arrangement {
   /** These clip objects of a track out of every state, with no undo step and nothing announced. */
   private _purgeClipObjects(trackId: string, clips: ReadonlySet<object>): void {
     const base = this._transaction?.state ?? null;
+    const top = this._history.undo[this._history.undo.length - 1];
     const purged = purgeClipObjects(this._history, this._currentState(), trackId, clips, base);
-    if (purged.history !== this._history) this._gesture = null;
+    if (purged.history !== this._history && this._gesture) {
+      // As in `_writeMixerThrough` (#909): the gesture goes on while the step
+      // on top is the one it joined, as the purge left it (`dropRepeats`
+      // keeps the older of two equal steps); its `before` is purged too.
+      const newTop = purged.history.undo[purged.history.undo.length - 1];
+      if (top !== undefined && newTop !== undefined && sameState(newTop, purged.strip(top))) {
+        this._gesture = {
+          ...this._gesture,
+          before: mapHistoryStates(this._gesture.before, purged.strip),
+        };
+      } else {
+        this._gesture = null;
+      }
+    }
     this._history = purged.history;
     if (this._transaction && purged.base) {
       this._transaction = { ...this._transaction, state: purged.base };
     }
-    this._tracks = purged.current.tracks;
+    // The current tracks change only when they held a removed clip: an equal
+    // earlier object put in their place would announce a change nobody sees.
+    const held = this._tracks.some((t) => t.id === trackId && t.clips.some((c) => clips.has(c)));
+    if (held) this._tracks = purged.current.tracks;
   }
 
   /**

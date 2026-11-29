@@ -212,13 +212,15 @@ export function purgeClipObjects(
   trackId: string,
   clips: ReadonlySet<object>,
   base: SavedState | null = null
-): { history: History; current: SavedState; base: SavedState | null } {
-  return purgeStates(
-    history,
-    current,
-    stateWithoutClip(history, current, trackId, (c) => clips.has(c), base),
-    base
-  );
+): {
+  history: History;
+  current: SavedState;
+  base: SavedState | null;
+  /** What the purge made of each state, for one the caller holds (a gesture's). */
+  strip: (state: SavedState) => SavedState;
+} {
+  const strip = stateWithoutClip(history, current, trackId, (c) => clips.has(c), base);
+  return { ...purgeStates(history, current, strip, base), strip };
 }
 
 type SavedTrack = SavedState['tracks'][number];

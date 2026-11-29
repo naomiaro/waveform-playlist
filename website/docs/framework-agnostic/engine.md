@@ -553,7 +553,7 @@ A source is `failed` in two cases:
 | --- | --- | --- | --- |
 | The load failed: the fetch, the decode, or getting the audio context | No track changes; the clips stay loading clips | What the loader rejected with | `arrangement.retry(src)` starts the load again. Nothing else does |
 | A clip in the current tracks cannot be made from the audio: its `start`, `offset` or `duration` is not a usable number | That clip stays a loading clip; other clips of the same source are loaded | An `Error` with the message `clip "<id>": <reason>` | When that clip is no longer in the current tracks. `retry()` does nothing |
-| Nothing of a clip's audio is left after its `offset` (the offset is at or past the end of the audio) | That clip is removed from every state that holds it, with a console warning; not an undo step, and a step that only added it is dropped | None: the source is `loaded` | Nothing to do |
+| Nothing of a clip's audio is left after its `offset` (the offset is at or past the end of the audio) | That clip is removed from every state that holds it, with a console warning; not an undo step, and a step that only added it is dropped | None: the source is not failed (`loaded` while another clip names it; otherwise it leaves `sources`) | Nothing to do |
 
 For the second case, replace or remove the clip with `updateTrack()`: the failure is cleared at once. Only clips in the current tracks count, so an undo step that still holds the clip does not keep the failure, and an undo that brings the clip back brings the failure back.
 

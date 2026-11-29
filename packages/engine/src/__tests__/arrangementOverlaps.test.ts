@@ -341,3 +341,53 @@ describe('a clip with nothing of its audio left is removed when the audio arrive
     expect(clipOf(arrangement, 'A', 'U')).toMatchObject({ startSample: 3 * SECOND });
   });
 });
+
+describe('a removal in the same pass as other arrivals (#962 review, round 5)', () => {
+  it('an arrival is not cut against a clip the same pass removes', async () => {
+    const { arrangement, loads } = await loadingSetup([
+      track('A', [
+        loading('L1', 0, { src: 'x.opus' }),
+        loading('L2', 2, { src: 'x.opus', offset: 10 }),
+      ]),
+    ]);
+    loads.settle('x.opus', fakeBuffer(5));
+    await flush();
+    expect(clipOf(arrangement, 'A', 'L2')).toBeUndefined();
+    expect(spanOf(clipOf(arrangement, 'A', 'L1'))).toEqual([0, 5 * SECOND, 0]);
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('ran into'));
+  });
+
+  it('a removal from stored states only announces nothing', async () => {
+    const { arrangement, loads } = await loadingSetup([track('A', [clip('a1', 0)])]);
+    arrangement.updateTrack('A', (t) => ({
+      ...t,
+      clips: [...t.clips, loading('L', 2, { offset: 5 })],
+    }));
+    // L only in an undo state: the current track no longer holds it.
+    arrangement.updateTrack('A', (t) => ({ ...t, clips: t.clips.filter((c) => c.id !== 'L') }));
+    await flush();
+    const told = vi.fn();
+    arrangement.subscribe(told);
+    const version = arrangement.tracksVersion;
+    loads.settle('L.opus', fakeBuffer(4));
+    await flush();
+    expect(told).not.toHaveBeenCalled();
+    expect(arrangement.tracksVersion).toBe(version);
+  });
+
+  it('a fader drag open at the arrival stays one undo step', async () => {
+    const { arrangement, loads } = await loadingSetup([track('A', [clip('a1', 0)])]);
+    arrangement.updateTrack('A', (t) => ({
+      ...t,
+      clips: [...t.clips, loading('L', 2, { offset: 5 })],
+    }));
+    await flush();
+    arrangement.setTrackVolume('A', 0.9, { gesture: 'g' });
+    arrangement.setTrackVolume('A', 0.8, { gesture: 'g' });
+    loads.settle('L.opus', fakeBuffer(4));
+    await flush();
+    arrangement.setTrackVolume('A', 0.7, { gesture: 'g' });
+    arrangement.undo();
+    expect(arrangement.getMixer().get('A')?.volume).toBe(1);
+  });
+});

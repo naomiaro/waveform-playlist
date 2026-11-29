@@ -244,11 +244,9 @@ export class ArrangementSources {
       let next = track;
       if (this._sourcesOf(track).loading.length > 0) {
         trackIdNow = track.id;
-        const clips = fitArrivals(
-          track.clips,
-          track.clips.map((clip) => (isLoadingClip(clip) ? switched(clip) : clip)),
-          refuse
-        );
+        const mapped = track.clips.map((clip) => (isLoadingClip(clip) ? switched(clip) : clip));
+        // A clip this pass removes is not a neighbour to be cut against.
+        const clips = fitArrivals(track.clips, mapped, refuse, removals.get(track.id));
         if (clips.some((clip, i) => clip !== track.clips[i])) next = { ...track, clips };
       }
       seen.set(track, next);
@@ -349,7 +347,8 @@ export class ArrangementSources {
 function fitArrivals(
   before: readonly (AudioClip | LoadingClip)[],
   after: (AudioClip | LoadingClip)[],
-  refuse: (clip: LoadingClip, reason: string) => LoadingClip
+  refuse: (clip: LoadingClip, reason: string) => LoadingClip,
+  removed: ReadonlySet<LoadingClip> = new Set()
 ): (AudioClip | LoadingClip)[] {
   const arrived = after
     .map((_, i) => i)
@@ -360,7 +359,7 @@ function fitArrivals(
   for (const i of arrived) {
     const clip = result[i] as AudioClip;
     const others = trackClipSpans(
-      result.filter((_, j) => j !== i),
+      result.filter((c, j) => j !== i && !(isLoadingClip(c) && removed.has(c))),
       clip.sampleRate
     );
     const loading = before[i] as LoadingClip;
