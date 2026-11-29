@@ -51,6 +51,7 @@ import {
   mapHistoryTracks,
   purgeClip,
   purgeClipObjects,
+  stateWithoutClip,
   purgeTrack,
   pushStep,
   redoStep,
@@ -182,6 +183,8 @@ export class ArrangementImpl implements Arrangement {
    * switch to loaded clips and `undoable: false` reach it too.
    */
   private _gesture: { readonly id: string; readonly before: History } | null = null;
+  /** Whether the last pass removed a clip with nothing of its audio left (#859). */
+  private _purgedInPass = false;
   private _timeBase: ArrangementTimeBase | null;
   /** The ppqn the stored ticks are counted in. Null until an engine has attached. */
   private _tickPpqn: number | null;
@@ -948,7 +951,11 @@ export class ArrangementImpl implements Arrangement {
   /** Declare the sources every state names, and switch the clips whose audio is there. */
   private _syncSources(): readonly ArrangementTrack[] | null {
     this._sources.declare(this._heldStates());
-    return this._switchLoaded();
+    const switched = this._switchLoaded();
+    // The pass removed a clip with nothing of its audio left (#859): it may
+    // have been the last to name its source.
+    if (this._purgedInPass) this._sources.declare(this._heldStates());
+    return switched;
   }
 
   /** The stored states changed with nothing to announce: the sources they name may have. */
@@ -985,7 +992,9 @@ export class ArrangementImpl implements Arrangement {
     // A clip with nothing of its audio left is taken out of every state
     // (maintainer, #859), as `removeClip(…, { undoable: false })` takes one:
     // a step that only added it no longer differs, and is dropped.
-    for (const [trackId, clips] of pass.removals()) this._purgeClipObjects(trackId, clips);
+    const removals = pass.removals();
+    this._purgedInPass = removals.size > 0;
+    for (const [trackId, clips] of removals) this._purgeClipObjects(trackId, clips);
     this._decidePanLaws();
     return this._tracks === previous ? null : previous;
   }
@@ -1000,14 +1009,18 @@ export class ArrangementImpl implements Arrangement {
       // on top is the one it joined, as the purge left it (`dropRepeats`
       // keeps the older of two equal steps); its `before` is purged too.
       const newTop = purged.history.undo[purged.history.undo.length - 1];
-      if (top !== undefined && newTop !== undefined && sameState(newTop, purged.strip(top))) {
-        this._gesture = {
-          ...this._gesture,
-          before: mapHistoryStates(this._gesture.before, purged.strip),
-        };
-      } else {
+      if (!(top !== undefined && newTop !== undefined && sameState(newTop, purged.strip(top)))) {
         this._gesture = null;
       }
+    }
+    if (this._gesture) {
+      // The history the gesture puts back when it returns to where it began
+      // can hold the clip too (a redo step its push cleared): strip it there,
+      // walked against the current state, so an equal step becomes the same
+      // object and `_dropReturnedGestureStep`'s `dropRepeats` drops it.
+      const { before } = this._gesture;
+      const strip = stateWithoutClip(before, this._currentState(), trackId, (c) => clips.has(c));
+      this._gesture = { ...this._gesture, before: mapHistoryStates(before, strip) };
     }
     this._history = purged.history;
     if (this._transaction && purged.base) {

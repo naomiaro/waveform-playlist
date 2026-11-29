@@ -391,3 +391,36 @@ describe('a removal in the same pass as other arrivals (#962 review, round 5)', 
     expect(arrangement.getMixer().get('A')?.volume).toBe(1);
   });
 });
+
+describe('a removal and what a gesture keeps (#962 review, round 6)', () => {
+  it("reaches the gesture's saved history: no redo that does nothing", async () => {
+    const { arrangement, loads } = await loadingSetup([track('A', [clip('a1', 0)])]);
+    arrangement.updateTrack('A', (t) => ({
+      ...t,
+      clips: [...t.clips, loading('L', 2, { src: 'x.opus', offset: 10 })],
+    }));
+    arrangement.undo(); // L only in redo
+    arrangement.setTrackVolume('A', 0.5, { gesture: 'g' }); // the push clears redo: L in the gesture's before
+    await flush();
+    loads.settle('x.opus', fakeBuffer(5));
+    await flush();
+    arrangement.setTrackVolume('A', 1, { gesture: 'g' }); // back: the gesture's history returns
+    // The redo step held only L, which is gone: nothing to redo.
+    expect(arrangement.canRedo).toBe(false);
+  });
+
+  it('a source whose last clip a change removes leaves `sources`', async () => {
+    const { arrangement, loads } = await loadingSetup([
+      track('A', [clip('a1', 0), loading('K', 2, { src: 'x.opus', duration: 1 })]),
+    ]);
+    loads.settle('x.opus', fakeBuffer(5));
+    await flush();
+    // x is loaded. setTracks keeps no history: the only clip on x after it is
+    // G, with nothing left after its offset, removed inside setTracks.
+    arrangement.setTracks([
+      track('A', [clip('a1', 0), loading('G', 4, { src: 'x.opus', offset: 10 })]),
+    ]);
+    expect(clipOf(arrangement, 'A', 'G')).toBeUndefined();
+    expect([...arrangement.sources.getSnapshot().sources.keys()]).toEqual([]);
+  });
+});
