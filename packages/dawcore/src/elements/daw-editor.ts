@@ -607,6 +607,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       if (info.type === 'remove' || info.type === 'restore' || info.type === 'update') {
         this._clearSelectionIfUnlisted();
       }
+      // setTracks keeps the selection (the engine's rule); a track it brings
+      // back is the engine's selection again (an entry meanwhile gave it null).
+      if (info.type === 'set') this._handSelectionToEngine();
       this._watchDrags();
       if (arrangement.tracksVersion === tracksVersion) return;
       tracksVersion = arrangement.tracksVersion;

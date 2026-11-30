@@ -136,16 +136,24 @@ export abstract class TrackSliderElement extends TrackControlElement {
     this.requestUpdate();
   };
 
-  /** The formatters already warned about, by function (one warning each). */
-  private _warnedFormatters = new WeakSet<Formatter>();
+  /** The formatters already warned about (the value as set: one warning each). */
+  private _warnedFormatters = new Set<unknown>();
 
-  /** An app formatter, guarded: a throw or a non-string gives the English default, warned once. */
-  private _format(name: string, fn: Formatter, value: number, fallback: Formatter): string {
+  /**
+   * An app formatter, guarded: not a function, a throw or a non-string
+   * gives the English default, warned once per value set (a render never
+   * breaks).
+   */
+  private _format(name: string, fn: unknown, value: number, fallback: Formatter): string {
     const warn = (detail: string) => {
       if (this._warnedFormatters.has(fn)) return;
       this._warnedFormatters.add(fn);
       warnOnce(this, this._problem(name, detail));
     };
+    if (typeof fn !== 'function') {
+      warn('is not a function');
+      return fallback(value);
+    }
     try {
       const out = fn(value);
       if (typeof out === 'string') return out;

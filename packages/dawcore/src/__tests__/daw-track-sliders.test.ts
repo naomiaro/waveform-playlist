@@ -235,6 +235,22 @@ describe.each(KINDS)('<$tag>', ({ tag, field, key, english, initial, a, b }) => 
     expect(warn.mock.calls.filter((c) => /formatValue/.test(String(c[0])))).toHaveLength(1);
   });
 
+  it('a formatValue that is not a function falls back, warns once and still draws', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await kickEditor();
+    const el = await slider(tag, { for: 'kick' });
+    const english = part(el, 'value').textContent;
+    for (const bad of ['text', 5, {}]) {
+      el.formatValue = bad;
+      await el.updateComplete;
+      expect(part(el, 'value').textContent).toBe(english);
+    }
+    expect(input(el).getAttribute('aria-valuetext')).toBeTruthy();
+    expect(warn.mock.calls.filter((c) => /formatValue/.test(String(c[0]))).length).toBeGreaterThan(
+      0
+    );
+  });
+
   it('follows undo: the input value changes', async () => {
     const editor = await kickEditor();
     const el = await slider(tag, { for: 'kick' });

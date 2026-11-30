@@ -246,6 +246,17 @@ describe('the editor owns the selection across engines', () => {
     await vi.waitFor(() => expect(engineSelection(editor)).toBe(waiting));
   });
 
+  it('a track setTracks brings back is selected in the engine again, after another entry', async () => {
+    const { editor, ids } = await editorWithTracks('A');
+    editor.selectedTrackId = ids[0];
+    const tracks = editor._arrangement.getTracks();
+    editor._arrangement.setTracks([]);
+    await editor.addTrack(midi('B'));
+    editor._arrangement.setTracks(tracks);
+    expect(editor.selectedTrackId).toBe(ids[0]);
+    expect(engineSelection(editor)).toBe(ids[0]);
+  });
+
   it('a timeline click selection survives an engine rebuild', async () => {
     const { editor, ids } = await editorWithTracks('A', 'B');
     const seen = selectEvents(editor);
