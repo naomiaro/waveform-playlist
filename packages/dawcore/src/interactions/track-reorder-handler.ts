@@ -66,7 +66,10 @@ export class TrackReorderHandler {
       };
     });
     this._fromIndex = this._rows.findIndex((r) => r.trackId === trackId);
-    if (this._fromIndex === -1) {
+    // A row with no box (an editor with no layout: display: none, a closed
+    // <details>) measures every row at zero, and one pixel of movement would
+    // send the track to an end: refused (#484).
+    if (this._fromIndex === -1 || !(this._rows[this._fromIndex].height > 0)) {
       this._rows = [];
       return;
     }

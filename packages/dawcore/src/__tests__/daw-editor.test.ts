@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { installSpecs } from '../../../../scripts/build/install-specs.mjs';
-import { makeFakeAdapter, mountEditor } from './helpers/editor-harness';
+import { makeFakeAdapter, mountEditor, stubTrackRowRects } from './helpers/editor-harness';
 import { probeListeners, type ListenerProbe } from './helpers/listener-probe';
 
 // What each dawcore hint names (#884): a caret on the version in the manifests
@@ -232,6 +232,7 @@ describe('DawEditorElement: the listeners of a connection (D8, #848)', () => {
   });
 
   it('a removed editor does not begin a reorder drag or answer an Escape; a reconnected one does', async () => {
+    stubTrackRowRects();
     const editor = await mountEditor({
       html: '<daw-track id="kick" name="Kick" kind="midi"></daw-track>',
       before: (e) => e.setAttribute('track-reordering', ''),

@@ -274,3 +274,36 @@ describe('TrackReorderHandler: the target follows the pointer movement (#484)', 
     expect(host.reorderTrack).toHaveBeenCalledWith('a', 1);
   });
 });
+
+describe('TrackReorderHandler: a row with no box is not grabbed (#484, disable-detached)', () => {
+  // An editor with no layout (display: none, a closed <details>) measures
+  // every row at zero: one pixel of movement would send the track to an end.
+  it('the dragged row has height 0: no drag, nothing styled, no listener', () => {
+    const rows = [makeRow('a', 0, 0), makeRow('b', 0, 0), makeRow('c', 0, 0)];
+    const lanes = [makeLane('a', 0, 0), makeLane('b', 0, 0), makeLane('c', 0, 0)];
+    const host = makeHost(rows, lanes);
+    const handler = new TrackReorderHandler(host);
+    const grip = document.createElement('button');
+    const probe = probeListeners(grip);
+    handler.onGrab('b', new PointerEvent('pointerdown', { pointerId: 1, clientY: 300 }), grip);
+    expect(handler.isActive).toBe(false);
+    expect(handler.draggedTrack).toBeNull();
+    expect(probe.live()).toBe(0);
+    expect(lanes.some((l) => l.hasAttribute('data-track-drag-source'))).toBe(false);
+    expect([...rows, ...lanes].map((el) => el.style.cssText)).toEqual(['', '', '', '', '', '']);
+    grip.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientY: 301 }));
+    grip.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientY: 301 }));
+    expect(host.reorderTrack).not.toHaveBeenCalled();
+  });
+
+  it('a row with a box grabs as before, with the others at zero', () => {
+    const rows = [makeRow('a', 0, 0), makeRow('b', 0, 80)];
+    const handler = new TrackReorderHandler(makeHost(rows));
+    handler.onGrab(
+      'b',
+      new PointerEvent('pointerdown', { pointerId: 1, clientY: 40 }),
+      document.createElement('button')
+    );
+    expect(handler.isActive).toBe(true);
+  });
+});

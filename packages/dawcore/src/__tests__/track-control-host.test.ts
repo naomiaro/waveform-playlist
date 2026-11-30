@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { createArrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
-import { appendTrackElement, mountEditor, tick } from './helpers/editor-harness';
+import { appendTrackElement, mountEditor, stubTrackRowRects, tick } from './helpers/editor-harness';
 import { trackControlHostOf, type TrackControlHost } from '../interactions/track-control-host';
 
 // The internal channel the track-control elements follow: the editor calls
@@ -239,6 +239,8 @@ describe('the track-control channel', () => {
 });
 
 describe('position, the reorder flag and the drag (#484)', () => {
+  // The editor's rows have a box (a grab on a row without one is refused).
+  beforeEach(() => stubTrackRowRects());
   async function editorWithTwo(): Promise<{ editor: Editor; ids: string[] }> {
     const editor: Editor = await mountEditor();
     const a = await appendTrackElement(editor, { name: 'A', midi: { notes: NOTES } });

@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach, beforeEach } from 'vitest';
 import { createArrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
-import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
+import { makeFakeAdapter, mountEditor, stubTrackRowRects, tick } from './helpers/editor-harness';
 
 const states = new WeakMap<HTMLElement, Set<string>>();
 const proto = HTMLElement.prototype as unknown as { attachInternals?: () => unknown };
@@ -435,6 +435,8 @@ describe('<daw-move-track-button> for a track the page removed and Undo brought 
 
 describe.each(MODES)('<daw-track-grip> linked by %s', (mode) => {
   const grip = (editor: Any, domId: string) => linkedTo(mode, 'daw-track-grip', editor, domId);
+  // The editor's rows have a box (a grab on a row without one is refused).
+  beforeEach(() => stubTrackRowRects());
 
   it('pointerdown begins the editor drag with the grip element and prevents the default', async () => {
     const editor = await reorderEditor();
@@ -524,6 +526,7 @@ describe.each(MODES)('<daw-track-grip> linked by %s', (mode) => {
 });
 
 describe('<daw-track-grip> keeps the editor it began the drag with', () => {
+  beforeEach(() => stubTrackRowRects());
   it('relinked to another editor mid-drag, then removed: the first editor drag ends', async () => {
     const editor = await reorderEditor();
     const other = await reorderEditor();

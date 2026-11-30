@@ -232,6 +232,37 @@ export async function stripControl(
   return el.shadowRoot?.querySelector('[part="control"]');
 }
 
+/**
+ * Give the editor's control rows (`<daw-track-controls>`) a box: happy-dom
+ * measures every element at zero, and a reorder grab whose row has no box
+ * is refused (#484). Row i of its column is `height` tall at `i * height`;
+ * every other element measures as before. `vi.restoreAllMocks()` undoes it.
+ */
+export function stubTrackRowRects(height = 40): void {
+  const measure = Element.prototype.getBoundingClientRect;
+  // Stubbed already in this test: a second spy would measure through the first.
+  if (vi.isMockFunction(measure)) return;
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: Element
+  ): DOMRect {
+    if (this.localName !== 'daw-track-controls') return measure.call(this);
+    const column = this.closest('.controls-column');
+    const rows = column ? [...column.querySelectorAll('daw-track-controls')] : [this];
+    const top = Math.max(0, rows.indexOf(this)) * height;
+    return {
+      top,
+      height,
+      bottom: top + height,
+      left: 0,
+      right: 100,
+      width: 100,
+      x: 0,
+      y: top,
+      toJSON: () => ({}),
+    } as DOMRect;
+  });
+}
+
 /** Wait until no source of the editor's arrangement is pending, then one more tick. */
 export async function settle(editor: DawEditorElement, maxTicks = 50): Promise<void> {
   const internals = editor as unknown as EditorInternals;
