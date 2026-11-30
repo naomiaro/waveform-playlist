@@ -278,6 +278,31 @@ export function stateWithoutClip(
   return (state) => mapped.get(state) ?? state;
 }
 
+/**
+ * Every saved track that has the same fields and the same clip objects as the
+ * current state's track of that id becomes that object (#962, round 7): two
+ * walks over different states (the history and a gesture's saved history)
+ * can make equal tracks of different objects, and `dropRepeats` compares by
+ * identity. Content is not changed; a state with nothing to replace is the
+ * same object.
+ */
+export function withCurrentTracks(history: History, current: SavedState): History {
+  const byId = new Map(current.tracks.map((t) => [t.id, t] as const));
+  const canon = (state: SavedState): SavedState => {
+    let changed = false;
+    const tracks = state.tracks.map((t) => {
+      const now = byId.get(t.id);
+      if (now && now !== t && sameTrackFields(t, now)) {
+        changed = true;
+        return now;
+      }
+      return t;
+    });
+    return changed ? { tracks, mixer: state.mixer } : state;
+  };
+  return mapHistoryStates(history, canon);
+}
+
 /** The same fields as the same values, and the same clip objects in the same order. */
 function sameTrackFields(a: SavedTrack, b: SavedTrack): boolean {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof SavedTrack>;

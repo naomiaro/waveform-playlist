@@ -52,6 +52,7 @@ import {
   purgeClip,
   purgeClipObjects,
   stateWithoutClip,
+  withCurrentTracks,
   purgeTrack,
   pushStep,
   redoStep,
@@ -785,7 +786,10 @@ export class ArrangementImpl implements Arrangement {
     if (!gesture) return;
     const { undo } = this._history;
     if (!sameState(undo[undo.length - 1], this._currentState())) return;
-    this._history = dropRepeats(gesture.before, this._currentState());
+    // A removal on arrival (#859) can leave a saved track equal to the
+    // current one in another object: compare by content first.
+    const current = this._currentState();
+    this._history = dropRepeats(withCurrentTracks(gesture.before, current), current);
     this._gesture = null;
   }
 
@@ -1015,9 +1019,10 @@ export class ArrangementImpl implements Arrangement {
     }
     if (this._gesture) {
       // The history the gesture puts back when it returns to where it began
-      // can hold the clip too (a redo step its push cleared): strip it there,
-      // walked against the current state, so an equal step becomes the same
-      // object and `_dropReturnedGestureStep`'s `dropRepeats` drops it.
+      // can hold the clip too (a redo step its push cleared): strip it there.
+      // This walk makes objects of its own; `_dropReturnedGestureStep` then
+      // compares the saved tracks with the current ones by content
+      // (`withCurrentTracks`), so a step that does nothing is dropped.
       const { before } = this._gesture;
       const strip = stateWithoutClip(before, this._currentState(), trackId, (c) => clips.has(c));
       this._gesture = { ...this._gesture, before: mapHistoryStates(before, strip) };

@@ -424,3 +424,39 @@ describe('a removal and what a gesture keeps (#962 review, round 6)', () => {
     expect([...arrangement.sources.getSnapshot().sources.keys()]).toEqual([]);
   });
 });
+
+describe('a gesture that returns after a removal leaves no step that does nothing (#962 review, round 7)', () => {
+  const back = (arrangement: Arrangement) => arrangement.setTrackVolume('A', 1, { gesture: 'g' });
+
+  it('B: the current track held the clip', async () => {
+    const { arrangement, loads } = await loadingSetup([
+      track('A', [clip('a1', 0), loading('L', 2, { src: 'x.opus', offset: 10 })]),
+    ]);
+    arrangement.updateTrack('A', (t) => ({
+      ...t,
+      clips: [t.clips[0], loading('L2', 2, { src: 'x.opus', offset: 10 })],
+    }));
+    arrangement.setTrackVolume('A', 0.5, { gesture: 'g' });
+    loads.settle('x.opus', fakeBuffer(5));
+    await flush();
+    back(arrangement);
+    expect(arrangement.canUndo).toBe(false);
+  });
+
+  it('C: a redo step the gesture cleared equals the state after the removal', async () => {
+    const { arrangement, loads } = await loadingSetup([
+      track('A', [
+        clip('a1', 0),
+        loading('L', 2, { src: 'x.opus', offset: 10 }),
+        clip('m1', 5 * SECOND),
+      ]),
+    ]);
+    arrangement.updateTrack('A', (t) => ({ ...t, clips: t.clips.filter((c) => c.id !== 'L') }));
+    arrangement.undo();
+    arrangement.setTrackVolume('A', 0.5, { gesture: 'g' });
+    loads.settle('x.opus', fakeBuffer(5));
+    await flush();
+    back(arrangement);
+    expect(arrangement.canRedo).toBe(false);
+  });
+});
