@@ -1059,6 +1059,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _clipPointer = new ClipPointerHandler(this);
   private _annotationDrag = new AnnotationDragHandler(this);
   private _trackReorderDrag = new TrackReorderHandler(this);
+  /** @internal The clip handler the pointer handler delegates to (null without `interactive-clips`). */
   get _clipHandler() {
     return this.interactiveClips ? this._clipPointer : null;
   }
@@ -1396,7 +1397,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * The editor owns the selected track (maintainer, 2026-11-29): it stores
    * the id and gives it to the engine, which holds what it was given (a
-   * one-way copy: nothing in dawcore reads it back; the split reads the
+   * one-way copy: nothing in dawcore adopts it, `_handSelectionToEngine`
+   * reads it only to skip a call that changes nothing; the split reads the
    * editor's, #971). No event: the callers say whether one fires.
    */
   _setSelectedTrackId(trackId: string | null) {
