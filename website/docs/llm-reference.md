@@ -2076,12 +2076,13 @@ interface DawTrackControlStrings {
 // (DawMuteButtonElement, DawSoloButtonElement, DawVolumeSliderElement, DawPanSliderElement),
 // and (#484) <daw-track-name>, <daw-remove-track-button>, <daw-move-track-button>, <daw-track-grip>
 // (DawTrackNameElement, DawRemoveTrackButtonElement, DawMoveTrackButtonElement, DawTrackGripElement).
-// A summary of their properties, written as interfaces; these names are not exported.
+// A summary of their properties, written as interfaces; the interface names (TrackControlElementProps,
+// TrackSliderElementProps, DawMoveTrackButtonProps) are not exported.
 interface TrackControlElementProps {
   for: string; // attribute too: a <daw-track>'s DOM id (wins over trackId)
   trackId: string | null; // a track with no element, with `editor`
   editor: Element | null; // the <daw-editor> of trackId (upgraded or not)
-  label: string; // attribute too: replaces the spoken name
+  label: string; // attribute too: replaces the spoken name (not on <daw-track-name>)
 }
 interface TrackSliderElementProps extends TrackControlElementProps {
   formatValue?: (value: number) => string; // the readout; also spoken when formatValueText is unset
@@ -2090,7 +2091,7 @@ interface TrackSliderElementProps extends TrackControlElementProps {
 // Mix controls: text content = the visible word. Parts: control (all), label and value (sliders).
 // Custom states: :state(pressed) (mute, solo), :state(unlinked) (no track; all eight).
 //
-// <daw-track-name>: draws the track's name (untitledTrack for ''), part name; no focus; `label` unused.
+// <daw-track-name>: draws the track's name (untitledTrack for ''), part name; no focus; no `label`.
 // <daw-remove-track-button>: click -> editor.removeTrack(trackId).
 // <daw-move-track-button>: click -> editor.reorderTrack(trackId, index -/+ 1).
 interface DawMoveTrackButtonProps extends TrackControlElementProps {
@@ -2100,9 +2101,11 @@ interface DawMoveTrackButtonProps extends TrackControlElementProps {
 // The three buttons draw their content (default slot), else '×' / '▲' '▼' / '⠿'; spoken name and
 // title: `label`, else removeTrack / moveTrackUp / moveTrackDown / dragToReorder(name); content
 // never names them. Part control. Move buttons and grip disabled while editor.trackReordering is
-// false and for a track waiting to enter; move buttons at the ends. Position and flag read again
-// at the click. No events: 'daw-track-remove', 'daw-track-reorder' and 'daw-track-reorder-grab'
-// are removed (#484); use editor.removeTrack / editor.reorderTrack / <daw-track-grip>.
+// false and for a track waiting to enter; move buttons at the ends; the grip while its editor is
+// out of the page (an editor in the page with no layout leaves it enabled and refuses the press).
+// Position and flag read again at the click. A grip removed, moved or relinked mid-drag ends it.
+// No events: 'daw-track-remove', 'daw-track-reorder' and 'daw-track-reorder-grab' are removed
+// (#484); use editor.removeTrack / editor.reorderTrack / <daw-track-grip>.
 //
 // The strip's parts reach the page as daw-editor::part(track-controls-<part>):
 // name, remove-control, grip-control, move-up-control, move-down-control,
