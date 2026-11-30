@@ -11,6 +11,7 @@ dawcore: track control elements usable anywhere on the page, every word of the t
 - `editor.trackControlStrings` (`DawTrackControlStrings`, exported type): every word the strip and the linked elements draw or speak (`volume`, `pan`, `mute`, `solo`; `muteLabel`, `soloLabel`, `volumeLabel`, `panLabel`; `formatVolume`, `formatPan`, `formatVolumeText`, `formatPanText`; `removeTrack`, `moveTrackUp`, `moveTrackDown`, `dragToReorder`), English for each key left out. A function that throws falls back to English with a warning.
 - `editor.selectedTrackId` is writable: an id `editor.tracks` lists selects it and fires one `daw-track-select`; `null` clears it (no event); another id is refused with a warning. The editor owns it: a selection made before the adapter is set, or before a reparent, is kept (it was lost). It no longer follows a call of `editor.engine.selectTrack()`: set `editor.selectedTrackId`.
 - `editor.updateTrack(trackId, partial, options?)`: `options.gesture` (`UpdateTrackOptions`, exported type) makes the mix changes of every call that shares it one undo step.
+- A control linked by `for` remembers the track it last found: after an Undo of `removeTrack()` (the track comes back with no element) or while the editor is out of the page, it follows that track through its editor.
 - The strip's parts are forwarded by the editor: `daw-editor::part(track-controls-volume-label)`, and `-volume-value`, `-volume-control`, `-pan-label`, `-pan-value`, `-pan-control`, `-mute-control`, `-solo-control`.
 
 **Changed** (`<daw-track-controls>`, the strip in the editor)
@@ -20,6 +21,11 @@ dawcore: track control elements usable anywhere on the page, every word of the t
 - A pointerdown or a focus anywhere in a strip selects its track (`daw-track-select`), also on its remove, grip and move buttons and with `Tab`; before, only a change of the mix selected.
 - A click on a slider's word or readout focuses the slider, so `Space` and Undo then go to it until focus moves (before, it focused nothing).
 - A change made in the strip while the track waits for the adapter reaches the track's declaration (it was dropped).
+
+**Changed** (`<daw-editor>`)
+
+- With a handed-in arrangement that holds the ids of page tracks (one built from `editor.arrangement.getTracks()`), a page `<daw-track>` or `<daw-clip>` removal acts on the editor's own arrangement, which the page declares, and the handed-in one keeps its track; `removeTrack()` and the strip's remove button remove the handed-in arrangement's track and leave the page element. Before, a page removal took the track out of the arrangement the editor had been handed.
+- `updateTrack(id, { name: '' })` stores `Untitled`, as `trackEl.name = ''` does (it stored an empty name).
 
 **Removed**
 
