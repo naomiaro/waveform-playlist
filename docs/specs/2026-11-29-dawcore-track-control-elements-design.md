@@ -364,6 +364,8 @@ For each element:
 
 ## Lifecycle (each row run in Chromium before it is written as a doc claim)
 
+Run on 2026-11-29 in Chromium (Playwright, the dawcore-native example server, MIDI tracks): every row behaved as written; the last two are what was observed.
+
 | Situation | Behaviour |
 | --- | --- |
 | Element connected before its `<daw-track>` exists | Unlinked, no warning; links when the track appears |
@@ -383,8 +385,8 @@ For each element:
 | Editor disconnected (reparented) | Draws the kept arrangement's mix; a change through one element is drawn by another |
 | Two elements for one track | Both follow; both write through `updateTrack`, also while the track waits for the adapter |
 | A take records onto the track | Mute disabled, drawn muted (as today) |
-| A focused control becomes disabled (Undo removes its track) | Run in Chromium and written down as found |
-| `pointerdown` on a disabled Mute inside the strip | Run in Chromium: whether the strip still selects |
+| A focused control becomes disabled (Undo removes its track) | Focus leaves it: `document.activeElement` is `<body>` (Chromium) |
+| `pointerdown` on a disabled Mute inside the strip | The strip still selects its track: the pointerdown reaches the strip (Chromium, a real click) |
 
 ## Doc surface (decided here, before the first review)
 
