@@ -82,7 +82,7 @@ test.describe('dawcore: <daw-track-grip> (#484)', () => {
     );
   });
 
-  test('a grip on the page, below the editor, drags its track down one row', async ({ page }) => {
+  test('a grip on the page, outside the editor, drags its track down one row', async ({ page }) => {
     const order = await trackNames(page);
     await page.evaluate(() => {
       const editor = document.querySelector('daw-editor') as unknown as EditorProbe & Element;
@@ -93,10 +93,14 @@ test.describe('dawcore: <daw-track-grip> (#484)', () => {
       grip.id = 'page-grip';
       grip.trackId = editor.tracks[0].trackId;
       grip.editor = editor;
-      // Room below the grip, so it can sit mid-viewport with the drag below it.
-      const spacer = document.createElement('div');
-      spacer.style.height = '100vh';
-      document.body.append(grip, spacer);
+      // Fixed, not in the page flow: the example's event log (#log, below the
+      // editor) keeps growing while tracks load, and pushed a grip appended to
+      // <body> down between its measurement and the press (missed in about 1
+      // run in 5 with 8 workers). The rows' distances do not change with a scroll.
+      // At the top of the viewport, far from row 0's centre: a target taken
+      // from the press point instead of the row's centre lands on another row.
+      grip.style.cssText = 'position: fixed; left: 24px; top: 0;';
+      document.body.append(grip);
     });
     const grip = page.locator('#page-grip');
     await expect(grip.locator('button')).toBeEnabled();

@@ -78,7 +78,11 @@ export class DawTrackGripElement extends TrackActionButtonElement {
     host._beginTrackReorder(this._linkedTrackId!, e as PointerEvent, this);
   }
 
-  /** Linked to another track or editor, or to none: the drag this grip started ends. */
+  /**
+   * Linked to another track or editor, or to none: the drag this grip
+   * started ends. A grip taken out of the page comes here too (its link is
+   * cleared on disconnect), so a removed grip ends its drag.
+   */
   protected _linkChanged(): void {
     this._cancelOwnDrag();
   }
@@ -87,11 +91,6 @@ export class DawTrackGripElement extends TrackActionButtonElement {
   connectedMoveCallback(): void {
     this._cancelOwnDrag();
     super.connectedMoveCallback();
-  }
-
-  disconnectedCallback(): void {
-    this._cancelOwnDrag();
-    super.disconnectedCallback();
   }
 
   private _cancelOwnDrag(): void {
