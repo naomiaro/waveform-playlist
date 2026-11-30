@@ -38,6 +38,7 @@
     "audio-position-own-frame-callback",
     "audio-track-source-loader",
     "browser-drag-outside-change",
+    "browser-partial-peak-bin",
     "browser-waveform-data-signal",
     "canvas-draw-version-stamping",
     "click-below-both-track",
