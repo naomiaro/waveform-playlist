@@ -86,7 +86,7 @@ React packages without a Web Components equivalent yet: the recording arming sur
 | `<daw-clip>`                | AudioClip                                  | Audio or MIDI clip within a track. Attributes: `src`, `peaks-src`, `start`, `duration`, `offset`, `gain`, `name`, `color`, `fade-in`, `fade-out`, `fade-type`. Multiple clips sharing the same `src` share one decoded AudioBuffer.                                         |
 | `<daw-waveform>`            | Canvas rendering                           | Waveform visualization. Renders peaks to canvas.                                                                                                                                                                                                                            |
 | `<daw-transport>`           | Transport controls container               | Groups transport buttons, links to an editor via `for` attribute.                                                                                                                                                                                                           |
-| `<daw-track-controls>`      | Track mixer strip                          | Shipped composite: name, remove and reorder buttons, and the four control elements below (`trackId` + `editor`, no content) for one track, rendered by the editor in the frozen controls column. A pointerdown or focus in it selects its track (`editor.selectedTrackId`). Its words come from `editor.trackControlStrings`; its parts are forwarded as `track-controls-<part>` (#485, #910). The `daw-track-control` event was removed with #485.                    |
+| `<daw-track-controls>`      | Track mixer strip                          | Shipped composite: the eight track elements below (`<daw-track-name>`, `<daw-remove-track-button>`, the four mix controls, and with `track-reordering` `<daw-track-grip>` and two `<daw-move-track-button>`s; `trackId` + `editor`, no content) for one track, rendered by the editor in the frozen controls column. A pointerdown or focus in it selects its track (`editor.selectedTrackId`). Its words come from `editor.trackControlStrings`; its parts are forwarded as `track-controls-<part>` (#485, #910, #484). The `daw-track-control` event was removed with #485, and `daw-track-remove`, `daw-track-reorder` and `daw-track-reorder-grab` with #484: the elements call the editor.                    |
 | `<daw-play-button>`         | play()                                     | Triggers playback. If recording is armed, starts overdub recording simultaneously (arming not implemented, #470).                                                                                                                                                           |
 | `<daw-pause-button>`        | pause() / togglePauseRecording()           | Pauses playback. During recording, toggles pause/resume of the worklet capture (Audacity-style). Reflects state via `data-paused` attribute; sync handled by `daw-recording-pause` / `daw-recording-resume` events so the spacebar shortcut and the button stay consistent. |
 | `<daw-stop-button>`         | stop()                                     | Stops playback and recording. Finalizes any in-progress recording into a new clip.                                                                                                                                                                                          |
@@ -112,6 +112,10 @@ React packages without a Web Components equivalent yet: the recording arming sur
 | `<daw-solo-button>`         | `updateTrack(id, { soloed })`              | Shipped (#485). Linked like `<daw-mute-button>`. `aria-pressed`, `:state(pressed)`. |
 | `<daw-volume-slider>`       | `updateTrack(id, { volume }, { gesture })` / setMasterVolume() | Per track: shipped (#485), linked like `<daw-mute-button>`; one drag is one undo step. Master volume: not implemented (#467); a slider with no `for` and no `trackId` outside any `<daw-track>` is left for it and is unlinked today. |
 | `<daw-pan-slider>`          | `updateTrack(id, { pan }, { gesture })`    | Shipped (#485). Per-track pan, linked like `<daw-mute-button>`; one drag is one undo step. |
+| `<daw-track-name>`          | the track's name                           | Shipped (#484). Linked like `<daw-mute-button>`. Draws the name (`trackControlStrings.untitledTrack` for an empty one), part `name`; text, takes no focus. |
+| `<daw-remove-track-button>` | `removeTrack(id)`                          | Shipped (#484). Linked like `<daw-mute-button>`. Draws its content, else `×`; named by `trackControlStrings.removeTrack` or `label`. |
+| `<daw-move-track-button>`   | `reorderTrack(id, index ∓ 1)`              | Shipped (#484). Linked like `<daw-mute-button>`; `direction="up\|down"`. Disabled while `track-reordering` is off, for a waiting track, and at the ends; the position is read again at the click. |
+| `<daw-track-grip>`          | the editor's reorder drag                  | Shipped (#484). Linked like `<daw-mute-button>`. A pointerdown starts the drag; the row in the controls column follows the pointer's movement, wherever the grip is. A grip removed, moved or relinked mid-drag cancels it. Disabled like the move buttons, the ends excepted, and while its editor is out of the page. |
 | `<daw-vu-meter>`            | Meter worklet                              | **Not implemented (#472).** Level metering (replaces SegmentedVUMeter).                                                                                                                                                                                                     |
 | `<daw-ruler>`               | Time ruler                                 | Renders time ruler above tracks. In beats & bars mode, uses adaptive label density — skips labels at coarse zoom, shows every bar/beat at fine zoom. Shares tick computation with `<daw-grid>`.                                                                             |
 | `<daw-grid>`                | Beat/bar grid                              | Canvas-based background grid behind waveforms. Visible only in beats & bars scale mode. Chunked rendering with virtual scrolling (same pattern as `<daw-waveform>`). See [Beat & Bar Grid](#beat--bar-grid).                                                                |
@@ -817,7 +821,7 @@ daw-vu-meter::part(segment) {
 
 ### Slots
 
-> **Hybrid model (decision 2026-06-11, updated with #485):** the shipped default is the `<daw-track-controls>` strip, rendered by the editor in the frozen controls column and made of the four control elements. The elements also work anywhere on the page, linked by id (next section). The `slot="controls"` mechanism below, where an element with no `for` inside a `<daw-track>` would link to that track, is not implemented (#484, epic #457); such an element is unlinked today.
+> **Hybrid model (decision 2026-06-11, updated with #485):** the shipped default is the `<daw-track-controls>` strip, rendered by the editor in the frozen controls column and made of the eight track elements (the four mix controls of #485 and the name, remove, grip and move elements of #484). The elements also work anywhere on the page, linked by id (next section). The `slot="controls"` mechanism below, where an element with no `for` inside a `<daw-track>` would link to that track, is not implemented (#484, epic #457); such an element is unlinked today.
 
 ```html
 <daw-editor>
@@ -865,7 +869,9 @@ The four control elements (`<daw-mute-button>`, `<daw-solo-button>`, `<daw-volum
 - **Words.** The element's own (text content, `label`, `formatValue`, `formatValueText`), then the editor's `trackControlStrings`, then English; the spoken name includes the track's name (`Mute, Vocals`). See `packages/dawcore/COMPONENTS.md`, "Track Control Elements".
 - **Selection.** A control on the page does not select its track; the strip does (pointerdown or focus anywhere in it), through the writable `editor.selectedTrackId`.
 
-**Custom controls of other kinds** (an FX button, a delete button) need no library contract: they call the editor's methods with the track's id (`editor.removeTrack(trackEl.trackId)`, `trackEl.addEffect(…)`), or dispatch their own bubbling, composed events for the app to handle.
+**Name, remove and move (#484).** `<daw-track-name>`, `<daw-remove-track-button>`, `<daw-move-track-button direction="up|down">` and `<daw-track-grip>` link the same way (one implementation, `TrackLinkedElement`). The buttons draw their content (a default slot; `×`, `▲` / `▼`, `⠿` otherwise) and are named by `label`, else `trackControlStrings` (`removeTrack`, `moveTrackUp`, `moveTrackDown`, `dragToReorder` of the track's name), never by their content. They call `editor.removeTrack` / `editor.reorderTrack`; the grip's pointerdown starts the editor's reorder drag, whose row follows the pointer's movement, so a grip anywhere on the page works, and a grip removed, moved or relinked mid-drag cancels it. The grip and the move buttons are disabled while `track-reordering` is off and for a track waiting to enter, and the grip while its editor is out of the page; the editor's `trackReordering` setter redraws them and cancels a drag when it turns off. There is no request event: `daw-track-remove`, `daw-track-reorder` and `daw-track-reorder-grab` were removed with #484, so a page starts the library's drag only through a `<daw-track-grip>` (whose content can be any markup).
+
+**Custom controls of other kinds** (an FX button) need no library contract: they call the editor's methods with the track's id (`trackEl.addEffect(…)`, `editor.removeTrack(trackEl.trackId)` for a delete button of your own), or dispatch their own bubbling, composed events for the app to handle.
 
 ---
 
@@ -1545,7 +1551,7 @@ The editor reads its children again when it is put back in the page (a `<daw-tra
 
 ### The track control elements (#485)
 
-`<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>` and `<daw-pan-slider>` are linked to a track by id (`for`, or `trackId` + `editor`), not by their place, and keep no state of the track. Run in Chromium on 2026-11-29:
+`<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>` and `<daw-pan-slider>` are linked to a track by id (`for`, or `trackId` + `editor`), not by their place, and keep no state of the track. Run in Chromium on 2026-11-29 (with these four; the four elements of #484, `<daw-track-name>`, `<daw-remove-track-button>`, `<daw-move-track-button>` and `<daw-track-grip>`, share the same linking code, `TrackLinkedElement`, and were not run through every row):
 
 | Situation | Behaviour |
 |---|---|
@@ -1777,6 +1783,14 @@ All elements render correct ARIA roles, labels, and states in their Shadow DOM a
 
 - Render a native `<button aria-pressed>` in Shadow DOM; the visible word is `M` / `S`
 - Named with the track: `Mute, Vocals`, `Solo, Vocals`; `title` is the same string. When the app supplies the word (`{ mute: 'Stumm' }`), the name contains it (`Stumm, Vocals`, WCAG 2.5.3)
+
+**`<daw-remove-track-button>`, `<daw-move-track-button>`, `<daw-track-grip>` (#484):**
+
+- Render a native `<button>` in Shadow DOM; the page's content (an icon, a word) is drawn, else a symbol hidden from assistive technology (`×`, `▲` / `▼`, `⠿`)
+- Named and titled with the track: `Remove track Vocals`, `Move track up Vocals`, `Move track down Vocals`, `Drag to reorder track Vocals` (`trackControlStrings`), or `label`; the content does not name it
+- The grip acts on a pointerdown only; from the keyboard the move buttons reorder
+
+**`<daw-track-name>` (#484):** text, not a control: no focus, no role of its own.
 
 **`<daw-volume-slider>`, `<daw-pan-slider>`:**
 
@@ -2267,7 +2281,8 @@ Create `@dawcore/components` package with core elements:
 
 ### Phase 3: Track Controls
 
-- [x] Track mixing — the `<daw-track-controls>` strip, made of the four control elements
+- [x] Track mixing — the `<daw-track-controls>` strip, made of the eight track elements
+- [x] `<daw-track-name>` / `<daw-remove-track-button>` / `<daw-move-track-button>` / `<daw-track-grip>` anywhere on the page, linked by id; the strip's request events removed (#484 PR 1)
 - [x] `<daw-volume-slider>` / `<daw-pan-slider>` / `<daw-mute-button>` / `<daw-solo-button>` anywhere on the page, linked by id, every word translatable (#485, #910)
 - [ ] `slot="controls"` on `<daw-track>` → #484 (**epic #457**); theming vars → #493
 - [ ] `<daw-vu-meter>` → #472

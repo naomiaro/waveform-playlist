@@ -16,7 +16,7 @@ Framework-agnostic Web Components for multi-track audio editing. Drop `<daw-edit
 - **MIDI tracks** — Declarative or programmatic MIDI clips render as piano-roll. Playback via the Tone.js adapter. See [MIDI Tracks](#midi-tracks).
 - **MIDI file loading** — `editor.loadMidi(urlOrFile)` parses a `.mid` file into piano-roll tracks via the optional `@dawcore/midi` peer
 - **Spectrogram rendering** — `<daw-track render-mode="spectrogram">` renders FFT spectrograms via `@dawcore/spectrogram`
-- **Track controls** — Volume, pan, mute, solo per track in the editor's strip, and `<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`, `<daw-pan-slider>` anywhere on the page (linked by `for`), each named by control and track; every word can be translated with `editor.trackControlStrings`
+- **Track controls** — Volume, pan, mute, solo per track in the editor's strip, and `<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`, `<daw-pan-slider>`, `<daw-track-name>`, `<daw-remove-track-button>`, `<daw-move-track-button>`, `<daw-track-grip>` anywhere on the page (linked by `for`), each control named by control and track; every word can be translated with `editor.trackControlStrings`
 - **Effects chains** — Per-track and master effect chains with built-in `native-*` effects, WAM 2.0 plugins via `@dawcore/wam`, and in-browser-compiled Faust DSP via `@dawcore/faust`. See [Effects](#effects).
 - **Effect GUIs and persistence** — Mount plugin GUIs into your own panels; snapshot and restore whole chains. See [Effect GUIs](#effect-guis) and [Effects Persistence](#effects-persistence).
 - **Offline export** — `editor.exportAudio()` renders the session (clips, mix, all effect chains) to an `AudioBuffer`. See [Offline Export](#offline-export).
@@ -492,6 +492,7 @@ Core orchestrator. Attributes:
 | `gain-scaled-waveforms` | boolean | `false` | Draw each clip's waveform scaled by its `gain` (clamped to the channel height) instead of at source level |
 | `indefinite-playback` | boolean | `false` | Disable the end-of-timeline auto-stop — roll until explicit stop (DAW style). Implies `fill-viewport` |
 | `fill-viewport` | boolean | `false` | Keep ruler/timeline filling the viewport even when audio is shorter (layout only) |
+| `track-reordering` | boolean | `false` | Show the reorder grip and move buttons in each track's strip, and enable every `<daw-track-grip>` / `<daw-move-track-button>` linked to the editor; turning it off cancels a reorder drag in progress |
 | `scale-mode` | string | `'temporal'` | `'temporal'` (seconds) or `'beats'` (tick-linear grid) |
 | `ticks-per-pixel` | number | `24` | Zoom level in beats mode |
 | `snap-to` | string | `'off'` | Grid snapping in beats mode (`'bar'`, `'beat'`, `'1/2'`…`'1/16'`, `'off'`). Grid lines restart at each bar line, so in odd meters (7/8) and for subdivisions that don't divide the bar (a half note in 3/4) the last line before a bar line is the bar line itself — the same grid the ruler draws and `Transport.quantizeTick` uses |
@@ -528,7 +529,7 @@ Container that resolves target editor. Children: `<daw-play-button>`, `<daw-paus
 
 ### `<daw-track-controls>`
 
-The strip of one track in the editor: its name, remove and reorder buttons, and the four track control elements below, linked to the track. Its words come from `editor.trackControlStrings`. A pointerdown or a focus anywhere in it selects its track. Its parts are forwarded by the editor as `track-controls-<part>` (`daw-editor::part(track-controls-volume-label)`). It dispatches `daw-track-remove`; the `daw-track-control` event is gone (change the mix with `editor.updateTrack`, follow it with `editor.arrangement.subscribe`).
+The strip of one track in the editor, made of the eight track elements below linked to the track: `<daw-track-name>`, `<daw-remove-track-button>`, the four mix controls, and with `track-reordering` a `<daw-track-grip>` and two `<daw-move-track-button>`s. Its words come from `editor.trackControlStrings`. A pointerdown or a focus anywhere in it selects its track. Its parts are forwarded by the editor as `track-controls-<part>` (`daw-editor::part(track-controls-volume-label)`, `track-controls-name`, `track-controls-remove-control`). It dispatches no events: its elements call the editor (`removeTrack`, `reorderTrack`, `updateTrack`), and an app follows the arrangement with `editor.arrangement.subscribe`. The `daw-track-control` event is gone: change the mix with `editor.updateTrack`, and follow it with `editor.arrangement.subscribe` (see [Upgrading](#upgrading) for the events and properties the strip no longer has).
 
 ### Track control elements
 
@@ -550,8 +551,11 @@ editor.trackControlStrings = {
   muteLabel: (track) => `${track} stummschalten`,
   formatPanText: (v) => (v === 0 ? 'Mitte' : `${v < 0 ? 'Links' : 'Rechts'} ${Math.round(Math.abs(v) * 100)}`),
   removeTrack: (track) => `Spur ${track} entfernen`,
+  untitledTrack: 'Ohne Titel', // shown and spoken for a track with an empty name
 };
 ```
+
+`<daw-track-name>`, `<daw-remove-track-button>`, `<daw-move-track-button direction="up|down">` and `<daw-track-grip>` link the same way: the track's name (`untitledTrack` for an empty one), a button that calls `editor.removeTrack`, one that calls `editor.reorderTrack` one place up or down, and a grip whose pointerdown starts the editor's reorder drag (the row in the controls column follows the pointer's movement, wherever the grip is). The buttons draw their content (an `<svg>`, a word), else `×`, `▲` / `▼`, `⠿`; their spoken name and title come from `label`, else `trackControlStrings` (`removeTrack`, `moveTrackUp`, `moveTrackDown`, `dragToReorder`), not from the content. The grip and move buttons are disabled while `track-reordering` is off, for a track waiting to enter, (the move buttons) at the ends, and (the grip) while the editor is out of the page. Parts: `name` on `<daw-track-name>`, `control` on the buttons. Full reference: [COMPONENTS.md](./COMPONENTS.md#name-remove-and-move).
 
 ### `<daw-keyboard-shortcuts>`
 
@@ -631,6 +635,180 @@ editor.adapter = adapter;
 ```
 
 Set the adapter before tracks load. The provided context is used for decoding, playback, and recording.
+
+## Upgrading
+
+Breaking changes to `@dawcore/components` made by #966 and #484 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+
+### `daw-track-control` is removed: call `editor.updateTrack` (#966)
+
+The `daw-track-control` event and its `DawTrackControlDetail` type are gone. The strip dispatched it (bubbling and composed) with `{ trackId, prop, value }` when its Mute, Solo or a slider changed, and the editor acted on it: for a `prop` of `volume`, `pan`, `muted` or `soloed` it selected the track (firing `daw-track-select` when it was not selected already) and changed the mix. The strip's controls now call `editor.updateTrack`, and no code dispatches the event. An event you dispatch with this name is ignored.
+
+**Find:**
+
+```bash
+grep -rnw -e daw-track-control -e DawTrackControlDetail src
+```
+
+**Replace with:**
+
+| You used it to | Now |
+| --- | --- |
+| change the mix (dispatching `daw-track-control`) | `editor.updateTrack(trackId, { [prop]: value })`; pass `{ gesture: g.id }` (`g` from `createMixerGesture()` in `@waveform-playlist/core`) to make the calls of one slider drag one undo step; set `editor.selectedTrackId = trackId` where you wanted the track selected too |
+| learn that the strip changed the mix (a listener for `daw-track-control`) | `editor.arrangement.subscribe(…)`, and read the mix from `editor.tracks` (the listener is called for every change, an Undo included) |
+
+```javascript
+// Before
+editor.dispatchEvent(
+  new CustomEvent('daw-track-control', { detail: { trackId, prop: 'volume', value: 0.5 } })
+);
+editor.addEventListener('daw-track-control', (e) => {
+  const { trackId, prop, value } = e.detail;
+  showMix(trackId, prop, value);
+});
+
+// After
+editor.updateTrack(trackId, { volume: 0.5 });
+editor.arrangement.subscribe(() => {
+  for (const t of editor.tracks) showMix(t.trackId, 'volume', t.volume);
+});
+```
+
+### `<daw-track-controls>` no longer has `volume`, `pan`, `muted` or `soloed` (#966)
+
+The strip reads the mix from its editor, and its controls draw what the editor reports (they follow Undo and Redo). These properties were set by the editor on its own strips from its track's mix (again whenever that value changed); a page that made a strip itself set them by hand. Setting one only redrew the strip: it changed no mix.
+
+**Find:**
+
+```bash
+grep -rnwE 'volume|pan|muted|soloed' src
+```
+
+(and keep the hits on a `<daw-track-controls>`.)
+
+**Replace with:** `trackId` and `editor` (see the `trackName` entry below):
+
+```javascript
+// Before: drew these values on the strip, and changed no mix
+strip.volume = 0.5;
+strip.muted = true;
+
+// After: the strip draws the editor's mix
+strip.trackId = id;
+strip.editor = editor;
+```
+
+To change the mix itself (which the old properties never did), call `editor.updateTrack(id, { volume: 0.5, muted: true })`: an undo step, drawn by the strip.
+
+### `editor.selectedTrackId` no longer follows `editor.engine.selectTrack()` (#966)
+
+`editor.selectedTrackId` was read-only and copied the engine's selection, so `editor.engine.selectTrack(trackId)` selected a track (the property and the highlighted row followed). The editor now owns the selection and hands it to the engine; a call of `editor.engine.selectTrack()` changes neither `editor.selectedTrackId` nor the highlighted row.
+
+**Find:**
+
+```bash
+grep -rnE 'engine\??\.selectTrack' src
+```
+
+**Replace with:** set `editor.selectedTrackId` (writable since #966). An id that `editor.tracks` lists selects that track and fires `daw-track-select`; `null` clears the selection (no event); another id is refused with a warning.
+
+```javascript
+// Before
+editor.engine.selectTrack(trackId);
+
+// After
+editor.selectedTrackId = trackId;
+```
+
+### The strip's request events are removed: call the editor (#484)
+
+`daw-track-remove`, `daw-track-reorder` and `daw-track-reorder-grab` are gone, and so is the `DawTrackRemoveDetail` type. The strip dispatched them (bubbling and composed) for the editor to act on; its buttons now call the editor, and no code dispatches them. An event you dispatch with one of these names is ignored.
+
+**Find** (`-w` keeps out `daw-track-removed`, which stays):
+
+```bash
+grep -rnw -e daw-track-remove -e daw-track-reorder -e daw-track-reorder-grab -e DawTrackRemoveDetail src
+```
+
+**Replace with:**
+
+| You used it to | Now |
+| --- | --- |
+| learn that a track was removed (a listener for `daw-track-remove`) | listen for `daw-track-removed` (`{ trackId }`), fired after a track the editor held is removed (its `<daw-track>` taken out of the editor, or `removeTrack()`, a remove button included), and not while the editor is out of the page |
+| remove a track (dispatching `daw-track-remove`) | `editor.removeTrack(trackId)`, or a `<daw-remove-track-button>` |
+| move a track one place (dispatching `daw-track-reorder`) | `editor.reorderTrack(trackId, toIndex)`, or a `<daw-move-track-button direction="up\|down">` |
+| learn that a track was moved (a listener for `daw-track-reorder`) | `editor.arrangement.subscribe(…)`, and read the order from `editor.tracks` |
+| start the editor's reorder drag from a grip of your own (dispatching `daw-track-reorder-grab`) | put that grip's markup inside a `<daw-track-grip>`: its content is what it draws |
+
+```javascript
+// Before
+editor.dispatchEvent(new CustomEvent('daw-track-remove', { detail: { trackId } }));
+editor.dispatchEvent(new CustomEvent('daw-track-reorder', { detail: { trackId, fromIndex: 2, toIndex: 1 } }));
+
+// After
+editor.removeTrack(trackId);
+editor.reorderTrack(trackId, 1);
+```
+
+```html
+<!-- Or an element linked to the track, anywhere on the page -->
+<daw-remove-track-button for="vox">Delete</daw-remove-track-button>
+<daw-editor><daw-track id="vox" name="Vocals" src="/vox.opus"></daw-track></daw-editor>
+```
+
+`<daw-remove-track-button>` draws its content but is named by `trackControlStrings.removeTrack` (`Remove track Vocals`): set `label` to name it yourself.
+
+### `<daw-track-controls>` no longer has `trackName`, `trackIndex` or `trackCount` (#484)
+
+The strip reads the track's name and position from its editor. These properties were set by the editor; only a page that made a strip itself set them.
+
+**Find:**
+
+```bash
+grep -rnwE 'trackName|trackIndex|trackCount' src
+```
+
+(and keep the hits on a `<daw-track-controls>`.)
+
+**Replace with:** `trackId` and `editor`, which link every element of the strip to the track:
+
+```javascript
+// Before
+strip.trackId = id;
+strip.trackName = 'Vocals';
+strip.trackIndex = 0;
+strip.trackCount = 3;
+
+// After: the name and the position come from the editor
+strip.trackId = id;
+strip.editor = editor;
+```
+
+A strip with no editor draws no name and its controls disabled. To lay a track's controls out yourself, use the elements (`<daw-track-name>`, `<daw-mute-button>`, …) with `for` or `trackId` + `editor` instead of a strip.
+
+### A track with no name stores an empty name (#484)
+
+A track declared with no `name`, added with none (`addTrack()`) or renamed to `''` (`trackEl.name`, `updateTrack`) is stored with the name `''`. `editor.tracks[i].name` reads `''` for it, as `trackEl.name` does (it read `'Untitled'`). A name that is not a string (`0`, `false`) is stored as `''` too. The strip, the track elements and the clip header still show `Untitled` for it, from `editor.trackControlStrings.untitledTrack`, which an app can translate.
+
+**Find:** the places you show or compare a track's name read from `editor.tracks`, and the word `Untitled` in your code:
+
+```bash
+grep -rn -e 'tracks\[.*\]\.name' -e '\.name ===' -e Untitled src
+```
+
+**Replace with:** a fallback where you show the name, and a check for `''` where you compared with `'Untitled'`:
+
+```javascript
+// Before
+label.textContent = editor.tracks[i].name;
+const unnamed = editor.tracks[i].name === 'Untitled';
+
+// After
+label.textContent = editor.tracks[i].name || 'Untitled';
+const unnamed = editor.tracks[i].name === '';
+```
+
+Or show the name with a `<daw-track-name>`, which draws `untitledTrack` for an empty name.
 
 ## Examples & Documentation
 

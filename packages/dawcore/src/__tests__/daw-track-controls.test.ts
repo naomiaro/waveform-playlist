@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterEach, beforeEach, vi } from 'vitest';
-import type { DawTrackControlsElement } from '../elements/daw-track-controls';
 import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
 
 beforeAll(async () => {
@@ -27,8 +26,26 @@ const TRACKS =
   '<daw-track id="kick" name="Kick" kind="midi"></daw-track>' +
   '<daw-track id="snare" name="Snare" kind="midi"></daw-track>';
 
-async function editorWithStrips(attrs = ''): Promise<{ editor: Any; strips: Any[] }> {
-  const editor: Any = await mountEditor({ adapter: makeFakeAdapter().adapter, html: TRACKS });
+/** The eight elements a strip draws (the grip and the move buttons only while reorderable). */
+const ELEMENTS = [
+  'daw-track-grip',
+  'daw-track-name',
+  'daw-remove-track-button',
+  'daw-mute-button',
+  'daw-solo-button',
+  'daw-move-track-button',
+  'daw-volume-slider',
+  'daw-pan-slider',
+];
+
+/** The three request events the strip dispatched until #484. */
+const REMOVED_EVENTS = ['daw-track-remove', 'daw-track-reorder', 'daw-track-reorder-grab'];
+
+async function editorWithStrips(
+  attrs = '',
+  html = TRACKS
+): Promise<{ editor: Any; strips: Any[] }> {
+  const editor: Any = await mountEditor({ adapter: makeFakeAdapter().adapter, html });
   if (attrs) editor.setAttribute(attrs, '');
   await vi.waitFor(() => expect(editor.tracks).toHaveLength(2));
   await editor.updateComplete;
@@ -41,9 +58,7 @@ async function settleStrips(strips: Any[]): Promise<void> {
   await tick(2);
   for (const strip of strips) {
     await strip.updateComplete;
-    for (const el of strip.shadowRoot.querySelectorAll(
-      'daw-mute-button, daw-solo-button, daw-volume-slider, daw-pan-slider'
-    )) {
+    for (const el of strip.shadowRoot.querySelectorAll(ELEMENTS.join(', '))) {
       await (el as Any).updateComplete;
     }
   }
@@ -51,6 +66,25 @@ async function settleStrips(strips: Any[]): Promise<void> {
 
 const inStrip = (strip: Any, tag: string): Any => strip.shadowRoot.querySelector(tag);
 const control = (el: Any): Any => el.shadowRoot.querySelector('[part="control"]');
+const nameOf = (strip: Any): Any =>
+  inStrip(strip, 'daw-track-name').shadowRoot.querySelector('span');
+const moveButton = (strip: Any, direction: 'up' | 'down'): Any =>
+  control(strip.shadowRoot.querySelector(`daw-move-track-button[direction="${direction}"]`));
+const order = (editor: Any): string[] => editor.tracks.map((t: { name: string }) => t.name);
+const stripOf = (editor: Any, name: string): Any =>
+  [...editor.shadowRoot.querySelectorAll('daw-track-controls')].find(
+    (s: Any) => s.trackId === editor.tracks.find((t: Any) => t.name === name).trackId
+  );
+
+/** Every event of the three removed types seen on the editor and the document. */
+function watchRemovedEvents(editor: Any): Event[] {
+  const seen: Event[] = [];
+  for (const type of REMOVED_EVENTS) {
+    editor.addEventListener(type, (e: Event) => seen.push(e));
+    document.addEventListener(type, (e: Event) => seen.push(e));
+  }
+  return seen;
+}
 
 describe('DawTrackControlsElement', () => {
   it('is registered as a custom element', () => {
@@ -66,28 +100,31 @@ describe('DawTrackControlsElement', () => {
   it('has default property values', () => {
     const el = document.createElement('daw-track-controls') as Any;
     expect(el.trackId).toBeNull();
-    expect(el.trackName).toBe('');
     expect(el.editor).toBeNull();
+    expect(el.reorderable).toBe(false);
+    // The strip keeps no copy of what its elements read from the editor (#484).
+    for (const removed of ['trackName', 'trackIndex', 'trackCount', 'strings']) {
+      expect(removed in el, removed).toBe(false);
+    }
     // The strip draws no mix of its own any more.
     expect('volume' in el).toBe(false);
     expect('recording' in el).toBe(false);
   });
 
-  it('renders the four elements linked to its track, with no content', async () => {
-    const { editor, strips } = await editorWithStrips();
+  it('renders the eight elements linked to its track, with no content', async () => {
+    const { editor, strips } = await editorWithStrips('track-reordering');
     const kickId = editor.tracks[0].trackId;
-    for (const tag of [
-      'daw-mute-button',
-      'daw-solo-button',
-      'daw-volume-slider',
-      'daw-pan-slider',
-    ]) {
-      const el = inStrip(strips[0], tag);
-      expect(el, tag).not.toBeNull();
-      expect(el.trackId).toBe(kickId);
-      expect(el.editor).toBe(editor);
-      expect(el.textContent).toBe('');
+    const tags = [...strips[0].shadowRoot.querySelectorAll('*')]
+      .map((el: Element) => el.localName)
+      .filter((tag: string) => tag.startsWith('daw-'));
+    expect(tags).toEqual([...ELEMENTS.slice(0, 6), 'daw-move-track-button', ...ELEMENTS.slice(6)]);
+    for (const el of strips[0].shadowRoot.querySelectorAll(ELEMENTS.join(', '))) {
+      expect((el as Any).trackId, el.localName).toBe(kickId);
+      expect((el as Any).editor, el.localName).toBe(editor);
+      expect(el.textContent, el.localName).toBe('');
     }
+    const moves = strips[0].shadowRoot.querySelectorAll('daw-move-track-button');
+    expect([...moves].map((m: Any) => m.getAttribute('direction'))).toEqual(['up', 'down']);
     control(inStrip(strips[0], 'daw-mute-button')).click();
     expect(editor.tracks[0].muted).toBe(true);
     const volume = control(inStrip(strips[1], 'daw-volume-slider'));
@@ -120,13 +157,13 @@ describe('DawTrackControlsElement', () => {
     await settleStrips(strips);
     const root = strips[0].shadowRoot;
     const cases: [string, string][] = [
-      ['.remove-btn', 'Remove track Kick'],
-      ['.grip', 'Drag to reorder track Kick'],
-      ['.reorder-up', 'Move track up Kick'],
-      ['.reorder-down', 'Move track down Kick'],
+      ['daw-remove-track-button', 'Remove track Kick'],
+      ['daw-track-grip', 'Drag to reorder track Kick'],
+      ['daw-move-track-button[direction="up"]', 'Move track up Kick'],
+      ['daw-move-track-button[direction="down"]', 'Move track down Kick'],
     ];
     for (const [selector, name] of cases) {
-      const btn = root.querySelector(selector) as HTMLButtonElement;
+      const btn = control(root.querySelector(selector)) as HTMLButtonElement;
       expect(btn.getAttribute('aria-label'), selector).toBe(name);
       expect(btn.title, selector).toBe(name);
       const symbol = btn.querySelector('span');
@@ -143,20 +180,19 @@ describe('DawTrackControlsElement', () => {
     };
     await editor.updateComplete;
     await settleStrips(strips);
-    const root = strips[0].shadowRoot;
-    expect(root.querySelector('.remove-btn').getAttribute('aria-label')).toBe(
+    expect(control(inStrip(strips[0], 'daw-remove-track-button')).getAttribute('aria-label')).toBe(
       'Spur Kick entfernen'
     );
-    expect(root.querySelector('.grip').title).toBe('Spur Kick ziehen');
+    expect(control(inStrip(strips[0], 'daw-track-grip')).title).toBe('Spur Kick ziehen');
   });
 
   it('pointerdown or focusin anywhere selects once through editor.selectedTrackId', async () => {
     const { editor, strips } = await editorWithStrips();
     const seen: string[] = [];
     editor.addEventListener('daw-track-select', (e: CustomEvent) => seen.push(e.detail.trackId));
-    strips[1].shadowRoot
-      .querySelector('.name')
-      .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    nameOf(strips[1]).dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, composed: true })
+    );
     expect(editor.selectedTrackId).toBe(editor.tracks[1].trackId);
     control(inStrip(strips[0], 'daw-pan-slider')).dispatchEvent(
       new FocusEvent('focusin', { bubbles: true, composed: true })
@@ -178,7 +214,7 @@ describe('DawTrackControlsElement', () => {
   });
 
   it("the editor's exportparts and the strip's exportparts name every forwarded part", async () => {
-    const { strips } = await editorWithStrips();
+    const { strips } = await editorWithStrips('track-reordering');
     const forwarded = [
       'volume-label',
       'volume-value',
@@ -188,6 +224,11 @@ describe('DawTrackControlsElement', () => {
       'pan-control',
       'mute-control',
       'solo-control',
+      'name',
+      'remove-control',
+      'grip-control',
+      'move-up-control',
+      'move-down-control',
     ];
     const pairs = (attr: string | null) =>
       (attr ?? '')
@@ -200,13 +241,17 @@ describe('DawTrackControlsElement', () => {
       forwarded.map((p) => `track-controls-${p}`).sort()
     );
     expect(editorParts.map(([from]) => from).sort()).toEqual([...forwarded].sort());
-    const fromStrip = [
-      ...pairs(inStrip(strips[0], 'daw-volume-slider').getAttribute('exportparts')),
-      ...pairs(inStrip(strips[0], 'daw-pan-slider').getAttribute('exportparts')),
-      ...pairs(inStrip(strips[0], 'daw-mute-button').getAttribute('exportparts')),
-      ...pairs(inStrip(strips[0], 'daw-solo-button').getAttribute('exportparts')),
-    ];
-    expect(fromStrip.map(([, to]) => to).sort()).toEqual([...forwarded].sort());
+    const fromStrip = [...strips[0].shadowRoot.querySelectorAll(ELEMENTS.join(', '))].flatMap(
+      (el: Element) => pairs(el.getAttribute('exportparts'))
+    );
+    // `name` is forwarded under its own name (`exportparts="name"`).
+    expect(fromStrip.map(([from, to]) => to ?? from).sort()).toEqual([...forwarded].sort());
+    // Each forwarded name is a part the element has.
+    for (const el of strips[0].shadowRoot.querySelectorAll(ELEMENTS.join(', '))) {
+      for (const [from] of pairs(el.getAttribute('exportparts'))) {
+        expect((el as Any).shadowRoot.querySelector(`[part~="${from}"]`), from).not.toBeNull();
+      }
+    }
   });
 
   it('a new trackControlStrings object redraws every strip', async () => {
@@ -227,6 +272,8 @@ describe('DawTrackControlsElement', () => {
     const strips = [...editor.shadowRoot.querySelectorAll('daw-track-controls')] as Any[];
     await settleStrips(strips);
     expect(strips).toHaveLength(2);
+    expect(nameOf(strips[0]).textContent).toBe('Kick');
+    expect(control(inStrip(strips[0], 'daw-remove-track-button')).disabled).toBe(false);
     expect(control(inStrip(strips[0], 'daw-mute-button')).disabled).toBe(false);
     control(inStrip(strips[0], 'daw-mute-button')).click();
     expect(editor.tracks[0].muted).toBe(true);
@@ -269,49 +316,64 @@ describe('DawTrackControlsElement', () => {
     expect(value('daw-pan-slider')).toBe('L75');
   });
 
-  it('dispatches daw-track-remove on remove click', async () => {
-    const el = document.createElement('daw-track-controls') as Any;
-    el.trackId = 'track-1';
-    el.trackName = 'Kick';
-    document.body.appendChild(el);
-    await el.updateComplete;
-
-    const events: CustomEvent[] = [];
-    el.addEventListener('daw-track-remove', (e: CustomEvent) => events.push(e));
-
-    el.shadowRoot.querySelector('.remove-btn').click();
-
-    expect(events).toHaveLength(1);
-    expect(events[0].detail).toEqual({ trackId: 'track-1' });
+  it('the remove button removes its track; no daw-track-remove is dispatched', async () => {
+    const { editor, strips } = await editorWithStrips();
+    const seen = watchRemovedEvents(editor);
+    control(inStrip(strips[0], 'daw-remove-track-button')).click();
+    // removeTrack() removes the <daw-track>; the editor's MutationObserver removes the track.
+    await vi.waitFor(() => expect(order(editor)).toEqual(['Snare']));
+    expect(editor.querySelector('#kick')).toBeNull();
+    expect(seen).toHaveLength(0);
   });
 
-  it('does not dispatch events without trackId', async () => {
+  it('unlinked (no trackId), the strip draws no name and its buttons do nothing', async () => {
     const el = document.createElement('daw-track-controls') as Any;
+    el.style.height = '128px';
+    el.reorderable = true;
     document.body.appendChild(el);
-    await el.updateComplete;
-
-    const events: Event[] = [];
-    el.addEventListener('daw-track-remove', (e: Event) => events.push(e));
-    el.shadowRoot.querySelector('.remove-btn').click();
-
-    expect(events).toHaveLength(0);
+    await settleStrips([el]);
+    const seen = watchRemovedEvents(el);
+    expect(nameOf(el).textContent).toBe('');
+    for (const tag of ['daw-remove-track-button', 'daw-move-track-button', 'daw-track-grip']) {
+      const btn = control(inStrip(el, tag));
+      expect(btn.disabled, tag).toBe(true);
+      btn.click();
+      btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    }
+    expect(seen).toHaveLength(0);
   });
 
   it('displays track name', async () => {
-    const el = document.createElement('daw-track-controls') as Any;
-    el.trackName = 'Kick';
-    document.body.appendChild(el);
-    await el.updateComplete;
-
-    expect(el.shadowRoot.querySelector('.name').textContent).toBe('Kick');
+    const { strips } = await editorWithStrips();
+    expect(nameOf(strips[0]).textContent).toBe('Kick');
+    expect(nameOf(strips[1]).textContent).toBe('Snare');
   });
 
   it('displays "Untitled" when no track name', async () => {
-    const el = document.createElement('daw-track-controls') as Any;
-    document.body.appendChild(el);
-    await el.updateComplete;
+    const { strips } = await editorWithStrips(
+      '',
+      '<daw-track id="nameless" kind="midi"></daw-track>' +
+        '<daw-track id="snare" name="Snare" kind="midi"></daw-track>'
+    );
+    expect(nameOf(strips[0]).textContent).toBe('Untitled');
+  });
 
-    expect(el.shadowRoot.querySelector('.name').textContent).toBe('Untitled');
+  it('displays the app word for no track name', async () => {
+    const { editor, strips } = await editorWithStrips(
+      '',
+      '<daw-track id="nameless" kind="midi"></daw-track>' +
+        '<daw-track id="snare" name="Snare" kind="midi"></daw-track>'
+    );
+    editor.trackControlStrings = { untitledTrack: 'Sans titre' };
+    await settleStrips(strips);
+    expect(nameOf(strips[0]).textContent).toBe('Sans titre');
+  });
+
+  it('a rename redraws the name', async () => {
+    const { editor, strips } = await editorWithStrips();
+    editor.updateTrack(editor.tracks[0].trackId, { name: 'Kick 2' });
+    await settleStrips(strips);
+    expect(nameOf(strips[0]).textContent).toBe('Kick 2');
   });
 
   describe('compact modes', () => {
@@ -345,59 +407,84 @@ describe('DawTrackControlsElement', () => {
   });
 
   describe('reordering', () => {
-    it('reorderable renders grip and move buttons; buttons dispatch daw-track-reorder', async () => {
-      const el = document.createElement('daw-track-controls') as DawTrackControlsElement;
-      el.trackId = 't1';
-      el.reorderable = true;
-      el.trackIndex = 1;
-      el.trackCount = 3;
-      document.body.appendChild(el);
-      await el.updateComplete;
-      const events: CustomEvent[] = [];
-      el.addEventListener('daw-track-reorder', ((e: CustomEvent) => {
-        events.push(e);
-      }) as EventListener);
-      const up = el.shadowRoot!.querySelector('.reorder-up') as HTMLButtonElement;
-      const down = el.shadowRoot!.querySelector('.reorder-down') as HTMLButtonElement;
-      up.click();
-      down.click();
-      expect(events.map((e) => e.detail)).toEqual([
-        { trackId: 't1', fromIndex: 1, toIndex: 0 },
-        { trackId: 't1', fromIndex: 1, toIndex: 2 },
-      ]);
+    it('reorderable renders grip and move buttons; the move buttons change the order', async () => {
+      const { editor } = await editorWithStrips('track-reordering');
+      const seen = watchRemovedEvents(editor);
+      moveButton(stripOf(editor, 'Kick'), 'down').click();
+      expect(order(editor)).toEqual(['Snare', 'Kick']);
+      await settleStrips([...editor.shadowRoot.querySelectorAll('daw-track-controls')]);
+      moveButton(stripOf(editor, 'Kick'), 'up').click();
+      expect(order(editor)).toEqual(['Kick', 'Snare']);
+      expect(seen).toHaveLength(0);
     });
 
     it('move up is disabled at index 0, move down at the last index', async () => {
-      const el = document.createElement('daw-track-controls') as DawTrackControlsElement;
-      el.trackId = 't1';
-      el.reorderable = true;
-      el.trackIndex = 0;
-      el.trackCount = 3;
-      document.body.appendChild(el);
-      await el.updateComplete;
+      const { editor, strips } = await editorWithStrips('track-reordering');
+      expect(moveButton(strips[0], 'up').disabled).toBe(true);
+      expect(moveButton(strips[0], 'down').disabled).toBe(false);
+      expect(moveButton(strips[1], 'up').disabled).toBe(false);
+      expect(moveButton(strips[1], 'down').disabled).toBe(true);
 
-      let up = el.shadowRoot!.querySelector('.reorder-up') as HTMLButtonElement;
-      let down = el.shadowRoot!.querySelector('.reorder-down') as HTMLButtonElement;
-      expect(up.disabled).toBe(true);
-      expect(down.disabled).toBe(false);
+      editor.reorderTrack(editor.tracks[0].trackId, 1);
+      await settleStrips(strips);
+      const kick = stripOf(editor, 'Kick');
+      expect(moveButton(kick, 'up').disabled).toBe(false);
+      expect(moveButton(kick, 'down').disabled).toBe(true);
+    });
 
-      el.trackIndex = 2;
-      await el.updateComplete;
-      up = el.shadowRoot!.querySelector('.reorder-up') as HTMLButtonElement;
-      down = el.shadowRoot!.querySelector('.reorder-down') as HTMLButtonElement;
-      expect(up.disabled).toBe(false);
-      expect(down.disabled).toBe(true);
+    it("the grip's pointerdown begins the editor's reorder drag of its track", async () => {
+      const { editor, strips } = await editorWithStrips('track-reordering');
+      const seen = watchRemovedEvents(editor);
+      const begin = vi.spyOn(editor, '_beginTrackReorder');
+      const grip = inStrip(strips[1], 'daw-track-grip');
+      const e = new PointerEvent('pointerdown', {
+        pointerId: 1,
+        clientY: 10,
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      });
+      control(grip).dispatchEvent(e);
+      expect(begin).toHaveBeenCalledTimes(1);
+      expect(begin).toHaveBeenCalledWith(editor.tracks[1].trackId, e, grip);
+      expect(e.defaultPrevented).toBe(true);
+      expect(seen).toHaveLength(0);
+    });
+
+    it('no daw-track-remove, daw-track-reorder or daw-track-reorder-grab on any click', async () => {
+      const { editor, strips } = await editorWithStrips('track-reordering');
+      const seen = watchRemovedEvents(editor);
+      for (const btn of strips[1].shadowRoot.querySelectorAll(ELEMENTS.join(', '))) {
+        const inner = control(btn);
+        if (!inner || inner.localName !== 'button') continue;
+        inner.dispatchEvent(
+          new PointerEvent('pointerdown', { bubbles: true, composed: true, cancelable: true })
+        );
+        inner.click();
+      }
+      expect(seen).toHaveLength(0);
     });
 
     it('non-reorderable renders no grip/buttons', async () => {
-      const el = document.createElement('daw-track-controls') as DawTrackControlsElement;
-      el.trackId = 't1';
-      document.body.appendChild(el);
-      await el.updateComplete;
+      const { strips } = await editorWithStrips();
+      expect(inStrip(strips[0], 'daw-track-grip')).toBeNull();
+      expect(inStrip(strips[0], 'daw-move-track-button')).toBeNull();
+      expect(inStrip(strips[0], 'daw-track-name')).not.toBeNull();
+      expect(inStrip(strips[0], 'daw-remove-track-button')).not.toBeNull();
+    });
 
-      expect(el.shadowRoot!.querySelector('.grip')).toBeNull();
-      expect(el.shadowRoot!.querySelector('.reorder-up')).toBeNull();
-      expect(el.shadowRoot!.querySelector('.reorder-down')).toBeNull();
+    it('turning track-reordering on and off draws and drops the grip and move buttons', async () => {
+      const { editor, strips } = await editorWithStrips();
+      editor.setAttribute('track-reordering', '');
+      await editor.updateComplete;
+      await settleStrips(strips);
+      expect(inStrip(strips[0], 'daw-track-grip')).not.toBeNull();
+      expect(strips[0].shadowRoot.querySelectorAll('daw-move-track-button')).toHaveLength(2);
+      editor.removeAttribute('track-reordering');
+      await editor.updateComplete;
+      await settleStrips(strips);
+      expect(inStrip(strips[0], 'daw-track-grip')).toBeNull();
+      expect(inStrip(strips[0], 'daw-move-track-button')).toBeNull();
     });
   });
 });

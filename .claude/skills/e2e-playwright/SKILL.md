@@ -42,6 +42,7 @@ For measuring a page from an ad-hoc script or an MCP browser (render counts, aud
 
 ## Assertions that do not flake
 
+- **An element a test appends to `<body>` on a dawcore example page moves while tracks load.** `multiclip.html`'s `#log` sits below the editor and grows with each event; under 8 workers it pushed a page grip 14–94 px between `boundingBox()` and `mouse.down()`, and the press hit a `DIV` (#968, 8 of 30). Give such an element `position: fixed`. To judge a flake: `--repeat-each=30 --workers=8` on both commits (serial 15 of 15 hid it), and log the pointerdown's `composedPath()[0]` before blaming the code.
 - Always `await expect(locator).toBeVisible()` before `boundingBox()` — returns null if element isn't laid out
 - Use `await expect(locator).toHaveCount(n)` (auto-retrying) instead of `expect(await locator.count()).toBe(n)` (one-shot)
 - Wrap post-interaction state checks with `await expect(async () => { ... }).toPass({ timeout: 5000 })` for timing tolerance

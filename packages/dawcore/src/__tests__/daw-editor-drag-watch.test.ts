@@ -11,6 +11,7 @@ import {
   settle,
   stubFetch,
   stubPeakPipeline,
+  stubTrackRowRects,
   tick,
 } from './helpers/editor-harness';
 import type { Arrangement } from '@waveform-playlist/engine';
@@ -89,6 +90,8 @@ async function dragClip(editor: Editor, clipId: string, dx: number): Promise<voi
 }
 
 function grabTrack(editor: Editor, trackId: string): HTMLElement {
+  // The editor's rows have a box (a grab on a row without one is refused).
+  stubTrackRowRects();
   const grip = document.createElement('button');
   editor.shadowRoot!.appendChild(grip);
   editor._trackReorderDrag.onGrab(trackId, pe('pointerdown', 0, 10), grip);

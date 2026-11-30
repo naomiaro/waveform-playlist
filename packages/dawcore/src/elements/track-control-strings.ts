@@ -1,8 +1,8 @@
 import { warnOnce } from '../utils/transport-capability';
 
 /**
- * The words the track controls draw and speak (#808, #910): the built-in
- * strip and the four control elements. An app supplies its own through
+ * The words the track controls draw and speak (#808, #910, #484): the
+ * built-in strip and the eight elements linked to a track. An app supplies its own through
  * `editor.trackControlStrings`; every key it leaves out is the English
  * default below.
  */
@@ -33,13 +33,19 @@ export interface DawTrackControlStrings {
   formatVolumeText: (value: number) => string;
   /** The pan's spoken value (`aria-valuetext`). */
   formatPanText: (value: number) => string;
-  /** The strip's remove button: its name and tooltip. */
+  /**
+   * What is drawn and spoken for a track with an empty name (#484). An
+   * empty or whitespace word keeps the default; it is not one of the
+   * visible words of the spoken-name order.
+   */
+  untitledTrack: string;
+  /** The remove button: its name and tooltip. */
   removeTrack: (trackName: string) => string;
-  /** The strip's move-up button. */
+  /** The move-up button. */
   moveTrackUp: (trackName: string) => string;
-  /** The strip's move-down button. */
+  /** The move-down button. */
   moveTrackDown: (trackName: string) => string;
-  /** The strip's reorder grip. */
+  /** The reorder grip. */
   dragToReorder: (trackName: string) => string;
 }
 
@@ -63,6 +69,7 @@ export const DEFAULT_TRACK_CONTROL_STRINGS: DawTrackControlStrings = {
   pan: 'Pan',
   mute: 'M',
   solo: 'S',
+  untitledTrack: 'Untitled',
   formatVolume: percent,
   formatPan: (pan) => {
     const n = panAmount(pan);
@@ -153,6 +160,13 @@ export function resolveTrackControlStrings(
       resolved[key] = word;
       supplied.add(key);
     } else warnOnce(warnTarget, problem(key, 'is not a string'));
+  }
+  const untitled = given.untitledTrack;
+  if (untitled !== undefined) {
+    if (typeof untitled === 'string') {
+      // An empty word is no word: the default stays.
+      if (untitled.trim() !== '') resolved.untitledTrack = untitled;
+    } else warnOnce(warnTarget, problem('untitledTrack', 'is not a string'));
   }
   const fnOf = (key: string): Fn | undefined => {
     const value = (given as Record<string, unknown>)[key];

@@ -1,21 +1,25 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import type { DawTrackReorderDetail, DawTrackReorderGrabDetail } from '../events';
-import {
-  DEFAULT_RESOLVED_TRACK_CONTROL_STRINGS,
-  type ResolvedTrackControlStrings,
-} from './track-control-strings';
 import { trackControlHostOf } from '../interactions/track-control-host';
+import './daw-track-name';
+import './daw-remove-track-button';
+import './daw-move-track-button';
+import './daw-track-grip';
 import './daw-mute-button';
 import './daw-solo-button';
 import './daw-volume-slider';
 import './daw-pan-slider';
 
-/** Each element's parts, forwarded with the control's name before them. */
+/** Each element's parts, forwarded with the control's name before them (`name` as it is). */
 const MUTE_PARTS = 'control: mute-control';
 const SOLO_PARTS = 'control: solo-control';
 const VOLUME_PARTS = 'label: volume-label, value: volume-value, control: volume-control';
 const PAN_PARTS = 'label: pan-label, value: pan-value, control: pan-control';
+const NAME_PARTS = 'name';
+const REMOVE_PARTS = 'control: remove-control';
+const GRIP_PARTS = 'control: grip-control';
+const MOVE_UP_PARTS = 'control: move-up-control';
+const MOVE_DOWN_PARTS = 'control: move-down-control';
 
 /** The parts the strip forwards; the editor forwards each as `track-controls-<name>`. */
 export const TRACK_CONTROLS_PARTS: readonly string[] = [
@@ -27,6 +31,11 @@ export const TRACK_CONTROLS_PARTS: readonly string[] = [
   'pan-control',
   'mute-control',
   'solo-control',
+  'name',
+  'remove-control',
+  'grip-control',
+  'move-up-control',
+  'move-down-control',
 ];
 
 /** The editor's selection, as the strip asks for it (a narrow view of `<daw-editor>`). */
@@ -35,30 +44,26 @@ interface SelectingEditor {
 }
 
 /**
- * The built-in strip of one track in `<daw-editor>`'s controls column: the
- * track's name, its remove button and reorder buttons, and the four control
- * elements (`<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`,
- * `<daw-pan-slider>`) linked to the track by `trackId` + `editor`. Their
- * words come from the editor's `trackControlStrings`. A pointerdown or a
- * focus anywhere in the strip selects its track
+ * The built-in strip of one track in `<daw-editor>`'s controls column, made
+ * of eight elements linked to the track by `trackId` + `editor`:
+ * `<daw-track-name>`, `<daw-remove-track-button>`, `<daw-mute-button>`,
+ * `<daw-solo-button>`, `<daw-volume-slider>`, `<daw-pan-slider>`, and while
+ * `reorderable` `<daw-track-grip>` and two `<daw-move-track-button>`s. The
+ * elements read the track's name, position and the reorder flag from the
+ * editor and act through it; their words come from the editor's
+ * `trackControlStrings`. The strip keeps no copy of any of it. A pointerdown
+ * or a focus anywhere in the strip selects its track
  * (`editor.selectedTrackId`).
  */
 @customElement('daw-track-controls')
 export class DawTrackControlsElement extends LitElement {
   /** Track ID — set by the editor to link controls to a track row. */
   @property({ attribute: false }) trackId: string | null = null;
-  /** The track's stored name, shown in the strip. */
-  @property({ attribute: false }) trackName = '';
   /** The `<daw-editor>` whose track this is (set by the editor). */
   @property({ attribute: false }) editor: Element | null = null;
-  /** The resolved words (set by the editor from its `trackControlStrings`). */
-  @property({ attribute: false }) strings: ResolvedTrackControlStrings =
-    DEFAULT_RESOLVED_TRACK_CONTROL_STRINGS;
   /** Show the reorder grip + move up/down buttons (set by the editor from
    *  its track-reordering attribute). */
   @property({ type: Boolean, attribute: false }) reorderable = false;
-  @property({ type: Number, attribute: false }) trackIndex = 0;
-  @property({ type: Number, attribute: false }) trackCount = 1;
 
   static styles = css`
     /* The hidden attribute hides the element: :host sets display (modern-web-guidance custom-elements). */
@@ -92,64 +97,17 @@ export class DawTrackControlsElement extends LitElement {
       margin-bottom: 3px;
       min-width: 0;
     }
-    .name {
+    /* The name takes the header's free width; its element clips it with an
+       ellipsis. The remove, grip and move buttons carry their own look. */
+    daw-track-name {
       flex: 1;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
       font-weight: 600;
       font-size: 11px;
-    }
-    .remove-btn {
-      background: none;
-      border: none;
-      color: var(--daw-controls-text, #c49a6c);
-      cursor: pointer;
-      padding: 0 2px;
-      font-size: 14px;
-      line-height: 1;
-      opacity: 0.4;
-    }
-    .remove-btn:hover {
-      opacity: 1;
-      color: #d08070;
-    }
-    .grip {
-      background: none;
-      border: none;
-      color: var(--daw-controls-text, #c49a6c);
-      cursor: grab;
-      padding: 0 2px;
-      font-size: 12px;
-      line-height: 1;
-      opacity: 0.4;
-      touch-action: none;
-    }
-    .grip:hover {
-      opacity: 1;
     }
     .buttons {
       display: flex;
       gap: 3px;
       margin-bottom: 3px;
-    }
-    .btn {
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 3px;
-      color: var(--daw-controls-text, #c49a6c);
-      cursor: pointer;
-      font-size: 10px;
-      font-weight: 600;
-      padding: 2px 8px;
-      text-align: center;
-    }
-    .btn:hover {
-      background: rgba(255, 255, 255, 0.12);
-    }
-    .btn:disabled {
-      opacity: 0.3;
-      cursor: default;
     }
     /* Both slider rows share the strip's label column. */
     daw-volume-slider,
@@ -214,120 +172,66 @@ export class DawTrackControlsElement extends LitElement {
     (host as unknown as SelectingEditor).selectedTrackId = this.trackId;
   };
 
-  private _onRemoveClick = () => {
-    if (!this.trackId) return;
-    this.dispatchEvent(
-      new CustomEvent('daw-track-remove', {
-        bubbles: true,
-        composed: true,
-        detail: { trackId: this.trackId },
-      })
-    );
-  };
-
-  private _dispatchReorder(toIndex: number) {
-    if (!this.trackId) return;
-    this.dispatchEvent(
-      new CustomEvent<DawTrackReorderDetail>('daw-track-reorder', {
-        bubbles: true,
-        composed: true,
-        detail: { trackId: this.trackId, fromIndex: this.trackIndex, toIndex },
-      })
-    );
-  }
-
-  private _onMoveUp = () => this._dispatchReorder(this.trackIndex - 1);
-  private _onMoveDown = () => this._dispatchReorder(this.trackIndex + 1);
-
-  private _onGripPointerDown = (e: PointerEvent) => {
-    if (!this.trackId) return;
-    e.preventDefault();
-    this.dispatchEvent(
-      new CustomEvent<DawTrackReorderGrabDetail>('daw-track-reorder-grab', {
-        bubbles: true,
-        composed: true,
-        detail: {
-          trackId: this.trackId,
-          pointerEvent: e,
-          gripElement: e.currentTarget as HTMLElement,
-        },
-      })
-    );
-  };
-
   render() {
-    const name = this.trackName || 'Untitled';
-    const strings = this.strings;
-    const removeName = strings.removeTrack(name);
-    const gripName = strings.dragToReorder(name);
-    const upName = strings.moveTrackUp(name);
-    const downName = strings.moveTrackDown(name);
-
+    const trackId = this.trackId;
+    const editor = this.editor;
     return html`
       <div class="header">
         ${this.reorderable
-          ? html`<button
-              class="grip"
-              title=${gripName}
-              aria-label=${gripName}
-              @pointerdown=${this._onGripPointerDown}
-            >
-              <span aria-hidden="true">⠿</span>
-            </button>`
+          ? html`<daw-track-grip
+              exportparts=${GRIP_PARTS}
+              .trackId=${trackId}
+              .editor=${editor}
+            ></daw-track-grip>`
           : ''}
-        <span class="name" title=${name}>${name}</span>
-        <button
-          class="remove-btn"
-          title=${removeName}
-          aria-label=${removeName}
-          @click=${this._onRemoveClick}
-        >
-          <span aria-hidden="true">&times;</span>
-        </button>
+        <daw-track-name
+          exportparts=${NAME_PARTS}
+          .trackId=${trackId}
+          .editor=${editor}
+        ></daw-track-name>
+        <daw-remove-track-button
+          exportparts=${REMOVE_PARTS}
+          .trackId=${trackId}
+          .editor=${editor}
+        ></daw-remove-track-button>
       </div>
       <div class="buttons">
         <daw-mute-button
           exportparts=${MUTE_PARTS}
-          .trackId=${this.trackId}
-          .editor=${this.editor}
+          .trackId=${trackId}
+          .editor=${editor}
         ></daw-mute-button>
         <daw-solo-button
           exportparts=${SOLO_PARTS}
-          .trackId=${this.trackId}
-          .editor=${this.editor}
+          .trackId=${trackId}
+          .editor=${editor}
         ></daw-solo-button>
         ${this.reorderable
-          ? html`<button
-                class="btn reorder-up"
-                title=${upName}
-                aria-label=${upName}
-                ?disabled=${this.trackIndex <= 0}
-                @click=${this._onMoveUp}
-              >
-                <span aria-hidden="true">▲</span>
-              </button>
-              <button
-                class="btn reorder-down"
-                title=${downName}
-                aria-label=${downName}
-                ?disabled=${this.trackIndex >= this.trackCount - 1}
-                @click=${this._onMoveDown}
-              >
-                <span aria-hidden="true">▼</span>
-              </button>`
+          ? html`<daw-move-track-button
+                direction="up"
+                exportparts=${MOVE_UP_PARTS}
+                .trackId=${trackId}
+                .editor=${editor}
+              ></daw-move-track-button>
+              <daw-move-track-button
+                direction="down"
+                exportparts=${MOVE_DOWN_PARTS}
+                .trackId=${trackId}
+                .editor=${editor}
+              ></daw-move-track-button>`
           : ''}
       </div>
       <daw-volume-slider
         class="vol-row"
         exportparts=${VOLUME_PARTS}
-        .trackId=${this.trackId}
-        .editor=${this.editor}
+        .trackId=${trackId}
+        .editor=${editor}
       ></daw-volume-slider>
       <daw-pan-slider
         class="pan-row"
         exportparts=${PAN_PARTS}
-        .trackId=${this.trackId}
-        .editor=${this.editor}
+        .trackId=${trackId}
+        .editor=${editor}
       ></daw-pan-slider>
     `;
   }

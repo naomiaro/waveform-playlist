@@ -35,8 +35,9 @@
       display: flex;
       gap: 4px;
     }
-    .channel strong {
+    .channel daw-track-name {
       font-size: 12px;
+      font-weight: 600;
     }
     daw-editor {
       --daw-wave-color: #c49a6c;
@@ -58,13 +59,13 @@
   <h1>dawcore — mixer elements</h1>
   <p>
     The panel below is placed before the editor in the markup: each control names a
-    <code>&lt;daw-track&gt;</code> by its id (<code>for="kick"</code>). The strip in the editor is
-    made of the same four elements.
+    <code>&lt;daw-track&gt;</code> by its id (<code>for="kick"</code>), the channel's name included
+    (<code>&lt;daw-track-name&gt;</code>). The strip in the editor is made of the same elements.
   </p>
 
   <section class="mixer" aria-label="Mixer">
     <div class="channel">
-      <strong>Kick</strong>
+      <daw-track-name for="kick"></daw-track-name>
       <div class="buttons">
         <daw-mute-button for="kick"></daw-mute-button>
         <daw-solo-button for="kick"></daw-solo-button>
@@ -73,7 +74,7 @@
       <daw-pan-slider for="kick"></daw-pan-slider>
     </div>
     <div class="channel">
-      <strong>Claps</strong>
+      <daw-track-name for="claps"></daw-track-name>
       <div class="buttons">
         <daw-mute-button for="claps"></daw-mute-button>
         <daw-solo-button for="claps"></daw-solo-button>
@@ -82,7 +83,7 @@
       <daw-pan-slider for="claps"></daw-pan-slider>
     </div>
     <div class="channel">
-      <strong>Bass</strong>
+      <daw-track-name for="bass"></daw-track-name>
       <div class="buttons">
         <daw-mute-button for="bass"></daw-mute-button>
         <daw-solo-button for="bass"></daw-solo-button>
@@ -141,6 +142,7 @@
       moveTrackUp: (name) => 'Monter la piste ' + name,
       moveTrackDown: (name) => 'Descendre la piste ' + name,
       dragToReorder: (name) => 'Glisser pour déplacer la piste ' + name,
+      untitledTrack: 'Sans titre',
     };
     document.getElementById('french').addEventListener('click', () => {
       editor.trackControlStrings = FRENCH;

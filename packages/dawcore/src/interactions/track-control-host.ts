@@ -1,11 +1,14 @@
 /**
- * The internal channel between `<daw-editor>` and the track-control elements
- * (`<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`,
- * `<daw-pan-slider>`, and the strip that is made of them). The editor
+ * The internal channel between `<daw-editor>` and the eight elements linked
+ * to a track (`<daw-mute-button>`, `<daw-solo-button>`,
+ * `<daw-volume-slider>`, `<daw-pan-slider>`, `<daw-track-name>`,
+ * `<daw-remove-track-button>`, `<daw-move-track-button>`,
+ * `<daw-track-grip>`, and the strip that is made of them). The editor
  * notifies from the owners (every arrangement delivery, an arrangement
- * swap, a waiting track's declaration, a new strings object), not from its
- * own render, so a detached editor (no engine, no render on a change) still
- * reaches its elements. Not public: the editor adds no change event.
+ * swap, a waiting track's declaration, a new strings object, the reorder
+ * flag), not from its own render, so a detached editor (no engine, no
+ * render on a change) still reaches its elements. Not public: the editor
+ * adds no change event. The editor is the only implementer.
  */
 import type { TrackMixerValues } from '@waveform-playlist/engine';
 import type { TrackConfig, UpdateTrackOptions } from '../types';
@@ -28,6 +31,24 @@ export interface TrackControlHost {
   /** Called on every source of a change a control draws; returns the unsubscribe. */
   _subscribeTrackControls(listener: () => void): () => void;
   updateTrack(trackId: string, partial: Partial<TrackConfig>, options?: UpdateTrackOptions): void;
+  /** `<daw-editor track-reordering>`: the grip and the move buttons are enabled. */
+  readonly trackReordering: boolean;
+  /** The editor is in the page: the grip is enabled only then (a drag needs the drawn rows). */
+  readonly isConnected: boolean;
+  /**
+   * The track's position in the arrangement played and that arrangement's
+   * length; `index` is -1 for a track not in it (a waiting track).
+   */
+  _trackPosition(trackId: string): { index: number; count: number };
+  removeTrack(trackId: string): void;
+  reorderTrack(trackId: string, toIndex: number): void;
+  /**
+   * Start the reorder drag of `trackId` from a grip's pointerdown; nothing
+   * when the editor is not connected or reordering is off.
+   */
+  _beginTrackReorder(trackId: string, e: PointerEvent, gripEl: HTMLElement): void;
+  /** Cancel the reorder drag in progress when `gripEl` started it (a grip that leaves mid-drag). */
+  _cancelTrackReorderFrom(gripEl: HTMLElement): void;
 }
 
 /**

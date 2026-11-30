@@ -82,8 +82,6 @@ import type {
   DawTrackSelectDetail,
   DawTrackUpdateDetail,
   DawTrackErrorDetail,
-  DawTrackReorderDetail,
-  DawTrackReorderGrabDetail,
   DawClipErrorDetail,
   DawClipIdDetail,
   DawRecordingErrorDetail,
@@ -140,7 +138,7 @@ import { ScrollSyncController } from '../controllers/scroll-sync-controller';
 import { PlaybackAnimationController } from '../controllers/playback-animation-controller';
 import { installCommand } from '../utils/install-command';
 import { warnOnce } from '../utils/transport-capability';
-import type { TrackControlState } from '../interactions/track-control-host';
+import type { TrackControlHost, TrackControlState } from '../interactions/track-control-host';
 import {
   resolveTrackControlStrings,
   type DawTrackControlStrings,
@@ -203,6 +201,14 @@ function extrasOf(descriptor: StoredTrackDescriptor): TrackExtras {
   };
 }
 
+/**
+ * The name a track stores: a string as it is given (`''` included, drawn
+ * as `untitledTrack`); any other value (`0`, `false`, `null`) is `''` (#484).
+ */
+function storedTrackName(name: unknown): string {
+  return typeof name === 'string' ? name : '';
+}
+
 // Built when thrown, so a bundler can drop it with the code that throws it.
 const noAdapterError = (): string =>
   'No PlayoutAdapter set on <daw-editor>. ' +
@@ -229,7 +235,7 @@ const TRACK_CONTROLS_EXPORTPARTS = TRACK_CONTROLS_PARTS.map(
 ).join(', ');
 
 @customElement('daw-editor')
-export class DawEditorElement extends LitElement implements MidiLoaderHost {
+export class DawEditorElement extends LitElement implements MidiLoaderHost, TrackControlHost {
   @property({ type: Number, attribute: 'samples-per-pixel', noAccessor: true })
   get samplesPerPixel(): number {
     return this._samplesPerPixel;
@@ -365,9 +371,25 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
   @property({ type: Boolean, attribute: 'fill-viewport' }) fillViewport = false;
   /**
    * Enable vertical track reordering UI: grip + move up/down buttons on each
-   * track's controls. Reordering is purely organizational.
+   * track's controls (the strip's, and every `<daw-track-grip>` /
+   * `<daw-move-track-button>` linked to this editor). Reordering is purely
+   * organizational. Turning it off cancels a reorder drag in progress.
    */
-  @property({ type: Boolean, attribute: 'track-reordering' }) trackReordering = false;
+  @property({ type: Boolean, attribute: 'track-reordering', noAccessor: true })
+  get trackReordering(): boolean {
+    return this._trackReordering;
+  }
+  set trackReordering(value: boolean) {
+    // Any value reads as a boolean (`1`, `'yes'`); only a change notifies.
+    const next = Boolean(value);
+    const old = this._trackReordering;
+    if (next === old) return;
+    this._trackReordering = next;
+    this.requestUpdate('trackReordering', old);
+    if (!next && this._trackReorderDrag.isActive) this._trackReorderDrag.cancel();
+    this._notifyTrackControls();
+  }
+  private _trackReordering = false;
   /**
    * Default spectrogram FFT/render config inherited by tracks with
    * `render-mode="spectrogram"` that do not set their own. Wired into the
@@ -1536,12 +1558,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
   private _waitingTrackName(trackId: string): string {
     const pending = this._pending.get(trackId);
     if (!pending) return '';
-    return 'element' in pending ? pending.element.name || 'Untitled' : pending.descriptor.name;
+    return 'element' in pending ? pending.element.name : pending.descriptor.name;
   }
   /**
    * Every word the track controls draw or speak (the built-in strip, and
-   * each `<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>` and
-   * `<daw-pan-slider>` linked to this editor that has no word of its own),
+   * each element linked to a track of this editor: the mute, solo, volume
+   * and pan controls that have no word of their own, `<daw-track-name>`,
+   * `<daw-remove-track-button>`, `<daw-move-track-button>`, `<daw-track-grip>`),
    * English for each key left out. A new object is a new value: assigning
    * one redraws every control; changing the object in place does not. A
    * function that throws falls back to its English default with a warning.
@@ -1617,7 +1640,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
   _requestTrackChange(trackId: string, partial: Partial<TrackLinkValues>): void {
     const { name, ...mix } = partial;
     if (Object.keys(mix).length > 0) this._writeMixFields(trackId, mix, this._taskGesture(trackId));
-    if (name !== undefined) this._renameTrack(trackId, name || 'Untitled');
+    if (name !== undefined) this._renameTrack(trackId, name);
   }
   /** One gesture id per track for the rest of this task: mix sets made together are one step (#843). */
   private _taskGestures = new Map<string, string>();
@@ -1691,8 +1714,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       const isMidi = 'midiNotes' in held && held.midiNotes != null;
       const neighbours = [...clips, ...track.clips.slice(i + 1).flatMap(finalOf)];
       const error =
-        clipKindError(track.name ?? '', kind, isMidi, held.name || held.id) ??
-        clipOverlapError(track.name ?? '', neighbours, held, held.name || held.id);
+        clipKindError(track.name || 'Untitled', kind, isMidi, held.name || held.id) ??
+        clipOverlapError(track.name || 'Untitled', neighbours, held, held.name || held.id);
       if (error) {
         refused.push({ clipId: clip.id, error });
         continue;
@@ -1754,6 +1777,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
   /** @internal */
   _trackIndex(trackId: string): number {
     return this._arrangement.getTracks().findIndex((t) => t.id === trackId);
+  }
+  /** @internal The track's index in the arrangement played (-1 when not in it) and its length. */
+  _trackPosition(trackId: string): { index: number; count: number } {
+    const tracks = this._arrangement.getTracks();
+    return { index: tracks.findIndex((t) => t.id === trackId), count: tracks.length };
   }
   /** @internal */
   _detachedReason(): string {
@@ -1866,6 +1894,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     // and show what changed meanwhile (an Undo made while out of the page).
     this._follow(this._arrangement);
     this._refreshLinkStates();
+    // A control that reads the connection (the grip) redraws (#484).
+    this._notifyTrackControls();
     // Every listener of this connection goes with its signal (D8).
     const { signal } = this._connection;
     // Capture on window: runs before <daw-keyboard-shortcuts>' document listener.
@@ -1874,9 +1904,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       signal,
     });
     this.addEventListener('daw-track-update', this._onTrackUpdate as EventListener, { signal });
-    this.addEventListener('daw-track-remove', this._onTrackRemoveRequest as EventListener, {
-      signal,
-    });
     this.addEventListener('daw-clip-connected', this._onClipConnected as EventListener, {
       signal,
     });
@@ -1886,10 +1913,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       { signal }
     );
     this.addEventListener('daw-annotation-select', this._onAnnotationSelect as EventListener, {
-      signal,
-    });
-    this.addEventListener('daw-track-reorder', this._onTrackReorder as EventListener, { signal });
-    this.addEventListener('daw-track-reorder-grab', this._onTrackReorderGrab as EventListener, {
       signal,
     });
     // Detect track + clip removal via MutationObserver (detached elements can't
@@ -2395,7 +2418,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       : this._ownArrangement;
   }
   /** Rename a track in the arrangement (an undo step); the same name changes nothing. */
-  private _renameTrack(trackId: string, name: string): void {
+  private _renameTrack(trackId: string, given: string): void {
+    const name = storedTrackName(given);
     const track = this._arrangement.getTracks().find((t) => t.id === trackId);
     if (!track || track.name === name) return;
     this._arrangement.updateTrack(trackId, (current) => ({ ...current, name }));
@@ -2417,13 +2441,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     }
   }
 
-  private _onTrackRemoveRequest = (e: CustomEvent) => {
-    const { trackId } = e.detail ?? {};
-    if (!trackId) return;
-    // The strip's remove button is removeTrack(): its element when it has one
-    // (the MutationObserver removes the track), else the track itself.
-    this.removeTrack(trackId);
-  };
   // --- Clip lifecycle ---
   private _onClipConnected = (e: CustomEvent) => {
     const detail = e.detail as { clipId: string; element: DawClipElement };
@@ -2632,7 +2649,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     if (isDomClip(clipDesc)) this._takeClip(trackId, clipDesc.clipId, clipDesc.peaksSrc);
     const clipIsMidi = isMidiDescriptor(clipDesc);
     const kindError = clipKindError(
-      track.name ?? '',
+      track.name || 'Untitled',
       extras.kind,
       clipIsMidi,
       clipDesc.name || clipDesc.src || clipDesc.clipId
@@ -2726,7 +2743,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     const track = this._arrangement.getTracks().find((t) => t.id === trackId);
     if (!track) return false;
     const others = track.clips.filter((c) => c.id !== clip.id);
-    const error = clipOverlapError(track.name ?? '', others, clip, clip.name || clip.id);
+    const error = clipOverlapError(track.name || 'Untitled', others, clip, clip.name || clip.id);
     if (!error) return false;
     console.warn('[dawcore] ' + error.message);
     this.dispatchEvent(
@@ -2776,7 +2793,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     if (isMidiNow && trackKind(t) !== 'midi') {
       // Notes assigned to a clip of an audio track: the clip would become a
       // MIDI clip on an audio track (#756). Leave the engine clip as it is.
-      const kindError = clipKindError(t.name ?? '', 'audio', true, clipEl.name || clipId);
+      const kindError = clipKindError(t.name || 'Untitled', 'audio', true, clipEl.name || clipId);
       console.warn('[dawcore] _applyClipUpdate: ' + kindError?.message);
       this.dispatchEvent(
         new CustomEvent<DawClipErrorDetail>('daw-clip-error', {
@@ -3033,7 +3050,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       for (const clipEl of clipEls) clips.push(this._readClipDescriptor(clipEl));
     }
     return {
-      name: trackEl.name || 'Untitled',
+      name: storedTrackName(trackEl.name),
       src: trackEl.src,
       kind: trackEl.kind,
       renderMode: trackDescriptorRenderMode(trackEl.kind, trackEl.renderMode),
@@ -3820,7 +3837,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       });
     }
     const descriptor: StoredTrackDescriptor = {
-      name: config.name || 'Untitled',
+      name: storedTrackName(config.name),
       src: '',
       kind,
       renderMode: trackDescriptorRenderMode(kind, renderMode),
@@ -3959,14 +3976,21 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     this._arrangement.reorderTrack(trackId, Math.max(0, Math.min(Math.trunc(toIndex), last)));
   }
 
-  private _onTrackReorder = (e: CustomEvent<DawTrackReorderDetail>) => {
-    this.reorderTrack(e.detail.trackId, e.detail.toIndex);
-  };
+  /**
+   * @internal A grip's pointerdown starts the reorder drag of its track.
+   * Refused while reordering is off (pointer events reach a disabled inner
+   * button) and on a disconnected editor (its shadow root still has the
+   * controls column; the drag would start on zero rects).
+   */
+  _beginTrackReorder(trackId: string, e: PointerEvent, gripEl: HTMLElement): void {
+    if (!this.isConnected || !this.trackReordering) return;
+    this._trackReorderDrag.onGrab(trackId, e, gripEl);
+  }
 
-  private _onTrackReorderGrab = (e: CustomEvent<DawTrackReorderGrabDetail>) => {
-    if (!this.trackReordering) return;
-    this._trackReorderDrag.onGrab(e.detail.trackId, e.detail.pointerEvent, e.detail.gripElement);
-  };
+  /** @internal A grip that leaves mid-drag cancels the drag it started (no pointerup reaches it). */
+  _cancelTrackReorderFrom(gripEl: HTMLElement): void {
+    this._trackReorderDrag.cancelFrom(gripEl);
+  }
 
   /**
    * Change a track: the mix (one undo step, #843), the name (an undo step),
@@ -3988,8 +4012,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       ...(partial.panLaw !== undefined && { panLaw: declaredPanLaw(partial.panLaw) }),
     };
     this._writeMixFields(trackId, mix, options?.gesture);
-    // An empty name is stored as 'Untitled', as for an element (`trackEl.name = ''`).
-    if (partial.name !== undefined) this._renameTrack(trackId, partial.name || 'Untitled');
+    // An empty name is stored as it is given (#484); what is drawn for it is
+    // `untitledTrack`. A name that is not a string is stored as ''.
+    if (partial.name !== undefined) this._renameTrack(trackId, partial.name);
     const extras = this._extras.get(trackId) ?? this._defaultExtras(trackId);
     if (!extras) return;
     let renderMode =
@@ -4025,7 +4050,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     if ('element' in pending) {
       // Before entry an element's properties are its declaration (P9).
       const el = pending.element;
-      if (partial.name !== undefined) el.name = partial.name;
+      if (partial.name !== undefined) el.name = storedTrackName(partial.name);
       if (partial.volume !== undefined) el.volume = partial.volume;
       if (partial.pan !== undefined) el.pan = partial.pan;
       if (partial.panLaw !== undefined) el.panLaw = partial.panLaw;
@@ -4044,7 +4069,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
         ...(partial.spectrogramConfig !== undefined && {
           spectrogramConfig: partial.spectrogramConfig,
         }),
-        ...(partial.name !== undefined && { name: partial.name || 'Untitled' }),
+        ...(partial.name !== undefined && { name: storedTrackName(partial.name) }),
         ...(partial.renderMode !== undefined && {
           renderMode: trackDescriptorRenderMode(
             descriptor.kind,
@@ -4677,7 +4702,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     if (targetId && target && trackKind(target) === 'midi') {
       const error = new Error(
         'Cannot record onto MIDI track "' +
-          target.name +
+          (target.name || 'Untitled') +
           '": a recording is audio. Select or create an audio track first.'
       );
       console.warn('[dawcore] startRecording: ' + error.message);
@@ -4927,7 +4952,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     >
       ${hdrH > 0
         ? html`<div class="clip-header">
-            <span>${clip.name || row.descriptor?.name || ''}</span>
+            <span
+              >${clip.name ||
+              row.descriptor?.name ||
+              this._trackControlStrings().untitledTrack}</span
+            >
           </div>`
         : ''}
       ${(peakData?.data ?? []).map(
@@ -5040,18 +5069,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
                   // Keyed by track: a swap or an outside reorder must not hand
                   // a row (and a slider gesture held in it) to another track.
                   (t) => t.trackId,
-                  (t, i) => {
+                  (t) => {
                     return html`
                       <daw-track-controls
                         style="height: ${t.trackHeight}px;"
                         .trackId=${t.trackId}
                         exportparts=${TRACK_CONTROLS_EXPORTPARTS}
-                        .trackName=${t.descriptor?.name ?? 'Untitled'}
                         .editor=${this}
-                        .strings=${strings}
                         .reorderable=${this.trackReordering}
-                        .trackIndex=${i}
-                        .trackCount=${orderedTracks.length}
                       ></daw-track-controls>
                     `;
                   }
@@ -5211,7 +5236,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
                               data-track-id=${t.trackId}
                               ?data-interactive=${this.interactiveClips}
                             >
-                              <span>${clip.name || t.descriptor?.name || ''}</span>
+                              <span
+                                >${clip.name || t.descriptor?.name || strings.untitledTrack}</span
+                              >
                             </div>`
                           : ''}
                         ${t.descriptor?.kind === 'midi'

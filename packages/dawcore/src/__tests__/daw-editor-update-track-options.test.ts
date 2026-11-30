@@ -76,23 +76,23 @@ describe('editor.updateTrack options', () => {
     expect(mixOf(editor, id).volume).toBe(1);
   });
 
-  it('an empty name is stored as Untitled, as for an element', async () => {
+  it('an empty name is stored as empty', async () => {
     const { editor, id } = await editorWithTrack();
     editor.updateTrack(id, { name: '' });
-    expect(editor._arrangement.getTracks()[0].name).toBe('Untitled');
+    expect(editor._arrangement.getTracks()[0].name).toBe('');
   });
 
-  it('an empty name given to a waiting track with no element enters as Untitled', async () => {
+  it('an empty name given to a waiting track with no element enters empty', async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const editor = (await mountEditor({ adapter: null })) as any;
     editor.addTrack({ name: 'Late', midi: { notes: NOTES } }).catch(() => {});
     await tick(2);
     const id: string = editor.tracks[0].trackId;
     editor.updateTrack(id, { name: '' });
-    expect(editor.tracks[0].name).toBe('Untitled');
+    expect(editor.tracks[0].name).toBe('');
     editor.adapter = makeFakeAdapter().adapter;
     await tick(2);
-    expect(editor._arrangement.getTracks()[0].name).toBe('Untitled');
+    expect(editor._arrangement.getTracks()[0].name).toBe('');
   });
 
   it('a gesture on a waiting track changes its declaration', async () => {
