@@ -201,6 +201,14 @@ function extrasOf(descriptor: StoredTrackDescriptor): TrackExtras {
   };
 }
 
+/**
+ * The name a track stores: a string as it is given (`''` included, drawn
+ * as `untitledTrack`); any other value (`0`, `false`, `null`) is `''` (#484).
+ */
+function storedTrackName(name: unknown): string {
+  return typeof name === 'string' ? name : '';
+}
+
 // Built when thrown, so a bundler can drop it with the code that throws it.
 const noAdapterError = (): string =>
   'No PlayoutAdapter set on <daw-editor>. ' +
@@ -2410,7 +2418,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       : this._ownArrangement;
   }
   /** Rename a track in the arrangement (an undo step); the same name changes nothing. */
-  private _renameTrack(trackId: string, name: string): void {
+  private _renameTrack(trackId: string, given: string): void {
+    const name = storedTrackName(given);
     const track = this._arrangement.getTracks().find((t) => t.id === trackId);
     if (!track || track.name === name) return;
     this._arrangement.updateTrack(trackId, (current) => ({ ...current, name }));
@@ -3828,7 +3837,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       });
     }
     const descriptor: StoredTrackDescriptor = {
-      name: config.name ?? '',
+      name: storedTrackName(config.name),
       src: '',
       kind,
       renderMode: trackDescriptorRenderMode(kind, renderMode),
@@ -4003,7 +4012,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       ...(partial.panLaw !== undefined && { panLaw: declaredPanLaw(partial.panLaw) }),
     };
     this._writeMixFields(trackId, mix, options?.gesture);
-    // An empty name is stored as it is given (#484); what is drawn for it is `untitledTrack`.
+    // An empty name is stored as it is given (#484); what is drawn for it is
+    // `untitledTrack`. A name that is not a string is stored as ''.
     if (partial.name !== undefined) this._renameTrack(trackId, partial.name);
     const extras = this._extras.get(trackId) ?? this._defaultExtras(trackId);
     if (!extras) return;
@@ -4059,7 +4069,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         ...(partial.spectrogramConfig !== undefined && {
           spectrogramConfig: partial.spectrogramConfig,
         }),
-        ...(partial.name !== undefined && { name: partial.name }),
+        ...(partial.name !== undefined && { name: storedTrackName(partial.name) }),
         ...(partial.renderMode !== undefined && {
           renderMode: trackDescriptorRenderMode(
             descriptor.kind,

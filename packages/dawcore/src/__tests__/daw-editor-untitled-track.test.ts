@@ -60,6 +60,44 @@ describe('a nameless track stores an empty name', () => {
   });
 });
 
+describe('a name that is not a string is stored as ""', () => {
+  it('updateTrack(id, { name: 0 }) on an entered track', async () => {
+    const { editor, id } = await nameless();
+    editor.updateTrack(id, { name: 'A' });
+    editor.updateTrack(id, { name: 0 as never });
+    expect(editor.tracks[0].name).toBe('');
+    editor.updateTrack(id, { name: false as never });
+    expect(editor.tracks[0].name).toBe('');
+  });
+
+  it('trackEl.name = 0 on a live track (_requestTrackChange)', async () => {
+    const editor = (await mountEditor()) as any;
+    const el = await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });
+    (el as any).name = 0;
+    expect(editor.tracks[0].name).toBe('');
+    expect((el as any).name).toBe('');
+  });
+
+  it('addTrack({ name: 0 })', async () => {
+    const editor = (await mountEditor()) as any;
+    await editor.addTrack({ name: 0 as never, midi: { notes: NOTES } });
+    expect(editor.tracks[0].name).toBe('');
+  });
+
+  it('updateTrack(id, { name: 0 }) on a track added and waiting to enter', async () => {
+    const editor = (await mountEditor({ adapter: null })) as any;
+    const added: Promise<string> = editor.addTrack({ name: 'Late', midi: { notes: NOTES } });
+    added.catch(() => {});
+    await tick(2);
+    const id: string = editor.tracks[0].trackId;
+    editor.updateTrack(id, { name: 0 as never });
+    expect(editor._pending.get(id).descriptor.name).toBe('');
+    editor.adapter = makeFakeAdapter().adapter;
+    await added;
+    expect(editor._arrangement.getTracks()[0].name).toBe('');
+  });
+});
+
 describe('what is drawn for a nameless track', () => {
   it('the strip draws Untitled, and the app word', async () => {
     const { editor } = await nameless();
