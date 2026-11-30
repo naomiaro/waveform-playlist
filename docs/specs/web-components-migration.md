@@ -1574,7 +1574,7 @@ The editor reads its children again when it is put back in the page (a `<daw-tra
 
 ### `slot="controls"` content and nested controls (#484)
 
-A `<daw-track>`'s `slot="controls"` content is its row in the controls column while the track is live; the elements of #485 and #484 also link to the `<daw-track>` they are nested in. Run in Chromium by `e2e/dawcore-controls-slot.spec.ts` and `e2e/dawcore-controls-slot-moves.spec.ts` (the container query also in Firefox and WebKit); the warnings and the linking order by the unit tests `daw-track-nesting.test.ts` and `daw-editor-controls-rows.test.ts`. A row marked "(read)" was read from the source, not run.
+A `<daw-track>`'s `slot="controls"` content is its row in the controls column while the track is live; the elements of #485 and #484 also link to the `<daw-track>` they are nested in. Run in Chromium by `e2e/dawcore-controls-slot.spec.ts` and `e2e/dawcore-controls-slot-moves.spec.ts` (the container query also in Firefox and WebKit); the warnings and the linking order by the unit tests `daw-track-nesting.test.ts` and `daw-editor-controls-rows.test.ts`.
 
 | Situation | Behaviour |
 |---|---|
@@ -1590,9 +1590,9 @@ A `<daw-track>`'s `slot="controls"` content is its row in the controls column wh
 | `editor.removeTrack(id)` or a remove button in the content | The element and the row go |
 | The content is removed during a drag of its own grip | The drag is cancelled: rows go back, nothing reorders |
 | Content other than `slot="controls"` inside the `<daw-track>` | Not drawn; a control there is linked by nesting and acts on the track |
-| A `slot` attribute on a direct child of the editor | Ignored: the child is drawn below the rows (read) |
+| A `slot` attribute on a direct child of the editor | Ignored: the child is drawn below the rows (e2e: dawcore-controls-slot.spec.ts) |
 | A comment among the editor's children | Skipped by the assignment; nothing thrown |
-| A focused element in a custom row when the row goes | Focus goes to `<body>` (read) |
+| A focused element in a custom row when the row goes | Focus goes to `<body>` (e2e: dawcore-controls-slot.spec.ts) |
 | A nested control with `for`, or `trackId` + `editor` | Those win; nesting is not tried |
 | A nested control with `trackId` `''` or `undefined` | Linked by nesting |
 | A nested control with `trackId` and no `editor` | Unlinked; one warning |
@@ -1600,7 +1600,7 @@ A `<daw-track>`'s `slot="controls"` content is its row in the controls column wh
 | `trackId` set and then `editor`, in one task | Linked by `trackId` + `editor`; no warning |
 | A nested control inside an app element's shadow root in the content | Linked (the search crosses shadow roots; it stops at a `<daw-editor>`) |
 | A `<daw-track-controls>` in the content, with no `trackId` and no `editor` | Its eight elements link by nesting; the page gives it `height: 100%` and sets `reorderable` |
-| A nested control while a handed-in arrangement holds the track's id | Acts on the handed-in track, as a `for` control (read; the content is drawn nowhere then, so only script reaches it) |
+| A nested control while a handed-in arrangement holds the track's id | Acts on the handed-in track, as a `for` control (e2e: dawcore-controls-slot.spec.ts; the content is drawn nowhere then, so only script reaches it) |
 | A control moved out of its `<daw-track>` | Unlinked (no `for`) |
 
 ## Programmatic Track Mutation

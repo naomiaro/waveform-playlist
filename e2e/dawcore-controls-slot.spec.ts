@@ -172,6 +172,19 @@ async function dragToRow(page: Page, grip: Locator, from: number, to: number): P
   await page.mouse.move(x, y + dy, { steps: 10 });
 }
 
+/** Hands `#editor` an arrangement of one MIDI track, no clips, whose id is `trackId`. */
+const handIn = (page: Page, trackId: string) =>
+  page.evaluate(
+    async ({ path, id }) => {
+      const { createArrangement } = await import(/* @vite-ignore */ `/@fs${path}`);
+      const track = { id, name: 'Handed', kind: 'midi', volume: 1, pan: 0, muted: false };
+      (document.querySelector('#editor') as unknown as Editor).arrangement = createArrangement({
+        tracks: [{ ...track, soloed: false, clips: [] }],
+      });
+    },
+    { path: `${process.cwd()}/packages/engine/src/index.ts`, id: trackId }
+  );
+
 /** A second `<daw-editor id="second">` below the page, holding `inner`; an adapter unless `adapter` is false. */
 async function addSecondEditor(page: Page, inner: string, adapter = true, waveHeight = 60) {
   await page.evaluate(
@@ -655,6 +668,81 @@ test.describe('dawcore: custom track-controls rows (#484)', () => {
       // stack: the second starts where the first ends.
       expect(second!.y).toBeGreaterThanOrEqual(first!.y + first!.height - TOLERANCE);
     }).toPass({ timeout: 5000 });
+  });
+
+  test('a child of <daw-editor> with a slot attribute is drawn below the rows', async ({
+    page,
+  }) => {
+    await page.evaluate(() => {
+      const p = document.createElement('p');
+      p.id = 'slotted-p';
+      p.slot = 'whatever';
+      p.textContent = 'A slot attribute is ignored here';
+      document.querySelector('#editor')!.append(p);
+    });
+    const last = await boxOf(rows(page).last());
+    await expect(async () => {
+      const p = await rectOf(page, '#slotted-p');
+      expect(p!.width).toBeGreaterThan(0);
+      expect(p!.height).toBeGreaterThan(0);
+      expect(p!.y).toBeGreaterThanOrEqual(last.y + last.height - TOLERANCE);
+    }).toPass({ timeout: 5000 });
+  });
+
+  test('focus in a custom row goes to <body> when the row goes (a handed-in arrangement holding its id)', async ({
+    page,
+  }) => {
+    await page.evaluate(() => (document.querySelector('#lead .fx') as HTMLElement).focus());
+    expect(await page.evaluate(() => document.activeElement?.className)).toBe('fx');
+    await handIn(page, await trackIdOf(page, '#lead'));
+    const after = await page.evaluate(async () => {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const r = document.querySelector('#lead .fx')!.getBoundingClientRect();
+      return { active: document.activeElement?.localName, box: { ...r.toJSON() } as Box };
+    });
+    expect(after.active).toBe('body');
+    expect(notDrawn(after.box)).toBe(true);
+  });
+
+  test('a nested control acts on the handed-in track holding its id; the own track is untouched', async ({
+    page,
+  }) => {
+    const lead = await trackIdOf(page, '#lead');
+    await handIn(page, lead);
+    await expect.poll(() => trackNames(page)).toEqual(['Handed']);
+    // Drawn nowhere while handed in: only script reaches its button.
+    await page.evaluate(() =>
+      document.querySelector('#lead daw-mute-button')!.shadowRoot!.querySelector('button')!.click()
+    );
+    const handedMuted = (id: string) =>
+      page.evaluate(
+        (i) =>
+          (
+            document.querySelector('#editor') as unknown as {
+              arrangement: { getMixer(): ReadonlyMap<string, { muted: boolean }> };
+            }
+          ).arrangement
+            .getMixer()
+            .get(i)?.muted,
+        id
+      );
+    await expect.poll(() => handedMuted(lead)).toBe(true);
+    await page.evaluate(() => {
+      (document.querySelector('#editor') as unknown as Editor).arrangement = null;
+    });
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (id) =>
+            (
+              document.querySelector('#editor') as unknown as {
+                tracks: Array<{ trackId: string; muted: boolean }>;
+              }
+            ).tracks.find((t) => t.trackId === id)?.muted,
+          lead
+        )
+      )
+      .toBe(false);
   });
 });
 
