@@ -133,6 +133,13 @@ export abstract class TrackControlElement extends LitElement {
   /** Ends the waits of the current connection (`whenDefined`). */
   private _connection = new AbortController();
   private _watchedRoot: Node | null = null;
+  /**
+   * The track and editor `for` last found. While no element with that id is
+   * in the tree (an Undo of removeTrack() brings a track back with no
+   * element; a reparented editor takes its children out of the tree), the
+   * control follows that track through its editor. A new `for` forgets it.
+   */
+  private _remembered: { trackId: string; editor: Element } | null = null;
   private _contentObserver: MutationObserver | null = null;
 
   connectedCallback(): void {
@@ -161,6 +168,7 @@ export abstract class TrackControlElement extends LitElement {
   }
 
   protected willUpdate(changed: PropertyValues): void {
+    if (changed.has('for')) this._remembered = null;
     if (changed.has('for') || changed.has('trackId') || changed.has('editor')) this._relink();
   }
 
@@ -189,9 +197,10 @@ export abstract class TrackControlElement extends LitElement {
       );
     }
     const finder = root as Partial<Document>;
+    // (Resolved by element first; the remembered track when none has the id.)
     const target =
       typeof finder.getElementById === 'function' ? finder.getElementById(this.for) : null;
-    if (!target) return null;
+    if (!target) return this._rememberedLink();
     if (target.localName !== 'daw-track') {
       // A custom element not defined yet may still turn out to be something else: wait.
       const undefinedCustom =
@@ -215,7 +224,28 @@ export abstract class TrackControlElement extends LitElement {
       return null;
     }
     const editorEl = target.closest('daw-editor');
+    this._remembered = editorEl ? { trackId: target.trackId, editor: editorEl } : null;
     return { trackId: target.trackId, host: this._hostOf(editorEl), trackEl: target };
+  }
+
+  /**
+   * The remembered track through its editor, when `for` finds no element and
+   * the track has none in this tree: removed (an Undo brought the track back
+   * without one) or inside an editor out of the page. An element of the
+   * track still here under another id means the page renamed it: unlinked.
+   */
+  private _rememberedLink(): Link | null {
+    const remembered = this._remembered;
+    if (!remembered) return null;
+    const { editor, trackId } = remembered;
+    const elementHere =
+      editor.getRootNode() === this.getRootNode() &&
+      [...editor.querySelectorAll('daw-track')].some(
+        (el) => isUpgradedTrack(el) && el.trackId === trackId
+      );
+    if (elementHere) return null;
+    const host = this._hostOf(editor);
+    return host ? { trackId: remembered.trackId, host, trackEl: null } : null;
   }
 
   private _resolveTrackId(): Link | null {

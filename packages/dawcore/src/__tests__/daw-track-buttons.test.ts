@@ -214,6 +214,69 @@ describe.each(KINDS)('<$tag> linking', ({ tag, field }) => {
     expect(b.tracks[0][field]).toBe(true);
   });
 
+  it('follows its track after an Undo of removeTrack, which brings it back with no element', async () => {
+    const editor = await kickEditor();
+    const id = kickId(editor);
+    const el = await place(button(tag, { for: 'kick' }));
+    editor.removeTrack(id);
+    await vi.waitFor(() => expect(editor.tracks).toHaveLength(0));
+    await redrawn(el);
+    expect(hasState(el, 'unlinked')).toBe(true);
+    editor.engine.undo();
+    await redrawn(el);
+    expect(editor.querySelector('#kick')).toBeNull();
+    expect(hasState(el, 'unlinked')).toBe(false);
+    expect(inner(el).disabled).toBe(false);
+    inner(el).click();
+    expect(editor.tracks[0][field]).toBe(true);
+  });
+
+  it('on a detached editor it draws the kept arrangement, and a click changes it', async () => {
+    const editor = await kickEditor();
+    const el = await place(button(tag, { for: 'kick' }));
+    editor.remove();
+    await redrawn(el);
+    expect(hasState(el, 'unlinked')).toBe(false);
+    expect(inner(el).disabled).toBe(false);
+    inner(el).click();
+    expect(editor.tracks[0][field]).toBe(true);
+    document.body.appendChild(editor);
+    await redrawn(el);
+    expect(inner(el).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('an element with that id added later is followed instead of the remembered track', async () => {
+    const editor = await kickEditor();
+    const el = await place(button(tag, { for: 'kick' }));
+    editor.removeTrack(kickId(editor));
+    await vi.waitFor(() => expect(editor.tracks).toHaveLength(0));
+    editor.engine.undo();
+    const fresh = document.createElement('daw-track') as Any;
+    fresh.id = 'kick';
+    fresh.setAttribute('name', 'Kick 2');
+    fresh.setAttribute('kind', 'midi');
+    editor.appendChild(fresh);
+    await vi.waitFor(() => expect(editor.tracks).toHaveLength(2));
+    await redrawn(el);
+    expect(inner(el).getAttribute('aria-label')).toMatch(/Kick 2$/);
+  });
+
+  it('a real removal leaves it unlinked, and a new for forgets the track', async () => {
+    const editor = await kickEditor();
+    const el = await place(button(tag, { for: 'kick' }));
+    editor.removeTrack(kickId(editor));
+    await vi.waitFor(() => expect(editor.tracks).toHaveLength(0));
+    await redrawn(el);
+    expect(hasState(el, 'unlinked')).toBe(true);
+    el.for = 'snare';
+    await redrawn(el);
+    el.for = 'kick';
+    await redrawn(el);
+    editor.engine.undo();
+    await redrawn(el);
+    expect(hasState(el, 'unlinked')).toBe(true);
+  });
+
   it('an id change unlinks', async () => {
     const editor = await kickEditor();
     const el = await place(button(tag, { for: 'kick' }));
@@ -464,7 +527,9 @@ describe.each(KINDS)('<$tag> spoken name', ({ tag, key, english }) => {
     editor.trackControlStrings = { [`${key}Label`]: (n: string) => `${n} label` };
     const el = await place(button(tag, { for: 'kick' }));
     expect(nameOf(el)).toBe('Kick label');
-    editor.updateTrack(kickId(editor), { name: '' });
+    // updateTrack stores 'Untitled' for '' (#966): an empty stored name comes
+    // from the arrangement itself (or one handed in).
+    editor.arrangement.updateTrack(kickId(editor), (t: Any) => ({ ...t, name: '' }));
     await redrawn(el);
     expect(nameOf(el)).toBe(english);
   });

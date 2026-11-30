@@ -1732,6 +1732,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
    * handed-in arrangement may be played meanwhile), or else the one played.
    */
   private _historyOf(trackId: string, isPageTrack = this._trackElements.has(trackId)): Arrangement {
+    // The page's elements declare the own arrangement (P7), also when a
+    // handed-in one shares their ids (#966): never the one handed in.
+    if (isPageTrack && this._handedIn) return this._ownArrangement;
     const holder = this._arrangementOf(trackId);
     if (holder.getTracks().some((t) => t.id === trackId)) return holder;
     return isPageTrack ? this._ownArrangement : holder;
@@ -1979,11 +1982,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
         if (present.has(clipId)) continue;
         // The track that holds the clip, which may be another one than the
         // element's (an Undo of a move, #848): the removal takes it from there.
-        const holder = this._historyOf(trackId)
-          .getTracks()
-          .find((t) => t.clips.some((c) => c.id === clipId));
+        const history = this._historyOf(trackId);
+        const holder = history.getTracks().find((t) => t.clips.some((c) => c.id === clipId));
         if (holder) {
-          this._removeClipFromTrack(holder.id, clipId);
+          this._removeClipFromTrack(holder.id, clipId, { arrangement: history });
           this._forgetClip(trackId, clipId);
         } else this._dropUnheldClip(trackId, clipId);
       }
@@ -2197,7 +2199,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     // A control linked to it draws it from now on (waiting, or entered).
     this._notifyTrackControls();
   };
-  private _onTrackRemoved(trackId: string) {
+  /**
+   * A track leaves: its `<daw-track>` went (`fromPlayed` false), or
+   * `removeTrack()` / the strip's remove button asked for the track of the
+   * arrangement played (`fromPlayed` true). The two differ only while a
+   * handed-in arrangement shares a page track's id (#966): a page removal
+   * acts on the own arrangement, a request on the one played, and what the
+   * editor keeps by id stays with the track that is still there.
+   */
+  private _onTrackRemoved(trackId: string, fromPlayed = false) {
     // Captured before the cleanup below — gates the outbound event so it only
     // fires for a track that was actually registered.
     const existed =
@@ -2205,7 +2215,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     // Detached (an Undo of its arrival): gone for good, also from the undo
     // and redo states (maintainer's choice, #848).
     const isPageTrack = this._trackElements.has(trackId);
-    const history = this._historyOf(trackId, isPageTrack);
+    const pageRemoval = isPageTrack && !fromPlayed;
+    // The page element stays (a request for the handed-in track of that id):
+    // its declaration, its entry and the own arrangement's track are kept.
+    const keepPageTrack = isPageTrack && fromPlayed;
+    const history = this._historyOf(trackId, pageRemoval);
     const detached =
       this._extras.has(trackId) &&
       !this._pending.has(trackId) &&
@@ -2217,23 +2231,33 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       (_, awaitedTrackId) => awaitedTrackId === trackId,
       'the track of the clip was removed before the clip loaded'
     );
-    this._entryQueue = this._entryQueue.filter((id) => id !== trackId);
-    this._settleEntry(trackId, new Error('track "' + trackId + '" was removed before it entered'));
+    if (!keepPageTrack) {
+      this._entryQueue = this._entryQueue.filter((id) => id !== trackId);
+      this._settleEntry(
+        trackId,
+        new Error('track "' + trackId + '" was removed before it entered')
+      );
+    }
     // A page track removed while a handed-in arrangement is played is the own one's (P7).
-    const holder = this._arrangementOf(trackId);
+    const holder =
+      pageRemoval && this._handedIn ? this._ownArrangement : this._arrangementOf(trackId);
     const arrangementTrack = holder.getTracks().find((t) => t.id === trackId);
-    const clipIds = arrangementTrack?.clips.map((c) => c.id) ?? [];
-    this._announcer.forget(trackId, clipIds);
+    // The track played keeps what the editor holds by id: its extras, its
+    // effects chain, its clips' peaks (a page removal of a shared id).
+    const playedKeepsIt =
+      holder !== this._arrangement && this._arrangement.getTracks().some((t) => t.id === trackId);
+    const clipIds = playedKeepsIt ? [] : (arrangementTrack?.clips.map((c) => c.id) ?? []);
+    if (!playedKeepsIt) this._announcer.forget(trackId, clipIds);
     if (clipIds.some((id) => this._previewPeaks.has(id))) {
       const nextPreview = new Map(this._previewPeaks);
       for (const id of clipIds) nextPreview.delete(id);
       this._previewPeaks = nextPreview;
     }
     for (const id of clipIds) this._previewWaveforms.delete(id);
-    this._trackElements.delete(trackId);
-    this._effectsManager?.disposeTrackChain(trackId);
+    if (!keepPageTrack) this._trackElements.delete(trackId);
+    if (!playedKeepsIt) this._effectsManager?.disposeTrackChain(trackId);
     // Clean up per-clip data before removing the track
-    if (arrangementTrack) {
+    if (arrangementTrack && !playedKeepsIt) {
       const nextPeaks = new Map(this._peaksData);
       for (const clip of arrangementTrack.clips) {
         this._clipBuffers.delete(clip.id);
@@ -2243,12 +2267,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       }
       this._peaksData = nextPeaks;
     }
-    const nextPending = new Map(this._pending);
-    nextPending.delete(trackId);
-    this._pending = nextPending;
-    const nextExtras = new Map(this._extras);
-    nextExtras.delete(trackId);
-    this._extras = nextExtras;
+    if (!keepPageTrack) {
+      const nextPending = new Map(this._pending);
+      nextPending.delete(trackId);
+      this._pending = nextPending;
+    }
+    if (!playedKeepsIt) {
+      const nextExtras = new Map(this._extras);
+      nextExtras.delete(trackId);
+      this._extras = nextExtras;
+    }
     // An undo step; the engine follows (incremental removal, playback goes on).
     if (arrangementTrack) holder.removeTrack(trackId);
     else if (detached) {
@@ -2384,12 +2412,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
   private _onTrackRemoveRequest = (e: CustomEvent) => {
     const { trackId } = e.detail ?? {};
     if (!trackId) return;
-    const trackEl = this._trackElements.get(trackId);
-    if (trackEl) {
-      trackEl.remove(); // MutationObserver will trigger _onTrackRemoved
-    } else {
-      this._onTrackRemoved(trackId); // File-dropped tracks: no DOM element
-    }
+    // The strip's remove button is removeTrack(): its element when it has one
+    // (the MutationObserver removes the track), else the track itself.
+    this.removeTrack(trackId);
   };
   // --- Clip lifecycle ---
   private _onClipConnected = (e: CustomEvent) => {
@@ -2548,14 +2573,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
   }
   private _onClipRemovedFromDom(clipEl: DawClipElement) {
     const clipId = clipEl.clipId;
-    // The arrangement played, and the own one (a page track's clip while a
-    // handed-in arrangement is played).
-    for (const arrangement of new Set([this._arrangement, this._ownArrangement])) {
-      for (const t of arrangement.getTracks()) {
-        if (t.clips.some((c) => c.id === clipId)) {
-          this._removeClipFromTrack(t.id, clipId);
-          return;
-        }
+    // A <daw-clip> declares the own arrangement (P7), also while a handed-in
+    // one is played, which may share its ids (#966).
+    for (const t of this._ownArrangement.getTracks()) {
+      if (t.clips.some((c) => c.id === clipId)) {
+        this._removeClipFromTrack(t.id, clipId, { arrangement: this._ownArrangement });
+        return;
       }
     }
     // A clip the arrangement refused (its kind): it goes from what the editor took.
@@ -2901,9 +2924,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
   private _removeClipFromTrack(
     trackId: string,
     clipId: string,
-    options: { undoable?: boolean } = {}
+    options: { undoable?: boolean; arrangement?: Arrangement } = {}
   ) {
-    const arrangement = this._arrangementOf(trackId);
+    const arrangement = options.arrangement ?? this._arrangementOf(trackId);
     const track = arrangement.getTracks().find((t) => t.id === trackId);
     if (!track) {
       console.warn('[dawcore] _removeClipFromTrack: no track for id "' + trackId + '"');
@@ -2915,14 +2938,21 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       );
       return;
     }
-    this._purgeClipCaches(clipId);
-    this._previewWaveforms.delete(clipId);
-    if (this._previewPeaks.has(clipId)) {
-      const nextPreview = new Map(this._previewPeaks);
-      nextPreview.delete(clipId);
-      this._previewPeaks = nextPreview;
+    // The clip played keeps what the editor holds by its id (a page clip of
+    // the own arrangement whose id a handed-in one shares, #966).
+    const playedKeepsIt =
+      arrangement !== this._arrangement &&
+      this._arrangement.getTracks().some((t) => t.clips.some((c) => c.id === clipId));
+    if (!playedKeepsIt) {
+      this._purgeClipCaches(clipId);
+      this._previewWaveforms.delete(clipId);
+      if (this._previewPeaks.has(clipId)) {
+        const nextPreview = new Map(this._previewPeaks);
+        nextPreview.delete(clipId);
+        this._previewPeaks = nextPreview;
+      }
+      this._forgetClip(trackId, clipId);
     }
-    this._forgetClip(trackId, clipId);
     const wasLoading = track.clips.some((c) => c.id === clipId && isLoadingClip(c));
     // `undoable: false`: out of every undo and redo state too (an aborted
     // addClip leaves nothing behind, D3).
@@ -2934,7 +2964,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       }));
     // Its load will never be announced (an addClip() waiting for it watches
     // the arrangement and rejects).
-    if (wasLoading) this._announcer.forgetClip(clipId);
+    if (wasLoading && !playedKeepsIt) this._announcer.forgetClip(clipId);
   }
   /** Record that the editor took a clip of a track (with its `peaks-src`, '' when none). */
   private _takeClip(trackId: string, clipId: string, peaksSrc: string): void {
@@ -3812,6 +3842,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
    */
   removeTrack(trackId: string): void {
     const trackEl = this._trackElements.get(trackId);
+    // A handed-in arrangement played that shares a page track's id: the call
+    // is on the arrangement played; the page element (the own one's) stays.
+    if (trackEl && this._handedIn && this._isEntered(trackId)) {
+      this._onTrackRemoved(trackId, true);
+      return;
+    }
     if (trackEl) {
       trackEl.remove();
       // Detached, the MutationObserver is off: remove the track here (#917).
@@ -3876,7 +3912,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       ...(partial.panLaw !== undefined && { panLaw: declaredPanLaw(partial.panLaw) }),
     };
     this._writeMixFields(trackId, mix, options?.gesture);
-    if (partial.name !== undefined) this._renameTrack(trackId, partial.name);
+    // An empty name is stored as 'Untitled', as for an element (`trackEl.name = ''`).
+    if (partial.name !== undefined) this._renameTrack(trackId, partial.name || 'Untitled');
     const extras = this._extras.get(trackId) ?? this._defaultExtras(trackId);
     if (!extras) return;
     let renderMode =
@@ -3931,7 +3968,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
         ...(partial.spectrogramConfig !== undefined && {
           spectrogramConfig: partial.spectrogramConfig,
         }),
-        ...(partial.name !== undefined && { name: partial.name }),
+        ...(partial.name !== undefined && { name: partial.name || 'Untitled' }),
         ...(partial.renderMode !== undefined && {
           renderMode: trackDescriptorRenderMode(
             descriptor.kind,

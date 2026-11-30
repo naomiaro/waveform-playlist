@@ -180,6 +180,22 @@ test.describe('dawcore control elements on the page', () => {
     await expect.poll(async () => (await played(page, 'Kick'))?.volume).toBe(0.99);
   });
 
+  test("after the strip's remove and an Undo, the page's controls of that track work again", async ({
+    page,
+  }) => {
+    const volume = mixer(page).getByRole('slider', { name: 'Volume, Bass', exact: true });
+    await expect(volume).toBeEnabled();
+    await strips(page).getByRole('button', { name: 'Remove track Bass', exact: true }).click();
+    await expect(mixer(page).locator('daw-volume-slider[for="bass"] input')).toBeDisabled();
+    // The track comes back with no <daw-track> element; the page control follows it.
+    await page.locator('h1').click();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(volume).toBeEnabled();
+    expect(await page.evaluate(() => document.getElementById('bass'))).toBeNull();
+    await volume.press('ArrowLeft');
+    await expect.poll(async () => (await played(page, 'Bass'))?.volume).toBe(0.99);
+  });
+
   test('a page control does not change the selected track', async ({ page }) => {
     await mixer(page).getByRole('button', { name: 'Solo, Bass', exact: true }).click();
     await mixer(page).getByRole('slider', { name: 'Pan, Claps', exact: true }).press('ArrowRight');
