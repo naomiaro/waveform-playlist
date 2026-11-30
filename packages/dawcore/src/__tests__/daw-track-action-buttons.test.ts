@@ -515,6 +515,29 @@ describe.each(MODES)('<daw-track-grip> linked by %s', (mode) => {
     expect(inner(el).disabled).toBe(false);
   });
 
+  it('its editor out of the page: disabled and a pointerdown begins nothing; put back: enabled (disable-detached)', async () => {
+    const editor = await reorderEditor();
+    const el = await grip(editor, 'a');
+    const down = await linkedTo(mode, 'daw-move-track-button', editor, 'a', { direction: 'down' });
+    expect(inner(el).disabled).toBe(false);
+    editor.remove();
+    await redrawn(el);
+    await redrawn(down);
+    expect(inner(el).disabled).toBe(true);
+    // The move button works on a detached editor: unchanged.
+    expect(inner(down).disabled).toBe(false);
+    const spy = vi.spyOn(editor, '_beginTrackReorder');
+    const e = pointerDown(el);
+    expect(spy).not.toHaveBeenCalled();
+    expect(e.defaultPrevented).toBe(false);
+    expect(editor._trackReorderDrag.isActive).toBe(false);
+    document.body.appendChild(editor);
+    await redrawn(el);
+    expect(inner(el).disabled).toBe(false);
+    pointerDown(el);
+    expect(editor._trackReorderDrag.isActive).toBe(true);
+  });
+
   it('removing another grip leaves the drag running', async () => {
     const editor = await reorderEditor();
     const dragging = await grip(editor, 'a');
@@ -522,6 +545,51 @@ describe.each(MODES)('<daw-track-grip> linked by %s', (mode) => {
     pointerDown(dragging);
     other.remove();
     expect(editor._trackReorderDrag.isActive).toBe(true);
+  });
+});
+
+describe('<daw-track-grip> redraws when its editor comes back (disable-detached)', () => {
+  beforeEach(() => stubTrackRowRects());
+
+  it('a handed-in arrangement and no adapter: put back, the grip is enabled by the editor alone', async () => {
+    // No engine: no delivery on the reconnect; only the editor's connect redraws the grip.
+    const editor: Any = await mountEditor({
+      adapter: null,
+      before: (e) => e.setAttribute('track-reordering', ''),
+    });
+    editor.arrangement = createArrangement({
+      tracks: ['O1', 'O2'].map((name) => ({
+        ...createTrack({ name, kind: 'midi', clips: [] }),
+        id: 'other-' + name,
+      })),
+    });
+    await editor.updateComplete;
+    const el = button('daw-track-grip');
+    el.trackId = 'other-O1';
+    el.editor = editor;
+    await place(el);
+    expect(inner(el).disabled).toBe(false);
+    editor.remove();
+    await redrawn(el);
+    expect(inner(el).disabled).toBe(true);
+    document.body.appendChild(editor);
+    await redrawn(el);
+    expect(inner(el).disabled).toBe(false);
+  });
+});
+
+describe('<daw-track-grip> on an editor with no layout (every row measures zero)', () => {
+  it('is drawn enabled, and a press begins no drag', async () => {
+    const editor = await reorderEditor();
+    const el = await linkedTo('for', 'daw-track-grip', editor, 'b');
+    expect(inner(el).disabled).toBe(false);
+    const spy = vi.spyOn(editor, 'reorderTrack');
+    pointerDown(el, 300);
+    expect(editor._trackReorderDrag.isActive).toBe(false);
+    inner(el).dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientY: 301 }));
+    inner(el).dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientY: 301 }));
+    expect(spy).not.toHaveBeenCalled();
+    expect(order(editor)).toEqual(['A', 'B', 'C']);
   });
 });
 

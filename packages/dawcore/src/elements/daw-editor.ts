@@ -1884,6 +1884,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // and show what changed meanwhile (an Undo made while out of the page).
     this._follow(this._arrangement);
     this._refreshLinkStates();
+    // A control that reads the connection (the grip) redraws (#484).
+    this._notifyTrackControls();
     // Every listener of this connection goes with its signal (D8).
     const { signal } = this._connection;
     // Capture on window: runs before <daw-keyboard-shortcuts>' document listener.

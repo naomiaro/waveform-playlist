@@ -33,6 +33,8 @@ export interface TrackControlHost {
   updateTrack(trackId: string, partial: Partial<TrackConfig>, options?: UpdateTrackOptions): void;
   /** `<daw-editor track-reordering>`: the grip and the move buttons are enabled. */
   readonly trackReordering: boolean;
+  /** The editor is in the page: the grip is enabled only then (a drag needs the drawn rows). */
+  readonly isConnected: boolean;
   /**
    * The track's position in the arrangement played and that arrangement's
    * length; `index` is -1 for a track not in it (a waiting track).

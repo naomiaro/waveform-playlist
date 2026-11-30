@@ -13,8 +13,11 @@ import type { TrackControlHost } from '../interactions/track-control-host';
  * track's row in the controls column follows the pointer's movement, and
  * the release moves the track (one undo step).
  *
- * Disabled while the editor's `track-reordering` is off and for a track not
- * in the arrangement played (one waiting to enter). A grip removed or moved
+ * Disabled while the editor's `track-reordering` is off, while the editor
+ * is out of the page (a drag needs its drawn rows; the move and remove
+ * buttons work on it there), and for a track not in the arrangement played
+ * (one waiting to enter). An editor in the page with no layout (`display:
+ * none`) leaves it enabled; the press is refused there. A grip removed or moved
  * while its drag is in progress (a framework re-render) gets no pointerup:
  * it cancels that drag, in the editor it began it with.
  */
@@ -58,7 +61,7 @@ export class DawTrackGripElement extends TrackActionButtonElement {
   protected _enabled(): boolean {
     const host = this._linkedHost;
     const trackId = this._linkedTrackId;
-    if (!host || trackId === null || !host.trackReordering) return false;
+    if (!host || trackId === null || !host.trackReordering || !host.isConnected) return false;
     return host._trackPosition(trackId).index !== -1;
   }
 
