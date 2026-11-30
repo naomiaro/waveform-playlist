@@ -1,0 +1,211 @@
+/**
+ * The base of `<daw-volume-slider>` and `<daw-pan-slider>`: a word and a
+ * readout (`part="label"`, `part="value"`) and a range input
+ * (`part="control"`), drawn in two cells. One gesture per slider (#843):
+ * the `input` events of one drag or one key press, a held key included,
+ * are one undo step.
+ */
+import { html, css } from 'lit';
+import type { PropertyValues } from 'lit';
+import { property } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
+import { createMixerGesture } from '@waveform-playlist/core';
+import type { MixerGesture } from '@waveform-playlist/core';
+import { TrackControlElement } from './track-control-element';
+import { DEFAULT_TRACK_CONTROL_STRINGS } from './track-control-strings';
+import { warnOnce } from '../utils/transport-capability';
+
+type Formatter = (value: number) => string;
+
+export abstract class TrackSliderElement extends TrackControlElement {
+  protected abstract readonly _key: 'volume' | 'pan';
+  protected abstract readonly _min: number;
+  /** The value drawn while no track is linked. */
+  protected abstract readonly _rest: number;
+
+  /** The visible readout of the value (replaces the editor's and English). */
+  @property({ attribute: false }) formatValue?: Formatter;
+  /** The spoken value, `aria-valuetext` (replaces the editor's and English). */
+  @property({ attribute: false }) formatValueText?: Formatter;
+
+  private readonly _gesture: MixerGesture = createMixerGesture();
+  private _detachGesture: (() => void) | null = null;
+
+  static styles = css`
+    :host {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 16px;
+      font-size: 9px;
+      letter-spacing: 0.5px;
+    }
+    :host([hidden]) {
+      display: none;
+    }
+    .label-cell {
+      display: flex;
+      justify-content: space-between;
+      gap: 4px;
+      flex: 0 1 auto;
+      min-width: 50px;
+      max-width: 96px;
+      opacity: 0.6;
+    }
+    [part='label'] {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    [part='value'] {
+      font-family: 'Courier New', monospace;
+      flex-shrink: 0;
+    }
+    input[type='range'] {
+      flex: 1;
+      min-width: 0;
+      height: 20px;
+      margin: 0;
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type='range']:disabled {
+      opacity: 0.3;
+      cursor: default;
+    }
+    input[type='range']::-webkit-slider-runnable-track {
+      height: 3px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 2px;
+    }
+    input[type='range']::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--daw-controls-text, #c49a6c);
+      margin-top: -4.5px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    }
+    input[type='range']::-moz-range-track {
+      height: 3px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 2px;
+      border: none;
+    }
+    input[type='range']::-moz-range-thumb {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--daw-controls-text, #c49a6c);
+      border: none;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    }
+  `;
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    // A reconnect: the input is still in the shadow root (firstUpdated attaches the first time).
+    if (this.hasUpdated) this._attachGesture();
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this._detachGesture?.();
+    this._detachGesture = null;
+  }
+
+  protected firstUpdated(changed: PropertyValues): void {
+    super.firstUpdated(changed);
+    this._attachGesture();
+  }
+
+  private _attachGesture(): void {
+    this._detachGesture?.();
+    const range = this.renderRoot.querySelector<HTMLInputElement>('input');
+    this._detachGesture = range ? this._gesture.attach(range) : null;
+  }
+
+  private _onInput = (e: Event) => {
+    const value = Number((e.target as HTMLInputElement).value);
+    if (Number.isFinite(value)) this._update({ [this._key]: value }, this._gesture.id);
+    // A refused change must not stay on the input: draw the stored value (live()).
+    this.requestUpdate();
+  };
+
+  /** An app formatter, guarded: a throw or a non-string gives the English default, warned once. */
+  private _format(name: string, fn: Formatter, value: number, fallback: Formatter): string {
+    try {
+      const out = fn(value);
+      if (typeof out === 'string') return out;
+      warnOnce(this, this._problem(name, 'returned ' + typeof out + ', not a string'));
+    } catch (err) {
+      warnOnce(this, this._problem(name, 'threw (' + String(err) + ')'));
+    }
+    return fallback(value);
+  }
+
+  private _problem(name: string, detail: string): string {
+    return '[dawcore] <' + this.localName + '>.' + name + ' ' + detail + '; the default is used';
+  }
+
+  private get _englishReadout(): Formatter {
+    return this._key === 'volume'
+      ? DEFAULT_TRACK_CONTROL_STRINGS.formatVolume
+      : DEFAULT_TRACK_CONTROL_STRINGS.formatPan;
+  }
+
+  private get _englishText(): Formatter {
+    return this._key === 'volume'
+      ? DEFAULT_TRACK_CONTROL_STRINGS.formatVolumeText
+      : DEFAULT_TRACK_CONTROL_STRINGS.formatPanText;
+  }
+
+  /** The readout: own `formatValue`, else the editor's (or English). */
+  private _readout(value: number): string {
+    if (this.formatValue) {
+      return this._format('formatValue', this.formatValue, value, this._englishReadout);
+    }
+    const strings = this._strings;
+    return (this._key === 'volume' ? strings.formatVolume : strings.formatPan)(value);
+  }
+
+  /**
+   * The spoken value: own `formatValueText`; else own `formatValue` (an
+   * app's "-6 dB" is never spoken as "50%"); else the editor's text (which
+   * is its readout when it gave only that), else English.
+   */
+  private _valueText(value: number): string {
+    if (this.formatValueText) {
+      return this._format('formatValueText', this.formatValueText, value, this._englishText);
+    }
+    if (this.formatValue) {
+      return this._format('formatValue', this.formatValue, value, this._englishText);
+    }
+    const strings = this._strings;
+    return (this._key === 'volume' ? strings.formatVolumeText : strings.formatPanText)(value);
+  }
+
+  render() {
+    const state = this._state;
+    const value = state ? state.mix[this._key] : this._rest;
+    return html`<span class="label-cell"
+        ><span part="label">${this._visibleWord(this._key)}</span
+        ><span part="value">${this._readout(value)}</span></span
+      ><input
+        part="control"
+        type="range"
+        min=${this._min}
+        max="1"
+        step="0.01"
+        .value=${live(String(value))}
+        aria-label=${this._spokenName(this._key)}
+        aria-valuetext=${this._valueText(value)}
+        ?disabled=${!this._writable}
+        @input=${this._onInput}
+      />`;
+  }
+}
