@@ -638,7 +638,7 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Breaking changes to `@dawcore/components` made by #966 and #484 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and listed in the changelog. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+Breaking changes to `@dawcore/components` made by #966 and #484 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
 
 ### `daw-track-control` is removed: call `editor.updateTrack` (#966)
 
@@ -676,7 +676,7 @@ editor.arrangement.subscribe(() => {
 
 ### `<daw-track-controls>` no longer has `volume`, `pan`, `muted` or `soloed` (#966)
 
-The strip reads the mix from its editor, and its controls draw what the editor reports (they follow Undo and Redo). These properties were set by the editor; only a page that made a strip itself set them.
+The strip reads the mix from its editor, and its controls draw what the editor reports (they follow Undo and Redo). These properties were set by the editor from its track's mix; only a page that made a strip itself set them. Setting one only redrew the strip: it changed no mix, and the editor set it again when its track's mix changed.
 
 **Find:**
 
@@ -686,17 +686,38 @@ grep -rnwE 'volume|pan|muted|soloed' src
 
 (and keep the hits on a `<daw-track-controls>`.)
 
-**Replace with:** `trackId` and `editor` (see the `trackName` entry below); to change the mix, `editor.updateTrack`:
+**Replace with:** `trackId` and `editor` (see the `trackName` entry below):
 
 ```javascript
-// Before
+// Before: drew these values on the strip, and changed no mix
 strip.volume = 0.5;
 strip.muted = true;
 
 // After: the strip draws the editor's mix
 strip.trackId = id;
 strip.editor = editor;
-editor.updateTrack(id, { volume: 0.5, muted: true });
+```
+
+To change the mix itself (which the old properties never did), call `editor.updateTrack(id, { volume: 0.5, muted: true })`: an undo step, drawn by the strip.
+
+### `editor.selectedTrackId` no longer follows `editor.engine.selectTrack()` (#966)
+
+`editor.selectedTrackId` was read-only and copied the engine's selection, so `editor.engine.selectTrack(trackId)` selected a track (the property and the highlighted row followed). The editor now owns the selection and hands it to the engine; a call of `editor.engine.selectTrack()` changes neither `editor.selectedTrackId` nor the highlighted row.
+
+**Find:**
+
+```bash
+grep -rnE 'engine\??\.selectTrack' src
+```
+
+**Replace with:** set `editor.selectedTrackId` (writable since #966). An id that `editor.tracks` lists selects that track and fires `daw-track-select`; `null` clears the selection (no event); another id is refused with a warning.
+
+```javascript
+// Before
+editor.engine.selectTrack(trackId);
+
+// After
+editor.selectedTrackId = trackId;
 ```
 
 ### The strip's request events are removed: call the editor (#484)
