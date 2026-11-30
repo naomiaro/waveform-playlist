@@ -3988,8 +3988,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       ...(partial.panLaw !== undefined && { panLaw: declaredPanLaw(partial.panLaw) }),
     };
     this._writeMixFields(trackId, mix, options?.gesture);
-    // An empty name is stored as 'Untitled', as for an element (`trackEl.name = ''`).
-    if (partial.name !== undefined) this._renameTrack(trackId, partial.name ?? '');
+    // An empty name is stored as it is given (#484); what is drawn for it is `untitledTrack`.
+    if (partial.name !== undefined) this._renameTrack(trackId, partial.name);
     const extras = this._extras.get(trackId) ?? this._defaultExtras(trackId);
     if (!extras) return;
     let renderMode =
@@ -4044,7 +4044,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
         ...(partial.spectrogramConfig !== undefined && {
           spectrogramConfig: partial.spectrogramConfig,
         }),
-        ...(partial.name !== undefined && { name: partial.name ?? '' }),
+        ...(partial.name !== undefined && { name: partial.name }),
         ...(partial.renderMode !== undefined && {
           renderMode: trackDescriptorRenderMode(
             descriptor.kind,
