@@ -19,7 +19,9 @@ import type { TrackControlHost } from '../interactions/track-control-host';
  * (one waiting to enter). An editor in the page with no layout (`display:
  * none`) leaves it enabled; the press is refused there. A grip removed or moved
  * while its drag is in progress (a framework re-render) gets no pointerup:
- * it cancels that drag, in the editor it began it with.
+ * it cancels that drag, in the editor it began it with. So does a grip whose
+ * link changes during its drag (`for`, `trackId` or `editor` names another
+ * track, or none).
  */
 @customElement('daw-track-grip')
 export class DawTrackGripElement extends TrackActionButtonElement {
@@ -51,7 +53,11 @@ export class DawTrackGripElement extends TrackActionButtonElement {
   protected readonly _glyph = '⠿';
   protected readonly _actionEvent = 'pointerdown' as const;
 
-  /** The editor this grip last began a drag with; the link may change before the grip leaves. */
+  /**
+   * The editor this grip last pressed on (also when it refused the drag):
+   * a cancel goes there, and the editor ends a drag only when this grip
+   * began it. Cleared when the link changes or the grip leaves.
+   */
   private _dragHost: TrackControlHost | null = null;
 
   protected _spokenWord(strings: ResolvedTrackControlStrings, trackName: string): string {
@@ -70,6 +76,11 @@ export class DawTrackGripElement extends TrackActionButtonElement {
     e.preventDefault();
     this._dragHost = host;
     host._beginTrackReorder(this._linkedTrackId!, e as PointerEvent, this);
+  }
+
+  /** Linked to another track or editor, or to none: the drag this grip started ends. */
+  protected _linkChanged(): void {
+    this._cancelOwnDrag();
   }
 
   /** `moveBefore()`: a new place; the drag this grip started ends, then the link is resolved. */

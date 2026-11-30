@@ -538,6 +538,18 @@ describe.each(MODES)('<daw-track-grip> linked by %s', (mode) => {
     expect(editor._trackReorderDrag.isActive).toBe(true);
   });
 
+  it('its link changed mid-drag (to no track): the drag ends', async () => {
+    const editor = await reorderEditor();
+    const el = await grip(editor, 'a');
+    pointerDown(el);
+    expect(editor._trackReorderDrag.isActive).toBe(true);
+    if (mode === 'for') el.for = 'nope';
+    else el.trackId = 'nope';
+    await redrawn(el);
+    expect(editor._trackReorderDrag.isActive).toBe(false);
+    expect(inner(el).disabled).toBe(true);
+  });
+
   it('removing another grip leaves the drag running', async () => {
     const editor = await reorderEditor();
     const dragging = await grip(editor, 'a');
@@ -595,17 +607,23 @@ describe('<daw-track-grip> on an editor with no layout (every row measures zero)
 
 describe('<daw-track-grip> keeps the editor it began the drag with', () => {
   beforeEach(() => stubTrackRowRects());
-  it('relinked to another editor mid-drag, then removed: the first editor drag ends', async () => {
+  it('relinked to another editor mid-drag: the drag ends in the first editor', async () => {
     const editor = await reorderEditor();
     const other = await reorderEditor();
     const el = await linkedTo('trackId', 'daw-track-grip', editor, 'a');
     pointerDown(el);
     expect(editor._trackReorderDrag.isActive).toBe(true);
+    const cancelInOther = vi.spyOn(other, '_cancelTrackReorderFrom');
     el.editor = other;
     el.trackId = idOf(other, 'a');
     await redrawn(el);
-    el.remove();
     expect(editor._trackReorderDrag.isActive).toBe(false);
+    expect(cancelInOther).not.toHaveBeenCalled();
+    // The grip now drags in the other editor.
+    pointerDown(el);
+    expect(other._trackReorderDrag.isActive).toBe(true);
+    el.remove();
+    expect(other._trackReorderDrag.isActive).toBe(false);
   });
 
   it('carries the strip .grip rules on its inner button', async () => {

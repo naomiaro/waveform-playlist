@@ -320,6 +320,7 @@ export abstract class TrackLinkedElement extends LitElement {
     this._linkController?.abort();
     this._linkController = null;
     this._link = link;
+    this._linkChanged();
     if (link) {
       const redraw = () => this.requestUpdate();
       if (link.host) this._unsubscribe = link.host._subscribeTrackControls(redraw);
@@ -332,6 +333,9 @@ export abstract class TrackLinkedElement extends LitElement {
     }
     this.requestUpdate();
   }
+
+  /** Called when the link changes (another track or editor, or none); nothing by default. */
+  protected _linkChanged(): void {}
 
   /** What the control draws: the editor's state of its track, a track's declaration, or null. */
   protected get _state(): TrackControlState | null {
