@@ -2284,7 +2284,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       const nextExtras = new Map(this._extras);
       nextExtras.delete(trackId);
       this._extras = nextExtras;
-      this._enteredInto.delete(trackId);
+      for (const a of [holder, this._arrangement, this._ownArrangement]) {
+        this._enteredInto.get(a)?.delete(trackId);
+      }
     }
     // An undo step; the engine follows (incremental removal, playback goes on).
     if (arrangementTrack) holder.removeTrack(trackId);
@@ -3126,7 +3128,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
    * played accepts a track that arrangement's Undo took out (#966,
    * maintainer's "allow-undone"), not one of the own arrangement.
    */
-  private _enteredInto = new Map<string, Arrangement>();
+  private _enteredInto = new WeakMap<Arrangement, Set<string>>();
+  /** Whether the track entered the arrangement played through this editor. */
+  private _enteredPlayed(trackId: string): boolean {
+    return this._enteredInto.get(this._arrangement)?.has(trackId) ?? false;
+  }
   /** Enter one registered track. False when it is gone, already in, or refused. */
   private _enterTrack(trackId: string): boolean {
     const descriptor = this._pendingDescriptor(trackId);
@@ -3145,7 +3151,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     nextPending.delete(trackId);
     this._pending = nextPending;
     this._extras = new Map(this._extras).set(trackId, extrasOf(built.descriptor));
-    this._enteredInto.set(trackId, this._arrangement);
+    const entered = this._enteredInto.get(this._arrangement) ?? new Set<string>();
+    entered.add(trackId);
+    this._enteredInto.set(this._arrangement, entered);
     for (const { clipId, error } of built.refused) {
       console.warn('[dawcore] ' + error.message);
       this.dispatchEvent(
@@ -3863,10 +3871,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
    * While a handed-in arrangement is played the call acts on it alone: an
    * id `editor.tracks` does not list is refused with a warning (a page
    * track or a track of the editor's own arrangement is not removed), except
-   * a track that arrangement's Undo took out, which is removed for good as
-   * on the own arrangement; for an id it holds its track is removed while a
-   * page element of that id stays (it declares the own arrangement). Warns
-   * when no track has the id.
+   * a track added through the editor (`addTrack()`, a dropped file) that
+   * this arrangement's Undo took out, which is removed for good as on the
+   * own arrangement; for an id it holds its track is removed while a page
+   * element of that id stays (it declares the own arrangement). Such an
+   * undone track of another arrangement (one handed in before) is refused
+   * the same way while the own one is played. Warns when no track has the
+   * id.
    */
   removeTrack(trackId: string): void {
     const trackEl = this._trackElements.get(trackId);
@@ -3876,10 +3887,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     if (this._handedIn) {
       // A track of the arrangement played that its Undo took out (no page
       // element) is removed for good, as on the own arrangement.
-      const undoneHere =
-        !trackEl &&
-        this._enteredInto.get(trackId) === this._arrangement &&
-        !this._isEntered(trackId);
+      const undoneHere = !trackEl && this._enteredPlayed(trackId) && !this._isEntered(trackId);
       if (!this._listsTrack(trackId) && !undoneHere) {
         console.warn(
           '[dawcore] removeTrack: no track "' +
@@ -3897,6 +3905,19 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       trackEl.remove();
       // Detached, the MutationObserver is off: remove the track here (#917).
       if (!this.isConnected) this._onTrackRemoved(trackId);
+    } else if (
+      !this._pending.has(trackId) &&
+      !this._isEntered(trackId) &&
+      this._extras.has(trackId) &&
+      !this._enteredPlayed(trackId)
+    ) {
+      // An element-less track an Undo took out of another arrangement (one
+      // handed in before): its history is not the one played (#966).
+      console.warn(
+        '[dawcore] removeTrack: no track "' +
+          trackId +
+          '" in the arrangement played; nothing removed'
+      );
     } else if (
       this._pending.has(trackId) ||
       this._extras.has(trackId) ||

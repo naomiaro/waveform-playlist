@@ -206,6 +206,27 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
       expect(editor._extras.has(late)).toBe(true);
     });
 
+    it("with the own arrangement played, a handed-in arrangement's undone track is refused", async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { editor, handed } = await freshHandedIn();
+      const added: string = await editor.addTrack({ name: 'Late', midi: { notes: NOTES } });
+      handed.undo();
+      editor.arrangement = null;
+      await tick(2);
+      editor.removeTrack(added);
+      expect(
+        warn.mock.calls.some((c) => /removeTrack.*arrangement played/.test(String(c[0])))
+      ).toBe(true);
+      expect(handed.canRedo).toBe(true);
+      expect(editor._extras.has(added)).toBe(true);
+    });
+
+    it('the record of where a track entered holds no arrangement strongly', async () => {
+      // A swap back must not keep the app's arrangement alive through it.
+      const { editor } = await freshHandedIn();
+      expect(editor._enteredInto).toBeInstanceOf(WeakMap);
+    });
+
     it('removeClip of a page clip the played arrangement does not hold warns and changes nothing', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const { editor, own, kick } = await freshHandedIn();
