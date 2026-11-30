@@ -24,7 +24,7 @@ dawcore: track control elements usable anywhere on the page, every word of the t
 
 **Changed** (`<daw-editor>`)
 
-- With a handed-in arrangement that holds the ids of page tracks (one built from `editor.arrangement.getTracks()`), a page `<daw-track>` or `<daw-clip>` removal acts on the editor's own arrangement, which the page declares, and the handed-in one keeps its track; `removeTrack()`, `removeClip()` and the strip's remove button remove the handed-in arrangement's track or clip and leave the page element. Before, a page removal took the track out of the arrangement the editor had been handed.
+- With a handed-in arrangement that holds the ids of page tracks (one built from `editor.arrangement.getTracks()`), a page `<daw-track>` or `<daw-clip>` removal acts on the editor's own arrangement, which the page declares, and the handed-in one keeps its track; `removeTrack()`, `removeClip()` and the strip's remove button act on the handed-in arrangement alone: they remove its track or clip and leave a page element of that id, and an id it does not list (a page track, or a track of the editor's own arrangement) is refused with a warning (before, the page element was removed). Before, a page removal took the track out of the arrangement the editor had been handed.
 - `updateTrack(id, { name: '' })` stores `Untitled`, as `trackEl.name = ''` does (it stored an empty name).
 
 **Removed**

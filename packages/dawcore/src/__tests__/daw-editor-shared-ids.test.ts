@@ -135,6 +135,71 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
     expect(clipEl.isConnected).toBe(true);
   });
 
+  describe('refuse: while handed in, the methods act only on the arrangement played', () => {
+    async function freshHandedIn() {
+      const editor: Any = await mountEditor();
+      const kick = await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });
+      const dropped: string = await editor.addTrack({ name: 'Dropped', midi: { notes: NOTES } });
+      const own = editor.arrangement;
+      const handed = createArrangement({
+        tracks: [{ ...own.getTracks()[0], id: 'other-1', clips: [] }],
+      });
+      editor.arrangement = handed;
+      await tick(2);
+      return { editor, own, handed, kick, dropped };
+    }
+
+    it('removeTrack of a page track the played arrangement does not hold warns and changes nothing', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { editor, own, handed, kick } = await freshHandedIn();
+      editor.removeTrack(kick.trackId);
+      await tick(2);
+      expect(kick.isConnected).toBe(true);
+      expect(ids(own)).toContain(kick.trackId);
+      expect(ids(handed)).toEqual(['other-1']);
+      expect(
+        warn.mock.calls.some((c) => /removeTrack.*arrangement played/.test(String(c[0])))
+      ).toBe(true);
+    });
+
+    it('removeTrack of an element-less track of the own arrangement is refused too', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { editor, own, dropped } = await freshHandedIn();
+      editor.removeTrack(dropped);
+      await tick(2);
+      expect(ids(own)).toContain(dropped);
+      expect(
+        warn.mock.calls.some((c) => /removeTrack.*arrangement played/.test(String(c[0])))
+      ).toBe(true);
+    });
+
+    it('removeClip of a page clip the played arrangement does not hold warns and changes nothing', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { editor, own, kick } = await freshHandedIn();
+      const clipEl = kick.querySelector('daw-clip');
+      editor.removeClip(kick.trackId, clipEl.clipId);
+      await tick(2);
+      expect(clipEl.isConnected).toBe(true);
+      expect(own.getTracks().find((t: Any) => t.id === kick.trackId).clips).toHaveLength(1);
+      expect(warn.mock.calls.some((c) => /removeClip.*arrangement played/.test(String(c[0])))).toBe(
+        true
+      );
+    });
+
+    it('a second removeClip of a shared clip (now only in the own arrangement) is refused', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { editor, own, kick } = await sharedSetup();
+      const clipEl = kick.querySelector('daw-clip');
+      editor.removeClip(kick.trackId, clipEl.clipId);
+      await tick(2);
+      editor.removeClip(kick.trackId, clipEl.clipId);
+      await tick(2);
+      expect(clipEl.isConnected).toBe(true);
+      expect(own.getTracks().find((t: Any) => t.id === kick.trackId).clips).toHaveLength(1);
+      expect(warn).toHaveBeenCalled();
+    });
+  });
+
   it('a failed clip of the played arrangement removed and brought back by Undo is announced again', async () => {
     stubFetch({ '/missing.wav': 404 });
     const editor: Any = await mountEditor({ before: (e) => stubPeakPipeline(e) });

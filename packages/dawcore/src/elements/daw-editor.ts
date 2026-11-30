@@ -3851,17 +3851,30 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
    * Remove a track by id: its `<daw-track>` element is removed (the
    * MutationObserver does the rest), or, for a track with no element
    * (`addTrack`, a dropped file, an Undo), the track itself. One undo step.
-   * While a handed-in arrangement is played that holds a page track's id,
-   * that arrangement's track is removed and the page element stays (it
-   * declares the editor's own arrangement). Warns when no track has the id.
+   * While a handed-in arrangement is played the call acts on it alone: an
+   * id it does not list is refused with a warning (a page track or a track
+   * of the editor's own arrangement is not removed), and for an id it holds
+   * its track is removed while a page element of that id stays (it declares
+   * the own arrangement). Warns when no track has the id.
    */
   removeTrack(trackId: string): void {
     const trackEl = this._trackElements.get(trackId);
-    // A handed-in arrangement played that shares a page track's id: the call
-    // is on the arrangement played; the page element (the own one's) stays.
-    if (trackEl && this._handedIn && this._isEntered(trackId)) {
-      this._onTrackRemoved(trackId, true);
-      return;
+    // While a handed-in arrangement is played the call is on it alone
+    // (maintainer, #966): an id it does not list is refused; one it holds is
+    // removed from it, and a page element of that id (the own one's) stays.
+    if (this._handedIn) {
+      if (!this._listsTrack(trackId)) {
+        console.warn(
+          '[dawcore] removeTrack: no track "' +
+            trackId +
+            '" in the arrangement played; nothing removed'
+        );
+        return;
+      }
+      if (this._isEntered(trackId)) {
+        this._onTrackRemoved(trackId, true);
+        return;
+      }
     }
     if (trackEl) {
       trackEl.remove();
@@ -4154,21 +4167,43 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
    * Remove a clip by id: its `<daw-clip>` when there is one (the observer
    * removes the clip, as `select.remove(i)` removes an option), otherwise
    * the clip itself, one undo step. Undo brings the clip back with no
-   * element. While a handed-in arrangement is played that holds the clip in
-   * a page track of that id, that arrangement's clip is removed and the
-   * `<daw-clip>` stays (it declares the editor's own arrangement). No-op
+   * element. While a handed-in arrangement is played the call acts on it
+   * alone: a track it does not list, or a clip its track does not hold, is
+   * refused with a warning, and a clip it holds is removed while a
+   * `<daw-clip>` of that id stays (it declares the own arrangement). No-op
    * with a warning when there is no such clip.
    */
   removeClip(trackId: string, clipId: string): void {
     const trackEl = this._trackElements.get(trackId);
-    const played = this._arrangement;
-    if (
-      trackEl &&
-      this._handedIn &&
-      played.getTracks().some((t) => t.id === trackId && t.clips.some((c) => c.id === clipId))
-    ) {
-      this._removeClipFromTrack(trackId, clipId, { arrangement: played });
-      return;
+    // While a handed-in arrangement is played the call is on it alone
+    // (maintainer, #966): a track it does not list, or a clip its track does
+    // not hold, is refused; a page <daw-clip> of that id (the own one's) stays.
+    if (this._handedIn) {
+      if (!this._listsTrack(trackId)) {
+        console.warn(
+          '[dawcore] removeClip: no track "' +
+            trackId +
+            '" in the arrangement played; nothing removed'
+        );
+        return;
+      }
+      if (this._isEntered(trackId)) {
+        const held = this._arrangement
+          .getTracks()
+          .some((t) => t.id === trackId && t.clips.some((c) => c.id === clipId));
+        if (!held) {
+          console.warn(
+            '[dawcore] removeClip: no clip "' +
+              clipId +
+              '" in track "' +
+              trackId +
+              '" of the arrangement played; nothing removed'
+          );
+          return;
+        }
+        this._removeClipFromTrack(trackId, clipId, { arrangement: this._arrangement });
+        return;
+      }
     }
     const clipEl = trackEl
       ? ([...trackEl.querySelectorAll('daw-clip')].find(
