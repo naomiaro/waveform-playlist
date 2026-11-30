@@ -46,7 +46,6 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
       color: var(--daw-controls-text, #c49a6c);
       cursor: pointer;
       padding: 0 2px;
-      font: inherit;
       font-size: 14px;
       line-height: 1;
       opacity: 0.4;
