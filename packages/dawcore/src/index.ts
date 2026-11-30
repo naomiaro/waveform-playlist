@@ -69,14 +69,7 @@ export type {
 } from './elements/daw-keyboard-shortcuts';
 
 export { AudioResumeController } from './controllers/audio-resume-controller';
-export { ANNOTATION_LANE_HEIGHT } from './controllers/annotation-controller';
 export type { RecordingOptions } from './controllers/recording-controller';
-export {
-  TIME_DISPLAY_FORMATS,
-  isTimeDisplayFormat,
-  formatDisplayTime,
-  parseDisplayTime,
-} from './utils/time-display-format';
 export type { TimeDisplayFormat } from './utils/time-display-format';
 
 export type {
@@ -91,7 +84,6 @@ export type {
   ClipConfig,
   EditorCallOptions,
 } from './types';
-export { isDomClip } from './types';
 export type { DawTrackControlStrings } from './elements/track-control-strings';
 
 export type {
