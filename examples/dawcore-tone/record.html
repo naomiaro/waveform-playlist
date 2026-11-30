@@ -232,7 +232,7 @@
             resolve(ev.detail.trackId);
           }, { once: true });
         });
-        editor._setSelectedTrackId(trackId);
+        editor.selectedTrackId = trackId;
       }
 
       const streamChannels = editor.recordingStream.getAudioTracks()[0]?.getSettings()?.channelCount;

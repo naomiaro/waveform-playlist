@@ -1,0 +1,27 @@
+---
+'@dawcore/components': patch
+---
+
+dawcore: track control elements usable anywhere on the page, every word of the track controls from the app, and a writable `selectedTrackId` (#485, #910, #808).
+
+**New**
+
+- `<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`, `<daw-pan-slider>` (`DawMuteButtonElement`, `DawSoloButtonElement`, `DawVolumeSliderElement`, `DawPanSliderElement`): one track's control anywhere on the page, also before the editor in the HTML. `for="<daw-track id>"` links one to a `<daw-track>`; `trackId` + `editor` (JS properties) to a track with no element. The link is looked up again whenever it can change (a `<daw-track>` replaced by one with the same id, or moved to another editor, is followed). A change is a call of `editor.updateTrack`; the element draws the arrangement's mix, so it follows Undo and Redo. One slider drag or key press is one undo step, each click one. Disabled with `:state(unlinked)` while it has no track; `:state(pressed)` on a pressed button; parts `control`, and `label` and `value` on the sliders. `element.focus()` and a click on a slider's word focus its inner control.
+- Their words, in order: the element's own (text content for the visible word, `label` for the spoken name, `formatValue` / `formatValueText` for a slider's readout and spoken value), then `editor.trackControlStrings`, then English. The spoken name contains the track's name: `Mute, Vocals`, `Volume, Vocals`. Sliders speak their value in words (`aria-valuetext`: `Left 30`, shown `L30`).
+- `editor.trackControlStrings` (`DawTrackControlStrings`, exported type): every word the strip and the linked elements draw or speak (`volume`, `pan`, `mute`, `solo`; `muteLabel`, `soloLabel`, `volumeLabel`, `panLabel`; `formatVolume`, `formatPan`, `formatVolumeText`, `formatPanText`; `removeTrack`, `moveTrackUp`, `moveTrackDown`, `dragToReorder`), English for each key left out. A function that throws falls back to English with a warning.
+- `editor.selectedTrackId` is writable: an id `editor.tracks` lists selects it and fires one `daw-track-select`; `null` clears it (no event); another id is refused with a warning. The editor owns it: a selection made before the adapter is set, or before a reparent, is kept (it was lost).
+- `editor.updateTrack(trackId, partial, options?)`: `options.gesture` (`UpdateTrackOptions`, exported type) makes the mix changes of every call that shares it one undo step.
+- The strip's parts are forwarded by the editor: `daw-editor::part(track-controls-volume-label)`, and `-volume-value`, `-volume-control`, `-pan-label`, `-pan-value`, `-pan-control`, `-mute-control`, `-solo-control`.
+
+**Changed** (`<daw-track-controls>`, the strip in the editor)
+
+- It is made of the four elements. Words: `Vol` is now `Volume`, and no word is in capitals (add them with `::part` and `text-transform`). The label column is wider (63px with the English words, up to 96px with an ellipsis) and the sliders narrower.
+- Spoken names: `M` is now `Mute, <name>`, `S` is `Solo, <name>`, the sliders (unnamed before) are `Volume, <name>` and `Pan, <name>`, and `Remove track` is `Remove track <name>` (the grip and move buttons likewise). The `title` of Mute and Solo is the spoken name (was `Mute` / `Solo`).
+- A pointerdown or a focus anywhere in a strip selects its track (`daw-track-select`), also on its remove, grip and move buttons and with `Tab`; before, only a change of the mix selected.
+- A click on a slider's word or readout focuses the slider, so `Space` and Undo then go to it until focus moves (before, it focused nothing).
+- A change made in the strip while the track waits for the adapter reaches the track's declaration (it was dropped).
+
+**Removed**
+
+- The `daw-track-control` event and its `DawTrackControlDetail` type: change the mix with `editor.updateTrack(trackId, { volume })` (with `{ gesture }` for a drag), follow it with `editor.arrangement.subscribe`.
+- `<daw-track-controls>`'s `volume`, `pan`, `muted`, `soloed` and `recording` properties: the strip reads the mix from its editor (a strip used on its own, without an editor, draws nothing of a track).

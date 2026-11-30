@@ -16,7 +16,7 @@ Framework-agnostic Web Components for multi-track audio editing. Drop `<daw-edit
 - **MIDI tracks** — Declarative or programmatic MIDI clips render as piano-roll. Playback via the Tone.js adapter. See [MIDI Tracks](#midi-tracks).
 - **MIDI file loading** — `editor.loadMidi(urlOrFile)` parses a `.mid` file into piano-roll tracks via the optional `@dawcore/midi` peer
 - **Spectrogram rendering** — `<daw-track render-mode="spectrogram">` renders FFT spectrograms via `@dawcore/spectrogram`
-- **Track controls** — Volume, pan, mute, solo per track via `<daw-track-controls>`
+- **Track controls** — Volume, pan, mute, solo per track in the editor's strip, and `<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`, `<daw-pan-slider>` anywhere on the page (linked by `for`), each named by control and track; every word can be translated with `editor.trackControlStrings`
 - **Effects chains** — Per-track and master effect chains with built-in `native-*` effects, WAM 2.0 plugins via `@dawcore/wam`, and in-browser-compiled Faust DSP via `@dawcore/faust`. See [Effects](#effects).
 - **Effect GUIs and persistence** — Mount plugin GUIs into your own panels; snapshot and restore whole chains. See [Effect GUIs](#effect-guis) and [Effects Persistence](#effects-persistence).
 - **Offline export** — `editor.exportAudio()` renders the session (clips, mix, all effect chains) to an `AudioBuffer`. See [Offline Export](#offline-export).
@@ -498,14 +498,14 @@ Core orchestrator. Attributes:
 | `eager-resume` | string | — | Resume AudioContext on first gesture; bare attribute targets the editor, or pass `"document"` / a CSS selector |
 | `time-format` | string | `'hh:mm:ss.sss'` | Clock format read by `<daw-time-display>` / `<daw-time-format>`: `'hh:mm:ss.sss'`, `'hh:mm:ss'`, or `'seconds'` |
 
-JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrangement the editor plays: its own, whose content the `<daw-track>` children declare, or one the app hands in with `editor.arrangement = createArrangement({ tracks })`, played alone until `null`; the adapter is kept across the swap), `recordingStream`, `bpm`, `ppqn`, `timeSignature`, `meterEntries`, `secondsToTicks` / `ticksToSeconds` (variable-tempo callbacks), `spectrogramConfig`, `spectrogramColorMap`. Read-only: `engine`, `audioContext` (from the adapter), `tracks`, `selection`, `selectedTrackId`, `currentTime`, `canUndo` / `canRedo`, `isRecording`.
+JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrangement the editor plays: its own, whose content the `<daw-track>` children declare, or one the app hands in with `editor.arrangement = createArrangement({ tracks })`, played alone until `null`; the adapter is kept across the swap), `recordingStream`, `bpm`, `ppqn`, `timeSignature`, `meterEntries`, `secondsToTicks` / `ticksToSeconds` (variable-tempo callbacks), `spectrogramConfig`, `spectrogramColorMap`, `selectedTrackId` (writable: an id `editor.tracks` lists selects it and fires `daw-track-select`; `null` clears it; the editor keeps it across a new adapter or a reparent), `trackControlStrings` (every word the track controls draw or speak; see [Track control elements](#track-control-elements)). Read-only: `engine`, `audioContext` (from the adapter), `tracks`, `selection`, `currentTime`, `canUndo` / `canRedo`, `isRecording`.
 
 Methods:
 
 - Playback: `play(startTime?)`, `pause()`, `stop()`, `togglePlayPause()`, `seekTo(time)`
 - Loading: `loadFiles(files, options?)`, `loadMidi(urlOrFile, options?)`, `ready()`. `options.signal` cancels the call (an `AbortError`; what it added is taken out, with no undo step)
 - Display: `setTimeFormat(format)` — sugar over the `timeFormat` property, fires `daw-time-format-change`
-- Tracks & clips: `addTrack(config, options?)`, `removeTrack(id)`, `updateTrack(id, partial)`, `reorderTrack(id, toIndex)`, `addClip(trackId, config, options?)`, `removeClip(trackId, clipId)`, `updateClip(trackId, clipId, partial)`. They are calls on `editor.arrangement`: `addTrack` and `addClip` create no element, `updateTrack` / `updateClip` / `reorderTrack` write and move no element, and `removeTrack` / `removeClip` remove the element when there is one
+- Tracks & clips: `addTrack(config, options?)`, `removeTrack(id)`, `updateTrack(id, partial, options?)` (`options.gesture`: the mix changes of every call that shares it are one undo step, as a slider drag is), `reorderTrack(id, toIndex)`, `addClip(trackId, config, options?)`, `removeClip(trackId, clipId)`, `updateClip(trackId, clipId, partial)`. They are calls on `editor.arrangement`: `addTrack` and `addClip` create no element, `updateTrack` / `updateClip` / `reorderTrack` write and move no element, and `removeTrack` / `removeClip` remove the element when there is one
 - Editing: `splitAtPlayhead()`, `undo()`, `redo()`, `setSelection(start, end)`
 - Recording: `startRecording(stream?, options?)`, `stopRecording()`, `pauseRecording()`, `resumeRecording()`, `togglePauseRecording()`. Options include `overdub` (start playback with the take), `latencyOffset` (seconds), and `clipName` (live-preview header + finalized clip name, default `"Recording"`)
 - Effects & export: the master-chain effects API (see [Effects](#effects)), `getEffectsState()` / `setEffectsState(entries)`, `openEffectGui()` / `closeEffectGui()`, `exportAudio(options?)`
@@ -528,7 +528,30 @@ Container that resolves target editor. Children: `<daw-play-button>`, `<daw-paus
 
 ### `<daw-track-controls>`
 
-Per-track UI for volume, pan, mute, solo. Draws the arrangement's mix (so it follows Undo and Redo), dispatches `daw-track-control` and `daw-track-remove` events. One slider drag or key press is one undo step, each Mute or Solo click is one. Keyboard Undo does not fire while a slider has focus.
+The strip of one track in the editor: its name, remove and reorder buttons, and the four track control elements below, linked to the track. Its words come from `editor.trackControlStrings`. A pointerdown or a focus anywhere in it selects its track. Its parts are forwarded by the editor as `track-controls-<part>` (`daw-editor::part(track-controls-volume-label)`). It dispatches `daw-track-remove`; the `daw-track-control` event is gone (change the mix with `editor.updateTrack`, follow it with `editor.arrangement.subscribe`).
+
+### Track control elements
+
+`<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`, `<daw-pan-slider>`: one track's control, anywhere on the page.
+
+```html
+<daw-mute-button for="vox"></daw-mute-button>
+<daw-volume-slider for="vox"></daw-volume-slider>
+<!-- the editor may come later in the HTML -->
+<daw-editor><daw-track id="vox" name="Vocals" src="/vox.opus"></daw-track></daw-editor>
+```
+
+`for` names a `<daw-track>` by DOM id; for a track with no element set `trackId` and `editor` from JavaScript. A change is a call of `editor.updateTrack` (one slider drag or key press is one undo step, each click is one); the element draws what the editor reports, so it follows Undo and Redo, and is disabled with `:state(unlinked)` while it has no track. Mute is disabled during a take on its track. Words, in order: the element's text content (the visible word), `label` (the spoken name), `formatValue` / `formatValueText` (a slider's readout and spoken value); then the editor's `trackControlStrings`; then English (`M`, `S`, `Volume`, `Pan`; spoken `Mute, Vocals`, `Volume, Vocals`; `L30` read out, `Left 30` spoken). Parts: `control`, and `label` and `value` on the sliders; `:state(pressed)` on a pressed button. `element.focus()` and a click on a slider's word focus the inner control. On a light page set your own colours through `::part` (#493). Full reference: [COMPONENTS.md](./COMPONENTS.md#track-control-elements).
+
+```javascript
+editor.trackControlStrings = {
+  mute: 'Stumm',
+  pan: 'Panorama',
+  muteLabel: (track) => `${track} stummschalten`,
+  formatPanText: (v) => (v === 0 ? 'Mitte' : `${v < 0 ? 'Links' : 'Rechts'} ${Math.round(Math.abs(v) * 100)}`),
+  removeTrack: (track) => `Spur ${track} entfernen`,
+};
+```
 
 ### `<daw-keyboard-shortcuts>`
 
