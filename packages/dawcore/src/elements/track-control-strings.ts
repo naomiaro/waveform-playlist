@@ -1,3 +1,5 @@
+import { warnOnce } from '../utils/transport-capability';
+
 /**
  * The words the track controls draw and speak (#808, #910): the built-in
  * strip and the four control elements. An app supplies its own through
@@ -84,3 +86,97 @@ export const DEFAULT_RESOLVED_TRACK_CONTROL_STRINGS: ResolvedTrackControlStrings
   ...DEFAULT_TRACK_CONTROL_STRINGS,
   supplied: new Set(),
 };
+
+const WORD_KEYS: readonly TrackControlKey[] = ['volume', 'pan', 'mute', 'solo'];
+const LABEL_KEYS = ['muteLabel', 'soloLabel', 'volumeLabel', 'panLabel'] as const;
+const FORMAT_KEYS = ['formatVolume', 'formatPan', 'formatVolumeText', 'formatPanText'] as const;
+const BUTTON_KEYS = ['removeTrack', 'moveTrackUp', 'moveTrackDown', 'dragToReorder'] as const;
+/** The readout formatter whose text twin it also is, when the app gives it alone. */
+const TEXT_OF = { formatVolumeText: 'formatVolume', formatPanText: 'formatPan' } as const;
+
+type Fn = (arg: never) => string;
+
+function problem(key: string, detail: string): string {
+  return '[dawcore] trackControlStrings.' + key + ' ' + detail + '; the default is used';
+}
+
+/**
+ * Wrap an app function so a throw or a value that is not a string gives
+ * `fallback(arg)` instead, with one warning per key on `warnTarget`.
+ */
+function guarded<A>(
+  key: string,
+  fn: (arg: A) => string,
+  fallback: (arg: A) => string,
+  warnTarget: Element
+): (arg: A) => string {
+  return (arg: A) => {
+    try {
+      const out = fn(arg);
+      if (typeof out === 'string') return out;
+      warnOnce(warnTarget, problem(key, 'returned ' + typeof out + ', not a string'));
+    } catch (err) {
+      warnOnce(warnTarget, problem(key, 'threw (' + String(err) + ')'));
+    }
+    return fallback(arg);
+  };
+}
+
+/**
+ * The app's object over the defaults. Each function is wrapped to fall back
+ * to its default (one warning on `warnTarget`) when it throws or returns no
+ * string; a label function (`muteLabel`, ...) falls back to `''`, which the
+ * spoken-name order reads as "not supplied". Records which visible words the
+ * app supplied, and bakes in the spoken-value rule: a readout formatter
+ * given without its text formatter is spoken as well.
+ */
+export function resolveTrackControlStrings(
+  partial: Partial<DawTrackControlStrings> | undefined,
+  warnTarget: Element
+): ResolvedTrackControlStrings {
+  const given = partial ?? {};
+  const resolved: DawTrackControlStrings = { ...DEFAULT_TRACK_CONTROL_STRINGS };
+  const supplied = new Set<TrackControlKey>();
+  for (const key of WORD_KEYS) {
+    const word = given[key];
+    if (word === undefined) continue;
+    if (typeof word === 'string') {
+      resolved[key] = word;
+      supplied.add(key);
+    } else warnOnce(warnTarget, problem(key, 'is not a string'));
+  }
+  const fnOf = (key: string): Fn | undefined => {
+    const value = (given as Record<string, unknown>)[key];
+    if (value === undefined) return undefined;
+    if (typeof value === 'function') return value as Fn;
+    warnOnce(warnTarget, problem(key, 'is not a function'));
+    return undefined;
+  };
+  for (const key of LABEL_KEYS) {
+    const fn = fnOf(key) as ((name: string) => string) | undefined;
+    if (fn) resolved[key] = guarded(key, fn, () => '', warnTarget);
+  }
+  for (const key of [...FORMAT_KEYS, ...BUTTON_KEYS]) {
+    const fn = fnOf(key) as ((arg: never) => string) | undefined;
+    if (!fn) continue;
+    const fallback = DEFAULT_TRACK_CONTROL_STRINGS[key] as (arg: never) => string;
+    (resolved as unknown as Record<string, unknown>)[key] = guarded(key, fn, fallback, warnTarget);
+  }
+  for (const [textKey, readoutKey] of Object.entries(TEXT_OF) as [
+    keyof typeof TEXT_OF,
+    (typeof TEXT_OF)[keyof typeof TEXT_OF],
+  ][]) {
+    if (fnOf(readoutKey) && !fnOf(textKey)) {
+      // The guarded readout falls back to the English readout; spoken, the
+      // English text says it better (an abbreviation is read as letters).
+      const readout = fnOf(readoutKey) as (v: number) => string;
+      resolved[textKey] = guarded(
+        readoutKey,
+        readout,
+        DEFAULT_TRACK_CONTROL_STRINGS[textKey],
+        warnTarget
+      );
+    }
+  }
+  return { ...resolved, supplied };
+}

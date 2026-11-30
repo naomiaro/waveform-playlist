@@ -149,7 +149,8 @@ import { installCommand } from '../utils/install-command';
 import { warnOnce } from '../utils/transport-capability';
 import type { TrackControlState } from '../interactions/track-control-host';
 import {
-  DEFAULT_RESOLVED_TRACK_CONTROL_STRINGS,
+  resolveTrackControlStrings,
+  type DawTrackControlStrings,
   type ResolvedTrackControlStrings,
 } from './track-control-strings';
 
@@ -1530,9 +1531,38 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     if (!pending) return '';
     return 'element' in pending ? pending.element.name || 'Untitled' : pending.descriptor.name;
   }
+  /**
+   * Every word the track controls draw or speak (the built-in strip, and
+   * each `<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>` and
+   * `<daw-pan-slider>` linked to this editor that has no word of its own),
+   * English for each key left out. A new object is a new value: assigning
+   * one redraws every control; changing the object in place does not. A
+   * function that throws falls back to its English default with a warning.
+   */
+  @property({ attribute: false, noAccessor: true })
+  get trackControlStrings(): Partial<DawTrackControlStrings> | undefined {
+    return this._trackControlStringsValue;
+  }
+  set trackControlStrings(value: Partial<DawTrackControlStrings> | undefined) {
+    const old = this._trackControlStringsValue;
+    if (value === old) return;
+    this._trackControlStringsValue = value;
+    this.requestUpdate('trackControlStrings', old);
+    this._notifyTrackControls();
+  }
+  private _trackControlStringsValue: Partial<DawTrackControlStrings> | undefined = undefined;
+  /** The resolution of the object assigned last (memoised by identity). */
+  private _resolvedStrings: {
+    from: Partial<DawTrackControlStrings> | undefined;
+    strings: ResolvedTrackControlStrings;
+  } | null = null;
   /** @internal The app's strings resolved over English. */
   _trackControlStrings(): ResolvedTrackControlStrings {
-    return DEFAULT_RESOLVED_TRACK_CONTROL_STRINGS;
+    const from = this._trackControlStringsValue;
+    if (this._resolvedStrings?.from !== from || !this._resolvedStrings) {
+      this._resolvedStrings = { from, strings: resolveTrackControlStrings(from, this) };
+    }
+    return this._resolvedStrings.strings;
   }
   // --- Element links (#848, interactions/element-links.ts) ---
   /** @internal */

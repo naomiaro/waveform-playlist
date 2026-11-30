@@ -90,6 +90,7 @@ export type {
   EditorCallOptions,
 } from './types';
 export { isDomClip } from './types';
+export type { DawTrackControlStrings } from './elements/track-control-strings';
 export type { PointerEngineContract } from './interactions/pointer-handler';
 export { ClipPointerHandler } from './interactions/clip-pointer-handler';
 export type { ClipPointerHost, ClipEngineContract } from './interactions/clip-pointer-handler';
