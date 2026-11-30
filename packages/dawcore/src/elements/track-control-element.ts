@@ -408,16 +408,17 @@ export abstract class TrackControlElement extends LitElement {
   /**
    * The spoken name: `label`; else `${content}, ${track}`; else the app's
    * label function; else `${app word}, ${track}` when the app gave the word;
-   * else English (`Mute, Kick`). The word alone with an empty track name.
+   * else English (`Mute, Kick`). A track with an empty name is spoken as
+   * `untitledTrack` (`Mute, Untitled`); with no track, the word alone.
    */
   protected _spokenName(key: TrackControlKey): string {
     if (this.label) return this.label;
-    const trackName = this._state?.name ?? '';
+    const strings = this._strings;
+    const trackName = this._state ? this._state.name || strings.untitledTrack : '';
     const join = (word: string) => (trackName ? word + ', ' + trackName : word);
     const content = this._content;
     if (content) return join(content);
-    const strings = this._strings;
-    // No label function for a nameless track: the word alone (step 5).
+    // No label function without a track: the word alone (step 5).
     const fromLabel = trackName ? strings[LABEL_OF[key]]?.(trackName) : undefined;
     if (fromLabel) return fromLabel;
     if (strings.supplied.has(key)) return join(strings[key]);

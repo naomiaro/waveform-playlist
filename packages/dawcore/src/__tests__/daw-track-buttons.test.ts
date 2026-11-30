@@ -561,26 +561,55 @@ describe.each(KINDS)('<$tag> spoken name', ({ tag, key, english }) => {
     expect(nameOf(el)).toBe(`${english}, Kick`);
   });
 
-  it('a label function is not asked for a track with an empty name', async () => {
+  it('a label function is asked with the untitledTrack word for an empty name', async () => {
     const editor = await kickEditor();
     editor.trackControlStrings = { [`${key}Label`]: (n: string) => `${n} label` };
     const el = await place(button(tag, { for: 'kick' }));
     expect(nameOf(el)).toBe('Kick label');
-    // updateTrack stores 'Untitled' for '' (#966): an empty stored name comes
-    // from the arrangement itself (or one handed in).
-    editor.arrangement.updateTrack(kickId(editor), (t: Any) => ({ ...t, name: '' }));
+    editor.updateTrack(kickId(editor), { name: '' });
     await redrawn(el);
+    expect(nameOf(el)).toBe('Untitled label');
+  });
+
+  it('the app untitledTrack word is spoken and given to the label function', async () => {
+    const editor = await kickEditor();
+    editor.updateTrack(kickId(editor), { name: '' });
+    editor.trackControlStrings = {
+      untitledTrack: 'Sans titre',
+      [`${key}Label`]: (n: string) => 'L ' + n,
+    };
+    const el = await place(button(tag, { for: 'kick' }));
+    expect(nameOf(el)).toBe('L Sans titre');
+    editor.trackControlStrings = { untitledTrack: 'Sans titre' };
+    await redrawn(el);
+    expect(nameOf(el)).toBe(`${english}, Sans titre`);
+  });
+
+  it('a track removed behind a linked button: the word alone, no label function call', async () => {
+    const editor = await kickEditor();
+    const label = vi.fn((n: string) => 'L ' + n);
+    editor.trackControlStrings = { [`${key}Label`]: label };
+    const el = await place(button(tag, { for: 'kick' }));
+    editor.removeTrack(kickId(editor));
+    await vi.waitFor(() => expect(editor.tracks).toHaveLength(0));
+    await redrawn(el);
+    expect(nameOf(el)).toBe(english);
+    expect(label).not.toHaveBeenCalledWith('');
+  });
+
+  it('an unlinked button speaks the word alone', async () => {
+    const el = await place(button(tag));
     expect(nameOf(el)).toBe(english);
   });
 
-  it('the word alone with an empty name', async () => {
+  it('a nameless linked track: "Mute, Untitled"', async () => {
     const holder = document.createElement('div');
     holder.innerHTML = '<daw-track id="kick" kind="midi"></daw-track>';
     document.body.appendChild(holder);
     const el = await place(button(tag, { for: 'kick' }));
-    expect(nameOf(el)).toBe(english);
+    expect(nameOf(el)).toBe(`${english}, Untitled`);
     const given = await place(button(tag, { for: 'kick' }, 'Muet'));
-    expect(nameOf(given)).toBe('Muet');
+    expect(nameOf(given)).toBe('Muet, Untitled');
   });
 });
 

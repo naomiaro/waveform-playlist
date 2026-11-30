@@ -59,6 +59,35 @@ describe('the English defaults', () => {
   });
 });
 
+describe('untitledTrack', () => {
+  it('defaults to Untitled and takes the app word', () => {
+    const el = document.createElement('div');
+    expect(resolveTrackControlStrings(undefined, el).untitledTrack).toBe('Untitled');
+    expect(resolveTrackControlStrings({ untitledTrack: 'Sans titre' }, el).untitledTrack).toBe(
+      'Sans titre'
+    );
+  });
+
+  it('an empty or whitespace untitledTrack keeps the default; a non-string warns once', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const el = document.createElement('div');
+    expect(resolveTrackControlStrings({ untitledTrack: '' }, el).untitledTrack).toBe('Untitled');
+    expect(resolveTrackControlStrings({ untitledTrack: '  ' }, el).untitledTrack).toBe('Untitled');
+    expect(resolveTrackControlStrings({ untitledTrack: 3 as never }, el).untitledTrack).toBe(
+      'Untitled'
+    );
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain(
+      'trackControlStrings.untitledTrack is not a string'
+    );
+  });
+
+  it('untitledTrack is not recorded in supplied', () => {
+    const el = document.createElement('div');
+    expect(resolveTrackControlStrings({ untitledTrack: 'X' }, el).supplied.size).toBe(0);
+  });
+});
+
 describe('resolveTrackControlStrings', () => {
   it('undefined is the defaults with nothing supplied', () => {
     const r = resolveTrackControlStrings(undefined, target());

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterEach, beforeEach, vi } from 'vitest';
 import type { DawTrackControlsElement } from '../elements/daw-track-controls';
+import { DEFAULT_TRACK_CONTROL_STRINGS } from '../elements/track-control-strings';
 import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
 
 beforeAll(async () => {
@@ -312,6 +313,15 @@ describe('DawTrackControlsElement', () => {
     await el.updateComplete;
 
     expect(el.shadowRoot.querySelector('.name').textContent).toBe('Untitled');
+  });
+
+  it('displays the app word for no track name', async () => {
+    const el = document.createElement('daw-track-controls') as Any;
+    el.strings = { ...DEFAULT_TRACK_CONTROL_STRINGS, untitledTrack: 'Sans titre' };
+    document.body.appendChild(el);
+    await el.updateComplete;
+
+    expect(el.shadowRoot.querySelector('.name').textContent).toBe('Sans titre');
   });
 
   describe('compact modes', () => {

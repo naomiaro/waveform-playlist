@@ -234,7 +234,7 @@ export function buildArrangementTrack(
     const sourceName =
       typeof source === 'string' ? source : source instanceof File ? source.name : '';
     const label = identified.name || sourceName || identified.clipId;
-    const kindError = clipKindError(descriptor.name, descriptor.kind, isMidi, label);
+    const kindError = clipKindError(descriptor.name || 'Untitled', descriptor.kind, isMidi, label);
     if (kindError) {
       refused.push({ clipId: identified.clipId, error: kindError });
       return identified;
@@ -248,7 +248,7 @@ export function buildArrangementTrack(
       return identified;
     }
     const where = held ?? clip;
-    const overlapError = clipOverlapError(descriptor.name, placed, where, label);
+    const overlapError = clipOverlapError(descriptor.name || 'Untitled', placed, where, label);
     if (overlapError) {
       refused.push({ clipId: identified.clipId, error: overlapError });
     } else {

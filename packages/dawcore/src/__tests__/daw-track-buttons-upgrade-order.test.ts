@@ -60,8 +60,8 @@ describe('upgraded before <daw-editor> is defined', () => {
     expect(inner(byFor).disabled).toBe(false);
     // happy-dom 21 runs no attributeChangedCallback for the attributes of an
     // element parsed before its definition (probed: name "" after upgrade),
-    // so the track enters as "Untitled" here; a browser reads name="Kick".
-    expect(inner(byFor).getAttribute('aria-label')).toBe('Mute, ' + editor.tracks[0].name);
+    // so the track enters with an empty name here, spoken as "Untitled"; a browser reads name="Kick".
+    expect(inner(byFor).getAttribute('aria-label')).toBe('Mute, Untitled');
     expect(inner(byId).disabled).toBe(false);
     inner(byFor).click();
     expect(editor.tracks[0].muted).toBe(true);

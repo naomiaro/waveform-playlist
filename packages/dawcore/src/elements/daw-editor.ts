@@ -1536,7 +1536,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
   private _waitingTrackName(trackId: string): string {
     const pending = this._pending.get(trackId);
     if (!pending) return '';
-    return 'element' in pending ? pending.element.name || 'Untitled' : pending.descriptor.name;
+    return 'element' in pending ? pending.element.name : pending.descriptor.name;
   }
   /**
    * Every word the track controls draw or speak (the built-in strip, and
@@ -1617,7 +1617,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
   _requestTrackChange(trackId: string, partial: Partial<TrackLinkValues>): void {
     const { name, ...mix } = partial;
     if (Object.keys(mix).length > 0) this._writeMixFields(trackId, mix, this._taskGesture(trackId));
-    if (name !== undefined) this._renameTrack(trackId, name || 'Untitled');
+    if (name !== undefined) this._renameTrack(trackId, name);
   }
   /** One gesture id per track for the rest of this task: mix sets made together are one step (#843). */
   private _taskGestures = new Map<string, string>();
@@ -1691,8 +1691,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       const isMidi = 'midiNotes' in held && held.midiNotes != null;
       const neighbours = [...clips, ...track.clips.slice(i + 1).flatMap(finalOf)];
       const error =
-        clipKindError(track.name ?? '', kind, isMidi, held.name || held.id) ??
-        clipOverlapError(track.name ?? '', neighbours, held, held.name || held.id);
+        clipKindError(track.name || 'Untitled', kind, isMidi, held.name || held.id) ??
+        clipOverlapError(track.name || 'Untitled', neighbours, held, held.name || held.id);
       if (error) {
         refused.push({ clipId: clip.id, error });
         continue;
@@ -2632,7 +2632,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     if (isDomClip(clipDesc)) this._takeClip(trackId, clipDesc.clipId, clipDesc.peaksSrc);
     const clipIsMidi = isMidiDescriptor(clipDesc);
     const kindError = clipKindError(
-      track.name ?? '',
+      track.name || 'Untitled',
       extras.kind,
       clipIsMidi,
       clipDesc.name || clipDesc.src || clipDesc.clipId
@@ -2726,7 +2726,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     const track = this._arrangement.getTracks().find((t) => t.id === trackId);
     if (!track) return false;
     const others = track.clips.filter((c) => c.id !== clip.id);
-    const error = clipOverlapError(track.name ?? '', others, clip, clip.name || clip.id);
+    const error = clipOverlapError(track.name || 'Untitled', others, clip, clip.name || clip.id);
     if (!error) return false;
     console.warn('[dawcore] ' + error.message);
     this.dispatchEvent(
@@ -2776,7 +2776,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     if (isMidiNow && trackKind(t) !== 'midi') {
       // Notes assigned to a clip of an audio track: the clip would become a
       // MIDI clip on an audio track (#756). Leave the engine clip as it is.
-      const kindError = clipKindError(t.name ?? '', 'audio', true, clipEl.name || clipId);
+      const kindError = clipKindError(t.name || 'Untitled', 'audio', true, clipEl.name || clipId);
       console.warn('[dawcore] _applyClipUpdate: ' + kindError?.message);
       this.dispatchEvent(
         new CustomEvent<DawClipErrorDetail>('daw-clip-error', {
@@ -3033,7 +3033,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       for (const clipEl of clipEls) clips.push(this._readClipDescriptor(clipEl));
     }
     return {
-      name: trackEl.name || 'Untitled',
+      name: trackEl.name,
       src: trackEl.src,
       kind: trackEl.kind,
       renderMode: trackDescriptorRenderMode(trackEl.kind, trackEl.renderMode),
@@ -3820,7 +3820,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       });
     }
     const descriptor: StoredTrackDescriptor = {
-      name: config.name || 'Untitled',
+      name: config.name ?? '',
       src: '',
       kind,
       renderMode: trackDescriptorRenderMode(kind, renderMode),
@@ -3989,7 +3989,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     };
     this._writeMixFields(trackId, mix, options?.gesture);
     // An empty name is stored as 'Untitled', as for an element (`trackEl.name = ''`).
-    if (partial.name !== undefined) this._renameTrack(trackId, partial.name || 'Untitled');
+    if (partial.name !== undefined) this._renameTrack(trackId, partial.name ?? '');
     const extras = this._extras.get(trackId) ?? this._defaultExtras(trackId);
     if (!extras) return;
     let renderMode =
@@ -4044,7 +4044,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
         ...(partial.spectrogramConfig !== undefined && {
           spectrogramConfig: partial.spectrogramConfig,
         }),
-        ...(partial.name !== undefined && { name: partial.name || 'Untitled' }),
+        ...(partial.name !== undefined && { name: partial.name ?? '' }),
         ...(partial.renderMode !== undefined && {
           renderMode: trackDescriptorRenderMode(
             descriptor.kind,
@@ -4927,7 +4927,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     >
       ${hdrH > 0
         ? html`<div class="clip-header">
-            <span>${clip.name || row.descriptor?.name || ''}</span>
+            <span
+              >${clip.name ||
+              row.descriptor?.name ||
+              this._trackControlStrings().untitledTrack}</span
+            >
           </div>`
         : ''}
       ${(peakData?.data ?? []).map(
@@ -5046,7 +5050,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
                         style="height: ${t.trackHeight}px;"
                         .trackId=${t.trackId}
                         exportparts=${TRACK_CONTROLS_EXPORTPARTS}
-                        .trackName=${t.descriptor?.name ?? 'Untitled'}
+                        .trackName=${t.descriptor?.name ?? ''}
                         .editor=${this}
                         .strings=${strings}
                         .reorderable=${this.trackReordering}
@@ -5211,7 +5215,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
                               data-track-id=${t.trackId}
                               ?data-interactive=${this.interactiveClips}
                             >
-                              <span>${clip.name || t.descriptor?.name || ''}</span>
+                              <span
+                                >${clip.name || t.descriptor?.name || strings.untitledTrack}</span
+                              >
                             </div>`
                           : ''}
                         ${t.descriptor?.kind === 'midi'

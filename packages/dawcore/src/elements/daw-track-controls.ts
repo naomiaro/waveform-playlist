@@ -256,7 +256,7 @@ export class DawTrackControlsElement extends LitElement {
   };
 
   render() {
-    const name = this.trackName || 'Untitled';
+    const name = this.trackName || this.strings.untitledTrack;
     const strings = this.strings;
     const removeName = strings.removeTrack(name);
     const gripName = strings.dragToReorder(name);
