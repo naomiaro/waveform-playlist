@@ -88,6 +88,8 @@ cleanups, passive effects; then async continuations and store notifications.
   before and after (the skill `design-proposals`, "Nothing breaks is a claim
   about behaviour").
 
+- **A consumer does not infer what the owner did from a diff of its state.** On #962 dawcore diffed `getTracks()` across notifications to find clips the arrangement removed: another subscriber's edit in the same delivery read as a removal, and an add made from inside a delivery was missed. The owner says what it did, on the change it did it in (`ArrangementChangeInfo.removedClips`).
+
 ## Run it where both sides are real
 
 A sequence that crosses React and the engine is run in a browser before it is
