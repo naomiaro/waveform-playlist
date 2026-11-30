@@ -327,7 +327,7 @@ the editor owns the value:
   across `setTracks` is drawn selected again once the list has its track.
   An `editor.arrangement` swap clears an id the newly played arrangement does
   not list, in the swap itself, with or without an engine (so
-  `selectedTrackId` never names a track `editor.tracks` does not list). No
+  after a swap `selectedTrackId` names no track the new arrangement lacks). No
   event fires for the clear.
 
 ### Removed
