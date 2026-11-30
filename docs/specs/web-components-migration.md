@@ -1538,7 +1538,7 @@ An element is linked to the arrangement by id (`trackEl.trackId`, `clipEl.clipId
 | removes a `<daw-clip>` | Its clip leaves the track that holds it | One step |
 | removes a `<daw-track>` | The track leaves, with every clip its children declared (also a clip another track holds, whose element sat inside it) | One step for the whole removal |
 | removes an element whose clip or track the arrangement does not hold (an Undo, a removal made through the arrangement, a refusal) | Gone for good: taken out of the undo and redo states too, so no Redo brings it back (and no Redo is lost) | None |
-| removes an element while a handed-in arrangement is set | An ordinary undo step in the editor's own arrangement, also when the handed-in one holds the same id (it keeps its track; #966). The editor's `removeTrack()` / `removeClip()` meanwhile act on the handed-in arrangement alone and refuse, with a warning, an id it does not list | One step there |
+| removes an element while a handed-in arrangement is set | An ordinary undo step in the editor's own arrangement, also when the handed-in one holds the same id (it keeps its track; #966). The editor's `removeTrack()` / `removeClip()` meanwhile act on the handed-in arrangement alone and refuse, with a warning, an id `editor.tracks` does not list (`removeTrack()` still removes for good a track that arrangement's Undo took out) | One step there |
 | moves the elements with `moveBefore()` | As the moves above; `connectedMoveCallback` keeps the elements' state and announces their new place | As above |
 
 The editor reads its children again when it is put back in the page (a `<daw-track>` or `<daw-clip>` removed meanwhile goes as the observer would have done) and shows the link states then.

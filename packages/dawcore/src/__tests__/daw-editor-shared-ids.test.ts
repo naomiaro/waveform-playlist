@@ -173,6 +173,39 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
       ).toBe(true);
     });
 
+    it("allow-undone: a track the played arrangement's Undo took out is removed for good, as on the own one", async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { editor, handed } = await freshHandedIn();
+      const added: string = await editor.addTrack({ name: 'Late', midi: { notes: NOTES } });
+      expect(ids(handed)).toContain(added);
+      handed.undo();
+      expect(ids(handed)).not.toContain(added);
+      editor.removeTrack(added);
+      await tick(2);
+      expect(warn.mock.calls.some((c) => /removeTrack/.test(String(c[0])))).toBe(false);
+      handed.redo();
+      expect(ids(handed)).not.toContain(added);
+    });
+
+    it('an element-less track of the own arrangement that an Undo took out stays refused', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const editor: Any = await mountEditor();
+      const own = editor.arrangement;
+      const late: string = await editor.addTrack({ name: 'Late', midi: { notes: NOTES } });
+      own.undo();
+      editor.arrangement = createArrangement({ tracks: [] });
+      await tick(2);
+      editor.removeTrack(late);
+      await tick(2);
+      expect(
+        warn.mock.calls.some((c) => /removeTrack.*arrangement played/.test(String(c[0])))
+      ).toBe(true);
+      editor.arrangement = null;
+      own.redo();
+      expect(ids(own)).toContain(late);
+      expect(editor._extras.has(late)).toBe(true);
+    });
+
     it('removeClip of a page clip the played arrangement does not hold warns and changes nothing', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const { editor, own, kick } = await freshHandedIn();

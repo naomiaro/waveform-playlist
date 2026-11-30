@@ -2284,6 +2284,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       const nextExtras = new Map(this._extras);
       nextExtras.delete(trackId);
       this._extras = nextExtras;
+      this._enteredInto.delete(trackId);
     }
     // An undo step; the engine follows (incremental removal, playback goes on).
     if (arrangementTrack) holder.removeTrack(trackId);
@@ -3119,6 +3120,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     // selected waiting track (it was not in the arrangement): give it again.
     this._handSelectionToEngine();
   }
+  /**
+   * The arrangement each track entered through this editor (`addTrack`, a
+   * page track, a drop): `removeTrack()` while a handed-in arrangement is
+   * played accepts a track that arrangement's Undo took out (#966,
+   * maintainer's "allow-undone"), not one of the own arrangement.
+   */
+  private _enteredInto = new Map<string, Arrangement>();
   /** Enter one registered track. False when it is gone, already in, or refused. */
   private _enterTrack(trackId: string): boolean {
     const descriptor = this._pendingDescriptor(trackId);
@@ -3137,6 +3145,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     nextPending.delete(trackId);
     this._pending = nextPending;
     this._extras = new Map(this._extras).set(trackId, extrasOf(built.descriptor));
+    this._enteredInto.set(trackId, this._arrangement);
     for (const { clipId, error } of built.refused) {
       console.warn('[dawcore] ' + error.message);
       this.dispatchEvent(
@@ -3852,10 +3861,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
    * MutationObserver does the rest), or, for a track with no element
    * (`addTrack`, a dropped file, an Undo), the track itself. One undo step.
    * While a handed-in arrangement is played the call acts on it alone: an
-   * id it does not list is refused with a warning (a page track or a track
-   * of the editor's own arrangement is not removed), and for an id it holds
-   * its track is removed while a page element of that id stays (it declares
-   * the own arrangement). Warns when no track has the id.
+   * id `editor.tracks` does not list is refused with a warning (a page
+   * track or a track of the editor's own arrangement is not removed), except
+   * a track that arrangement's Undo took out, which is removed for good as
+   * on the own arrangement; for an id it holds its track is removed while a
+   * page element of that id stays (it declares the own arrangement). Warns
+   * when no track has the id.
    */
   removeTrack(trackId: string): void {
     const trackEl = this._trackElements.get(trackId);
@@ -3863,7 +3874,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     // (maintainer, #966): an id it does not list is refused; one it holds is
     // removed from it, and a page element of that id (the own one's) stays.
     if (this._handedIn) {
-      if (!this._listsTrack(trackId)) {
+      // A track of the arrangement played that its Undo took out (no page
+      // element) is removed for good, as on the own arrangement.
+      const undoneHere =
+        !trackEl &&
+        this._enteredInto.get(trackId) === this._arrangement &&
+        !this._isEntered(trackId);
+      if (!this._listsTrack(trackId) && !undoneHere) {
         console.warn(
           '[dawcore] removeTrack: no track "' +
             trackId +
@@ -4168,8 +4185,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
    * removes the clip, as `select.remove(i)` removes an option), otherwise
    * the clip itself, one undo step. Undo brings the clip back with no
    * element. While a handed-in arrangement is played the call acts on it
-   * alone: a track it does not list, or a clip its track does not hold, is
-   * refused with a warning, and a clip it holds is removed while a
+   * alone: a track `editor.tracks` does not list, or a clip its track does
+   * not hold, is refused with a warning, and a clip it holds is removed while a
    * `<daw-clip>` of that id stays (it declares the own arrangement). No-op
    * with a warning when there is no such clip.
    */
