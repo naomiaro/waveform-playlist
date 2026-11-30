@@ -11,6 +11,7 @@ import {
   restoreFetch,
   settle,
   stubFetch,
+  stripControl,
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
@@ -221,13 +222,9 @@ describe('daw-editor: tracks enter the arrangement and load through it', () => {
     fake.holdDecode('/a.wav');
     const editor = await mount(fake, audioTrack('A', '/a.wav'));
     const trackId = editor._arrangement.getTracks()[0].id;
-    editor.dispatchEvent(
-      new CustomEvent('daw-track-control', {
-        detail: { trackId, prop: 'volume', value: 0.25 },
-        bubbles: true,
-        composed: true,
-      })
-    );
+    const volume = await stripControl(editor, trackId, 'daw-volume-slider');
+    volume.value = '0.25';
+    volume.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
     expect(editor._arrangement.getMixer().get(trackId).volume).toBe(0.25);
     expect(editor._arrangement.canUndo).toBe(true);
     expect(editor.tracks[0].volume).toBe(0.25);

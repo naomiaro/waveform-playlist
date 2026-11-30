@@ -15,6 +15,10 @@ import './elements/daw-ruler';
 import './elements/daw-grid';
 import './elements/daw-selection';
 import './elements/daw-track-controls';
+import './elements/daw-mute-button';
+import './elements/daw-solo-button';
+import './elements/daw-volume-slider';
+import './elements/daw-pan-slider';
 import './elements/daw-record-button';
 import './elements/daw-keyboard-shortcuts';
 import './elements/daw-spectrogram';
@@ -41,6 +45,10 @@ export { DawRulerElement } from './elements/daw-ruler';
 export { DawGridElement } from './elements/daw-grid';
 export { DawSelectionElement } from './elements/daw-selection';
 export { DawTrackControlsElement } from './elements/daw-track-controls';
+export { DawMuteButtonElement } from './elements/daw-mute-button';
+export { DawSoloButtonElement } from './elements/daw-solo-button';
+export { DawVolumeSliderElement } from './elements/daw-volume-slider';
+export { DawPanSliderElement } from './elements/daw-pan-slider';
 export { DawRecordButtonElement } from './elements/daw-record-button';
 export { DawKeyboardShortcutsElement } from './elements/daw-keyboard-shortcuts';
 export { DawSpectrogramElement } from './elements/daw-spectrogram';
@@ -85,10 +93,12 @@ export type {
   DropClipDescriptor,
   TrackRenderMode,
   TrackConfig,
+  UpdateTrackOptions,
   ClipConfig,
   EditorCallOptions,
 } from './types';
 export { isDomClip } from './types';
+export type { DawTrackControlStrings } from './elements/track-control-strings';
 export type { PointerEngineContract } from './interactions/pointer-handler';
 export { ClipPointerHandler } from './interactions/clip-pointer-handler';
 export type { ClipPointerHost, ClipEngineContract } from './interactions/clip-pointer-handler';
@@ -107,7 +117,6 @@ export type {
   DawTrackErrorDetail,
   DawFilesLoadErrorDetail,
   DawErrorDetail,
-  DawTrackControlDetail,
   DawTrackRemoveDetail,
   DawRecordingStartDetail,
   DawRecordingCompleteDetail,

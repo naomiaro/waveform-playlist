@@ -86,7 +86,7 @@ React packages without a Web Components equivalent yet: the recording arming sur
 | `<daw-clip>`                | AudioClip                                  | Audio or MIDI clip within a track. Attributes: `src`, `peaks-src`, `start`, `duration`, `offset`, `gain`, `name`, `color`, `fade-in`, `fade-out`, `fade-type`. Multiple clips sharing the same `src` share one decoded AudioBuffer.                                         |
 | `<daw-waveform>`            | Canvas rendering                           | Waveform visualization. Renders peaks to canvas.                                                                                                                                                                                                                            |
 | `<daw-transport>`           | Transport controls container               | Groups transport buttons, links to an editor via `for` attribute.                                                                                                                                                                                                           |
-| `<daw-track-controls>`      | Track mixer strip                          | Shipped composite: name, volume, pan, mute, solo for one track, rendered by the editor in the frozen controls column. Draws the arrangement's mix (follows Undo/Redo). Dispatches a unified `daw-track-control` event (`{trackId, prop, value, gesture?}`; one slider drag is one undo step, #843). Individual control elements below complement it (#457).                    |
+| `<daw-track-controls>`      | Track mixer strip                          | Shipped composite: name, remove and reorder buttons, and the four control elements below (`trackId` + `editor`, no content) for one track, rendered by the editor in the frozen controls column. A pointerdown or focus in it selects its track (`editor.selectedTrackId`). Its words come from `editor.trackControlStrings`; its parts are forwarded as `track-controls-<part>` (#485, #910). The `daw-track-control` event was removed with #485.                    |
 | `<daw-play-button>`         | play()                                     | Triggers playback. If recording is armed, starts overdub recording simultaneously (arming not implemented, #470).                                                                                                                                                           |
 | `<daw-pause-button>`        | pause() / togglePauseRecording()           | Pauses playback. During recording, toggles pause/resume of the worklet capture (Audacity-style). Reflects state via `data-paused` attribute; sync handled by `daw-recording-pause` / `daw-recording-resume` events so the spacebar shortcut and the button stay consistent. |
 | `<daw-stop-button>`         | stop()                                     | Stops playback and recording. Finalizes any in-progress recording into a new clip.                                                                                                                                                                                          |
@@ -108,10 +108,10 @@ React packages without a Web Components equivalent yet: the recording arming sur
 | `<daw-redo-button>`         | redo()                                     | **Not implemented (#466).** Redo last undone edit. Auto-disables when `canRedo` is false.                                                                                                                                                                                   |
 | `<daw-playback-rate>`       | setPlaybackRate()                          | **Not implemented (#476).** Playback speed control. Works with both `<daw-editor>` and `<daw-player>`.                                                                                                                                                                      |
 | `<daw-player>`              | HTMLMediaElement                           | Lightweight single-track player. Uses `<audio>` element internally — no Tone.js, no engine. Supports waveform, transport, annotations, and optional effects (not implemented: transport #474, annotations #477, effects #475).                                              |
-| `<daw-mute-button>`         | mute toggle                                | **Not implemented (#485).** Dispatches `daw-mute` event. Auto-wires to parent `<daw-track>` via `closest()`. Reflects `aria-pressed` state.                                                                                                                                 |
-| `<daw-solo-button>`         | solo toggle                                | **Not implemented (#485).** Dispatches `daw-solo` event. Auto-wires to parent `<daw-track>`. Reflects `aria-pressed` state.                                                                                                                                                 |
-| `<daw-volume-slider>`       | setTrackVolume() / setMasterVolume()       | **Not implemented (per track #485, master #467).** Volume control. When inside a `<daw-track>`, controls that track. When inside `<daw-transport>`, controls master volume.                                                                                                 |
-| `<daw-pan-slider>`          | setTrackPan()                              | **Not implemented (#485).** Per-track pan control.                                                                                                                                                                                                                          |
+| `<daw-mute-button>`         | `updateTrack(id, { muted })`               | Shipped (#485). Linked by `for` (a `<daw-track>` DOM id) or `trackId` + `editor`, anywhere on the page. `aria-pressed`, `:state(pressed)`; disabled during a take on its track. See [Custom Controls and Linking by Id](#custom-controls-and-linking-by-id). |
+| `<daw-solo-button>`         | `updateTrack(id, { soloed })`              | Shipped (#485). Linked like `<daw-mute-button>`. `aria-pressed`, `:state(pressed)`. |
+| `<daw-volume-slider>`       | `updateTrack(id, { volume }, { gesture })` / setMasterVolume() | Per track: shipped (#485), linked like `<daw-mute-button>`; one drag is one undo step. Master volume: not implemented (#467); a slider with no `for` and no `trackId` outside any `<daw-track>` is left for it and is unlinked today. |
+| `<daw-pan-slider>`          | `updateTrack(id, { pan }, { gesture })`    | Shipped (#485). Per-track pan, linked like `<daw-mute-button>`; one drag is one undo step. |
 | `<daw-vu-meter>`            | Meter worklet                              | **Not implemented (#472).** Level metering (replaces SegmentedVUMeter).                                                                                                                                                                                                     |
 | `<daw-ruler>`               | Time ruler                                 | Renders time ruler above tracks. In beats & bars mode, uses adaptive label density — skips labels at coarse zoom, shows every bar/beat at fine zoom. Shares tick computation with `<daw-grid>`.                                                                             |
 | `<daw-grid>`                | Beat/bar grid                              | Canvas-based background grid behind waveforms. Visible only in beats & bars scale mode. Chunked rendering with virtual scrolling (same pattern as `<daw-waveform>`). See [Beat & Bar Grid](#beat--bar-grid).                                                                |
@@ -343,7 +343,8 @@ editor.isRecordArmed: boolean        // Derived: armedTrackIds.length > 0 — no
 editor.currentTime: number           // Current playback time
 editor.duration: number              // Total duration
 editor.selection: {start, end}       // Selection range
-editor.selectedTrackId: string|null  // Selected track
+editor.selectedTrackId: string|null  // Selected track; writable (an id editor.tracks lists selects it and fires daw-track-select; null clears it, no event; another id is refused with a warning). The editor owns it across engines
+editor.trackControlStrings: Partial<DawTrackControlStrings>  // Every word the track controls draw or speak; English for each key left out
 editor.effects: EffectState[]        // Read-only. Master effects chain (see Effects section for shape)
 editor.spectrogramConfig: SpectrogramConfig | null  // Global spectrogram defaults (null = built-in defaults)
 editor.canUndo: boolean              // Has undo history
@@ -375,6 +376,7 @@ editor.setSelection(start: number, end: number): void
 // Track mixing changes go through updateTrack() — there are no per-property
 // setTrackVolume/Pan/Mute/Solo methods:
 //   editor.updateTrack(trackId, { volume: 0.8, muted: true })
+//   editor.updateTrack(trackId, { volume: 0.7 }, { gesture: g.id })  // calls sharing a gesture are one undo step
 editor.zoomIn(): void                              // not implemented (#462)
 editor.zoomOut(): void                             // not implemented (#462)
 editor.setMasterVolume(volume: number): void       // not implemented (#467)
@@ -383,7 +385,7 @@ editor.ready(): Promise<EditorEngine>                                  // Ensure
 editor.addTrack(config: TrackConfig, options?: EditorCallOptions): Promise<string> // Add a track to the arrangement played at the call (no element, #848; a swap before it enters rejects); resolves with its id once it has entered (before its audio loads)
 editor.retryTrack(trackId: string): void                                 // Load the track's failed sources again
 editor.removeTrack(trackId: string): void                                // Remove track by ID
-editor.updateTrack(trackId: string, partial: Partial<TrackConfig>): void
+editor.updateTrack(trackId: string, partial: Partial<TrackConfig>, options?: UpdateTrackOptions): void  // { gesture?: string }
 editor.addClip(trackId: string, config: ClipConfig, options?: EditorCallOptions): Promise<string> // Returns clipId; options.signal cancels
 editor.removeClip(trackId: string, clipId: string): void
 editor.updateClip(trackId: string, clipId: string, partial: Partial<ClipConfig>): void
@@ -718,7 +720,7 @@ player.moveEffect(effectId: string, newIndex: number): void // not implemented (
   <daw-stop-button></daw-stop-button>
   <daw-time-display></daw-time-display>
   <daw-playback-rate></daw-playback-rate>
-  <daw-volume-slider></daw-volume-slider>
+  <daw-volume-slider></daw-volume-slider> <!-- master volume: not implemented (#467) -->
 </daw-transport>
 
 <!-- Player with effects (AudioContext created lazily) -->
@@ -741,7 +743,7 @@ player.moveEffect(effectId: string, newIndex: number): void // not implemented (
 | `<daw-rewind-button>`       |      Yes       |      Yes       |                                    |
 | `<daw-fast-forward-button>` |      Yes       |      Yes       |                                    |
 | `<daw-time-display>`        |      Yes       |      Yes       |                                    |
-| `<daw-volume-slider>`       |      Yes       |      Yes       | Master volume in transport context |
+| `<daw-volume-slider>`       |      Yes       |      Yes       | Master volume in transport context: not implemented (#467) |
 | `<daw-playback-rate>`       |      Yes       |      Yes       |                                    |
 | `<daw-undo-button>`         |      Yes       |       No       | Player has no undo stack           |
 | `<daw-redo-button>`         |      Yes       |       No       | Player has no undo stack           |
@@ -815,7 +817,7 @@ daw-vu-meter::part(segment) {
 
 ### Slots
 
-> **Hybrid model (decision 2026-06-11):** the shipped default is the composite `<daw-track-controls>` strip, rendered by the editor in the frozen controls column and dispatching a unified `daw-track-control` event (`{trackId, prop, value}`). The `slot="controls"` mechanism and the individual auto-wiring elements below are the power-user path, tracked in epic #457.
+> **Hybrid model (decision 2026-06-11, updated with #485):** the shipped default is the `<daw-track-controls>` strip, rendered by the editor in the frozen controls column and made of the four control elements. The elements also work anywhere on the page, linked by id (next section). The `slot="controls"` mechanism below, where an element with no `for` inside a `<daw-track>` would link to that track, is not implemented (#484, epic #457); such an element is unlinked today.
 
 ```html
 <daw-editor>
@@ -831,84 +833,39 @@ daw-vu-meter::part(segment) {
 </daw-editor>
 ```
 
-### Custom Controls & Event Bubbling
+### Custom Controls and Linking by Id
 
-Slotted content lives in the light DOM and can't access shadow DOM internals directly. Instead of React-style context hooks, custom controls use **DOM event bubbling** — the natural Web Components pattern.
-
-**Built-in control elements** auto-wire to their parent track via `closest()`:
+The four control elements (`<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`, `<daw-pan-slider>`, #485) link to a track by id, as `<label for>` links to its control, so they can sit anywhere on the page, also before the editor in the HTML:
 
 ```html
-<daw-track src="vocals.mp3" name="Vocals">
-  <div slot="controls">
-    <daw-mute-button></daw-mute-button>
-    <daw-volume-slider></daw-volume-slider>
-    <daw-pan-slider></daw-pan-slider>
-    <daw-vu-meter></daw-vu-meter>
-  </div>
-</daw-track>
-```
+<section aria-label="Mixer">
+  <daw-mute-button for="vox"></daw-mute-button>
+  <daw-volume-slider for="vox"></daw-volume-slider>
+  <daw-pan-slider for="vox">Balance</daw-pan-slider>
+</section>
 
-**Custom controls** dispatch bubbling events that any ancestor can handle:
-
-```html
 <daw-editor id="my-editor">
-  <daw-track src="vocals.mp3" name="Vocals">
-    <div slot="controls">
-      <daw-volume-slider></daw-volume-slider>
-      <button class="fx-btn">FX</button>
-      <button class="delete-btn">Delete</button>
-    </div>
-  </daw-track>
+  <daw-track id="vox" src="vocals.mp3" name="Vocals"></daw-track>
 </daw-editor>
 
-<script>
+<script type="module">
+  // A track with no element: trackId + editor.
   const editor = document.getElementById('my-editor');
-
-  // Custom events bubble up through the DOM tree.
-  // Use composed: true to cross shadow DOM boundaries.
-  document.querySelector('.fx-btn').addEventListener('click', (e) => {
-    e.target.dispatchEvent(
-      new CustomEvent('open-fx', {
-        bubbles: true,
-        composed: true,
-      })
-    );
-  });
-
-  // Ancestor catches the event — closest() identifies which track
-  editor.addEventListener('open-fx', (e) => {
-    const track = e.target.closest('daw-track');
-    console.log('open FX for', track.getAttribute('name'));
-  });
-
-  // Delete track via editor method
-  document.querySelector('.delete-btn').addEventListener('click', (e) => {
-    const track = e.target.closest('daw-track');
-    editor.removeTrack(track.id);
-  });
+  const slider = document.createElement('daw-volume-slider');
+  slider.trackId = await editor.addTrack({ name: 'Drums', src: 'drums.mp3' });
+  slider.editor = editor;
+  document.body.append(slider);
 </script>
 ```
 
-**Built-in elements use the same event contract.** `<daw-mute-button>` dispatches `daw-mute`, `<daw-solo-button>` dispatches `daw-solo` — the parent `<daw-track>` listens and toggles state. Since events keep bubbling, `<daw-editor>` also sees them (needed for solo logic which spans all tracks).
+- **Linking.** `for` names a `<daw-track>`'s DOM id in the element's own tree; the editor is the track's `closest('daw-editor')`. `trackId` + `editor` name a track with no element; `for` wins over them (one warning). The link is resolved again whenever it can change (connect, `moveBefore()`, a change of `for` / `trackId` / `editor`, an element added, removed or re-id'd in the tree, the definition of `<daw-editor>` / `<daw-track>`), never trusted past those: a `<daw-track>` replaced by one with the same id is followed, one moved to another editor is followed there.
+- **Changing the mix.** A control calls `editor.updateTrack(trackId, partial, { gesture })` (a slider's gesture: one drag or key press is one undo step; mute and solo pass none). There is no event a control fires for the editor to act on: the `daw-track-control` event of the strip was removed with #485. An app's own control does the same: `editor.updateTrack(id, { muted: true })`, and follows the mix with `editor.arrangement.subscribe`.
+- **Following.** The elements keep no copy of the mix: they draw what the editor reports from its arrangement (Undo and Redo included) and redraw when it changes, also while the editor is out of the page. A control linked by `for` remembers the track it last found and follows it through its editor while the track has no `<daw-track>` in the control's tree (an Undo of `removeTrack()`, a reparented editor).
+- **No track.** Disabled, `:state(unlinked)`, no warning while waiting (one when `for` names a defined element that is not a `<daw-track>`). A `<daw-track>` in no editor is drawn from its declaration, disabled.
+- **Words.** The element's own (text content, `label`, `formatValue`, `formatValueText`), then the editor's `trackControlStrings`, then English; the spoken name includes the track's name (`Mute, Vocals`). See `packages/dawcore/COMPONENTS.md`, "Track Control Elements".
+- **Selection.** A control on the page does not select its track; the strip does (pointerdown or focus anywhere in it), through the writable `editor.selectedTrackId`.
 
-```html
-<daw-track src="vocals.mp3" name="Vocals">
-  <div slot="controls">
-    <!-- Built-in: fires daw-mute event -->
-    <daw-mute-button></daw-mute-button>
-    <!-- Custom: fires the same event, same behavior -->
-    <button
-      onclick="this.dispatchEvent(new CustomEvent('daw-mute', { bubbles: true, composed: true }))"
-    >
-      My Custom Mute
-    </button>
-  </div>
-</daw-track>
-```
-
-The track doesn't care what fired the event — any element that dispatches `daw-mute` triggers the same toggle. This makes every built-in control replaceable with a custom implementation.
-
-**Key pattern:** Instead of pulling state down via hooks (React), navigate up via `closest()` and read properties from elements. Elements are the state containers — the DOM tree is the context.
+**Custom controls of other kinds** (an FX button, a delete button) need no library contract: they call the editor's methods with the track's id (`editor.removeTrack(trackEl.trackId)`, `trackEl.addEffect(…)`), or dispatch their own bubbling, composed events for the app to handle.
 
 ---
 
@@ -1581,10 +1538,28 @@ An element is linked to the arrangement by id (`trackEl.trackId`, `clipEl.clipId
 | removes a `<daw-clip>` | Its clip leaves the track that holds it | One step |
 | removes a `<daw-track>` | The track leaves, with every clip its children declared (also a clip another track holds, whose element sat inside it) | One step for the whole removal |
 | removes an element whose clip or track the arrangement does not hold (an Undo, a removal made through the arrangement, a refusal) | Gone for good: taken out of the undo and redo states too, so no Redo brings it back (and no Redo is lost) | None |
-| removes an element while a handed-in arrangement is set | An ordinary undo step in the editor's own arrangement | One step there |
+| removes an element while a handed-in arrangement is set | An ordinary undo step in the editor's own arrangement, also when the handed-in one holds the same id (it keeps its track; #966). The editor's `removeTrack()` / `removeClip()` meanwhile act on the handed-in arrangement alone and refuse, with a warning, an id `editor.tracks` does not list (`removeTrack()` still removes for good a track added through the editor that this arrangement's Undo took out, and refuses one of another arrangement) | One step there |
 | moves the elements with `moveBefore()` | As the moves above; `connectedMoveCallback` keeps the elements' state and announces their new place | As above |
 
 The editor reads its children again when it is put back in the page (a `<daw-track>` or `<daw-clip>` removed meanwhile goes as the observer would have done) and shows the link states then.
+
+### The track control elements (#485)
+
+`<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>` and `<daw-pan-slider>` are linked to a track by id (`for`, or `trackId` + `editor`), not by their place, and keep no state of the track. Run in Chromium on 2026-11-29:
+
+| Situation | Behaviour |
+|---|---|
+| The element is connected before its `<daw-track>` exists, or upgraded before `<daw-editor>` / `<daw-track>` are defined | Unlinked (`:state(unlinked)`), no warning; links when the track appears or the elements are defined (with `<daw-track>` defined and `<daw-editor>` not yet: draws the track's declaration, disabled, until then) |
+| `for` names a defined element that is not a `<daw-track>` | Unlinked, one warning |
+| `for` names a `<daw-track>` in no `<daw-editor>` | Draws its declaration, disabled; links when the track is put into an editor |
+| The `<daw-track>` is replaced by a new one with the same id, or moved to another editor | Follows it |
+| The `id` of the linked `<daw-track>` changes | Unlinked, or linked to the element that now has the id |
+| The track waits for the adapter | Draws the declaration; a change goes to it (what the track enters with) |
+| The track is removed, taken away by an Undo, or missing from a swapped-in arrangement | Disabled, unlinked; enabled again with the restored mix when it is back. A `for` control follows the track it remembered when Undo brings it back with no element |
+| The `<daw-track>` moves within its editor, or the element moves (`moveBefore()`) | Still linked; a slider keeps its gesture |
+| The editor is disconnected | Draws the kept arrangement's mix; a change through one element is drawn by another (a `for` control through the track it remembered) |
+| A take records onto the track | Mute disabled and drawn pressed |
+| A focused control becomes disabled | Focus goes to `<body>` |
 
 ## Programmatic Track Mutation
 
@@ -1634,7 +1609,7 @@ For consumers who can't or won't go through declarative DOM (Vue/Svelte/Angular 
 ```typescript
 editor.addTrack(config: TrackConfig, options?: EditorCallOptions): Promise<string>
 editor.removeTrack(trackId: string): void
-editor.updateTrack(trackId: string, partial: Partial<TrackConfig>): void
+editor.updateTrack(trackId: string, partial: Partial<TrackConfig>, options?: UpdateTrackOptions): void  // { gesture?: string }
 editor.addClip(trackId: string, config: ClipConfig, options?: EditorCallOptions): Promise<string> // returns clipId
 editor.removeClip(trackId: string, clipId: string): void
 editor.updateClip(trackId: string, clipId: string, partial: Partial<ClipConfig>): void
@@ -1665,7 +1640,7 @@ interface ClipConfig {
 
 Behavior contract — all methods go through the same path as a declared `<daw-track>` (#848): the track enters the editor's arrangement, which loads its audio, so that:
 
-1. `<daw-track-controls>` shows the correct name/volume/pan/mute/solo (read from the arrangement, #848).
+1. `<daw-track-controls>` and any control element linked to the track show the correct name/volume/pan/mute/solo (read from the arrangement, #848).
 2. The waveform renders (peaks generated and cached in `_peaksData` as each clip loads).
 3. Drag/trim/split work once a clip has loaded.
 4. `daw-track-ready` / `daw-track-error` fire as the audio loads or fails.
@@ -1798,11 +1773,17 @@ All elements render correct ARIA roles, labels, and states in their Shadow DOM a
 - `aria-label` set automatically ("Play", "Pause", "Stop", etc.)
 - Toggle buttons (`<daw-loop-button>`, `<daw-mute-button>`, `<daw-solo-button>`, `<daw-record-button>`) — `aria-pressed` reflects toggle state
 
+**`<daw-mute-button>`, `<daw-solo-button>` (#485, #910):**
+
+- Render a native `<button aria-pressed>` in Shadow DOM; the visible word is `M` / `S`
+- Named with the track: `Mute, Vocals`, `Solo, Vocals`; `title` is the same string. When the app supplies the word (`{ mute: 'Stumm' }`), the name contains it (`Stumm, Vocals`, WCAG 2.5.3)
+
 **`<daw-volume-slider>`, `<daw-pan-slider>`:**
 
-- Render a native `<input type="range">` in Shadow DOM
-- `aria-label` set automatically ("Volume", "Pan", or "Track Vocals volume")
-- `aria-valuemin`, `aria-valuemax`, `aria-valuenow` reflect current range
+- Render a native `<input type="range">` in Shadow DOM (`min`, `max`, `step` set; the browser exposes the value)
+- `aria-label` names the control and the track: `Volume, Vocals`, `Pan, Vocals`
+- `aria-valuetext` speaks the value in words: `100%`, `Centre` / `Left 30` / `Right 30` (the visible readout `C` / `L30` / `R30` would be read as letters)
+- Every word can be supplied by the app (`editor.trackControlStrings`, or the element's own content and `label`)
 
 **`<daw-time-display>`:**
 
@@ -1921,7 +1902,7 @@ Edits to the track/clip document model and to the mix are undoable:
 | Add/remove clip                | A take's mute on its track                |
 | Volume, pan, mute, solo (#843) |                                           |
 
-A mixer move is one step per gesture: one slider drag or key press in `<daw-track-controls>`, one Mute or Solo click, one `<daw-track>` attribute update, one `editor.updateTrack()` call (engine calls with one `{ gesture }` id are one step; `{ undoable: false }` is none). A take mutes the track it records onto without a step and without changing its stored mute (this is not the `record-armed` record-arm described above). Selection and zoom are navigation, not edits.
+A mixer move is one step per gesture: one slider drag or key press on a `<daw-volume-slider>` / `<daw-pan-slider>` (in the strip or on the page), one Mute or Solo click, one `<daw-track>` attribute update, one `editor.updateTrack()` call (engine calls with one `{ gesture }` id are one step; `{ undoable: false }` is none). A take mutes the track it records onto without a step and without changing its stored mute (this is not the `record-armed` record-arm described above). Selection and zoom are navigation, not edits.
 
 ### Snapshot-Based Stack
 
@@ -2286,7 +2267,9 @@ Create `@dawcore/components` package with core elements:
 
 ### Phase 3: Track Controls
 
-- [x] Track mixing — shipped as the composite `<daw-track-controls>` strip (individual `<daw-volume-slider>` / `<daw-pan-slider>` / `<daw-mute-button>` / `<daw-solo-button>` + `slot="controls"` — **epic #457**; theming vars — #493)
+- [x] Track mixing — the `<daw-track-controls>` strip, made of the four control elements
+- [x] `<daw-volume-slider>` / `<daw-pan-slider>` / `<daw-mute-button>` / `<daw-solo-button>` anywhere on the page, linked by id, every word translatable (#485, #910)
+- [ ] `slot="controls"` on `<daw-track>` → #484 (**epic #457**); theming vars → #493
 - [ ] `<daw-vu-meter>` → #472
 - [ ] `<daw-rewind-button>` / `<daw-fast-forward-button>` → #460
 - [ ] `<daw-loop-button>` + editor loop API → #461

@@ -1,0 +1,191 @@
+import { warnOnce } from '../utils/transport-capability';
+
+/**
+ * The words the track controls draw and speak (#808, #910): the built-in
+ * strip and the four control elements. An app supplies its own through
+ * `editor.trackControlStrings`; every key it leaves out is the English
+ * default below.
+ */
+
+/** Every word of the track controls; `editor.trackControlStrings` takes a partial one. */
+export interface DawTrackControlStrings {
+  /** The volume slider's visible word. */
+  volume: string;
+  /** The pan slider's visible word. */
+  pan: string;
+  /** The mute button's visible word. */
+  mute: string;
+  /** The solo button's visible word. */
+  solo: string;
+  /** The mute button's spoken name, from the track's name. Optional. */
+  muteLabel?: (trackName: string) => string;
+  /** The solo button's spoken name, from the track's name. Optional. */
+  soloLabel?: (trackName: string) => string;
+  /** The volume slider's spoken name, from the track's name. Optional. */
+  volumeLabel?: (trackName: string) => string;
+  /** The pan slider's spoken name, from the track's name. Optional. */
+  panLabel?: (trackName: string) => string;
+  /** The volume readout (0 to 1). */
+  formatVolume: (value: number) => string;
+  /** The pan readout (-1 to 1). */
+  formatPan: (value: number) => string;
+  /** The volume's spoken value (`aria-valuetext`). */
+  formatVolumeText: (value: number) => string;
+  /** The pan's spoken value (`aria-valuetext`). */
+  formatPanText: (value: number) => string;
+  /** The strip's remove button: its name and tooltip. */
+  removeTrack: (trackName: string) => string;
+  /** The strip's move-up button. */
+  moveTrackUp: (trackName: string) => string;
+  /** The strip's move-down button. */
+  moveTrackDown: (trackName: string) => string;
+  /** The strip's reorder grip. */
+  dragToReorder: (trackName: string) => string;
+}
+
+/** The four controls that have a visible word. */
+export type TrackControlKey = 'mute' | 'solo' | 'volume' | 'pan';
+
+/**
+ * The app's strings over the defaults. `supplied` names the visible words
+ * the app gave (step 4 of the spoken-name order).
+ */
+export type ResolvedTrackControlStrings = DawTrackControlStrings & {
+  supplied: ReadonlySet<TrackControlKey>;
+};
+
+const percent = (value: number) => `${Math.round(value * 100)}%`;
+const panAmount = (pan: number) => Math.round(Math.abs(pan) * 100);
+
+/** The English defaults. */
+export const DEFAULT_TRACK_CONTROL_STRINGS: DawTrackControlStrings = {
+  volume: 'Volume',
+  pan: 'Pan',
+  mute: 'M',
+  solo: 'S',
+  formatVolume: percent,
+  formatPan: (pan) => {
+    const n = panAmount(pan);
+    if (n === 0) return 'C';
+    return pan < 0 ? `L${n}` : `R${n}`;
+  },
+  formatVolumeText: percent,
+  formatPanText: (pan) => {
+    const n = panAmount(pan);
+    if (n === 0) return 'Centre';
+    return pan < 0 ? `Left ${n}` : `Right ${n}`;
+  },
+  removeTrack: (name) => `Remove track ${name}`,
+  moveTrackUp: (name) => `Move track up ${name}`,
+  moveTrackDown: (name) => `Move track down ${name}`,
+  dragToReorder: (name) => `Drag to reorder track ${name}`,
+};
+
+/** The defaults, resolved: nothing supplied. */
+export const DEFAULT_RESOLVED_TRACK_CONTROL_STRINGS: ResolvedTrackControlStrings = {
+  ...DEFAULT_TRACK_CONTROL_STRINGS,
+  supplied: new Set(),
+};
+
+const WORD_KEYS: readonly TrackControlKey[] = ['volume', 'pan', 'mute', 'solo'];
+const LABEL_KEYS = ['muteLabel', 'soloLabel', 'volumeLabel', 'panLabel'] as const;
+const FORMAT_KEYS = ['formatVolume', 'formatPan', 'formatVolumeText', 'formatPanText'] as const;
+const BUTTON_KEYS = ['removeTrack', 'moveTrackUp', 'moveTrackDown', 'dragToReorder'] as const;
+/** The readout formatter whose text twin it also is, when the app gives it alone. */
+const TEXT_OF = { formatVolumeText: 'formatVolume', formatPanText: 'formatPan' } as const;
+
+type Fn = (arg: never) => string;
+
+function problem(key: string, detail: string): string {
+  return '[dawcore] trackControlStrings.' + key + ' ' + detail + '; the default is used';
+}
+
+/**
+ * Wrap an app function so a throw or a value that is not a string gives
+ * `fallback(arg)` instead, with one warning per wrapped function (the first
+ * problem's text; a drag would otherwise warn at every value).
+ */
+function guarded<A>(
+  key: string,
+  fn: (arg: A) => string,
+  fallback: (arg: A) => string,
+  warnTarget: Element
+): (arg: A) => string {
+  let warned = false;
+  const warn = (detail: string) => {
+    if (warned) return;
+    warned = true;
+    warnOnce(warnTarget, problem(key, detail));
+  };
+  return (arg: A) => {
+    try {
+      const out = fn(arg);
+      if (typeof out === 'string') return out;
+      warn('returned ' + typeof out + ', not a string');
+    } catch (err) {
+      warn('threw (' + String(err) + ')');
+    }
+    return fallback(arg);
+  };
+}
+
+/**
+ * The app's object over the defaults. Each function is wrapped to fall back
+ * to its default (one warning on `warnTarget`) when it throws or returns no
+ * string; a label function (`muteLabel`, ...) falls back to `''`, which the
+ * spoken-name order reads as "not supplied". Records which visible words the
+ * app supplied, and bakes in the spoken-value rule: a readout formatter
+ * given without its text formatter is spoken as well.
+ */
+export function resolveTrackControlStrings(
+  partial: Partial<DawTrackControlStrings> | undefined,
+  warnTarget: Element
+): ResolvedTrackControlStrings {
+  const given = partial ?? {};
+  const resolved: DawTrackControlStrings = { ...DEFAULT_TRACK_CONTROL_STRINGS };
+  const supplied = new Set<TrackControlKey>();
+  for (const key of WORD_KEYS) {
+    const word = given[key];
+    if (word === undefined) continue;
+    // An empty word is no word: the default stays, and nothing is supplied.
+    if (typeof word === 'string' && word.trim() === '') continue;
+    if (typeof word === 'string') {
+      resolved[key] = word;
+      supplied.add(key);
+    } else warnOnce(warnTarget, problem(key, 'is not a string'));
+  }
+  const fnOf = (key: string): Fn | undefined => {
+    const value = (given as Record<string, unknown>)[key];
+    if (value === undefined) return undefined;
+    if (typeof value === 'function') return value as Fn;
+    warnOnce(warnTarget, problem(key, 'is not a function'));
+    return undefined;
+  };
+  for (const key of LABEL_KEYS) {
+    const fn = fnOf(key) as ((name: string) => string) | undefined;
+    if (fn) resolved[key] = guarded(key, fn, () => '', warnTarget);
+  }
+  for (const key of [...FORMAT_KEYS, ...BUTTON_KEYS]) {
+    const fn = fnOf(key) as ((arg: never) => string) | undefined;
+    if (!fn) continue;
+    const fallback = DEFAULT_TRACK_CONTROL_STRINGS[key] as (arg: never) => string;
+    (resolved as unknown as Record<string, unknown>)[key] = guarded(key, fn, fallback, warnTarget);
+  }
+  for (const [textKey, readoutKey] of Object.entries(TEXT_OF) as [
+    keyof typeof TEXT_OF,
+    (typeof TEXT_OF)[keyof typeof TEXT_OF],
+  ][]) {
+    if (fnOf(readoutKey) && !fnOf(textKey)) {
+      // The guarded readout falls back to the English readout; spoken, the
+      // English text says it better (an abbreviation is read as letters).
+      const readout = fnOf(readoutKey) as (v: number) => string;
+      resolved[textKey] = guarded(
+        readoutKey,
+        readout,
+        DEFAULT_TRACK_CONTROL_STRINGS[textKey],
+        warnTarget
+      );
+    }
+  }
+  return { ...resolved, supplied };
+}

@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>dawcore — mixer elements</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: #0f0f1a;
+      color: #e0d4c8;
+      padding: 24px;
+    }
+    h1 {
+      font-size: 1.2rem;
+      margin-bottom: 16px;
+    }
+    .mixer {
+      display: grid;
+      grid-template-columns: repeat(3, 180px);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .channel {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 4px;
+      font-size: 11px;
+      color: #c49a6c;
+    }
+    .channel .buttons {
+      display: flex;
+      gap: 4px;
+    }
+    .channel strong {
+      font-size: 12px;
+    }
+    daw-editor {
+      --daw-wave-color: #c49a6c;
+      --daw-playhead-color: #d08070;
+      --daw-background: #1a1a2e;
+      --daw-track-background: #16213e;
+      --daw-ruler-color: #c49a6c;
+      --daw-ruler-background: #0f0f1a;
+      margin-bottom: 12px;
+    }
+    daw-transport {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+  </style>
+</head>
+<body>
+  <h1>dawcore — mixer elements</h1>
+  <p>
+    The panel below is placed before the editor in the markup: each control names a
+    <code>&lt;daw-track&gt;</code> by its id (<code>for="kick"</code>). The strip in the editor is
+    made of the same four elements.
+  </p>
+
+  <section class="mixer" aria-label="Mixer">
+    <div class="channel">
+      <strong>Kick</strong>
+      <div class="buttons">
+        <daw-mute-button for="kick"></daw-mute-button>
+        <daw-solo-button for="kick"></daw-solo-button>
+      </div>
+      <daw-volume-slider for="kick"></daw-volume-slider>
+      <daw-pan-slider for="kick"></daw-pan-slider>
+    </div>
+    <div class="channel">
+      <strong>Claps</strong>
+      <div class="buttons">
+        <daw-mute-button for="claps"></daw-mute-button>
+        <daw-solo-button for="claps"></daw-solo-button>
+      </div>
+      <daw-volume-slider for="claps"></daw-volume-slider>
+      <daw-pan-slider for="claps"></daw-pan-slider>
+    </div>
+    <div class="channel">
+      <strong>Bass</strong>
+      <div class="buttons">
+        <daw-mute-button for="bass"></daw-mute-button>
+        <daw-solo-button for="bass"></daw-solo-button>
+      </div>
+      <daw-volume-slider for="bass"></daw-volume-slider>
+      <daw-pan-slider for="bass"></daw-pan-slider>
+    </div>
+  </section>
+
+  <p>
+    <button id="french" type="button">Français</button>
+    <button id="english" type="button">English</button>
+  </p>
+
+  <script type="module">import '@dawcore/components';</script>
+
+  <daw-editor id="editor" samples-per-pixel="1024" wave-height="100" timescale>
+    <daw-keyboard-shortcuts playback undo></daw-keyboard-shortcuts>
+    <daw-track id="kick" src="/media/audio/AlbertKader_Whiptails/03_Kick.opus" name="Kick"></daw-track>
+    <daw-track id="claps" src="/media/audio/AlbertKader_Whiptails/05_Claps.opus" name="Claps"></daw-track>
+    <daw-track id="bass" src="/media/audio/AlbertKader_Whiptails/07_Bass1.opus" name="Bass"></daw-track>
+  </daw-editor>
+
+  <daw-transport for="editor">
+    <daw-play-button></daw-play-button>
+    <daw-pause-button></daw-pause-button>
+    <daw-stop-button></daw-stop-button>
+    <daw-time-display></daw-time-display>
+  </daw-transport>
+
+  <script type="module">
+    import { NativePlayoutAdapter } from '@dawcore/transport';
+    const editor = document.getElementById('editor');
+    editor.adapter = new NativePlayoutAdapter(new AudioContext({ sampleRate: 48000, latencyHint: 0 }));
+
+    const pan = (v) => {
+      const n = Math.round(Math.abs(v) * 100);
+      return n === 0 ? 'C' : (v < 0 ? 'G' : 'D') + n;
+    };
+    const panText = (v) => {
+      const n = Math.round(Math.abs(v) * 100);
+      return n === 0 ? 'Centre' : (v < 0 ? 'Gauche ' : 'Droite ') + n;
+    };
+    const FRENCH = {
+      volume: 'Volume',
+      pan: 'Balance',
+      mute: 'Mu',
+      solo: 'So',
+      muteLabel: (name) => 'Couper ' + name,
+      soloLabel: (name) => 'Isoler ' + name,
+      volumeLabel: (name) => 'Volume, ' + name,
+      panLabel: (name) => 'Balance, ' + name,
+      formatPan: pan,
+      formatPanText: panText,
+      removeTrack: (name) => 'Supprimer la piste ' + name,
+      moveTrackUp: (name) => 'Monter la piste ' + name,
+      moveTrackDown: (name) => 'Descendre la piste ' + name,
+      dragToReorder: (name) => 'Glisser pour déplacer la piste ' + name,
+    };
+    document.getElementById('french').addEventListener('click', () => {
+      editor.trackControlStrings = FRENCH;
+    });
+    document.getElementById('english').addEventListener('click', () => {
+      editor.trackControlStrings = undefined;
+    });
+  </script>
+</body>
+</html>

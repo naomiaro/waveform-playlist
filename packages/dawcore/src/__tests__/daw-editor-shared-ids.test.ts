@@ -1,0 +1,355 @@
+/**
+ * A handed-in arrangement can hold the ids of the page's tracks (one built
+ * from the editor's own: `createArrangement({ tracks: own.getTracks() })`).
+ * The page's elements declare the own arrangement (P7), and the editor never
+ * changes an arrangement it was handed except through its methods: a page
+ * removal acts on the own one; `removeTrack()` and the strip's remove button
+ * act on the arrangement played. What the editor keeps by track id (extras,
+ * peaks) stays with the track played (maintainer, 2026-11-29, #966).
+ */
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
+import { createArrangement } from '@waveform-playlist/engine';
+import {
+  appendTrackElement,
+  makeFakeAdapter,
+  mountEditor,
+  stubFetch,
+  stubPeakPipeline,
+  tick,
+} from './helpers/editor-harness';
+
+beforeAll(async () => {
+  await import('../elements/daw-editor');
+  await import('../elements/daw-track');
+  await import('../elements/daw-clip');
+  await import('../elements/daw-piano-roll');
+});
+
+beforeEach(() => {
+  vi.stubGlobal('devicePixelRatio', 1);
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('fetch should not be called')));
+});
+
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const NOTES = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+const ids = (a: Any) => a.getTracks().map((t: Any) => t.id);
+
+async function sharedSetup() {
+  const editor: Any = await mountEditor();
+  const kick = await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });
+  const snare = await appendTrackElement(editor, { name: 'Snare', midi: { notes: NOTES } });
+  const own = editor.arrangement;
+  const handed = createArrangement({ tracks: own.getTracks() });
+  editor.arrangement = handed;
+  await editor.updateComplete;
+  return { editor, own, handed, kick, snare };
+}
+
+describe('the documented copy with new ids (COMPONENTS.md, "The Arrangement")', () => {
+  it('shares no id with the page, keeps the mix, and a page removal leaves it alone', async () => {
+    const editor: Any = await mountEditor();
+    const kick = await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });
+    editor.updateTrack(kick.trackId, { volume: 0.4 });
+    // The snippet, as documented:
+    const own = editor.arrangement;
+    const mix = own.getMixer();
+    const copy = createArrangement({
+      tracks: own.getTracks().map((track: Any) => ({
+        ...track,
+        ...mix.get(track.id),
+        id: crypto.randomUUID(),
+        clips: track.clips.map((clip: Any) => ({ ...clip, id: crypto.randomUUID() })),
+      })),
+    });
+    editor.arrangement = copy;
+    await tick(2);
+    const pageIds = new Set([kick.trackId, kick.querySelector('daw-clip').clipId]);
+    const copyIds = copy.getTracks().flatMap((t: Any) => [t.id, ...t.clips.map((c: Any) => c.id)]);
+    expect(copyIds.some((id: string) => pageIds.has(id))).toBe(false);
+    expect(editor.tracks).toHaveLength(1);
+    expect(editor.tracks[0]).toMatchObject({ name: 'Kick', volume: 0.4 });
+    kick.remove();
+    await tick(3);
+    expect(copy.getTracks()).toHaveLength(1);
+    expect(ids(own)).toHaveLength(0);
+  });
+});
+
+describe('a handed-in arrangement sharing the page tracks ids', () => {
+  it('a page <daw-track> removal acts on the own arrangement; the played one keeps the track', async () => {
+    const { editor, own, handed, kick } = await sharedSetup();
+    const id = kick.trackId;
+    kick.remove();
+    await vi.waitFor(() => expect(ids(own)).not.toContain(id));
+    expect(ids(handed)).toContain(id);
+    expect(editor.tracks.map((t: Any) => t.trackId)).toContain(id);
+    expect(own.canUndo).toBe(true);
+    // What the editor keeps by id stays with the track played.
+    expect(editor._extras.has(id)).toBe(true);
+  });
+
+  it('removeTrack of a shared id removes the played track and leaves the page element', async () => {
+    const { editor, own, handed, kick } = await sharedSetup();
+    const id = kick.trackId;
+    editor.removeTrack(id);
+    await tick(2);
+    expect(ids(handed)).not.toContain(id);
+    expect(ids(own)).toContain(id);
+    expect(kick.isConnected).toBe(true);
+  });
+
+  it('removeTrack of a shared id keeps what the page track needs; a reparent registers nothing twice', async () => {
+    const { editor, own, kick } = await sharedSetup();
+    const id = kick.trackId;
+    editor.removeTrack(id);
+    await tick(2);
+    expect(editor._extras.has(id)).toBe(true);
+    editor.remove();
+    document.body.appendChild(editor);
+    editor.adapter = makeFakeAdapter().adapter;
+    await tick(3);
+    editor.arrangement = null;
+    await tick(2);
+    expect(editor.arrangement).toBe(own);
+    expect(editor.tracks.map((t: Any) => t.trackId).filter((t: string) => t === id)).toHaveLength(
+      1
+    );
+    expect(editor._pending.has(id)).toBe(false);
+  });
+
+  it('a page removal of a shared id leaves an addClip waiting on the played track', async () => {
+    const fake = makeFakeAdapter();
+    stubFetch({ '/a.wav': 'ok' });
+    fake.holdDecode('/a.wav');
+    const editor: Any = await mountEditor({
+      adapter: fake.adapter,
+      before: (e) => stubPeakPipeline(e),
+    });
+    const kick = await appendTrackElement(editor, { name: 'Kick' });
+    const id = kick.trackId;
+    const handed = createArrangement({ tracks: editor.arrangement.getTracks() });
+    editor.arrangement = handed;
+    let outcome = 'pending';
+    editor.addClip(id, { src: '/a.wav' }).then(
+      () => (outcome = 'resolved'),
+      (e: Error) => (outcome = 'rejected: ' + e.message)
+    );
+    await tick(2);
+    kick.remove();
+    await tick(3);
+    expect(outcome).toBe('pending');
+    expect(handed.getTracks().find((t: Any) => t.id === id)?.clips).toHaveLength(1);
+  });
+
+  it('removeClip of a shared clip id removes the played clip and leaves the page element', async () => {
+    const { own, handed, kick } = await sharedSetup();
+    const id = kick.trackId;
+    const clipEl = kick.querySelector('daw-clip');
+    const clipId = clipEl.clipId;
+    const clipsOf = (a: Any) =>
+      a
+        .getTracks()
+        .find((t: Any) => t.id === id)
+        ?.clips.map((c: Any) => c.id);
+    kick.closest('daw-editor').removeClip(id, clipId);
+    await tick(2);
+    expect(clipsOf(handed)).not.toContain(clipId);
+    expect(clipsOf(own)).toContain(clipId);
+    expect(clipEl.isConnected).toBe(true);
+  });
+
+  describe('refuse: while handed in, the methods act only on the arrangement played', () => {
+    async function freshHandedIn() {
+      const editor: Any = await mountEditor();
+      const kick = await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });
+      const dropped: string = await editor.addTrack({ name: 'Dropped', midi: { notes: NOTES } });
+      const own = editor.arrangement;
+      const handed = createArrangement({
+        tracks: [{ ...own.getTracks()[0], id: 'other-1', clips: [] }],
+      });
+      editor.arrangement = handed;
+      await tick(2);
+      return { editor, own, handed, kick, dropped };
+    }
+
+    it('removeTrack of a page track the played arrangement does not hold warns and changes nothing', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { editor, own, handed, kick } = await freshHandedIn();
+      editor.removeTrack(kick.trackId);
+      await tick(2);
+      expect(kick.isConnected).toBe(true);
+      expect(ids(own)).toContain(kick.trackId);
+      expect(ids(handed)).toEqual(['other-1']);
+      expect(
+        warn.mock.calls.some((c) => /removeTrack.*arrangement played/.test(String(c[0])))
+      ).toBe(true);
+    });
+
+    it('removeTrack of an element-less track of the own arrangement is refused too', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { editor, own, dropped } = await freshHandedIn();
+      editor.removeTrack(dropped);
+      await tick(2);
+      expect(ids(own)).toContain(dropped);
+      expect(
+        warn.mock.calls.some((c) => /removeTrack.*arrangement played/.test(String(c[0])))
+      ).toBe(true);
+    });
+
+    it("allow-undone: a track the played arrangement's Undo took out is removed for good, as on the own one", async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { editor, handed } = await freshHandedIn();
+      const added: string = await editor.addTrack({ name: 'Late', midi: { notes: NOTES } });
+      expect(ids(handed)).toContain(added);
+      handed.undo();
+      expect(ids(handed)).not.toContain(added);
+      editor.removeTrack(added);
+      await tick(2);
+      expect(warn.mock.calls.some((c) => /removeTrack/.test(String(c[0])))).toBe(false);
+      handed.redo();
+      expect(ids(handed)).not.toContain(added);
+    });
+
+    it('an element-less track of the own arrangement that an Undo took out stays refused', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const editor: Any = await mountEditor();
+      const own = editor.arrangement;
+      const late: string = await editor.addTrack({ name: 'Late', midi: { notes: NOTES } });
+      own.undo();
+      editor.arrangement = createArrangement({ tracks: [] });
+      await tick(2);
+      editor.removeTrack(late);
+      await tick(2);
+      expect(
+        warn.mock.calls.some((c) => /removeTrack.*arrangement played/.test(String(c[0])))
+      ).toBe(true);
+      editor.arrangement = null;
+      own.redo();
+      expect(ids(own)).toContain(late);
+      expect(editor._extras.has(late)).toBe(true);
+    });
+
+    it("with the own arrangement played, a handed-in arrangement's undone track is refused", async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { editor, handed } = await freshHandedIn();
+      const added: string = await editor.addTrack({ name: 'Late', midi: { notes: NOTES } });
+      handed.undo();
+      editor.arrangement = null;
+      await tick(2);
+      editor.removeTrack(added);
+      expect(
+        warn.mock.calls.some((c) => /removeTrack.*arrangement played/.test(String(c[0])))
+      ).toBe(true);
+      expect(handed.canRedo).toBe(true);
+      expect(editor._extras.has(added)).toBe(true);
+    });
+
+    it('nothing handed in: an undone track that got extras back is removed for good, as on dev', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const editor: Any = await mountEditor();
+      const own = editor.arrangement;
+      const id: string = await editor.addTrack({ name: 'Late', midi: { notes: NOTES } });
+      editor.removeTrack(id);
+      await tick(2);
+      own.undo(); // the track is back, with no extras
+      editor.updateTrack(id, { renderMode: 'spectrogram' }); // extras again, outside an entry
+      own.undo(); // the add: the track is out
+      expect(ids(own)).not.toContain(id);
+      editor.removeTrack(id);
+      await tick(2);
+      expect(warn.mock.calls.some((c) => /removeTrack/.test(String(c[0])))).toBe(false);
+      expect(own.canRedo).toBe(false);
+    });
+
+    it('the record of where a track entered holds no arrangement strongly', async () => {
+      // A swap back must not keep the app's arrangement alive through it.
+      const { editor } = await freshHandedIn();
+      expect(editor._enteredInto).toBeInstanceOf(WeakMap);
+    });
+
+    it('removeClip of a page clip the played arrangement does not hold warns and changes nothing', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { editor, own, kick } = await freshHandedIn();
+      const clipEl = kick.querySelector('daw-clip');
+      editor.removeClip(kick.trackId, clipEl.clipId);
+      await tick(2);
+      expect(clipEl.isConnected).toBe(true);
+      expect(own.getTracks().find((t: Any) => t.id === kick.trackId).clips).toHaveLength(1);
+      expect(warn.mock.calls.some((c) => /removeClip.*arrangement played/.test(String(c[0])))).toBe(
+        true
+      );
+    });
+
+    it('a second removeClip of a shared clip (now only in the own arrangement) is refused', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { editor, own, kick } = await sharedSetup();
+      const clipEl = kick.querySelector('daw-clip');
+      editor.removeClip(kick.trackId, clipEl.clipId);
+      await tick(2);
+      editor.removeClip(kick.trackId, clipEl.clipId);
+      await tick(2);
+      expect(clipEl.isConnected).toBe(true);
+      expect(own.getTracks().find((t: Any) => t.id === kick.trackId).clips).toHaveLength(1);
+      expect(warn).toHaveBeenCalled();
+    });
+  });
+
+  it('a failed clip of the played arrangement removed and brought back by Undo is announced again', async () => {
+    stubFetch({ '/missing.wav': 404 });
+    const editor: Any = await mountEditor({ before: (e) => stubPeakPipeline(e) });
+    const errors: string[] = [];
+    editor.addEventListener('daw-clip-error', (e: CustomEvent) => errors.push(e.detail.clipId));
+    const track = await appendTrackElement(editor, {
+      name: 'Vox',
+      clips: [{ src: '/missing.wav' }],
+    });
+    const id = track.trackId;
+    await vi.waitFor(() => expect(errors).toHaveLength(1), { timeout: 3000 });
+    const clipId = errors[0];
+    const handed = createArrangement({ tracks: editor.arrangement.getTracks() });
+    editor.arrangement = handed;
+    await tick(3);
+    errors.length = 0;
+    editor.removeClip(id, clipId);
+    await tick(2);
+    expect(handed.getTracks()[0].clips).toHaveLength(0);
+    handed.undo();
+    await vi.waitFor(() => expect(errors).toEqual([clipId]), { timeout: 1500 });
+  });
+
+  it("the strip's remove button of a shared id does the same", async () => {
+    const { editor, own, handed, kick } = await sharedSetup();
+    const id = kick.trackId;
+    const strip = [...editor.shadowRoot.querySelectorAll('daw-track-controls')].find(
+      (s: Any) => s.trackId === id
+    ) as Any;
+    await strip.updateComplete;
+    strip.shadowRoot.querySelector('.remove-btn').click();
+    await tick(2);
+    expect(ids(handed)).not.toContain(id);
+    expect(ids(own)).toContain(id);
+    expect(kick.isConnected).toBe(true);
+  });
+
+  it('a page <daw-clip> removal acts on the own arrangement too', async () => {
+    const { own, handed, kick } = await sharedSetup();
+    const id = kick.trackId;
+    const clipEl = kick.querySelector('daw-clip');
+    const clipId = clipEl.clipId;
+    const clipsOf = (a: Any) =>
+      a
+        .getTracks()
+        .find((t: Any) => t.id === id)
+        ?.clips.map((c: Any) => c.id);
+    clipEl.remove();
+    await vi.waitFor(() => expect(clipsOf(own)).not.toContain(clipId));
+    expect(clipsOf(handed)).toContain(clipId);
+  });
+});

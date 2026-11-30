@@ -1,7 +1,8 @@
 /**
  * dawcore: keyboard shortcuts and controls inside shadow DOM.
  *
- * The M/S buttons and sliders of <daw-track-controls> live in a shadow root.
+ * The M/S buttons and sliders of <daw-track-controls> live in shadow roots
+ * (the strip's, and each control element's).
  * At the `document` listener of <daw-keyboard-shortcuts> the event target is
  * the shadow host, so the shared handler must read the real target from the
  * composed path. Unit tests cannot show this (happy-dom does not retarget).
@@ -16,9 +17,6 @@ const isPlaying = (page: Page) =>
   page.evaluate(
     () => (document.querySelector('daw-editor') as unknown as { isPlaying: boolean }).isPlaying
   );
-
-/** The first track's controls: locators pierce open shadow roots. */
-const firstControls = (page: Page) => page.locator('daw-track-controls').first();
 
 test.describe('dawcore shortcuts and focused shadow-DOM controls', () => {
   test.beforeEach(async ({ page }) => {
@@ -50,20 +48,20 @@ test.describe('dawcore shortcuts and focused shadow-DOM controls', () => {
   });
 
   test('Space on the focused Mute button toggles mute and does not play', async ({ page }) => {
-    const mute = firstControls(page).getByRole('button', { name: 'M', exact: true });
+    const mute = page.getByRole('button', { name: 'Mute, Kick', exact: true });
     await expect(mute).toBeVisible();
-    await expect(mute).not.toHaveClass(/muted-active/);
+    await expect(mute).toHaveAttribute('aria-pressed', 'false');
     await mute.focus();
     await expect(mute).toBeFocused();
 
     await page.keyboard.press('Space');
-    await expect(mute).toHaveClass(/muted-active/);
+    await expect(mute).toHaveAttribute('aria-pressed', 'true');
     await page.waitForTimeout(800);
     expect(await isPlaying(page)).toBe(false);
   });
 
   test('Space on a focused slider does not play', async ({ page }) => {
-    const slider = firstControls(page).locator('input[type="range"]').first();
+    const slider = page.getByRole('slider', { name: 'Volume, Kick', exact: true });
     await expect(slider).toBeVisible();
     await slider.focus();
     await expect(slider).toBeFocused();

@@ -227,7 +227,7 @@
             resolve(ev.detail.trackId);
           }, { once: true });
         });
-        editor._setSelectedTrackId(trackId);
+        editor.selectedTrackId = trackId;
       }
 
       // Read actual channel count from stream, matching openDAW's approach

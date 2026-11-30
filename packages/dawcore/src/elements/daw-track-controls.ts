@@ -1,39 +1,64 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { createMixerGesture } from '@waveform-playlist/core';
-import type { MixerGesture } from '@waveform-playlist/core';
-import type {
-  DawTrackControlDetail,
-  DawTrackReorderDetail,
-  DawTrackReorderGrabDetail,
-} from '../events';
+import type { DawTrackReorderDetail, DawTrackReorderGrabDetail } from '../events';
+import {
+  DEFAULT_RESOLVED_TRACK_CONTROL_STRINGS,
+  type ResolvedTrackControlStrings,
+} from './track-control-strings';
+import { trackControlHostOf } from '../interactions/track-control-host';
+import './daw-mute-button';
+import './daw-solo-button';
+import './daw-volume-slider';
+import './daw-pan-slider';
 
+/** Each element's parts, forwarded with the control's name before them. */
+const MUTE_PARTS = 'control: mute-control';
+const SOLO_PARTS = 'control: solo-control';
+const VOLUME_PARTS = 'label: volume-label, value: volume-value, control: volume-control';
+const PAN_PARTS = 'label: pan-label, value: pan-value, control: pan-control';
+
+/** The parts the strip forwards; the editor forwards each as `track-controls-<name>`. */
+export const TRACK_CONTROLS_PARTS: readonly string[] = [
+  'volume-label',
+  'volume-value',
+  'volume-control',
+  'pan-label',
+  'pan-value',
+  'pan-control',
+  'mute-control',
+  'solo-control',
+];
+
+/** The editor's selection, as the strip asks for it (a narrow view of `<daw-editor>`). */
+interface SelectingEditor {
+  selectedTrackId: string | null;
+}
+
+/**
+ * The built-in strip of one track in `<daw-editor>`'s controls column: the
+ * track's name, its remove button and reorder buttons, and the four control
+ * elements (`<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`,
+ * `<daw-pan-slider>`) linked to the track by `trackId` + `editor`. Their
+ * words come from the editor's `trackControlStrings`. A pointerdown or a
+ * focus anywhere in the strip selects its track
+ * (`editor.selectedTrackId`).
+ */
 @customElement('daw-track-controls')
 export class DawTrackControlsElement extends LitElement {
   /** Track ID — set by the editor to link controls to a track row. */
   @property({ attribute: false }) trackId: string | null = null;
+  /** The track's stored name, shown in the strip. */
   @property({ attribute: false }) trackName = '';
-  @property({ type: Number, attribute: false }) volume = 1;
-  @property({ type: Number, attribute: false }) pan = 0;
-  @property({ type: Boolean, attribute: false }) muted = false;
-  /** A take is recording onto the track: it plays muted, and the M button is disabled. */
-  @property({ type: Boolean, attribute: false }) recording = false;
-  @property({ type: Boolean, attribute: false }) soloed = false;
+  /** The `<daw-editor>` whose track this is (set by the editor). */
+  @property({ attribute: false }) editor: Element | null = null;
+  /** The resolved words (set by the editor from its `trackControlStrings`). */
+  @property({ attribute: false }) strings: ResolvedTrackControlStrings =
+    DEFAULT_RESOLVED_TRACK_CONTROL_STRINGS;
   /** Show the reorder grip + move up/down buttons (set by the editor from
    *  its track-reordering attribute). */
   @property({ type: Boolean, attribute: false }) reorderable = false;
   @property({ type: Number, attribute: false }) trackIndex = 0;
   @property({ type: Number, attribute: false }) trackCount = 1;
-
-  /**
-   * One gesture per slider (#843): the `daw-track-control` events of one
-   * drag, or of one key press (a held key included), carry the same
-   * `gesture` id, and the editor makes them one undo step. Each gesture is
-   * attached to its range input while the element is connected.
-   */
-  private readonly _volumeGesture: MixerGesture = createMixerGesture();
-  private readonly _panGesture: MixerGesture = createMixerGesture();
-  private _detachGestures: Array<() => void> = [];
 
   static styles = css`
     /* The hidden attribute hides the element: :host sets display (modern-web-guidance custom-elements). */
@@ -41,9 +66,10 @@ export class DawTrackControlsElement extends LitElement {
       display: none;
     }
     :host {
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-start;
+      display: grid;
+      grid-template-columns: minmax(50px, max-content) minmax(0, 1fr);
+      align-content: start;
+      column-gap: 4px;
       box-sizing: border-box;
       padding: 6px 8px;
       background: var(--daw-controls-background, #0f0f1a);
@@ -54,12 +80,17 @@ export class DawTrackControlsElement extends LitElement {
       overflow: hidden;
       container-type: size;
     }
+    .header,
+    .buttons {
+      grid-column: 1 / -1;
+    }
     .header {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 4px;
       margin-bottom: 3px;
+      min-width: 0;
     }
     .name {
       flex: 1;
@@ -116,84 +147,23 @@ export class DawTrackControlsElement extends LitElement {
     .btn:hover {
       background: rgba(255, 255, 255, 0.12);
     }
-    .btn.active {
-      background: rgba(99, 199, 95, 0.25);
-      border-color: rgba(99, 199, 95, 0.5);
-      color: #63c75f;
-    }
-    .btn.muted-active {
-      background: rgba(208, 128, 112, 0.25);
-      border-color: rgba(208, 128, 112, 0.5);
-      color: #d08070;
-    }
     .btn:disabled {
       opacity: 0.3;
       cursor: default;
     }
-    .slider-row {
-      display: flex;
+    /* Both slider rows share the strip's label column. */
+    daw-volume-slider,
+    daw-pan-slider {
+      display: grid;
+      grid-template-columns: subgrid;
+      grid-column: 1 / -1;
       align-items: center;
-      gap: 4px;
       height: 16px;
-    }
-    .slider-label {
-      width: 50px;
-      font-size: 9px;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      opacity: 0.6;
-      flex-shrink: 0;
-      display: flex;
-      justify-content: space-between;
-    }
-    .slider-label-name {
-      opacity: 0.5;
-    }
-    .slider-label-value {
-      font-family: 'Courier New', monospace;
-    }
-    input[type='range'] {
-      flex: 1;
-      min-width: 0;
-      height: 20px;
-      margin: 0;
-      -webkit-appearance: none;
-      appearance: none;
-      background: transparent;
-      cursor: pointer;
-    }
-    input[type='range']::-webkit-slider-runnable-track {
-      height: 3px;
-      background: rgba(255, 255, 255, 0.12);
-      border-radius: 2px;
-    }
-    input[type='range']::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      background: var(--daw-controls-text, #c49a6c);
-      margin-top: -4.5px;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-    }
-    input[type='range']::-moz-range-track {
-      height: 3px;
-      background: rgba(255, 255, 255, 0.12);
-      border-radius: 2px;
-      border: none;
-    }
-    input[type='range']::-moz-range-thumb {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      background: var(--daw-controls-text, #c49a6c);
-      border: none;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
     }
     /* Compact modes: drop sliders when the row is too short for the full
        stack. Thresholds are CONTENT-BOX heights — the host is border-box
        with 12px vertical padding + 1px border, so an editor-given height H
-       enters compact mode at H <= 89px (Pan hidden) and H <= 73px (Vol also
+       enters compact mode at H <= 89px (Pan hidden) and H <= 73px (Volume also
        hidden). NOTE: container-type: size requires an explicit height on
        the host — the editor always provides one; standalone consumers must
        too (see the firstUpdated guard). */
@@ -211,34 +181,17 @@ export class DawTrackControlsElement extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
-    // A reconnect (the element was moved): the inputs are still in the
-    // shadow root. On the first connect they do not exist yet; firstUpdated
-    // attaches.
-    if (this.hasUpdated) this._attachGestures();
+    this.addEventListener('pointerdown', this._select);
+    this.addEventListener('focusin', this._select);
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
-    this._detachAllGestures();
-  }
-
-  private _attachGestures(): void {
-    this._detachAllGestures();
-    const volumeInput = this.shadowRoot?.querySelector<HTMLInputElement>('.vol-row input');
-    const panInput = this.shadowRoot?.querySelector<HTMLInputElement>('.pan-row input');
-    const detach: Array<() => void> = [];
-    if (volumeInput) detach.push(this._volumeGesture.attach(volumeInput));
-    if (panInput) detach.push(this._panGesture.attach(panInput));
-    this._detachGestures = detach;
-  }
-
-  private _detachAllGestures(): void {
-    for (const detach of this._detachGestures) detach();
-    this._detachGestures = [];
+    this.removeEventListener('pointerdown', this._select);
+    this.removeEventListener('focusin', this._select);
   }
 
   protected firstUpdated(): void {
-    this._attachGestures();
     requestAnimationFrame(() => {
       if (!this.isConnected) return;
       const rect = this.getBoundingClientRect();
@@ -253,23 +206,12 @@ export class DawTrackControlsElement extends LitElement {
     });
   }
 
-  private _onVolumeInput = (e: Event) => {
-    const value = Number((e.target as HTMLInputElement).value);
-    if (Number.isFinite(value)) this._dispatchControl('volume', value, this._volumeGesture.id);
-  };
-
-  private _onPanInput = (e: Event) => {
-    const value = Number((e.target as HTMLInputElement).value);
-    if (Number.isFinite(value)) this._dispatchControl('pan', value, this._panGesture.id);
-  };
-
-  private _onMuteClick = () => {
-    if (this.recording) return;
-    this._dispatchControl('muted', !this.muted);
-  };
-
-  private _onSoloClick = () => {
-    this._dispatchControl('soloed', !this.soloed);
+  /** The strip selects its track (the editor fires daw-track-select; nothing when it is selected). */
+  private _select = () => {
+    const host = trackControlHostOf(this.editor);
+    if (!this.trackId || !host || host === 'undefined-yet') return;
+    // The setter changes nothing (no event) for the id already selected.
+    (host as unknown as SelectingEditor).selectedTrackId = this.trackId;
   };
 
   private _onRemoveClick = () => {
@@ -282,22 +224,6 @@ export class DawTrackControlsElement extends LitElement {
       })
     );
   };
-
-  /** `gesture` for the sliders only: each mute or solo click is a step. */
-  private _dispatchControl(prop: string, value: number | boolean, gesture?: string) {
-    if (!this.trackId) return;
-    const detail: DawTrackControlDetail =
-      gesture === undefined
-        ? { trackId: this.trackId, prop, value }
-        : { trackId: this.trackId, prop, value, gesture };
-    this.dispatchEvent(
-      new CustomEvent<DawTrackControlDetail>('daw-track-control', {
-        bubbles: true,
-        composed: true,
-        detail,
-      })
-    );
-  }
 
   private _dispatchReorder(toIndex: number) {
     if (!this.trackId) return;
@@ -330,88 +256,79 @@ export class DawTrackControlsElement extends LitElement {
   };
 
   render() {
-    const volPercent = Math.round(this.volume * 100);
-    const panPercent = Math.round(Math.abs(this.pan) * 100);
-    const panDisplay = this.pan === 0 ? 'C' : (this.pan > 0 ? 'R' : 'L') + panPercent;
+    const name = this.trackName || 'Untitled';
+    const strings = this.strings;
+    const removeName = strings.removeTrack(name);
+    const gripName = strings.dragToReorder(name);
+    const upName = strings.moveTrackUp(name);
+    const downName = strings.moveTrackDown(name);
 
     return html`
       <div class="header">
         ${this.reorderable
           ? html`<button
               class="grip"
-              title="Drag to reorder track"
-              aria-label="Drag to reorder track"
+              title=${gripName}
+              aria-label=${gripName}
               @pointerdown=${this._onGripPointerDown}
             >
-              ⠿
+              <span aria-hidden="true">⠿</span>
             </button>`
           : ''}
-        <span class="name" title=${this.trackName}>${this.trackName || 'Untitled'}</span>
-        <button class="remove-btn" @click=${this._onRemoveClick} title="Remove track">
-          &times;
+        <span class="name" title=${name}>${name}</span>
+        <button
+          class="remove-btn"
+          title=${removeName}
+          aria-label=${removeName}
+          @click=${this._onRemoveClick}
+        >
+          <span aria-hidden="true">&times;</span>
         </button>
       </div>
       <div class="buttons">
-        <button
-          class="btn ${this.muted ? 'muted-active' : ''}"
-          @click=${this._onMuteClick}
-          ?disabled=${this.recording}
-          title="Mute"
-        >
-          M
-        </button>
-        <button class="btn ${this.soloed ? 'active' : ''}" @click=${this._onSoloClick} title="Solo">
-          S
-        </button>
+        <daw-mute-button
+          exportparts=${MUTE_PARTS}
+          .trackId=${this.trackId}
+          .editor=${this.editor}
+        ></daw-mute-button>
+        <daw-solo-button
+          exportparts=${SOLO_PARTS}
+          .trackId=${this.trackId}
+          .editor=${this.editor}
+        ></daw-solo-button>
         ${this.reorderable
           ? html`<button
                 class="btn reorder-up"
-                title="Move track up"
-                aria-label="Move track up"
+                title=${upName}
+                aria-label=${upName}
                 ?disabled=${this.trackIndex <= 0}
                 @click=${this._onMoveUp}
               >
-                ▲
+                <span aria-hidden="true">▲</span>
               </button>
               <button
                 class="btn reorder-down"
-                title="Move track down"
-                aria-label="Move track down"
+                title=${downName}
+                aria-label=${downName}
                 ?disabled=${this.trackIndex >= this.trackCount - 1}
                 @click=${this._onMoveDown}
               >
-                ▼
+                <span aria-hidden="true">▼</span>
               </button>`
           : ''}
       </div>
-      <div class="slider-row vol-row">
-        <span class="slider-label">
-          <span class="slider-label-name">Vol</span>
-          <span class="slider-label-value">${volPercent}%</span>
-        </span>
-        <input
-          type="range"
-          min="0"
-          max="1"
-          step="0.01"
-          .value=${String(this.volume)}
-          @input=${this._onVolumeInput}
-        />
-      </div>
-      <div class="slider-row pan-row">
-        <span class="slider-label">
-          <span class="slider-label-name">Pan</span>
-          <span class="slider-label-value">${panDisplay}</span>
-        </span>
-        <input
-          type="range"
-          min="-1"
-          max="1"
-          step="0.01"
-          .value=${String(this.pan)}
-          @input=${this._onPanInput}
-        />
-      </div>
+      <daw-volume-slider
+        class="vol-row"
+        exportparts=${VOLUME_PARTS}
+        .trackId=${this.trackId}
+        .editor=${this.editor}
+      ></daw-volume-slider>
+      <daw-pan-slider
+        class="pan-row"
+        exportparts=${PAN_PARTS}
+        .trackId=${this.trackId}
+        .editor=${this.editor}
+      ></daw-pan-slider>
     `;
   }
 }

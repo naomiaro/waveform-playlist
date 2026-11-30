@@ -202,7 +202,6 @@ describe('DawEditorElement: the listeners of a connection (D8, #848)', () => {
   const TYPES = [
     'daw-track-connected',
     'daw-track-update',
-    'daw-track-control',
     'daw-track-remove',
     'daw-clip-connected',
     'daw-annotation-track-connected',

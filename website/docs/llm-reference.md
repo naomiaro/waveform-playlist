@@ -2010,10 +2010,14 @@ slider.addEventListener('input', () =>
 );
 ```
 
-### Track events of `<daw-editor>` (`@dawcore/components`)
+### Track events and track controls of `<daw-editor>` (`@dawcore/components`)
 
 ```typescript
-import type { DawTrackUpdateDetail, DawTrackControlDetail } from '@dawcore/components';
+import type {
+  DawTrackUpdateDetail,
+  DawTrackControlStrings,
+  UpdateTrackOptions,
+} from '@dawcore/components';
 
 // 'daw-track-update', fired by <daw-track> after a property changes.
 interface DawTrackUpdateDetail {
@@ -2028,18 +2032,63 @@ interface DawTrackUpdateDetail {
   changed: readonly string[];
 }
 
-// 'daw-track-control', fired by <daw-track-controls> when a control moves.
-interface DawTrackControlDetail {
-  trackId: string;
-  prop: string;
-  value: number | boolean;
+// editor.updateTrack(trackId, partial, options?): how the track control elements change the mix.
+// There is no 'daw-track-control' event (removed with #485).
+interface UpdateTrackOptions {
   /**
-   * The slider's gesture id (#843): events of one volume or pan drag, or of
-   * one key press, carry the same id and are one undo step. Mute and solo
-   * send none: each click is a step.
+   * The mixer fields of the calls that share this id are one undo step (a
+   * slider drag, #843; make one with core's `createMixerGesture()`). A
+   * rename in the same call stays its own step. Changes nothing for a
+   * track still waiting for the adapter (a pending change is no undo step).
    */
   gesture?: string;
 }
+
+// editor.selectedTrackId: string | null — writable. An id editor.tracks lists
+// selects it and fires 'daw-track-select'; the same id changes nothing; null
+// clears it (no event); another id is refused with a warning.
+
+// editor.trackControlStrings: Partial<DawTrackControlStrings> | undefined — English for each
+// key left out. A new object redraws every control; a mutation in place does not.
+// A function that throws or returns no string falls back to English (one warning).
+interface DawTrackControlStrings {
+  volume: string; // 'Volume'
+  pan: string; // 'Pan'
+  mute: string; // 'M'
+  solo: string; // 'S'
+  // Spoken names (aria-label); default: `${word}, ${trackName}` (English word 'Mute', 'Solo', ...)
+  muteLabel?: (trackName: string) => string;
+  soloLabel?: (trackName: string) => string;
+  volumeLabel?: (trackName: string) => string;
+  panLabel?: (trackName: string) => string;
+  formatVolume: (value: number) => string; // '100%'
+  formatPan: (value: number) => string; // 'C' / 'L30' / 'R30'
+  formatVolumeText: (value: number) => string; // '100%' (aria-valuetext); formatVolume when only it is given
+  formatPanText: (value: number) => string; // 'Centre' / 'Left 30' / 'Right 30'; formatPan when only it is given
+  removeTrack: (trackName: string) => string; // 'Remove track Kick'
+  moveTrackUp: (trackName: string) => string; // 'Move track up Kick'
+  moveTrackDown: (trackName: string) => string; // 'Move track down Kick'
+  dragToReorder: (trackName: string) => string; // 'Drag to reorder track Kick'
+}
+
+// <daw-mute-button>, <daw-solo-button>, <daw-volume-slider>, <daw-pan-slider>
+// (DawMuteButtonElement, DawSoloButtonElement, DawVolumeSliderElement, DawPanSliderElement).
+// A summary of their properties, written as interfaces; these two names are not exported.
+interface TrackControlElementProps {
+  for: string; // attribute too: a <daw-track>'s DOM id (wins over trackId)
+  trackId: string | null; // a track with no element, with `editor`
+  editor: Element | null; // the <daw-editor> of trackId (upgraded or not)
+  label: string; // attribute too: replaces the spoken name
+}
+interface TrackSliderElementProps extends TrackControlElementProps {
+  formatValue?: (value: number) => string; // the readout; also spoken when formatValueText is unset
+  formatValueText?: (value: number) => string; // aria-valuetext
+}
+// Text content = the visible word. Parts: control (all), label and value (sliders).
+// Custom states: :state(pressed) (buttons), :state(unlinked) (no track).
+// The strip's parts reach the page as daw-editor::part(track-controls-<part>):
+// volume-label, volume-value, volume-control, pan-label, pan-value, pan-control,
+// mute-control, solo-control.
 ```
 
 ---

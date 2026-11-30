@@ -390,21 +390,8 @@ export class PointerHandler {
 
   private _selectTrack(trackId: string) {
     const h = this._host;
-    if (h._engine) {
-      try {
-        h._engine.selectTrack(trackId);
-        // Engine sets _selectedTrackId via statechange — don't set locally
-      } catch (err) {
-        console.warn(
-          '[dawcore] selectTrack via engine failed, falling back to local: ' + String(err)
-        );
-        // Fall through to local selection below
-        h._setSelectedTrackId(trackId);
-      }
-    } else {
-      // No engine — set locally (will be lost when engine builds, acceptable for Phase 2)
-      h._setSelectedTrackId(trackId);
-    }
+    // The editor owns the selection and hands it to the engine (2026-11-29).
+    h._setSelectedTrackId(trackId);
     h.dispatchEvent(
       new CustomEvent('daw-track-select', {
         bubbles: true,
