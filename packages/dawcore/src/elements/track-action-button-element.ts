@@ -15,6 +15,20 @@ import type { CSSResultGroup } from 'lit';
 import { TrackLinkedElement } from './track-linked-element';
 import type { ResolvedTrackControlStrings } from './track-control-strings';
 
+/**
+ * The host rules every action button shares; a subclass whose inner button
+ * looks different (the move buttons, the grip) uses these with its own
+ * button rules instead of the base's `styles`.
+ */
+export const TRACK_ACTION_HOST_STYLES = css`
+  :host {
+    display: inline-flex;
+  }
+  :host([hidden]) {
+    display: none;
+  }
+`;
+
 export abstract class TrackActionButtonElement extends TrackLinkedElement {
   static shadowRootOptions: ShadowRootInit = {
     ...LitElement.shadowRootOptions,
@@ -33,31 +47,28 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
   /** The inner button's event that acts. */
   protected readonly _actionEvent: 'click' | 'pointerdown' = 'click';
 
-  static styles: CSSResultGroup = css`
-    :host {
-      display: inline-flex;
-    }
-    :host([hidden]) {
-      display: none;
-    }
-    button {
-      background: none;
-      border: none;
-      color: var(--daw-controls-text, #c49a6c);
-      cursor: pointer;
-      padding: 0 2px;
-      font-size: 14px;
-      line-height: 1;
-      opacity: 0.4;
-    }
-    button:hover {
-      opacity: 1;
-    }
-    button:disabled {
-      opacity: 0.3;
-      cursor: default;
-    }
-  `;
+  static styles: CSSResultGroup = [
+    TRACK_ACTION_HOST_STYLES,
+    css`
+      button {
+        background: none;
+        border: none;
+        color: var(--daw-controls-text, #c49a6c);
+        cursor: pointer;
+        padding: 0 2px;
+        font-size: 14px;
+        line-height: 1;
+        opacity: 0.4;
+      }
+      button:hover {
+        opacity: 1;
+      }
+      button:disabled {
+        opacity: 0.3;
+        cursor: default;
+      }
+    `,
+  ];
 
   private get _isEnabled(): boolean {
     return this._linkedHost !== null && this._state !== null && this._enabled();

@@ -1,0 +1,93 @@
+import { css } from 'lit';
+import { customElement } from 'lit/decorators.js';
+import { TrackActionButtonElement, TRACK_ACTION_HOST_STYLES } from './track-action-button-element';
+import type { ResolvedTrackControlStrings } from './track-control-strings';
+import type { TrackControlHost } from '../interactions/track-control-host';
+
+/**
+ * A track's reorder grip, usable anywhere on the page: `for` names a
+ * `<daw-track>` by DOM id, or `trackId` + `editor` name a track. Its content
+ * is what it draws (default `⠿`); the spoken name and title are the
+ * editor's `trackControlStrings.dragToReorder(name)`, replaced by `label`.
+ * A pointerdown on it starts the editor's reorder drag of the track: the
+ * track's row in the controls column follows the pointer's movement, and
+ * the release moves the track (one undo step).
+ *
+ * Disabled while the editor's `track-reordering` is off and for a track not
+ * in the arrangement played (one waiting to enter). A grip removed or moved
+ * while its drag is in progress (a framework re-render) gets no pointerup:
+ * it cancels that drag, in the editor it began it with.
+ */
+@customElement('daw-track-grip')
+export class DawTrackGripElement extends TrackActionButtonElement {
+  /** The strip's `.grip` look on the inner button. */
+  static styles = [
+    TRACK_ACTION_HOST_STYLES,
+    css`
+      button {
+        background: none;
+        border: none;
+        color: var(--daw-controls-text, #c49a6c);
+        cursor: grab;
+        padding: 0 2px;
+        font-size: 12px;
+        line-height: 1;
+        opacity: 0.4;
+        touch-action: none;
+      }
+      button:hover {
+        opacity: 1;
+      }
+      button:disabled {
+        opacity: 0.3;
+        cursor: default;
+      }
+    `,
+  ];
+
+  protected readonly _glyph = '⠿';
+  protected readonly _actionEvent = 'pointerdown' as const;
+
+  /** The editor this grip last began a drag with; the link may change before the grip leaves. */
+  private _dragHost: TrackControlHost | null = null;
+
+  protected _spokenWord(strings: ResolvedTrackControlStrings, trackName: string): string {
+    return strings.dragToReorder(trackName);
+  }
+
+  protected _enabled(): boolean {
+    const host = this._linkedHost;
+    const trackId = this._linkedTrackId;
+    if (!host || trackId === null || !host.trackReordering) return false;
+    return host._trackPosition(trackId).index !== -1;
+  }
+
+  protected _act(e: Event): void {
+    const host = this._linkedHost!;
+    e.preventDefault();
+    this._dragHost = host;
+    host._beginTrackReorder(this._linkedTrackId!, e as PointerEvent, this);
+  }
+
+  /** `moveBefore()`: a new place; the drag this grip started ends, then the link is resolved. */
+  connectedMoveCallback(): void {
+    this._cancelOwnDrag();
+    super.connectedMoveCallback();
+  }
+
+  disconnectedCallback(): void {
+    this._cancelOwnDrag();
+    super.disconnectedCallback();
+  }
+
+  private _cancelOwnDrag(): void {
+    this._dragHost?._cancelTrackReorderFrom(this);
+    this._dragHost = null;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'daw-track-grip': DawTrackGripElement;
+  }
+}
