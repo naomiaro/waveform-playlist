@@ -1552,8 +1552,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /**
    * Every word the track controls draw or speak (the built-in strip, and
-   * each `<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>` and
-   * `<daw-pan-slider>` linked to this editor that has no word of its own),
+   * each element linked to a track of this editor: the mute, solo, volume
+   * and pan controls that have no word of their own, `<daw-track-name>`,
+   * `<daw-remove-track-button>`, `<daw-move-track-button>`, `<daw-track-grip>`),
    * English for each key left out. A new object is a new value: assigning
    * one redraws every control; changing the object in place does not. A
    * function that throws falls back to its English default with a warning.

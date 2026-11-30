@@ -1,8 +1,8 @@
 import { warnOnce } from '../utils/transport-capability';
 
 /**
- * The words the track controls draw and speak (#808, #910): the built-in
- * strip and the four control elements. An app supplies its own through
+ * The words the track controls draw and speak (#808, #910, #484): the
+ * built-in strip and the eight elements linked to a track. An app supplies its own through
  * `editor.trackControlStrings`; every key it leaves out is the English
  * default below.
  */
