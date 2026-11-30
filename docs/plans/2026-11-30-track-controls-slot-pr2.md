@@ -269,13 +269,13 @@ it('the content of slot="controls" removed mid-drag of its own grip: cancelled, 
 - Modify: `examples/dawcore-native/index.html` (a link after `mixer.html`), root `README.md` (the dawcore-native page list, after `mixer.html`)
 
 **Interfaces:**
-- Produces, for Task 6: `<daw-editor id="editor" track-reordering clip-headers>` with the adapter set as `multiclip.html` does (`new NativePlayoutAdapter(audioCtx)`, lines 134-139), and the audio of `multiclip.html`'s first four tracks:
-  - `#vox`: `<div slot="controls" class="row">` with `<daw-track-grip>`, `<daw-track-name>`, `<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider class="wide">`, a `<button class="fx" popovertarget="fx-vox">FX</button>` and a `<div popover id="fx-vox">` (a menu in the top layer, as the column clips `position: fixed`);
-  - `#drums`: `<div slot="controls">` holding `<app-row>`, a custom element defined in the page script whose open shadow root holds `<daw-track-name>`, `<daw-mute-button>` and `<daw-remove-track-button>` (decision 4);
-  - `#keys`: `<div slot="controls" class="strip-plus">` holding a `<daw-track-controls>` (page CSS `height: 100%`, `reorderable` set from the script) and a page `<button>` beside it (Q4);
-  - `#bass`: no controls content (the editor's strip);
+- Produces, for Task 6: `<daw-editor id="editor" track-reordering clip-headers>` with the adapter set as `multiclip.html` does (`new NativePlayoutAdapter(audioCtx)`, lines 134-139), and audio from `website/static/media/audio/AlbertKader_Whiptails/` (no vocal stem exists there):
+  - `#lead` (Synth 1, `09_Synth1.opus`): `<div slot="controls" class="row">` with `<daw-track-grip>`, `<daw-track-name>`, `<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider class="wide">`, a `<button class="fx" popovertarget="fx-lead">FX</button>` and a `<div popover id="fx-lead">` (a menu in the top layer, as the column clips `position: fixed`);
+  - `#drums` (Kick, `03_Kick.opus`): `<div slot="controls">` holding `<app-row>`, a custom element defined in the page script whose open shadow root holds `<daw-track-name>`, `<daw-mute-button>` and `<daw-remove-track-button>` (decision 4);
+  - `#pad` (Synth 2, `10_Synth2.opus`): `<div slot="controls" class="strip-plus">` holding a `<daw-track-controls>` (page CSS `height: 100%`, `reorderable` set from the script) and a page `<button>` beside it (Q4);
+  - `#bass` (Bass, `07_Bass1.opus`): no controls content (the editor's strip);
   - page CSS: `@container (max-height: 70px) { .row .wide { display: none; } }`, and a `wave-height` control so the rule can be seen to switch;
-  - a button "Strip for Vocals" that removes `#vox`'s content and puts it back (the row switches).
+  - a button "Strip for Lead" that removes `#lead`'s content and puts it back (the row switches).
 
 - [ ] **Step 1: Write the page and open it** — `pnpm exec vite --config examples/dawcore-native/vite.config.ts --port 5283 --strictPort` (run in the background), then in the Playwright MCP browser load `http://localhost:5283/controls-slot.html`, wait for the four rows, take a screenshot, and check: the custom rows sit in the column level with their lanes, the strips look as on `multiclip.html`, the FX popover opens above the editor, the toggle switches the row. Also compare a strip row's compact switch with `multiclip.html` at the same `wave-height` (pan hidden at 89 px rows, volume at 73).
 
