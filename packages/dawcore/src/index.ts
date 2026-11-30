@@ -85,6 +85,7 @@ export type {
   DropClipDescriptor,
   TrackRenderMode,
   TrackConfig,
+  UpdateTrackOptions,
   ClipConfig,
   EditorCallOptions,
 } from './types';

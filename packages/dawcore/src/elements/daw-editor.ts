@@ -24,6 +24,7 @@ import type {
   DomClipDescriptor,
   DropClipDescriptor,
   TrackConfig,
+  UpdateTrackOptions,
   EditorCallOptions,
   ClipConfig,
 } from '../types';
@@ -85,6 +86,7 @@ import type {
   DawSelectionDetail,
   DawTrackIdDetail,
   DawTrackControlDetail,
+  DawTrackSelectDetail,
   DawTrackUpdateDetail,
   DawTrackErrorDetail,
   DawTrackReorderDetail,
@@ -597,6 +599,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     let tracksVersion = arrangement.tracksVersion;
     const stopTracks = arrangement.subscribe((info) => {
       if (info.removedClips) this._reportRemovedOnArrival(info.removedClips);
+      if (info.type === 'remove' || info.type === 'restore' || info.type === 'update') {
+        this._clearSelectionIfUnlisted();
+      }
       this._watchDrags();
       if (arrangement.tracksVersion === tracksVersion) return;
       tracksVersion = arrangement.tracksVersion;
@@ -659,6 +664,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       abortError('the arrangement was swapped out (editor.arrangement) before it finished')
     );
     this._handedIn = next;
+    // The selection names no track the arrangement now played lacks.
+    this._clearSelectionIfUnlisted();
     // A new load cycle: every track of the arrangement now played is announced.
     this._announcer = new LoadAnnouncer((event) => this.dispatchEvent(event));
     this._follow(this._arrangement);
@@ -1319,8 +1326,45 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     const scrollArea = this.shadowRoot?.querySelector('.scroll-area') as HTMLElement | null;
     return scrollArea?.clientHeight ?? 200;
   }
+  /**
+   * The editor owns the selected track (maintainer, 2026-11-29): it stores
+   * the id and gives it to the engine, which holds what it was given (split
+   * reads the engine's copy). No event: the callers say whether one fires.
+   */
   _setSelectedTrackId(trackId: string | null) {
     this._selectedTrackId = trackId;
+    this._handSelectionToEngine();
+  }
+  /** Give the engine the editor's selection when the arrangement holds that track. */
+  private _handSelectionToEngine(): void {
+    const engine = this._engine;
+    if (!engine) return;
+    const id = this._selectedTrackId;
+    if (id !== null && !this._isEntered(id)) return;
+    if (engine.getState().selectedTrackId !== id) engine.selectTrack(id);
+  }
+  /** Whether `editor.tracks` lists the track: in the arrangement, or waiting to enter. */
+  private _listsTrack(trackId: string): boolean {
+    return this._isEntered(trackId) || this._waitingTrackIds().includes(trackId);
+  }
+  /** The tracks `editor.tracks` lists after the arrangement's, in queue order. */
+  private _waitingTrackIds(): string[] {
+    // While a handed-in arrangement is played, the page's tracks waiting for
+    // the own one are not listed (P15).
+    const queue = this._handedIn
+      ? this._entryQueue.filter((id) => !this._trackElements.has(id))
+      : this._entryQueue;
+    return queue.filter((id) => this._pendingDescriptor(id) !== null);
+  }
+  /**
+   * The engine's rule, engine or not: the selection is cleared when its
+   * track is no longer listed (a removal; an undo, a redo or an abort that
+   * takes it away; a new id; a swap). Not called on `setTracks`: a host may
+   * empty the tracks and add them again (EditorEngine's own exception).
+   */
+  private _clearSelectionIfUnlisted(): void {
+    const id = this._selectedTrackId;
+    if (id !== null && !this._listsTrack(id)) this._setSelectedTrackId(null);
   }
   /**
    * Every track: those in the arrangement, in its order, then those still
@@ -1329,12 +1373,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
    */
   get tracks(): TrackWithId[] {
     const listed = this._arrangement.getTracks().map((track) => this._listTrack(track));
-    // While a handed-in arrangement is played, the page's tracks waiting for
-    // the own one are not listed (P15).
-    const queue = this._handedIn
-      ? this._entryQueue.filter((id) => !this._trackElements.has(id))
-      : this._entryQueue;
-    const waiting = queue.flatMap((trackId) => {
+    const waiting = this._waitingTrackIds().flatMap((trackId) => {
       const descriptor = this._pendingDescriptor(trackId);
       return descriptor ? [{ trackId, ...descriptor, ...this._mixOf(trackId) }] : [];
     });
@@ -1657,8 +1696,38 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     if (mix.soloed !== undefined) this._writeMix(trackId, 'soloed', mix.soloed, options);
     if (mix.panLaw !== undefined) this._writeMix(trackId, 'panLaw', mix.panLaw, options);
   }
+  /**
+   * The selected track: the one a take records onto and the row drawn
+   * selected. Writable, as `select.selectedIndex` is: an id `editor.tracks`
+   * lists selects it and fires one `daw-track-select`; the id already
+   * selected changes nothing; `null` clears it without an event; any other
+   * id is refused with a warning. Not an undo step. Kept across a new
+   * engine (an adapter set later, a reparent); cleared when its track is
+   * removed or an `editor.arrangement` swap plays one without it.
+   */
   get selectedTrackId(): string | null {
     return this._selectedTrackId;
+  }
+  set selectedTrackId(trackId: string | null) {
+    if (trackId === this._selectedTrackId) return;
+    if (trackId === null) {
+      this._setSelectedTrackId(null);
+      return;
+    }
+    if (!this._listsTrack(trackId)) {
+      console.warn(
+        '[dawcore] selectedTrackId: no track "' + String(trackId) + '" in editor.tracks; ignored'
+      );
+      return;
+    }
+    this._setSelectedTrackId(trackId);
+    this.dispatchEvent(
+      new CustomEvent<DawTrackSelectDetail>('daw-track-select', {
+        bubbles: true,
+        composed: true,
+        detail: { trackId },
+      })
+    );
   }
   get selection(): { start: number; end: number } | null {
     if (this._selectionStartTime === 0 && this._selectionEndTime === 0) return null;
@@ -2077,6 +2146,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
         this._previewWaveforms.delete(id);
       }
     }
+    // A waiting track's removal is reported by no delivery (nor one on a
+    // detached editor, which follows nothing): the selection goes with it.
+    this._clearSelectionIfUnlisted();
     this._recomputeDuration();
     // Recompute zoom floor from remaining cached WaveformData scales
     this._recomputeZoomFloor();
@@ -2200,9 +2272,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     // Select the track when interacting with its controls
     if (this._selectedTrackId !== trackId) {
       this._setSelectedTrackId(trackId);
-      if (this._engine) {
-        this._engine.selectTrack(trackId);
-      }
       this.dispatchEvent(
         new CustomEvent('daw-track-select', {
           bubbles: true,
@@ -2916,6 +2985,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     }
     if (historyWasEmpty && pageEntered) arrangement.clearHistory();
     for (const id of ordered.filter((id) => !isPageTrack(id))) this._enterTrack(id);
+    // A delivery before the entry may have cleared the engine's copy of a
+    // selected waiting track (it was not in the arrangement): give it again.
+    this._handSelectionToEngine();
   }
   /** Enter one registered track. False when it is gone, already in, or refused. */
   private _enterTrack(trackId: string): boolean {
@@ -3386,6 +3458,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       for (const clip of track.clips) this._maybeRegisterSpectrogramClipAudio(track.id, clip);
     }
     this._flushTrackEntries();
+    // The engine starts with no selection: give it the editor's, or clear
+    // one that names no listed track (the editor owns it, 2026-11-29).
+    this._clearSelectionIfUnlisted();
+    this._handSelectionToEngine();
     return engine;
   }
   /**
@@ -3411,7 +3487,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
   /** The engine's state changed: draw it (the rows are read from the arrangement). */
   private _onEngineState(engineState: EngineState): void {
     this._isPlaying = engineState.isPlaying;
-    this._selectedTrackId = engineState.selectedTrackId;
     const structuralChange = engineState.tracksVersion !== this._lastTracksVersion;
     // Per-track mixer edits (volume/mute/solo/pan) bump mixerVersion, NOT
     // tracksVersion (#501). Draw again on either so the controls show the
@@ -3701,7 +3776,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
    * properties show the change. A track that has not entered yet gets it as
    * the value it enters with.
    */
-  updateTrack(trackId: string, partial: Partial<TrackConfig>): void {
+  updateTrack(trackId: string, partial: Partial<TrackConfig>, options?: UpdateTrackOptions): void {
     if (!this._isEntered(trackId)) {
       this._updatePendingTrack(trackId, partial);
       return;
@@ -3713,7 +3788,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       soloed: partial.soloed,
       ...(partial.panLaw !== undefined && { panLaw: declaredPanLaw(partial.panLaw) }),
     };
-    this._writeMixFields(trackId, mix);
+    this._writeMixFields(trackId, mix, options?.gesture);
     if (partial.name !== undefined) this._renameTrack(trackId, partial.name);
     const extras = this._extras.get(trackId) ?? this._defaultExtras(trackId);
     if (!extras) return;

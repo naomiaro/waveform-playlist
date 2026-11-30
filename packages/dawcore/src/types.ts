@@ -160,6 +160,17 @@ export interface EditorCallOptions {
   signal?: AbortSignal;
 }
 
+/** Options of `editor.updateTrack(trackId, partial, options)`. */
+export interface UpdateTrackOptions {
+  /**
+   * The mixer fields of the calls that share this id are one undo step (a
+   * slider drag, #843; make one with core's `createMixerGesture()`). A
+   * rename in the same call stays its own step. Changes nothing for a
+   * track still waiting for the adapter (a pending change is no undo step).
+   */
+  gesture?: string;
+}
+
 /**
  * Public input shape for `editor.addTrack(config)`. All fields optional —
  * defaults match the declarative `<daw-track>` defaults.

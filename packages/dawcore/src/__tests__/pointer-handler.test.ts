@@ -271,7 +271,7 @@ describe('PointerHandler', () => {
       expect(host._selectedTrackId).toBe('track-1');
     });
 
-    it('calls engine.selectTrack when engine exists', () => {
+    it('selects through the host, which hands the id to its engine', () => {
       const engine = createMockEngine();
       host = createMockHost({ _engine: engine });
       handler = new PointerHandler(host);
@@ -280,7 +280,9 @@ describe('PointerHandler', () => {
       const timeline = host.shadowRoot!.querySelector('.timeline')!;
       timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 50, clientY: 64 }));
 
-      expect(engine.selectTrack).toHaveBeenCalledWith('track-1');
+      // The editor owns the selection (2026-11-29): the handler asks it, not the engine.
+      expect(host._setSelectedTrackId).toHaveBeenCalledWith('track-1');
+      expect(engine.selectTrack).not.toHaveBeenCalled();
     });
 
     it('dispatches daw-track-select even when engine path succeeds', () => {
@@ -297,26 +299,6 @@ describe('PointerHandler', () => {
       ) as CustomEvent;
       expect(trackEvent).toBeDefined();
       expect(trackEvent.detail.trackId).toBe('track-1');
-    });
-
-    it('falls through to local selection when engine.selectTrack throws', () => {
-      const engine = createMockEngine();
-      (engine.selectTrack as ReturnType<typeof vi.fn>).mockImplementation(() => {
-        throw new Error('engine error');
-      });
-      host = createMockHost({ _engine: engine });
-      handler = new PointerHandler(host);
-
-      handler.onPointerDown(pointerEvent('pointerdown', { clientX: 50, clientY: 64 }));
-      const timeline = host.shadowRoot!.querySelector('.timeline')!;
-      timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 50, clientY: 64 }));
-
-      // Should still set locally and dispatch event
-      expect(host._selectedTrackId).toBe('track-1');
-      const trackEvent = host.events.find(
-        (e) => (e as CustomEvent).type === 'daw-track-select'
-      ) as CustomEvent;
-      expect(trackEvent).toBeDefined();
     });
   });
 

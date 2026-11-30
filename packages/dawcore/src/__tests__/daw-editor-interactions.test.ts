@@ -143,7 +143,9 @@ describe('Track control selects track', () => {
     );
 
     expect(el._selectedTrackId).toBe('track-1');
-    expect(el._engine.selectTrack).toHaveBeenCalledWith('track-1');
+    // 'track-1' is not in the arrangement: the editor keeps the id and hands
+    // the engine only a track the arrangement holds (2026-11-29).
+    expect(el._engine.selectTrack).not.toHaveBeenCalled();
     expect(events).toHaveLength(1);
     expect(events[0].detail.trackId).toBe('track-1');
 
