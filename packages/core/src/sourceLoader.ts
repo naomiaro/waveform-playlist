@@ -130,7 +130,11 @@ export function createSourceLoader<K, V>(options: {
     provide(key, value) {
       const entry = entries.get(key);
       if (entry?.state.status === 'loaded') return;
-      if (entry) abort(entry);
+      if (entry) {
+        abort(entry);
+        // Its abort listener can declare the wanted keys again: a key it dropped stays dropped.
+        if (entries.get(key) !== entry) return;
+      }
       entries.set(key, { state: { status: 'loaded', value }, token: Symbol('provided') });
       publishEntries();
     },
