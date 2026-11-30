@@ -2170,6 +2170,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     // reconnect enters nothing again, also a track an Undo took out.
     if (this._pending.has(trackId) || this._extras.has(trackId) || this._isEntered(trackId)) {
       this._trackElements.set(trackId, trackEl as DawTrackElement);
+      this._notifyTrackControls();
       return;
     }
     // Its declaration is read when it enters (#848 PR 3).
@@ -2180,6 +2181,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     this._trackElements.set(trackId, trackEl as DawTrackElement);
     // It enters the arrangement at the next flush, in DOM position (#848).
     this._queueEntry(trackId);
+    // A control linked to it draws it from now on (waiting, or entered).
+    this._notifyTrackControls();
   };
   private _onTrackRemoved(trackId: string) {
     // Captured before the cleanup below — gates the outbound event so it only

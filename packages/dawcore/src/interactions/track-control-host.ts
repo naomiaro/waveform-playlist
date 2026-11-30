@@ -40,5 +40,6 @@ export function trackControlHostOf(el: Element | null): TrackControlHost | 'unde
   const candidate = el as unknown as Partial<TrackControlHost>;
   if (typeof candidate._subscribeTrackControls === 'function')
     return el as unknown as TrackControlHost;
-  return customElements.get('daw-editor') && el.matches(':defined') ? null : 'undefined-yet';
+  // Defined but not upgraded (an element outside the document): nothing to wait for.
+  return customElements.get('daw-editor') ? null : 'undefined-yet';
 }
