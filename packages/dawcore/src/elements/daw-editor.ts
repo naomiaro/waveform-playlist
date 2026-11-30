@@ -140,7 +140,7 @@ import { ScrollSyncController } from '../controllers/scroll-sync-controller';
 import { PlaybackAnimationController } from '../controllers/playback-animation-controller';
 import { installCommand } from '../utils/install-command';
 import { warnOnce } from '../utils/transport-capability';
-import type { TrackControlState } from '../interactions/track-control-host';
+import type { TrackControlHost, TrackControlState } from '../interactions/track-control-host';
 import {
   resolveTrackControlStrings,
   type DawTrackControlStrings,
@@ -229,7 +229,7 @@ const TRACK_CONTROLS_EXPORTPARTS = TRACK_CONTROLS_PARTS.map(
 ).join(', ');
 
 @customElement('daw-editor')
-export class DawEditorElement extends LitElement implements MidiLoaderHost {
+export class DawEditorElement extends LitElement implements MidiLoaderHost, TrackControlHost {
   @property({ type: Number, attribute: 'samples-per-pixel', noAccessor: true })
   get samplesPerPixel(): number {
     return this._samplesPerPixel;
@@ -365,9 +365,23 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
   @property({ type: Boolean, attribute: 'fill-viewport' }) fillViewport = false;
   /**
    * Enable vertical track reordering UI: grip + move up/down buttons on each
-   * track's controls. Reordering is purely organizational.
+   * track's controls (the strip's, and every `<daw-track-grip>` /
+   * `<daw-move-track-button>` linked to this editor). Reordering is purely
+   * organizational. Turning it off cancels a reorder drag in progress.
    */
-  @property({ type: Boolean, attribute: 'track-reordering' }) trackReordering = false;
+  @property({ type: Boolean, attribute: 'track-reordering', noAccessor: true })
+  get trackReordering(): boolean {
+    return this._trackReordering;
+  }
+  set trackReordering(value: boolean) {
+    const old = this._trackReordering;
+    if (value === old) return;
+    this._trackReordering = value;
+    this.requestUpdate('trackReordering', old);
+    if (!value && this._trackReorderDrag.isActive) this._trackReorderDrag.cancel();
+    this._notifyTrackControls();
+  }
+  private _trackReordering = false;
   /**
    * Default spectrogram FFT/render config inherited by tracks with
    * `render-mode="spectrogram"` that do not set their own. Wired into the
@@ -1754,6 +1768,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
   /** @internal */
   _trackIndex(trackId: string): number {
     return this._arrangement.getTracks().findIndex((t) => t.id === trackId);
+  }
+  /** @internal The track's index in the arrangement played (-1 when not in it) and its length. */
+  _trackPosition(trackId: string): { index: number; count: number } {
+    const tracks = this._arrangement.getTracks();
+    return { index: tracks.findIndex((t) => t.id === trackId), count: tracks.length };
   }
   /** @internal */
   _detachedReason(): string {
@@ -3967,6 +3986,22 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     if (!this.trackReordering) return;
     this._trackReorderDrag.onGrab(e.detail.trackId, e.detail.pointerEvent, e.detail.gripElement);
   };
+
+  /**
+   * @internal A grip's pointerdown starts the reorder drag of its track.
+   * Refused while reordering is off (pointer events reach a disabled inner
+   * button) and on a disconnected editor (its shadow root still has the
+   * controls column; the drag would start on zero rects).
+   */
+  _beginTrackReorder(trackId: string, e: PointerEvent, gripEl: HTMLElement): void {
+    if (!this.isConnected || !this.trackReordering) return;
+    this._trackReorderDrag.onGrab(trackId, e, gripEl);
+  }
+
+  /** @internal A grip that leaves mid-drag cancels the drag it started (no pointerup reaches it). */
+  _cancelTrackReorderFrom(gripEl: HTMLElement): void {
+    this._trackReorderDrag.cancelFrom(gripEl);
+  }
 
   /**
    * Change a track: the mix (one undo step, #843), the name (an undo step),

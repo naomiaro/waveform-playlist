@@ -5,6 +5,11 @@
  * setPointerCapture, Y-midpoint hit testing against control rows, translate
  * preview, commit on pointerup, revert on pointercancel. Covers mouse,
  * touch, and pen uniformly.
+ *
+ * The target follows the pointer's MOVEMENT (#484): a grip may be anywhere
+ * on the page, so the dragged row's anchor (the press point when it lies in
+ * the row, else the row's centre) moves by the pointer's dy and is compared
+ * with the other rows' midpoints.
  */
 
 import type { DraggedTrack } from './drag-watch';
@@ -27,6 +32,8 @@ export class TrackReorderHandler {
   private _trackId: string | null = null;
   private _pointerId = -1;
   private _startY = 0;
+  /** The point of the dragged row that moves with the pointer (viewport y at the grab). */
+  private _anchorY = 0;
   private _rows: RowInfo[] = [];
   private _lanes: (RowInfo | null)[] = []; // aligned with _rows indices; null = lane not found
   private _fromIndex = 0;
@@ -68,6 +75,9 @@ export class TrackReorderHandler {
     this._targetIndex = this._fromIndex;
     this._pointerId = e.pointerId;
     this._startY = e.clientY;
+    const dragged = this._rows[this._fromIndex];
+    const inRow = e.clientY >= dragged.top && e.clientY <= dragged.top + dragged.height;
+    this._anchorY = inRow ? e.clientY : dragged.top + dragged.height / 2;
     this._gripEl = gripEl;
 
     // Waveform-lane parity (drag-preview spec): snapshot the shadow timeline's
@@ -129,6 +139,15 @@ export class TrackReorderHandler {
     this._cleanup();
   }
 
+  /**
+   * Cancel the drag in progress only when `gripEl` started it: a grip that
+   * leaves the page mid-drag gets no pointerup, pointercancel or
+   * lostpointercapture, and every later grab would be ignored (#484).
+   */
+  cancelFrom(gripEl: HTMLElement): void {
+    if (this._trackId !== null && this._gripEl === gripEl) this._cleanup();
+  }
+
   private _onPointerMove = (e: PointerEvent): void => {
     if (e.pointerId !== this._pointerId || this._trackId === null) return;
     const dragged = this._rows[this._fromIndex];
@@ -137,16 +156,17 @@ export class TrackReorderHandler {
     dragged.el.style.zIndex = '10';
     dragged.el.style.position = 'relative';
 
-    // Target slot: crossing another row's midpoint claims its slot.
+    // Target slot: the anchor, moved by dy, crossing another row's midpoint claims its slot.
+    const y = this._anchorY + dy;
     let target = this._fromIndex;
     for (let i = 0; i < this._rows.length; i++) {
       if (i === this._fromIndex) continue;
       const mid = this._rows[i].top + this._rows[i].height / 2;
-      if (i < this._fromIndex && e.clientY < mid) {
+      if (i < this._fromIndex && y < mid) {
         target = i;
         break;
       }
-      if (i > this._fromIndex && e.clientY > mid) {
+      if (i > this._fromIndex && y > mid) {
         target = i;
       }
     }

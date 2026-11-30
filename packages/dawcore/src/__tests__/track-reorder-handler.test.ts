@@ -211,3 +211,66 @@ describe('TrackReorderHandler: the grip listeners of a drag (D8, #848)', () => {
     expect(probe.live()).toBe(0);
   });
 });
+
+describe('TrackReorderHandler.cancelFrom (#484)', () => {
+  it('ends only the drag the given grip started; a new grab then starts', () => {
+    const rows = [makeRow('a', 0, 80), makeRow('b', 80, 80)];
+    const host = makeHost(rows);
+    const handler = new TrackReorderHandler(host);
+    const grip = document.createElement('button');
+    handler.onGrab('a', new PointerEvent('pointerdown', { pointerId: 1, clientY: 40 }), grip);
+    grip.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientY: 130 }));
+    handler.cancelFrom(document.createElement('button'));
+    expect(handler.isActive).toBe(true);
+    expect(rows[0].style.transform).not.toBe('');
+    handler.cancelFrom(grip);
+    expect(handler.isActive).toBe(false);
+    expect(rows.map((r) => r.style.transform)).toEqual(['', '']);
+    expect(host.reorderTrack).not.toHaveBeenCalled();
+    const next = document.createElement('button');
+    handler.onGrab('b', new PointerEvent('pointerdown', { pointerId: 2, clientY: 120 }), next);
+    expect(handler.isActive).toBe(true);
+  });
+});
+
+describe('TrackReorderHandler: the target follows the pointer movement (#484)', () => {
+  // Rows of 100 px at 0 / 100 / 200 (midpoints 50 / 150 / 250); row 0 is dragged.
+  function dragBy(downY: number, dy: number) {
+    const rows = [makeRow('a', 0, 100), makeRow('b', 100, 100), makeRow('c', 200, 100)];
+    const host = makeHost(rows);
+    const handler = new TrackReorderHandler(host);
+    const grip = document.createElement('button');
+    handler.onGrab('a', new PointerEvent('pointerdown', { pointerId: 1, clientY: downY }), grip);
+    const y = downY + dy;
+    grip.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientY: y }));
+    const transform = rows[0].style.transform;
+    grip.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientY: y }));
+    return { host, transform };
+  }
+
+  it('a grip outside the row: the row centre moves with the pointer (+10 px stays)', () => {
+    const { host, transform } = dragBy(500, 10);
+    expect(host.reorderTrack).not.toHaveBeenCalled();
+    expect(transform).toBe('translateY(10px)');
+  });
+
+  it('a grip outside the row: +110 px passes the next midpoint', () => {
+    const { host } = dragBy(500, 110);
+    expect(host.reorderTrack).toHaveBeenCalledWith('a', 1);
+  });
+
+  it('a grip inside the row: the pointer itself (+60 px stays)', () => {
+    const { host } = dragBy(50, 60);
+    expect(host.reorderTrack).not.toHaveBeenCalled();
+  });
+
+  it('a grip inside the row: +110 px passes the next midpoint', () => {
+    const { host } = dragBy(50, 110);
+    expect(host.reorderTrack).toHaveBeenCalledWith('a', 1);
+  });
+
+  it('a grip inside the row off its centre: the press point, not the centre (90 + 65 passes 150)', () => {
+    const { host } = dragBy(90, 65);
+    expect(host.reorderTrack).toHaveBeenCalledWith('a', 1);
+  });
+});

@@ -237,3 +237,89 @@ describe('the track-control channel', () => {
     expect(warnings).toHaveLength(1);
   });
 });
+
+describe('position, the reorder flag and the drag (#484)', () => {
+  async function editorWithTwo(): Promise<{ editor: Editor; ids: string[] }> {
+    const editor: Editor = await mountEditor();
+    const a = await appendTrackElement(editor, { name: 'A', midi: { notes: NOTES } });
+    const b = await appendTrackElement(editor, { name: 'B', midi: { notes: NOTES } });
+    await editor.updateComplete;
+    return { editor, ids: [a.trackId, b.trackId] };
+  }
+
+  const down = (clientY: number) => new PointerEvent('pointerdown', { pointerId: 1, clientY });
+
+  function gripIn(editor: Editor): HTMLElement {
+    const grip = document.createElement('button');
+    editor.shadowRoot.appendChild(grip);
+    return grip;
+  }
+
+  it('_trackPosition: the index in the arrangement played and its length; -1 while waiting', async () => {
+    const { editor, ids } = await editorWithTwo();
+    expect(hostOf(editor)._trackPosition(ids[1])).toEqual({ index: 1, count: 2 });
+    const added: Promise<string> = editor.addTrack({ name: 'Late', midi: { notes: NOTES } });
+    const waiting = editor.tracks.find((t: { name: string }) => t.name === 'Late').trackId;
+    expect(hostOf(editor)._trackPosition(waiting)).toEqual({ index: -1, count: 2 });
+    await added;
+  });
+
+  it('trackReordering notifies the controls once per change, from the property or the attribute', async () => {
+    const { editor } = await editorWithTwo();
+    const listener = listen(editor);
+    editor.trackReordering = true;
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(hostOf(editor).trackReordering).toBe(true);
+    editor.setAttribute('track-reordering', '');
+    expect(listener).toHaveBeenCalledTimes(1);
+    editor.removeAttribute('track-reordering');
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(editor.trackReordering).toBe(false);
+    editor.setAttribute('track-reordering', '');
+    expect(listener).toHaveBeenCalledTimes(3);
+    expect(editor.trackReordering).toBe(true);
+  });
+
+  it('_beginTrackReorder does nothing while reordering is off', async () => {
+    const { editor, ids } = await editorWithTwo();
+    hostOf(editor)._beginTrackReorder(ids[0], down(10), gripIn(editor));
+    expect(editor._trackReorderDrag.isActive).toBe(false);
+  });
+
+  it('_beginTrackReorder does nothing on a disconnected editor', async () => {
+    const { editor, ids } = await editorWithTwo();
+    editor.trackReordering = true;
+    await editor.updateComplete;
+    const grip = gripIn(editor);
+    editor.remove();
+    hostOf(editor)._beginTrackReorder(ids[0], down(10), grip);
+    expect(editor._trackReorderDrag.isActive).toBe(false);
+  });
+
+  it('turning trackReordering off mid-drag cancels the drag and clears the rows', async () => {
+    const { editor, ids } = await editorWithTwo();
+    editor.trackReordering = true;
+    await editor.updateComplete;
+    const grip = gripIn(editor);
+    hostOf(editor)._beginTrackReorder(ids[0], down(10), grip);
+    expect(editor._trackReorderDrag.isActive).toBe(true);
+    grip.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientY: 40 }));
+    const rows = [...editor.shadowRoot.querySelectorAll('daw-track-controls')] as HTMLElement[];
+    expect(rows[0].style.transform).not.toBe('');
+    editor.trackReordering = false;
+    expect(editor._trackReorderDrag.isActive).toBe(false);
+    expect(rows.map((r) => r.style.transform)).toEqual(['', '']);
+  });
+
+  it('_cancelTrackReorderFrom ends only the drag that grip started', async () => {
+    const { editor, ids } = await editorWithTwo();
+    editor.trackReordering = true;
+    await editor.updateComplete;
+    const grip = gripIn(editor);
+    hostOf(editor)._beginTrackReorder(ids[0], down(10), grip);
+    hostOf(editor)._cancelTrackReorderFrom(gripIn(editor));
+    expect(editor._trackReorderDrag.isActive).toBe(true);
+    hostOf(editor)._cancelTrackReorderFrom(grip);
+    expect(editor._trackReorderDrag.isActive).toBe(false);
+  });
+});
