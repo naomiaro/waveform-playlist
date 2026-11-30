@@ -87,9 +87,24 @@ export type ArrangementChangeType =
   | 'recompute'
   | 'history';
 
+/** A clip the arrangement took out of the current tracks by itself (#859). */
+export interface ArrangementRemovedClip {
+  readonly trackId: string;
+  readonly clipId: string;
+}
+
 /** What a `subscribe` listener is told about a change. */
 export interface ArrangementChangeInfo {
   readonly type: ArrangementChangeType;
+  /**
+   * The clips this change took out of the current tracks because nothing of
+   * their audio was left after their `offset` (#859): a clip still loading
+   * whose audio arrived (on a `'load'`), or one added when its audio was
+   * loaded already (on that `'add'`, `'update'` or `'set'`). They are gone
+   * from every state, not as an undo step. Absent when there are none; a
+   * clip the app removes is never listed.
+   */
+  readonly removedClips?: readonly ArrangementRemovedClip[];
 }
 
 /**
@@ -122,8 +137,9 @@ export interface Arrangement {
   getMixer(): ReadonlyMap<string, TrackMixerValues>;
   /**
    * Be told after every change (tracks, mix or history), once per change, in
-   * the order the changes were made, with the kind of change it was. Read
-   * what changed from the arrangement itself. Returns a function that stops
+   * the order the changes were made, with the kind of change it was and the
+   * clips it took out by itself (`removedClips`). Read what changed from the
+   * arrangement itself. Returns a function that stops
    * it. A listener that throws is reported with `console.warn` and does not
    * fail the change.
    */
@@ -164,7 +180,8 @@ export interface Arrangement {
   reorderTrack(trackId: string, toIndex: number): void;
 
   // clips (a clip that is still loading cannot be edited: these treat it as
-  // a clip that is not there, and loaded clips do not collide with it)
+  // a clip that is not there; a move or a trim of a loaded clip collides with
+  // it, at its span or at its start: trackClipSpans, #859)
   /** Move a clip. Returns the delta actually applied (0 when it cannot move). */
   moveClip(trackId: string, clipId: string, deltaSamples: number): number;
   trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', deltaSamples: number): void;

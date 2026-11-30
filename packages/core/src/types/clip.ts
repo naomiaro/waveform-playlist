@@ -6,12 +6,13 @@
  * - Clips can be positioned anywhere on the timeline
  * - Clips have independent trim points (offset/duration)
  * - Gaps between clips are silent
- * - Clips can overlap (for crossfades)
+ * - Clips on a track do not overlap: an arrangement refuses a track whose clips do (#859)
  */
 
 import { Fade } from './index';
 import type { RenderMode, SpectrogramConfig, ColorMapValue } from './spectrogram';
 import type { PanLaw } from '../panLaw';
+import { durationSamplesFromSeconds } from '../utils/conversions';
 
 /**
  * WaveformData object from waveform-data.js library.
@@ -578,12 +579,27 @@ export function createClipFromSeconds(options: CreateClipOptionsSeconds): AudioC
   // Default clip duration to full source duration
   const duration = options.duration ?? sourceDuration;
 
+  const offsetSamples = Math.round(offset * sampleRate);
+  // What createClip will hold as the source's length: the buffer's own
+  // length first (ceil of its float duration can be one more).
+  const sourceSamples = audioBuffer?.length ?? Math.ceil(sourceDuration * sampleRate);
+  // The rounded end minus the rounded start (#859): clips that touch in
+  // seconds touch in samples. That can be one sample longer than the
+  // duration rounded by itself; where the old length fitted in the source,
+  // the new one is kept inside it, and a length that already ran past the
+  // source (or an offset past its end) is left as it was, within a sample.
+  const alone = Math.round(duration * sampleRate);
+  const rest = sourceSamples - offsetSamples;
+  const durationSamples = Math.min(
+    durationSamplesFromSeconds(startTime, duration, sampleRate),
+    Math.max(rest, alone)
+  );
   return createClip({
     audioBuffer,
     startSample: Math.round(startTime * sampleRate),
     startTick: options.startTick,
-    durationSamples: Math.round(duration * sampleRate),
-    offsetSamples: Math.round(offset * sampleRate),
+    durationSamples,
+    offsetSamples,
     sampleRate,
     sourceDurationSamples: Math.ceil(sourceDuration * sampleRate),
     gain,

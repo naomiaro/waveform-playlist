@@ -341,7 +341,7 @@ describe("an engine attaches its adapter's audio context", () => {
   it('an engine whose constructor fails leaves no context attached', async () => {
     const loads = fakeLoads();
     const arrangement = createArrangement({
-      tracks: [track('A', [loading('L', 'a.opus'), clip('a1', 0)])],
+      tracks: [track('A', [loading('L', 'a.opus', 2), clip('a1', 0)])],
       loadSource: loads.loadSource,
     });
     const bad = recordingAdapter();

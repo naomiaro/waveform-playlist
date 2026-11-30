@@ -454,7 +454,7 @@ editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise
 'daw-track-removed'; // Track removed (DOM removal / removeTrack / controls): detail: {trackId} — fired after editor.tracks reflects the removal
 'daw-track-error'; // Track failed to load: detail: {trackId, error}
 'daw-clip-ready'; // Clip finished loading: detail: {trackId, clipId}
-'daw-clip-error'; // Clip failed to load: detail: {trackId, clipId, error}
+'daw-clip-error'; // Clip failed to load, was refused (the other kind, or it would overlap a clip of its track: #859), or was removed by the arrangement when its audio arrived (nothing of it left after its offset; its <daw-clip> stays): detail: {trackId, clipId, error}
 ```
 
 ### `<daw-track>` API
@@ -1570,13 +1570,13 @@ An element is linked to the arrangement by id (`trackEl.trackId`, `clipEl.clipId
 | The page… | Result | Undo / Redo |
 |---|---|---|
 | appends a `<daw-track>` | It enters the arrangement at the next flush, in DOM position, its `<daw-clip>` children read then | One undo step (except at page load: tracks entering an empty history make none) |
-| appends a `<daw-clip>` to a live track | A loading clip (a loaded one for MIDI) enters the track | One step |
+| appends a `<daw-clip>` to a live track | A loading clip (a loaded one for MIDI) enters the track; one that would overlap a clip of the track is refused (`daw-clip-error`, #859) | One step (none when refused) |
 | appends a `<daw-clip>` to a pending track | Read when the track enters | Part of the track's entry |
 | appends a `<daw-clip>` to a detached track | Never enters, also after a Redo; warns; `:state(detached)` | None |
 | moves a `<daw-track>` (`insertBefore`, `moveBefore()`) | A reorder request: placed after the track of the `<daw-track>` before it | One step per observer batch; an Undo moves no element |
 | moves a `<daw-clip>` into another live track | Its clip moves there as it is (times, audio) | One step; an Undo moves no element: the element stays, linked by id |
-| moves a `<daw-clip>` into a track of the other kind | Refused: nothing changes, `daw-clip-error`, a warning; the element stays where the page put it | None |
-| moves a `<daw-clip>` into a pending track | The clip moves when the track enters, as it is (times, audio); one of the other kind stays where it is, with `daw-clip-error` | Part of the track's arrival step (none at page load, when the arrival makes none) |
+| moves a `<daw-clip>` into a track of the other kind, or where it would overlap a clip of that track (#859) | Refused: nothing changes, `daw-clip-error`, a warning; the element stays where the page put it | None |
+| moves a `<daw-clip>` into a pending track | The clip moves when the track enters, as it is (times, audio); one of the other kind, or one that would overlap a clip of the track (#859), stays where it is, with `daw-clip-error` | Part of the track's arrival step (none at page load, when the arrival makes none) |
 | moves a `<daw-clip>` into a detached track | Refused: the clip stays in its track, `daw-clip-error`, a warning; the element shows `:state(detached)` and, once a Redo brings the track back, is live, linked to its clip by id | None |
 | removes a `<daw-clip>` | Its clip leaves the track that holds it | One step |
 | removes a `<daw-track>` | The track leaves, with every clip its children declared (also a clip another track holds, whose element sat inside it) | One step for the whole removal |

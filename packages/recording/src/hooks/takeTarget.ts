@@ -6,7 +6,7 @@ import {
   type ArrangementTrack,
   type AudioClip,
   type LoadingClip,
-  carveClipRange,
+  carveTrackClipRange,
   isLoadingClip,
   trackKind,
 } from '@waveform-playlist/core';
@@ -83,14 +83,17 @@ export function takeRefusal(arrangement: Arrangement, trackId: string): Error | 
       `${PREFIX}${label(target)} is a MIDI track. Select or create an audio track first.`
     );
   }
-  // A punch-in carves the clips it overlaps, and only a loaded clip can be carved.
+  // A take does not start on a track that holds a clip still loading (or one
+  // that failed). A punch-in carves the clips it overlaps; a loading clip an
+  // Undo brings back during the take is carved in seconds (#859).
   const loading = target.clips.find(isLoadingClip);
   return loading ? loadingClipRefusal(arrangement, target, loading) : null;
 }
 
 /**
  * The error for a take the arrangement refused at the end (its track's kind
- * changed during the take): says the recorded audio is lost, and keeps the
+ * changed during the take, or the track with the take still has clips that
+ * overlap: #859): says the recorded audio is lost, and keeps the
  * arrangement's error as `cause`.
  */
 export function takeNotSaved(trackId: string, refusal: unknown): Error {
@@ -105,16 +108,15 @@ export function takeNotSaved(trackId: string, refusal: unknown): Error {
 
 /**
  * The track with the take added: the take owns [start, start + duration) and
- * the loaded clips it overlaps are trimmed, removed or split (#579). A clip
- * that is still loading (one an undo brought back during the take) is kept
- * as it is.
+ * the clips it overlaps are trimmed, removed or split (#579). A clip that is
+ * still loading (one an undo brought back during the take) is carved in
+ * seconds (#859: clips do not overlap, and the arrangement refuses a track
+ * whose clips do).
  */
 export function withTake(track: ArrangementTrack, take: AudioClip): ArrangementTrack {
-  const loaded = track.clips.filter((c): c is AudioClip => !isLoadingClip(c));
-  const loading = track.clips.filter(isLoadingClip);
   const end = take.startSample + take.durationSamples;
   return {
     ...track,
-    clips: [...carveClipRange(loaded, take.startSample, end), ...loading, take],
+    clips: [...carveTrackClipRange(track.clips, take.startSample, end, take.sampleRate), take],
   };
 }

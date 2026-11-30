@@ -4,6 +4,8 @@
  * the engine is a stub (a pre-stubbed `_engine`, see notes/testing.md).
  */
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
+import { createTrack } from '@waveform-playlist/core';
+import type { Arrangement } from '@waveform-playlist/engine';
 import { TrackReorderHandler, type TrackReorderHost } from '../interactions/track-reorder-handler';
 
 beforeAll(async () => {
@@ -56,6 +58,7 @@ function makeEngine() {
 /** The editor's members these tests reach (internal ones included). */
 type TestEditor = HTMLElement & {
   adapter: unknown;
+  arrangement: Arrangement;
   updateComplete: Promise<boolean>;
   _engine: ReturnType<typeof makeEngine>;
   _pointer: { onPointerDown(e: PointerEvent): void };
@@ -71,7 +74,12 @@ type TestEditor = HTMLElement & {
 async function setupEditor(withShortcuts = false): Promise<TestEditor> {
   const editor = document.createElement('daw-editor') as unknown as TestEditor;
   editor.setAttribute('interactive-clips', '');
-  editor.adapter = { audioContext: { state: 'running', sampleRate: 48000 } };
+  editor.adapter = {
+    audioContext: { state: 'running', sampleRate: 48000 },
+    // The engine built on connect is told of the track added below.
+    setTracks: () => {},
+    updateTrack: () => {},
+  };
   if (withShortcuts) {
     editor
       .appendChild(document.createElement('daw-keyboard-shortcuts'))
@@ -80,6 +88,22 @@ async function setupEditor(withShortcuts = false): Promise<TestEditor> {
   document.body.appendChild(editor);
   editors.push(editor);
   editor._engine = makeEngine();
+  // A move reads its clip and neighbours from the arrangement played (#859).
+  editor.arrangement.addTrack({
+    ...createTrack({ name: 't1', clips: [] }),
+    id: 't1',
+    clips: [
+      {
+        id: 'c1',
+        startSample: 0,
+        durationSamples: 48000,
+        offsetSamples: 0,
+        sampleRate: 48000,
+        sourceDurationSamples: 96000,
+        gain: 1,
+      },
+    ],
+  });
   await editor.updateComplete;
   return editor;
 }

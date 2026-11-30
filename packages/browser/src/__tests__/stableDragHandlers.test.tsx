@@ -87,6 +87,8 @@ function fakeArrangement(initial: ClipTrack[] = makeTracks()) {
   const fake = {
     tracks: initial,
     getTracks: () => fake.tracks,
+    // An open trim follows changes of the tracks (#859); none are announced here.
+    subscribe: () => () => {},
     // Allows every delta: the track's own constraints decide.
     constrainTrimDelta: vi.fn((_t: string, _c: string, _b: string, delta: number) => delta),
     trimClip: vi.fn(),
@@ -253,6 +255,7 @@ describe('ClipInteractionProvider', () => {
 
     const nextTracks = makeTracks();
     contextValue = { ...base, tracks: nextTracks };
+    arrangement.tracks = nextTracks;
     rerender(ui());
 
     expect(dndProps.modifiers).toBe(first.modifiers);
@@ -260,7 +263,8 @@ describe('ClipInteractionProvider', () => {
     expect(dndProps.onDragMove).toBe(first.onDragMove);
     expect(dndProps.onDragEnd).toBe(first.onDragEnd);
 
-    // The collision modifier still sees the current tracks.
+    // The collision modifier still sees the current tracks: the arrangement's,
+    // loading clips included (#859).
     const descriptor = (dndProps.modifiers as Array<{ options?: { tracks: unknown } }>).find(
       (entry) => (entry as { plugin?: unknown }).plugin === ClipCollisionModifier
     );

@@ -101,6 +101,7 @@ describe('review round 1 of #848 PR 3', () => {
     ed.arrangement = other();
     const clip = document.createElement('daw-clip') as HTMLElement & { clipId: string };
     clip.setAttribute('src', '/b.wav');
+    clip.setAttribute('start', '4');
     ed.querySelector('daw-track').appendChild(clip);
     await tick(3);
     expect(clipsOf(own)).toContain(clip.clipId);

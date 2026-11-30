@@ -50,6 +50,9 @@ import {
   mapHistoryStates,
   mapHistoryTracks,
   purgeClip,
+  purgeClipObjects,
+  stateWithoutClip,
+  withCurrentTracks,
   purgeTrack,
   pushStep,
   redoStep,
@@ -75,6 +78,7 @@ import { forLoadedClips, tickPreparer, withClips } from './ticks';
 import {
   assertClipsOfTrackKind,
   assertUniqueClipIds,
+  assertNoOverlappingClips,
   assertUniqueTrackIds,
   duplicateTrackId,
 } from './validate';
@@ -82,6 +86,7 @@ import type {
   AddTrackOptions,
   Arrangement,
   ArrangementChangeInfo,
+  ArrangementRemovedClip,
   ClipBounds,
   MixerChangeOptions,
   RemoveClipOptions,
@@ -180,12 +185,20 @@ export class ArrangementImpl implements Arrangement {
    * switch to loaded clips and `undoable: false` reach it too.
    */
   private _gesture: { readonly id: string; readonly before: History } | null = null;
+  /** Whether the last pass removed a clip with nothing of its audio left (#859). */
+  private _purgedInPass = false;
   private _timeBase: ArrangementTimeBase | null;
   /** The ppqn the stored ticks are counted in. Null until an engine has attached. */
   private _tickPpqn: number | null;
   private _subscribers: Set<(change: ArrangementChangeInfo) => void> = new Set();
   private _listeners: Set<ChangeListener> = new Set();
-  private _pending: Array<{ change: ArrangementChange; at: ArrangementVersions }> = [];
+  private _pending: Array<{
+    change: ArrangementChange;
+    at: ArrangementVersions;
+    removed: readonly ArrangementRemovedClip[];
+  }> = [];
+  /** The clips passes removed from the current tracks since the last announcement (#859). */
+  private _removedNow: ArrangementRemovedClip[] = [];
   private _delivering = false;
   private readonly _sources: ArrangementSources;
   readonly undoLimit: number;
@@ -408,13 +421,14 @@ export class ArrangementImpl implements Arrangement {
   // ---------------------------------------------------------------------------
 
   // A track holds audio clips or MIDI clips, never both (#756); track ids are
-  // unique, and so are clip ids within a track. The three methods that take a
+  // unique, and so are clip ids within a track; its clips do not overlap (#859). The three methods that take a
   // track check it before they change anything, so a throw leaves the tracks,
   // the undo history, the mixer and every subscriber untouched.
   setTracks(tracks: readonly ArrangementTrack[]): void {
     tracks.forEach(assertClipsOfTrackKind);
     assertUniqueTrackIds(tracks);
     tracks.forEach(assertUniqueClipIds);
+    tracks.forEach(assertNoOverlappingClips);
     // Everything before is replaced, an open transaction included.
     this._transaction = null;
     this._history = EMPTY_HISTORY;
@@ -432,6 +446,7 @@ export class ArrangementImpl implements Arrangement {
     const index = insertIndex(options?.index, this._tracks.length);
     assertClipsOfTrackKind(track);
     assertUniqueClipIds(track);
+    assertNoOverlappingClips(track);
     if (this._tracks.some((t) => t.id === track.id)) throw duplicateTrackId(track.id);
     this._pushUndoSnapshot();
     const enriched = this._ingest(track);
@@ -517,6 +532,7 @@ export class ArrangementImpl implements Arrangement {
 
     assertClipsOfTrackKind(track);
     assertUniqueClipIds(track);
+    assertNoOverlappingClips(track);
     if (track.id !== trackId && this._tracks.some((t) => t.id === track.id)) {
       throw duplicateTrackId(track.id);
     }
@@ -777,7 +793,10 @@ export class ArrangementImpl implements Arrangement {
     if (!gesture) return;
     const { undo } = this._history;
     if (!sameState(undo[undo.length - 1], this._currentState())) return;
-    this._history = dropRepeats(gesture.before, this._currentState());
+    // A removal on arrival (#859) can leave a saved track equal to the
+    // current one in another object: compare by content first.
+    const current = this._currentState();
+    this._history = dropRepeats(withCurrentTracks(gesture.before, current), current);
     this._gesture = null;
   }
 
@@ -943,7 +962,11 @@ export class ArrangementImpl implements Arrangement {
   /** Declare the sources every state names, and switch the clips whose audio is there. */
   private _syncSources(): readonly ArrangementTrack[] | null {
     this._sources.declare(this._heldStates());
-    return this._switchLoaded();
+    const switched = this._switchLoaded();
+    // The pass removed a clip with nothing of its audio left (#859): it may
+    // have been the last to name its source.
+    if (this._purgedInPass) this._sources.declare(this._heldStates());
+    return switched;
   }
 
   /** The stored states changed with nothing to announce: the sources they name may have. */
@@ -977,8 +1000,52 @@ export class ArrangementImpl implements Arrangement {
         state: withStateTracks(state, pass.stored(state.tracks)),
       };
     }
+    // A clip with nothing of its audio left is taken out of every state
+    // (maintainer, #859), as `removeClip(…, { undoable: false })` takes one:
+    // a step that only added it no longer differs, and is dropped.
+    const removals = pass.removals();
+    this._purgedInPass = removals.size > 0;
+    for (const [trackId, clips] of removals) this._purgeClipObjects(trackId, clips);
     this._decidePanLaws();
     return this._tracks === previous ? null : previous;
+  }
+
+  /** These clip objects of a track out of every state, with no undo step and nothing announced. */
+  private _purgeClipObjects(trackId: string, clips: ReadonlySet<object>): void {
+    const base = this._transaction?.state ?? null;
+    const top = this._history.undo[this._history.undo.length - 1];
+    const purged = purgeClipObjects(this._history, this._currentState(), trackId, clips, base);
+    if (purged.history !== this._history && this._gesture) {
+      // As in `_writeMixerThrough` (#909): the gesture goes on while the step
+      // on top is the one it joined, as the purge left it (`dropRepeats`
+      // keeps the older of two equal steps); its `before` is purged too.
+      const newTop = purged.history.undo[purged.history.undo.length - 1];
+      if (!(top !== undefined && newTop !== undefined && sameState(newTop, purged.strip(top)))) {
+        this._gesture = null;
+      }
+    }
+    if (this._gesture) {
+      // The history the gesture puts back when it returns to where it began
+      // can hold the clip too (a redo step its push cleared): strip it there.
+      // This walk makes objects of its own; `_dropReturnedGestureStep` then
+      // compares the saved tracks with the current ones by content
+      // (`withCurrentTracks`), so a step that does nothing is dropped.
+      const { before } = this._gesture;
+      const strip = stateWithoutClip(before, this._currentState(), trackId, (c) => clips.has(c));
+      this._gesture = { ...this._gesture, before: mapHistoryStates(before, strip) };
+    }
+    this._history = purged.history;
+    if (this._transaction && purged.base) {
+      this._transaction = { ...this._transaction, state: purged.base };
+    }
+    // The current tracks change only when they held a removed clip: an equal
+    // earlier object put in their place would announce a change nobody sees.
+    const track = this._tracks.find((t) => t.id === trackId);
+    const gone = track ? track.clips.filter((c) => clips.has(c)) : [];
+    if (gone.length > 0) {
+      this._tracks = purged.current.tracks;
+      for (const clip of gone) this._removedNow.push({ trackId, clipId: clip.id });
+    }
   }
 
   /**
@@ -1049,7 +1116,9 @@ export class ArrangementImpl implements Arrangement {
       this._tracksVersion++;
       this._emit({ type: 'load', previous });
     } else {
-      this._sources.finishPass();
+      // A clip removed from stored states only (#859) may have been the last
+      // to name its source: declare again, with nothing to announce.
+      this._resyncSourcesQuietly();
     }
   }
 
@@ -1080,7 +1149,10 @@ export class ArrangementImpl implements Arrangement {
     };
     // An add or an update names one track; the others that gained a clip go with it.
     if (switched && (change.type === 'add' || change.type === 'update')) at.switched = switched;
-    this._pending.push({ change, at });
+    // The removals of the passes since the last announcement are this change's.
+    const removed = this._removedNow;
+    this._removedNow = [];
+    this._pending.push({ change, at, removed: Object.freeze(removed) });
     if (this._delivering) return;
 
     this._delivering = true;
@@ -1101,7 +1173,11 @@ export class ArrangementImpl implements Arrangement {
         // The engine has brought its adapter in step; now everyone else,
         // told the kind of change and nothing of the engine's payload (one
         // object for all of them, frozen so that none can change it for the next).
-        const info: ArrangementChangeInfo = Object.freeze({ type: next.change.type });
+        const info: ArrangementChangeInfo = Object.freeze(
+          next.removed.length > 0
+            ? { type: next.change.type, removedClips: next.removed }
+            : { type: next.change.type }
+        );
         for (const subscriber of [...this._subscribers]) {
           try {
             subscriber(info);

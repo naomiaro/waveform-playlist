@@ -4214,7 +4214,7 @@ Before, a new `onReady` or `onError` function identity (an inline arrow, on ever
 
 **Packages:** `@waveform-playlist/browser`.
 
-The arrangement refuses a track whose clips do not match its `kind`, a clip still loading on a MIDI track, two tracks with one id and two clips with one id on a track, before changing anything. Before, such a track reached the engine inside the provider, which caught the throw, called `onError`, and left the playlist in its loading state. Now the throw reaches whoever offered the track:
+The arrangement refuses a track whose clips do not match its `kind`, a clip still loading on a MIDI track, two tracks with one id and two clips with one id on a track, before changing anything (and, since #859, a track whose clips overlap: see the next section). Before, such a track reached the engine inside the provider, which caught the throw, called `onError`, and left the playlist in its loading state. Now the throw reaches whoever offered the track:
 
 - from the `useCreateArrangement` initializer it is a render error, thrown by the component that calls the hook: the nearest error boundary **above that component** catches it;
 - from `arrangement.addTrack()`, `setTracks()` or `updateTrack()` it is that call's exception, in your handler or effect.
@@ -4256,6 +4256,48 @@ function Editor() {
 ```
 
 `WaveformErrorBoundary` is exported by `@waveform-playlist/ui-components`.
+
+## Clips on a track cannot overlap
+
+**Packages:** `@waveform-playlist/engine`, `@waveform-playlist/browser`, `@waveform-playlist/core` (lengths from seconds).
+
+A track whose clips overlap is refused like the tracks above: `createArrangement`, `useCreateArrangement`, the arrangement's `setTracks`, `addTrack` and `updateTrack`, and `EditorEngine`'s `setTracks`, `addTrack` and `updateTrack` throw before changing anything:
+
+```text
+[waveform-playlist] Track "vocals": clip "take-1" overlaps clip "take-2". Clips on a track cannot overlap.
+```
+
+Clips that touch (one ends on the sample where the next starts) are accepted. A clip still loading counts where its length is known (a `duration`, or `waveformData`), and a clip of unknown length counts at its start: no other clip may start where it starts or cover that point. Before, overlapping clips were accepted, played on top of each other, and a move of 0 pixels next to one could commit a negative start.
+
+Moves and trims stop at a clip still loading, as they stop at a loaded one. When the audio of a clip of unknown length arrives and runs into the next clip, the clip ends where the next one starts, with a warning (`its audio ran into clip "…" and was cut where it starts`). A clip still loading whose `offset` is at or past the end of its audio is removed when the audio arrives, with a warning, and not as an undo step; before, it stayed loading and its source showed as failed (`clip "<id>": offset is at or past the end of the audio`). To tell the user, read the change that removed it: `arrangement.subscribe((change) => change.removedClips?.forEach(({ trackId, clipId }) => …))`. A take does not start on a track that holds a clip still loading; when an Undo during the take brings one back, the take trims, removes or splits it in seconds where its length is known; one of unknown length that starts under the take is removed when the next clip starts at or before the take's end (it starts at the take's end otherwise), and one that starts before the take is kept and cut where the next clip (at the latest, the take) starts when its audio arrives.
+
+A clip built from seconds (`createClipFromSeconds`, `audioTrack` with an `audioBuffer`, a loading clip whose audio arrives) gets the rounded end minus the rounded start as its length (a clip that fitted in its source still does), so clips that touch in seconds touch in samples. Before, the duration was rounded by itself: about one boundary in eight between back-to-back clips overlapped by one sample, which is now refused. A length can differ from before by one sample; `durationSamplesFromSeconds(start, duration, sampleRate)` from `@waveform-playlist/core` computes it the same way for clips you build in samples.
+
+**Find:** tracks your code builds with several clips (`clips: [`); clips placed by a computed start, a file's timestamps or a server's list; two clips on one track that both default to a start of 0.
+
+**Replace with:** give each clip a start after the previous one ends, and catch the throw where clips come from outside your code. To check a list before offering it, `findClipOverlap(clips)` from `@waveform-playlist/engine` names the first two that overlap:
+
+```ts
+import { findClipOverlap } from '@waveform-playlist/engine';
+
+// Before: t1 holds a clip from 0 to 30 s, and the added clip starts at 0 too:
+// the two played over each other
+arrangement.updateTrack('t1', (t) => ({ ...t, clips: [...t.clips, { id: 'b', src: '/b.opus' }] }));
+
+// After: the added clip starts where the first one ends (30 s)
+arrangement.updateTrack('t1', (t) => ({
+  ...t,
+  clips: [...t.clips, { id: 'b', src: '/b.opus', start: 30 }],
+}));
+
+// Clips from outside your code (a file, a server): check before offering them
+const overlap = findClipOverlap(track.clips);
+if (overlap) {
+  console.warn(`Clip "${overlap.first}" overlaps clip "${overlap.second}"`);
+} else {
+  arrangement.addTrack(track);
+}
+```
 
 ## `ClipPeaks` has a required `isPlaceholder` field
 
@@ -4313,7 +4355,7 @@ In the last release `useClipDragHandlers` took `{ tracks, onTracksChange, sample
 - **A clip still loading** cannot be dragged, trimmed or split: its placeholder has no handles, and `splitClipAt` returns `false` for it.
 - **The handlers' identity:** within one mount of the provider (the arrangement and the provider's trim preview do not change then) `onDragStart` keeps its identity, `onDragMove` changes with `samplesPerPixel` or the sample rate, and `onDragEnd` with `samplesPerPixel`.
 
-In plain JavaScript leftover `tracks`, `onTracksChange`, `samplesPerPixel`, `engineRef` and `isDraggingRef` options are ignored. A leftover `samplesPerPixel` changes nothing when it was `useZoom().samplesPerPixel`, as the docs said to pass; a different value (a constant, a state of your own) is now replaced by the provider's zoom level where pixels become samples: the distance of a move and of a trim, and the snapping of a split. TypeScript reports them: `Object literal may only specify known properties` for `useClipDragHandlers`, `Expected 0 arguments, but got 1` for `useClipSplitting`. `ClipCollisionModifier.configure({ tracks, samplesPerPixel })` still takes tracks: give it `useTimeline().tracks` (its `tracks` is typed `readonly ClipTrack[]` or a function returning one).
+In plain JavaScript leftover `tracks`, `onTracksChange`, `samplesPerPixel`, `engineRef` and `isDraggingRef` options are ignored. A leftover `samplesPerPixel` changes nothing when it was `useZoom().samplesPerPixel`, as the docs said to pass; a different value (a constant, a state of your own) is now replaced by the provider's zoom level where pixels become samples: the distance of a move and of a trim, and the snapping of a split. TypeScript reports them: `Object literal may only specify known properties` for `useClipDragHandlers`, `Expected 0 arguments, but got 1` for `useClipSplitting`. `ClipCollisionModifier.configure({ tracks, samplesPerPixel })` still takes tracks: give it the arrangement's, `() => arrangement.getTracks()`, so that a move stops at a clip still loading as the drop does (its `tracks` is typed `readonly ArrangementTrack[]` or a function returning one; `useTimeline().tracks` is accepted too).
 
 **Find:** `useClipDragHandlers({` and `useClipSplitting({` with `tracks`, `onTracksChange`, `samplesPerPixel`, `engineRef` or `isDraggingRef`.
 

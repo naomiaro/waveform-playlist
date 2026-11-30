@@ -25,7 +25,8 @@ import type {
   ValueSource,
 } from '@waveform-playlist/core';
 import type { LoadSource } from './loadSource';
-import { resolveLoadingClip } from './resolveLoadingClip';
+import { fitArrivedClip, resolveLoadingClip } from './resolveLoadingClip';
+import { trackClipSpans } from '../operations/clipOperations';
 import type { ResolvedLoadingClip } from './resolveLoadingClip';
 
 type Tracks = readonly ArrangementTrack[];
@@ -204,20 +205,37 @@ export class ArrangementSources {
   beginPass(tickAt: (startSample: number) => number | undefined): {
     current(tracks: Tracks): Tracks;
     stored(tracks: Tracks): Tracks;
+    /**
+     * The loading clips with nothing of their audio left, by track id (#859):
+     * the pass leaves them where they are, and the arrangement takes these
+     * objects out of every state.
+     */
+    removals(): ReadonlyMap<string, ReadonlySet<LoadingClip>>;
   } {
     const loaded = this._loader.getSnapshot();
     const unusable = new Map<ClipSource, string>();
     this._unusable = unusable;
     const seen = new Map<ArrangementTrack, ArrangementTrack>();
     let inCurrentTracks = false;
+    const removals = new Map<string, Set<LoadingClip>>();
+    let trackIdNow = '';
 
+    const refuse = (clip: LoadingClip, reason: string): LoadingClip => {
+      if (inCurrentTracks && !unusable.has(clip.src)) unusable.set(clip.src, reason);
+      return clip;
+    };
     const switched = (clip: LoadingClip): AudioClip | LoadingClip => {
       const state = loaded.get(clip.src);
       if (state?.status !== 'loaded') return clip;
       const result = this._resolve(clip, state.value, tickAt);
       if ('clip' in result) return result.clip;
-      if (inCurrentTracks && !unusable.has(clip.src)) unusable.set(clip.src, result.unusable);
-      return clip;
+      if ('removed' in result) {
+        // Nothing of its audio is left: removed by the arrangement after the pass.
+        const set = removals.get(trackIdNow) ?? new Set<LoadingClip>();
+        removals.set(trackIdNow, set.add(clip));
+        return clip;
+      }
+      return refuse(clip, result.unusable);
     };
 
     const mapTrack = (track: ArrangementTrack): ArrangementTrack => {
@@ -225,7 +243,10 @@ export class ArrangementSources {
       if (known) return known;
       let next = track;
       if (this._sourcesOf(track).loading.length > 0) {
-        const clips = track.clips.map((clip) => (isLoadingClip(clip) ? switched(clip) : clip));
+        trackIdNow = track.id;
+        const mapped = track.clips.map((clip) => (isLoadingClip(clip) ? switched(clip) : clip));
+        // A clip this pass removes is not a neighbour to be cut against.
+        const clips = fitArrivals(track.clips, mapped, refuse, removals.get(track.id));
         if (clips.some((clip, i) => clip !== track.clips[i])) next = { ...track, clips };
       }
       seen.set(track, next);
@@ -246,6 +267,7 @@ export class ArrangementSources {
         }
       },
       stored: (tracks) => apply(tracks),
+      removals: () => removals,
     };
   }
 
@@ -314,6 +336,38 @@ export class ArrangementSources {
     }
     return { sources, pendingCount, failedCount, isLoading: pendingCount > 0 };
   }
+}
+
+/**
+ * `after` (a track's clips with arrived audio switched in) with each clip that
+ * arrived fitted among the others (`fitArrivedClip`), in time order, so two
+ * that arrive together are cut against each other once. A clip that does not
+ * fit goes back to the loading clip it was, through `refuse`.
+ */
+function fitArrivals(
+  before: readonly (AudioClip | LoadingClip)[],
+  after: (AudioClip | LoadingClip)[],
+  refuse: (clip: LoadingClip, reason: string) => LoadingClip,
+  removed: ReadonlySet<LoadingClip> = new Set()
+): (AudioClip | LoadingClip)[] {
+  const arrived = after
+    .map((_, i) => i)
+    .filter((i) => isLoadingClip(before[i]) && !isLoadingClip(after[i]))
+    .sort((i, j) => (after[i] as AudioClip).startSample - (after[j] as AudioClip).startSample);
+  if (arrived.length === 0) return after;
+  const result = [...after];
+  for (const i of arrived) {
+    const clip = result[i] as AudioClip;
+    const others = trackClipSpans(
+      result.filter((c, j) => j !== i && !(isLoadingClip(c) && removed.has(c))),
+      clip.sampleRate
+    );
+    const loading = before[i] as LoadingClip;
+    const fit = fitArrivedClip(loading, clip, others);
+    result[i] =
+      'clip' in fit ? fit.clip : refuse(loading, 'unusable' in fit ? fit.unusable : fit.removed);
+  }
+  return result;
 }
 
 function sameValue(a: ArrangementSourcesValue, b: ArrangementSourcesValue): boolean {

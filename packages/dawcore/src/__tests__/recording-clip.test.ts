@@ -82,7 +82,9 @@ describe('addRecordedClip', () => {
   });
 
   // #848: the track is in the arrangement while its audio loads.
-  it('a take on a track with a loading clip keeps the loading clip, as one undo step', async () => {
+  // Rule (#859): until #859 the loading clip was kept as it was, under the
+  // take; clips do not overlap now, so the take carves it too, in seconds.
+  it('a take on a track with a loading clip carves the loading clip, as one undo step', async () => {
     const loading: LoadingClip = { id: 'later', src: '/later.wav', start: 0, duration: 1 };
     const host = makeHost({ _arrangement: arrangementWith([loading]) });
 
@@ -90,8 +92,9 @@ describe('addRecordedClip', () => {
     await vi.waitFor(() => expect(trackOf(host).clips).toHaveLength(2));
 
     const [kept, take] = trackOf(host).clips;
-    expect(kept.id).toBe('later');
     expect(isLoadingClip(kept)).toBe(true);
+    expect(kept).toMatchObject({ id: 'later', start: 1024 / 48000, offset: 1024 / 48000 });
+    expect((kept as LoadingClip).duration).toBeCloseTo(1 - 1024 / 48000, 12);
     expect(isLoadingClip(take)).toBe(false);
     host._arrangement.undo();
     expect(trackOf(host).clips.map((c) => c.id)).toEqual(['later']);
@@ -220,5 +223,30 @@ describe('addRecordedClip clip addressability (#659)', () => {
     await settle(host);
 
     expect(host.dispatchEvent).not.toHaveBeenCalled();
+  });
+});
+
+describe('a take the arrangement refuses (#859 review)', () => {
+  it('is reported as daw-recording-error, not as a peaks failure, and leaves no cache', async () => {
+    // A MIDI track refuses an audio take.
+    const host = makeHost({
+      _arrangement: createArrangement({
+        tracks: [{ ...createTrack({ name: 't1', kind: 'midi', clips: [] }), id: 't1' }],
+      }),
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024, 0);
+    await vi.waitFor(() => expect(host.dispatchEvent).toHaveBeenCalled());
+    const event = vi.mocked(host.dispatchEvent).mock.calls[0][0] as CustomEvent;
+    expect(event.type).toBe('daw-recording-error');
+    expect(event.detail.trackId).toBe('t1');
+    expect(String(event.detail.error.message)).toMatch(
+      /^Recording completed but the take could not be saved on track "t1": /
+    );
+    expect(host._clipBuffers.size).toBe(0);
+    expect(host._peaksData.size).toBe(0);
+    expect(trackOf(host).clips).toEqual([]);
+    // The zoom floor of a take that never entered is not raised.
+    expect(host._raiseZoomFloor).not.toHaveBeenCalled();
   });
 });

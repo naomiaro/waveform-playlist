@@ -358,7 +358,9 @@ describe('element-less clips addressed by id (#659)', () => {
     const editor = setupEditor();
     const trackId = seedRecordedTake(editor);
 
-    editor.updateClip(trackId, 'take-1', { gain: 2, name: 'Lead', start: 0.5 });
+    // take-1 ends where take-2 starts (#859: clips do not overlap): it moves
+    // right by shortening.
+    editor.updateClip(trackId, 'take-1', { gain: 2, name: 'Lead', start: 0.5, duration: 1.5 });
 
     const clips = editor.tracks.find((t: { trackId: string }) => t.trackId === trackId).clips;
     expect(clips[0]).toMatchObject({ clipId: 'take-1', gain: 2, name: 'Lead', start: 0.5 });
@@ -606,7 +608,11 @@ describe('Phase 3 refactor: per-clip load isolation', () => {
 
     const trackId = await editor.addTrack({
       name: 'Mixed',
-      clips: [{ src: '/good1.opus' }, { src: '/bad.opus' }, { src: '/good2.opus' }],
+      clips: [
+        { src: '/good1.opus' },
+        { src: '/bad.opus', start: 4 },
+        { src: '/good2.opus', start: 8 },
+      ],
     });
     await settle(editor);
 
@@ -708,7 +714,7 @@ describe('Phase 2: end-to-end engine state assertions', () => {
     editor._stopPlayhead = vi.fn();
     const trackId = await addElementTrack(editor, {
       name: 'T',
-      clips: [{ src: '/a.opus' }, { src: '/b.opus' }],
+      clips: [{ src: '/a.opus' }, { src: '/b.opus', start: 4 }],
     });
     await settle(editor);
     const clipIds = [...trackElement(editor, trackId).querySelectorAll('daw-clip')].map(
@@ -826,7 +832,10 @@ describe('Phase 2: silent no-op warns', () => {
 describe('engine clip-id alignment', () => {
   it('engine clip ids match <daw-clip>.clipId after loading', async () => {
     const { editor } = await setupLoadingEditor();
-    await addElementTrack(editor, { name: 'T', clips: [{ src: '/a.opus' }, { src: '/b.opus' }] });
+    await addElementTrack(editor, {
+      name: 'T',
+      clips: [{ src: '/a.opus' }, { src: '/b.opus', start: 4 }],
+    });
     await settle(editor);
 
     const domClipIds = [...editor.querySelectorAll('daw-clip')].map((c: any) => c.clipId);

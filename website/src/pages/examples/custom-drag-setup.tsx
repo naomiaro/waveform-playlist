@@ -57,7 +57,7 @@ export default function CustomDragSetupExamplePage(): React.ReactElement {
             overflow: 'auto',
           }}>
 {`const sensors = useDragSensors({ touchOptimized });
-const { tracks } = useTimeline();
+const arrangement = useArrangement();
 const { samplesPerPixel } = useZoom();
 const { onDragStart, onDragMove, onDragEnd } = useClipDragHandlers();
 
@@ -66,7 +66,11 @@ const { onDragStart, onDragMove, onDragEnd } = useClipDragHandlers();
   onDragStart={onDragStart}
   onDragMove={onDragMove}
   onDragEnd={onDragEnd}
-  modifiers={[RestrictToHorizontalAxis, ClipCollisionModifier.configure({ tracks, samplesPerPixel })]}
+  modifiers={[
+    RestrictToHorizontalAxis,
+    // The arrangement's tracks: a move stops at a clip still loading
+    ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel }),
+  ]}
 >
   <ClipInteractionOptions enabled={interactive} touchOptimized={touchOptimized}>
     <WaveformEditor />

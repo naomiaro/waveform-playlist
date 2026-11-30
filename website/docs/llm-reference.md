@@ -767,6 +767,22 @@ type ArrangementTrack = Omit<ClipTrack, 'clips'> & { clips: (AudioClip | Loading
 
 isLoadingClip(clip: AudioClip | LoadingClip): clip is LoadingClip;  // True for a clip with no sampleRate
 
+// Where a loading clip lies, in samples at the rate its audio will be decoded at (#859). Its length
+// comes from `duration`, else from `waveformData` (the rest of the file after `offset`), the shorter
+// of the two when both; endSample is null when neither gives one (or they leave no usable length).
+// Null only for a start or a sample rate that is not usable.
+interface LoadingClipSpan { startSample: number; endSample: number | null }
+loadingClipSpan(clip: LoadingClip, sampleRate: number): LoadingClipSpan | null;
+
+// A clip's length from seconds: the rounded end minus the rounded start, so clips that touch in seconds
+// touch in samples. createClipFromSeconds, audioTrack and the arrival of a loading clip use it.
+durationSamplesFromSeconds(startSeconds, durationSeconds, sampleRate): number;
+
+// Punch-in replace over a track that can hold loading clips: loaded clips as carveClipRange does,
+// loading clips in seconds. Keeps the order of the list.
+carveTrackClipRange(clips, rangeStart, rangeEnd, sampleRate): (AudioClip | LoadingClip)[];
+// Clips on a track cannot overlap: the arrangement refuses a track whose clips do (findClipOverlap, engine).
+
 // AudioClip.src?: ClipSource            // The source the clip was loaded from. createClip, createClipFromSeconds
 //                                       // and createClipFromTicks take `src` and carry it onto the clip.
 
@@ -791,7 +807,7 @@ audioTrack(options: AudioTrackOptions): ArrangementTrack;
 // src: '' counts as not given.
 ```
 
-A track whose clips do not match its kind is rejected: the arrangement's `setTracks/addTrack/updateTrack` (and `EditorEngine`'s) throw, before changing anything. The same holds for a clip still loading on a MIDI track, two tracks with one id, or two clips with one id on a track. Under `WebAudioProvider` the throw reaches whoever called the arrangement (#812): from the `useCreateArrangement` initializer it is a render error, for the nearest error boundary ABOVE the component that calls the hook; from `arrangement.addTrack()` in a handler it is that handler's exception. The provider's `onError` is not called for it. `onError` is for an engine or adapter that cannot be built and for an `onReady` that throws (a console error and `onError`; the playlist is ready).
+A track whose clips do not match its kind is rejected: the arrangement's `setTracks/addTrack/updateTrack` (and `EditorEngine`'s) throw, before changing anything. The same holds for a clip still loading on a MIDI track, two tracks with one id, two clips with one id on a track, or clips on a track that overlap (#859; clips that touch are accepted, a clip still loading counts at its span or, of unknown length, at its start). Under `WebAudioProvider` the throw reaches whoever called the arrangement (#812): from the `useCreateArrangement` initializer it is a render error, for the nearest error boundary ABOVE the component that calls the hook; from `arrangement.addTrack()` in a handler it is that handler's exception. The provider's `onError` is not called for it. `onError` is for an engine or adapter that cannot be built and for an `onReady` that throws (a console error and `onError`; the playlist is ready).
 
 ```typescript
 interface TrackState {
@@ -895,7 +911,7 @@ function useArrangementSources(arrangement: Arrangement): ArrangementSourcesValu
 //   pendingCount, failedCount, isLoading }
 ```
 
-`useCreateArrangement` makes one arrangement per component instance and returns it on every render. `init` and `options` are read on the first render only, and only `loadSource` and `undoLimit` are read from the options; the initial tracks are not an undo step. An initializer that throws (a track of the wrong kind, a clip still loading on a MIDI track, a duplicate track id, two clips with one id on a track) throws out of the render, to the nearest error boundary above the calling component, not to a provider's `onError`. Under StrictMode the initializer runs twice and one result is kept. Creating an arrangement fetches nothing: `WebAudioProvider` attaches its first adapter's `AudioContext` as the decode context (and detaches it on unmount or an `<Activity>` hide, which aborts loads in flight; they start again on reveal). `useArrangementTracks` returns `arrangement.getTracks()`, loading clips included, and re-renders when the tracks change, not on a mixer change. `useArrangementSources` returns the same object until a source's status changes or a source is added or dropped. Both take a REQUIRED argument, so they work above the provider.
+`useCreateArrangement` makes one arrangement per component instance and returns it on every render. `init` and `options` are read on the first render only, and only `loadSource` and `undoLimit` are read from the options; the initial tracks are not an undo step. An initializer that throws (a track of the wrong kind, a clip still loading on a MIDI track, a duplicate track id, two clips with one id on a track, clips on a track that overlap) throws out of the render, to the nearest error boundary above the calling component, not to a provider's `onError`. Under StrictMode the initializer runs twice and one result is kept. Creating an arrangement fetches nothing: `WebAudioProvider` attaches its first adapter's `AudioContext` as the decode context (and detaches it on unmount or an `<Activity>` hide, which aborts loads in flight; they start again on reveal). `useArrangementTracks` returns `arrangement.getTracks()`, loading clips included, and re-renders when the tracks change, not on a mixer change. `useArrangementSources` returns the same object until a source's status changes or a source is added or dropped. Both take a REQUIRED argument, so they work above the provider.
 
 ```tsx
 import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
@@ -1533,7 +1549,7 @@ interface UseClipDragHandlersOptions {
 }
 ```
 
-Reads the provider's arrangement (`useArrangement()`) and zoom level (`useZoom().samplesPerPixel`): throws outside `WebAudioProvider` and under `MediaElementProvider` (#812 removed the options `tracks` and `engineRef`, #828 `samplesPerPixel`). A move is one `arrangement.moveClip()` on drop and a trim one `arrangement.trimClip()` on release: each is one undo step, and neither opens a transaction. A move, trim or split made while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. While a trim handle is dragged, each move is constrained by `arrangement.constrainTrimDelta` and drawn as a preview of the dragged clip only (the preview is internal: no exported hook or context reads it); the tracks do not change until the release. Escape (`event.canceled`) clears the preview and changes nothing. From `onDragStart` of a clip to its `onDragEnd` (or the unmount of the component that holds the handlers) `useEditorControls().undo()` / `redo()` do nothing (#848); a setup that calls `onDragStart` must also call `onDragEnd`, or undo stays off until that component unmounts. A move or a trim commits the clip and track picked up at drag start, by their ids (also if the row moves or other clips change position during the drag); a move whose clip is no longer among the track's loaded clips at the drop is dropped with a console warning; `clipIndex` of the drag data is not read. The draggable ids are `clip/<trackId>/<clipId>`, `clip-boundary-left/<trackId>/<clipId>` and `clip-boundary-right/<trackId>/<clipId>` (each part `encodeURIComponent`-encoded). A clip still loading has no handles. Collision detection is handled separately by `ClipCollisionModifier` (passed to DragDropProvider's `modifiers` prop; give it `useTimeline().tracks`). Within one provider mount (the arrangement and the provider's trim preview do not change then) `onDragStart` keeps its identity, `onDragMove` changes with `samplesPerPixel` or the sample rate and `onDragEnd` with `samplesPerPixel`.
+Reads the provider's arrangement (`useArrangement()`) and zoom level (`useZoom().samplesPerPixel`): throws outside `WebAudioProvider` and under `MediaElementProvider` (#812 removed the options `tracks` and `engineRef`, #828 `samplesPerPixel`). A move is one `arrangement.moveClip()` on drop and a trim one `arrangement.trimClip()` on release: each is one undo step, and neither opens a transaction. A move, trim or split made while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. While a trim handle is dragged, each move is constrained by `arrangement.constrainTrimDelta` and drawn as a preview of the dragged clip only (the preview is internal: no exported hook or context reads it); the tracks do not change until the release. Escape (`event.canceled`) clears the preview and changes nothing. From `onDragStart` of a clip to its `onDragEnd` (or the unmount of the component that holds the handlers) `useEditorControls().undo()` / `redo()` do nothing (#848); a setup that calls `onDragStart` must also call `onDragEnd`, or undo stays off until that component unmounts. A move or a trim commits the clip and track picked up at drag start, by their ids (also if the row moves or other clips change position during the drag); a move whose clip is no longer among the track's loaded clips at the drop is dropped with a console warning; `clipIndex` of the drag data is not read. The draggable ids are `clip/<trackId>/<clipId>`, `clip-boundary-left/<trackId>/<clipId>` and `clip-boundary-right/<trackId>/<clipId>` (each part `encodeURIComponent`-encoded). A clip still loading has no handles. Collision detection is handled separately by `ClipCollisionModifier` (passed to DragDropProvider's `modifiers` prop; give it the arrangement's tracks, `() => arrangement.getTracks()`, so a move stops at a clip still loading as the drop does). Within one provider mount (the arrangement and the provider's trim preview do not change then) `onDragStart` keeps its identity, `onDragMove` changes with `samplesPerPixel` or the sample rate and `onDragEnd` with `samplesPerPixel`.
 
 ### useDragSensors
 
@@ -1555,13 +1571,13 @@ Returns configured PointerSensor descriptors for DragDropProvider's `sensors` pr
 ```typescript
 class ClipCollisionModifier extends Modifier {
   static configure(options: {
-    tracks: readonly ClipTrack[] | (() => readonly ClipTrack[]);
+    tracks: readonly ArrangementTrack[] | (() => readonly ArrangementTrack[]);
     samplesPerPixel: number;
   }): PluginDescriptor;
 }
 ```
 
-Collision detection modifier for clip moves — constrains horizontal drag to prevent overlapping clips. Passed to DragDropProvider's `modifiers` array alongside `RestrictToHorizontalAxis`. `tracks` may be a function that returns the current tracks (reading a ref, for example): the configured modifier then keeps its identity while tracks change, so a memoised `modifiers` array is not rebuilt on every edit.
+Collision detection modifier for clip moves — constrains horizontal drag to prevent overlapping clips, with the engine's `trackClipSpans`, as `moveClip` does on the drop. Pass the arrangement's tracks (`() => arrangement.getTracks()`, from `useArrangement()`): a clip still loading is a neighbour where its length is known and at its start where it is not; `useTimeline().tracks` (loaded clips only) is accepted too. Passed to DragDropProvider's `modifiers` array alongside `RestrictToHorizontalAxis`. `tracks` may be a function that returns the current tracks (reading a ref, for example): the configured modifier then keeps its identity while tracks change, so a memoised `modifiers` array is not rebuilt on every edit.
 
 ### SnapToGridModifier
 
@@ -1819,7 +1835,11 @@ interface Arrangement {
   // read
   getTracks(): readonly ArrangementTrack[];             // Loaded clips (AudioClip) and clips still loading (LoadingClip; isLoadingClip). The same array until the tracks change. A track's mixer fields are the values it entered with
   getMixer(): ReadonlyMap<string, TrackMixerValues>;    // Current volume, mute, solo, pan by track id (the stored mute: the take's track's is not forced). The same Map until a value changes, an entry is added or dropped, or an undo, a redo or an abort brings back another state's
-  subscribe(listener: (change: { readonly type: ArrangementChangeType }) => void): () => void; // Once per change (tracks, mix or history), in order, with the kind of change; returns the function that stops it
+  subscribe(listener: (change: ArrangementChangeInfo) => void): () => void; // Once per change (tracks, mix or history), in order, with the kind of change; returns the function that stops it
+  // ArrangementChangeInfo = { readonly type: ArrangementChangeType; readonly removedClips?: readonly { trackId: string; clipId: string }[] }
+  //   removedClips (#859): the clips the change took out of the current tracks by itself because nothing of
+  //   their audio was left after their offset (on a 'load', or on the add/update/set of a clip whose audio was
+  //   loaded already); absent when none; a clip your code removes is never listed
   // ArrangementChangeType = 'set' | 'add' | 'remove' | 'update' | 'reorder' | 'restore' | 'restoreMix' | 'load' | 'mixer' | 'recording' | 'recompute' | 'history'
   readonly tracksVersion: number;                       // Counts changes to the tracks
   readonly mixerVersion: number;                        // Counts the changes of the current mix: the four mixer setters, an undo/redo/abort that brings back other values, the start or end of a take's mute on a current track (not entries added or dropped)
@@ -1839,7 +1859,8 @@ interface Arrangement {
   reorderTrack(trackId: string, toIndex: number): void;
 
   // clips. A clip that is still loading cannot be edited: moveClip/trimClip/splitClip warn and change nothing,
-  // getClipBounds is null, constrainTrimDelta is 0, and loaded clips do not collide with it
+  // getClipBounds is null, constrainTrimDelta is 0; a move or trim of a loaded clip stops at it
+  // (its span, or its start when its length is unknown; #859)
   moveClip(trackId: string, clipId: string, deltaSamples: number): number;  // Returns the delta actually applied
   trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', deltaSamples: number): void;
   splitClip(trackId: string, clipId: string, atSample: number): void; // the left half keeps clipId, the right half gets a new id
@@ -1951,6 +1972,14 @@ interface EngineState {
 
 // Pure operations (also exported for use without EditorEngine):
 import { constrainClipDrag, constrainBoundaryTrim, canSplitAt, splitClip, calculateSplitPoint } from '@waveform-playlist/engine';
+// constrainClipDrag(clip, delta, sortedClips: readonly ClipSpan[], index) and constrainBoundaryTrim(…):
+//   a bound only stops a change towards it; a delta of 0 always changes nothing (#859)
+// trackClipSpans(clips: readonly (AudioClip | LoadingClip)[], sampleRate): ClipSpan[] — what a move or a
+//   trim collides with, sorted: loaded clips as themselves, loading clips as their loadingClipSpan
+//   (one sample at the start when the length is unknown); interface ClipSpan { id; startSample; durationSamples }
+// findClipOverlap(clips): { first: string; second: string } | null — the first two clips that overlap;
+//   createArrangement / setTracks / addTrack / updateTrack throw for a track that has one
+import { trackClipSpans, findClipOverlap } from '@waveform-playlist/engine';
 import { calculateDuration, clampSeekPosition, findClosestZoomIndex } from '@waveform-playlist/engine';
 ```
 

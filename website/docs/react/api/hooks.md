@@ -553,7 +553,7 @@ function Editor() {
 }
 ```
 
-An initializer that throws (a track of the wrong kind, a clip still loading on a MIDI track, a duplicate track id, two clips with one id on a track) throws out of the render, so it lands in the nearest error boundary above the component that calls the hook, not in a provider's `onError`. Under StrictMode the initializer runs twice and one result is kept.
+An initializer that throws (a track of the wrong kind, a clip still loading on a MIDI track, a duplicate track id, two clips with one id on a track, clips on a track that overlap) throws out of the render, so it lands in the nearest error boundary above the component that calls the hook, not in a provider's `onError`. Under StrictMode the initializer runs twice and one result is kept.
 
 Creating an arrangement fetches nothing. A loading clip's source is fetched and decoded once a decode context is attached: `WebAudioProvider` attaches its adapter's `AudioContext` when its first adapter exists, and takes it away again when it unmounts.
 
@@ -1466,14 +1466,15 @@ import {
   ClipCollisionModifier,
   ClipInteractionOptions,
   WaveformEditor,
+  useArrangement,
   useClipDragHandlers,
   useDragSensors,
-  useTimeline,
   useZoom,
 } from '@waveform-playlist/browser';
 
 function EditablePlaylist() {
-  const { tracks } = useTimeline();
+  // The arrangement's tracks: a move stops at a clip still loading, as moveClip does.
+  const arrangement = useArrangement();
   const { samplesPerPixel } = useZoom();
   const sensors = useDragSensors();
 
@@ -1485,7 +1486,10 @@ function EditablePlaylist() {
       onDragStart={onDragStart}
       onDragMove={onDragMove}
       onDragEnd={onDragEnd}
-      modifiers={[RestrictToHorizontalAxis, ClipCollisionModifier.configure({ tracks, samplesPerPixel })]}
+      modifiers={[
+        RestrictToHorizontalAxis,
+        ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel }),
+      ]}
     >
       <ClipInteractionOptions enabled>
         <WaveformEditor />

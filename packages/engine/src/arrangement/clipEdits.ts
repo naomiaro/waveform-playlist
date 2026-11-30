@@ -6,8 +6,9 @@
  */
 
 import type { ArrangementTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
-import { isLoadingClip, sortClipsByTime } from '@waveform-playlist/core';
+import { isLoadingClip } from '@waveform-playlist/core';
 import {
+  trackClipSpans,
   constrainClipDrag,
   constrainBoundaryTrim,
   canSplitAt,
@@ -33,9 +34,13 @@ interface Found {
   clipIndex: number;
 }
 
-/** The clips an edit can touch or collide with. One that is still loading has no samples yet. */
-function loadedClips(track: ArrangementTrack): AudioClip[] {
-  return track.clips.filter((clip): clip is AudioClip => !isLoadingClip(clip));
+/**
+ * What an edit of `clip` collides with, in time order, and where the clip is
+ * in it: the track's loaded clips and the spans of its loading clips (#859).
+ */
+function neighboursOf(track: ArrangementTrack, clip: AudioClip) {
+  const sortedClips = trackClipSpans(track.clips, clip.sampleRate);
+  return { sortedClips, sortedIndex: sortedClips.indexOf(clip) };
 }
 
 /** The loaded clip of that id, or undefined (also for a clip that is still loading). */
@@ -103,8 +108,7 @@ export function constrainTrim(
   const track = tracks.find((t) => t.id === trackId);
   const clip = loadedClip(tracks, trackId, clipId);
   if (!track || !clip) return 0;
-  const sortedClips = sortClipsByTime(loadedClips(track));
-  const sortedIndex = sortedClips.findIndex((c: AudioClip) => c.id === clipId);
+  const { sortedClips, sortedIndex } = neighboursOf(track, clip);
   return constrainBoundaryTrim(
     clip,
     deltaSamples,
@@ -126,8 +130,7 @@ export function moveClip(
   const found = findClip(tracks, trackId, clipId, 'moveClip');
   if (!found) return null;
   const { track, clip, clipIndex } = found;
-  const sortedClips = sortClipsByTime(loadedClips(track));
-  const sortedIndex = sortedClips.findIndex((c: AudioClip) => c.id === clipId);
+  const { sortedClips, sortedIndex } = neighboursOf(track, clip);
   const delta = constrainClipDrag(clip, deltaSamples, sortedClips, sortedIndex);
   if (delta === 0) return null;
 

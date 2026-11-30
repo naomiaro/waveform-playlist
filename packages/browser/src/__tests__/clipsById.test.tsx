@@ -69,6 +69,8 @@ function fakeArrangement(initial: ClipTrack[] = makeTracks()) {
   const fake = {
     tracks: initial,
     getTracks: () => fake.tracks,
+    // An open trim follows changes of the tracks (#859); none are announced here.
+    subscribe: () => () => {},
     constrainTrimDelta: vi.fn((_t: string, _c: string, _b: string, delta: number) => delta),
     trimClip: vi.fn(),
     moveClip: vi.fn(),

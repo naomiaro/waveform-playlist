@@ -1,6 +1,8 @@
 import { snapTickToGrid } from '@waveform-playlist/core';
-import type { AudioClip, SnapTo, MeterEntry } from '@waveform-playlist/core';
-import { constrainClipDrag } from '@waveform-playlist/engine';
+import { isLoadingClip } from '@waveform-playlist/core';
+import type { ArrangementTrack, AudioClip, SnapTo, MeterEntry } from '@waveform-playlist/core';
+import { constrainClipDrag, trackClipSpans } from '@waveform-playlist/engine';
+import type { Arrangement, ClipSpan } from '@waveform-playlist/engine';
 import type { DraggedClip } from './drag-watch';
 import { DRAG_THRESHOLD } from './constants';
 
@@ -17,8 +19,6 @@ export interface ClipEngineContract {
   /** Move a clip; returns the delta actually applied. One undo step. */
   moveClip(trackId: string, clipId: string, deltaSamples: number): number;
   trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', deltaSamples: number): void;
-  /** The loaded clips of each track (a move collides with them, as `moveClip` does). */
-  getState(): { tracks: readonly { id: string; clips: readonly AudioClip[] }[] };
   /** Get a clip's full bounds for trim constraint computation. */
   getClipBounds(trackId: string, clipId: string): ClipBounds | null;
   /** Constrain a trim delta using the engine's collision/bounds logic. */
@@ -44,6 +44,11 @@ export interface ClipPointerHost {
   readonly effectiveSampleRate: number;
   readonly interactiveClips: boolean;
   readonly engine: ClipEngineContract | null;
+  /**
+   * The arrangement played: a move collides with its clips, loading ones
+   * included, as `moveClip` does (#859), and a drag follows its changes.
+   */
+  readonly arrangement: Pick<Arrangement, 'getTracks' | 'subscribe'>;
   readonly shadowRoot: ShadowRoot | null;
   readonly scaleMode: 'temporal' | 'beats';
   readonly ticksPerPixel: number;
@@ -78,7 +83,11 @@ type DragMode = 'move' | 'trim-left' | 'trim-right';
  * during a drag always came from outside.
  *
  * Move: the clip container's `left` follows the pointer, constrained by the
- *   track's other loaded clips as `moveClip` will be; one `moveClip` on release.
+ *   track's other clips, loading ones included, as `moveClip` will be; one
+ *   `moveClip` on release.
+ * A change of the arrangement during a drag (audio arriving next to the clip)
+ *   draws the drag again from the last pointer position (#859), so a release
+ *   with no move after it commits what is drawn.
  * Trim: updates clip container CSS and peaks imperatively during drag, then
  *   applies the cumulative delta to the engine once on release.
  */
@@ -98,9 +107,13 @@ export class ClipPointerHandler {
   private _originalOffsetSamples = 0;
   private _originalDurationSamples = 0;
   private _originalStartSample = 0;
-  // Move: the dragged clip and the track's loaded clips, sorted, at drag start
+  // Move: the dragged clip and what it collides with on its track, sorted
   private _moveClip: AudioClip | null = null;
-  private _moveSorted: AudioClip[] = [];
+  private _moveSorted: readonly ClipSpan[] = [];
+  // The pointer's distance from the drag's start at the last move, and the
+  // function that stops following the arrangement (set while dragging).
+  private _lastDeltaPx = 0;
+  private _stopFollowing: (() => void) | null = null;
 
   constructor(host: ClipPointerHost) {
     this._host = host;
@@ -243,13 +256,8 @@ export class ClipPointerHandler {
       this._originalStartSample = bounds.startSample;
       this._originalOffsetSamples = bounds.offsetSamples;
       this._originalDurationSamples = bounds.durationSamples;
-      if (this._mode === 'move') {
-        const track = engine.getState().tracks.find((t) => t.id === trackId);
-        const clip = track?.clips.find((c) => c.id === clipId) ?? null;
-        if (!track || !clip) return false;
-        this._moveClip = clip;
-        this._moveSorted = [...track.clips].sort((a, b) => a.startSample - b.startSample);
-      }
+      if (this._mode === 'move' && !this._readMoveNeighbours()) return false;
+      this._stopFollowing = this._host.arrangement.subscribe(() => this._onArrangementChange());
     } else {
       console.warn('[dawcore] drag start: engine unavailable, the drag will not be applied');
     }
@@ -268,6 +276,27 @@ export class ClipPointerHandler {
       }
     }
     return true;
+  }
+
+  /** The dragged clip and its neighbours, read from the arrangement now. False when gone. */
+  private _readMoveNeighbours(): boolean {
+    const track = this._host.arrangement
+      .getTracks()
+      .find((t: ArrangementTrack) => t.id === this._trackId);
+    const clip = track?.clips.find(
+      (c): c is AudioClip => c.id === this._clipId && !isLoadingClip(c)
+    );
+    if (!track || !clip) return false;
+    this._moveClip = clip;
+    this._moveSorted = trackClipSpans(track.clips, clip.sampleRate);
+    return true;
+  }
+
+  /** The tracks changed under the drag: draw it again from the last pointer position. */
+  private _onArrangementChange(): void {
+    if (!this._isDragging || this._committing) return;
+    if (this._mode === 'move') this._readMoveNeighbours();
+    this._applyDrag(this._lastDeltaPx);
   }
 
   /** Processes pointermove events during an active drag. */
@@ -290,7 +319,12 @@ export class ClipPointerHandler {
     }
 
     if (!this._isDragging) return;
+    this._applyDrag(totalDeltaPx);
+  }
 
+  /** Draw the drag `totalDeltaPx` from its start, constrained as the release will be. */
+  private _applyDrag(totalDeltaPx: number): void {
+    this._lastDeltaPx = totalDeltaPx;
     const engine = this._host.engine;
     if (!engine) return;
 
@@ -522,5 +556,8 @@ export class ClipPointerHandler {
     this._originalStartSample = 0;
     this._moveClip = null;
     this._moveSorted = [];
+    this._lastDeltaPx = 0;
+    this._stopFollowing?.();
+    this._stopFollowing = null;
   }
 }

@@ -416,7 +416,7 @@ arrangement.canRedo;
 
 `getTracks()` holds each track as it entered: its `volume`, `muted`, `soloed`, `pan` and `panLaw` fields are not updated by the mixer setters. The current values are in `getMixer()`. (`engine.getState().tracks` is the same tracks with the current mix written into those fields and without the clips that are [still loading](#loading-audio).)
 
-A subscriber is called with `{ type }`, the kind of change it was (`ArrangementChangeType` in the [type reference](#typescript)), and reads what changed from the arrangement itself. A listener that takes no argument works as well. It is called after the engine has made its adapter call for that change. Two changes reach subscribers without the adapter being in step: one made with `skipAdapter`, and the `startTick` assignment when an engine attaches, which subscribers hear before that engine sends its first tracks to its adapter. `getMixer()` is also replaced, without a change of `mixerVersion`, when a track with a new ID enters or entries are dropped, and an undo, a redo or an abort replaces it with the mix of the state it returns to. A subscriber that throws is reported with `console.warn` and does not fail the change. `getTracks()` and `getMixer()` return the same object until it changes, so a subscriber can tell what changed by comparing with what it read last time.
+A subscriber is called with `{ type, removedClips? }`: the kind of change it was (`ArrangementChangeType` in the [type reference](#typescript)) and, when the change took clips out by itself because nothing of their audio was left after their `offset`, those clips (`{ trackId, clipId }`). It reads what changed from the arrangement itself. A listener that takes no argument works as well. It is called after the engine has made its adapter call for that change. Two changes reach subscribers without the adapter being in step: one made with `skipAdapter`, and the `startTick` assignment when an engine attaches, which subscribers hear before that engine sends its first tracks to its adapter. `getMixer()` is also replaced, without a change of `mixerVersion`, when a track with a new ID enters or entries are dropped, and an undo, a redo or an abort replaces it with the mix of the state it returns to. A subscriber that throws is reported with `console.warn` and does not fail the change. `getTracks()` and `getMixer()` return the same object until it changes, so a subscriber can tell what changed by comparing with what it read last time.
 
 Make track changes from an event handler (or a listener of `arrangement.sources`), not from inside a `subscribe()` or `statechange` listener: two or more track edits made inside one listener run make an engine send its adapter every track at once (`setTracks`), which can interrupt playback (see [Events](#events)). The same rule holds under the React provider: see [Loading Audio](/docs/react/guides/loading-audio#adding-tracks-at-runtime).
 
@@ -501,7 +501,7 @@ A `src` is a URL string, a `Blob` or a `File`. A string is one source however ma
 #### What a loading clip is, and is not
 
 - It is copied on its way in, stays the same object through every operation on its track, keeps its place among the track's clips and is part of the undo steps. It has no `startTick`.
-- It cannot be edited. `moveClip()`, `trimClip()` and `splitClip()` on it log a console warning (`… is still loading and cannot be edited until its audio has loaded`) and change nothing; `getClipBounds()` returns `null` and `constrainTrimDelta()` returns `0`. A loaded clip that is moved or trimmed does not collide with it.
+- It cannot be edited. `moveClip()`, `trimClip()` and `splitClip()` on it log a console warning (`… is still loading and cannot be edited until its audio has loaded`) and change nothing; `getClipBounds()` returns `null` and `constrainTrimDelta()` returns `0`. A move or a trim of a loaded clip stops at its span: at its start or its end when its length is known (a `duration`, or `waveformData`); when it is not, the clip holds its start (one sample), which nothing may cover.
 - It is an audio clip, whatever else it carries. `createArrangement({ tracks })`, `setTracks()`, `addTrack()` and `updateTrack()` throw for a `kind: 'midi'` track that holds one, with the same error as for a MIDI track that holds a loaded audio clip, and change nothing.
 - An engine neither plays nor reports it. The tracks an adapter is sent and `getState().tracks` are each track without its loading clips, and `getState().duration` counts loaded clips only. Read `arrangement.getTracks()` to draw the clips that are still loading.
 - A change that leaves a track's loaded clips (the same objects in the same order) and its own fields other than the view fields as they were makes no adapter call for that track: adding, replacing or removing a loading clip, a change of a view field, and an undo or a redo of those. The `statechange` is still emitted. `engine.updateTrack(id)` with no track always sends.
@@ -552,7 +552,8 @@ A source is `failed` in two cases:
 | Case | What the tracks show | `error` | How it ends |
 | --- | --- | --- | --- |
 | The load failed: the fetch, the decode, or getting the audio context | No track changes; the clips stay loading clips | What the loader rejected with | `arrangement.retry(src)` starts the load again. Nothing else does |
-| A clip in the current tracks cannot be made from the audio: its `offset` is at or past the end, or its `start`, `offset` or `duration` is not a usable number | That clip stays a loading clip; other clips of the same source are loaded | An `Error` with the message `clip "<id>": <reason>` | When that clip is no longer in the current tracks. `retry()` does nothing |
+| A clip in the current tracks cannot be made from the audio: its `start`, `offset` or `duration` is not a usable number | That clip stays a loading clip; other clips of the same source are loaded | An `Error` with the message `clip "<id>": <reason>` | When that clip is no longer in the current tracks. `retry()` does nothing |
+| Nothing of a clip's audio is left after its `offset` (the offset is at or past the end of the audio) | That clip is removed from every state that holds it, with a console warning; not an undo step, and a step that only added it is dropped | None: the source is not failed (`loaded` while another clip names it; otherwise it leaves `sources`) | Nothing to do |
 
 For the second case, replace or remove the clip with `updateTrack()`: the failure is cleared at once. Only clips in the current tracks count, so an undo step that still holds the clip does not keep the failure, and an undo that brings the clip back brings the failure back.
 
@@ -736,18 +737,29 @@ import {
   splitClip,
   canSplitAt,
   calculateSplitPoint,
+  trackClipSpans,
+  findClipOverlap,
 } from '@waveform-playlist/engine';
 
-// Constrain a drag delta to prevent overlaps
+// What a move or a trim of `clip` collides with: the track's loaded clips and
+// the spans of its clips still loading, in time order
+const sortedClips = trackClipSpans(track.clips, clip.sampleRate);
+const clipIndex = sortedClips.indexOf(clip);
+
+// Constrain a drag delta to prevent overlaps (a delta of 0 never moves the clip)
 const safeDelta = constrainClipDrag(clip, deltaSamples, sortedClips, clipIndex);
 
 // Constrain a boundary trim
-const safeTrim = constrainBoundaryTrim(clip, delta, 'left', sortedClips, index, minDuration);
+const safeTrim = constrainBoundaryTrim(clip, delta, 'left', sortedClips, clipIndex, minDuration);
 
 // Check if a split is valid, then split
 if (canSplitAt(clip, samplePosition, minDuration)) {
   const { left, right } = splitClip(clip, samplePosition); // left.id === clip.id
 }
+
+// Clips on a track cannot overlap: the arrangement refuses a track whose clips
+// do. To check a list first:
+const overlap = findClipOverlap(track.clips); // { first, second } or null
 
 // Snap split point to pixel boundary
 const snapped = calculateSplitPoint(samplePosition, samplesPerPixel);
@@ -1095,7 +1107,7 @@ type ArrangementChangeType =
   | 'reorder' // one track was moved
   | 'restore' // an undo, a redo or an abort changed the tracks (and maybe the mix)
   | 'restoreMix' // an undo, a redo or an abort changed the mix only
-  | 'load' // audio arrived: loading clips became loaded clips
+  | 'load' // audio arrived: loading clips became loaded clips (or were removed: removedClips)
   | 'mixer' // one of the mixer setters changed a volume, mute, solo, pan or pan law
   | 'recording' // a take started or stopped recording onto a track
   | 'recompute' // every track was gone through again: clip positions after a tempo change, or clip ticks when an engine attached
@@ -1103,6 +1115,19 @@ type ArrangementChangeType =
 
 interface ArrangementChangeInfo {
   readonly type: ArrangementChangeType;
+  /**
+   * The clips this change took out of the current tracks by itself, because
+   * nothing of their audio was left after their `offset`: a clip still
+   * loading whose audio arrived (on a 'load'), or one added when its audio
+   * was loaded already (on that 'add', 'update' or 'set'). Absent when there
+   * are none; a clip your code removes is never listed.
+   */
+  readonly removedClips?: readonly ArrangementRemovedClip[];
+}
+
+interface ArrangementRemovedClip {
+  readonly trackId: string;
+  readonly clipId: string;
 }
 
 interface TrackMixerValues {

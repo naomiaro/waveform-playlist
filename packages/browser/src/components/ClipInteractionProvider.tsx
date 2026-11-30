@@ -13,6 +13,7 @@ import {
 import { useBeatsAndBars, getScaleInfo } from '@waveform-playlist/ui-components';
 
 import {
+  useArrangement,
   useAudioSettings,
   useZoom,
   useTimeline,
@@ -82,13 +83,17 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
     return undefined;
   }, [useBeatsSnap, useTimescaleSnap, beatsAndBars, sampleRate, samplesPerPixel]);
 
-  // The modifiers and the track selection on drag start read the loaded
-  // tracks through this ref, so their identity does not change when tracks
-  // do: keyed on tracks, the modifiers array handed to DragDropProvider would
-  // be rebuilt by any clip operation, also one that lands mid-drag.
+  // The track selection on drag start reads the loaded tracks through this
+  // ref, and the modifiers read the arrangement when they run, so their
+  // identity does not change when tracks do: keyed on tracks, the modifiers
+  // array handed to DragDropProvider would be rebuilt by any clip operation,
+  // also one that lands mid-drag.
   const tracksRef = useRef(tracks);
   tracksRef.current = tracks;
-  const getTracks = useCallback(() => tracksRef.current, []);
+  // The move modifier collides with the arrangement's tracks, clips still
+  // loading included, as moveClip does on the drop (#859).
+  const arrangement = useArrangement();
+  const getTracks = useCallback(() => arrangement.getTracks(), [arrangement]);
 
   // Sensors
   const sensors = useDragSensors({ touchOptimized });

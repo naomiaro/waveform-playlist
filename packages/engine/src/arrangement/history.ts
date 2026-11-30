@@ -196,9 +196,31 @@ export function purgeClip(
   return purgeStates(
     history,
     current,
-    stateWithoutClip(history, current, trackId, clipId, base),
+    stateWithoutClip(history, current, trackId, (c) => c.id === clipId, base),
     base
   );
+}
+
+/**
+ * These clip OBJECTS of a track out of every state (#859: a loading clip with
+ * nothing of its audio left, removed when the audio arrives). By object, not
+ * by id: another state can hold a clip of that id that is usable.
+ */
+export function purgeClipObjects(
+  history: History,
+  current: SavedState,
+  trackId: string,
+  clips: ReadonlySet<object>,
+  base: SavedState | null = null
+): {
+  history: History;
+  current: SavedState;
+  base: SavedState | null;
+  /** What the purge made of each state, for one the caller holds (a gesture's). */
+  strip: (state: SavedState) => SavedState;
+} {
+  const strip = stateWithoutClip(history, current, trackId, (c) => clips.has(c), base);
+  return { ...purgeStates(history, current, strip, base), strip };
 }
 
 type SavedTrack = SavedState['tracks'][number];
@@ -218,7 +240,7 @@ export function stateWithoutClip(
   history: History,
   current: SavedState,
   trackId: string,
-  clipId: string,
+  isGone: (clip: SavedTrack['clips'][number]) => boolean,
   base: SavedState | null = null
 ): (state: SavedState) => SavedState {
   const inOrder = [
@@ -238,8 +260,8 @@ export function stateWithoutClip(
     }
     const track = state.tracks.find((t) => t.id === trackId);
     let next: SavedTrack | undefined = track;
-    if (track?.clips.some((c) => c.id === clipId)) {
-      next = { ...track, clips: track.clips.filter((c) => c.id !== clipId) };
+    if (track?.clips.some(isGone)) {
+      next = { ...track, clips: track.clips.filter((c) => !isGone(c)) };
       stripped = true;
     }
     // Once a state was stripped, an equal track next to it is the same object.
@@ -254,6 +276,31 @@ export function stateWithoutClip(
     before = next;
   }
   return (state) => mapped.get(state) ?? state;
+}
+
+/**
+ * Every saved track that has the same fields and the same clip objects as the
+ * current state's track of that id becomes that object (#962, round 7): two
+ * walks over different states (the history and a gesture's saved history)
+ * can make equal tracks of different objects, and `dropRepeats` compares by
+ * identity. Content is not changed; a state with nothing to replace is the
+ * same object.
+ */
+export function withCurrentTracks(history: History, current: SavedState): History {
+  const byId = new Map(current.tracks.map((t) => [t.id, t] as const));
+  const canon = (state: SavedState): SavedState => {
+    let changed = false;
+    const tracks = state.tracks.map((t) => {
+      const now = byId.get(t.id);
+      if (now && now !== t && sameTrackFields(t, now)) {
+        changed = true;
+        return now;
+      }
+      return t;
+    });
+    return changed ? { tracks, mixer: state.mixer } : state;
+  };
+  return mapHistoryStates(history, canon);
 }
 
 /** The same fields as the same values, and the same clip objects in the same order. */

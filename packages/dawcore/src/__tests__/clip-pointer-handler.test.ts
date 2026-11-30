@@ -1,17 +1,29 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ClipPointerHandler } from '../interactions/clip-pointer-handler';
 import type { ClipEngineContract, ClipPointerHost } from '../interactions/clip-pointer-handler';
+import type { ArrangementTrack } from '@waveform-playlist/core';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-function createMockEngine(): ClipEngineContract {
+/**
+ * The engine contract, plus `getState`: the tracks the mock host's
+ * arrangement hands out (#859: a move reads its neighbours there).
+ */
+/** As much of a track as the handler reads. */
+type MockTrack = { id: string; clips: ArrangementTrack['clips'] };
+
+type MockEngine = ClipEngineContract & {
+  getState: ReturnType<typeof vi.fn<() => { tracks: readonly MockTrack[] }>>;
+};
+
+function createMockEngine(): MockEngine {
   return {
     moveClip: vi.fn().mockImplementation((_t: string, _c: string, d: number) => d),
     trimClip: vi.fn(),
     // One track with one loaded clip: a move has no neighbour to stop at.
-    getState: vi.fn().mockReturnValue({
+    getState: vi.fn<() => { tracks: readonly MockTrack[] }>().mockReturnValue({
       tracks: [
         {
           id: 'track-1',
@@ -55,6 +67,12 @@ function createMockHost(
     effectiveSampleRate: 48000,
     interactiveClips: true,
     engine,
+    // The arrangement played: the tracks the mock engine's getState names.
+    arrangement: {
+      getTracks: () =>
+        ((engine as MockEngine | null)?.getState?.().tracks ?? []) as readonly ArrangementTrack[],
+      subscribe: vi.fn(() => () => {}),
+    },
     shadowRoot: shadow,
     scaleMode: 'temporal' as const,
     ticksPerPixel: 24,
@@ -109,7 +127,7 @@ function pointerEvent(
 // ---------------------------------------------------------------------------
 
 describe('ClipPointerHandler', () => {
-  let engine: ClipEngineContract;
+  let engine: MockEngine;
   let host: ReturnType<typeof createMockHost>;
   let handler: ClipPointerHandler;
 
@@ -924,3 +942,83 @@ describe('ClipPointerHandler.isDragging (#848)', () => {
     expect(handler.isDragging).toBe(false);
   });
 });
+
+describe('a drag next to a clip still loading (#859)', () => {
+  const loaded = {
+    id: 'clip-1',
+    startSample: 0,
+    durationSamples: 48000,
+    offsetSamples: 0,
+    sampleRate: 48000,
+    sourceDurationSamples: 96000,
+    gain: 1,
+  };
+
+  /** A host whose arrangement holds `clips` on track-1 and can announce a change. */
+  function setup(clips: ArrangementTrack['clips']) {
+    let current: readonly MockTrack[] = [{ id: 'track-1', clips }];
+    const listeners = new Set<() => void>();
+    const engine = createMockEngine();
+    const host = createMockHost(engine, {
+      arrangement: {
+        getTracks: () => current as readonly ArrangementTrack[],
+        subscribe: (listener: () => void) => {
+          listeners.add(listener);
+          return () => {
+            listeners.delete(listener);
+          };
+        },
+      } as unknown as ClipPointerHost['arrangement'],
+    });
+    const change = (next: ArrangementTrack['clips']) => {
+      current = [{ id: 'track-1', clips: next }];
+      for (const listener of [...listeners]) listener();
+    };
+    return { engine, handler: new ClipPointerHandler(host), change, listeners };
+  }
+
+  it('a move stops at a loading clip of known length', () => {
+    // Loading at 1.5 s: clip-1 (0 to 1 s) moves 0.5 s at most.
+    const { engine, handler } = setup([
+      loaded,
+      { id: 'L', src: 'l.opus', start: 1.5, duration: 1 },
+    ]);
+    handler.tryHandle(
+      makeClipEl('clip-1', 'track-1'),
+      pointerEvent('pointerdown', { clientX: 100 })
+    );
+    handler.onPointerMove(pointerEvent('pointermove', { clientX: 200 }));
+    handler.onPointerUp(pointerEvent('pointerup', { clientX: 200 }));
+    expect(engine.moveClip).toHaveBeenCalledWith('track-1', 'clip-1', 24000);
+  });
+
+  it('audio arriving during a move is drawn at once; the release commits it', () => {
+    // A clip of unknown length at 1.2 s, LEFT of clip-1 (moved to 2 s here).
+    const clip = { ...loaded, startSample: 96000 };
+    const unknown = { id: 'U', src: 'u.opus', start: 1.2 };
+    const { engine, handler, change, listeners } = setup([unknown, clip]);
+    handler.tryHandle(
+      makeClipEl('clip-1', 'track-1'),
+      pointerEvent('pointerdown', { clientX: 100 })
+    );
+    handler.onPointerMove(pointerEvent('pointermove', { clientX: 0 }));
+    // U holds its start: clip-1 may go to 1.2 s + 1 sample.
+    // The audio arrives: U is 1.2 s to 1.7 s, and no pointer move follows.
+    const arrived: AudioClipLike = {
+      id: 'U',
+      startSample: 57600,
+      durationSamples: 24000,
+      offsetSamples: 0,
+      sampleRate: 48000,
+      sourceDurationSamples: 24000,
+      gain: 1,
+    };
+    change([arrived, clip]);
+    handler.onPointerUp(pointerEvent('pointerup', { clientX: 0 }));
+    // clip-1 stops at U's end, 1.7 s (81600), not at 1.2 s + 1 sample.
+    expect(engine.moveClip).toHaveBeenCalledWith('track-1', 'clip-1', 81600 - 96000);
+    expect(listeners.size).toBe(0);
+  });
+});
+
+type AudioClipLike = Extract<ArrangementTrack['clips'][number], { sampleRate: number }>;

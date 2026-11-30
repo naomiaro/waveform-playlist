@@ -23,8 +23,9 @@ export function trackHoldingClip(
 
 /**
  * Move a clip from one track to another: one undo step (a transaction).
- * Returns the error that refused it (a clip of the other kind) and changes
- * nothing then.
+ * Returns the error that refused it (a clip of the other kind, or one that
+ * would overlap a clip of the track it moves to: #859) and changes nothing
+ * then.
  */
 export function moveClipToTrack(
   arrangement: Arrangement,

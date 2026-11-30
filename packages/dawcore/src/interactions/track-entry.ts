@@ -2,10 +2,16 @@
  * How a track the page (or an editor method) declared becomes a track of the
  * editor's arrangement (#848): each audio clip a `LoadingClip` that the
  * arrangement loads, each MIDI clip a loaded clip built at the editor's
- * sample rate, a clip of the wrong kind refused. Pure functions; the editor
+ * sample rate, a clip of the wrong kind or one that overlaps another refused.
+ * Pure functions; the editor
  * calls the arrangement.
  */
-import { createClip, createTrack, isDecidedPanLaw } from '@waveform-playlist/core';
+import {
+  createClip,
+  createTrack,
+  durationSamplesFromSeconds,
+  isDecidedPanLaw,
+} from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
   AudioClip,
@@ -14,6 +20,7 @@ import type {
   MidiNoteData,
   TrackKind,
 } from '@waveform-playlist/core';
+import { findClipOverlap } from '@waveform-playlist/engine';
 import type { TrackMixerValues } from '@waveform-playlist/engine';
 import type { ClipDescriptor, StoredTrackDescriptor } from '../types';
 import { isDomClip } from '../types';
@@ -106,8 +113,12 @@ export function buildMidiClip(clipDesc: ClipDescriptor, sampleRate: number): Aud
   const sourceDurationSamples = Math.ceil(
     Math.max(noteSpanSeconds, clipDesc.duration, 1) * sampleRate
   );
+  // The rounded end minus the rounded start (#859): clips that touch in
+  // seconds touch in samples.
   const requestedDurationSamples =
-    clipDesc.duration > 0 ? Math.round(clipDesc.duration * sampleRate) : sourceDurationSamples;
+    clipDesc.duration > 0
+      ? durationSamplesFromSeconds(clipDesc.start, clipDesc.duration, sampleRate)
+      : sourceDurationSamples;
   const clip = createClip({
     startSample: Math.round(clipDesc.start * sampleRate),
     durationSamples: requestedDurationSamples,
@@ -148,7 +159,37 @@ export function withClipId(clipDesc: ClipDescriptor): ClipDescriptor & { clipId:
   return { ...clipDesc, clipId: crypto.randomUUID() };
 }
 
-/** A clip of the descriptor that was refused for its kind. */
+/**
+ * The error for `clip` among `clips` of one track when it would overlap one
+ * of them (#859: clips on a track do not overlap; the arrangement's rule,
+ * `findClipOverlap`), or null.
+ */
+export function clipOverlapError(
+  trackName: string,
+  clips: readonly (AudioClip | LoadingClip)[],
+  clip: AudioClip | LoadingClip,
+  clipLabel: string
+): Error | null {
+  const overlap = findClipOverlap([...clips, clip]);
+  if (!overlap) return null;
+  const other = overlap.first === clip.id ? overlap.second : overlap.first;
+  return new Error(
+    'clip "' +
+      clipLabel +
+      '" overlaps clip "' +
+      other +
+      '" on track "' +
+      trackName +
+      '". Clips on a track cannot overlap: give it a start after the other ends.'
+  );
+}
+
+/** A MIDI clip is one with notes (core's `clipKind`); a loading clip is audio. */
+function isMidiClip(clip: AudioClip | LoadingClip): boolean {
+  return 'midiNotes' in clip && clip.midiNotes != null;
+}
+
+/** A clip of the descriptor that was refused for its kind or for an overlap. */
 export interface RefusedClip {
   clipId: string;
   error: Error;
@@ -164,16 +205,25 @@ export interface BuiltTrack {
 /**
  * The arrangement track for a declared track: `trackId`, its name, kind and
  * the mix it enters with; a loading clip per audio clip and a loaded clip per
- * MIDI clip. A clip of the wrong kind is left out and listed in `refused`
- * (the arrangement throws for a track that holds both kinds).
+ * MIDI clip. A clip of the wrong kind, or one that overlaps an earlier clip
+ * of the descriptor (#859), is left out and listed in `refused` (the
+ * arrangement throws for a track that holds both kinds or overlapping clips).
  */
 export function buildArrangementTrack(
   trackId: string,
   descriptor: StoredTrackDescriptor,
   mix: TrackMixerValues,
-  sampleRate: number
+  sampleRate: number,
+  /**
+   * The clip another track holds under this id, when the page moved its
+   * `<daw-clip>` here: the editor takes that clip over as it is, so the
+   * overlap check compares where it IS, not where its element declares it.
+   */
+  heldOf: (clipId: string) => AudioClip | LoadingClip | undefined = () => undefined
 ): BuiltTrack {
   const clips: (AudioClip | LoadingClip)[] = [];
+  // Where each accepted clip will be: the held clip for one taken over.
+  const placed: (AudioClip | LoadingClip)[] = [];
   const refused: RefusedClip[] = [];
   let changed = false;
   const descClips = descriptor.clips.map((clipDesc) => {
@@ -185,8 +235,26 @@ export function buildArrangementTrack(
       typeof source === 'string' ? source : source instanceof File ? source.name : '';
     const label = identified.name || sourceName || identified.clipId;
     const kindError = clipKindError(descriptor.name, descriptor.kind, isMidi, label);
-    if (kindError) refused.push({ clipId: identified.clipId, error: kindError });
-    else clips.push(isMidi ? buildMidiClip(identified, sampleRate) : buildLoadingClip(identified));
+    if (kindError) {
+      refused.push({ clipId: identified.clipId, error: kindError });
+      return identified;
+    }
+    const clip = isMidi ? buildMidiClip(identified, sampleRate) : buildLoadingClip(identified);
+    const held = heldOf(identified.clipId);
+    if (held && isMidiClip(held) !== (descriptor.kind === 'midi')) {
+      // Held by another track and of the other kind: the editor refuses to
+      // take it over (`daw-clip-error` there), so it is nowhere on this track.
+      clips.push(clip);
+      return identified;
+    }
+    const where = held ?? clip;
+    const overlapError = clipOverlapError(descriptor.name, placed, where, label);
+    if (overlapError) {
+      refused.push({ clipId: identified.clipId, error: overlapError });
+    } else {
+      clips.push(clip);
+      placed.push(where);
+    }
     return identified;
   });
   const { panLaw, ...fields } = mix;

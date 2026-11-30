@@ -6,15 +6,18 @@ export {
   attachDecodeContext,
   createArrangement,
   defaultLoadSource,
+  findClipOverlap,
   isArrangement,
 } from './arrangement';
 export type {
   Arrangement,
   ArrangementChangeInfo,
+  ArrangementRemovedClip,
   ArrangementChangeType,
   ArrangementSourceState,
   ArrangementSourcesValue,
   ClipBounds,
+  ClipOverlap,
   CreateArrangementOptions,
   LoadSource,
   MixerChangeOptions,

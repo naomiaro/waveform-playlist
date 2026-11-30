@@ -10,6 +10,7 @@
  * length, or when a time is not a usable number. Its sample positions and
  * `sampleRate` are at `contextSampleRate`, whatever the rate of the peaks.
  */
+import { loadingClipSpan } from '@waveform-playlist/core';
 import type { LoadingClip } from '@waveform-playlist/core';
 import type WaveformData from 'waveform-data';
 import type { ClipPeaks, TrackClipPeaks } from '../WebAudioProvider';
@@ -39,10 +40,6 @@ function sameOptions(a: PlaceholderPeaksOptions, b: PlaceholderPeaksOptions): bo
   );
 }
 
-function isTime(value: number | undefined): boolean {
-  return value === undefined || (Number.isFinite(value) && value >= 0);
-}
-
 function usableWaveformData(clip: LoadingClip): WaveformData | undefined {
   const data = clip.waveformData as WaveformData | undefined;
   if (!data) return undefined;
@@ -59,33 +56,19 @@ function build(
   trackName: string,
   options: PlaceholderPeaksOptions
 ): ClipPeaks | null {
-  const wdata = usableWaveformData(clip);
-  // A null duration is "not given", as in the engine's resolveLoadingClip: plain
-  // JavaScript or JSON input can carry one although the type does not.
-  const duration = (clip.duration as number | null | undefined) ?? undefined;
-  if (duration === undefined && !wdata) return null;
-  if (!isTime(clip.start) || !isTime(clip.offset) || !isTime(duration)) return null;
-  // The geometry is at the context's rate, also for peaks at another rate:
-  // the audio is decoded at the context's rate, so that is the rate of the
-  // loaded clip this record stands in for (B1, #812).
+  // The context's rate: the audio is decoded at it, so that is the rate of
+  // the loaded clip this record stands in for (B1, #812), also for peaks at
+  // another rate. Where the box lies is core's `loadingClipSpan`, the span the
+  // engine's moves and trims collide with (#859); null when its length is
+  // not known (no duration, no usable peaks) or a time is not usable.
   const rate = options.contextSampleRate;
-  if (!(Number.isFinite(rate) && rate > 0)) return null;
-
-  const startSample = Math.round((clip.start ?? 0) * rate);
+  const span = loadingClipSpan(clip, rate);
+  if (!span || span.endSample === null) return null;
+  const { startSample } = span;
+  const durationSamples = span.endSample - startSample;
   const offsetSamples = Math.round((clip.offset ?? 0) * rate);
-  // With peaks the clip cannot be longer than the file: the same cut as the
-  // loaded clip's, the file's length in seconds at the context's rate. An
-  // offset at or past the end leaves no samples (`rest` < 1), which gives null
-  // below.
-  const total = wdata ? Math.ceil(wdata.duration * rate) : undefined;
-  const rest = total === undefined ? undefined : total - offsetSamples;
-  const wanted = duration === undefined ? rest : Math.round(duration * rate);
-  const durationSamples =
-    rest === undefined ? (wanted as number) : Math.min(wanted as number, rest);
-  if (![startSample, offsetSamples, durationSamples, total ?? 0].every(Number.isSafeInteger)) {
-    return null;
-  }
-  if (durationSamples < 1) return null;
+  if (!Number.isSafeInteger(offsetSamples)) return null;
+  const wdata = usableWaveformData(clip);
 
   // Converted to the file's own sample positions through the ratio of the two
   // rates, as for a loaded clip drawn from its own peaks.

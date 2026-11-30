@@ -257,7 +257,7 @@ You can apply just a fade in or just a fade out:
 
 ### For Crossfades
 
-When overlapping clips (one fading out while another fades in):
+Clips on one track cannot overlap (the arrangement refuses a track whose clips do). For a crossfade, put the two clips on two tracks, overlapping in time, one fading out while the other fades in:
 
 - Use **S-Curve** on both for the smoothest transition
 - Ensure fade durations match the overlap duration

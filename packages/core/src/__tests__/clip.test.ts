@@ -806,3 +806,58 @@ describe('src on created clips', () => {
     expect('src' in clip).toBe(false);
   });
 });
+
+describe('createClipFromSeconds: round-end without changing what ran past the source (#962 review)', () => {
+  const RATE = 48000;
+  const buffer = (length: number) =>
+    ({ sampleRate: RATE, length, duration: length / RATE, numberOfChannels: 1 }) as AudioBuffer;
+
+  it('the rest of a buffer from an offset never ends past the buffer', () => {
+    for (let i = 0; i < 20000; i++) {
+      const length = RATE + Math.floor(Math.random() * 100 * RATE);
+      const audioBuffer = buffer(length);
+      const offset = Math.random() * (audioBuffer.duration - 0.01);
+      const clip = createClipFromSeconds({
+        audioBuffer,
+        startTime: Math.random() * 50,
+        duration: audioBuffer.duration - offset,
+        offset,
+      });
+      expect(clip.offsetSamples + clip.durationSamples).toBeLessThanOrEqual(length);
+    }
+  });
+
+  it('a duration that already ran past the source keeps its length (within a sample)', () => {
+    const audioBuffer = buffer(5 * RATE);
+    expect(createClipFromSeconds({ audioBuffer, startTime: 0, duration: 10 }).durationSamples).toBe(
+      10 * RATE
+    );
+    expect(
+      createClipFromSeconds({ audioBuffer, startTime: 0, offset: 4, duration: 3 }).durationSamples
+    ).toBe(3 * RATE);
+    // An offset at or past the end: the length it had, never 0 or negative.
+    expect(
+      createClipFromSeconds({ audioBuffer, startTime: 0, offset: 6, duration: 1 }).durationSamples
+    ).toBe(RATE);
+    // No duration: the whole source's length, as before.
+    expect(createClipFromSeconds({ audioBuffer, startTime: 0, offset: 1 }).durationSamples).toBe(
+      5 * RATE
+    );
+  });
+
+  it('within one sample of the duration rounded by itself, and never 0 or negative', () => {
+    for (let i = 0; i < 20000; i++) {
+      const startTime = Math.random() * 50;
+      const duration = 0.01 + Math.random() * 20;
+      const clip = createClipFromSeconds({
+        startTime,
+        duration,
+        sampleRate: RATE,
+        sourceDuration: Math.random() * 30,
+        offset: Math.random() * 10,
+      });
+      expect(Math.abs(clip.durationSamples - Math.round(duration * RATE))).toBeLessThanOrEqual(1);
+      expect(clip.durationSamples).toBeGreaterThan(0);
+    }
+  });
+});

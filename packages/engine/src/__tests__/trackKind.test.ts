@@ -102,7 +102,10 @@ describe('a track holds one kind of clip (#756)', () => {
 
     engine.setTracks([good, midi, makeTrack('e', 'midi', [])]);
     engine.addTrack(makeTrack('e2', 'audio', []));
-    engine.updateTrack('m', { ...midi, clips: [midiClip('c2'), midiClip('c3')] });
+    engine.updateTrack('m', {
+      ...midi,
+      clips: [midiClip('c2'), { ...midiClip('c3'), startSample: 44100 }],
+    });
 
     expect(adapter.setTracks).toHaveBeenCalledTimes(1);
     expect(adapter.addTrack).toHaveBeenCalledTimes(1);
