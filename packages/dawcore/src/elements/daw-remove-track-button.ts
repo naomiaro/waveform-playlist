@@ -1,0 +1,40 @@
+import { css } from 'lit';
+import { customElement } from 'lit/decorators.js';
+import { TrackActionButtonElement } from './track-action-button-element';
+import type { ResolvedTrackControlStrings } from './track-control-strings';
+
+/**
+ * A track's remove button, usable anywhere on the page: `for` names a
+ * `<daw-track>` by DOM id, or `trackId` + `editor` name a track. Its content
+ * is what it draws (default `×`); the spoken name and title are the editor's
+ * `trackControlStrings.removeTrack(name)` (default `Remove track <name>`),
+ * replaced by `label`, not by the content. Click removes the track with
+ * `editor.removeTrack()`.
+ */
+@customElement('daw-remove-track-button')
+export class DawRemoveTrackButtonElement extends TrackActionButtonElement {
+  static styles = [
+    TrackActionButtonElement.styles,
+    css`
+      button:hover {
+        color: #d08070;
+      }
+    `,
+  ];
+  protected readonly _glyph = '×';
+  protected _spokenWord(strings: ResolvedTrackControlStrings, trackName: string): string {
+    return strings.removeTrack(trackName);
+  }
+  protected _enabled(): boolean {
+    return true;
+  }
+  protected _act(): void {
+    this._linkedHost!.removeTrack(this._linkedTrackId!);
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'daw-remove-track-button': DawRemoveTrackButtonElement;
+  }
+}

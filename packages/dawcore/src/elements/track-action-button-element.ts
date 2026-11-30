@@ -1,0 +1,87 @@
+/**
+ * The base of the track action buttons (`<daw-remove-track-button>`, and the
+ * move button and the grip): a `<button part="control">` drawing its content,
+ * else a glyph, and named by the editor's words. The button's content is the
+ * default slot (an `<svg>` icon, a word); it does not replace the spoken name,
+ * `label` does.
+ *
+ * One action path: `_act` is called from the inner button's event named by
+ * `_actionEvent` (`click`, or `pointerdown` for the grip), after the enabled
+ * state is read again at that moment (a click behind a redraw that has not
+ * happened yet must not act on a track that is gone).
+ */
+import { LitElement, html, css } from 'lit';
+import type { CSSResultGroup } from 'lit';
+import { TrackLinkedElement } from './track-linked-element';
+import type { ResolvedTrackControlStrings } from './track-control-strings';
+
+export abstract class TrackActionButtonElement extends TrackLinkedElement {
+  static shadowRootOptions: ShadowRootInit = {
+    ...LitElement.shadowRootOptions,
+    delegatesFocus: true,
+  };
+
+  /** What the slot shows when the page gives no content. */
+  protected abstract readonly _glyph: string;
+  /** The spoken name and title: the strings' word for `trackName` (never `''`). */
+  protected abstract _spokenWord(strings: ResolvedTrackControlStrings, trackName: string): string;
+  /** Whether the button is enabled beyond a state and an editor (read at render and at action time). */
+  protected abstract _enabled(): boolean;
+  /** The action, called from the inner button's `_actionEvent`. */
+  protected abstract _act(e: Event): void;
+
+  /** The inner button's event that acts. */
+  protected readonly _actionEvent: 'click' | 'pointerdown' = 'click';
+
+  static styles: CSSResultGroup = css`
+    :host {
+      display: inline-flex;
+    }
+    :host([hidden]) {
+      display: none;
+    }
+    button {
+      background: none;
+      border: none;
+      color: var(--daw-controls-text, #c49a6c);
+      cursor: pointer;
+      padding: 0 2px;
+      font: inherit;
+      font-size: 14px;
+      line-height: 1;
+      opacity: 0.4;
+    }
+    button:hover {
+      opacity: 1;
+    }
+    button:disabled {
+      opacity: 0.3;
+      cursor: default;
+    }
+  `;
+
+  private get _isEnabled(): boolean {
+    return this._linkedHost !== null && this._state !== null && this._enabled();
+  }
+
+  private _on = (e: Event) => {
+    if (e.type !== this._actionEvent) return;
+    if (!this._isEnabled) return;
+    this._act(e);
+  };
+
+  render() {
+    const name =
+      this.label || this._spokenWord(this._strings, this._trackName || this._strings.untitledTrack);
+    return html`<button
+      part="control"
+      aria-label=${name}
+      title=${name}
+      ?disabled=${!this._isEnabled}
+      @click=${this._on}
+      @pointerdown=${this._on}
+    >
+      <slot><span aria-hidden="true">${this._glyph}</span></slot>
+    </button>`;
+  }
+}
