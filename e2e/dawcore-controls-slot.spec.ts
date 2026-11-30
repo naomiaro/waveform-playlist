@@ -5,9 +5,17 @@
  * The unit tests (happy-dom) cover the logic through the arguments of
  * `slot.assign()`; happy-dom cannot show what is drawn, and an event from a
  * manually slotted node skips the slot there. These tests are about boxes,
- * drawn or not drawn, real pointer and focus paths and real moves, in
- * Chromium. "Not drawn" is a 0 x 0 `getBoundingClientRect()`: what an
- * element assigned to no slot measures.
+ * drawn or not drawn, and real pointer and focus paths, in Chromium. "Not
+ * drawn" is a 0 x 0 `getBoundingClientRect()`: what an element assigned to
+ * no slot measures.
+ *
+ * This file: one editor's rows (drawn, clipped, selecting, dragging, switching
+ * between strip and content), the lifecycle cases that need drawing
+ * (handed-in, detached, removed, trailing slot, comments, wrapped tracks, a
+ * track in no editor, two children) and the container query.
+ * dawcore-controls-slot-moves.spec.ts has the moves: a <daw-track> moved
+ * (moveBefore, append) into a second editor, a waiting track in a new
+ * editor, the editor reparented, a grip moved mid-drag.
  *
  * The container query runs in Chromium, Firefox and WebKit; it builds its own
  * editor with a MIDI track and no clips, because Playwright's WebKit loads no
@@ -356,61 +364,6 @@ test.describe('dawcore: custom track-controls rows (#484)', () => {
     await expect.poll(async () => notDrawn(await rectOf(page, '#bass-content'))).toBe(true);
   });
 
-  test('moveBefore() of a <daw-track> with nested controls: its row moves; the controls act on it', async ({
-    page,
-  }) => {
-    const lead = await trackIdOf(page, '#lead');
-    await addSecondEditor(page, '');
-    await page.evaluate(() => {
-      const second = document.querySelector('#second') as unknown as Editor;
-      second.moveBefore(document.querySelector('#lead')!, null);
-    });
-    await waitForRows(page, 1, '#second');
-    await waitForRows(page, TRACK_COUNT - 1);
-    expect(await rowKind(page, lead)).toBeNull();
-    await expectDrawnInRow(page, '#lead', '#second');
-
-    await page.locator('#lead daw-mute-button').click();
-    await expect
-      .poll(() => page.evaluate(() => (document.querySelector('#lead') as TrackEl).muted))
-      .toBe(true);
-  });
-
-  test('the <daw-track> appended to a second editor: its row moves; nested controls act there', async ({
-    page,
-  }) => {
-    const drums = await trackIdOf(page, '#drums');
-    await addSecondEditor(page, '');
-    await page.evaluate(() =>
-      document.querySelector('#second')!.append(document.querySelector('#drums')!)
-    );
-    await waitForRows(page, 1, '#second');
-    await waitForRows(page, TRACK_COUNT - 1);
-    expect(await rowKind(page, drums)).toBeNull();
-    await expectDrawnInRow(page, '#drums', '#second');
-
-    // The mute in <app-row>'s shadow root relinked to the track in its new editor.
-    await page.locator('#drums app-row daw-mute-button').click();
-    await expect
-      .poll(() => page.evaluate(() => (document.querySelector('#drums') as TrackEl).muted))
-      .toBe(true);
-  });
-
-  test('editor reparented: the custom rows come back with their content', async ({ page }) => {
-    await page.evaluate(() => {
-      const editor = document.querySelector('#editor')!;
-      const holder = document.createElement('div');
-      holder.id = 'holder';
-      editor.before(holder);
-      holder.append(editor);
-    });
-    expect(await page.evaluate(() => document.querySelector('#editor')!.parentElement!.id)).toBe(
-      'holder'
-    );
-    await waitForRows(page, TRACK_COUNT);
-    for (const track of CUSTOM) await expectDrawnInRow(page, track);
-  });
-
   test('a handed-in arrangement holding a page id: the strip; the content not drawn', async ({
     page,
   }) => {
@@ -445,44 +398,6 @@ test.describe('dawcore: custom track-controls rows (#484)', () => {
         .poll(async () => notDrawn(await rectOf(page, `${track} > [slot="controls"]`)))
         .toBe(true);
     }
-  });
-
-  test('a waiting track (adapter set later) with content: no row; the content not drawn; drawn in its row after entry', async ({
-    page,
-  }) => {
-    await addSecondEditor(
-      page,
-      '<daw-track id="waiting" name="Waiting" kind="midi">' +
-        '<div slot="controls" id="waiting-content"><button>Waiting</button></div></daw-track>',
-      false
-    );
-    // Both elements have rendered (the track's slot holds the content) and painted.
-    const state = await page.evaluate(async () => {
-      const second = document.querySelector('#second') as unknown as Editor;
-      const track = document.querySelector('#waiting') as unknown as TrackEl;
-      await track.updateComplete;
-      await second.updateComplete;
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const r = document.querySelector('#waiting-content')!.getBoundingClientRect();
-      return {
-        slotted: track.shadowRoot!.querySelector('slot')!.assignedElements().length,
-        rows: second.shadowRoot!.querySelectorAll('.controls-row').length,
-        box: { x: r.x, y: r.y, width: r.width, height: r.height },
-      };
-    });
-    expect(state.slotted).toBe(1);
-    expect(state.rows).toBe(0);
-    expect(notDrawn(state.box)).toBe(true);
-
-    await page.evaluate(() => {
-      const first = document.querySelector('#editor') as unknown as Editor;
-      const Adapter = first.adapter!.constructor as new (ctx: AudioContext) => object;
-      (document.querySelector('#second') as unknown as Editor).adapter = new Adapter(
-        new AudioContext({ sampleRate: 48000 })
-      );
-    });
-    await waitForRows(page, 1, '#second');
-    await expectDrawnInRow(page, '#waiting', '#second');
   });
 
   test('a detached track (Undo of its arrival) with content: no row; the content not drawn', async ({
@@ -740,47 +655,6 @@ test.describe('dawcore: custom track-controls rows (#484)', () => {
       // stack: the second starts where the first ends.
       expect(second!.y).toBeGreaterThanOrEqual(first!.y + first!.height - TOLERANCE);
     }).toPass({ timeout: 5000 });
-  });
-
-  test('a grip moved with moveBefore() mid-drag cancels the drag; the next drag works', async ({
-    page,
-  }) => {
-    const hasMoveBefore = await page.evaluate(
-      () => typeof (Element.prototype as { moveBefore?: unknown }).moveBefore === 'function'
-    );
-    test.skip(!hasMoveBefore, 'this browser has no Element.prototype.moveBefore');
-    const order = await trackNames(page);
-    const lead = await trackIdOf(page, '#lead');
-    await dragToRow(page, page.locator('#lead daw-track-grip'), 0, 1);
-    await expect
-      .poll(() => rowOf(page, lead).evaluate((el) => (el as HTMLElement).style.transform))
-      .not.toBe('');
-    // A framework move inside the row's own content, with the button held.
-    await page.evaluate(() => {
-      const grip = document.querySelector('#lead daw-track-grip')!;
-      const parent = grip.parentElement as HTMLElement & {
-        moveBefore(n: Node, c: Node | null): void;
-      };
-      parent.moveBefore(grip, parent.firstChild);
-    });
-    await page.mouse.up();
-    await expect
-      .poll(() =>
-        page.evaluate(() =>
-          [
-            ...document
-              .querySelector('#editor')!
-              .shadowRoot!.querySelectorAll<HTMLElement>('.controls-row, .track-row'),
-          ].map((el) => el.style.transform)
-        )
-      )
-      .toEqual(Array(TRACK_COUNT * 2).fill(''));
-    await page.waitForTimeout(300);
-    expect(await trackNames(page)).toEqual(order);
-
-    await dragToRow(page, page.locator('#lead daw-track-grip'), 0, 1);
-    await page.mouse.up();
-    await expect.poll(() => trackNames(page)).toEqual([order[1], order[0], ...order.slice(2)]);
   });
 });
 
