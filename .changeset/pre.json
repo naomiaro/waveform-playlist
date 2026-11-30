@@ -53,6 +53,7 @@
     "dawcore-key-binding-from-core",
     "dawcore-midi-signal-doc",
     "dawcore-time-parse-null",
+    "dawcore-track-control-elements",
     "derive-peaks-and-duration",
     "device-pixel-ratio-provider",
     "drop-playlist-names",
