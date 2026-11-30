@@ -146,6 +146,12 @@ import { extractPeaks } from '../workers/waveformDataUtils';
 import { ScrollSyncController } from '../controllers/scroll-sync-controller';
 import { PlaybackAnimationController } from '../controllers/playback-animation-controller';
 import { installCommand } from '../utils/install-command';
+import { warnOnce } from '../utils/transport-capability';
+import type { TrackControlState } from '../interactions/track-control-host';
+import {
+  DEFAULT_RESOLVED_TRACK_CONTROL_STRINGS,
+  type ResolvedTrackControlStrings,
+} from './track-control-strings';
 
 /** Height of the ruler band — single source for the ruler element and the header row. */
 const RULER_HEIGHT = 30;
@@ -666,6 +672,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     this._handedIn = next;
     // The selection names no track the arrangement now played lacks.
     this._clearSelectionIfUnlisted();
+    // The track controls follow the arrangement now played.
+    this._unfollowForControls();
+    this._followForControls();
     // A new load cycle: every track of the arrangement now played is announced.
     this._announcer = new LoadAnnouncer((event) => this.dispatchEvent(event));
     this._follow(this._arrangement);
@@ -674,6 +683,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     this._recomputeDuration();
     this._refreshLinkStates();
     this._announceLoading();
+    this._notifyTrackControls();
     this.requestUpdate();
   }
   /** @internal */
@@ -1468,6 +1478,62 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     const el = this._trackElements.get(trackId);
     return el ? mixOfElement(el) : DEFAULT_TRACK_MIX;
   }
+  // --- Track controls (interactions/track-control-host.ts) ---
+  /** The listeners of the track-control elements linked to this editor. */
+  private _controlListeners = new Set<() => void>();
+  /**
+   * The arrangement subscription that drives them, held while any listens:
+   * also while the editor is out of the page (its own follower is off then),
+   * so a change through one element is drawn by another.
+   */
+  private _stopControlFollow: (() => void) | null = null;
+  /** @internal */
+  _subscribeTrackControls(listener: () => void): () => void {
+    this._controlListeners.add(listener);
+    this._followForControls();
+    return () => {
+      this._controlListeners.delete(listener);
+      if (this._controlListeners.size === 0) this._unfollowForControls();
+    };
+  }
+  private _followForControls(): void {
+    if (this._stopControlFollow || this._controlListeners.size === 0) return;
+    this._stopControlFollow = this._arrangement.subscribe(() => this._notifyTrackControls());
+  }
+  private _unfollowForControls(): void {
+    this._stopControlFollow?.();
+    this._stopControlFollow = null;
+  }
+  /** @internal Call every listener; one that throws is warned once and the others still run. */
+  _notifyTrackControls(): void {
+    for (const listener of [...this._controlListeners]) {
+      try {
+        listener();
+      } catch (err) {
+        warnOnce(this, '[dawcore] A track control failed to follow a change: ' + String(err));
+      }
+    }
+  }
+  /** @internal What a control draws; null when the editor neither holds nor waits for the track. */
+  _trackControlState(trackId: string): TrackControlState | null {
+    if (this._trackLinkState(trackId) === 'detached' || !this._listsTrack(trackId)) return null;
+    const entered = this._arrangement.getTracks().find((t) => t.id === trackId);
+    return {
+      mix: this._mixOf(trackId),
+      name: entered ? (entered.name ?? '') : this._waitingTrackName(trackId),
+      recording: this._arrangement.recordingTrackIds.has(trackId),
+    };
+  }
+  /** The name a waiting track will enter with. */
+  private _waitingTrackName(trackId: string): string {
+    const pending = this._pending.get(trackId);
+    if (!pending) return '';
+    return 'element' in pending ? pending.element.name || 'Untitled' : pending.descriptor.name;
+  }
+  /** @internal The app's strings resolved over English. */
+  _trackControlStrings(): ResolvedTrackControlStrings {
+    return DEFAULT_RESOLVED_TRACK_CONTROL_STRINGS;
+  }
   // --- Element links (#848, interactions/element-links.ts) ---
   /** @internal */
   _trackLinkState(trackId: string): LinkState {
@@ -2196,6 +2262,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     if (!trackId) return;
     const trackEl = (e.target as HTMLElement).closest('daw-track') as DawTrackElement | null;
     if (!trackEl) return;
+    // A waiting track's declaration changed: no arrangement delivery says so.
+    if (this._pending.has(trackId)) this._notifyTrackControls();
     // A track that has not entered is read when it enters; one an Undo took
     // out keeps what it had (#848).
     const old = this._extras.get(trackId);
@@ -3833,6 +3901,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       if (partial.soloed !== undefined) el.soloed = partial.soloed;
       if (partial.renderMode !== undefined) el.renderMode = partial.renderMode;
       if (partial.spectrogramConfig !== undefined) el.spectrogramConfig = partial.spectrogramConfig;
+      // No arrangement delivery carries a declaration change.
+      this._notifyTrackControls();
       return;
     }
     const { descriptor, mix } = pending;
@@ -3858,6 +3928,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
         panLaw: partial.panLaw !== undefined ? declaredPanLaw(partial.panLaw) : mix.panLaw,
       },
     });
+    this._notifyTrackControls();
   }
   /**
    * Add a clip to a track (with or without an element) and resolve with its

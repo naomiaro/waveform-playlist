@@ -1,0 +1,44 @@
+/**
+ * The internal channel between `<daw-editor>` and the track-control elements
+ * (`<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`,
+ * `<daw-pan-slider>`, and the strip that is made of them). The editor
+ * notifies from the owners (every arrangement delivery, an arrangement
+ * swap, a waiting track's declaration, a new strings object), not from its
+ * own render, so a detached editor (no engine, no render on a change) still
+ * reaches its elements. Not public: the editor adds no change event.
+ */
+import type { TrackMixerValues } from '@waveform-playlist/engine';
+import type { TrackConfig, UpdateTrackOptions } from '../types';
+import type { ResolvedTrackControlStrings } from '../elements/track-control-strings';
+
+/** What a control draws for its track. */
+export interface TrackControlState {
+  /** The mix as the track plays it (muted while a take records onto it). */
+  mix: TrackMixerValues;
+  name: string;
+  /** A take records onto the track (Mute is disabled). */
+  recording: boolean;
+}
+
+export interface TrackControlHost {
+  /** null: the editor neither holds nor waits for the track (removed, detached, unknown). */
+  _trackControlState(trackId: string): TrackControlState | null;
+  /** The app's strings resolved over English. */
+  _trackControlStrings(): ResolvedTrackControlStrings;
+  /** Called on every source of a change a control draws; returns the unsubscribe. */
+  _subscribeTrackControls(listener: () => void): () => void;
+  updateTrack(trackId: string, partial: Partial<TrackConfig>, options?: UpdateTrackOptions): void;
+}
+
+/**
+ * The host when `el` is a defined `<daw-editor>`; `'undefined-yet'` when it
+ * is a `<daw-editor>` not yet upgraded (no conclusion: it may be defined
+ * later); null otherwise.
+ */
+export function trackControlHostOf(el: Element | null): TrackControlHost | 'undefined-yet' | null {
+  if (!el || el.localName !== 'daw-editor') return null;
+  const candidate = el as unknown as Partial<TrackControlHost>;
+  if (typeof candidate._subscribeTrackControls === 'function')
+    return el as unknown as TrackControlHost;
+  return customElements.get('daw-editor') && el.matches(':defined') ? null : 'undefined-yet';
+}
