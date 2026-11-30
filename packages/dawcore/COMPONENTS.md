@@ -527,6 +527,8 @@ editor.arrangement = createArrangement({
 
 The page's `for` controls and the copy's tracks are then not linked (other ids); the strip draws the copy.
 
+**What a copy with new ids does not carry.** The editor keeps some of a track's settings by its id, outside the arrangement: its render mode, its spectrogram config and its effects chain. The copy's tracks have new ids, so they start from the defaults for their kind (no spectrogram config, no effects), and the swap disposes the effects chains of the page's tracks (every track the copy does not hold, as above), which swapping back does not rebuild: add them again, or save each track's chain before the swap (`trackEl.getEffectsState()`) and restore it after swapping back (`trackEl.setEffectsState(entries)`). A copy that keeps the page's ids keeps all of these, at the cost of the rules above.
+
 **A swap keeps the adapter.** Setting it once an engine exists cancels a drag in progress, stops playback when it is playing (one `daw-stop`), lets the engine go without disposing the adapter (`engine.dispose({ keepAdapter: true })`, which empties it), disposes the effects chains of the tracks the new arrangement does not hold, and builds a new engine on the new arrangement with the same adapter. The playhead goes back to 0, and `daw-track-ready` fires for each track of the arrangement swapped in (a new load cycle). During a take the swap is refused with a warning: set it after `stopRecording()` resolves. Set before an adapter, the arrangement is played once the adapter arrives.
 
 ## Undo and the Mix
