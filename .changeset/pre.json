@@ -41,6 +41,7 @@
     "browser-waveform-data-signal",
     "canvas-draw-version-stamping",
     "click-below-both-track",
+    "clips-do-not-overlap",
     "context-value-stability",
     "continuous-play-reschedule",
     "core-calculate-duration-removed",
