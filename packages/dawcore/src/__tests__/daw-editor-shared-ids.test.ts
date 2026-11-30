@@ -52,6 +52,36 @@ async function sharedSetup() {
   return { editor, own, handed, kick, snare };
 }
 
+describe('the documented copy with new ids (COMPONENTS.md, "The Arrangement")', () => {
+  it('shares no id with the page, keeps the mix, and a page removal leaves it alone', async () => {
+    const editor: Any = await mountEditor();
+    const kick = await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });
+    editor.updateTrack(kick.trackId, { volume: 0.4 });
+    // The snippet, as documented:
+    const own = editor.arrangement;
+    const mix = own.getMixer();
+    const copy = createArrangement({
+      tracks: own.getTracks().map((track: Any) => ({
+        ...track,
+        ...mix.get(track.id),
+        id: crypto.randomUUID(),
+        clips: track.clips.map((clip: Any) => ({ ...clip, id: crypto.randomUUID() })),
+      })),
+    });
+    editor.arrangement = copy;
+    await tick(2);
+    const pageIds = new Set([kick.trackId, kick.querySelector('daw-clip').clipId]);
+    const copyIds = copy.getTracks().flatMap((t: Any) => [t.id, ...t.clips.map((c: Any) => c.id)]);
+    expect(copyIds.some((id: string) => pageIds.has(id))).toBe(false);
+    expect(editor.tracks).toHaveLength(1);
+    expect(editor.tracks[0]).toMatchObject({ name: 'Kick', volume: 0.4 });
+    kick.remove();
+    await tick(3);
+    expect(copy.getTracks()).toHaveLength(1);
+    expect(ids(own)).toHaveLength(0);
+  });
+});
+
 describe('a handed-in arrangement sharing the page tracks ids', () => {
   it('a page <daw-track> removal acts on the own arrangement; the played one keeps the track', async () => {
     const { editor, own, handed, kick } = await sharedSetup();
@@ -219,6 +249,23 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
       ).toBe(true);
       expect(handed.canRedo).toBe(true);
       expect(editor._extras.has(added)).toBe(true);
+    });
+
+    it('nothing handed in: an undone track that got extras back is removed for good, as on dev', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const editor: Any = await mountEditor();
+      const own = editor.arrangement;
+      const id: string = await editor.addTrack({ name: 'Late', midi: { notes: NOTES } });
+      editor.removeTrack(id);
+      await tick(2);
+      own.undo(); // the track is back, with no extras
+      editor.updateTrack(id, { renderMode: 'spectrogram' }); // extras again, outside an entry
+      own.undo(); // the add: the track is out
+      expect(ids(own)).not.toContain(id);
+      editor.removeTrack(id);
+      await tick(2);
+      expect(warn.mock.calls.some((c) => /removeTrack/.test(String(c[0])))).toBe(false);
+      expect(own.canRedo).toBe(false);
     });
 
     it('the record of where a track entered holds no arrangement strongly', async () => {

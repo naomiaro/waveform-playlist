@@ -2284,9 +2284,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       const nextExtras = new Map(this._extras);
       nextExtras.delete(trackId);
       this._extras = nextExtras;
-      for (const a of [holder, this._arrangement, this._ownArrangement]) {
-        this._enteredInto.get(a)?.delete(trackId);
-      }
     }
     // An undo step; the engine follows (incremental removal, playback goes on).
     if (arrangementTrack) holder.removeTrack(trackId);
@@ -3123,15 +3120,27 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     this._handSelectionToEngine();
   }
   /**
-   * The arrangement each track entered through this editor (`addTrack`, a
-   * page track, a drop): `removeTrack()` while a handed-in arrangement is
-   * played accepts a track that arrangement's Undo took out (#966,
-   * maintainer's "allow-undone"), not one of the own arrangement.
+   * The ids that entered each arrangement through this editor (`addTrack`,
+   * a page track, a drop), keyed weakly by arrangement: `removeTrack()`
+   * while a handed-in arrangement is played accepts a track that
+   * arrangement's Undo took out (#966, maintainer's "allow-undone"), not
+   * one of another arrangement.
    */
   private _enteredInto = new WeakMap<Arrangement, Set<string>>();
+  /**
+   * Every id that entered an arrangement through this editor. Kept for the
+   * editor's life, as the sets above are (an id is unique; an Undo can bring
+   * its track back): a track is refused as "another arrangement's" only
+   * when it is known to have entered one that is not played.
+   */
+  private _enteredIds = new Set<string>();
   /** Whether the track entered the arrangement played through this editor. */
   private _enteredPlayed(trackId: string): boolean {
     return this._enteredInto.get(this._arrangement)?.has(trackId) ?? false;
+  }
+  /** Whether the track entered, through this editor, an arrangement that is not played. */
+  private _enteredElsewhere(trackId: string): boolean {
+    return this._enteredIds.has(trackId) && !this._enteredPlayed(trackId);
   }
   /** Enter one registered track. False when it is gone, already in, or refused. */
   private _enterTrack(trackId: string): boolean {
@@ -3154,6 +3163,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     const entered = this._enteredInto.get(this._arrangement) ?? new Set<string>();
     entered.add(trackId);
     this._enteredInto.set(this._arrangement, entered);
+    this._enteredIds.add(trackId);
     for (const { clipId, error } of built.refused) {
       console.warn('[dawcore] ' + error.message);
       this.dispatchEvent(
@@ -3909,7 +3919,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       !this._pending.has(trackId) &&
       !this._isEntered(trackId) &&
       this._extras.has(trackId) &&
-      !this._enteredPlayed(trackId)
+      this._enteredElsewhere(trackId)
     ) {
       // An element-less track an Undo took out of another arrangement (one
       // handed in before): its history is not the one played (#966).

@@ -510,6 +510,23 @@ Render-less element that adds keyboard shortcuts to the editor. Must be a direct
 
 **Handing one in** (`editor.arrangement = createArrangement({ tracks })`) plays it alone, as `video.srcObject` replaces `<source>` children: the children are not added to it, they are detached while it is set, and a `<daw-track>` the page adds meanwhile waits for the own arrangement. The editor's methods change the arrangement handed in. `editor.arrangement = null` goes back to the own arrangement with what it held, its history included. The editor never disposes or clears an arrangement it was handed. A value that is not an arrangement throws a `TypeError`.
 
+**Avoid handing in an arrangement that reuses the page's ids.** A copy made straight from `editor.arrangement.getTracks()` keeps the ids of the `<daw-track>` and `<daw-clip>` elements, so a page removal, `removeTrack()` and `removeClip()` each have to decide which arrangement they act on. The editor handles it (a page removal acts on the own arrangement, the methods on the one handed in, and what the editor keeps by id stays with the track still there), but the rules are easy to misread. To try edits on a copy, give every track and clip a new id, and carry the mix over (a track's own mixer fields are the values it entered with):
+
+```js
+const own = editor.arrangement;
+const mix = own.getMixer();
+editor.arrangement = createArrangement({
+  tracks: own.getTracks().map((track) => ({
+    ...track,
+    ...mix.get(track.id),
+    id: crypto.randomUUID(),
+    clips: track.clips.map((clip) => ({ ...clip, id: crypto.randomUUID() })),
+  })),
+});
+```
+
+The page's `for` controls and the copy's tracks are then not linked (other ids); the strip draws the copy.
+
 **A swap keeps the adapter.** Setting it once an engine exists cancels a drag in progress, stops playback when it is playing (one `daw-stop`), lets the engine go without disposing the adapter (`engine.dispose({ keepAdapter: true })`, which empties it), disposes the effects chains of the tracks the new arrangement does not hold, and builds a new engine on the new arrangement with the same adapter. The playhead goes back to 0, and `daw-track-ready` fires for each track of the arrangement swapped in (a new load cycle). During a take the swap is refused with a warning: set it after `stopRecording()` resolves. Set before an adapter, the arrangement is played once the adapter arrives.
 
 ## Undo and the Mix
