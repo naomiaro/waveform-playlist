@@ -282,6 +282,26 @@ describe('position, the reorder flag and the drag (#484)', () => {
     expect(editor.trackReordering).toBe(true);
   });
 
+  it('trackReordering coerces to a boolean: 1 and "yes" after true notify nothing and read true', async () => {
+    const { editor } = await editorWithTwo();
+    editor.trackReordering = true;
+    const listener = listen(editor);
+    const update = vi.spyOn(editor, 'requestUpdate');
+    editor.trackReordering = 1;
+    editor.trackReordering = 'yes';
+    expect(listener).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+    expect(editor.trackReordering).toBe(true);
+    editor.trackReordering = 0;
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(editor.trackReordering).toBe(false);
+    editor.trackReordering = '';
+    editor.trackReordering = null;
+    editor.trackReordering = undefined;
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(editor.trackReordering).toBe(false);
+  });
+
   it('_beginTrackReorder does nothing while reordering is off', async () => {
     const { editor, ids } = await editorWithTwo();
     hostOf(editor)._beginTrackReorder(ids[0], down(10), gripIn(editor));

@@ -372,11 +372,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return this._trackReordering;
   }
   set trackReordering(value: boolean) {
+    // Any value reads as a boolean (`1`, `'yes'`); only a change notifies.
+    const next = Boolean(value);
     const old = this._trackReordering;
-    if (value === old) return;
-    this._trackReordering = value;
+    if (next === old) return;
+    this._trackReordering = next;
     this.requestUpdate('trackReordering', old);
-    if (!value && this._trackReorderDrag.isActive) this._trackReorderDrag.cancel();
+    if (!next && this._trackReorderDrag.isActive) this._trackReorderDrag.cancel();
     this._notifyTrackControls();
   }
   private _trackReordering = false;
