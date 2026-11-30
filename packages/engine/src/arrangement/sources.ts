@@ -175,6 +175,7 @@ export class ArrangementSources {
     // A source a loaded clip carries is kept as loaded for as long as it is named.
     for (const src of carried.keys()) wanted.add(src);
 
+    // An abort listener the loader calls can make a change whose declare runs inside this one.
     const wasDeclaring = this._declaring;
     this._declaring = true;
     try {

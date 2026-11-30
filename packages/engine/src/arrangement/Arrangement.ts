@@ -355,10 +355,8 @@ export class ArrangementImpl implements Arrangement {
     this._abortOpenTransaction();
     this._dropGesture();
     const step = undoStep(this._history, this._currentState());
-    if (!step) {
-      if (this._sourceHoldsChanged) this._resyncSourcesQuietly();
-      return;
-    }
+    // A gesture always has its undo step, so there is a step whenever one was dropped.
+    if (!step) return;
     this._history = step.history;
     // A step that equals the current state still moved the history.
     if (!this._restoreState(step.state)) this._emit({ type: 'history' });
@@ -369,6 +367,7 @@ export class ArrangementImpl implements Arrangement {
     this._dropGesture();
     const step = redoStep(this._history, this._currentState());
     if (!step) {
+      // A gesture's first change cleared the redo steps; the ones it kept are let go now.
       if (this._sourceHoldsChanged) this._resyncSourcesQuietly();
       return;
     }
@@ -821,12 +820,10 @@ export class ArrangementImpl implements Arrangement {
   ): void {
     this._mixer = next;
     const write = stateWithMixerValues(trackId, values);
-    const { undo, redo } = this._history;
+    const { undo } = this._history;
     const top = undo.length > 0 ? write(undo[undo.length - 1]) : undefined;
+    // A step the write drops holds its neighbour's track objects: no source leaves with it.
     const written = writeThrough(this._history, this._transaction, this._currentState(), write);
-    if (written.history.undo.length < undo.length || written.history.redo.length < redo.length) {
-      this._sourceHoldsChanged = true;
-    }
     this._history = written.history;
     this._transaction = written.base;
     if (this._gesture) {
@@ -926,7 +923,13 @@ export class ArrangementImpl implements Arrangement {
     }
   }
 
-  /** End the gesture and release the history it alone was keeping. */
+  /**
+   * End a gesture, marking the sources to be declared again at the end of the
+   * change: the history it kept (`before`) can be the last to name a source.
+   * The other places that clear `_gesture` are inside a transaction (which
+   * has no gesture) or are followed in the same call by a declare: a change
+   * that is not mix-only, or `_resyncSourcesQuietly`.
+   */
   private _dropGesture(): void {
     if (!this._gesture) return;
     this._gesture = null;
@@ -997,7 +1000,7 @@ export class ArrangementImpl implements Arrangement {
   /** The stored states changed with nothing to announce: the sources they name may have. */
   private _resyncSourcesQuietly(): void {
     this._syncSources();
-    if (!this._delivering) this._sources.finishPass();
+    this._sources.finishPass();
   }
 
   /**
@@ -1161,6 +1164,7 @@ export class ArrangementImpl implements Arrangement {
   private _emit(change: ArrangementChange): void {
     // The states may name other sources now, and a clip that came in may name
     // one that is loaded already: it is a loaded clip before anyone is told.
+    // A mix-only change brings no clip; the states it let go are declared after delivery.
     const mixOnly =
       change.type === 'mixer' || change.type === 'restoreMix' || change.type === 'recording';
     const switched = mixOnly ? null : this._syncSources();
