@@ -11,9 +11,10 @@
  *   nested in a `<daw-track>` (through shadow roots, to the first one; an
  *   `editor` alone must be that track's editor). The link is re-resolved, never
  *   trusted: on connect and a move, a change of `for` / `trackId` /
- *   `editor`, a mutation of the tree (an element added or removed, an `id`
- *   changed), and the definition of `<daw-editor>` / `<daw-track>` when one
- *   was found not yet upgraded (no warning, no conclusion).
+ *   `editor`, for `for` a mutation of the tree (an element added or
+ *   removed, an `id` changed), and the definition of `<daw-editor>` /
+ *   `<daw-track>` when one was found not yet upgraded (no warning, no
+ *   conclusion).
  * - Following: the editor's track-control channel (every arrangement
  *   delivery, a swap, a waiting track's declaration, new strings, the
  *   reorder flag), and the linked `<daw-track>`'s `daw-track-update` (a

@@ -120,7 +120,8 @@ export class DawTrackControlsElement extends LitElement {
     }
     /* Compact modes: drop sliders when the row is too short for the full
        stack. Thresholds are CONTENT-BOX heights — the host is border-box
-       with 12px vertical padding + 1px border, so an editor-given height H
+       with 12px vertical padding; in the editor it fills its row's content
+       box (the row has the 1px border, the strip none), so a row of height H
        enters compact mode at H <= 89px (Pan hidden) and H <= 73px (Volume also
        hidden). NOTE: container-type: size requires an explicit height on
        the host — the editor always provides one; standalone consumers must
