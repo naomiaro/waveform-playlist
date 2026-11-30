@@ -81,14 +81,16 @@ function watchRoot(root: Node, el: TrackControlElement): void {
   let watch = rootWatches.get(root);
   if (!watch) {
     const elements = new Set<TrackControlElement>();
-    const observer = new MutationObserver(() => {
-      for (const element of [...elements]) element._relink();
+    const observer = new MutationObserver((records) => {
+      for (const element of [...elements]) element._relink(records);
     });
     observer.observe(root, {
       childList: true,
       subtree: true,
       attributes: true,
       attributeFilter: ['id'],
+      // A rename and a removal in one task: the records still show the rename.
+      attributeOldValue: true,
     });
     watch = { observer, elements };
     rootWatches.set(root, watch);
@@ -178,7 +180,8 @@ export abstract class TrackControlElement extends LitElement {
   }
 
   /** @internal Resolve the link again from `for` / `trackId` + `editor` and the tree. */
-  _relink(): void {
+  _relink(records?: readonly MutationRecord[]): void {
+    if (this._remembered && records) this._forgetIfRenamed(records);
     if (!this.isConnected) {
       this._setWatchedRoot(null);
       this._setLink(null);
@@ -226,6 +229,26 @@ export abstract class TrackControlElement extends LitElement {
     const editorEl = target.closest('daw-editor');
     this._remembered = editorEl ? { trackId: target.trackId, editor: editorEl } : null;
     return { trackId: target.trackId, host: this._hostOf(editorEl), trackEl: target };
+  }
+
+  /**
+   * The page renamed the remembered track's element away from `for` (seen in
+   * the observer's records, also when the element was removed in the same
+   * task): the link is gone for good, as `_rememberedLink` decides when it
+   * finds the renamed element still in the tree.
+   */
+  private _forgetIfRenamed(records: readonly MutationRecord[]): void {
+    const trackId = this._remembered?.trackId;
+    const renamed = records.some(
+      (r) =>
+        r.type === 'attributes' &&
+        r.attributeName === 'id' &&
+        r.oldValue === this.for &&
+        isUpgradedTrack(r.target as Element) &&
+        (r.target as TrackElementLike).trackId === trackId &&
+        (r.target as Element).id !== this.for
+    );
+    if (renamed) this._remembered = null;
   }
 
   /**

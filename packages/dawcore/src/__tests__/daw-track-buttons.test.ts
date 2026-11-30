@@ -302,6 +302,20 @@ describe.each(KINDS)('<$tag> linking', ({ tag, field }) => {
     expect(hasState(el, 'unlinked')).toBe(true);
   });
 
+  it('a rename and a removal in the same task are seen as a rename', async () => {
+    const editor = await kickEditor();
+    const el = await place(button(tag, { for: 'kick' }));
+    const kickEl = editor.querySelector('#kick');
+    const id = kickEl.trackId;
+    kickEl.id = 'renamed';
+    kickEl.remove();
+    await vi.waitFor(() => expect(editor.tracks).toHaveLength(0));
+    editor.engine.undo();
+    await redrawn(el);
+    expect(editor.tracks.map((t: Any) => t.trackId)).toEqual([id]);
+    expect(hasState(el, 'unlinked')).toBe(true);
+  });
+
   it('an id change unlinks', async () => {
     const editor = await kickEditor();
     const el = await place(button(tag, { for: 'kick' }));

@@ -2951,10 +2951,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     // id stays.
     const holdsClip = (a: Arrangement) =>
       a.getTracks().some((t) => t.clips.some((c) => c.id === clipId));
-    const playedKeepsIt =
+    const keptElsewhere =
       (arrangement !== this._arrangement && holdsClip(this._arrangement)) ||
       (arrangement !== this._ownArrangement && holdsClip(this._ownArrangement));
-    if (!playedKeepsIt) {
+    if (!keptElsewhere) {
       this._purgeClipCaches(clipId);
       this._previewWaveforms.delete(clipId);
       if (this._previewPeaks.has(clipId)) {
@@ -2975,7 +2975,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       }));
     // Its load will never be announced (an addClip() waiting for it watches
     // the arrangement and rejects).
-    if (wasLoading && !playedKeepsIt) this._announcer.forgetClip(clipId);
+    // (Kept as well while another arrangement holds the clip: the announcer
+    // speaks for the arrangement played and is replaced on a swap, so an
+    // entry left for a clip the played one no longer holds is never read.)
+    if (wasLoading && !keptElsewhere) this._announcer.forgetClip(clipId);
   }
   /** Record that the editor took a clip of a track (with its `peaks-src`, '' when none). */
   private _takeClip(trackId: string, clipId: string, peaksSrc: string): void {
