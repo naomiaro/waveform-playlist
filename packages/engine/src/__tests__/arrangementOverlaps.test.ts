@@ -428,7 +428,7 @@ describe('a removal and what a gesture keeps (#962 review, round 6)', () => {
 describe('a gesture that returns after a removal leaves no step that does nothing (#962 review, round 7)', () => {
   const back = (arrangement: Arrangement) => arrangement.setTrackVolume('A', 1, { gesture: 'g' });
 
-  it('B: the current track held the clip', async () => {
+  it('the current track held the clip', async () => {
     const { arrangement, loads } = await loadingSetup([
       track('A', [clip('a1', 0), loading('L', 2, { src: 'x.opus', offset: 10 })]),
     ]);
@@ -443,7 +443,7 @@ describe('a gesture that returns after a removal leaves no step that does nothin
     expect(arrangement.canUndo).toBe(false);
   });
 
-  it('C: a redo step the gesture cleared equals the state after the removal', async () => {
+  it('a redo step the gesture cleared equals the state after the removal', async () => {
     const { arrangement, loads } = await loadingSetup([
       track('A', [
         clip('a1', 0),

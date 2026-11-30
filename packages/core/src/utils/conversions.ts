@@ -37,10 +37,10 @@ export function secondsToPixels(
  * sample past the start of a clip that touches it in seconds (about one
  * boundary in eight), and clips on a track cannot overlap. Every clip built
  * from seconds uses this. A duration that rounds to one sample or more is
- * never 0 samples long: a clip shorter than one sample (from half a sample:
- * about 10 to 23 µs at 44.1 to 48 kHz) can have its start and end round to one sample, and it is
- * given one, so such a clip can end one sample past a neighbour that touches
- * it in seconds.
+ * never 0 samples long: a clip shorter than one sample (from half a
+ * sample: about 10 to 23 µs at 44.1 to 48 kHz) can have its start and end
+ * round to one sample, and it is given one, so such a clip can end one
+ * sample past a neighbour that touches it in seconds.
  */
 export function durationSamplesFromSeconds(
   startSeconds: number,
