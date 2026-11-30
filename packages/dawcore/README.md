@@ -676,7 +676,7 @@ editor.arrangement.subscribe(() => {
 
 ### `<daw-track-controls>` no longer has `volume`, `pan`, `muted` or `soloed` (#966)
 
-The strip reads the mix from its editor, and its controls draw what the editor reports (they follow Undo and Redo). These properties were set by the editor from its track's mix; only a page that made a strip itself set them. Setting one only redrew the strip: it changed no mix, and the editor set it again when its track's mix changed.
+The strip reads the mix from its editor, and its controls draw what the editor reports (they follow Undo and Redo). These properties were set by the editor on its own strips from its track's mix (again whenever that value changed); a page that made a strip itself set them by hand. Setting one only redrew the strip: it changed no mix.
 
 **Find:**
 
