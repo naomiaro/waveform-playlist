@@ -21,6 +21,7 @@ import {
   settle,
   stubFetch,
   stubPeakPipeline,
+  stubTrackRowRects,
   tick,
 } from './helpers/editor-harness';
 import { assignEditorSlots } from '../interactions/controls-rows';
@@ -30,6 +31,7 @@ beforeAll(async () => {
   await import('../elements/daw-track');
   await import('../elements/daw-clip');
   await import('../elements/daw-piano-roll');
+  await import('../elements/daw-track-grip');
 });
 
 let assignSpy: MockInstance;
@@ -367,5 +369,75 @@ describe('<daw-editor> controls rows (#484)', () => {
     editor.selectedTrackId = B;
     row.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));
     expect(editor.selectedTrackId).toBe(A);
+  });
+});
+
+describe('<daw-editor> reorder drag over controls rows (#484)', () => {
+  const GRIP_TRACKS = `
+    <daw-track id="a" name="A" kind="midi"><div slot="controls" class="holder"><daw-track-grip></daw-track-grip><button class="fx">FX</button></div></daw-track>
+    <daw-track id="b" name="B" kind="midi"></daw-track>
+    <daw-track id="c" name="C" kind="midi"></daw-track>
+  `;
+  const down = (clientY: number) => new PointerEvent('pointerdown', { pointerId: 1, clientY });
+  const move = (clientY: number) => new PointerEvent('pointermove', { pointerId: 1, clientY });
+  const up = (clientY: number) => new PointerEvent('pointerup', { pointerId: 1, clientY });
+
+  async function withGrip() {
+    stubTrackRowRects();
+    const m = await mounted(GRIP_TRACKS);
+    m.editor.trackReordering = true;
+    await m.editor.updateComplete;
+    const inner = m.a.querySelector('daw-track-grip') as HTMLElement;
+    const order = (): string[] =>
+      [...m.editor.shadowRoot.querySelectorAll('.controls-row')].map((r: Any) => r.dataset.trackId);
+    return { ...m, grip: inner, order };
+  }
+
+  it('a <daw-track-grip> in a custom row starts the drag; release past the next row reorders', async () => {
+    const { editor, A, grip } = await withGrip();
+    const reorder = vi.spyOn(editor, 'reorderTrack');
+    editor._beginTrackReorder(A, down(20), grip);
+    expect(editor._trackReorderDrag.isActive).toBe(true);
+    expect(editor._trackReorderDrag.draggedTrack.order[0]).toBe(A);
+    grip.dispatchEvent(move(70)); // past row 1's midpoint (60)
+    grip.dispatchEvent(up(70));
+    expect(reorder).toHaveBeenCalledWith(A, 1);
+  });
+
+  it("another track's drag shifts the custom row (its wrapper's transform)", async () => {
+    const { editor, A, B } = await withGrip();
+    const strip = stripOf(editor, B);
+    editor._beginTrackReorder(B, down(60), strip);
+    strip.dispatchEvent(move(10)); // up past row 0's midpoint
+    expect(rowOf(editor, A)!.style.transform).toBe('translateY(40px)');
+    expect(rowOf(editor, B)!.style.transform).toBe('translateY(-50px)'); // follows the pointer
+    strip.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1 }));
+    expect(rowOf(editor, A)!.style.transform).toBe('');
+  });
+
+  it('the content of slot="controls" removed mid-drag of its own grip: cancelled, the next grab works', async () => {
+    const { editor, a, B, grip, order } = await withGrip();
+    const before = order();
+    await (grip as Any).updateComplete;
+    const button = grip.shadowRoot!.querySelector('button')!;
+    button.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        pointerId: 1,
+        clientY: 20,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    expect(editor._trackReorderDrag.isActive).toBe(true);
+    grip.dispatchEvent(move(50));
+    a.querySelector('.holder').remove();
+    expect(editor._trackReorderDrag.isActive).toBe(false);
+    const rows = [...editor.shadowRoot.querySelectorAll('.controls-row')] as HTMLElement[];
+    expect(rows.map((r) => r.style.transform)).toEqual(['', '', '']);
+    expect(order()).toEqual(before);
+    await drawn(editor);
+    const strip = stripOf(editor, B);
+    editor._beginTrackReorder(B, down(60), strip);
+    expect(editor._trackReorderDrag.isActive).toBe(true);
   });
 });

@@ -233,7 +233,7 @@ export async function stripControl(
 }
 
 /**
- * Give the editor's control rows (`<daw-track-controls>`) a box: happy-dom
+ * Give the editor's control rows (the `.controls-row` wrappers) a box: happy-dom
  * measures every element at zero, and a reorder grab whose row has no box
  * is refused (#484). Row i of its column is `height` tall at `i * height`;
  * every other element measures as before. `vi.restoreAllMocks()` undoes it.
@@ -245,9 +245,9 @@ export function stubTrackRowRects(height = 40): void {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
     this: Element
   ): DOMRect {
-    if (this.localName !== 'daw-track-controls') return measure.call(this);
+    if (!this.classList?.contains('controls-row')) return measure.call(this);
     const column = this.closest('.controls-column');
-    const rows = column ? [...column.querySelectorAll('daw-track-controls')] : [this];
+    const rows = column ? [...column.querySelectorAll('.controls-row')] : [this];
     const top = Math.max(0, rows.indexOf(this)) * height;
     return {
       top,

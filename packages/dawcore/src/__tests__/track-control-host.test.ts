@@ -326,7 +326,7 @@ describe('position, the reorder flag and the drag (#484)', () => {
     hostOf(editor)._beginTrackReorder(ids[0], down(10), grip);
     expect(editor._trackReorderDrag.isActive).toBe(true);
     grip.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientY: 40 }));
-    const rows = [...editor.shadowRoot.querySelectorAll('daw-track-controls')] as HTMLElement[];
+    const rows = [...editor.shadowRoot.querySelectorAll('.controls-row')] as HTMLElement[];
     expect(rows[0].style.transform).not.toBe('');
     editor.trackReordering = false;
     expect(editor._trackReorderDrag.isActive).toBe(false);
