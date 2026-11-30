@@ -19,7 +19,7 @@
 - Word order for every element: its own (content, `label`, `formatValue`, `formatValueText`) → its editor's `trackControlStrings` → English. The spoken-name order is the design's five steps.
 - Parts: `control`, `label`, `value` on the elements; the strip forwards `volume-label`, `volume-value`, `volume-control`, `pan-label`, `pan-value`, `pan-control`, `mute-control`, `solo-control`; the editor forwards each as `track-controls-<name>`.
 - Custom states `unlinked` and `pressed` through `setCustomState` (`interactions/element-links.ts`; happy-dom has no `attachInternals`: stub it in tests that read states).
-- Warnings through `warnOnce` (`utils/transport-capability.ts`). An app function that throws (a strings function, `formatValue`, `formatValueText`) falls back to the English default with one `warnOnce`; a render never breaks (the PR #952 probe: a throwing formatter froze the strip).
+- Warnings through `warnOnce` (`utils/transport-capability.ts`). An app function that throws (a strings function, `formatValue`, `formatValueText`) falls back to the English default with one `warnOnce` (an optional label function, `muteLabel` and the others, goes on to step 4 of the spoken-name order instead); a render never breaks (the PR #952 probe: a throwing formatter froze the strip).
 - The editor writes no attribute of any element; elements write no attribute of their own host.
 - Changeset: `@dawcore/components` `patch` (zerover).
 - Commit messages through `git commit -F - <<'EOF'` (quoted delimiter), ending with the session's `Co-Authored-By` trailer. The final squash commit also carries `Co-authored-by: Ray W. <135116870+rayw-lab@users.noreply.github.com>`.
@@ -51,9 +51,9 @@
   - `'updateTrack without a gesture is a step per call'`.
   - `'a rename in a gesture call is its own step, undone first'`: `updateTrack(id, { volume: 0.5, name: 'B' }, { gesture: 'g' })`; one undo → name `'A'`, volume `0.5`; a second undo → volume `1`.
   - `'a gesture on a waiting track changes its declaration'`.
-  - Selection: `'setting selectedTrackId selects and fires one daw-track-select'`; `'the same id again fires nothing'`; `'null clears without an event'`; `'an unknown id is refused with one warning'`; `'not an undo step'`; `'a selection made before the adapter is kept when the engine is built'` (engine's `getState().selectedTrackId` equals it too); `'kept across a reparent and a fresh adapter'`; `'cleared on an arrangement swap to one without the track'`; `'cleared without an engine when its track is removed'`; `'cleared with an engine when its track is removed, and the engine's copy agrees'` (split reads the engine's copy); `'a waiting track removed by the page clears it'`; `'a timeline click selection survives an engine rebuild'`.
+  - Selection: `'setting selectedTrackId selects and fires one daw-track-select'`; `'the same id again fires nothing'`; `'null clears without an event'`; `'an unknown id is refused with one warning'`; `'not an undo step'`; `'a selection made before the adapter is kept when the engine is built'` (engine's `getState().selectedTrackId` equals it too); `'kept across a reparent and a fresh adapter'`; `'cleared on an arrangement swap to one without the track'`; `'cleared without an engine when its track is removed'`; `'cleared with an engine when its track is removed, and the engine's copy agrees'` (split reads the engine's copy); `'a waiting track removed by the page clears it'`; `'a waiting track selected while an engine exists is selected in the engine when it enters'` (the editor hands the id over again on entry, so split acts on it); `'a timeline click selection survives an engine rebuild'`.
 - [ ] **Step 2: Run** both files. Expected: FAIL.
-- [ ] **Step 3: Implement.** `updateTrack` passes `options?.gesture` to `_writeMixFields`; the pending path ignores it. The editor stores the selected id; `_buildEngine` calls `engine.selectTrack(id)` when the arrangement holds it, else clears it; `_onEngineState` no longer assigns `_selectedTrackId`.
+- [ ] **Step 3: Implement.** `updateTrack` passes `options?.gesture` to `_writeMixFields`; the pending path ignores it. The editor stores the selected id; after `_flushTrackEntries`, `_buildEngine` calls `engine.selectTrack(id)` when `editor.tracks` lists it, else clears it; `_onEngineState` no longer assigns `_selectedTrackId`.
 - [ ] **Step 4: Run** the two files → PASS; the whole dawcore suite → all pass.
 - [ ] **Step 5: Commit** `feat(dawcore): the editor owns the selected track; updateTrack gesture option`.
 
@@ -81,7 +81,7 @@
   /** The host when `el` is a defined <daw-editor>; 'undefined-yet' when it is a <daw-editor> not yet upgraded; null otherwise. */
   export function trackControlHostOf(el: Element | null): TrackControlHost | 'undefined-yet' | null;
   ```
-  `elements/track-control-strings.ts` is created in this task with the types and defaults only: `DawTrackControlStrings`, `DEFAULT_TRACK_CONTROL_STRINGS`, `export type TrackControlKey = 'mute' | 'solo' | 'volume' | 'pan'`, and `export type ResolvedTrackControlStrings = DawTrackControlStrings & { supplied: ReadonlySet<TrackControlKey | 'formatVolume' | 'formatPan'> }` (`supplied`: the visible words and readout formatters the app gave, for the spoken-name step 4 and the spoken-value rule). Until Task 3, `_trackControlStrings()` returns the defaults with an empty `supplied`. Task 3 adds the editor property and the resolution.
+  `elements/track-control-strings.ts` is created in this task with the types and defaults only: `DawTrackControlStrings`, `DEFAULT_TRACK_CONTROL_STRINGS`, `export type TrackControlKey = 'mute' | 'solo' | 'volume' | 'pan'`, and `export type ResolvedTrackControlStrings = DawTrackControlStrings & { supplied: ReadonlySet<TrackControlKey> }` (`supplied`: the visible words the app gave, for spoken-name step 4). The spoken-value rule is baked in by the resolver: when the app gives `formatPan` and not `formatPanText`, the resolved `formatPanText` is the app's `formatPan` (the same for volume). Until Task 3, `_trackControlStrings()` returns the defaults with an empty `supplied`. Task 3 adds the editor property and the resolution.
 
 - [ ] **Step 1: Write the failing tests**, each subscribing a `vi.fn()`:
   - `'notifies on a mixer change and on its undo'`; `'notifies on a rename'`; `'notifies when a take starts on the track'` (`recording: true`, `mix.muted: true`).
@@ -104,20 +104,16 @@
 **Interfaces:**
 - Produces:
   ```ts
-  export interface DawTrackControlStrings {
-    volume: string; pan: string; mute: string; solo: string;
-    muteLabel?(trackName: string): string; soloLabel?(trackName: string): string;
-    volumeLabel?(trackName: string): string; panLabel?(trackName: string): string;
-    formatVolume(volume: number): string; formatPan(pan: number): string;
-    formatVolumeText(volume: number): string; formatPanText(pan: number): string;
-    removeTrack(trackName: string): string; moveTrackUp(trackName: string): string;
-    moveTrackDown(trackName: string): string; dragToReorder(trackName: string): string;
-  }
-  export const DEFAULT_TRACK_CONTROL_STRINGS: DawTrackControlStrings;
-  /** The app's object over the defaults; each function wrapped to fall back to its default (warnOnce on warnTarget) when it throws. Records which visible words the app supplied (for step 4 of the spoken-name order). */
+  // DawTrackControlStrings, DEFAULT_TRACK_CONTROL_STRINGS, TrackControlKey and
+  // ResolvedTrackControlStrings come from Task 2. The interface's members:
+  //   volume, pan, mute, solo: string;
+  //   muteLabel?, soloLabel?, volumeLabel?, panLabel?: (trackName: string) => string;
+  //   formatVolume, formatPan, formatVolumeText, formatPanText: (value: number) => string;
+  //   removeTrack, moveTrackUp, moveTrackDown, dragToReorder: (trackName: string) => string;
+  /** The app's object over the defaults; each function wrapped to fall back to its default (warnOnce on warnTarget) when it throws. Records which visible words the app supplied (step 4 of the spoken-name order), and bakes in the spoken-value rule (a supplied readout formatter without its text formatter is spoken as well). */
   export function resolveTrackControlStrings(partial: Partial<DawTrackControlStrings> | undefined, warnTarget: Element): ResolvedTrackControlStrings;
   ```
-- [ ] **Step 1: Write the failing tests:** every default from Global Constraints; a partial object keeps the other defaults; `supplied` names exactly the visible words given; `'a throwing function falls back and warns once'`; `'assigning a new object notifies linked elements; mutating it in place does not'`.
+- [ ] **Step 1: Write the failing tests:** every default from Global Constraints; a partial object keeps the other defaults; `supplied` names exactly the visible words given; `'formatPan alone is also the resolved formatPanText'`; `'a throwing function falls back and warns once'`; `'assigning a new object notifies a _subscribeTrackControls listener; mutating it in place does not'`.
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS; whole suite → all pass.
 - [ ] **Step 5: Commit** `feat(dawcore): trackControlStrings on <daw-editor>`.
 
@@ -126,10 +122,10 @@
 **Files:**
 - Create: `packages/dawcore/src/elements/track-control-element.ts`, `daw-mute-button.ts`, `daw-solo-button.ts`
 - Modify: `packages/dawcore/src/index.ts` (export `DawMuteButtonElement`, `DawSoloButtonElement`)
-- Test: `packages/dawcore/src/__tests__/daw-track-buttons.test.ts` (new)
+- Test: `packages/dawcore/src/__tests__/daw-track-buttons.test.ts`, `packages/dawcore/src/__tests__/daw-track-buttons-upgrade-order.test.ts` (new)
 
 **Interfaces:**
-- Consumes: Task 2's host, state and `trackControlHostOf`.
+- Consumes: Task 2's host, state, `trackControlHostOf`, `TrackControlKey`; Task 3's resolved strings.
 - Produces (used by Task 5):
   ```ts
   export abstract class TrackControlElement extends LitElement {
@@ -140,7 +136,7 @@
     @property() label: string;                                 // attribute 'label'
     protected get _state(): TrackControlState | null;          // null while unlinked
     protected get _writable(): boolean;
-    protected get _strings(): DawTrackControlStrings;          // the host's, else the defaults
+    protected get _strings(): ResolvedTrackControlStrings;     // the host's, else the defaults
     protected _update(partial: Partial<TrackConfig>, gesture?: string): void;
     /** The design's five-step spoken-name order. `key`: 'mute' | 'solo' | 'volume' | 'pan'. */
     protected _spokenName(key: TrackControlKey): string;
@@ -152,7 +148,7 @@
 
 - [ ] **Step 1: Write the failing tests** (`it.each` over mute and solo where shared):
   - Linking: `'links by for and toggles muted through updateTrack'`; `'links by trackId and editor'`; `'for wins over trackId, with one warning'`; `'unlinked and silent while the for target does not exist; links when it is appended'`; `'upgraded before <daw-editor> is defined: no conclusion, links after definition'` (in its own file, `daw-track-buttons-upgrade-order.test.ts`, whose setup imports only the button: define it, set `document.body.innerHTML` with both, then import the editor; a definition cannot be undone in a shared file) (Review Focus 1); `'warns once when for names a defined element that is not a <daw-track>'`; `'a <daw-track> in no editor: its declaration, disabled; links when put into an editor'`; `'follows a <daw-track> replaced by a new one with the same id'` (Review Focus 4); `'follows its <daw-track> moved to another editor'`; `'an id change unlinks'`; `'editor set to a not-yet-upgraded <daw-editor> links after definition'`; `'setting for while disconnected does not throw'`.
-  - Following: `'unlinked after removeTrack, live after undo'`; `'unlinked after a swap, live after swapping back'`; `'two editors: for resolves in its own root and only its editor redraws it'`; `'two buttons for one waiting track both follow'`; `'on a detached editor a click on one is drawn by the other'`; `'one subscription while connected, none after disconnect, one after reconnect'` (count with a spy on `_subscribeTrackControls`).
+  - Following: `'unlinked after removeTrack, live after undo'`; `'unlinked after a swap, live after swapping back'`; `'two editors: for resolves in its own root and only its editor redraws it'`; `'two buttons for one waiting track both follow'`; `'on a detached editor a click on one is drawn by the other'`; `'a <daw-track> in no editor: a volume attribute change redraws the linked button'`; `'the same on a detached editor'`; `'one subscription while connected, none after disconnect, one after reconnect'` (count with a spy on `_subscribeTrackControls`).
   - Words: `'visible M by default; content when given; whitespace-only content counts as none'`; `'a text node's data change updates the word and the spoken name'` (Review Focus 5); `'strings.mute from the editor when there is no content'`.
   - Spoken name, one test per step: `'label'`; `'content: "Muet, Kick"'`; `'muteLabel from the editor'`; `'strings.mute alone: "Stumm, Kick"'`; `'English: "Mute, Kick"'`; `'the word alone with an empty name'`.
   - State: `'aria-pressed and :state(pressed) follow the arrangement'`; `'disabled while a take records onto its track'`; `'title equals the spoken name'`; `'part="control"'`.
@@ -210,11 +206,11 @@
 **Files:**
 - Modify: `e2e/dawcore-mixer-undo.spec.ts`, `e2e/dawcore-keyboard-focus.spec.ts` (start from PR #952's: `git fetch origin pull/952/head:pr-952`, `git show pr-952:<file>`; replace its `formatTrackControlLabel` test with `trackControlStrings`)
 - Modify: `e2e/dawcore-arrangement.spec.ts`, `e2e/dawcore-drag-undo-escape.spec.ts` (where they read strip internals)
-- Create: `examples/dawcore-native/mixer.html` (`<daw-keyboard-shortcuts undo>`; a page mixer of the four elements per track placed BEFORE the editor in the markup; a button that sets French `trackControlStrings`); link it from `examples/dawcore-native/index.html`
+- Create: `examples/dawcore-native/mixer.html` (`<daw-keyboard-shortcuts playback undo>`; a page mixer of the four elements per track placed BEFORE the editor in the markup; a button that sets French `trackControlStrings`); link it from `examples/dawcore-native/index.html`
 - Create: `e2e/dawcore-mixer-elements.spec.ts`
 - Modify: root `README.md`
 
-- [ ] **Step 1: Write** `dawcore-mixer-elements.spec.ts`: `'page controls are named by control and track'`; `'a page slider drag is one undo step'` (real `page.mouse` drag, then move focus off the range before `ControlOrMeta+z`, as `dawcore-mixer-undo.spec.ts:92` does); `'a page mute shows aria-pressed and the strip follows'`; `'French strings reach the strip and an empty page element'`; `'moveBefore of a page slider keeps it working'`; `'a page control does not change the selected track'`; `'daw-editor::part(track-controls-volume-label) styles the strip's label'` (`page.addStyleTag`, `toHaveCSS`). `'a click on a slider's word focuses its input, and Space then does not play'`; `'element.focus() focuses the inner control'`.
+- [ ] **Step 1: Write** `dawcore-mixer-elements.spec.ts`: `'page controls are named by control and track'`; `'a page slider drag is one undo step'` (real `page.mouse` drag, then move focus off the range before `ControlOrMeta+z`, as `dawcore-mixer-undo.spec.ts:92` does); `'a page mute shows aria-pressed and the strip follows'`; `'French strings reach the strip and an empty page element'`; `'moveBefore of a page slider keeps it working'`; `'a page control does not change the selected track'`; `'daw-editor::part(track-controls-volume-label) styles the strip's label'` (`page.addStyleTag`, `toHaveCSS`). `'a click on a slider's word focuses its input, and Space then does not play'` (first show that Space plays with focus on the body); `'element.focus() focuses the inner control'`.
 - [ ] **Step 2: Run the lifecycle rows** of the design in Chromium as a probe script (skill `browser-probes`): each row's situation, the observed behaviour written next to it in the design's table (the two "run and written down" rows included). A row whose result differs from the design goes to the maintainer before Task 8.
 - [ ] **Step 3: Run** the dawcore specs against the example server (skill `e2e-playwright`, "A few specs against a server of your own"): the new spec and the four modified ones → all pass. Delete the temporary config.
 - [ ] **Step 4: Prove the new spec can fail:** break the spoken name's track part, then the gesture id passed to `updateTrack`, under the running server; see the matching test fail; restore with `git checkout --`.

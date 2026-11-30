@@ -172,8 +172,8 @@ then the app's catalogue, then English):
   2026-11-29), so `host.focus()` focuses the inner control, and a click on any
   part of the element that is not itself focusable (the word, the readout,
   padding) focuses it too, as a click on a native `<label>` focuses its
-  control. A focused slider keeps every key (`notes/elements.md`, the
-  shortcut rule): after a click on the word, Space and Undo go to the slider
+  control. A focused slider keeps every key (`COMPONENTS.md`, "Focused
+  controls keep their keys"): after a click on the word, Space and Undo go to the slider
   until focus moves. Today a click on the strip's "Vol" focuses nothing.
 - **Colours:** the elements use the strip's `--daw-controls-*` variables with
   the strip's current fallbacks. The strip's hard-coded `rgba(255,255,255,…)`
@@ -312,7 +312,9 @@ the editor owns the value:
 - A new engine (an adapter set, a reparent, an arrangement swap) is given the
   editor's id after the build has entered the waiting tracks
   (`_flushTrackEntries`, the last step of `_buildEngine`), when `editor.tracks`
-  lists it; otherwise the editor clears it. `_onEngineState` stops writing `_selectedTrackId`. The
+  lists it; otherwise the editor clears it. A waiting track selected while an
+  engine exists is handed to the engine again when it enters (the engine's
+  copy can be cleared by a delivery before then, and split reads that copy). `_onEngineState` stops writing `_selectedTrackId`. The
   timeline's own selection (`pointer-handler.ts:405`, "will be lost when
   engine builds") goes through the same path.
 - The editor clears the id whenever `editor.tracks` stops listing it, with
