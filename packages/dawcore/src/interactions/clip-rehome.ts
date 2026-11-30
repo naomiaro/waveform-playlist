@@ -39,7 +39,7 @@ export function moveClipToTrack(
   const to = tracks.find((t) => t.id === toTrackId);
   if (!clip || !to) return new Error('clip "' + clipId + '" or track "' + toTrackId + '" is gone');
   const isMidi = 'midiNotes' in clip && clip.midiNotes != null;
-  const kindError = clipKindError(to.name ?? '', toKind, isMidi, clip.name || clipId);
+  const kindError = clipKindError(to.name || 'Untitled', toKind, isMidi, clip.name || clipId);
   if (kindError) return kindError;
   arrangement.beginTransaction();
   try {

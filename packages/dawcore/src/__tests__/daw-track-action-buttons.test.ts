@@ -153,6 +153,15 @@ describe('<daw-remove-track-button> unlinked', () => {
   });
 });
 
+describe('<daw-remove-track-button> on a <daw-track> in no editor', () => {
+  it('is disabled (no editor to ask), and speaks the track', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<daw-track id="lone" name="Lone"></daw-track>');
+    const el = await place(button('daw-remove-track-button', { for: 'lone' }));
+    expect(inner(el).getAttribute('aria-label')).toBe('Remove track Lone');
+    expect(inner(el).disabled).toBe(true);
+  });
+});
+
 describe('<daw-remove-track-button> double click on an element-less track (Review Focus 3)', () => {
   it('removes once and warns never', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

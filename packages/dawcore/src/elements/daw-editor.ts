@@ -4702,7 +4702,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (targetId && target && trackKind(target) === 'midi') {
       const error = new Error(
         'Cannot record onto MIDI track "' +
-          target.name +
+          (target.name || 'Untitled') +
           '": a recording is audio. Select or create an audio track first.'
       );
       console.warn('[dawcore] startRecording: ' + error.message);
