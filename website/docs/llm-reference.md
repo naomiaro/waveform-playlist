@@ -2032,7 +2032,7 @@ interface DawTrackUpdateDetail {
   changed: readonly string[];
 }
 
-// editor.updateTrack(trackId, partial, options?): the one way to change the mix.
+// editor.updateTrack(trackId, partial, options?): how the track control elements change the mix.
 // There is no 'daw-track-control' event (removed with #485).
 interface UpdateTrackOptions {
   /**
@@ -2048,7 +2048,7 @@ interface UpdateTrackOptions {
 // selects it and fires 'daw-track-select'; the same id changes nothing; null
 // clears it (no event); another id is refused with a warning.
 
-// editor.trackControlStrings: Partial<DawTrackControlStrings> — English for each
+// editor.trackControlStrings: Partial<DawTrackControlStrings> | undefined — English for each
 // key left out. A new object redraws every control; a mutation in place does not.
 // A function that throws or returns no string falls back to English (one warning).
 interface DawTrackControlStrings {
@@ -2072,7 +2072,8 @@ interface DawTrackControlStrings {
 }
 
 // <daw-mute-button>, <daw-solo-button>, <daw-volume-slider>, <daw-pan-slider>
-// (DawMuteButtonElement, DawSoloButtonElement, DawVolumeSliderElement, DawPanSliderElement)
+// (DawMuteButtonElement, DawSoloButtonElement, DawVolumeSliderElement, DawPanSliderElement).
+// A summary of their properties, written as interfaces; these two names are not exported.
 interface TrackControlElementProps {
   for: string; // attribute too: a <daw-track>'s DOM id (wins over trackId)
   trackId: string | null; // a track with no element, with `editor`

@@ -859,8 +859,8 @@ The four control elements (`<daw-mute-button>`, `<daw-solo-button>`, `<daw-volum
 ```
 
 - **Linking.** `for` names a `<daw-track>`'s DOM id in the element's own tree; the editor is the track's `closest('daw-editor')`. `trackId` + `editor` name a track with no element; `for` wins over them (one warning). The link is resolved again whenever it can change (connect, `moveBefore()`, a change of `for` / `trackId` / `editor`, an element added, removed or re-id'd in the tree, the definition of `<daw-editor>` / `<daw-track>`), never trusted past those: a `<daw-track>` replaced by one with the same id is followed, one moved to another editor is followed there.
-- **One way to change the mix.** A control calls `editor.updateTrack(trackId, partial, { gesture })` (a slider's gesture: one drag or key press is one undo step; mute and solo pass none). There is no event a control fires for the editor to act on: the `daw-track-control` event of the strip was removed with #485. An app's own control does the same: `editor.updateTrack(id, { muted: true })`, and follows the mix with `editor.arrangement.subscribe`.
-- **Following.** The elements keep no copy of the mix: they draw what the editor reports from its arrangement (Undo and Redo included) and redraw when it changes, also while the editor is out of the page.
+- **Changing the mix.** A control calls `editor.updateTrack(trackId, partial, { gesture })` (a slider's gesture: one drag or key press is one undo step; mute and solo pass none). There is no event a control fires for the editor to act on: the `daw-track-control` event of the strip was removed with #485. An app's own control does the same: `editor.updateTrack(id, { muted: true })`, and follows the mix with `editor.arrangement.subscribe`.
+- **Following.** The elements keep no copy of the mix: they draw what the editor reports from its arrangement (Undo and Redo included) and redraw when it changes, also while the editor is out of the page for a control linked by `trackId` + `editor` (one linked by `for` cannot reach a `<daw-track>` outside its tree and is unlinked then).
 - **No track.** Disabled, `:state(unlinked)`, no warning while waiting (one when `for` names a defined element that is not a `<daw-track>`). A `<daw-track>` in no editor is drawn from its declaration, disabled.
 - **Words.** The element's own (text content, `label`, `formatValue`, `formatValueText`), then the editor's `trackControlStrings`, then English; the spoken name includes the track's name (`Mute, Vocals`). See `packages/dawcore/COMPONENTS.md`, "Track Control Elements".
 - **Selection.** A control on the page does not select its track; the strip does (pointerdown or focus anywhere in it), through the writable `editor.selectedTrackId`.
@@ -1549,15 +1549,15 @@ The editor reads its children again when it is put back in the page (a `<daw-tra
 
 | Situation | Behaviour |
 |---|---|
-| The element is connected before its `<daw-track>` exists, or upgraded before `<daw-editor>` / `<daw-track>` are defined | Unlinked (`:state(unlinked)`), no warning; links when the track appears or the elements are defined |
+| The element is connected before its `<daw-track>` exists, or upgraded before `<daw-editor>` / `<daw-track>` are defined | Unlinked (`:state(unlinked)`), no warning; links when the track appears or the elements are defined (with `<daw-track>` defined and `<daw-editor>` not yet: draws the track's declaration, disabled, until then) |
 | `for` names a defined element that is not a `<daw-track>` | Unlinked, one warning |
 | `for` names a `<daw-track>` in no `<daw-editor>` | Draws its declaration, disabled; links when the track is put into an editor |
 | The `<daw-track>` is replaced by a new one with the same id, or moved to another editor | Follows it |
 | The `id` of the linked `<daw-track>` changes | Unlinked, or linked to the element that now has the id |
 | The track waits for the adapter | Draws the declaration; a change goes to it (what the track enters with) |
-| The track is removed, taken away by an Undo, or missing from a swapped-in arrangement | Disabled, unlinked; enabled again with the restored mix when it is back |
+| The track is removed, taken away by an Undo, or missing from a swapped-in arrangement | Disabled, unlinked. Linked by `trackId` + `editor`: enabled again with the restored mix when it is back. Linked by `for`: links again when an element with that id is in its tree (an Undo of `removeTrack()` restores the track with no element) |
 | The `<daw-track>` moves within its editor, or the element moves (`moveBefore()`) | Still linked; a slider keeps its gesture |
-| The editor is disconnected | Draws the kept arrangement's mix; a change through one element is drawn by another |
+| The editor is disconnected | Linked by `trackId` + `editor`: draws the kept arrangement's mix; a change through one element is drawn by another. Linked by `for`: unlinked until the editor is back (its `<daw-track>` is not in the control's tree) |
 | A take records onto the track | Mute disabled and drawn pressed |
 | A focused control becomes disabled | Focus goes to `<body>` |
 
