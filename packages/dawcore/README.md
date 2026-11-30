@@ -529,7 +529,7 @@ Container that resolves target editor. Children: `<daw-play-button>`, `<daw-paus
 
 ### `<daw-track-controls>`
 
-The strip of one track in the editor (unless the track has `slot="controls"` content: see [Custom controls rows](#custom-controls-rows-slotcontrols)), made of the eight track elements below linked to the track: `<daw-track-name>`, `<daw-remove-track-button>`, the four mix controls, and with `track-reordering` a `<daw-track-grip>` and two `<daw-move-track-button>`s. Its words come from `editor.trackControlStrings`. A pointerdown or a focus anywhere in it selects its track. Its parts are forwarded by the editor as `track-controls-<part>` (`daw-editor::part(track-controls-volume-label)`, `track-controls-name`, `track-controls-remove-control`). It dispatches no events: its elements call the editor (`removeTrack`, `reorderTrack`, `updateTrack`), and an app follows the arrangement with `editor.arrangement.subscribe`. The `daw-track-control` event is gone: change the mix with `editor.updateTrack`, and follow it with `editor.arrangement.subscribe` (see [Upgrading](#upgrading) for the events and properties the strip no longer has).
+The strip of one track in the editor, made of the eight track elements below linked to the track: `<daw-track-name>`, `<daw-remove-track-button>`, the four mix controls, and with `track-reordering` a `<daw-track-grip>` and two `<daw-move-track-button>`s. The editor makes one per track whose row is not custom (see [Custom controls rows](#custom-controls-rows-slotcontrols) for when a row is custom). Its words come from `editor.trackControlStrings`. A pointerdown or a focus anywhere in it selects its track. Its parts are forwarded by the editor as `track-controls-<part>` (`daw-editor::part(track-controls-volume-label)`, `track-controls-name`, `track-controls-remove-control`). It dispatches no events: its elements call the editor (`removeTrack`, `reorderTrack`, `updateTrack`), and an app follows the arrangement with `editor.arrangement.subscribe`. The `daw-track-control` event is gone: change the mix with `editor.updateTrack`, and follow it with `editor.arrangement.subscribe` (see [Upgrading](#upgrading) for the events and properties the strip no longer has).
 
 ### Track control elements
 
@@ -576,7 +576,7 @@ Content marked `slot="controls"` inside a `<daw-track>` replaces that track's st
 </daw-editor>
 ```
 
-The row is custom while the track is in the arrangement played and its `<daw-track>` is a direct child of the editor (inside a page element it keeps the strip, the content is drawn below the rows, and the editor warns once); a waiting or detached track's content is drawn nowhere, and while a handed-in arrangement holds the track's id the row is the strip. The row has the track's height and `part="controls-row"`; the `<daw-track>` in it is the size container, so `@container` rules on the content resolve against it. A pointerdown or a focus in the row selects the track, and the reorder drag moves the row. The column takes the wheel and clips its rows: put a menu in the top layer (`popover`, `<dialog>`). A `<daw-track-controls>` in the content links by nesting too: give it `height: 100%` and set `reorderable` from script. Inside a `<daw-track>`, `trackId` without `editor` leaves an element unlinked (one warning), and `editor` without `trackId` links only when it is that track's editor (else one warning). Example: `examples/dawcore-native/controls-slot.html`. Full reference: [COMPONENTS.md](./COMPONENTS.md#its-own-controls-row-slotcontrols).
+The row is custom while the track is in the arrangement played and its `<daw-track>` is a direct child of the editor (inside a page element it keeps the strip, the content is drawn below the rows, and the editor warns once); a waiting or detached track's content is not drawn (the editor assigns its `<daw-track>` to a hidden slot), and while a handed-in arrangement holds the track's id the row is the strip and the content is not drawn either. The row has the track's height and `part="controls-row"`; the `<daw-track>` in it is the size container, so `@container` rules on the content resolve against it. A pointerdown or a focus in the row selects the track, and the reorder drag moves the row. The column takes the wheel and clips its rows: put a menu in the top layer (`popover`, `<dialog>`). A `<daw-track-controls>` in the content links by nesting too: give it `height: 100%` and set `reorderable` from script. Inside a `<daw-track>`, `trackId` without `editor` leaves an element unlinked (one warning), and `editor` without `trackId` links only when it is that track's editor (else one warning). Example: `examples/dawcore-native/controls-slot.html`. Full reference: [COMPONENTS.md](./COMPONENTS.md#its-own-controls-row-slotcontrols).
 
 ### `<daw-keyboard-shortcuts>`
 
@@ -805,7 +805,7 @@ strip.trackId = id;
 strip.editor = editor;
 ```
 
-A strip with no editor draws no name and its controls disabled. To lay a track's controls out yourself, use the elements (`<daw-track-name>`, `<daw-mute-button>`, …) with `for` or `trackId` + `editor` instead of a strip, or put them (or a strip) in the track's `slot="controls"` content, where they link by nesting (see [Custom controls rows](#custom-controls-rows-slotcontrols)).
+A strip with no `trackId` + `editor` and no `<daw-track>` around it draws no name and its controls disabled. To lay a track's controls out yourself, use the elements (`<daw-track-name>`, `<daw-mute-button>`, …) with `for` or `trackId` + `editor` instead of a strip, or put them (or a strip) in the track's `slot="controls"` content, where they link by nesting (see [Custom controls rows](#custom-controls-rows-slotcontrols)).
 
 ### A track with no name stores an empty name (#484)
 
@@ -838,8 +838,8 @@ A `<daw-track>` now has a shadow root that draws only its `slot="controls"` cont
 **Find:** children of a `<daw-track>` other than `<daw-clip>`, in your markup and in the code that adds to a track element:
 
 ```bash
-grep -rn -A5 '<daw-track[ >]' src
-grep -rnE "(append|appendChild|prepend|insertBefore|innerHTML)" src
+grep -rnE -A5 '<daw-track([[:space:]>]|$)' src
+grep -rnE "(append|appendChild|prepend|insertBefore|innerHTML|replaceChildren|insertAdjacent)" src
 ```
 
 (and keep the hits that put something other than a `<daw-clip>` into a `<daw-track>`.)

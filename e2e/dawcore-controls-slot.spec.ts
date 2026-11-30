@@ -7,7 +7,7 @@
  * manually slotted node skips the slot there. These tests are about boxes,
  * drawn or not drawn, and real pointer and focus paths, in Chromium. "Not
  * drawn" is a 0 x 0 `getBoundingClientRect()`: what an element assigned to
- * no slot measures.
+ * no slot, or in the editor's hidden slot (`display: none`), measures.
  *
  * This file: one editor's rows (drawn, clipped, selecting, dragging, switching
  * between strip and content), the lifecycle cases that need drawing
@@ -17,9 +17,11 @@
  * (moveBefore, append) into a second editor, a waiting track in a new
  * editor, the editor reparented, a grip moved mid-drag.
  *
- * The container query runs in Chromium, Firefox and WebKit; it builds its own
- * editor with a MIDI track and no clips, because Playwright's WebKit loads no
- * audio tracks on dawcore pages (skill e2e-playwright).
+ * The container query test runs in Chromium here (the suite runs Chromium
+ * only); Firefox and WebKit ran it in a one-off run with a temporary config,
+ * 2026-11-30. It builds its own editor with a MIDI track and no clips,
+ * because Playwright's WebKit loads no audio tracks on dawcore pages (skill
+ * e2e-playwright).
  *
  * Runs against the dawcore-native Vite example (see dawcore-spectrogram.spec.ts);
  * controls-slot.html: #lead (a row of its own), #drums (an <app-row> with
@@ -710,7 +712,7 @@ test.describe('dawcore: custom track-controls rows (#484)', () => {
     const lead = await trackIdOf(page, '#lead');
     await handIn(page, lead);
     await expect.poll(() => trackNames(page)).toEqual(['Handed']);
-    // Drawn nowhere while handed in: only script reaches its button.
+    // Not drawn while handed in (the editor's hidden slot): only script reaches its button.
     await page.evaluate(() =>
       document.querySelector('#lead daw-mute-button')!.shadowRoot!.querySelector('button')!.click()
     );
