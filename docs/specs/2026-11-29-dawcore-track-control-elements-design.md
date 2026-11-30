@@ -168,8 +168,13 @@ then the app's catalogue, then English):
 - **Parts:** `part="control"` (the inner `<button>` / `<input>`),
   `part="label"` (the slider's word; a button's word is its control's
   content), `part="value"` (the slider's readout).
-- **Focus:** the shadow root uses `delegatesFocus: true`, so `host.focus()`
-  and a click on the host's padding focus the inner control.
+- **Focus:** the shadow root uses `delegatesFocus: true` (maintainer,
+  2026-11-29), so `host.focus()` focuses the inner control, and a click on any
+  part of the element that is not itself focusable (the word, the readout,
+  padding) focuses it too, as a click on a native `<label>` focuses its
+  control. A focused slider keeps every key (`notes/elements.md`, the
+  shortcut rule): after a click on the word, Space and Undo go to the slider
+  until focus moves. Today a click on the strip's "Vol" focuses nothing.
 - **Colours:** the elements use the strip's `--daw-controls-*` variables with
   the strip's current fallbacks. The strip's hard-coded `rgba(255,255,255,…)`
   tracks and the label contrast (1.97:1, `packages/dawcore/CLAUDE.md`) are
@@ -404,7 +409,8 @@ capitals), its wider label column and narrower sliders; spoken names (`M` →
 `Mute, <name>`, `S` → `Solo, <name>`, unnamed sliders → `Volume, <name>`,
 `Remove track` → `Remove track <name>` and the other strip buttons); the
 `title` of Mute and Solo (`Mute` → `Mute, <name>`); `daw-track-select` on
-pointerdown or focus anywhere in a strip; a selection made before the adapter
+pointerdown or focus anywhere in a strip; a click on a control's word or
+readout focuses the control (Space and Undo then go to it); a selection made before the adapter
 or before a reparent is kept; a strip change on a track waiting for the
 adapter now reaches its declaration (it was dropped). Removed: `daw-track-control`,
 `DawTrackControlDetail`, the strip's `volume` / `pan` / `muted` / `soloed` /
