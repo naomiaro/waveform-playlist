@@ -175,6 +175,7 @@ export class ArrangementSources {
     // A source a loaded clip carries is kept as loaded for as long as it is named.
     for (const src of carried.keys()) wanted.add(src);
 
+    const wasDeclaring = this._declaring;
     this._declaring = true;
     try {
       // The loader keeps the buffer it has for a source that is loaded already.
@@ -184,7 +185,7 @@ export class ArrangementSources {
         this._loader.setWanted(wanted);
       }
     } finally {
-      this._declaring = false;
+      this._declaring = wasDeclaring;
     }
   }
 

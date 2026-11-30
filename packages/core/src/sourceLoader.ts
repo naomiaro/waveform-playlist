@@ -98,10 +98,11 @@ export function createSourceLoader<K, V>(options: {
       const wanted = new Set(keys);
       suspended = false;
       let changed = false;
-      for (const [key, entry] of [...entries]) {
+      const removed: Entry<V>[] = [];
+      for (const [key, entry] of entries) {
         if (wanted.has(key)) continue;
-        abort(entry);
         entries.delete(key);
+        removed.push(entry);
         changed = true;
       }
       for (const key of wanted) {
@@ -112,6 +113,9 @@ export function createSourceLoader<K, V>(options: {
         if (!entry || entries.get(key)?.state.status !== 'pending') changed = true;
       }
       if (changed) publishEntries();
+      // An abort listener can declare wanted keys again. Reconcile the map
+      // first so that call can start a fresh load for a removed key.
+      for (const entry of removed) abort(entry);
     },
 
     suspend() {

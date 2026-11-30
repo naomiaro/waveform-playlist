@@ -185,6 +185,7 @@ export class ArrangementImpl implements Arrangement {
    * switch to loaded clips and `undoable: false` reach it too.
    */
   private _gesture: { readonly id: string; readonly before: History } | null = null;
+  private _sourceHoldsChanged = false;
   /** Whether the last pass removed a clip with nothing of its audio left (#859). */
   private _purgedInPass = false;
   private _timeBase: ArrangementTimeBase | null;
@@ -352,9 +353,12 @@ export class ArrangementImpl implements Arrangement {
 
   undo(): void {
     this._abortOpenTransaction();
-    this._gesture = null;
+    this._dropGesture();
     const step = undoStep(this._history, this._currentState());
-    if (!step) return;
+    if (!step) {
+      if (this._sourceHoldsChanged) this._resyncSourcesQuietly();
+      return;
+    }
     this._history = step.history;
     // A step that equals the current state still moved the history.
     if (!this._restoreState(step.state)) this._emit({ type: 'history' });
@@ -362,9 +366,12 @@ export class ArrangementImpl implements Arrangement {
 
   redo(): void {
     this._abortOpenTransaction();
-    this._gesture = null;
+    this._dropGesture();
     const step = redoStep(this._history, this._currentState());
-    if (!step) return;
+    if (!step) {
+      if (this._sourceHoldsChanged) this._resyncSourcesQuietly();
+      return;
+    }
     this._history = step.history;
     if (!this._restoreState(step.state)) this._emit({ type: 'history' });
   }
@@ -385,9 +392,9 @@ export class ArrangementImpl implements Arrangement {
     }
     const replaced = this._transaction !== null;
     this._transaction = beginBase(this._currentState());
-    this._gesture = null;
-    // The base that was dropped may have been the last state naming a source.
-    if (replaced) this._resyncSourcesQuietly();
+    this._dropGesture();
+    // A replaced base or ended gesture can be the last state naming a source.
+    if (replaced || this._sourceHoldsChanged) this._resyncSourcesQuietly();
   }
 
   commitTransaction(): void {
@@ -797,7 +804,7 @@ export class ArrangementImpl implements Arrangement {
     // current one in another object: compare by content first.
     const current = this._currentState();
     this._history = dropRepeats(withCurrentTracks(gesture.before, current), current);
-    this._gesture = null;
+    this._dropGesture();
   }
 
   /**
@@ -814,9 +821,12 @@ export class ArrangementImpl implements Arrangement {
   ): void {
     this._mixer = next;
     const write = stateWithMixerValues(trackId, values);
-    const { undo } = this._history;
+    const { undo, redo } = this._history;
     const top = undo.length > 0 ? write(undo[undo.length - 1]) : undefined;
     const written = writeThrough(this._history, this._transaction, this._currentState(), write);
+    if (written.history.undo.length < undo.length || written.history.redo.length < redo.length) {
+      this._sourceHoldsChanged = true;
+    }
     this._history = written.history;
     this._transaction = written.base;
     if (this._gesture) {
@@ -825,10 +835,11 @@ export class ArrangementImpl implements Arrangement {
       // older of two equal steps). It holds where the gesture began, so the
       // gesture goes on joining it.
       const newTop = this._history.undo[this._history.undo.length - 1];
-      this._gesture =
-        newTop !== undefined && top !== undefined && sameState(newTop, top)
-          ? { ...this._gesture, before: mapHistoryStates(this._gesture.before, write) }
-          : null;
+      if (newTop !== undefined && top !== undefined && sameState(newTop, top)) {
+        this._gesture = { ...this._gesture, before: mapHistoryStates(this._gesture.before, write) };
+      } else {
+        this._dropGesture();
+      }
     }
   }
 
@@ -915,10 +926,23 @@ export class ArrangementImpl implements Arrangement {
     }
   }
 
+  /** End the gesture and release the history it alone was keeping. */
+  private _dropGesture(): void {
+    if (!this._gesture) return;
+    this._gesture = null;
+    this._sourceHoldsChanged = true;
+  }
+
   /** Add an undo step. No gesture joins it (a gesture change that pushes sets its id after). */
   private _pushStep(state: SavedState): void {
-    this._history = pushStep(this._history, state, this.undoLimit);
-    this._gesture = null;
+    const previous = this._history;
+    this._history = pushStep(previous, state, this.undoLimit);
+    const evictedUndo =
+      previous.undo.length > 0 && this._history.undo.length <= previous.undo.length;
+    if (previous.redo.length > 0 || evictedUndo) {
+      this._sourceHoldsChanged = true;
+    }
+    this._dropGesture();
   }
 
   /**
@@ -966,13 +990,14 @@ export class ArrangementImpl implements Arrangement {
     // The pass removed a clip with nothing of its audio left (#859): it may
     // have been the last to name its source.
     if (this._purgedInPass) this._sources.declare(this._heldStates());
+    this._sourceHoldsChanged = false;
     return switched;
   }
 
   /** The stored states changed with nothing to announce: the sources they name may have. */
   private _resyncSourcesQuietly(): void {
     this._syncSources();
-    this._sources.finishPass();
+    if (!this._delivering) this._sources.finishPass();
   }
 
   /**
@@ -1136,7 +1161,6 @@ export class ArrangementImpl implements Arrangement {
   private _emit(change: ArrangementChange): void {
     // The states may name other sources now, and a clip that came in may name
     // one that is loaded already: it is a loaded clip before anyone is told.
-    // A change of the mix alone (or of the take's mute) names no other source.
     const mixOnly =
       change.type === 'mixer' || change.type === 'restoreMix' || change.type === 'recording';
     const switched = mixOnly ? null : this._syncSources();
@@ -1188,6 +1212,12 @@ export class ArrangementImpl implements Arrangement {
       }
     } finally {
       this._delivering = false;
+    }
+    // Mix changes can drop redo or gesture history without changing any clip.
+    // Deliver the edit before declaring: abort listeners can make edits too.
+    if (this._sourceHoldsChanged) {
+      this._sourceHoldsChanged = false;
+      this._sources.declare(this._heldStates());
     }
     // Last: whoever follows `sources` finds the tracks as they are now, and a
     // change it makes in answer is a call of its own.
