@@ -4050,7 +4050,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if ('element' in pending) {
       // Before entry an element's properties are its declaration (P9).
       const el = pending.element;
-      if (partial.name !== undefined) el.name = partial.name;
+      if (partial.name !== undefined) el.name = storedTrackName(partial.name);
       if (partial.volume !== undefined) el.volume = partial.volume;
       if (partial.pan !== undefined) el.pan = partial.pan;
       if (partial.panLaw !== undefined) el.panLaw = partial.panLaw;

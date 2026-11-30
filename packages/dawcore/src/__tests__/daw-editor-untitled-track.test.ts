@@ -117,6 +117,19 @@ describe('a name that is not a string is stored as ""', () => {
     expect(editor.tracks[0].name).toBe('');
   });
 
+  it('updateTrack(id, { name: 0 }) on a waiting <daw-track>: the element reads ""; a page set keeps its value', async () => {
+    const editor = (await mountEditor({
+      adapter: null,
+      html: '<daw-track kind="midi"></daw-track><daw-track kind="midi"></daw-track>',
+    })) as any;
+    const [byEditor, byPage] = [...editor.querySelectorAll('daw-track')] as any[];
+    editor.updateTrack(byEditor.trackId, { name: 0 as never });
+    expect(byEditor.name).toBe('');
+    // The page's own assignment is a plain property: it reads what was assigned.
+    byPage.name = 0;
+    expect(byPage.name).toBe(0);
+  });
+
   it('updateTrack(id, { name: 0 }) on a track added and waiting to enter', async () => {
     const editor = (await mountEditor({ adapter: null })) as any;
     const added: Promise<string> = editor.addTrack({ name: 'Late', midi: { notes: NOTES } });
@@ -299,6 +312,46 @@ describe('a developer message names a nameless track "Untitled"', () => {
     expect(errors.map((e) => e.error.message)).toEqual([
       expect.stringMatching(/audio clip on MIDI track "Untitled"/),
     ]);
+  });
+
+  it('a held clip moved onto a clip of the entering nameless track during its entry (takeover, overlap)', async () => {
+    // A daw-clip-error listener runs between the entry check and the
+    // takeover: one that moves the held clip X onto the entering track's
+    // clip Y makes the takeover's own overlap check refuse X.
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const errors: any[] = [];
+    let move: (() => void) | null = null;
+    const editor = (await mountEditor({
+      before: (e) =>
+        e.addEventListener('daw-clip-error', (ev) => {
+          const detail = (ev as CustomEvent).detail;
+          errors.push(detail);
+          if (move && /overlaps/.test(detail.error.message)) {
+            const run = move;
+            move = null;
+            run();
+          }
+        }),
+    })) as any;
+    const x = midiClipEl(0);
+    const a = document.createElement('daw-track') as any;
+    a.setAttribute('kind', 'midi');
+    a.setAttribute('name', 'A');
+    a.append(x);
+    editor.appendChild(a);
+    await tick(3);
+    await settle(editor);
+    move = () => editor.updateClip(a.trackId, x.clipId, { start: 2.5 });
+    // Y at 2-3, Z at 2.2 (refused at entry: the listener moves X), then X.
+    await namelessMidiTrack(editor, midiClipEl(2), midiClipEl(2.2), x);
+    await settle(editor);
+    const overlapsOfX = errors.filter(
+      (d) => d.clipId === x.clipId && /overlaps/.test(d.error.message)
+    );
+    expect(overlapsOfX).toHaveLength(1);
+    expect(overlapsOfX[0].error.message).toMatch(/overlaps clip .* on track "Untitled"/);
+    // The check did its job: X stays on A, where the listener moved it.
+    expect(editor._arrangement.getTracks()[0].clips.map((c: any) => c.id)).toEqual([x.clipId]);
   });
 
   it('a <daw-clip> moved into a nameless track of the other kind (clip-rehome)', () => {
