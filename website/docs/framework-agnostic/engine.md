@@ -1115,6 +1115,19 @@ type ArrangementChangeType =
 
 interface ArrangementChangeInfo {
   readonly type: ArrangementChangeType;
+  /**
+   * The clips this change took out of the current tracks by itself, because
+   * nothing of their audio was left after their `offset`: a clip still
+   * loading whose audio arrived (on a 'load'), or one added when its audio
+   * was loaded already (on that 'add', 'update' or 'set'). Absent when there
+   * are none; a clip your code removes is never listed.
+   */
+  readonly removedClips?: readonly ArrangementRemovedClip[];
+}
+
+interface ArrangementRemovedClip {
+  readonly trackId: string;
+  readonly clipId: string;
 }
 
 interface TrackMixerValues {

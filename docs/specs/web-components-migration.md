@@ -454,7 +454,7 @@ editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise
 'daw-track-removed'; // Track removed (DOM removal / removeTrack / controls): detail: {trackId} — fired after editor.tracks reflects the removal
 'daw-track-error'; // Track failed to load: detail: {trackId, error}
 'daw-clip-ready'; // Clip finished loading: detail: {trackId, clipId}
-'daw-clip-error'; // Clip failed to load, or was refused (the other kind, or it would overlap a clip of its track: #859): detail: {trackId, clipId, error}
+'daw-clip-error'; // Clip failed to load, was refused (the other kind, or it would overlap a clip of its track: #859), or was removed by the arrangement when its audio arrived (nothing of it left after its offset; its <daw-clip> stays): detail: {trackId, clipId, error}
 ```
 
 ### `<daw-track>` API

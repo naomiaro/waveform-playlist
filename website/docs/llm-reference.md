@@ -1835,7 +1835,11 @@ interface Arrangement {
   // read
   getTracks(): readonly ArrangementTrack[];             // Loaded clips (AudioClip) and clips still loading (LoadingClip; isLoadingClip). The same array until the tracks change. A track's mixer fields are the values it entered with
   getMixer(): ReadonlyMap<string, TrackMixerValues>;    // Current volume, mute, solo, pan by track id (the stored mute: the take's track's is not forced). The same Map until a value changes, an entry is added or dropped, or an undo, a redo or an abort brings back another state's
-  subscribe(listener: (change: { readonly type: ArrangementChangeType }) => void): () => void; // Once per change (tracks, mix or history), in order, with the kind of change; returns the function that stops it
+  subscribe(listener: (change: ArrangementChangeInfo) => void): () => void; // Once per change (tracks, mix or history), in order, with the kind of change; returns the function that stops it
+  // ArrangementChangeInfo = { readonly type: ArrangementChangeType; readonly removedClips?: readonly { trackId: string; clipId: string }[] }
+  //   removedClips (#859): the clips the change took out of the current tracks by itself because nothing of
+  //   their audio was left after their offset (on a 'load', or on the add/update/set of a clip whose audio was
+  //   loaded already); absent when none; a clip your code removes is never listed
   // ArrangementChangeType = 'set' | 'add' | 'remove' | 'update' | 'reorder' | 'restore' | 'restoreMix' | 'load' | 'mixer' | 'recording' | 'recompute' | 'history'
   readonly tracksVersion: number;                       // Counts changes to the tracks
   readonly mixerVersion: number;                        // Counts the changes of the current mix: the four mixer setters, an undo/redo/abort that brings back other values, the start or end of a take's mute on a current track (not entries added or dropped)

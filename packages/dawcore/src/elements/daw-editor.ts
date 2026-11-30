@@ -54,6 +54,7 @@ import './daw-ruler';
 import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
 import type {
   Arrangement,
+  ArrangementRemovedClip,
   EngineState,
   MixerChangeOptions,
   PlayoutAdapter,
@@ -594,10 +595,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       this.requestUpdate();
     });
     let tracksVersion = arrangement.tracksVersion;
-    let lastTracks = arrangement.getTracks();
     const stopTracks = arrangement.subscribe((info) => {
-      this._reportRemovedOnArrival(lastTracks, arrangement.getTracks(), info.type === 'load');
-      lastTracks = arrangement.getTracks();
+      if (info.removedClips) this._reportRemovedOnArrival(info.removedClips);
       this._watchDrags();
       if (arrangement.tracksVersion === tracksVersion) return;
       tracksVersion = arrangement.tracksVersion;
@@ -609,54 +608,22 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     };
   }
   /**
-   * The loading clips the arrangement removed because nothing of their audio
-   * is left after their offset (#859, maintainer's choice "remove"), reported
-   * with `daw-clip-error` (maintainer, "a"): those a `'load'` change took out
-   * (an arrival switches, cuts or removes a clip, and only a removal loses
-   * its id), and those the editor added in the change being announced and
-   * that are not there (`_justAdded`: their audio was loaded already). A clip
-   * an app or an Undo removes is neither. Runs before `addClip()`'s own
-   * watcher, which then rejects with this error.
+   * The clips the arrangement took out by itself because nothing of their
+   * audio was left after their offset (#859, maintainer's choice "remove"),
+   * as its change says (`removedClips`), reported with `daw-clip-error`
+   * (maintainer, "a"). Their `<daw-clip>` stays on the page.
    */
-  private _reportRemovedOnArrival(
-    before: readonly ArrangementTrack[],
-    now: readonly ArrangementTrack[],
-    isLoad: boolean
-  ): void {
-    const holds = (trackId: string, clipId: string) =>
-      now.some((t) => t.id === trackId && t.clips.some((c) => c.id === clipId));
-    const removed: Array<{ trackId: string; clip: { id: string; name?: string } }> = [];
-    if (isLoad) {
-      for (const track of before) {
-        for (const clip of track.clips) {
-          if (isLoadingClip(clip) && !holds(track.id, clip.id))
-            removed.push({ trackId: track.id, clip });
-        }
-      }
-    }
-    for (const [clipId, trackId] of this._justAdded) {
-      if (!holds(trackId, clipId)) {
-        removed.push({ trackId, clip: { id: clipId } });
-        this._justAdded.delete(clipId);
-      }
-    }
-    for (const { trackId, clip } of removed) {
-      const error = new Error(
-        'clip "' +
-          (clip.name || clip.id) +
-          '": its offset is at or past the end of its audio; the clip is removed'
-      );
+  private _reportRemovedOnArrival(removed: readonly ArrangementRemovedClip[]): void {
+    for (const { trackId, clipId } of removed) {
       this.dispatchEvent(
         new CustomEvent<DawClipErrorDetail>('daw-clip-error', {
           bubbles: true,
           composed: true,
-          detail: { trackId, clipId: clip.id, error },
+          detail: { trackId, clipId, error: removedOnArrival(clipId) },
         })
       );
     }
   }
-  /** Loading clips the editor is adding in the arrangement call in progress: clip id → track id. */
-  private _justAdded = new Map<string, string>();
   /**
    * A change to the arrangement while a drag is in progress came from
    * elsewhere (a drag writes nothing until its release): cancel the drag
@@ -2490,15 +2457,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     try {
       if (kindError) throw kindError;
       // The function form: the track's loading clips stay as they are.
-      if (!clipIsMidi) this._justAdded.set(clip.id, trackId);
-      try {
-        arrangement.updateTrack(trackId, (current) => ({
-          ...current,
-          clips: [...current.clips, clip],
-        }));
-      } finally {
-        this._justAdded.delete(clip.id);
-      }
+      arrangement.updateTrack(trackId, (current) => ({
+        ...current,
+        clips: [...current.clips, clip],
+      }));
     } catch (err) {
       console.warn('[dawcore] _loadAndAppendClip failed: ' + String(err));
       this.dispatchEvent(
@@ -3011,15 +2973,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     for (const clip of entering.clips) {
       if (isLoadingClip(clip)) this._announcer.expectClip(clip.id);
     }
-    // A loading clip whose audio is loaded already and has nothing left
-    // after its offset leaves inside the add: reported as removed (#859).
-    const entryLoading = entering.clips.filter(isLoadingClip).map((c) => c.id);
-    // Marked only around the add itself: a moved clip leaves its old track
-    // first, in a change of its own.
-    const addEntering = () => {
-      for (const id of entryLoading) this._justAdded.set(id, trackId);
+    const addEntering = () =>
       this._arrangement.addTrack(entering, index === undefined ? undefined : { index });
-    };
     try {
       if (moved.from.size === 0) {
         addEntering();
@@ -3054,8 +3009,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
         })
       );
       return false;
-    } finally {
-      for (const id of entryLoading) this._justAdded.delete(id);
     }
     this._settleEntry(trackId, ENTERED);
     for (const clipDesc of built.descriptor.clips) {
@@ -3907,13 +3860,30 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
         pending && 'element' in pending && !this._isEntered(trackId)
           ? this._ownArrangement
           : this._arrangement;
-      const stopWatching = watched.subscribe(() => {
+      let settled = false;
+      const stopWatching = watched.subscribe((info) => {
+        if (settled) return;
+        // The arrangement removed it by itself (#859): its change says so.
+        if (info.removedClips?.some((c) => c.trackId === trackId && c.clipId === clipId)) {
+          settled = true;
+          cleanup();
+          reject(removedOnArrival(clipId));
+          return;
+        }
         const present = watched.getTracks().some((t) => t.clips.some((c) => c.id === clipId));
         if (present) {
           seen = true;
         } else if (seen) {
-          cleanup();
-          reject(new Error('clip "' + clipId + '" was removed before its audio loaded'));
+          // Gone. A change delivered before the one that added it can find it
+          // gone already (an addClip from a handler of that change): the
+          // changes still queued are delivered before a microtask runs, so
+          // the removal that names it, if there is one, rejects first.
+          queueMicrotask(() => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            reject(new Error('clip "' + clipId + '" was removed before its audio loaded'));
+          });
         }
       });
       call.signal.addEventListener('abort', stopWatching);
@@ -5021,4 +4991,11 @@ declare global {
   interface HTMLElementTagNameMap {
     'daw-editor': DawEditorElement;
   }
+}
+
+/** The error of a clip the arrangement removed because nothing of its audio was left (#859). */
+function removedOnArrival(clipId: string): Error {
+  return new Error(
+    'clip "' + clipId + '": its offset is at or past the end of its audio; the clip is removed'
+  );
 }

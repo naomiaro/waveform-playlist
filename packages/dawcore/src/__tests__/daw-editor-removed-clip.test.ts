@@ -12,6 +12,8 @@ import {
   stubFetch,
   stubPeakPipeline,
 } from './helpers/editor-harness';
+import { createArrangement } from '@waveform-playlist/engine';
+import { createTrack } from '@waveform-playlist/core';
 
 beforeAll(async () => {
   await import('../elements/daw-editor');
@@ -107,6 +109,60 @@ describe('a clip with nothing of its audio left is reported (#859)', () => {
         .find((t: any) => t.id === late.trackId)
         ?.clips.map((c: any) => c.id)
     ).toEqual([clipEl.clipId]);
+    expect(errors).toEqual([]);
+  });
+
+  it('addClip from a daw-clip-ready handler: still reported, and it rejects with the removal (#962 review)', async () => {
+    stubFetch({ '/a.wav': 'ok' });
+    const { ed, errors } = await setup(
+      '<daw-track name="T"><daw-clip src="/a.wav"></daw-clip></daw-track>'
+    );
+    await settle(ed);
+    const trackId = ed._arrangement.getTracks()[0].id;
+    let inner: Promise<string> | null = null;
+    ed.addEventListener(
+      'daw-clip-ready',
+      () => {
+        inner = ed.addClip(trackId, { src: '/a.wav', start: 40, offset: 100 }).then(
+          () => 'resolved',
+          (e: Error) => e.message
+        );
+      },
+      { once: true }
+    );
+    await ed.addClip(trackId, { src: '/a.wav', start: 20 });
+    expect(inner).not.toBeNull();
+    expect(await inner).toMatch(REMOVED);
+    expect(errors.map((e) => e.message)).toEqual([expect.stringMatching(REMOVED)]);
+  });
+
+  it("an app's own removal during an arrival is not reported (#962 review)", async () => {
+    stubFetch({ '/x.wav': 'ok', '/y.wav': 'ok' });
+    const fake = makeFakeAdapter();
+    fake.holdDecode('/y.wav');
+    const { ed, errors } = await setup('', fake);
+    const handed = createArrangement({
+      tracks: [
+        {
+          ...createTrack({ name: 'H', clips: [] }),
+          id: 'H',
+          clips: [
+            { id: 'a', src: '/x.wav' },
+            { id: 'm', src: '/y.wav', start: 10 },
+          ],
+        },
+      ],
+    });
+    handed.subscribe((info) => {
+      if (info.type !== 'load') return;
+      const track = handed.getTracks()[0];
+      if (track.clips.some((c) => c.id === 'm')) {
+        handed.updateTrack('H', (t) => ({ ...t, clips: t.clips.filter((c) => c.id !== 'm') }));
+      }
+    });
+    ed.arrangement = handed;
+    await new Promise((r) => setTimeout(r, 30));
+    expect(handed.getTracks()[0].clips.map((c) => c.id)).toEqual(['a']);
     expect(errors).toEqual([]);
   });
 });

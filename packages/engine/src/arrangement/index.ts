@@ -4,6 +4,7 @@ import type { Arrangement, CreateArrangementOptions } from './types';
 export type {
   Arrangement,
   ArrangementChangeInfo,
+  ArrangementRemovedClip,
   ArrangementChangeType,
   ClipBounds,
   CreateArrangementOptions,

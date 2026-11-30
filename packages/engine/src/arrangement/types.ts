@@ -87,9 +87,24 @@ export type ArrangementChangeType =
   | 'recompute'
   | 'history';
 
+/** A clip the arrangement took out of the current tracks by itself (#859). */
+export interface ArrangementRemovedClip {
+  readonly trackId: string;
+  readonly clipId: string;
+}
+
 /** What a `subscribe` listener is told about a change. */
 export interface ArrangementChangeInfo {
   readonly type: ArrangementChangeType;
+  /**
+   * The clips this change took out of the current tracks because nothing of
+   * their audio was left after their `offset` (#859): a clip still loading
+   * whose audio arrived (on a `'load'`), or one added when its audio was
+   * loaded already (on that `'add'`, `'update'` or `'set'`). They are gone
+   * from every state, not as an undo step. Absent when there are none; a
+   * clip the app removes is never listed.
+   */
+  readonly removedClips?: readonly ArrangementRemovedClip[];
 }
 
 /**

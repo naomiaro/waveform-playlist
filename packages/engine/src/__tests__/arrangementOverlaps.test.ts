@@ -460,3 +460,50 @@ describe('a gesture that returns after a removal leaves no step that does nothin
     expect(arrangement.canRedo).toBe(false);
   });
 });
+
+describe('subscribers are told which clips a change removed (#859, maintainer)', () => {
+  it('an arrival: removedClips on the load', async () => {
+    const { arrangement, loads } = await loadingSetup([
+      track('A', [clip('a1', 0), loading('L', 2, { offset: 5 })]),
+    ]);
+    const told = vi.fn();
+    arrangement.subscribe(told);
+    loads.settle('L.opus', fakeBuffer(4));
+    await flush();
+    expect(told).toHaveBeenCalledWith({
+      type: 'load',
+      removedClips: [{ trackId: 'A', clipId: 'L' }],
+    });
+  });
+
+  it('a clip whose audio was loaded already: removedClips on the change that added it', async () => {
+    const { arrangement, loads } = await loadingSetup([
+      track('A', [clip('a1', 0), loading('K', 2, { src: 'x.opus', duration: 1 })]),
+    ]);
+    loads.settle('x.opus', fakeBuffer(5));
+    await flush();
+    const told = vi.fn();
+    arrangement.subscribe(told);
+    arrangement.updateTrack('A', (t) => ({
+      ...t,
+      clips: [...t.clips, loading('G', 4, { src: 'x.opus', offset: 10 })],
+    }));
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(told).toHaveBeenCalledWith({
+      type: 'update',
+      removedClips: [{ trackId: 'A', clipId: 'G' }],
+    });
+  });
+
+  it("an app's own removal, and an arrival that removes nothing, have no removedClips", async () => {
+    const { arrangement, loads } = await loadingSetup([
+      track('A', [clip('a1', 0), loading('L', 2, { duration: 1 })]),
+    ]);
+    const told = vi.fn();
+    arrangement.subscribe(told);
+    loads.settle('L.opus', fakeBuffer(4));
+    await flush();
+    arrangement.updateTrack('A', (t) => ({ ...t, clips: t.clips.filter((c) => c.id !== 'L') }));
+    expect(told.mock.calls.map(([info]) => info)).toEqual([{ type: 'load' }, { type: 'update' }]);
+  });
+});

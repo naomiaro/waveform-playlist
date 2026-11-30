@@ -86,6 +86,7 @@ import type {
   AddTrackOptions,
   Arrangement,
   ArrangementChangeInfo,
+  ArrangementRemovedClip,
   ClipBounds,
   MixerChangeOptions,
   RemoveClipOptions,
@@ -191,7 +192,13 @@ export class ArrangementImpl implements Arrangement {
   private _tickPpqn: number | null;
   private _subscribers: Set<(change: ArrangementChangeInfo) => void> = new Set();
   private _listeners: Set<ChangeListener> = new Set();
-  private _pending: Array<{ change: ArrangementChange; at: ArrangementVersions }> = [];
+  private _pending: Array<{
+    change: ArrangementChange;
+    at: ArrangementVersions;
+    removed: readonly ArrangementRemovedClip[];
+  }> = [];
+  /** The clips passes removed from the current tracks since the last announcement (#859). */
+  private _removedNow: ArrangementRemovedClip[] = [];
   private _delivering = false;
   private readonly _sources: ArrangementSources;
   readonly undoLimit: number;
@@ -1033,8 +1040,12 @@ export class ArrangementImpl implements Arrangement {
     }
     // The current tracks change only when they held a removed clip: an equal
     // earlier object put in their place would announce a change nobody sees.
-    const held = this._tracks.some((t) => t.id === trackId && t.clips.some((c) => clips.has(c)));
-    if (held) this._tracks = purged.current.tracks;
+    const track = this._tracks.find((t) => t.id === trackId);
+    const gone = track ? track.clips.filter((c) => clips.has(c)) : [];
+    if (gone.length > 0) {
+      this._tracks = purged.current.tracks;
+      for (const clip of gone) this._removedNow.push({ trackId, clipId: clip.id });
+    }
   }
 
   /**
@@ -1138,7 +1149,10 @@ export class ArrangementImpl implements Arrangement {
     };
     // An add or an update names one track; the others that gained a clip go with it.
     if (switched && (change.type === 'add' || change.type === 'update')) at.switched = switched;
-    this._pending.push({ change, at });
+    // The removals of the passes since the last announcement are this change's.
+    const removed = this._removedNow;
+    this._removedNow = [];
+    this._pending.push({ change, at, removed: Object.freeze(removed) });
     if (this._delivering) return;
 
     this._delivering = true;
@@ -1159,7 +1173,11 @@ export class ArrangementImpl implements Arrangement {
         // The engine has brought its adapter in step; now everyone else,
         // told the kind of change and nothing of the engine's payload (one
         // object for all of them, frozen so that none can change it for the next).
-        const info: ArrangementChangeInfo = Object.freeze({ type: next.change.type });
+        const info: ArrangementChangeInfo = Object.freeze(
+          next.removed.length > 0
+            ? { type: next.change.type, removedClips: next.removed }
+            : { type: next.change.type }
+        );
         for (const subscriber of [...this._subscribers]) {
           try {
             subscriber(info);
