@@ -324,7 +324,10 @@ the editor owns the value:
   no delivery reports). Not on `setTracks` (maintainer, 2026-11-29): a host
   may empty the tracks and add them again, as the engine's comment says
   (`EditorEngine.ts:683-688`) and React's `useSelectedTrack` does. An id kept
-  across `setTracks` is drawn selected again once the list has its track. No
+  across `setTracks` is drawn selected again once the list has its track.
+  An `editor.arrangement` swap clears an id the newly played arrangement does
+  not list, in the swap itself, with or without an engine (so
+  `selectedTrackId` never names a track `editor.tracks` does not list). No
   event fires for the clear.
 
 ### Removed
