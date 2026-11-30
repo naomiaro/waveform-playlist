@@ -56,7 +56,7 @@ them, and gives every word the strip draws or speaks a way in from the app.
 | A track's mix (volume, pan, muted, soloed) | the arrangement's mixer; for a track still waiting for the adapter, its declaration (`_pending` / the `<daw-track>` element) | `editor.updateTrack` (and the arrangement's own setters, undo, redo) | the arrangement (the declaration while pending, as today) | Elements call `editor.updateTrack`; they draw what the editor's read (`_mixOf`) returns and keep no copy. The range input's own value is redrawn from it with Lit's `live()`, so a refused change does not stay on screen |
 | Which track a take records onto | `arrangement.recordingTrackIds` | the editor's recording controller | the arrangement | Read only; Mute is disabled while its track is in the set |
 | A slider's gesture id | the element (one `createMixerGesture()` per slider) | the element | the element | Passed to `updateTrack(…, { gesture })` |
-| The selected track | `editor._selectedTrackId`; the engine's copy while an engine exists | the editor: the timeline, the strip (through the setter), the new setter; the editor hands it to each engine (`engine.selectTrack`) | **the editor** (maintainer, 2026-11-29) | `editor.selectedTrackId = id`. The engine holds what it was given, as the adapter does; a new engine is given the editor's id once the build has entered the waiting tracks. `_onEngineState` no longer copies the engine's value back. The editor clears the id whenever `editor.tracks` stops listing it, engine or not (the engine clears its own copy too, `EditorEngine.ts:718-723`). Readers: the row highlight and a take's target read the editor (`daw-editor.ts:4796`, `recording-controller.ts:206`); split reads the engine's copy (`split-handler.ts:74`), which the hand-over keeps equal |
+| The selected track | `editor._selectedTrackId`; the engine's copy while an engine exists | the editor: the timeline, the strip (through the setter), the new setter; the editor hands it to each engine (`engine.selectTrack`) | **the editor** (maintainer, 2026-11-29) | `editor.selectedTrackId = id`. The engine holds what it was given, as the adapter does; a new engine is given the editor's id once the build has entered the waiting tracks. `_onEngineState` no longer copies the engine's value back. The editor clears the id by the engine's own rule, engine or not: when an arrangement delivery of type `remove`, `restore` or `update` leaves the id unlisted, and when a waiting track is removed; never on `setTracks` (maintainer, 2026-11-29, keeping the engine's exception at `EditorEngine.ts:683-688` and React's in `useSelectedTrack.ts`). Readers: the row highlight and a take's target read the editor (`daw-editor.ts:4796`, `recording-controller.ts:206`); split reads the engine's copy (`split-handler.ts:74`), which the hand-over keeps equal |
 | The words | `editor.trackControlStrings` (the app's object); each element's own content, `label`, `formatValue`, `formatValueText` | the app / the page | the app / the page | The strip and every linked element read them at render; nothing writes them |
 | Which track an element controls | `for` (a `<daw-track>` DOM id) or `trackId` + `editor` | the page (the strip sets the properties on its own elements) | the page | The element re-resolves its link from these (see "Linking"); a resolved (track, editor) pair is not trusted past the events that can change it |
 
@@ -317,9 +317,14 @@ the editor owns the value:
   copy can be cleared by a delivery before then, and split reads that copy). `_onEngineState` stops writing `_selectedTrackId`. The
   timeline's own selection (`pointer-handler.ts:405`, "will be lost when
   engine builds") goes through the same path.
-- The editor clears the id whenever `editor.tracks` stops listing it, with
-  or without an engine: an arrangement delivery that removes it, and
-  `_onTrackRemoved` for a waiting track (which no delivery reports). No
+- The editor clears the id by the engine's rule, with or without an engine:
+  after an arrangement delivery of type `remove`, `restore` or `update` that
+  leaves the id unlisted (a removal; an Undo, Redo or abort that takes the
+  track away; a new id), and in `_onTrackRemoved` for a waiting track (which
+  no delivery reports). Not on `setTracks` (maintainer, 2026-11-29): a host
+  may empty the tracks and add them again, as the engine's comment says
+  (`EditorEngine.ts:683-688`) and React's `useSelectedTrack` does. An id kept
+  across `setTracks` is drawn selected again once the list has its track. No
   event fires for the clear.
 
 ### Removed
