@@ -126,13 +126,8 @@ describe('<daw-editor> mixer-change persistence (#501)', () => {
     };
 
     // Mixer-only change (bumps mixerVersion, not tracksVersion) → no rewire.
-    editor.dispatchEvent(
-      new CustomEvent('daw-track-control', {
-        bubbles: true,
-        composed: true,
-        detail: { trackId: trackAId, prop: 'volume', value: 0.5 },
-      })
-    );
+    editor.updateTrack(trackAId, { volume: 0.5 });
+    expect(played(editor, trackAId).volume).toBe(0.5);
     expect(rewireSpy).not.toHaveBeenCalled();
 
     // Structural change (bumps tracksVersion) → rewire runs.
