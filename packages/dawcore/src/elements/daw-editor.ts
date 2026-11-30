@@ -1515,7 +1515,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
   }
   /** @internal What a control draws; null when the editor neither holds nor waits for the track. */
   _trackControlState(trackId: string): TrackControlState | null {
-    if (this._trackLinkState(trackId) === 'detached' || !this._listsTrack(trackId)) return null;
+    // The track of that id in the arrangement played (a handed-in one may
+    // hold a page track's id: its strip draws it), or a waiting one.
+    if (!this._listsTrack(trackId)) return null;
     const entered = this._arrangement.getTracks().find((t) => t.id === trackId);
     return {
       mix: this._mixOf(trackId),

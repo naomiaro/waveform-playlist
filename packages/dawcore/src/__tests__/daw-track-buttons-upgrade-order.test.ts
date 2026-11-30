@@ -23,6 +23,7 @@ describe('upgraded before <daw-editor> is defined', () => {
   it('upgraded before <daw-editor> is defined: no conclusion, links after definition', async () => {
     vi.stubGlobal('devicePixelRatio', 1);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const whenDefined = vi.spyOn(customElements, 'whenDefined');
     document.body.innerHTML =
       '<daw-mute-button for="kick"></daw-mute-button>' +
       '<daw-mute-button id="by-id"></daw-mute-button>' +
@@ -30,13 +31,18 @@ describe('upgraded before <daw-editor> is defined', () => {
     const byFor = document.querySelector('daw-mute-button') as Any;
     const byId = document.querySelector('#by-id') as Any;
     const editor = document.querySelector('daw-editor') as Any;
-    // `editor` set to a <daw-editor> not yet upgraded.
+    // `editor` set to a <daw-editor> not yet upgraded (the id is not known yet).
+    byId.trackId = 'not-yet';
     byId.editor = editor;
     await byFor.updateComplete;
     await byId.updateComplete;
     const inner = (el: Any): HTMLButtonElement => el.shadowRoot.querySelector('button');
     expect(inner(byFor).disabled).toBe(true);
     expect(inner(byId).disabled).toBe(true);
+    // No conclusion: each waits for the definition it lacks.
+    const waitedFor = whenDefined.mock.calls.map((c) => c[0]);
+    expect(waitedFor).toContain('daw-track');
+    expect(waitedFor).toContain('daw-editor');
 
     await import('../elements/daw-editor');
     await import('../elements/daw-track');

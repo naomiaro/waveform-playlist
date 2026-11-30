@@ -219,6 +219,19 @@ describe('DawTrackControlsElement', () => {
     }
   });
 
+  it('the strip of a handed-in track that shares a page track id is enabled', async () => {
+    const { editor } = await editorWithStrips();
+    const { createArrangement } = await import('@waveform-playlist/engine');
+    editor.arrangement = createArrangement({ tracks: editor.arrangement.getTracks() });
+    await editor.updateComplete;
+    const strips = [...editor.shadowRoot.querySelectorAll('daw-track-controls')] as Any[];
+    await settleStrips(strips);
+    expect(strips).toHaveLength(2);
+    expect(control(inStrip(strips[0], 'daw-mute-button')).disabled).toBe(false);
+    control(inStrip(strips[0], 'daw-mute-button')).click();
+    expect(editor.tracks[0].muted).toBe(true);
+  });
+
   it('no daw-track-control event is dispatched', async () => {
     const { editor, strips } = await editorWithStrips();
     const seen: Event[] = [];

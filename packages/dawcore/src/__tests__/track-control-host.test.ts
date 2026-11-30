@@ -129,6 +129,39 @@ describe('the track-control channel', () => {
     expect(hostOf(editor)._trackControlState(id)?.name).toBe('Kick');
   });
 
+  it('after a swap, a change on the arrangement now played notifies', async () => {
+    const { editor } = await editorWithTrack();
+    const listener = listen(editor);
+    const handed = createArrangement({
+      tracks: [{ ...createTrack({ name: 'O', kind: 'midi', clips: [] }), id: 'other-1' }],
+    });
+    editor.arrangement = handed;
+    listener.mockClear();
+    handed.setTrackVolume('other-1', 0.3);
+    expect(listener).toHaveBeenCalled();
+    expect(hostOf(editor)._trackControlState('other-1')?.mix.volume).toBe(0.3);
+  });
+
+  it('notifies when a waiting track with no element changes', async () => {
+    const editor: Editor = await mountEditor({ adapter: null });
+    const added = editor.addTrack({ name: 'Late', midi: { notes: NOTES } });
+    added.catch(() => {});
+    await tick(2);
+    const id: string = editor.tracks[0].trackId;
+    const listener = listen(editor);
+    editor.updateTrack(id, { volume: 0.4 });
+    expect(listener).toHaveBeenCalled();
+    expect(hostOf(editor)._trackControlState(id)?.mix.volume).toBe(0.4);
+  });
+
+  it('a handed-in arrangement that holds a page track id: the state is the track played', async () => {
+    const { editor, id } = await editorWithTrack();
+    const handed = createArrangement({ tracks: editor.arrangement.getTracks() });
+    handed.setTrackVolume(id, 0.2);
+    editor.arrangement = handed;
+    expect(hostOf(editor)._trackControlState(id)?.mix.volume).toBe(0.2);
+  });
+
   it('notifies on a detached editor', async () => {
     const { editor, id } = await editorWithTrack();
     const listener = listen(editor);

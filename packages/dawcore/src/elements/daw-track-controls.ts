@@ -210,8 +210,8 @@ export class DawTrackControlsElement extends LitElement {
   private _select = () => {
     const host = trackControlHostOf(this.editor);
     if (!this.trackId || !host || host === 'undefined-yet') return;
-    const editor = host as unknown as SelectingEditor;
-    if (editor.selectedTrackId !== this.trackId) editor.selectedTrackId = this.trackId;
+    // The setter changes nothing (no event) for the id already selected.
+    (host as unknown as SelectingEditor).selectedTrackId = this.trackId;
   };
 
   private _onRemoveClick = () => {

@@ -139,6 +139,20 @@ describe.each(KINDS)('<$tag> linking', ({ tag, field }) => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('links to a track appended to an editor with no adapter', async () => {
+    const editor: Any = await mountEditor({ adapter: null });
+    const el = await place(button(tag, { for: 'kick' }));
+    const track = document.createElement('daw-track');
+    track.id = 'kick';
+    track.setAttribute('name', 'Kick');
+    track.setAttribute('kind', 'midi');
+    editor.appendChild(track);
+    await vi.waitFor(() => expect(editor.tracks).toHaveLength(1));
+    await redrawn(el);
+    expect(hasState(el, 'unlinked')).toBe(false);
+    expect(inner(el).disabled).toBe(false);
+  });
+
   it('warns once when for names a defined element that is not a <daw-track>', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const div = document.createElement('div');
