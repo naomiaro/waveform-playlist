@@ -56,6 +56,8 @@ export interface ElementLinkHost {
   _trackKind(trackId: string): TrackKind | null;
   /** Why an element of this editor is detached, for the warning. */
   _detachedReason(): string;
+  /** A track's `slot="controls"` content changed. */
+  _controlsContentChanged(): void;
 }
 
 /** The editor an element belongs to, when it is in one that links elements. */

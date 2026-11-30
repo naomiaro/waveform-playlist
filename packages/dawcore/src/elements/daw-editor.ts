@@ -1595,6 +1595,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return this._resolvedStrings.strings;
   }
   // --- Element links (#848, interactions/element-links.ts) ---
+  /** @internal A track's `slot="controls"` content changed: draw the rows again. */
+  _controlsContentChanged(): void {
+    this.requestUpdate();
+  }
   /** @internal */
   _trackLinkState(trackId: string): LinkState {
     // While a handed-in arrangement is set, the children are not played (P7).

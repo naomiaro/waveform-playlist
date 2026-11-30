@@ -1,4 +1,4 @@
-import { LitElement } from 'lit';
+import { LitElement, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
 import type { PanLaw, RenderMode, SpectrogramConfig, TrackKind } from '@waveform-playlist/core';
@@ -243,10 +243,15 @@ export class DawTrackElement extends LitElement {
 
   readonly trackId = crypto.randomUUID();
 
-  // Light DOM so <daw-clip> children are queryable.
-  createRenderRoot() {
-    return this;
+  // The children stay light-DOM children, so <daw-clip> is queryable; the
+  // shadow root draws only `slot="controls"` content (#484).
+  render() {
+    return html`<slot name="controls" @slotchange=${this._onControlsSlotChange}></slot>`;
   }
+
+  private _onControlsSlotChange = (): void => {
+    linkHostOf(this)?._controlsContentChanged();
+  };
 
   // --- Effects API (delegates to the owning <daw-editor>) ---
 
