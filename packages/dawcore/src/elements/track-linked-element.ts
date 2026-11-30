@@ -49,7 +49,10 @@ interface TrackElementLike extends HTMLElement {
   panLaw: TrackControlState['mix']['panLaw'];
 }
 
-/** What the element is linked to, resolved from `for` or `trackId` + `editor`. */
+/**
+ * What the element is linked to, resolved from `for` or `trackId` + `editor`,
+ * or the `<daw-track>` it is nested in.
+ */
 interface Link {
   trackId: string;
   /** The editor's channel; null for a `<daw-track>` in no editor. */

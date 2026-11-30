@@ -1133,8 +1133,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
 
   /**
    * Manual slot assignment (#484): a custom controls row is a slot the editor
-   * assigns its `<daw-track>` to, and every other child goes to the trailing
-   * slot (`assignEditorSlots`, after each render).
+   * assigns its `<daw-track>` to; every other child goes to the trailing
+   * slot, except a `<daw-track>` with controls content and no custom row,
+   * which goes to the hidden slot (`assignEditorSlots`, after each render).
    */
   static shadowRootOptions: ShadowRootInit = {
     ...LitElement.shadowRootOptions,
@@ -1201,6 +1202,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         display: block;
         height: 100%;
         container-type: size;
+      }
+      /* A <daw-track> with controls content and no custom row: not drawn, not hit. */
+      slot.hidden-tracks {
+        display: none;
       }
       .scroll-area {
         flex: 1;
@@ -2219,8 +2224,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   private _assignSlots(): void {
     const root = this.shadowRoot;
-    const trailing = root?.querySelector<HTMLSlotElement>('slot:not([data-track-id])');
-    if (!root || !trailing) return;
+    const trailing = root?.querySelector<HTMLSlotElement>('slot.trailing');
+    const hiddenSlot = root?.querySelector<HTMLSlotElement>('slot.hidden-tracks');
+    if (!root || !trailing || !hiddenSlot) return;
     const rows: Array<readonly [HTMLSlotElement, Element]> = [];
     for (const slot of root.querySelectorAll<HTMLSlotElement>(
       '.controls-row > slot[data-track-id]'
@@ -2229,15 +2235,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       if (trackEl) rows.push([slot, trackEl]);
     }
     const inRows = new Set<Element>(rows.map(([, trackEl]) => trackEl));
-    // A <daw-track> with controls content and no custom row is drawn nowhere
-    // (waiting, detached, handed in: decision 1).
+    // A <daw-track> with controls content and no custom row goes to the
+    // hidden slot: not drawn (waiting, detached, handed in: decision 1).
     const hidden = new Set<Node>(
       [...this.children].filter(
         (child) =>
           child.localName === 'daw-track' && !inRows.has(child) && hasControlsContent(child)
       )
     );
-    assignEditorSlots(this, trailing, rows, hidden);
+    assignEditorSlots(this, trailing, hiddenSlot, rows, hidden);
   }
 
   // --- Annotation Events ---
@@ -2273,6 +2279,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (this._pending.has(trackId) || this._extras.has(trackId) || this._isEntered(trackId)) {
       this._trackElements.set(trackId, trackEl as DawTrackElement);
       this._notifyTrackControls();
+      // The row reads the element (#484): an element inserted again for a
+      // track the arrangement holds (after an Undo) can make its row custom,
+      // and the child observer's render ran before this event.
+      this.requestUpdate();
       return;
     }
     // Its declaration is read when it enters (#848 PR 3).
@@ -5052,6 +5062,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       return false;
     }
     if (trackEl.parentNode === this) return true;
+    // Gone from the editor (removed or moved out in the task of this render,
+    // before the child observer runs): no row of its own, and no warning.
+    if (!this.contains(trackEl)) return false;
     warnOnce(
       this,
       '[dawcore] <daw-track> "' +
@@ -5060,36 +5073,35 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     );
     return false;
   }
-  /** One row of the controls column: the strip, or a slot for the track's own content (#484). */
+  /**
+   * One row of the controls column: the strip, or a slot for the track's own
+   * content (#484). One wrapper template for both kinds, so a row that
+   * switches kind keeps its element (and a reorder drag's shift on it).
+   */
   private _renderControlsRow(t: { trackId: string; trackHeight: number }, custom: boolean) {
-    if (custom) {
-      return html`<div
-        class="controls-row"
-        part="controls-row"
-        data-track-id=${t.trackId}
-        style="height: ${t.trackHeight}px;"
-        @pointerdown=${this._onCustomRowSelect}
-        @focusin=${this._onCustomRowSelect}
-      >
-        <slot data-track-id=${t.trackId}></slot>
-      </div>`;
-    }
     return html`<div
       class="controls-row"
       part="controls-row"
       data-track-id=${t.trackId}
       style="height: ${t.trackHeight}px;"
+      @pointerdown=${this._onRowSelect}
+      @focusin=${this._onRowSelect}
     >
-      <daw-track-controls
-        .trackId=${t.trackId}
-        exportparts=${TRACK_CONTROLS_EXPORTPARTS}
-        .editor=${this}
-        .reorderable=${this.trackReordering}
-      ></daw-track-controls>
+      ${custom
+        ? html`<slot data-track-id=${t.trackId}></slot>`
+        : html`<daw-track-controls
+            .trackId=${t.trackId}
+            exportparts=${TRACK_CONTROLS_EXPORTPARTS}
+            .editor=${this}
+            .reorderable=${this.trackReordering}
+          ></daw-track-controls>`}
     </div>`;
   }
-  /** A custom row selects its track (the strip selects by itself). */
-  private _onCustomRowSelect = (e: Event): void => {
+  /**
+   * A row selects its track. The strip also selects by itself (for when it is
+   * used alone); the setter changes nothing for the id already selected.
+   */
+  private _onRowSelect = (e: Event): void => {
     const trackId = (e.currentTarget as HTMLElement).dataset.trackId;
     if (trackId) this.selectedTrackId = trackId;
   };
@@ -5426,7 +5438,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           </div>
         </div>
       </div>
-      <slot></slot>
+      <slot class="trailing"></slot>
+      <slot class="hidden-tracks"></slot>
     `;
   }
 }

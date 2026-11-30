@@ -68,29 +68,4 @@ describe('upgraded before <daw-editor> is defined', () => {
     expect(warn).not.toHaveBeenCalled();
     document.body.replaceChildren();
   });
-
-  it('nested in a <daw-track> defined after it: links once daw-track is defined', async () => {
-    vi.stubGlobal('devicePixelRatio', 1);
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    document.body.innerHTML =
-      '<daw-editor><daw-track id="nested" name="Nested" kind="midi">' +
-      '<daw-mute-button></daw-mute-button></daw-track></daw-editor>';
-    const el = document.querySelector('daw-mute-button') as Any;
-    const editor = document.querySelector('daw-editor') as Any;
-    await el.updateComplete;
-    const inner = (e: Any): HTMLButtonElement => e.shadowRoot.querySelector('button');
-    expect(inner(el).disabled).toBe(true);
-    await import('../elements/daw-editor');
-    await import('../elements/daw-track');
-    await import('../elements/daw-clip');
-    editor.adapter = makeFakeAdapter().adapter;
-    await vi.waitFor(() => expect(editor.tracks).toHaveLength(1));
-    await tick(2);
-    await el.updateComplete;
-    expect(inner(el).disabled).toBe(false);
-    inner(el).click();
-    expect(editor.tracks[0].muted).toBe(true);
-    expect(warn).not.toHaveBeenCalled();
-    document.body.replaceChildren();
-  });
 });

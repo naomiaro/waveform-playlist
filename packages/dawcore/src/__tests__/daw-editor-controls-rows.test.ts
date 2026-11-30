@@ -85,7 +85,9 @@ const rowOf = (editor: Any, id: string): HTMLElement | null =>
 const rowSlot = (editor: Any, id: string): HTMLSlotElement | null =>
   rowOf(editor, id)?.querySelector('slot') ?? null;
 const trailing = (editor: Any): HTMLSlotElement | null =>
-  editor.shadowRoot.querySelector('slot:not([data-track-id])');
+  editor.shadowRoot.querySelector('slot.trailing');
+const hiddenSlot = (editor: Any): HTMLSlotElement | null =>
+  editor.shadowRoot.querySelector('slot.hidden-tracks');
 const stripOf = (editor: Any, id: string): Any =>
   [...editor.shadowRoot.querySelectorAll('daw-track-controls')].find(
     (s: Any) => s.trackId === id
@@ -121,40 +123,43 @@ describe('assignEditorSlots', () => {
     const root = editor.attachShadow({ mode: 'open', slotAssignment: 'manual' });
     const row = document.createElement('slot');
     const rest = document.createElement('slot');
-    root.append(row, rest);
+    const hide = document.createElement('slot');
+    root.append(row, rest, hide);
     document.body.appendChild(editor);
-    return { editor, row, rest };
+    return { editor, row, rest, hide };
   }
 
   it('assignEditorSlots: each row slot gets its track; trailing gets the other Element and Text children', () => {
-    const { editor, row, rest } = host();
+    const { editor, row, rest, hide } = host();
     const track = document.createElement('daw-track');
     const other = document.createElement('span');
     const text = document.createTextNode('words');
     editor.append(track, other, text);
-    assignEditorSlots(editor, rest, [[row, track]], new Set());
+    assignEditorSlots(editor, rest, hide, [[row, track]], new Set());
     expect(lastAssign(row)).toEqual([track]);
     expect(lastAssign(rest)).toEqual([other, text]);
+    expect(lastAssign(hide)).toEqual([]);
   });
 
   it('assignEditorSlots: no Comment among the trailing arguments', () => {
-    const { editor, rest } = host();
+    const { editor, rest, hide } = host();
     const other = document.createElement('span');
     const comment = document.createComment('a note');
     editor.append(comment, other);
-    assignEditorSlots(editor, rest, [], new Set());
+    assignEditorSlots(editor, rest, hide, [], new Set());
     expect(lastAssign(rest)).toEqual([other]);
   });
 
-  it('assignEditorSlots: a hidden track is in no call', () => {
-    const { editor, row, rest } = host();
+  it('assignEditorSlots: a hidden track goes to the hidden slot only', () => {
+    const { editor, row, rest, hide } = host();
     const track = document.createElement('daw-track');
     const hiddenTrack = document.createElement('daw-track');
     const other = document.createElement('span');
     editor.append(track, hiddenTrack, other);
-    assignEditorSlots(editor, rest, [[row, track]], new Set([hiddenTrack]));
+    assignEditorSlots(editor, rest, hide, [[row, track]], new Set([hiddenTrack]));
     expect(lastAssign(row)).toEqual([track]);
     expect(lastAssign(rest)).toEqual([other]);
+    expect(lastAssign(hide)).toEqual([hiddenTrack]);
   });
 });
 
@@ -246,6 +251,28 @@ describe('<daw-editor> controls rows (#484)', () => {
     expect(lastAssign(trailing(editor))).toContain(b);
   });
 
+  it('a row that switches kind keeps its wrapper element', async () => {
+    const { editor, b, B } = await mounted();
+    const wrapper = rowOf(editor, B);
+    expect(stripOf(editor, B)?.parentElement).toBe(wrapper);
+    const content = controlsChild();
+    b.appendChild(content);
+    await drawn(editor);
+    expect(rowSlot(editor, B)).not.toBeNull();
+    expect(rowOf(editor, B)).toBe(wrapper);
+    content.remove();
+    await drawn(editor);
+    expect(stripOf(editor, B)).not.toBeNull();
+    expect(rowOf(editor, B)).toBe(wrapper);
+  });
+
+  it('a strip row selects its track through the wrapper too', async () => {
+    const { editor, A, B } = await mounted();
+    editor.selectedTrackId = A;
+    rowOf(editor, B)!.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true }));
+    expect(editor.selectedTrackId).toBe(B);
+  });
+
   it('content added and removed in the same task ends as a strip, nothing thrown', async () => {
     const errors = vi.spyOn(console, 'error');
     const { editor, b, B } = await mounted();
@@ -259,14 +286,15 @@ describe('<daw-editor> controls rows (#484)', () => {
     expect(errors).not.toHaveBeenCalled();
   });
 
-  it('a waiting track (no adapter) with content: no row; not in lastAssign(trailing)', async () => {
+  it('a waiting track (no adapter) with content: no row; in the hidden slot, not the trailing one', async () => {
     const { editor, a, b } = await mounted(TRACKS, null);
     expect(editor.shadowRoot.querySelectorAll('.controls-row')).toHaveLength(0);
     expect(lastAssign(trailing(editor))).not.toContain(a);
     expect(lastAssign(trailing(editor))).toContain(b);
+    expect(lastAssign(hiddenSlot(editor))).toEqual([a]);
   });
 
-  it('a detached track (Undo of its arrival) with content: no row; not in lastAssign(trailing)', async () => {
+  it('a detached track (Undo of its arrival) with content: no row; in the hidden slot, not the trailing one', async () => {
     const { editor, b } = await mounted('<daw-track id="b" name="B" kind="midi"></daw-track>');
     // An edit first: a page track entering an empty history is no undo step.
     editor.updateTrack(b.trackId, { volume: 0.5 });
@@ -283,9 +311,10 @@ describe('<daw-editor> controls rows (#484)', () => {
     expect(rowOf(editor, late.trackId)).toBeNull();
     expect(lastAssign(trailing(editor))).not.toContain(late);
     expect(lastAssign(trailing(editor))).toContain(b);
+    expect(lastAssign(hiddenSlot(editor))).toEqual([late]);
   });
 
-  it('a handed-in arrangement holding a page track id: strip row; the track in no last assign', async () => {
+  it('a handed-in arrangement holding a page track id: strip row; the track in the hidden slot only', async () => {
     const { editor, a, A } = await mounted();
     expect(rowSlot(editor, A)).not.toBeNull();
     editor.arrangement = createArrangement({ tracks: editor.arrangement.getTracks() });
@@ -293,7 +322,8 @@ describe('<daw-editor> controls rows (#484)', () => {
     expect(editor._trackLinkState(A)).toBe('detached');
     expect(rowSlot(editor, A)).toBeNull();
     expect(stripOf(editor, A)).not.toBeNull();
-    expect(assignedAnywhere(editor)).not.toContain(a);
+    expect(lastAssign(trailing(editor))).not.toContain(a);
+    expect(lastAssign(hiddenSlot(editor))).toEqual([a]);
   });
 
   it('the page removes a custom-row track, then Undo: a strip row, no error', async () => {
@@ -309,6 +339,43 @@ describe('<daw-editor> controls rows (#484)', () => {
     expect(rowSlot(editor, id)).toBeNull();
     expect(stripOf(editor, id)).not.toBeNull();
     expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('a custom-row track removed in the same task as a render: no warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { editor, a, B } = await mounted();
+    // A render is requested before the removal: it runs while the editor
+    // still links the element, before the child observer has seen it go.
+    editor.selectedTrackId = B;
+    a.remove();
+    await drawn(editor);
+    // Moved out to another page element in the same task as a render.
+    const { editor: other, a: a2 } = await mounted(
+      '<daw-track id="a" name="A2" kind="midi">' + CONTENT + '</daw-track>'
+    );
+    const outside = document.createElement('div');
+    document.body.appendChild(outside);
+    other.waveHeight = 70;
+    outside.appendChild(a2);
+    await drawn(other);
+    const nesting = warn.mock.calls.filter((c) => String(c[0]).includes('not a direct child'));
+    expect(nesting).toEqual([]);
+  });
+
+  it('the element of a track an Undo brought back, inserted again: its row is custom', async () => {
+    const { editor, a } = await mounted();
+    const id = a.trackId;
+    a.remove();
+    await drawn(editor);
+    editor.undo();
+    await drawn(editor);
+    expect(stripOf(editor, id)).not.toBeNull();
+    editor.prepend(a);
+    await drawn(editor);
+    expect(a.trackId).toBe(id);
+    expect(stripOf(editor, id)).toBeNull();
+    expect(lastAssign(rowSlot(editor, id))).toEqual([a]);
+    expect(lastAssign(trailing(editor))).not.toContain(a);
   });
 
   it('editor.removeTrack(id) of a custom-row track: the element and the row go', async () => {

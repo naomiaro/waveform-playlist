@@ -5,15 +5,17 @@ export function hasControlsContent(trackEl: Element): boolean {
 
 /**
  * The editor's manual slot assignment (#484), redone after every render:
- * each custom row's slot gets its `<daw-track>`, and the trailing slot every
- * other Element and Text child of the editor except the `hidden` ones (a
- * `<daw-track>` with controls content and no custom row: drawn nowhere).
- * Comments and processing instructions are skipped (the browsers throw for
- * them). Derived from the DOM each time; nothing is stored.
+ * each custom row's slot gets its `<daw-track>`; the `hidden` ones (a
+ * `<daw-track>` with controls content and no custom row) are assigned to the
+ * editor's hidden slot: not drawn; the trailing slot gets every other Element
+ * and Text child of the editor. Comments and processing instructions are
+ * skipped (the browsers throw for them). Derived from the DOM each time;
+ * nothing is stored.
  */
 export function assignEditorSlots(
   editor: HTMLElement,
   trailing: HTMLSlotElement,
+  hiddenSlot: HTMLSlotElement,
   rows: ReadonlyArray<readonly [HTMLSlotElement, Element]>,
   hidden: ReadonlySet<Node>
 ): void {
@@ -22,11 +24,10 @@ export function assignEditorSlots(
     slot.assign(trackEl);
     inRows.add(trackEl);
   }
-  const rest = [...editor.childNodes].filter(
+  const children = [...editor.childNodes].filter(
     (node): node is Element | Text =>
-      (node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.TEXT_NODE) &&
-      !inRows.has(node) &&
-      !hidden.has(node)
+      (node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.TEXT_NODE) && !inRows.has(node)
   );
-  trailing.assign(...rest);
+  hiddenSlot.assign(...children.filter((node) => hidden.has(node)));
+  trailing.assign(...children.filter((node) => !hidden.has(node)));
 }

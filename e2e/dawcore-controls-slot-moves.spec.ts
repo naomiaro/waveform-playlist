@@ -282,6 +282,56 @@ test.describe('dawcore: custom-row moves (#484)', () => {
     await expectDrawnInRow(page, '#waiting', '#second');
   });
 
+  test('a drawn <daw-track> moved with moveBefore() into an editor with no adapter: its content is not drawn and not hit', async ({
+    page,
+  }) => {
+    const hasMoveBefore = await page.evaluate(
+      () => typeof (Element.prototype as { moveBefore?: unknown }).moveBefore === 'function'
+    );
+    test.skip(!hasMoveBefore, 'this browser has no Element.prototype.moveBefore');
+    await addSecondEditor(page, '', false);
+    // A <daw-track> outside any editor draws its controls content where it is.
+    const before = await page.evaluate(async () => {
+      const track = document.createElement('daw-track') as unknown as TrackEl;
+      track.id = 'outside';
+      track.setAttribute('kind', 'midi');
+      track.innerHTML =
+        '<div slot="controls" id="outside-content" style="width: 200px; height: 30px">Outside</div>';
+      document.body.prepend(track);
+      await track.updateComplete;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const r = document.querySelector('#outside-content')!.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    });
+    expect(before.width).toBeGreaterThan(0);
+    expect(before.height).toBeGreaterThan(0);
+
+    // Into the editor with no adapter: the track waits, so it gets no row.
+    const after = await page.evaluate(
+      async ({ cx, cy }) => {
+        const second = document.querySelector('#second') as unknown as Editor;
+        const track = document.querySelector('#outside') as unknown as TrackEl;
+        second.moveBefore(track, null);
+        await track.updateComplete;
+        await second.updateComplete;
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const r = document.querySelector('#outside-content')!.getBoundingClientRect();
+        const hit = document.elementFromPoint(cx, cy);
+        return {
+          inSecond: track.parentElement === (second as unknown as Element),
+          rows: second.shadowRoot!.querySelectorAll('.controls-row').length,
+          box: { x: r.x, y: r.y, width: r.width, height: r.height },
+          hitInside: hit !== null && track.contains(hit),
+        };
+      },
+      { cx: before.x + before.width / 2, cy: before.y + before.height / 2 }
+    );
+    expect(after.inSecond).toBe(true);
+    expect(after.rows).toBe(0);
+    expect(notDrawn(after.box)).toBe(true);
+    expect(after.hitInside).toBe(false);
+  });
+
   test('a grip moved with moveBefore() mid-drag cancels the drag; the next drag works', async ({
     page,
   }) => {
