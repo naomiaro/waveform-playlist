@@ -690,6 +690,98 @@ test.describe('dawcore: custom track-controls rows (#484)', () => {
       .poll(() => page.evaluate(() => (document.querySelector('#pad') as TrackEl).muted))
       .toBe(true);
   });
+
+  test('a <daw-track> in no editor: its slot="controls" content is drawn where it sits; its controls are disabled', async ({
+    page,
+  }) => {
+    await page.evaluate(() => {
+      const track = document.createElement('daw-track');
+      track.id = 'loose';
+      track.setAttribute('name', 'Loose');
+      track.setAttribute('kind', 'midi');
+      track.innerHTML =
+        '<div slot="controls" id="loose-content"><daw-mute-button></daw-mute-button></div>';
+      document.body.append(track);
+    });
+    await expect(async () => {
+      expectInside(await rectOf(page, '#loose-content'), await rectOf(page, '#loose'));
+    }).toPass({ timeout: 5000 });
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            document.querySelector('#loose daw-mute-button')!.shadowRoot?.querySelector('button')
+              ?.disabled
+        )
+      )
+      .toBe(true);
+  });
+
+  test('two slot="controls" children are both drawn in the row, in DOM order', async ({ page }) => {
+    const lead = await trackIdOf(page, '#lead');
+    await page.evaluate(() => {
+      const first = document.querySelector('#lead > [slot="controls"]') as HTMLElement;
+      // Both fit in the 109 px row: the page's `height: 100%` would push the second out.
+      first.style.height = '60px';
+      const second = document.createElement('div');
+      second.slot = 'controls';
+      second.id = 'lead-second';
+      second.style.height = '24px';
+      second.innerHTML = '<button>Second</button>';
+      first.after(second);
+    });
+    const row = await boxOf(rowOf(page, lead));
+    await expect(async () => {
+      const first = await rectOf(page, '#lead > [slot="controls"]:not(#lead-second)');
+      const second = await rectOf(page, '#lead-second');
+      expectInside(first, row);
+      expectInside(second, row);
+      // Two blocks in the <daw-track> (display: block; its slot draws no box)
+      // stack: the second starts where the first ends.
+      expect(second!.y).toBeGreaterThanOrEqual(first!.y + first!.height - TOLERANCE);
+    }).toPass({ timeout: 5000 });
+  });
+
+  test('a grip moved with moveBefore() mid-drag cancels the drag; the next drag works', async ({
+    page,
+  }) => {
+    const hasMoveBefore = await page.evaluate(
+      () => typeof (Element.prototype as { moveBefore?: unknown }).moveBefore === 'function'
+    );
+    test.skip(!hasMoveBefore, 'this browser has no Element.prototype.moveBefore');
+    const order = await trackNames(page);
+    const lead = await trackIdOf(page, '#lead');
+    await dragToRow(page, page.locator('#lead daw-track-grip'), 0, 1);
+    await expect
+      .poll(() => rowOf(page, lead).evaluate((el) => (el as HTMLElement).style.transform))
+      .not.toBe('');
+    // A framework move inside the row's own content, with the button held.
+    await page.evaluate(() => {
+      const grip = document.querySelector('#lead daw-track-grip')!;
+      const parent = grip.parentElement as HTMLElement & {
+        moveBefore(n: Node, c: Node | null): void;
+      };
+      parent.moveBefore(grip, parent.firstChild);
+    });
+    await page.mouse.up();
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          [
+            ...document
+              .querySelector('#editor')!
+              .shadowRoot!.querySelectorAll<HTMLElement>('.controls-row, .track-row'),
+          ].map((el) => el.style.transform)
+        )
+      )
+      .toEqual(Array(TRACK_COUNT * 2).fill(''));
+    await page.waitForTimeout(300);
+    expect(await trackNames(page)).toEqual(order);
+
+    await dragToRow(page, page.locator('#lead daw-track-grip'), 0, 1);
+    await page.mouse.up();
+    await expect.poll(() => trackNames(page)).toEqual([order[1], order[0], ...order.slice(2)]);
+  });
 });
 
 test.describe('dawcore: a custom row is a size container (#484)', () => {
