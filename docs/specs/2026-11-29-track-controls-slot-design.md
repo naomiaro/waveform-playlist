@@ -1,6 +1,14 @@
 # Custom track-controls rows: the strip's last parts as elements, and `slot="controls"` on `<daw-track>` (#484)
 
-Status: draft for the maintainer. Issue #484, epic #457.
+Status: maintainer's answers in (2026-11-29). Issue #484, epic #457.
+
+## Maintainer's decisions (2026-11-29)
+
+1. **hidden**: a `<daw-track>` with controls content and no row (waiting, detached, an editor with no adapter) is assigned to no slot: not drawn, not focusable.
+2. **remove**: `daw-track-remove`, `daw-track-reorder` and `daw-track-reorder-grab` are removed (types in `events.ts`, the editor's listeners, the docs), with an upgrade note: call `editor.removeTrack` / `editor.reorderTrack`, or use the new elements.
+3. **string**: a new optional `untitledTrack` word in `DawTrackControlStrings` (default `'Untitled'`, guarded like the other words) is what every element draws and speaks for an empty name, the strip included (replaces `daw-track-controls.ts:259`'s literal and the editor's `?? 'Untitled'` at the strip binding). The stored `'Untitled'` name of a track declared without one stays (non-goal).
+4. **cross**: nesting finds the nearest `<daw-track>` walking up through shadow roots (`parentNode`, and a `ShadowRoot`'s `host`), stopping at a `<daw-editor>` (the strip's elements, in the editor's shadow tree, link by `trackId` anyway).
+5. **disabled**: with `track-reordering` off, `<daw-track-grip>` and `<daw-move-track-button>` are drawn and disabled. The strip still does not render them then.
 
 ## Intent
 
@@ -37,7 +45,7 @@ Native precedents: `<video controls>` (a default UI, and a custom one built from
 - Theming the strip on light pages (#493).
 - Custom rows for element-less tracks (there is no element to hold the markup; the app can use `for`/`trackId` elements anywhere on the page instead).
 - Editable track names. `<daw-track-name>` draws the name; renaming stays `trackEl.name = …` / `editor.updateTrack(id, { name })`.
-- The `'Untitled'` stored as the name of a track declared without one (`daw-editor.ts` 1620, 3036, 3823, 3992). It is data in the arrangement, not a word the strip draws, so it is outside #808/#910's "every word from the app"; it is reported to the maintainer separately (found while writing this).
+- The `'Untitled'` STORED as the name of a track declared without one (`daw-editor.ts` 1620, 3036, 3823, 3992): data in the arrangement. The word the strip DRAWS for an empty name (`daw-track-controls.ts:259`, `daw-editor.ts:5049`) is in scope: decision 3.
 
 ## Anti-goals
 
@@ -68,7 +76,7 @@ No row has two places.
 A browser slots only a shadow host's direct children. `slot="controls"` content is a grandchild of `<daw-editor>`, and `<daw-track>` has no shadow root (`createRenderRoot() { return this; }`). With no element moved and no attribute written, the one way is:
 
 - `<daw-track>` gets a shadow root (named assignment) whose render is `<slot name="controls"></slot>` alone. Its `<daw-clip>` children render nothing today and are still light-DOM children, so `querySelectorAll('daw-clip')`, `closest('daw-track')` and the editor's MutationObserver are unaffected. Anything else the page put inside a `<daw-track>` stops being drawn (today it is drawn at the bottom of the editor, through its trailing `<slot>`).
-- `<daw-editor>`'s shadow root uses `slotAssignment: 'manual'`. Each row of a track whose `<daw-track>` has controls content is a `<slot>` the editor assigns that element to (`slot.assign(trackEl)`); every other child of the editor (other `<daw-track>`s, `<daw-keyboard-shortcuts>`, anything the page put there) is assigned to the trailing `<slot>`, as today. In manual mode a `slot` attribute on a direct child of the editor is ignored; no page or test in the repository uses one (grep, 2026-11-29).
+- `<daw-editor>`'s shadow root uses `slotAssignment: 'manual'`. Each row of a track whose `<daw-track>` has controls content is a `<slot>` the editor assigns that element to (`slot.assign(trackEl)`); every other child of the editor (other `<daw-track>`s, `<daw-keyboard-shortcuts>`, anything the page put there) is assigned to the trailing `<slot>`, as today, except a `<daw-track>` with controls content and no row, which is assigned to no slot (decision 1). In manual mode a `slot` attribute on a direct child of the editor is ignored; no page or test in the repository uses one (grep, 2026-11-29).
 - Support: manual slot assignment is Chromium 86, Firefox 92, Safari 16.4. happy-dom 21 has `assign()` and `slotAssignment`; how faithfully it renders is to be checked, and every row of the lifecycle table below is run in Chromium.
 
 ## PR 1: the four elements; the strip made of them
@@ -81,10 +89,10 @@ A browser slots only a shadow host's direct children. `slot="controls"` content 
 
 | Element | Draws | Does | Disabled when | Words (`trackControlStrings`) |
 | --- | --- | --- | --- | --- |
-| `<daw-track-name>` | the track's name (arrangement; a waiting track's declaration; a `<daw-track>` in no editor, its declaration) | nothing (text, not a control; no focus) | n/a; unlinked draws nothing | the name is data; no word |
+| `<daw-track-name>` | the track's name (arrangement; a waiting track's declaration; a `<daw-track>` in no editor, its declaration) | nothing (text, not a control; no focus) | n/a; unlinked draws nothing | `untitledTrack` for an empty name (decision 3) |
 | `<daw-remove-track-button>` | `×` (own content replaces it) | `editor.removeTrack(id)` | unlinked; no editor | `removeTrack(name)` spoken/title |
-| `<daw-move-track-button direction="up\|down">` | `▲` / `▼` | `editor.reorderTrack(id, index ∓ 1)` | unlinked; at the first/last index; reordering off (question 3) | `moveTrackUp(name)` / `moveTrackDown(name)` |
-| `<daw-track-grip>` | `⠿` | pointerdown starts the editor's reorder drag | unlinked; reordering off (question 3) | `dragToReorder(name)` |
+| `<daw-move-track-button direction="up\|down">` | `▲` / `▼` | `editor.reorderTrack(id, index ∓ 1)` | unlinked; at the first/last index; reordering off (decision 5) | `moveTrackUp(name)` / `moveTrackDown(name)` |
+| `<daw-track-grip>` | `⠿` | pointerdown starts the editor's reorder drag | unlinked; reordering off (decision 5) | `dragToReorder(name)` |
 
 - Index and count come from the editor through `TrackControlHost` (add a reader; `trackEl.index` exists as `_trackIndex`). They redraw on the existing track-control channel (a reorder is an arrangement delivery).
 - The grip calls the editor directly (a new internal `TrackControlHost` method that hands the pointer event and the grip element to `TrackReorderHandler.onGrab`), because a grip outside the editor cannot reach it with a bubbling event. It works wherever it is: the drag moves the track's row in the column by the pointer's movement (my call).
@@ -94,15 +102,15 @@ A browser slots only a shadow host's direct children. `slot="controls"` content 
 
 Renders the eight elements with `trackId` + `editor`; the grip and move buttons only while `reorderable` (as today). Its `trackName`, `trackIndex`, `trackCount` properties become unused and are removed (the elements read the editor). It keeps its selection listener, its layout and `exportparts` (new parts added to `TRACK_CONTROLS_PARTS`: `name`, `remove-control`, `grip-control`, `move-up-control`, `move-down-control`; builder names them, the old shadow classes `.name`, `.remove-btn`, `.grip`, `.reorder-up/down` are not public).
 
-### The three request events (question 1)
+### The three request events (decision 2: removed)
 
-`daw-track-remove`, `daw-track-reorder` and `daw-track-reorder-grab` are dispatched only by the strip and handled only by the editor (in `events.ts` and `COMPONENTS.md` on `main`). With the new elements calling the editor, they lose their one dispatcher.
+`daw-track-remove`, `daw-track-reorder` and `daw-track-reorder-grab` are dispatched only by the strip and handled only by the editor (in `events.ts` and `COMPONENTS.md` on `main`). With the new elements calling the editor, they lose their one dispatcher, and are removed in PR 1.
 
 ## PR 2: `slot="controls"` and nesting
 
 ### Linking by nesting
 
-The resolution order becomes `for` → `trackId` + `editor` → the nearest `<daw-track>` ancestor (question 2: in the same tree only, or across the app's own shadow roots too). A nested link is resolved again on connect and `connectedMoveCallback` (a move of the control or of any ancestor reconnects it). No `MutationObserver` is needed for it.
+The resolution order becomes `for` → `trackId` + `editor` → the nearest `<daw-track>` ancestor, crossing the app's own shadow roots outward (decision 4). A nested link is resolved again on connect and `connectedMoveCallback` (a move of the control or of any ancestor reconnects it). No `MutationObserver` is needed for it.
 
 ### The editor's row
 
@@ -111,7 +119,7 @@ Every row of the controls column becomes a wrapper of the editor's (`.controls-r
 - selects its track on `pointerdown` / `focusin` for a custom row (events from slotted content pass through the slot's ancestors in the composed path); the strip keeps its own listener (it selects when used alone too);
 - is what `TrackReorderHandler` collects and translates (today it collects `daw-track-controls`).
 
-The `<daw-track>` host in a row gets `:host { display: block; height: 100% }` from its shadow styles; the page lays out its own content (light DOM, its own CSS). No grid is imposed (the issue's last item): the sliders' `grid-template-columns: subgrid` resolves on their own host when the parent is not a grid; to be looked at in a screenshot before PR 2 is opened.
+The `<daw-track>` in a row is sized by the editor's row CSS (`.controls-row ::slotted(daw-track) { display: block; height: 100% }`), not by a `:host` rule of its own: a `:host { height: 100% }` would make every `<daw-track>` in the trailing slot a flex item of the editor's flex-column `:host` and squeeze `.body` (builder check, read from the CSS). The page lays out its own content (light DOM, its own CSS). No grid and no compact rules are imposed (the issue's last item, my call): the sliders' hosts are `display: flex` (`track-slider-element.ts:35`); the subgrid and the container-query hiding of the sliders are rules of the strip's own stylesheet (`daw-track-controls.ts:155`, 160-178), so in a custom row the sliders lay out with flex and the page hides what it wants with its own `@container` rules against the row wrapper.
 
 The editor knows a track has controls content from `trackEl`'s shadow `slotchange` (the `<daw-track>` announces it; the editor re-renders), read at render as `slot.assignedNodes().length > 0`. Whitespace text cannot carry a `slot` attribute, so only elements count.
 
@@ -122,8 +130,8 @@ The editor knows a track has controls content from `trackEl`'s shadow `slotchang
 | Page adds a `slot="controls"` child to an entered track | the row switches to the custom content |
 | Page removes the last one, or removes its `slot` attribute | the row goes back to the strip |
 | Two `slot="controls"` children | both shown, in DOM order (named slot) |
-| Controls content on a waiting track (not entered yet) | no row until it enters (rows are the arrangement's tracks, as today) |
-| A detached `<daw-track>` (`:state(detached)`) | no row |
+| Controls content on a waiting track (not entered yet) | no row until it enters (rows are the arrangement's tracks, as today); the content is hidden until then (decision 1) |
+| A detached `<daw-track>` (`:state(detached)`, e.g. while a handed-in arrangement plays) | no row; the content is hidden (decision 1) |
 | `<daw-track>` in no editor | its controls content is drawn where the element sits (its shadow root); controls in it link to the track and are disabled, drawn from its declaration (the #966 rule) |
 | `<daw-editor>` not defined yet | the content shows in the page flow until the editor upgrades (no shadow root yet); `daw-editor:not(:defined)` is the page's CSS |
 | `<daw-track>` moved to another editor (`append` / `moveBefore`) | its row moves; nested controls relink to the new editor |
@@ -136,7 +144,7 @@ The editor knows a track has controls content from `trackEl`'s shadow `slotchang
 
 ## Doc surfaces
 
-PR 1: `packages/dawcore/COMPONENTS.md` (four elements, strip section, events table), `packages/dawcore/README.md`, `packages/dawcore/notes/elements.md` (Track Controls), `docs/specs/web-components-migration.md` ("Custom Controls and Linking by Id"), `website/static/llms.txt` and `website/docs/llm-reference.md` if dawcore elements are listed there (check), the dawcore example `mixer.html` (use the name element), a changeset (`patch`). If question 1 is "remove": the upgrade notes the dawcore README carries for removed events.
+PR 1: `packages/dawcore/COMPONENTS.md` (four elements, strip section, events table), `packages/dawcore/README.md`, `packages/dawcore/notes/elements.md` (Track Controls), `docs/specs/web-components-migration.md` ("Custom Controls and Linking by Id"), `website/static/llms.txt` and `website/docs/llm-reference.md` if dawcore elements are listed there (check), the dawcore example `mixer.html` (use the name element), a changeset (`patch`). The upgrade notes the dawcore README carries for the three removed events (decision 2); the `trackControlStrings` docs for `untitledTrack` (decision 3).
 
 PR 2: the same files plus the spec's "Slots" section (drop the "not implemented" note), `packages/dawcore/CLAUDE.md` "Embedding Gotchas" (manual slot assignment; `<daw-track>` has a shadow root), a dawcore example page with a custom row (and the root README demo list), an e2e spec in `e2e/` for the Chromium rows of the lifecycle table.
 
