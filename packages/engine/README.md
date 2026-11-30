@@ -332,8 +332,14 @@ interface Arrangement {
   getTracks(): readonly ArrangementTrack[];
   getMixer(): ReadonlyMap<string, TrackMixerValues>;
   // Called with the kind of change: 'set' | 'add' | 'remove' | 'update' | 'reorder' | 'restore' |
-  // 'restoreMix' | 'load' | 'mixer' | 'recording' | 'recompute' | 'history'
-  subscribe(listener: (change: { readonly type: ArrangementChangeType }) => void): () => void;
+  // 'restoreMix' | 'load' | 'mixer' | 'recording' | 'recompute' | 'history'; and removedClips, the
+  // { trackId, clipId } of clips the change took out because nothing of their audio was left (#859)
+  subscribe(
+    listener: (change: {
+      readonly type: ArrangementChangeType;
+      readonly removedClips?: readonly { readonly trackId: string; readonly clipId: string }[];
+    }) => void
+  ): () => void;
   readonly tracksVersion: number;
   readonly mixerVersion: number;
 

@@ -137,8 +137,9 @@ export interface Arrangement {
   getMixer(): ReadonlyMap<string, TrackMixerValues>;
   /**
    * Be told after every change (tracks, mix or history), once per change, in
-   * the order the changes were made, with the kind of change it was. Read
-   * what changed from the arrangement itself. Returns a function that stops
+   * the order the changes were made, with the kind of change it was and the
+   * clips it took out by itself (`removedClips`). Read what changed from the
+   * arrangement itself. Returns a function that stops
    * it. A listener that throws is reported with `console.warn` and does not
    * fail the change.
    */
