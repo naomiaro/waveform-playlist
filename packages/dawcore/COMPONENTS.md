@@ -375,7 +375,7 @@ With an empty track name each is the word alone. `label` is a fixed string: rewr
 | `formatVolumeText`, `formatPanText` | `(value) => string` | `100%`; `Centre` / `Left 30` / `Right 30` |
 | `removeTrack`, `moveTrackUp`, `moveTrackDown`, `dragToReorder` | `(trackName) => string` | `Remove track <name>`, `Move track up <name>`, `Move track down <name>`, `Drag to reorder track <name>` |
 
-A function that throws or returns no string falls back to its English default, with one warning for that function (a label function goes on to step 4). The same holds for an element's `formatValue` and `formatValueText`, and for a value there that is not a function. A word that is empty or only spaces counts as not given. A track declared or added with no name is stored as `Untitled`, which the controls speak; name the tracks to translate it.
+A function that throws or returns no string falls back to its English default, with one warning for that function (a label function goes on to step 4). The same holds for an element's `formatValue` and `formatValueText`, and for a value there that is not a function (a falsy value counts as unset). A word that is empty or only spaces counts as not given. A track declared or added with no name is stored as `Untitled`, which the controls speak; name the tracks to translate it.
 
 **Attributes and properties** (each element):
 
