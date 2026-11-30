@@ -61,12 +61,7 @@ import type {
   PlayoutAdapter,
   TrackMixerValues,
 } from '@waveform-playlist/engine';
-import {
-  DEFAULT_TRACK_MIX,
-  declaredPanLaw,
-  mixOfElement,
-  mixOfTrack,
-} from '../utils/track-mix';
+import { DEFAULT_TRACK_MIX, declaredPanLaw, mixOfElement, mixOfTrack } from '../utils/track-mix';
 import { TRACK_CONTROLS_PARTS } from '../elements/daw-track-controls';
 import '../elements/daw-grid';
 import { hostStyles, clipStyles } from '../styles/theme';
@@ -1802,8 +1797,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
    * selected changes nothing; `null` clears it without an event; any other
    * id is refused with a warning. Not an undo step. Kept across a new
    * engine (an adapter set later, a reparent); cleared when its track is
-   * removed or an `editor.arrangement` swap plays one without it.
+   * removed or an `editor.arrangement` swap plays one without it. A value
+   * set before the element is defined goes through this setter once it is
+   * (a Lit property, so no own copy shadows the accessor); an id no track
+   * has by then is refused like any other.
    */
+  @property({ attribute: false, noAccessor: true })
   get selectedTrackId(): string | null {
     return this._selectedTrackId;
   }
