@@ -135,6 +135,21 @@ describe('linking by nesting', () => {
     ]);
   });
 
+  it('trackId without editor, rendered outside, then appended into a <daw-track>: one warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await mount();
+    const el = await place(make('daw-mute-button'), document.body);
+    el.trackId = editor.tracks[0].trackId;
+    await el.updateComplete;
+    expect(warnings(warn)).toEqual([]);
+    editor.querySelector('#kick')!.appendChild(el);
+    await tick(2);
+    await el.updateComplete;
+    expect(warnings(warn).filter((m) => m.includes('trackId is set without editor'))).toHaveLength(
+      1
+    );
+  });
+
   it('trackId set, appended to a <daw-track>, editor set, all in one task: linked, no warning', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const editor = await mount();

@@ -181,6 +181,8 @@ export abstract class TrackLinkedElement extends LitElement {
           ? this._resolveTrackId()
           : this._resolveNested()
     );
+    // A link that stays null runs no update: the warning is given in updated().
+    if (this._nestWarning) this.requestUpdate();
   }
 
   /**
