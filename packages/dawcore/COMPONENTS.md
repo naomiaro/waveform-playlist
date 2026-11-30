@@ -26,7 +26,7 @@ The central orchestrator. Manages the audio engine, loads tracks, renders wavefo
 | `interactive-clips`     | boolean | `false` | Enable clip move/trim/split interactions                                                                                                                       |
 | `indefinite-playback`   | boolean | `false` | Disable the end-of-timeline auto-stop — roll until explicit stop (DAW style). Implies `fill-viewport`. Recording sessions suppress the auto-stop automatically |
 | `fill-viewport`         | boolean | `false` | Timeline fills the visible viewport even when audio is shorter (layout only)                                                                                   |
-| `track-reordering`      | boolean | `false` | Show a drag grip + move up/down buttons on `<daw-track-controls>` for vertical track reordering (drag and buttons both undoable)                               |
+| `track-reordering`      | boolean | `false` | Show a drag grip + move up/down buttons on `<daw-track-controls>` for vertical track reordering (drag and buttons both undoable), and enable every `<daw-track-grip>` and `<daw-move-track-button>` linked to the editor. Turning it off cancels a reorder drag in progress |
 
 **JS Properties:**
 
@@ -46,7 +46,7 @@ The central orchestrator. Manages the audio engine, loads tracks, renders wavefo
 | Method                           | Returns                    | Description                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | -------------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `addTrack(config, options?)`     | `Promise<string>`          | Add a track built from `config` (`name`, `kind`, the mix, `renderMode`, `spectrogramConfig`, `clips`, `midi`) to the arrangement played when it is called; no element is created. A swap of `editor.arrangement` before it enters rejects with an `AbortError` (it enters nowhere); to add to another arrangement, call that arrangement's own `addTrack`. Resolves with its id once it has entered, before its audio has loaded. Add a `daw-track-ready` / `daw-track-error` listener BEFORE calling it: for a track with nothing to fetch, or whose audio is already loaded, the event fires before the promise resolves. Waits for `editor.adapter` when none is set; rejects when the engine cannot be built. An undo step. `options.signal` (`EditorCallOptions`): an abort before the track has entered takes it out of the queue (it never enters) and rejects with the signal's `reason`; after that it changes nothing. An aborted call leaves no undo step; a Redo list its arrival cleared stays cleared, as after any edit. |
-| `removeTrack(trackId)`           | `void`                     | Remove a track: its `<daw-track>` when it has one (as `select.remove(i)` removes an option), else the track itself. An undo step; Undo brings the track back with no element. While a handed-in arrangement is played it acts on that arrangement alone: an id `editor.tracks` does not list is refused with a warning (a page track, or a track of the editor's own arrangement, stays), except a track added through the editor (`addTrack()`, a dropped file) that that arrangement's Undo took out, which is removed for good as on the own arrangement (and, the other way round, such a track of a handed-in arrangement is refused while the own one is played); for an id it holds its track is removed while a page element of that id stays (it declares the editor's own arrangement); the strip's remove button does the same. |
+| `removeTrack(trackId)`           | `void`                     | Remove a track: its `<daw-track>` when it has one (as `select.remove(i)` removes an option), else the track itself. An undo step; Undo brings the track back with no element. While a handed-in arrangement is played it acts on that arrangement alone: an id `editor.tracks` does not list is refused with a warning (a page track, or a track of the editor's own arrangement, stays), except a track added through the editor (`addTrack()`, a dropped file) that that arrangement's Undo took out, which is removed for good as on the own arrangement (and, the other way round, such a track of a handed-in arrangement is refused while the own one is played); for an id it holds its track is removed while a page element of that id stays (it declares the editor's own arrangement). A `<daw-remove-track-button>` (the strip's included) calls it. |
 | `addClip(trackId, config, options?)` | `Promise<string>`      | Add a clip (`src` required, times in seconds, `gain`, `name`, `peaksSrc`) to any track; no `<daw-clip>` is created. Resolves with its id once its audio has loaded; rejects when it fails, is refused, or leaves the arrangement first, and with an `AbortError` when the arrangement is swapped out (`editor.arrangement`) before it loads (the loading clip stays there). An undo step. `options.signal`: an abort before the clip has loaded removes it for good (no undo step) and rejects with the signal's `reason`; after that it changes nothing. |
 | `updateClip(trackId, clipId, partial)` | `void`               | Change a clip's `start`, `duration`, `offset`, `gain`, `name` or MIDI fields: one undo step on the arrangement. A `<daw-clip>`'s properties show the change, its attributes do not. Fades are a `<daw-clip>` declaration only (no engine fades yet): `fadeIn` / `fadeOut` / `fadeType` here change nothing. |
 | `removeClip(trackId, clipId)`    | `void`                     | Remove a clip: its `<daw-clip>` when it has one, else the clip itself. An undo step. While a handed-in arrangement is played it acts on that arrangement alone: a track `editor.tracks` does not list, or a clip its track does not hold, is refused with a warning; a clip it holds is removed while a `<daw-clip>` of that id stays. |
@@ -74,9 +74,7 @@ The central orchestrator. Manages the audio engine, loads tracks, renders wavefo
 | `daw-track-error`        | `{ trackId, error }`                                                    | Every clip of the track failed to load (or was refused for its kind). The track stays in the editor; its clip is drawn failed where its length is known |
 | `daw-clip-ready`         | `{ trackId, clipId }`                                                   | A clip's audio has loaded |
 | `daw-clip-error`         | `{ trackId, clipId, error }`                                            | A clip's audio failed to load, the clip was refused (a clip of the other kind than its track, or one that would overlap another clip of its track), or the arrangement removed it when its audio arrived (nothing of it left after its `offset`; its `<daw-clip>` stays on the page; `addClip()` of it rejects with the same error) |
-| `daw-track-remove`       | `{ trackId }`                                                           | Track removed                                                                                                  |
-| `daw-track-reorder`      | `{ trackId, fromIndex, toIndex }`                                       | Move up/down button clicked on `<daw-track-controls>` (bubbles to the editor, which calls `reorderTrack`)      |
-| `daw-track-reorder-grab` | `{ trackId, pointerEvent, gripElement }`                                | Drag grip pointerdown on `<daw-track-controls>` (bubbles to the editor, which starts the pointer-drag handler) |
+| `daw-track-removed`      | `{ trackId }`                                                           | A track was removed: its `<daw-track>` taken out of the editor, or `removeTrack()` (a remove button included). Fired after `editor.tracks` no longer lists it; not while the editor is out of the page |
 | `daw-clip-move`          | `{ clipId, trackId, deltaSamples }`                                     | Clip moved                                                                                                     |
 | `daw-clip-trim`          | `{ clipId, trackId, boundary, deltaSamples }`                           | Clip boundary trimmed                                                                                          |
 | `daw-clip-split`         | `{ originalClipId, leftClipId, rightClipId }`                           | Clip split at playhead. The left half keeps the clip's id (`leftClipId === originalClipId`), so a `<daw-clip>` follows its left half; `rightClipId` is the new clip |
@@ -289,15 +287,15 @@ Visual overlay for the selected time region.
 
 ### `<daw-track-controls>`
 
-The strip of one track in the editor's controls column: the track's name, a remove button, the reorder grip and buttons (with `track-reordering`), and the four [track control elements](#track-control-elements) linked to the track. Fixed position: it does not scroll with the waveforms. The editor makes one per track; consumers don't create it.
+The strip of one track in the editor's controls column, made of eight [track elements](#track-control-elements) linked to the track by `trackId` + `editor`: `<daw-track-name>`, `<daw-remove-track-button>`, `<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`, `<daw-pan-slider>`, and with `track-reordering` a `<daw-track-grip>` and two `<daw-move-track-button>`s. Fixed position: it does not scroll with the waveforms. The editor makes one per track; consumers don't create it (one used on its own, without an editor, draws no name and its controls disabled).
 
 Its controls draw the arrangement's mix, so they follow Undo and Redo, and change it through `editor.updateTrack`: one pointer drag on a slider, or one key press (a held key included), is one undo step; each Mute or Solo click is one step. Keyboard Undo (`<daw-keyboard-shortcuts undo>`) does not fire while a slider has focus; click elsewhere or press `Tab` first (#730). Mute is disabled while a take records onto the track.
 
 **Selection.** A pointerdown or a focus anywhere in the strip (a control, its name, a button, `Tab`) selects its track through `editor.selectedTrackId`: one `daw-track-select`, nothing when it is selected already. A pointerdown on a disabled Mute selects too (Chromium).
 
-**Words.** The control elements in the strip have no content of their own, so every word comes from the editor's `trackControlStrings`: `M` and `S` shown, spoken `Mute, Kick` and `Solo, Kick`; `Volume` and `Pan` shown and spoken with the track's name; `100%`, `L30` / `C` / `R30` read out, spoken `100%`, `Left 30` / `Centre` / `Right 30`. The remove, grip and move buttons are named and titled `Remove track Kick`, `Drag to reorder track Kick`, `Move track up Kick`, `Move track down Kick` (`removeTrack`, `dragToReorder`, `moveTrackUp`, `moveTrackDown`); their symbols (`×`, `⠿`, `▲`, `▼`) are hidden from assistive technology. No word is in capitals; add them with `::part` and `text-transform` (the spoken names keep the case they have).
+**Words.** The elements in the strip have no content of their own, so every word comes from the editor's `trackControlStrings`: `M` and `S` shown, spoken `Mute, Kick` and `Solo, Kick`; `Volume` and `Pan` shown and spoken with the track's name; `100%`, `L30` / `C` / `R30` read out, spoken `100%`, `Left 30` / `Centre` / `Right 30`. The remove, grip and move buttons are named and titled `Remove track Kick`, `Drag to reorder track Kick`, `Move track up Kick`, `Move track down Kick` (`removeTrack`, `dragToReorder`, `moveTrackUp`, `moveTrackDown`); their symbols (`×`, `⠿`, `▲`, `▼`) are hidden from assistive technology. A track with an empty name is shown and spoken as `untitledTrack` (`Untitled`, `Mute, Untitled`, `Remove track Untitled`). No word is in capitals; add them with `::part` and `text-transform` (the spoken names keep the case they have).
 
-**Parts.** The editor forwards the strip's parts as `track-controls-<part>`: `volume-label`, `volume-value`, `volume-control`, `pan-label`, `pan-value`, `pan-control`, `mute-control`, `solo-control`. For example `daw-editor::part(track-controls-volume-label) { color: … }`.
+**Parts.** The editor forwards the strip's parts as `track-controls-<part>`: `name`, `remove-control`, `grip-control`, `move-up-control`, `move-down-control`, `volume-label`, `volume-value`, `volume-control`, `pan-label`, `pan-value`, `pan-control`, `mute-control`, `solo-control`. For example `daw-editor::part(track-controls-volume-label) { color: … }`.
 
 **Layout.** A grid of two columns (`minmax(50px, max-content)` and the rest): both sliders share the label column, which is as wide as the widest word and readout and at most 96px (a longer word ends in an ellipsis). With the English words and macOS's system font the column is about 63px (the author's run in Chromium, WebKit and Firefox, 2026-11-29). On short rows the pan slider is hidden first, then the volume slider (container queries on the strip's content height: at most 76px, then at most 60px).
 
@@ -305,21 +303,17 @@ Its controls draw the arrangement's mix, so they follow Undo and Redo, and chang
 
 | Property      | Type      | Default | Description                                                                                                                                        |
 | ------------- | --------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `trackId`     | `string \| null` | `null` | The track the strip and its controls belong to |
-| `trackName`   | `string`  | `''`    | The track's stored name, shown in the strip (`Untitled` when empty) |
-| `editor`      | `Element \| null` | `null` | The `<daw-editor>`; its controls are linked to it |
-| `strings`     | resolved strings | English | The editor's `trackControlStrings`, resolved, for the strip's own buttons |
+| `trackId`     | `string \| null` | `null` | The track the strip and its elements belong to |
+| `editor`      | `Element \| null` | `null` | The `<daw-editor>`; its elements are linked to it |
 | `reorderable` | `boolean` | `false` | Mirrors the editor's `track-reordering` attribute — shows the drag grip + move up/down buttons                                                     |
-| `trackIndex`  | `number`  | `0`     | This track's 0-based position, for computing move-button disabled state                                                                            |
-| `trackCount`  | `number`  | `1`     | Total track count, for computing move-button disabled state (down disabled at the last index)                                                      |
 
-Dispatches `daw-track-remove` (remove button), `daw-track-reorder` (move buttons) and `daw-track-reorder-grab` (drag grip pointerdown) — see the `<daw-editor>` events table above. Until this release it also drew the mix from its own `volume`, `pan`, `muted`, `soloed` and `recording` properties and dispatched `daw-track-control`; both are gone (`editor.updateTrack` changes the mix, `editor.arrangement.subscribe` follows it).
+It dispatches no events and keeps no copy of the name, the position or the mix: its elements read them from the editor, the remove and move buttons call `editor.removeTrack` and `editor.reorderTrack`, and the grip starts the editor's reorder drag. Until this release it read the name and the position from its own `trackName`, `trackIndex` and `trackCount` properties and dispatched `daw-track-remove`, `daw-track-reorder` and `daw-track-reorder-grab` for the editor to act on; it also drew the mix from its own `volume`, `pan`, `muted`, `soloed` and `recording` properties and dispatched `daw-track-control`. All are gone (see [Upgrading](./README.md#upgrading)).
 
 ---
 
 ## Track Control Elements
 
-`<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>` and `<daw-pan-slider>` control one track's mix from anywhere on the page: a mixer panel, a toolbar, a dialog. The strip in the editor is made of the same four elements.
+`<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>` and `<daw-pan-slider>` control one track's mix from anywhere on the page: a mixer panel, a toolbar, a dialog. `<daw-track-name>`, `<daw-remove-track-button>`, `<daw-move-track-button>` and `<daw-track-grip>` name, remove and move a track the same way (see [Name, remove and move](#name-remove-and-move)). The strip in the editor is made of these eight elements. Linking, a missing track and a detached editor work alike for all eight; the paragraphs from "Changing the mix" to "Colours" are about the four mix controls.
 
 ```html
 <section aria-label="Mixer">
@@ -362,7 +356,7 @@ A readout formatter given without its text formatter, on the element or in the s
 4. the word the app gave in `trackControlStrings` and the track's name: `{ mute: 'Stumm' }` alone speaks `Stumm, Vocals`;
 5. English: `Mute, Vocals`, `Solo, Vocals`, `Volume, Vocals`, `Pan, Vocals` (never `M, Vocals`).
 
-With an empty track name each is the word alone. `label` is a fixed string: rewrite it when the track is renamed. Mute's and Solo's `title` (tooltip) is the spoken name, for sighted users of a one-letter button; Chromium also exposes it as the button's description, the same words as its name (accessibility tree, 2026-11-29).
+A track with an empty name is named with the `untitledTrack` word (`Mute, Untitled`; a label function is called with it). With no track (unlinked, or linked to a track that was removed) each is the word alone, and no label function is called. `label` is a fixed string: rewrite it when the track is renamed. Mute's and Solo's `title` (tooltip) is the spoken name, for sighted users of a one-letter button; Chromium also exposes it as the button's description, the same words as its name (accessibility tree, 2026-11-29).
 
 **`editor.trackControlStrings`** (`DawTrackControlStrings`; English for each key left out):
 
@@ -373,20 +367,22 @@ With an empty track name each is the word alone. `label` is a fixed string: rewr
 | `muteLabel`, `soloLabel`, `volumeLabel`, `panLabel` | `(trackName) => string`, optional | none: the spoken-name order above |
 | `formatVolume`, `formatPan` | `(value) => string` | `100%`; `C` / `L30` / `R30` |
 | `formatVolumeText`, `formatPanText` | `(value) => string` | `100%`; `Centre` / `Left 30` / `Right 30` |
+| `untitledTrack` | `string` | `Untitled`: shown and spoken for a track with an empty name |
 | `removeTrack`, `moveTrackUp`, `moveTrackDown`, `dragToReorder` | `(trackName) => string` | `Remove track <name>`, `Move track up <name>`, `Move track down <name>`, `Drag to reorder track <name>` |
 
-A function that throws or returns no string falls back to its English default, with one warning for that function (a label function goes on to step 4). The same holds for an element's `formatValue` and `formatValueText`, and for a value there that is not a function (a falsy value counts as unset). A word that is empty or only spaces counts as not given. A track declared, added or renamed (`updateTrack`, `trackEl.name`) with no name is stored as `Untitled`, which the controls speak; name the tracks to translate it.
+A function that throws or returns no string falls back to its English default, with one warning for that function (a label function goes on to step 4). The same holds for an element's `formatValue` and `formatValueText`, and for a value there that is not a function (a falsy value counts as unset). A word that is empty or only spaces counts as not given. A track declared, added or renamed (`updateTrack`, `trackEl.name`) with no name stores an empty name (`trackEl.name` and `editor.tracks[i].name` read `''`); the elements and the clip header show `untitledTrack` for it. Warnings and error messages, which are for developers, keep the English `Untitled`.
 
 **Attributes and properties** (each element):
 
 | | Type | Description |
 | --- | --- | --- |
 | `for` (attribute and property) | `string` | The DOM id of the `<daw-track>` |
-| `label` (attribute and property) | `string` | Replaces the spoken name |
+| `label` (attribute and property) | `string` | Replaces the spoken name (not used by `<daw-track-name>`) |
 | `trackId` (property) | `string \| null` | A track with no element (with `editor`) |
 | `editor` (property) | `Element \| null` | The `<daw-editor>` of `trackId` (upgraded or not) |
 | `formatValue` (property, sliders) | `(value) => string` | The readout |
 | `formatValueText` (property, sliders) | `(value) => string` | The spoken value |
+| `direction` (attribute and property, `<daw-move-track-button>`) | `'up' \| 'down'` | The way it moves the track; default `up` (another value is `up`, with one warning) |
 
 Nothing else is an attribute, and the element writes none of its own. A property set before the element is defined is kept.
 
@@ -395,6 +391,35 @@ Nothing else is an attribute, and the element writes none of its own. A property
 **Focus.** The shadow root delegates focus: `element.focus()` focuses the inner control, and a click on the word, the readout or the padding focuses it too, as a click on a `<label>` does. A focused slider keeps every key (see [Focused controls keep their keys](#daw-keyboard-shortcuts)): after a click on its word, `Space` and Undo go to the slider until focus moves. A focused control that becomes disabled (an Undo that removes its track) loses focus to `<body>` (Chromium).
 
 **Colours.** The elements use the strip's `--daw-controls-text` and its dark-page tints (`rgba(255, 255, 255, …)` button backgrounds, borders and slider tracks, a faint word and readout). On a light page those nearly vanish: set your own with `::part` until the palette is themable (#493).
+
+### Name, remove and move
+
+`<daw-track-name>`, `<daw-remove-track-button>`, `<daw-move-track-button>` and `<daw-track-grip>` (#484) are the strip's other parts, usable anywhere on the page and linked like the mix controls (`for`, or `trackId` + `editor`):
+
+```html
+<div class="my-row">
+  <daw-track-grip for="vox"></daw-track-grip>
+  <daw-track-name for="vox"></daw-track-name>
+  <daw-move-track-button for="vox" direction="up"></daw-move-track-button>
+  <daw-move-track-button for="vox" direction="down"></daw-move-track-button>
+  <daw-remove-track-button for="vox"><svg aria-hidden="true">…</svg></daw-remove-track-button>
+</div>
+```
+
+| Element | Draws | Does | Disabled |
+| --- | --- | --- | --- |
+| `<daw-track-name>` | the track's name (a waiting track's, or a `<daw-track>`'s in no editor: its declaration), `untitledTrack` for an empty one; nothing while unlinked | nothing: text, not a control (it takes no focus) | — |
+| `<daw-remove-track-button>` | its content, else `×` | click: `editor.removeTrack(trackId)` | unlinked; no editor (a `<daw-track>` in no editor) |
+| `<daw-move-track-button direction="up\|down">` | its content, else `▲` / `▼` | click: `editor.reorderTrack(trackId, index - 1)` / `index + 1` | as the remove button; `track-reordering` off; a track waiting to enter; at the first (up) or last (down) place |
+| `<daw-track-grip>` | its content, else `⠿` | pointerdown: starts the editor's reorder drag of the track | as the remove button; `track-reordering` off; a track waiting to enter |
+
+**Content and spoken name.** The three buttons draw their content (a word, an `<svg>` icon: the default slot), else the symbol, which is hidden from assistive technology. Their spoken name and `title` are `label`, else the editor's `removeTrack` / `moveTrackUp` / `moveTrackDown` / `dragToReorder` of the track's name (`Remove track Kick`), with `untitledTrack` for an empty name or no track. The content does not replace the spoken name, as it does for a mix control's word: an icon has no word to speak, so a translated name goes in `label` or `trackControlStrings`.
+
+**At the click.** The position and `track-reordering` are read from the editor when a button is drawn and again at its click (the grip's pointerdown): two clicks before it redraws move the track two places, never past the end, and a second click on a remove button whose track is gone does nothing.
+
+**The grip.** A grip anywhere on the page drags its track's row in the controls column by the pointer's movement; the release moves the track (one undo step), and Escape cancels (see [Undo and Escape During a Drag](#undo-and-escape-during-a-drag)). A grip removed or moved while its drag is in progress (a framework re-render) gets no `pointerup`: it cancels the drag, and the next drag starts as usual. Turning `track-reordering` off cancels a drag in progress. The grip acts on a pointerdown only: a click or a key press on it does nothing (the move buttons are the keyboard's way).
+
+**Parts, states and focus.** `<daw-track-name>`: `part="name"` (the text, with the name as its `title`). The buttons: `part="control"` (the inner `<button>`), and focus is delegated to it (`element.focus()`). All four have `:state(unlinked)` with no track. A disabled grip or move button is dimmed. They fire no events of their own and do not select the track (the strip does).
 
 ---
 
@@ -465,7 +490,8 @@ Render-less element that adds keyboard shortcuts to the editor. Must be a direct
   ├── <daw-track>               ← Data element, light DOM
   │     └── <daw-clip>          ← Data element, light DOM
   ├── <daw-track-controls>      ← Visual, Shadow DOM (auto-generated)
-  │     └── <daw-mute-button>, <daw-solo-button>, <daw-volume-slider>, <daw-pan-slider>
+  │     └── <daw-track-name>, <daw-remove-track-button>, <daw-track-grip>, <daw-move-track-button>,
+  │         <daw-mute-button>, <daw-solo-button>, <daw-volume-slider>, <daw-pan-slider>
   ├── <daw-waveform>            ← Visual, Shadow DOM (auto-generated; render-mode="waveform")
   ├── <daw-piano-roll>          ← Visual, Shadow DOM (auto-generated; kind="midi")
   ├── <daw-playhead>            ← Visual, Shadow DOM (auto-generated)
@@ -483,7 +509,7 @@ Render-less element that adds keyboard shortcuts to the editor. Must be a direct
 
 **Visual elements** (`<daw-waveform>`, `<daw-piano-roll>`, `<daw-playhead>`, `<daw-ruler>`, `<daw-selection>`, `<daw-track-controls>`) use Shadow DOM and are created internally by the editor. Consumers don't create these directly. The editor mounts `<daw-waveform>` or `<daw-piano-roll>` per clip based on the parent `<daw-track>`'s `render-mode` attribute.
 
-**The `hidden` attribute** hides `<daw-editor>`, `<daw-track-controls>`, the four track control elements, `<daw-player>` and `<daw-annotation-list>`: each sets `display` on `:host`, which would override the browser's `[hidden] { display: none }`, so each also has `:host([hidden]) { display: none; }` (#848).
+**The `hidden` attribute** hides `<daw-editor>`, `<daw-track-controls>`, the eight track elements, `<daw-player>` and `<daw-annotation-list>`: each sets `display` on `:host`, which would override the browser's `[hidden] { display: none }`, so each also has `:host([hidden]) { display: none; }` (#848).
 
 **Transport elements** are light DOM. The `<daw-transport>` container resolves the target editor via `document.getElementById(this.getAttribute('for'))`. Button elements walk up to the closest `<daw-transport>` to find their target.
 

@@ -2065,6 +2065,7 @@ interface DawTrackControlStrings {
   formatPan: (value: number) => string; // 'C' / 'L30' / 'R30'
   formatVolumeText: (value: number) => string; // '100%' (aria-valuetext); formatVolume when only it is given
   formatPanText: (value: number) => string; // 'Centre' / 'Left 30' / 'Right 30'; formatPan when only it is given
+  untitledTrack: string; // 'Untitled': drawn and spoken for a track whose name is '' (an empty or whitespace word keeps it)
   removeTrack: (trackName: string) => string; // 'Remove track Kick'
   moveTrackUp: (trackName: string) => string; // 'Move track up Kick'
   moveTrackDown: (trackName: string) => string; // 'Move track down Kick'
@@ -2072,8 +2073,10 @@ interface DawTrackControlStrings {
 }
 
 // <daw-mute-button>, <daw-solo-button>, <daw-volume-slider>, <daw-pan-slider>
-// (DawMuteButtonElement, DawSoloButtonElement, DawVolumeSliderElement, DawPanSliderElement).
-// A summary of their properties, written as interfaces; these two names are not exported.
+// (DawMuteButtonElement, DawSoloButtonElement, DawVolumeSliderElement, DawPanSliderElement),
+// and (#484) <daw-track-name>, <daw-remove-track-button>, <daw-move-track-button>, <daw-track-grip>
+// (DawTrackNameElement, DawRemoveTrackButtonElement, DawMoveTrackButtonElement, DawTrackGripElement).
+// A summary of their properties, written as interfaces; these names are not exported.
 interface TrackControlElementProps {
   for: string; // attribute too: a <daw-track>'s DOM id (wins over trackId)
   trackId: string | null; // a track with no element, with `editor`
@@ -2084,9 +2087,25 @@ interface TrackSliderElementProps extends TrackControlElementProps {
   formatValue?: (value: number) => string; // the readout; also spoken when formatValueText is unset
   formatValueText?: (value: number) => string; // aria-valuetext
 }
-// Text content = the visible word. Parts: control (all), label and value (sliders).
-// Custom states: :state(pressed) (buttons), :state(unlinked) (no track).
+// Mix controls: text content = the visible word. Parts: control (all), label and value (sliders).
+// Custom states: :state(pressed) (mute, solo), :state(unlinked) (no track; all eight).
+//
+// <daw-track-name>: draws the track's name (untitledTrack for ''), part name; no focus; `label` unused.
+// <daw-remove-track-button>: click -> editor.removeTrack(trackId).
+// <daw-move-track-button>: click -> editor.reorderTrack(trackId, index -/+ 1).
+interface DawMoveTrackButtonProps extends TrackControlElementProps {
+  direction: 'up' | 'down'; // attribute too; default 'up'; another value is 'up' (one warning)
+}
+// <daw-track-grip>: pointerdown -> the editor's reorder drag (the row follows the pointer's movement).
+// The three buttons draw their content (default slot), else '×' / '▲' '▼' / '⠿'; spoken name and
+// title: `label`, else removeTrack / moveTrackUp / moveTrackDown / dragToReorder(name); content
+// never names them. Part control. Move buttons and grip disabled while editor.trackReordering is
+// false and for a track waiting to enter; move buttons at the ends. Position and flag read again
+// at the click. No events: 'daw-track-remove', 'daw-track-reorder' and 'daw-track-reorder-grab'
+// are removed (#484); use editor.removeTrack / editor.reorderTrack / <daw-track-grip>.
+//
 // The strip's parts reach the page as daw-editor::part(track-controls-<part>):
+// name, remove-control, grip-control, move-up-control, move-down-control,
 // volume-label, volume-value, volume-control, pan-label, pan-value, pan-control,
 // mute-control, solo-control.
 ```

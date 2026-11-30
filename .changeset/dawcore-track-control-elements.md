@@ -16,7 +16,7 @@ dawcore: track control elements usable anywhere on the page, every word of the t
 
 **Changed** (`<daw-track-controls>`, the strip in the editor)
 
-- It is made of the four elements. Words: `Vol` is now `Volume`, and no word is in capitals (add them with `::part` and `text-transform`). The label column is wider (about 63px with the English words and macOS's system font, up to 96px with an ellipsis) and the sliders narrower.
+- It is made of eight elements: the four above, and `<daw-track-name>`, `<daw-remove-track-button>`, `<daw-move-track-button>` and `<daw-track-grip>` (#484). Words: `Vol` is now `Volume`, and no word is in capitals (add them with `::part` and `text-transform`). The label column is wider (about 63px with the English words and macOS's system font, up to 96px with an ellipsis) and the sliders narrower.
 - Spoken names: `M` is now `Mute, <name>`, `S` is `Solo, <name>`, the sliders (unnamed before) are `Volume, <name>` and `Pan, <name>`, the remove button (named by its `×` before, with the tooltip `Remove track`) is `Remove track <name>`, and the grip and move buttons (`Drag to reorder track`, `Move track up`, `Move track down`) get the track's name too. The `title` of Mute and Solo is the spoken name (was `Mute` / `Solo`), and they now expose their state with `aria-pressed` (a class only before).
 - A pointerdown or a focus anywhere in a strip selects its track (`daw-track-select`), also on its remove, grip and move buttons and with `Tab`; before, only a change of the mix selected.
 - A click on a slider's word or readout focuses the slider, so `Space` and Undo then go to it until focus moves (before, it focused nothing).
@@ -25,9 +25,8 @@ dawcore: track control elements usable anywhere on the page, every word of the t
 **Changed** (`<daw-editor>`)
 
 - With a handed-in arrangement that holds the ids of page tracks (one built from `editor.arrangement.getTracks()`), a page `<daw-track>` or `<daw-clip>` removal acts on the editor's own arrangement, which the page declares, and the handed-in one keeps its track; `removeTrack()`, `removeClip()` and the strip's remove button act on the handed-in arrangement alone: they remove its track or clip and leave a page element of that id, and an id `editor.tracks` does not list (a page track, or a track of the editor's own arrangement) is refused with a warning (before, the page element was removed); a track added through the editor (`addTrack()`, a dropped file) that the handed-in arrangement's Undo took out is still removed for good by `removeTrack()`, as on the own arrangement, and such a track is refused while another arrangement is played. Before, a page removal took the track out of the arrangement the editor had been handed. Such a copy is best avoided: COMPONENTS.md ("The Arrangement") shows how to copy with new ids.
-- `updateTrack(id, { name: '' })` stores `Untitled`, as `trackEl.name = ''` does (it stored an empty name).
 
 **Removed**
 
 - The `daw-track-control` event and its `DawTrackControlDetail` type: change the mix with `editor.updateTrack(trackId, { volume })` (with `{ gesture }` for a drag), follow it with `editor.arrangement.subscribe`.
-- `<daw-track-controls>`'s `volume`, `pan`, `muted`, `soloed` and `recording` properties: the strip reads the mix from its editor (a strip used on its own, without an editor, draws the name it is given and its four controls disabled).
+- `<daw-track-controls>`'s `volume`, `pan`, `muted`, `soloed` and `recording` properties: the strip reads the mix from its editor (a strip used on its own, without an editor, draws no name and its controls disabled).
