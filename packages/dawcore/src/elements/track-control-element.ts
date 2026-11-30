@@ -7,6 +7,7 @@
  * (`editor.updateTrack`). It keeps no copy of the mix.
  */
 import { LitElement } from 'lit';
+import { property } from 'lit/decorators.js';
 import type { TrackConfig } from '../types';
 import type { TrackControlKey } from './track-control-strings';
 import { TrackLinkedElement } from './track-linked-element';
@@ -32,6 +33,9 @@ export abstract class TrackControlElement extends TrackLinkedElement {
     ...LitElement.shadowRootOptions,
     delegatesFocus: true,
   };
+
+  /** The spoken name, replacing the one built from the word and the track's name. */
+  @property() label = '';
 
   private _contentObserver: MutationObserver | null = null;
 

@@ -142,3 +142,16 @@ describe('<daw-track-name> other links', () => {
     expect(shown(el)).toBe('Kick');
   });
 });
+
+describe('<daw-track-name> has no label (review L6)', () => {
+  it('observes no label attribute and has no label property; the controls keep theirs', async () => {
+    await import('../elements/daw-mute-button');
+    await import('../elements/daw-remove-track-button');
+    const observed = (tag: string): string[] =>
+      (customElements.get(tag) as unknown as { observedAttributes: string[] }).observedAttributes;
+    expect(observed('daw-track-name')).not.toContain('label');
+    expect('label' in document.createElement('daw-track-name')).toBe(false);
+    expect(observed('daw-mute-button')).toContain('label');
+    expect(observed('daw-remove-track-button')).toContain('label');
+  });
+});

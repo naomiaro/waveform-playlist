@@ -12,6 +12,7 @@
  */
 import { LitElement, html, css } from 'lit';
 import type { CSSResultGroup } from 'lit';
+import { property } from 'lit/decorators.js';
 import { TrackLinkedElement } from './track-linked-element';
 import type { ResolvedTrackControlStrings } from './track-control-strings';
 
@@ -34,6 +35,9 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
     ...LitElement.shadowRootOptions,
     delegatesFocus: true,
   };
+
+  /** The spoken name and title, replacing the strings' word for the track. */
+  @property() label = '';
 
   /** What the slot shows when the page gives no content. */
   protected abstract readonly _glyph: string;

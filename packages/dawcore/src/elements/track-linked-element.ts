@@ -104,8 +104,6 @@ export abstract class TrackLinkedElement extends LitElement {
   @property({ attribute: false }) trackId: string | null = null;
   /** The `<daw-editor>` that holds `trackId` (upgraded or not). */
   @property({ attribute: false }) editor: Element | null = null;
-  /** The spoken name, replacing the one built from the word and the track's name. */
-  @property() label = '';
 
   private _internals: ElementInternals | null = this.attachInternals?.() ?? null;
   private _link: Link | null = null;
