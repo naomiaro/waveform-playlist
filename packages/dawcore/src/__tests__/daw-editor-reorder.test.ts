@@ -274,7 +274,11 @@ describe('<daw-editor track-reordering> UI-driven reorder (#612)', () => {
     expect(controlsEls.length).toBe(2);
     const firstControls = controlsEls[0] as HTMLElement & { updateComplete: Promise<boolean> };
     await firstControls.updateComplete;
-    const downBtn = firstControls.shadowRoot!.querySelector('.reorder-down') as HTMLButtonElement;
+    const downEl = firstControls.shadowRoot!.querySelector(
+      'daw-move-track-button[direction="down"]'
+    ) as HTMLElement & { updateComplete: Promise<boolean> };
+    await downEl.updateComplete;
+    const downBtn = downEl.shadowRoot!.querySelector('button') as HTMLButtonElement;
     expect(downBtn).not.toBeNull();
     downBtn.click();
 

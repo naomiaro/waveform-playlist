@@ -203,7 +203,7 @@ test.describe('dawcore: undo and Escape during a drag (#848)', () => {
     expect(await widthPx(page)).toBe(width);
 
     const order = await trackNames(page);
-    const g = await pressAt(page, 'daw-editor daw-track-controls .grip');
+    const g = await pressAt(page, 'daw-editor daw-track-grip');
     await page.mouse.move(g.x, g.y + 200, { steps: 10 });
     await page.keyboard.press('Escape');
     await page.mouse.up();

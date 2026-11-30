@@ -82,8 +82,6 @@ import type {
   DawTrackSelectDetail,
   DawTrackUpdateDetail,
   DawTrackErrorDetail,
-  DawTrackReorderDetail,
-  DawTrackReorderGrabDetail,
   DawClipErrorDetail,
   DawClipIdDetail,
   DawRecordingErrorDetail,
@@ -1893,9 +1891,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       signal,
     });
     this.addEventListener('daw-track-update', this._onTrackUpdate as EventListener, { signal });
-    this.addEventListener('daw-track-remove', this._onTrackRemoveRequest as EventListener, {
-      signal,
-    });
     this.addEventListener('daw-clip-connected', this._onClipConnected as EventListener, {
       signal,
     });
@@ -1905,10 +1900,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       { signal }
     );
     this.addEventListener('daw-annotation-select', this._onAnnotationSelect as EventListener, {
-      signal,
-    });
-    this.addEventListener('daw-track-reorder', this._onTrackReorder as EventListener, { signal });
-    this.addEventListener('daw-track-reorder-grab', this._onTrackReorderGrab as EventListener, {
       signal,
     });
     // Detect track + clip removal via MutationObserver (detached elements can't
@@ -2436,13 +2427,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
   }
 
-  private _onTrackRemoveRequest = (e: CustomEvent) => {
-    const { trackId } = e.detail ?? {};
-    if (!trackId) return;
-    // The strip's remove button is removeTrack(): its element when it has one
-    // (the MutationObserver removes the track), else the track itself.
-    this.removeTrack(trackId);
-  };
   // --- Clip lifecycle ---
   private _onClipConnected = (e: CustomEvent) => {
     const detail = e.detail as { clipId: string; element: DawClipElement };
@@ -3978,15 +3962,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._arrangement.reorderTrack(trackId, Math.max(0, Math.min(Math.trunc(toIndex), last)));
   }
 
-  private _onTrackReorder = (e: CustomEvent<DawTrackReorderDetail>) => {
-    this.reorderTrack(e.detail.trackId, e.detail.toIndex);
-  };
-
-  private _onTrackReorderGrab = (e: CustomEvent<DawTrackReorderGrabDetail>) => {
-    if (!this.trackReordering) return;
-    this._trackReorderDrag.onGrab(e.detail.trackId, e.detail.pointerEvent, e.detail.gripElement);
-  };
-
   /**
    * @internal A grip's pointerdown starts the reorder drag of its track.
    * Refused while reordering is off (pointer events reach a disabled inner
@@ -5079,18 +5054,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                   // Keyed by track: a swap or an outside reorder must not hand
                   // a row (and a slider gesture held in it) to another track.
                   (t) => t.trackId,
-                  (t, i) => {
+                  (t) => {
                     return html`
                       <daw-track-controls
                         style="height: ${t.trackHeight}px;"
                         .trackId=${t.trackId}
                         exportparts=${TRACK_CONTROLS_EXPORTPARTS}
-                        .trackName=${t.descriptor?.name ?? ''}
                         .editor=${this}
-                        .strings=${strings}
                         .reorderable=${this.trackReordering}
-                        .trackIndex=${i}
-                        .trackCount=${orderedTracks.length}
                       ></daw-track-controls>
                     `;
                   }

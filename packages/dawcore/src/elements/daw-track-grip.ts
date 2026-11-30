@@ -20,7 +20,7 @@ import type { TrackControlHost } from '../interactions/track-control-host';
  */
 @customElement('daw-track-grip')
 export class DawTrackGripElement extends TrackActionButtonElement {
-  /** The strip's `.grip` look on the inner button. */
+  /** The look the strip's grip had (its `.grip` rule until #484), on the inner button. */
   static styles = [
     TRACK_ACTION_HOST_STYLES,
     css`

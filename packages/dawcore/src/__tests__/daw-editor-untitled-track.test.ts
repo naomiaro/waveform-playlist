@@ -66,11 +66,14 @@ describe('what is drawn for a nameless track', () => {
     await editor.updateComplete;
     const strip = stripOf(editor);
     await strip.updateComplete;
-    expect(strip.shadowRoot.querySelector('.name').textContent).toBe('Untitled');
+    const nameEl = strip.shadowRoot.querySelector('daw-track-name');
+    await nameEl.updateComplete;
+    const drawn = () => nameEl.shadowRoot.querySelector('[part="name"]').textContent;
+    expect(drawn()).toBe('Untitled');
     editor.trackControlStrings = { untitledTrack: 'Sans titre' };
     await editor.updateComplete;
-    await strip.updateComplete;
-    expect(strip.shadowRoot.querySelector('.name').textContent).toBe('Sans titre');
+    await nameEl.updateComplete;
+    expect(drawn()).toBe('Sans titre');
   });
 
   it('a clip with no name has the header text Untitled', async () => {

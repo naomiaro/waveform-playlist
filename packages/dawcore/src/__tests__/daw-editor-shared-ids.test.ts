@@ -331,7 +331,9 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
       (s: Any) => s.trackId === id
     ) as Any;
     await strip.updateComplete;
-    strip.shadowRoot.querySelector('.remove-btn').click();
+    const remove = strip.shadowRoot.querySelector('daw-remove-track-button');
+    await remove.updateComplete;
+    remove.shadowRoot.querySelector('button').click();
     await tick(2);
     expect(ids(handed)).not.toContain(id);
     expect(ids(own)).toContain(id);

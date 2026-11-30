@@ -1,10 +1,9 @@
 /**
  * Vertical track-reorder drag for the controls column. Follows the
- * pointer-handler host pattern: pointerdown on the grip (surfaced from
- * <daw-track-controls>' shadow DOM via daw-track-reorder-grab) +
- * setPointerCapture, Y-midpoint hit testing against control rows, translate
- * preview, commit on pointerup, revert on pointercancel. Covers mouse,
- * touch, and pen uniformly.
+ * pointer-handler host pattern: pointerdown on a `<daw-track-grip>` (handed
+ * in by the editor's `_beginTrackReorder`) + setPointerCapture, Y-midpoint
+ * hit testing against control rows, translate preview, commit on pointerup,
+ * revert on pointercancel. Covers mouse, touch, and pen uniformly.
  *
  * The target follows the pointer's MOVEMENT (#484): a grip may be anywhere
  * on the page, so the dragged row's anchor (the press point when it lies in

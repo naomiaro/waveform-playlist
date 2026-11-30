@@ -24,7 +24,7 @@ export class DawMoveTrackButtonElement extends TrackActionButtonElement {
   /** `up` or `down`; any other value is `up`, with one warning. */
   @property() direction: 'up' | 'down' = 'up';
 
-  /** The strip's `.btn` look on the inner button (not the base's look). */
+  /** The look the strip's move buttons had (its `.btn` rule until #484), not the base's look. */
   static styles = [
     TRACK_ACTION_HOST_STYLES,
     css`

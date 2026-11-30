@@ -202,12 +202,9 @@ describe('DawEditorElement: the listeners of a connection (D8, #848)', () => {
   const TYPES = [
     'daw-track-connected',
     'daw-track-update',
-    'daw-track-remove',
     'daw-clip-connected',
     'daw-annotation-track-connected',
     'daw-annotation-select',
-    'daw-track-reorder',
-    'daw-track-reorder-grab',
   ];
 
   afterEach(() => {
@@ -234,25 +231,37 @@ describe('DawEditorElement: the listeners of a connection (D8, #848)', () => {
     expect(live()).toEqual(connected.map(() => 0));
   });
 
-  it('a removed editor does not answer a reorder request or an Escape; a reconnected one does', async () => {
-    const editor = await mountEditor();
-    const reorder = vi.spyOn(editor, 'reorderTrack').mockImplementation(() => {});
+  it('a removed editor does not begin a reorder drag or answer an Escape; a reconnected one does', async () => {
+    const editor = await mountEditor({
+      html: '<daw-track id="kick" name="Kick" kind="midi"></daw-track>',
+      before: (e) => e.setAttribute('track-reordering', ''),
+    });
+    await vi.waitFor(() => expect(editor.tracks).toHaveLength(1));
+    const trackId = editor.tracks[0].trackId;
+    const drag = (editor as unknown as { _trackReorderDrag: { isActive: boolean } })
+      ._trackReorderDrag;
+    const grip = document.createElement('button');
+    document.body.appendChild(grip);
     const cancel = vi.spyOn(editor, '_cancelDrags');
-    const request = () =>
-      editor.dispatchEvent(
-        new CustomEvent('daw-track-reorder', { detail: { trackId: 't', fromIndex: 0, toIndex: 1 } })
+    const grab = () =>
+      editor._beginTrackReorder(
+        trackId,
+        new PointerEvent('pointerdown', { pointerId: 1, clientY: 10, cancelable: true }),
+        grip
       );
     const escape = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     editor.remove();
     cancel.mockClear(); // the disconnect cancels the drags itself
-    request();
+    grab();
+    expect(drag.isActive).toBe(false);
     escape();
-    expect(reorder).not.toHaveBeenCalled();
     expect(cancel).not.toHaveBeenCalled();
     document.body.appendChild(editor);
-    request();
+    await editor.updateComplete;
+    grab();
+    expect(drag.isActive).toBe(true);
     escape();
-    expect(reorder).toHaveBeenCalledTimes(1);
     expect(cancel).toHaveBeenCalledTimes(1);
+    expect(drag.isActive).toBe(false);
   });
 });
