@@ -3050,7 +3050,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       for (const clipEl of clipEls) clips.push(this._readClipDescriptor(clipEl));
     }
     return {
-      name: trackEl.name,
+      name: storedTrackName(trackEl.name),
       src: trackEl.src,
       kind: trackEl.kind,
       renderMode: trackDescriptorRenderMode(trackEl.kind, trackEl.renderMode),

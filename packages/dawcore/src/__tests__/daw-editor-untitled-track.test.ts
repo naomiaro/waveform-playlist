@@ -104,6 +104,19 @@ describe('a name that is not a string is stored as ""', () => {
     expect(editor.tracks[0].name).toBe('');
   });
 
+  it('updateTrack(id, { name: 0 }) on a <daw-track> waiting to enter: it enters with ""', async () => {
+    const editor = (await mountEditor({
+      adapter: null,
+      html: '<daw-track kind="midi"></daw-track>',
+    })) as any;
+    const el = editor.querySelector('daw-track');
+    editor.updateTrack(el.trackId, { name: 0 as never });
+    editor.adapter = makeFakeAdapter().adapter;
+    await tick(3);
+    expect(editor._arrangement.getTracks()).toHaveLength(1);
+    expect(editor.tracks[0].name).toBe('');
+  });
+
   it('updateTrack(id, { name: 0 }) on a track added and waiting to enter', async () => {
     const editor = (await mountEditor({ adapter: null })) as any;
     const added: Promise<string> = editor.addTrack({ name: 'Late', midi: { notes: NOTES } });
