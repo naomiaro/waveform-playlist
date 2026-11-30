@@ -207,6 +207,31 @@ export async function mountEditor(
   return editor;
 }
 
+/**
+ * The inner control (`[part="control"]`) of one of the elements in a
+ * track's `<daw-track-controls>` strip (`daw-mute-button`,
+ * `daw-solo-button`, `daw-volume-slider`, `daw-pan-slider`), once the
+ * editor, the strip and the element have drawn.
+ */
+export async function stripControl(
+  editor: HTMLElement,
+  trackId: string,
+  tag: 'daw-mute-button' | 'daw-solo-button' | 'daw-volume-slider' | 'daw-pan-slider'
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+): Promise<any> {
+  type Drawn = HTMLElement & { updateComplete: Promise<unknown> };
+  await (editor as Drawn).updateComplete;
+  const strip = [...(editor.shadowRoot?.querySelectorAll('daw-track-controls') ?? [])].find(
+    (s) => (s as unknown as { trackId: string }).trackId === trackId
+  ) as Drawn | undefined;
+  if (!strip) throw new Error('stripControl: no strip for track ' + trackId);
+  await strip.updateComplete;
+  const el = strip.shadowRoot?.querySelector(tag) as Drawn | null;
+  if (!el) throw new Error('stripControl: no <' + tag + '> in the strip');
+  await el.updateComplete;
+  return el.shadowRoot?.querySelector('[part="control"]');
+}
+
 /** Wait until no source of the editor's arrangement is pending, then one more tick. */
 export async function settle(editor: DawEditorElement, maxTicks = 50): Promise<void> {
   const internals = editor as unknown as EditorInternals;

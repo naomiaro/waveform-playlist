@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
-import { appendTrackElement } from './helpers/editor-harness';
+import { appendTrackElement, stripControl } from './helpers/editor-harness';
 
 // #843: the arrangement owns a track's mix in <daw-editor> too. The controls
 // and editor.tracks read it from the arrangement, so an engine undo moves
@@ -85,19 +85,9 @@ async function addBaseTrack(editor: any, config: ReturnType<typeof midiTrackConf
   return trackEl;
 }
 
-function controlsFor(editor: any, trackId: string): any {
-  const all = [...editor.shadowRoot.querySelectorAll('daw-track-controls')] as any[];
-  return all.find((c) => c.trackId === trackId);
-}
-
+/** A mix change as a control makes it (since the controls call updateTrack). */
 function moveControl(editor: any, trackId: string, prop: string, value: unknown) {
-  editor.dispatchEvent(
-    new CustomEvent('daw-track-control', {
-      bubbles: true,
-      composed: true,
-      detail: { trackId, prop, value },
-    })
-  );
+  editor.updateTrack(trackId, { [prop]: value });
 }
 
 describe('<daw-editor> draws the arrangement mix (#843)', () => {
@@ -107,17 +97,16 @@ describe('<daw-editor> draws the arrangement mix (#843)', () => {
     const id: string = trackEl.trackId;
     const engine = editor.engine;
 
+    const volumeShown = async () =>
+      Number((await stripControl(editor, id, 'daw-volume-slider')).value);
     engine.setTrackVolume(id, 0.5);
-    await editor.updateComplete;
-    expect(controlsFor(editor, id).volume).toBe(0.5);
+    expect(await volumeShown()).toBe(0.5);
 
     engine.undo();
-    await editor.updateComplete;
-    expect(controlsFor(editor, id).volume).toBe(0.8);
+    expect(await volumeShown()).toBe(0.8);
 
     engine.redo();
-    await editor.updateComplete;
-    expect(controlsFor(editor, id).volume).toBe(0.5);
+    expect(await volumeShown()).toBe(0.5);
   });
 
   it('editor.tracks reports the arrangement mix after an undo', async () => {
@@ -322,16 +311,15 @@ describe('<daw-editor> track updates and undo steps (#843)', () => {
   });
 });
 
-// #843: <daw-track-controls> sends one gesture id per slider drag, and the
-// editor passes it to the engine setter, so a drag (or a key press) is one
-// undo step. A mute or solo click is a step of its own.
+// #843: each slider of <daw-track-controls> passes its gesture id to
+// editor.updateTrack, so a drag (or a key press) is one undo step. A mute
+// or solo click is a step of its own.
 describe('<daw-editor> control gestures (#843)', () => {
   function mixOf(editor: any, id: string): any {
     return editor.engine.getState().tracks.find((t: any) => t.id === id);
   }
-  function slider(editor: any, id: string, which: 'volume' | 'pan'): HTMLInputElement {
-    const inputs = controlsFor(editor, id).shadowRoot.querySelectorAll('input[type="range"]');
-    return inputs[which === 'volume' ? 0 : 1];
+  function slider(editor: any, id: string, which: 'volume' | 'pan'): Promise<HTMLInputElement> {
+    return stripControl(editor, id, which === 'volume' ? 'daw-volume-slider' : 'daw-pan-slider');
   }
   function drag(input: HTMLInputElement, values: string[]) {
     for (const value of values) {
@@ -349,7 +337,7 @@ describe('<daw-editor> control gestures (#843)', () => {
 
   it('a volume drag is one step', async () => {
     const { editor, id, engine } = await editorWithTrack();
-    drag(slider(editor, id, 'volume'), ['0.7', '0.6', '0.5']);
+    drag(await slider(editor, id, 'volume'), ['0.7', '0.6', '0.5']);
     expect(mixOf(editor, id).volume).toBe(0.5);
 
     engine.undo();
@@ -359,7 +347,7 @@ describe('<daw-editor> control gestures (#843)', () => {
 
   it('a key press on a slider is one step', async () => {
     const { editor, id, engine } = await editorWithTrack();
-    const input = slider(editor, id, 'volume');
+    const input = await slider(editor, id, 'volume');
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     input.value = '0.79';
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -378,9 +366,9 @@ describe('<daw-editor> control gestures (#843)', () => {
 
   it('volume then pan are two steps', async () => {
     const { editor, id, engine } = await editorWithTrack();
-    drag(slider(editor, id, 'volume'), ['0.7', '0.5']);
+    drag(await slider(editor, id, 'volume'), ['0.7', '0.5']);
     await editor.updateComplete;
-    drag(slider(editor, id, 'pan'), ['0.1', '0.3']);
+    drag(await slider(editor, id, 'pan'), ['0.1', '0.3']);
     expect(mixOf(editor, id)).toMatchObject({ volume: 0.5, pan: 0.3 });
 
     engine.undo();
@@ -392,12 +380,9 @@ describe('<daw-editor> control gestures (#843)', () => {
 
   it('a mute click is one step', async () => {
     const { editor, id, engine } = await editorWithTrack();
-    const muteButton = () =>
-      controlsFor(editor, id).shadowRoot.querySelector('button[title="Mute"]') as HTMLElement;
-    muteButton().click();
-    await editor.updateComplete;
-    await controlsFor(editor, id).updateComplete;
-    muteButton().click();
+    const muteButton = () => stripControl(editor, id, 'daw-mute-button');
+    (await muteButton()).click();
+    (await muteButton()).click();
     expect(mixOf(editor, id).muted).toBe(false);
 
     engine.undo();

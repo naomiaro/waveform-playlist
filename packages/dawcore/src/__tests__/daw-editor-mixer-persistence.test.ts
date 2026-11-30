@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import type { ClipTrack } from '@waveform-playlist/core';
+import { stripControl } from './helpers/editor-harness';
 
 /** A track as it is played (loaded clips, current mix), read from the arrangement (#848). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -88,13 +89,7 @@ describe('<daw-editor> mixer-change persistence (#501)', () => {
     // Add track A and mute it via the track-controls UI path.
     const trackAId: string = await editor.addTrack(midiTrackConfig('A'));
 
-    editor.dispatchEvent(
-      new CustomEvent('daw-track-control', {
-        bubbles: true,
-        composed: true,
-        detail: { trackId: trackAId, prop: 'muted', value: true },
-      })
-    );
+    (await stripControl(editor, trackAId, 'daw-mute-button')).click();
 
     // The engine cache should reflect the mute synchronously (statechange fired).
     expect(played(editor, trackAId).muted).toBe(true);

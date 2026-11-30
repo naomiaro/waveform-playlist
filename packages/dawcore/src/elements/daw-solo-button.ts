@@ -1,3 +1,4 @@
+import { css } from 'lit';
 import { customElement } from 'lit/decorators.js';
 import { TrackButtonElement } from './track-button-element';
 import type { TrackControlState } from '../interactions/track-control-host';
@@ -10,6 +11,16 @@ import type { TrackControlState } from '../interactions/track-control-host';
  */
 @customElement('daw-solo-button')
 export class DawSoloButtonElement extends TrackButtonElement {
+  static styles = [
+    TrackButtonElement.styles,
+    css`
+      :host {
+        --_pressed-background: rgba(99, 199, 95, 0.25);
+        --_pressed-border: rgba(99, 199, 95, 0.5);
+        --_pressed-color: #63c75f;
+      }
+    `,
+  ];
   protected readonly _key = 'solo' as const;
   protected _pressed(state: TrackControlState): boolean {
     return state.mix.soloed;

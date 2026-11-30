@@ -1,3 +1,4 @@
+import { css } from 'lit';
 import { customElement } from 'lit/decorators.js';
 import { TrackButtonElement } from './track-button-element';
 import type { TrackControlState } from '../interactions/track-control-host';
@@ -11,6 +12,16 @@ import type { TrackControlState } from '../interactions/track-control-host';
  */
 @customElement('daw-mute-button')
 export class DawMuteButtonElement extends TrackButtonElement {
+  static styles = [
+    TrackButtonElement.styles,
+    css`
+      :host {
+        --_pressed-background: rgba(208, 128, 112, 0.25);
+        --_pressed-border: rgba(208, 128, 112, 0.5);
+        --_pressed-color: #d08070;
+      }
+    `,
+  ];
   protected readonly _key = 'mute' as const;
   protected _pressed(state: TrackControlState): boolean {
     return state.mix.muted;

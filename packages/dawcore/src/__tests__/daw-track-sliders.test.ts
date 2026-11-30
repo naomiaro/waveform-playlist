@@ -111,6 +111,45 @@ describe.each(KINDS)('<$tag>', ({ tag, field, key, english, initial, a, b }) => 
     expect(editor.tracks[0][field]).toBe(a);
   });
 
+  it('a held key is one gesture, ended by its keyup', async () => {
+    const editor = await kickEditor();
+    const el = await slider(tag, { for: 'kick' });
+    const range = input(el);
+    const key = (type: 'keydown' | 'keyup') =>
+      range.dispatchEvent(new KeyboardEvent(type, { key: 'ArrowUp', bubbles: true }));
+    key('keydown');
+    move(el, a);
+    range.dispatchEvent(new Event('change'));
+    key('keydown');
+    move(el, b);
+    range.dispatchEvent(new Event('change'));
+    key('keyup');
+    move(el, initial);
+    editor.engine.undo();
+    expect(editor.tracks[0][field]).toBe(b);
+    editor.engine.undo();
+    expect(editor.tracks[0][field]).toBe(initial);
+    expect(editor.engine.canUndo).toBe(false);
+  });
+
+  it('detaches on disconnect and attaches again on reconnect', async () => {
+    const editor = await kickEditor();
+    const el = await slider(tag, { for: 'kick' });
+    move(el, a);
+    el.remove();
+    input(el).dispatchEvent(new Event('change')); // not listened to while disconnected
+    document.body.appendChild(el);
+    await redrawn(el);
+    move(el, b); // still the first gesture
+    input(el).dispatchEvent(new Event('change')); // listened to again: the gesture ends
+    move(el, a);
+    editor.engine.undo();
+    expect(editor.tracks[0][field]).toBe(b);
+    editor.engine.undo();
+    expect(editor.tracks[0][field]).toBe(initial);
+    expect(editor.engine.canUndo).toBe(false);
+  });
+
   it(`spoken name "${english}, Kick"; content; label replaces it; ${key}Label from the editor`, async () => {
     const editor = await kickEditor();
     const plain = await slider(tag, { for: 'kick' });

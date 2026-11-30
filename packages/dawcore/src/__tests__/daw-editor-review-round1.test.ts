@@ -162,7 +162,9 @@ describe('review round 1 of #848 PR 3', () => {
     await ed.updateComplete;
     const controls = ed.shadowRoot.querySelector('daw-track-controls');
     await controls.updateComplete;
-    const range = controls.shadowRoot.querySelectorAll('input[type=range]')[0] as HTMLInputElement;
+    const volume = controls.shadowRoot.querySelector('daw-volume-slider');
+    await volume.updateComplete;
+    const range = volume.shadowRoot.querySelector('input[type=range]') as HTMLInputElement;
     range.value = '0.5';
     range.dispatchEvent(new Event('input', { bubbles: true }));
     const handed = other();

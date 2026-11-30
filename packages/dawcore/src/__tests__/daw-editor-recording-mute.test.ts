@@ -17,6 +17,7 @@ vi.mock('../interactions/export-audio', async (importOriginal) => ({
 }));
 
 import { exportAudioImpl } from '../interactions/export-audio';
+import { stripControl } from './helpers/editor-harness';
 
 beforeAll(async () => {
   await import('../elements/daw-editor');
@@ -109,50 +110,37 @@ async function makeEditor() {
   return { editor, aId, bId };
 }
 
-function controlsFor(editor: any, trackId: string): any {
-  const all = [...editor.shadowRoot.querySelectorAll('daw-track-controls')] as any[];
-  return all.find((c) => c.trackId === trackId);
-}
-
 describe('<daw-editor> during a take (#843)', () => {
   it("the controls show the take's track muted, and no undo step is made", async () => {
     const { editor, aId, bId } = await makeEditor();
     const engine = editor.engine;
     expect(engine.canUndo).toBe(false);
 
+    const pressed = async (id: string) =>
+      (await stripControl(editor, id, 'daw-mute-button')).getAttribute('aria-pressed');
     await editor.startRecording(makeStream(), { trackId: aId });
     expect(editor.isRecording).toBe(true);
-    await editor.updateComplete;
-    expect(controlsFor(editor, aId).muted).toBe(true);
-    expect(controlsFor(editor, bId).muted).toBe(false);
+    expect(await pressed(aId)).toBe('true');
+    expect(await pressed(bId)).toBe('false');
     expect(engine.canUndo).toBe(false);
 
     await editor.stopRecording(); // no audio captured: the take ends without a clip
-    await editor.updateComplete;
-    expect(controlsFor(editor, aId).muted).toBe(false);
+    expect(await pressed(aId)).toBe('false');
     expect(engine.canUndo).toBe(false);
   });
 
   it("the take's track's mute button is disabled during the take and enabled after", async () => {
     const { editor, aId, bId } = await makeEditor();
-    const muteOf = (id: string) =>
-      controlsFor(editor, id).shadowRoot.querySelector('button[title="Mute"]') as HTMLButtonElement;
-    await editor.updateComplete;
-    expect(controlsFor(editor, aId).recording).toBe(false);
+    const muteOf = (id: string): Promise<HTMLButtonElement> =>
+      stripControl(editor, id, 'daw-mute-button');
+    expect((await muteOf(aId)).disabled).toBe(false);
 
     await editor.startRecording(makeStream(), { trackId: aId });
-    await editor.updateComplete;
-    await controlsFor(editor, aId).updateComplete;
-    expect(controlsFor(editor, aId).recording).toBe(true);
-    expect(controlsFor(editor, bId).recording).toBe(false);
-    expect(muteOf(aId).disabled).toBe(true);
-    expect(muteOf(bId).disabled).toBe(false);
+    expect((await muteOf(aId)).disabled).toBe(true);
+    expect((await muteOf(bId)).disabled).toBe(false);
 
     await editor.stopRecording();
-    await editor.updateComplete;
-    await controlsFor(editor, aId).updateComplete;
-    expect(controlsFor(editor, aId).recording).toBe(false);
-    expect(muteOf(aId).disabled).toBe(false);
+    expect((await muteOf(aId)).disabled).toBe(false);
   });
 
   it("an export during a take leaves the take's track out", async () => {

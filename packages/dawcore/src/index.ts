@@ -117,7 +117,6 @@ export type {
   DawTrackErrorDetail,
   DawFilesLoadErrorDetail,
   DawErrorDetail,
-  DawTrackControlDetail,
   DawTrackRemoveDetail,
   DawRecordingStartDetail,
   DawRecordingCompleteDetail,

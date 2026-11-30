@@ -63,12 +63,11 @@ import type {
 } from '@waveform-playlist/engine';
 import {
   DEFAULT_TRACK_MIX,
-  clampNumber,
   declaredPanLaw,
   mixOfElement,
   mixOfTrack,
 } from '../utils/track-mix';
-import '../elements/daw-track-controls';
+import { TRACK_CONTROLS_PARTS } from '../elements/daw-track-controls';
 import '../elements/daw-grid';
 import { hostStyles, clipStyles } from '../styles/theme';
 import { ViewportController } from '../controllers/viewport-controller';
@@ -85,7 +84,6 @@ import { TrackReorderHandler } from '../interactions/track-reorder-handler';
 import type {
   DawSelectionDetail,
   DawTrackIdDetail,
-  DawTrackControlDetail,
   DawTrackSelectDetail,
   DawTrackUpdateDetail,
   DawTrackErrorDetail,
@@ -229,6 +227,11 @@ const noAdapterError = (): string =>
 
 /** The outcome of `_settleEntry` for a track that entered. */
 const ENTERED: unique symbol = Symbol('entered');
+
+/** The strip's parts, forwarded by the editor as `track-controls-<part>`. */
+const TRACK_CONTROLS_EXPORTPARTS = TRACK_CONTROLS_PARTS.map(
+  (part) => part + ': track-controls-' + part
+).join(', ');
 
 @customElement('daw-editor')
 export class DawEditorElement extends LitElement implements MidiLoaderHost {
@@ -1860,7 +1863,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       signal,
     });
     this.addEventListener('daw-track-update', this._onTrackUpdate as EventListener, { signal });
-    this.addEventListener('daw-track-control', this._onTrackControl as EventListener, { signal });
     this.addEventListener('daw-track-remove', this._onTrackRemoveRequest as EventListener, {
       signal,
     });
@@ -2366,35 +2368,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     }
   }
 
-  private static _CONTROL_PROPS = new Set(['volume', 'pan', 'muted', 'soloed']);
-  private _onTrackControl = (e: CustomEvent<Partial<DawTrackControlDetail>>) => {
-    const { trackId, prop, value, gesture } = e.detail ?? {};
-    if (!trackId || !prop || !DawEditorElement._CONTROL_PROPS.has(prop)) return;
-    // Select the track when interacting with its controls
-    if (this._selectedTrackId !== trackId) {
-      this._setSelectedTrackId(trackId);
-      this.dispatchEvent(
-        new CustomEvent('daw-track-select', {
-          bubbles: true,
-          composed: true,
-          detail: { trackId },
-        })
-      );
-    }
-    if (this._isEntered(trackId)) {
-      // Validated values to the arrangement's setters (also while the track
-      // loads, #848). A slider's gesture id makes its drag one undo step
-      // (#843); a control without one (mute, solo) is a step per event.
-      const options: MixerChangeOptions | undefined =
-        typeof gesture === 'string' ? { gesture } : undefined;
-      if (prop === 'volume') this._writeMix(trackId, 'volume', clampNumber(value, 0, 1), options);
-      if (prop === 'pan') this._writeMix(trackId, 'pan', clampNumber(value, -1, 1), options);
-      if (prop === 'muted') this._writeMix(trackId, 'muted', Boolean(value), options);
-      if (prop === 'soloed') this._writeMix(trackId, 'soloed', Boolean(value), options);
-    }
-    // Don't sync back to <daw-track> DOM element — avoids daw-track-update loop.
-    // The arrangement holds the control values.
-  };
   private _onTrackRemoveRequest = (e: CustomEvent) => {
     const { trackId } = e.detail ?? {};
     if (!trackId) return;
@@ -4834,6 +4807,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     }
 
     // Precompute track info once for both controls column and timeline
+    const strings = this._trackControlStrings();
     const orderedTracks = this._getOrderedTracks().map(([trackId, track, loading]) => {
       // What the template reads about the track: from the arrangement and the extras.
       const descriptor: RowInfo = {
@@ -4907,17 +4881,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
                   // a row (and a slider gesture held in it) to another track.
                   (t) => t.trackId,
                   (t, i) => {
-                    const mix = this._mixOf(t.trackId);
                     return html`
                       <daw-track-controls
                         style="height: ${t.trackHeight}px;"
                         .trackId=${t.trackId}
+                        exportparts=${TRACK_CONTROLS_EXPORTPARTS}
                         .trackName=${t.descriptor?.name ?? 'Untitled'}
-                        .volume=${mix.volume}
-                        .pan=${mix.pan}
-                        .muted=${mix.muted}
-                        .recording=${this._engine?.recordingTrackIds.has(t.trackId) ?? false}
-                        .soloed=${mix.soloed}
+                        .editor=${this}
+                        .strings=${strings}
                         .reorderable=${this.trackReordering}
                         .trackIndex=${i}
                         .trackCount=${orderedTracks.length}

@@ -4,7 +4,7 @@
  * spoken-name order, with `:state(pressed)` on the host.
  */
 import { html, css } from 'lit';
-import type { PropertyValues } from 'lit';
+import type { CSSResultGroup, PropertyValues } from 'lit';
 import { TrackControlElement } from './track-control-element';
 import type { TrackControlState } from '../interactions/track-control-host';
 
@@ -20,7 +20,7 @@ export abstract class TrackButtonElement extends TrackControlElement {
     return false;
   }
 
-  static styles = css`
+  static styles: CSSResultGroup = css`
     :host {
       display: inline-flex;
     }
@@ -41,6 +41,11 @@ export abstract class TrackButtonElement extends TrackControlElement {
     }
     button:hover {
       background: rgba(255, 255, 255, 0.12);
+    }
+    button[aria-pressed='true'] {
+      background: var(--_pressed-background);
+      border-color: var(--_pressed-border);
+      color: var(--_pressed-color);
     }
     button:disabled {
       opacity: 0.3;
