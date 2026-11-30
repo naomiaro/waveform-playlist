@@ -56,7 +56,7 @@ them, and gives every word the strip draws or speaks a way in from the app.
 | A track's mix (volume, pan, muted, soloed) | the arrangement's mixer; for a track still waiting for the adapter, its declaration (`_pending` / the `<daw-track>` element) | `editor.updateTrack` (and the arrangement's own setters, undo, redo) | the arrangement (the declaration while pending, as today) | Elements call `editor.updateTrack`; they draw what the editor's read (`_mixOf`) returns and keep no copy. The range input's own value is redrawn from it with Lit's `live()`, so a refused change does not stay on screen |
 | Which track a take records onto | `arrangement.recordingTrackIds` | the editor's recording controller | the arrangement | Read only; Mute is disabled while its track is in the set |
 | A slider's gesture id | the element (one `createMixerGesture()` per slider) | the element | the element | Passed to `updateTrack(…, { gesture })` |
-| The selected track | `editor._selectedTrackId`; the engine's copy while an engine exists | the editor: the timeline, the strip (through the setter), the new setter; the editor hands it to each engine (`engine.selectTrack`) | **the editor** (maintainer, 2026-11-29) | `editor.selectedTrackId = id`. The engine holds what it was given, as the adapter does; a new engine is given the editor's id when the arrangement holds that track. `_onEngineState` no longer copies the engine's value back. Without an engine the editor clears the id when its track leaves the arrangement (as the engine does, `EditorEngine.ts:718-723`) |
+| The selected track | `editor._selectedTrackId`; the engine's copy while an engine exists | the editor: the timeline, the strip (through the setter), the new setter; the editor hands it to each engine (`engine.selectTrack`) | **the editor** (maintainer, 2026-11-29) | `editor.selectedTrackId = id`. The engine holds what it was given, as the adapter does; a new engine is given the editor's id once the build has entered the waiting tracks. `_onEngineState` no longer copies the engine's value back. The editor clears the id whenever `editor.tracks` stops listing it, engine or not (the engine clears its own copy too, `EditorEngine.ts:718-723`). Readers: the row highlight and a take's target read the editor (`daw-editor.ts:4796`, `recording-controller.ts:206`); split reads the engine's copy (`split-handler.ts:74`), which the hand-over keeps equal |
 | The words | `editor.trackControlStrings` (the app's object); each element's own content, `label`, `formatValue`, `formatValueText` | the app / the page | the app / the page | The strip and every linked element read them at render; nothing writes them |
 | Which track an element controls | `for` (a `<daw-track>` DOM id) or `trackId` + `editor` | the page (the strip sets the properties on its own elements) | the page | The element re-resolves its link from these (see "Linking"); a resolved (track, editor) pair is not trusted past the events that can change it |
 
@@ -117,7 +117,8 @@ then the app's catalogue, then English):
   1. `label`, when set;
   2. else, when the element has content: `${content}, ${trackName}`;
   3. else the editor's `muteLabel` / `soloLabel` / `volumeLabel` /
-     `panLabel` (a function of the track name), when the app supplied it;
+     `panLabel` (a function of the track name), when the app supplied it (one
+     that throws is warned once and the order goes on to step 4);
   4. else, when the app supplied the visible word (`mute`, `volume`, …) in
      `trackControlStrings`: `${thatWord}, ${trackName}`, so `{ mute: 'Stumm' }`
      alone speaks "Stumm, Kick", never "Mute, Kick";
@@ -137,9 +138,13 @@ then the app's catalogue, then English):
   probe saw `desc` equal to `name`); if it does, keep it and say so in the
   docs.
 - **Readout and spoken value:** `formatValue(value)` is the visible readout;
-  `formatValueText(value)` is `aria-valuetext`, and defaults to the readout
-  for volume and to the words above for pan (an abbreviation like "L30" is
-  read as letters).
+  `formatValueText(value)` is `aria-valuetext`. Each is resolved by the order
+  above, with one rule tying them: at the level where a readout formatter is
+  supplied (the element's `formatValue`, or the editor's `formatVolume` /
+  `formatPan`) and its text formatter is not, the spoken value is that
+  readout, so an app's "-6 dB" is never spoken as "50%". Only English pairs
+  the pan abbreviation with words (`L30` shown, `Left 30` spoken: an
+  abbreviation is read as letters).
 - **Toggle state:** `aria-pressed` on Mute and Solo follows the arrangement.
   The host carries the custom state `pressed` (`:state(pressed)`), so a page
   can style a pressed button (`::part(control)` cannot be combined with an
@@ -153,7 +158,9 @@ then the app's catalogue, then English):
   once only when `for` names an element that exists, is defined, and is not a
   `<daw-track>`. A `for` naming a `<daw-track>` that is in no `<daw-editor>`
   draws the track's declaration, disabled, and links when the track is put
-  into an editor.
+  into an editor. A linked element also listens for `daw-track-update` on its
+  `<daw-track>`, so a declaration change redraws it with or without an editor
+  (also on a detached editor, whose own listeners are aborted).
 - **Reserved markup:** an element with no `for` and no `trackId` inside a
   `<daw-track>` is left for `slot="controls"` (#484), where it will link to
   that track; outside any `<daw-track>`, a `<daw-volume-slider>` is left for
@@ -232,17 +239,17 @@ every re-link (one subscription at a time: a test counts them).
 ### The strip
 
 - `<daw-track-controls>` renders the four elements, setting `trackId` and
-  `editor`; their words come from the editor's strings like any linked
-  element's (the strip passes no content), except Mute and Solo, which show
-  `trackControlStrings.mute` / `.solo` (default `M` / `S`).
+  `editor`, and passes no content to any of them: their words come from the
+  editor's strings like any linked element's (Mute shows `mute`, default `M`,
+  and speaks by the spoken-name order: `muteLabel`, else `Mute, Kick`).
 - It selects its track on `pointerdown` and `focusin` anywhere inside it,
   through `editor.selectedTrackId = trackId` (one `daw-track-select`, fired by
   the editor; nothing when already selected). This now also happens on the
   remove, grip and move buttons and on Tab, where today only a mix change
   selected (listed in the changeset).
 - Its own buttons stay its own: remove, the reorder grip, move up, move down,
-  and the track name. Their symbols (`×`, `⠿`, `▲`, `▼`) are icons
-  (`aria-hidden`), not words; the buttons' names and tooltips come from the
+  and the track name. Their symbols (`×`, `⠿`, `▲`, `▼`) are icons, each
+  wrapped in a `<span aria-hidden="true">`, not words; the buttons' names and tooltips come from the
   strings. The name span shows the track's stored name.
 - Layout: the strip is a grid of two columns, `minmax(50px, max-content)` and
   `minmax(0, 1fr)`. Each slider's shadow tree has two cells: the label cell
@@ -298,12 +305,15 @@ the editor owns the value:
 - An id `editor.tracks` does not list: refused, one warning, nothing changes.
 - Not an undo step (selection is navigation, as in the spec's undo section).
 - A new engine (an adapter set, a reparent, an arrangement swap) is given the
-  editor's id when the arrangement it plays holds that track; otherwise the
-  editor clears it. `_onEngineState` stops writing `_selectedTrackId`. The
+  editor's id after the build has entered the waiting tracks
+  (`_flushTrackEntries`, the last step of `_buildEngine`), when `editor.tracks`
+  lists it; otherwise the editor clears it. `_onEngineState` stops writing `_selectedTrackId`. The
   timeline's own selection (`pointer-handler.ts:405`, "will be lost when
   engine builds") goes through the same path.
-- Without an engine, the editor clears the id when its track leaves the
-  arrangement.
+- The editor clears the id whenever `editor.tracks` stops listing it, with
+  or without an engine: an arrangement delivery that removes it, and
+  `_onTrackRemoved` for a waiting track (which no delivery reports). No
+  event fires for the clear.
 
 ### Removed
 
@@ -395,7 +405,8 @@ capitals), its wider label column and narrower sliders; spoken names (`M` →
 `Remove track` → `Remove track <name>` and the other strip buttons); the
 `title` of Mute and Solo (`Mute` → `Mute, <name>`); `daw-track-select` on
 pointerdown or focus anywhere in a strip; a selection made before the adapter
-or before a reparent is kept. Removed: `daw-track-control`,
+or before a reparent is kept; a strip change on a track waiting for the
+adapter now reaches its declaration (it was dropped). Removed: `daw-track-control`,
 `DawTrackControlDetail`, the strip's `volume` / `pan` / `muted` / `soloed` /
 `recording` props.
 
@@ -419,7 +430,10 @@ or before a reparent is kept. Removed: `daw-track-control`,
   element; the panel placed before the editor in the HTML;
   `daw-editor::part(track-controls-volume-label)` styling applied.
 - The layout in Chromium, WebKit, and Firefox when Playwright's Firefox
-  launches here (root `CLAUDE.md`: it needs `@playwright/test` >= 1.65).
+  launches here (skill `e2e-playwright`: it needs `@playwright/test` >= 1.65;
+  the repository has `^1.65.0`). Playwright's WebKit loads no tracks from
+  audio files on `<daw-editor>` pages (same skill): the WebKit check uses
+  tracks from `addTrack({ midi })`.
 - The whole e2e suite (`pnpm test`) before the PR.
 - Each new regression test is mutation-checked (skill `mutation-testing`).
 
