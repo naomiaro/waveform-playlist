@@ -1,6 +1,6 @@
 # Custom track-controls rows: the strip's last parts as elements, and `slot="controls"` on `<daw-track>` (#484)
 
-Status: maintainer's answers in (2026-11-29, two rounds); reviewed by a builder check and a Fable review at `b5a9cf5e`. Issue #484, epic #457.
+Status: maintainer's answers in (2026-11-29, two rounds; PR 2's four on 2026-11-30); reviewed by a builder check and a Fable review at `b5a9cf5e`. PR 1 merged as #968 (`455e92cb`); its section keeps the line numbers from before it. The PR 2 section was brought up to date on 2026-11-30 (line numbers at `7d791f65`, Fable's review of the PR 2 plan). Plan: `docs/plans/2026-11-30-track-controls-slot-pr2.md`. Issue #484, epic #457.
 
 ## Maintainer's decisions (2026-11-29)
 
@@ -12,6 +12,14 @@ Status: maintainer's answers in (2026-11-29, two rounds); reviewed by a builder 
 6. **strip**: while a handed-in `editor.arrangement` plays and holds a page track's id, that row shows the strip. A row is custom only while the `<daw-track>` is live (`_trackLinkState(id) === 'live'`); the page's markup is inert while handed in, as `<source>` children are while `srcObject` is set.
 7. **store-empty**: a track declared or added without a name stores `''`, not `'Untitled'` (`daw-editor.ts` 1539, 1620, 3036, 3823, 3992, 4047). `trackEl.name` and `editor.tracks[i].name` then read `''` for it, before and after entry alike (today `''` before, `'Untitled'` after). Readers traced (2026-11-29): no adapter or engine reads the name (`TonePlayoutAdapter.ts:123`, "not given the track's name"); in dawcore the strip, the controls' state (1531, 1597), the clip header fallback (`clip.name || row.descriptor?.name`, 4930, 5214) and three console warnings (2450, 2531, 2558). The clip header falls back to `untitledTrack` for an empty track name, so it looks as today; the warnings keep their English word (developer messages, not drawn).
 8. **with-untitled**: the spoken name of a mix control for a nameless track is `${word}, ${untitledTrack}` (`Mute, Untitled`), and an app's label function is called with `untitledTrack`. This replaces step 5 of the documented spoken-name order ("the word alone with an empty track name", `track-control-element.ts:412-416`, `COMPONENTS.md`).
+
+## Maintainer's decisions for PR 2 (2026-11-30)
+
+9. **nest-if-same**: a control inside a `<daw-track>` with `editor` set and no `trackId` links by nesting when `editor` is the `<daw-editor>` that track is in; otherwise (another editor, or the track in no editor) it is unlinked with a one-time warning naming both editors. A framework may set `.editor` on every control it renders and leave the track to nesting.
+10. **empty-is-unset**: a `trackId` of `''` or `undefined` counts as not set (truthiness, as `for` and `trackId` are read today), so such a control inside a `<daw-track>` links by nesting.
+11. **warn**: a `<daw-track>` with controls content that is not a direct child of `<daw-editor>` (inside a page element in the editor) cannot be slotted into a row (`assign()` slots only the host's children): it gets the strip, its content is drawn at the editor's bottom through its wrapper, and the editor warns once that a custom row needs the `<daw-track>` to be a direct child.
+12. **support-strip**: a `<daw-track-controls>` placed in `slot="controls"` content (the default strip plus a page's own buttons) is supported. With no `trackId` and no `editor`, its eight elements link to the track by nesting through the strip's shadow root (decision 4), and the custom row selects the track. The page gives it a height (`height: 100%`; it has `container-type: size`) and sets `reorderable` for the grip and move buttons.
+13. **warn on trackId alone**: a control inside a `<daw-track>` with `trackId` set and no `editor` stays unlinked (as decided before) and warns once. The nesting warnings (this one and decision 9's) are given after the element's property batch, so `trackId` then `editor` set in one task never warns.
 
 ## Intent
 
@@ -48,7 +56,6 @@ Native precedents: `<video controls>` (a default UI, and a custom one built from
 - Theming the strip on light pages (#493).
 - Custom rows for element-less tracks (there is no element to hold the markup; the app can use `for`/`trackId` elements anywhere on the page instead).
 - Editable track names. `<daw-track-name>` draws the name; renaming stays `trackEl.name = …` / `editor.updateTrack(id, { name })`.
-- A `<daw-track-controls>` placed inside `slot="controls"` (the default strip plus a button of the app's): not supported in this design (my call). The strip is the editor's; its selection needs `trackId` + `editor`.
 
 ## Anti-goals
 
@@ -81,7 +88,7 @@ A browser slots only a shadow host's direct children. `slot="controls"` content 
 
 - `<daw-track>` gets a shadow root (named assignment) whose render is `<slot name="controls"></slot>` alone. Its `<daw-clip>` children render nothing today and are still light-DOM children, so `querySelectorAll('daw-clip')`, `closest('daw-track')`, `_onTrackUpdate`'s `e.target.closest` (`daw-editor.ts:2347`), `linkHostOf` and the editor's MutationObserver are unaffected (Fable, read). Anything else the page put inside a `<daw-track>` stops being drawn (today it is drawn at the bottom of the editor, through its trailing `<slot>`).
 - `<daw-editor>`'s shadow root uses `slotAssignment: 'manual'` (Lit passes `shadowRootOptions` to `attachShadow`, `reactive-element.js:564-569`; nothing else is needed). Each custom row is a `<slot>` the editor assigns its `<daw-track>` to (`slot.assign(trackEl)`). Every other child node of the editor, Text nodes included (other `<daw-track>`s, `<daw-keyboard-shortcuts>`, anything the page put there), is assigned to the trailing `<slot>`, as today, except a `<daw-track>` with controls content and no custom row, which is assigned to no slot (decision 1). The assignment is redone at every render, and the editor's existing child-list MutationObserver requests a render for any added or removed child, not only `<daw-track>`s (a child appended later is otherwise undrawn: in manual mode nothing is drawn before `assign()`, Fable's run). In manual mode a `slot` attribute on a direct child of the editor is ignored; no page, test, example or e2e spec uses one (grep, 2026-11-29).
-- Support: manual slot assignment is Chromium 86, Firefox 92, Safari 16.4. Fable ran the structure (plain custom elements, not Lit) in Chromium 158, Firefox 159 and WebKit 27.2: the grandchild content draws in the row, assignment survives Lit-style `insertBefore` of the row wrapper, `append`, `moveBefore()` and a host reparent; focus survives the wrapper move; Tab follows the rows. happy-dom 21.0.4 has `slotAssignment`, `assign()`, `assignedNodes()` and `slotchange`; its `assignedSlot` is undefined for a manually assigned node and it has no `moveBefore`. Every row of the lifecycle table is run in Chromium; the container query in all three engines.
+- Support: manual slot assignment is Chromium 86, Firefox 92, Safari 16.4. Fable ran the structure (plain custom elements, not Lit) in Chromium 158, Firefox 159 and WebKit 27.2: the grandchild content draws in the row, assignment survives Lit-style `insertBefore` of the row wrapper, `append`, `moveBefore()` and a host reparent; focus survives the wrapper move; Tab follows the rows. happy-dom 21.0.4 has `slotAssignment`, `assign()`, `assignedNodes()` and `slotchange`; its `assignedSlot` is undefined for a manually assigned node and it has no `moveBefore`. Its `assign()` only appends (a slot's earlier nodes are never cleared) and does not throw for a Comment (the browsers throw a `TypeError`); it fires no `slotchange` for content present at a slot's first render (each browser fires one); an event from a manually slotted node does not pass the slot or its ancestors (Fable's probes, 2026-11-30). Unit tests therefore assert the arguments of the last `assign()` call per slot, and "not drawn" is checked in Chromium. The assignment survives a host reparent in all three engines; the editor still requests a render on connect for a child added while it was out of the page. The editor's `updated()` assigns first: its spectrogram code returns early when the viewport is unchanged (`daw-editor.ts:2164`). The editor skips Comments and processing instructions. Every row of the lifecycle table is run in Chromium; the container query in all three engines.
 
 ## PR 1: the four elements; the strip made of them; names
 
@@ -125,7 +132,7 @@ Renders the eight elements with `trackId` + `editor`; the grip and move buttons 
 
 ### Linking by nesting
 
-The resolution order becomes `for` → `trackId` + `editor` → the nearest `<daw-track>` ancestor, crossing the app's own shadow roots outward (decision 4). `trackId` without `editor` inside a `<daw-track>` stays unlinked, as today (my call: an explicit link that is half given is an error the page should see, not a fall-through). A nested link is resolved again on connect and `connectedMoveCallback` (Fable ran it: a nested custom element gets `connectedMoveCallback` when its ancestor track is moved, Chromium and Firefox; `append` gives disconnect + connect). No `MutationObserver` is needed for it. A nearest `<daw-track>` that is not upgraded yet is waited for with `whenDefined('daw-track')`, as `for` does (`track-control-element.ts:225-228`).
+The resolution order becomes `for` → `trackId` + `editor` → the nearest `<daw-track>` ancestor, crossing the app's own shadow roots outward (decision 4). `trackId` without `editor` inside a `<daw-track>` stays unlinked, as today (my call: an explicit link that is half given is an error the page should see, not a fall-through); `editor` without `trackId` links by nesting only to a track in that editor (decision 9); `''` and `undefined` are not set (decision 10). This lives in `TrackLinkedElement._relink` (`track-linked-element.ts:156-166`), the base all eight elements share. A nested link is resolved again on connect and `connectedMoveCallback` (Fable ran it: a nested custom element gets `connectedMoveCallback` when its ancestor track is moved, Chromium and Firefox; `append` gives disconnect + connect). No `MutationObserver` is needed for it. A nearest `<daw-track>` that is not upgraded yet is waited for with `whenDefined('daw-track')`, as `for` does (`track-linked-element.ts:287`).
 
 A nested control links to the track's id like a `for` control: while a handed-in arrangement holds that id, it acts on the handed-in track (the #966 rule for `for`; its content is hidden then by decision 6, so this is reachable from script only).
 
@@ -134,21 +141,21 @@ A nested control links to the track's id like a `for` control: while a handed-in
 Every row of the controls column becomes a wrapper of the editor's (`.controls-row`: the track's height, `box-sizing: border-box`, the 1px bottom border, `--daw-controls-background`, `overflow: hidden`) holding either `<daw-track-controls>` or a manually assigned `<slot>`. The wrapper:
 
 - selects its track on `pointerdown` / `focusin` for a custom row (Fable ran it: `pointerdown` from slotted content reaches the wrapper in all three engines, `focusin` in Chromium and Firefox; WebKit does not focus a clicked button, so pointerdown is what selects there); the strip keeps its own listener (it selects when used alone too);
-- is what `TrackReorderHandler` collects and translates (today it collects `daw-track-controls`, `track-reorder-handler.ts:52`);
+- is what `TrackReorderHandler` collects and translates (today it collects `daw-track-controls`, `track-reorder-handler.ts:58`; reading `data-track-id`; its movement-from-anchor targeting and the zero-height refusal of PR 1 stay);
 - carries `part="controls-row"` so the page can restyle its border and background (my call; otherwise fixed on a custom row).
 
-**Border.** The strip's `:host` has its own background and border today (`daw-track-controls.ts:75-77`). Inside the wrapper the strip drops both (the wrapper has them) and fills the wrapper's content box, so its compact thresholds (89 / 73 px rows) are unchanged; a standalone strip keeps them. The builder confirms the thresholds in a screenshot.
+**Border.** The strip's `:host` has its own background and border today (`daw-track-controls.ts:80-82`). Inside the wrapper the strip drops both (the wrapper has them) and fills the wrapper's content box, so its compact thresholds (89 / 73 px rows) are unchanged; a standalone strip keeps them. An outer `.controls-row > daw-track-controls { height: 100%; border-bottom: 0; background: none }` beats the strip's `:host` rules (Fable's run: transparent, 0 px border, 79 px in an 80 px row). The builder confirms the thresholds in a screenshot.
 
 **Sizing and container queries.** The `<daw-track>` in a row is sized and made the size container by the editor's row CSS: `.controls-row ::slotted(daw-track) { display: block; height: 100%; container-type: size }`. Not a `:host` rule on `<daw-track>` (it would make every `<daw-track>` in the trailing slot a flex item of the editor's flex-column `:host` and squeeze `.body`), and not `container-type` on the wrapper: a page `@container` rule on slotted content does not match a container inside the shadow tree in WebKit 27.2, while a container on the slotted host matches in all three engines (Fable's run, `probe484/cq.cjs`). Page `@container` rules resolve against the `<daw-track>`.
 
-**Layout.** The page lays out its own content (light DOM, its own CSS). No grid and no compact rules are imposed (my call): the sliders' hosts are `display: flex` (`track-slider-element.ts:35-36`); the subgrid and the container-query hiding of the sliders are rules of the strip's own stylesheet (`daw-track-controls.ts:155-158`, 170-179).
+**Layout.** The page lays out its own content (light DOM, its own CSS). No grid and no compact rules are imposed (my call): the sliders' hosts are `display: flex` (`track-slider-element.ts:36`); the subgrid and the container-query hiding of the sliders are rules of the strip's own stylesheet (`daw-track-controls.ts:113-120`, 128-137).
 
 **What the column does to custom content** (documented for pages):
 - The column takes the wheel: `ScrollSyncController` listens on `.controls-viewport` with `passive: false` and calls `preventDefault` when the editor scrolls, so a scrollable area in a custom row is not wheel-scrolled while the editor can scroll.
 - The column clips: `.controls-row` and `.controls-viewport` are `overflow: hidden`, `.controls-column` is transformed, so a `position: fixed` menu in a row is clipped (Fable's run, three engines). A menu in a custom row uses the top layer (`popover`, `<dialog>`).
 - Focus inside a custom row drops to `<body>` when the row goes (an Undo of the arrival, a handed-in arrangement, a switch back to the strip).
 
-**Knowing a track has controls content.** `slotchange` bubbles but is not composed, so it never leaves the `<daw-track>`'s shadow root (Fable's run). The `<daw-track>` listens to its own slot's `slotchange` and tells its editor directly through `linkHostOf(this)` (an internal call, as #966's controls do; nothing is added to `DawEventMap`). The editor reads at render `trackEl.shadowRoot?.querySelector('slot')?.assignedElements().length > 0`; a `<daw-track>` with no shadow root yet (not upgraded or not rendered) counts as having none, and its first `slotchange` (it fires on the first assignment, Fable's run) brings the render.
+**Knowing a track has controls content.** `slotchange` bubbles but is not composed, so it never leaves the `<daw-track>`'s shadow root (Fable's run). The `<daw-track>` listens to its own slot's `slotchange` and tells its editor directly through `linkHostOf(this)` (an internal call, as #966's controls do; nothing is added to `DawEventMap`). The editor reads at render `(trackEl.shadowRoot?.querySelector('slot')?.assignedElements().length ?? 0) > 0`; a `<daw-track>` with no shadow root yet (not upgraded or not rendered) counts as having none, and its first `slotchange` (it fires on the first assignment, Fable's run) brings the render.
 
 ### Lifecycle (proposed; to be run in Chromium)
 
@@ -169,11 +176,16 @@ Every row of the controls column becomes a wrapper of the editor's (`.controls-r
 | The controls content removed mid-drag of its own grip | the same (the grip disconnects) |
 | `track-reordering` turned off mid-drag | the drag is cancelled |
 | A nested control with `for`, or `trackId` + `editor` | those win (as `<label for>`) |
-| A nested control with `trackId` and no `editor` | unlinked (my call, above) |
+| A nested control with `trackId` and no `editor` | unlinked (my call, above), one warning (decision 13) |
+| A nested control with `editor` and no `trackId` | linked when `editor` is the track's editor; else unlinked, one warning (decision 9) |
+| A nested control with `trackId` `''` or `undefined` | linked by nesting (decision 10) |
+| A `<daw-track-controls>` in the `slot="controls"` content | a custom row; the strip's eight elements act on the track (decision 12) |
+| A `<daw-track>` with content inside a page element in the editor | the strip; the content drawn at the editor's bottom; one warning (decision 11) |
+| An HTML comment among the editor's children | skipped by the assignment; nothing thrown |
 | A nested control outside the `slot="controls"` content (directly in `<daw-track>`) | linked, but not drawn (unslotted) |
 | A nested control inside the app's own component (shadow root) inside the content | linked (decision 4) |
 | A control moved out of a `<daw-track>` | unlinked (no `for`) |
-| Editor reparented | the rows are re-rendered; assignment redone at render |
+| Editor reparented | the assignment is kept (three engines); a child added while it was out is assigned at the render the reconnect requests |
 | A child other than `<daw-track>` appended to the editor later | drawn in the trailing slot (the observer requests a render) |
 
 ## Doc surfaces
@@ -204,6 +216,7 @@ PR 2:
 
 - Unit (happy-dom, `packages/dawcore/src/__tests__`): each new element in each link mode (`for`, `trackId` + `editor`, nested in PR 2), disabled states (index -1, ends, reordering off, toggled), words and spoken names (decisions 3, 7, 8), the grip's cancel on disconnect.
 - The strip's tests are rewritten, not kept green: they query the strip's own shadow classes, which move into the elements' shadow roots (`daw-track-controls.test.ts:123-126, 147, 150, 282, 295, 360-400`, `daw-editor-reorder.test.ts:277`, `daw-editor-shared-ids.test.ts:334`), and 13 lines of `daw-track-controls.test.ts` use `trackName` / `trackIndex` / `trackCount` / `.strings` or the removed events, as does `daw-editor.test.ts`. Each behaviour keeps a test; the removed names are checked with `comm` against `dev`'s (skill `review-rounds`).
+- PR 2 unit tests assert the last `assign()` call per slot (happy-dom's limits, above); every "not drawn" row of the lifecycle table is an e2e box check.
 - E2E (Chromium): the grip drag from a custom row and from a grip outside the editor, a grip removed mid-drag, a row switching between strip and custom content, `moveBefore()` of a `<daw-track>` with nested controls, reparenting the editor, a handed-in arrangement. The dawcore e2e specs run against the dawcore-native Vite example (`e2e/dawcore-*.spec.ts`; `multiclip.html` is the one page with `track-reordering`); `e2e/track-reorder.spec.ts` is the React spec. `e2e/dawcore-drag-undo-escape.spec.ts:206` presses the strip's `.grip` class and moves to the element's tag. The container query in Chromium, Firefox and WebKit.
 - Each new regression test mutation-checked.
 
