@@ -123,6 +123,123 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('sources retained by mixer history', () => {
+  it('releases a redo-only source after a mixer edit and keeps a source still in use', async () => {
+    const { arrangement, loads } = await setup([track('keep', [loading('shared', 'shared')])]);
+    arrangement.addTrack(track('redo', [loading('orphan', 'orphan')]));
+    await flush();
+    arrangement.undo();
+
+    expect(arrangement.canRedo).toBe(true);
+    expect(statusOf(arrangement, 'orphan')).toBe('pending');
+    arrangement.setTrackVolume('keep', 0.4);
+
+    expect(arrangement.canRedo).toBe(false);
+    expect(statusOf(arrangement, 'orphan')).toBeUndefined();
+    expect(loads.of('orphan')[0].signal.aborted).toBe(true);
+    expect(statusOf(arrangement, 'shared')).toBe('pending');
+    expect(loads.of('shared')[0].signal.aborted).toBe(false);
+  });
+
+  it('delivers the mixer edit before an abort listener adds a replacement track', async () => {
+    const { arrangement, loads } = await setup([track('keep', [])]);
+    arrangement.addTrack(track('redo', [loading('orphan', 'orphan')]));
+    await flush();
+    arrangement.undo();
+
+    const first = loads.of('orphan')[0];
+    first.signal.addEventListener('abort', () => {
+      arrangement.addTrack(track('replacement', [loading('replacement', 'orphan')]));
+    });
+    const changes: string[] = [];
+    arrangement.subscribe(({ type }) => changes.push(type));
+
+    arrangement.setTrackVolume('keep', 0.4);
+    await flush();
+    expect(changes).toEqual(['mixer', 'add']);
+    expect(loads.of('orphan')).toHaveLength(2);
+    expect(loads.of('orphan')[1].signal.aborted).toBe(false);
+    first.resolve(fakeBuffer());
+    await flush();
+    expect(statusOf(arrangement, 'orphan')).toBe('pending');
+    loads.of('orphan')[1].resolve(fakeBuffer());
+    await flush();
+    expect(statusOf(arrangement, 'orphan')).toBe('loaded');
+  });
+
+  it('releases an audio source when a mixer step evicts the last undo that holds it', async () => {
+    const loads = fakeLoads();
+    const arrangement = createArrangement({
+      tracks: [track('keep', []), track('loading', [loading('old', 'old')])],
+      loadSource: loads.loadSource,
+      undoLimit: 1,
+    });
+    attach(arrangement);
+    await flush();
+
+    arrangement.removeTrack('loading');
+    expect(statusOf(arrangement, 'old')).toBe('pending');
+
+    arrangement.setTrackVolume('keep', 0.4);
+    expect(statusOf(arrangement, 'old')).toBeUndefined();
+    expect(loads.of('old')[0].signal.aborted).toBe(true);
+  });
+
+  it('keeps the redo source if a mixer gesture returns to its original value', async () => {
+    const { arrangement, loads } = await setup([track('keep', [])]);
+    arrangement.addTrack(track('redo', [loading('pending', 'pending')]));
+    await flush();
+    arrangement.undo();
+
+    arrangement.setTrackVolume('keep', 0.4, { gesture: 'fader' });
+    arrangement.setTrackVolume('keep', 1, { gesture: 'fader' });
+
+    expect(arrangement.canRedo).toBe(true);
+    expect(statusOf(arrangement, 'pending')).toBe('pending');
+    expect(loads.of('pending')[0].signal.aborted).toBe(false);
+  });
+
+  it('loads a source an abort listener names while a carried buffer replaces a load', async () => {
+    const { arrangement, loads } = await setup([
+      track('keep', []),
+      track('t1', [loading('b', 'B')]),
+    ]);
+    // The carried buffer below ends B's load (`provide`); its abort listener adds a track naming C.
+    loads.of('B')[0].signal.addEventListener('abort', () => {
+      arrangement.addTrack(track('t2', [loading('c', 'C')]));
+    });
+    arrangement.addTrack(
+      track('t3', [clip('cb', 5 * SECOND, { src: 'B', audioBuffer: fakeBuffer() })])
+    );
+    await flush();
+
+    expect(statusOf(arrangement, 'C')).toBe('pending');
+    expect(loads.of('C').filter((call) => !call.signal.aborted)).toHaveLength(1);
+    loads.of('C')[0].resolve(fakeBuffer());
+    await flush();
+    expect(isLoaded(clipOf(arrangement, 't2', 'c'))).toBe(true);
+  });
+
+  it.each(['beginTransaction', 'undo', 'redo'] as const)(
+    'releases a source held by a mixer gesture when %s ends it',
+    async (endGesture) => {
+      const { arrangement, loads } = await setup([track('keep', [])]);
+      arrangement.addTrack(track('redo', [loading('orphan', 'orphan')]));
+      await flush();
+      arrangement.undo();
+
+      arrangement.setTrackVolume('keep', 0.4, { gesture: 'fader' });
+      expect(arrangement.canRedo).toBe(false);
+      expect(statusOf(arrangement, 'orphan')).toBe('pending');
+
+      arrangement[endGesture]();
+      expect(statusOf(arrangement, 'orphan')).toBeUndefined();
+      expect(arrangement.sources.getSnapshot().isLoading).toBe(false);
+      expect(loads.of('orphan')[0].signal.aborted).toBe(true);
+    }
+  );
+});
+
 describe('which sources are loaded', () => {
   it('each source the current tracks name, once, with the signal and the decode context', async () => {
     const { arrangement, loads } = await setup([

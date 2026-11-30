@@ -98,6 +98,8 @@ export class ArrangementSources {
   private _attached = deferred();
   /** While `declare` talks to the loader, its notifications are not acted on. */
   private _declaring = false;
+  /** Counts declares, so one can tell that another ran inside it. */
+  private _declares = 0;
 
   /**
    * @param loadSource how a source becomes an AudioBuffer
@@ -175,16 +177,24 @@ export class ArrangementSources {
     // A source a loaded clip carries is kept as loaded for as long as it is named.
     for (const src of carried.keys()) wanted.add(src);
 
+    // A load the loader aborts calls the app's abort listener, which can make a
+    // change whose own declare runs inside this one, with newer states.
+    const epoch = ++this._declares;
+    const wasDeclaring = this._declaring;
     this._declaring = true;
     try {
       // The loader keeps the buffer it has for a source that is loaded already.
-      for (const [src, buffer] of carried) this._loader.provide(src, buffer);
+      for (const [src, buffer] of carried) {
+        this._loader.provide(src, buffer);
+        // That declare has set the wanted sources: this one's are older.
+        if (this._declares !== epoch) return;
+      }
       if (!sameMembers(wanted, this._wanted)) {
         this._wanted = wanted;
         this._loader.setWanted(wanted);
       }
     } finally {
-      this._declaring = false;
+      this._declaring = wasDeclaring;
     }
   }
 

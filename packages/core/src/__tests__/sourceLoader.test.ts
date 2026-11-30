@@ -50,6 +50,29 @@ describe('createSourceLoader', () => {
     expect(loader.getSnapshot().has('a')).toBe(false);
   });
 
+  it('provide does not keep a key that its abort listener dropped', () => {
+    const { calls, loader } = setup();
+    loader.setWanted(['a']);
+    calls[0].signal.addEventListener('abort', () => loader.setWanted([]));
+    loader.provide('a', 'given');
+
+    expect(loader.getSnapshot().has('a')).toBe(false);
+  });
+
+  it('restarts a source re-added synchronously by its abort listener', async () => {
+    const { calls, loader } = setup();
+    loader.setWanted(['a']);
+    calls[0].signal.addEventListener('abort', () => loader.setWanted(['a']));
+    loader.setWanted([]);
+
+    expect(calls).toHaveLength(2);
+    expect(loader.getSnapshot().get('a')).toEqual({ status: 'pending' });
+    calls[0].resolve('old');
+    calls[1].resolve('new');
+    await flush();
+    expect(loader.getSnapshot().get('a')).toEqual({ status: 'loaded', value: 'new' });
+  });
+
   it('drops a key that is no longer wanted: loaded is forgotten', async () => {
     const { calls, loader } = setup();
     loader.setWanted(['a']);
