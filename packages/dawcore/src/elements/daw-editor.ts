@@ -2951,9 +2951,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
     // id stays.
     const holdsClip = (a: Arrangement) =>
       a.getTracks().some((t) => t.clips.some((c) => c.id === clipId));
+    // The arrangement played keeps a clip of that id: its load announcement
+    // stays (the announcer speaks for the arrangement played).
+    const playedKeepsIt = arrangement !== this._arrangement && holdsClip(this._arrangement);
     const keptElsewhere =
-      (arrangement !== this._arrangement && holdsClip(this._arrangement)) ||
-      (arrangement !== this._ownArrangement && holdsClip(this._ownArrangement));
+      playedKeepsIt || (arrangement !== this._ownArrangement && holdsClip(this._ownArrangement));
     if (!keptElsewhere) {
       this._purgeClipCaches(clipId);
       this._previewWaveforms.delete(clipId);
@@ -2975,10 +2977,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       }));
     // Its load will never be announced (an addClip() waiting for it watches
     // the arrangement and rejects).
-    // (Kept as well while another arrangement holds the clip: the announcer
-    // speaks for the arrangement played and is replaced on a swap, so an
-    // entry left for a clip the played one no longer holds is never read.)
-    if (wasLoading && !keptElsewhere) this._announcer.forgetClip(clipId);
+    if (wasLoading && !playedKeepsIt) this._announcer.forgetClip(clipId);
   }
   /** Record that the editor took a clip of a track (with its `peaks-src`, '' when none). */
   private _takeClip(trackId: string, clipId: string, peaksSrc: string): void {
@@ -4155,10 +4154,22 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
    * Remove a clip by id: its `<daw-clip>` when there is one (the observer
    * removes the clip, as `select.remove(i)` removes an option), otherwise
    * the clip itself, one undo step. Undo brings the clip back with no
-   * element. No-op with a warning when there is no such clip.
+   * element. While a handed-in arrangement is played that holds the clip in
+   * a page track of that id, that arrangement's clip is removed and the
+   * `<daw-clip>` stays (it declares the editor's own arrangement). No-op
+   * with a warning when there is no such clip.
    */
   removeClip(trackId: string, clipId: string): void {
     const trackEl = this._trackElements.get(trackId);
+    const played = this._arrangement;
+    if (
+      trackEl &&
+      this._handedIn &&
+      played.getTracks().some((t) => t.id === trackId && t.clips.some((c) => c.id === clipId))
+    ) {
+      this._removeClipFromTrack(trackId, clipId, { arrangement: played });
+      return;
+    }
     const clipEl = trackEl
       ? ([...trackEl.querySelectorAll('daw-clip')].find(
           (c) => (c as DawClipElement).clipId === clipId

@@ -118,6 +118,46 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
     expect(handed.getTracks().find((t: Any) => t.id === id)?.clips).toHaveLength(1);
   });
 
+  it('removeClip of a shared clip id removes the played clip and leaves the page element', async () => {
+    const { own, handed, kick } = await sharedSetup();
+    const id = kick.trackId;
+    const clipEl = kick.querySelector('daw-clip');
+    const clipId = clipEl.clipId;
+    const clipsOf = (a: Any) =>
+      a
+        .getTracks()
+        .find((t: Any) => t.id === id)
+        ?.clips.map((c: Any) => c.id);
+    kick.closest('daw-editor').removeClip(id, clipId);
+    await tick(2);
+    expect(clipsOf(handed)).not.toContain(clipId);
+    expect(clipsOf(own)).toContain(clipId);
+    expect(clipEl.isConnected).toBe(true);
+  });
+
+  it('a failed clip of the played arrangement removed and brought back by Undo is announced again', async () => {
+    stubFetch({ '/missing.wav': 404 });
+    const editor: Any = await mountEditor({ before: (e) => stubPeakPipeline(e) });
+    const errors: string[] = [];
+    editor.addEventListener('daw-clip-error', (e: CustomEvent) => errors.push(e.detail.clipId));
+    const track = await appendTrackElement(editor, {
+      name: 'Vox',
+      clips: [{ src: '/missing.wav' }],
+    });
+    const id = track.trackId;
+    await vi.waitFor(() => expect(errors).toHaveLength(1), { timeout: 3000 });
+    const clipId = errors[0];
+    const handed = createArrangement({ tracks: editor.arrangement.getTracks() });
+    editor.arrangement = handed;
+    await tick(3);
+    errors.length = 0;
+    editor.removeClip(id, clipId);
+    await tick(2);
+    expect(handed.getTracks()[0].clips).toHaveLength(0);
+    handed.undo();
+    await vi.waitFor(() => expect(errors).toEqual([clipId]), { timeout: 1500 });
+  });
+
   it("the strip's remove button of a shared id does the same", async () => {
     const { editor, own, handed, kick } = await sharedSetup();
     const id = kick.trackId;
