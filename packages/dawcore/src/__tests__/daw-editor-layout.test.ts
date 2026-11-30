@@ -115,10 +115,14 @@ describe('<daw-editor> frozen-panes layout', () => {
     empty.remove();
   });
 
-  it('has no legacy spacer div — controls column starts with track controls', async () => {
+  it('has no legacy spacer div — controls column starts with a track row', async () => {
     const editor = await makeEditor(2, { timescale: '' });
     const col = editor.shadowRoot!.querySelector('.controls-column')!;
-    expect(col.firstElementChild?.tagName.toLowerCase()).toBe('daw-track-controls');
+    // Each track row is a .controls-row wrapper holding the strip (#484).
+    expect(col.firstElementChild?.className).toBe('controls-row');
+    expect(col.firstElementChild?.firstElementChild?.tagName.toLowerCase()).toBe(
+      'daw-track-controls'
+    );
     editor.remove();
   });
 
@@ -133,7 +137,8 @@ describe('<daw-editor> frozen-panes layout', () => {
   it('gives controls and track rows identical inline heights', async () => {
     const editor = await makeEditor(3, { timescale: '' });
     const sr = editor.shadowRoot!;
-    const controls = [...sr.querySelectorAll('daw-track-controls')] as HTMLElement[];
+    // The height is on the .controls-row wrapper; the strip fills it (#484).
+    const controls = [...sr.querySelectorAll('.controls-row')] as HTMLElement[];
     const rows = [...sr.querySelectorAll('.track-row')] as HTMLElement[];
     expect(controls).toHaveLength(3);
     expect(rows).toHaveLength(3);
