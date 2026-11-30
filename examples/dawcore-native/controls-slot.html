@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>dawcore — custom track-controls rows</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: #0f0f1a;
+      color: #e0d4c8;
+      padding: 24px;
+    }
+    h1 {
+      font-size: 1.2rem;
+      margin-bottom: 8px;
+    }
+    p.intro {
+      max-width: 70ch;
+      font-size: 0.85rem;
+      color: #b8aca0;
+      margin: 0 0 16px;
+    }
+    daw-editor {
+      --daw-wave-color: #c49a6c;
+      --daw-playhead-color: #d08070;
+      --daw-background: #1a1a2e;
+      --daw-track-background: #16213e;
+      --daw-ruler-color: #c49a6c;
+      --daw-ruler-background: #0f0f1a;
+      margin-bottom: 12px;
+    }
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+      margin-bottom: 12px;
+      min-height: 28px;
+      font-size: 0.8rem;
+    }
+    .toolbar button {
+      cursor: pointer;
+      background: #1a1a2e;
+      color: #e0d4c8;
+      border: 1px solid currentColor;
+      padding: 0 10px;
+      font: inherit;
+    }
+    .toolbar label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: #888;
+    }
+    #wave-height-value {
+      font-family: 'Courier New', monospace;
+      min-width: 3ch;
+    }
+
+    /* Custom rows: the row is the track's height and is clipped. */
+    daw-track > [slot="controls"] {
+      height: 100%;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      align-content: center;
+      align-items: center;
+      gap: 4px 6px;
+      height: 100%;
+      box-sizing: border-box;
+      padding: 0 8px;
+      font-size: 11px;
+      color: #c49a6c;
+    }
+    .row daw-track-name {
+      flex: 1;
+      min-width: 60px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .row .wide {
+      flex: 1 1 100%;
+    }
+    /* Resolves against the <daw-track>, the size container of a row. */
+    @container (max-height: 70px) {
+      .row .wide {
+        display: none;
+      }
+    }
+    .row .fx {
+      cursor: pointer;
+      background: #1a1a2e;
+      color: #e0d4c8;
+      border: 1px solid currentColor;
+      font: inherit;
+      padding: 2px 6px;
+    }
+    [popover] {
+      background: #1a1a2e;
+      color: #e0d4c8;
+      border: 1px solid #c49a6c;
+      padding: 8px 12px;
+      font-size: 12px;
+    }
+    .strip-plus {
+      display: flex;
+      align-items: stretch;
+      height: 100%;
+    }
+    .strip-plus daw-track-controls {
+      flex: 1;
+      height: 100%;
+      border-bottom: 0;
+    }
+    .strip-plus button {
+      cursor: pointer;
+      background: #1a1a2e;
+      color: #e0d4c8;
+      border: 0;
+      border-left: 1px solid rgba(255, 255, 255, 0.15);
+      font: inherit;
+      font-size: 11px;
+      writing-mode: vertical-rl;
+    }
+  </style>
+</head>
+<body>
+  <h1>dawcore — custom track-controls rows</h1>
+  <p class="intro">
+    Content marked <code>slot="controls"</code> inside a <code>&lt;daw-track&gt;</code> replaces that
+    track's controls row. Lead has a row of its own with a menu; Kick builds its row from an
+    element of the page; Pad keeps the built-in strip and adds a button beside it; Bass has no
+    controls content and keeps the strip. Change the wave height to see a row's own container rule switch.
+  </p>
+
+  <script type="module">import '@dawcore/components';</script>
+
+  <daw-editor id="editor" samples-per-pixel="1024" wave-height="90" timescale clip-headers track-reordering>
+    <daw-track id="lead" name="Synth 1">
+      <div slot="controls" class="row">
+        <daw-track-grip></daw-track-grip>
+        <daw-track-name></daw-track-name>
+        <daw-mute-button></daw-mute-button>
+        <daw-solo-button></daw-solo-button>
+        <daw-volume-slider class="wide"></daw-volume-slider>
+        <button class="fx" popovertarget="fx-lead">FX</button>
+        <div popover id="fx-lead">Effects menu for Synth 1 (drawn in the top layer)</div>
+      </div>
+      <daw-clip src="/media/audio/AlbertKader_Whiptails/09_Synth1.opus"
+        peaks-src="/media/audio/AlbertKader_Whiptails/09_Synth1.dat"></daw-clip>
+    </daw-track>
+
+    <daw-track id="drums" name="Kick">
+      <div slot="controls">
+        <app-row></app-row>
+      </div>
+      <daw-clip src="/media/audio/AlbertKader_Whiptails/03_Kick.opus"
+        peaks-src="/media/audio/AlbertKader_Whiptails/03_Kick.dat"></daw-clip>
+    </daw-track>
+
+    <daw-track id="pad" name="Synth 2">
+      <div slot="controls" class="strip-plus">
+        <daw-track-controls></daw-track-controls>
+        <button>More</button>
+      </div>
+      <daw-clip src="/media/audio/AlbertKader_Whiptails/10_Synth2.opus"
+        peaks-src="/media/audio/AlbertKader_Whiptails/10_Synth2.dat"></daw-clip>
+    </daw-track>
+
+    <daw-track id="bass" name="Bass">
+      <daw-clip src="/media/audio/AlbertKader_Whiptails/07_Bass1.opus"
+        peaks-src="/media/audio/AlbertKader_Whiptails/07_Bass1.dat"></daw-clip>
+    </daw-track>
+  </daw-editor>
+
+  <div class="toolbar">
+    <daw-transport for="editor" style="display:contents;">
+      <daw-play-button></daw-play-button>
+      <daw-pause-button></daw-pause-button>
+      <daw-stop-button></daw-stop-button>
+    </daw-transport>
+    <span style="width:1px;background:rgba(255,255,255,0.15);"></span>
+    <button id="toggle-lead">Strip for Lead</button>
+    <label>wave height
+      <input id="wave-height" type="range" min="30" max="120" step="1" value="90" />
+      <span id="wave-height-value">90</span>
+    </label>
+  </div>
+
+  <script type="module">
+    import { NativePlayoutAdapter } from '@dawcore/transport';
+
+    // An element of the page that holds track control elements in its own shadow root.
+    customElements.define('app-row', class extends HTMLElement {
+      constructor() {
+        super();
+        this.attachShadow({ mode: 'open' }).innerHTML = `
+          <style>
+            :host { display: block; height: 100%; }
+            .app-row { display: flex; align-items: center; gap: 6px; height: 100%; padding: 0 8px; box-sizing: border-box; color: #c49a6c; border-left: 3px solid #d08070; }
+            daw-track-name { flex: 1; min-width: 0; font-size: 12px; font-weight: 600; }
+          </style>
+          <div class="app-row">
+            <daw-track-name></daw-track-name>
+            <daw-mute-button></daw-mute-button>
+            <daw-remove-track-button></daw-remove-track-button>
+          </div>`;
+      }
+    });
+
+    const editor = document.getElementById('editor');
+    // Pass AudioContext at 48000 Hz to match .dat peaks
+    const audioCtx = new AudioContext({ sampleRate: 48000, latencyHint: 0 });
+    editor.adapter = new NativePlayoutAdapter(audioCtx);
+
+    // The built-in strip beside a page button shows its grip and move buttons.
+    document.querySelector('#pad daw-track-controls').reorderable = true;
+
+    // Switch Lead between its own row and the strip.
+    const lead = document.getElementById('lead');
+    const leadRow = lead.querySelector('[slot="controls"]');
+    document.getElementById('toggle-lead').addEventListener('click', () => {
+      if (leadRow.isConnected) leadRow.remove();
+      else lead.prepend(leadRow);
+    });
+
+    const heightInput = document.getElementById('wave-height');
+    const heightValue = document.getElementById('wave-height-value');
+    heightInput.addEventListener('input', () => {
+      editor.waveHeight = Number(heightInput.value);
+      heightValue.textContent = heightInput.value;
+    });
+  </script>
+</body>
+</html>

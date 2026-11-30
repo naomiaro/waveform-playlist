@@ -7,11 +7,14 @@
  *
  * - Linking: `for` names a `<daw-track>` by DOM id in the element's own tree
  *   (its editor is the track's `closest('daw-editor')`), or `trackId` +
- *   `editor` name a track with no element. The link is re-resolved, never
+ *   `editor` name a track with no element, or, with neither, the element is
+ *   nested in a `<daw-track>` (through shadow roots, to the first one; an
+ *   `editor` alone must be that track's editor). The link is re-resolved, never
  *   trusted: on connect and a move, a change of `for` / `trackId` /
- *   `editor`, a mutation of the tree (an element added or removed, an `id`
- *   changed), and the definition of `<daw-editor>` / `<daw-track>` when one
- *   was found not yet upgraded (no warning, no conclusion).
+ *   `editor`, for `for` a mutation of the tree (an element added or
+ *   removed, an `id` changed), and the definition of `<daw-editor>` /
+ *   `<daw-track>` when one was found not yet upgraded (no warning, no
+ *   conclusion).
  * - Following: the editor's track-control channel (every arrangement
  *   delivery, a swap, a waiting track's declaration, new strings, the
  *   reorder flag), and the linked `<daw-track>`'s `daw-track-update` (a
@@ -46,7 +49,10 @@ interface TrackElementLike extends HTMLElement {
   panLaw: TrackControlState['mix']['panLaw'];
 }
 
-/** What the element is linked to, resolved from `for` or `trackId` + `editor`. */
+/**
+ * What the element is linked to, resolved from `for` or `trackId` + `editor`,
+ * or the `<daw-track>` it is nested in.
+ */
 interface Link {
   trackId: string;
   /** The editor's channel; null for a `<daw-track>` in no editor. */
@@ -93,6 +99,12 @@ function unwatchRoot(root: Node, el: TrackLinkedElement): void {
   rootWatches.delete(root);
 }
 
+/** How a warning names an editor: its id, `<daw-editor>` without one, `no editor` for null. */
+function describeEditor(el: Element | null): string {
+  if (!el) return 'no editor';
+  return el.id ? '#' + el.id : '<daw-editor>';
+}
+
 function isUpgradedTrack(el: Element): el is TrackElementLike {
   return typeof (el as Partial<TrackElementLike>).trackId === 'string';
 }
@@ -120,6 +132,8 @@ export abstract class TrackLinkedElement extends LitElement {
    * control follows that track through its editor. A new `for` forgets it.
    */
   private _remembered: { trackId: string; editor: Element } | null = null;
+  /** A warning the last `_relink` found; given in `updated()`, after Lit's property batch. */
+  private _nestWarning: string | null = null;
 
   connectedCallback(): void {
     super.connectedCallback();
@@ -149,12 +163,14 @@ export abstract class TrackLinkedElement extends LitElement {
 
   protected updated(changed: PropertyValues): void {
     super.updated(changed);
+    if (this._nestWarning) warnOnce(this, this._nestWarning);
     setCustomState(this._internals, 'unlinked', this._state === null);
   }
 
   /** @internal Resolve the link again from `for` / `trackId` + `editor` and the tree. */
   _relink(records?: readonly MutationRecord[]): void {
     if (this._remembered && records) this._forgetIfRenamed(records);
+    this._nestWarning = null;
     if (!this.isConnected) {
       this._setWatchedRoot(null);
       this._setLink(null);
@@ -162,7 +178,79 @@ export abstract class TrackLinkedElement extends LitElement {
     }
     const root = this.getRootNode();
     this._setWatchedRoot(this.for ? root : null);
-    this._setLink(this.for ? this._resolveFor(root) : this._resolveTrackId());
+    this._setLink(
+      this.for
+        ? this._resolveFor(root)
+        : this.trackId
+          ? this._resolveTrackId()
+          : this._resolveNested()
+    );
+    // A link that stays null runs no update: the warning is given in updated().
+    if (this._nestWarning) this.requestUpdate();
+  }
+
+  /**
+   * Nested in a `<daw-track>` (no `for`, no `trackId`): the first one up the
+   * tree, through shadow roots; a `<daw-editor>` on the way ends the search.
+   * An `editor` set must be the `<daw-track>`'s own. The control leaves with
+   * its track's element, so nothing is remembered.
+   */
+  private _resolveNested(): Link | null {
+    const track = this._enclosingTrack();
+    return track ? this._nestedIn(track) : null;
+  }
+
+  /** The first `<daw-track>` up the tree through shadow roots; null past a `<daw-editor>`. */
+  private _enclosingTrack(): Element | null {
+    let node: Node | null = this.parentNode;
+    while (node) {
+      if (node instanceof ShadowRoot) {
+        node = node.host;
+        continue;
+      }
+      const name = (node as Element).localName;
+      if (name === 'daw-editor') return null;
+      if (name === 'daw-track') return node as Element;
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  private _nestedIn(target: Element): Link | null {
+    if (!isUpgradedTrack(target)) {
+      if (!customElements.get('daw-track')) this._whenDefined('daw-track');
+      return null;
+    }
+    const trackEditor = target.closest('daw-editor');
+    const chosen = this.editor;
+    if (chosen) {
+      if (chosen.localName !== 'daw-editor') {
+        this._nestWarning = this._notAnEditorWarning(chosen);
+        return null;
+      }
+      if (chosen !== trackEditor) {
+        this._nestWarning =
+          '[dawcore] <' +
+          this.localName +
+          '>: editor is not the <daw-editor> its <daw-track> is in (' +
+          describeEditor(chosen) +
+          ' vs ' +
+          describeEditor(trackEditor) +
+          '); unlinked';
+        return null;
+      }
+    }
+    return { trackId: target.trackId, host: this._hostOf(trackEditor), trackEl: target };
+  }
+
+  private _notAnEditorWarning(editor: Element): string {
+    return (
+      '[dawcore] <' +
+      this.localName +
+      '>: editor is a <' +
+      editor.localName +
+      '>, not a <daw-editor>'
+    );
   }
 
   private _resolveFor(root: Node): Link | null {
@@ -251,16 +339,18 @@ export abstract class TrackLinkedElement extends LitElement {
   }
 
   private _resolveTrackId(): Link | null {
-    if (!this.trackId || !this.editor) return null;
-    if (this.editor.localName !== 'daw-editor') {
-      warnOnce(
-        this,
-        '[dawcore] <' +
+    if (!this.trackId) return null;
+    if (!this.editor) {
+      if (this._enclosingTrack()) {
+        this._nestWarning =
+          '[dawcore] <' +
           this.localName +
-          '>: editor is a <' +
-          this.editor.localName +
-          '>, not a <daw-editor>'
-      );
+          '>: trackId is set without editor inside a <daw-track>; unlinked (set editor too, or neither to link to the <daw-track>)';
+      }
+      return null;
+    }
+    if (this.editor.localName !== 'daw-editor') {
+      warnOnce(this, this._notAnEditorWarning(this.editor));
       return null;
     }
     const host = this._hostOf(this.editor);

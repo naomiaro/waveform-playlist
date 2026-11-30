@@ -29,4 +29,4 @@ dawcore: track control elements usable anywhere on the page, every word of the t
 **Removed**
 
 - The `daw-track-control` event and its `DawTrackControlDetail` type: change the mix with `editor.updateTrack(trackId, { volume })` (with `{ gesture }` for a drag), follow it with `editor.arrangement.subscribe`.
-- `<daw-track-controls>`'s `volume`, `pan`, `muted` and `soloed` properties (and `recording`, added in 0.0.39-next.4 and never in a stable release): the strip reads the mix from its editor (a strip used on its own, without an editor, draws no name and its controls disabled).
+- `<daw-track-controls>`'s `volume`, `pan`, `muted` and `soloed` properties (and `recording`, added in 0.0.39-next.4 and never in a stable release): the strip reads the mix from its editor (a strip with no `trackId` + `editor` and no `<daw-track>` around it draws no name and its controls disabled).

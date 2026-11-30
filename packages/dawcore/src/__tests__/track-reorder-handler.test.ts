@@ -3,8 +3,9 @@ import { TrackReorderHandler, type TrackReorderHost } from '../interactions/trac
 import { probeListeners } from './helpers/listener-probe';
 
 function makeRow(trackId: string, top: number, height: number): HTMLElement {
-  const el = document.createElement('daw-track-controls');
-  (el as HTMLElement & { trackId: string }).trackId = trackId;
+  const el = document.createElement('div');
+  el.className = 'controls-row';
+  el.dataset.trackId = trackId;
   vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
     top,
     height,

@@ -30,8 +30,11 @@ const trackNames = (page: Page) =>
     (document.querySelector('daw-editor') as unknown as EditorProbe).tracks.map((t) => t.name)
   );
 
-/** The editor's control rows (locators pierce its shadow root), in the arrangement's order. */
-const rows = (page: Page) => page.locator('daw-editor daw-track-controls');
+/**
+ * The editor's controls rows (locators pierce its shadow root), in the
+ * arrangement's order: the `.controls-row` wrappers, which a drag translates.
+ */
+const rows = (page: Page) => page.locator('daw-editor .controls-row');
 
 async function boxOf(el: Locator): Promise<Box> {
   await expect(el).toBeVisible();

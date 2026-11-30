@@ -2078,6 +2078,10 @@ interface DawTrackControlStrings {
 // (DawTrackNameElement, DawRemoveTrackButtonElement, DawMoveTrackButtonElement, DawTrackGripElement).
 // A summary of their properties, written as interfaces; the interface names (TrackControlElementProps,
 // TrackSliderElementProps, DawMoveTrackButtonProps) are not exported.
+// Linking, in order: `for`; `trackId` + `editor`; with no `for` and no `trackId` ('' and undefined
+// are not set), the nearest <daw-track> ancestor, through shadow roots, stopping at a <daw-editor>.
+// Inside a <daw-track>: `trackId` without `editor` is unlinked (one warning); `editor` without
+// `trackId` links only when it is that track's editor (else unlinked, one warning).
 interface TrackControlElementProps {
   for: string; // attribute too: a <daw-track>'s DOM id (wins over trackId)
   trackId: string | null; // a track with no element, with `editor`
@@ -2111,6 +2115,12 @@ interface DawMoveTrackButtonProps extends TrackControlElementProps {
 // name, remove-control, grip-control, move-up-control, move-down-control,
 // volume-label, volume-value, volume-control, pan-label, pan-value, pan-control,
 // mute-control, solo-control.
+//
+// <daw-track>: an open shadow root with one <slot name="controls">; its children stay light-DOM
+// children. Its slot="controls" content replaces the track's strip in the editor's controls column
+// while the track is live and the <daw-track> is a direct child of the editor (#484); any other
+// content is not drawn. Each row of the column: daw-editor::part(controls-row). The <daw-track> in
+// a custom row is the size container (@container rules on the content resolve against it).
 ```
 
 ---

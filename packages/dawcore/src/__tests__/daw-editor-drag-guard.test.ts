@@ -133,8 +133,9 @@ function grabTrack(editor: TestEditor): { handler: TrackReorderHandler; host: Tr
   const column = document.createElement('div');
   column.className = 'controls-column';
   const rows = ['a', 'b'].map((id, i) => {
-    const el = document.createElement('daw-track-controls') as HTMLElement & { trackId: string };
-    el.trackId = id;
+    const el = document.createElement('div');
+    el.className = 'controls-row';
+    el.dataset.trackId = id;
     vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
       top: i * 80,
       height: 80,

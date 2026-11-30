@@ -82,11 +82,11 @@ React packages without a Web Components equivalent yet: the recording arming sur
 | Element                     | Wraps                                      | Responsibilities                                                                                                                                                                                                                                                            |
 | --------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `<daw-editor>`              | EditorEngine + external `PlayoutAdapter` | Root element. Manages engine, tracks, state. Requires a consumer-provided adapter (`editor.adapter`) — it creates no AudioContext or adapter of its own (#378).                                                                                                             |
-| `<daw-track>`               | Track state                                | Declares a track. Contains `<daw-clip>` children. Attributes: `name`, `volume`, `pan`, `pan-law`, `muted`, `soloed`, `record-armed`, `input-device` (not implemented, #469), `kind`, `render-mode`. `src` is shorthand for a track with a single implicit clip.                                |
+| `<daw-track>`               | Track state                                | Declares a track. Contains `<daw-clip>` children, and optional `slot="controls"` content: its own row in the controls column (#484). Attributes: `name`, `volume`, `pan`, `pan-law`, `muted`, `soloed`, `record-armed`, `input-device` (not implemented, #469), `kind`, `render-mode`. `src` is shorthand for a track with a single implicit clip.                                |
 | `<daw-clip>`                | AudioClip                                  | Audio or MIDI clip within a track. Attributes: `src`, `peaks-src`, `start`, `duration`, `offset`, `gain`, `name`, `color`, `fade-in`, `fade-out`, `fade-type`. Multiple clips sharing the same `src` share one decoded AudioBuffer.                                         |
 | `<daw-waveform>`            | Canvas rendering                           | Waveform visualization. Renders peaks to canvas.                                                                                                                                                                                                                            |
 | `<daw-transport>`           | Transport controls container               | Groups transport buttons, links to an editor via `for` attribute.                                                                                                                                                                                                           |
-| `<daw-track-controls>`      | Track mixer strip                          | Shipped composite: the eight track elements below (`<daw-track-name>`, `<daw-remove-track-button>`, the four mix controls, and with `track-reordering` `<daw-track-grip>` and two `<daw-move-track-button>`s; `trackId` + `editor`, no content) for one track, rendered by the editor in the frozen controls column. A pointerdown or focus in it selects its track (`editor.selectedTrackId`). Its words come from `editor.trackControlStrings`; its parts are forwarded as `track-controls-<part>` (#485, #910, #484). The `daw-track-control` event was removed with #485, and `daw-track-remove`, `daw-track-reorder` and `daw-track-reorder-grab` with #484: the elements call the editor.                    |
+| `<daw-track-controls>`      | Track mixer strip                          | Shipped composite: the eight track elements below (`<daw-track-name>`, `<daw-remove-track-button>`, the four mix controls, and with `track-reordering` `<daw-track-grip>` and two `<daw-move-track-button>`s; `trackId` + `editor`, no content) for one track, rendered by the editor in the frozen controls column, unless the track's `slot="controls"` content replaces it (#484). A pointerdown or focus in it selects its track (`editor.selectedTrackId`). Its words come from `editor.trackControlStrings`; its parts are forwarded as `track-controls-<part>` (#485, #910, #484). The `daw-track-control` event was removed with #485, and `daw-track-remove`, `daw-track-reorder` and `daw-track-reorder-grab` with #484: the elements call the editor.                    |
 | `<daw-play-button>`         | play()                                     | Triggers playback. If recording is armed, starts overdub recording simultaneously (arming not implemented, #470).                                                                                                                                                           |
 | `<daw-pause-button>`        | pause() / togglePauseRecording()           | Pauses playback. During recording, toggles pause/resume of the worklet capture (Audacity-style). Reflects state via `data-paused` attribute; sync handled by `daw-recording-pause` / `daw-recording-resume` events so the spacebar shortcut and the button stay consistent. |
 | `<daw-stop-button>`         | stop()                                     | Stops playback and recording. Finalizes any in-progress recording into a new clip.                                                                                                                                                                                          |
@@ -821,11 +821,11 @@ daw-vu-meter::part(segment) {
 
 ### Slots
 
-> **Hybrid model (decision 2026-06-11, updated with #485):** the shipped default is the `<daw-track-controls>` strip, rendered by the editor in the frozen controls column and made of the eight track elements (the four mix controls of #485 and the name, remove, grip and move elements of #484). The elements also work anywhere on the page, linked by id (next section). The `slot="controls"` mechanism below, where an element with no `for` inside a `<daw-track>` would link to that track, is not implemented (#484, epic #457); such an element is unlinked today.
+> **Hybrid model (decision 2026-06-11, updated with #485 and #484):** the default is the `<daw-track-controls>` strip, rendered by the editor in the frozen controls column and made of the eight track elements (the four mix controls of #485 and the name, remove, grip and move elements of #484). The elements also work anywhere on the page, linked by id (next section). `slot="controls"` content inside a `<daw-track>` replaces that track's strip (#484, epic #457), and an element with no `for` and no `trackId` inside a `<daw-track>` links to it by nesting.
 
 ```html
 <daw-editor>
-  <!-- Default slot: tracks -->
+  <!-- Tracks: assigned to slots by the editor -->
   <daw-track src="vocals.mp3" name="Vocals">
     <!-- Named slot: custom track controls -->
     <div slot="controls">
@@ -836,6 +836,11 @@ daw-vu-meter::part(segment) {
   </daw-track>
 </daw-editor>
 ```
+
+- **The `<daw-track>`'s shadow root** holds one `<slot name="controls">` and nothing else: its children stay light-DOM children, and content other than `slot="controls"` is not drawn.
+- **The editor's rows.** Every row of the controls column is a `.controls-row` (`part="controls-row"`: the track's height, a 1px bottom border, the controls background, `overflow: hidden`) holding the strip, or a slot the editor assigns the `<daw-track>` to (manual slot assignment, redone after each render; a `slot` attribute on a direct child of the editor is ignored). A row is custom while the track is live, its `<daw-track>` is a direct child of the editor (`assign()` slots only the host's own children) and it has `slot="controls"` content. The `<daw-track>` in a row is the size container, so page `@container` rules resolve against it. A custom row selects its track on pointerdown and focusin, and the reorder drag moves it.
+- **Linking by nesting.** See the next section and the lifecycle table in "Element Lifecycle".
+- **What the column does to the content:** it takes the wheel, clips (menus go in the top layer: `popover`, `<dialog>`), and drops focus to `<body>` when the row goes. Page-facing rules: `packages/dawcore/COMPONENTS.md`, `<daw-editor>` and `<daw-track>`.
 
 ### Custom Controls and Linking by Id
 
@@ -862,12 +867,12 @@ The four control elements (`<daw-mute-button>`, `<daw-solo-button>`, `<daw-volum
 </script>
 ```
 
-- **Linking.** `for` names a `<daw-track>`'s DOM id in the element's own tree; the editor is the track's `closest('daw-editor')`. `trackId` + `editor` name a track with no element; `for` wins over them (one warning). The link is resolved again whenever it can change (connect, `moveBefore()`, a change of `for` / `trackId` / `editor`, an element added, removed or re-id'd in the tree, the definition of `<daw-editor>` / `<daw-track>`), never trusted past those: a `<daw-track>` replaced by one with the same id is followed, one moved to another editor is followed there.
+- **Linking.** In this order: `for` names a `<daw-track>`'s DOM id in the element's own tree, and the editor is the track's `closest('daw-editor')`; `trackId` + `editor` name a track with no element (`for` wins over them, one warning); with no `for` and no `trackId` (`''` and `undefined` count as not set), the nearest `<daw-track>` ancestor, walking up through shadow roots and stopping at a `<daw-editor>` (#484). Inside a `<daw-track>`, `trackId` without `editor` is unlinked with one warning, and `editor` without `trackId` links only when it is that track's editor (else unlinked, one warning naming both); both warnings come after the element's property batch, so `trackId` then `editor` set in one task never warns. The link is resolved again whenever it can change (connect, `moveBefore()`, a change of `for` / `trackId` / `editor`, for `for` an element added, removed or re-id'd in the tree, the definition of `<daw-editor>` / `<daw-track>`), never trusted past those: a `<daw-track>` replaced by one with the same id is followed, one moved to another editor is followed there.
 - **Changing the mix.** A control calls `editor.updateTrack(trackId, partial, { gesture })` (a slider's gesture: one drag or key press is one undo step; mute and solo pass none). There is no event a control fires for the editor to act on: the `daw-track-control` event of the strip was removed with #485. An app's own control does the same: `editor.updateTrack(id, { muted: true })`, and follows the mix with `editor.arrangement.subscribe`.
 - **Following.** The elements keep no copy of the mix: they draw what the editor reports from its arrangement (Undo and Redo included) and redraw when it changes, also while the editor is out of the page. A control linked by `for` remembers the track it last found and follows it through its editor while the track has no `<daw-track>` in the control's tree (an Undo of `removeTrack()`, a reparented editor).
-- **No track.** Disabled, `:state(unlinked)`, no warning while waiting (one when `for` names a defined element that is not a `<daw-track>`). A `<daw-track>` in no editor is drawn from its declaration, disabled.
+- **No track.** Disabled, `:state(unlinked)`, no warning while waiting (one when `for` names a defined element that is not a `<daw-track>`, and the two nesting warnings above). A `<daw-track>` in no editor is drawn from its declaration, disabled, for a `for` element and a nested one alike.
 - **Words.** The element's own (text content, `label`, `formatValue`, `formatValueText`), then the editor's `trackControlStrings`, then English; the spoken name includes the track's name (`Mute, Vocals`). See `packages/dawcore/COMPONENTS.md`, "Track Control Elements".
-- **Selection.** A control on the page does not select its track; the strip does (pointerdown or focus anywhere in it), through the writable `editor.selectedTrackId`.
+- **Selection.** A control on the page does not select its track; the strip and a custom controls row do (pointerdown or focus anywhere in them), through the writable `editor.selectedTrackId`.
 
 **Name, remove and move (#484).** `<daw-track-name>`, `<daw-remove-track-button>`, `<daw-move-track-button direction="up|down">` and `<daw-track-grip>` link the same way (one implementation, `TrackLinkedElement`). The buttons draw their content (a default slot; `×`, `▲` / `▼`, `⠿` otherwise) and are named by `label`, else `trackControlStrings` (`removeTrack`, `moveTrackUp`, `moveTrackDown`, `dragToReorder` of the track's name), never by their content. They call `editor.removeTrack` / `editor.reorderTrack`; the grip's pointerdown starts the editor's reorder drag, whose row follows the pointer's movement, so a grip anywhere on the page works, and a grip removed, moved or relinked mid-drag cancels it. The grip and the move buttons are disabled while `track-reordering` is off and for a track waiting to enter, and the grip while its editor is out of the page; the editor's `trackReordering` setter redraws them and cancels a drag when it turns off. There is no request event: `daw-track-remove`, `daw-track-reorder` and `daw-track-reorder-grab` were removed with #484, so a page starts the library's drag only through a `<daw-track-grip>` (whose content can be any markup).
 
@@ -1566,6 +1571,38 @@ The editor reads its children again when it is put back in the page (a `<daw-tra
 | The editor is disconnected | Draws the kept arrangement's mix; a change through one element is drawn by another (a `for` control through the track it remembered) |
 | A take records onto the track | Mute disabled and drawn pressed |
 | A focused control becomes disabled | Focus goes to `<body>` |
+
+### `slot="controls"` content and nested controls (#484)
+
+A `<daw-track>`'s `slot="controls"` content is its row in the controls column while the track is live; the elements of #485 and #484 also link to the `<daw-track>` they are nested in. Run in Chromium by `e2e/dawcore-controls-slot.spec.ts` and `e2e/dawcore-controls-slot-moves.spec.ts` (the container query also in Firefox and WebKit, in a one-off run with a temporary config, 2026-11-30; the suite runs Chromium only); the warnings and the linking order by the unit tests `daw-track-nesting.test.ts` and `daw-editor-controls-rows.test.ts`.
+
+| Situation | Behaviour |
+|---|---|
+| The page adds a `slot="controls"` child to a live `<daw-track>` that is a direct child of the editor | The row switches from the strip to the content; two or more such children are drawn in DOM order |
+| The page removes the last one, or its `slot` attribute | The row goes back to the strip |
+| The track waits to enter (no adapter yet) | No row; the `<daw-track>` is in the editor's hidden slot and its content is not drawn until the track enters, then it is the row |
+| A `<daw-track>` whose content is drawn on the page, moved with `moveBefore()` into an editor where it waits | Not drawn and not hit at its old place (e2e: dawcore-controls-slot-moves.spec.ts) |
+| The `<daw-track>` is detached (an Undo of its arrival) | No row; the `<daw-track>` is in the editor's hidden slot, its content not drawn |
+| A handed-in arrangement holds the track's id | The row is the strip; the `<daw-track>` is in the editor's hidden slot, its content not drawn |
+| The `<daw-track>` with content is not a direct child of the editor (inside a page element in it) | The strip; the wrapper, and so the content, is drawn below the rows; the editor warns once |
+| The `<daw-track>` is in no editor | The content is drawn where the element sits; the controls in it draw the declaration, disabled |
+| The `<daw-track>` moves to another editor (`append`, `moveBefore()`), or the editor is reparented | The row moves with it (comes back with the editor); nested controls act on it there |
+| The page removes the `<daw-track>`, then Undo | The track comes back with no element: a strip row |
+| `editor.removeTrack(id)` or a remove button in the content | The element and the row go |
+| The content is removed during a drag of its own grip | The drag is cancelled: rows go back, nothing reorders |
+| Content other than `slot="controls"` inside the `<daw-track>` | Not drawn; a control there is linked by nesting and acts on the track |
+| A `slot` attribute on a direct child of the editor | Ignored: the child is drawn below the rows (e2e: dawcore-controls-slot.spec.ts) |
+| A comment among the editor's children | Skipped by the assignment; nothing thrown |
+| A focused element in a custom row when the row goes | Focus goes to `<body>` (e2e: dawcore-controls-slot.spec.ts) |
+| A nested control with `for`, or `trackId` + `editor` | Those win; nesting is not tried |
+| A nested control with `trackId` `''` or `undefined` | Linked by nesting |
+| A nested control with `trackId` and no `editor` | Unlinked; one warning |
+| A nested control with `editor` and no `trackId` | Linked when `editor` is the track's editor; else unlinked, one warning naming both editors |
+| `trackId` set and then `editor`, in one task | Linked by `trackId` + `editor`; no warning |
+| A nested control inside an app element's shadow root in the content | Linked (the search crosses shadow roots; it stops at a `<daw-editor>`) |
+| A `<daw-track-controls>` in the content, with no `trackId` and no `editor` | Its eight elements link by nesting; the page gives it `height: 100%` and sets `reorderable` |
+| A nested control while a handed-in arrangement holds the track's id | Acts on the handed-in track, as a `for` control (e2e: dawcore-controls-slot.spec.ts; the content is not drawn then, so only script reaches it) |
+| A control moved out of its `<daw-track>` | Unlinked (no `for`) |
 
 ## Programmatic Track Mutation
 
@@ -2284,7 +2321,8 @@ Create `@dawcore/components` package with core elements:
 - [x] Track mixing — the `<daw-track-controls>` strip, made of the eight track elements
 - [x] `<daw-track-name>` / `<daw-remove-track-button>` / `<daw-move-track-button>` / `<daw-track-grip>` anywhere on the page, linked by id; the strip's request events removed (#484 PR 1)
 - [x] `<daw-volume-slider>` / `<daw-pan-slider>` / `<daw-mute-button>` / `<daw-solo-button>` anywhere on the page, linked by id, every word translatable (#485, #910)
-- [ ] `slot="controls"` on `<daw-track>` → #484 (**epic #457**); theming vars → #493
+- [x] `slot="controls"` on `<daw-track>`; nested controls link to it (#484)
+- [ ] theming vars → #493
 - [ ] `<daw-vu-meter>` → #472
 - [ ] `<daw-rewind-button>` / `<daw-fast-forward-button>` → #460
 - [ ] `<daw-loop-button>` + editor loop API → #461

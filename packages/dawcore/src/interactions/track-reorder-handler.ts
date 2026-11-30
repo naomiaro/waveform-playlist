@@ -9,6 +9,9 @@
  * on the page, so the dragged row's anchor (the press point when it lies in
  * the row, else the row's centre) moves by the pointer's dy and is compared
  * with the other rows' midpoints.
+ *
+ * The rows are the editor's `.controls-row` wrappers (`data-track-id`), so a
+ * custom row takes part like a strip row; the transforms go on the wrapper.
  */
 
 import type { DraggedTrack } from './drag-watch';
@@ -55,14 +58,16 @@ export class TrackReorderHandler {
     if (this._trackId !== null) return; // one drag at a time
     const column = this._host.shadowRoot?.querySelector('.controls-column');
     if (!column) return;
-    const rows = [...column.querySelectorAll('daw-track-controls')] as HTMLElement[];
+    // The editor's `.controls-row` wrappers: a strip row and a custom row
+    // (a track's `slot="controls"` content) are the same thing to a drag.
+    const rows = [...column.querySelectorAll('.controls-row')] as HTMLElement[];
     this._rows = rows.map((el) => {
       const rect = el.getBoundingClientRect();
       return {
         el,
         top: rect.top,
         height: rect.height,
-        trackId: (el as HTMLElement & { trackId: string | null }).trackId ?? '',
+        trackId: el.dataset.trackId ?? '',
       };
     });
     this._fromIndex = this._rows.findIndex((r) => r.trackId === trackId);

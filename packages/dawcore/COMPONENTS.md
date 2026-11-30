@@ -68,7 +68,7 @@ The central orchestrator. Manages the audio engine, loads tracks, renders wavefo
 | `daw-stop`               | —                                                                       | Playback stopped                                                                                               |
 | `daw-seek`               | `{ time: number }`                                                      | Cursor position changed                                                                                        |
 | `daw-selection`          | `{ start, end }`                                                        | Selection region changed                                                                                       |
-| `daw-track-select`       | `{ trackId }`                                                           | Track selected: a timeline click, a pointerdown or focus in its strip, or `selectedTrackId` set (not on a clear) |
+| `daw-track-select`       | `{ trackId }`                                                           | Track selected: a timeline click, a pointerdown or focus in its strip or its custom controls row, or `selectedTrackId` set (not on a clear) |
 | `daw-track-connected`    | `{ trackId }`                                                           | Track element connected to DOM                                                                                 |
 | `daw-track-ready`        | `{ trackId }`                                                           | The track's audio has loaded (its peaks are drawn a moment later), or the track asked for no audio. Fires again each time the track has loaded again after loading or failing (a clip added later, `retryTrack`) |
 | `daw-track-error`        | `{ trackId, error }`                                                    | Every clip of the track failed to load (or was refused for its kind). The track stays in the editor; its clip is drawn failed where its length is known |
@@ -85,13 +85,23 @@ The central orchestrator. Manages the audio engine, loads tracks, renders wavefo
 | `daw-recording-error`    | `{ trackId, error }`                                                    | Recording failed                                                                                               |
 | `daw-files-load-error`   | `{ file, error }`                                                       | File drop failed for a specific file                                                                           |
 
+**Parts.** `controls-row`: each row of the controls column, the strip's or a [custom one](#its-own-controls-row-slotcontrols), with the track's height, a 1px bottom border, the `--daw-controls-background` background and `overflow: hidden` (`daw-editor::part(controls-row) { border-bottom-color: … }`). The strip's own parts are forwarded as `track-controls-<part>` (see [`<daw-track-controls>`](#daw-track-controls)).
+
+**Children and slots.** The editor assigns its children to its slots itself (manual slot assignment, redone after each render): a `<daw-track>` with a custom controls row is drawn in that row, a `<daw-track>` with `slot="controls"` content and no custom row is assigned to the editor's hidden slot and not drawn, and every other element and text child goes to the slot below the rows (where content other than a `<daw-track>` is drawn, as before). A `slot` attribute on a direct child of the editor is ignored: such a child is drawn below the rows like any other (before, it was not drawn). Comments are skipped.
+
+**What the column does to custom content.** A custom row sits in the controls column, which:
+
+- takes the wheel: a wheel over the column scrolls the editor, and its default is prevented when the editor scrolled, so a scrollable area in a row is not scrolled by the wheel while the editor can scroll;
+- clips: the rows and the column's viewport are `overflow: hidden` and the column is moved with a transform, so a menu positioned in a row (`position: absolute` or `fixed`) is cut at the row. Put a menu in the top layer: `popover`, or a `<dialog>` opened with `showModal()`;
+- drops focus: a focused element in a custom row loses focus to `<body>` when the row goes (an Undo of the track's arrival, a handed-in arrangement holding its id, the row switching back to the strip).
+
 ---
 
 ## Data Elements
 
 The whole lifecycle of these elements (pending, live, detached; what an attribute change, a property set, a move or a removal does in each state; the native element each case follows) is one table in [Element Lifecycle](../../docs/specs/web-components-migration.md#element-lifecycle-declaration-and-live-state-848). The sections below describe each element.
 
-Data elements use light DOM. They declare timeline content as HTML.
+Data elements declare timeline content as HTML. Their children are light-DOM children (`trackEl.querySelectorAll('daw-clip')`, `clipEl.closest('daw-track')`): `<daw-clip>` has no shadow root, and `<daw-track>` has an open one that draws only its `slot="controls"` content (see [Its own controls row](#its-own-controls-row-slotcontrols)).
 
 ### `<daw-track>`
 
@@ -116,6 +126,36 @@ When `src` is set without child `<daw-clip>` elements, a single clip spanning th
 **Attributes are the declaration; properties are live (#848).** The attributes say what the track starts with and are never written by the editor, like `<input value>`. While the arrangement played holds the track, the properties `name`, `volume`, `pan`, `panLaw` (`'auto'` until the track has audio; a law its first audio decided shows here and never in the `pan-law` attribute), `muted` (the stored mute; a take's mute is not shown) and `soloed` read it, and setting one, or changing its attribute, is a request to it, one undo step: `trackEl.volume = 0.5` reads back 0.5 at once, and the `volume` attribute keeps what the page wrote. Mix changes made together (in one synchronous run, before the next microtask) are one step; a rename is a step of its own; a value the arrangement already holds changes nothing. A property set before the track has entered is the value it enters with. `src`, `render-mode` and `spectrogramConfig` are the page's declaration only (`updateTrack()` changes what is drawn; read it from `editor.tracks`). `kind` is live: once the track has entered, `trackEl.kind` reads the kind it entered with, which cannot change; a later change of the property or the attribute logs a warning, and the attribute keeps what the page wrote. (`kind` reflects: the element itself writes `kind="audio"` when the page gave none, as Lit's `reflect: true` does; the editor writes no attribute.)
 
 **JS-only properties:** `index` (number): the track's position in the arrangement played (as `option.index`), `-1` when it is not in it.
+
+#### Its own controls row: `slot="controls"`
+
+Content marked `slot="controls"` inside a `<daw-track>` replaces the track's strip in the editor's controls column (#484): the editor draws the `<daw-track>` in that track's row, and the page's CSS lays the content out. The track elements in it need no `for`: they link to the `<daw-track>` they are in (see [Linking](#track-control-elements)).
+
+```html
+<daw-editor id="editor" track-reordering>
+  <daw-track id="lead" name="Synth 1">
+    <div slot="controls" class="row">
+      <daw-track-grip></daw-track-grip>
+      <daw-track-name></daw-track-name>
+      <daw-mute-button></daw-mute-button>
+      <daw-volume-slider></daw-volume-slider>
+      <button popovertarget="fx-lead">FX</button>
+      <div popover id="fx-lead">…</div>
+    </div>
+    <daw-clip src="/synth1.opus"></daw-clip>
+  </daw-track>
+</daw-editor>
+```
+
+**Only that content is drawn.** The `<daw-track>`'s shadow root holds one `<slot name="controls">` and nothing else, so any other content of a `<daw-track>` (text, an element without `slot="controls"`) is not drawn (before #484 it was drawn: below the editor's rows, or where a `<daw-track>` in no editor sat). Two or more `slot="controls"` children are drawn in DOM order.
+
+**When the content is the row.** The row is custom while the track is live (in the arrangement played), its `<daw-track>` is a direct child of `<daw-editor>` and it has `slot="controls"` content; otherwise the row is the strip. Adding the first `slot="controls"` child switches the row to it; removing the last (or its `slot` attribute) switches it back. A track waiting to enter (no adapter yet) or detached has no row, and while a handed-in arrangement holds the track's id its row is the strip: in these cases the editor assigns the `<daw-track>` to its hidden slot and the content is not drawn. A `<daw-track>` with content inside a page element in the editor keeps the strip, its wrapper (and so the content) is drawn below the editor's rows, and the editor warns once (a custom row needs the `<daw-track>` directly inside the editor). A `<daw-track>` in no editor draws its `slot="controls"` content where it sits; the controls in it draw the track's declaration, disabled.
+
+**Size.** The row has the track's height and a 1px bottom border (`daw-editor::part(controls-row)`). The `<daw-track>` in it is `display: block`, `height: 100%` and the size container (`container-type: size`), so a page `@container` rule on the content resolves against it (e2e in Chromium; Firefox and WebKit in a one-off run with a temporary config, 2026-11-30). Give the content `height: 100%` to fill the row; content taller than the row is clipped. See [What the column does to custom content](#daw-editor) for the wheel, menus and focus.
+
+**Selection and reordering.** A pointerdown or a focus anywhere in a custom row selects its track (`daw-track-select`), as in the strip. The reorder drag moves the custom rows as it moves the strip's; a `<daw-track-grip>` in the content drags its track.
+
+**The strip and your own buttons.** A `<daw-track-controls>` placed in the content, with no `trackId` and no `editor`, is supported: its eight elements link to the track by nesting, and the row selects the track. Give it `height: 100%` (it has `container-type: size`, so without a height it collapses), set its `reorderable` property from script for the grip and move buttons (the editor sets it only on its own strips), and give it `border-bottom: 0` if the row's border should be the only one (a strip keeps its own 1px border except in the editor's own rows). See `examples/dawcore-native/controls-slot.html` (`#pad`).
 
 **Detached.** An element is linked to its track by id. When the arrangement no longer holds that id (an Undo of its arrival, an `arrangement.removeTrack` made by the app, a refusal) or a handed-in arrangement is set, the element is detached: it is not drawn, not in `editor.tracks`, its properties read its declaration, and a change on it changes nothing in the arrangement and logs a warning that names the element and the reason (an attribute change still updates the declaration, which the property then reads). It carries the custom state `detached`: `daw-track:state(detached) { … }` in CSS, `el.matches(':state(detached)')` in script (nothing is written to the DOM). The editor never adds it again; a Redo of its arrival makes it live again. Removing it and inserting it again declares a new track. Removing a `<daw-track>` removes its track and every clip its `<daw-clip>` children declared, also one that another track holds (an element left there by an Undo of a move): one undo step for the whole removal.
 
@@ -287,7 +327,7 @@ Visual overlay for the selected time region.
 
 ### `<daw-track-controls>`
 
-The strip of one track in the editor's controls column, made of eight [track elements](#track-control-elements) linked to the track by `trackId` + `editor`: `<daw-track-name>`, `<daw-remove-track-button>`, `<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`, `<daw-pan-slider>`, and with `track-reordering` a `<daw-track-grip>` and two `<daw-move-track-button>`s. Fixed position: it does not scroll with the waveforms. The editor makes one per track; consumers don't create it (one used on its own, without an editor, draws no name and its controls disabled).
+The strip of one track in the editor's controls column, made of eight [track elements](#track-control-elements) linked to the track by `trackId` + `editor`: `<daw-track-name>`, `<daw-remove-track-button>`, `<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`, `<daw-pan-slider>`, and with `track-reordering` a `<daw-track-grip>` and two `<daw-move-track-button>`s. Fixed position: it does not scroll with the waveforms. The editor makes one per track whose row is not custom (see [Its own controls row](#its-own-controls-row-slotcontrols), "When the content is the row"). Consumers rarely create one: inside that content, where its elements link to the track by nesting, or anywhere with `trackId` + `editor`; one with no `trackId` + `editor` and no `<daw-track>` around it draws no name and its controls disabled.
 
 Its controls draw the arrangement's mix, so they follow Undo and Redo, and change it through `editor.updateTrack`: one pointer drag on a slider, or one key press (a held key included), is one undo step; each Mute or Solo click is one step. Keyboard Undo (`<daw-keyboard-shortcuts undo>`) does not fire while a slider has focus; click elsewhere or press `Tab` first (#730). Mute is disabled while a take records onto the track.
 
@@ -305,7 +345,7 @@ Its controls draw the arrangement's mix, so they follow Undo and Redo, and chang
 | ------------- | --------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `trackId`     | `string \| null` | `null` | The track the strip and its elements belong to |
 | `editor`      | `Element \| null` | `null` | The `<daw-editor>`; its elements are linked to it |
-| `reorderable` | `boolean` | `false` | Mirrors the editor's `track-reordering` attribute — shows the drag grip + move up/down buttons                                                     |
+| `reorderable` | `boolean` | `false` | Mirrors the editor's `track-reordering` attribute — shows the drag grip + move up/down buttons (on a strip in `slot="controls"` content, set it yourself) |
 
 It dispatches no events and keeps no copy of the name, the position or the mix: its elements read them from the editor, the remove and move buttons call `editor.removeTrack` and `editor.reorderTrack`, and the grip starts the editor's reorder drag. Until this release it read the name and the position from its own `trackName`, `trackIndex` and `trackCount` properties and dispatched `daw-track-remove`, `daw-track-reorder` and `daw-track-reorder-grab` for the editor to act on; it also drew the mix from its own `volume`, `pan`, `muted` and `soloed` properties (and `recording`, in the `next` prereleases) and dispatched `daw-track-control`. All are gone (see [Upgrading](./README.md#upgrading)).
 
@@ -328,13 +368,21 @@ It dispatches no events and keeps no copy of the name, the position or the mix: 
 </daw-editor>
 ```
 
-**Linking.** `for` names a `<daw-track>` by its DOM `id`, in the element's own tree (the document, or the shadow root it is in); the editor is that track's `<daw-editor>`. A track with no element is named from JavaScript: `slider.trackId = await editor.addTrack(…); slider.editor = editor;`. When both are set, `for` wins (with a warning). The link is looked up again whenever it can change: the element connects or is moved (`moveBefore()` included), `for` / `trackId` / `editor` change, an element is added or removed in its tree or an `id` changes there, and `<daw-editor>` or `<daw-track>` gets defined. So the element may come before the editor in the HTML and be upgraded before the editor's code has loaded; a `<daw-track>` replaced by a new one with the same id (a framework re-render) is followed, as `<label for>` follows its control; a `<daw-track>` moved to another editor is followed there.
+**Linking.** Three ways, tried in this order:
 
-**No track.** An element that finds no track draws its control disabled (`<daw-track-name>` draws nothing) and has the custom state `unlinked` (`:state(unlinked)`). It does not warn while it waits (the track may be parsed or defined later); it warns once when `for` names an element that is defined and is not a `<daw-track>`, or when `editor` is an element that is not a `<daw-editor>`. A `for` that names a `<daw-track>` in no editor draws the track's declaration, disabled, without `:state(unlinked)`, and links when the track is put into an editor. A track removed (by the page or `removeTrack`), taken away by an Undo, or missing from the arrangement an `editor.arrangement` swap plays is unlinked too, and enabled again with the restored mix when it comes back. A control linked by `for` remembers the track it last found: an Undo of `removeTrack()` brings the track back with no `<daw-track>`, and the control follows it through its editor. An element with that id added later is followed instead; a new `for` forgets the track; a `<daw-track>` that is still in the tree under another `id` (the page renamed it) leaves the control unlinked.
+1. `for` names a `<daw-track>` by its DOM `id`, in the element's own tree (the document, or the shadow root it is in); the editor is that track's `<daw-editor>`.
+2. `trackId` + `editor` name a track with no element, from JavaScript: `slider.trackId = await editor.addTrack(…); slider.editor = editor;`. When `for` is set too, `for` wins (with a warning).
+3. With no `for` and no `trackId`, the element links to the `<daw-track>` it is nested in: the nearest one up the tree, through shadow roots (a control inside an app component's shadow root inside the track's [`slot="controls"` content](#its-own-controls-row-slotcontrols) finds it); a `<daw-editor>` on the way ends the search.
+
+A `trackId` of `''` or `undefined` counts as not set. Inside a `<daw-track>`, `trackId` without `editor` leaves the element unlinked, with one warning. `editor` without `trackId` links by nesting when `editor` is the `<daw-editor>` that track is in; otherwise (another editor, or the track in no editor) the element is unlinked, with one warning that names both editors. So a framework may set `editor` on every control it renders and leave the track to nesting. These two warnings are given after the element's property changes of one task are applied, so `trackId` set and then `editor` in the same task never warns. A nested element is linked to the track's id like a `for` element: while a handed-in arrangement holds that id, it acts on the handed-in track.
+
+The link is looked up again whenever it can change: the element connects or is moved (`moveBefore()` included; a nested element moves with its `<daw-track>`, so it follows its track into another editor), `for` / `trackId` / `editor` change, for a `for` element an element is added or removed in its tree or an `id` changes there, and `<daw-editor>` or `<daw-track>` gets defined. So the element may come before the editor in the HTML and be upgraded before the editor's code has loaded; a `<daw-track>` replaced by a new one with the same id (a framework re-render) is followed, as `<label for>` follows its control; a `<daw-track>` moved to another editor is followed there.
+
+**No track.** An element that finds no track draws its control disabled (`<daw-track-name>` draws nothing) and has the custom state `unlinked` (`:state(unlinked)`). It does not warn while it waits (the track may be parsed or defined later); it warns once when `for` names an element that is defined and is not a `<daw-track>`, or when `editor` is an element that is not a `<daw-editor>` (and in the two nesting cases above). A `for` that names a `<daw-track>` in no editor, or an element nested in one, draws the track's declaration, disabled, without `:state(unlinked)`, and links when the track is put into an editor. A track removed (by the page or `removeTrack`), taken away by an Undo, or missing from the arrangement an `editor.arrangement` swap plays is unlinked too, and enabled again with the restored mix when it comes back. A control linked by `for` remembers the track it last found: an Undo of `removeTrack()` brings the track back with no `<daw-track>`, and the control follows it through its editor. An element with that id added later is followed instead; a new `for` forgets the track; a `<daw-track>` that is still in the tree under another `id` (the page renamed it) leaves the control unlinked.
 
 **A detached editor.** While the editor is out of the page (reparented), its controls draw the kept arrangement's mix, and a change through one is drawn by another. The remove and move buttons work on it; a `<daw-track-grip>` is disabled (a drag needs the editor's drawn rows) and is enabled again when the editor is back. A control linked by `for` follows the track it remembered (its `<daw-track>`, inside the editor, is no longer in the control's tree) and finds the element again when the editor is back.
 
-**Changing the mix.** A click or a slider move calls `editor.updateTrack(trackId, …)`, as an app's own control would; the element keeps no copy of the mix and draws what the editor reports, so it follows Undo, Redo and any other change. One pointer drag or one key press (a held key included) on a slider is one undo step; each Mute or Solo click is one. A change refused by the editor does not stay on the slider. On a track still waiting for the adapter, a change goes to its declaration (what it enters with). Mute is disabled while a take records onto its track (it plays muted then). A control on the page does not select the track (the strip does). The elements fire no events of their own: the inner control's `click` and `input` reach the page from the host; read the mix from `editor.tracks` or `editor.arrangement`.
+**Changing the mix.** A click or a slider move calls `editor.updateTrack(trackId, …)`, as an app's own control would; the element keeps no copy of the mix and draws what the editor reports, so it follows Undo, Redo and any other change. One pointer drag or one key press (a held key included) on a slider is one undo step; each Mute or Solo click is one. A change refused by the editor does not stay on the slider. On a track still waiting for the adapter, a change goes to its declaration (what it enters with). Mute is disabled while a take records onto its track (it plays muted then). A control on the page does not select the track (the strip does, and a custom controls row does). The elements fire no events of their own: the inner control's `click` and `input` reach the page from the host; read the mix from `editor.tracks` or `editor.arrangement`.
 
 **Words.** Each word has three sources, in this order: the element's own; the editor's `trackControlStrings`; English.
 
@@ -419,7 +467,7 @@ Nothing else is an attribute, and the element writes none of its own. A property
 
 **The grip.** A grip anywhere on the page drags its track's row in the controls column by the pointer's movement; the release moves the track (one undo step), and Escape cancels (see [Undo and Escape During a Drag](#undo-and-escape-during-a-drag)). A grip removed or moved while its drag is in progress (a framework re-render) gets no `pointerup`: it cancels the drag, and the next drag starts as usual. A grip whose link changes during its drag (to another track, editor or `<daw-track>` element, or to none: a change of `for`, `trackId` or `editor`, or the linked `<daw-track>` replaced or removed) cancels it too, in the editor where it began. Turning `track-reordering` off cancels a drag in progress (any value set on `trackReordering` is read as a boolean). An editor in the page with no layout (`display: none`, a closed `<details>`) leaves the grip enabled, and a press on it starts no drag. The grip acts on a pointerdown only: a click or a key press on it does nothing (the move buttons are the keyboard's way).
 
-**Parts, states and focus.** `<daw-track-name>`: `part="name"` (the text, with the name as its `title`). The buttons: `part="control"` (the inner `<button>`), and focus is delegated to it (`element.focus()`). All four have `:state(unlinked)` with no track. A disabled grip or move button is dimmed. They fire no events of their own and do not select the track (the strip does).
+**Parts, states and focus.** `<daw-track-name>`: `part="name"` (the text, with the name as its `title`). The buttons: `part="control"` (the inner `<button>`), and focus is delegated to it (`element.focus()`). All four have `:state(unlinked)` with no track. A disabled grip or move button is dimmed. They fire no events of their own and do not select the track (the strip does, and a custom controls row does).
 
 ---
 
@@ -487,9 +535,10 @@ Render-less element that adds keyboard shortcuts to the editor. Must be a direct
 ```
 <daw-editor>                    ← Orchestrator (Shadow DOM)
   ├── <daw-keyboard-shortcuts>  ← Render-less, light DOM
-  ├── <daw-track>               ← Data element, light DOM
-  │     └── <daw-clip>          ← Data element, light DOM
-  ├── <daw-track-controls>      ← Visual, Shadow DOM (auto-generated)
+  ├── <daw-track>               ← Data element; Shadow DOM with one slot (controls); children stay light DOM
+  │     ├── <daw-clip>          ← Data element, light DOM
+  │     └── [slot="controls"]    ← The page's content: the track's row in the controls column
+  ├── <daw-track-controls>      ← Visual, Shadow DOM (auto-generated, one per track whose row is not custom)
   │     └── <daw-track-name>, <daw-remove-track-button>, <daw-track-grip>, <daw-move-track-button>,
   │         <daw-mute-button>, <daw-solo-button>, <daw-volume-slider>, <daw-pan-slider>
   ├── <daw-waveform>            ← Visual, Shadow DOM (auto-generated; render-mode="waveform")
@@ -505,9 +554,9 @@ Render-less element that adds keyboard shortcuts to the editor. Must be a direct
   └── <daw-record-button>
 ```
 
-**Data elements** (`<daw-track>`, `<daw-clip>`) use light DOM. They declare the editor's own arrangement: the editor reads them when a track enters, never writes their attributes and never moves them (a DOM move of a `<daw-track>` is a reorder request: it is placed after the track of the `<daw-track>` before it, one undo step; an Undo of a reorder moves no element). Their properties read the arrangement. They don't render anything visible.
+**Data elements** (`<daw-track>`, `<daw-clip>`) keep their children in the light DOM. They declare the editor's own arrangement: the editor reads them when a track enters, never writes their attributes and never moves them (a DOM move of a `<daw-track>` is a reorder request: it is placed after the track of the `<daw-track>` before it, one undo step; an Undo of a reorder moves no element). Their properties read the arrangement. `<daw-clip>` renders nothing; `<daw-track>` renders only its `slot="controls"` content (in its controls row, or where it sits when it is in no editor).
 
-**Visual elements** (`<daw-waveform>`, `<daw-piano-roll>`, `<daw-playhead>`, `<daw-ruler>`, `<daw-selection>`, `<daw-track-controls>`) use Shadow DOM and are created internally by the editor. Consumers don't create these directly. The editor mounts `<daw-waveform>` or `<daw-piano-roll>` per clip based on the parent `<daw-track>`'s `render-mode` attribute.
+**Visual elements** (`<daw-waveform>`, `<daw-piano-roll>`, `<daw-playhead>`, `<daw-ruler>`, `<daw-selection>`, `<daw-track-controls>`) use Shadow DOM and are created internally by the editor. Consumers don't create these directly, except `<daw-track-controls>`, and that rarely: inside a track's `slot="controls"` content, where its elements link by nesting, or anywhere with `trackId` + `editor`. The editor mounts `<daw-waveform>` or `<daw-piano-roll>` per clip based on the parent `<daw-track>`'s `render-mode` attribute.
 
 **The `hidden` attribute** hides `<daw-editor>`, `<daw-track-controls>`, the eight track elements, `<daw-player>` and `<daw-annotation-list>`: each sets `display` on `:host`, which would override the browser's `[hidden] { display: none }`, so each also has `:host([hidden]) { display: none; }` (#848).
 
