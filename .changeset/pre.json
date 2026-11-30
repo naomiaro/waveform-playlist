@@ -49,6 +49,7 @@
     "current-time-and-active-annotation-contexts",
     "daw-ruler-tick-pixels",
     "dawcore-arrangement-loading",
+    "dawcore-controls-slot",
     "dawcore-handed-in-arrangement",
     "dawcore-key-binding-from-core",
     "dawcore-midi-signal-doc",
