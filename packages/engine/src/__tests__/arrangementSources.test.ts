@@ -199,6 +199,27 @@ describe('sources retained by mixer history', () => {
     expect(loads.of('pending')[0].signal.aborted).toBe(false);
   });
 
+  it('loads a source an abort listener names while a carried buffer replaces a load', async () => {
+    const { arrangement, loads } = await setup([
+      track('keep', []),
+      track('t1', [loading('b', 'B')]),
+    ]);
+    // The carried buffer below ends B's load (`provide`); its abort listener adds a track naming C.
+    loads.of('B')[0].signal.addEventListener('abort', () => {
+      arrangement.addTrack(track('t2', [loading('c', 'C')]));
+    });
+    arrangement.addTrack(
+      track('t3', [clip('cb', 5 * SECOND, { src: 'B', audioBuffer: fakeBuffer() })])
+    );
+    await flush();
+
+    expect(statusOf(arrangement, 'C')).toBe('pending');
+    expect(loads.of('C').filter((call) => !call.signal.aborted)).toHaveLength(1);
+    loads.of('C')[0].resolve(fakeBuffer());
+    await flush();
+    expect(isLoaded(clipOf(arrangement, 't2', 'c'))).toBe(true);
+  });
+
   it.each(['beginTransaction', 'undo', 'redo'] as const)(
     'releases a source held by a mixer gesture when %s ends it',
     async (endGesture) => {
