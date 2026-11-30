@@ -99,6 +99,7 @@
     "provider-smaller-defects",
     "public-api-standing-rules",
     "published-from-ci",
+    "quiet-mix-sources",
     "react-19-peer-ranges",
     "react-custom-effects",
     "react-dom-forwarded-peer",
