@@ -72,6 +72,10 @@ Read before writing or changing a test in `src/__tests__` (after the skill `unit
 
 - Testing gotchas
 
+## What the Package Exports (maintainer, 2026-11-30, #971)
+
+`src/index.ts` exports the elements, the types of their public properties, methods and events (`RecordingOptions` for `startRecording`, `ExportOptions` for `exportAudio`), and what was made for use outside the editor (`AudioResumeController`, for a page's own Lit elements, #331). The test is the one the React packages pass (root `CLAUDE.md`, "Declarative Over Imperative"): a part is exported when a consumer can use it by passing only public values; it stays internal when the caller would have to supply the component's private wiring. So a handler, controller or helper the editor builds for itself, and the host or engine type it is built with, stay internal: using one means rebuilding the editor's private wiring (#971 made `splitAtPlayhead`, `ClipPointerHandler`, `PlaybackAnimationController`, `RecordingController`, `SpectrogramController` and their host and contract types internal, and also `DawTransportButton` and the `transport-capability` helpers: they pass the test, but were exported only for dawcore's own buttons and documented for no one, so they went with the rest). A new export says in its PR which consumer it is for; check the built `dist/index.d.ts` after changing the list.
+
 ## Dev Page Dependencies
 
 - **`pnpm example:dawcore-native` resolves peer packages from source** — `examples/dawcore-native/vite.config.ts` has `resolve.alias` for core, engine, transport, and `@dawcore/components` pointing to `src/index.ts`. Changes are picked up immediately without rebuilding.

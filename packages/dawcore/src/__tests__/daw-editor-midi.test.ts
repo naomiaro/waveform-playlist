@@ -459,7 +459,6 @@ describe('splitAtPlayhead on a MIDI clip (#838)', () => {
       id: 'c1',
     };
     engine.setTracks([{ ...createTrack({ name: 'Keys', kind: 'midi', clips: [clip] }), id: 't1' }]);
-    engine.selectTrack('t1');
     return engine;
   }
 
@@ -468,6 +467,7 @@ describe('splitAtPlayhead on a MIDI clip (#838)', () => {
     const engine = await engineWithMidiTrack();
     const events: CustomEvent[] = [];
     const result = splitAtPlayhead({
+      selectedTrackId: 't1',
       effectiveSampleRate: 48000,
       currentTime: 1.0,
       isPlaying: false,
@@ -502,6 +502,7 @@ describe('splitAtPlayhead on a MIDI clip (#838)', () => {
     const engine = await engineWithMidiTrack();
     const calls: string[] = [];
     const result = splitAtPlayhead({
+      selectedTrackId: 't1',
       effectiveSampleRate: 48000,
       currentTime: 1.0,
       isPlaying: true,

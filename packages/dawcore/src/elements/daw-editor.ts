@@ -1395,8 +1395,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /**
    * The editor owns the selected track (maintainer, 2026-11-29): it stores
-   * the id and gives it to the engine, which holds what it was given (split
-   * reads the engine's copy). No event: the callers say whether one fires.
+   * the id and gives it to the engine, which holds what it was given (a
+   * one-way copy: nothing in dawcore reads it back; the split reads the
+   * editor's, #971). No event: the callers say whether one fires.
    */
   _setSelectedTrackId(trackId: string | null) {
     this._selectedTrackId = trackId;
@@ -1406,8 +1407,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _handSelectionToEngine(): void {
     const engine = this._engine;
     if (!engine) return;
-    // A selected track still waiting to enter: the engine holds none (split
-    // reads its copy) until the entry hands it over.
+    // A selected track still waiting to enter: the engine holds none until
+    // the entry hands it over.
     const id =
       this._selectedTrackId !== null && this._isEntered(this._selectedTrackId)
         ? this._selectedTrackId
@@ -4638,6 +4639,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** Split the clip under the playhead on the selected track. */
   splitAtPlayhead(): boolean {
     return performSplitAtPlayhead({
+      selectedTrackId: this._selectedTrackId,
       effectiveSampleRate: this.effectiveSampleRate,
       currentTime: this.currentTime,
       isPlaying: this._isPlaying,
