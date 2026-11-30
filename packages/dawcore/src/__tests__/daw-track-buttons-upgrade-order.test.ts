@@ -39,10 +39,14 @@ describe('upgraded before <daw-editor> is defined', () => {
     const inner = (el: Any): HTMLButtonElement => el.shadowRoot.querySelector('button');
     expect(inner(byFor).disabled).toBe(true);
     expect(inner(byId).disabled).toBe(true);
-    // No conclusion: each waits for the definition it lacks.
+    // Tree mutations while undefined: each element still waits once per name.
+    document.body.appendChild(document.createElement('span'));
+    document.body.appendChild(document.createElement('span'));
+    await byFor.updateComplete;
+    // No conclusion: each waits for the definition it lacks, once.
     const waitedFor = whenDefined.mock.calls.map((c) => c[0]);
-    expect(waitedFor).toContain('daw-track');
-    expect(waitedFor).toContain('daw-editor');
+    expect(waitedFor.filter((n) => n === 'daw-track')).toHaveLength(1);
+    expect(waitedFor.filter((n) => n === 'daw-editor')).toHaveLength(1);
 
     await import('../elements/daw-editor');
     await import('../elements/daw-track');

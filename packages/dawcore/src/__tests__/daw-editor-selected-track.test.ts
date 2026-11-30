@@ -224,6 +224,28 @@ describe('the editor owns the selection across engines', () => {
     expect(engineSelection(editor)).toBe(trackEl.trackId);
   });
 
+  it('a waiting addTrack dropped by a disconnect takes its selection with it', async () => {
+    const editor: Editor = await mountEditor({ adapter: null });
+    editor.addTrack(midi('Late')).catch(() => {});
+    await tick(2);
+    const id: string = editor.tracks[0].trackId;
+    editor.selectedTrackId = id;
+    editor.remove();
+    expect(editor.tracks).toHaveLength(0);
+    expect(editor.selectedTrackId).toBeNull();
+  });
+
+  it('the engine holds no other track while the selected one waits to enter', async () => {
+    const { editor, ids } = await editorWithTracks('A');
+    editor.selectedTrackId = ids[0];
+    editor.addTrack(midi('B')).catch(() => {});
+    const waiting: string = editor.tracks[1].trackId;
+    editor.selectedTrackId = waiting;
+    // Split reads the engine's copy: it must not still name A.
+    expect(engineSelection(editor)).toBeNull();
+    await vi.waitFor(() => expect(engineSelection(editor)).toBe(waiting));
+  });
+
   it('a timeline click selection survives an engine rebuild', async () => {
     const { editor, ids } = await editorWithTracks('A', 'B');
     const seen = selectEvents(editor);

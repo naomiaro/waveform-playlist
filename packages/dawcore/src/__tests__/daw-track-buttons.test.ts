@@ -223,6 +223,18 @@ describe.each(KINDS)('<$tag> linking', ({ tag, field }) => {
     expect(inner(el).disabled).toBe(true);
   });
 
+  it('warns once when editor is an element that is not a <daw-editor>', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const el = button(tag);
+    el.trackId = 'x';
+    el.editor = document.createElement('div');
+    await place(el);
+    el.label = 'y';
+    await redrawn(el);
+    expect(hasState(el, 'unlinked')).toBe(true);
+    expect(warn.mock.calls.filter((c) => /not a <daw-editor>/.test(String(c[0])))).toHaveLength(1);
+  });
+
   it('setting for while disconnected does not throw', () => {
     const el = button(tag);
     expect(() => {
@@ -445,6 +457,16 @@ describe.each(KINDS)('<$tag> spoken name', ({ tag, key, english }) => {
     await kickEditor();
     const el = await place(button(tag, { for: 'kick' }));
     expect(nameOf(el)).toBe(`${english}, Kick`);
+  });
+
+  it('a label function is not asked for a track with an empty name', async () => {
+    const editor = await kickEditor();
+    editor.trackControlStrings = { [`${key}Label`]: (n: string) => `${n} label` };
+    const el = await place(button(tag, { for: 'kick' }));
+    expect(nameOf(el)).toBe('Kick label');
+    editor.updateTrack(kickId(editor), { name: '' });
+    await redrawn(el);
+    expect(nameOf(el)).toBe(english);
   });
 
   it('the word alone with an empty name', async () => {

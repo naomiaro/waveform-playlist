@@ -220,6 +220,21 @@ describe.each(KINDS)('<$tag>', ({ tag, field, key, english, initial, a, b }) => 
     expect(warn.mock.calls.filter((c) => /formatValue/.test(String(c[0])))).toHaveLength(1);
   });
 
+  it('a formatValue that throws a different message each time warns once', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await kickEditor();
+    const el = await slider(tag, { for: 'kick' });
+    el.formatValue = (v: number) => {
+      throw new Error('bad ' + v);
+    };
+    await el.updateComplete;
+    for (const v of [a, b, initial]) {
+      editor.updateTrack(editor.tracks[0].trackId, { [field]: v });
+      await redrawn(el);
+    }
+    expect(warn.mock.calls.filter((c) => /formatValue/.test(String(c[0])))).toHaveLength(1);
+  });
+
   it('follows undo: the input value changes', async () => {
     const editor = await kickEditor();
     const el = await slider(tag, { for: 'kick' });

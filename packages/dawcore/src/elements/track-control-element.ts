@@ -137,7 +137,10 @@ export abstract class TrackControlElement extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
-    if (this._connection.signal.aborted) this._connection = new AbortController();
+    if (this._connection.signal.aborted) {
+      this._connection = new AbortController();
+      this._awaitedDefinitions = new Set();
+    }
     this._contentObserver = new MutationObserver(() => this.requestUpdate());
     this._contentObserver.observe(this, { childList: true, characterData: true, subtree: true });
     this._relink();
@@ -217,6 +220,17 @@ export abstract class TrackControlElement extends LitElement {
 
   private _resolveTrackId(): Link | null {
     if (!this.trackId || !this.editor) return null;
+    if (this.editor.localName !== 'daw-editor') {
+      warnOnce(
+        this,
+        '[dawcore] <' +
+          this.localName +
+          '>: editor is a <' +
+          this.editor.localName +
+          '>, not a <daw-editor>'
+      );
+      return null;
+    }
     const host = this._hostOf(this.editor);
     if (!host) return null;
     const trackEl =
@@ -235,10 +249,16 @@ export abstract class TrackControlElement extends LitElement {
     return host;
   }
 
+  /** The definitions this connection waits for (one wait per name). */
+  private _awaitedDefinitions = new Set<string>();
+
   private _whenDefined(name: string): void {
+    if (this._awaitedDefinitions.has(name)) return;
+    this._awaitedDefinitions.add(name);
     const signal = this._connection.signal;
     customElements.whenDefined(name).then(
       () => {
+        this._awaitedDefinitions.delete(name);
         if (!signal.aborted) this._relink();
       },
       () => {}
@@ -338,7 +358,8 @@ export abstract class TrackControlElement extends LitElement {
     const content = this._content;
     if (content) return join(content);
     const strings = this._strings;
-    const fromLabel = strings[LABEL_OF[key]]?.(trackName);
+    // No label function for a nameless track: the word alone (step 5).
+    const fromLabel = trackName ? strings[LABEL_OF[key]]?.(trackName) : undefined;
     if (fromLabel) return fromLabel;
     if (strings.supplied.has(key)) return join(strings[key]);
     return join(ENGLISH_NAMES[key]);

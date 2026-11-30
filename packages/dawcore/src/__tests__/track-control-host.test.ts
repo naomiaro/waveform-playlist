@@ -184,6 +184,28 @@ describe('the track-control channel', () => {
     expect(hostOf(editor)._trackControlState(id)?.name).toBe('Kick');
   });
 
+  it('notifies when a waiting track is removed', async () => {
+    const editor: Editor = await mountEditor({ adapter: null });
+    editor.addTrack({ name: 'Late', midi: { notes: NOTES } }).catch(() => {});
+    await tick(2);
+    const id: string = editor.tracks[0].trackId;
+    const listener = listen(editor);
+    editor.removeTrack(id);
+    expect(listener).toHaveBeenCalled();
+    expect(hostOf(editor)._trackControlState(id)).toBeNull();
+  });
+
+  it('notifies when a disconnect drops a waiting addTrack', async () => {
+    const editor: Editor = await mountEditor({ adapter: null });
+    editor.addTrack({ name: 'Late', midi: { notes: NOTES } }).catch(() => {});
+    await tick(2);
+    const id: string = editor.tracks[0].trackId;
+    const listener = listen(editor);
+    editor.remove();
+    expect(listener).toHaveBeenCalled();
+    expect(hostOf(editor)._trackControlState(id)).toBeNull();
+  });
+
   it('null for an id the editor neither holds nor waits for', async () => {
     const { editor } = await editorWithTrack();
     expect(hostOf(editor)._trackControlState('nope')).toBeNull();

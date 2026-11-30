@@ -102,7 +102,8 @@ function problem(key: string, detail: string): string {
 
 /**
  * Wrap an app function so a throw or a value that is not a string gives
- * `fallback(arg)` instead, with one warning per key on `warnTarget`.
+ * `fallback(arg)` instead, with one warning per wrapped function (the first
+ * problem's text; a drag would otherwise warn at every value).
  */
 function guarded<A>(
   key: string,
@@ -110,13 +111,19 @@ function guarded<A>(
   fallback: (arg: A) => string,
   warnTarget: Element
 ): (arg: A) => string {
+  let warned = false;
+  const warn = (detail: string) => {
+    if (warned) return;
+    warned = true;
+    warnOnce(warnTarget, problem(key, detail));
+  };
   return (arg: A) => {
     try {
       const out = fn(arg);
       if (typeof out === 'string') return out;
-      warnOnce(warnTarget, problem(key, 'returned ' + typeof out + ', not a string'));
+      warn('returned ' + typeof out + ', not a string');
     } catch (err) {
-      warnOnce(warnTarget, problem(key, 'threw (' + String(err) + ')'));
+      warn('threw (' + String(err) + ')');
     }
     return fallback(arg);
   };
@@ -140,6 +147,8 @@ export function resolveTrackControlStrings(
   for (const key of WORD_KEYS) {
     const word = given[key];
     if (word === undefined) continue;
+    // An empty word is no word: the default stays, and nothing is supplied.
+    if (typeof word === 'string' && word.trim() === '') continue;
     if (typeof word === 'string') {
       resolved[key] = word;
       supplied.add(key);

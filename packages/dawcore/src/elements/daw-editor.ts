@@ -1348,8 +1348,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
   private _handSelectionToEngine(): void {
     const engine = this._engine;
     if (!engine) return;
-    const id = this._selectedTrackId;
-    if (id !== null && !this._isEntered(id)) return;
+    // A selected track still waiting to enter: the engine holds none (split
+    // reads its copy) until the entry hands it over.
+    const id =
+      this._selectedTrackId !== null && this._isEntered(this._selectedTrackId)
+        ? this._selectedTrackId
+        : null;
     if (engine.getState().selectedTrackId !== id) engine.selectTrack(id);
   }
   /** Whether `editor.tracks` lists the track: in the arrangement, or waiting to enter. */
@@ -2013,6 +2017,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
         new Error('<daw-editor> was disconnected before the file entered')
       );
     }
+    // Those tracks are gone: no delivery says so.
+    this._clearSelectionIfUnlisted();
+    this._notifyTrackControls();
     this._childObserver?.disconnect();
     this._childObserver = null;
     // `_trackElements` is kept (#917): the build on a fresh adapter can run
@@ -2249,8 +2256,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost {
       }
     }
     // A waiting track's removal is reported by no delivery (nor one on a
-    // detached editor, which follows nothing): the selection goes with it.
+    // detached editor, which follows nothing): the selection goes with it,
+    // and the controls linked to it are told.
     this._clearSelectionIfUnlisted();
+    this._notifyTrackControls();
     this._recomputeDuration();
     // Recompute zoom floor from remaining cached WaveformData scales
     this._recomputeZoomFloor();

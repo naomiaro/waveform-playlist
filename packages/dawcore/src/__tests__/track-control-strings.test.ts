@@ -124,6 +124,31 @@ describe('resolveTrackControlStrings', () => {
     expect(warnings).toHaveLength(1);
   });
 
+  it('one warning per function, also when the thrown message changes', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const r = resolveTrackControlStrings(
+      {
+        formatPan: (v) => {
+          throw new Error('bad ' + v);
+        },
+      },
+      target()
+    );
+    for (const v of [0.1, 0.2, 0.3]) {
+      r.formatPan(v);
+      r.formatPanText(v);
+    }
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toMatch(/formatPan.*bad 0\.1/);
+  });
+
+  it('an empty word is not supplied', () => {
+    const r = resolveTrackControlStrings({ mute: '', solo: '  ' }, target());
+    expect(r.mute).toBe('M');
+    expect(r.solo).toBe('S');
+    expect([...r.supplied]).toEqual([]);
+  });
+
   it('a function that returns no string falls back like one that throws', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const r = resolveTrackControlStrings(
