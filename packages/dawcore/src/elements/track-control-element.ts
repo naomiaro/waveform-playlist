@@ -238,14 +238,20 @@ export abstract class TrackControlElement extends LitElement {
     const remembered = this._remembered;
     if (!remembered) return null;
     const { editor, trackId } = remembered;
-    const elementHere =
-      editor.getRootNode() === this.getRootNode() &&
-      [...editor.querySelectorAll('daw-track')].some(
+    const trackEl =
+      ([...editor.querySelectorAll('daw-track')].find(
         (el) => isUpgradedTrack(el) && el.trackId === trackId
-      );
-    if (elementHere) return null;
+      ) as TrackElementLike | undefined) ?? null;
+    if (trackEl && editor.getRootNode() === this.getRootNode()) {
+      // Renamed by the page: the link is gone for good (not followed again
+      // if the element is later removed and its track restored).
+      this._remembered = null;
+      return null;
+    }
     const host = this._hostOf(editor);
-    return host ? { trackId: remembered.trackId, host, trackEl: null } : null;
+    // On an editor out of the page the element is still there: its
+    // declaration changes (daw-track-update) are followed through it.
+    return host ? { trackId, host, trackEl } : null;
   }
 
   private _resolveTrackId(): Link | null {

@@ -277,6 +277,31 @@ describe.each(KINDS)('<$tag> linking', ({ tag, field }) => {
     expect(hasState(el, 'unlinked')).toBe(true);
   });
 
+  it("a remembered link follows a waiting track's declaration while the editor is out of the page", async () => {
+    const editor = await kickEditor(null);
+    const el = await place(button(tag, { for: 'kick' }));
+    editor.remove();
+    await redrawn(el);
+    expect(inner(el).getAttribute('aria-pressed')).toBe('false');
+    editor.querySelector('#kick').setAttribute(field, '');
+    await redrawn(el);
+    expect(inner(el).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('a rename is not forgotten when the renamed element is then removed', async () => {
+    const editor = await kickEditor();
+    const el = await place(button(tag, { for: 'kick' }));
+    const kickEl = editor.querySelector('#kick');
+    kickEl.id = 'renamed';
+    await redrawn(el);
+    expect(hasState(el, 'unlinked')).toBe(true);
+    editor.removeTrack(kickEl.trackId);
+    await vi.waitFor(() => expect(editor.tracks).toHaveLength(0));
+    editor.engine.undo();
+    await redrawn(el);
+    expect(hasState(el, 'unlinked')).toBe(true);
+  });
+
   it('an id change unlinks', async () => {
     const editor = await kickEditor();
     const el = await place(button(tag, { for: 'kick' }));

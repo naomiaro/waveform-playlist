@@ -9,7 +9,14 @@
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { createArrangement } from '@waveform-playlist/engine';
-import { appendTrackElement, mountEditor, tick } from './helpers/editor-harness';
+import {
+  appendTrackElement,
+  makeFakeAdapter,
+  mountEditor,
+  stubFetch,
+  stubPeakPipeline,
+  tick,
+} from './helpers/editor-harness';
 
 beforeAll(async () => {
   await import('../elements/daw-editor');
@@ -66,6 +73,49 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
     expect(ids(handed)).not.toContain(id);
     expect(ids(own)).toContain(id);
     expect(kick.isConnected).toBe(true);
+  });
+
+  it('removeTrack of a shared id keeps what the page track needs; a reparent registers nothing twice', async () => {
+    const { editor, own, kick } = await sharedSetup();
+    const id = kick.trackId;
+    editor.removeTrack(id);
+    await tick(2);
+    expect(editor._extras.has(id)).toBe(true);
+    editor.remove();
+    document.body.appendChild(editor);
+    editor.adapter = makeFakeAdapter().adapter;
+    await tick(3);
+    editor.arrangement = null;
+    await tick(2);
+    expect(editor.arrangement).toBe(own);
+    expect(editor.tracks.map((t: Any) => t.trackId).filter((t: string) => t === id)).toHaveLength(
+      1
+    );
+    expect(editor._pending.has(id)).toBe(false);
+  });
+
+  it('a page removal of a shared id leaves an addClip waiting on the played track', async () => {
+    const fake = makeFakeAdapter();
+    stubFetch({ '/a.wav': 'ok' });
+    fake.holdDecode('/a.wav');
+    const editor: Any = await mountEditor({
+      adapter: fake.adapter,
+      before: (e) => stubPeakPipeline(e),
+    });
+    const kick = await appendTrackElement(editor, { name: 'Kick' });
+    const id = kick.trackId;
+    const handed = createArrangement({ tracks: editor.arrangement.getTracks() });
+    editor.arrangement = handed;
+    let outcome = 'pending';
+    editor.addClip(id, { src: '/a.wav' }).then(
+      () => (outcome = 'resolved'),
+      (e: Error) => (outcome = 'rejected: ' + e.message)
+    );
+    await tick(2);
+    kick.remove();
+    await tick(3);
+    expect(outcome).toBe('pending');
+    expect(handed.getTracks().find((t: Any) => t.id === id)?.clips).toHaveLength(1);
   });
 
   it("the strip's remove button of a shared id does the same", async () => {
