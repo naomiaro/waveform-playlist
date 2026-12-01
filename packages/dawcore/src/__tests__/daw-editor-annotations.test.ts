@@ -204,6 +204,68 @@ describe('<daw-editor> annotation lanes', () => {
     editor.remove();
   });
 
+  it('a tempo change during a drag cancels it before the sweep (decision 9)', async () => {
+    const editor = await makeEditor(1, { 'indefinite-playback': '' });
+    editor.innerHTML +=
+      '<daw-annotation-track id="lane" editable link-endpoints>' +
+      '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
+      '<daw-annotation id="b" start-tick="5760" end-tick="9600">B</daw-annotation>' +
+      '</daw-annotation-track>';
+    await flush();
+    await editor.updateComplete;
+    const track = editor.querySelector('#lane');
+    const drag = editor._annotationDrag;
+    const pointer = (clientX: number) => ({
+      target: editor.shadowRoot!.querySelector(
+        '.annotation-box[data-annotation-id="a"] .annotation-boundary[data-edge="end"]'
+      ),
+      clientX,
+      pointerId: 1,
+      button: 0,
+      stopPropagation() {},
+      preventDefault() {},
+    });
+    const dragAEnd = () => {
+      drag.onPointerDown(pointer(500), track);
+      drag._onPointerMove(pointer(547)); // about +1 s (46.875 px per second)
+      expect(track.annotations[0].end).toBeGreaterThan(3.9);
+    };
+    const noneInverted = () =>
+      expect(track.annotations.every((x: { start: number; end: number }) => x.start <= x.end)).toBe(
+        true
+      );
+
+    // bpm: a seconds drag that carries the tick-based b (120 BPM, ppqn 960: 3 s = 5760 ticks).
+    dragAEnd();
+    expect(track.annotations[1].start).toBe(track.annotations[0].end);
+    editor.bpm = 60;
+    await editor.updateComplete;
+    await flush();
+    expect(drag.isActive).toBe(false);
+    expect(track.annotations).toMatchObject([
+      { id: 'a', start: 1, end: 3 },
+      { id: 'b', startTick: 5760, endTick: 9600, start: 6, end: 10 },
+    ]);
+    noneInverted();
+
+    // ppqn
+    await editor.updateComplete;
+    dragAEnd();
+    editor.ppqn = 480;
+    expect(drag.isActive).toBe(false);
+    expect(track.annotations[0]).toMatchObject({ start: 1, end: 3 });
+    expect(track.annotations[1]).toMatchObject({ start: 12, end: 20 });
+    noneInverted();
+
+    // a tempo callback (one set already counts)
+    await editor.updateComplete;
+    dragAEnd();
+    editor.ticksToSeconds = (t: number) => t / 480;
+    expect(drag.isActive).toBe(false);
+    expect(track.annotations[0]).toMatchObject({ start: 1, end: 3 });
+    editor.remove();
+  });
+
   it('box-label id hides generated ids', async () => {
     const editor = await makeEditor();
     const uuidForm = 'annotation-0f8fad5b-d9cb-469f-a165-70867728950e';

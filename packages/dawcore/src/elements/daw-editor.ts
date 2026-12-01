@@ -645,8 +645,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (value == null) return;
     this._ppqn = value;
     this.requestUpdate('ppqn', old);
-    // The seconds of tick-based annotations follow (#983, the sweep's triggers).
-    if (value !== old) this._annotations.deriveSecondsCaches();
+    // The seconds of tick-based annotations follow (#983, the sweep's
+    // triggers); a drag in progress is cancelled first (decision 9).
+    if (value !== old) {
+      this._annotationDrag.cancel();
+      this._annotations.deriveSecondsCaches();
+    }
   }
   private _ppqn = 960;
   @property({ type: String, attribute: 'snap-to' })
@@ -679,10 +683,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (fn !== old) this._onTempoCallbackSet();
   }
   private _ticksToSecondsFn: ((ticks: number) => number) | undefined = undefined;
-  /** A tempo callback changed: the seconds of tick-based annotations follow
-   *  (#983). Not while only one of the two is set: a page setting both sets
-   *  one first, and a sweep then would give the missing-callback warning. */
+  /** A tempo callback changed: a drag in progress is cancelled (decision 9)
+   *  and the seconds of tick-based annotations follow (#983). No sweep while
+   *  only one of the two is set: a page setting both sets one first, and a
+   *  sweep then would give the missing-callback warning. */
   private _onTempoCallbackSet(): void {
+    this._annotationDrag.cancel();
     if (!this._secondsToTicksFn !== !this._ticksToSecondsFn) return;
     this._annotations.deriveSecondsCaches();
   }
@@ -3921,6 +3927,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // re-derive the seconds caches (write-only-on-change; loop-safe).
     if (engineState.bpm !== this._lastAnnotationBpm) {
       this._lastAnnotationBpm = engineState.bpm;
+      // Decision 9: a drag in progress is cancelled before the sweep.
+      this._annotationDrag.cancel();
       this._annotations.deriveSecondsCaches();
     }
   }

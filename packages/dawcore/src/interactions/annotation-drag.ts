@@ -13,8 +13,6 @@ import {
   tickSpaceData,
 } from '../annotations/boundary-merge';
 import type { EdgeConverters, EdgeUnit } from '../annotations/boundary-merge';
-import { followHolder, followIds } from '../annotations/holder-ids';
-import type { IdsChange } from '../annotations/track-flush';
 import { DRAG_THRESHOLD } from './constants';
 
 export interface AnnotationDragHost {
@@ -44,7 +42,7 @@ interface DragState {
   moved: boolean;
   /** Boundary drag only (null = box click candidate). */
   edge: 'start' | 'end' | null;
-  /** The dragged annotation's id; follows a true rename (spec "Ids", holders). */
+  /** The dragged annotation's id (a rename cancels the drag, decision 9). */
   annotationId: string;
   /** 'ticks' when the dragged annotation is tick-based; 'seconds' otherwise. */
   mode: EdgeUnit;
@@ -58,6 +56,31 @@ interface DragState {
   /** Edge time at drag start (boundary drags). Ticks in 'ticks' mode,
    * seconds in 'seconds' mode. */
   edgeTime: number;
+}
+
+/** True when `test` holds for an id of the drag's snapshot (touched and dragged ids included). */
+function inSnapshot(drag: DragState, test: (id: string) => boolean): boolean {
+  return drag.snapshot.some((a) => test(a.id));
+}
+
+/**
+ * The drag with the ids a flush's re-keys gave its annotations (old → new, a swap
+ * included), so a cancel after the rename puts the edges back on the same
+ * annotations. (A snapshot id another annotation is renamed to cannot be left
+ * unmapped: its own annotation left first, and `onBeforeRemove` cancelled then.)
+ */
+function rekeyed(drag: DragState, renamed: ReadonlyMap<string, string>): DragState {
+  if (renamed.size === 0) return drag;
+  const idOf = (id: string) => renamed.get(id) ?? id;
+  const follow = (list: readonly AnnotationData[]) =>
+    list.map((a) => (renamed.has(a.id) ? { ...a, id: idOf(a.id) } : a));
+  return {
+    ...drag,
+    annotationId: idOf(drag.annotationId),
+    snapshot: follow(drag.snapshot),
+    origin: follow(drag.origin),
+    touched: new Set([...drag.touched].map(idOf)),
+  };
 }
 
 /**
@@ -137,41 +160,29 @@ export class AnnotationDragHandler {
   };
 
   /**
-   * The holder rule for the drag (spec "Ids", R7): the annotation's removal
-   * cancels the drag synchronously, before the removal commits; after a
-   * flush, a true rename is followed. Returns the unsubscribe.
+   * Decision 9: the drag is cancelled, every touched edge put back first,
+   * when an annotation of its snapshot leaves the track (removed or moved
+   * away: synchronously, before the commit, R7) or is renamed (after the
+   * flush that renamed it: the edges go back on the renamed annotations).
+   * Returns the unsubscribe.
    */
   private _watchIds(drag: DragState): () => void {
     const owner = drag.track._owner;
     const offRemove = owner.onBeforeRemove((ids) => {
-      if (this._drag === drag && ids.has(drag.annotationId)) this._restoreAndTeardown(drag);
+      if (this._drag === drag && inSnapshot(drag, (id) => ids.has(id))) {
+        this._restoreAndTeardown(drag);
+      }
     });
-    const offIds = owner.onIdsChanged((change) => this._onIdsChanged(drag, change));
+    const offIds = owner.onIdsChanged((change) => {
+      const changed = (id: string) => change.renamed.has(id) || change.removed.has(id);
+      if (this._drag === drag && inSnapshot(drag, changed)) {
+        this._restoreAndTeardown(rekeyed(drag, change.renamed));
+      }
+    });
     return () => {
       offRemove();
       offIds();
     };
-  }
-
-  /** After a flush that renamed or removed ids (the listener runs after its commit). */
-  private _onIdsChanged(drag: DragState, change: IdsChange): void {
-    if (this._drag !== drag) return;
-    // "Gone" is judged on the final list (no second flush: a read inside a
-    // flush sees the committed list).
-    const held = new Set(drag.track._owner.list().map((a) => a.id));
-    const id = followHolder(drag.annotationId, change, held);
-    const snapshot = followIds(drag.snapshot, change, held);
-    // Gone and not renamed (its removal already cancelled the drag, R7):
-    // nothing is put back.
-    if (id === null || !snapshot.some((a) => a.id === id)) {
-      this._teardown();
-      return;
-    }
-    const touched = [...drag.touched].map((t) => followHolder(t, change, held));
-    drag.annotationId = id;
-    drag.snapshot = snapshot;
-    drag.origin = followIds(drag.origin, change, held);
-    drag.touched = new Set(touched.filter((t): t is string => t !== null));
   }
 
   /** Non-private (underscore convention) so tests can drive moves directly. */
