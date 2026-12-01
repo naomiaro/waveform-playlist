@@ -1,0 +1,279 @@
+/**
+ * The owner of one `<daw-annotation-track>`'s annotations (#983): a core
+ * `AnnotationStore`, a life-long `MutationObserver` on the host, the flush that enters
+ * its `<daw-annotation>` children (track-flush.ts), the removal stash, the element links,
+ * moves between tracks, the selection, `daw-annotation-update` and the hooks of the
+ * end-of-task judgement (track-judgement.ts). Internal: not exported from the package.
+ * The design: `packages/dawcore/notes/elements.md`, "Element Types", the entry "The
+ * track owns its annotations".
+ */
+import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
+import type { Carried } from './reconcile';
+import { mayStillBeParsing } from './parsing';
+import type { AnnotationChild } from './track-records';
+import { applyRequest, frozenList, replaceById, sortByStart } from './track-patch';
+import type { AnnotationRequest } from './track-patch';
+import { UpdateDispatcher } from './track-events';
+import { TrackFlush } from './track-flush';
+import type { IdsChange, Result } from './track-flush';
+import { changedDuringJudgement, registerJudgementPort, runJudgement } from './track-judgement';
+import { detachedBy, dropStashes, forgetStash, hostOwnerOfChild } from './track-registry';
+import { hostOwners, keepStash } from './track-registry';
+import { linkOwners, stashOf, stashValues, stashedElements, waitingStash } from './track-registry';
+
+export type { AnnotationChild } from './track-records';
+export type { AnnotationRequest } from './track-patch';
+export { ownerForHost, ownerOf } from './track-registry';
+
+/**
+ * The owner of a `<daw-annotation-track>`, made with the element. The element keeps it
+ * private (it is not in the package's declarations); the editor's controller, the drag
+ * and the list reach it here. Throws for an element that has none (not upgraded).
+ */
+export function trackOwner(track: Element): TrackAnnotations {
+  const owner = hostOwners.get(track);
+  if (!owner) throw new Error('[dawcore] <daw-annotation-track> is not upgraded: no annotations');
+  return owner;
+}
+
+export class TrackAnnotations extends TrackFlush {
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private viewSource: readonly AnnotationData[] | null = null;
+  private viewList: readonly AnnotationData[] = [];
+
+  /** The page's view, a frozen array of frozen items, the same until a change. */
+  readonly view: Pick<AnnotationStore, 'getAnnotations' | 'subscribe'> = {
+    getAnnotations: () => this.frozenView(),
+    subscribe: (listener) => this.store.subscribe(listener),
+  };
+
+  constructor(host: HTMLElement) {
+    super(host);
+    hostOwners.set(host, this);
+    const updates = new UpdateDispatcher(
+      () => this.store.getAnnotations(),
+      (id) => this.links.elementFor(id)
+    );
+    this.store.subscribe(() => updates.schedule());
+    registerJudgementPort(this, {
+      begin: () => this.beginJudging(),
+      judgeFlush: () => this.runFlush('judge'),
+      end: () => this.endJudging(),
+      related: () => this.related(),
+      blockedMoves: (judged) => this.blockedMoves(judged),
+      collectRelease: (el) => this.collectRelease(el),
+      handOff: (moves) => this.handOff(moves),
+    });
+  }
+
+  protected get self(): TrackAnnotations {
+    return this;
+  }
+
+  /** The `<daw-annotation-track>` this owner belongs to. */
+  get trackElement(): HTMLElement {
+    return this.host;
+  }
+
+  // --- Reads ---
+
+  /** Flush, then the list sorted by start (the store's frozen array). */
+  list(): readonly AnnotationData[] {
+    this.flush();
+    return this.store.getAnnotations();
+  }
+
+  /** Flush; the linked annotation (or stashed values while a move waits), else null. */
+  liveData(el: Element): AnnotationData | null {
+    this.flushAround(el);
+    const owner = linkOwners.get(el);
+    if (owner) return owner.linkedData(el);
+    const stash = waitingStash(el);
+    return stash ? stashValues(el, stash).data : null;
+  }
+
+  /** An element read flushes the track it is linked to and the one it is a child of. */
+  private flushAround(el: Element): void {
+    this.flush();
+    linkOwners.get(el)?.flush();
+    hostOwnerOfChild(el)?.flush();
+  }
+
+  subscribe(listener: () => void): () => void {
+    return this.store.subscribe(listener);
+  }
+
+  /** Called synchronously before ids leave this store (removal, move-out): a drag cancels here. */
+  onBeforeRemove(listener: (ids: ReadonlySet<string>) => void): () => void {
+    return this.beforeRemove.add(listener);
+  }
+
+  /** Called after a flush that renamed or removed ids (holders: selection, drag, list edit). */
+  onIdsChanged(listener: (change: IdsChange) => void): () => void {
+    return this.idsChanged.add(listener);
+  }
+
+  get selectedId(): string | null {
+    this.flush();
+    return this.selection.current;
+  }
+
+  set selectedId(value: string | null) {
+    this.selection.select(value, this.list());
+  }
+
+  /**
+   * The values a request on `el` would change here, read WITHOUT a flush (a number set
+   * does not flush): the linked annotation, or the stash it waits with.
+   */
+  requestTarget(el: Element): AnnotationData | null {
+    if (linkOwners.get(el) === this) return this.linkedData(el);
+    const stash = waitingStash(el);
+    return stash?.owner === this ? stashValues(el, stash).data : null;
+  }
+
+  // --- Writes ---
+
+  /**
+   * A `<daw-annotation>` child connected: an upgrade gives the observer no record, so
+   * a flush is marked due (a read in this task sees the child) and runs in a microtask.
+   */
+  childConnected(): void {
+    this.queueFlush();
+  }
+
+  /** A page request on a live element (synchronous, does NOT flush). No-op otherwise. */
+  request(el: Element, change: AnnotationRequest): void {
+    const id = linkOwners.get(el) === this ? this.links.idOf(el) : undefined;
+    if (id !== undefined) {
+      this.store.update((current) => replaceById(current, id, (a) => applyRequest(a, change)));
+      return;
+    }
+    const stash = waitingStash(el);
+    if (stash?.owner === this) {
+      const values = stashValues(el, stash);
+      const data = applyRequest(values.data, change);
+      keepStash(this, el, { ...values, data }, el.textContent ?? '');
+    }
+  }
+
+  /** Library write: flushes first, then one `store.update`; `fn` must use only `current`. */
+  write(fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]): void {
+    this.flush();
+    this.store.update((current) => {
+      const next = fn(current);
+      return next === current ? current : sortByStart(next);
+    });
+  }
+
+  /** Synchronous move take-over (element connected into this track while live elsewhere). */
+  takeOver(el: Element): void {
+    const from = linkOwners.get(el);
+    if (from && from !== this) from.flush();
+    this.needsFlush = true;
+    this.flush();
+  }
+
+  // --- The judgement's hooks (the rounds are track-judgement.ts) ---
+
+  protected scheduleJudgement(): void {
+    if (this.judging || this.timer !== null) return;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      runJudgement(this);
+    }, 0);
+  }
+
+  /** The judgement starts: no timer of its own, and a read flush first. */
+  private beginJudging(): void {
+    this.judging = true;
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
+    this.needsFlush = true;
+    this.flush();
+  }
+
+  /** The judgement ends: the stash goes, except values an element still waits with. */
+  private endJudging(): void {
+    dropStashes(
+      this,
+      (el) => hostOwnerOfChild(el)?.waiting.includes(el as AnnotationChild) ?? false
+    );
+    this.judging = false;
+    const changed = changedDuringJudgement(this);
+    if (changed || this.waiting.length > 0 || this.moveOuts.length > 0) this.scheduleJudgement();
+  }
+
+  /** Tracks this one's judgement involves: where its moves and stashes wait, and back. */
+  private related(): TrackAnnotations[] {
+    const owners = new Set<TrackAnnotations>();
+    const add = (owner: TrackAnnotations | undefined) => {
+      if (owner && owner !== this) owners.add(owner);
+    };
+    for (const el of [...this.moveOuts, ...stashedElements(this)]) add(hostOwnerOfChild(el));
+    for (const el of this.waiting) {
+      add(linkOwners.get(el));
+      add(stashOf(el)?.owner);
+    }
+    return [...owners];
+  }
+
+  /** Moves still waiting in a judged track for a reason other than parsing. */
+  private blockedMoves(judged: ReadonlySet<TrackAnnotations>): AnnotationChild[] {
+    return this.moveOuts.filter((el) => {
+      const to = hostOwnerOfChild(el);
+      if (!to || !judged.has(to) || changedDuringJudgement(to)) return false;
+      return to.waiting.includes(el) && !mayStillBeParsing(to.host, el);
+    });
+  }
+
+  /** Moves the judgement hands off (a swap completes); their values wait in this track's stash. */
+  private handOff(moves: ReadonlyArray<{ el: AnnotationChild; carried: Carried | null }>): void {
+    const ids = new Set<string>();
+    const moved: AnnotationChild[] = [];
+    for (const { el, carried } of moves) {
+      const id = this.links.idOf(el);
+      // A subscriber of an earlier hand-off may have moved it again: only a move-out goes.
+      const to = hostOwnerOfChild(el);
+      if (id === undefined || !carried || !to || to === this) continue;
+      keepStash(this, el, carried, el.textContent ?? '');
+      ids.add(id);
+      moved.push(el);
+    }
+    if (moved.length > 0) this.removeMoved(moved, ids);
+  }
+
+  protected unsettled(result: Result): boolean {
+    const stashed = stashedElements(this).length > 0;
+    const asked = result.refusedRekeys.length > 0;
+    return stashed || asked || this.waiting.length > 0 || this.moveOuts.length > 0;
+  }
+
+  /** Detach and warn for refused entries (a refused move also drops the annotation). */
+  protected judgeRefusals(result: Result): void {
+    for (const { element, id, heldBy } of result.refused) {
+      // One refusing track at a time: an earlier refuser forgets the element.
+      const previous = detachedBy.get(element);
+      if (previous && previous !== this) previous.clearDetached(element);
+      this.detached.add(element);
+      detachedBy.set(element, this);
+      element._setDetached(true);
+      this.warnings.entry(element, id, heldBy);
+      const from = linkOwners.get(element);
+      if (from && from !== this) from.releaseTo(element);
+      forgetStash(element);
+    }
+    for (const { element, wanted, heldBy } of result.refusedRekeys) {
+      this.warnings.rekey(element, this.links.idOf(element) ?? '', wanted, heldBy);
+    }
+  }
+
+  private frozenView(): readonly AnnotationData[] {
+    const list = this.list();
+    if (list !== this.viewSource) {
+      this.viewSource = list;
+      this.viewList = frozenList(list);
+    }
+    return this.viewList;
+  }
+}

@@ -1,0 +1,67 @@
+/** A track's selection, a holder of an id: it follows a rename and clears when its id goes. Internal. */
+import type { AnnotationData } from '@waveform-playlist/core';
+import { dispatchSelect } from './track-events';
+import { copyAnnotation } from './track-patch';
+
+export class TrackSelection {
+  private id: string | null = null;
+
+  constructor(
+    private readonly host: Element,
+    private readonly read: () => readonly AnnotationData[]
+  ) {}
+
+  get current(): string | null {
+    return this.id;
+  }
+
+  /** The page's set, checked against `list` (already flushed by the caller). */
+  select(value: string | null, list: readonly AnnotationData[]): void {
+    if (value !== null && !list.some((a) => a.id === value)) {
+      console.warn(
+        '[dawcore] daw-annotation-track: unknown annotation id "' + value + '" — selection ignored'
+      );
+      return;
+    }
+    if (value === this.id) return;
+    this.id = value;
+    this.announce();
+  }
+
+  /**
+   * The holder rule after a flush: keep an id the list still holds, follow a true
+   * rename, else clear; a stashed annotation returning to this track selects again.
+   * Set before the commit; returns true when the caller announces after it.
+   */
+  settle(
+    next: readonly AnnotationData[],
+    renamed: ReadonlyMap<string, string>,
+    carriedSelected: readonly string[]
+  ): boolean {
+    let id = this.id;
+    if (id !== null && !next.some((a) => a.id === id)) id = renamed.get(id) ?? null;
+    if (id === null && carriedSelected.length > 0) id = carriedSelected[0];
+    const changed = id !== this.id;
+    this.id = id;
+    return changed;
+  }
+
+  /** Put back after a failed commit (no event: nothing was announced). */
+  restore(id: string | null): void {
+    this.id = id;
+  }
+
+  /** Clears the selection when it is `id`; returns true when the caller announces. */
+  clearIf(id: string): boolean {
+    if (this.id !== id) return false;
+    this.id = null;
+    return true;
+  }
+
+  /** `daw-annotation-select` on the host, with a fresh copy of the selected annotation. */
+  announce(): void {
+    const id = this.id;
+    const selected = id === null ? undefined : this.read().find((a) => a.id === id);
+    dispatchSelect(this.host, selected ? copyAnnotation(selected) : null);
+  }
+}

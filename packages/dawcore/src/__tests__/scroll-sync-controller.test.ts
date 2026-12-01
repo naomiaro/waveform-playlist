@@ -163,7 +163,7 @@ describe('ScrollSyncController', () => {
     sa.scrollLeft = 50;
     const warnSpy = vi.spyOn(console, 'warn');
     expect(() => sa.dispatchEvent(new Event('scroll'))).not.toThrow();
-    // Fix 1: warns once when scrolled and x target is missing
+    // Warns once when scrolled and x target is missing
     expect(warnSpy).toHaveBeenCalledTimes(1);
     expect(warnSpy.mock.calls[0][0]).toContain('.ruler-content');
     // String(-0) === '0', so a zero scrollTop renders as plain 0px.

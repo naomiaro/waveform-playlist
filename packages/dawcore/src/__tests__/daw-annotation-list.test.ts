@@ -5,6 +5,8 @@ import '../elements/daw-annotation-track';
 import '../elements/daw-annotation-list';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import type { DawAnnotationListElement } from '../elements/daw-annotation-list';
+import { hostOwners } from '../annotations/track-registry';
+import { trackOwner } from '../annotations/track-annotations';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -41,12 +43,13 @@ describe('<daw-annotation-list>', () => {
   it('re-renders when an annotation attribute changes (dual-view sync)', async () => {
     const el = track.querySelector('#b') as HTMLElement & { end: number };
     await (el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
-    el.end = 9;
+    el.setAttribute('end', '9');
     await (el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
     await flush();
     await list.updateComplete;
     const rows = list.shadowRoot!.querySelectorAll('.annotation-row');
     expect(rows[1].textContent).toContain('0:09');
+    expect(el.end).toBe(9);
   });
 
   it('re-renders when an annotation is added or removed', async () => {
@@ -127,15 +130,235 @@ describe('<daw-annotation-list>', () => {
     expect(span.getAttribute('contenteditable')).toBe('true');
   });
 
-  it('committing a text edit writes back to the daw-annotation textContent', async () => {
+  const makeEditable = async () => {
     track.editable = true;
     await track.updateComplete;
     await flush();
     await list.updateComplete;
-    const span = list.shadowRoot!.querySelector('.annotation-row-text') as HTMLElement;
+  };
+  const spanOf = () => list.shadowRoot!.querySelector('.annotation-row-text') as HTMLElement;
+
+  it("a list edit changes the store and not the element's text", async () => {
+    await makeEditable();
+    const span = spanOf();
+    span.dispatchEvent(new FocusEvent('focus'));
     span.textContent = 'Edited line';
     span.dispatchEvent(new FocusEvent('blur'));
-    expect(track.querySelector('#a')!.textContent).toBe('Edited line');
+    expect(track.annotations[0].lines).toEqual(['Edited line']);
+    expect(track.querySelector('#a')!.textContent).toBe('First line');
+  });
+
+  it('the page re-rendering the original text after a list edit does not undo it', async () => {
+    await makeEditable();
+    const span = spanOf();
+    span.dispatchEvent(new FocusEvent('focus'));
+    span.textContent = 'Edited line';
+    span.dispatchEvent(new FocusEvent('blur'));
+    track.querySelector('#a')!.textContent = 'First line';
+    await flush();
+    await list.updateComplete;
+    expect(track.annotations[0].lines).toEqual(['Edited line']);
+    expect(spanOf().textContent).toBe('Edited line');
+  });
+
+  it('the list redraws on editable change', async () => {
+    expect(spanOf().getAttribute('contenteditable')).toBeNull();
+    await makeEditable();
+    expect(spanOf().getAttribute('contenteditable')).toBe('true');
+    track.editable = false;
+    await track.updateComplete;
+    await list.updateComplete;
+    expect(spanOf().getAttribute('contenteditable')).toBeNull();
+  });
+
+  it('the active row follows track.activeAnnotationId', async () => {
+    track.activeAnnotationId = 'b';
+    await list.updateComplete;
+    const rows = list.shadowRoot!.querySelectorAll('.annotation-row');
+    expect(rows[1].classList.contains('active')).toBe(true);
+    track.activeAnnotationId = null;
+    await list.updateComplete;
+    expect(rows[1].classList.contains('active')).toBe(false);
+  });
+
+  it('an edit commits to the new id after a rename', async () => {
+    await makeEditable();
+    const span = spanOf();
+    span.dispatchEvent(new FocusEvent('focus'));
+    track.querySelector('#a')!.setAttribute('id', 'a2');
+    await flush();
+    span.textContent = 'Renamed edit';
+    span.dispatchEvent(new FocusEvent('blur'));
+    expect(track.annotations.find((x) => x.id === 'a2')!.lines).toEqual(['Renamed edit']);
+  });
+
+  it('an edit commits to the new id after a rename in the same task as the blur', async () => {
+    await makeEditable();
+    const span = spanOf();
+    span.dispatchEvent(new FocusEvent('focus'));
+    span.textContent = 'Renamed edit';
+    // No read in between: the commit's own flush sees the rename.
+    track.querySelector('#a')!.setAttribute('id', 'a2');
+    span.dispatchEvent(new FocusEvent('blur'));
+    expect(track.annotations.find((x) => x.id === 'a2')!.lines).toEqual(['Renamed edit']);
+  });
+
+  it('an annotation removed mid-edit drops the edit and the reused row is not written', async () => {
+    await makeEditable();
+    const span = spanOf();
+    span.dispatchEvent(new FocusEvent('focus'));
+    span.textContent = 'typed';
+    track.querySelector('#a')!.remove();
+    await flush();
+    await list.updateComplete;
+    span.dispatchEvent(new FocusEvent('blur'));
+    expect(track.annotations.map((x) => x.lines)).toEqual([['Second line']]);
+  });
+
+  it('an edit whose annotation is removed holds no id subscription after the removal', async () => {
+    await makeEditable();
+    const owner = trackOwner(track);
+    const subscribe = owner.onIdsChanged.bind(owner);
+    let held = 0;
+    vi.spyOn(owner, 'onIdsChanged').mockImplementation((listener) => {
+      held += 1;
+      const stop = subscribe(listener);
+      let stopped = false;
+      return () => {
+        if (!stopped) held -= 1;
+        stopped = true;
+        stop();
+      };
+    });
+    const span = spanOf();
+    span.dispatchEvent(new FocusEvent('focus'));
+    expect(held).toBe(1);
+    track.querySelector('#a')!.remove();
+    await flush();
+    expect(held).toBe(0); // at the removal, not at the next blur
+    span.dispatchEvent(new FocusEvent('blur'));
+    expect(held).toBe(0);
+  });
+
+  it('a blur without text change keeps the lines of a multi-line annotation', async () => {
+    track.querySelector('#a')!.textContent = 'L1\nL2';
+    await flush();
+    await makeEditable();
+    const span = spanOf();
+    span.dispatchEvent(new FocusEvent('focus'));
+    span.dispatchEvent(new FocusEvent('blur'));
+    expect(track.annotations[0].lines).toEqual(['L1', 'L2']);
+  });
+
+  it('a reconnected list is subscribed again', async () => {
+    list.remove();
+    document.body.appendChild(list);
+    await list.updateComplete;
+    track.insertAdjacentHTML(
+      'beforeend',
+      '<daw-annotation id="c" start="5" end="7">Third</daw-annotation>'
+    );
+    await flush();
+    await list.updateComplete;
+    expect(list.shadowRoot!.querySelectorAll('.annotation-row')).toHaveLength(3);
+  });
+
+  it('an edit pending at disconnect still commits to its track', async () => {
+    await makeEditable();
+    const span = spanOf();
+    span.dispatchEvent(new FocusEvent('focus'));
+    span.textContent = 'Late edit';
+    list.remove();
+    span.dispatchEvent(new FocusEvent('blur'));
+    expect(track.annotations[0].lines).toEqual(['Late edit']);
+  });
+
+  it('an edit pending at disconnect follows a rename in the same task as the blur', async () => {
+    await makeEditable();
+    const span = spanOf();
+    span.dispatchEvent(new FocusEvent('focus'));
+    span.textContent = 'Late edit';
+    list.remove();
+    track.querySelector('#a')!.setAttribute('id', 'a2');
+    span.dispatchEvent(new FocusEvent('blur'));
+    expect(track.annotations.find((x) => x.id === 'a2')!.lines).toEqual(['Late edit']);
+  });
+
+  it('an edit pending at disconnect follows a rename flushed a task before the blur', async () => {
+    await makeEditable();
+    const span = spanOf();
+    span.dispatchEvent(new FocusEvent('focus'));
+    span.textContent = 'Late edit';
+    list.remove();
+    track.querySelector('#a')!.setAttribute('id', 'a2');
+    await flush();
+    span.dispatchEvent(new FocusEvent('blur'));
+    expect(track.annotations.find((x) => x.id === 'a2')!.lines).toEqual(['Late edit']);
+  });
+
+  it('it stops watching on disconnect and on a retarget', async () => {
+    const spy = vi.spyOn(list, 'requestUpdate');
+    list.remove();
+    spy.mockClear();
+    track.activeAnnotationId = 'a';
+    await flush();
+    expect(spy).not.toHaveBeenCalled();
+    document.body.appendChild(list);
+    await list.updateComplete;
+    list.setAttribute('for', 'nothing');
+    await list.updateComplete;
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    spy.mockClear();
+    track.editable = true;
+    await track.updateComplete;
+    await flush();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('a track not upgraded yet renders no rows and does not throw', async () => {
+    // A plain element with the track's tag: no owner, no `activeAnnotationId`.
+    const owner = hostOwners.get(track)!;
+    hostOwners.delete(track);
+    Object.defineProperty(track, 'activeAnnotationId', { value: undefined, configurable: true });
+    try {
+      list.requestUpdate();
+      await list.updateComplete;
+      expect(list.shadowRoot!.querySelectorAll('.annotation-row')).toHaveLength(0);
+    } finally {
+      hostOwners.set(track, owner);
+    }
+  });
+
+  it('a track without an owner at the first render is not subscribed and does not throw', async () => {
+    const bare = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
+    bare.id = 'bare';
+    document.body.appendChild(bare);
+    hostOwners.delete(bare);
+    Object.defineProperty(bare, 'activeAnnotationId', { value: undefined, configurable: true });
+    const bareList = document.createElement('daw-annotation-list') as DawAnnotationListElement;
+    bareList.setAttribute('for', 'bare');
+    document.body.appendChild(bareList);
+    await bareList.updateComplete;
+    expect(bareList.shadowRoot!.querySelectorAll('.annotation-row')).toHaveLength(0);
+    bareList.remove();
+    bare.remove();
+  });
+
+  it('rows are keyed by id: a reorder moves the row nodes with their ids', async () => {
+    const before = new Map(
+      [...list.shadowRoot!.querySelectorAll<HTMLElement>('.annotation-row-text')].map((n) => [
+        n.dataset.id,
+        n,
+      ])
+    );
+    track.querySelector('#a')!.setAttribute('start', '3');
+    track.querySelector('#a')!.setAttribute('end', '4');
+    await flush();
+    await list.updateComplete;
+    const after = [...list.shadowRoot!.querySelectorAll<HTMLElement>('.annotation-row-text')];
+    expect(after.map((n) => n.dataset.id)).toEqual(['b', 'a']);
+    expect(after[0]).toBe(before.get('b'));
+    expect(after[1]).toBe(before.get('a'));
   });
 
   it('renders empty and warns on unresolvable for target', async () => {

@@ -1,6 +1,6 @@
 /**
  * Findings of the second review round of #848 PR 3 (PR #919): the code
- * reviewer's probes R1, R3, R3b and S, made into tests, and L3.
+ * reviewer's probes and one low, made into tests.
  */
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
 import { createArrangement, type Arrangement } from '@waveform-playlist/engine';

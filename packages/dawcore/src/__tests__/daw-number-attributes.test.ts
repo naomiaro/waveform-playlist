@@ -28,6 +28,7 @@ beforeAll(async () => {
   await import('../elements/daw-track');
   await import('../elements/daw-clip');
   await import('../elements/daw-annotation');
+  await import('../elements/daw-annotation-track');
   await import('../elements/daw-player');
   await import('../elements/daw-piano-roll');
 });
@@ -245,9 +246,9 @@ describe('data ranges', () => {
   });
 });
 
-describe('<daw-annotation start> / <daw-annotation end> write every set from code', () => {
+describe('<daw-annotation start> / <daw-annotation end> write no attribute (#983)', () => {
   it.each(['start', 'end'])(
-    'after a refused text, a set of the %s it holds writes it',
+    "after a refused text, a set of the %s keeps the page's text",
     async (key) => {
       silence();
       const el = make('daw-annotation');
@@ -256,24 +257,30 @@ describe('<daw-annotation start> / <daw-annotation end> write every set from cod
       el.setAttribute(key, 'abc');
       await el.updateComplete;
       expect(el.getAttribute(key)).toBe('abc');
-      el[key] = 5;
+      expect(el[key]).toBe(5);
+      el[key] = 6;
       await el.updateComplete;
-      expect(el.getAttribute(key)).toBe('5');
+      expect(el[key]).toBe(6);
+      expect(el.getAttribute(key)).toBe('abc');
     }
   );
 
   it('a set that leaves the value as it was fires no daw-annotation-update', async () => {
-    const el = make('daw-annotation');
+    // The update event is the track's: the element is live in a track.
+    const track = make('daw-annotation-track');
+    const el = document.createElement('daw-annotation') as unknown as El;
     el.setAttribute('start', '2');
-    await el.updateComplete;
+    track.appendChild(el);
+    await new Promise((r) => setTimeout(r, 0));
     const events: Event[] = [];
     el.addEventListener('daw-annotation-update', (e) => events.push(e));
     el.start = 2;
-    await el.updateComplete;
+    await new Promise((r) => setTimeout(r, 0));
     expect(events).toHaveLength(0);
     el.start = 3;
-    await el.updateComplete;
+    await new Promise((r) => setTimeout(r, 0));
     expect(events).toHaveLength(1);
+    expect(el.getAttribute('start')).toBe('2');
   });
 
   it('writes nothing on connect', async () => {

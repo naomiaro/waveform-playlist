@@ -1,21 +1,22 @@
 import { LitElement, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import {
-  updateAnnotationBoundaries,
   resolveAnnotationShortcuts,
   matchesKeyBinding,
   keyBelongsToFocusedControl,
-  ANNOTATION_LINK_THRESHOLD_TICKS,
-  annotationMinDurationTicks,
 } from '@waveform-playlist/core';
 import type {
   AnnotationData,
   AnnotationShortcutMap,
   AnnotationShortcutAction,
+  AnnotationStore,
   KeyBinding,
 } from '@waveform-playlist/core';
 import type { PropertyValues } from 'lit';
 import type { DawAnnotationElement } from './daw-annotation';
+import { TrackAnnotations } from '../annotations/track-annotations';
+import { copyAnnotation } from '../annotations/track-patch';
+import { boundaryKeyWrite, editorConverters } from '../annotations/boundary-keys';
 import {
   ANNOTATION_LANE_HEIGHT,
   annotationLaneHeight,
@@ -38,88 +39,16 @@ interface AnnotationHostEditor extends HTMLElement {
 }
 
 /**
- * Write boundary-math results back to the <daw-annotation> elements — only
- * edges that actually differ from the element's CURRENT values, so no
- * spurious daw-annotation-update events fire. Targets are resolved by
- * annotation id and diffed against the live element (#609): the math's input
- * snapshot can be ordered differently than the live sorted children mid-drag,
- * so index-paired comparisons are never trustworthy.
- */
-export function applyBoundaryResults(
-  elements: DawAnnotationElement[],
-  after: AnnotationData[]
-): void {
-  const byId = new Map(elements.map((el) => [el.annotationId, el]));
-  for (const next of after) {
-    const el = byId.get(next.id);
-    if (!el) continue;
-    if (el.start !== next.start) el.start = next.start;
-    if (el.end !== next.end) el.end = next.end;
-  }
-}
-
-/**
- * Tick-space sibling of applyBoundaryResults: `after` carries TICK values in
- * start/end. Id-resolved targets diffed against the element's CURRENT values
- * (#609). A tick-based element gets rounded integer ticks PLUS a re-derived
- * seconds cache in the same write pass; a seconds-based element (converted in
- * for mixed-track link math) gets seconds back in ITS authoritative unit and
- * never gains tick attributes.
- */
-export function applyTickBoundaryResults(
-  elements: DawAnnotationElement[],
-  after: AnnotationData[],
-  ticksToSeconds: (ticks: number) => number
-): void {
-  const byId = new Map(elements.map((el) => [el.annotationId, el]));
-  for (const next of after) {
-    const el = byId.get(next.id);
-    if (!el) continue;
-    if (el.isTickBased) {
-      const startTick = Math.round(next.start);
-      const endTick = Math.round(next.end);
-      if (el.startTick !== startTick) {
-        el.startTick = startTick;
-        el.start = ticksToSeconds(startTick);
-      }
-      if (el.endTick !== endTick) {
-        el.endTick = endTick;
-        el.end = ticksToSeconds(endTick);
-      }
-    } else {
-      const start = ticksToSeconds(next.start);
-      const end = ticksToSeconds(next.end);
-      if (el.start !== start) el.start = start;
-      if (el.end !== end) el.end = end;
-    }
-  }
-}
-
-/** Map an annotation element into tick-space AnnotationData: tick-based
- * elements use their authoritative ticks; seconds-based neighbors are
- * converted so mixed-track link/collision math runs in one unit space. */
-export function tickSpaceData(
-  el: DawAnnotationElement,
-  editor: { _secondsToTicks(seconds: number): number }
-): AnnotationData {
-  const base = el.toAnnotationData();
-  if (el.isTickBased) {
-    return { ...base, start: base.startTick as number, end: base.endTick as number };
-  }
-  return {
-    ...base,
-    start: editor._secondsToTicks(base.start),
-    end: editor._secondsToTicks(base.end),
-  };
-}
-
-/**
- * Declarative annotation track. Its children stay light-DOM children; a
- * shadow root with no slot draws nothing (#976). Children are <daw-annotation>
- * elements — their attributes are the single source of truth. This element
- * owns the ephemeral selection state and the programmatic API; the host
- * <daw-editor> renders the timeline lane, <daw-annotation-list> renders the
- * text panel.
+ * Declarative annotation track. It owns its annotations (#983): a store made
+ * with the element and kept for its life, entered from its direct
+ * <daw-annotation> children (their attributes and text are the page's
+ * declaration, never written). The page reads `annotations` and
+ * `annotationStore` and changes annotations through the elements; the
+ * library's edits (boundary keys, the editor's drag, the list's text edit)
+ * write the store. It also owns the selection and the programmatic API; the
+ * host <daw-editor> renders the timeline lane, <daw-annotation-list> the text
+ * panel. Its children stay light-DOM children; a shadow root with no slot
+ * draws nothing (#976).
  */
 @customElement('daw-annotation-track')
 export class DawAnnotationTrackElement extends LitElement {
@@ -128,8 +57,8 @@ export class DawAnnotationTrackElement extends LitElement {
   @property({ type: Boolean, reflect: true, attribute: 'continuous-play' }) continuousPlay = false;
   @property({ type: Boolean, reflect: true, attribute: 'keyboard-controls' })
   keyboardControls = false;
-  /** Lane box label mode: 'text' (default) | 'id' (sonnet-style: explicit id
-   * attribute, else 1-based position) | 'none' (pure region bars). The list
+  /** Lane box label mode: 'text' (default) | 'id' (the annotation's id,
+   * or its 1-based position when the id is a generated one) | 'none' (pure region bars). The list
    * always shows full text — this only affects the timeline lane. */
   @property({ reflect: true, useDefault: true, attribute: 'box-label' })
   boxLabel: 'text' | 'id' | 'none' = 'text';
@@ -186,44 +115,53 @@ export class DawAnnotationTrackElement extends LitElement {
     this.requestUpdate('height', drawn);
   }
 
-  // --- Selection (ephemeral UI state — deliberately NOT DOM data) ---
+  // --- The annotations (#983) ---
 
-  private _activeAnnotationId: string | null = null;
+  /** The owner of this track's annotations, made with the element and kept
+   *  for its life. Private, so its writes are not in the package's
+   *  declarations: the editor's controller, the drag and the list reach it
+   *  through `trackOwner()`. */
+  private readonly _owner = new TrackAnnotations(this);
 
+  /** @internal True while a connected editor's AnnotationController draws
+   *  this track (the controller sets and clears it). A seconds set on a live
+   *  tick-based annotation is then refused: in an editor its seconds follow
+   *  its ticks. */
+  _isDrawnByEditor = false;
+
+  /** The store's annotations, read-only: `getAnnotations()` (a frozen array,
+   *  the same until a change) and `subscribe()`. The page changes annotations
+   *  through the `<daw-annotation>` elements. */
+  get annotationStore(): Pick<AnnotationStore, 'getAnnotations' | 'subscribe'> {
+    return this._owner.view;
+  }
+
+  /** The annotations in start order, as fresh mutable copies. */
+  get annotations(): AnnotationData[] {
+    return this._owner.list().map(copyAnnotation);
+  }
+
+  /** Child `<daw-annotation>` elements, sorted by their read start. Pending
+   *  and detached children are included, so this does not pair one to one
+   *  with `annotations`. */
+  get annotationElements(): DawAnnotationElement[] {
+    // Each `start` read flushes: read each once, then sort.
+    const children = this.querySelectorAll<DawAnnotationElement>(':scope > daw-annotation');
+    return Array.from(children, (el) => ({ el, start: el.start }))
+      .sort((a, b) => a.start - b.start)
+      .map(({ el }) => el);
+  }
+
+  // --- Selection (UI state, kept by the owner: never an attribute) ---
+
+  /** The selected annotation's id. A set to an id the store does not hold
+   *  warns and is ignored; `daw-annotation-select` fires on a change. */
   get activeAnnotationId(): string | null {
-    return this._activeAnnotationId;
+    return this._owner.selectedId;
   }
 
   set activeAnnotationId(value: string | null) {
-    if (value !== null && !this.annotationElements.some((el) => el.annotationId === value)) {
-      console.warn(
-        '[dawcore] daw-annotation-track: unknown annotation id "' + value + '" — selection ignored'
-      );
-      return;
-    }
-    if (value === this._activeAnnotationId) return;
-    this._activeAnnotationId = value;
-    const active = this._activeElement();
-    this.dispatchEvent(
-      new CustomEvent('daw-annotation-select', {
-        bubbles: true,
-        composed: true,
-        detail: { annotation: active ? active.toAnnotationData() : null },
-      })
-    );
-  }
-
-  // --- Child access ---
-
-  /** Child annotation elements, sorted by start time. */
-  get annotationElements(): DawAnnotationElement[] {
-    return Array.from(this.querySelectorAll<DawAnnotationElement>(':scope > daw-annotation')).sort(
-      (a, b) => a.start - b.start
-    );
-  }
-
-  get annotations(): AnnotationData[] {
-    return this.annotationElements.map((el) => el.toAnnotationData());
+    this._owner.selectedId = value;
   }
 
   // --- Navigation methods (spec API) ---
@@ -237,13 +175,13 @@ export class DawAnnotationTrackElement extends LitElement {
   }
 
   selectFirst(): void {
-    const list = this.annotationElements;
-    if (list.length > 0) this.activeAnnotationId = list[0].annotationId;
+    const list = this._owner.list();
+    if (list.length > 0) this.activeAnnotationId = list[0].id;
   }
 
   selectLast(): void {
-    const list = this.annotationElements;
-    if (list.length > 0) this.activeAnnotationId = list[list.length - 1].annotationId;
+    const list = this._owner.list();
+    if (list.length > 0) this.activeAnnotationId = list[list.length - 1].id;
   }
 
   clearSelection(): void {
@@ -252,20 +190,21 @@ export class DawAnnotationTrackElement extends LitElement {
 
   /** offset: +1 next / -1 previous; noSelectionIndex: 0 → first, -1 → last. */
   private _selectByOffset(offset: number, noSelectionIndex: number): void {
-    const list = this.annotationElements;
+    const list = this._owner.list();
     if (list.length === 0) return;
-    const currentIndex = list.findIndex((el) => el.annotationId === this._activeAnnotationId);
+    const selected = this._owner.selectedId;
+    const currentIndex = list.findIndex((a) => a.id === selected);
     const nextIndex =
       currentIndex === -1
         ? (noSelectionIndex + list.length) % list.length
         : (currentIndex + offset + list.length) % list.length;
-    this.activeAnnotationId = list[nextIndex].annotationId;
+    this.activeAnnotationId = list[nextIndex].id;
   }
 
   // --- Playback (spec API) ---
 
   playActive(): void {
-    const active = this._activeElement();
+    const active = this._activeAnnotation();
     if (!active) return;
     const editor = this._hostEditor();
     if (!editor) {
@@ -274,8 +213,7 @@ export class DawAnnotationTrackElement extends LitElement {
       );
       return;
     }
-    const data = active.toAnnotationData();
-    void editor.play(data.start, this.continuousPlay ? undefined : data.end);
+    void editor.play(active.start, this.continuousPlay ? undefined : active.end);
   }
 
   // --- Boundary editing (spec API) ---
@@ -288,6 +226,7 @@ export class DawAnnotationTrackElement extends LitElement {
     this._moveBoundary(deltaMs, false);
   }
 
+  /** One store write, computed from the list as it is now. */
   private _moveBoundary(deltaMs: number, isStart: boolean): void {
     if (!this.editable) {
       console.warn(
@@ -295,67 +234,39 @@ export class DawAnnotationTrackElement extends LitElement {
       );
       return;
     }
-    const elements = this.annotationElements;
-    const index = elements.findIndex((el) => el.annotationId === this._activeAnnotationId);
+    const list = this._owner.list();
+    const id = this._owner.selectedId;
+    const index = list.findIndex((a) => a.id === id);
     if (index === -1) return;
-    const active = elements[index];
-
-    if (active.isTickBased) {
-      const editor = this._hostEditor();
-      if (!editor) {
-        console.warn(
-          '[dawcore] daw-annotation-track: tick-based boundary edits need a parent <daw-editor> for tempo conversion — call ignored'
-        );
-        return;
-      }
-      // Tick space: siblings converted in; ms delta converted at the edge's
-      // local tempo (correct under variable-tempo callbacks).
-      const tickData = elements.map((el) => tickSpaceData(el, editor));
-      const edgeTick = isStart ? tickData[index].start : tickData[index].end;
-      const edgeSeconds = editor._ticksToSeconds(edgeTick);
-      const deltaTicks =
-        editor._secondsToTicks(edgeSeconds + deltaMs / 1000) - editor._secondsToTicks(edgeSeconds);
-      const clamp = this._timelineDuration();
-      const updated = updateAnnotationBoundaries(
-        {
-          annotationIndex: index,
-          newTime: edgeTick + deltaTicks,
-          isDraggingStart: isStart,
-          annotations: tickData,
-          duration: clamp === Infinity ? Infinity : editor._secondsToTicks(clamp),
-          linkEndpoints: this.linkEndpoints,
-        },
-        {
-          linkThreshold: ANNOTATION_LINK_THRESHOLD_TICKS,
-          minDuration: annotationMinDurationTicks(editor.ppqn),
-        }
+    const editor = this._hostEditor();
+    const write = boundaryKeyWrite({
+      list,
+      index,
+      isStart,
+      deltaMs,
+      linkEndpoints: this.linkEndpoints,
+      maxSeconds: this._timelineDuration(),
+      convert: editorConverters(editor),
+      ppqn: editor?.ppqn ?? 0,
+    });
+    if (!write) {
+      console.warn(
+        '[dawcore] daw-annotation-track: tick-based boundary edits need a parent <daw-editor> for tempo conversion — call ignored'
       );
-      applyTickBoundaryResults(elements, updated, (t) => editor._ticksToSeconds(t));
       return;
     }
-
-    const data = elements.map((el) => el.toAnnotationData());
-    const edge = isStart ? data[index].start : data[index].end;
-    const updated = updateAnnotationBoundaries({
-      annotationIndex: index,
-      newTime: edge + deltaMs / 1000,
-      isDraggingStart: isStart,
-      annotations: data,
-      duration: this._timelineDuration(),
-      linkEndpoints: this.linkEndpoints,
-    });
-    applyBoundaryResults(elements, updated);
+    this._owner.write(write);
   }
 
   private _timelineDuration(): number {
     return this._hostEditor()?._annotationClampDuration ?? Infinity;
   }
 
-  private _activeElement(): DawAnnotationElement | null {
-    if (this._activeAnnotationId === null) return null;
-    return (
-      this.annotationElements.find((el) => el.annotationId === this._activeAnnotationId) ?? null
-    );
+  private _activeAnnotation(): AnnotationData | null {
+    const id = this.activeAnnotationId;
+    if (id === null) return null;
+    const active = this._owner.list().find((a) => a.id === id);
+    return active ? copyAnnotation(active) : null;
   }
 
   private _hostEditor(): AnnotationHostEditor | null {
@@ -409,7 +320,7 @@ export class DawAnnotationTrackElement extends LitElement {
     const match = this._shortcutEntries().find((entry) => matchesKeyBinding(e, entry.binding));
     if (!match) return;
 
-    const hasSelection = this._activeAnnotationId !== null;
+    const hasSelection = this.activeAnnotationId !== null;
     // Escape with no selection falls through so a second press reaches the
     // editor's stop shortcut (spec two-press rule).
     if (match.action === 'clearSelection' && !hasSelection) return;
@@ -496,6 +407,11 @@ export class DawAnnotationTrackElement extends LitElement {
       const editor = this._hostEditor();
       if (typeof editor?.requestUpdate === 'function') editor.requestUpdate();
     }
+    // Internal (not in DawEventMap): the <daw-annotation-list> views of this
+    // track listen for it on the track to redraw their edit controls.
+    if (changed.has('editable')) {
+      this.dispatchEvent(new Event('daw-annotation-track-drawn-change'));
+    }
   }
 
   /** Warned in the setter, not in `updated()`: only the setter sees the
@@ -511,8 +427,6 @@ export class DawAnnotationTrackElement extends LitElement {
         ' px high'
     );
   }
-
-  private _childObserver: MutationObserver | null = null;
 
   // A shadow root with no slot draws none of the children (#976: until then
   // this.style.display = 'none' wrote a style attribute onto the page's
@@ -551,24 +465,15 @@ export class DawAnnotationTrackElement extends LitElement {
         })
       );
     }, 0);
-    // Clear selection when the active annotation element is removed.
-    this._childObserver = new MutationObserver(() => {
-      if (
-        this._activeAnnotationId !== null &&
-        !this.annotationElements.some((el) => el.annotationId === this._activeAnnotationId)
-      ) {
-        this.activeAnnotationId = null;
-      }
-    });
-    this._childObserver.observe(this, { childList: true });
+    // On connect the track reads its children (an upgrade of this
+    // track gives its observer no record of the children it already has).
+    this._owner.flush();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this._listeners?.abort();
     this._listeners = null;
-    this._childObserver?.disconnect();
-    this._childObserver = null;
   }
 }
 

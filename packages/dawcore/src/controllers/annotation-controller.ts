@@ -5,6 +5,17 @@ import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track
 import type { DawTimeUpdateDetail } from '../events';
 import { computePlayingAnnotationId } from '../utils/annotation-playing';
 import { annotationLaneHeight } from '../utils/annotation-lane-height';
+import { derivedSeconds, withDerivedSeconds } from '../annotations/seconds-sweep';
+import { isGeneratedAnnotationId } from '../annotations/generated-id';
+import { trackOwner } from '../annotations/track-annotations';
+import { isTickBased } from '../annotations/boundary-merge';
+
+/** A box's label: the text, nothing, or the id (the 1-based position for a generated id). */
+function boxLabelText(mode: string, a: AnnotationData, index: number): string {
+  if (mode === 'none') return '';
+  if (mode === 'id') return isGeneratedAnnotationId(a.id) ? String(index + 1) : a.id;
+  return a.lines.join(' ');
+}
 
 export interface AnnotationControllerHost extends ReactiveControllerHost, HTMLElement {
   effectiveSampleRate: number;
@@ -12,17 +23,35 @@ export interface AnnotationControllerHost extends ReactiveControllerHost, HTMLEl
   /** Tick→seconds conversion (fixed BPM or variable-tempo callbacks) —
    * the editor owns tempo; the controller derives annotation seconds caches. */
   _ticksToSeconds(ticks: number): number;
+  /** A registered track left the editor: the editor cancels a drag on it. */
+  _annotationTrackDropped(track: DawAnnotationTrackElement): void;
+}
+
+/** The annotation tracks a removed node takes with it: itself, or tracks inside a wrapper. */
+function removedTracks(node: Node): DawAnnotationTrackElement[] {
+  if (!(node instanceof HTMLElement)) return [];
+  const nested = Array.from(
+    node.querySelectorAll<DawAnnotationTrackElement>('daw-annotation-track')
+  );
+  return node.localName === 'daw-annotation-track'
+    ? [node as DawAnnotationTrackElement, ...nested]
+    : nested;
 }
 
 /**
- * Registers <daw-annotation-track> light-DOM children and renders their
- * timeline lanes inside the editor's shadow DOM. Rendering only — drag
- * interactions live in interactions/annotation-drag.ts.
+ * Registers <daw-annotation-track> light-DOM children, subscribes to each
+ * track's store (#983) and renders their timeline lanes inside the editor's
+ * shadow DOM. It owns the tempo sweep that derives the seconds of tick-based
+ * annotations. Drag interactions live in interactions/annotation-drag.ts.
  */
 export class AnnotationController implements ReactiveController {
   private _host: AnnotationControllerHost;
   private _tracks: DawAnnotationTrackElement[] = [];
   private _removalObserver: MutationObserver | null = null;
+  /** The store subscription of each registered track. */
+  private _unsubscribers: ReadonlyMap<DawAnnotationTrackElement, () => void> = new Map();
+  /** Annotation ids per track whose unusable tick-to-seconds result was warned about. */
+  private _warnedUnusable = new WeakMap<DawAnnotationTrackElement, ReadonlySet<string>>();
   /** Playback-following highlight per track, separate from each track's
    *  `activeAnnotationId` (selection) so playback never disturbs selection.
    *  Driven by daw-timeupdate, cleared on daw-stop, retained on pause.
@@ -61,7 +90,10 @@ export class AnnotationController implements ReactiveController {
    * reachable/scrollable. */
   get maxAnnotationEndSeconds(): number {
     return this._tracks.reduce(
-      (max, track) => track.annotations.reduce((m, a) => Math.max(m, a.end), max),
+      (max, track) =>
+        trackOwner(track)
+          .list()
+          .reduce((m, a) => Math.max(m, a.end), max),
       0
     );
   }
@@ -73,43 +105,22 @@ export class AnnotationController implements ReactiveController {
     this._listeners?.abort();
     this._listeners = new AbortController();
     const { signal } = this._listeners;
-    this._host.addEventListener('daw-annotation-update', this._onDataChange, { signal });
-    this._host.addEventListener('daw-annotation-select', this._onDataChange, { signal });
-    this._host.addEventListener('daw-annotation-connected', this._onDataChange, { signal });
+    // The selection is not in the store: a select asks for a redraw of the
+    // active box. Values come from each track's store subscription.
+    this._host.addEventListener('daw-annotation-select', this._onSelect, { signal });
     // The host IS the editor and daw-timeupdate/daw-stop are dispatched on
     // it directly (see playback-animation-controller.ts) — no document-level
     // listening or target filtering needed, unlike <daw-annotation-list>.
     this._host.addEventListener('daw-timeupdate', this._onTimeUpdate as EventListener, { signal });
     this._host.addEventListener('daw-stop', this._onStop, { signal });
-    // Removals can't bubble — observe childList like the editor's track observer.
+    // Track removals can't bubble — observe childList like the editor's
+    // track observer. (A <daw-annotation> removal is a change of its track's
+    // store, which the subscription sees.)
     this._removalObserver = new MutationObserver((mutations) => {
-      let changed = false;
-      for (const m of mutations) {
-        for (const node of Array.from(m.removedNodes)) {
-          if (!(node instanceof HTMLElement)) continue;
-          if (node.tagName === 'DAW-ANNOTATION-TRACK') {
-            this._tracks = this._tracks.filter((t) => t !== node);
-            changed = true;
-          } else if (node.tagName === 'DAW-ANNOTATION') {
-            changed = true;
-          }
-          // A wrapper element containing a track (rather than the track
-          // itself) is removed — recurse into the subtree like the editor's
-          // track observer, or the nested track is never unregistered.
-          const nestedTracks = node.querySelectorAll?.('daw-annotation-track');
-          if (nestedTracks) {
-            for (const nested of nestedTracks) {
-              this._tracks = this._tracks.filter((t) => t !== nested);
-              changed = true;
-            }
-          }
-          const nestedAnnotations = node.querySelectorAll?.('daw-annotation');
-          if (nestedAnnotations && nestedAnnotations.length > 0) {
-            changed = true;
-          }
-        }
-      }
-      if (changed) this._host.requestUpdate();
+      const removed = mutations.flatMap((m) => Array.from(m.removedNodes, removedTracks).flat());
+      const dropped = removed.filter((track) => this._tracks.includes(track));
+      for (const track of dropped) this._dropTrack(track);
+      if (dropped.length > 0) this._host.requestUpdate();
     });
     this._removalObserver.observe(this._host, { childList: true, subtree: true });
   }
@@ -119,12 +130,13 @@ export class AnnotationController implements ReactiveController {
     this._listeners = null;
     this._removalObserver?.disconnect();
     this._removalObserver = null;
+    for (const track of this._tracks) this._release(track);
+    this._unsubscribers = new Map();
     this._tracks = [];
     this._playingIds = new Map();
   }
 
-  private _onDataChange = (): void => {
-    this.deriveSecondsCaches();
+  private _onSelect = (): void => {
     this._host.requestUpdate();
   };
 
@@ -136,7 +148,7 @@ export class AnnotationController implements ReactiveController {
     let changed = false;
     const next = new Map(this._playingIds);
     for (const track of this._tracks) {
-      const playingId = computePlayingAnnotationId(track.annotations, time);
+      const playingId = computePlayingAnnotationId(trackOwner(track).list(), time);
       if (playingId !== (this._playingIds.get(track) ?? null)) {
         next.set(track, playingId);
         changed = true;
@@ -153,29 +165,73 @@ export class AnnotationController implements ReactiveController {
     this._host.requestUpdate();
   };
 
+  /**
+   * Registers a track: it is then drawn by this editor (`_isDrawnByEditor`: a
+   * seconds set on a live tick-based annotation is refused), its store is
+   * subscribed to (each change sweeps and redraws), and the sweep runs once.
+   */
   handleTrackConnected(el: DawAnnotationTrackElement): void {
     if (this._tracks.includes(el)) return;
     this._tracks = [...this._tracks, el];
+    el._isDrawnByEditor = true;
+    const unsubscribe = trackOwner(el).subscribe(() => {
+      this._sweep(el);
+      this._host.requestUpdate();
+    });
+    this._unsubscribers = new Map([...this._unsubscribers, [el, unsubscribe]]);
+    this._sweep(el);
     this._host.requestUpdate();
-    this.deriveSecondsCaches();
+  }
+
+  /** A registered track left the editor. */
+  private _dropTrack(track: DawAnnotationTrackElement): void {
+    this._release(track);
+    this._unsubscribers = new Map([...this._unsubscribers].filter(([t]) => t !== track));
+    this._tracks = this._tracks.filter((t) => t !== track);
+    this._host._annotationTrackDropped(track);
+  }
+
+  /** The track is no longer drawn here: unsubscribed, and its seconds sets are requests again. */
+  private _release(track: DawAnnotationTrackElement): void {
+    this._unsubscribers.get(track)?.();
+    track._isDrawnByEditor = false;
   }
 
   /**
-   * Keep the seconds attributes (derived cache) of tick-based annotations in
-   * sync with the host's tempo. Write-only-on-change: a write fires
-   * daw-annotation-update → _onDataChange → this sweep again → values equal →
-   * no write → the loop settles (idempotent).
+   * The tempo sweep: the seconds of every tick-based annotation, derived from
+   * its ticks with the host's tempo, written to the track's store in one
+   * write when any differ. Its own write
+   * changes nothing on the next run, which ends the loop through the
+   * subscription. Runs on every store change, on registration, and when the
+   * editor's bpm, ppqn or tempo callbacks change.
    */
   deriveSecondsCaches(): void {
-    for (const track of this._tracks) {
-      for (const el of track.annotationElements) {
-        if (!el.isTickBased) continue;
-        const startSeconds = this._host._ticksToSeconds(el.startTick as number);
-        const endSeconds = this._host._ticksToSeconds(el.endTick as number);
-        if (el.start !== startSeconds) el.start = startSeconds;
-        if (el.end !== endSeconds) el.end = endSeconds;
-      }
-    }
+    for (const track of this._tracks) this._sweep(track);
+  }
+
+  private _sweep(track: DawAnnotationTrackElement): void {
+    const derived = derivedSeconds(
+      trackOwner(track).list(),
+      (ticks) => this._host._ticksToSeconds(ticks),
+      (id, value) => this._warnUnusable(track, id, value)
+    );
+    // The values are computed before the write: its callback reads only `current`.
+    if (derived.size > 0)
+      trackOwner(track).write((current) => withDerivedSeconds(current, derived));
+  }
+
+  /** One warning per annotation: a non-finite or negative result leaves its seconds as they are. */
+  private _warnUnusable(track: DawAnnotationTrackElement, id: string, value: number): void {
+    const warned = this._warnedUnusable.get(track) ?? new Set<string>();
+    if (warned.has(id)) return;
+    this._warnedUnusable.set(track, new Set([...warned, id]));
+    console.warn(
+      '[dawcore] daw-annotation "' +
+        id +
+        '": tick-to-seconds gave ' +
+        String(value) +
+        ' — seconds left as they are'
+    );
   }
 
   /** Pixel geometry for one annotation box. Tick-based annotations in beats
@@ -188,14 +244,9 @@ export class AnnotationController implements ReactiveController {
     sampleRate: number,
     ticksPerPixel: number | null = null
   ): { left: number; width: number } {
-    if (
-      ticksPerPixel !== null &&
-      ticksPerPixel > 0 &&
-      a.startTick !== undefined &&
-      a.endTick !== undefined
-    ) {
-      const left = Math.round(a.startTick / ticksPerPixel);
-      const width = Math.round(a.endTick / ticksPerPixel) - left;
+    if (ticksPerPixel !== null && ticksPerPixel > 0 && isTickBased(a)) {
+      const left = Math.round((a.startTick as number) / ticksPerPixel);
+      const width = Math.round((a.endTick as number) / ticksPerPixel) - left;
       return { left, width };
     }
     const left = Math.floor((a.start * sampleRate) / spp);
@@ -205,7 +256,7 @@ export class AnnotationController implements ReactiveController {
 
   /**
    * Lane templates for the editor's .timeline. onPointerDown is supplied by
-   * the editor and dispatches into the drag interaction (Task 9).
+   * the editor and dispatches into the drag interaction.
    */
   renderLanes(
     spp: number,
@@ -216,22 +267,16 @@ export class AnnotationController implements ReactiveController {
     return this._tracks.map((track) => {
       const activeId = track.activeAnnotationId;
       const playingId = this._playingIds.get(track) ?? null;
-      const elements = track.annotationElements;
+      const annotations = trackOwner(track).list();
       return html`
         <div
           class="annotation-lane"
           style="height: ${this.laneHeight(track)}px;"
           @pointerdown=${(e: PointerEvent) => onPointerDown(e, track)}
         >
-          ${elements.map((el, i) => {
-            const a = el.toAnnotationData();
+          ${annotations.map((a, i) => {
             const geo = this.boxGeometry(a, spp, sampleRate, ticksPerPixel);
-            const label =
-              track.boxLabel === 'none'
-                ? ''
-                : track.boxLabel === 'id'
-                  ? el.id || String(i + 1)
-                  : a.lines.join(' ');
+            const label = boxLabelText(track.boxLabel, a, i);
             return html`
               <div
                 class="annotation-box ${a.id === activeId ? 'active' : ''} ${a.id === playingId

@@ -1,6 +1,6 @@
 /**
  * `<daw-editor>` draws and reports what its arrangement holds, with no copy
- * of the tracks of its own (#848 PR 3, Task 3).
+ * of the tracks of its own (#848 PR 3).
  */
 import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 import {

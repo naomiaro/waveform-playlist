@@ -488,7 +488,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * Default spectrogram FFT/render config inherited by tracks with
    * `render-mode="spectrogram"` that do not set their own. Wired into the
-   * orchestrator by `SpectrogramController` in Task 14.
+   * orchestrator by `SpectrogramController`.
    */
   @property({ attribute: false, noAccessor: true })
   get spectrogramConfig(): SpectrogramConfig | null {
@@ -620,6 +620,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._engine.setTempo(value);
     }
     this.requestUpdate('bpm', old);
+    // Without tick callbacks the bpm converts ticks to seconds at once: a drag
+    // in progress is cancelled and the tick-based annotations follow
+    // (#983). Here, not only in the engine's statechange, which
+    // an editor without an engine never sends; with one, that later branch
+    // finds no drag and nothing to change.
+    if (value !== old && !this._hasTickCallbacks) {
+      this._annotationDrag.cancel();
+      this._annotations.deriveSecondsCaches();
+    }
   }
   private _bpm = 120;
   @property({ attribute: false })
@@ -645,6 +654,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (value == null) return;
     this._ppqn = value;
     this.requestUpdate('ppqn', old);
+    // The seconds of tick-based annotations follow (#983, the sweep's
+    // triggers); a drag in progress is cancelled first.
+    if (value !== old) {
+      this._annotationDrag.cancel();
+      this._annotations.deriveSecondsCaches();
+    }
   }
   private _ppqn = 960;
   @property({ type: String, attribute: 'snap-to' })
@@ -652,13 +667,40 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** Optional tempo-aware conversion: seconds → PPQN ticks. When provided
    *  together with ticksToSeconds, enables variable tempo AND makes `bpm`
    *  display/grid-only (no engine/adapter tempo forwarding — #407). */
-  @property({ attribute: false })
-  secondsToTicks?: (seconds: number) => number;
+  @property({ attribute: false, noAccessor: true })
+  get secondsToTicks(): ((seconds: number) => number) | undefined {
+    return this._secondsToTicksFn;
+  }
+  set secondsToTicks(fn: ((seconds: number) => number) | undefined) {
+    const old = this._secondsToTicksFn;
+    this._secondsToTicksFn = fn;
+    this.requestUpdate('secondsToTicks', old);
+    if (fn !== old) this._onTempoCallbackSet();
+  }
+  private _secondsToTicksFn: ((seconds: number) => number) | undefined = undefined;
   /** Optional tempo-aware conversion: PPQN ticks → seconds. Required alongside
    *  secondsToTicks — see that property for the variable-tempo and bpm
    *  display-only semantics enabled when both are set (#407). */
-  @property({ attribute: false })
-  ticksToSeconds?: (ticks: number) => number;
+  @property({ attribute: false, noAccessor: true })
+  get ticksToSeconds(): ((ticks: number) => number) | undefined {
+    return this._ticksToSecondsFn;
+  }
+  set ticksToSeconds(fn: ((ticks: number) => number) | undefined) {
+    const old = this._ticksToSecondsFn;
+    this._ticksToSecondsFn = fn;
+    this.requestUpdate('ticksToSeconds', old);
+    if (fn !== old) this._onTempoCallbackSet();
+  }
+  private _ticksToSecondsFn: ((ticks: number) => number) | undefined = undefined;
+  /** A tempo callback changed: a drag in progress is cancelled
+   *  and the seconds of tick-based annotations follow (#983). No sweep while
+   *  only one of the two is set: a page setting both sets one first, and a
+   *  sweep then would give the missing-callback warning. */
+  private _onTempoCallbackSet(): void {
+    this._annotationDrag.cancel();
+    if (!this._secondsToTicksFn !== !this._ticksToSecondsFn) return;
+    this._annotations.deriveSecondsCaches();
+  }
   /** True when the consumer provided BOTH tick conversion callbacks — the
    *  external tempo map is authoritative and `bpm` is display/grid-only (#407). */
   get _hasTickCallbacks(): boolean {
@@ -1163,6 +1205,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _spectrogramController: SpectrogramController | null = null;
   private _clipPointer = new ClipPointerHandler(this);
   private _annotationDrag = new AnnotationDragHandler(this);
+  /** @internal The annotation controller's report that a track left this
+   *  editor: a drag on it is cancelled (its edges put back), so no later move
+   *  writes the removed track's annotations. */
+  _annotationTrackDropped(track: DawAnnotationTrackElement): void {
+    this._annotationDrag.cancelOn(track);
+  }
   private _trackReorderDrag = new TrackReorderHandler(this);
   /** @internal The clip handler the pointer handler delegates to (null without `interactive-clips`). */
   get _clipHandler() {
@@ -2352,7 +2400,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     const inRows = new Set<Element>(rows.map(([, trackEl]) => trackEl));
     // A <daw-track> with controls content and no custom row goes to the
-    // hidden slot: not drawn (waiting, detached, handed in: decision 1).
+    // hidden slot: not drawn, as for a track that is waiting, detached or
+    // handed in (#484).
     const hidden = new Set<Node>(
       [...this.children].filter(
         (child) =>
@@ -3894,6 +3943,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // re-derive the seconds caches (write-only-on-change; loop-safe).
     if (engineState.bpm !== this._lastAnnotationBpm) {
       this._lastAnnotationBpm = engineState.bpm;
+      // A drag in progress is cancelled before the sweep.
+      this._annotationDrag.cancel();
       this._annotations.deriveSecondsCaches();
     }
   }
