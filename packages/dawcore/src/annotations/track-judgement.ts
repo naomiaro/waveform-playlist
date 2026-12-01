@@ -37,8 +37,11 @@ let session: Set<TrackAnnotations> | null = null;
 /** Tracks that took a relevant record while the judgement ran (fix 5): they read, not judge. */
 const changedDuring = new Set<TrackAnnotations>();
 
-/** Called once by each `TrackAnnotations` when it is made. */
+/** Called once by each `TrackAnnotations` when it is made; a second call is refused. */
 export function registerJudgementPort(owner: TrackAnnotations, port: JudgementPort): void {
+  if (ports.has(owner)) {
+    throw new Error('[dawcore] internal: an annotation track registers its judgement port once');
+  }
   ports.set(owner, port);
 }
 

@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { MockInstance } from 'vitest';
 import { ownerOf } from '../annotations/track-annotations';
+import { registerJudgementPort } from '../annotations/track-judgement';
+import type { JudgementPort } from '../annotations/track-judgement';
 import { ann, ids, track, useTimers } from './helpers/track-annotations-stub';
 
 let warn: MockInstance<typeof console.warn>;
@@ -75,6 +77,32 @@ describe('TrackAnnotations: moves between tracks', () => {
     expect(renames).toEqual([]);
     expect(b.owner.liveData(el)?.id).toBe('b');
     expect(a.owner.list()).toEqual([]);
+  });
+
+  it('a removed id that an entering element took and gave up is reported removed, not renamed', () => {
+    const own = ann('x', 1, 2, 'own');
+    const a = track(own, ann('k', 5, 6));
+    const moved = ann('x', 3, 4, 'moved');
+    const b = track(moved);
+    a.owner.list();
+    b.owner.list();
+    a.owner.selectedId = 'x';
+    const changes: Array<{ renamed: [string, string][]; removed: string[] }> = [];
+    a.owner.onIdsChanged(({ renamed, removed }) =>
+      changes.push({ renamed: [...renamed], removed: [...removed] })
+    );
+    own.remove();
+    moved.id = 'b';
+    a.host.append(moved);
+    expect(a.owner.list().map((x) => x.id + ':' + x.lines[0])).toEqual(['b:moved', 'k:text']);
+    expect(changes).toEqual([{ renamed: [], removed: ['x'] }]);
+    // The holder rule: the selected annotation left; the one that moved in is not it.
+    expect(a.owner.selectedId).toBeNull();
+  });
+
+  it('a track registers its judgement port once', () => {
+    const { owner } = track();
+    expect(() => registerJudgementPort(owner, {} as JudgementPort)).toThrow(/once/);
   });
 
   it('an old-track onBeforeRemove write to the new store survives the take-over (fix 6)', () => {

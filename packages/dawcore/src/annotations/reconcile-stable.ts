@@ -40,22 +40,22 @@ function merge<E>(
 ): ReconcileResult<E> {
   const before = new Set(input.current.map((a) => a.id));
   const nextIds = new Set(second.next.map((a) => a.id));
-  // Renames of ids this store held before the flush, composed over both passes; an id a
-  // carried entry brought in and gave up again is no rename here.
+  // Ids the first pass gave to entering elements: a second-pass rename of one of them is
+  // the entry taking its own id, not a rename of an annotation this store held, even
+  // when this store held another annotation under that id (it left in the first pass).
+  const enteredIds = new Set(
+    [...first.links].filter(([el]) => !input.links.has(el)).map(([, id]) => id)
+  );
   const renamed = new Map<string, string>();
   for (const [from, to] of first.renamed) renamed.set(from, second.renamed.get(to) ?? to);
   for (const [from, to] of second.renamed) {
-    if (
-      before.has(from) &&
-      !first.renamed.has(from) &&
-      ![...first.renamed.values()].includes(from)
-    ) {
+    const firstTargets = [...first.renamed.values()];
+    if (before.has(from) && !enteredIds.has(from) && !firstTargets.includes(from)) {
       renamed.set(from, to);
     }
   }
-  const removed = new Set(
-    [...first.removed, ...second.removed].filter((id) => before.has(id) && !nextIds.has(id))
-  );
+  // An id held before the flush that is neither listed nor renamed has left this store.
+  const removed = new Set([...before].filter((id) => !nextIds.has(id) && !renamed.has(id)));
   return {
     next: second.next,
     links: second.links,
