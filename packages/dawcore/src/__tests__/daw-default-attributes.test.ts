@@ -49,6 +49,15 @@ describe("a refused value keeps the page's text (#976)", () => {
     expect(el.getAttribute('start')).toBe('abc');
   });
 
+  it.each(['start-tick', 'end-tick'])('<daw-annotation %s="abc">', async (attribute) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const el = await connect<HTMLElement & Record<string, unknown>>(
+      `<daw-annotation start="1" end="2" ${attribute}="abc"></daw-annotation>`
+    );
+    expect(el[attribute === 'start-tick' ? 'startTick' : 'endTick']).toBeNull();
+    expect(el.getAttribute(attribute)).toBe('abc');
+  });
+
   it('<daw-track kind="MIDI">', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const el = await connect<HTMLElement & { kind: string }>('<daw-track kind="MIDI"></daw-track>');
@@ -86,6 +95,57 @@ describe('removing the attribute goes back to the default (#976)', () => {
     expect(el[property]).toBe(fallback);
     expect(el.hasAttribute(attribute)).toBe(false);
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('<daw-annotation start-tick> / end-tick: no default, reflected by the element (#976)', () => {
+  type Annotation = HTMLElement & {
+    startTick: number | null;
+    endTick: number | null;
+    updateComplete: Promise<unknown>;
+  };
+
+  it("a value from the attribute keeps the page's text as written", async () => {
+    const el = await connect<Annotation>(
+      '<daw-annotation start="1" end="2" start-tick="0960" end-tick="1920"></daw-annotation>'
+    );
+    expect(el.startTick).toBe(960);
+    expect(el.getAttribute('start-tick')).toBe('0960');
+  });
+
+  it('removing the attribute after a value goes back to null', async () => {
+    const el = await connect<Annotation>(
+      '<daw-annotation start="1" end="2" start-tick="960" end-tick="1920"></daw-annotation>'
+    );
+    expect(el.startTick).toBe(960);
+    el.removeAttribute('start-tick');
+    await el.updateComplete;
+    expect(el.startTick).toBeNull();
+    expect(el.endTick).toBe(1920);
+  });
+
+  it('a property set writes the attribute, and null removes it', async () => {
+    const el = await connect<Annotation>('<daw-annotation start="1" end="2"></daw-annotation>');
+    el.startTick = 480;
+    await el.updateComplete;
+    expect(el.getAttribute('start-tick')).toBe('480');
+    el.startTick = null;
+    await el.updateComplete;
+    expect(el.hasAttribute('start-tick')).toBe(false);
+  });
+
+  it('an attribute change is one daw-annotation-update', async () => {
+    const el = await connect<Annotation>(
+      '<daw-annotation start="1" end="2" start-tick="960" end-tick="1920"></daw-annotation>'
+    );
+    let updates = 0;
+    el.addEventListener('daw-annotation-update', () => updates++);
+    el.setAttribute('start-tick', '240');
+    await el.updateComplete;
+    await tick();
+    expect(el.startTick).toBe(240);
+    expect(el.getAttribute('start-tick')).toBe('240');
+    expect(updates).toBe(1);
   });
 });
 

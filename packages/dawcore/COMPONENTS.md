@@ -244,13 +244,13 @@ Declarative annotation data element. Its `start`/`end` attributes and text conte
 
 **Attributes:**
 
-| Attribute    | Type           | Default | Description                                                                                                               |
-| ------------ | -------------- | ------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `start`      | number         | `0`     | Start time (seconds). Reflected. Rejects negative/non-finite values with a warning (ignored, previous value kept).        |
-| `end`        | number         | `0`     | End time (seconds). Reflected. Same validation as `start`.                                                                |
-| `start-tick` | number \| null | `null`  | Musical start position (ticks). Reflected as `start-tick`. Rejects non-finite/non-integer/negative values with a warning. |
-| `end-tick`   | number \| null | `null`  | Musical end position (ticks). Reflected as `end-tick`. Same validation as `start-tick`.                                   |
-| `id`         | string         | —       | Standard HTML `id`. Used as the stable `annotationId` when present; otherwise a generated UUID is used.                   |
+| Attribute    | Type           | Default | Description                                                                                                                         |
+| ------------ | -------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `start`      | number         | `0`     | Start time (seconds). Reflected. Rejects negative/non-finite values with a warning (ignored, previous value kept).                  |
+| `end`        | number         | `0`     | End time (seconds). Reflected. Same validation as `start`.                                                                          |
+| `start-tick` | number \| null | `null`  | Musical start position (ticks). A set from code writes `start-tick`. Rejects non-finite/non-integer/negative values with a warning. |
+| `end-tick`   | number \| null | `null`  | Musical end position (ticks). A set from code writes `end-tick`. Same validation as `start-tick`.                                   |
+| `id`         | string         | —       | Standard HTML `id`. Used as the stable `annotationId` when present; otherwise a generated UUID is used.                             |
 
 **Tick authority rule:** the annotation is tick-based (`isTickBased` returns `true`) iff BOTH `start-tick` and `end-tick` are set — `start`/`end` seconds then become a derived cache the host editor keeps fresh (clip `startTick` pattern; the editor's `AnnotationController.deriveSecondsCaches` sweep does the work). Setting only one of the two tick attributes is a half-configured state, treated as seconds-based and logged with a one-time warning per annotation. Tick-based boundary edits (drag, `moveStartBoundary`/`moveEndBoundary`) require a parent `<daw-editor>` for tempo conversion — without one, the edit is ignored with a warning.
 
@@ -264,7 +264,7 @@ Text content (light-DOM children) is the annotation's label — read via `.trim(
 
 **Events:** `daw-annotation-connected` (`{annotationId, element}`, deferred one tick), `daw-annotation-update` (`{annotationId}`, fires on `start`/`end`/`start-tick`/`end-tick` change after the initial render — not on mount) — both bubble + compose.
 
-**Rendering:** draws nothing (a shadow root with no slot, `display: none`; it writes no `style`) — it's a data container, not a visual element. Its text stays a light-DOM child. An attribute it was not given is not written (`start` and `end` default to 0), and a refused `start` / `end` (`start="abc"`) keeps the page's text (an invalid `start-tick` / `end-tick` is still removed at connect, #980). The editor's annotation lane and `<daw-annotation-list>` render views derived from it.
+**Rendering:** draws nothing (a shadow root with no slot, `display: none`; it writes no `style`) — it's a data container, not a visual element. Its text stays a light-DOM child. An attribute it was not given is not written (`start` and `end` default to 0), and a refused `start` / `end` (`start="abc"`) keeps the page's text, as does an invalid `start-tick` / `end-tick` (`startTick` reads `null`). The editor's annotation lane and `<daw-annotation-list>` render views derived from it.
 
 ### `<daw-annotation-list>`
 
