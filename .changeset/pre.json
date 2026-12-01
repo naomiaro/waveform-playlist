@@ -55,6 +55,7 @@
     "dawcore-handed-in-arrangement",
     "dawcore-key-binding-from-core",
     "dawcore-midi-signal-doc",
+    "dawcore-no-default-attributes",
     "dawcore-split-reads-editor-selection",
     "dawcore-time-parse-null",
     "dawcore-track-control-elements",
