@@ -14,10 +14,20 @@ import type {
   AnnotationShortcutAction,
   KeyBinding,
 } from '@waveform-playlist/core';
+import type { PropertyValues } from 'lit';
 import type { DawAnnotationElement } from './daw-annotation';
+import {
+  ANNOTATION_LANE_HEIGHT,
+  isValidAnnotationLaneHeight,
+} from '../utils/annotation-lane-height';
+
+/** The properties the editor draws in this track's lane and spacer row: a
+ *  change to one after the track connected asks the editor to redraw. */
+const DRAWN_PROPERTIES = ['height', 'name', 'boxLabel', 'editable'] as const;
 
 /** Structural view of the host editor — only what this element touches. */
 interface AnnotationHostEditor extends HTMLElement {
+  requestUpdate(): void;
   play(startTime?: number, endTime?: number): Promise<void>;
   seekTo(time: number): void;
   _annotationClampDuration: number;
@@ -123,6 +133,14 @@ export class DawAnnotationTrackElement extends LitElement {
   /** Display label for the editor's controls-column lane row (mirrors
    * <daw-track name>). Empty = blank spacer (opt-in, no layout change). */
   @property({ reflect: true }) name = '';
+  /** Height in pixels of this track's lane in the editor (and of its row in
+   *  the controls column). Default 32. A value that is not a finite number
+   *  above 0 draws 32 and warns once per element. As `canvas.height` does,
+   *  setting the property writes the attribute; the default is never written,
+   *  and removing the attribute goes back to it. */
+  @property({ type: Number, reflect: true, useDefault: true }) height = ANNOTATION_LANE_HEIGHT;
+
+  private _warnedInvalidHeight = false;
 
   // --- Selection (ephemeral UI state — deliberately NOT DOM data) ---
 
@@ -419,6 +437,32 @@ export class DawAnnotationTrackElement extends LitElement {
   }
 
   // --- Lifecycle ---
+
+  protected updated(changed: PropertyValues<this>): void {
+    super.updated(changed);
+    if (changed.has('height')) this._warnIfInvalidHeight();
+    // The editor draws the lane from these properties; it does not observe
+    // them, so a change after the track entered would show only at the
+    // editor's next unrelated render. On the first update the editor has not
+    // registered the track yet (daw-annotation-track-connected is deferred);
+    // the extra request then is harmless.
+    if (DRAWN_PROPERTIES.some((name) => changed.has(name))) {
+      this._hostEditor()?.requestUpdate();
+    }
+  }
+
+  private _warnIfInvalidHeight(): void {
+    if (this._warnedInvalidHeight || isValidAnnotationLaneHeight(this.height)) return;
+    this._warnedInvalidHeight = true;
+    const given = this.getAttribute('height') ?? String(this.height);
+    console.warn(
+      '[dawcore] daw-annotation-track: height "' +
+        given +
+        '" is not a number above 0; the lane is drawn ' +
+        ANNOTATION_LANE_HEIGHT +
+        ' px high'
+    );
+  }
 
   private _childObserver: MutationObserver | null = null;
 

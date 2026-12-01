@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import '../elements/daw-annotation';
 import '../elements/daw-annotation-track';
-import { AnnotationController, ANNOTATION_LANE_HEIGHT } from '../controllers/annotation-controller';
+import { AnnotationController } from '../controllers/annotation-controller';
+import { ANNOTATION_LANE_HEIGHT } from '../utils/annotation-lane-height';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import { probeListeners } from './helpers/listener-probe';
 

@@ -69,7 +69,7 @@ import { ViewportController } from '../controllers/viewport-controller';
 import { AudioResumeController } from '../controllers/audio-resume-controller';
 import { RecordingController } from '../controllers/recording-controller';
 import type { RecordingOptions } from '../controllers/recording-controller';
-import { AnnotationController, ANNOTATION_LANE_HEIGHT } from '../controllers/annotation-controller';
+import { AnnotationController } from '../controllers/annotation-controller';
 import type { DawAnnotationTrackElement } from './daw-annotation-track';
 import { SpectrogramController } from '../controllers/spectrogram-controller';
 import { PointerHandler } from '../interactions/pointer-handler';
@@ -5192,7 +5192,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                   (track) =>
                     html`<div
                       class="annotation-lane-spacer"
-                      style="height: ${ANNOTATION_LANE_HEIGHT}px;"
+                      style="height: ${this._annotations.laneHeight(track)}px;"
                     >
                       <span class="annotation-lane-name">${track.name}</span>
                     </div>`
