@@ -19,9 +19,12 @@ export class ViewportController implements ReactiveController {
   visibleEnd = Infinity;
   containerWidth = 0;
   /** The scroll container's height at the last attach or resize. Nothing here
-   *  uses it; a change asks the host to render, because the empty beats grid
-   *  is sized from the area's height (#975). */
+   *  uses it; a change asks the host to render while `rendersOnHeightChange`
+   *  says the host draws something from it (#975). */
   containerHeight = 0;
+  /** Whether the host currently draws from the container's height (the editor:
+   *  the empty beats grid). False by default: only width changes render. */
+  rendersOnHeightChange: () => boolean = () => false;
 
   constructor(host: ReactiveControllerHost & HTMLElement) {
     this._host = host;
@@ -74,10 +77,13 @@ export class ViewportController implements ReactiveController {
         if (!this._scrollContainer) return;
         const width = this._scrollContainer.clientWidth;
         const height = this._scrollContainer.clientHeight;
-        if (width === this.containerWidth && height === this.containerHeight) return;
+        const widthChanged = width !== this.containerWidth;
+        const heightChanged = height !== this.containerHeight;
         this.containerHeight = height;
-        if (width !== this.containerWidth) this._update(this._scrollContainer.scrollLeft, width);
-        this._host.requestUpdate();
+        if (widthChanged) this._update(this._scrollContainer.scrollLeft, width);
+        if (widthChanged || (heightChanged && this.rendersOnHeightChange())) {
+          this._host.requestUpdate();
+        }
       });
       this._resizeObserver.observe(container);
     }

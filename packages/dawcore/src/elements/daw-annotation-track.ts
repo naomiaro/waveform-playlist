@@ -18,6 +18,7 @@ import type { PropertyValues } from 'lit';
 import type { DawAnnotationElement } from './daw-annotation';
 import {
   ANNOTATION_LANE_HEIGHT,
+  annotationLaneHeight,
   isValidAnnotationLaneHeight,
 } from '../utils/annotation-lane-height';
 
@@ -133,14 +134,47 @@ export class DawAnnotationTrackElement extends LitElement {
   /** Display label for the editor's controls-column lane row (mirrors
    * <daw-track name>). Empty = blank spacer (opt-in, no layout change). */
   @property({ reflect: true }) name = '';
-  /** Height in pixels of this track's lane in the editor (and of its row in
-   *  the controls column). Default 32. A value that is not a finite number
-   *  above 0 draws 32 and warns once per element. As `canvas.height` does,
-   *  setting the property writes the attribute; the initial default is not
-   *  written, and removing the attribute goes back to it. */
-  @property({ type: Number, reflect: true, useDefault: true }) height = ANNOTATION_LANE_HEIGHT;
-
+  /** The height as the page gave it: the attribute's text, a property value,
+   *  or null for none. `height` reports the height drawn from it. */
+  private _givenHeight: unknown = null;
   private _warnedInvalidHeight = false;
+
+  /** Height in pixels of this track's lane in the editor (and of its row in
+   *  the controls column). Default 32. Follows `canvas.height`: the text is
+   *  read by HTML's integer rules ("40px" is 40, "12.5" is 12), a number set
+   *  from JavaScript is cut to whole pixels, and a value that gives no whole
+   *  pixels above 0 draws 32; the property reports what is drawn, while the
+   *  attribute keeps the page's text. Unlike canvas, 0 is refused too, and we
+   *  warn once per element. Setting the property writes the drawn value to
+   *  the attribute; the default is not written until then, and removing the
+   *  attribute (or setting null) goes back to it. */
+  // useDefault: Lit records a getter-backed property's value as a change at
+  // the first update and reflects it (it cannot tell an initializer apart),
+  // which wrote height="32" onto every track, over a page's "abc" too. With
+  // useDefault that first call only records the default.
+  @property({
+    reflect: true,
+    noAccessor: true,
+    useDefault: true,
+    converter: {
+      fromAttribute: (text: string | null) => text,
+      toAttribute: (height: number) => String(height),
+    },
+  })
+  get height(): number {
+    return this._givenHeight == null
+      ? ANNOTATION_LANE_HEIGHT
+      : annotationLaneHeight(this._givenHeight);
+  }
+
+  set height(value: number | string | null | undefined) {
+    const drawn = this.height;
+    this._givenHeight = value ?? null;
+    if (value != null) this._warnIfInvalidHeight(value);
+    // Lit compares the new drawn height with the old: an invalid value that
+    // leaves 32 drawn asks for no update and writes nothing.
+    this.requestUpdate('height', drawn);
+  }
 
   // --- Selection (ephemeral UI state — deliberately NOT DOM data) ---
 
@@ -440,7 +474,6 @@ export class DawAnnotationTrackElement extends LitElement {
 
   protected updated(changed: PropertyValues<this>): void {
     super.updated(changed);
-    if (changed.has('height')) this._warnIfInvalidHeight();
     // The editor draws the lane from these properties; it does not observe
     // them, so a change after the track entered would show only at the
     // editor's next unrelated render. On the first update the editor has not
@@ -451,14 +484,15 @@ export class DawAnnotationTrackElement extends LitElement {
     }
   }
 
-  private _warnIfInvalidHeight(): void {
-    if (this._warnedInvalidHeight || isValidAnnotationLaneHeight(this.height)) return;
+  /** Warned in the setter, not in `updated()`: an invalid value that leaves
+   *  32 drawn brings no update. */
+  private _warnIfInvalidHeight(given: unknown): void {
+    if (this._warnedInvalidHeight || isValidAnnotationLaneHeight(given)) return;
     this._warnedInvalidHeight = true;
-    const given = this.getAttribute('height') ?? String(this.height);
     console.warn(
       '[dawcore] daw-annotation-track: height "' +
-        given +
-        '" is not a finite number above 0; the lane is drawn ' +
+        String(given) +
+        '" is not a whole number of pixels above 0; the lane is drawn ' +
         ANNOTATION_LANE_HEIGHT +
         ' px high'
     );

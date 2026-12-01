@@ -45,7 +45,7 @@ export class AnnotationController implements ReactiveController {
   }
 
   /** The height a track's lane is drawn at (its `height`, or the default when
-   *  that is not a finite number above 0). Read by the lane, the controls-column
+   *  that gives no whole pixels above 0). Read by the lane, the controls-column
    *  spacer and `totalLaneHeight`, so the three agree. */
   laneHeight(track: DawAnnotationTrackElement): number {
     return annotationLaneHeight(track.height);

@@ -1121,6 +1121,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _viewport = (() => {
     const v = new ViewportController(this);
     v.scrollSelector = '.scroll-area';
+    // Only the empty beats grid is sized from the area's height (_emptyGridHeight).
+    v.rendersOnHeightChange = () =>
+      this.scaleMode === 'beats' && this._getOrderedTracks().length === 0;
     return v;
   })();
   private _scrollSync = (() => {
@@ -1393,7 +1396,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    *  below the annotation lanes (the grid starts at `totalLaneHeight`), so the
    *  empty editor does not scroll by the height of its lanes (#975). Read at
    *  render; the viewport controller asks for a render when the area's height
-   *  changes, so a lane that shrinks is followed once the area has shrunk. */
+   *  changes while this grid is drawn (`rendersOnHeightChange`), so a lane that
+   *  shrinks is followed once the area has shrunk. */
   private get _emptyGridHeight(): number {
     const scrollArea = this.shadowRoot?.querySelector('.scroll-area') as HTMLElement | null;
     return Math.max(0, (scrollArea?.clientHeight ?? 200) - this._annotations.totalLaneHeight);

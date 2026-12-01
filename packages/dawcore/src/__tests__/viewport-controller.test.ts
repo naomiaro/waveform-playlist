@@ -75,13 +75,14 @@ describe('ViewportController: resizes of the scroll container (#975)', () => {
     Object.defineProperty(el, 'clientHeight', { configurable: true, value: height });
   }
 
-  async function attached() {
+  async function attached({ heightMatters = true } = {}) {
     vi.stubGlobal('ResizeObserver', FakeResizeObserver);
     const host = makeHost();
     const area = scrollArea(host);
     setSize(area, 800, 300);
     const controller = new ViewportController(host);
     controller.scrollSelector = '.scroll-area';
+    controller.rendersOnHeightChange = () => heightMatters;
     controller.hostConnected();
     await nextFrame();
     (host.requestUpdate as ReturnType<typeof vi.fn>).mockClear();
@@ -100,6 +101,32 @@ describe('ViewportController: resizes of the scroll container (#975)', () => {
     setSize(area, 800, 200);
     resizeCallback!();
     expect(host.requestUpdate).toHaveBeenCalledTimes(1);
+    // The new height is kept: a second callback at the same size asks for nothing.
+    resizeCallback!();
+    expect(host.requestUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for no render on a height change while the host says the height is not drawn', async () => {
+    const { host, area, controller } = await attached({ heightMatters: false });
+    setSize(area, 800, 200);
+    resizeCallback!();
+    expect(host.requestUpdate).not.toHaveBeenCalled();
+    expect(controller.containerHeight).toBe(200);
+  });
+
+  it('asks for no render on a height change by default (a host that sets no predicate)', async () => {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    const host = makeHost();
+    const area = scrollArea(host);
+    setSize(area, 800, 300);
+    const controller = new ViewportController(host);
+    controller.scrollSelector = '.scroll-area';
+    controller.hostConnected();
+    await nextFrame();
+    (host.requestUpdate as ReturnType<typeof vi.fn>).mockClear();
+    setSize(area, 800, 200);
+    resizeCallback!();
+    expect(host.requestUpdate).not.toHaveBeenCalled();
   });
 
   it('asks for nothing when neither size changed', async () => {
