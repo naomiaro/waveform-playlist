@@ -72,6 +72,26 @@ describe('useAnnotationKeyboardControls scrolls on navigation only (#824)', () =
     expect(scrollTo).toHaveBeenCalledWith({ left: C_CENTRED, behavior: 'smooth' });
   });
 
+  it.each([
+    ['ArrowDown', 'b', 0, 'c', C_CENTRED],
+    ['ArrowUp', 'a', 0, 'c', C_CENTRED],
+    ['ArrowLeft', 'a', 0, 'c', C_CENTRED],
+    ['End', 'a', 0, 'c', C_CENTRED],
+    ['Home', 'c', C_CENTRED, 'a', 0],
+  ] as const)(
+    'the %s key scrolls to the annotation it selects',
+    (key, from, scrollLeft, to, left) => {
+      const { scrollTo, onActiveAnnotationChange } = setup({
+        activeAnnotationId: from,
+        scrollLeft,
+      });
+      press(key);
+      expect(onActiveAnnotationChange).toHaveBeenCalledWith(to);
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      expect(scrollTo).toHaveBeenCalledWith({ left, behavior: 'smooth' });
+    }
+  );
+
   // `a` centred is clamped to scrollLeft 0; the view starts at `c` for that case.
   it.each([
     ['selectNext', 'b', 0, 'c', C_CENTRED],

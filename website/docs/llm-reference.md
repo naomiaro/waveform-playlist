@@ -1514,9 +1514,9 @@ function useAnnotationKeyboardControls(options: {
   linkEndpoints: boolean;
   continuousPlay?: boolean; // default false
   enabled?: boolean; // default true
-  /** A navigation key (arrows, Home, End) centres the annotation it selects when it is not
-   *  fully in view. Nothing else scrolls: playback, a click, a boundary key, a store change,
-   *  a zoom (#824). */
+  /** A navigation key (arrows, Home, End), or a call of a returned select… function, centres
+   *  the annotation it selects (as far as the timeline's start allows) when it is not fully in
+   *  view. Nothing else scrolls: playback, a click, a boundary key, a store change, a zoom (#824). */
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
   onPlay?: (startTime: number, duration?: number) => void;
   samplesPerPixel?: number; // default: the provider's

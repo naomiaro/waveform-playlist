@@ -524,7 +524,7 @@ const {
 
 The hook reads the annotations from `store`. A boundary key finds the active annotation by its id in the store's list when the key is pressed and changes it there. Without a store there is nothing to select or move.
 
-With `scrollContainerRef`, a navigation key (an arrow key, Home, End) centres the annotation it selects when that annotation is not fully in view. Nothing else scrolls: not playback moving the active annotation on, not a click on a box or a row, not a boundary key, a change to the store or a zoom. `scrollToAnnotation(id)` scrolls the same way when you call it.
+With `scrollContainerRef`, a navigation key (an arrow key, Home, End) centres the annotation it selects, as far as the start of the timeline allows, when that annotation is not fully in view. The returned `selectPrevious`, `selectNext`, `selectFirst` and `selectLast` do the same when your code calls them, also with `enabled` off. Nothing else scrolls: not playback moving the active annotation on, not a click on a box or a row, not a boundary key, a change to the store or a zoom. `scrollToAnnotation(id)` scrolls the same way when you call it.
 
 ## A Row of Boxes of Your Own
 

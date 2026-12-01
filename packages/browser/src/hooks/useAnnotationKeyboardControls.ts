@@ -24,19 +24,20 @@ interface UseAnnotationKeyboardControlsOptions {
   enabled?: boolean;
   /**
    * Optional: the scroll container of the waveform. A navigation key (Arrow
-   * keys, Home, End) scrolls the annotation it selects into view; nothing
-   * else scrolls (#824).
+   * keys, Home, End), or a call of the returned `selectPrevious`,
+   * `selectNext`, `selectFirst` or `selectLast`, scrolls the annotation it
+   * selects into view; nothing else scrolls (#824).
    */
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
   /** Optional: callback to start playback at a time with optional duration */
   onPlay?: (startTime: number, duration?: number) => void;
   /**
-   * Pixels-per-sample for auto-scroll positioning. Falls back to the
-   * WebAudioProvider context when omitted (WebAudio path). Pass
-   * explicitly when used outside that provider (e.g. the MediaElement path).
+   * Samples per pixel, for the scroll position. Defaults to the zoom of the
+   * provider above (either provider); pass it when the hook is used outside
+   * one.
    */
   samplesPerPixel?: number;
-  /** Sample rate for auto-scroll positioning. Falls back to context. */
+  /** Sample rate, for the scroll position. Defaults to the provider's. */
   sampleRate?: number;
 }
 
@@ -59,10 +60,11 @@ interface UseAnnotationKeyboardControlsOptions {
  *
  * Respects linkEndpoints and continuousPlay settings.
  *
- * With a `scrollContainerRef`, a navigation key centres the annotation it
- * selects when that annotation is not fully in view. A change of the active
- * annotation from elsewhere (playback, a click), a boundary key, a store
- * change or a zoom does not scroll (#824).
+ * With a `scrollContainerRef`, a navigation key (or a call of a returned
+ * `select…` function) centres the annotation it selects, as far as the start
+ * of the timeline allows, when that annotation is not fully in view. A change
+ * of the active annotation from elsewhere (playback, a click), a boundary
+ * key, a store change or a zoom does not scroll (#824).
  *
  * @example
  * ```tsx
@@ -108,9 +110,9 @@ export function useAnnotationKeyboardControls({
   const stored = useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot);
   const annotations = stored;
 
-  // Auto-scroll positioning needs samplesPerPixel/sampleRate. Prefer explicit
-  // props (works in the MediaElement path); otherwise read them from the
-  // provider's contexts (either provider renders them). The optional readers
+  // The scroll position needs samplesPerPixel/sampleRate. Prefer explicit
+  // options; otherwise read them from the provider's contexts (either
+  // provider renders them). The optional readers
   // return null instead of throwing, so this hook is safe outside a provider.
   const audioSettings = useAudioSettingsOptional();
   const zoom = useZoomOptional();
