@@ -54,4 +54,16 @@ describe('mayStillBeParsing', () => {
     const { parent, child } = build();
     expect(mayStillBeParsing(parent, child)).toBe(false);
   });
+
+  it('false when only a text node follows the parent or an ancestor', () => {
+    setReadyState('loading');
+    const { parent, child, wrapper } = build();
+    wrapper.after(document.createTextNode('\n'));
+    expect(wrapper.nextElementSibling).toBeNull();
+    expect(mayStillBeParsing(parent, child)).toBe(false);
+    wrapper.after(document.createTextNode(' '));
+    parent.after(document.createTextNode('\n'));
+    expect(parent.nextElementSibling).toBeNull();
+    expect(mayStillBeParsing(parent, child)).toBe(false);
+  });
 });

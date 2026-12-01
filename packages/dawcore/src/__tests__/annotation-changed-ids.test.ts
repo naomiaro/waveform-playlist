@@ -34,4 +34,15 @@ describe('changedIds', () => {
       '2',
     ]);
   });
+
+  it('a lone end change counts', () => {
+    expect(changedIds([a('1')], [a('1', { end: 2 })])).toEqual(['1']);
+  });
+
+  it('lists ids in next order', () => {
+    expect(changedIds([a('1'), a('2')], [a('2', { start: 5 }), a('1', { start: 5 })])).toEqual([
+      '2',
+      '1',
+    ]);
+  });
 });
