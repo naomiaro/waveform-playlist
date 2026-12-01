@@ -155,6 +155,11 @@ export abstract class TrackFlush {
     if (announce) this.selection.announce();
     this.idsChanged.emit({ renamed: new Map(), removed: ids });
     // An entry or re-key that waited on these ids may go now: flush as the observer would.
+    this.queueFlush();
+  }
+
+  /** Marks a flush due (a read flushes at once) and runs it in a microtask, as the observer would. */
+  protected queueFlush(): void {
     this.needsFlush = true;
     if (this.flushQueued) return;
     this.flushQueued = true;

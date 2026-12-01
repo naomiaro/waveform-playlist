@@ -60,6 +60,11 @@ export class TrackAnnotations extends TrackFlush {
     return this;
   }
 
+  /** The `<daw-annotation-track>` this owner belongs to. */
+  get trackElement(): HTMLElement {
+    return this.host;
+  }
+
   // --- Reads ---
 
   /** Flush, then the list sorted by start (the store's frozen array). */
@@ -113,7 +118,25 @@ export class TrackAnnotations extends TrackFlush {
     this.selection.select(value, this.list());
   }
 
+  /**
+   * The values a request on `el` would change here, read WITHOUT a flush (a number set
+   * does not flush, spec "Entry"): the linked annotation, or the stash it waits with.
+   */
+  requestTarget(el: Element): AnnotationData | null {
+    if (linkOwners.get(el) === this) return this.linkedData(el);
+    const stash = waitingStash(el);
+    return stash?.owner === this ? stashValues(el, stash).data : null;
+  }
+
   // --- Writes ---
+
+  /**
+   * A `<daw-annotation>` child connected: an upgrade gives the observer no record, so
+   * a flush is marked due (a read in this task sees the child) and runs in a microtask.
+   */
+  childConnected(): void {
+    this.queueFlush();
+  }
 
   /** A page request on a live element (synchronous, does NOT flush). No-op otherwise. */
   request(el: Element, change: AnnotationRequest): void {

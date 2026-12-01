@@ -41,12 +41,13 @@ describe('<daw-annotation-list>', () => {
   it('re-renders when an annotation attribute changes (dual-view sync)', async () => {
     const el = track.querySelector('#b') as HTMLElement & { end: number };
     await (el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
-    el.end = 9;
+    el.setAttribute('end', '9');
     await (el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
     await flush();
     await list.updateComplete;
     const rows = list.shadowRoot!.querySelectorAll('.annotation-row');
     expect(rows[1].textContent).toContain('0:09');
+    expect(el.end).toBe(9);
   });
 
   it('re-renders when an annotation is added or removed', async () => {
