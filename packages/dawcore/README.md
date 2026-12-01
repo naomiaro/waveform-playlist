@@ -671,7 +671,7 @@ Until now the `<daw-annotation>` elements were the data, and every edit wrote th
 
 ```bash
 grep -rnE "getAttribute\(.(start|end|start-tick|end-tick).\)" src
-grep -rlE "daw-annotation" src | xargs grep -nE "textContent|outerHTML|innerHTML|cloneNode"
+grep -rlE "daw-annotation" src | xargs -r grep -nE "textContent|outerHTML|innerHTML|cloneNode"
 ```
 
 Also look for code that serialises a `<daw-annotation-track>` (`outerHTML`, `innerHTML`, `cloneNode(true)`) to save the annotations, or that renders the attributes again from its own copy of them.
