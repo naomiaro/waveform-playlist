@@ -11,7 +11,6 @@ import type { Carried, ChildView, ReconcileResult } from './reconcile';
 import { annotationChildren, childViews, summarizeRecords } from './track-records';
 import { RefusalWarnings } from './track-records';
 import type { AnnotationChild } from './track-records';
-import { replaceById } from './track-patch';
 import { Listeners } from './track-events';
 import { TrackLinks, applyTextPatches } from './track-links';
 import type { TextPatches } from './track-links';
@@ -239,7 +238,9 @@ export abstract class TrackFlush {
     const removedIds = removals.map((el) => this.links.idOf(el) as string);
     if (removedIds.length > 0) this.beforeRemove.emit(new Set(removedIds));
     const views = childViews(this.host, children);
-    // R7 for take-overs: a dry run names them, and their tracks cancel drags now.
+    // R7 for take-overs: a dry run names them, and their tracks cancel drags now; the
+    // real plan below peeks the values after that, so one path carries them. Only
+    // library writes (values, never ids) run here, so it enters the same elements.
     for (const el of this.takeOvers(this.plan(views, moveOuts, mode).links)) {
       linkOwners.get(el)?.collectRelease(el);
     }
@@ -353,21 +354,20 @@ export abstract class TrackFlush {
     if (data) keepStash(this.self, el, { data, wasSelected }, seen);
   }
 
-  /** New links; an element taken from another track enters with its values after R7. */
+  /**
+   * New links. An element taken from another track already entered with that track's
+   * values after the dry run's R7 (`carriedFor` peeked them), so `result.next` is used as is.
+   */
   private linkEntries(result: Result, moveOuts: readonly AnnotationChild[]) {
-    let next = result.next;
+    const next = result.next;
     const takenFrom: Taken = [];
     const entered: AnnotationChild[] = [];
-    for (const [el, id] of result.links) {
+    for (const el of result.links.keys()) {
       if (this.links.idOf(el) !== undefined) continue;
       entered.push(el);
       const from = linkOwners.get(el);
       const oldId = from && from !== this.self ? from.links.idOf(el) : undefined;
-      if (from && oldId !== undefined) {
-        const fresh = from.collectRelease(el);
-        takenFrom.push({ el, from, id: oldId });
-        if (fresh) next = replaceById(next, id, () => ({ ...fresh.data, id }));
-      }
+      if (from && oldId !== undefined) takenFrom.push({ el, from, id: oldId });
       forgetStash(el);
     }
     const kept = moveOuts.map((el) => [el, this.links.idOf(el) as string] as const);

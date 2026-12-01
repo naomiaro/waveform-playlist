@@ -105,6 +105,21 @@ describe('TrackAnnotations: moves between tracks', () => {
     expect(() => registerJudgementPort(owner, {} as JudgementPort)).toThrow(/once/);
   });
 
+  it('a move carries the values the old track puts back in onBeforeRemove (a drag cancel)', () => {
+    const el = ann('m', 1, 2);
+    const a = track(el);
+    const b = track();
+    a.owner.list();
+    b.owner.list();
+    // A drag moved the edge to 1.5; the cancel in onBeforeRemove puts it back to 1.
+    a.owner.request(el, { start: 1.5 });
+    a.owner.onBeforeRemove(() =>
+      a.owner.write((current) => current.map((x) => (x.id === 'm' ? { ...x, start: 1 } : x)))
+    );
+    b.host.append(el);
+    expect(b.owner.list()).toEqual([{ id: 'm', start: 1, end: 2, lines: ['text'] }]);
+  });
+
   it('an old-track onBeforeRemove write to the new store survives the take-over (fix 6)', () => {
     const el = ann('m', 1, 2);
     const a = track(el);
