@@ -95,6 +95,38 @@ function declarations(page: Page) {
   );
 }
 
+/**
+ * One task boundary in the page: the next frame, then a task after it. Used
+ * after a positive signal (an update event, a store value) so the microtasks
+ * and the task that follow it (the judgement timer) have run before a read.
+ */
+function taskBoundary(page: Page): Promise<void> {
+  return page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
+  );
+}
+
+interface UpdateLog {
+  __updates: string[];
+}
+
+/** Records the ids of `daw-annotation-update` events from now on (`window.__updates`). */
+function recordUpdates(page: Page): Promise<void> {
+  return page.evaluate(() => {
+    const log = window as unknown as UpdateLog;
+    log.__updates = [];
+    document.addEventListener(
+      'daw-annotation-update',
+      (e) => log.__updates.push((e as CustomEvent<{ annotationId: string }>).detail.annotationId),
+      true
+    );
+  });
+}
+
+function updatesSeen(page: Page): Promise<string[]> {
+  return page.evaluate(() => (window as unknown as UpdateLog).__updates);
+}
+
 /** A drag of one edge handle by `dx` px with the real mouse; returns nothing until the release. */
 async function dragEdge(page: Page, id: string, edge: 'start' | 'end', dx: number): Promise<void> {
   const handle = page.locator(
@@ -135,15 +167,17 @@ test.describe('dawcore annotation store', () => {
     await openAnnotationsPage(page);
     const before = await sections(page);
     const declared = await declarations(page);
+    await recordUpdates(page);
     // Verse 1's start edge, 40 px right: it carries Intro's end (link-endpoints).
     await dragEdge(page, before[1].id, 'start', 40);
 
-    await expect.poll(async () => (await sections(page))[1].start).toBeGreaterThan(4.5);
+    // The drag's last write was announced; then one task boundary.
+    await expect.poll(() => updatesSeen(page)).toEqual(expect.arrayContaining([before[1].id]));
+    await taskBoundary(page);
     const after = await sections(page);
+    expect(after[1].start).toBeGreaterThan(4.5);
     expect(after[0].end).toBe(after[1].start);
     expect(after.map((a) => a.id)).toEqual(before.map((a) => a.id));
-    // Let the microtask and task after the drag run (events, judgement) before the read.
-    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(await declarations(page)).toEqual(declared);
   });
 
@@ -155,12 +189,15 @@ test.describe('dawcore annotation store', () => {
       `daw-annotation-list .annotation-row-text[data-id="${before[1].id}"]`
     );
     await expect(span).toHaveText('Verse 1');
+    await recordUpdates(page);
     await span.click();
     await span.fill('Verse one, edited');
     await span.press('Enter');
 
-    await expect.poll(async () => (await sections(page))[1].lines).toEqual(['Verse one, edited']);
-    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    // The edit was announced; then one task boundary.
+    await expect.poll(() => updatesSeen(page)).toEqual([before[1].id]);
+    await taskBoundary(page);
+    expect((await sections(page))[1].lines).toEqual(['Verse one, edited']);
     expect(await declarations(page)).toEqual(declared);
     expect(
       await page.evaluate(
@@ -204,8 +241,13 @@ test.describe('dawcore annotation store', () => {
     ];
     expect(sameTask).toEqual(expected);
 
-    const later = await page.evaluate(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
+    // Nothing announces the end-of-task judgement when it refuses nothing (a
+    // re-key fires no event), so this waits a bounded time: two task
+    // boundaries, after the judgement timer queued by the read above (and
+    // after one it might queue again).
+    await taskBoundary(page);
+    await taskBoundary(page);
+    const later = await page.evaluate(() => {
       const track = document.getElementById('reuse') as TrackProbe;
       const elements = [...track.querySelectorAll('daw-annotation')] as AnnotationProbe[];
       return {
@@ -237,7 +279,13 @@ test.describe('dawcore annotation store', () => {
       const between = track.annotations;
       await Promise.resolve();
       oldX.remove();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      // No event announces an entry or a judgement that refuses nothing: a
+      // bounded wait of two task boundaries, after the judgement timer the
+      // read queued (and one it might queue again).
+      const taskBoundary = () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+      await taskBoundary();
+      await taskBoundary();
       return {
         between,
         after: track.annotations,
@@ -258,13 +306,14 @@ test.describe('dawcore annotation store', () => {
     page,
   }) => {
     await openAnnotationsPage(page);
+    const supported = await page.evaluate(() => 'moveBefore' in Element.prototype);
+    test.skip(!supported, 'moveBefore unavailable in this browser');
     await addTrack(page, 'other', '<daw-annotation id="o1" start="30" end="31">O</daw-annotation>');
     const result = await page.evaluate(() => {
       const from = document.getElementById('sections') as TrackProbe;
       const to = document.getElementById('other') as TrackProbe & {
-        moveBefore?: (node: Node, child: Node | null) => void;
+        moveBefore(node: Node, child: Node | null): void;
       };
-      if (typeof to.moveBefore !== 'function') return { moveBefore: false };
       const chorus = from.querySelectorAll('daw-annotation')[2] as AnnotationProbe;
       const id = chorus.annotationId;
       chorus.start = 13; // a request: the attribute keeps "12"
@@ -277,7 +326,6 @@ test.describe('dawcore annotation store', () => {
       // Before any read: the move was taken over at connectedMoveCallback.
       const toldAtMove = told;
       return {
-        moveBefore: true,
         toldAtMove,
         moved: to.annotations.find((a) => a.id === id),
         leftInFrom: from.annotations.some((a) => a.id === id),
@@ -287,7 +335,6 @@ test.describe('dawcore annotation store', () => {
       };
     });
     expect(result).toEqual({
-      moveBefore: true,
       toldAtMove: 1,
       moved: { id: expect.any(String), start: 13, end: 20, lines: ['Chorus, moved'] },
       leftInFrom: false,
@@ -313,13 +360,16 @@ test.describe('dawcore annotation store', () => {
     });
     await page.goto(`${BASE}/annotation-store-fixture.html`);
 
+    // "No update event" has no positive signal: a bounded wait of one task
+    // boundary before the read (the per-track timer of a child that waited on
+    // the parser) and one after it (the update microtasks of anything it
+    // changed).
+    await taskBoundary(page);
     const result = await page.evaluate(async () => {
-      // The per-track timer and the update microtasks run before the read.
-      await new Promise((resolve) => setTimeout(resolve, 50));
       const parse = (window as unknown as { __parse: Record<string, unknown> }).__parse;
       const track = document.getElementById('parsed') as TrackProbe;
       const annotations = track.annotations.map((a) => ({ id: a.id, lines: a.lines }));
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
       return { parse, annotations };
     });
     expect(result).toEqual({
@@ -337,6 +387,9 @@ test.describe('dawcore annotation store', () => {
   }) => {
     await openAnnotationsPage(page);
     // Verse 1 (4–12 s) becomes tick-based; Intro (0–4 s) stays in seconds.
+    // The editor's private _secondsToTicks / _ticksToSeconds are the only way
+    // to compute a tick at the page's bpm and ppqn (the adapter's); the
+    // drag's math uses the same two functions.
     const startTick = await page.evaluate(() => {
       const editor = document.getElementById('editor') as EditorProbe;
       const verse = document.querySelectorAll('#sections > daw-annotation')[1] as AnnotationProbe;
