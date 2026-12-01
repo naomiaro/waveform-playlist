@@ -175,6 +175,16 @@ test.describe('dawcore annotation lane height', () => {
         };
       });
     await expect.poll(overflow).toEqual({ rows: 0, lane: 120, overflow: 0 });
+    // Taller than the area (which grows with it), then shorter again: the
+    // area shrinks back after the render, and the grid must follow it.
+    await page.evaluate(() =>
+      document.querySelector('daw-annotation-track')!.setAttribute('height', '300')
+    );
+    await expect.poll(overflow).toEqual({ rows: 0, lane: 300, overflow: 0 });
+    await page.evaluate(() =>
+      document.querySelector('daw-annotation-track')!.setAttribute('height', '32')
+    );
+    await expect.poll(overflow).toEqual({ rows: 0, lane: 32, overflow: 0 });
   });
 
   test('a name changed after load shows in the controls-column row', async ({ page }) => {

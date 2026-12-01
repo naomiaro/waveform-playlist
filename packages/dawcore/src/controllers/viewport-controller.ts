@@ -18,6 +18,10 @@ export class ViewportController implements ReactiveController {
   visibleStart = -Infinity;
   visibleEnd = Infinity;
   containerWidth = 0;
+  /** The scroll container's height at the last attach or resize. Nothing here
+   *  uses it; a change asks the host to render, because the empty beats grid
+   *  is sized from the area's height (#975). */
+  containerHeight = 0;
 
   constructor(host: ReactiveControllerHost & HTMLElement) {
     this._host = host;
@@ -64,12 +68,15 @@ export class ViewportController implements ReactiveController {
       signal: this._scrollListener.signal,
     });
     this._update(container.scrollLeft, container.clientWidth);
+    this.containerHeight = container.clientHeight;
     if (typeof ResizeObserver !== 'undefined') {
       this._resizeObserver = new ResizeObserver(() => {
         if (!this._scrollContainer) return;
-        const next = this._scrollContainer.clientWidth;
-        if (next === this.containerWidth) return;
-        this._update(this._scrollContainer.scrollLeft, next);
+        const width = this._scrollContainer.clientWidth;
+        const height = this._scrollContainer.clientHeight;
+        if (width === this.containerWidth && height === this.containerHeight) return;
+        this.containerHeight = height;
+        if (width !== this.containerWidth) this._update(this._scrollContainer.scrollLeft, width);
         this._host.requestUpdate();
       });
       this._resizeObserver.observe(container);
