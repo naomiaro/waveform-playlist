@@ -247,6 +247,29 @@ describe('<daw-annotation-list>', () => {
     expect(track.annotations[0].lines).toEqual(['Late edit']);
   });
 
+  it('an edit pending at disconnect follows a rename in the same task as the blur', async () => {
+    await makeEditable();
+    const span = spanOf();
+    span.dispatchEvent(new FocusEvent('focus'));
+    span.textContent = 'Late edit';
+    list.remove();
+    track.querySelector('#a')!.setAttribute('id', 'a2');
+    span.dispatchEvent(new FocusEvent('blur'));
+    expect(track.annotations.find((x) => x.id === 'a2')!.lines).toEqual(['Late edit']);
+  });
+
+  it('an edit pending at disconnect follows a rename flushed a task before the blur', async () => {
+    await makeEditable();
+    const span = spanOf();
+    span.dispatchEvent(new FocusEvent('focus'));
+    span.textContent = 'Late edit';
+    list.remove();
+    track.querySelector('#a')!.setAttribute('id', 'a2');
+    await flush();
+    span.dispatchEvent(new FocusEvent('blur'));
+    expect(track.annotations.find((x) => x.id === 'a2')!.lines).toEqual(['Late edit']);
+  });
+
   it('it stops watching on disconnect and on a retarget', async () => {
     const spy = vi.spyOn(list, 'requestUpdate');
     list.remove();

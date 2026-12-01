@@ -61,6 +61,9 @@ export class DawAnnotationListElement extends LitElement {
   private _playingId: string | null = null;
   /** The track an edit started on (an edit commits there even after a disconnect). */
   private _editTrack: DawAnnotationTrackElement | null = null;
+  /** The edit's own subscription to its track's id changes, held from focus to commit
+   *  or cancel: a rename while the list is out of the page still moves the edit. */
+  private _stopEditIds: (() => void) | null = null;
   /** The track this list is subscribed to, and the way back out of it. */
   private _watchedTrack: DawAnnotationTrackElement | null = null;
   private _unwatch: (() => void) | null = null;
@@ -205,9 +208,9 @@ export class DawAnnotationListElement extends LitElement {
   }
 
   /**
-   * (Re)subscribe when the resolved track changes: the owner's store (the data), its
-   * id changes (an edit in progress follows a rename) and the track's own redraw event
-   * (`editable`). The track's attributes and the page's elements are not watched.
+   * (Re)subscribe when the resolved track changes: the owner's store (the data) and the
+   * track's own redraw event (`editable`). The track's attributes and the page's elements
+   * are not watched. An edit in progress follows its id on its own (`_beginEdit`).
    */
   private _ensureWatching(): void {
     const track = this.track;
@@ -219,11 +222,9 @@ export class DawAnnotationListElement extends LitElement {
     this._watchedTrack = track;
     const redraw = () => this.requestUpdate();
     const stopStore = owner.subscribe(redraw);
-    const stopIds = owner.onIdsChanged((change) => this._followEdit(change));
     track.addEventListener('daw-annotation-track-drawn-change', redraw);
     this._unwatch = () => {
       stopStore();
-      stopIds();
       track.removeEventListener('daw-annotation-track-drawn-change', redraw);
     };
   }
@@ -237,6 +238,25 @@ export class DawAnnotationListElement extends LitElement {
     this._unwatch?.();
     this._unwatch = null;
     this._watchedTrack = null;
+  }
+
+  /** An edit of `id` on the watched track starts; it follows the track's id changes
+   *  until it commits or is cancelled, also after the list leaves the page. */
+  private _beginEdit(id: string): void {
+    this._endEdit();
+    const track = this._watchedTrack;
+    this._editingId = id;
+    this._editTrack = track;
+    const owner = track ? ownerForHost(track) : undefined;
+    this._stopEditIds = owner?.onIdsChanged((change) => this._followEdit(change)) ?? null;
+  }
+
+  /** The edit ends (committed, cancelled or dropped): its id subscription goes. */
+  private _endEdit(): void {
+    this._stopEditIds?.();
+    this._stopEditIds = null;
+    this._editingId = null;
+    this._editTrack = null;
   }
 
   /** A row being edited keeps its id through a rename and is dropped with its annotation. */
@@ -328,8 +348,7 @@ export class DawAnnotationListElement extends LitElement {
     if (this._editTrack) ownerForHost(this._editTrack)?.list();
     const id = this._editingId;
     const track = this._editTrack;
-    this._editingId = null;
-    this._editTrack = null;
+    this._endEdit();
     if (id === null || !track) {
       this.requestUpdate();
       return;
@@ -345,8 +364,7 @@ export class DawAnnotationListElement extends LitElement {
   }
 
   private _cancelEdit(a: AnnotationData, span: HTMLElement): void {
-    this._editingId = null;
-    this._editTrack = null;
+    this._endEdit();
     span.textContent = a.lines.join('\n');
     this._cancelling = true;
     try {
@@ -400,8 +418,7 @@ export class DawAnnotationListElement extends LitElement {
               contenteditable=${editable ? 'true' : nothing}
               @focus=${() => {
                 if (!editable) return;
-                this._editingId = a.id;
-                this._editTrack = this._watchedTrack;
+                this._beginEdit(a.id);
               }}
               @blur=${(e: Event) => this._commitEdit(e.target as HTMLElement)}
               @keydown=${(e: KeyboardEvent) => {
