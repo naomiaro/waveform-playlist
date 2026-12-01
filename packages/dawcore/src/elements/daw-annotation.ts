@@ -143,15 +143,28 @@ export class DawAnnotationElement extends LitElement {
     super();
     // A value set before the upgrade is an own property that hides the
     // accessors: take it off and set it through them. Nothing links an
-    // element before its upgrade, so this changes the declaration (an
-    // attribute present at the upgrade is read after it, and wins).
+    // element before its upgrade, so this changes the declaration. The page's
+    // property set wins over the attribute, as Lit's replay did (<daw-clip>):
+    // the upgrade's attributeChangedCallback calls for those keys come right
+    // after the constructor, in the same task, and are skipped until a
+    // microtask (also for customElements.upgrade out of the document).
+    const preset = new Set<DataKey>();
     for (const key of DATA_KEYS) {
       if (!Object.prototype.hasOwnProperty.call(this, key)) continue;
       const value: unknown = (this as Record<string, unknown>)[key];
       delete (this as Record<string, unknown>)[key];
       this._setNumber(key, value, false);
+      preset.add(key);
     }
+    if (preset.size === 0) return;
+    this._preset = preset;
+    queueMicrotask(() => {
+      this._preset = null;
+    });
   }
+
+  /** Keys the page set as properties before the upgrade (until a microtask). */
+  private _preset: ReadonlySet<DataKey> | null = null;
 
   /** A data attribute's change changes the declaration; while the element is
    *  live it is also a request. The same text again is no change (R3). */
@@ -162,6 +175,9 @@ export class DawAnnotationElement extends LitElement {
       return;
     }
     if (old === value) return;
+    // The upgrade's call for an attribute the page also set as a property:
+    // the property wins, the attribute keeps its text.
+    if (old === null && this._preset?.has(key)) return;
     this._setNumber(key, value, true);
   }
 
