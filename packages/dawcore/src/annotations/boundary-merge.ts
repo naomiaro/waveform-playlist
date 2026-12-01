@@ -124,48 +124,88 @@ function annotationEdges(result: AnnotationData, lookup: Lookup): EdgeFields | u
   } as EdgeFields;
 }
 
-/** The first whole tick near `t` whose seconds lie in [lo, hi]: the nearest
- *  one, then the other side, then one further each way (a float conversion
- *  can put an exact tick one ulp across a bound). Math.round when none fits. */
-function pickTick(t: number, lo: number, hi: number, toSeconds: (tick: number) => number): number {
+/** The first whole tick near `t` whose seconds `fits`: the nearest one, then
+ *  the other side, then one further each way (a float conversion can put an
+ *  exact tick one ulp across a bound); undefined when none fits. */
+function pickTick(
+  t: number,
+  fits: (seconds: number) => boolean,
+  toSeconds: (tick: number) => number
+): number | undefined {
   const floor = Math.floor(t);
   const ceil = Math.ceil(t);
-  const fits = [Math.round(t), floor, ceil, floor - 1, ceil + 1].find((tick) => {
-    const seconds = toSeconds(tick);
-    return seconds >= lo && seconds <= hi;
-  });
-  return fits ?? Math.round(t);
+  return [Math.round(t), floor, ceil, floor - 1, ceil + 1].find((tick) => fits(toSeconds(tick)));
 }
 
-/** [lo, hi] in seconds for the dragged edge: not past its own other edge, not
- *  across a neighbour it did not carry, not past the other edge of a
- *  neighbour it carried, and an end no later than max(maxSeconds, the core's
- *  result): the clamp takes back only what the rounding added (#748). */
+/** [lo, hi] in seconds for the dragged edge: not past `ownLimit` (its own
+ *  other edge), not past `nbLimit` (the near edge of a neighbour it did not
+ *  carry, the far edge of one it carried), and an end no later than
+ *  max(maxSeconds, the core's result): the clamp takes back only what the
+ *  rounding added (#748). */
 function edgeBounds(
+  key: EdgeKey,
+  ownLimit: number,
+  nbLimit: number | undefined,
+  coreSeconds: number,
+  maxSeconds: number
+): [number, number] {
+  if (key === 'end') {
+    return [ownLimit, Math.min(nbLimit ?? Infinity, Math.max(maxSeconds, coreSeconds))];
+  }
+  return [nbLimit ?? -Infinity, ownLimit];
+}
+
+/** The dragged edge's whole tick: one in the bounds that leaves the dragged
+ *  annotation and a carried neighbour longer than zero (a tick-based one at
+ *  least one tick long); undefined when none does (bounds narrower than a
+ *  tick). */
+function chooseTick(
+  t: number,
   key: EdgeKey,
   own: EdgeFields,
   nb: EdgeFields | undefined,
   carried: boolean,
   coreSeconds: number,
-  maxSeconds: number
-): [number, number] {
-  if (key === 'end') {
-    const limit = nb === undefined ? Infinity : carried ? nb.end : nb.start;
-    return [own.start, Math.min(limit, Math.max(maxSeconds, coreSeconds))];
-  }
-  const limit = nb === undefined ? -Infinity : carried ? nb.start : nb.end;
-  return [limit, own.end];
+  { convert, maxSeconds }: MergeBoundaryArgs
+): number | undefined {
+  const other: EdgeKey = key === 'end' ? 'start' : 'end';
+  const nbLimit = nb ? nb[carried ? key : other] : undefined;
+  const [lo, hi] = edgeBounds(key, own[other], nbLimit, coreSeconds, maxSeconds);
+  const inRange = (seconds: number) => seconds >= lo && seconds <= hi;
+  const nbFar = carried ? nbLimit : undefined;
+  const keepsLength = (seconds: number) =>
+    inRange(seconds) && seconds !== own[other] && seconds !== nbFar;
+  return pickTick(t, keepsLength, convert.ticksToSeconds);
+}
+
+/** The whole tick on the neighbour's side of `coreSeconds` (after it for an
+ *  end drag, before it for a start drag): the nearest one, or the next one
+ *  away when that is on the dragged side, compared in seconds so a float
+ *  conversion cannot leave it one ulp on the dragged side. */
+function sideTick(t: number, key: EdgeKey, coreSeconds: number, convert: EdgeConverters): number {
+  const away = key === 'end' ? 1 : -1;
+  const tick = Math.round(t);
+  return away * (convert.ticksToSeconds(tick) - coreSeconds) < 0 ? tick + away : tick;
 }
 
 /**
  * The dragged edge and the neighbour edge that meets it. The dragged edge
  * becomes one whole tick, shared with a neighbour it carried so the two meet
  * exactly (#747); with a neighbour it did not carry, the tick rounds toward
- * the dragged annotation instead of crossing the neighbour. See `edgeBounds`.
- * In a seconds run this applies only when a tick is involved: a tick-based
- * neighbour the result carried, or a dragged annotation that the page made
- * tick-based during the drag. A seconds-based dragged end then also gets the
- * clamp min(edge, max(maxSeconds, core result)).
+ * the dragged annotation instead of crossing the neighbour. See `edgeBounds`
+ * and `chooseTick`. In a seconds run this applies only when a tick is
+ * involved: a tick-based neighbour the result carried, or a dragged
+ * annotation that the page made tick-based during the drag. A neighbour's
+ * edge is always its tick's seconds. The timeline clamp is a bound of the
+ * tick choice: an end goes no later than max(maxSeconds, the core's result).
+ *
+ * When no whole tick fits (the room between the dragged annotation's other
+ * edge and the core's result is narrower than a tick, or its only tick would
+ * leave an annotation at zero length: past the timeline end at a very slow
+ * tempo), the two do not meet: a seconds-based dragged edge keeps the core's
+ * result and the carried neighbour takes the whole tick on its own side of it
+ * (a gap under one tick); a tick-based dragged edge shares Math.round's tick
+ * with the neighbour.
  */
 function settleDraggedEdge(
   edges: ReadonlyMap<string, EdgeFields>,
@@ -191,18 +231,18 @@ function settleDraggedEdge(
 
   const nbFields = nbNow ? (edges.get(nbNow.id) ?? nbNow) : undefined;
   const coreSeconds = args.unit === 'ticks' ? args.convert.ticksToSeconds(result) : result;
-  const [lo, hi] = edgeBounds(key, own, nbFields, carried, coreSeconds, args.maxSeconds);
-  const tick = pickTick(toTicks(result, args), lo, hi, args.convert.ticksToSeconds);
-  const tickSeconds = args.convert.ticksToSeconds(tick);
-  const seconds =
-    key === 'end' && !isTickBased(dragged)
-      ? Math.min(tickSeconds, Math.max(args.maxSeconds, coreSeconds))
-      : tickSeconds;
+  const t = toTicks(result, args);
+  const fit = chooseTick(t, key, own, nbFields, carried, coreSeconds, args);
+  const ownTick = fit ?? Math.round(t);
+  const keepsCore = fit === undefined && !isTickBased(dragged);
+  const nbTick = keepsCore ? sideTick(t, key, coreSeconds, args.convert) : ownTick;
+  const seconds = keepsCore ? coreSeconds : args.convert.ticksToSeconds(ownTick);
 
   const next = new Map(edges);
-  next.set(args.draggedId, withEdge(own, key, tick, seconds, isTickBased(dragged)));
+  next.set(args.draggedId, withEdge(own, key, ownTick, seconds, isTickBased(dragged)));
   if (carried && nbNow && nbFields) {
-    next.set(nbNow.id, withEdge(nbFields, meetKey, tick, seconds, isTickBased(nbNow)));
+    const nbSeconds = args.convert.ticksToSeconds(nbTick);
+    next.set(nbNow.id, withEdge(nbFields, meetKey, nbTick, nbSeconds, isTickBased(nbNow)));
   }
   return next;
 }
@@ -227,8 +267,10 @@ function withEdges(a: AnnotationData, edges: EdgeFields | undefined): Annotation
  * moved edge is a whole tick and its seconds (a tick-based annotation gets
  * both; a seconds-based one in a ticks run gets the seconds), except that a
  * seconds-based annotation in a seconds run gets the result. The dragged edge
- * and a neighbour edge it carried share one tick and meet exactly (#747); see
- * `settleDraggedEdge`. Returns `current` when nothing differs.
+ * and a neighbour edge it carried share one tick and meet exactly (#747),
+ * unless no whole tick fits between the dragged annotation's other edge and
+ * the core's result; see `settleDraggedEdge`. Returns `current` when nothing
+ * differs.
  */
 export function mergeBoundaryEdges(args: MergeBoundaryArgs): readonly AnnotationData[] {
   const { current, snapshot, results, touched, draggedId, origin } = args;

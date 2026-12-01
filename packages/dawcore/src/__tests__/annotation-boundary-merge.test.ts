@@ -370,6 +370,106 @@ describe('mergeBoundaryEdges', () => {
     expect(merged).toEqual(origin);
   });
 
+  it('the rounded meet never leaves a carried tick-based neighbour at zero length', () => {
+    // ppqn 24 at 10 bpm: one tick is 0.25 s; B is ticks 4-5 (1-1.25 s).
+    const convert = converters(24, 10);
+    const snapshot = [a('A', 0, 1), a('B', 1, 1.25, { startTick: 4, endTick: 5 })];
+    const results = secondsRun(snapshot, 0, 2, 'end');
+    // The core stops at B's minimum: 1.15 s, which is 4.6 ticks (Math.round: 5, B's end).
+    expect(results[1].start).toBeCloseTo(1.15);
+    const merged = mergeBoundaryEdges({
+      ...base,
+      convert,
+      current: snapshot,
+      snapshot,
+      origin: snapshot,
+      results,
+      touched: new Set(['A']),
+      unit: 'seconds',
+    });
+    expect(merged[1].startTick).toBe(4);
+    expect(merged[1].start).toBeLessThan(merged[1].end);
+    expect(merged[0].end).toBe(merged[1].start);
+  });
+
+  it('with no whole tick in range the dragged end keeps the core result and the neighbour its tick', () => {
+    // ppqn 24 at 10 bpm, timeline end at 58.6 s: the core gives C 73.809-73.909,
+    // and no tick (0.25 s) lies between C's start and 73.909.
+    const convert = converters(24, 10);
+    const snapshot = [
+      a('C', 73.80913766622544, 76),
+      a('D', 76, 80.5, { startTick: 304, endTick: 322 }),
+    ];
+    const results = secondsRun(snapshot, 0, 70, 'end', 58.6);
+    expect(results[0].end).toBeCloseTo(73.909);
+    const merged = mergeBoundaryEdges({
+      ...base,
+      convert,
+      draggedId: 'C',
+      maxSeconds: 58.6,
+      current: snapshot,
+      snapshot,
+      origin: snapshot,
+      results,
+      touched: new Set(['C']),
+      unit: 'seconds',
+    });
+    expect(merged[0].end).toBe(results[0].end);
+    expect(merged[1].startTick).toBe(296);
+    expect(merged[1].start).toBe(convert.ticksToSeconds(296));
+    expect(merged[0].end).toBeLessThanOrEqual(merged[1].start);
+  });
+
+  it('a tick that would leave the dragged annotation at zero length goes to the no-fit case', () => {
+    // E is 46.75-53 s; the core clamps its end to 46.85 (timeline end 26.5): the
+    // only tick in range, 187 (46.75 s), is E's own start.
+    const convert = converters(24, 10);
+    const snapshot = [a('E', 46.75, 53), a('F', 53, 71, { startTick: 212, endTick: 284 })];
+    const results = secondsRun(snapshot, 0, 20, 'end', 26.5);
+    expect(results[0].end).toBeCloseTo(46.85);
+    const merged = mergeBoundaryEdges({
+      ...base,
+      convert,
+      draggedId: 'E',
+      maxSeconds: 26.5,
+      current: snapshot,
+      snapshot,
+      origin: snapshot,
+      results,
+      touched: new Set(['E']),
+      unit: 'seconds',
+    });
+    expect(merged[0].end).toBe(results[0].end);
+    expect(merged[0].end).toBeGreaterThan(merged[0].start);
+    expect(merged[1]).toEqual(a('F', 47, 71, { startTick: 188, endTick: 284 }));
+  });
+
+  it('in the no-fit case the neighbour tick is never one ulp on the dragged side', () => {
+    // Hand-built results (narrower than the core's minimum): at ppqn 24 and
+    // 10 bpm, 1.7500000000000002 s converts to exactly tick 7, whose seconds
+    // are 1.75, one ulp before it.
+    const convert = converters(24, 10);
+    const edge = 1.7500000000000002;
+    expect(Math.ceil(convert.secondsToTicks(edge))).toBe(7);
+    const snapshot = [a('C', 1.75, 2), a('D', 2, 3, { startTick: 8, endTick: 12 })];
+    const results = [a('C', 1.75, edge), a('D', edge, 3, { startTick: 8, endTick: 12 })];
+    const merged = mergeBoundaryEdges({
+      ...base,
+      convert,
+      draggedId: 'C',
+      maxSeconds: 1,
+      current: snapshot,
+      snapshot,
+      origin: snapshot,
+      results,
+      touched: new Set(['C']),
+      unit: 'seconds',
+    });
+    expect(merged[0].end).toBe(edge);
+    expect(merged[1].startTick).toBe(8);
+    expect(merged[0].end).toBeLessThanOrEqual(merged[1].start);
+  });
+
   it('the dragged annotation is written even when the caller left it out of touched', () => {
     const snapshot = [a('A', 0, 5), a('B', 5, 10)];
     const current = [a('A', 0, 6), a('B', 5, 10)];
