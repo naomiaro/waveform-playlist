@@ -170,4 +170,23 @@ describe('useAnnotationKeyboardControls scrolls on navigation only (#824)', () =
     expect(onActiveAnnotationChange).not.toHaveBeenCalled();
     expect(scrollTo).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['selectNext', 'b', 0, 'c', C_CENTRED],
+    ['selectPrevious', 'a', 0, 'c', C_CENTRED],
+    ['selectLast', 'a', 0, 'c', C_CENTRED],
+    ['selectFirst', 'c', C_CENTRED, 'a', 0],
+  ] as const)(
+    'with enabled false, %s called by the app still selects and scrolls',
+    (action, from, scrollLeft, to, left) => {
+      const { hook, scrollTo, onActiveAnnotationChange } = setup({
+        activeAnnotationId: from,
+        enabled: false,
+        scrollLeft,
+      });
+      act(() => hook.result.current[action]());
+      expect(onActiveAnnotationChange).toHaveBeenCalledWith(to);
+      expect(scrollTo).toHaveBeenCalledWith({ left, behavior: 'smooth' });
+    }
+  );
 });
