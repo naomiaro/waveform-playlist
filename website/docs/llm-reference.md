@@ -2793,7 +2793,11 @@ interface WaveformAnnotationBoxesProps {   // either provider
    * the component, or memoized): a new one renders every box.
    */
   getLabel?: GetAnnotationBoxLabelFn;
-  /** Height of the row in pixels. Default: 30. */
+  /**
+   * Height of the row in pixels. Default: 30. A value that is not a finite
+   * number above 0 is replaced by 30, with a development warning (once per
+   * value).
+   */
   height?: number;
 }
 type GetAnnotationBoxLabelFn = (annotation: AnnotationData, index: number) => string;

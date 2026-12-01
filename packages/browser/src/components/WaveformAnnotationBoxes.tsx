@@ -17,6 +17,7 @@ import { useAnnotationsWithPreview } from '../hooks/useAnnotationsWithPreview';
 import { useDragSensors } from '../hooks/useDragSensors';
 import type { GetAnnotationBoxLabelFn } from '../types/annotations';
 import { AnnotationBoxes } from './AnnotationBoxes';
+import { warnOnce } from './partWarnings';
 import { useWaveformExtent } from './waveformLayoutContext';
 
 /** An edge moves along time only. */
@@ -32,7 +33,11 @@ export interface WaveformAnnotationBoxesProps {
    * the component, or memoized): a new one renders every box.
    */
   getLabel?: GetAnnotationBoxLabelFn;
-  /** Height of the row in pixels. Default: 30. */
+  /**
+   * Height of the row in pixels. Default: 30. A value that is not a finite
+   * number above 0 is replaced by 30, with a development warning (once per
+   * value).
+   */
   height?: number;
 }
 
@@ -59,6 +64,7 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
   getLabel,
   height = DEFAULT_ANNOTATION_BOXES_HEIGHT,
 }: WaveformAnnotationBoxesProps) {
+  const rowHeight = resolveRowHeight(height);
   // An edge can be dragged as far as the timeline is drawn, not only as far as
   // there is audio: annotations may mark what is not recorded yet (chords, a
   // lyric sheet), on an empty timeline or past the end of a take (maintainer's
@@ -102,7 +108,7 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
         activeAnnotationId={activeAnnotationId}
         editable={editable}
         width={width}
-        height={height}
+        height={rowHeight}
         color={theme.annotationBoxBorder}
         sampleRate={sampleRate}
         samplesPerPixel={samplesPerPixel}
@@ -112,3 +118,13 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
     </DragDropProvider>
   );
 });
+
+/** The height the row is drawn at: the one given, or the default with a warning. */
+function resolveRowHeight(height: number): number {
+  if (Number.isFinite(height) && height > 0) return height;
+  warnOnce(
+    `<WaveformAnnotationBoxes height> must be a finite number of pixels above 0: ${String(height)} ` +
+      `is replaced by ${DEFAULT_ANNOTATION_BOXES_HEIGHT}.`
+  );
+  return DEFAULT_ANNOTATION_BOXES_HEIGHT;
+}

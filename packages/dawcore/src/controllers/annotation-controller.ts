@@ -4,12 +4,7 @@ import type { AnnotationData } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import type { DawTimeUpdateDetail } from '../events';
 import { computePlayingAnnotationId } from '../utils/annotation-playing';
-
-/**
- * Fixed lane height. A TS constant (not a CSS var) because the frozen-panes
- * controls-column spacer and the beats-grid top offset need it in layout math.
- */
-export const ANNOTATION_LANE_HEIGHT = 32;
+import { annotationLaneHeight } from '../utils/annotation-lane-height';
 
 export interface AnnotationControllerHost extends ReactiveControllerHost, HTMLElement {
   effectiveSampleRate: number;
@@ -49,8 +44,16 @@ export class AnnotationController implements ReactiveController {
     return this._playingIds.get(track) ?? null;
   }
 
+  /** The height a track's lane is drawn at (its `height`, or the default when
+   *  that gives no whole pixels from 1 to 2147483647). Read by the lane, the controls-column
+   *  spacer and `totalLaneHeight`, so the three agree. */
+  laneHeight(track: DawAnnotationTrackElement): number {
+    return annotationLaneHeight(track.height);
+  }
+
+  /** Sum of the lane heights: the beats grid starts below the lanes. */
   get totalLaneHeight(): number {
-    return this._tracks.length * ANNOTATION_LANE_HEIGHT;
+    return this._tracks.reduce((sum, track) => sum + this.laneHeight(track), 0);
   }
 
   /** Max annotation end (seconds) across registered tracks — 0 when none.
@@ -217,7 +220,7 @@ export class AnnotationController implements ReactiveController {
       return html`
         <div
           class="annotation-lane"
-          style="height: ${ANNOTATION_LANE_HEIGHT}px;"
+          style="height: ${this.laneHeight(track)}px;"
           @pointerdown=${(e: PointerEvent) => onPointerDown(e, track)}
         >
           ${elements.map((el, i) => {

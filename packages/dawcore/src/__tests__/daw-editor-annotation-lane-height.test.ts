@@ -1,0 +1,399 @@
+import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
+import '../index'; // registers all elements
+import type { DawEditorElement } from '../elements/daw-editor';
+import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
+
+beforeAll(async () => {
+  await import('../elements/daw-editor');
+  await import('../elements/daw-track');
+  await import('../elements/daw-clip');
+  await import('../elements/daw-piano-roll');
+  await import('../elements/daw-ruler');
+  await import('../elements/daw-grid');
+});
+
+beforeEach(() => {
+  vi.stubGlobal('devicePixelRatio', 1);
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('no fetch in layout tests')));
+  // happy-dom canvas getContext returns null — ruler/grid/piano-roll drawing needs a mock.
+  const mockCtx = {
+    clearRect: vi.fn(),
+    resetTransform: vi.fn(),
+    scale: vi.fn(),
+    fillRect: vi.fn(),
+    beginPath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    stroke: vi.fn(),
+    fill: vi.fn(),
+    fillText: vi.fn(),
+    roundRect: vi.fn(),
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    font: '',
+    textBaseline: '',
+    globalAlpha: 1,
+  };
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+    mockCtx as unknown as CanvasRenderingContext2D
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+function makeMockAdapter() {
+  const ctx = {
+    sampleRate: 48000,
+    state: 'suspended' as AudioContextState,
+    destination: {} as AudioDestinationNode,
+    resume: vi.fn().mockResolvedValue(undefined),
+    decodeAudioData: vi.fn(),
+    close: vi.fn().mockResolvedValue(undefined),
+  };
+  return {
+    audioContext: ctx as unknown as AudioContext,
+    ppqn: 960,
+    setTracks: vi.fn(),
+    updateTrack: vi.fn(),
+    setTempo: vi.fn(),
+    play: vi.fn(),
+    pause: vi.fn(),
+    stop: vi.fn(),
+    seek: vi.fn(),
+    init: vi.fn().mockResolvedValue(undefined),
+    dispose: vi.fn(),
+    isPlaying: vi.fn().mockReturnValue(false),
+  };
+}
+
+const NOTES = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+
+async function makeEditor(trackCount = 1, attrs: Record<string, string> = {}) {
+  const editor = document.createElement('daw-editor') as DawEditorElement;
+  editor.adapter = makeMockAdapter() as unknown as DawEditorElement['adapter'];
+  for (const [k, v] of Object.entries(attrs)) editor.setAttribute(k, v);
+  document.body.appendChild(editor);
+  for (let i = 0; i < trackCount; i++) {
+    await editor.addTrack({ name: `T${i}`, midi: { notes: NOTES } });
+  }
+  await editor.updateComplete;
+  return editor;
+}
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+const ONE_BOX = '<daw-annotation start="0" end="1">x</daw-annotation>';
+
+async function addAnnotationTracks(
+  editor: DawEditorElement,
+  attrs: string[]
+): Promise<DawAnnotationTrackElement[]> {
+  editor.innerHTML += attrs
+    .map((a) => `<daw-annotation-track ${a}>${ONE_BOX}</daw-annotation-track>`)
+    .join('');
+  await flush();
+  await editor.updateComplete;
+  return Array.from(editor.querySelectorAll<DawAnnotationTrackElement>('daw-annotation-track'));
+}
+
+/** Wait for a track's own update, then the editor render it asks for. */
+async function settle(editor: DawEditorElement, track: DawAnnotationTrackElement): Promise<void> {
+  await track.updateComplete;
+  await editor.updateComplete;
+}
+
+function lanes(editor: DawEditorElement): HTMLElement[] {
+  return Array.from(editor.shadowRoot!.querySelectorAll('.annotation-lane'));
+}
+
+function spacers(editor: DawEditorElement): HTMLElement[] {
+  return Array.from(editor.shadowRoot!.querySelectorAll('.annotation-lane-spacer'));
+}
+
+describe('<daw-annotation-track height>', () => {
+  it('draws the lane and its controls-column spacer at the declared height', async () => {
+    const editor = await makeEditor();
+    await addAnnotationTracks(editor, ['height="48"']);
+    expect(lanes(editor)[0].style.height).toBe('48px');
+    expect(spacers(editor)[0].style.height).toBe('48px');
+    editor.remove();
+  });
+
+  it('draws 32 px without the attribute, and writes no height attribute', async () => {
+    const editor = await makeEditor();
+    const [track] = await addAnnotationTracks(editor, ['']);
+    expect(track.height).toBe(32);
+    expect(track.hasAttribute('height')).toBe(false);
+    expect(lanes(editor)[0].style.height).toBe('32px');
+    expect(spacers(editor)[0].style.height).toBe('32px');
+    editor.remove();
+  });
+
+  it('gives each lane its own height', async () => {
+    const editor = await makeEditor();
+    await addAnnotationTracks(editor, ['height="20"', '', 'height="60"']);
+    expect(lanes(editor).map((l) => l.style.height)).toEqual(['20px', '32px', '60px']);
+    expect(spacers(editor).map((s) => s.style.height)).toEqual(['20px', '32px', '60px']);
+    editor.remove();
+  });
+
+  it('offsets the beats grid by the sum of the lane heights', async () => {
+    const editor = await makeEditor(1, { 'scale-mode': 'beats' });
+    await addAnnotationTracks(editor, ['height="20"', '', 'height="60"']);
+    const grid = editor.shadowRoot!.querySelector('daw-grid') as HTMLElement;
+    expect(grid.style.top).toBe(20 + 32 + 60 + 'px');
+    editor.remove();
+  });
+
+  it('counts an invalid lane as 32 in the beats-grid offset', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await makeEditor(1, { 'scale-mode': 'beats' });
+    await addAnnotationTracks(editor, ['height="20"', 'height="abc"']);
+    const grid = editor.shadowRoot!.querySelector('daw-grid') as HTMLElement;
+    expect(grid.style.top).toBe(20 + 32 + 'px');
+    editor.remove();
+  });
+
+  it('follows a height attribute changed after the track connected', async () => {
+    const editor = await makeEditor();
+    const [track] = await addAnnotationTracks(editor, ['']);
+    track.setAttribute('height', '50');
+    await settle(editor, track);
+    expect(lanes(editor)[0].style.height).toBe('50px');
+    expect(spacers(editor)[0].style.height).toBe('50px');
+    editor.remove();
+  });
+
+  it('follows a height property set: the lane redraws and the attribute is written, as canvas.height does', async () => {
+    const editor = await makeEditor();
+    const [track] = await addAnnotationTracks(editor, ['']);
+    track.height = 44;
+    await settle(editor, track);
+    expect(track.getAttribute('height')).toBe('44');
+    expect(lanes(editor)[0].style.height).toBe('44px');
+    editor.remove();
+  });
+
+  it('goes back to 32 when the attribute is removed', async () => {
+    const editor = await makeEditor();
+    const [track] = await addAnnotationTracks(editor, ['height="50"']);
+    track.removeAttribute('height');
+    await settle(editor, track);
+    expect(track.height).toBe(32);
+    // A set from the attribute is never reflected back: it stays removed.
+    expect(track.hasAttribute('height')).toBe(false);
+    expect(lanes(editor)[0].style.height).toBe('32px');
+    editor.remove();
+  });
+
+  it.each(['0', '-5', 'abc', '', 'Infinity', '0x20'])(
+    'draws 32 px and warns for height="%s"',
+    async (value) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const editor = await makeEditor();
+      await addAnnotationTracks(editor, [`height="${value}"`]);
+      expect(lanes(editor)[0].style.height).toBe('32px');
+      expect(spacers(editor)[0].style.height).toBe('32px');
+      const heightWarnings = warn.mock.calls.filter((c) => String(c[0]).includes('height'));
+      expect(heightWarnings).toHaveLength(1);
+      expect(String(heightWarnings[0][0])).toContain('32');
+      expect(String(heightWarnings[0][0])).toContain(
+        'not a whole number of pixels from 1 to 2147483647'
+      );
+      // The value as the page wrote it, not the parsed NaN or 0.
+      expect(String(heightWarnings[0][0])).toContain(`height "${value}"`);
+      editor.remove();
+    }
+  );
+
+  it.each(['abc', '0', '-5', '', '0x20'])(
+    'reports the drawn height for height="%s", as canvas.height does, and keeps the text',
+    async (value) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const editor = await makeEditor();
+      const [track] = await addAnnotationTracks(editor, [`height="${value}"`]);
+      expect(track.height).toBe(32);
+      expect(track.getAttribute('height')).toBe(value);
+      editor.remove();
+    }
+  );
+
+  it('an invalid property set reports and draws 32, and writes the drawn value', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await makeEditor();
+    const [track] = await addAnnotationTracks(editor, ['height="60"']);
+    track.height = NaN;
+    await settle(editor, track);
+    expect(track.height).toBe(32);
+    expect(track.getAttribute('height')).toBe('32');
+    expect(lanes(editor)[0].style.height).toBe('32px');
+    editor.remove();
+  });
+
+  it('every property set writes the drawn value, as canvas.height does', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await makeEditor();
+    const [first, second, third] = await addAnnotationTracks(editor, [
+      'height="abc"',
+      'height="40px"',
+      '',
+    ]);
+    first.height = 0; // 32 drawn before and after
+    second.height = 40; // 40 drawn before and after
+    third.height = NaN; // no attribute; 32 drawn before and after
+    await settle(editor, third);
+    expect(first.getAttribute('height')).toBe('32');
+    expect(second.getAttribute('height')).toBe('40');
+    expect(third.getAttribute('height')).toBe('32');
+    editor.remove();
+  });
+
+  it.each(['2147483648', '99999999999', '9'.repeat(400)])(
+    'above 2147483647 draws 32 and warns, as canvas falls back to its default (%s)',
+    async (text) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const editor = await makeEditor();
+      const [track] = await addAnnotationTracks(editor, [`height="${text}"`]);
+      expect(track.height).toBe(32);
+      expect(lanes(editor)[0].style.height).toBe('32px');
+      expect(warn.mock.calls.filter((c) => String(c[0]).includes('height'))).toHaveLength(1);
+      editor.remove();
+    }
+  );
+
+  it('the largest height is 2147483647, and a huge number set from JavaScript draws and writes 32', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await makeEditor();
+    const [track] = await addAnnotationTracks(editor, ['height="2147483647"']);
+    expect(track.height).toBe(2147483647);
+    track.height = 1e300;
+    await settle(editor, track);
+    expect(track.height).toBe(32);
+    expect(track.getAttribute('height')).toBe('32');
+    editor.remove();
+  });
+
+  it('setting null draws 32 and writes height="32"', async () => {
+    const editor = await makeEditor();
+    const [track] = await addAnnotationTracks(editor, ['height="60"']);
+    (track as unknown as { height: number | null }).height = null;
+    await settle(editor, track);
+    expect(track.height).toBe(32);
+    expect(track.getAttribute('height')).toBe('32');
+    editor.remove();
+  });
+
+  it('null or undefined goes back to 32 without a warning, as removing the attribute does', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await makeEditor();
+    const [track] = await addAnnotationTracks(editor, ['height="60"']);
+    (track as unknown as { height: number | null }).height = null;
+    await settle(editor, track);
+    expect(track.height).toBe(32);
+    expect(lanes(editor)[0].style.height).toBe('32px');
+    (track as unknown as { height: number | undefined }).height = undefined;
+    await settle(editor, track);
+    expect(track.height).toBe(32);
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes('height'))).toHaveLength(0);
+    editor.remove();
+  });
+
+  it('warns once per element, however many invalid values it is given', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await makeEditor();
+    const [first, second] = await addAnnotationTracks(editor, ['height="0"', 'height="-1"']);
+    first.setAttribute('height', 'abc');
+    await settle(editor, first);
+    first.height = NaN;
+    await settle(editor, first);
+    second.setAttribute('height', 'x');
+    await settle(editor, second);
+    const heightWarnings = warn.mock.calls.filter((c) => String(c[0]).includes('height'));
+    expect(heightWarnings).toHaveLength(2);
+    editor.remove();
+  });
+
+  it('does not warn for a valid height', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await makeEditor();
+    await addAnnotationTracks(editor, ['height="40"']);
+    expect(lanes(editor)[0].style.height).toBe('40px');
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes('height'))).toHaveLength(0);
+    editor.remove();
+  });
+
+  // HTML's rules for parsing integers, as <canvas height> reads its attribute
+  // (each row checked against canvas.height in Chromium): leading whitespace,
+  // an optional sign, then the leading digits, as whole pixels.
+  const READINGS: [string, number][] = [
+    ['40px', 40],
+    ['12.5', 12],
+    ['1e2', 1],
+    [' +40', 40],
+    ['40 ', 40],
+  ];
+  it.each(READINGS)(
+    'reads height="%s" as %i px, as canvas does, without a warning',
+    async (text, px) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const editor = await makeEditor();
+      const [track] = await addAnnotationTracks(editor, [`height="${text}"`]);
+      expect(track.height).toBe(px);
+      expect(lanes(editor)[0].style.height).toBe(px + 'px');
+      expect(warn.mock.calls.filter((c) => String(c[0]).includes('height'))).toHaveLength(0);
+      editor.remove();
+    }
+  );
+
+  it('a number set from JavaScript is cut to whole pixels; a string is read as the attribute is', async () => {
+    const editor = await makeEditor();
+    const [track] = await addAnnotationTracks(editor, ['']);
+    track.height = 12.9;
+    await settle(editor, track);
+    expect(track.height).toBe(12);
+    expect(lanes(editor)[0].style.height).toBe('12px');
+    (track as unknown as { height: string }).height = '40px';
+    await settle(editor, track);
+    expect(track.height).toBe(40);
+    expect(lanes(editor)[0].style.height).toBe('40px');
+    editor.remove();
+  });
+});
+
+describe('<daw-annotation-track> attributes changed after it connected reach the editor', () => {
+  it('name: the controls-column spacer shows the new name', async () => {
+    const editor = await makeEditor();
+    const [track] = await addAnnotationTracks(editor, ['name="A"']);
+    track.setAttribute('name', 'B');
+    await settle(editor, track);
+    expect(editor.shadowRoot!.querySelector('.annotation-lane-name')!.textContent).toBe('B');
+    editor.remove();
+  });
+
+  it('box-label: the box drops its text for "none"', async () => {
+    const editor = await makeEditor();
+    const [track] = await addAnnotationTracks(editor, ['']);
+    expect(editor.shadowRoot!.querySelector('.annotation-box-text')!.textContent).toBe('x');
+    track.setAttribute('box-label', 'none');
+    await settle(editor, track);
+    expect(editor.shadowRoot!.querySelector('.annotation-box-text')!.textContent).toBe('');
+    editor.remove();
+  });
+
+  it('editable: the box gets its edge handles, and loses them again', async () => {
+    const editor = await makeEditor();
+    const [track] = await addAnnotationTracks(editor, ['']);
+    expect(editor.shadowRoot!.querySelectorAll('.annotation-boundary')).toHaveLength(0);
+    track.editable = true;
+    await settle(editor, track);
+    expect(editor.shadowRoot!.querySelectorAll('.annotation-boundary')).toHaveLength(2);
+    track.removeAttribute('editable');
+    await settle(editor, track);
+    expect(editor.shadowRoot!.querySelectorAll('.annotation-boundary')).toHaveLength(0);
+    editor.remove();
+  });
+});

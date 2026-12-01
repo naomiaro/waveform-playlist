@@ -69,7 +69,7 @@ import { ViewportController } from '../controllers/viewport-controller';
 import { AudioResumeController } from '../controllers/audio-resume-controller';
 import { RecordingController } from '../controllers/recording-controller';
 import type { RecordingOptions } from '../controllers/recording-controller';
-import { AnnotationController, ANNOTATION_LANE_HEIGHT } from '../controllers/annotation-controller';
+import { AnnotationController } from '../controllers/annotation-controller';
 import type { DawAnnotationTrackElement } from './daw-annotation-track';
 import { SpectrogramController } from '../controllers/spectrogram-controller';
 import { PointerHandler } from '../interactions/pointer-handler';
@@ -1121,6 +1121,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _viewport = (() => {
     const v = new ViewportController(this);
     v.scrollSelector = '.scroll-area';
+    // Only the empty beats grid is sized from the area's height (_emptyGridHeight).
+    v.rendersOnHeightChange = () =>
+      this.scaleMode === 'beats' && this._getOrderedTracks().length === 0;
     return v;
   })();
   private _scrollSync = (() => {
@@ -1389,10 +1392,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     return naturalWidth;
   }
-  /** Grid height when no tracks exist — matches scroll area's rendered height. */
+  /** The beats grid's height with no tracks: what is left of the scroll area
+   *  below the annotation lanes (the grid starts at `totalLaneHeight`), so the
+   *  empty editor does not scroll by the height of its lanes (#975). Read at
+   *  render; the viewport controller asks for a render when the area's height
+   *  changes while this grid is drawn (`rendersOnHeightChange`), so a lane that
+   *  shrinks is followed once the area has shrunk. */
   private get _emptyGridHeight(): number {
     const scrollArea = this.shadowRoot?.querySelector('.scroll-area') as HTMLElement | null;
-    return scrollArea?.clientHeight ?? 200;
+    return Math.max(0, (scrollArea?.clientHeight ?? 200) - this._annotations.totalLaneHeight);
   }
   /**
    * The editor owns the selected track (maintainer, 2026-11-29): it stores
@@ -5192,7 +5200,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                   (track) =>
                     html`<div
                       class="annotation-lane-spacer"
-                      style="height: ${ANNOTATION_LANE_HEIGHT}px;"
+                      style="height: ${this._annotations.laneHeight(track)}px;"
                     >
                       <span class="annotation-lane-name">${track.name}</span>
                     </div>`

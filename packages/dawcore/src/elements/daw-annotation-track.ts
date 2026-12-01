@@ -14,10 +14,21 @@ import type {
   AnnotationShortcutAction,
   KeyBinding,
 } from '@waveform-playlist/core';
+import type { PropertyValues } from 'lit';
 import type { DawAnnotationElement } from './daw-annotation';
+import {
+  ANNOTATION_LANE_HEIGHT,
+  annotationLaneHeight,
+  isValidAnnotationLaneHeight,
+} from '../utils/annotation-lane-height';
+
+/** The properties the editor draws in this track's lane and spacer row: a
+ *  change to one after the track connected asks the editor to redraw. */
+const DRAWN_PROPERTIES = ['height', 'name', 'boxLabel', 'editable'] as const;
 
 /** Structural view of the host editor — only what this element touches. */
 interface AnnotationHostEditor extends HTMLElement {
+  requestUpdate(): void;
   play(startTime?: number, endTime?: number): Promise<void>;
   seekTo(time: number): void;
   _annotationClampDuration: number;
@@ -123,6 +134,55 @@ export class DawAnnotationTrackElement extends LitElement {
   /** Display label for the editor's controls-column lane row (mirrors
    * <daw-track name>). Empty = blank spacer (opt-in, no layout change). */
   @property({ reflect: true }) name = '';
+  /** The height as the page gave it: the attribute's text, a property value,
+   *  or null for none. `height` reports the height drawn from it. */
+  private _givenHeight: unknown = null;
+  private _warnedInvalidHeight = false;
+
+  /** Height in pixels of this track's lane in the editor (and of its row in
+   *  the controls column). Default 32. Follows `canvas.height`: the text is
+   *  read by HTML's integer rules ("40px" is 40, "12.5" is 12), a number set
+   *  from JavaScript is cut to whole pixels, and a value that gives no whole
+   *  pixels from 1 to 2147483647 draws 32; the property reports what is
+   *  drawn, while the attribute keeps the page's text (except that a
+   *  property set and a later attribute set before the next update end with
+   *  the drawn value: Lit reflects at the update, not at the set). Unlike canvas, 0 is
+   *  refused too, we warn once per element, and a string set from JavaScript
+   *  is read as the attribute is ("50px" is 50; canvas gives 0). Every
+   *  property set writes the drawn value to the attribute, null included
+   *  (it draws and writes 32); the default is not written until then, and
+   *  removing the attribute goes back to it. */
+  // useDefault: Lit records a getter-backed property's value as a change at
+  // the first update and reflects it (it cannot tell an initializer apart),
+  // which wrote height="32" onto every track, over a page's "abc" too. With
+  // useDefault that first call only records the default.
+  // hasChanged: every set is a change, so a property set always writes the
+  // drawn value (as canvas.height does), also when it leaves the drawn
+  // height as it was; a set from the attribute is never reflected back.
+  @property({
+    reflect: true,
+    noAccessor: true,
+    useDefault: true,
+    hasChanged: () => true,
+    converter: {
+      fromAttribute: (text: string | null) => text,
+      toAttribute: (height: number) => String(height),
+    },
+  })
+  get height(): number {
+    return this._givenHeight == null
+      ? ANNOTATION_LANE_HEIGHT
+      : annotationLaneHeight(this._givenHeight);
+  }
+
+  set height(value: number | string | null | undefined) {
+    const drawn = this.height;
+    this._givenHeight = value ?? null;
+    if (value != null) this._warnIfInvalidHeight(value);
+    // The warning is given here: only the setter sees the given value; the
+    // update sees the drawn one.
+    this.requestUpdate('height', drawn);
+  }
 
   // --- Selection (ephemeral UI state — deliberately NOT DOM data) ---
 
@@ -419,6 +479,36 @@ export class DawAnnotationTrackElement extends LitElement {
   }
 
   // --- Lifecycle ---
+
+  protected updated(changed: PropertyValues<this>): void {
+    super.updated(changed);
+    // The editor draws the lane from these properties; it does not observe
+    // them, so a change after the track entered would show only at the
+    // editor's next unrelated render. On the first update the editor has not
+    // registered the track yet (daw-annotation-track-connected is deferred);
+    // the extra request then is harmless.
+    if (DRAWN_PROPERTIES.some((name) => changed.has(name))) {
+      // A <daw-editor> not defined yet is a plain element with no
+      // requestUpdate. (It does not register this track when it upgrades
+      // either: the connected event was missed, #981.)
+      const editor = this._hostEditor();
+      if (typeof editor?.requestUpdate === 'function') editor.requestUpdate();
+    }
+  }
+
+  /** Warned in the setter, not in `updated()`: only the setter sees the
+   *  given value; the update sees the drawn one. */
+  private _warnIfInvalidHeight(given: unknown): void {
+    if (this._warnedInvalidHeight || isValidAnnotationLaneHeight(given)) return;
+    this._warnedInvalidHeight = true;
+    console.warn(
+      '[dawcore] daw-annotation-track: height "' +
+        (Object.is(given, -0) ? '-0' : String(given)) +
+        '" is not a whole number of pixels from 1 to 2147483647; the lane is drawn ' +
+        ANNOTATION_LANE_HEIGHT +
+        ' px high'
+    );
+  }
 
   private _childObserver: MutationObserver | null = null;
 

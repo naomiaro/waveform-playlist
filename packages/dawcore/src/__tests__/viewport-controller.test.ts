@@ -58,3 +58,88 @@ describe('ViewportController: its scroll listener (D8, #848)', () => {
     expect(next.live('scroll')).toBe(1);
   });
 });
+
+describe('ViewportController: resizes of the scroll container (#975)', () => {
+  let resizeCallback: (() => void) | null = null;
+
+  class FakeResizeObserver {
+    constructor(callback: () => void) {
+      resizeCallback = callback;
+    }
+    observe() {}
+    disconnect() {}
+  }
+
+  function setSize(el: HTMLElement, width: number, height: number): void {
+    Object.defineProperty(el, 'clientWidth', { configurable: true, value: width });
+    Object.defineProperty(el, 'clientHeight', { configurable: true, value: height });
+  }
+
+  async function attached({ heightMatters = true } = {}) {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    const host = makeHost();
+    const area = scrollArea(host);
+    setSize(area, 800, 300);
+    const controller = new ViewportController(host);
+    controller.scrollSelector = '.scroll-area';
+    controller.rendersOnHeightChange = () => heightMatters;
+    controller.hostConnected();
+    await nextFrame();
+    (host.requestUpdate as ReturnType<typeof vi.fn>).mockClear();
+    return { host, area, controller };
+  }
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+    resizeCallback = null;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('asks for a render when only the height changes (the empty beats grid is sized from it)', async () => {
+    const { host, area } = await attached();
+    setSize(area, 800, 200);
+    resizeCallback!();
+    expect(host.requestUpdate).toHaveBeenCalledTimes(1);
+    // The new height is kept: a second callback at the same size asks for nothing.
+    resizeCallback!();
+    expect(host.requestUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for no render on a height change while the host says the height is not drawn', async () => {
+    const { host, area, controller } = await attached({ heightMatters: false });
+    setSize(area, 800, 200);
+    resizeCallback!();
+    expect(host.requestUpdate).not.toHaveBeenCalled();
+    expect(controller.containerHeight).toBe(200);
+  });
+
+  it('asks for no render on a height change by default (a host that sets no predicate)', async () => {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    const host = makeHost();
+    const area = scrollArea(host);
+    setSize(area, 800, 300);
+    const controller = new ViewportController(host);
+    controller.scrollSelector = '.scroll-area';
+    controller.hostConnected();
+    await nextFrame();
+    (host.requestUpdate as ReturnType<typeof vi.fn>).mockClear();
+    setSize(area, 800, 200);
+    resizeCallback!();
+    expect(host.requestUpdate).not.toHaveBeenCalled();
+  });
+
+  it('asks for nothing when neither size changed', async () => {
+    const { host } = await attached();
+    resizeCallback!();
+    expect(host.requestUpdate).not.toHaveBeenCalled();
+  });
+
+  it('updates the visible range and asks for a render when the width changes', async () => {
+    const { host, area, controller } = await attached();
+    setSize(area, 1000, 300);
+    resizeCallback!();
+    expect(controller.containerWidth).toBe(1000);
+    expect(host.requestUpdate).toHaveBeenCalledTimes(1);
+  });
+});

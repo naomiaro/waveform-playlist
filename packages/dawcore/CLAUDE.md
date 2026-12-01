@@ -122,6 +122,9 @@ Read before writing or changing a test in `src/__tests__` (after the skill `unit
 3. Does the editor write it back? Never. If the arrangement has no field for it, it is a declaration-only property (fades, `color`, `render-mode`) or an editor extra (`_extras`).
 4. Which event fires? A set is a synchronous request (one undo step; the same value is none); `daw-track-update` / `daw-clip-update` still fire as outbound notifications, the editor does not act on them for live fields.
 5. What happens before the element connects? A property set then is the value it enters with (Lit replays pre-upgrade own properties through the setters).
+6. Does it reflect, with a default? Lit writes a reflected property's initial value onto the markup at the first update (five elements do, #976), a getter-backed one too (`performUpdate` reflects a wrapped accessor's value). Give a new one `useDefault: true` (Lit 3.3): the default stays off the markup until a set, and removing the attribute goes back to it (`<daw-annotation-track height>`, #975).
+7. Does the editor draw it from a data element? The editor does not observe a data element's attributes: the element asks for the redraw from `updated()` (`<daw-annotation-track>`'s `height`, `name`, `box-label`, `editable`, #975; until then a change showed at the next render for another reason). Test it on an editor that is not rendering for anything else.
+8. Is it a number? An invalid value follows the native rule (maintainer, 2026-11-30): the attribute keeps the page's text, the element draws the default, the property reports what is drawn, and the text is read as the native element reads it (HTML's integer rules for whole pixels). Recipe and the Chromium table: skill `web-component-design`, "Attributes"; the other number attributes are #980.
 
 ## Key Patterns
 
