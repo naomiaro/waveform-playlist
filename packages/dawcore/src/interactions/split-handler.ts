@@ -7,12 +7,17 @@ import type { DawClipSplitDetail } from '../events';
 
 /** Narrow engine contract for split operations. */
 export interface SplitEngineContract {
-  getState(): { selectedTrackId: string | null; tracks: readonly ClipTrack[] };
+  getState(): { tracks: readonly ClipTrack[] };
   splitClip(trackId: string, clipId: string, atSample: number): void;
 }
 
 /** Host interface for splitAtPlayhead. */
 export interface SplitHost {
+  /**
+   * The track to split on: `<daw-editor>` passes its `selectedTrackId`, the
+   * one owner of the selection (#971). The engine's own selection is not read.
+   */
+  readonly selectedTrackId: string | null;
   readonly effectiveSampleRate: number;
   readonly currentTime: number;
   readonly isPlaying: boolean;
@@ -70,10 +75,10 @@ function canSplitAtTime(host: SplitHost, time: number): boolean {
   const { engine } = host;
   if (!engine) return false;
 
-  const state = engine.getState();
-  if (!state.selectedTrackId) return false;
+  const { selectedTrackId } = host;
+  if (!selectedTrackId) return false;
 
-  const track = state.tracks.find((t) => t.id === state.selectedTrackId);
+  const track = engine.getState().tracks.find((t) => t.id === selectedTrackId);
   if (!track) return false;
 
   const atSample = Math.round(time * host.effectiveSampleRate);
@@ -88,10 +93,10 @@ function performSplit(host: SplitHost, time: number): boolean {
   const { engine } = host;
   if (!engine) return false;
 
-  const stateBefore = engine.getState();
-  const { selectedTrackId, tracks } = stateBefore;
-
+  const { selectedTrackId } = host;
   if (!selectedTrackId) return false;
+
+  const { tracks } = engine.getState();
 
   const track = tracks.find((t) => t.id === selectedTrackId);
   if (!track) return false;

@@ -480,7 +480,7 @@ Core orchestrator. Attributes:
 | Attribute | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `samples-per-pixel` | number | `1024` | Zoom level (clamped to the pre-computed peaks floor when one is active) |
-| `wave-height` | number | `128` | Track waveform height in pixels |
+| `wave-height` | number | `128` | Height of each channel's waveform in pixels (a track's row is this times its channel count, plus `clip-header-height` with `clip-headers`) |
 | `timescale` | boolean | `false` | Show time ruler |
 | `clip-headers` | boolean | `false` | Show clip name headers |
 | `clip-header-height` | number | `20` | Clip header height in pixels |
@@ -659,7 +659,7 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Breaking changes to `@dawcore/components` made by #966 and #484 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+Breaking changes to `@dawcore/components` made by #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
 
 ### `daw-track-control` is removed: call `editor.updateTrack` (#966)
 
@@ -723,7 +723,7 @@ To change the mix itself (which the old properties never did), call `editor.upda
 
 ### `editor.selectedTrackId` no longer follows `editor.engine.selectTrack()` (#966)
 
-`editor.selectedTrackId` was read-only and copied the engine's selection, so `editor.engine.selectTrack(trackId)` selected a track (the property and the highlighted row followed). The editor now owns the selection and hands it to the engine; a call of `editor.engine.selectTrack()` changes neither `editor.selectedTrackId` nor the highlighted row.
+`editor.selectedTrackId` was read-only and copied the engine's selection, so `editor.engine.selectTrack(trackId)` selected a track (the property and the highlighted row followed). The editor now owns the selection and hands it to the engine; a call of `editor.engine.selectTrack()` changes neither `editor.selectedTrackId`, the highlighted row nor the track `editor.splitAtPlayhead()` splits (#971).
 
 **Find:**
 
@@ -739,6 +739,46 @@ editor.engine.selectTrack(trackId);
 
 // After
 editor.selectedTrackId = trackId;
+```
+
+### The editor's internal handlers and controllers are no longer exported (#971)
+
+The package exported parts of `<daw-editor>`'s own wiring: the handlers and controllers it builds, and the host and engine types they are built with. Using one meant rebuilding what the editor passes them (its selected track, its private fields, stop and play closures that keep `daw-timeupdate` from jumping back). The base class and helpers of dawcore's transport buttons, the time-display helpers, `isDomClip` and `ANNOTATION_LANE_HEIGHT` were exported too, never documented for use outside dawcore. All of them are internal now, and the elements behave as before:
+
+| No longer exported                                                                                  | Use instead                                                                                                                                                                                                                                                                    |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `splitAtPlayhead`, `SplitHost`, `SplitEngineContract`                                               | `editor.splitAtPlayhead()` on the track `editor.selectedTrackId` names; without an editor, `engine.splitClip(trackId, clipId, atSample)` (it splits one given clip: finding the clip under the playhead, stopping and resuming playback and firing `daw-clip-split` are yours) |
+| `ClipPointerHandler`, `ClipPointerHost`, `ClipEngineContract`, `PointerEngineContract`              | the editor's `interactive-clips`; `daw-clip-move` and `daw-clip-trim` to follow a drag                                                                                                                                                                                         |
+| `PlaybackAnimationController`, `PlayheadLike`, `PlaybackAnimationOptions`                           | `daw-timeupdate` on the editor                                                                                                                                                                                                                                                 |
+| `RecordingController`, `RecordingSession`                                                           | `editor.startRecording()` / `stopRecording()` and the `daw-recording-*` events                                                                                                                                                                                                 |
+| `SpectrogramController`                                                                             | `render-mode="spectrogram"` on a `<daw-track>`, and the editor's spectrogram properties                                                                                                                                                                                        |
+| `ExportAudioHost`                                                                                   | `editor.exportAudio(options)`                                                                                                                                                                                                                                                  |
+| `DawTransportButton`, `resolveTransportTarget`, `targetSupports`, `warnOnce`, `warnUnsupportedOnce` | `<daw-play-button>`, `<daw-pause-button>`, `<daw-stop-button>` and `<daw-record-button>` inside `<daw-transport for>`; for a button of your own, call the editor's `play()`, `pause()`, `stop()`                                                                               |
+| `TIME_DISPLAY_FORMATS`, `isTimeDisplayFormat`, `formatDisplayTime`                                  | `<daw-time-display>` and `<daw-time-format>`, or `editor.timeFormat` (the type `TimeDisplayFormat` stays exported)                                                                                                                                                             |
+| `parseDisplayTime`                                                                                  | nothing in dawcore (it is removed); `parseTime` from `@waveform-playlist/ui-components` reads text by the same rule, with `'hh:mm:ss.uuu'` for dawcore's `'hh:mm:ss.sss'` (that package needs `react`, `react-dom` and `styled-components`)                                    |
+| `isDomClip`                                                                                         | `clip.kind === 'dom'` on an entry of `editor.tracks[i].clips`                                                                                                                                                                                                                  |
+| `ANNOTATION_LANE_HEIGHT`                                                                            | nothing yet: the lane is 32 px; a setting for its height is [#975](https://github.com/naomiaro/waveform-playlist/issues/975)                                                                                                                                                   |
+
+`RecordingOptions` and `ExportOptions` (the arguments of `startRecording` and `exportAudio`) and `AudioResumeController` (made for use on your own Lit elements) stay exported.
+
+**Find:**
+
+```bash
+grep -rnwE 'splitAtPlayhead|SplitHost|SplitEngineContract|ClipPointerHandler|ClipPointerHost|ClipEngineContract|PointerEngineContract|PlaybackAnimationController|PlayheadLike|PlaybackAnimationOptions|RecordingController|RecordingSession|SpectrogramController|ExportAudioHost|DawTransportButton|resolveTransportTarget|targetSupports|warnOnce|warnUnsupportedOnce|TIME_DISPLAY_FORMATS|isTimeDisplayFormat|formatDisplayTime|parseDisplayTime|isDomClip|ANNOTATION_LANE_HEIGHT' src
+```
+
+These matches stay: `editor.splitAtPlayhead()` (the editor's method), the `splitAtPlayhead` key of `<daw-keyboard-shortcuts>`' `splittingShortcuts`, and a `warnOnce` of your own.
+
+**Replace with:** the editor's method, attribute or event in the table.
+
+```javascript
+// Before
+import { splitAtPlayhead } from '@dawcore/components';
+splitAtPlayhead({ engine, effectiveSampleRate, currentTime, isPlaying, dispatchEvent, stop, play });
+
+// After
+editor.selectedTrackId = trackId;
+editor.splitAtPlayhead();
 ```
 
 ### The strip's request events are removed: call the editor (#484)

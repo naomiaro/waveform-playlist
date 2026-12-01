@@ -40,7 +40,6 @@ export type { WaveformSegment } from './elements/daw-waveform';
 export { DawPianoRollElement } from './elements/daw-piano-roll';
 export { DawPlayheadElement } from './elements/daw-playhead';
 export { DawTransportElement } from './elements/daw-transport';
-export { DawTransportButton } from './elements/daw-transport-button';
 export { DawPlayButtonElement } from './elements/daw-play-button';
 export { DawPauseButtonElement } from './elements/daw-pause-button';
 export { DawStopButtonElement } from './elements/daw-stop-button';
@@ -63,7 +62,6 @@ export { DawSpectrogramElement } from './elements/daw-spectrogram';
 export { DawTimeDisplayElement } from './elements/daw-time-display';
 export { DawTimeFormatElement } from './elements/daw-time-format';
 export { DawPlayerElement } from './elements/daw-player';
-export { SpectrogramController } from './controllers/spectrogram-controller';
 export type {
   PlaybackShortcutMap,
   SplittingShortcutMap,
@@ -71,27 +69,8 @@ export type {
 } from './elements/daw-keyboard-shortcuts';
 
 export { AudioResumeController } from './controllers/audio-resume-controller';
-export { ANNOTATION_LANE_HEIGHT } from './controllers/annotation-controller';
-export { RecordingController } from './controllers/recording-controller';
-export type { RecordingOptions, RecordingSession } from './controllers/recording-controller';
-export { PlaybackAnimationController } from './controllers/playback-animation-controller';
-export type {
-  PlayheadLike,
-  PlaybackAnimationOptions,
-} from './controllers/playback-animation-controller';
-export {
-  TIME_DISPLAY_FORMATS,
-  isTimeDisplayFormat,
-  formatDisplayTime,
-  parseDisplayTime,
-} from './utils/time-display-format';
+export type { RecordingOptions } from './controllers/recording-controller';
 export type { TimeDisplayFormat } from './utils/time-display-format';
-export {
-  resolveTransportTarget,
-  targetSupports,
-  warnOnce,
-  warnUnsupportedOnce,
-} from './utils/transport-capability';
 
 export type {
   TrackDescriptor,
@@ -105,13 +84,7 @@ export type {
   ClipConfig,
   EditorCallOptions,
 } from './types';
-export { isDomClip } from './types';
 export type { DawTrackControlStrings } from './elements/track-control-strings';
-export type { PointerEngineContract } from './interactions/pointer-handler';
-export { ClipPointerHandler } from './interactions/clip-pointer-handler';
-export type { ClipPointerHost, ClipEngineContract } from './interactions/clip-pointer-handler';
-export { splitAtPlayhead } from './interactions/split-handler';
-export type { SplitHost, SplitEngineContract } from './interactions/split-handler';
 
 export type {
   DawEventMap,
@@ -154,4 +127,4 @@ export type {
 // Effects. The registry (registerEffect, prepareEffect, …) and the definition
 // types live in @waveform-playlist/core, shared with the React hooks.
 export type { EffectState, SerializedEffectEntry } from './effects/types';
-export type { ExportOptions, ExportAudioHost } from './interactions/export-audio';
+export type { ExportOptions } from './interactions/export-audio';

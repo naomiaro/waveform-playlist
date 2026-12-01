@@ -41,6 +41,7 @@ function createMockHost(overrides: Partial<SplitHost> = {}): SplitHost & { event
   const events: CustomEvent[] = [];
 
   const host: SplitHost & { events: CustomEvent[] } = {
+    selectedTrackId: 'track-1',
     effectiveSampleRate: 48000,
     currentTime: 0,
     isPlaying: false,
@@ -70,23 +71,23 @@ describe('splitAtPlayhead', () => {
     });
 
     it('returns false when selectedTrackId is null', () => {
+      const track = makeTrack('track-1', [makeClip('clip-1', 0, 96000)]);
       const engine = {
-        getState: vi.fn().mockReturnValue({ selectedTrackId: null, tracks: [] }),
+        getState: vi.fn().mockReturnValue({ tracks: [track] }),
         splitClip: vi.fn(),
       };
-      const host = createMockHost({ engine });
+      const host = createMockHost({ engine, selectedTrackId: null, currentTime: 1.0 });
       expect(splitAtPlayhead(host)).toBe(false);
     });
 
     it('returns false when no track matches selectedTrackId', () => {
       const engine = {
         getState: vi.fn().mockReturnValue({
-          selectedTrackId: 'track-999',
-          tracks: [makeTrack('track-1', [])],
+          tracks: [makeTrack('track-1', [makeClip('clip-1', 0, 96000)])],
         }),
         splitClip: vi.fn(),
       };
-      const host = createMockHost({ engine });
+      const host = createMockHost({ engine, selectedTrackId: 'track-999', currentTime: 1.0 });
       expect(splitAtPlayhead(host)).toBe(false);
     });
 
@@ -98,7 +99,6 @@ describe('splitAtPlayhead', () => {
 
       const engine = {
         getState: vi.fn().mockReturnValue({
-          selectedTrackId: 'track-1',
           tracks: [track],
         }),
         splitClip: vi.fn(),
@@ -119,7 +119,6 @@ describe('splitAtPlayhead', () => {
 
       const engine = {
         getState: vi.fn().mockReturnValue({
-          selectedTrackId: 'track-1',
           tracks: [track],
         }),
         splitClip: vi.fn(),
@@ -142,7 +141,6 @@ describe('splitAtPlayhead', () => {
 
       const engine = {
         getState: vi.fn().mockReturnValue({
-          selectedTrackId: 'track-1',
           tracks: [track],
         }),
         splitClip: vi.fn(),
@@ -177,9 +175,9 @@ describe('splitAtPlayhead', () => {
       const engine = {
         getState: vi
           .fn()
-          .mockReturnValueOnce({ selectedTrackId: 'track-1', tracks: [trackBefore] }) // canSplitAtTime
-          .mockReturnValueOnce({ selectedTrackId: 'track-1', tracks: [trackBefore] }) // performSplit before
-          .mockReturnValueOnce({ selectedTrackId: 'track-1', tracks: [trackAfter] }),
+          .mockReturnValueOnce({ tracks: [trackBefore] }) // canSplitAtTime
+          .mockReturnValueOnce({ tracks: [trackBefore] }) // performSplit before
+          .mockReturnValueOnce({ tracks: [trackAfter] }),
         splitClip: vi.fn(),
       };
       const host = createMockHost({
@@ -220,9 +218,9 @@ describe('splitAtPlayhead', () => {
       const engine = {
         getState: vi
           .fn()
-          .mockReturnValueOnce({ selectedTrackId: 'track-1', tracks: [trackBefore] }) // canSplitAtTime
-          .mockReturnValueOnce({ selectedTrackId: 'track-1', tracks: [trackBefore] }) // performSplit before
-          .mockReturnValueOnce({ selectedTrackId: 'track-1', tracks: [trackAfter] }),
+          .mockReturnValueOnce({ tracks: [trackBefore] }) // canSplitAtTime
+          .mockReturnValueOnce({ tracks: [trackBefore] }) // performSplit before
+          .mockReturnValueOnce({ tracks: [trackAfter] }),
         splitClip: vi.fn(),
       };
       const host = createMockHost({
@@ -250,9 +248,9 @@ describe('splitAtPlayhead', () => {
       const engine = {
         getState: vi
           .fn()
-          .mockReturnValueOnce({ selectedTrackId: 'track-1', tracks: [track] }) // canSplitAtTime
-          .mockReturnValueOnce({ selectedTrackId: 'track-1', tracks: [track] }) // performSplit before
-          .mockReturnValueOnce({ selectedTrackId: 'track-1', tracks: [trackAfter] }),
+          .mockReturnValueOnce({ tracks: [track] }) // canSplitAtTime
+          .mockReturnValueOnce({ tracks: [track] }) // performSplit before
+          .mockReturnValueOnce({ tracks: [trackAfter] }),
         splitClip: vi.fn(),
       };
       const host = createMockHost({
@@ -277,9 +275,9 @@ describe('splitAtPlayhead', () => {
       const engine = {
         getState: vi
           .fn()
-          .mockReturnValueOnce({ selectedTrackId: 'track-1', tracks: [track] }) // canSplitAtTime
-          .mockReturnValueOnce({ selectedTrackId: 'track-1', tracks: [track] }) // performSplit before
-          .mockReturnValueOnce({ selectedTrackId: 'track-1', tracks: [trackAfter] }),
+          .mockReturnValueOnce({ tracks: [track] }) // canSplitAtTime
+          .mockReturnValueOnce({ tracks: [track] }) // performSplit before
+          .mockReturnValueOnce({ tracks: [trackAfter] }),
         splitClip: vi.fn(),
       };
       const host = createMockHost({
@@ -302,7 +300,7 @@ describe('splitAtPlayhead', () => {
       const track = makeTrack('track-1', [clip]);
 
       // Same state before and after — engine no-oped
-      const stateSnapshot = { selectedTrackId: 'track-1', tracks: [track] };
+      const stateSnapshot = { tracks: [track] };
 
       const engine = {
         getState: vi
@@ -334,6 +332,7 @@ describe('splitAtPlayhead', () => {
   function createPlaybackHost(overrides: Partial<SplitHost> = {}): SplitHost & { events: Event[] } {
     const events: Event[] = [];
     return {
+      selectedTrackId: 'track-1',
       effectiveSampleRate: 48000,
       currentTime: 0.5,
       isPlaying: false,
@@ -357,13 +356,13 @@ describe('splitAtPlayhead', () => {
     const rightClip = makeClip('clip-right', 24000, 72000);
     const trackAfter = makeTrack('track-1', [leftClip, rightClip]);
 
-    const stateBefore = { selectedTrackId: 'track-1', tracks: [track] };
+    const stateBefore = { tracks: [track] };
     const engine = {
       getState: vi
         .fn()
         .mockReturnValueOnce(stateBefore) // canSplitAtTime check
         .mockReturnValueOnce(stateBefore) // performSplit before
-        .mockReturnValueOnce({ selectedTrackId: 'track-1', tracks: [trackAfter] }), // after
+        .mockReturnValueOnce({ tracks: [trackAfter] }), // after
       splitClip: vi.fn(),
     };
 
@@ -388,13 +387,13 @@ describe('splitAtPlayhead', () => {
     const rightClip = makeClip('clip-right', 24000, 72000);
     const trackAfter = makeTrack('track-1', [leftClip, rightClip]);
 
-    const stateBefore = { selectedTrackId: 'track-1', tracks: [track] };
+    const stateBefore = { tracks: [track] };
     const engine = {
       getState: vi
         .fn()
         .mockReturnValueOnce(stateBefore) // canSplitAtTime
         .mockReturnValueOnce(stateBefore) // performSplit before
-        .mockReturnValueOnce({ selectedTrackId: 'track-1', tracks: [trackAfter] }), // after
+        .mockReturnValueOnce({ tracks: [trackAfter] }), // after
       splitClip: vi.fn(),
     };
 
@@ -426,10 +425,13 @@ describe('splitAtPlayhead', () => {
 
   it('does not stop or resume when no track is selected', () => {
     const engine = {
-      getState: vi.fn().mockReturnValue({ selectedTrackId: null, tracks: [] }),
+      getState: vi.fn().mockReturnValue({
+        tracks: [makeTrack('track-1', [makeClip('clip-1', 0, 96000)])],
+      }),
       splitClip: vi.fn(),
     };
     const host = createPlaybackHost({
+      selectedTrackId: null,
       engine,
       isPlaying: true,
       currentTime: 1.0,
@@ -446,7 +448,7 @@ describe('splitAtPlayhead', () => {
     const clip = makeClip('clip-1', 0, 48000);
     const track = makeTrack('track-1', [clip]);
     const engine = {
-      getState: vi.fn().mockReturnValue({ selectedTrackId: 'track-1', tracks: [track] }),
+      getState: vi.fn().mockReturnValue({ tracks: [track] }),
       splitClip: vi.fn(),
     };
     const host = createPlaybackHost({
@@ -467,7 +469,7 @@ describe('splitAtPlayhead', () => {
     const track = makeTrack('track-1', [clip]);
 
     // canSplitAtTime passes, but engine no-ops (state unchanged after splitClip)
-    const state = { selectedTrackId: 'track-1', tracks: [track] };
+    const state = { tracks: [track] };
     const engine = {
       getState: vi
         .fn()

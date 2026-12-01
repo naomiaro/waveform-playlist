@@ -241,7 +241,7 @@ describe('the editor owns the selection across engines', () => {
     editor.addTrack(midi('B')).catch(() => {});
     const waiting: string = editor.tracks[1].trackId;
     editor.selectedTrackId = waiting;
-    // Split reads the engine's copy: it must not still name A.
+    // The engine's copy (an app may read it) must not still name A.
     expect(engineSelection(editor)).toBeNull();
     await vi.waitFor(() => expect(engineSelection(editor)).toBe(waiting));
   });
@@ -269,5 +269,38 @@ describe('the editor owns the selection across engines', () => {
     await tick(2);
     expect(editor.selectedTrackId).toBe(ids[1]);
     expect(engineSelection(editor)).toBe(ids[1]);
+  });
+});
+
+describe('the split reads the editor’s selection (#971)', () => {
+  const clipIds = (editor: Editor, trackId: string): string[] =>
+    editor._arrangement
+      .getTracks()
+      .find((t: { id: string }) => t.id === trackId)
+      .clips.map((c: { id: string }) => c.id);
+
+  it('a call of editor.engine.selectTrack() does not move the split to another track', async () => {
+    const { editor, ids } = await editorWithTracks('A', 'B');
+    editor.selectedTrackId = ids[0];
+    editor.engine.selectTrack(ids[1]);
+    editor._currentTime = 0.25;
+    const split: string[] = [];
+    editor.addEventListener('daw-clip-split', (e: CustomEvent) => split.push(e.detail.trackId));
+
+    expect(editor.splitAtPlayhead()).toBe(true);
+
+    expect(split).toEqual([ids[0]]);
+    expect(clipIds(editor, ids[0])).toHaveLength(2);
+    expect(clipIds(editor, ids[1])).toHaveLength(1);
+  });
+
+  it('nothing is split while no track is selected, whatever the engine holds', async () => {
+    const { editor, ids } = await editorWithTracks('A');
+    editor.engine.selectTrack(ids[0]);
+    editor._currentTime = 0.25;
+
+    expect(editor.selectedTrackId).toBeNull();
+    expect(editor.splitAtPlayhead()).toBe(false);
+    expect(clipIds(editor, ids[0])).toHaveLength(1);
   });
 });
