@@ -143,19 +143,25 @@ export class DawAnnotationTrackElement extends LitElement {
    *  the controls column). Default 32. Follows `canvas.height`: the text is
    *  read by HTML's integer rules ("40px" is 40, "12.5" is 12), a number set
    *  from JavaScript is cut to whole pixels, and a value that gives no whole
-   *  pixels above 0 draws 32; the property reports what is drawn, while the
-   *  attribute keeps the page's text. Unlike canvas, 0 is refused too, and we
-   *  warn once per element. Setting the property writes the drawn value to
-   *  the attribute; the default is not written until then, and removing the
-   *  attribute (or setting null) goes back to it. */
+   *  pixels from 1 to 2147483647 draws 32; the property reports what is
+   *  drawn, while the attribute keeps the page's text. Unlike canvas, 0 is
+   *  refused too, we warn once per element, and a string set from JavaScript
+   *  is read as the attribute is ("50px" is 50; canvas gives 0). Every
+   *  property set writes the drawn value to the attribute, null included
+   *  (it draws and writes 32); the default is not written until then, and
+   *  removing the attribute goes back to it. */
   // useDefault: Lit records a getter-backed property's value as a change at
   // the first update and reflects it (it cannot tell an initializer apart),
   // which wrote height="32" onto every track, over a page's "abc" too. With
   // useDefault that first call only records the default.
+  // hasChanged: every set is a change, so a property set always writes the
+  // drawn value (as canvas.height does), also when it leaves the drawn
+  // height as it was; a set from the attribute is never reflected back.
   @property({
     reflect: true,
     noAccessor: true,
     useDefault: true,
+    hasChanged: () => true,
     converter: {
       fromAttribute: (text: string | null) => text,
       toAttribute: (height: number) => String(height),
@@ -171,8 +177,8 @@ export class DawAnnotationTrackElement extends LitElement {
     const drawn = this.height;
     this._givenHeight = value ?? null;
     if (value != null) this._warnIfInvalidHeight(value);
-    // Lit compares the new drawn height with the old: an invalid value that
-    // leaves 32 drawn asks for no update and writes nothing.
+    // The warning is given here: only the setter sees the given value; the
+    // update sees the drawn one.
     this.requestUpdate('height', drawn);
   }
 
@@ -484,8 +490,8 @@ export class DawAnnotationTrackElement extends LitElement {
     }
   }
 
-  /** Warned in the setter, not in `updated()`: an invalid value that leaves
-   *  32 drawn brings no update. */
+  /** Warned in the setter, not in `updated()`: only the setter sees the
+   *  given value; the update sees the drawn one. */
   private _warnIfInvalidHeight(given: unknown): void {
     if (this._warnedInvalidHeight || isValidAnnotationLaneHeight(given)) return;
     this._warnedInvalidHeight = true;

@@ -184,6 +184,8 @@ describe('<daw-annotation-track height>', () => {
     track.removeAttribute('height');
     await settle(editor, track);
     expect(track.height).toBe(32);
+    // A set from the attribute is never reflected back: it stays removed.
+    expect(track.hasAttribute('height')).toBe(false);
     expect(lanes(editor)[0].style.height).toBe('32px');
     editor.remove();
   });
@@ -227,6 +229,59 @@ describe('<daw-annotation-track height>', () => {
     expect(track.height).toBe(32);
     expect(track.getAttribute('height')).toBe('32');
     expect(lanes(editor)[0].style.height).toBe('32px');
+    editor.remove();
+  });
+
+  it('every property set writes the drawn value, as canvas.height does', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await makeEditor();
+    const [first, second, third] = await addAnnotationTracks(editor, [
+      'height="abc"',
+      'height="40px"',
+      '',
+    ]);
+    first.height = 0; // 32 drawn before and after
+    second.height = 40; // 40 drawn before and after
+    third.height = NaN; // no attribute; 32 drawn before and after
+    await settle(editor, third);
+    expect(first.getAttribute('height')).toBe('32');
+    expect(second.getAttribute('height')).toBe('40');
+    expect(third.getAttribute('height')).toBe('32');
+    editor.remove();
+  });
+
+  it.each(['2147483648', '99999999999', '9'.repeat(400)])(
+    'above 2147483647 draws 32 and warns, as canvas falls back to its default (%s)',
+    async (text) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const editor = await makeEditor();
+      const [track] = await addAnnotationTracks(editor, [`height="${text}"`]);
+      expect(track.height).toBe(32);
+      expect(lanes(editor)[0].style.height).toBe('32px');
+      expect(warn.mock.calls.filter((c) => String(c[0]).includes('height'))).toHaveLength(1);
+      editor.remove();
+    }
+  );
+
+  it('the largest height is 2147483647, and a huge number set from JavaScript draws and writes 32', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await makeEditor();
+    const [track] = await addAnnotationTracks(editor, ['height="2147483647"']);
+    expect(track.height).toBe(2147483647);
+    track.height = 1e300;
+    await settle(editor, track);
+    expect(track.height).toBe(32);
+    expect(track.getAttribute('height')).toBe('32');
+    editor.remove();
+  });
+
+  it('setting null draws 32 and writes height="32"', async () => {
+    const editor = await makeEditor();
+    const [track] = await addAnnotationTracks(editor, ['height="60"']);
+    (track as unknown as { height: number | null }).height = null;
+    await settle(editor, track);
+    expect(track.height).toBe(32);
+    expect(track.getAttribute('height')).toBe('32');
     editor.remove();
   });
 

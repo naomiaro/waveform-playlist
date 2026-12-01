@@ -1,6 +1,12 @@
 /** Height in pixels of an annotation lane whose `<daw-annotation-track>` sets none. */
 export const ANNOTATION_LANE_HEIGHT = 32;
 
+/** The largest height: above it `<canvas height>` falls back to its default
+ *  (a reflected `unsigned long`), and so does the lane. It also keeps the
+ *  reflected attribute in plain digits (`String(1e21)` is "1e+21", which the
+ *  integer rules read back as 1). */
+export const MAX_ANNOTATION_LANE_HEIGHT = 2147483647;
+
 /**
  * HTML's rules for parsing integers, as `<canvas height>` reads its attribute:
  * leading ASCII whitespace, an optional sign, then the leading digits; the
@@ -25,14 +31,15 @@ export function laneHeightPixels(given: unknown): number | null {
   return null;
 }
 
-/** Whether a given height can be drawn: whole pixels above 0. */
+/** Whether a given height can be drawn: whole pixels above 0, at most 2147483647. */
 export function isValidAnnotationLaneHeight(given: unknown): boolean {
   const pixels = laneHeightPixels(given);
-  return pixels !== null && pixels > 0;
+  return pixels !== null && pixels > 0 && pixels <= MAX_ANNOTATION_LANE_HEIGHT;
 }
 
-/** The height a lane is drawn at: the given one in whole pixels, or the default when it is not above 0. */
+/** The height a lane is drawn at: the given one in whole pixels, or the default when it cannot be drawn. */
 export function annotationLaneHeight(given: unknown): number {
-  const pixels = laneHeightPixels(given);
-  return pixels !== null && pixels > 0 ? pixels : ANNOTATION_LANE_HEIGHT;
+  return isValidAnnotationLaneHeight(given)
+    ? (laneHeightPixels(given) as number)
+    : ANNOTATION_LANE_HEIGHT;
 }
