@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
 import { ticksToBarBeat } from '@waveform-playlist/core';
 import type { AnnotationData, MeterEntry } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from './daw-annotation-track';
@@ -54,6 +55,9 @@ export class DawAnnotationListElement extends LitElement {
    *  daw-timeupdate, cleared on daw-stop, retained on pause. */
   private _playingId: string | null = null;
   /** The track this list is subscribed to, and the way back out of it. */
+  /** The track an edit started on, and whether its annotation went meanwhile. */
+  private _editTrack: DawAnnotationTrackElement | null = null;
+  private _editDropped = false;
   private _watchedTrack: DawAnnotationTrackElement | null = null;
   private _unwatch: (() => void) | null = null;
   private _warnedMissing = false;
@@ -147,6 +151,8 @@ export class DawAnnotationListElement extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    // Subscriptions are released on disconnect; a reconnect redraws, which resubscribes.
+    this.requestUpdate();
     this._listeners?.abort();
     this._listeners = new AbortController();
     const { signal } = this._listeners;
@@ -182,7 +188,7 @@ export class DawAnnotationListElement extends LitElement {
    * row is skipped via the _editingId check.
    */
   private _syncRowText(): void {
-    const annotations = this.track?._owner.list() ?? [];
+    const annotations = this._listOf(this.track);
     const spans = this.shadowRoot?.querySelectorAll<HTMLElement>('.annotation-row-text') ?? [];
     spans.forEach((span) => {
       const id = span.dataset.id;
@@ -203,8 +209,9 @@ export class DawAnnotationListElement extends LitElement {
     const track = this.track;
     if (track === this._watchedTrack) return;
     this._unwatchTrack();
+    // A track not upgraded yet has no owner: retried at the next update.
+    if (!track?._owner) return;
     this._watchedTrack = track;
-    if (!track) return;
     const redraw = () => this.requestUpdate();
     const stopStore = track._owner.subscribe(redraw);
     const stopIds = track._owner.onIdsChanged((change) => this._followEdit(change));
@@ -214,6 +221,11 @@ export class DawAnnotationListElement extends LitElement {
       stopIds();
       track.removeEventListener('daw-annotation-track-drawn-change', redraw);
     };
+  }
+
+  /** The track's annotations; empty for no track or one not upgraded yet. */
+  private _listOf(track: DawAnnotationTrackElement | null): readonly AnnotationData[] {
+    return track?._owner?.list() ?? [];
   }
 
   private _unwatchTrack(): void {
@@ -226,8 +238,10 @@ export class DawAnnotationListElement extends LitElement {
   private _followEdit(change: IdsChange): void {
     const id = this._editingId;
     if (id === null) return;
-    if (change.removed.has(id)) this._editingId = null;
-    else this._editingId = change.renamed.get(id) ?? id;
+    if (change.removed.has(id)) {
+      this._editDropped = true;
+      this._editingId = null;
+    } else this._editingId = change.renamed.get(id) ?? id;
   }
 
   private _onSelect = (e: CustomEvent<DawAnnotationSelectDetail>): void => {
@@ -250,7 +264,7 @@ export class DawAnnotationListElement extends LitElement {
    */
   private _onTimeUpdate = (e: CustomEvent<DawTimeUpdateDetail>): void => {
     if (e.target !== this.track?.closest('daw-editor')) return;
-    const playingId = computePlayingAnnotationId(this.track?._owner.list() ?? [], e.detail.time);
+    const playingId = computePlayingAnnotationId(this._listOf(this.track), e.detail.time);
     if (playingId === this._playingId) return;
     this._playingId = playingId;
     this.requestUpdate();
@@ -301,16 +315,23 @@ export class DawAnnotationListElement extends LitElement {
     return formatAnnotationTime(a.start) + ' – ' + formatAnnotationTime(a.end);
   }
 
-  private _commitEdit(a: AnnotationData, span: HTMLElement): void {
+  private _commitEdit(span: HTMLElement): void {
     // A cancel-triggered blur (span.blur() in _cancelEdit) must not commit —
     // cancel already restored the text and cleared _editingId itself.
     if (this._cancelling) return;
-    // The id after any rename seen while editing (null: no focus, or the annotation went).
-    const id = this._editingId ?? a.id;
+    const id = this._editingId;
+    const track = this._editTrack;
+    const dropped = this._editDropped;
     this._editingId = null;
+    this._editTrack = null;
+    this._editDropped = false;
+    if (dropped || id === null || !track) {
+      this.requestUpdate();
+      return;
+    }
     const text = span.textContent?.trim() ?? '';
     const lines = text.length ? text.split('\n') : [''];
-    this._watchedTrack?._owner.write((current) =>
+    track._owner.write((current) =>
       current.some((x) => x.id === id && x.lines.join(' ') !== text)
         ? current.map((x) => (x.id === id ? { ...x, lines } : x))
         : current
@@ -320,6 +341,8 @@ export class DawAnnotationListElement extends LitElement {
 
   private _cancelEdit(a: AnnotationData, span: HTMLElement): void {
     this._editingId = null;
+    this._editTrack = null;
+    this._editDropped = false;
     span.textContent = a.lines.join('\n');
     this._cancelling = true;
     try {
@@ -332,7 +355,7 @@ export class DawAnnotationListElement extends LitElement {
 
   render() {
     const track = this.track;
-    const annotations = track?._owner.list() ?? [];
+    const annotations = this._listOf(track);
     const activeId = track?.activeAnnotationId ?? null;
     const editable = track?.editable ?? false;
     const editor =
@@ -340,7 +363,9 @@ export class DawAnnotationListElement extends LitElement {
         ? ((track?.closest('daw-editor') as AnnotationListHostEditor | null) ?? null)
         : null;
     return html`
-      ${annotations.map(
+      ${repeat(
+        annotations,
+        (a) => a.id,
         (a) => html`
           <div
             class="annotation-row ${a.id === activeId ? 'active' : ''} ${a.id === this._playingId
@@ -370,9 +395,12 @@ export class DawAnnotationListElement extends LitElement {
               data-id=${a.id}
               contenteditable=${editable ? 'true' : nothing}
               @focus=${() => {
-                if (editable) this._editingId = a.id;
+                if (!editable) return;
+                this._editingId = a.id;
+                this._editTrack = this._watchedTrack;
+                this._editDropped = false;
               }}
-              @blur=${(e: Event) => this._commitEdit(a, e.target as HTMLElement)}
+              @blur=${(e: Event) => this._commitEdit(e.target as HTMLElement)}
               @keydown=${(e: KeyboardEvent) => {
                 if (!editable) return;
                 e.stopPropagation(); // never leak into shortcut handlers

@@ -190,6 +190,78 @@ describe('<daw-annotation-list>', () => {
     expect(track.annotations.find((x) => x.id === 'a2')!.lines).toEqual(['Renamed edit']);
   });
 
+  it('an annotation removed mid-edit drops the edit and the reused row is not written', async () => {
+    await makeEditable();
+    const span = spanOf();
+    span.dispatchEvent(new FocusEvent('focus'));
+    span.textContent = 'typed';
+    track.querySelector('#a')!.remove();
+    await flush();
+    await list.updateComplete;
+    span.dispatchEvent(new FocusEvent('blur'));
+    expect(track.annotations.map((x) => x.lines)).toEqual([['Second line']]);
+  });
+
+  it('a blur without text change keeps the lines of a multi-line annotation', async () => {
+    track.querySelector('#a')!.textContent = 'L1\nL2';
+    await flush();
+    await makeEditable();
+    const span = spanOf();
+    span.dispatchEvent(new FocusEvent('focus'));
+    span.dispatchEvent(new FocusEvent('blur'));
+    expect(track.annotations[0].lines).toEqual(['L1', 'L2']);
+  });
+
+  it('a reconnected list is subscribed again', async () => {
+    list.remove();
+    document.body.appendChild(list);
+    await list.updateComplete;
+    track.insertAdjacentHTML(
+      'beforeend',
+      '<daw-annotation id="c" start="5" end="7">Third</daw-annotation>'
+    );
+    await flush();
+    await list.updateComplete;
+    expect(list.shadowRoot!.querySelectorAll('.annotation-row')).toHaveLength(3);
+  });
+
+  it('an edit pending at disconnect still commits to its track', async () => {
+    await makeEditable();
+    const span = spanOf();
+    span.dispatchEvent(new FocusEvent('focus'));
+    span.textContent = 'Late edit';
+    list.remove();
+    span.dispatchEvent(new FocusEvent('blur'));
+    expect(track.annotations[0].lines).toEqual(['Late edit']);
+  });
+
+  it('it stops watching on disconnect and on a retarget', async () => {
+    const spy = vi.spyOn(list, 'requestUpdate');
+    list.remove();
+    spy.mockClear();
+    track.activeAnnotationId = 'a';
+    await flush();
+    expect(spy).not.toHaveBeenCalled();
+    document.body.appendChild(list);
+    await list.updateComplete;
+    list.setAttribute('for', 'nothing');
+    await list.updateComplete;
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    spy.mockClear();
+    track.editable = true;
+    await track.updateComplete;
+    await flush();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('a track not upgraded yet renders no rows and does not throw', async () => {
+    Object.defineProperty(track, '_owner', { value: undefined, configurable: true });
+    Object.defineProperty(track, 'activeAnnotationId', { value: undefined, configurable: true });
+    list.requestUpdate();
+    await list.updateComplete;
+    expect(list.shadowRoot!.querySelectorAll('.annotation-row')).toHaveLength(0);
+  });
+
   it('renders empty and warns on unresolvable for target', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const orphan = document.createElement('daw-annotation-list') as DawAnnotationListElement;
