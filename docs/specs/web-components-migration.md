@@ -321,7 +321,7 @@ Spectrogram is a render mode on `<daw-track>` (the `render-mode` attribute) and 
 
 ```
 samples-per-pixel    Number    1024     Zoom level
-wave-height          Number    128      Track height in px
+wave-height          Number    128      Height of each channel in px (a track's row: this x channels + clip header)
 timescale            Boolean   false    Show time ruler
 mono                 Boolean   false    Mono waveform rendering
 automatic-scroll     Boolean   false    Follow playhead — not implemented (#468)
