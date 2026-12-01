@@ -499,6 +499,8 @@ Core orchestrator. Attributes:
 | `eager-resume` | string | — | Resume AudioContext on first gesture; bare attribute targets the editor, or pass `"document"` / a CSS selector |
 | `time-format` | string | `'hh:mm:ss.sss'` | The starting clock format of `<daw-time-display>` / `<daw-time-format>`: `'hh:mm:ss.sss'`, `'hh:mm:ss'`, or `'seconds'`. The live `timeFormat` property never writes it (a pick in `<daw-time-format>` neither), as `input.value` never writes `value`; an invalid value warns and keeps the attribute's text. A later attribute change still sets the format, also after a pick (no dirty flag, unlike `<input>`); removing it goes back to `'hh:mm:ss.sss'` |
 
+An invalid number attribute draws its default or is ignored, with a warning; the attribute keeps the page's text ([Number Attributes](./COMPONENTS.md#number-attributes)).
+
 JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrangement the editor plays: its own, whose content the `<daw-track>` children declare, or one the app hands in with `editor.arrangement = createArrangement({ tracks })`, played alone until `null`; the adapter is kept across the swap), `recordingStream`, `bpm`, `ppqn`, `timeSignature`, `meterEntries`, `secondsToTicks` / `ticksToSeconds` (variable-tempo callbacks), `spectrogramConfig`, `spectrogramColorMap`, `selectedTrackId` (writable: an id `editor.tracks` lists selects it and fires `daw-track-select`; `null` clears it; the editor keeps it across a new adapter or a reparent), `trackControlStrings` (every word the track controls draw or speak; see [Track control elements](#track-control-elements)). Read-only: `engine`, `audioContext` (from the adapter), `tracks`, `selection`, `currentTime`, `canUndo` / `canRedo`, `isRecording`.
 
 Methods:
@@ -594,7 +596,7 @@ Formatted playback-time readout. Must be inside a `<daw-transport for="editor-id
 
 Standalone single-track player — see [Single-Track Player](#single-track-player). No `adapter`/`AudioContext`/`EditorEngine`; wraps `@waveform-playlist/media-element-playout`.
 
-Attributes: `src`, `peaks-src`, `wave-height` (default `128`), `timescale`, `mono`, `bar-width` (default `1`), `bar-gap` (default `0`), `rounded-bars`, `playback-rate` (default `1`, clamped `0.25`–`4`).
+Attributes: `src`, `peaks-src`, `wave-height` (default `128`), `timescale`, `mono`, `bar-width` (default `1`), `bar-gap` (default `0`), `rounded-bars`, `playback-rate` (default `1`, clamped `0.25`–`4`; text that is no number plays at `1`). An invalid number draws the default, with a warning ([Number Attributes](./COMPONENTS.md#number-attributes)).
 
 Properties: `isPlaying`, `duration`, `currentTime` (get/set), `volume` (get/set), `audioElement` (underlying `HTMLAudioElement | null`).
 
@@ -659,7 +661,46 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Breaking changes to `@dawcore/components` made by #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+Breaking changes to `@dawcore/components` made by #980, #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+
+### An invalid number attribute draws its default or is ignored (#980)
+
+Until now most number attributes handed on whatever `Number()` made of the text: `<daw-editor wave-height="abc">` reported `NaN`, `""` was `0`, removing the attribute read `null`, and on a track in the arrangement `<daw-track volume="abc">` put `NaN` into the mix. Now a number that only changes how something is drawn falls back to its default, as `<canvas height>` does, and a number that places or mixes something is refused, so a typo moves nothing. The attribute always keeps the page's text. The whole table is [Number Attributes](./COMPONENTS.md#number-attributes).
+
+| Attributes | Before | Now |
+| --- | --- | --- |
+| `wave-height`, `bar-width`, `bar-gap`, `clip-header-height` (`<daw-editor>`, `<daw-player>`), `fade-in`, `fade-out` (`<daw-clip>`) | the property reported `NaN`, a negative number, or `0` for `""`; `null` after the attribute was removed | the default, with a warning; the default after removal; the leading number is read (`"64px"` is 64) |
+| `samples-per-pixel`, `ticks-per-pixel` | ignored without a warning: the previous zoom stayed, also after the attribute was removed | the default (`1024`, `24`), with a warning; the default after removal |
+| `playback-rate` | `""` played at 0.25 | `""` plays at 1, with a warning |
+| `<daw-track>` `volume`, `pan`; `<daw-clip>` `start`, `duration`, `offset`, `gain` | taken as given: `NaN`, a negative number, a pan of 5, `""` as 0; `null` after removal | ignored with a warning (the value stays); pan from -1 to 1; the default after removal |
+| `<daw-annotation>` `start`, `end`, `start-tick`, `end-tick`; `<daw-clip>` `midi-channel`, `midi-program` | refused with a warning, but `""` was taken as 0 | `""` is refused too |
+| `<daw-editor>` `bpm`, `ppqn` | ignored without a warning; the value stayed after removal too | ignored with a warning; removal sets `120` / `960` |
+
+The refused attributes (the last three rows) take only text that is all a number, as `<input type=range>` does: `" 96"`, `"96bpm"`, `"0x60"`, `"1.5s"` and `"2,5"` are refused (`Number()` read `" 96"` and `"0x60"` as 96 before), and `"480.5"` for a tick or MIDI value. A property set follows the same rules (`trackEl.volume = NaN` is refused; `editor.waveHeight = NaN` draws 128).
+
+**Find:** a number attribute whose value is not a plain number, and code that tests one of these properties for `NaN` or `null`:
+
+```bash
+grep -rnE '(wave-height|bar-width|bar-gap|clip-header-height|samples-per-pixel|ticks-per-pixel|playback-rate|fade-in|fade-out|volume|pan|start|end|duration|offset|gain|bpm|ppqn|start-tick|end-tick|midi-channel|midi-program)="([^"]*[^0-9.eE"-][^"]*)?"' src
+grep -rnE 'isNaN\([^)]*\.(waveHeight|barWidth|barGap|clipHeaderHeight|fadeIn|fadeOut|volume|pan|start|duration|offset|gain)[^A-Za-z]|\.(waveHeight|barWidth|barGap|clipHeaderHeight|fadeIn|fadeOut|volume|pan|start|duration|offset|gain)[^A-Za-z].*[!=]==? ?null' src
+```
+
+**Replace with:** a plain number in the attribute, and the default where the code expected `NaN` or `null`:
+
+```html
+<!-- Before: trackEl.volume read NaN, and NaN went into the mix -->
+<daw-track volume="0.8x"></daw-track>
+<!-- After -->
+<daw-track volume="0.8"></daw-track>
+```
+
+```javascript
+// Before: a <daw-clip> outside an editor
+clipEl.removeAttribute('gain');
+clipEl.gain; // null
+// After
+clipEl.gain; // 1, the default (on a clip in the arrangement, a request for gain 1)
+```
 
 ### `daw-track-control` is removed: call `editor.updateTrack` (#966)
 
