@@ -198,6 +198,8 @@ export function mergeBoundaryEdges(args: {
   unit: EdgeUnit;
   convert: EdgeConverters;
   maxSeconds: number;
+  /** The store's list at drag start (store units): an edge the result left at the snapshot is written back from here. */
+  origin: readonly AnnotationData[];
 }): readonly AnnotationData[];
 
 /** The ids whose edges `results` changed against `snapshot` (to grow `touched`). */
@@ -389,7 +391,7 @@ Changes:
 - Sweep: `track._owner.write(current => …)` setting `start`/`end` of each tick-based annotation to `_ticksToSeconds(tick)` when different; skip a non-finite or negative result with one warning per annotation id (`'[dawcore] daw-annotation "<id>": tick-to-seconds gave <value> — seconds left as they are'`); returns `current` when nothing changes. It flushes first (by `write`), never reads inside the callback.
 - Triggers: store change (subscription), registration, `bpm` (existing statechange branch), the `ppqn` setter and the `secondsToTicks` / `ticksToSeconds` setters (call `this._annotations.deriveSecondsCaches()`).
 - `renderLanes`: iterate `track.annotations`; `box-label="id"`: show `a.id` unless it matches `/^annotation-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/`, then the 1-based position.
-- Drag: snapshot from `track._owner.list()` (tick space via `tickSpaceData`); keep a `touched: Set<string>` in `DragState`; each move: `track._owner.write(current => mergeBoundaryEdges({ … touched … }))` after adding `edgeChangedIds(snapshot, results)` to `touched`; cancel: `write(current => mergeBoundaryEdges({ current, snapshot, results: snapshot, touched, … }))`. Subscribe at pointerdown to `onBeforeRemove` (ids contain the dragged id → cancel, synchronously) and `onIdsChanged` (holder rule: renamed → re-key `annotationId`, `snapshot` and `touched`; removed and not renamed → teardown without restore); unsubscribe in `_teardown`.
+- Drag: snapshot from `track._owner.list()` (tick space via `tickSpaceData`); keep a `touched: Set<string>` in `DragState`; each move: `track._owner.write(current => mergeBoundaryEdges({ … touched … }))` after adding `edgeChangedIds(snapshot, results)` to `touched`; cancel: `write(current => mergeBoundaryEdges({ current, snapshot, results: snapshot, touched, origin, … }))`, where `origin` is `track._owner.list()` taken at pointerdown (also passed on every move). Subscribe at pointerdown to `onBeforeRemove` (ids contain the dragged id → cancel, synchronously) and `onIdsChanged` (holder rule: renamed → re-key `annotationId`, `snapshot` and `touched`; removed and not renamed → teardown without restore); unsubscribe in `_teardown`.
 - Pointerdown resolves the annotation from `track.annotations` (works for any annotation).
 
 - [ ] **Step 1: Failing tests:** `a drag move changes the store and writes no attribute`; `a move back to the start restores the edges`; `a page text change during a drag survives the next move and the cancel`; `cancel restores every touched edge`; `removing the dragged element during a drag ends it as a cancel`; `a rename during a drag continues on the new id`; `the sweep runs on a store change, on registration, on ppqn and on tempo callback changes`; `the sweep skips NaN with a warning and does not loop`; `box-label id hides generated ids`.
