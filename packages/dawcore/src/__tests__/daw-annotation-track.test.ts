@@ -33,10 +33,12 @@ describe('<daw-annotation-track>', () => {
     expect(track.annotations.map((a) => a.id)).toEqual(['a', 'b', 'c']);
   });
 
-  it('hides itself and its <daw-annotation> children on connect so light-DOM text does not leak through a host <slot>', () => {
-    expect(track.style.display).toBe('none');
+  it('draws neither itself nor its <daw-annotation> children, and writes no style (#976)', () => {
+    expect(getComputedStyle(track).display).toBe('none');
+    expect(track.hasAttribute('style')).toBe(false);
     track.annotationElements.forEach((el) => {
-      expect(el.style.display).toBe('none');
+      expect(getComputedStyle(el).display).toBe('none');
+      expect(el.hasAttribute('style')).toBe(false);
     });
   });
 

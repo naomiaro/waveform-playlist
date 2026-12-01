@@ -1,4 +1,4 @@
-import { LitElement } from 'lit';
+import { LitElement, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
 import type { AnnotationData } from '@waveform-playlist/core';
@@ -16,7 +16,7 @@ function isValidTick(value: number): boolean {
 @customElement('daw-annotation')
 export class DawAnnotationElement extends LitElement {
   /** Start time in seconds. Reflected — attribute writes drive both views. */
-  @property({ type: Number, noAccessor: true, reflect: true })
+  @property({ type: Number, noAccessor: true, reflect: true, useDefault: true })
   get start(): number {
     return this._start;
   }
@@ -32,7 +32,7 @@ export class DawAnnotationElement extends LitElement {
   private _start = 0;
 
   /** End time in seconds. Reflected. */
-  @property({ type: Number, noAccessor: true, reflect: true })
+  @property({ type: Number, noAccessor: true, reflect: true, useDefault: true })
   get end(): number {
     return this._end;
   }
@@ -122,18 +122,18 @@ export class DawAnnotationElement extends LitElement {
     return data;
   }
 
-  // Light DOM — data container only.
-  createRenderRoot() {
-    return this;
-  }
+  // A shadow root with no slot draws none of the children (#976: until then
+  // this.style.display = 'none' wrote a style attribute onto the page's
+  // markup). Views (the editor's lane, <daw-annotation-list>) present the
+  // data.
+  static styles = css`
+    :host {
+      display: none;
+    }
+  `;
 
   connectedCallback() {
     super.connectedCallback();
-    // Data element — its light-DOM text must not render through a host's
-    // bare <slot> (e.g. <daw-editor>'s, or a bare <daw-annotation> used
-    // outside a track). Views (editor lane, <daw-annotation-list>) present
-    // it instead.
-    this.style.display = 'none';
     // Deferred so ancestor listeners (editor / annotation track) register first
     // when parsed all-at-once — same pattern as <daw-clip>.
     setTimeout(() => {

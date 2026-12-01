@@ -1,4 +1,4 @@
-import { LitElement } from 'lit';
+import { LitElement, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import {
   updateAnnotationBoundaries,
@@ -130,10 +130,11 @@ export class DawAnnotationTrackElement extends LitElement {
   /** Lane box label mode: 'text' (default) | 'id' (sonnet-style: explicit id
    * attribute, else 1-based position) | 'none' (pure region bars). The list
    * always shows full text — this only affects the timeline lane. */
-  @property({ reflect: true, attribute: 'box-label' }) boxLabel: 'text' | 'id' | 'none' = 'text';
+  @property({ reflect: true, useDefault: true, attribute: 'box-label' })
+  boxLabel: 'text' | 'id' | 'none' = 'text';
   /** Display label for the editor's controls-column lane row (mirrors
    * <daw-track name>). Empty = blank spacer (opt-in, no layout change). */
-  @property({ reflect: true }) name = '';
+  @property({ reflect: true, useDefault: true }) name = '';
   /** The height as the page gave it: the attribute's text, a property value,
    *  or null for none. `height` reports the height drawn from it. */
   private _givenHeight: unknown = null;
@@ -512,19 +513,21 @@ export class DawAnnotationTrackElement extends LitElement {
 
   private _childObserver: MutationObserver | null = null;
 
-  createRenderRoot() {
-    return this;
-  }
+  // A shadow root with no slot draws none of the children (#976: until then
+  // this.style.display = 'none' wrote a style attribute onto the page's
+  // markup). Views (the editor's lane, <daw-annotation-list>) present the
+  // data.
+  static styles = css`
+    :host {
+      display: none;
+    }
+  `;
 
   /** The listeners of this connection, aborted in disconnectedCallback. */
   private _listeners: AbortController | null = null;
 
   connectedCallback() {
     super.connectedCallback();
-    // Data element — its light-DOM text must not render through a host's
-    // bare <slot> (e.g. <daw-editor>'s). Views (editor lane,
-    // <daw-annotation-list>) present it instead.
-    this.style.display = 'none';
     // Upgrade-property dance: a remap assigned before element definition
     // created an own property shadowing the accessor — re-route it.
     if (Object.prototype.hasOwnProperty.call(this, 'annotationShortcuts')) {

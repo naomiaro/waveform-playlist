@@ -29,10 +29,11 @@ describe('<daw-annotation>', () => {
     });
   });
 
-  it('hides itself on connect so light-DOM text does not leak through a host <slot>', async () => {
+  it('draws nothing on connect and writes no style (#976)', async () => {
     document.body.appendChild(el);
     await flush();
-    expect(el.style.display).toBe('none');
+    expect(getComputedStyle(el).display).toBe('none');
+    expect(el.hasAttribute('style')).toBe(false);
   });
 
   it('uses the id attribute as annotationId when present', () => {

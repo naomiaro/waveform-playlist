@@ -296,9 +296,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * Time display format used by <daw-time-display> and (future, #463) the
    * selection inputs. Lives on the editor — the target element owns the
-   * state, the transport controls reflect it (native-form style).
+   * state, and the transport controls show it and set it.
+   *
+   * The `time-format` attribute is the page's declaration of the starting
+   * format, as `<input value>` is: `timeFormat` is live, and setting it (a
+   * pick in `<daw-time-format>` too) never writes the attribute (#976). An
+   * invalid value is ignored with a warning; the attribute keeps the page's
+   * text. Removing the attribute goes back to `'hh:mm:ss.sss'`.
    */
-  @property({ attribute: 'time-format', reflect: true, noAccessor: true })
+  // useDefault: removing the attribute hands the setter the default rather
+  // than null.
+  @property({ attribute: 'time-format', noAccessor: true, useDefault: true })
   get timeFormat(): TimeDisplayFormat {
     return this._timeFormat;
   }
@@ -310,15 +318,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           '" ignored. Valid formats: ' +
           TIME_DISPLAY_FORMATS.join(', ')
       );
-      // Self-heal the DOM: a rejected attribute value would otherwise stick
-      // (reflection never runs for a rejected set), leaving attribute and
-      // property permanently divergent.
-      if (
-        this.hasAttribute('time-format') &&
-        this.getAttribute('time-format') !== this._timeFormat
-      ) {
-        this.setAttribute('time-format', this._timeFormat);
-      }
       return;
     }
     if (value === this._timeFormat) return;

@@ -43,7 +43,7 @@ export class DawAnnotationListElement extends LitElement {
    *  bar.beat ranges resolved via the host editor's meter map — falls back
    *  to time display (and warns once) when no `<daw-editor>` ancestor is
    *  found via `this.track?.closest('daw-editor')`. */
-  @property({ type: String, attribute: 'time-display', reflect: true })
+  @property({ type: String, attribute: 'time-display', reflect: true, useDefault: true })
   timeDisplay: 'time' | 'bars' = 'time';
 
   /** Suppress re-render while a row's text is being edited. */

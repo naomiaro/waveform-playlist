@@ -486,7 +486,7 @@ render-mode      String    waveform 'waveform' | 'spectrogram' | 'split'. Audio 
 ```typescript
 track.recordArmed: boolean       // Reflects record-armed attribute — not implemented (#469)
 track.inputDevice: string|null   // Reflects input-device attribute — not implemented (#469)
-track.kind: 'audio' | 'midi'     // Reflects kind attribute; a change after the track has entered is ignored with a warning
+track.kind: 'audio' | 'midi'     // Reflects kind attribute (the default 'audio' is not written, #976); a change after the track has entered is ignored with a warning
 track.name / volume / pan / panLaw / muted / soloed  // Live (#848; panLaw is 'auto' until the track has audio, #684): the arrangement's values while it holds the track (muted: the stored mute); a set is one undo step and never writes the attribute; the declaration otherwise
 track.index: number              // Read-only: position in the arrangement the editor plays, -1 when not in it
 track.renderMode: string         // Reflects render-mode attribute
@@ -1533,6 +1533,8 @@ An element is linked to the arrangement by id (`trackEl.trackId`, `clipEl.clipId
 | **detached** | The editor took it and the arrangement no longer holds its id (an Undo of its arrival, a removal made through the arrangement, a refusal), or a handed-in arrangement is set | The declaration | Changes nothing in the arrangement and logs a warning; an attribute change still updates the declaration. The element carries `:state(detached)`; a Redo of its arrival makes it live again (for a handed-in arrangement: `editor.arrangement = null`) |
 
 `src`, `render-mode`, `spectrogramConfig`, fades and `color` are declaration-only: the arrangement has no field for them (`editor.updateTrack()` changes what is drawn; read it from `editor.tracks`). `kind` is live and cannot change after entry: a later change warns, and the attribute keeps what the page wrote. A `<daw-clip>` is linked to its clip by id wherever it sits, so after an Undo of a move it can sit in another track's element and still be live.
+
+No element writes an attribute of its own (#976): a reflected property's default is not written onto the markup (Lit's `useDefault`), so removing the attribute goes back to it; a refused value (`kind="MIDI"`, `start="abc"`) keeps the page's text; `<daw-annotation-track>` and `<daw-annotation>` hide their text with a shadow root that has no slot, not with a `style`. `<daw-editor time-format>` is the starting format only: `editor.timeFormat` (a pick in `<daw-time-format>` too) never writes it.
 
 ### What the page does, and what follows
 
