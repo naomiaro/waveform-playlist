@@ -620,6 +620,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._engine.setTempo(value);
     }
     this.requestUpdate('bpm', old);
+    // Without tick callbacks the bpm converts ticks to seconds at once: a drag
+    // in progress is cancelled and the tick-based annotations follow
+    // (decision 9; #983). Here, not only in the engine's statechange, which
+    // an editor without an engine never sends; with one, that later branch
+    // finds no drag and nothing to change.
+    if (value !== old && !this._hasTickCallbacks) {
+      this._annotationDrag.cancel();
+      this._annotations.deriveSecondsCaches();
+    }
   }
   private _bpm = 120;
   @property({ attribute: false })

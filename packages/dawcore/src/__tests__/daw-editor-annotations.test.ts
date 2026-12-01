@@ -266,6 +266,49 @@ describe('<daw-editor> annotation lanes', () => {
     editor.remove();
   });
 
+  it('a bpm set during a drag on an editor without an engine cancels it and sweeps (decision 9)', async () => {
+    // No adapter: no engine, so no statechange.
+    const editor = document.createElement('daw-editor') as Awaited<ReturnType<typeof makeEditor>>;
+    editor.setAttribute('indefinite-playback', '');
+    document.body.appendChild(editor);
+    await editor.updateComplete;
+    editor.innerHTML +=
+      '<daw-annotation-track id="lane" editable link-endpoints>' +
+      '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
+      '<daw-annotation id="b" start-tick="5760" end-tick="9600">B</daw-annotation>' +
+      '</daw-annotation-track>';
+    await flush();
+    await editor.updateComplete;
+    const track = editor.querySelector('#lane');
+    const drag = editor._annotationDrag;
+    const pointer = (clientX: number) => ({
+      target: editor.shadowRoot!.querySelector(
+        '.annotation-box[data-annotation-id="a"] .annotation-boundary[data-edge="end"]'
+      ),
+      clientX,
+      pointerId: 1,
+      button: 0,
+      stopPropagation() {},
+      preventDefault() {},
+    });
+    drag.onPointerDown(pointer(500), track);
+    drag._onPointerMove(pointer(547)); // about +1 s: a's end carries the tick-based b
+    expect(track.annotations[1].start).toBe(track.annotations[0].end);
+    editor.bpm = 240;
+    // At once: the drag is cancelled, then b's seconds follow its ticks at 240 BPM.
+    expect(drag.isActive).toBe(false);
+    expect(track.annotations).toMatchObject([
+      { id: 'a', start: 1, end: 3 },
+      { id: 'b', startTick: 5760, endTick: 9600, start: 1.5, end: 2.5 },
+    ]);
+    drag._onPointerMove(pointer(560)); // ignored
+    expect(track.annotations[1]).toMatchObject({ startTick: 5760, endTick: 9600 });
+    // With no drag (no commit to sweep after), the set still sweeps.
+    editor.bpm = 120;
+    expect(track.annotations[1]).toMatchObject({ start: 3, end: 5 });
+    editor.remove();
+  });
+
   it('box-label id hides generated ids', async () => {
     const editor = await makeEditor();
     const uuidForm = 'annotation-0f8fad5b-d9cb-469f-a165-70867728950e';
