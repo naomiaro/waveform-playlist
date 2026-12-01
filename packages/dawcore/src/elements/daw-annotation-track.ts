@@ -145,8 +145,8 @@ export class DawAnnotationTrackElement extends LitElement {
    *  from JavaScript is cut to whole pixels, and a value that gives no whole
    *  pixels from 1 to 2147483647 draws 32; the property reports what is
    *  drawn, while the attribute keeps the page's text (except that a
-   *  property set and a later attribute set in the same task end with the
-   *  drawn value: Lit reflects at the update, not at the set). Unlike canvas, 0 is
+   *  property set and a later attribute set before the next update end with
+   *  the drawn value: Lit reflects at the update, not at the set). Unlike canvas, 0 is
    *  refused too, we warn once per element, and a string set from JavaScript
    *  is read as the attribute is ("50px" is 50; canvas gives 0). Every
    *  property set writes the drawn value to the attribute, null included
