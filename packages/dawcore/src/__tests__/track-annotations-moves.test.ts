@@ -57,15 +57,22 @@ describe('TrackAnnotations: moves between tracks', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('an id change made before a move is applied in the new track (R1)', () => {
+  it('an id change made before a move is applied in the new track, in one commit (R1)', () => {
     const el = ann('x', 1, 2);
     const a = track(el);
     const b = track();
     a.owner.list();
     b.owner.list();
+    const commits: string[][] = [];
+    b.owner.subscribe(() => commits.push(b.owner.list().map((x) => x.id)));
+    const renames: Array<[string, string][]> = [];
+    b.owner.onIdsChanged(({ renamed }) => renames.push([...renamed]));
     el.id = 'b';
     b.host.append(el);
     expect(ids(b.owner)).toEqual(['b']);
+    expect(commits).toEqual([['b']]);
+    // `x` was never this track's id: no rename to report.
+    expect(renames).toEqual([]);
     expect(b.owner.liveData(el)?.id).toBe('b');
     expect(a.owner.list()).toEqual([]);
   });
@@ -245,6 +252,64 @@ describe('TrackAnnotations: the judgement', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it('a change made during the judgement in a track that joins it is judged later', async () => {
+    let readyState: DocumentReadyState = 'complete';
+    const spy = vi.spyOn(document, 'readyState', 'get').mockImplementation(() => readyState);
+    try {
+      const b = track(ann('x', 0, 1, 'hx'), ann('y', 2, 3, 'hy'));
+      const mover = ann('y', 4, 5, 'mover');
+      const c = track(mover);
+      b.owner.list();
+      c.owner.list();
+      // C: a child the parser may still fill, and a move waiting in B; C's judgement joins B.
+      readyState = 'loading';
+      c.host.append(ann('p', 6, 7, 'p'));
+      b.host.append(mover);
+      c.owner.list();
+      b.owner.list();
+      readyState = 'interactive';
+      const dup = ann('x', 8, 9, 'dup');
+      let done = false;
+      c.owner.subscribe(() => {
+        if (done) return;
+        done = true;
+        b.host.append(dup);
+        b.owner.list();
+      });
+      vi.advanceTimersToNextTimer();
+      // The judgement's task: the page's change waits, no refusal, no warning about it.
+      expect(b.owner.stateOf(dup)).toBe('pending');
+      expect(warn.mock.calls.filter(([m]) => String(m).includes('"x"'))).toEqual([]);
+      await Promise.resolve();
+      vi.runAllTimers();
+      expect(b.owner.stateOf(dup)).toBe('detached');
+      expect(dup.detachedFlag).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('an element refused in two tracks in turn keeps its flag with the track it is in', () => {
+    const dup = ann('x', 8, 9, 'dup');
+    const a = track(ann('x', 0, 1), dup);
+    const b = track(ann('x', 2, 3));
+    a.owner.list();
+    b.owner.list();
+    vi.runAllTimers();
+    b.host.append(dup);
+    b.owner.list();
+    vi.runAllTimers();
+    expect(b.owner.stateOf(dup)).toBe('detached');
+    // Back in the first track: refused there again, not skipped as a stale refusal.
+    a.host.append(dup);
+    a.owner.list();
+    b.owner.list();
+    vi.runAllTimers();
+    expect(a.owner.stateOf(dup)).toBe('detached');
+    expect(dup.detachedFlag).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(3);
   });
 
   it('a detached element reordered within its track stays detached, with no second warning (R13)', () => {

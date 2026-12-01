@@ -6,7 +6,7 @@
  */
 import { createAnnotationStore } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
-import { reconcile } from './reconcile';
+import { reconcileStable } from './reconcile-stable';
 import type { Carried, ChildView, ReconcileResult } from './reconcile';
 import { annotationChildren, childViews, summarizeRecords } from './track-records';
 import { RefusalWarnings } from './track-records';
@@ -16,7 +16,7 @@ import { Listeners } from './track-events';
 import { TrackLinks, applyTextPatches } from './track-links';
 import type { TextPatches } from './track-links';
 import { TrackSelection } from './track-selection';
-import { handOffMoves } from './track-judgement';
+import { changedDuringJudgement, handOffMoves, noteRecordsTaken } from './track-judgement';
 import { captureElements, detachedBy, forgetStash } from './track-registry';
 import { keepStash, linkOwners, noteChange, splitLeavers } from './track-registry';
 import { stashOf, stashValues } from './track-registry';
@@ -43,9 +43,6 @@ const OBSERVED: MutationObserverInit = {
   subtree: true,
 };
 
-/** R1: a carried entry whose `id` changed before the move is re-keyed by another pass. */
-const PASS_LIMIT = 3;
-
 export abstract class TrackFlush {
   /** No `beforeChange`: the page cannot write it, and every write is valid by construction. */
   protected readonly store: AnnotationStore = createAnnotationStore([]);
@@ -58,15 +55,13 @@ export abstract class TrackFlush {
   protected readonly warnings: RefusalWarnings;
   /** Elements whose release already told `onBeforeRemove` (a take-over in progress). */
   protected readonly releasing = new Set<Element>();
-  /** @internal Children left waiting by the last flush (read by the judgement). */
-  waiting: AnnotationChild[] = [];
-  /** @internal Linked elements now children of another track, which decides the move. */
-  moveOuts: AnnotationChild[] = [];
+  /** Children left waiting by the last flush (read by the judgement). */
+  protected waiting: AnnotationChild[] = [];
+  /** Linked elements now children of another track, which decides the move. */
+  protected moveOuts: AnnotationChild[] = [];
   protected needsFlush = true;
   protected flushing = false;
   protected judging = false;
-  /** Fix 5: the page changed this track during the judgement; it reads, and judges later. */
-  protected changedWhileJudged = false;
   private flushQueued = false;
 
   /** This owner as the registry knows it. */
@@ -109,10 +104,10 @@ export abstract class TrackFlush {
   }
 
   /**
-   * @internal Step 1 of a release, before any commit (R7): a drag on the annotation
-   * cancels here, so the values returned are its pre-drag edges.
+   * Step 1 of a release, before any commit (R7): a drag on the annotation cancels here,
+   * so the values returned are its pre-drag edges.
    */
-  collectRelease(el: AnnotationChild): Carried | null {
+  protected collectRelease(el: AnnotationChild): Carried | null {
     const id = this.links.idOf(el);
     if (id === undefined) return null;
     if (!this.releasing.has(el)) {
@@ -212,16 +207,14 @@ export abstract class TrackFlush {
     // A read during a flush (a subscriber of the commit) sees the committed list.
     if (this.flushing) return;
     const changed = this.intake(this.observer.takeRecords());
-    if (mode === 'judge' && this.judging && changed) this.changedWhileJudged = true;
-    const effective: Mode = this.changedWhileJudged ? 'read' : mode;
+    // Fix 5: a change the judgement's own listeners made is read now and judged later.
+    if (changed) noteRecordsTaken(this.self);
+    const effective: Mode = mode === 'judge' && changedDuringJudgement(this.self) ? 'read' : mode;
     if (effective === 'read' && !this.needsFlush && this.waiting.length === 0) return;
     const before = this.moveOuts;
     this.flushing = true;
     try {
-      let rekeyLeft = this.flushOnce(effective);
-      for (let pass = 1; rekeyLeft && pass < PASS_LIMIT; pass++) {
-        rekeyLeft = this.flushOnce(effective);
-      }
+      this.flushOnce(effective);
     } finally {
       this.flushing = false;
     }
@@ -231,11 +224,8 @@ export abstract class TrackFlush {
     );
   }
 
-  /**
-   * One flush, one `store.update`; links and selection are set before the commit.
-   * Returns true when a carried entry still asks for another id (R1).
-   */
-  private flushOnce(mode: Mode): boolean {
+  /** One flush, one `store.update`; links and selection are set before the commit. */
+  private flushOnce(mode: Mode): void {
     this.needsFlush = false;
     const children = annotationChildren(this.host);
     const childSet = new Set(children);
@@ -265,10 +255,6 @@ export abstract class TrackFlush {
     this.waiting = result.waiting;
     this.moveOuts = moveOuts;
     if (mode === 'read' && this.unsettled(result)) this.scheduleJudgement();
-    // R1: a carried entry enters under its carried id; its own id is asked by another pass.
-    return views.some(
-      (v) => entered.has(v.element) && result.links.get(v.element) !== v.requestedId
-    );
   }
 
   private plan(
@@ -277,7 +263,8 @@ export abstract class TrackFlush {
     mode: Mode,
     current = applyTextPatches(this.store.getAnnotations(), this.links.textPatches().patches)
   ): Result {
-    return reconcile({
+    // R1: `reconcileStable` re-keys a carried entry that asks for another id, still one commit.
+    return reconcileStable({
       current,
       links: new Map([...this.links.map].filter(([el]) => !moveOuts.includes(el))),
       children: views,
@@ -396,10 +383,14 @@ export abstract class TrackFlush {
     for (const el of [...this.detached]) if (!children.has(el)) this.clearDetached(el);
   }
 
+  /**
+   * This track no longer refuses the element. An element is in one track's `detached` set
+   * at most, the one `detachedBy` names (a refusal clears the earlier refuser first).
+   */
   protected clearDetached(el: AnnotationChild): void {
     this.detached.delete(el);
-    if (detachedBy.get(el) === this.self) detachedBy.delete(el);
     this.warnings.forget(el);
+    detachedBy.delete(el);
     el._setDetached(false);
   }
 }

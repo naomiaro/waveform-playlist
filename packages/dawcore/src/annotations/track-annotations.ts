@@ -15,7 +15,7 @@ import type { AnnotationRequest } from './track-patch';
 import { UpdateDispatcher } from './track-events';
 import { TrackFlush } from './track-flush';
 import type { IdsChange, Result } from './track-flush';
-import { runJudgement } from './track-judgement';
+import { changedDuringJudgement, registerJudgementPort, runJudgement } from './track-judgement';
 import { detachedBy, dropStashes, forgetStash, hostOwnerOfChild } from './track-registry';
 import { hostOwners, keepStash } from './track-registry';
 import { linkOwners, stashOf, stashValues, stashedElements, waitingStash } from './track-registry';
@@ -45,6 +45,15 @@ export class TrackAnnotations extends TrackFlush {
       (id) => this.links.elementFor(id)
     );
     this.store.subscribe(() => updates.schedule());
+    registerJudgementPort(this, {
+      begin: () => this.beginJudging(),
+      judgeFlush: () => this.runFlush('judge'),
+      end: () => this.endJudging(),
+      related: () => this.related(),
+      blockedMoves: (judged) => this.blockedMoves(judged),
+      collectRelease: (el) => this.collectRelease(el),
+      handOff: (moves) => this.handOff(moves),
+    });
   }
 
   protected get self(): TrackAnnotations {
@@ -148,8 +157,8 @@ export class TrackAnnotations extends TrackFlush {
     }, 0);
   }
 
-  /** @internal The judgement starts: no timer of its own, and a read flush first. */
-  beginJudging(): void {
+  /** The judgement starts: no timer of its own, and a read flush first. */
+  private beginJudging(): void {
     this.judging = true;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
@@ -157,25 +166,19 @@ export class TrackAnnotations extends TrackFlush {
     this.flush();
   }
 
-  /** @internal One judging flush (a read one when the page changed this track meanwhile). */
-  judgeFlush(): void {
-    this.runFlush('judge');
-  }
-
-  /** @internal The judgement ends: the stash goes, except values an element still waits with. */
-  endJudging(): void {
+  /** The judgement ends: the stash goes, except values an element still waits with. */
+  private endJudging(): void {
     dropStashes(
       this,
       (el) => hostOwnerOfChild(el)?.waiting.includes(el as AnnotationChild) ?? false
     );
     this.judging = false;
-    const changed = this.changedWhileJudged;
-    this.changedWhileJudged = false;
+    const changed = changedDuringJudgement(this);
     if (changed || this.waiting.length > 0 || this.moveOuts.length > 0) this.scheduleJudgement();
   }
 
-  /** @internal Tracks this one's judgement involves: where its moves and stashes wait, and back. */
-  related(): TrackAnnotations[] {
+  /** Tracks this one's judgement involves: where its moves and stashes wait, and back. */
+  private related(): TrackAnnotations[] {
     const owners = new Set<TrackAnnotations>();
     const add = (owner: TrackAnnotations | undefined) => {
       if (owner && owner !== this) owners.add(owner);
@@ -188,17 +191,17 @@ export class TrackAnnotations extends TrackFlush {
     return [...owners];
   }
 
-  /** @internal R12: moves still waiting in a judged track for a reason other than parsing. */
-  blockedMoves(judged: ReadonlySet<TrackAnnotations>): AnnotationChild[] {
+  /** R12: moves still waiting in a judged track for a reason other than parsing. */
+  private blockedMoves(judged: ReadonlySet<TrackAnnotations>): AnnotationChild[] {
     return this.moveOuts.filter((el) => {
       const to = hostOwnerOfChild(el);
-      if (!to || !judged.has(to) || to.changedWhileJudged) return false;
+      if (!to || !judged.has(to) || changedDuringJudgement(to)) return false;
       return to.waiting.includes(el) && !mayStillBeParsing(to.host, el);
     });
   }
 
-  /** @internal R12: moves the judgement hands off; their values wait in this track's stash. */
-  handOff(moves: ReadonlyArray<{ el: AnnotationChild; carried: Carried | null }>): void {
+  /** R12: moves the judgement hands off; their values wait in this track's stash. */
+  private handOff(moves: ReadonlyArray<{ el: AnnotationChild; carried: Carried | null }>): void {
     const ids = new Set<string>();
     const moved: AnnotationChild[] = [];
     for (const { el, carried } of moves) {
@@ -222,6 +225,9 @@ export class TrackAnnotations extends TrackFlush {
   /** Detach and warn for refused entries (decision 5: a refused move drops the annotation). */
   protected judgeRefusals(result: Result): void {
     for (const { element, id, heldBy } of result.refused) {
+      // One refusing track at a time: an earlier refuser forgets the element.
+      const previous = detachedBy.get(element);
+      if (previous && previous !== this) previous.clearDetached(element);
       this.detached.add(element);
       detachedBy.set(element, this);
       element._setDetached(true);
