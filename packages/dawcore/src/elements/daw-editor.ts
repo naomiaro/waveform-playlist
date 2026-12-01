@@ -151,9 +151,12 @@ import {
   POSITIVE_PIXELS,
   STRICT_POSITIVE,
   drawnNumber,
+  numberUnder,
   requestedNumber,
+  strictIntegerFrom,
   waveformNumbers,
 } from '../utils/html-numbers';
+import { CLIP_NUMBERS, TRACK_NUMBERS, withValidNumbers } from '../utils/number-specs';
 import type { DataNumberSpec, DrawnNumberSpec, NumberRule } from '../utils/html-numbers';
 
 /** Height of the ruler band — single source for the ruler element and the header row. */
@@ -179,7 +182,13 @@ interface RowInfo {
 }
 
 /** The descriptor of a clip from `addTrack()` / `addClip()` config: no element, a new id. */
-function clipDescriptorOf(config: ClipConfig): DropClipDescriptor & { clipId: string } {
+function clipDescriptorOf(
+  given: ClipConfig,
+  call: string
+): DropClipDescriptor & { clipId: string } {
+  // A number field the rules refuse is left out, with a warning (#980): the
+  // clip takes its default for it.
+  const config = withValidNumbers(given, CLIP_NUMBERS, call);
   return {
     kind: 'drop',
     clipId: crypto.randomUUID(),
@@ -259,7 +268,7 @@ const PPQN: DataNumberSpec = {
   element: 'daw-editor',
   attribute: 'ppqn',
   fallback: 960,
-  rule: STRICT_POSITIVE,
+  rule: strictIntegerFrom(1),
 };
 
 /** The outcome of `_settleEntry` for a track that entered. */
@@ -617,9 +626,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (this.meterEntries && this.meterEntries.length > 0) return this.meterEntries;
     return [{ tick: 0, numerator: this.timeSignature[0], denominator: this.timeSignature[1] }];
   }
-  /** Ticks per quarter note; read as `bpm` is (it places tick-based
-   *  annotations in time). Removing the attribute sets 960. The adapter's
-   *  `ppqn` replaces it when the engine is built. */
+  /** Ticks per quarter note: a whole number of 1 or more, written as digits;
+   *  anything else is ignored with a warning, as for `bpm` (it places
+   *  tick-based annotations in time). Removing the attribute sets 960. The
+   *  adapter's `ppqn` replaces it when the engine is built. */
   @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
   get ppqn(): number {
     return this._ppqn;
@@ -3775,7 +3785,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Try to set the editor's desired PPQN on the adapter, then sync back.
     // Adapter is the source of truth — it may ignore the request.
     adapter.setPpqn?.(this._ppqn);
-    this.ppqn = adapter.ppqn;
+    // Copied only when it is one (the PlayoutAdapter type requires it): the
+    // page's ppqn is not replaced by the default, and the warning of an
+    // invalid one would name <daw-editor ppqn> for the adapter's value.
+    if (numberUnder(adapter.ppqn, PPQN.rule) !== null) this.ppqn = adapter.ppqn;
 
     const engine = new EditorEngine({
       adapter,
@@ -3983,7 +3996,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * after that it changes nothing (the audio goes on loading). A signal
    * already aborted rejects at once and queues nothing.
    */
-  addTrack(config: TrackConfig = {}, options: EditorCallOptions = {}): Promise<string> {
+  addTrack(given: TrackConfig = {}, options: EditorCallOptions = {}): Promise<string> {
+    // A volume or pan the rules refuse is left out, with a warning (#980).
+    const config = withValidNumbers(given, TRACK_NUMBERS, 'editor.addTrack');
     const signal = options.signal;
     if (signal?.aborted) return Promise.reject(reasonOf(signal));
     const trackId = crypto.randomUUID();
@@ -4017,7 +4032,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       kind,
       renderMode: trackDescriptorRenderMode(kind, renderMode),
       spectrogramConfig: config.spectrogramConfig ?? null,
-      clips: clipConfigs.map((c) => clipDescriptorOf(c)),
+      clips: clipConfigs.map((c) => clipDescriptorOf(c, 'editor.addTrack clip')),
     };
     const mix: TrackMixerValues = {
       volume: config.volume ?? DEFAULT_TRACK_MIX.volume,
@@ -4174,7 +4189,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * properties show the change. A track that has not entered yet gets it as
    * the value it enters with.
    */
-  updateTrack(trackId: string, partial: Partial<TrackConfig>, options?: UpdateTrackOptions): void {
+  updateTrack(trackId: string, given: Partial<TrackConfig>, options?: UpdateTrackOptions): void {
+    // A volume or pan the rules refuse is left out, with a warning, and the
+    // other fields apply (#980): the same before and after the track entered.
+    const partial = withValidNumbers(given, TRACK_NUMBERS, 'editor.updateTrack');
     if (!this._isEntered(trackId)) {
       this._updatePendingTrack(trackId, partial);
       return;
@@ -4299,7 +4317,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         )
       );
     }
-    const clipDesc = clipDescriptorOf(config);
+    const clipDesc = clipDescriptorOf(config, 'editor.addClip');
     const clipId = clipDesc.clipId;
     // Settled by daw-clip-ready / daw-clip-error for this clip; and, since a
     // clip that leaves the arrangement before its audio loads (a removal, an
@@ -4498,7 +4516,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * Re-decoding (changing `src`) is not supported via this method — remove and
    * re-add the clip instead.
    */
-  updateClip(trackId: string, clipId: string, partial: Partial<ClipConfig>): void {
+  updateClip(trackId: string, clipId: string, given: Partial<ClipConfig>): void {
+    // A number field the rules refuse is left out, with a warning (#980).
+    const partial = withValidNumbers(given, CLIP_NUMBERS, 'editor.updateClip');
     if (!this._isEntered(trackId)) {
       console.warn('[dawcore] updateClip: no track found for id "' + trackId + '"');
       return;

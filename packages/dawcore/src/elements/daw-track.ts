@@ -12,21 +12,8 @@ import {
   type TrackLinkValues,
 } from '../interactions/element-links';
 import { declaredPanLaw } from '../utils/track-mix';
-import { ATTRIBUTE_TEXT, STRICT_NON_NEGATIVE, requestedNumber } from '../utils/html-numbers';
-import type { DataNumberSpec } from '../utils/html-numbers';
-
-const VOLUME: DataNumberSpec = {
-  element: 'daw-track',
-  attribute: 'volume',
-  fallback: 1,
-  rule: STRICT_NON_NEGATIVE,
-};
-const PAN: DataNumberSpec = {
-  element: 'daw-track',
-  attribute: 'pan',
-  fallback: 0,
-  rule: { kind: 'float', strict: true, isValid: (n) => n >= -1 && n <= 1 },
-};
+import { ATTRIBUTE_TEXT, requestedNumber } from '../utils/html-numbers';
+import { TRACK_NUMBERS } from '../utils/number-specs';
 
 /** The properties whose change the editor hears about (`daw-track-update`). */
 const TRACK_PROPS: readonly string[] = [
@@ -94,7 +81,7 @@ export class DawTrackElement extends LitElement {
     return this._linked('volume');
   }
   set volume(given: number | string | null) {
-    const value = requestedNumber(given, VOLUME);
+    const value = requestedNumber(given, TRACK_NUMBERS.volume);
     if (value != null) this._request('volume', value);
   }
   /** The track's pan, from -1 (left) to 1 (right); read as `volume` is. */
@@ -103,7 +90,7 @@ export class DawTrackElement extends LitElement {
     return this._linked('pan');
   }
   set pan(given: number | string | null) {
-    const value = requestedNumber(given, PAN);
+    const value = requestedNumber(given, TRACK_NUMBERS.pan);
     if (value != null) this._request('pan', value);
   }
   /**

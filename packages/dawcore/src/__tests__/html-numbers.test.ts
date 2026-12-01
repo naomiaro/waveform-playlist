@@ -7,6 +7,8 @@ import {
   numberUnder,
   drawnNumber,
   requestedNumber,
+  strictIntegerFrom,
+  POSITIVE_PIXELS,
   type DrawnNumberSpec,
   type DataNumberSpec,
 } from '../utils/html-numbers';
@@ -52,8 +54,21 @@ describe('parseHtmlFloat (HTML float rules, as <meter value>)', () => {
     ['1e', 1],
     ['2.5e-1x', 0.25],
     ['.', null],
+    // A dot with no digit after it may be followed by an exponent (the spec's
+    // fraction step; Chromium's meter.low agrees, a reviewer's run on #986).
+    ['1.e5', 100000],
+    ['1.E2', 100],
+    [' 9.e1', 90],
   ])('%j is %s', (text, value) => {
     expect(parseHtmlFloat(text)).toBe(value);
+  });
+
+  it('only ASCII whitespace is skipped (not \\v or a no-break space)', () => {
+    expect(parseHtmlFloat('\v5')).toBeNull();
+    expect(parseHtmlFloat('\u00a05')).toBeNull();
+    expect(parseHtmlInteger('\v5')).toBeNull();
+    expect(parseHtmlInteger('\u00a05')).toBeNull();
+    expect(parseHtmlFloat('\t\n\f\r 5')).toBe(5);
   });
 
   it('a number too large for a double is none', () => {
@@ -126,6 +141,26 @@ describe('numberUnder', () => {
     expect(numberUnder(12, strictWhole)).toBe(12);
   });
 
+  it('gives 0 for -0, as the spec conversion does', () => {
+    const any = { kind: 'float', isValid: () => true } as const;
+    expect(Object.is(numberUnder('-0', any), 0)).toBe(true);
+    expect(Object.is(numberUnder(-0, any), 0)).toBe(true);
+  });
+
+  it('a strict integer must be safe, so its attribute reads back', () => {
+    expect(numberUnder(1e21, strictIntegerFrom(0))).toBeNull();
+    expect(numberUnder('99999999999999999999', strictIntegerFrom(0))).toBeNull();
+    expect(numberUnder(Number.MAX_SAFE_INTEGER, strictIntegerFrom(0))).toBe(
+      Number.MAX_SAFE_INTEGER
+    );
+  });
+
+  it('whole pixels stop at 2147483647, as <canvas height> does', () => {
+    expect(numberUnder('2147483647', POSITIVE_PIXELS)).toBe(2147483647);
+    expect(numberUnder('2147483648', POSITIVE_PIXELS)).toBeNull();
+    expect(numberUnder('0', POSITIVE_PIXELS)).toBeNull();
+  });
+
   it('gives null for what the rule does not take, NaN and anything that is not a number or text', () => {
     expect(numberUnder('-5', positive)).toBeNull();
     expect(numberUnder(NaN, positive)).toBeNull();
@@ -184,13 +219,23 @@ describe('requestedNumber: refused with a warning (data values)', () => {
     expect(requestedNumber(null, { ...spec, fallback: null })).toBeNull();
   });
 
-  it('gives undefined for an invalid value, with a warning', () => {
+  it('gives undefined for an invalid value, undefined included, with a warning', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(requestedNumber('abc', spec)).toBeUndefined();
     expect(requestedNumber(NaN, spec)).toBeUndefined();
+    expect(requestedNumber(undefined, spec)).toBeUndefined();
     expect(warn.mock.calls.map((c) => c[0])).toEqual([
       '[dawcore] <daw-x> start "abc" is invalid — ignored',
       '[dawcore] <daw-x> start NaN is invalid — ignored',
+      '[dawcore] <daw-x> start undefined is invalid — ignored',
     ]);
+  });
+
+  it('names the subject it is given in the warning', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    requestedNumber('abc', spec, 'editor.updateClip start');
+    expect(warn.mock.calls[0][0]).toBe(
+      '[dawcore] editor.updateClip start "abc" is invalid — ignored'
+    );
   });
 });

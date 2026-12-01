@@ -665,24 +665,26 @@ Breaking changes to `@dawcore/components` made by #980, #966, #484 and #971 so f
 
 ### An invalid number attribute draws its default or is ignored (#980)
 
-Until now most number attributes handed on whatever `Number()` made of the text: `<daw-editor wave-height="abc">` reported `NaN`, `""` was `0`, removing the attribute read `null`, and on a track in the arrangement `<daw-track volume="abc">` put `NaN` into the mix. Now a number that only changes how something is drawn falls back to its default, as `<canvas height>` does, and a number that places or mixes something is refused, so a typo moves nothing. The attribute always keeps the page's text. The whole table is [Number Attributes](./COMPONENTS.md#number-attributes).
+Until now most number attributes handed on whatever `Number()` made of the text: `<daw-editor wave-height="abc">` reported `NaN`, `""` was `0`, removing the attribute read `null`, and on a track in the arrangement `<daw-track volume="abc">` put `NaN` into the mix. Now a number that only changes how something is drawn falls back to its default, as `<canvas height>` does, and a number that places, mixes or shapes something is refused, so a typo moves nothing. The attribute always keeps the page's text. The whole table is [Number Attributes](./COMPONENTS.md#number-attributes).
 
 | Attributes | Before | Now |
 | --- | --- | --- |
-| `wave-height`, `bar-width`, `bar-gap`, `clip-header-height` (`<daw-editor>`, `<daw-player>`), `fade-in`, `fade-out` (`<daw-clip>`) | the property reported `NaN`, a negative number, or `0` for `""`; `null` after the attribute was removed | the default, with a warning; the default after removal; the leading number is read (`"64px"` is 64) |
+| `wave-height`, `bar-width`, `bar-gap` (`<daw-editor>`, `<daw-player>`), `clip-header-height` (`<daw-editor>`) | the property reported `NaN`, a negative number, or `0` for `""` and `"0"`; `null` after the attribute was removed | the default, with a warning (0 too for the heights); the default after removal; the leading number is read (`"64px"` is 64) |
 | `samples-per-pixel`, `ticks-per-pixel` | ignored without a warning: the previous zoom stayed, also after the attribute was removed | the default (`1024`, `24`), with a warning; the default after removal |
 | `playback-rate` | `""` played at 0.25 | `""` plays at 1, with a warning |
-| `<daw-track>` `volume`, `pan`; `<daw-clip>` `start`, `duration`, `offset`, `gain` | taken as given: `NaN`, a negative number, a pan of 5, `""` as 0; `null` after removal | ignored with a warning (the value stays); pan from -1 to 1; the default after removal |
-| `<daw-annotation>` `start`, `end`, `start-tick`, `end-tick`; `<daw-clip>` `midi-channel`, `midi-program` | refused with a warning, but `""` was taken as 0 | `""` is refused too |
-| `<daw-editor>` `bpm`, `ppqn` | ignored without a warning; the value stayed after removal too | ignored with a warning; removal sets `120` / `960` |
+| `<daw-track>` `volume`, `pan`; `<daw-clip>` `start`, `duration`, `offset`, `gain`, `fade-in`, `fade-out` | taken as given: `NaN`, a negative number, a pan of 5, `""` as 0; `null` after removal | ignored with a warning (the value stays); pan from -1 to 1; the default after removal (a clip in the arrangement keeps its length when `duration` is removed) |
+| `<daw-annotation>` `start`, `end`, `start-tick`, `end-tick`; `<daw-clip>` `midi-channel`, `midi-program` | refused with a warning, but `""` was taken as 0, and for the ticks and MIDI values `"+5"`, `" 5"` and `"1e1"` (10) were taken | refused too |
+| `<daw-editor>` `bpm`, `ppqn` | ignored without a warning; the value stayed after removal too | ignored with a warning; `ppqn` takes a whole number only; removal sets `120` / `960` |
 
-The refused attributes (the last three rows) take only text that is all a number, as `<input type=range>` does: `" 96"`, `"96bpm"`, `"0x60"`, `"1.5s"` and `"2,5"` are refused (`Number()` read `" 96"` and `"0x60"` as 96 before), and `"480.5"` for a tick or MIDI value. A property set follows the same rules (`trackEl.volume = NaN` is refused; `editor.waveHeight = NaN` draws 128).
+The refused attributes (the last three rows) take only text that is all a number, as `<input type=range>` does: `" 96"`, `"96bpm"`, `"0x60"`, `"1.5s"` and `"2,5"` are refused (`Number()` read `" 96"` and `"0x60"` as 96 before), and `"480.5"` or `"1e2"` for a tick, a MIDI value or `ppqn`. A property set follows the same rules (`trackEl.volume = NaN` is refused; `editor.waveHeight = NaN` draws 128); `undefined` set from code is refused for these values (`clipEl.start = undefined` moved a clip in the arrangement to 0), and `null` is the same as removing the attribute.
 
-**Find:** a number attribute whose value is not a plain number, and code that tests one of these properties for `NaN` or `null`:
+`editor.addTrack`, `updateTrack`, `addClip` and `updateClip` check the same numbers: a field that is invalid is left out with a warning, and the other fields apply (an added track or clip takes the default for it). Before, they passed any value on (read: `updateTrack(id, { volume: 'abc' })` wrote it into the mix).
+
+**Find:** every use of these attributes, to check its value against the table, and code that tests one of these properties for `NaN`, `null` or finiteness, or passes a computed number to these methods:
 
 ```bash
-grep -rnE '(wave-height|bar-width|bar-gap|clip-header-height|samples-per-pixel|ticks-per-pixel|playback-rate|fade-in|fade-out|volume|pan|start|end|duration|offset|gain|bpm|ppqn|start-tick|end-tick|midi-channel|midi-program)="([^"]*[^0-9.eE"-][^"]*)?"' src
-grep -rnE 'isNaN\([^)]*\.(waveHeight|barWidth|barGap|clipHeaderHeight|fadeIn|fadeOut|volume|pan|start|duration|offset|gain)[^A-Za-z]|\.(waveHeight|barWidth|barGap|clipHeaderHeight|fadeIn|fadeOut|volume|pan|start|duration|offset|gain)[^A-Za-z].*[!=]==? ?null' src
+grep -rnE '(^|[[:space:]<])(wave-height|bar-width|bar-gap|clip-header-height|samples-per-pixel|ticks-per-pixel|playback-rate|fade-in|fade-out|volume|pan|start|end|duration|offset|gain|bpm|ppqn|start-tick|end-tick|midi-channel|midi-program)=' src
+grep -rnE '(isNaN|isFinite)\([^)]*\.(waveHeight|barWidth|barGap|clipHeaderHeight|fadeIn|fadeOut|volume|pan|start|duration|offset|gain)[^A-Za-z]|\.(waveHeight|barWidth|barGap|clipHeaderHeight|fadeIn|fadeOut|volume|pan|start|duration|offset|gain) *[!=]==? *(null|undefined)|\.(addTrack|updateTrack|addClip|updateClip)\(' src
 ```
 
 **Replace with:** a plain number in the attribute, and the default where the code expected `NaN` or `null`:

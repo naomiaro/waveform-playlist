@@ -40,10 +40,15 @@ export class DawAnnotationElement extends LitElement {
    *  `<input type=range>` does; an invalid value (not a number, negative) is
    *  ignored with a warning: the start stays where it was and the attribute
    *  keeps the page's text (#980). */
+  // hasChanged: every set from code writes the attribute, also one that
+  // leaves the value as it was (after a refused "abc", `start = 5` writes "5"),
+  // as the tick setters and canvas.height do; a set from the attribute is
+  // never reflected back.
   @property({
     noAccessor: true,
     reflect: true,
     useDefault: true,
+    hasChanged: () => true,
     converter: ATTRIBUTE_TEXT,
   })
   get start(): number {
@@ -59,10 +64,15 @@ export class DawAnnotationElement extends LitElement {
   private _start = 0;
 
   /** End time in seconds. Reflected; read as `start` is. */
+  // hasChanged: every set from code writes the attribute, also one that
+  // leaves the value as it was (after a refused "abc", `start = 5` writes "5"),
+  // as the tick setters and canvas.height do; a set from the attribute is
+  // never reflected back.
   @property({
     noAccessor: true,
     reflect: true,
     useDefault: true,
+    hasChanged: () => true,
     converter: ATTRIBUTE_TEXT,
   })
   get end(): number {

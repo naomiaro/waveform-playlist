@@ -8,43 +8,8 @@ import {
   setCustomState,
   type ClipLinkValues,
 } from '../interactions/element-links';
-import {
-  ATTRIBUTE_TEXT,
-  NON_NEGATIVE,
-  STRICT_NON_NEGATIVE,
-  drawnNumber,
-  strictIntegerFrom,
-  requestedNumber,
-  type DataNumberSpec,
-  type DrawnNumberSpec,
-} from '../utils/html-numbers';
-
-const data = (
-  attribute: string,
-  fallback: number | null,
-  rule = STRICT_NON_NEGATIVE
-): DataNumberSpec => ({
-  element: 'daw-clip',
-  attribute,
-  fallback,
-  rule,
-});
-const midi = (attribute: string, max: number): DataNumberSpec =>
-  data(attribute, null, strictIntegerFrom(0, max));
-const START = data('start', 0);
-const DURATION = data('duration', 0);
-const OFFSET = data('offset', 0);
-const GAIN = data('gain', 1);
-const MIDI_CHANNEL = midi('midi-channel', 15);
-const MIDI_PROGRAM = midi('midi-program', 127);
-const fade = (attribute: string): DrawnNumberSpec => ({
-  element: 'daw-clip',
-  attribute,
-  fallback: 0,
-  rule: NON_NEGATIVE,
-});
-const FADE_IN = fade('fade-in');
-const FADE_OUT = fade('fade-out');
+import { ATTRIBUTE_TEXT, requestedNumber } from '../utils/html-numbers';
+import { CLIP_NUMBERS } from '../utils/number-specs';
 
 @customElement('daw-clip')
 export class DawClipElement extends LitElement {
@@ -58,7 +23,8 @@ export class DawClipElement extends LitElement {
   // The numbers take only text that is all a number ("1.5", not "1.5s"), as
   // <input type=range> does; an invalid one (not a number, negative) is
   // ignored with a warning, and the attribute keeps the page's text (#980).
-  // `duration` 0 is the source's length.
+  // `duration` 0 (and removing the attribute) is the source's length when the
+  // clip enters; a clip in the arrangement keeps the length it has then.
 
   /** Timeline position in seconds. */
   @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
@@ -66,7 +32,7 @@ export class DawClipElement extends LitElement {
     return this._linked('start');
   }
   set start(given: number | string | null) {
-    const value = requestedNumber(given, START);
+    const value = requestedNumber(given, CLIP_NUMBERS.start);
     if (value != null) this._request('start', value);
   }
   @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
@@ -74,7 +40,7 @@ export class DawClipElement extends LitElement {
     return this._linked('duration');
   }
   set duration(given: number | string | null) {
-    const value = requestedNumber(given, DURATION);
+    const value = requestedNumber(given, CLIP_NUMBERS.duration);
     if (value != null) this._request('duration', value);
   }
   @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
@@ -82,7 +48,7 @@ export class DawClipElement extends LitElement {
     return this._linked('offset');
   }
   set offset(given: number | string | null) {
-    const value = requestedNumber(given, OFFSET);
+    const value = requestedNumber(given, CLIP_NUMBERS.offset);
     if (value != null) this._request('offset', value);
   }
   @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
@@ -90,7 +56,7 @@ export class DawClipElement extends LitElement {
     return this._linked('gain');
   }
   set gain(given: number | string | null) {
-    const value = requestedNumber(given, GAIN);
+    const value = requestedNumber(given, CLIP_NUMBERS.gain);
     if (value != null) this._request('gain', value);
   }
   @property({ noAccessor: true })
@@ -101,15 +67,18 @@ export class DawClipElement extends LitElement {
     this._request('name', value ?? '');
   }
   @property() color = '';
-  /** Fade-in length in seconds; a value that is not a number of 0 or more is
-   *  drawn as 0, with a warning (the native rule, #980). Declaration only. */
+  /** Fade-in length in seconds, 0 or more; read as `start` is (a typo is
+   *  ignored with a warning: once fades play, #489, a fallback to 0 would
+   *  remove the fade). Declaration only. */
   @property({ attribute: 'fade-in', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get fadeIn(): number {
     return this._fadeIn;
   }
   set fadeIn(given: number | string | null) {
+    const value = requestedNumber(given, CLIP_NUMBERS.fadeIn);
+    if (value == null) return;
     const old = this._fadeIn;
-    this._fadeIn = drawnNumber(given, FADE_IN);
+    this._fadeIn = value;
     this.requestUpdate('fadeIn', old);
   }
   private _fadeIn = 0;
@@ -119,8 +88,10 @@ export class DawClipElement extends LitElement {
     return this._fadeOut;
   }
   set fadeOut(given: number | string | null) {
+    const value = requestedNumber(given, CLIP_NUMBERS.fadeOut);
+    if (value == null) return;
     const old = this._fadeOut;
-    this._fadeOut = drawnNumber(given, FADE_OUT);
+    this._fadeOut = value;
     this.requestUpdate('fadeOut', old);
   }
   private _fadeOut = 0;
@@ -143,7 +114,7 @@ export class DawClipElement extends LitElement {
     return this._linked('midiChannel');
   }
   set midiChannel(given: number | string | null) {
-    const value = requestedNumber(given, MIDI_CHANNEL);
+    const value = requestedNumber(given, CLIP_NUMBERS.midiChannel);
     if (value !== undefined) this._request('midiChannel', value);
   }
 
@@ -154,7 +125,7 @@ export class DawClipElement extends LitElement {
     return this._linked('midiProgram');
   }
   set midiProgram(given: number | string | null) {
-    const value = requestedNumber(given, MIDI_PROGRAM);
+    const value = requestedNumber(given, CLIP_NUMBERS.midiProgram);
     if (value !== undefined) this._request('midiProgram', value);
   }
 

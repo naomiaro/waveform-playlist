@@ -31,11 +31,14 @@ export function parseHtmlInteger(text: string): number | null {
  * HTML's rules for parsing floating-point number values, as `<meter value>`
  * reads its attribute: leading ASCII whitespace, an optional sign, digits with
  * an optional fraction (".5" too), an optional exponent; the rest is ignored
- * ("40px" is 40, "1e2" is 100, "1e" is 1). Null when no number starts the
+ * ("40px" is 40, "1e2" is 100, "1e" is 1, "1.e5" is 100000). Null when no number starts the
  * text, or when it is too large for a double.
  */
 export function parseHtmlFloat(text: string): number | null {
-  const match = /^[\t\n\f\r ]*([+-]?)(\d+(?:\.\d+)?|\.\d+)(?:[eE]([+-]?\d+))?/.exec(text);
+  // `\d+\.?\d*`: a dot with no digit after it ends the number ("5." is 5),
+  // and an exponent may follow it ("1.e5" is 100000): the spec's fraction step
+  // goes on to the exponent.
+  const match = /^[\t\n\f\r ]*([+-]?)(\d+\.?\d*|\.\d+)(?:[eE]([+-]?\d+))?/.exec(text);
   if (match === null) return null;
   const value = Number((match[1] === '-' ? '-' : '') + match[2] + (match[3] ? 'e' + match[3] : ''));
   return Number.isFinite(value) ? value : null;
@@ -45,7 +48,9 @@ export function parseHtmlFloat(text: string): number | null {
  * A valid floating-point number, as `<input type=range value>` takes it: an
  * optional `-`, digits with an optional fraction (".5" too), an optional
  * exponent, and nothing else ("12o", "2,5", " 5", "+5" and "5." are none).
- * Null for anything else, and for a number too large for a double.
+ * Null for anything else, and for a number too large for a double. This is
+ * the spec's rule; Chromium's number input also takes "1.e5" (a reviewer's
+ * run on #986), which the spec does not.
  */
 export function parseStrictFloat(text: string): number | null {
   if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) return null;
@@ -89,11 +94,11 @@ export function numberUnder(given: unknown, rule: NumberRule): number | null {
     value = parseText(given, rule);
   } else if (typeof given === 'number' && Number.isFinite(given)) {
     if (rule.kind === 'float') value = given;
-    else if (!rule.strict)
-      value = Math.trunc(given) + 0; // `+ 0`: no -0 from Math.trunc(-0.5)
+    else if (!rule.strict) value = Math.trunc(given);
     else if (Number.isInteger(given)) value = given;
   }
-  return value !== null && rule.isValid(value) ? value : null;
+  if (value === null || !rule.isValid(value)) return null;
+  return value === 0 ? 0 : value; // -0 ("-0", Math.trunc(-0.5)) is 0, as the spec's conversion gives
 }
 
 interface NumberSpec {
@@ -120,17 +125,12 @@ function shown(given: unknown): string {
   return typeof given === 'string' ? '"' + given + '"' : String(given);
 }
 
-function warnInvalid(spec: NumberSpec, given: unknown, outcome: string): void {
-  console.warn(
-    '[dawcore] <' +
-      spec.element +
-      '> ' +
-      spec.attribute +
-      ' ' +
-      shown(given) +
-      ' is invalid — ' +
-      outcome
-  );
+function warnInvalid(subject: string, given: unknown, outcome: string): void {
+  console.warn('[dawcore] ' + subject + ' ' + shown(given) + ' is invalid — ' + outcome);
+}
+
+function subjectOf(spec: NumberSpec): string {
+  return '<' + spec.element + '> ' + spec.attribute;
 }
 
 /**
@@ -142,20 +142,28 @@ export function drawnNumber(given: unknown, spec: DrawnNumberSpec): number {
   if (given == null) return spec.fallback;
   const value = numberUnder(given, spec.rule);
   if (value !== null) return value;
-  warnInvalid(spec, given, String(spec.fallback) + ' is used');
+  warnInvalid(subjectOf(spec), given, String(spec.fallback) + ' is used');
   return spec.fallback;
 }
 
 /**
  * The number a set of a data value asks for: the value's number when the rule
- * takes it, the default for none (the attribute removed). `undefined` when the
- * value is invalid: the caller changes nothing, and a warning is given.
+ * takes it, the default for `null` (the attribute removed: Lit hands the
+ * setter `null`). `undefined` when the value is invalid, `undefined` itself
+ * included (a set from code such as `clip.start = cfg.strat` moves nothing;
+ * the maintainer's choice, #980): the caller changes nothing, and a warning is
+ * given. `subject` names what was set in the warning (by default
+ * `<element> attribute`).
  */
-export function requestedNumber(given: unknown, spec: DataNumberSpec): number | null | undefined {
-  if (given == null) return spec.fallback;
+export function requestedNumber(
+  given: unknown,
+  spec: DataNumberSpec,
+  subject: string = subjectOf(spec)
+): number | null | undefined {
+  if (given === null) return spec.fallback;
   const value = numberUnder(given, spec.rule);
   if (value !== null) return value;
-  warnInvalid(spec, given, 'ignored');
+  warnInvalid(subject, given, 'ignored');
   return undefined;
 }
 
@@ -192,7 +200,8 @@ export const STRICT_NON_NEGATIVE: NumberRule = {
 };
 
 /** Data: a whole number from `min` to `max`, as text that is all digits. */
-export function strictIntegerFrom(min: number, max = Infinity): NumberRule {
+export function strictIntegerFrom(min: number, max = Number.MAX_SAFE_INTEGER): NumberRule {
+  // At most MAX_SAFE_INTEGER, so the attribute a set writes reads back ("1e+21" would not).
   return { kind: 'integer', strict: true, isValid: (n) => n >= min && n <= max };
 }
 
