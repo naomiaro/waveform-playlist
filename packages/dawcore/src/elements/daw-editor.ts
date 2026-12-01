@@ -1390,9 +1390,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return naturalWidth;
   }
   /** Grid height when no tracks exist — matches scroll area's rendered height. */
+  /** The beats grid's height with no tracks: what is left of the scroll area
+   *  below the annotation lanes (the grid starts at `totalLaneHeight`), so the
+   *  empty editor does not scroll by the height of its lanes (#975). */
   private get _emptyGridHeight(): number {
     const scrollArea = this.shadowRoot?.querySelector('.scroll-area') as HTMLElement | null;
-    return scrollArea?.clientHeight ?? 200;
+    return Math.max(0, (scrollArea?.clientHeight ?? 200) - this._annotations.totalLaneHeight);
   }
   /**
    * The editor owns the selected track (maintainer, 2026-11-29): it stores

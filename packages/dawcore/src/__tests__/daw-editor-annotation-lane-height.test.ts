@@ -149,6 +149,15 @@ describe('<daw-annotation-track height>', () => {
     editor.remove();
   });
 
+  it('counts an invalid lane as 32 in the beats-grid offset', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = await makeEditor(1, { 'scale-mode': 'beats' });
+    await addAnnotationTracks(editor, ['height="20"', 'height="abc"']);
+    const grid = editor.shadowRoot!.querySelector('daw-grid') as HTMLElement;
+    expect(grid.style.top).toBe(20 + 32 + 'px');
+    editor.remove();
+  });
+
   it('follows a height attribute changed after the track connected', async () => {
     const editor = await makeEditor();
     const [track] = await addAnnotationTracks(editor, ['']);
@@ -191,6 +200,8 @@ describe('<daw-annotation-track height>', () => {
       expect(heightWarnings).toHaveLength(1);
       expect(String(heightWarnings[0][0])).toContain('32');
       expect(String(heightWarnings[0][0])).toContain('not a finite number above 0');
+      // The value as the page wrote it, not the parsed NaN or 0.
+      expect(String(heightWarnings[0][0])).toContain(`height "${value}"`);
       editor.remove();
     }
   );

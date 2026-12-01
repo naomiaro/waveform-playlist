@@ -159,6 +159,24 @@ test.describe('dawcore annotation lane height', () => {
     expect(warnings).toHaveLength(1);
   });
 
+  test('an empty editor does not scroll by the height of its lanes', async ({ page }) => {
+    await page.evaluate(() => {
+      document.querySelectorAll('daw-track').forEach((track) => track.remove());
+      document.querySelector('daw-annotation-track')!.setAttribute('height', '120');
+    });
+    const overflow = () =>
+      page.evaluate(() => {
+        const root = document.getElementById('editor')!.shadowRoot!;
+        const area = root.querySelector('.scroll-area')!;
+        return {
+          rows: root.querySelectorAll('.track-row').length,
+          lane: Math.round(root.querySelector('.annotation-lane')!.getBoundingClientRect().height),
+          overflow: area.scrollHeight - area.clientHeight,
+        };
+      });
+    await expect.poll(overflow).toEqual({ rows: 0, lane: 120, overflow: 0 });
+  });
+
   test('a name changed after load shows in the controls-column row', async ({ page }) => {
     await page.evaluate(() =>
       document.querySelector('daw-annotation-track')!.setAttribute('name', 'Renamed')
