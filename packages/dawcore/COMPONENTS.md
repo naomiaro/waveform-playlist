@@ -123,7 +123,7 @@ Declares a track. Must be a direct child of `<daw-editor>`.
 
 When `src` is set without child `<daw-clip>` elements, a single clip spanning the full audio is created automatically.
 
-**Attributes are the declaration; properties are live (#848).** The attributes say what the track starts with and are never written by the editor, like `<input value>`. While the arrangement played holds the track, the properties `name`, `volume`, `pan`, `panLaw` (`'auto'` until the track has audio; a law its first audio decided shows here and never in the `pan-law` attribute), `muted` (the stored mute; a take's mute is not shown) and `soloed` read it, and setting one, or changing its attribute, is a request to it, one undo step: `trackEl.volume = 0.5` reads back 0.5 at once, and the `volume` attribute keeps what the page wrote. Mix changes made together (in one synchronous run, before the next microtask) are one step; a rename is a step of its own; a value the arrangement already holds changes nothing. A property set before the track has entered is the value it enters with. `src`, `render-mode` and `spectrogramConfig` are the page's declaration only (`updateTrack()` changes what is drawn; read it from `editor.tracks`). `kind` is live: once the track has entered, `trackEl.kind` reads the kind it entered with, which cannot change; a later change of the property or the attribute logs a warning, and the attribute keeps what the page wrote. (`kind` reflects: the element itself writes `kind="audio"` when the page gave none, as Lit's `reflect: true` does; the editor writes no attribute.)
+**Attributes are the declaration; properties are live (#848).** The attributes say what the track starts with and are never written by the editor, like `<input value>`. While the arrangement played holds the track, the properties `name`, `volume`, `pan`, `panLaw` (`'auto'` until the track has audio; a law its first audio decided shows here and never in the `pan-law` attribute), `muted` (the stored mute; a take's mute is not shown) and `soloed` read it, and setting one, or changing its attribute, is a request to it, one undo step: `trackEl.volume = 0.5` reads back 0.5 at once, and the `volume` attribute keeps what the page wrote. Mix changes made together (in one synchronous run, before the next microtask) are one step; a rename is a step of its own; a value the arrangement already holds changes nothing. A property set before the track has entered is the value it enters with. `src`, `render-mode` and `spectrogramConfig` are the page's declaration only (`updateTrack()` changes what is drawn; read it from `editor.tracks`). `kind` is live: once the track has entered, `trackEl.kind` reads the kind it entered with, which cannot change; a later change of the property or the attribute logs a warning, and the attribute keeps what the page wrote. (`kind` reflects a set of the property, as `input.type` does; the default is not written onto the markup, and removing the attribute goes back to `audio`. The editor writes no attribute.)
 
 **JS-only properties:** `index` (number): the track's position in the arrangement played (as `option.index`), `-1` when it is not in it.
 
@@ -200,7 +200,7 @@ Annotation elements let you attach a timeline of labeled regions (lyrics, chapte
 
 ### `<daw-annotation-track>`
 
-Declarative annotation track (light DOM). Owns the ephemeral selection state and the keyboard/navigation API. Children are `<daw-annotation>` elements — their attributes are the single source of truth; the editor renders the timeline lane and `<daw-annotation-list>` renders the text panel from the same elements.
+Declarative annotation track. Its children stay light-DOM children; the element draws nothing itself (a shadow root with no slot, `display: none`) and writes no attribute or style on connect: a default stays off the markup, and removing an attribute goes back to its default. Owns the ephemeral selection state and the keyboard/navigation API. Children are `<daw-annotation>` elements — their attributes are the single source of truth; the editor renders the timeline lane and `<daw-annotation-list>` renders the text panel from the same elements.
 
 **Attributes:**
 
@@ -240,17 +240,17 @@ Boundary edits (drag or `moveEndBoundary`) clamp `end` to the parent `<daw-edito
 
 ### `<daw-annotation>`
 
-Declarative annotation data element (light DOM). Its `start`/`end` attributes and text content ARE the single source of truth — must be a child of `<daw-annotation-track>`. The track sorts its children by `start`, so their order in the page does not matter; no annotation may end before it starts, and no two may overlap (they may touch). Nothing checks those two: an edge drag or a boundary method on a list that breaks them stops at or moves the wrong annotation.
+Declarative annotation data element. Its `start`/`end` attributes and text content ARE the single source of truth — must be a child of `<daw-annotation-track>`. The track sorts its children by `start`, so their order in the page does not matter; no annotation may end before it starts, and no two may overlap (they may touch). Nothing checks those two: an edge drag or a boundary method on a list that breaks them stops at or moves the wrong annotation.
 
 **Attributes:**
 
-| Attribute    | Type           | Default | Description                                                                                                               |
-| ------------ | -------------- | ------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `start`      | number         | `0`     | Start time (seconds). Reflected. Rejects negative/non-finite values with a warning (ignored, previous value kept).        |
-| `end`        | number         | `0`     | End time (seconds). Reflected. Same validation as `start`.                                                                |
-| `start-tick` | number \| null | `null`  | Musical start position (ticks). Reflected as `start-tick`. Rejects non-finite/non-integer/negative values with a warning. |
-| `end-tick`   | number \| null | `null`  | Musical end position (ticks). Reflected as `end-tick`. Same validation as `start-tick`.                                   |
-| `id`         | string         | —       | Standard HTML `id`. Used as the stable `annotationId` when present; otherwise a generated UUID is used.                   |
+| Attribute    | Type           | Default | Description                                                                                                                         |
+| ------------ | -------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `start`      | number         | `0`     | Start time (seconds). Reflected. Rejects negative/non-finite values with a warning (ignored, previous value kept).                  |
+| `end`        | number         | `0`     | End time (seconds). Reflected. Same validation as `start`.                                                                          |
+| `start-tick` | number \| null | `null`  | Musical start position (ticks). A set from code writes `start-tick`. Rejects non-finite/non-integer/negative values with a warning. |
+| `end-tick`   | number \| null | `null`  | Musical end position (ticks). A set from code writes `end-tick`. Same validation as `start-tick`.                                   |
+| `id`         | string         | —       | Standard HTML `id`. Used as the stable `annotationId` when present; otherwise a generated UUID is used.                             |
 
 **Tick authority rule:** the annotation is tick-based (`isTickBased` returns `true`) iff BOTH `start-tick` and `end-tick` are set — `start`/`end` seconds then become a derived cache the host editor keeps fresh (clip `startTick` pattern; the editor's `AnnotationController.deriveSecondsCaches` sweep does the work). Setting only one of the two tick attributes is a half-configured state, treated as seconds-based and logged with a one-time warning per annotation. Tick-based boundary edits (drag, `moveStartBoundary`/`moveEndBoundary`) require a parent `<daw-editor>` for tempo conversion — without one, the edit is ignored with a warning.
 
@@ -264,7 +264,7 @@ Text content (light-DOM children) is the annotation's label — read via `.trim(
 
 **Events:** `daw-annotation-connected` (`{annotationId, element}`, deferred one tick), `daw-annotation-update` (`{annotationId}`, fires on `start`/`end`/`start-tick`/`end-tick` change after the initial render — not on mount) — both bubble + compose.
 
-**Rendering:** self-hides (`display: none`) on connect — it's a data container, not a visual element. The editor's annotation lane and `<daw-annotation-list>` render views derived from it.
+**Rendering:** draws nothing (a shadow root with no slot, `display: none`; it writes no `style`) — it's a data container, not a visual element. Its text stays a light-DOM child. An attribute it was not given is not written (`start` and `end` default to 0), and a refused `start` / `end` (`start="abc"`) keeps the page's text, as does an invalid `start-tick` / `end-tick` (`startTick` reads `null`). The editor's annotation lane and `<daw-annotation-list>` render views derived from it.
 
 ### `<daw-annotation-list>`
 
@@ -276,6 +276,8 @@ Scrollable text panel (Shadow DOM) over a `<daw-annotation-track>`'s children. L
 | -------------- | ------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `for`          | string | `''`     | `id` of the target `<daw-annotation-track>`. Warns once if missing or pointing at the wrong tag; warning resets when `for` changes.                                                                                                     |
 | `time-display` | string | `'time'` | `'time'`: m:ss.mmm clock times (unchanged). `'bars'`: `B.b – B.b` bar.beat ranges from the host editor's meter map (`this.track.closest('daw-editor')`). Falls back to time display, and warns once, when no host editor is resolvable. |
+
+`time-display` is not written onto the markup when the page gave none; removing it goes back to `'time'`.
 
 **Behavior:** each row shows the formatted time range and annotation text. Clicking a row selects it (`track.activeAnnotationId = id`) and seeks the editor to the annotation's start. When the target track is `editable`, row text becomes `contenteditable` — `Enter` commits (blur), `Escape` cancels and restores the original text; committing writes back to the `<daw-annotation>` element's `textContent`. Auto-scrolls the active row into view on `daw-annotation-select`.
 

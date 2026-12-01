@@ -51,11 +51,11 @@ describe('daw-editor timeFormat + public playback getters', () => {
     expect(editor.timeFormat).toBe('hh:mm:ss.sss');
   });
 
-  it('setTimeFormat updates the property and reflects the attribute', async () => {
+  it('setTimeFormat updates the property and writes no attribute (#976)', async () => {
     editor.setTimeFormat('seconds');
     await editor.updateComplete;
     expect(editor.timeFormat).toBe('seconds');
-    expect(editor.getAttribute('time-format')).toBe('seconds');
+    expect(editor.hasAttribute('time-format')).toBe(false);
   });
 
   it('accepts the time-format attribute', async () => {
@@ -86,18 +86,18 @@ describe('daw-editor timeFormat + public playback getters', () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it('self-heals an invalid time-format attribute back to the accepted value', async () => {
+  it('an invalid time-format attribute keeps its text and the accepted format (#976)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     editor.setTimeFormat('seconds');
     await editor.updateComplete;
     editor.setAttribute('time-format', 'bogus');
     await editor.updateComplete;
     expect(editor.timeFormat).toBe('seconds');
-    expect(editor.getAttribute('time-format')).toBe('seconds');
+    expect(editor.getAttribute('time-format')).toBe('bogus');
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it('self-heals an invalid parse-time time-format attribute back to the default', async () => {
+  it('an invalid parse-time time-format attribute keeps its text and the default format (#976)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const container = document.createElement('div');
     container.innerHTML = '<daw-editor time-format="bogus"></daw-editor>';
@@ -105,7 +105,7 @@ describe('daw-editor timeFormat + public playback getters', () => {
     const parsed = container.querySelector('daw-editor') as DawEditorElement;
     await parsed.updateComplete;
     expect(parsed.timeFormat).toBe('hh:mm:ss.sss');
-    expect(parsed.getAttribute('time-format')).toBe('hh:mm:ss.sss');
+    expect(parsed.getAttribute('time-format')).toBe('bogus');
     expect(warn).toHaveBeenCalled();
     container.remove();
   });

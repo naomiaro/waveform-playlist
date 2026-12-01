@@ -1,4 +1,4 @@
-import { LitElement } from 'lit';
+import { LitElement, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
 import type { AnnotationData } from '@waveform-playlist/core';
@@ -9,14 +9,15 @@ function isValidTick(value: number): boolean {
 }
 
 /**
- * Declarative annotation data element (light DOM). Its `start`/`end`
+ * Declarative annotation data element. Its text stays a light-DOM child; a
+ * shadow root with no slot draws nothing (#976). Its `start`/`end`
  * attributes and text content ARE the single source of truth — the editor's
  * annotation lane and <daw-annotation-list> both derive from them.
  */
 @customElement('daw-annotation')
 export class DawAnnotationElement extends LitElement {
   /** Start time in seconds. Reflected — attribute writes drive both views. */
-  @property({ type: Number, noAccessor: true, reflect: true })
+  @property({ type: Number, noAccessor: true, reflect: true, useDefault: true })
   get start(): number {
     return this._start;
   }
@@ -32,7 +33,7 @@ export class DawAnnotationElement extends LitElement {
   private _start = 0;
 
   /** End time in seconds. Reflected. */
-  @property({ type: Number, noAccessor: true, reflect: true })
+  @property({ type: Number, noAccessor: true, reflect: true, useDefault: true })
   get end(): number {
     return this._end;
   }
@@ -49,8 +50,15 @@ export class DawAnnotationElement extends LitElement {
 
   /** Musical start position (ticks). Authoritative when end-tick is also set —
    * start/end seconds become a derived cache the host editor keeps fresh
-   * (clip startTick pattern). */
-  @property({ type: Number, noAccessor: true, reflect: true, attribute: 'start-tick' })
+   * (clip startTick pattern). A set from code writes the attribute (null
+   * removes it); a refused value keeps the page's text. */
+  // Not `reflect`: Lit reflects a getter-backed property's value at the first
+  // update, and a null reflected is a removal, so a page's invalid
+  // start-tick="abc" was deleted on connect. `useDefault` cannot help with a
+  // null default (Lit records `oldValue ?? this[name]`, so the first valid
+  // value would become the default). The setter writes the attribute itself,
+  // as <daw-track>'s kind tells its attribute sets apart (#976).
+  @property({ type: Number, noAccessor: true, attribute: 'start-tick' })
   get startTick(): number | null {
     return this._startTick;
   }
@@ -59,6 +67,7 @@ export class DawAnnotationElement extends LitElement {
     if (value === null) {
       this._startTick = null;
       this.requestUpdate('startTick', old);
+      this._writeTickAttribute('start-tick', null);
       return;
     }
     if (!isValidTick(value)) {
@@ -69,11 +78,13 @@ export class DawAnnotationElement extends LitElement {
     }
     this._startTick = value;
     this.requestUpdate('startTick', old);
+    this._writeTickAttribute('start-tick', value);
   }
   private _startTick: number | null = null;
 
   /** Musical end position (ticks). See startTick. */
-  @property({ type: Number, noAccessor: true, reflect: true, attribute: 'end-tick' })
+  // Written by the setter, not `reflect`: see startTick.
+  @property({ type: Number, noAccessor: true, attribute: 'end-tick' })
   get endTick(): number | null {
     return this._endTick;
   }
@@ -82,6 +93,7 @@ export class DawAnnotationElement extends LitElement {
     if (value === null) {
       this._endTick = null;
       this.requestUpdate('endTick', old);
+      this._writeTickAttribute('end-tick', null);
       return;
     }
     if (!isValidTick(value)) {
@@ -90,8 +102,30 @@ export class DawAnnotationElement extends LitElement {
     }
     this._endTick = value;
     this.requestUpdate('endTick', old);
+    this._writeTickAttribute('end-tick', value);
   }
   private _endTick: number | null = null;
+
+  /** True while Lit hands an attribute's value to a setter. */
+  private _fromAttribute = false;
+
+  attributeChangedCallback(name: string, old: string | null, value: string | null): void {
+    this._fromAttribute = true;
+    try {
+      super.attributeChangedCallback(name, old, value);
+    } finally {
+      this._fromAttribute = false;
+    }
+  }
+
+  /** Every tick set from code writes its attribute, also one that keeps the
+   *  value held (as `canvas.height = 150` does; Lit's `reflect` would skip
+   *  it); a set that came from the attribute leaves the page's text as it is. */
+  private _writeTickAttribute(attribute: 'start-tick' | 'end-tick', value: number | null): void {
+    if (this._fromAttribute) return;
+    if (value === null) this.removeAttribute(attribute);
+    else this.setAttribute(attribute, String(value));
+  }
 
   /** Tick-based iff BOTH tick attributes are set (authority rule). */
   get isTickBased(): boolean {
@@ -122,18 +156,18 @@ export class DawAnnotationElement extends LitElement {
     return data;
   }
 
-  // Light DOM — data container only.
-  createRenderRoot() {
-    return this;
-  }
+  // A shadow root with no slot draws none of the children (#976: until then
+  // this.style.display = 'none' wrote a style attribute onto the page's
+  // markup). Views (the editor's lane, <daw-annotation-list>) present the
+  // data.
+  static styles = css`
+    :host {
+      display: none;
+    }
+  `;
 
   connectedCallback() {
     super.connectedCallback();
-    // Data element — its light-DOM text must not render through a host's
-    // bare <slot> (e.g. <daw-editor>'s, or a bare <daw-annotation> used
-    // outside a track). Views (editor lane, <daw-annotation-list>) present
-    // it instead.
-    this.style.display = 'none';
     // Deferred so ancestor listeners (editor / annotation track) register first
     // when parsed all-at-once — same pattern as <daw-clip>.
     setTimeout(() => {

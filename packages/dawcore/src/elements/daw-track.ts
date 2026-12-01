@@ -179,7 +179,7 @@ export class DawTrackElement extends LitElement {
    * the track's kind, which cannot change; a later change keeps the attribute
    * (the page's declaration) and warns.
    */
-  @property({ reflect: true, noAccessor: true })
+  @property({ reflect: true, noAccessor: true, useDefault: true })
   get kind(): TrackKind {
     const host = linkHostOf(this);
     const live =
