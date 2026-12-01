@@ -671,7 +671,7 @@ Until now the `<daw-annotation>` elements were the data, and every edit wrote th
 
 ```bash
 grep -rnE "getAttribute\(.(start|end|start-tick|end-tick).\)" src
-grep -rnE "daw-annotation" src | grep -E "textContent|outerHTML|innerHTML|cloneNode"
+grep -rlE "daw-annotation" src | xargs grep -nE "textContent|outerHTML|innerHTML|cloneNode"
 ```
 
 Also look for code that serialises a `<daw-annotation-track>` (`outerHTML`, `innerHTML`, `cloneNode(true)`) to save the annotations, or that renders the attributes again from its own copy of them.
@@ -702,7 +702,7 @@ const saved = track.annotations; // { id, start, end, lines, startTick?, endTick
 const stop = track.annotationStore.subscribe(() => save(track.annotationStore.getAnnotations()));
 ```
 
-Other changes in the same release: setting `start` or `end` of a live tick-based annotation in an editor is refused with a warning (set `startTick` / `endTick`); an element whose `id` another element of the track holds is detached (`:state(detached)`, one warning) and does not enter; removing an element and putting it back in a later task enters it from its declaration; `@waveform-playlist/core` must be `>=13.0.0-next.13`. The whole list is in `COMPONENTS.md`, "`<daw-annotation>`".
+Other changes in the same release: setting `start` or `end` of a live tick-based annotation in an editor is refused with a warning (set `startTick` / `endTick`); an element whose `id` another element of the track holds is detached (`:state(detached)`, one warning) and does not enter; removing an element and putting it back in a later task enters it from its declaration; `@waveform-playlist/core` must be `>=13.0.0-next.13`. The whole list is in [COMPONENTS.md](./COMPONENTS.md#daw-annotation).
 
 ### An invalid number attribute draws its default or is ignored (#980)
 
