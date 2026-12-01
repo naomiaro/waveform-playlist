@@ -262,6 +262,38 @@ describe('<daw-annotation-list>', () => {
     expect(list.shadowRoot!.querySelectorAll('.annotation-row')).toHaveLength(0);
   });
 
+  it('a track without an owner at the first render is not subscribed and does not throw', async () => {
+    const bare = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
+    bare.id = 'bare';
+    document.body.appendChild(bare);
+    Object.defineProperty(bare, '_owner', { value: undefined, configurable: true });
+    Object.defineProperty(bare, 'activeAnnotationId', { value: undefined, configurable: true });
+    const bareList = document.createElement('daw-annotation-list') as DawAnnotationListElement;
+    bareList.setAttribute('for', 'bare');
+    document.body.appendChild(bareList);
+    await bareList.updateComplete;
+    expect(bareList.shadowRoot!.querySelectorAll('.annotation-row')).toHaveLength(0);
+    bareList.remove();
+    bare.remove();
+  });
+
+  it('rows are keyed by id: a reorder moves the row nodes with their ids', async () => {
+    const before = new Map(
+      [...list.shadowRoot!.querySelectorAll<HTMLElement>('.annotation-row-text')].map((n) => [
+        n.dataset.id,
+        n,
+      ])
+    );
+    track.querySelector('#a')!.setAttribute('start', '3');
+    track.querySelector('#a')!.setAttribute('end', '4');
+    await flush();
+    await list.updateComplete;
+    const after = [...list.shadowRoot!.querySelectorAll<HTMLElement>('.annotation-row-text')];
+    expect(after.map((n) => n.dataset.id)).toEqual(['b', 'a']);
+    expect(after[0]).toBe(before.get('b'));
+    expect(after[1]).toBe(before.get('a'));
+  });
+
   it('renders empty and warns on unresolvable for target', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const orphan = document.createElement('daw-annotation-list') as DawAnnotationListElement;

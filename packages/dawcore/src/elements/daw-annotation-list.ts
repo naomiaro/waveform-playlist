@@ -54,10 +54,9 @@ export class DawAnnotationListElement extends LitElement {
    *  playback never disturbs selection/keyboard editing. Driven by
    *  daw-timeupdate, cleared on daw-stop, retained on pause. */
   private _playingId: string | null = null;
-  /** The track this list is subscribed to, and the way back out of it. */
-  /** The track an edit started on, and whether its annotation went meanwhile. */
+  /** The track an edit started on (an edit commits there even after a disconnect). */
   private _editTrack: DawAnnotationTrackElement | null = null;
-  private _editDropped = false;
+  /** The track this list is subscribed to, and the way back out of it. */
   private _watchedTrack: DawAnnotationTrackElement | null = null;
   private _unwatch: (() => void) | null = null;
   private _warnedMissing = false;
@@ -239,7 +238,6 @@ export class DawAnnotationListElement extends LitElement {
     const id = this._editingId;
     if (id === null) return;
     if (change.removed.has(id)) {
-      this._editDropped = true;
       this._editingId = null;
     } else this._editingId = change.renamed.get(id) ?? id;
   }
@@ -321,11 +319,9 @@ export class DawAnnotationListElement extends LitElement {
     if (this._cancelling) return;
     const id = this._editingId;
     const track = this._editTrack;
-    const dropped = this._editDropped;
     this._editingId = null;
     this._editTrack = null;
-    this._editDropped = false;
-    if (dropped || id === null || !track) {
+    if (id === null || !track) {
       this.requestUpdate();
       return;
     }
@@ -342,7 +338,6 @@ export class DawAnnotationListElement extends LitElement {
   private _cancelEdit(a: AnnotationData, span: HTMLElement): void {
     this._editingId = null;
     this._editTrack = null;
-    this._editDropped = false;
     span.textContent = a.lines.join('\n');
     this._cancelling = true;
     try {
@@ -398,7 +393,6 @@ export class DawAnnotationListElement extends LitElement {
                 if (!editable) return;
                 this._editingId = a.id;
                 this._editTrack = this._watchedTrack;
-                this._editDropped = false;
               }}
               @blur=${(e: Event) => this._commitEdit(e.target as HTMLElement)}
               @keydown=${(e: KeyboardEvent) => {
