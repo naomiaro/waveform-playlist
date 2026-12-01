@@ -489,7 +489,8 @@ export class DawAnnotationTrackElement extends LitElement {
     // the extra request then is harmless.
     if (DRAWN_PROPERTIES.some((name) => changed.has(name))) {
       // A <daw-editor> not defined yet is a plain element with no
-      // requestUpdate; it draws the lanes when it upgrades.
+      // requestUpdate. (It does not register this track when it upgrades
+      // either: the connected event was missed, #981.)
       const editor = this._hostEditor();
       if (typeof editor?.requestUpdate === 'function') editor.requestUpdate();
     }
