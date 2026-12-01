@@ -1,5 +1,5 @@
 /**
- * The end-of-task judgement (spec "Entry": a refusal is final only at the end of the task)
+ * The end-of-task judgement (a refusal is final only at the end of the task)
  * and the hand-off of a move to the track it went to. Internal.
  *
  * The judgement reaches each track through a port the track registers when it is made;
@@ -21,11 +21,11 @@ interface JudgementPort {
   end(): void;
   /** Tracks this one's judgement involves: where its moves and stashes wait, and back. */
   related(): TrackAnnotations[];
-  /** R12: its moves still waiting in a judged track for a reason other than parsing. */
+  /** Its moves still waiting in a judged track for a reason other than parsing. */
   blockedMoves(judged: ReadonlySet<TrackAnnotations>): AnnotationChild[];
-  /** Step 1 of a release (R7): `onBeforeRemove`, then the values. */
+  /** Step 1 of a release, before any commit: `onBeforeRemove`, then the values. */
   collectRelease(el: AnnotationChild): Carried | null;
-  /** R12: removes the moved annotations in one commit; their values wait in its stash. */
+  /** Removes the moved annotations in one commit; their values wait in its stash. */
   handOff(moves: ReadonlyArray<{ el: AnnotationChild; carried: Carried | null }>): void;
 }
 
@@ -34,7 +34,7 @@ const ROUND_LIMIT = 32;
 
 const ports = new WeakMap<TrackAnnotations, JudgementPort>();
 let session: Set<TrackAnnotations> | null = null;
-/** Tracks that took a relevant record while the judgement ran (fix 5): they read, not judge. */
+/** Tracks that took a relevant record while the judgement ran: they read, not judge. */
 const changedDuring = new Set<TrackAnnotations>();
 
 /** Called once by each `TrackAnnotations` when it is made; a second call is refused. */
@@ -66,7 +66,7 @@ export function changedDuringJudgement(owner: TrackAnnotations): boolean {
 }
 
 /**
- * "Entry": a move is decided by the track the element is in now. Each move-out is
+ * A move is decided by the track the element is in now. Each move-out is
  * handed to that track once, when the flush first finds it (not on every read while it
  * waits), so two crossing moves do not ask each other again and again: a second level
  * of hand-off needs a move-out the first level's flush has not seen yet.
@@ -80,9 +80,9 @@ export function handOffMoves(from: TrackAnnotations, moved: readonly AnnotationC
 
 /**
  * Judges `start` together with every track its waiting moves and stashes involve, in
- * rounds until a round changes no store. Ruling R12: moves still waiting then (a swap of
- * two same-id elements, a cycle) are handed off together, their values collected before
- * any commit, and the next round enters or refuses them.
+ * rounds until a round changes no store. Moves still waiting then (a swap of two
+ * same-id elements, a cycle) are handed off together, so a swap completes: their
+ * values are collected before any commit, and the next round enters or refuses them.
  */
 export function runJudgement(start: TrackAnnotations): void {
   if (session) return;

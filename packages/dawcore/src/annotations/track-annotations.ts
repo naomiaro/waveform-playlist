@@ -4,7 +4,8 @@
  * its `<daw-annotation>` children (track-flush.ts), the removal stash, the element links,
  * moves between tracks, the selection, `daw-annotation-update` and the hooks of the
  * end-of-task judgement (track-judgement.ts). Internal: not exported from the package.
- * Section names in comments are those of `docs/specs/2026-12-01-annotation-store-design.md`.
+ * The design: `packages/dawcore/notes/elements.md`, "Element Types", the entry "The
+ * track owns its annotations".
  */
 import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
 import type { Carried } from './reconcile';
@@ -40,7 +41,7 @@ export class TrackAnnotations extends TrackFlush {
   private viewSource: readonly AnnotationData[] | null = null;
   private viewList: readonly AnnotationData[] = [];
 
-  /** "Reading": the page's view, a frozen array of frozen items, the same until a change. */
+  /** The page's view, a frozen array of frozen items, the same until a change. */
   readonly view: Pick<AnnotationStore, 'getAnnotations' | 'subscribe'> = {
     getAnnotations: () => this.frozenView(),
     subscribe: (listener) => this.store.subscribe(listener),
@@ -123,7 +124,7 @@ export class TrackAnnotations extends TrackFlush {
 
   /**
    * The values a request on `el` would change here, read WITHOUT a flush (a number set
-   * does not flush, spec "Entry"): the linked annotation, or the stash it waits with.
+   * does not flush): the linked annotation, or the stash it waits with.
    */
   requestTarget(el: Element): AnnotationData | null {
     if (linkOwners.get(el) === this) return this.linkedData(el);
@@ -173,7 +174,7 @@ export class TrackAnnotations extends TrackFlush {
     this.flush();
   }
 
-  // --- The judgement's hooks ("Entry"; the rounds are track-judgement.ts) ---
+  // --- The judgement's hooks (the rounds are track-judgement.ts) ---
 
   protected scheduleJudgement(): void {
     if (this.judging || this.timer !== null) return;
@@ -217,7 +218,7 @@ export class TrackAnnotations extends TrackFlush {
     return [...owners];
   }
 
-  /** R12: moves still waiting in a judged track for a reason other than parsing. */
+  /** Moves still waiting in a judged track for a reason other than parsing. */
   private blockedMoves(judged: ReadonlySet<TrackAnnotations>): AnnotationChild[] {
     return this.moveOuts.filter((el) => {
       const to = hostOwnerOfChild(el);
@@ -226,7 +227,7 @@ export class TrackAnnotations extends TrackFlush {
     });
   }
 
-  /** R12: moves the judgement hands off; their values wait in this track's stash. */
+  /** Moves the judgement hands off (a swap completes); their values wait in this track's stash. */
   private handOff(moves: ReadonlyArray<{ el: AnnotationChild; carried: Carried | null }>): void {
     const ids = new Set<string>();
     const moved: AnnotationChild[] = [];
@@ -248,7 +249,7 @@ export class TrackAnnotations extends TrackFlush {
     return stashed || asked || this.waiting.length > 0 || this.moveOuts.length > 0;
   }
 
-  /** Detach and warn for refused entries (decision 5: a refused move drops the annotation). */
+  /** Detach and warn for refused entries (a refused move also drops the annotation). */
   protected judgeRefusals(result: Result): void {
     for (const { element, id, heldBy } of result.refused) {
       // One refusing track at a time: an earlier refuser forgets the element.

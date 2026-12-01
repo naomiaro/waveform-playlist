@@ -197,14 +197,15 @@ describe('<daw-editor> annotation lanes', () => {
     const missing = warn.mock.calls.filter((c) => String(c[0]).includes('Both callbacks'));
     expect(missing).toEqual([]);
     // The attributes keep the page's declaration; the sweep never asked the
-    // element (decision 7 would have refused it with a warning).
+    // element (in an editor a seconds set on a live tick-based annotation is
+    // refused with a warning).
     expect(el.getAttribute('start')).toBe('7');
     const derived = warn.mock.calls.filter((c) => String(c[0]).includes('derived from'));
     expect(derived).toEqual([]);
     editor.remove();
   });
 
-  it('a tempo change during a drag cancels it before the sweep (decision 9)', async () => {
+  it('a tempo change during a drag cancels it before the sweep', async () => {
     const editor = await makeEditor(1, { 'indefinite-playback': '' });
     editor.innerHTML +=
       '<daw-annotation-track id="lane" editable link-endpoints>' +
@@ -266,7 +267,7 @@ describe('<daw-editor> annotation lanes', () => {
     editor.remove();
   });
 
-  it('a bpm set during a drag on an editor without an engine cancels it and sweeps (decision 9)', async () => {
+  it('a bpm set during a drag on an editor without an engine cancels it and sweeps', async () => {
     // No adapter: no engine, so no statechange.
     const editor = document.createElement('daw-editor') as Awaited<ReturnType<typeof makeEditor>>;
     editor.setAttribute('indefinite-playback', '');

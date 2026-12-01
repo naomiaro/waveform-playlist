@@ -1,5 +1,5 @@
 /**
- * The flush of a track's owner (spec "The flush", "What the observer reports", "Ids"):
+ * The flush of a track's owner (what the observer reports, the entry rules, the ids):
  * the store, the life-long observer, the element links, the commit and the take-over of
  * a move. `TrackAnnotations` (track-annotations.ts) adds the public reads and writes and
  * the judgement hooks. Internal.
@@ -33,7 +33,7 @@ type Plan = {
   mode: Mode;
 };
 
-/** "Entry": childList, text and `id` changes anywhere under the host. */
+/** What the observer watches: childList, text and `id` changes anywhere under the host. */
 const OBSERVED: MutationObserverInit = {
   childList: true,
   characterData: true,
@@ -74,7 +74,7 @@ export abstract class TrackFlush {
   constructor(protected readonly host: HTMLElement) {
     this.selection = new TrackSelection(host, () => this.store.getAnnotations());
     this.warnings = new RefusalWarnings(host);
-    // "Entry": created with the track and never disconnected; it runs out of the page too.
+    // Created with the track and never disconnected; it runs out of the page too.
     this.observer = new MutationObserver((records) => {
       this.intake(records);
       this.flush();
@@ -90,8 +90,9 @@ export abstract class TrackFlush {
   // --- Releases (a move out of this track) ---
 
   /**
-   * A refused move (decision 5): fires `onBeforeRemove` unless `collectRelease` already
-   * did, then removes the element's annotation here in one `store.update`; its values.
+   * A refused move (it drops the annotation from this track): fires `onBeforeRemove`
+   * unless `collectRelease` already did, then removes the element's annotation here in
+   * one `store.update`; its values.
    */
   releaseTo(el: Element): Carried | null {
     const child = el as AnnotationChild;
@@ -103,7 +104,7 @@ export abstract class TrackFlush {
   }
 
   /**
-   * Step 1 of a release, before any commit (R7): a drag on the annotation cancels here,
+   * Step 1 of a release, before any commit: a drag on the annotation cancels here,
    * so the values returned are its pre-drag edges.
    */
   protected collectRelease(el: AnnotationChild): Carried | null {
@@ -168,7 +169,8 @@ export abstract class TrackFlush {
     });
   }
 
-  /** The element's annotation with a text change not flushed yet (R3), for a move. */
+  /** The element's annotation with a text change not flushed yet (a text that differs
+   *  from the one last seen for it), for a move. */
   protected peek(el: AnnotationChild): AnnotationData | null {
     const data = this.linkedData(el);
     const lines = data ? this.links.changedLines(el) : null;
@@ -211,7 +213,7 @@ export abstract class TrackFlush {
     // A read during a flush (a subscriber of the commit) sees the committed list.
     if (this.flushing) return;
     const changed = this.intake(this.observer.takeRecords());
-    // Fix 5: a change the judgement's own listeners made is read now and judged later.
+    // A change the judgement's own listeners made is read now and judged later.
     if (changed) noteRecordsTaken(this.self);
     const effective: Mode = mode === 'judge' && changedDuringJudgement(this.self) ? 'read' : mode;
     if (effective === 'read' && !this.needsFlush && this.waiting.length === 0) return;
@@ -235,12 +237,14 @@ export abstract class TrackFlush {
     const childSet = new Set(children);
     const leavers = splitLeavers(this.self, this.links.map.keys(), childSet);
     const { removals } = leavers;
-    // R7: before the list is read, so a drag cancel's write lands before this flush's.
+    // Every link that ends fires `onBeforeRemove` with its old id (also when an entry
+    // takes the id again), before the list is read, so a drag cancel's write lands
+    // before this flush's.
     const removedIds = removals.map((el) => this.links.idOf(el) as string);
     if (removedIds.length > 0) this.beforeRemove.emit(new Set(removedIds));
     const views = childViews(this.host, children);
     const moveOuts = this.releaseTakeOvers(views, leavers.moveOuts, mode);
-    // Fix 6: from here to the commit no other code runs, so it replaces the list it read.
+    // From here to the commit no other code runs, so it replaces the list it read.
     const before = this.store.getAnnotations();
     const text = this.links.textPatches();
     const current = applyTextPatches(before, text.patches);
@@ -265,7 +269,7 @@ export abstract class TrackFlush {
     mode: Mode,
     current = applyTextPatches(this.store.getAnnotations(), this.links.textPatches().patches)
   ): Result {
-    // R1: `reconcileStable` re-keys a carried entry that asks for another id, still one commit.
+    // `reconcileStable` re-keys a carried entry that asks for another id, still one commit.
     return reconcileStable({
       current,
       links: new Map([...this.links.map].filter(([el]) => !moveOuts.includes(el))),
@@ -277,8 +281,9 @@ export abstract class TrackFlush {
   }
 
   /**
-   * R7 for take-overs: a dry run names them, and their tracks cancel drags now; the real
-   * plan peeks the values after that, so one path carries them. The listeners can let a
+   * Take-overs fire `onBeforeRemove` before any commit too: a dry run names them, and
+   * their tracks cancel drags now; the real plan peeks the values after that, so one
+   * path carries them. The listeners can let a
    * page subscriber change other tracks (one of them can take this track's waiting
    * move-out, which frees its id), so the dry run repeats until every take-over it names
    * has been released. Returns the move-outs still linked here.
@@ -308,7 +313,7 @@ export abstract class TrackFlush {
   }
 
   /**
-   * Links and selection before the commit, then the commit (fix 8: all put back when it
+   * Links and selection before the commit, then the commit (all put back when it
    * throws, and the next read tries again). Returns what follows the commit.
    */
   private commit(
@@ -355,7 +360,7 @@ export abstract class TrackFlush {
       const stash = stashOf(el);
       if (data) carried.set(el, { data, wasSelected: false });
       else if (stash) {
-        // "Entry", stash: a return to the same track selects again.
+        // The removal stash: a return to the same track selects again.
         const values = stashValues(el, stash);
         const wasSelected = stash.owner === this.self && values.wasSelected;
         carried.set(el, { data: values.data, wasSelected });
@@ -364,7 +369,7 @@ export abstract class TrackFlush {
     return carried;
   }
 
-  /** "Entry", stash: a removal a read applies keeps the values until the judgement. */
+  /** The removal stash: a removal a read applies keeps the values until the judgement. */
   private stash(el: AnnotationChild, current: readonly AnnotationData[], text: TextPatches) {
     const id = this.links.idOf(el);
     const data = current.find((a) => a.id === id);
@@ -375,7 +380,8 @@ export abstract class TrackFlush {
 
   /**
    * New links. An element taken from another track already entered with that track's
-   * values after the dry run's R7 (`carriedFor` peeked them), so `result.next` is used as is.
+   * values after the dry run's `onBeforeRemove` (`carriedFor` peeked them), so
+   * `result.next` is used as is.
    */
   private linkEntries(result: Result, moveOuts: readonly AnnotationChild[]) {
     const next = result.next;
@@ -396,7 +402,8 @@ export abstract class TrackFlush {
   }
 
   /**
-   * R13: a detached element still a child here (a reorder) stays detached; one that left
+   * A detached element still a child here (a reorder is no change) stays detached, with
+   * no second warning; one that left
    * is cleared. One refused by another track that entered here is cleared there.
    */
   private settleDetached(children: ReadonlySet<AnnotationChild>, entered: Set<AnnotationChild>) {

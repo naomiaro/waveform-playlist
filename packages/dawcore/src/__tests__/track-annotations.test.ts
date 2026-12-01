@@ -80,7 +80,7 @@ describe('TrackAnnotations: entry and reads', () => {
     expect(owner.list()[0].lines).toEqual(['y', 'z']);
   });
 
-  it('setting the same text is no request: a library edit of the lines stays (R3)', () => {
+  it('setting the same text is no request: a library edit of the lines stays', () => {
     const el = ann('a', 1, 2, 'one');
     const { owner } = track(el);
     owner.write((current) => current.map((a) => ({ ...a, lines: ['edited'] })));
@@ -283,7 +283,7 @@ describe('TrackAnnotations: ids and the judgement', () => {
     ]);
     expect(owner.liveData(n1)?.id).toBe('b');
     expect(ownerOf(n3)).toBeNull();
-    // R7: the link of n3 ended, with its old id, although 'c' is listed again.
+    // The link of n3 ended (onBeforeRemove gets its old id), although 'c' is listed again.
     expect(before).toEqual([['c']]);
     // The selection stays on the id the final list still holds.
     expect(owner.selectedId).toBe('b');

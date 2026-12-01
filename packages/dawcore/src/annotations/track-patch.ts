@@ -40,7 +40,7 @@ export function applyRequest(a: AnnotationData, change: AnnotationRequest): Anno
   return patchTick(next, 'endTick', change.endTick);
 }
 
-/** A new array sorted by start (stable). Spec "Reading", Order. */
+/** A new array sorted by start (stable): the order of every read. */
 export function sortByStart(list: readonly AnnotationData[]): AnnotationData[] {
   return [...list].sort((a, b) => a.start - b.start);
 }

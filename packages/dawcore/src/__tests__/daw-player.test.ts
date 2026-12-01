@@ -373,7 +373,7 @@ describe('DawPlayerElement — waveform', () => {
     });
   });
 
-  // Fix 2: re-establish the spy before every test — the outer afterEach calls
+  // Re-establish the spy before every test — the outer afterEach calls
   // vi.restoreAllMocks(), which tears it down after the first test if set in beforeAll.
   beforeEach(() => {
     // happy-dom canvas has no 2D context; stub it so child <daw-waveform> and
@@ -504,7 +504,7 @@ describe('DawPlayerElement — waveform', () => {
     expect(wf.waveHeight).toBe(64);
   });
 
-  // Fix 1 regression tests: daw-ready must fire even when peaks-src fails or is absent
+  // Regression tests: daw-ready must fire even when peaks-src fails or is absent
   describe('daw-ready readiness (peaks-settled gate)', () => {
     let OriginalAudio: typeof Audio;
     beforeAll(() => {

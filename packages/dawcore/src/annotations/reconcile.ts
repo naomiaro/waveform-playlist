@@ -59,9 +59,9 @@ export interface ReconcileResult<E> {
 type Holder<E> = { element?: E };
 
 /**
- * The rules of one flush of a `<daw-annotation-track>`'s store (spec "Ids",
- * "Resolution in a flush"): removals, then re-keys until stable, then entries
- * and carried values in DOM order. Pure: the caller commits `next` once.
+ * The rules of one flush of a `<daw-annotation-track>`'s store: removals, then
+ * re-keys until stable, then entries and carried values in DOM order. Pure: the
+ * caller commits `next` once.
  *
  * - An entry takes its id from `requestedId` and its other fields from `declared`.
  *   A carried element enters under its carried id even when its `requestedId`

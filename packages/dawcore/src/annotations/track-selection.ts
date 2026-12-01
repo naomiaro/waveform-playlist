@@ -1,4 +1,4 @@
-/** A track's selection (spec "Reading", "Ids": the holder rule). Internal. */
+/** A track's selection, a holder of an id: it follows a rename and clears when its id goes. Internal. */
 import type { AnnotationData } from '@waveform-playlist/core';
 import { dispatchSelect } from './track-events';
 import { copyAnnotation } from './track-patch';

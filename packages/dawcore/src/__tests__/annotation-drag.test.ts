@@ -429,7 +429,7 @@ describe('AnnotationDragHandler', () => {
     expect(t.track.annotations).toEqual([{ id: 'b', start: 3, end: 5, lines: ['B'] }]);
   });
 
-  it('a rename of the dragged annotation during a drag cancels it (decision 9)', async () => {
+  it('a rename of the dragged annotation during a drag cancels it', async () => {
     const t = await trackWithLane(
       '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
         '<daw-annotation id="b" start="3" end="5">B</daw-annotation>',
@@ -447,7 +447,7 @@ describe('AnnotationDragHandler', () => {
     expect(t.data('z')).toMatchObject({ start: 1, end: 3 });
   });
 
-  it('a rename of a touched neighbour during a drag cancels it; its edge goes back (decision 9)', async () => {
+  it('a rename of a touched neighbour during a drag cancels it; its edge goes back', async () => {
     const t = await trackWithLane(
       '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
         '<daw-annotation id="b" start="3" end="5">B</daw-annotation>',
@@ -464,7 +464,7 @@ describe('AnnotationDragHandler', () => {
     expect(handler.isActive).toBe(false);
   });
 
-  it('an id-only swap during a drag cancels it and puts every edge back (decision 9)', async () => {
+  it('an id-only swap during a drag cancels it and puts every edge back', async () => {
     const t = await trackWithLane(
       '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
         '<daw-annotation id="b" start="4" end="5">B</daw-annotation>',
@@ -488,7 +488,7 @@ describe('AnnotationDragHandler', () => {
     expect(t.data('b')).toMatchObject({ start: 1, end: 3 });
   });
 
-  it('a touched neighbour moved to another track cancels the drag first; it arrives with its pre-drag edge (decision 9)', async () => {
+  it('a touched neighbour moved to another track cancels the drag first; it arrives with its pre-drag edge', async () => {
     const t = await trackWithLane(
       '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
         '<daw-annotation id="b" start="3" end="5">B</daw-annotation>',

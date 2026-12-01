@@ -13,10 +13,10 @@ export const linkOwners = new WeakMap<Element, TrackAnnotations>();
 export const detachedBy = new WeakMap<Element, TrackAnnotations>();
 
 /**
- * Spec "Entry", the removal stash: the values of an element whose annotation left a
+ * The removal stash: the values of an element whose annotation left a
  * store before the element entered elsewhere (a removal a read's flush applied, or a
  * move handed off at the judgement), kept until the judgement. `text` is the element's
- * text the values were taken at (R3): a later text change is applied when they are read.
+ * text the values were taken at: a later text change is applied when they are read.
  */
 interface StashEntry {
   owner: TrackAnnotations;
@@ -71,7 +71,7 @@ export function stashOf(el: Element): StashEntry | undefined {
   return stashes.get(el);
 }
 
-/** A stash an element reads while it waits as a child of a track (spec "The element states"). */
+/** A stash an element reads while it waits as a child of a track (it is live then). */
 export function waitingStash(el: Element): StashEntry | undefined {
   const entry = stashes.get(el);
   return entry && hostOwnerOfChild(el) ? entry : undefined;

@@ -166,9 +166,9 @@ export class AnnotationController implements ReactiveController {
   };
 
   /**
-   * Registers a track: it is then drawn by this editor (`isDrawnByEditor`,
-   * decision 7), its store is subscribed to (each change sweeps and redraws),
-   * and the sweep runs once.
+   * Registers a track: it is then drawn by this editor (`_isDrawnByEditor`: a
+   * seconds set on a live tick-based annotation is refused), its store is
+   * subscribed to (each change sweeps and redraws), and the sweep runs once.
    */
   handleTrackConnected(el: DawAnnotationTrackElement): void {
     if (this._tracks.includes(el)) return;
@@ -200,7 +200,7 @@ export class AnnotationController implements ReactiveController {
   /**
    * The tempo sweep: the seconds of every tick-based annotation, derived from
    * its ticks with the host's tempo, written to the track's store in one
-   * write when any differ (spec "Edits made by the library"). Its own write
+   * write when any differ. Its own write
    * changes nothing on the next run, which ends the loop through the
    * subscription. Runs on every store change, on registration, and when the
    * editor's bpm, ppqn or tempo callbacks change.
@@ -256,7 +256,7 @@ export class AnnotationController implements ReactiveController {
 
   /**
    * Lane templates for the editor's .timeline. onPointerDown is supplied by
-   * the editor and dispatches into the drag interaction (Task 9).
+   * the editor and dispatches into the drag interaction.
    */
   renderLanes(
     spp: number,

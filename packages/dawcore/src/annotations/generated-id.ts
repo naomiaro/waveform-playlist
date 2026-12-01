@@ -1,6 +1,6 @@
 /**
  * The id a `<daw-annotation>` with no `id` attribute generates, and the test for
- * that form (`box-label="id"` shows a position instead, spec "Reading"). Internal:
+ * that form (`box-label="id"` shows a position instead). Internal:
  * not exported from the package.
  */
 

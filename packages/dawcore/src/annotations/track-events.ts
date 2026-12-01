@@ -26,7 +26,7 @@ export class Listeners<T> {
 }
 
 /**
- * Spec "Events": in a microtask after a store change, compare the list with the one at
+ * `daw-annotation-update`: in a microtask after a store change, compare the list with the one at
  * the last dispatch (by id, by value) and fire `daw-annotation-update` once per changed
  * id on the element now linked to it. An id new to the list is an entry, not a change.
  */

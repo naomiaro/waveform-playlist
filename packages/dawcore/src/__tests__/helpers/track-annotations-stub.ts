@@ -4,7 +4,7 @@ import { TrackAnnotations } from '../../annotations/track-annotations';
 import type { AnnotationChild } from '../../annotations/track-annotations';
 
 /**
- * A stand-in for <daw-annotation> (Task 6 brings the real element): its declaration
+ * A stand-in for <daw-annotation> (tests of the owner alone): its declaration
  * comes from its attributes and text. vitest gives each test file its own registry, so
  * each file that imports this module defines it once.
  */

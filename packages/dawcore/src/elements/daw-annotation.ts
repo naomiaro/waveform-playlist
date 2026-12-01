@@ -64,7 +64,7 @@ function requestOf(key: DataKey, value: number | null): AnnotationRequest {
   }
 }
 
-/** What the element reads of its track (R4: the editor's controller sets it). */
+/** What the element reads of its track (the editor's controller sets it). */
 interface DrawnTrack extends HTMLElement {
   _isDrawnByEditor?: boolean;
 }
@@ -167,7 +167,7 @@ export class DawAnnotationElement extends LitElement {
   private _preset: ReadonlySet<DataKey> | null = null;
 
   /** A data attribute's change changes the declaration; while the element is
-   *  live it is also a request. The same text again is no change (R3). */
+   *  live it is also a request. The same text again is no change. */
   attributeChangedCallback(name: string, old: string | null, value: string | null): void {
     const key = KEY_OF_ATTRIBUTE[name];
     if (key === undefined) {
@@ -185,7 +185,7 @@ export class DawAnnotationElement extends LitElement {
    * One set of a number; a refused value changes nothing (#980). While live it
    * is a synchronous request to the store the element is linked to (no flush).
    * It changes the declaration when it comes from the attribute, when the
-   * element is not live, and (R14) when the element is not a direct child of
+   * element is not live, and when the element is not a direct child of
    * a track: a set right after a removal stays in the declaration, and is
    * also a request so that a move through a fragment in this task carries it.
    */
@@ -223,7 +223,8 @@ export class DawAnnotationElement extends LitElement {
 
   private _warnedDerivedSeconds = false;
 
-  /** Decision 7: in an editor the seconds of a tick-based annotation follow its ticks. */
+  /** In an editor the seconds of a live tick-based annotation follow its ticks: a seconds
+   *  set is refused with a warning. */
   private _secondsAreDerived(owner: TrackAnnotations, target: AnnotationData): boolean {
     const track = owner.trackElement as DrawnTrack;
     if (!hasBothTicks(target) || track._isDrawnByEditor !== true) return false;
@@ -302,7 +303,7 @@ export class DawAnnotationElement extends LitElement {
 
   /**
    * The store's annotation while live, else null. A read flushes the track the
-   * element is linked to and the one it is a child of (spec "Entry").
+   * element is linked to and the one it is a child of.
    */
   private _live(): AnnotationData | null {
     const parent = this.parentElement;
@@ -335,7 +336,7 @@ export class DawAnnotationElement extends LitElement {
   /**
    * An upgrade gives the track's observer no record, so the parent track is
    * told here; a live element moved in from another track is taken over at
-   * once (spec "Entry", moves). A parent track not defined yet has no owner:
+   * once (a move). A parent track not defined yet has no owner:
    * its first flush reads this child.
    */
   private _enterParent(): void {

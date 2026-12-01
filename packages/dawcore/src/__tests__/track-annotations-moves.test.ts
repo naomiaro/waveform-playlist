@@ -38,7 +38,7 @@ describe('TrackAnnotations: moves between tracks', () => {
     expect(warn).toHaveBeenCalledTimes(2);
   });
 
-  it('a swap of two same-id elements between two tracks completes at the judgement (R12)', () => {
+  it('a swap of two same-id elements between two tracks completes at the judgement', () => {
     const ea = ann('x', 1, 2, 'A');
     const eb = ann('x', 3, 4, 'B');
     const a = track(ea);
@@ -58,7 +58,7 @@ describe('TrackAnnotations: moves between tracks', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('an id change made before a move is applied in the new track, in one commit (R1)', () => {
+  it('an id change made before a move is applied in the new track, in one commit', () => {
     const el = ann('x', 1, 2);
     const a = track(el);
     const b = track();
@@ -172,7 +172,7 @@ describe('TrackAnnotations: moves between tracks', () => {
     expect(b.owner.list().map((n) => n.id)).toEqual(['k', 'x']);
   });
 
-  it('an old-track onBeforeRemove write to the new store survives the take-over (fix 6)', () => {
+  it('an old-track onBeforeRemove write to the new store survives the take-over', () => {
     const el = ann('m', 1, 2);
     const a = track(el);
     const b = track(ann('k', 5, 6));
@@ -321,7 +321,7 @@ describe('TrackAnnotations: text after a stash', () => {
 });
 
 describe('TrackAnnotations: the judgement', () => {
-  it('a replacement made during the judgement is judged in a later task, not refused (fix 5)', async () => {
+  it('a replacement made during the judgement is judged in a later task, not refused', async () => {
     let readyState: DocumentReadyState = 'loading';
     const spy = vi.spyOn(document, 'readyState', 'get').mockImplementation(() => readyState);
     try {
@@ -407,7 +407,7 @@ describe('TrackAnnotations: the judgement', () => {
     expect(warn).toHaveBeenCalledTimes(3);
   });
 
-  it('a detached element reordered within its track stays detached, with no second warning (R13)', () => {
+  it('a detached element reordered within its track stays detached, with no second warning', () => {
     const holder = ann('x', 1, 2);
     const dup = ann('x', 3, 4);
     const other = ann('o', 5, 6);
@@ -425,7 +425,7 @@ describe('TrackAnnotations: the judgement', () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it('a commit that throws puts links and selection back and is tried again (fix 8)', () => {
+  it('a commit that throws puts links and selection back and is tried again', () => {
     const a = ann('a', 1, 2);
     const { host, owner } = track(a);
     owner.selectedId = 'a';

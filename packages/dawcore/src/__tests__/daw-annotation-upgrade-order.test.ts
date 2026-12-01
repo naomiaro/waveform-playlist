@@ -1,7 +1,7 @@
 /**
  * <daw-annotation> children defined after their <daw-annotation-track> has
  * them: an upgrade gives the track's observer no mutation record, so the
- * element tells its track when it connects (#983, spec "Entry").
+ * element tells its track when it connects (#983).
  *
  * A file of its own: <daw-annotation> must stay undefined until the test
  * defines it, and a definition cannot be undone (skill unit-testing).

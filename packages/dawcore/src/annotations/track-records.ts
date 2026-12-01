@@ -3,7 +3,7 @@ import type { AnnotationData } from '@waveform-playlist/core';
 import { mayStillBeParsing } from './parsing';
 import type { ChildView } from './reconcile';
 
-/** What the track needs from a `<daw-annotation>` child (ruling R2; Task 6's element implements it). */
+/** What the track needs from a `<daw-annotation>` child (the element implements it; tests use a stub). */
 export interface AnnotationChild extends HTMLElement {
   /** The declaration; `id` is the id the element asks for (its `id` attribute, else its generated id). */
   declaredData(): AnnotationData;
@@ -51,7 +51,7 @@ interface RecordSummary {
 }
 
 /**
- * Spec "What the observer reports": added and removed nodes count only when they are
+ * What the observer reports: added and removed nodes count only when they are
  * direct annotation children (whitespace and comments are ignored); an `id` record only
  * when its target is a direct annotation child; any other record whose target is inside
  * a direct annotation child is a text change of that child. Records are read by where

@@ -1,4 +1,4 @@
-/** A track's element → annotation-id links, with the text each element last showed (R3). Internal. */
+/** A track's element → annotation-id links, with the text each element last showed. Internal. */
 import type { AnnotationData } from '@waveform-playlist/core';
 import type { AnnotationChild } from './track-records';
 import { replaceById } from './track-patch';
@@ -30,7 +30,7 @@ export function applyTextPatches(
 
 export class TrackLinks {
   private byElement = new Map<AnnotationChild, string>();
-  /** R3: the text last seen for each linked element (a copy of the declaration, not live state). */
+  /** The text last seen for each linked element (a copy of the declaration, not live state). */
   private lastText = new Map<Element, string>();
   private textChanged = new Set<AnnotationChild>();
 
@@ -75,7 +75,7 @@ export class TrackLinks {
   }
 
   /**
-   * R3: a text record is a request only when the element's text differs from the text
+   * A text record is a request only when the element's text differs from the text
    * last seen for it, so setting the same text never undoes a library edit. Pure: the
    * caller marks the patches seen once its commit succeeded.
    */

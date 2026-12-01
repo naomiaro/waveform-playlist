@@ -1,7 +1,7 @@
 /**
  * A <daw-annotation-track> defined after the page has its children: its
  * upgrade gives its observer no record of them, so the track reads its
- * children when it connects (#983, spec "Entry"), and the end-of-task
+ * children when it connects (#983), and the end-of-task
  * judgement runs with no read in between.
  *
  * A file of its own: <daw-annotation-track> must stay undefined until the

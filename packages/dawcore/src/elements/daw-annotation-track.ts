@@ -124,8 +124,9 @@ export class DawAnnotationTrackElement extends LitElement {
   private readonly _owner = new TrackAnnotations(this);
 
   /** @internal True while a connected editor's AnnotationController draws
-   *  this track (R4: the controller sets and clears it). Decision 7: a seconds
-   *  set on a live tick-based annotation is then refused. */
+   *  this track (the controller sets and clears it). A seconds set on a live
+   *  tick-based annotation is then refused: in an editor its seconds follow
+   *  its ticks. */
   _isDrawnByEditor = false;
 
   /** The store's annotations, read-only: `getAnnotations()` (a frozen array,
@@ -225,7 +226,7 @@ export class DawAnnotationTrackElement extends LitElement {
     this._moveBoundary(deltaMs, false);
   }
 
-  /** One store write, computed from the list as it is now (spec "Edits made by the library"). */
+  /** One store write, computed from the list as it is now. */
   private _moveBoundary(deltaMs: number, isStart: boolean): void {
     if (!this.editable) {
       console.warn(
@@ -464,7 +465,7 @@ export class DawAnnotationTrackElement extends LitElement {
         })
       );
     }, 0);
-    // "Entry": on connect the track reads its children (an upgrade of this
+    // On connect the track reads its children (an upgrade of this
     // track gives its observer no record of the children it already has).
     this._owner.flush();
   }

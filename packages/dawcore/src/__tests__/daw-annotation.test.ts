@@ -1,7 +1,7 @@
 /**
  * <daw-annotation>: its attributes and text are the page's declaration; while
  * it is live (entered in its track's store) its properties read the store and
- * a set is a request to it (#983, spec "The element states").
+ * a set is a request to it (#983).
  *
  * happy-dom 21 has no `attachInternals`: it is stubbed with a set of states
  * before the elements are imported (notes/testing.md).
@@ -227,7 +227,7 @@ describe('<daw-annotation> live (entered in its track)', () => {
     a.setAttribute('start', '1.5');
     expect(a.start).toBe(1.5);
     expect(track.annotations[0].start).toBe(1.5);
-    // A later property set wins; re-setting the attribute to the same text is no change (R3).
+    // A later property set wins; re-setting the attribute to the same text is no change.
     a.start = 1.2;
     a.setAttribute('start', '1.5');
     expect(a.start).toBe(1.2);
@@ -312,7 +312,7 @@ describe('<daw-annotation> live (entered in its track)', () => {
     expect(warn.mock.calls.filter((c) => String(c[0]).includes('only one of'))).toEqual([]);
   });
 
-  it('a set after a removal changes the declaration; a move through a fragment carries it (R14)', async () => {
+  it('a set after a removal changes the declaration; a move through a fragment carries it', async () => {
     a.remove();
     a.start = 1.5; // still linked until the flush: declaration and request
     expect(a.getAttribute('start')).toBe('1');

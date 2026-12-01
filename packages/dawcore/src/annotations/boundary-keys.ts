@@ -1,8 +1,7 @@
 /**
  * `<daw-annotation-track>`'s `moveStartBoundary` / `moveEndBoundary` (and the
  * boundary keys): the core's boundary math over the store's list as it is now,
- * and the one store write that applies it (#983, spec "Edits made by the
- * library"). Internal.
+ * and the one store write that applies it (#983). Internal.
  */
 import {
   ANNOTATION_LINK_THRESHOLD_TICKS,
@@ -14,7 +13,7 @@ import { edgeChangedIds, isTickBased, mergeBoundaryEdges, tickSpaceData } from '
 import type { EdgeConverters, EdgeUnit } from './boundary-merge';
 import { withSeconds } from './seconds-sweep';
 
-/** A store write: the next list from `current` alone (spec "The flush"). */
+/** A store write: the next list from `current` alone (a flush runs before it, never inside). */
 type ListWrite = (current: readonly AnnotationData[]) => readonly AnnotationData[];
 
 /** What an editor gives for tempo conversion; any of it may be missing. */
@@ -48,7 +47,7 @@ interface BoundaryKey {
   ppqn: number;
 }
 
-/** Task 4's merge of the edges the results moved. */
+/** The write that merges the edges the results moved (`mergeBoundaryEdges`). */
 function mergeWrite(
   key: BoundaryKey,
   snapshot: readonly AnnotationData[],

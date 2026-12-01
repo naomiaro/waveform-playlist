@@ -43,7 +43,7 @@ interface DragState {
   moved: boolean;
   /** Boundary drag only (null = box click candidate). */
   edge: 'start' | 'end' | null;
-  /** The dragged annotation's id (a rename cancels the drag, decision 9). */
+  /** The dragged annotation's id (a rename cancels the drag). */
   annotationId: string;
   /** 'ticks' when the dragged annotation is tick-based; 'seconds' otherwise. */
   mode: EdgeUnit;
@@ -161,9 +161,9 @@ export class AnnotationDragHandler {
   };
 
   /**
-   * Decision 9: the drag is cancelled, every touched edge put back first,
-   * when an annotation of its snapshot leaves the track (removed or moved
-   * away: synchronously, before the commit, R7) or is renamed (after the
+   * The drag is cancelled, every touched edge put back first, when an
+   * annotation of its snapshot leaves the track (removed or moved away:
+   * synchronously, before the commit) or is renamed (after the
    * flush that renamed it: the edges go back on the renamed annotations).
    * Returns the unsubscribe.
    */

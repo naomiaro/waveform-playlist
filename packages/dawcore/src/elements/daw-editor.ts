@@ -488,7 +488,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * Default spectrogram FFT/render config inherited by tracks with
    * `render-mode="spectrogram"` that do not set their own. Wired into the
-   * orchestrator by `SpectrogramController` in Task 14.
+   * orchestrator by `SpectrogramController`.
    */
   @property({ attribute: false, noAccessor: true })
   get spectrogramConfig(): SpectrogramConfig | null {
@@ -622,7 +622,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this.requestUpdate('bpm', old);
     // Without tick callbacks the bpm converts ticks to seconds at once: a drag
     // in progress is cancelled and the tick-based annotations follow
-    // (decision 9; #983). Here, not only in the engine's statechange, which
+    // (#983). Here, not only in the engine's statechange, which
     // an editor without an engine never sends; with one, that later branch
     // finds no drag and nothing to change.
     if (value !== old && !this._hasTickCallbacks) {
@@ -655,7 +655,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._ppqn = value;
     this.requestUpdate('ppqn', old);
     // The seconds of tick-based annotations follow (#983, the sweep's
-    // triggers); a drag in progress is cancelled first (decision 9).
+    // triggers); a drag in progress is cancelled first.
     if (value !== old) {
       this._annotationDrag.cancel();
       this._annotations.deriveSecondsCaches();
@@ -692,7 +692,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (fn !== old) this._onTempoCallbackSet();
   }
   private _ticksToSecondsFn: ((ticks: number) => number) | undefined = undefined;
-  /** A tempo callback changed: a drag in progress is cancelled (decision 9)
+  /** A tempo callback changed: a drag in progress is cancelled
    *  and the seconds of tick-based annotations follow (#983). No sweep while
    *  only one of the two is set: a page setting both sets one first, and a
    *  sweep then would give the missing-callback warning. */
@@ -2400,7 +2400,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     const inRows = new Set<Element>(rows.map(([, trackEl]) => trackEl));
     // A <daw-track> with controls content and no custom row goes to the
-    // hidden slot: not drawn (waiting, detached, handed in: decision 1).
+    // hidden slot: not drawn, as for a track that is waiting, detached or
+    // handed in (#484).
     const hidden = new Set<Node>(
       [...this.children].filter(
         (child) =>
@@ -3942,7 +3943,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // re-derive the seconds caches (write-only-on-change; loop-safe).
     if (engineState.bpm !== this._lastAnnotationBpm) {
       this._lastAnnotationBpm = engineState.bpm;
-      // Decision 9: a drag in progress is cancelled before the sweep.
+      // A drag in progress is cancelled before the sweep.
       this._annotationDrag.cancel();
       this._annotations.deriveSecondsCaches();
     }

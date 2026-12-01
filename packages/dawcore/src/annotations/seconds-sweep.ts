@@ -1,7 +1,6 @@
 /**
- * The editor's tempo sweep (#983, spec "Edits made by the library", "The sweep's
- * triggers"): the seconds of a tick-based annotation are derived from its ticks by
- * the editor's tempo. Internal.
+ * The editor's tempo sweep (#983): the seconds of a tick-based annotation are
+ * derived from its ticks by the editor's tempo. Internal.
  */
 import type { AnnotationData } from '@waveform-playlist/core';
 import { isTickBased } from './boundary-merge';

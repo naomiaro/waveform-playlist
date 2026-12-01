@@ -1,6 +1,7 @@
 /**
- * `reconcile` until no carried entry asks for another id (R1), as one result, so the
- * flush still commits once (spec "The flush": one flush is ONE `store.update`). Internal.
+ * `reconcile` until no carried entry asks for another id (an id change made before a
+ * move is applied in the new track), as one result, so the flush still commits once
+ * (one flush is ONE `store.update`). Internal.
  */
 import { reconcile } from './reconcile';
 import type { ReconcileInput, ReconcileResult } from './reconcile';
