@@ -211,3 +211,17 @@ Two consequences the docs state for pages and frameworks:
 ## Left to the builder
 
 How the element finds its track (its `parentElement` when that is a defined `<daw-annotation-track>`); the internal track ↔ element link; how the track tells its lists to redraw on `editable`; the shape of the flush; how the tests are reorganised.
+
+## Checked in Chromium (2026-12-01)
+
+Headless Chromium 158.0.8127.18, Playwright script and pages run from `file://`; definitions registered by an inline classic script before the markup. Run, not read.
+
+| Premise | Result |
+| --- | --- |
+| Text an item has in `connectedCallback` while parsing | Empty (`""`) for both items, and for the list |
+| At the microtask queued in `connectedCallback`, during parsing | The item's own text is still empty; the previous sibling item has its full text (`"one"` seen from the second item); `list.lastChild === this` is true each time; `list.nextSibling` is null each time (the `<p>` is not parsed yet) |
+| `item.textContent = 'z'` after load | One record: `childList` on the item. `item.firstChild.data = 'y'`: one record: `characterData` on the text node |
+| `takeRecords()` after a mutation, then a microtask and a task | The records come back (`characterData`); the observer's callback is NOT called |
+| Element defined after parsing (module script), `connectedCallback` during the upgrade | Sees the full text (`"one"`, `"two"`) |
+
+All five results match the expectations of the entry rule and the record types above.
