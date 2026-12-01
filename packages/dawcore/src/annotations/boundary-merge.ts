@@ -188,6 +188,25 @@ function sideTick(t: number, key: EdgeKey, coreSeconds: number, convert: EdgeCon
   return away * (convert.ticksToSeconds(tick) - coreSeconds) < 0 ? tick + away : tick;
 }
 
+/** The no-fit case of a tick-based dragged edge: the dragged edge and the
+ *  meeting edge of a carried neighbour keep their values in `current` (each
+ *  a tick and its seconds, or seconds alone), as before this move. */
+function keepCurrentPair(
+  edges: ReadonlyMap<string, EdgeFields>,
+  key: EdgeKey,
+  dragged: AnnotationData,
+  nb: AnnotationData | undefined
+): ReadonlyMap<string, EdgeFields> {
+  const keep = (fields: EdgeFields, a: AnnotationData, edge: EdgeKey): EdgeFields =>
+    withEdge(fields, edge, a[TICK_KEY[edge]] as number, a[edge], isTickBased(a));
+  const next = new Map(edges);
+  const own = edges.get(dragged.id);
+  if (own) next.set(dragged.id, keep(own, dragged, key));
+  const nbFields = nb && edges.get(nb.id);
+  if (nb && nbFields) next.set(nb.id, keep(nbFields, nb, key === 'end' ? 'start' : 'end'));
+  return next;
+}
+
 /**
  * The dragged edge and the neighbour edge that meets it. The dragged edge
  * becomes one whole tick, shared with a neighbour it carried so the two meet
@@ -204,8 +223,10 @@ function sideTick(t: number, key: EdgeKey, coreSeconds: number, convert: EdgeCon
  * leave an annotation at zero length: past the timeline end at a very slow
  * tempo), the two do not meet: a seconds-based dragged edge keeps the core's
  * result and the carried neighbour takes the whole tick on its own side of it
- * (a gap under one tick); a tick-based dragged edge shares Math.round's tick
- * with the neighbour.
+ * (a gap under one tick). A tick-based dragged edge (in a seconds run, only
+ * after the page made it tick-based mid-drag) has no valid tick on its own
+ * side either (floor would leave it at zero length or inverted), so it and
+ * the carried neighbour's edge keep their current values (`keepCurrentPair`).
  */
 function settleDraggedEdge(
   edges: ReadonlyMap<string, EdgeFields>,
@@ -233,8 +254,11 @@ function settleDraggedEdge(
   const coreSeconds = args.unit === 'ticks' ? args.convert.ticksToSeconds(result) : result;
   const t = toTicks(result, args);
   const fit = chooseTick(t, key, own, nbFields, carried, coreSeconds, args);
+  if (fit === undefined && isTickBased(dragged)) {
+    return keepCurrentPair(edges, key, dragged, carried ? nbNow : undefined);
+  }
   const ownTick = fit ?? Math.round(t);
-  const keepsCore = fit === undefined && !isTickBased(dragged);
+  const keepsCore = fit === undefined;
   const nbTick = keepsCore ? sideTick(t, key, coreSeconds, args.convert) : ownTick;
   const seconds = keepsCore ? coreSeconds : args.convert.ticksToSeconds(ownTick);
 

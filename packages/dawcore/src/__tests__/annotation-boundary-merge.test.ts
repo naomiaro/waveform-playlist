@@ -470,6 +470,34 @@ describe('mergeBoundaryEdges', () => {
     expect(merged[0].end).toBeLessThanOrEqual(merged[1].start);
   });
 
+  it('a tick-based dragged edge with no tick that fits keeps the current pair', () => {
+    // A seconds run whose dragged annotation the page made tick-based mid-drag
+    // (ticks 4-5, 1-1.25 s at ppqn 24 and 10 bpm). With the timeline end at
+    // 1 s the core gives A's end and B's start A's minimum, 1.1 s (4.4 ticks);
+    // the bounds are [1, 1.1]: tick 4 is A's start (zero length), tick 5 is past 1.1.
+    const convert = converters(24, 10);
+    const snapshot = [a('A', 1, 1.25), a('B', 1.25, 2, { startTick: 5, endTick: 8 })];
+    const current = [
+      a('A', 1, 1.25, { startTick: 4, endTick: 5 }),
+      a('B', 1.25, 2, { startTick: 5, endTick: 8 }),
+    ];
+    const results = secondsRun(snapshot, 0, 1.12, 'end', 1);
+    expect(results[0].end).toBeCloseTo(1.1);
+    expect(results[1].start).toBe(results[0].end);
+    const merged = mergeBoundaryEdges({
+      ...base,
+      convert,
+      maxSeconds: 1,
+      current,
+      snapshot,
+      origin: snapshot,
+      results,
+      touched: new Set(['A']),
+      unit: 'seconds',
+    });
+    expect(merged).toBe(current);
+  });
+
   it('the dragged annotation is written even when the caller left it out of touched', () => {
     const snapshot = [a('A', 0, 5), a('B', 5, 10)];
     const current = [a('A', 0, 6), a('B', 5, 10)];
