@@ -320,7 +320,7 @@ The exceptions that stay, decided on #828 (do not copy them as precedent): `pres
 
 **`-- 'packages/*/src'` matches no file in `git diff` or `git grep`** (the pathspec is not a shell glob). Use `-- packages` and filter with grep. On #890 a `git grep` for `.current ?? 0` with it printed nothing, and a note said none were left; there were 20.
 
-**`revise-claude-md` runs before the merge is asked for**, so the learnings go in the PR that produced them (#782 was merged without it and needed a docs PR afterwards).
+**Before the merge is asked for, the session's learnings go where they belong, in the PR that produced them (maintainer, 2026-12-01, #983):** `revise-claude-md` for the CLAUDE.md files, and the project skills (`.claude/skills/<name>/SKILL.md`) and the package notes for the rest; the PR text lists which file took which learning. #782 was merged without the CLAUDE.md step and needed a docs PR afterwards; on #983 the step named only CLAUDE.md, so a learning that belonged in a skill landed there only when remembered.
 
 **Two A/B questions open at once get one "B".** Ask one lettered question at a time, give the options distinct names ("border: orange / amber"), or put them as separate questions of one `AskUserQuestion` call, which returns an answer per question (#986: four at once).
 
