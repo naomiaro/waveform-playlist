@@ -25,6 +25,7 @@ How a question is put to the maintainer (one lettered question, its own message)
 - **"As today" in a design is a claim about the old code: read or run it before writing it.** #843's design said a setter given the value a track already has "does nothing, as today"; before #843 it bumped `mixerVersion`, announced and emitted `statechange`. The implementer found it, and the choice (silent / notify) went to the maintainer mid-build.
 
 - **A ruling on one call is a question about its siblings.** When the maintainer decides what one operation does in a situation (an `addClip` at a swap), list every other operation that meets the same situation (`addTrack`, `loadFiles`, `loadMidi`, the dropped-file path; the Undo and Redo of it; the refused case) and put each one in the same question. On #919 side agents found three such siblings after the ruling was built.
+- **Before telling the maintainer a fix needs a library's internals, ask the code reviewer for a public-API route, with a run.** On #984 I offered "fix it with Lit internals, or leave it for #980"; the reviewer then ran a public-API fix (drop `reflect`, write the attribute from the setter behind an `attributeChangedCallback` flag), and the question had to be asked again with the corrected premise.
 
 ## Removing, moving and renaming
 
