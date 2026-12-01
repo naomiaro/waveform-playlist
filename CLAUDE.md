@@ -322,7 +322,7 @@ The exceptions that stay, decided on #828 (do not copy them as precedent): `pres
 
 **`revise-claude-md` runs before the merge is asked for**, so the learnings go in the PR that produced them (#782 was merged without it and needed a docs PR afterwards).
 
-**Two A/B questions open at once get one "B".** Ask one lettered question at a time, or give the options distinct names ("border: orange / amber").
+**Two A/B questions open at once get one "B".** Ask one lettered question at a time, give the options distinct names ("border: orange / amber"), or put them as separate questions of one `AskUserQuestion` call, which returns an answer per question (#986: four at once).
 
 **A question goes in its own message, in plain words first.** On #770 `LABEL-FIX-HERE or LABEL-ISSUE` sat in the middle of a status update and was not seen as a question. Say what was found, what the two outcomes are, then name the options.
 
