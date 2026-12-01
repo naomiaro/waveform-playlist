@@ -6,6 +6,7 @@ import '../elements/daw-annotation-list';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import type { DawAnnotationListElement } from '../elements/daw-annotation-list';
 import { hostOwners } from '../annotations/track-registry';
+import { trackOwner } from '../annotations/track-annotations';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -212,6 +213,31 @@ describe('<daw-annotation-list>', () => {
     await list.updateComplete;
     span.dispatchEvent(new FocusEvent('blur'));
     expect(track.annotations.map((x) => x.lines)).toEqual([['Second line']]);
+  });
+
+  it('an edit whose annotation is removed holds no id subscription after the removal', async () => {
+    await makeEditable();
+    const owner = trackOwner(track);
+    const subscribe = owner.onIdsChanged.bind(owner);
+    let held = 0;
+    vi.spyOn(owner, 'onIdsChanged').mockImplementation((listener) => {
+      held += 1;
+      const stop = subscribe(listener);
+      let stopped = false;
+      return () => {
+        if (!stopped) held -= 1;
+        stopped = true;
+        stop();
+      };
+    });
+    const span = spanOf();
+    span.dispatchEvent(new FocusEvent('focus'));
+    expect(held).toBe(1);
+    track.querySelector('#a')!.remove();
+    await flush();
+    expect(held).toBe(0); // at the removal, not at the next blur
+    span.dispatchEvent(new FocusEvent('blur'));
+    expect(held).toBe(0);
   });
 
   it('a blur without text change keeps the lines of a multi-line annotation', async () => {

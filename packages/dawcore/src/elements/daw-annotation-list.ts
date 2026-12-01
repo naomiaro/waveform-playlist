@@ -259,12 +259,13 @@ export class DawAnnotationListElement extends LitElement {
     this._editTrack = null;
   }
 
-  /** A row being edited keeps its id through a rename and is dropped with its annotation. */
+  /** A row being edited keeps its id through a rename and is dropped with its annotation
+   *  (the edit ends then: its subscription goes at once, not at the next blur). */
   private _followEdit(change: IdsChange): void {
     const id = this._editingId;
     if (id === null) return;
     if (change.removed.has(id)) {
-      this._editingId = null;
+      this._endEdit();
     } else this._editingId = change.renamed.get(id) ?? id;
   }
 
