@@ -23,7 +23,7 @@ After this change:
 | State | Stored where | Owner | How others change it |
 | --- | --- | --- | --- |
 | an annotation (`id`, `start`, `end`, `startTick?`, `endTick?`, `lines`) | the track's `AnnotationStore` (core, `createAnnotationStore`) | the `<daw-annotation-track>`'s store | `store.update` / `store.set`, called by the track (entry, page requests, removals), the drag handler, the boundary methods, the list's text edit, the editor's tempo sweep, and the page itself through `track.annotationStore` |
-| the seconds of a tick-based annotation in an editor | the store's `start` / `end` of that annotation | derived from its ticks by the editor's tempo; written into the store only by the sweep | nobody else: a seconds request is refused in an editor (decision 7); a page `store.set` that disagrees is corrected by the next sweep |
+| the seconds of a tick-based annotation in an editor | the store's `start` / `end` of that annotation | derived from its ticks by the editor's tempo (`_ticksToSeconds`); written into the store only by the library's tick writes (the sweep, and a drag or key that writes ticks with their derived seconds in the same write) | a page's seconds request is refused in an editor (decision 7); a page `store.set` that disagrees is corrected by the next sweep |
 | the declaration | the `<daw-annotation>` attributes and text | the page | the page only; the library never writes them |
 | selection | `track._activeAnnotationId` | the track | `track.activeAnnotationId = id`; the list reads `track.activeAnnotationId` when it draws (its `_activeId` mirror is removed, found on the way) |
 
@@ -50,18 +50,32 @@ Nothing else stores an annotation's values. A drag's snapshot is a gesture's sav
 
 *My call, from the review (findings 4, 10, 12).* The track enters its children, not each child on its own timer:
 
-- **On connect** (and when it is defined after its children: its `connectedCallback` runs then) the track reads its `:scope > daw-annotation` children.
+- **On connect** (and when it is defined after its children: its `connectedCallback` runs then), and at its first flush (a track upgraded while out of the document, `customElements.upgrade`, gets no `connectedCallback`), the track reads its `:scope > daw-annotation` children.
 - **A `MutationObserver` on the track for its whole life** (`childList`, `characterData`, `attributes` filtered to `id`, `subtree: true`), created with the element and never disconnected, sees additions, removals, text changes and id changes, also while the track is out of the page. Nothing is re-read by a diff on reconnect.
 - **Entry from a declaration waits one task**, one timer per track, and enters every waiting child in ONE `store.update` (5,000 single inserts took 575 ms in the reviewer's probe; one update of 5,000 took 1 ms). When the definitions are registered before parsing, a child's `connectedCallback` runs before the parser adds its text; the wait makes the text part of the entry.
 - **Every read and method of the track and of its elements first flushes** what is waiting: the observer's records (`takeRecords()`) and the waiting entries, synchronously. So `track.appendChild(a); track.activeAnnotationId = a.annotationId` selects as today, `el.textContent = 'x'; el.toAnnotationData().lines` reads `['x']`, and a track built with `createElement` lists its children before it is in the document, as today. (During parsing a page script reading a half-parsed element gets the text parsed so far; that is the native behaviour of any read then.)
-- **A move of a live element** into another track is entered synchronously from the element's `connectedCallback` / `connectedMoveCallback` (see "Moves"), so it can take its live values from the old store before the old track's observer removes them.
+- **A move of a live element** into another track is entered synchronously from the element's `connectedCallback` / `connectedMoveCallback` (see "Moves"), so it can take its live values from the old store before the old track's observer removes them. It flushes the old track first, so a text or id change made just before the move (`el.textContent = 'new'; B.appendChild(el)`) is applied in the old store and moves with the annotation. Records are applied by where the element is now, never replayed against a track it left.
+
+**The flush** (*my call, from the delta review N3, N6*):
+
+- One flush is ONE `store.update`, built from all waiting records (the observer callback's plus `takeRecords()`) and the waiting entries, reconciled against the current DOM. A re-entrancy flag makes a read during a flush (a store subscriber reading `track.annotations` inside the flush's notification) see the list as committed, and not start a second flush.
+- **A flush runs before a library `store.update`, never inside its callback.** A callback builds the next list from its `current` argument only; it never reads `track.annotations` or an element getter (a flush there would commit a nested update that the outer callback then overwrites: the reviewer's probe lost a removal this way). The pointer move, the boundary methods, the sweep and `_commitEdit` each flush first.
+- **The elements' own lifecycle code reads private fields, never the flushing getters** (the half-tick warning in `updated()` reads the ticks today). Otherwise a Lit update during parsing, which runs before the element's text is parsed, would enter the element with empty text.
+- Text that arrives after an element entered (a streamed page whose timer fired mid-document, or a read during parsing) is a text change like any other and fires `daw-annotation-update`. Documented; not suppressed.
+
+**What the observer reports, and what the track takes from it** (*my call, from N8*; the observer watches the track with `childList`, `characterData`, `attributes` filtered to `id`, `subtree: true`):
+
+- Added and removed nodes count only when they are direct `<daw-annotation>` children of the track. A `<daw-annotation>` under a wrapper (`track > div > daw-annotation`) stays pending, as today (it is not in `:scope > daw-annotation`).
+- An `id` record counts only when its target is a direct `<daw-annotation>` child; the track's own `id`, a wrapper's and markup inside an annotation's text (`<b id>`) are ignored.
+- A text change of an annotation is ANY record (`characterData`, or `childList`, which `el.textContent = …` gives) whose target is inside a direct-child annotation; the track then reads that annotation's `textContent` as today (markup inside it, a nested track's annotations included, contributes its text, as today).
+- Whitespace and comment nodes directly in the track are ignored.
 
 ## The element states
 
 | State | When | `annotationId`, `start`, `end`, `startTick`, `endTick`, `toAnnotationData()` | A property set / attribute change / text change |
 | --- | --- | --- | --- |
 | **pending** | Not a direct child of a defined `<daw-annotation-track>` | The declaration (`annotationId`: the `id` attribute, else its generated id) | Changes the declaration: what it enters with |
-| **live** | Its track's store holds the annotation it is linked to | The store (`annotationId`: the id of its annotation) | A request to the store, synchronous for properties and attributes, at the next flush for text (a read flushes first); the attribute and text keep what the page wrote; a refused value (the #980 rules, decision 7) changes nothing |
+| **live** | Its track's store holds the annotation it is linked to | The store (`annotationId`: the id of its annotation) | A request to the store: synchronous for the number properties and attributes; at the next flush for text and `id` (a read flushes first); the attribute and text keep what the page wrote; a refused value (the #980 rules, decision 7) changes nothing |
 | **detached** | A direct child of a track, linked to no annotation of that store: refused at entry (another element holds its id), refused on a move, or its annotation removed by the page through `track.annotationStore` | The declaration | Changes the declaration only, one warning per element; `:state(detached)` (guarded `attachInternals`, as `<daw-clip>`) |
 
 ### Linking (decision 6)
@@ -72,7 +86,13 @@ Linking is by id, at most one element per annotation. An element that enters a t
 
 ### Ids (decision 8)
 
-A page change to a live element's `id` (the attribute or `el.id`) is a request: the annotation keeps its values and takes the new id in the store; the selection follows when it was on that annotation. Refused with a warning when another annotation of the store has the new id (the element stays linked to its annotation under the old id; `annotationId` reports the old id). Removing the `id` attribute re-keys to the element's generated id. An `id` change on a pending or detached element changes its declaration only. A framework that reuses nodes (index keys) keeps ids and values together: it sets the new `id`, then `start`, `end` and the text, each a request on the same annotation.
+A page change to a live element's `id` (the attribute or `el.id`) is a request: the annotation keeps its values and takes the new id in the store. Removing the `id` attribute re-keys to the element's generated id. An `id` change on a pending or detached element changes its declaration only.
+
+*My calls, from the delta review (N1, N5):*
+
+- **Re-keys are applied at the flush, all together, and judged on the final list.** The id changes, removals and entries of one flush are one `store.update`, and "the new id is held" is checked after all of them. A framework that reuses nodes (index keys; delete item a of a, b, c) sets `N1.id = b`, `N2.id = c` and removes N3 in one task: judged one at a time, `b` and `c` would still be held and both re-keys refused; judged on the final list, N1's annotation becomes b, N2's becomes c, and c's old annotation leaves with N3. The element is linked to its annotation, not to its current `id` attribute, so the `start` / `end` sets the framework makes in the same task (synchronous requests) act on the annotation the element is linked to, whose id changes at the flush.
+- **A re-key still refused after the batch** (another annotation keeps the id) warns once, and the element stays linked to its annotation under the old id (`annotationId` reports it). It asks again at every later flush while its `id` still differs from its annotation's, so it succeeds once the id is free (a framework whose writes were split by a read in the middle still ends right).
+- **Everything that holds an annotation's id follows a re-key.** The track tells its internal consumers (old id → new id): a drag in progress continues on the renamed annotation (its snapshot and touched set are re-keyed); a `<daw-annotation-list>` edit commits to the new id; a pending `daw-annotation-update` resolves its `annotationId` at dispatch (the new id); the selection follows, and `daw-annotation-select` fires with the renamed annotation, so a page that keeps the id from that event is told.
 
 ## What the page does, and what follows
 
@@ -90,7 +110,9 @@ A page change to a live element's `id` (the attribute or `el.id`) is a request: 
 
 ### Moves
 
-A live element moved into another track enters it synchronously from its `connectedCallback` / `connectedMoveCallback`: it still finds its annotation in the old store, takes its live values (times, ticks, text) and removes it there in the same call. The old track's observer later sees the element gone and finds nothing to remove. If the new store holds the id and another element there is linked to it, the move is refused: the annotation stays in the old store with no element (decision 5), and the element is detached in the new track with a warning. The old track's observer must not remove that annotation (the element left it by a refused move, not by a removal; how it tells them apart is the builder's call).
+A live element moved into another track enters it synchronously from its `connectedCallback` / `connectedMoveCallback`: it still finds its annotation in the old store, takes its live values (times, ticks, text) and removes it there in the same call. The old track's observer later sees the element gone and finds nothing to remove. If the new store holds the id on an annotation no element is linked to, decision 6 applies: the element links to that annotation and the new store's values win; it left its annotation in the old store, which leaves as for a removal. *(My reading of decision 6 for a move, from the delta review N7.)*
+
+If the new store holds the id and another element there is linked to it, the move is refused: the annotation stays in the old store with no element (decision 5), and the element is detached in the new track with a warning. The old track's observer must not remove that annotation (the element left it by a refused move, not by a removal; how it tells them apart is the builder's call).
 
 This differs from the `<daw-clip>` precedent in two places, both said in the docs: a refused `<daw-clip>` move leaves the element live, linked to its clip by id wherever it sits, while a refused `<daw-annotation>` is detached and reads its declaration (its `start` can change); and a `<daw-clip>` moved into a pending track keeps its values, while a `<daw-annotation>` moved into a track that is out of the page gets no `connectedCallback`, so its annotation leaves the old store (the old track's observer) and it enters the new track from its declaration.
 
@@ -98,7 +120,11 @@ An element removed in one task and appended to another track in a later task ent
 
 ## Writes through the store
 
-*My call, from the review (finding 5).* A page write through `track.annotationStore` is checked as the element's requests are: the track creates its store with `beforeChange`, which throws a `TypeError` (and the store keeps its value, as `createAnnotationStore` already does for a missing `start` / `end` or a repeated id) for an annotation that has a `start` or `end` the #980 rules refuse (negative, not finite), an `end` before its `start`, a tick that is not a whole number of 0 or more, or no `lines` array of strings. A lone tick is allowed (as for the element). Overlaps are not checked (#960).
+*My call, from the review (finding 5; narrowed by the delta review N2).* A page write through `track.annotationStore` is checked by the same per-field rules as the element's requests: the track creates its store with `beforeChange`, which throws a `TypeError` (and the store keeps its value, as `createAnnotationStore` already does for a missing `start` / `end` or a repeated id) for an annotation with a `start` or `end` the #980 rules refuse (negative, not finite), a tick that is not a whole number of 0 or more, or no `lines` array of strings. A lone tick is allowed (as for the element). It checks only the annotation objects that differ from `current` (not the whole list on every drag move).
+
+There is no cross-field rule: an `end` before its `start` is accepted, as today (`COMPONENTS.md`: "Nothing checks"), so a two-step set (`el.start = 9; el.end = 12` from 5–8) passes through 9–8 and ends at 9–12. Overlaps are not checked either (#960).
+
+`beforeChange` cannot tell who writes, so every library write is valid before it calls `update`: an entry from a declaration is (the element's #980 rules already refused what the check would); the sweep skips a non-finite or negative result (a `ticksToSeconds` callback returning `NaN`) with one warning per annotation and leaves its seconds as they are, instead of throwing inside a store notification.
 
 `track.annotations` returns fresh copies (`{ ...a, lines: [...a.lines] }`), mutable as today; the store's own objects are frozen outside production builds. The `daw-annotation-select` detail is such a copy too.
 
@@ -114,7 +140,11 @@ An element removed in one task and appended to another track in a later task ent
 
 **Drag merge.** *My call, corrected by the review (finding 2).* The drag keeps the set of annotations it has touched. Each move computes the edges from the snapshot (as today) and writes, for every annotation in that set or changed by this move's result, the edge fields (`start` / `end`, or the ticks and their derived seconds) that differ from the current store; other fields and other annotations keep what is in the store, so a page's write during a drag (a text change, another annotation) is not overwritten. A move back to the starting point therefore writes the snapshot values back. A cancel puts back the edge fields of the touched set. If the page removes the dragged annotation during the drag, the drag ends as a cancel, with nothing to put back for the removed one.
 
-**The sweep's triggers.** *My call, from the review (finding 7).* The editor's `AnnotationController` subscribes to the store of each track it draws; the sweep runs after every store change of those tracks (it writes only when a value differs, so its own write ends the loop: the reviewer's probe showed an `update` from inside a notification works, later subscribers told twice with the final list), when a track is registered, when the engine's `bpm` changes (as today), and when `ppqn` or the tempo callbacks change (not triggers today: a tick-based annotation kept old seconds until the next annotation event).
+**The sweep's triggers.** *My call, from the review (finding 7).* The editor's `AnnotationController` subscribes to the store of each track it draws; the sweep runs after every store change of those tracks (it writes only when a value differs, so its own write ends the loop: the reviewer's probe showed an `update` from inside a notification works, later subscribers told twice with the final list), when a track is registered, when the engine's `bpm` changes (as today), and when `ppqn` or the tempo callbacks change (not triggers today: a tick-based annotation kept old seconds until the next annotation event). A page subscriber registered before the controller sees the list once with the old seconds, then again corrected (documented). In a tick-mode drag the drag writes ticks and their derived seconds, so the sweep finds nothing to change (one pass over the track per move).
+
+**A linked tick-based neighbour in a seconds-mode drag.** *My call, from N9.* Today a seconds-based annotation dragged against a linked tick-based neighbour writes the neighbour's seconds, and the sweep puts them back (the neighbour never moves; the edges overlap). After: the drag writes a tick-based neighbour's TICKS (its seconds result converted with `_secondsToTicks`, rounded) with their derived seconds, as the tick-mode merge already does for a seconds-based neighbour the other way round. So the library writes no seconds of a tick-based annotation in an editor except derived ones.
+
+**"In an editor"** (decision 7) means: the track's lane is drawn by an editor, i.e. the track is registered with an editor's `AnnotationController` (the sweep's owner). In the task between a track's connect and its registration, and for a track inside a shadow root that the editor does not register (#978), a seconds set is a request; the sweep re-derives the seconds when the track is registered.
 
 ## Ticks
 
@@ -131,7 +161,7 @@ An element removed in one task and appended to another track in a later task ent
 - `track.annotationStore`: the store (read-only property).
 - The lane, the list, the selection methods (`selectNext` / `Previous` / `First` / `Last`), `playActive`, `moveStartBoundary` / `moveEndBoundary`, the drag's pointerdown and the list's row lookups work from `track.annotations` (the store), so annotations with no element are drawn, selectable by keys and clicks, playable and editable.
 - `box-label="id"` shows an annotation's id unless it has the generated form (`annotation-` followed by a UUID), then its 1-based position.
-- `activeAnnotationId` accepts an id the store holds; the selection is cleared when its annotation leaves the store (a re-key moves it, see "Ids").
+- `activeAnnotationId` accepts an id the store holds; the selection is cleared when its annotation leaves the store (a re-key moves it, see "Ids"). "Left" is judged after a whole flush, so a template re-render that replaces the children with new elements of the same ids (removals and entries in one flush) keeps the selection, as today.
 - **Order.** *My call.* The track's own writes (entry, requests, drags, keys, the sweep, the list's text edit) write the whole list sorted by `start`. A page's `set` / `update` of an unsorted list is not written back sorted (no second write after the page's); `track.annotations`, the drawing and the boundary math sort their copy; the next write by the track sorts the stored list.
 
 ## Events
