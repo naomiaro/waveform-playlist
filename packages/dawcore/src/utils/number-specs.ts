@@ -29,7 +29,7 @@ export const TRACK_NUMBERS = {
   }),
 } as const satisfies Record<string, DataNumberSpec>;
 
-/** `<daw-clip>`'s numbers, by property name. */
+/** `<daw-clip>`'s numbers, by property name (fades included: `addTrack` and `addClip` take them). */
 export const CLIP_NUMBERS = {
   start: spec('daw-clip', 'start', 0),
   duration: spec('daw-clip', 'duration', 0),
@@ -47,7 +47,8 @@ export const CLIP_NUMBERS = {
  * invalid — ignored`); a field that is `undefined` is not given and is left
  * as it is. A string is read as the attribute is (`"0.5"` is 0.5), `null`
  * asks for the default. What is left out is not changed by an update, and
- * takes its default in an add.
+ * takes its default in an add. `values` is a plain object (a config): a
+ * refused field makes a copy of its own enumerable fields.
  */
 export function withValidNumbers<T extends object>(
   values: T,
@@ -59,10 +60,21 @@ export function withValidNumbers<T extends object>(
     const given = (values as Record<string, unknown>)[key];
     if (given === undefined) continue;
     const value = requestedNumber(given, numberSpec, call + ' ' + key);
-    if (value === given) continue;
+    // Object.is: -0 is given back as 0, as the element does.
+    if (Object.is(value, given)) continue;
     checked ??= { ...(values as Record<string, unknown>) };
     if (value === undefined) delete checked[key];
     else checked[key] = value;
   }
   return (checked ?? values) as T;
 }
+
+/** The numbers `updateClip` applies: not the fades, which it does not change (a declaration only). */
+export const UPDATED_CLIP_NUMBERS = {
+  start: CLIP_NUMBERS.start,
+  duration: CLIP_NUMBERS.duration,
+  offset: CLIP_NUMBERS.offset,
+  gain: CLIP_NUMBERS.gain,
+  midiChannel: CLIP_NUMBERS.midiChannel,
+  midiProgram: CLIP_NUMBERS.midiProgram,
+} as const satisfies Record<string, DataNumberSpec>;

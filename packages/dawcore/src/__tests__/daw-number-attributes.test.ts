@@ -245,18 +245,35 @@ describe('data ranges', () => {
   });
 });
 
-describe('<daw-annotation start> writes every set from code', () => {
-  it('after a refused text, a set of the value it holds writes it', async () => {
-    silence();
+describe('<daw-annotation start> / <daw-annotation end> write every set from code', () => {
+  it.each(['start', 'end'])(
+    'after a refused text, a set of the %s it holds writes it',
+    async (key) => {
+      silence();
+      const el = make('daw-annotation');
+      el[key] = 5;
+      await el.updateComplete;
+      el.setAttribute(key, 'abc');
+      await el.updateComplete;
+      expect(el.getAttribute(key)).toBe('abc');
+      el[key] = 5;
+      await el.updateComplete;
+      expect(el.getAttribute(key)).toBe('5');
+    }
+  );
+
+  it('a set that leaves the value as it was fires no daw-annotation-update', async () => {
     const el = make('daw-annotation');
-    el.start = 5;
+    el.setAttribute('start', '2');
     await el.updateComplete;
-    el.setAttribute('start', 'abc');
+    const events: Event[] = [];
+    el.addEventListener('daw-annotation-update', (e) => events.push(e));
+    el.start = 2;
     await el.updateComplete;
-    expect(el.getAttribute('start')).toBe('abc');
-    el.start = 5;
+    expect(events).toHaveLength(0);
+    el.start = 3;
     await el.updateComplete;
-    expect(el.getAttribute('start')).toBe('5');
+    expect(events).toHaveLength(1);
   });
 
   it('writes nothing on connect', async () => {
@@ -320,7 +337,7 @@ describe('a live element: a refused value reaches nothing', () => {
     expect(warn).toHaveBeenCalledTimes(3);
   });
 
-  it('an adapter without a valid ppqn leaves the page ppqn, without a warning', async () => {
+  it('an adapter without a ppqn leaves the page ppqn to the editor and the engine, with a warning naming the adapter', async () => {
     const warn = silence();
     const adapter = makeFakeAdapter().adapter;
     (adapter as { ppqn: unknown }).ppqn = undefined;
@@ -334,7 +351,69 @@ describe('a live element: a refused value reaches nothing', () => {
     mounted.push(editor);
     await settle(editor);
     expect(editor.ppqn).toBe(480);
+    const engine = (editor as unknown as { _engine: { getState(): { ppqn: number } } })._engine;
+    expect(engine.getState().ppqn).toBe(480);
     expect(invalidWarnings(warn)).toHaveLength(0);
+    expect(warn.mock.calls.map((c) => String(c[0]))).toContain(
+      "[dawcore] the adapter's ppqn undefined is not a whole number of 1 or more; <daw-editor> keeps 480"
+    );
+  });
+
+  it('editor.updateTrack reads a string as the attribute and null as the default', async () => {
+    const editor = await mountLive();
+    const track = editor.querySelector('daw-track') as unknown as El & { trackId: string };
+    const api = editor as unknown as { updateTrack: (id: string, p: object) => void };
+    api.updateTrack(track.trackId, { volume: '0.5', pan: null });
+    const mix = editor._arrangement.getMixer().get(track.trackId);
+    expect(mix?.volume).toBe(0.5);
+    expect(mix?.pan).toBe(0);
+  });
+
+  it('editor.updateTrack checks a waiting track the same way (element and declaration)', async () => {
+    const warn = silence();
+    const editor = await mountEditor({
+      adapter: null,
+      before: (e) => stubPeakPipeline(e),
+      html: '<daw-track name="A" volume="0.8"></daw-track>',
+    });
+    mounted.push(editor);
+    await settle(editor);
+    const api = editor as unknown as {
+      updateTrack: (id: string, p: object) => void;
+      addTrack: (c: object) => Promise<string>;
+      _pending: Map<string, { mix?: { volume: number; pan: number } }>;
+    };
+    const track = editor.querySelector('daw-track') as unknown as El & { trackId: string };
+    api.updateTrack(track.trackId, { volume: 'abc', pan: '0.3' });
+    expect(track.volume).toBe(0.8);
+    expect(track.pan).toBe(0.3);
+    void api.addTrack({ volume: 'abc', pan: 2 }).catch(() => {});
+    const declared = [...api._pending.entries()].find(([, entry]) => entry.mix)!;
+    expect(declared[1].mix).toMatchObject({ volume: 1, pan: 0 });
+    api.updateTrack(declared[0], { volume: '0.2', pan: 'x' });
+    expect(api._pending.get(declared[0])!.mix).toMatchObject({ volume: 0.2, pan: 0 });
+    expect(invalidWarnings(warn)).toEqual([
+      '[dawcore] editor.updateTrack volume "abc" is invalid — ignored',
+      '[dawcore] editor.addTrack volume "abc" is invalid — ignored',
+      '[dawcore] editor.addTrack pan 2 is invalid — ignored',
+      '[dawcore] editor.updateTrack pan "x" is invalid — ignored',
+    ]);
+  });
+
+  it('editor.addTrack names a midi field in its warning; updateClip does not check the fades it ignores', async () => {
+    const editor = await mountLive();
+    const warn = silence();
+    const api = editor as unknown as {
+      addTrack: (c: object) => Promise<string>;
+      updateClip: (t: string, c: string, p: object) => void;
+    };
+    void api.addTrack({ kind: 'midi', midi: { notes: [], channel: 20 } }).catch(() => {});
+    const track = editor.querySelector('daw-track') as unknown as El & { trackId: string };
+    const clip = editor.querySelector('daw-clip') as unknown as El & { clipId: string };
+    api.updateClip(track.trackId, clip.clipId, { fadeIn: 'abc' });
+    expect(invalidWarnings(warn)).toEqual([
+      '[dawcore] editor.addTrack midi channel 20 is invalid — ignored',
+    ]);
   });
 
   it('editor.updateTrack drops an invalid volume and pan with a warning, and applies the rest', async () => {

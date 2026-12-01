@@ -239,3 +239,13 @@ describe('requestedNumber: refused with a warning (data values)', () => {
     );
   });
 });
+
+describe('withValidNumbers', () => {
+  it('gives back the same object when nothing is refused, and -0 as 0', async () => {
+    const { withValidNumbers, TRACK_NUMBERS } = await import('../utils/number-specs');
+    const config = { volume: 0.5, name: 'A' };
+    expect(withValidNumbers(config, TRACK_NUMBERS, 'call')).toBe(config);
+    const checked = withValidNumbers({ pan: -0 }, TRACK_NUMBERS, 'call');
+    expect(Object.is(checked.pan, 0)).toBe(true);
+  });
+});

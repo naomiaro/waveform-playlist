@@ -156,7 +156,12 @@ import {
   strictIntegerFrom,
   waveformNumbers,
 } from '../utils/html-numbers';
-import { CLIP_NUMBERS, TRACK_NUMBERS, withValidNumbers } from '../utils/number-specs';
+import {
+  CLIP_NUMBERS,
+  TRACK_NUMBERS,
+  UPDATED_CLIP_NUMBERS,
+  withValidNumbers,
+} from '../utils/number-specs';
 import type { DataNumberSpec, DrawnNumberSpec, NumberRule } from '../utils/html-numbers';
 
 /** Height of the ruler band — single source for the ruler element and the header row. */
@@ -3786,9 +3791,18 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Adapter is the source of truth — it may ignore the request.
     adapter.setPpqn?.(this._ppqn);
     // Copied only when it is one (the PlayoutAdapter type requires it): the
-    // page's ppqn is not replaced by the default, and the warning of an
-    // invalid one would name <daw-editor ppqn> for the adapter's value.
+    // page's ppqn is not replaced by the default, and the setter's warning
+    // would name <daw-editor ppqn> for the adapter's value. The engine is
+    // given the editor's as its fallback, so an adapter with none agrees with
+    // the editor (the engine prefers any value the adapter has, #985).
     if (numberUnder(adapter.ppqn, PPQN.rule) !== null) this.ppqn = adapter.ppqn;
+    else
+      console.warn(
+        "[dawcore] the adapter's ppqn " +
+          String(adapter.ppqn) +
+          ' is not a whole number of 1 or more; <daw-editor> keeps ' +
+          this._ppqn
+      );
 
     const engine = new EditorEngine({
       adapter,
@@ -3796,6 +3810,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       sampleRate: adapter.audioContext.sampleRate,
       samplesPerPixel: this.samplesPerPixel,
       bpm: this._bpm,
+      ppqn: this._ppqn,
       zoomLevels: [256, 512, 1024, 2048, 4096, 8192, this.samplesPerPixel]
         .filter((v, i, a) => a.indexOf(v) === i)
         .sort((a, b) => a - b),
@@ -4020,10 +4035,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     const clipConfigs: ClipConfig[] = [...(config.clips ?? [])];
     if (config.midi) {
+      // Checked here, so a warning names the midi field (`editor.addTrack midi
+      // channel 20`), not the clip field it becomes.
+      const midi = withValidNumbers(
+        { channel: config.midi.channel, program: config.midi.program },
+        { channel: CLIP_NUMBERS.midiChannel, program: CLIP_NUMBERS.midiProgram },
+        'editor.addTrack midi'
+      );
       clipConfigs.push({
         midiNotes: config.midi.notes,
-        midiChannel: config.midi.channel,
-        midiProgram: config.midi.program,
+        midiChannel: midi.channel,
+        midiProgram: midi.program,
       });
     }
     const descriptor: StoredTrackDescriptor = {
@@ -4518,7 +4540,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   updateClip(trackId: string, clipId: string, given: Partial<ClipConfig>): void {
     // A number field the rules refuse is left out, with a warning (#980).
-    const partial = withValidNumbers(given, CLIP_NUMBERS, 'editor.updateClip');
+    const partial = withValidNumbers(given, UPDATED_CLIP_NUMBERS, 'editor.updateClip');
     if (!this._isEntered(trackId)) {
       console.warn('[dawcore] updateClip: no track found for id "' + trackId + '"');
       return;

@@ -220,11 +220,15 @@ export class DawAnnotationElement extends LitElement {
       this._hasRendered = true;
       return;
     }
+    // start and end are recorded on every set (hasChanged), so compare the
+    // value they had: the event says the annotation changed, as documented.
+    const changedValue = (key: 'start' | 'end' | 'startTick' | 'endTick') =>
+      changed.has(key) && changed.get(key) !== this[key];
     if (
-      changed.has('start') ||
-      changed.has('end') ||
-      changed.has('startTick') ||
-      changed.has('endTick')
+      changedValue('start') ||
+      changedValue('end') ||
+      changedValue('startTick') ||
+      changedValue('endTick')
     ) {
       this.dispatchEvent(
         new CustomEvent('daw-annotation-update', {
