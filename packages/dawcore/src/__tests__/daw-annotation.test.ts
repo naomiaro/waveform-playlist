@@ -274,10 +274,11 @@ describe('<daw-annotation> live (entered in its track)', () => {
     expect(t.startTick).toBe(2880);
   });
 
-  it('clearing a tick makes it seconds-based at its current seconds', () => {
+  it('clearing a tick makes it seconds-based at its current seconds', async () => {
     const t = child(track, 't');
     expect(t.isTickBased).toBe(true);
     t.startTick = null;
+    await (t as unknown as Updating).updateComplete; // the half state is checked after the task's sets
     expect(t.isTickBased).toBe(false);
     expect(t.startTick).toBeNull();
     expect(t.start).toBe(3);
@@ -296,6 +297,41 @@ describe('<daw-annotation> live (entered in its track)', () => {
       lines: ['tick'],
     });
     expect(t.getAttribute('start-tick')).toBe('2880');
+  });
+
+  it('a two-step tick set in one task passes through the half state without a warning', async () => {
+    const t = child(track, 't');
+    a.startTick = 100;
+    a.endTick = 200; // seconds-based -> tick-based
+    t.startTick = null;
+    t.endTick = null; // tick-based -> seconds-based
+    await (a as unknown as Updating).updateComplete;
+    await (t as unknown as Updating).updateComplete;
+    expect(a.isTickBased).toBe(true);
+    expect(t.isTickBased).toBe(false);
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes('only one of'))).toEqual([]);
+  });
+
+  it('a set after a removal changes the declaration; a move through a fragment carries it (R14)', async () => {
+    a.remove();
+    a.start = 1.5; // still linked until the flush: declaration and request
+    expect(a.getAttribute('start')).toBe('1');
+    await flush();
+    await flush(); // the judgement: the annotation left with the removal
+    expect(track.annotations.map((x) => x.id)).toEqual(['t']);
+    expect(a.start).toBe(1.5); // pending: its declaration
+    // A same-task move through a fragment carries a set made on the way.
+    const other = await makeTrack('');
+    const t = child(track, 't');
+    t.start = 3.25;
+    const fragment = document.createDocumentFragment();
+    fragment.append(t);
+    t.end = 4.5;
+    other.append(fragment);
+    expect(other.annotations).toEqual([
+      { id: 't', start: 3.25, end: 4.5, startTick: 2880, endTick: 3840, lines: ['tick'] },
+    ]);
+    expect(t.getAttribute('end')).toBe('4');
   });
 
   it('id change on a live element re-keys at the next flush', () => {

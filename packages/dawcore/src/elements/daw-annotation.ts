@@ -1,5 +1,5 @@
 import { LitElement, css } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement } from 'lit/decorators.js';
 import type { AnnotationData } from '@waveform-playlist/core';
 import {
   STRICT_NON_NEGATIVE,
@@ -27,6 +27,8 @@ const tick = (attribute: string): DataNumberSpec => ({
 
 type TickKey = 'startTick' | 'endTick';
 type DataKey = 'start' | 'end' | TickKey;
+
+const DATA_KEYS: readonly DataKey[] = ['start', 'end', 'startTick', 'endTick'];
 
 const SPECS: Readonly<Record<DataKey, DataNumberSpec>> = {
   start: time('start'),
@@ -86,10 +88,10 @@ export class DawAnnotationElement extends LitElement {
    *  attribute keeps the page's text (#980). A set never writes the
    *  attribute. In an editor, the seconds of a live tick-based annotation are
    *  derived from its ticks: a set is refused with a warning. */
-  // noAccessor: the getter and setter below. @property registers the
-  // observed attribute and replays a value set before the upgrade; the
-  // attribute itself is read by attributeChangedCallback, not by Lit.
-  @property({ noAccessor: true })
+  // Not a Lit @property: Lit's first update reads every property's getter,
+  // and these getters flush the track. The attributes are observed and read
+  // by attributeChangedCallback; a value set before the upgrade is replayed
+  // by the constructor.
   get start(): number {
     const live = this._live();
     return live ? live.start : this._start;
@@ -100,7 +102,6 @@ export class DawAnnotationElement extends LitElement {
   private _start = 0;
 
   /** End time in seconds; read and set as `start` is. */
-  @property({ noAccessor: true })
   get end(): number {
     const live = this._live();
     return live ? live.end : this._end;
@@ -115,7 +116,6 @@ export class DawAnnotationElement extends LitElement {
    * `null` removes it (a live annotation then keeps its current seconds). A
    * value that is not a whole number of 0 or more ("480.5" and "480x" too) is
    * ignored with a warning. A set never writes the attribute. */
-  @property({ noAccessor: true, attribute: 'start-tick' })
   get startTick(): number | null {
     const live = this._live();
     return live ? (live.startTick ?? null) : this._startTick;
@@ -126,7 +126,6 @@ export class DawAnnotationElement extends LitElement {
   private _startTick: number | null = null;
 
   /** Musical end position (ticks). See startTick. */
-  @property({ noAccessor: true, attribute: 'end-tick' })
   get endTick(): number | null {
     const live = this._live();
     return live ? (live.endTick ?? null) : this._endTick;
@@ -135,6 +134,24 @@ export class DawAnnotationElement extends LitElement {
     this._setNumber('endTick', given, false);
   }
   private _endTick: number | null = null;
+
+  static get observedAttributes(): string[] {
+    return [...super.observedAttributes, ...Object.keys(KEY_OF_ATTRIBUTE)];
+  }
+
+  constructor() {
+    super();
+    // A value set before the upgrade is an own property that hides the
+    // accessors: take it off and set it through them. Nothing links an
+    // element before its upgrade, so this changes the declaration (an
+    // attribute present at the upgrade is read after it, and wins).
+    for (const key of DATA_KEYS) {
+      if (!Object.prototype.hasOwnProperty.call(this, key)) continue;
+      const value: unknown = (this as Record<string, unknown>)[key];
+      delete (this as Record<string, unknown>)[key];
+      this._setNumber(key, value, false);
+    }
+  }
 
   /** A data attribute's change changes the declaration; while the element is
    *  live it is also a request. The same text again is no change (R3). */
@@ -149,22 +166,32 @@ export class DawAnnotationElement extends LitElement {
   }
 
   /**
-   * One set of a number; a refused value changes nothing (#980). From the
-   * attribute, or while not live, it changes the declaration; while live it is
-   * a synchronous request to the store the element is linked to (no flush).
+   * One set of a number; a refused value changes nothing (#980). While live it
+   * is a synchronous request to the store the element is linked to (no flush).
+   * It changes the declaration when it comes from the attribute, when the
+   * element is not live, and (R14) when the element is not a direct child of
+   * a track: a set right after a removal stays in the declaration, and is
+   * also a request so that a move through a fragment in this task carries it.
    */
   private _setNumber(key: DataKey, given: unknown, fromAttribute: boolean): void {
     const value = requestedNumber(given, SPECS[key]);
     if (value === undefined) return;
     const owner = ownerOf(this);
-    if (fromAttribute || !owner) this._declare(key, value);
-    const target = owner?.requestTarget(this);
+    // No target while live: a take-over in progress yields the link (inside a flush).
+    const target = owner?.requestTarget(this) ?? null;
+    if (fromAttribute || !target || !this._inTrack()) this._declare(key, value);
     if (!owner || !target) return;
     const seconds = key === 'start' || key === 'end';
     if (seconds && this._secondsAreDerived(owner, target)) return;
     owner.request(this, requestOf(key, value));
-    const after = seconds ? null : owner.requestTarget(this);
-    if (after) this._warnIfHalfTick(after, after.id);
+    // updated() checks the half state once the task's sets are in.
+    if (!seconds) this.requestUpdate();
+  }
+
+  /** A direct child of a `<daw-annotation-track>` (one with an owner). */
+  private _inTrack(): boolean {
+    const parent = this.parentElement;
+    return parent !== null && ownerForHost(parent) !== undefined;
   }
 
   private _declare(key: DataKey, value: number | null): void {
@@ -320,10 +347,16 @@ export class DawAnnotationElement extends LitElement {
   }
 
   protected updated(): void {
-    // A half-declared tick pair warns once. Lifecycle code reads the private
-    // declaration, never the getters (they flush the track).
-    const ticks = { startTick: this._startTick, endTick: this._endTick };
-    this._warnIfHalfTick(ticks, this._declaredId());
+    // A half tick pair warns once, checked after the task's sets (as two sets
+    // in a row pass through one). Lifecycle code never reads the getters
+    // (they flush the track): the store's values without a flush while live,
+    // else the private declaration.
+    const live = ownerOf(this)?.requestTarget(this) ?? null;
+    if (live) this._warnIfHalfTick(live, live.id);
+    else {
+      const ticks = { startTick: this._startTick, endTick: this._endTick };
+      this._warnIfHalfTick(ticks, this._declaredId());
+    }
   }
 }
 

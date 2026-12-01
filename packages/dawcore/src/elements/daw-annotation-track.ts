@@ -223,9 +223,11 @@ export class DawAnnotationTrackElement extends LitElement {
    *  and detached children are included, so this does not pair one to one
    *  with `annotations`. */
   get annotationElements(): DawAnnotationElement[] {
-    return Array.from(this.querySelectorAll<DawAnnotationElement>(':scope > daw-annotation')).sort(
-      (a, b) => a.start - b.start
-    );
+    // Each `start` read flushes: read each once, then sort.
+    const children = this.querySelectorAll<DawAnnotationElement>(':scope > daw-annotation');
+    return Array.from(children, (el) => ({ el, start: el.start }))
+      .sort((a, b) => a.start - b.start)
+      .map(({ el }) => el);
   }
 
   // --- Selection (UI state, kept by the owner: never an attribute) ---
@@ -341,7 +343,8 @@ export class DawAnnotationTrackElement extends LitElement {
   private _activeAnnotation(): AnnotationData | null {
     const id = this.activeAnnotationId;
     if (id === null) return null;
-    return this.annotations.find((a) => a.id === id) ?? null;
+    const active = this._owner.list().find((a) => a.id === id);
+    return active ? copyAnnotation(active) : null;
   }
 
   private _hostEditor(): AnnotationHostEditor | null {
