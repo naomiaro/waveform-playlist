@@ -190,6 +190,7 @@ describe('<daw-annotation-track height>', () => {
       const heightWarnings = warn.mock.calls.filter((c) => String(c[0]).includes('height'));
       expect(heightWarnings).toHaveLength(1);
       expect(String(heightWarnings[0][0])).toContain('32');
+      expect(String(heightWarnings[0][0])).toContain('not a finite number above 0');
       editor.remove();
     }
   );

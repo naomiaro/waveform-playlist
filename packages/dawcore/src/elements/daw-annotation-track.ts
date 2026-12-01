@@ -458,7 +458,7 @@ export class DawAnnotationTrackElement extends LitElement {
     console.warn(
       '[dawcore] daw-annotation-track: height "' +
         given +
-        '" is not a number above 0; the lane is drawn ' +
+        '" is not a finite number above 0; the lane is drawn ' +
         ANNOTATION_LANE_HEIGHT +
         ' px high'
     );
