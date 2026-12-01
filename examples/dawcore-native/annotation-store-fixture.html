@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>dawcore annotation store: parse-time fixture</title>
+  <!--
+    Test fixture for e2e/dawcore-annotation-store.spec.ts (not a demo page).
+    The definitions are registered BEFORE the parser reaches the markup below,
+    so the parser creates defined elements and runs microtask checkpoints
+    between a <daw-annotation>'s start tag and its text (#983, "Entry").
+
+    How: the module is async, so it runs as soon as it has loaded, and the
+    classic script after it blocks the parser until its response arrives. The
+    spec holds that response (page.route) until the module has called
+    window.__annotationStoreDefined. Opened by hand, nothing holds it and the
+    definitions may come after the markup.
+  -->
+  <script type="module" async src="./annotation-store-fixture.js"></script>
+  <script src="/annotation-store-fixture-hold.js"></script>
+</head>
+<body>
+  <daw-annotation-track id="parsed">
+    <daw-annotation id="p1" start="0" end="1">First line</daw-annotation>
+    <daw-annotation id="p2" start="1" end="2">Second line</daw-annotation>
+    <daw-annotation id="p3" start="2" end="3">Third line</daw-annotation>
+  </daw-annotation-track>
+</body>
+</html>
