@@ -164,6 +164,65 @@ describe('<daw-editor> annotation lanes', () => {
     editor.remove();
   });
 
+  it('the sweep runs on a store change, on registration, on ppqn and on tempo callback changes', async () => {
+    const warn = vi.spyOn(console, 'warn');
+    const editor = await makeEditor();
+    editor.innerHTML +=
+      '<daw-annotation-track id="ticks">' +
+      '<daw-annotation id="t1" start="7" end="8" start-tick="960" end-tick="1920"></daw-annotation>' +
+      '</daw-annotation-track>';
+    await flush();
+    await editor.updateComplete;
+    const el = editor.querySelector('#t1') as HTMLElement & {
+      start: number;
+      end: number;
+      startTick: number | null;
+    };
+    // Registration: 120 BPM, ppqn 960: 960 ticks = 0.5 s (the declared 7–8 s is replaced).
+    expect(el.start).toBeCloseTo(0.5);
+    expect(el.end).toBeCloseTo(1);
+    // A store change (a page request): derived in the same task.
+    el.startTick = 480;
+    expect(el.start).toBeCloseTo(0.25);
+    // ppqn: 480 ticks per quarter, so 480 ticks = 0.5 s and 1920 = 2 s.
+    editor.ppqn = 480;
+    expect(el.start).toBeCloseTo(0.5);
+    expect(el.end).toBeCloseTo(2);
+    // The tempo callbacks (both set: a variable-tempo map). While only one is
+    // set the sweep waits: no missing-callback warning.
+    editor.ticksToSeconds = (t: number) => t / 100;
+    editor.secondsToTicks = (s: number) => s * 100;
+    expect(el.start).toBeCloseTo(4.8);
+    expect(el.end).toBeCloseTo(19.2);
+    const missing = warn.mock.calls.filter((c) => String(c[0]).includes('Both callbacks'));
+    expect(missing).toEqual([]);
+    // The attributes keep the page's declaration; the sweep never asked the
+    // element (decision 7 would have refused it with a warning).
+    expect(el.getAttribute('start')).toBe('7');
+    const derived = warn.mock.calls.filter((c) => String(c[0]).includes('derived from'));
+    expect(derived).toEqual([]);
+    editor.remove();
+  });
+
+  it('box-label id hides generated ids', async () => {
+    const editor = await makeEditor();
+    const uuidForm = 'annotation-0f8fad5b-d9cb-469f-a165-70867728950e';
+    editor.innerHTML +=
+      '<daw-annotation-track id="s" box-label="id">' +
+      '<daw-annotation id="annotation-1" start="0" end="1">a</daw-annotation>' +
+      '<daw-annotation start="1" end="2">b</daw-annotation>' +
+      `<daw-annotation id="${uuidForm}" start="2" end="3">c</daw-annotation>` +
+      '<daw-annotation id="x" start="3" end="4">d</daw-annotation>' +
+      '</daw-annotation-track>';
+    await flush();
+    await editor.updateComplete;
+    const labels = [...editor.shadowRoot!.querySelectorAll('.annotation-box-text')].map((s) =>
+      s.textContent?.trim()
+    );
+    expect(labels).toEqual(['annotation-1', '2', '3', 'x']);
+    editor.remove();
+  });
+
   it('box-label="none" renders empty bars even when text exists', async () => {
     const editor = await makeEditor();
     editor.innerHTML +=

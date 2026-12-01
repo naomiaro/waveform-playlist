@@ -52,6 +52,7 @@ describe('AnnotationController', () => {
   afterEach(() => {
     controller.hostDisconnected();
     host.remove();
+    vi.restoreAllMocks();
   });
 
   it('registers connected tracks and reports lane height', () => {
@@ -96,13 +97,62 @@ describe('AnnotationController', () => {
     expect(host.requestUpdate).toHaveBeenCalled();
   });
 
-  it('requests a host update on daw-annotation-update bubbling through the host', async () => {
+  it("requests a host update on a change of the track's store (#983)", () => {
     host.requestUpdate.mockClear();
     const el = track.querySelector('daw-annotation')! as HTMLElement & { end: number };
-    await (el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
     el.end = 5;
-    await (el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+    // The subscription runs synchronously in the store's commit.
     expect(host.requestUpdate).toHaveBeenCalled();
+  });
+
+  it('sets isDrawnByEditor while it draws a track, and clears it on removal and on disconnect (#983)', async () => {
+    expect(track.isDrawnByEditor).toBe(true);
+    track.remove();
+    await flush();
+    expect(track.isDrawnByEditor).toBe(false);
+    host.appendChild(track);
+    controller.handleTrackConnected(track);
+    expect(track.isDrawnByEditor).toBe(true);
+    controller.hostDisconnected();
+    expect(track.isDrawnByEditor).toBe(false);
+    // Unsubscribed: a store change asks for no update.
+    host.requestUpdate.mockClear();
+    (track.querySelector('daw-annotation') as HTMLElement & { end: number }).end = 6;
+    expect(host.requestUpdate).not.toHaveBeenCalled();
+  });
+
+  it('the sweep skips NaN with a warning and does not loop', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // 960 ticks give NaN, 480 give -1; anything else is 960 ticks per second.
+    host._ticksToSeconds = vi.fn((t: number) => (t === 960 ? NaN : t === 480 ? -1 : t / 960));
+    const tickEl = (id: string, startTick: number, endTick: number) => {
+      const el = document.createElement('daw-annotation') as HTMLElement & {
+        start: number;
+        end: number;
+      };
+      el.id = id;
+      el.setAttribute('start', '2');
+      el.setAttribute('end', '4');
+      el.setAttribute('start-tick', String(startTick));
+      el.setAttribute('end-tick', String(endTick));
+      return el;
+    };
+    const t = tickEl('t', 1920, 960); // only the end is unusable
+    const u = tickEl('u', 480, 2880); // only the start is unusable
+    track.append(t, u);
+    await flush();
+    const commits = vi.fn();
+    const off = track.annotationStore.subscribe(commits);
+    controller.deriveSecondsCaches();
+    controller.deriveSecondsCaches();
+    off();
+    expect(commits).not.toHaveBeenCalled();
+    expect([t.start, t.end, u.start, u.end]).toEqual([2, 4, 2, 4]);
+    const messages = warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('tick'));
+    expect(messages).toEqual([
+      '[dawcore] daw-annotation "t": tick-to-seconds gave NaN — seconds left as they are',
+      '[dawcore] daw-annotation "u": tick-to-seconds gave -1 — seconds left as they are',
+    ]);
   });
 
   it('derives seconds caches for tick-based annotations (write-only-on-change)', async () => {
@@ -216,14 +266,14 @@ describe('AnnotationController: its host listeners (D8, #848)', () => {
     const probe = probeListeners(host);
     const controller = new AnnotationController(host as never);
     controller.hostConnected();
-    expect(probe.live()).toBe(5);
+    expect(probe.live()).toBe(3);
     controller.hostDisconnected();
     expect(probe.live()).toBe(0);
-    host.dispatchEvent(new CustomEvent('daw-annotation-update'));
+    host.dispatchEvent(new CustomEvent('daw-annotation-select'));
     expect(host.requestUpdate).not.toHaveBeenCalled();
     controller.hostConnected();
-    expect(probe.live()).toBe(5);
-    host.dispatchEvent(new CustomEvent('daw-annotation-update'));
+    expect(probe.live()).toBe(3);
+    host.dispatchEvent(new CustomEvent('daw-annotation-select'));
     expect(host.requestUpdate).toHaveBeenCalledTimes(1);
     controller.hostDisconnected();
     expect(probe.live()).toBe(0);
