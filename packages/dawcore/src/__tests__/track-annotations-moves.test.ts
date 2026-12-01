@@ -120,6 +120,57 @@ describe('TrackAnnotations: moves between tracks', () => {
     expect(b.owner.list()).toEqual([{ id: 'm', start: 1, end: 2, lines: ['text'] }]);
   });
 
+  it('a take-over a page subscriber makes possible during the dry run is still released', () => {
+    // B's own `x` waits to move into D; B's child e2 (live in A as x) waits behind it.
+    const e1 = ann('k', 1, 2, 'e1');
+    const e2 = ann('x', 3, 4, 'e2');
+    const a = track(e1, e2);
+    const mover = ann('x', 5, 6, 'mover');
+    const b = track(mover);
+    const holder = ann('x', 7, 8, 'holder');
+    const d = track(holder);
+    a.owner.list();
+    b.owner.list();
+    d.owner.list();
+    d.host.append(mover);
+    b.owner.list();
+    // A drag on e2 moved its start; A's drag handler puts edges back in onBeforeRemove.
+    a.owner.request(e2, { start: 3.5 });
+    const released: string[][] = [];
+    a.owner.onBeforeRemove((removed) => {
+      released.push([...removed]);
+      if (removed.has('x')) {
+        a.owner.write((current) => current.map((n) => (n.id === 'x' ? { ...n, start: 3 } : n)));
+      }
+      if (removed.has('k')) {
+        a.owner.write((current) => current.map((n) => (n.id === 'k' ? { ...n, end: 2 } : n)));
+      }
+    });
+    // During the cancel's notification a page subscriber frees `x` in D and reads D:
+    // D takes B's mover, and B's `x` leaves while B is still flushing.
+    let done = false;
+    a.owner.subscribe(() => {
+      if (done) return;
+      done = true;
+      holder.remove();
+      d.owner.list();
+    });
+    b.host.append(e1, e2);
+    expect(b.owner.list().map((n) => `${n.id}:${n.lines[0]}:${n.start}`)).toEqual([
+      'k:e1:1',
+      'x:e2:3',
+    ]);
+    expect(released).toEqual([['k'], ['x']]);
+    expect(a.owner.list()).toEqual([]);
+    expect(d.owner.list().map((n) => n.lines[0])).toEqual(['mover']);
+    expect(ownerOf(e2)).toBe(b.owner);
+    expect(ownerOf(mover)).toBe(d.owner);
+    // B does not keep the taken mover as a move of its own: its judgement settles.
+    vi.runAllTimers();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(b.owner.list().map((n) => n.id)).toEqual(['k', 'x']);
+  });
+
   it('an old-track onBeforeRemove write to the new store survives the take-over (fix 6)', () => {
     const el = ann('m', 1, 2);
     const a = track(el);

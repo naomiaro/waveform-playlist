@@ -233,17 +233,13 @@ export abstract class TrackFlush {
     this.needsFlush = false;
     const children = annotationChildren(this.host);
     const childSet = new Set(children);
-    const { moveOuts, removals } = splitLeavers(this.self, this.links.map.keys(), childSet);
+    const leavers = splitLeavers(this.self, this.links.map.keys(), childSet);
+    const { removals } = leavers;
     // R7: before the list is read, so a drag cancel's write lands before this flush's.
     const removedIds = removals.map((el) => this.links.idOf(el) as string);
     if (removedIds.length > 0) this.beforeRemove.emit(new Set(removedIds));
     const views = childViews(this.host, children);
-    // R7 for take-overs: a dry run names them, and their tracks cancel drags now; the
-    // real plan below peeks the values after that, so one path carries them. Only
-    // library writes (values, never ids) run here, so it enters the same elements.
-    for (const el of this.takeOvers(this.plan(views, moveOuts, mode).links)) {
-      linkOwners.get(el)?.collectRelease(el);
-    }
+    const moveOuts = this.releaseTakeOvers(views, leavers.moveOuts, mode);
     // Fix 6: from here to the commit no other code runs, so it replaces the list it read.
     const before = this.store.getAnnotations();
     const text = this.links.textPatches();
@@ -278,6 +274,29 @@ export abstract class TrackFlush {
       detached: this.detached,
       mode,
     });
+  }
+
+  /**
+   * R7 for take-overs: a dry run names them, and their tracks cancel drags now; the real
+   * plan peeks the values after that, so one path carries them. The listeners can let a
+   * page subscriber change other tracks (one of them can take this track's waiting
+   * move-out, which frees its id), so the dry run repeats until every take-over it names
+   * has been released. Returns the move-outs still linked here.
+   */
+  private releaseTakeOvers(
+    views: ReadonlyArray<ChildView<AnnotationChild>>,
+    moveOuts: readonly AnnotationChild[],
+    mode: Mode
+  ): AnnotationChild[] {
+    for (let round = 0; round <= views.length; round++) {
+      const missed = this.takeOvers(this.plan(views, moveOuts, mode).links).filter(
+        (el) => !linkOwners.get(el)?.releasing.has(el)
+      );
+      if (missed.length === 0) break;
+      for (const el of missed) linkOwners.get(el)?.collectRelease(el);
+    }
+    // A move-out another track took meanwhile is no longer this track's.
+    return moveOuts.filter((el) => this.links.idOf(el) !== undefined);
   }
 
   /** Elements a plan enters that are linked in another track. */
