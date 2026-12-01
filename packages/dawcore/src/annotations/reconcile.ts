@@ -1,4 +1,6 @@
 import type { AnnotationData } from '@waveform-playlist/core';
+import { finalId, resolveRekeys } from './rekeys';
+import type { Slot } from './rekeys';
 
 /** A direct <daw-annotation> child as the track sees it at the flush, in DOM order. */
 export interface ChildView<E> {
@@ -32,7 +34,7 @@ export interface ReconcileInput<E> {
 
 export interface ReconcileResult<E> {
   /** Sorted by start (stable), a new array; `current` itself when nothing changed. */
-  next: AnnotationData[];
+  next: readonly AnnotationData[];
   links: Map<E, string>;
   /** Old id → new id, for the re-keys that were applied. */
   renamed: Map<string, string>;
@@ -53,16 +55,6 @@ export interface ReconcileResult<E> {
   selectedCarriedIds: string[];
 }
 
-/** One annotation that survives the removals; `element` is absent when no link names it. */
-interface Slot<E> {
-  annotation: AnnotationData;
-  element?: E;
-  /** The id its element asks for (its own id when unlinked). */
-  wanted: string;
-  /** Its element's DOM index among the children (Infinity when unlinked). */
-  order: number;
-}
-
 /** Who holds an id after the re-keys: an element, or an annotation no link names. */
 type Holder<E> = { element?: E };
 
@@ -71,8 +63,12 @@ type Holder<E> = { element?: E };
  * "Resolution in a flush"): removals, then re-keys until stable, then entries
  * and carried values in DOM order. Pure: the caller commits `next` once.
  *
- * - A carried element enters under its carried id even when its `requestedId`
+ * - An entry takes its id from `requestedId` and its other fields from `declared`.
+ *   A carried element enters under its carried id even when its `requestedId`
  *   differs; that re-key is a later flush's (it is linked by then).
+ * - The re-keys follow the procedure literally: the DOM-order tie-break for a shared
+ *   wanted id comes first, so a cycle a→b, b→a with an earlier element also asking
+ *   for a can end with all three refused; each refused re-key asks again at later flushes.
  * - A link whose id is not in `current` is ignored: the element counts as unlinked.
  * - An annotation of `current` that no link names (a move out of this track that
  *   waits for the other track's decision) is kept as it is and holds its id. An entry
@@ -83,6 +79,7 @@ export function reconcile<E>(input: ReconcileInput<E>): ReconcileResult<E> {
   const accepted = resolveRekeys(slots);
   const holders = new Map<string, Holder<E>>();
   for (const slot of slots) holders.set(finalId(slot, accepted), { element: slot.element });
+  const rekeyRefusals = refusedRekeys(slots, accepted, holders);
 
   const entered = enterChildren(input, slots, holders);
   const renamed = new Map<string, string>();
@@ -95,9 +92,7 @@ export function reconcile<E>(input: ReconcileInput<E>): ReconcileResult<E> {
   for (const [element, id] of entered.links) links.set(element, id);
 
   const unchanged = left.size === 0 && accepted.size === 0 && entered.data.length === 0;
-  const next = unchanged
-    ? (input.current as AnnotationData[])
-    : buildNext(slots, accepted, entered.data);
+  const next = unchanged ? input.current : buildNext(slots, accepted, entered.data);
   const nextIds = new Set(next.map((a) => a.id));
 
   return {
@@ -107,13 +102,9 @@ export function reconcile<E>(input: ReconcileInput<E>): ReconcileResult<E> {
     removed: new Set([...left].filter((id) => !nextIds.has(id))),
     waiting: entered.waiting,
     refused: entered.refused,
-    refusedRekeys: refusedRekeys(slots, accepted, holders),
+    refusedRekeys: rekeyRefusals,
     selectedCarriedIds: entered.selectedCarriedIds,
   };
-}
-
-function finalId<E>(slot: Slot<E>, accepted: ReadonlySet<Slot<E>>): string {
-  return accepted.has(slot) ? slot.wanted : slot.annotation.id;
 }
 
 /** Step 1: the annotation of a linked element that is no longer a child leaves. */
@@ -139,32 +130,6 @@ function applyRemovals<E>(input: ReconcileInput<E>): { slots: Slot<E>[]; left: S
     slots.push({ annotation, element, wanted: input.children[index].requestedId, order: index });
   }
   return { slots, left };
-}
-
-/**
- * Step 2: every re-key starts accepted and is refused while another annotation's
- * final id is the one it wants (an earlier element in DOM order wins a shared
- * wanted id). Refusals only grow, so the loop ends; a cycle a→b, b→a stands.
- */
-function resolveRekeys<E>(slots: readonly Slot<E>[]): Set<Slot<E>> {
-  const accepted = new Set(slots.filter((s) => s.wanted !== s.annotation.id));
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const slot of [...accepted]) {
-      const blocked = slots.some(
-        (other) =>
-          other !== slot &&
-          finalId(other, accepted) === slot.wanted &&
-          (!accepted.has(other) || other.order < slot.order)
-      );
-      if (blocked) {
-        accepted.delete(slot);
-        changed = true;
-      }
-    }
-  }
-  return accepted;
 }
 
 function refusedRekeys<E>(
@@ -198,8 +163,9 @@ interface Entered<E> {
 function enterChildren<E>(
   input: ReconcileInput<E>,
   slots: readonly Slot<E>[],
-  holders: Map<string, Holder<E>>
+  slotHolders: ReadonlyMap<string, Holder<E>>
 ): Entered<E> {
+  const holders = new Map(slotHolders);
   const linked = new Set(slots.map((s) => s.element));
   const entered: Entered<E> = {
     data: [],
@@ -216,7 +182,7 @@ function enterChildren<E>(
       continue;
     }
     const carried = input.carried.get(element);
-    const data = carried ? carried.data : child.declared;
+    const data = carried ? carried.data : declaredEntry(child);
     const holder = holders.get(data.id);
     if (holder) {
       if (input.mode === 'judge' && holder.element !== undefined) {
@@ -232,6 +198,12 @@ function enterChildren<E>(
     if (carried?.wasSelected) entered.selectedCarriedIds.push(data.id);
   }
   return entered;
+}
+
+/** The declaration under the id the child asks for (the same object when they agree). */
+function declaredEntry<E>(child: ChildView<E>): AnnotationData {
+  const { declared, requestedId } = child;
+  return declared.id === requestedId ? declared : { ...declared, id: requestedId };
 }
 
 /** Step 4: kept annotations (renamed ones as new objects), then entries; stable sort by start. */

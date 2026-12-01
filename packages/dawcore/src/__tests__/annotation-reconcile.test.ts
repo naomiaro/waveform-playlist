@@ -201,6 +201,62 @@ describe('reconcile', () => {
       { element: n3, wanted: 'b', heldBy: n2 },
     ]);
     expect([...result.renamed]).toEqual([['a', 'x']]);
+
+    // N3 comes first in the list: one pass accepts its re-key to b before N2's
+    // refusal keeps b, and would list b twice. Only repeating until stable refuses it.
+    const reordered = reconcile(
+      input({
+        current: [ann('c', 0, 1), ann('a', 2, 3), ann('b', 4, 5)],
+        links: new Map([
+          [n3, 'c'],
+          [n1, 'a'],
+          [n2, 'b'],
+        ]),
+        children: [child(n1, 'x'), child(n2, 'x'), child(n3, 'b')],
+        mode: 'judge',
+      })
+    );
+    expect(ids(reordered.next)).toEqual(['c', 'x', 'b']);
+    expect(reordered.refusedRekeys).toEqual([
+      { element: n2, wanted: 'x', heldBy: n1 },
+      { element: n3, wanted: 'b', heldBy: n2 },
+    ]);
+  });
+
+  it('a re-key to the id of an annotation no link names is not applied and not refused', () => {
+    // b's element moved out and the move waits: b is kept, and N1's re-key waits.
+    const n1 = node('N1');
+    const current = [ann('a', 0, 1), ann('b', 2, 3)];
+    for (const mode of ['read', 'judge'] as const) {
+      const result = reconcile(
+        input({ current, links: new Map([[n1, 'a']]), children: [child(n1, 'b')], mode })
+      );
+      expect(result.next).toBe(current);
+      expect(result.refusedRekeys).toEqual([]);
+      expect(result.renamed.size).toBe(0);
+      expect(result.links.get(n1)).toBe('a');
+    }
+  });
+
+  it('a link whose id is not in current is ignored: the element enters', () => {
+    const n1 = node('N1');
+    const result = reconcile(
+      input({
+        current: [],
+        links: new Map([[n1, 'gone']]),
+        children: [child(n1, 'a', ann('a', 0, 1))],
+      })
+    );
+    expect(ids(result.next)).toEqual(['a']);
+    expect([...result.links]).toEqual([[n1, 'a']]);
+    expect(result.removed.size).toBe(0);
+  });
+
+  it('an entry takes its id from requestedId, the other fields from its declaration', () => {
+    const n1 = node('N1');
+    const result = reconcile(input({ children: [child(n1, 'a', ann('other', 3, 4, 'text'))] }));
+    expect(result.next).toEqual([{ ...ann('other', 3, 4, 'text'), id: 'a' }]);
+    expect(result.links.get(n1)).toBe('a');
   });
 
   it('replace-then-remove in one flush enters the new element', () => {
