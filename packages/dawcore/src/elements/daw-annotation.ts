@@ -118,8 +118,9 @@ export class DawAnnotationElement extends LitElement {
     }
   }
 
-  /** A tick set from code writes its attribute, as Lit's `reflect` would; a
-   *  set that came from the attribute leaves the page's text as it is. */
+  /** Every tick set from code writes its attribute, also one that keeps the
+   *  value held (as `canvas.height = 150` does; Lit's `reflect` would skip
+   *  it); a set that came from the attribute leaves the page's text as it is. */
   private _writeTickAttribute(attribute: 'start-tick' | 'end-tick', value: number | null): void {
     if (this._fromAttribute) return;
     if (value === null) this.removeAttribute(attribute);

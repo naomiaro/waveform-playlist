@@ -124,14 +124,25 @@ describe('<daw-annotation start-tick> / end-tick: no default, reflected by the e
     expect(el.endTick).toBe(1920);
   });
 
-  it('a property set writes the attribute, and null removes it', async () => {
+  it.each([
+    ['startTick', 'start-tick'],
+    ['endTick', 'end-tick'],
+  ] as const)('a set of %s writes %s, and null removes it', async (property, attribute) => {
     const el = await connect<Annotation>('<daw-annotation start="1" end="2"></daw-annotation>');
-    el.startTick = 480;
+    el[property] = 480;
     await el.updateComplete;
-    expect(el.getAttribute('start-tick')).toBe('480');
-    el.startTick = null;
+    expect(el.getAttribute(attribute)).toBe('480');
+    el[property] = null;
     await el.updateComplete;
-    expect(el.hasAttribute('start-tick')).toBe(false);
+    expect(el.hasAttribute(attribute)).toBe(false);
+  });
+
+  it('a set from code to the value held still writes it, as canvas.height does', async () => {
+    const el = await connect<Annotation>(
+      '<daw-annotation start="1" end="2" start-tick="0960" end-tick="1920"></daw-annotation>'
+    );
+    el.startTick = 960;
+    expect(el.getAttribute('start-tick')).toBe('960');
   });
 
   it('an attribute change is one daw-annotation-update', async () => {
