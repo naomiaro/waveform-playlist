@@ -32,8 +32,10 @@ interface AnnotationListHostEditor extends HTMLElement {
 }
 
 /**
- * Scrollable text panel over a <daw-annotation-track>'s children — the same
- * <daw-annotation> elements the editor lane renders (single source of truth).
+ * Scrollable text panel over a <daw-annotation-track>'s annotations — the same
+ * store the editor lane draws from (#983). It subscribes to it; a text edit
+ * writes the store and leaves the <daw-annotation> element's text as the page
+ * wrote it.
  * Linked via the `for` attribute (id of the track element).
  */
 @customElement('daw-annotation-list')

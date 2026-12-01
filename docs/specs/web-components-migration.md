@@ -282,12 +282,12 @@ editor.armedTrackIds.forEach((id) => {
 
 | Element                  | Package    | Responsibilities                                                                                                                                                                                                     |
 | ------------------------ | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<daw-annotation-track>` | components | Timeline row containing draggable annotation boxes. Children are `<daw-annotation>` elements. Attributes: `editable`, `link-endpoints`, `continuous-play`, `keyboard-controls`, `box-label`, `name`, `height`.       |
-| `<daw-annotation>`       | components | Single annotation with `start`, `end` (seconds) attributes, optional `start-tick`, `end-tick` (musical position) attributes, and text content. Renders as a box in the track. The track sorts its annotations by `start`; none may overlap or end before it starts (not checked).                                        |
-| `<daw-annotation-list>`  | components | Scrollable text panel. Links to a `<daw-annotation-track>` via `for` attribute — no duplicate data. `time-display` (`'time'` default \| `'bars'`) switches the times column between clock times and bar.beat ranges. |
+| `<daw-annotation-track>` | components | Timeline row containing draggable annotation boxes. Owns its annotations in a store (#983). Children are `<daw-annotation>` elements that declare them. Attributes: `editable`, `link-endpoints`, `continuous-play`, `keyboard-controls`, `box-label`, `name`, `height`.       |
+| `<daw-annotation>`       | components | Declares one annotation: `start`, `end` (seconds) attributes, optional `start-tick`, `end-tick` (musical position) attributes, `id`, and text content, none of which the library writes. Drawn as a box in the track from the track's store. The track sorts its annotations by `start`; none may overlap or end before it starts (not checked).                                        |
+| `<daw-annotation-list>`  | components | Scrollable text panel. Links to a `<daw-annotation-track>` via `for` attribute and reads its store — no duplicate data. `time-display` (`'time'` default \| `'bars'`) switches the times column between clock times and bar.beat ranges. |
 
 ```html
-<!-- Annotations: single source of truth, dual view -->
+<!-- Annotations: declared once, one store in the track, dual view -->
 <daw-editor id="my-editor">
   <daw-annotation-track id="lyrics" editable link-endpoints>
     <daw-annotation start="0.0" end="2.5">First line of lyrics</daw-annotation>
@@ -301,7 +301,7 @@ editor.armedTrackIds.forEach((id) => {
 <daw-annotation-list for="lyrics"></daw-annotation-list>
 ```
 
-Annotations are defined once as `<daw-annotation>` children. The `<daw-annotation-list>` reads from the same elements — edits in either view (dragging a box or editing text) update the shared `<daw-annotation>` attributes.
+Annotations are declared once as `<daw-annotation>` children. The track keeps them in a store, and the lane and `<daw-annotation-list>` both draw from it — edits in either view (dragging a box or editing text) change the store, never the `<daw-annotation>` attributes or text, which stay as the page wrote them (as `<input value>` against `input.value`). Read live values from `annEl.start`, `end`, `startTick`, `endTick`, `annEl.toAnnotationData()`, `track.annotations` and `track.annotationStore`, and save from `track.annotations`. The states and what the page's changes do are under "Element Lifecycle", "The annotation elements".
 
 **Tick authority rule:** an annotation is tick-based iff BOTH `start-tick` and `end-tick` are set — `start`/`end` seconds then become a derived cache the host editor keeps fresh (same pattern as clip `startTick`). Setting only one of the two tick attributes is a half-configured state: it's treated as seconds-based and logs a one-time warning per annotation. Tick edits (boundary drag, `moveStartBoundary`/`moveEndBoundary`) require a host `<daw-editor>` for tempo conversion — calling them on a tick-based annotation with no parent editor warns and is ignored.
 
@@ -599,13 +599,16 @@ name               String    ''       Display label for the editor's controls-co
 height             Number    32       Lane height in whole pixels, read as <canvas height> (the default is not written until a set)
 ```
 
-`editable`, `link-endpoints`, and `continuous-play` map directly to `AnnotationListOptions` from `@waveform-playlist/core`. `keyboard-controls` enables keyboard shortcuts for annotation navigation and boundary editing (see [Keyboard Shortcuts](#keyboard-shortcuts)). `box-label` only affects the timeline lane's box text — `'text'` shows the annotation's text lines joined with spaces (default), `'id'` shows the `id` attribute or a 1-based position fallback, `'none'` renders bare region bars; `<daw-annotation-list>` always shows full text regardless of this setting. `name` mirrors `<daw-track name>` — an empty string (default) renders a blank spacer so setting it is opt-in and doesn't shift layout. `height` is the lane's height in pixels, also the height of its controls-column row; each lane has its own, and the beats grid starts below their sum. It follows `<canvas height>`: the text is read by HTML's integer rules (`"40px"` is 40, `"12.5"` is 12), a number set from JavaScript is cut to whole pixels, a value that gives no whole pixels from 1 to 2147483647 draws 32 (and warns once per element), the property reports the height drawn and the attribute keeps the page's text; every property set writes the drawn value to the attribute. Removing the attribute goes back to 32, and the default is not written onto the markup until a set (Lit's `useDefault`). A change to `height`, `name`, `box-label` or `editable` after the track connected redraws the lane and its controls-column row (#975).
+`editable`, `link-endpoints`, and `continuous-play` map directly to `AnnotationListOptions` from `@waveform-playlist/core`. `keyboard-controls` enables keyboard shortcuts for annotation navigation and boundary editing (see [Keyboard Shortcuts](#keyboard-shortcuts)). `box-label` only affects the timeline lane's box text — `'text'` shows the annotation's text lines joined with spaces (default), `'id'` shows the annotation's id, or a 1-based position when the id is a generated one, `'none'` renders bare region bars; `<daw-annotation-list>` always shows full text regardless of this setting. `name` mirrors `<daw-track name>` — an empty string (default) renders a blank spacer so setting it is opt-in and doesn't shift layout. `height` is the lane's height in pixels, also the height of its controls-column row; each lane has its own, and the beats grid starts below their sum. It follows `<canvas height>`: the text is read by HTML's integer rules (`"40px"` is 40, `"12.5"` is 12), a number set from JavaScript is cut to whole pixels, a value that gives no whole pixels from 1 to 2147483647 draws 32 (and warns once per element), the property reports the height drawn and the attribute keeps the page's text; every property set writes the drawn value to the attribute. Removing the attribute goes back to 32, and the default is not written onto the markup until a set (Lit's `useDefault`). A change to `height`, `name`, `box-label` or `editable` after the track connected redraws the lane and its controls-column row (#975).
 
 **Properties (JS only):**
 
 ```typescript
 annotationTrack.activeAnnotationId: string | null                  // Currently selected annotation
 annotationTrack.annotationShortcuts: AnnotationShortcutMap | null  // Key remapping (null = defaults)
+annotationTrack.annotations: AnnotationData[]                      // Live annotations in start order (fresh copies)
+annotationTrack.annotationStore: Pick<AnnotationStore, 'getAnnotations' | 'subscribe'>  // Read-only store view
+annotationTrack.annotationElements: DawAnnotationElement[]         // Child elements (pending and detached ones too)
 ```
 
 **Methods:**
@@ -627,13 +630,13 @@ annotationTrack.moveEndBoundary(deltaMs: number): void
 
 **Beats-mode variable-tempo limitation (seconds-based annotations only):** a **seconds-based** annotation (no `start-tick`/`end-tick`) positions its lane box with `left = floor(start_seconds * sampleRate / spp)` — using the same `spp` (`_renderSpp`) the beats grid uses. Clip positions in beats mode instead derive pixels from `startTick / ticksPerPixel` directly. Under a **fixed** tempo the two mappings agree, but under **variable tempo** (consumer-supplied `secondsToTicks`/`ticksToSeconds` callbacks with tempo changes), a seconds-based annotation's box drifts out of alignment with the tick-positioned clips and grid. A **tick-based** annotation (both `start-tick` and `end-tick` set) does not have this limitation: its lane box uses the same clip-identical tick math as clips (`round(tick / ticksPerPixel)`), so it stays pixel-exact under variable tempo. Give drifting annotations first-class tick positions (`start-tick`/`end-tick`) to eliminate the limitation.
 
-The editor keeps a tick-based annotation's seconds cache fresh via a sweep (`AnnotationController.deriveSecondsCaches`) that runs on annotation connect/update/select and whenever the engine's reported `bpm` changes on `statechange`. A variable-tempo tempo-map edit that doesn't change the engine's scalar `bpm` (e.g. editing a later tempo-map segment) does not trigger this sweep — the seconds cache re-derives lazily on the next annotation connect/update/select event instead. Temporal-mode rendering always reads this seconds cache, so it's never stale by more than one such event.
+The editor keeps a tick-based annotation's seconds cache fresh via a sweep (`AnnotationController.deriveSecondsCaches`) that runs after every change of a registered track's store, when a track is registered, and when the editor's `bpm`, `ppqn` or tempo callbacks change (the engine's `bpm` on `statechange` too); it writes the store once, and only when a seconds value differs. A variable-tempo tempo-map edit that doesn't change the engine's scalar `bpm` (e.g. editing a later tempo-map segment) does not trigger this sweep — the seconds re-derive on the next store change instead. Temporal-mode rendering reads these seconds, so they are never stale by more than one such change.
 
 **Events (`<daw-annotation>` / `<daw-annotation-track>`):**
 
 ```typescript
 'daw-annotation-connected'; // <daw-annotation> mounted: detail: {annotationId, element}
-'daw-annotation-update'; // start/end or start-tick/end-tick changed (after first render, not on initial mount): detail: {annotationId}
+'daw-annotation-update'; // the annotation's live values changed (start/end, ticks or text; once per task, not on entry): detail: {annotationId}
 'daw-annotation-select'; // activeAnnotationId changed on a track (incl. clear → null): detail: {annotation: AnnotationData | null}
 'daw-annotation-track-connected'; // <daw-annotation-track> mounted: detail: {element}
 'daw-error'; // annotation shortcut action threw: detail: {operation: 'annotation-shortcut', key, error}
@@ -1534,7 +1537,7 @@ An element is linked to the arrangement by id (`trackEl.trackId`, `clipEl.clipId
 
 `src`, `render-mode`, `spectrogramConfig`, fades and `color` are declaration-only: the arrangement has no field for them (`editor.updateTrack()` changes what is drawn; read it from `editor.tracks`). `kind` is live and cannot change after entry: a later change warns, and the attribute keeps what the page wrote. A `<daw-clip>` is linked to its clip by id wherever it sits, so after an Undo of a move it can sit in another track's element and still be live.
 
-No element writes an attribute of its own (#976): a reflected property's default is not written onto the markup (Lit's `useDefault`), so removing the attribute goes back to it; a refused value (`kind="MIDI"`, `start="abc"`, `start-tick="abc"`) keeps the page's text (the tick attributes have a `null` default, which `useDefault` cannot record: the first value would become the default, so the setter writes them instead of Lit's `reflect`); `<daw-annotation-track>` and `<daw-annotation>` hide their text with a shadow root that has no slot, not with a `style`. `<daw-editor time-format>` is the starting format only: `editor.timeFormat` (a pick in `<daw-time-format>` too) never writes it.
+No element writes an attribute of its own (#976): a reflected property's default is not written onto the markup (Lit's `useDefault`), so removing the attribute goes back to it; a refused value (`kind="MIDI"`, `start="abc"`, `start-tick="abc"`) keeps the page's text (`<daw-annotation>` reflects nothing since #983: its attributes are the declaration, a set from code writes none, and a property set before the upgrade wins over the attribute); `<daw-annotation-track>` and `<daw-annotation>` hide their text with a shadow root that has no slot, not with a `style`. `<daw-editor time-format>` is the starting format only: `editor.timeFormat` (a pick in `<daw-time-format>` too) never writes it.
 
 Number attributes (#980): the attribute keeps the page's text whatever it holds. A number that only changes how something is drawn (`wave-height`, `bar-width`, `bar-gap`, `clip-header-height`, `samples-per-pixel`, `ticks-per-pixel`, `<daw-annotation-track height>`) follows `<canvas height>`: an invalid value draws the default, the property reports it, and the text is read leniently (`"64px"` is 64). `<daw-player playback-rate>` falls back to 1 the same way and clamps a number outside 0.25–4. A number that places, mixes or shapes something (`<daw-annotation>` `start` / `end` / ticks, `<daw-clip>` `start` / `duration` / `offset` / `gain` / fades / MIDI, `<daw-track>` `volume` / `pan`, `<daw-editor>` `bpm` / `ppqn`) is refused with a warning and keeps its value, and takes only text that is all a number (`<input type=range>`), so a typo moves nothing; `undefined` set from code is refused too; a live element then sends nothing to the arrangement. `editor.addTrack` / `updateTrack` / `addClip` / `updateClip` check the same numbers and leave an invalid field out. Removing an attribute goes back to its default. The table: `packages/dawcore/COMPONENTS.md`, "Number Attributes".
 
@@ -1558,6 +1561,34 @@ Number attributes (#980): the attribute keeps the page's text whatever it holds.
 | moves the elements with `moveBefore()` | As the moves above; `connectedMoveCallback` keeps the elements' state and announces their new place | As above |
 
 The editor reads its children again when it is put back in the page (a `<daw-track>` or `<daw-clip>` removed meanwhile goes as the observer would have done) and shows the link states then.
+
+### The annotation elements (#983)
+
+`<daw-annotation-track>` owns its annotations in a store; a `<daw-annotation>` child declares one. The elements are linked to an annotation by its id, and no attribute or text is ever written by the library.
+
+| State | When | Properties read (`annotationId`, `start`, `end`, `startTick`, `endTick`, `toAnnotationData()`) | A property set / attribute change / text change |
+|---|---|---|---|
+| **pending** | Not a direct child of a defined `<daw-annotation-track>`, or waiting to enter | The declaration | Changes the declaration: what it enters with |
+| **live** | It entered its track's store | The store | A request to the store: synchronous for the number attributes and properties, at the next flush for text and `id`; the attribute and text keep what the page wrote, and a refused value changes nothing |
+| **detached** | A direct child of a track that refused it (another element holds its id; at entry or on a move) | The declaration | Changes the declaration only; one warning; `:state(detached)` |
+
+A detached element does not enter by itself when the id becomes free: remove it and add it again. An element's reads flush the track first, so the page sees its own changes in the same task; a refusal is final at the end of the task, not before.
+
+| The page… | Result |
+|---|---|
+| parses or appends a `<daw-annotation>` inside a track | It enters the store from its declaration, in start order; refused (detached, one warning) when another element of the track holds its id |
+| sets `start` / `end` / `startTick` / `endTick` on a live element, as an attribute or a property | A request: the annotation changes; a property set writes no attribute. In an editor the seconds of a tick-based annotation are derived from its ticks, so a set of them is refused with a warning |
+| changes a live element's text or `id` | A request: the text becomes the annotation's `lines`; an `id` change re-keys the annotation, and several re-keys of one task are judged together |
+| removes a live element | Its annotation leaves the store (a pending or detached element changes no store) |
+| moves a live element within its track | Nothing |
+| moves a live element into another `<daw-annotation-track>` | The annotation moves with its live values; refused when the id is held there: the annotation is dropped from the old track and the element is detached in the new one (a refused `<daw-clip>` move leaves the clip live) |
+| removes an element and puts it back in a later task | It enters from its declaration (a move inside one task keeps the edits) |
+| removes or reparents the `<daw-annotation-track>` | The track keeps its store and still sees its children change; its lane leaves and returns with it |
+| serialises the markup (`cloneNode`, `outerHTML`, `innerHTML`) | The declaration, not the edits: save from `track.annotations` |
+| drags an annotation edge, presses a boundary key, edits text in `<daw-annotation-list>` | The store changes, one write each; no element is written |
+| changes the `id` of an annotation of the track, removes or moves one out, or changes the tempo (`bpm`, `ppqn`, the callbacks) during an edge drag | The drag is cancelled, every touched edge put back first |
+
+A page that rendered the attributes from its own copy of the store has two owners: render the attributes once and read the live values from the track. `daw-annotation-update` fires for any change of an annotation's live values, once per task and not on entry.
 
 ### The track control elements (#485)
 
