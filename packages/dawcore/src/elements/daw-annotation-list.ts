@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { ticksToBarBeat } from '@waveform-playlist/core';
 import type { AnnotationData, MeterEntry } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from './daw-annotation-track';
-import type { DawAnnotationElement } from './daw-annotation';
+import type { IdsChange } from '../annotations/track-flush';
 import type { DawAnnotationSelectDetail, DawTimeUpdateDetail } from '../events';
 import { computePlayingAnnotationId } from '../utils/annotation-playing';
 
@@ -49,13 +49,13 @@ export class DawAnnotationListElement extends LitElement {
   /** Suppress re-render while a row's text is being edited. */
   @state() private _editingId: string | null = null;
 
-  private _activeId: string | null = null;
-  /** Playback-following highlight, separate from `_activeId` (selection) so
+  /** Playback-following highlight, separate from the track's selection so
    *  playback never disturbs selection/keyboard editing. Driven by
    *  daw-timeupdate, cleared on daw-stop, retained on pause. */
   private _playingId: string | null = null;
-  private _observer: MutationObserver | null = null;
-  private _observedTrack: DawAnnotationTrackElement | null = null;
+  /** The track this list is subscribed to, and the way back out of it. */
+  private _watchedTrack: DawAnnotationTrackElement | null = null;
+  private _unwatch: (() => void) | null = null;
   private _warnedMissing = false;
   /** Warn once per resolved `for` target when bars mode can't find a host
    *  editor — reset alongside `_warnedMissing` on `for` change so a
@@ -159,9 +159,7 @@ export class DawAnnotationListElement extends LitElement {
     super.disconnectedCallback();
     this._listeners?.abort();
     this._listeners = null;
-    this._observer?.disconnect();
-    this._observer = null;
-    this._observedTrack = null;
+    this._unwatchTrack();
   }
 
   protected shouldUpdate(): boolean {
@@ -170,7 +168,7 @@ export class DawAnnotationListElement extends LitElement {
   }
 
   protected updated(): void {
-    this._ensureObserver();
+    this._ensureWatching();
     this._syncRowText();
   }
 
@@ -184,7 +182,7 @@ export class DawAnnotationListElement extends LitElement {
    * row is skipped via the _editingId check.
    */
   private _syncRowText(): void {
-    const annotations = this.track?.annotations ?? [];
+    const annotations = this.track?._owner.list() ?? [];
     const spans = this.shadowRoot?.querySelectorAll<HTMLElement>('.annotation-row-text') ?? [];
     spans.forEach((span) => {
       const id = span.dataset.id;
@@ -196,26 +194,44 @@ export class DawAnnotationListElement extends LitElement {
     });
   }
 
-  /** (Re)attach the MutationObserver when the resolved track changes. */
-  private _ensureObserver(): void {
+  /**
+   * (Re)subscribe when the resolved track changes: the owner's store (the data), its
+   * id changes (an edit in progress follows a rename) and the track's own redraw event
+   * (`editable`). The track's attributes and the page's elements are not watched.
+   */
+  private _ensureWatching(): void {
     const track = this.track;
-    if (track === this._observedTrack) return;
-    this._observer?.disconnect();
-    this._observedTrack = track;
+    if (track === this._watchedTrack) return;
+    this._unwatchTrack();
+    this._watchedTrack = track;
     if (!track) return;
-    this._observer = new MutationObserver(() => this.requestUpdate());
-    this._observer.observe(track, {
-      childList: true,
-      subtree: true,
-      characterData: true,
-      attributes: true,
-      attributeFilter: ['start', 'end', 'id', 'editable'],
-    });
+    const redraw = () => this.requestUpdate();
+    const stopStore = track._owner.subscribe(redraw);
+    const stopIds = track._owner.onIdsChanged((change) => this._followEdit(change));
+    track.addEventListener('daw-annotation-track-drawn-change', redraw);
+    this._unwatch = () => {
+      stopStore();
+      stopIds();
+      track.removeEventListener('daw-annotation-track-drawn-change', redraw);
+    };
+  }
+
+  private _unwatchTrack(): void {
+    this._unwatch?.();
+    this._unwatch = null;
+    this._watchedTrack = null;
+  }
+
+  /** A row being edited keeps its id through a rename and is dropped with its annotation. */
+  private _followEdit(change: IdsChange): void {
+    const id = this._editingId;
+    if (id === null) return;
+    if (change.removed.has(id)) this._editingId = null;
+    else this._editingId = change.renamed.get(id) ?? id;
   }
 
   private _onSelect = (e: CustomEvent<DawAnnotationSelectDetail>): void => {
     if (e.target !== this.track) return;
-    this._activeId = e.detail.annotation?.id ?? null;
     this.requestUpdate();
     void this.updateComplete.then(() => {
       const row = this.shadowRoot?.querySelector('.annotation-row.active');
@@ -234,7 +250,7 @@ export class DawAnnotationListElement extends LitElement {
    */
   private _onTimeUpdate = (e: CustomEvent<DawTimeUpdateDetail>): void => {
     if (e.target !== this.track?.closest('daw-editor')) return;
-    const playingId = computePlayingAnnotationId(this.track?.annotations ?? [], e.detail.time);
+    const playingId = computePlayingAnnotationId(this.track?._owner.list() ?? [], e.detail.time);
     if (playingId === this._playingId) return;
     this._playingId = playingId;
     this.requestUpdate();
@@ -285,17 +301,20 @@ export class DawAnnotationListElement extends LitElement {
     return formatAnnotationTime(a.start) + ' – ' + formatAnnotationTime(a.end);
   }
 
-  private _annotationElement(id: string): DawAnnotationElement | null {
-    return this.track?.annotationElements.find((el) => el.annotationId === id) ?? null;
-  }
-
   private _commitEdit(a: AnnotationData, span: HTMLElement): void {
     // A cancel-triggered blur (span.blur() in _cancelEdit) must not commit —
     // cancel already restored the text and cleared _editingId itself.
     if (this._cancelling) return;
+    // The id after any rename seen while editing (null: no focus, or the annotation went).
+    const id = this._editingId ?? a.id;
     this._editingId = null;
-    const el = this._annotationElement(a.id);
-    if (el) el.textContent = span.textContent?.trim() ?? '';
+    const text = span.textContent?.trim() ?? '';
+    const lines = text.length ? text.split('\n') : [''];
+    this._watchedTrack?._owner.write((current) =>
+      current.some((x) => x.id === id && x.lines.join(' ') !== text)
+        ? current.map((x) => (x.id === id ? { ...x, lines } : x))
+        : current
+    );
     this.requestUpdate();
   }
 
@@ -313,7 +332,8 @@ export class DawAnnotationListElement extends LitElement {
 
   render() {
     const track = this.track;
-    const annotations = track?.annotations ?? [];
+    const annotations = track?._owner.list() ?? [];
+    const activeId = track?.activeAnnotationId ?? null;
     const editable = track?.editable ?? false;
     const editor =
       this.timeDisplay === 'bars'
@@ -323,8 +343,7 @@ export class DawAnnotationListElement extends LitElement {
       ${annotations.map(
         (a) => html`
           <div
-            class="annotation-row ${a.id === this._activeId ? 'active' : ''} ${a.id ===
-            this._playingId
+            class="annotation-row ${a.id === activeId ? 'active' : ''} ${a.id === this._playingId
               ? 'playing'
               : ''}"
             @click=${(e: Event) => {
@@ -337,10 +356,10 @@ export class DawAnnotationListElement extends LitElement {
               // row's contenteditable text: browsers dispatch `focus` before
               // `click`, so `_editingId` is already `a.id` by the time this
               // handler runs even though `_onRowClick` (which sets it) never
-              // ran yet. Gating on `_activeId === a.id` too lets that first
+              // ran yet. Gating on the active id too lets that first
               // click through. (Not reproducible via `row.click()` in tests —
               // the DOM method skips the native focus-then-click sequence.)
-              if (this._editingId === a.id && this._activeId === a.id) return;
+              if (this._editingId === a.id && activeId === a.id) return;
               e.stopPropagation();
               this._onRowClick(a);
             }}
