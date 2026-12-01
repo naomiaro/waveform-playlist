@@ -5,6 +5,7 @@ import '../elements/daw-annotation-track';
 import '../elements/daw-annotation-list';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import type { DawAnnotationListElement } from '../elements/daw-annotation-list';
+import { hostOwners } from '../annotations/track-registry';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -266,18 +267,24 @@ describe('<daw-annotation-list>', () => {
   });
 
   it('a track not upgraded yet renders no rows and does not throw', async () => {
-    Object.defineProperty(track, '_owner', { value: undefined, configurable: true });
+    // A plain element with the track's tag: no owner, no `activeAnnotationId`.
+    const owner = hostOwners.get(track)!;
+    hostOwners.delete(track);
     Object.defineProperty(track, 'activeAnnotationId', { value: undefined, configurable: true });
-    list.requestUpdate();
-    await list.updateComplete;
-    expect(list.shadowRoot!.querySelectorAll('.annotation-row')).toHaveLength(0);
+    try {
+      list.requestUpdate();
+      await list.updateComplete;
+      expect(list.shadowRoot!.querySelectorAll('.annotation-row')).toHaveLength(0);
+    } finally {
+      hostOwners.set(track, owner);
+    }
   });
 
   it('a track without an owner at the first render is not subscribed and does not throw', async () => {
     const bare = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
     bare.id = 'bare';
     document.body.appendChild(bare);
-    Object.defineProperty(bare, '_owner', { value: undefined, configurable: true });
+    hostOwners.delete(bare);
     Object.defineProperty(bare, 'activeAnnotationId', { value: undefined, configurable: true });
     const bareList = document.createElement('daw-annotation-list') as DawAnnotationListElement;
     bareList.setAttribute('for', 'bare');

@@ -1,6 +1,12 @@
 /** Pure list helpers of `TrackAnnotations`. Internal. */
 import type { AnnotationData } from '@waveform-playlist/core';
 
+/** An annotation's lines from its text: trimmed and split at newlines; `['']` for no text. */
+export function textToLines(text: string): string[] {
+  const trimmed = text.trim();
+  return trimmed.length > 0 ? trimmed.split('\n') : [''];
+}
+
 /** A page request on a live element's annotation. `null` removes a tick. */
 export interface AnnotationRequest {
   start?: number;

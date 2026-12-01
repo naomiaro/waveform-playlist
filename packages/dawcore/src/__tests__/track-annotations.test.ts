@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { MockInstance } from 'vitest';
 import type { AnnotationData } from '@waveform-playlist/core';
 import { ownerForHost, ownerOf } from '../annotations/track-annotations';
-import { ann, ids, track, useTimers } from './helpers/track-annotations-stub';
+import { ann, ids, linkState, track, useTimers } from './helpers/track-annotations-stub';
 
 const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -24,7 +24,7 @@ describe('TrackAnnotations: entry and reads', () => {
     const el = ann('a', 1, 2, 'one');
     host.appendChild(el);
     expect(owner.list()).toEqual([{ id: 'a', start: 1, end: 2, lines: ['one'] }]);
-    expect(owner.stateOf(el)).toBe('live');
+    expect(linkState(owner, el)).toBe('live');
     expect(ownerOf(el)).toBe(owner);
     expect(ownerForHost(host)).toBe(owner);
   });
@@ -66,7 +66,7 @@ describe('TrackAnnotations: entry and reads', () => {
     wrapper.append(inner);
     const { owner } = track(wrapper);
     expect(owner.list()).toEqual([]);
-    expect(owner.stateOf(inner)).toBe('pending');
+    expect(linkState(owner, inner)).toBe('pending');
     expect(ownerOf(inner)).toBeNull();
   });
 
@@ -202,13 +202,13 @@ describe('TrackAnnotations: ids and the judgement', () => {
     const fresh = ann('x', 3, 4, 'new');
     host.append(fresh);
     owner.list();
-    expect(owner.stateOf(fresh)).toBe('pending');
+    expect(linkState(owner, fresh)).toBe('pending');
     old.remove();
     expect(owner.list()).toEqual([{ id: 'x', start: 3, end: 4, lines: ['new'] }]);
     vi.runAllTimers();
     expect(warn).not.toHaveBeenCalled();
     expect(fresh.detachedFlag).toBe(false);
-    expect(owner.stateOf(fresh)).toBe('live');
+    expect(linkState(owner, fresh)).toBe('live');
   });
 
   it('duplicate id is refused only at the judgement timer, with a warning naming the holder', () => {
@@ -219,13 +219,13 @@ describe('TrackAnnotations: ids and the judgement', () => {
     const dup = ann('x', 5, 6, 'two');
     host.append(dup);
     expect(ids(owner)).toEqual(['x']);
-    expect(owner.stateOf(dup)).toBe('pending');
+    expect(linkState(owner, dup)).toBe('pending');
     expect(warn).not.toHaveBeenCalled();
     expect(dup.detachedFlag).toBe(false);
 
     vi.runAllTimers();
     expect(dup.detachedFlag).toBe(true);
-    expect(owner.stateOf(dup)).toBe('detached');
+    expect(linkState(owner, dup)).toBe('detached');
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
       '[dawcore] daw-annotation "x": another <daw-annotation> in this track holds the id ("x") — not entered'
@@ -236,10 +236,10 @@ describe('TrackAnnotations: ids and the judgement', () => {
     holder.remove();
     expect(owner.list()).toEqual([]);
     vi.runAllTimers();
-    expect(owner.stateOf(dup)).toBe('detached');
+    expect(linkState(owner, dup)).toBe('detached');
     // Leaving the track clears the flag; coming back enters it.
     dup.remove();
-    expect(owner.stateOf(dup)).toBe('pending');
+    expect(linkState(owner, dup)).toBe('pending');
     expect(dup.detachedFlag).toBe(false);
     host.append(dup);
     expect(owner.list()).toEqual([{ id: 'x', start: 5, end: 6, lines: ['two'] }]);
@@ -422,7 +422,7 @@ describe('TrackAnnotations: removals and moves', () => {
     const b = track(holder);
     b.owner.list();
     b.host.append(el);
-    expect(b.owner.stateOf(el)).toBe('live');
+    expect(linkState(b.owner, el)).toBe('live');
     expect(ownerOf(el)).toBe(a.owner);
     a.owner.request(el, { start: 7 });
     expect(b.owner.liveData(el)?.start).toBe(7);
@@ -468,7 +468,7 @@ describe('TrackAnnotations: removals and moves', () => {
       expect(a.owner.list().map((x) => x.id)).toEqual(['k']);
       expect(order).toEqual(['before m', 'new', 'old']);
       expect(ownerOf(el)).toBe(b.owner);
-      expect(b.owner.stateOf(el)).toBe('live');
+      expect(linkState(b.owner, el)).toBe('live');
     }
   );
 
@@ -494,7 +494,7 @@ describe('TrackAnnotations: removals and moves', () => {
     // Until the judgement the move waits: the annotation stays in the old store.
     expect(b.owner.list()).toEqual([{ id: 'x', start: 3, end: 4, lines: ['holder'] }]);
     expect(a.owner.list()).toEqual([{ id: 'x', start: 1, end: 2, lines: ['mover'] }]);
-    expect(b.owner.stateOf(el)).toBe('live');
+    expect(linkState(b.owner, el)).toBe('live');
     expect(b.owner.liveData(el)?.start).toBe(1);
     // The new track sees the text record; the old track, which holds the annotation, applies it.
     el.textContent = 'edited';
@@ -503,7 +503,7 @@ describe('TrackAnnotations: removals and moves', () => {
     vi.runAllTimers();
     expect(a.owner.list()).toEqual([]);
     expect(el.detachedFlag).toBe(true);
-    expect(b.owner.stateOf(el)).toBe('detached');
+    expect(linkState(b.owner, el)).toBe('detached');
     expect(ownerOf(el)).toBeNull();
     expect(b.owner.list()).toEqual([{ id: 'x', start: 3, end: 4, lines: ['holder'] }]);
     expect(warn).toHaveBeenCalledTimes(1);

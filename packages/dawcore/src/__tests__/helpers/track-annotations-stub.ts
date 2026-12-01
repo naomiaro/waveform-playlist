@@ -53,3 +53,12 @@ export const ids = (owner: TrackAnnotations): string[] => owner.list().map((a) =
 export function useTimers(): void {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 }
+
+/**
+ * An element's state as its reads show it: 'live' when it reads live values (linked,
+ * or waiting with a stash), 'detached' when its track refused it, else 'pending'.
+ */
+export function linkState(owner: TrackAnnotations, el: Element): 'live' | 'detached' | 'pending' {
+  if (owner.liveData(el) !== null) return 'live';
+  return (el as StubAnnotation).detachedFlag ? 'detached' : 'pending';
+}

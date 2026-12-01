@@ -52,7 +52,7 @@ export function edgeChangedIds(
     .map((r) => r.id);
 }
 
-export interface MergeBoundaryArgs {
+interface MergeBoundaryArgs {
   current: readonly AnnotationData[];
   snapshot: readonly AnnotationData[];
   results: readonly AnnotationData[];

@@ -7,6 +7,8 @@ import { computePlayingAnnotationId } from '../utils/annotation-playing';
 import { annotationLaneHeight } from '../utils/annotation-lane-height';
 import { derivedSeconds, withDerivedSeconds } from '../annotations/seconds-sweep';
 import { isGeneratedAnnotationId } from '../annotations/generated-id';
+import { trackOwner } from '../annotations/track-annotations';
+import { isTickBased } from '../annotations/boundary-merge';
 
 /** A box's label: the text, nothing, or the id (the 1-based position for a generated id). */
 function boxLabelText(mode: string, a: AnnotationData, index: number): string {
@@ -88,7 +90,10 @@ export class AnnotationController implements ReactiveController {
    * reachable/scrollable. */
   get maxAnnotationEndSeconds(): number {
     return this._tracks.reduce(
-      (max, track) => track.annotations.reduce((m, a) => Math.max(m, a.end), max),
+      (max, track) =>
+        trackOwner(track)
+          .list()
+          .reduce((m, a) => Math.max(m, a.end), max),
       0
     );
   }
@@ -143,7 +148,7 @@ export class AnnotationController implements ReactiveController {
     let changed = false;
     const next = new Map(this._playingIds);
     for (const track of this._tracks) {
-      const playingId = computePlayingAnnotationId(track.annotations, time);
+      const playingId = computePlayingAnnotationId(trackOwner(track).list(), time);
       if (playingId !== (this._playingIds.get(track) ?? null)) {
         next.set(track, playingId);
         changed = true;
@@ -168,8 +173,8 @@ export class AnnotationController implements ReactiveController {
   handleTrackConnected(el: DawAnnotationTrackElement): void {
     if (this._tracks.includes(el)) return;
     this._tracks = [...this._tracks, el];
-    el.isDrawnByEditor = true;
-    const unsubscribe = el._owner.subscribe(() => {
+    el._isDrawnByEditor = true;
+    const unsubscribe = trackOwner(el).subscribe(() => {
       this._sweep(el);
       this._host.requestUpdate();
     });
@@ -189,7 +194,7 @@ export class AnnotationController implements ReactiveController {
   /** The track is no longer drawn here: unsubscribed, and its seconds sets are requests again. */
   private _release(track: DawAnnotationTrackElement): void {
     this._unsubscribers.get(track)?.();
-    track.isDrawnByEditor = false;
+    track._isDrawnByEditor = false;
   }
 
   /**
@@ -206,12 +211,13 @@ export class AnnotationController implements ReactiveController {
 
   private _sweep(track: DawAnnotationTrackElement): void {
     const derived = derivedSeconds(
-      track._owner.list(),
+      trackOwner(track).list(),
       (ticks) => this._host._ticksToSeconds(ticks),
       (id, value) => this._warnUnusable(track, id, value)
     );
     // The values are computed before the write: its callback reads only `current`.
-    if (derived.size > 0) track._owner.write((current) => withDerivedSeconds(current, derived));
+    if (derived.size > 0)
+      trackOwner(track).write((current) => withDerivedSeconds(current, derived));
   }
 
   /** One warning per annotation: a non-finite or negative result leaves its seconds as they are. */
@@ -238,14 +244,9 @@ export class AnnotationController implements ReactiveController {
     sampleRate: number,
     ticksPerPixel: number | null = null
   ): { left: number; width: number } {
-    if (
-      ticksPerPixel !== null &&
-      ticksPerPixel > 0 &&
-      a.startTick !== undefined &&
-      a.endTick !== undefined
-    ) {
-      const left = Math.round(a.startTick / ticksPerPixel);
-      const width = Math.round(a.endTick / ticksPerPixel) - left;
+    if (ticksPerPixel !== null && ticksPerPixel > 0 && isTickBased(a)) {
+      const left = Math.round((a.startTick as number) / ticksPerPixel);
+      const width = Math.round((a.endTick as number) / ticksPerPixel) - left;
       return { left, width };
     }
     const left = Math.floor((a.start * sampleRate) / spp);
@@ -266,7 +267,7 @@ export class AnnotationController implements ReactiveController {
     return this._tracks.map((track) => {
       const activeId = track.activeAnnotationId;
       const playingId = this._playingIds.get(track) ?? null;
-      const annotations = track.annotations;
+      const annotations = trackOwner(track).list();
       return html`
         <div
           class="annotation-lane"

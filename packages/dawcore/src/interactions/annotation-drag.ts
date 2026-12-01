@@ -13,6 +13,7 @@ import {
   tickSpaceData,
 } from '../annotations/boundary-merge';
 import type { EdgeConverters, EdgeUnit } from '../annotations/boundary-merge';
+import { trackOwner } from '../annotations/track-annotations';
 import { DRAG_THRESHOLD } from './constants';
 
 export interface AnnotationDragHost {
@@ -117,7 +118,7 @@ export class AnnotationDragHandler {
 
     const annotationId = box.getAttribute('data-annotation-id') ?? '';
     // The store's list (flushed) at drag start: any annotation can be dragged.
-    const origin = track._owner.list();
+    const origin = trackOwner(track).list();
     const index = origin.findIndex((a) => a.id === annotationId);
     if (index === -1) return;
     const mode: EdgeUnit = isTickBased(origin[index]) ? 'ticks' : 'seconds';
@@ -167,7 +168,7 @@ export class AnnotationDragHandler {
    * Returns the unsubscribe.
    */
   private _watchIds(drag: DragState): () => void {
-    const owner = drag.track._owner;
+    const owner = trackOwner(drag.track);
     const offRemove = owner.onBeforeRemove((ids) => {
       if (this._drag === drag && inSnapshot(drag, (id) => ids.has(id))) {
         this._restoreAndTeardown(drag);
@@ -191,7 +192,7 @@ export class AnnotationDragHandler {
     if (!drag || e.pointerId !== drag.pointerId) return;
     // Flush first: a removal or rename the page made since the last move
     // cancels the drag here, and then this move must not be written.
-    drag.track._owner.list();
+    trackOwner(drag.track).list();
     if (this._drag !== drag) return;
     const deltaPx = e.clientX - drag.startClientX;
     if (Math.abs(deltaPx) >= DRAG_THRESHOLD) drag.moved = true;
@@ -280,7 +281,7 @@ export class AnnotationDragHandler {
     if (edge === null) return;
     const maxSeconds = this._host._annotationClampDuration;
     const convert = this._convert;
-    track._owner.write((current) =>
+    trackOwner(track).write((current) =>
       mergeBoundaryEdges({
         current,
         snapshot,

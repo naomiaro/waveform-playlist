@@ -117,15 +117,16 @@ export class DawAnnotationTrackElement extends LitElement {
 
   // --- The annotations (#983) ---
 
-  /** @internal The owner of this track's annotations, made with the element
-   *  and kept for its life; the editor's controller, the drag and the list
-   *  read it. */
-  readonly _owner: TrackAnnotations = new TrackAnnotations(this);
+  /** The owner of this track's annotations, made with the element and kept
+   *  for its life. Private, so its writes are not in the package's
+   *  declarations: the editor's controller, the drag and the list reach it
+   *  through `trackOwner()`. */
+  private readonly _owner = new TrackAnnotations(this);
 
   /** @internal True while a connected editor's AnnotationController draws
    *  this track (R4: the controller sets and clears it). Decision 7: a seconds
    *  set on a live tick-based annotation is then refused. */
-  isDrawnByEditor = false;
+  _isDrawnByEditor = false;
 
   /** The store's annotations, read-only: `getAnnotations()` (a frozen array,
    *  the same until a change) and `subscribe()`. The page changes annotations

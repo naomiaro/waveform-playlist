@@ -4,7 +4,7 @@ import type { AnnotationChild } from './track-records';
 import { replaceById } from './track-patch';
 
 /** A text request found at a flush: the element's new text and lines. */
-export interface TextPatch {
+interface TextPatch {
   el: AnnotationChild;
   id: string;
   text: string;

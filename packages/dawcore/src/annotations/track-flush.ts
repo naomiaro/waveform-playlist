@@ -21,7 +21,7 @@ import { keepStash, linkOwners, noteChange, splitLeavers } from './track-registr
 import { stashOf, stashValues } from './track-registry';
 import type { TrackAnnotations } from './track-annotations';
 
-export type Mode = 'read' | 'judge';
+type Mode = 'read' | 'judge';
 export type Result = ReconcileResult<AnnotationChild>;
 export type IdsChange = { renamed: ReadonlyMap<string, string>; removed: ReadonlySet<string> };
 type Taken = Array<{ el: AnnotationChild; from: TrackAnnotations; id: string }>;

@@ -115,16 +115,16 @@ describe('AnnotationController', () => {
     expect(host._annotationTrackDropped).toHaveBeenCalledWith(track);
   });
 
-  it('sets isDrawnByEditor while it draws a track, and clears it on removal and on disconnect (#983)', async () => {
-    expect(track.isDrawnByEditor).toBe(true);
+  it('sets _isDrawnByEditor while it draws a track, and clears it on removal and on disconnect (#983)', async () => {
+    expect(track._isDrawnByEditor).toBe(true);
     track.remove();
     await flush();
-    expect(track.isDrawnByEditor).toBe(false);
+    expect(track._isDrawnByEditor).toBe(false);
     host.appendChild(track);
     controller.handleTrackConnected(track);
-    expect(track.isDrawnByEditor).toBe(true);
+    expect(track._isDrawnByEditor).toBe(true);
     controller.hostDisconnected();
-    expect(track.isDrawnByEditor).toBe(false);
+    expect(track._isDrawnByEditor).toBe(false);
     // Unsubscribed: a store change asks for no update.
     host.requestUpdate.mockClear();
     (track.querySelector('daw-annotation') as HTMLElement & { end: number }).end = 6;

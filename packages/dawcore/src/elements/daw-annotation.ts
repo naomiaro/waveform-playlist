@@ -10,7 +10,7 @@ import {
 import { setCustomState } from '../interactions/element-links';
 import { ownerForHost, ownerOf } from '../annotations/track-annotations';
 import type { AnnotationRequest, TrackAnnotations } from '../annotations/track-annotations';
-import { copyAnnotation } from '../annotations/track-patch';
+import { copyAnnotation, textToLines } from '../annotations/track-patch';
 import { isTickBased as hasBothTicks } from '../annotations/boundary-merge';
 import { generateAnnotationId } from '../annotations/generated-id';
 
@@ -66,7 +66,7 @@ function requestOf(key: DataKey, value: number | null): AnnotationRequest {
 
 /** What the element reads of its track (R4: the editor's controller sets it). */
 interface DrawnTrack extends HTMLElement {
-  isDrawnByEditor?: boolean;
+  _isDrawnByEditor?: boolean;
 }
 
 /**
@@ -226,7 +226,7 @@ export class DawAnnotationElement extends LitElement {
   /** Decision 7: in an editor the seconds of a tick-based annotation follow its ticks. */
   private _secondsAreDerived(owner: TrackAnnotations, target: AnnotationData): boolean {
     const track = owner.trackElement as DrawnTrack;
-    if (!hasBothTicks(target) || track.isDrawnByEditor !== true) return false;
+    if (!hasBothTicks(target) || track._isDrawnByEditor !== true) return false;
     if (!this._warnedDerivedSeconds) {
       this._warnedDerivedSeconds = true;
       console.warn(
@@ -281,12 +281,11 @@ export class DawAnnotationElement extends LitElement {
 
   /** @internal The declaration the track enters (`id`: the id it asks for). */
   declaredData(): AnnotationData {
-    const text = this.textContent?.trim() ?? '';
     const data: AnnotationData = {
       id: this._declaredId(),
       start: this._start,
       end: this._end,
-      lines: text.length > 0 ? text.split('\n') : [''],
+      lines: textToLines(this.textContent ?? ''),
     };
     if (this._startTick !== null) data.startTick = this._startTick;
     if (this._endTick !== null) data.endTick = this._endTick;

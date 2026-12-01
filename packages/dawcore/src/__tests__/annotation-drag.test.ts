@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import '../elements/daw-annotation';
 import '../elements/daw-annotation-track';
 import { AnnotationDragHandler } from '../interactions/annotation-drag';
+import { trackOwner } from '../annotations/track-annotations';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import type { SnapTo } from '@waveform-playlist/core';
 import { probeListeners } from './helpers/listener-probe';
@@ -286,7 +287,7 @@ describe('AnnotationDragHandler', () => {
     const commits = vi.fn();
     const off = track.annotationStore.subscribe(commits);
     // The drag writes the store itself, not through the element's requests.
-    const request = vi.spyOn(track._owner, 'request');
+    const request = vi.spyOn(trackOwner(track), 'request');
     handler.onPointerDown(fakePointer(boundary, 300), track);
     handler._onPointerMove(fakePointer(boundary, 250));
     off();

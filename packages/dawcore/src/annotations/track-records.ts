@@ -11,7 +11,7 @@ export interface AnnotationChild extends HTMLElement {
   _setDetached(on: boolean): void;
 }
 
-export function isAnnotationChild(node: Node | null): node is AnnotationChild {
+function isAnnotationChild(node: Node | null): node is AnnotationChild {
   return (
     node instanceof Element &&
     node.localName === 'daw-annotation' &&
@@ -41,7 +41,7 @@ function directChildOf(host: Node, node: Node): Node | null {
   return current;
 }
 
-export interface RecordSummary {
+interface RecordSummary {
   /** Some record concerns this track (an entry, a removal, an id or a text change). */
   relevant: boolean;
   /** Direct annotation children whose text may have changed. */

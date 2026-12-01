@@ -10,11 +10,12 @@ import {
   updateAnnotationBoundaries,
 } from '@waveform-playlist/core';
 import type { AnnotationData } from '@waveform-playlist/core';
-import { edgeChangedIds, mergeBoundaryEdges, tickSpaceData } from './boundary-merge';
+import { edgeChangedIds, isTickBased, mergeBoundaryEdges, tickSpaceData } from './boundary-merge';
 import type { EdgeConverters, EdgeUnit } from './boundary-merge';
+import { withSeconds } from './seconds-sweep';
 
 /** A store write: the next list from `current` alone (spec "The flush"). */
-export type ListWrite = (current: readonly AnnotationData[]) => readonly AnnotationData[];
+type ListWrite = (current: readonly AnnotationData[]) => readonly AnnotationData[];
 
 /** What an editor gives for tempo conversion; any of it may be missing. */
 interface TempoSource {
@@ -33,7 +34,7 @@ export function editorConverters(editor: TempoSource | null): EdgeConverters | n
   };
 }
 
-export interface BoundaryKey {
+interface BoundaryKey {
   /** The store's list, read (flushed) before the key. */
   list: readonly AnnotationData[];
   index: number;
@@ -45,20 +46,6 @@ export interface BoundaryKey {
   /** The editor's tempo; null outside an editor. */
   convert: EdgeConverters | null;
   ppqn: number;
-}
-
-/** `current` with the seconds of the `moved` ids from `results`; `current` when none differ. */
-function mergeSecondsOnly(
-  current: readonly AnnotationData[],
-  results: readonly AnnotationData[],
-  moved: ReadonlySet<string>
-): readonly AnnotationData[] {
-  const byId = new Map(results.filter((r) => moved.has(r.id)).map((r) => [r.id, r]));
-  const next = current.map((a) => {
-    const r = byId.get(a.id);
-    return r && (r.start !== a.start || r.end !== a.end) ? { ...a, start: r.start, end: r.end } : a;
-  });
-  return next.some((a, i) => a !== current[i]) ? next : current;
 }
 
 /** Task 4's merge of the edges the results moved. */
@@ -125,7 +112,8 @@ function secondsKeyWrite(key: BoundaryKey): ListWrite {
   if (key.convert) return mergeWrite(key, list, results, 'seconds', key.convert);
   // No editor, no tempo: the moved seconds alone (a tick stays as it is).
   const moved = new Set(edgeChangedIds(list, results));
-  return (current) => mergeSecondsOnly(current, results, moved);
+  const byId = new Map(results.filter((r) => moved.has(r.id)).map((r) => [r.id, r]));
+  return (current) => withSeconds(current, byId);
 }
 
 /**
@@ -134,6 +122,6 @@ function secondsKeyWrite(key: BoundaryKey): ListWrite {
  */
 export function boundaryKeyWrite(key: BoundaryKey): ListWrite | null {
   const active = key.list[key.index];
-  if (active.startTick == null || active.endTick == null) return secondsKeyWrite(key);
+  if (!isTickBased(active)) return secondsKeyWrite(key);
   return key.convert ? tickKeyWrite(key, key.convert) : null;
 }

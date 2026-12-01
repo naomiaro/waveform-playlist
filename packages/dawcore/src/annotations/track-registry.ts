@@ -18,7 +18,7 @@ export const detachedBy = new WeakMap<Element, TrackAnnotations>();
  * move handed off at the judgement), kept until the judgement. `text` is the element's
  * text the values were taken at (R3): a later text change is applied when they are read.
  */
-export interface StashEntry {
+interface StashEntry {
   owner: TrackAnnotations;
   carried: Carried;
   text: string;

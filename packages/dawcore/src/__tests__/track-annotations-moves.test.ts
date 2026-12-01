@@ -2,8 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { MockInstance } from 'vitest';
 import { ownerOf } from '../annotations/track-annotations';
 import { registerJudgementPort } from '../annotations/track-judgement';
-import type { JudgementPort } from '../annotations/track-judgement';
-import { ann, ids, track, useTimers } from './helpers/track-annotations-stub';
+import { ann, ids, linkState, track, useTimers } from './helpers/track-annotations-stub';
 
 let warn: MockInstance<typeof console.warn>;
 
@@ -102,7 +101,9 @@ describe('TrackAnnotations: moves between tracks', () => {
 
   it('a track registers its judgement port once', () => {
     const { owner } = track();
-    expect(() => registerJudgementPort(owner, {} as JudgementPort)).toThrow(/once/);
+    expect(() =>
+      registerJudgementPort(owner, {} as Parameters<typeof registerJudgementPort>[1])
+    ).toThrow(/once/);
   });
 
   it('a move carries the values the old track puts back in onBeforeRemove (a drag cancel)', () => {
@@ -261,7 +262,7 @@ describe('TrackAnnotations: moves between tracks', () => {
     vi.runAllTimers();
     expect(vi.getTimerCount()).toBe(0);
     expect(b.owner.list()).toEqual([]);
-    expect(a.owner.stateOf(dup)).toBe('detached');
+    expect(linkState(a.owner, dup)).toBe('detached');
     expect(warn).toHaveBeenCalledTimes(2);
   });
 });
@@ -374,11 +375,11 @@ describe('TrackAnnotations: the judgement', () => {
       });
       vi.advanceTimersToNextTimer();
       // The judgement's task: the page's change waits, no refusal, no warning about it.
-      expect(b.owner.stateOf(dup)).toBe('pending');
+      expect(linkState(b.owner, dup)).toBe('pending');
       expect(warn.mock.calls.filter(([m]) => String(m).includes('"x"'))).toEqual([]);
       await Promise.resolve();
       vi.runAllTimers();
-      expect(b.owner.stateOf(dup)).toBe('detached');
+      expect(linkState(b.owner, dup)).toBe('detached');
       expect(dup.detachedFlag).toBe(true);
     } finally {
       spy.mockRestore();
@@ -395,13 +396,13 @@ describe('TrackAnnotations: the judgement', () => {
     b.host.append(dup);
     b.owner.list();
     vi.runAllTimers();
-    expect(b.owner.stateOf(dup)).toBe('detached');
+    expect(linkState(b.owner, dup)).toBe('detached');
     // Back in the first track: refused there again, not skipped as a stale refusal.
     a.host.append(dup);
     a.owner.list();
     b.owner.list();
     vi.runAllTimers();
-    expect(a.owner.stateOf(dup)).toBe('detached');
+    expect(linkState(a.owner, dup)).toBe('detached');
     expect(dup.detachedFlag).toBe(true);
     expect(warn).toHaveBeenCalledTimes(3);
   });
@@ -419,7 +420,7 @@ describe('TrackAnnotations: the judgement', () => {
     host.appendChild(dup);
     owner.list();
     vi.runAllTimers();
-    expect(owner.stateOf(dup)).toBe('detached');
+    expect(linkState(owner, dup)).toBe('detached');
     expect(dup.detachedFlag).toBe(true);
     expect(warn).toHaveBeenCalledTimes(1);
   });

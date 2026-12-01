@@ -5,6 +5,9 @@ import { ticksToBarBeat } from '@waveform-playlist/core';
 import type { AnnotationData, MeterEntry } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from './daw-annotation-track';
 import type { IdsChange } from '../annotations/track-flush';
+import { ownerForHost } from '../annotations/track-annotations';
+import { textToLines } from '../annotations/track-patch';
+import { isTickBased } from '../annotations/boundary-merge';
 import type { DawAnnotationSelectDetail, DawTimeUpdateDetail } from '../events';
 import { computePlayingAnnotationId } from '../utils/annotation-playing';
 
@@ -211,11 +214,12 @@ export class DawAnnotationListElement extends LitElement {
     if (track === this._watchedTrack) return;
     this._unwatchTrack();
     // A track not upgraded yet has no owner: retried at the next update.
-    if (!track?._owner) return;
+    const owner = track ? ownerForHost(track) : undefined;
+    if (!track || !owner) return;
     this._watchedTrack = track;
     const redraw = () => this.requestUpdate();
-    const stopStore = track._owner.subscribe(redraw);
-    const stopIds = track._owner.onIdsChanged((change) => this._followEdit(change));
+    const stopStore = owner.subscribe(redraw);
+    const stopIds = owner.onIdsChanged((change) => this._followEdit(change));
     track.addEventListener('daw-annotation-track-drawn-change', redraw);
     this._unwatch = () => {
       stopStore();
@@ -226,7 +230,7 @@ export class DawAnnotationListElement extends LitElement {
 
   /** The track's annotations; empty for no track or one not upgraded yet. */
   private _listOf(track: DawAnnotationTrackElement | null): readonly AnnotationData[] {
-    return track?._owner?.list() ?? [];
+    return (track ? ownerForHost(track)?.list() : undefined) ?? [];
   }
 
   private _unwatchTrack(): void {
@@ -296,9 +300,9 @@ export class DawAnnotationListElement extends LitElement {
   private _formatTimes(a: AnnotationData, editor: AnnotationListHostEditor | null): string {
     if (this.timeDisplay === 'bars') {
       if (editor) {
-        const isTickBased = a.startTick !== undefined && a.endTick !== undefined;
-        const startTick = isTickBased ? (a.startTick as number) : editor._secondsToTicks(a.start);
-        const endTick = isTickBased ? (a.endTick as number) : editor._secondsToTicks(a.end);
+        const ticks = isTickBased(a);
+        const startTick = ticks ? (a.startTick as number) : editor._secondsToTicks(a.start);
+        const endTick = ticks ? (a.endTick as number) : editor._secondsToTicks(a.end);
         const start = ticksToBarBeat(startTick, editor._meterEntries, editor.ppqn);
         const end = ticksToBarBeat(endTick, editor._meterEntries, editor.ppqn);
         return start.bar + '.' + start.beat + ' – ' + end.bar + '.' + end.beat;
@@ -321,7 +325,7 @@ export class DawAnnotationListElement extends LitElement {
     if (this._cancelling) return;
     // Flush first: a rename or removal the page made in this task moves or
     // drops `_editingId` (`_followEdit`) before it is read.
-    this._editTrack?._owner.list();
+    if (this._editTrack) ownerForHost(this._editTrack)?.list();
     const id = this._editingId;
     const track = this._editTrack;
     this._editingId = null;
@@ -331,8 +335,8 @@ export class DawAnnotationListElement extends LitElement {
       return;
     }
     const text = span.textContent?.trim() ?? '';
-    const lines = text.length ? text.split('\n') : [''];
-    track._owner.write((current) =>
+    const lines = textToLines(text);
+    ownerForHost(track)?.write((current) =>
       current.some((x) => x.id === id && x.lines.join(' ') !== text)
         ? current.map((x) => (x.id === id ? { ...x, lines } : x))
         : current

@@ -450,8 +450,8 @@ describe('<daw-annotation-track>: the store owns the annotations (#983)', () => 
     expect(track.annotations.map((a) => a.id)).toEqual(['a', 'b', 'c', el.annotationId]);
   });
 
-  it('isDrawnByEditor is an internal flag, false by default', () => {
-    expect(track.isDrawnByEditor).toBe(false);
+  it('_isDrawnByEditor is an internal flag, false by default', () => {
+    expect(track._isDrawnByEditor).toBe(false);
     expect(track.hasAttribute('is-drawn-by-editor')).toBe(false);
   });
 

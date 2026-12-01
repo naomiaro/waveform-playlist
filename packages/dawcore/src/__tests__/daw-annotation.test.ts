@@ -254,7 +254,7 @@ describe('<daw-annotation> live (entered in its track)', () => {
 
   it('seconds set on a tick-based annotation in an editor is refused with a warning; outside an editor it is a request', () => {
     const t = child(track, 't');
-    track.isDrawnByEditor = true;
+    track._isDrawnByEditor = true;
     t.start = 3.5;
     t.setAttribute('end', '5');
     expect(t.start).toBe(3);
@@ -268,7 +268,7 @@ describe('<daw-annotation> live (entered in its track)', () => {
     a.start = 1.5;
     expect(a.start).toBe(1.5);
     // Outside an editor nothing derives the seconds: a request.
-    track.isDrawnByEditor = false;
+    track._isDrawnByEditor = false;
     t.start = 3.5;
     expect(t.start).toBe(3.5);
     expect(t.startTick).toBe(2880);

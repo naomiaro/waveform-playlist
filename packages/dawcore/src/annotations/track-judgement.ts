@@ -12,7 +12,7 @@ import type { TrackAnnotations } from './track-annotations';
 import { changeCount, hostOwnerOfChild } from './track-registry';
 
 /** What the judgement needs of a track. */
-export interface JudgementPort {
+interface JudgementPort {
   /** The judgement starts: no timer of its own, and a read flush first. */
   begin(): void;
   /** One judging flush (a read one when the page changed the track during the judgement). */

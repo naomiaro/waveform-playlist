@@ -24,7 +24,16 @@ export type { AnnotationChild } from './track-records';
 export type { AnnotationRequest } from './track-patch';
 export { ownerForHost, ownerOf } from './track-registry';
 
-export type AnnotationLinkState = 'pending' | 'live' | 'detached';
+/**
+ * The owner of a `<daw-annotation-track>`, made with the element. The element keeps it
+ * private (it is not in the package's declarations); the editor's controller, the drag
+ * and the list reach it here. Throws for an element that has none (not upgraded).
+ */
+export function trackOwner(track: Element): TrackAnnotations {
+  const owner = hostOwners.get(track);
+  if (!owner) throw new Error('[dawcore] <daw-annotation-track> is not upgraded: no annotations');
+  return owner;
+}
 
 export class TrackAnnotations extends TrackFlush {
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -71,12 +80,6 @@ export class TrackAnnotations extends TrackFlush {
   list(): readonly AnnotationData[] {
     this.flush();
     return this.store.getAnnotations();
-  }
-
-  stateOf(el: Element): AnnotationLinkState {
-    this.flushAround(el);
-    if (linkOwners.has(el) || waitingStash(el)) return 'live';
-    return hostOwnerOfChild(el)?.detached.has(el as AnnotationChild) ? 'detached' : 'pending';
   }
 
   /** Flush; the linked annotation (or stashed values while a move waits), else null. */
