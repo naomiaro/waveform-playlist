@@ -18,6 +18,7 @@ function makeHost() {
     requestUpdate: ReturnType<typeof vi.fn>;
     updateComplete: Promise<boolean>;
     _ticksToSeconds: ReturnType<typeof vi.fn>;
+    _annotationTrackDropped: ReturnType<typeof vi.fn>;
   };
   Object.assign(host, {
     effectiveSampleRate: 48000,
@@ -28,6 +29,7 @@ function makeHost() {
     requestUpdate: vi.fn(),
     updateComplete: Promise.resolve(true),
     _ticksToSeconds: vi.fn((t: number) => t / 960), // 60 BPM at ppqn 960 → 1 beat = 1 second
+    _annotationTrackDropped: vi.fn(),
   });
   document.body.appendChild(host);
   return host;
@@ -103,6 +105,14 @@ describe('AnnotationController', () => {
     el.end = 5;
     // The subscription runs synchronously in the store's commit.
     expect(host.requestUpdate).toHaveBeenCalled();
+  });
+
+  it('tells the host when a registered track leaves (the editor cancels a drag on it)', async () => {
+    expect(host._annotationTrackDropped).not.toHaveBeenCalled();
+    track.remove();
+    await flush();
+    expect(host._annotationTrackDropped).toHaveBeenCalledTimes(1);
+    expect(host._annotationTrackDropped).toHaveBeenCalledWith(track);
   });
 
   it('sets isDrawnByEditor while it draws a track, and clears it on removal and on disconnect (#983)', async () => {

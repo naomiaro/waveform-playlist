@@ -21,6 +21,8 @@ export interface AnnotationControllerHost extends ReactiveControllerHost, HTMLEl
   /** Tick→seconds conversion (fixed BPM or variable-tempo callbacks) —
    * the editor owns tempo; the controller derives annotation seconds caches. */
   _ticksToSeconds(ticks: number): number;
+  /** A registered track left the editor: the editor cancels a drag on it. */
+  _annotationTrackDropped(track: DawAnnotationTrackElement): void;
 }
 
 /** The annotation tracks a removed node takes with it: itself, or tracks inside a wrapper. */
@@ -181,6 +183,7 @@ export class AnnotationController implements ReactiveController {
     this._release(track);
     this._unsubscribers = new Map([...this._unsubscribers].filter(([t]) => t !== track));
     this._tracks = this._tracks.filter((t) => t !== track);
+    this._host._annotationTrackDropped(track);
   }
 
   /** The track is no longer drawn here: unsubscribed, and its seconds sets are requests again. */

@@ -319,6 +319,9 @@ export class DawAnnotationListElement extends LitElement {
     // A cancel-triggered blur (span.blur() in _cancelEdit) must not commit —
     // cancel already restored the text and cleared _editingId itself.
     if (this._cancelling) return;
+    // Flush first: a rename or removal the page made in this task moves or
+    // drops `_editingId` (`_followEdit`) before it is read.
+    this._editTrack?._owner.list();
     const id = this._editingId;
     const track = this._editTrack;
     this._editingId = null;

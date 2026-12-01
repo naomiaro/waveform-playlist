@@ -189,6 +189,10 @@ export class AnnotationDragHandler {
   _onPointerMove = (e: PointerEvent): void => {
     const drag = this._drag;
     if (!drag || e.pointerId !== drag.pointerId) return;
+    // Flush first: a removal or rename the page made since the last move
+    // cancels the drag here, and then this move must not be written.
+    drag.track._owner.list();
+    if (this._drag !== drag) return;
     const deltaPx = e.clientX - drag.startClientX;
     if (Math.abs(deltaPx) >= DRAG_THRESHOLD) drag.moved = true;
     if (drag.edge === null || !drag.moved) return;
@@ -328,6 +332,12 @@ export class AnnotationDragHandler {
    *  go back to where they were when it began (#848). */
   cancel(): void {
     if (this._drag) this._restoreAndTeardown(this._drag);
+  }
+
+  /** Cancel the drag in progress when it is on `track` (the track left the
+   *  editor): its edges go back, and no later move writes that track. */
+  cancelOn(track: DawAnnotationTrackElement): void {
+    if (this._drag?.track === track) this._restoreAndTeardown(this._drag);
   }
 
   /**

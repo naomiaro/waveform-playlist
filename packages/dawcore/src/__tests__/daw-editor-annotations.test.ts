@@ -309,6 +309,42 @@ describe('<daw-editor> annotation lanes', () => {
     editor.remove();
   });
 
+  it('a track removed from the editor during a drag on it cancels the drag; later moves write nothing', async () => {
+    const editor = document.createElement('daw-editor') as Awaited<ReturnType<typeof makeEditor>>;
+    editor.setAttribute('indefinite-playback', '');
+    document.body.appendChild(editor);
+    await editor.updateComplete;
+    editor.innerHTML +=
+      '<daw-annotation-track id="lane" editable>' +
+      '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
+      '</daw-annotation-track>';
+    await flush();
+    await editor.updateComplete;
+    const track = editor.querySelector('#lane');
+    const drag = editor._annotationDrag;
+    const boundary = editor.shadowRoot!.querySelector(
+      '.annotation-box[data-annotation-id="a"] .annotation-boundary[data-edge="end"]'
+    );
+    const pointer = (clientX: number) => ({
+      target: boundary,
+      clientX,
+      pointerId: 1,
+      button: 0,
+      stopPropagation() {},
+      preventDefault() {},
+    });
+    drag.onPointerDown(pointer(500), track);
+    drag._onPointerMove(pointer(547)); // about +1 s
+    expect(track.annotations[0].end).toBeGreaterThan(3.9);
+    track.remove();
+    await flush(); // the editor's observer sees the removal
+    expect(drag.isActive).toBe(false);
+    expect(track.annotations[0]).toMatchObject({ start: 1, end: 3 }); // put back
+    drag._onPointerMove(pointer(560)); // ignored
+    expect(track.annotations[0]).toMatchObject({ start: 1, end: 3 });
+    editor.remove();
+  });
+
   it('box-label id hides generated ids', async () => {
     const editor = await makeEditor();
     const uuidForm = 'annotation-0f8fad5b-d9cb-469f-a165-70867728950e';

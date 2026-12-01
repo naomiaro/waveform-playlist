@@ -190,6 +190,17 @@ describe('<daw-annotation-list>', () => {
     expect(track.annotations.find((x) => x.id === 'a2')!.lines).toEqual(['Renamed edit']);
   });
 
+  it('an edit commits to the new id after a rename in the same task as the blur', async () => {
+    await makeEditable();
+    const span = spanOf();
+    span.dispatchEvent(new FocusEvent('focus'));
+    span.textContent = 'Renamed edit';
+    // No read in between: the commit's own flush sees the rename.
+    track.querySelector('#a')!.setAttribute('id', 'a2');
+    span.dispatchEvent(new FocusEvent('blur'));
+    expect(track.annotations.find((x) => x.id === 'a2')!.lines).toEqual(['Renamed edit']);
+  });
+
   it('an annotation removed mid-edit drops the edit and the reused row is not written', async () => {
     await makeEditable();
     const span = spanOf();

@@ -376,6 +376,39 @@ describe('AnnotationDragHandler', () => {
     expect(t.data('b')).toMatchObject({ start: 3, end: 5 });
   });
 
+  it('a removal in the same task as a move cancels the drag before the move: the move is not written', async () => {
+    const t = await trackWithLane(
+      '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
+        '<daw-annotation id="b" start="4" end="5">B</daw-annotation>',
+      [['a', 'end']]
+    );
+    handler.onPointerDown(fakePointer(t.boundary('a'), 300), t.track);
+    handler._onPointerMove(fakePointer(t.boundary('a'), 250));
+    expect(t.data('a')?.end).toBeCloseTo(2.5);
+    t.element('b').remove();
+    // No read in between: the move's own flush sees the removal.
+    handler._onPointerMove(fakePointer(t.boundary('a'), 220));
+    expect(handler.isActive).toBe(false);
+    expect(t.track.annotations).toEqual([{ id: 'a', start: 1, end: 3, lines: ['A'] }]);
+  });
+
+  it('a rename in the same task as a move cancels the drag before the move: the move is not written', async () => {
+    const t = await trackWithLane(
+      '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
+        '<daw-annotation id="b" start="4" end="5">B</daw-annotation>',
+      [['a', 'end']]
+    );
+    handler.onPointerDown(fakePointer(t.boundary('a'), 300), t.track);
+    handler._onPointerMove(fakePointer(t.boundary('a'), 250));
+    t.element('b').id = 'z';
+    handler._onPointerMove(fakePointer(t.boundary('a'), 220));
+    expect(handler.isActive).toBe(false);
+    expect(t.track.annotations).toEqual([
+      { id: 'a', start: 1, end: 3, lines: ['A'] },
+      { id: 'z', start: 4, end: 5, lines: ['B'] },
+    ]);
+  });
+
   it('moving the dragged element to another track cancels the drag; it moves with its pre-drag edges', async () => {
     const t = await trackWithLane(
       '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +

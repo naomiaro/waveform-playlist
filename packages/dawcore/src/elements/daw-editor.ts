@@ -1205,6 +1205,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _spectrogramController: SpectrogramController | null = null;
   private _clipPointer = new ClipPointerHandler(this);
   private _annotationDrag = new AnnotationDragHandler(this);
+  /** @internal The annotation controller's report that a track left this
+   *  editor: a drag on it is cancelled (its edges put back), so no later move
+   *  writes the removed track's annotations. */
+  _annotationTrackDropped(track: DawAnnotationTrackElement): void {
+    this._annotationDrag.cancelOn(track);
+  }
   private _trackReorderDrag = new TrackReorderHandler(this);
   /** @internal The clip handler the pointer handler delegates to (null without `interactive-clips`). */
   get _clipHandler() {
