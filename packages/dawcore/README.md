@@ -661,7 +661,48 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Breaking changes to `@dawcore/components` made by #980, #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+Breaking changes to `@dawcore/components` made by #983, #980, #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+
+### A `<daw-annotation>`'s attributes and text are the declaration; read edits from the properties (#983)
+
+Until now the `<daw-annotation>` elements were the data, and every edit wrote them: a drag, a boundary key and the tempo sweep wrote `start`, `end`, `start-tick` and `end-tick`, a set of `start` or `end` from code reflected to the attribute, the tick setters wrote theirs, and an edit in `<daw-annotation-list>` changed the element's text. Now each `<daw-annotation-track>` owns its annotations in a store, and the attributes and text stay as the page wrote them, as `<input value>` stays while `input.value` changes. A page that reads an edit from the markup (the attribute, `textContent`, `outerHTML`, `cloneNode`) reads what it declared, not what the user did.
+
+**Find:**
+
+```bash
+grep -rnE "getAttribute\(.(start|end|start-tick|end-tick).\)" src
+grep -rnE "daw-annotation" src | grep -E "textContent|outerHTML|innerHTML|cloneNode"
+```
+
+Also look for code that serialises a `<daw-annotation-track>` (`outerHTML`, `innerHTML`, `cloneNode(true)`) to save the annotations, or that renders the attributes again from its own copy of them.
+
+**Replace with:**
+
+| You read | Now |
+| --- | --- |
+| `annEl.getAttribute('start')`, `'end'`, `'start-tick'`, `'end-tick'` | `annEl.start`, `annEl.end`, `annEl.startTick`, `annEl.endTick` |
+| `annEl.textContent`, or the text of the list | `annEl.toAnnotationData().lines`, or `track.annotations` |
+| the id an element ended up with | `annEl.annotationId` |
+| all the annotations | `track.annotations` (a fresh copy in start order), or `track.annotationStore.getAnnotations()` (a frozen array that stays the same until a change) |
+| a change (a `MutationObserver` on the attributes, or `daw-annotation-update`) | `track.annotationStore.subscribe(listener)`; `daw-annotation-update` still fires, now also for a text change |
+
+To save, read `track.annotations`; to restore, render `<daw-annotation>` elements from the saved list. The store has no write side for a page: a page changes annotations through the elements (an attribute or property set, a text change, an `id` change, adding, removing or moving an element). Render the attributes once: an app that copies the store into its own state and renders it back into `start` and `end` sends the previous value back as a request while the user drags.
+
+```javascript
+// Before: the edits were in the markup
+const saved = [...track.querySelectorAll('daw-annotation')].map((el) => ({
+  id: el.id,
+  start: Number(el.getAttribute('start')),
+  end: Number(el.getAttribute('end')),
+  text: el.textContent.trim(),
+}));
+
+// After
+const saved = track.annotations; // { id, start, end, lines, startTick?, endTick? }
+const stop = track.annotationStore.subscribe(() => save(track.annotationStore.getAnnotations()));
+```
+
+Other changes in the same release: setting `start` or `end` of a live tick-based annotation in an editor is refused with a warning (set `startTick` / `endTick`); an element whose `id` another element of the track holds is detached (`:state(detached)`, one warning) and does not enter; removing an element and putting it back in a later task enters it from its declaration; `@waveform-playlist/core` must be `>=13.0.0-next.13`. The whole list is in `COMPONENTS.md`, "`<daw-annotation>`".
 
 ### An invalid number attribute draws its default or is ignored (#980)
 

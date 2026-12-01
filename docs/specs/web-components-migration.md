@@ -630,13 +630,13 @@ annotationTrack.moveEndBoundary(deltaMs: number): void
 
 **Beats-mode variable-tempo limitation (seconds-based annotations only):** a **seconds-based** annotation (no `start-tick`/`end-tick`) positions its lane box with `left = floor(start_seconds * sampleRate / spp)` — using the same `spp` (`_renderSpp`) the beats grid uses. Clip positions in beats mode instead derive pixels from `startTick / ticksPerPixel` directly. Under a **fixed** tempo the two mappings agree, but under **variable tempo** (consumer-supplied `secondsToTicks`/`ticksToSeconds` callbacks with tempo changes), a seconds-based annotation's box drifts out of alignment with the tick-positioned clips and grid. A **tick-based** annotation (both `start-tick` and `end-tick` set) does not have this limitation: its lane box uses the same clip-identical tick math as clips (`round(tick / ticksPerPixel)`), so it stays pixel-exact under variable tempo. Give drifting annotations first-class tick positions (`start-tick`/`end-tick`) to eliminate the limitation.
 
-The editor keeps a tick-based annotation's seconds cache fresh via a sweep (`AnnotationController.deriveSecondsCaches`) that runs after every change of a registered track's store, when a track is registered, and when the editor's `bpm`, `ppqn` or tempo callbacks change (the engine's `bpm` on `statechange` too); it writes the store once, and only when a seconds value differs. A variable-tempo tempo-map edit that doesn't change the engine's scalar `bpm` (e.g. editing a later tempo-map segment) does not trigger this sweep — the seconds re-derive on the next store change instead. Temporal-mode rendering reads these seconds, so they are never stale by more than one such change.
+The editor keeps a tick-based annotation's seconds cache fresh via a sweep (`AnnotationController.deriveSecondsCaches`) that runs after every change of a registered track's store, when a track is registered, and when the editor's `bpm`, `ppqn` or tempo callbacks change (not on a `bpm` change while the two tempo callbacks are both set; the engine's `bpm` on `statechange` too); it writes the store once, and only when a seconds value differs. A variable-tempo tempo-map edit that doesn't change the engine's scalar `bpm` (e.g. editing a later tempo-map segment) does not trigger this sweep — the seconds re-derive on the next store change instead. Temporal-mode rendering reads these seconds, so they are never stale by more than one such change.
 
 **Events (`<daw-annotation>` / `<daw-annotation-track>`):**
 
 ```typescript
 'daw-annotation-connected'; // <daw-annotation> mounted: detail: {annotationId, element}
-'daw-annotation-update'; // the annotation's live values changed (start/end, ticks or text; once per task, not on entry): detail: {annotationId}
+'daw-annotation-update'; // the annotation's live values changed (start/end, ticks or text; once per synchronous run, not on entry): detail: {annotationId}
 'daw-annotation-select'; // activeAnnotationId changed on a track (incl. clear → null): detail: {annotation: AnnotationData | null}
 'daw-annotation-track-connected'; // <daw-annotation-track> mounted: detail: {element}
 'daw-error'; // annotation shortcut action threw: detail: {operation: 'annotation-shortcut', key, error}
@@ -1586,9 +1586,9 @@ A detached element does not enter by itself when the id becomes free: remove it 
 | removes or reparents the `<daw-annotation-track>` | The track keeps its store and still sees its children change; its lane leaves and returns with it |
 | serialises the markup (`cloneNode`, `outerHTML`, `innerHTML`) | The declaration, not the edits: save from `track.annotations` |
 | drags an annotation edge, presses a boundary key, edits text in `<daw-annotation-list>` | The store changes, one write each; no element is written |
-| changes the `id` of an annotation of the track, removes or moves one out, or changes the tempo (`bpm`, `ppqn`, the callbacks) during an edge drag | The drag is cancelled, every touched edge put back first |
+| changes the `id` of an annotation of the track, removes or moves one out, or changes the tempo (`bpm` unless both tempo callbacks are set, `ppqn`, the callbacks) during an edge drag | The drag is cancelled, every touched edge put back (a rename applies first and the edges go back right after it; the end state is the same) |
 
-A page that rendered the attributes from its own copy of the store has two owners: render the attributes once and read the live values from the track. `daw-annotation-update` fires for any change of an annotation's live values, once per task and not on entry.
+A page that rendered the attributes from its own copy of the store has two owners: render the attributes once and read the live values from the track. `daw-annotation-update` fires for any change of an annotation's live values, once per synchronous run of the page's changes (a microtask dispatches it, so sets across an `await` give two events) and not on entry.
 
 ### The track control elements (#485)
 

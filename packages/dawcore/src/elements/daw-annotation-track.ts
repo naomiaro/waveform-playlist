@@ -57,8 +57,8 @@ export class DawAnnotationTrackElement extends LitElement {
   @property({ type: Boolean, reflect: true, attribute: 'continuous-play' }) continuousPlay = false;
   @property({ type: Boolean, reflect: true, attribute: 'keyboard-controls' })
   keyboardControls = false;
-  /** Lane box label mode: 'text' (default) | 'id' (sonnet-style: explicit id
-   * attribute, else 1-based position) | 'none' (pure region bars). The list
+  /** Lane box label mode: 'text' (default) | 'id' (the annotation's id,
+   * or its 1-based position when the id is a generated one) | 'none' (pure region bars). The list
    * always shows full text — this only affects the timeline lane. */
   @property({ reflect: true, useDefault: true, attribute: 'box-label' })
   boxLabel: 'text' | 'id' | 'none' = 'text';
