@@ -7,6 +7,8 @@ import type { DawPlayheadElement } from './daw-playhead';
 import { loadWaveformDataFromUrl } from '../interactions/peaks-loader';
 import { extractPeaks } from '../workers/waveformDataUtils';
 import type { Peaks } from '@waveform-playlist/core';
+import { ATTRIBUTE_TEXT, drawnNumber, waveformNumbers } from '../utils/html-numbers';
+import type { DrawnNumberSpec } from '../utils/html-numbers';
 
 // Side-effect imports register the child custom elements used in the template.
 import './daw-waveform';
@@ -15,6 +17,14 @@ import './daw-ruler';
 
 const MIN_RATE = 0.25;
 const MAX_RATE = 4.0;
+const WAVEFORM = waveformNumbers('daw-player');
+/** Any number is a rate (one outside MIN_RATE–MAX_RATE is clamped); text that is none plays at 1. */
+const PLAYBACK_RATE: DrawnNumberSpec = {
+  element: 'daw-player',
+  attribute: 'playback-rate',
+  fallback: 1,
+  rule: { kind: 'float', isValid: () => true },
+};
 
 /**
  * `<daw-player>` — lightweight single-track HTMLMediaElement player.
@@ -26,20 +36,53 @@ const MAX_RATE = 4.0;
 export class DawPlayerElement extends LitElement {
   @property({ type: String }) src = '';
   @property({ type: String, attribute: 'peaks-src' }) peaksSrc = '';
-  @property({ type: Number, attribute: 'wave-height' }) waveHeight = 128;
+  // The numbers follow the native rule (#980): the text is read by HTML's
+  // rules (integer for wave-height, float for the rest), and an invalid value
+  // draws the default, with a warning; the attribute keeps the page's text.
+  @property({ attribute: 'wave-height', noAccessor: true, converter: ATTRIBUTE_TEXT })
+  get waveHeight(): number {
+    return this._waveHeight;
+  }
+  set waveHeight(given: number | string | null) {
+    const old = this._waveHeight;
+    this._waveHeight = drawnNumber(given, WAVEFORM.waveHeight);
+    this.requestUpdate('waveHeight', old);
+  }
+  private _waveHeight = 128;
   @property({ type: Boolean }) timescale = false;
   @property({ type: Boolean }) mono = false;
-  @property({ type: Number, attribute: 'bar-width' }) barWidth = 1;
-  @property({ type: Number, attribute: 'bar-gap' }) barGap = 0;
+  @property({ attribute: 'bar-width', noAccessor: true, converter: ATTRIBUTE_TEXT })
+  get barWidth(): number {
+    return this._barWidth;
+  }
+  set barWidth(given: number | string | null) {
+    const old = this._barWidth;
+    this._barWidth = drawnNumber(given, WAVEFORM.barWidth);
+    this.requestUpdate('barWidth', old);
+  }
+  private _barWidth = 1;
+  @property({ attribute: 'bar-gap', noAccessor: true, converter: ATTRIBUTE_TEXT })
+  get barGap(): number {
+    return this._barGap;
+  }
+  set barGap(given: number | string | null) {
+    const old = this._barGap;
+    this._barGap = drawnNumber(given, WAVEFORM.barGap);
+    this.requestUpdate('barGap', old);
+  }
+  private _barGap = 0;
   @property({ type: Boolean, attribute: 'rounded-bars' }) roundedBars = false;
 
-  @property({ type: Number, attribute: 'playback-rate', noAccessor: true })
+  /** Playback speed, 1 by default. Text that is not a number, and `NaN`, play
+   *  at 1 with a warning; a number outside 0.25–4 is clamped there, with a
+   *  warning (as `<input type=range>` clamps to its min and max). */
+  @property({ attribute: 'playback-rate', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get playbackRate(): number {
     return this._playbackRate;
   }
-  set playbackRate(value: number) {
-    const valid = Number.isFinite(value);
-    if (!valid || value < MIN_RATE || value > MAX_RATE) {
+  set playbackRate(given: number | string | null) {
+    const value = drawnNumber(given, PLAYBACK_RATE);
+    if (value < MIN_RATE || value > MAX_RATE) {
       console.warn(
         '[dawcore] <daw-player> playback-rate ' +
           value +
@@ -50,7 +93,7 @@ export class DawPlayerElement extends LitElement {
           ' — clamping'
       );
     }
-    const clamped = Math.max(MIN_RATE, Math.min(MAX_RATE, valid ? value : 1));
+    const clamped = Math.max(MIN_RATE, Math.min(MAX_RATE, value));
     const old = this._playbackRate;
     this._playbackRate = clamped;
     this.requestUpdate('playbackRate', old);

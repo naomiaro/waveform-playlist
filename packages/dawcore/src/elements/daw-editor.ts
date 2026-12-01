@@ -145,6 +145,16 @@ import {
   type DawTrackControlStrings,
   type ResolvedTrackControlStrings,
 } from './track-control-strings';
+import {
+  ATTRIBUTE_TEXT,
+  POSITIVE,
+  POSITIVE_PIXELS,
+  STRICT_POSITIVE,
+  drawnNumber,
+  requestedNumber,
+  waveformNumbers,
+} from '../utils/html-numbers';
+import type { DataNumberSpec, DrawnNumberSpec, NumberRule } from '../utils/html-numbers';
 
 /** Height of the ruler band — single source for the ruler element and the header row. */
 const RULER_HEIGHT = 30;
@@ -227,6 +237,31 @@ const noAdapterError = (): string =>
   "  import { createToneAdapter } from '@waveform-playlist/playout';\n" +
   '  editor.adapter = createToneAdapter();';
 
+const WAVEFORM = waveformNumbers('daw-editor');
+const drawn = (attribute: string, fallback: number, rule: NumberRule): DrawnNumberSpec => ({
+  element: 'daw-editor',
+  attribute,
+  fallback,
+  rule,
+});
+const SAMPLES_PER_PIXEL = drawn('samples-per-pixel', 1024, POSITIVE);
+const TICKS_PER_PIXEL = drawn('ticks-per-pixel', 24, POSITIVE);
+const CLIP_HEADER_HEIGHT = drawn('clip-header-height', 20, POSITIVE_PIXELS);
+/** The tempo and the tick resolution place clips and tick-based annotations in
+ *  time: an invalid value is refused, so a typo moves nothing (#980). */
+const BPM: DataNumberSpec = {
+  element: 'daw-editor',
+  attribute: 'bpm',
+  fallback: 120,
+  rule: STRICT_POSITIVE,
+};
+const PPQN: DataNumberSpec = {
+  element: 'daw-editor',
+  attribute: 'ppqn',
+  fallback: 960,
+  rule: STRICT_POSITIVE,
+};
+
 /** The outcome of `_settleEntry` for a track that entered. */
 const ENTERED: unique symbol = Symbol('entered');
 
@@ -237,13 +272,17 @@ const TRACK_CONTROLS_EXPORTPARTS = TRACK_CONTROLS_PARTS.map(
 
 @customElement('daw-editor')
 export class DawEditorElement extends LitElement implements MidiLoaderHost, TrackControlHost {
-  @property({ type: Number, attribute: 'samples-per-pixel', noAccessor: true })
+  /** The zoom, in samples per pixel. The text is read by HTML's float rules;
+   *  a value that is not a number above 0 draws the default, 1024, with a
+   *  warning (the native rule, #980; until then it kept the previous zoom). A
+   *  zoom finer than the loaded peaks allow is clamped to their floor. */
+  @property({ attribute: 'samples-per-pixel', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get samplesPerPixel(): number {
     return this._samplesPerPixel;
   }
-  set samplesPerPixel(value: number) {
+  set samplesPerPixel(given: number | string | null) {
     const old = this._samplesPerPixel;
-    if (!Number.isFinite(value) || value <= 0) return;
+    const value = drawnNumber(given, SAMPLES_PER_PIXEL);
     const clamped =
       this._minSamplesPerPixel > 0 && value < this._minSamplesPerPixel
         ? this._minSamplesPerPixel
@@ -340,11 +379,42 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this.timeFormat = format;
   }
 
-  @property({ type: Number, attribute: 'wave-height' }) waveHeight = 128;
+  // wave-height, bar-width, bar-gap and clip-header-height follow the native
+  // rule (#980): the text is read by HTML's rules (integer for the heights,
+  // float for the bars), and an invalid value draws the default, with a
+  // warning; the attribute keeps the page's text.
+  @property({ attribute: 'wave-height', noAccessor: true, converter: ATTRIBUTE_TEXT })
+  get waveHeight(): number {
+    return this._waveHeight;
+  }
+  set waveHeight(given: number | string | null) {
+    const old = this._waveHeight;
+    this._waveHeight = drawnNumber(given, WAVEFORM.waveHeight);
+    this.requestUpdate('waveHeight', old);
+  }
+  private _waveHeight = 128;
   @property({ type: Boolean }) timescale = false;
   @property({ type: Boolean }) mono = false;
-  @property({ type: Number, attribute: 'bar-width' }) barWidth = 1;
-  @property({ type: Number, attribute: 'bar-gap' }) barGap = 0;
+  @property({ attribute: 'bar-width', noAccessor: true, converter: ATTRIBUTE_TEXT })
+  get barWidth(): number {
+    return this._barWidth;
+  }
+  set barWidth(given: number | string | null) {
+    const old = this._barWidth;
+    this._barWidth = drawnNumber(given, WAVEFORM.barWidth);
+    this.requestUpdate('barWidth', old);
+  }
+  private _barWidth = 1;
+  @property({ attribute: 'bar-gap', noAccessor: true, converter: ATTRIBUTE_TEXT })
+  get barGap(): number {
+    return this._barGap;
+  }
+  set barGap(given: number | string | null) {
+    const old = this._barGap;
+    this._barGap = drawnNumber(given, WAVEFORM.barGap);
+    this.requestUpdate('barGap', old);
+  }
+  private _barGap = 0;
   @property({ type: Boolean, attribute: 'rounded-bars' }) roundedBars = false;
   @property({ type: Boolean, attribute: 'file-drop' }) fileDrop = false;
   @property({ type: Boolean, attribute: 'clip-headers' }) clipHeaders = false;
@@ -352,7 +422,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    *  height), so levelled clips look the way they sound. Off by default:
    *  waveforms show source level. Draw-time only — no peak regeneration. */
   @property({ type: Boolean, attribute: 'gain-scaled-waveforms' }) gainScaledWaveforms = false;
-  @property({ type: Number, attribute: 'clip-header-height' }) clipHeaderHeight = 20;
+  @property({ attribute: 'clip-header-height', noAccessor: true, converter: ATTRIBUTE_TEXT })
+  get clipHeaderHeight(): number {
+    return this._clipHeaderHeight;
+  }
+  set clipHeaderHeight(given: number | string | null) {
+    const old = this._clipHeaderHeight;
+    this._clipHeaderHeight = drawnNumber(given, CLIP_HEADER_HEIGHT);
+    this.requestUpdate('clipHeaderHeight', old);
+  }
+  private _clipHeaderHeight = 20;
   @property({ type: Boolean, attribute: 'interactive-clips' }) interactiveClips = false;
   /**
    * Disable the end-of-timeline auto-stop — the transport rolls until an
@@ -495,24 +574,30 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   @property({ type: String, attribute: 'scale-mode' })
   scaleMode: 'temporal' | 'beats' = 'temporal';
-  @property({ type: Number, attribute: 'ticks-per-pixel', noAccessor: true })
+  /** The zoom in beats mode, in ticks per pixel; read as `samplesPerPixel`
+   *  is (default 24). */
+  @property({ attribute: 'ticks-per-pixel', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get ticksPerPixel(): number {
     return this._ticksPerPixel;
   }
-  set ticksPerPixel(value: number) {
+  set ticksPerPixel(given: number | string | null) {
     const old = this._ticksPerPixel;
-    if (!Number.isFinite(value) || value <= 0) return;
-    this._ticksPerPixel = value;
+    this._ticksPerPixel = drawnNumber(given, TICKS_PER_PIXEL);
     this.requestUpdate('ticksPerPixel', old);
   }
   private _ticksPerPixel = 24;
-  @property({ type: Number, noAccessor: true })
+  /** The tempo. Only text that is all a number above 0 is taken ("96", not
+   *  "96bpm" or "12o"), as `<input type=range>` does; anything else is ignored
+   *  with a warning, and the tempo stays as it was (#980: a tempo change moves
+   *  the clips). Removing the attribute sets 120. */
+  @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
   get bpm(): number {
     return this._bpm;
   }
-  set bpm(value: number) {
+  set bpm(given: number | string | null) {
     const old = this._bpm;
-    if (!Number.isFinite(value) || value <= 0) return;
+    const value = requestedNumber(given, BPM);
+    if (value == null) return;
     this._bpm = value;
     // Forward to engine (which forwards to adapter's Transport) — unless the
     // consumer provided tick callbacks, in which case the external tempo map
@@ -532,13 +617,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (this.meterEntries && this.meterEntries.length > 0) return this.meterEntries;
     return [{ tick: 0, numerator: this.timeSignature[0], denominator: this.timeSignature[1] }];
   }
-  @property({ type: Number, noAccessor: true })
+  /** Ticks per quarter note; read as `bpm` is (it places tick-based
+   *  annotations in time). Removing the attribute sets 960. The adapter's
+   *  `ppqn` replaces it when the engine is built. */
+  @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
   get ppqn(): number {
     return this._ppqn;
   }
-  set ppqn(value: number) {
+  set ppqn(given: number | string | null) {
     const old = this._ppqn;
-    if (!Number.isFinite(value) || value <= 0) return;
+    const value = requestedNumber(given, PPQN);
+    if (value == null) return;
     this._ppqn = value;
     this.requestUpdate('ppqn', old);
   }

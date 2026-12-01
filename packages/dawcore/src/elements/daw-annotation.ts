@@ -2,11 +2,30 @@ import { LitElement, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
 import type { AnnotationData } from '@waveform-playlist/core';
+import {
+  ATTRIBUTE_TEXT,
+  STRICT_NON_NEGATIVE,
+  requestedNumber,
+  strictIntegerFrom,
+  type DataNumberSpec,
+} from '../utils/html-numbers';
 
-/** Valid tick value: finite non-negative integer. */
-function isValidTick(value: number): boolean {
-  return Number.isFinite(value) && Number.isInteger(value) && value >= 0;
-}
+const time = (attribute: string): DataNumberSpec => ({
+  element: 'daw-annotation',
+  attribute,
+  fallback: 0,
+  rule: STRICT_NON_NEGATIVE,
+});
+const tick = (attribute: string): DataNumberSpec => ({
+  element: 'daw-annotation',
+  attribute,
+  fallback: null,
+  rule: strictIntegerFrom(0),
+});
+const START = time('start');
+const END = time('end');
+const START_TICK = tick('start-tick');
+const END_TICK = tick('end-tick');
 
 /**
  * Declarative annotation data element. Its text stays a light-DOM child; a
@@ -16,32 +35,42 @@ function isValidTick(value: number): boolean {
  */
 @customElement('daw-annotation')
 export class DawAnnotationElement extends LitElement {
-  /** Start time in seconds. Reflected — attribute writes drive both views. */
-  @property({ type: Number, noAccessor: true, reflect: true, useDefault: true })
+  /** Start time in seconds. Reflected — attribute writes drive both views.
+   *  Only text that is all a number is taken ("12.5", not "12.5s"), as
+   *  `<input type=range>` does; an invalid value (not a number, negative) is
+   *  ignored with a warning: the start stays where it was and the attribute
+   *  keeps the page's text (#980). */
+  @property({
+    noAccessor: true,
+    reflect: true,
+    useDefault: true,
+    converter: ATTRIBUTE_TEXT,
+  })
   get start(): number {
     return this._start;
   }
-  set start(value: number) {
-    if (!Number.isFinite(value) || value < 0) {
-      console.warn('[dawcore] daw-annotation start ' + String(value) + ' is invalid — ignored');
-      return;
-    }
+  set start(given: number | string | null) {
+    const value = requestedNumber(given, START);
+    if (value == null) return;
     const old = this._start;
     this._start = value;
     this.requestUpdate('start', old);
   }
   private _start = 0;
 
-  /** End time in seconds. Reflected. */
-  @property({ type: Number, noAccessor: true, reflect: true, useDefault: true })
+  /** End time in seconds. Reflected; read as `start` is. */
+  @property({
+    noAccessor: true,
+    reflect: true,
+    useDefault: true,
+    converter: ATTRIBUTE_TEXT,
+  })
   get end(): number {
     return this._end;
   }
-  set end(value: number) {
-    if (!Number.isFinite(value) || value < 0) {
-      console.warn('[dawcore] daw-annotation end ' + String(value) + ' is invalid — ignored');
-      return;
-    }
+  set end(given: number | string | null) {
+    const value = requestedNumber(given, END);
+    if (value == null) return;
     const old = this._end;
     this._end = value;
     this.requestUpdate('end', old);
@@ -51,31 +80,22 @@ export class DawAnnotationElement extends LitElement {
   /** Musical start position (ticks). Authoritative when end-tick is also set —
    * start/end seconds become a derived cache the host editor keeps fresh
    * (clip startTick pattern). A set from code writes the attribute (null
-   * removes it); a refused value keeps the page's text. */
+   * removes it). A value that is not a whole number of 0 or more ("480.5" and
+   * "480x" too) is ignored with a warning, and keeps the page's text. */
   // Not `reflect`: Lit reflects a getter-backed property's value at the first
   // update, and a null reflected is a removal, so a page's invalid
   // start-tick="abc" was deleted on connect. `useDefault` cannot help with a
   // null default (Lit records `oldValue ?? this[name]`, so the first valid
   // value would become the default). The setter writes the attribute itself,
   // as <daw-track>'s kind tells its attribute sets apart (#976).
-  @property({ type: Number, noAccessor: true, attribute: 'start-tick' })
+  @property({ noAccessor: true, attribute: 'start-tick', converter: ATTRIBUTE_TEXT })
   get startTick(): number | null {
     return this._startTick;
   }
-  set startTick(value: number | null) {
+  set startTick(given: number | string | null) {
+    const value = requestedNumber(given, START_TICK);
+    if (value === undefined) return;
     const old = this._startTick;
-    if (value === null) {
-      this._startTick = null;
-      this.requestUpdate('startTick', old);
-      this._writeTickAttribute('start-tick', null);
-      return;
-    }
-    if (!isValidTick(value)) {
-      console.warn(
-        '[dawcore] daw-annotation start-tick ' + String(value) + ' is invalid — ignored'
-      );
-      return;
-    }
     this._startTick = value;
     this.requestUpdate('startTick', old);
     this._writeTickAttribute('start-tick', value);
@@ -84,22 +104,14 @@ export class DawAnnotationElement extends LitElement {
 
   /** Musical end position (ticks). See startTick. */
   // Written by the setter, not `reflect`: see startTick.
-  @property({ type: Number, noAccessor: true, attribute: 'end-tick' })
+  @property({ noAccessor: true, attribute: 'end-tick', converter: ATTRIBUTE_TEXT })
   get endTick(): number | null {
     return this._endTick;
   }
-  set endTick(value: number | null) {
+  set endTick(given: number | string | null) {
+    const value = requestedNumber(given, END_TICK);
+    if (value === undefined) return;
     const old = this._endTick;
-    if (value === null) {
-      this._endTick = null;
-      this.requestUpdate('endTick', old);
-      this._writeTickAttribute('end-tick', null);
-      return;
-    }
-    if (!isValidTick(value)) {
-      console.warn('[dawcore] daw-annotation end-tick ' + String(value) + ' is invalid — ignored');
-      return;
-    }
     this._endTick = value;
     this.requestUpdate('endTick', old);
     this._writeTickAttribute('end-tick', value);

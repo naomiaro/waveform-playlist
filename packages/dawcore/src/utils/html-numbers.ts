@@ -1,0 +1,210 @@
+/**
+ * How dawcore's number attributes read the page's text and what an invalid
+ * value does (#975, #980). Two outcomes:
+ *
+ * - A value that only changes how something is DRAWN follows the native rule
+ *   (`<canvas height="abc">` draws 150): the element uses the default and the
+ *   property reports it ({@link drawnNumber}).
+ * - A value that places or mixes something (a clip's start, a track's volume,
+ *   the tempo) is refused with a warning and the previous value is kept, so a
+ *   typo moves nothing ({@link requestedNumber}; the maintainer's choice, #980).
+ *   Its text must be all a number, as `<input type=range value>` reads it
+ *   (strict rules), so "12o" is refused rather than read as 12.
+ *
+ * In both, the attribute keeps the page's text: nothing writes it back.
+ */
+
+/**
+ * HTML's rules for parsing integers, as `<canvas height>` reads its attribute:
+ * leading ASCII whitespace, an optional sign, then the leading digits; the
+ * rest is ignored ("40px" is 40, "12.5" is 12, "1e2" is 1). Null when no digit
+ * follows.
+ */
+export function parseHtmlInteger(text: string): number | null {
+  const match = /^[\t\n\f\r ]*([+-]?)(\d+)/.exec(text);
+  if (match === null) return null;
+  const value = Number(match[2]);
+  return match[1] === '-' ? -value : value;
+}
+
+/**
+ * HTML's rules for parsing floating-point number values, as `<meter value>`
+ * reads its attribute: leading ASCII whitespace, an optional sign, digits with
+ * an optional fraction (".5" too), an optional exponent; the rest is ignored
+ * ("40px" is 40, "1e2" is 100, "1e" is 1). Null when no number starts the
+ * text, or when it is too large for a double.
+ */
+export function parseHtmlFloat(text: string): number | null {
+  const match = /^[\t\n\f\r ]*([+-]?)(\d+(?:\.\d+)?|\.\d+)(?:[eE]([+-]?\d+))?/.exec(text);
+  if (match === null) return null;
+  const value = Number((match[1] === '-' ? '-' : '') + match[2] + (match[3] ? 'e' + match[3] : ''));
+  return Number.isFinite(value) ? value : null;
+}
+
+/**
+ * A valid floating-point number, as `<input type=range value>` takes it: an
+ * optional `-`, digits with an optional fraction (".5" too), an optional
+ * exponent, and nothing else ("12o", "2,5", " 5", "+5" and "5." are none).
+ * Null for anything else, and for a number too large for a double.
+ */
+export function parseStrictFloat(text: string): number | null {
+  if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) return null;
+  const value = Number(text);
+  return Number.isFinite(value) ? value : null;
+}
+
+/** A valid integer: an optional `-` and digits, nothing else ("480.5" is none). */
+export function parseStrictInteger(text: string): number | null {
+  return /^-?\d+$/.test(text) ? Number(text) : null;
+}
+
+/** How a number attribute is read and which numbers the element can use. */
+export interface NumberRule {
+  /** `'integer'`: HTML's integer rules, and a number set from code is cut to
+   *  whole (as a native `unsigned long` property). `'float'`: HTML's float rules. */
+  readonly kind: 'integer' | 'float';
+  /** Strict: text must be all a number (`<input type=range>`; {@link
+   *  parseStrictFloat}, {@link parseStrictInteger}), and an `'integer'` number
+   *  set from code must be whole. For data values, so a typo after the digits
+   *  ("12o") is refused instead of read as 12 (#980). */
+  readonly strict?: boolean;
+  readonly isValid: (value: number) => boolean;
+}
+
+function parseText(text: string, rule: NumberRule): number | null {
+  if (rule.kind === 'integer')
+    return rule.strict ? parseStrictInteger(text) : parseHtmlInteger(text);
+  return rule.strict ? parseStrictFloat(text) : parseHtmlFloat(text);
+}
+
+/**
+ * The number a given value means under the rule: text is read by the rule's
+ * HTML parser (a string set from code too, as the attribute is), a finite
+ * number is taken as it is (cut to whole for `'integer'`). Null for anything
+ * else and for a number the rule does not take.
+ */
+export function numberUnder(given: unknown, rule: NumberRule): number | null {
+  let value: number | null = null;
+  if (typeof given === 'string') {
+    value = parseText(given, rule);
+  } else if (typeof given === 'number' && Number.isFinite(given)) {
+    if (rule.kind === 'float') value = given;
+    else if (!rule.strict)
+      value = Math.trunc(given) + 0; // `+ 0`: no -0 from Math.trunc(-0.5)
+    else if (Number.isInteger(given)) value = given;
+  }
+  return value !== null && rule.isValid(value) ? value : null;
+}
+
+interface NumberSpec {
+  /** The element's tag name, for the warning. */
+  readonly element: string;
+  readonly attribute: string;
+  readonly rule: NumberRule;
+}
+
+/** A number that only changes how something is drawn. */
+export interface DrawnNumberSpec extends NumberSpec {
+  /** The default: drawn when there is no value or an invalid one. */
+  readonly fallback: number;
+}
+
+/** A number that places or mixes something. */
+export interface DataNumberSpec extends NumberSpec {
+  /** The default: what removing the attribute asks for (`null` when the value is optional). */
+  readonly fallback: number | null;
+}
+
+/** The given value as a warning shows it: text in quotes, anything else as `String` gives it. */
+function shown(given: unknown): string {
+  return typeof given === 'string' ? '"' + given + '"' : String(given);
+}
+
+function warnInvalid(spec: NumberSpec, given: unknown, outcome: string): void {
+  console.warn(
+    '[dawcore] <' +
+      spec.element +
+      '> ' +
+      spec.attribute +
+      ' ' +
+      shown(given) +
+      ' is invalid — ' +
+      outcome
+  );
+}
+
+/**
+ * The number the element draws for a given value (the native rule): the
+ * value's number when the rule takes it, else the default. An invalid value
+ * warns; none (`null`, `undefined`: the attribute removed) does not.
+ */
+export function drawnNumber(given: unknown, spec: DrawnNumberSpec): number {
+  if (given == null) return spec.fallback;
+  const value = numberUnder(given, spec.rule);
+  if (value !== null) return value;
+  warnInvalid(spec, given, String(spec.fallback) + ' is used');
+  return spec.fallback;
+}
+
+/**
+ * The number a set of a data value asks for: the value's number when the rule
+ * takes it, the default for none (the attribute removed). `undefined` when the
+ * value is invalid: the caller changes nothing, and a warning is given.
+ */
+export function requestedNumber(given: unknown, spec: DataNumberSpec): number | null | undefined {
+  if (given == null) return spec.fallback;
+  const value = numberUnder(given, spec.rule);
+  if (value !== null) return value;
+  warnInvalid(spec, given, 'ignored');
+  return undefined;
+}
+
+/** A Lit converter that hands the setter the page's own text ("abc", not NaN). */
+export const ATTRIBUTE_TEXT = {
+  fromAttribute: (text: string | null): string | null => text,
+  toAttribute: (value: unknown): string => String(value),
+};
+
+/** The largest whole number of pixels: above it `<canvas height>` falls back to
+ *  its default (a reflected `unsigned long`). */
+export const MAX_PIXELS = 2147483647;
+
+/** Whole pixels from 1 to {@link MAX_PIXELS}. */
+export const POSITIVE_PIXELS: NumberRule = {
+  kind: 'integer',
+  isValid: (n) => n >= 1 && n <= MAX_PIXELS,
+};
+
+/** A finite number above 0, read by HTML's float rules. */
+export const POSITIVE: NumberRule = { kind: 'float', isValid: (n) => n > 0 };
+
+/** A finite number of 0 or more, read by HTML's float rules. */
+export const NON_NEGATIVE: NumberRule = { kind: 'float', isValid: (n) => n >= 0 };
+
+/** Data: text that is all a number above 0. */
+export const STRICT_POSITIVE: NumberRule = { kind: 'float', strict: true, isValid: (n) => n > 0 };
+
+/** Data: text that is all a number of 0 or more. */
+export const STRICT_NON_NEGATIVE: NumberRule = {
+  kind: 'float',
+  strict: true,
+  isValid: (n) => n >= 0,
+};
+
+/** Data: a whole number from `min` to `max`, as text that is all digits. */
+export function strictIntegerFrom(min: number, max = Infinity): NumberRule {
+  return { kind: 'integer', strict: true, isValid: (n) => n >= min && n <= max };
+}
+
+/** The waveform numbers `<daw-editor>` and `<daw-player>` both draw with. */
+export function waveformNumbers(element: string): {
+  readonly waveHeight: DrawnNumberSpec;
+  readonly barWidth: DrawnNumberSpec;
+  readonly barGap: DrawnNumberSpec;
+} {
+  return {
+    waveHeight: { element, attribute: 'wave-height', fallback: 128, rule: POSITIVE_PIXELS },
+    barWidth: { element, attribute: 'bar-width', fallback: 1, rule: POSITIVE },
+    barGap: { element, attribute: 'bar-gap', fallback: 0, rule: NON_NEGATIVE },
+  };
+}

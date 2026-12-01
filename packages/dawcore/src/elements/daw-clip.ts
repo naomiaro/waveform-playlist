@@ -8,6 +8,43 @@ import {
   setCustomState,
   type ClipLinkValues,
 } from '../interactions/element-links';
+import {
+  ATTRIBUTE_TEXT,
+  NON_NEGATIVE,
+  STRICT_NON_NEGATIVE,
+  drawnNumber,
+  strictIntegerFrom,
+  requestedNumber,
+  type DataNumberSpec,
+  type DrawnNumberSpec,
+} from '../utils/html-numbers';
+
+const data = (
+  attribute: string,
+  fallback: number | null,
+  rule = STRICT_NON_NEGATIVE
+): DataNumberSpec => ({
+  element: 'daw-clip',
+  attribute,
+  fallback,
+  rule,
+});
+const midi = (attribute: string, max: number): DataNumberSpec =>
+  data(attribute, null, strictIntegerFrom(0, max));
+const START = data('start', 0);
+const DURATION = data('duration', 0);
+const OFFSET = data('offset', 0);
+const GAIN = data('gain', 1);
+const MIDI_CHANNEL = midi('midi-channel', 15);
+const MIDI_PROGRAM = midi('midi-program', 127);
+const fade = (attribute: string): DrawnNumberSpec => ({
+  element: 'daw-clip',
+  attribute,
+  fallback: 0,
+  rule: NON_NEGATIVE,
+});
+const FADE_IN = fade('fade-in');
+const FADE_OUT = fade('fade-out');
 
 @customElement('daw-clip')
 export class DawClipElement extends LitElement {
@@ -18,34 +55,43 @@ export class DawClipElement extends LitElement {
   // one is a request to the arrangement (an undo step) and never writes the
   // attribute. ---
 
+  // The numbers take only text that is all a number ("1.5", not "1.5s"), as
+  // <input type=range> does; an invalid one (not a number, negative) is
+  // ignored with a warning, and the attribute keeps the page's text (#980).
+  // `duration` 0 is the source's length.
+
   /** Timeline position in seconds. */
-  @property({ type: Number, noAccessor: true })
+  @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
   get start(): number {
     return this._linked('start');
   }
-  set start(value: number) {
-    this._request('start', value);
+  set start(given: number | string | null) {
+    const value = requestedNumber(given, START);
+    if (value != null) this._request('start', value);
   }
-  @property({ type: Number, noAccessor: true })
+  @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
   get duration(): number {
     return this._linked('duration');
   }
-  set duration(value: number) {
-    this._request('duration', value);
+  set duration(given: number | string | null) {
+    const value = requestedNumber(given, DURATION);
+    if (value != null) this._request('duration', value);
   }
-  @property({ type: Number, noAccessor: true })
+  @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
   get offset(): number {
     return this._linked('offset');
   }
-  set offset(value: number) {
-    this._request('offset', value);
+  set offset(given: number | string | null) {
+    const value = requestedNumber(given, OFFSET);
+    if (value != null) this._request('offset', value);
   }
-  @property({ type: Number, noAccessor: true })
+  @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
   get gain(): number {
     return this._linked('gain');
   }
-  set gain(value: number) {
-    this._request('gain', value);
+  set gain(given: number | string | null) {
+    const value = requestedNumber(given, GAIN);
+    if (value != null) this._request('gain', value);
   }
   @property({ noAccessor: true })
   get name(): string {
@@ -55,8 +101,29 @@ export class DawClipElement extends LitElement {
     this._request('name', value ?? '');
   }
   @property() color = '';
-  @property({ type: Number, attribute: 'fade-in' }) fadeIn = 0;
-  @property({ type: Number, attribute: 'fade-out' }) fadeOut = 0;
+  /** Fade-in length in seconds; a value that is not a number of 0 or more is
+   *  drawn as 0, with a warning (the native rule, #980). Declaration only. */
+  @property({ attribute: 'fade-in', noAccessor: true, converter: ATTRIBUTE_TEXT })
+  get fadeIn(): number {
+    return this._fadeIn;
+  }
+  set fadeIn(given: number | string | null) {
+    const old = this._fadeIn;
+    this._fadeIn = drawnNumber(given, FADE_IN);
+    this.requestUpdate('fadeIn', old);
+  }
+  private _fadeIn = 0;
+  /** Fade-out length in seconds; read as `fadeIn` is. */
+  @property({ attribute: 'fade-out', noAccessor: true, converter: ATTRIBUTE_TEXT })
+  get fadeOut(): number {
+    return this._fadeOut;
+  }
+  set fadeOut(given: number | string | null) {
+    const old = this._fadeOut;
+    this._fadeOut = drawnNumber(given, FADE_OUT);
+    this.requestUpdate('fadeOut', old);
+  }
+  private _fadeOut = 0;
   @property({ attribute: 'fade-type' }) fadeType = 'linear';
 
   /** MIDI notes — JS property only, not reflected (note arrays are too large for attributes). */
@@ -68,36 +135,27 @@ export class DawClipElement extends LitElement {
     this._request('midiNotes', value ?? null);
   }
 
-  /** MIDI channel (0-indexed). Channel 9 = GM percussion. */
-  @property({ type: Number, attribute: 'midi-channel', noAccessor: true })
+  /** MIDI channel (0-indexed). Channel 9 = GM percussion. A value that is not
+   *  a whole number from 0 to 15 ("3.5" and "3x" too) is ignored with a
+   *  warning. */
+  @property({ attribute: 'midi-channel', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get midiChannel(): number | null {
     return this._linked('midiChannel');
   }
-  set midiChannel(value: number | null) {
-    if (
-      value !== null &&
-      (!Number.isFinite(value) || !Number.isInteger(value) || value < 0 || value > 15)
-    ) {
-      console.warn('[dawcore] daw-clip midi-channel ' + value + ' is out of range 0-15 — ignored');
-      return;
-    }
-    this._request('midiChannel', value);
+  set midiChannel(given: number | string | null) {
+    const value = requestedNumber(given, MIDI_CHANNEL);
+    if (value !== undefined) this._request('midiChannel', value);
   }
 
-  /** MIDI program (GM instrument 0-127). Used by SoundFontToneTrack. */
-  @property({ type: Number, attribute: 'midi-program', noAccessor: true })
+  /** MIDI program (GM instrument 0-127). Used by SoundFontToneTrack. Read
+   *  as `midiChannel` is, from 0 to 127. */
+  @property({ attribute: 'midi-program', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get midiProgram(): number | null {
     return this._linked('midiProgram');
   }
-  set midiProgram(value: number | null) {
-    if (
-      value !== null &&
-      (!Number.isFinite(value) || !Number.isInteger(value) || value < 0 || value > 127)
-    ) {
-      console.warn('[dawcore] daw-clip midi-program ' + value + ' is out of range 0-127 — ignored');
-      return;
-    }
-    this._request('midiProgram', value);
+  set midiProgram(given: number | string | null) {
+    const value = requestedNumber(given, MIDI_PROGRAM);
+    if (value !== undefined) this._request('midiProgram', value);
   }
 
   /** What the page declared: the attributes, and a property set before the clip entered. */
