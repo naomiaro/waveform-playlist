@@ -144,7 +144,9 @@ export class DawAnnotationTrackElement extends LitElement {
    *  read by HTML's integer rules ("40px" is 40, "12.5" is 12), a number set
    *  from JavaScript is cut to whole pixels, and a value that gives no whole
    *  pixels from 1 to 2147483647 draws 32; the property reports what is
-   *  drawn, while the attribute keeps the page's text. Unlike canvas, 0 is
+   *  drawn, while the attribute keeps the page's text (except that a
+   *  property set and a later attribute set in the same task end with the
+   *  drawn value: Lit reflects at the update, not at the set). Unlike canvas, 0 is
    *  refused too, we warn once per element, and a string set from JavaScript
    *  is read as the attribute is ("50px" is 50; canvas gives 0). Every
    *  property set writes the drawn value to the attribute, null included
@@ -497,8 +499,8 @@ export class DawAnnotationTrackElement extends LitElement {
     this._warnedInvalidHeight = true;
     console.warn(
       '[dawcore] daw-annotation-track: height "' +
-        String(given) +
-        '" is not a whole number of pixels above 0; the lane is drawn ' +
+        (Object.is(given, -0) ? '-0' : String(given)) +
+        '" is not a whole number of pixels from 1 to 2147483647; the lane is drawn ' +
         ANNOTATION_LANE_HEIGHT +
         ' px high'
     );

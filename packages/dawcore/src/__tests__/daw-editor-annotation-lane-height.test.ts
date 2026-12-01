@@ -201,7 +201,9 @@ describe('<daw-annotation-track height>', () => {
       const heightWarnings = warn.mock.calls.filter((c) => String(c[0]).includes('height'));
       expect(heightWarnings).toHaveLength(1);
       expect(String(heightWarnings[0][0])).toContain('32');
-      expect(String(heightWarnings[0][0])).toContain('not a whole number of pixels above 0');
+      expect(String(heightWarnings[0][0])).toContain(
+        'not a whole number of pixels from 1 to 2147483647'
+      );
       // The value as the page wrote it, not the parsed NaN or 0.
       expect(String(heightWarnings[0][0])).toContain(`height "${value}"`);
       editor.remove();

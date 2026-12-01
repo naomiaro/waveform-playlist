@@ -31,7 +31,7 @@ export function laneHeightPixels(given: unknown): number | null {
   return null;
 }
 
-/** Whether a given height can be drawn: whole pixels above 0, at most 2147483647. */
+/** Whether a given height can be drawn: whole pixels from 1 to 2147483647. */
 export function isValidAnnotationLaneHeight(given: unknown): boolean {
   const pixels = laneHeightPixels(given);
   return pixels !== null && pixels > 0 && pixels <= MAX_ANNOTATION_LANE_HEIGHT;
