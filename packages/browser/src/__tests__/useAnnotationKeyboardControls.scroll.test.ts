@@ -1,0 +1,192 @@
+// @vitest-environment jsdom
+//
+// #824: the waveform scrolls to an annotation when a navigation key (Arrow
+// keys, Home, End) selects it, and at no other time. Until #824 an effect
+// scrolled on every change of the active annotation (the playhead crossing a
+// boundary with continuous play on, a click on a box), on every store change
+// and on every zoom, also with `enabled: false`.
+import './jsdom-polyfills'; // must be first — sets globals the import graph needs
+import { describe, it, expect, vi } from 'vitest';
+import { renderHook, act } from '@testing-library/react';
+import { createAnnotationStore } from '@waveform-playlist/core';
+import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
+
+// sampleRate 1000 and 10 samples per pixel: 100 px per second. The container
+// is 800 px wide at scrollLeft 0, so `a` and `b` are in view and `c`
+// (5000-5100 px) is not; centring `c` puts scrollLeft at 5050 - 400.
+const SAMPLE_RATE = 1000;
+const SAMPLES_PER_PIXEL = 10;
+const C_CENTRED = 4650;
+
+const list = () => [
+  { id: 'a', start: 0, end: 1, lines: ['one'] },
+  { id: 'b', start: 5, end: 6, lines: ['two'] },
+  { id: 'c', start: 50, end: 51, lines: ['three'] },
+];
+
+interface Props {
+  activeAnnotationId: string | null;
+  samplesPerPixel: number;
+}
+
+function setup({
+  activeAnnotationId = null as string | null,
+  enabled = true,
+  scrollLeft = 0,
+}: { activeAnnotationId?: string | null; enabled?: boolean; scrollLeft?: number } = {}) {
+  const scrollTo = vi.fn();
+  const container = { clientWidth: 800, scrollLeft, scrollTo } as unknown as HTMLDivElement;
+  const scrollContainerRef = { current: container };
+  const store = createAnnotationStore(list());
+  const onActiveAnnotationChange = vi.fn();
+  const hook = renderHook(
+    (props: Props) =>
+      useAnnotationKeyboardControls({
+        store,
+        activeAnnotationId: props.activeAnnotationId,
+        onActiveAnnotationChange,
+        duration: 100,
+        linkEndpoints: false,
+        enabled,
+        scrollContainerRef,
+        samplesPerPixel: props.samplesPerPixel,
+        sampleRate: SAMPLE_RATE,
+      }),
+    { initialProps: { activeAnnotationId, samplesPerPixel: SAMPLES_PER_PIXEL } }
+  );
+  return { hook, scrollTo, store, onActiveAnnotationChange };
+}
+
+function press(key: string, init: KeyboardEventInit = {}) {
+  act(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...init }));
+  });
+}
+
+describe('useAnnotationKeyboardControls scrolls on navigation only (#824)', () => {
+  it('a navigation key scrolls to the annotation it selects', () => {
+    const { scrollTo, onActiveAnnotationChange } = setup({ activeAnnotationId: 'b' });
+    press('ArrowRight');
+    expect(onActiveAnnotationChange).toHaveBeenCalledWith('c');
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenCalledWith({ left: C_CENTRED, behavior: 'smooth' });
+  });
+
+  it.each([
+    ['ArrowDown', 'b', 0, 'c', C_CENTRED],
+    ['ArrowUp', 'a', 0, 'c', C_CENTRED],
+    ['ArrowLeft', 'a', 0, 'c', C_CENTRED],
+    ['End', 'a', 0, 'c', C_CENTRED],
+    ['Home', 'c', C_CENTRED, 'a', 0],
+  ] as const)(
+    'the %s key scrolls to the annotation it selects',
+    (key, from, scrollLeft, to, left) => {
+      const { scrollTo, onActiveAnnotationChange } = setup({
+        activeAnnotationId: from,
+        scrollLeft,
+      });
+      press(key);
+      expect(onActiveAnnotationChange).toHaveBeenCalledWith(to);
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      expect(scrollTo).toHaveBeenCalledWith({ left, behavior: 'smooth' });
+    }
+  );
+
+  // `a` centred is clamped to scrollLeft 0; the view starts at `c` for that case.
+  it.each([
+    ['selectNext', 'b', 0, 'c', C_CENTRED],
+    ['selectPrevious', 'a', 0, 'c', C_CENTRED],
+    ['selectLast', 'a', 0, 'c', C_CENTRED],
+    ['selectFirst', 'c', C_CENTRED, 'a', 0],
+  ] as const)(
+    '%s scrolls to the annotation it selects when it is out of view',
+    (action, from, scrollLeft, to, left) => {
+      const { hook, scrollTo, onActiveAnnotationChange } = setup({
+        activeAnnotationId: from,
+        scrollLeft,
+      });
+      act(() => hook.result.current[action]());
+      expect(onActiveAnnotationChange).toHaveBeenCalledWith(to);
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      expect(scrollTo).toHaveBeenCalledWith({ left, behavior: 'smooth' });
+    }
+  );
+
+  it('a navigation key that selects an annotation in view does not scroll', () => {
+    const { scrollTo, onActiveAnnotationChange } = setup({ activeAnnotationId: 'a' });
+    press('ArrowRight');
+    expect(onActiveAnnotationChange).toHaveBeenCalledWith('b');
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('a change of the active annotation from outside the hook does not scroll', () => {
+    // The playhead crossing a boundary with continuous play on, or a click on a box.
+    const { hook, scrollTo } = setup({ activeAnnotationId: 'a' });
+    hook.rerender({ activeAnnotationId: 'c', samplesPerPixel: SAMPLES_PER_PIXEL });
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('an active annotation out of view at mount is not scrolled to', () => {
+    const { scrollTo } = setup({ activeAnnotationId: 'c' });
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('a store change does not scroll', () => {
+    const { store, scrollTo } = setup({ activeAnnotationId: 'c' });
+    act(() => store.update((cur) => cur.map((x) => (x.id === 'a' ? { ...x, end: 2 } : x))));
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('a zoom does not scroll', () => {
+    const { hook, scrollTo } = setup({ activeAnnotationId: 'c' });
+    hook.rerender({ activeAnnotationId: 'c', samplesPerPixel: SAMPLES_PER_PIXEL * 2 });
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('a boundary key does not scroll', () => {
+    const { store, scrollTo } = setup({ activeAnnotationId: 'c' });
+    press(']');
+    press('}', { shiftKey: true });
+    const c = store.getAnnotations().find((x) => x.id === 'c')!;
+    expect(c.start).toBeCloseTo(50.01, 5);
+    expect(c.end).toBeCloseTo(51.01, 5);
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('Escape deselects without scrolling', () => {
+    const { scrollTo, onActiveAnnotationChange } = setup({ activeAnnotationId: 'c' });
+    press('Escape');
+    expect(onActiveAnnotationChange).toHaveBeenCalledWith(null);
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('with enabled false, neither a key nor an outside change scrolls', () => {
+    const { hook, scrollTo, onActiveAnnotationChange } = setup({
+      activeAnnotationId: 'b',
+      enabled: false,
+    });
+    press('ArrowRight');
+    hook.rerender({ activeAnnotationId: 'c', samplesPerPixel: SAMPLES_PER_PIXEL });
+    expect(onActiveAnnotationChange).not.toHaveBeenCalled();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['selectNext', 'b', 0, 'c', C_CENTRED],
+    ['selectPrevious', 'a', 0, 'c', C_CENTRED],
+    ['selectLast', 'a', 0, 'c', C_CENTRED],
+    ['selectFirst', 'c', C_CENTRED, 'a', 0],
+  ] as const)(
+    'with enabled false, %s called by the app still selects and scrolls',
+    (action, from, scrollLeft, to, left) => {
+      const { hook, scrollTo, onActiveAnnotationChange } = setup({
+        activeAnnotationId: from,
+        enabled: false,
+        scrollLeft,
+      });
+      act(() => hook.result.current[action]());
+      expect(onActiveAnnotationChange).toHaveBeenCalledWith(to);
+      expect(scrollTo).toHaveBeenCalledWith({ left, behavior: 'smooth' });
+    }
+  );
+});
