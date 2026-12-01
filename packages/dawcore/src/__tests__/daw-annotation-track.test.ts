@@ -36,8 +36,10 @@ describe('<daw-annotation-track>', () => {
   it('draws neither itself nor its <daw-annotation> children, and writes no style (#976)', () => {
     expect(getComputedStyle(track).display).toBe('none');
     expect(track.hasAttribute('style')).toBe(false);
+    // No slot: the children are not in the flat tree, so they are not drawn
+    // (Chromium gives them no computed style at all; happy-dom does).
+    expect(track.shadowRoot!.querySelector('slot')).toBeNull();
     track.annotationElements.forEach((el) => {
-      expect(getComputedStyle(el).display).toBe('none');
       expect(el.hasAttribute('style')).toBe(false);
     });
   });

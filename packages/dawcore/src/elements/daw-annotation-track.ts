@@ -114,7 +114,8 @@ export function tickSpaceData(
 }
 
 /**
- * Declarative annotation track (light DOM). Children are <daw-annotation>
+ * Declarative annotation track. Its children stay light-DOM children; a
+ * shadow root with no slot draws nothing (#976). Children are <daw-annotation>
  * elements — their attributes are the single source of truth. This element
  * owns the ephemeral selection state and the programmatic API; the host
  * <daw-editor> renders the timeline lane, <daw-annotation-list> renders the

@@ -1534,7 +1534,7 @@ An element is linked to the arrangement by id (`trackEl.trackId`, `clipEl.clipId
 
 `src`, `render-mode`, `spectrogramConfig`, fades and `color` are declaration-only: the arrangement has no field for them (`editor.updateTrack()` changes what is drawn; read it from `editor.tracks`). `kind` is live and cannot change after entry: a later change warns, and the attribute keeps what the page wrote. A `<daw-clip>` is linked to its clip by id wherever it sits, so after an Undo of a move it can sit in another track's element and still be live.
 
-No element writes an attribute of its own (#976): a reflected property's default is not written onto the markup (Lit's `useDefault`), so removing the attribute goes back to it; a refused value (`kind="MIDI"`, `start="abc"`) keeps the page's text; `<daw-annotation-track>` and `<daw-annotation>` hide their text with a shadow root that has no slot, not with a `style`. `<daw-editor time-format>` is the starting format only: `editor.timeFormat` (a pick in `<daw-time-format>` too) never writes it.
+No element writes an attribute of its own (#976): a reflected property's default is not written onto the markup (Lit's `useDefault`), so removing the attribute goes back to it; a refused value (`kind="MIDI"`, `start="abc"`) keeps the page's text (not yet an invalid `start-tick` / `end-tick`, removed at connect: a `null` default cannot use `useDefault`, #980); `<daw-annotation-track>` and `<daw-annotation>` hide their text with a shadow root that has no slot, not with a `style`. `<daw-editor time-format>` is the starting format only: `editor.timeFormat` (a pick in `<daw-time-format>` too) never writes it.
 
 ### What the page does, and what follows
 

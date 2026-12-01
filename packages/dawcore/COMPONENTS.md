@@ -264,7 +264,7 @@ Text content (light-DOM children) is the annotation's label — read via `.trim(
 
 **Events:** `daw-annotation-connected` (`{annotationId, element}`, deferred one tick), `daw-annotation-update` (`{annotationId}`, fires on `start`/`end`/`start-tick`/`end-tick` change after the initial render — not on mount) — both bubble + compose.
 
-**Rendering:** draws nothing (a shadow root with no slot, `display: none`; it writes no `style`) — it's a data container, not a visual element. Its text stays a light-DOM child. An attribute it was not given is not written (`start` and `end` default to 0), and a refused value (`start="abc"`) keeps the page's text. The editor's annotation lane and `<daw-annotation-list>` render views derived from it.
+**Rendering:** draws nothing (a shadow root with no slot, `display: none`; it writes no `style`) — it's a data container, not a visual element. Its text stays a light-DOM child. An attribute it was not given is not written (`start` and `end` default to 0), and a refused `start` / `end` (`start="abc"`) keeps the page's text (an invalid `start-tick` / `end-tick` is still removed at connect, #980). The editor's annotation lane and `<daw-annotation-list>` render views derived from it.
 
 ### `<daw-annotation-list>`
 

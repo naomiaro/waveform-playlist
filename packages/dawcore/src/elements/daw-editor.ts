@@ -302,7 +302,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * format, as `<input value>` is: `timeFormat` is live, and setting it (a
    * pick in `<daw-time-format>` too) never writes the attribute (#976). An
    * invalid value is ignored with a warning; the attribute keeps the page's
-   * text. Removing the attribute goes back to `'hh:mm:ss.sss'`.
+   * text. Unlike `<input>`, there is no dirty flag: a later attribute change
+   * is a request, as for `<daw-track volume>`, and sets the format also after
+   * a pick, and removing the attribute goes back to `'hh:mm:ss.sss'`.
    */
   // useDefault: removing the attribute hands the setter the default rather
   // than null.

@@ -9,7 +9,8 @@ function isValidTick(value: number): boolean {
 }
 
 /**
- * Declarative annotation data element (light DOM). Its `start`/`end`
+ * Declarative annotation data element. Its text stays a light-DOM child; a
+ * shadow root with no slot draws nothing (#976). Its `start`/`end`
  * attributes and text content ARE the single source of truth — the editor's
  * annotation lane and <daw-annotation-list> both derive from them.
  */
