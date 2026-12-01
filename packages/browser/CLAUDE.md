@@ -228,7 +228,7 @@ Uses tsup (same as all other packages). tsup auto-externalizes `dependencies` an
 - `useClipSplitting` - Split clips at playhead (no options: the zoom is read from `useZoom()`); `splitClipAt(trackId, clipId, splitTime)` takes ids and makes one `arrangement.splitClip()`
 - `useKeyboardShortcuts` - Flexible keyboard shortcut system
 - `usePlaybackShortcuts` - Default playback shortcuts (0 = rewind to start)
-- `useAnnotationKeyboardControls` - Annotation navigation, editing, auto-scroll, and playback (`{ store, activeAnnotationId, … }`: the boundary keys update the store's current list, the active annotation found by id)
+- `useAnnotationKeyboardControls` - Annotation navigation, editing, scrolling to the annotation a navigation key selects (nothing else scrolls, #824), and playback (`{ store, activeAnnotationId, … }`: the boundary keys update the store's current list, the active annotation found by id)
 - `useCreateAnnotationStore` / `useStoredAnnotations` - The annotation store that owns the annotations (either provider's `annotationStore` prop), and a read of it that re-renders on a change (#867)
 - `useDynamicEffects` - Master effects chain with runtime parameter updates
 - `useTrackDynamicEffects` - Per-track effects management

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
 import { useAudioSettingsOptional, useZoomOptional } from '../contexts/providerContexts';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
@@ -22,7 +22,11 @@ interface UseAnnotationKeyboardControlsOptions {
   /** Whether continuous play is enabled (affects playback duration) */
   continuousPlay?: boolean;
   enabled?: boolean;
-  /** Optional: scroll container ref for auto-scrolling to annotation */
+  /**
+   * Optional: the scroll container of the waveform. A navigation key (Arrow
+   * keys, Home, End) scrolls the annotation it selects into view; nothing
+   * else scrolls (#824).
+   */
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
   /** Optional: callback to start playback at a time with optional duration */
   onPlay?: (startTime: number, duration?: number) => void;
@@ -54,6 +58,11 @@ interface UseAnnotationKeyboardControlsOptions {
  * - Shift+] = Move end boundary later (right)
  *
  * Respects linkEndpoints and continuousPlay settings.
+ *
+ * With a `scrollContainerRef`, a navigation key centres the annotation it
+ * selects when that annotation is not fully in view. A change of the active
+ * annotation from elsewhere (playback, a click), a boundary key, a store
+ * change or a zoom does not scroll (#824).
  *
  * @example
  * ```tsx
@@ -146,13 +155,6 @@ export function useAnnotationKeyboardControls({
     [annotations, scrollContainerRef, samplesPerPixel, sampleRate]
   );
 
-  // Auto-scroll when active annotation changes via keyboard navigation
-  useEffect(() => {
-    if (activeAnnotationId && scrollContainerRef?.current && samplesPerPixel && sampleRate) {
-      scrollToAnnotation(activeAnnotationId);
-    }
-  }, [activeAnnotationId, scrollToAnnotation, scrollContainerRef, samplesPerPixel, sampleRate]);
-
   const moveStartBoundary = useCallback(
     (delta: number) => {
       store?.update((current) => {
@@ -175,38 +177,48 @@ export function useAnnotationKeyboardControls({
     [store, activeAnnotationId, duration, linkEndpoints]
   );
 
-  // Navigation functions
+  // Navigation: select an annotation and scroll it into view. The scroll is
+  // made here, by the key, and not by an effect on `activeAnnotationId`,
+  // which also changes during playback and on a click (#824).
+  const select = useCallback(
+    (id: string) => {
+      onActiveAnnotationChange?.(id);
+      scrollToAnnotation(id);
+    },
+    [onActiveAnnotationChange, scrollToAnnotation]
+  );
+
   const selectPrevious = useCallback(() => {
     if (!onActiveAnnotationChange || annotations.length === 0) return;
 
     if (activeIndex <= 0) {
       // If no selection or at first, select last annotation
-      onActiveAnnotationChange(annotations[annotations.length - 1].id);
+      select(annotations[annotations.length - 1].id);
     } else {
-      onActiveAnnotationChange(annotations[activeIndex - 1].id);
+      select(annotations[activeIndex - 1].id);
     }
-  }, [annotations, activeIndex, onActiveAnnotationChange]);
+  }, [annotations, activeIndex, onActiveAnnotationChange, select]);
 
   const selectNext = useCallback(() => {
     if (!onActiveAnnotationChange || annotations.length === 0) return;
 
     if (activeIndex < 0 || activeIndex >= annotations.length - 1) {
       // If no selection or at last, select first annotation
-      onActiveAnnotationChange(annotations[0].id);
+      select(annotations[0].id);
     } else {
-      onActiveAnnotationChange(annotations[activeIndex + 1].id);
+      select(annotations[activeIndex + 1].id);
     }
-  }, [annotations, activeIndex, onActiveAnnotationChange]);
+  }, [annotations, activeIndex, onActiveAnnotationChange, select]);
 
   const selectFirst = useCallback(() => {
     if (!onActiveAnnotationChange || annotations.length === 0) return;
-    onActiveAnnotationChange(annotations[0].id);
-  }, [annotations, onActiveAnnotationChange]);
+    select(annotations[0].id);
+  }, [annotations, onActiveAnnotationChange, select]);
 
   const selectLast = useCallback(() => {
     if (!onActiveAnnotationChange || annotations.length === 0) return;
-    onActiveAnnotationChange(annotations[annotations.length - 1].id);
-  }, [annotations, onActiveAnnotationChange]);
+    select(annotations[annotations.length - 1].id);
+  }, [annotations, onActiveAnnotationChange, select]);
 
   const clearSelection = useCallback(() => {
     if (!onActiveAnnotationChange) return;
