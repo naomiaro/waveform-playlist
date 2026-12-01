@@ -13,7 +13,10 @@ export interface EdgeConverters {
 type EdgeFields = Pick<AnnotationData, 'start' | 'end'> &
   Partial<Pick<AnnotationData, 'startTick' | 'endTick'>>;
 
+type EdgeKey = 'start' | 'end';
+
 const EDGE_KEYS = ['start', 'end', 'startTick', 'endTick'] as const;
+const TICK_KEY = { start: 'startTick', end: 'endTick' } as const;
 
 type ById = ReadonlyMap<string, AnnotationData>;
 
@@ -48,109 +51,160 @@ export function edgeChangedIds(
     .map((r) => r.id);
 }
 
-/** 'ticks' unit: a tick-based annotation gets rounded ticks and their seconds;
- *  a seconds-based one gets its tick-space result converted to seconds. */
-function tickUnitEdges(
-  current: AnnotationData,
-  result: AnnotationData,
-  convert: EdgeConverters
-): EdgeFields {
-  if (!isTickBased(current)) {
-    return { start: convert.ticksToSeconds(result.start), end: convert.ticksToSeconds(result.end) };
-  }
-  const startTick = Math.round(result.start);
-  const endTick = Math.round(result.end);
-  return {
-    startTick,
-    start: convert.ticksToSeconds(startTick),
-    endTick,
-    end: convert.ticksToSeconds(endTick),
-  };
-}
-
-/** One edge of a tick-based annotation in a seconds run: the snapshot's tick
- *  and seconds when the result left the edge where it was, else the result
- *  converted to a whole tick and that tick's seconds. */
-function tickEdge(
-  resultSeconds: number,
-  snapSeconds: number,
-  snapTick: number | undefined,
-  convert: EdgeConverters
-): { tick: number; seconds: number } {
-  if (resultSeconds === snapSeconds && snapTick != null) {
-    return { tick: snapTick, seconds: snapSeconds };
-  }
-  const tick = Math.round(convert.secondsToTicks(resultSeconds));
-  return { tick, seconds: convert.ticksToSeconds(tick) };
-}
-
-/** 'seconds' unit: a seconds-based annotation gets the result; a tick-based
- *  one (a linked neighbour) gets whole ticks and their seconds. */
-function secondsUnitEdges(
-  current: AnnotationData,
-  snap: AnnotationData,
-  result: AnnotationData,
-  convert: EdgeConverters
-): EdgeFields {
-  if (!isTickBased(current)) return { start: result.start, end: result.end };
-  const start = tickEdge(result.start, snap.start, snap.startTick, convert);
-  const end = tickEdge(result.end, snap.end, snap.endTick, convert);
-  return { startTick: start.tick, start: start.seconds, endTick: end.tick, end: end.seconds };
-}
-
-interface MergeArgs {
+export interface MergeBoundaryArgs {
   current: readonly AnnotationData[];
   snapshot: readonly AnnotationData[];
   results: readonly AnnotationData[];
   touched: ReadonlySet<string>;
   draggedId: string;
-  draggedEdge: 'start' | 'end';
+  draggedEdge: EdgeKey;
   unit: EdgeUnit;
   convert: EdgeConverters;
   maxSeconds: number;
+  /** The store's list at drag start (store units): an edge the result left
+   *  at the snapshot is written back from here. */
+  origin: readonly AnnotationData[];
 }
 
-/** The seconds of a tick-based neighbour's edge that meets the dragged edge,
- *  when the result moved that edge; else undefined. */
-function movedTickNeighbourEdge(
-  edges: ReadonlyMap<string, EdgeFields>,
-  args: MergeArgs,
-  index: number,
-  currentById: ById,
-  snapById: ById
-): number | undefined {
-  const neighbour = args.results[args.draggedEdge === 'end' ? index + 1 : index - 1];
-  if (!neighbour) return undefined;
-  const current = currentById.get(neighbour.id);
-  const snap = snapById.get(neighbour.id);
-  const written = edges.get(neighbour.id);
-  const meetKey = args.draggedEdge === 'end' ? 'start' : 'end';
-  if (!current || !isTickBased(current) || !snap || !written) return undefined;
-  return neighbour[meetKey] !== snap[meetKey] ? written[meetKey] : undefined;
+interface Lookup {
+  args: MergeBoundaryArgs;
+  current: ById;
+  snapshot: ById;
+  origin: ById;
+}
+
+/** A result value in tick space. */
+function toTicks(value: number, { unit, convert }: MergeBoundaryArgs): number {
+  return unit === 'ticks' ? value : convert.secondsToTicks(value);
+}
+
+/** Set one edge's seconds, and its tick when the annotation is tick-based. */
+function withEdge<T extends Partial<EdgeFields>>(
+  fields: T,
+  key: EdgeKey,
+  tick: number,
+  seconds: number,
+  tickBased: boolean
+): T {
+  return tickBased
+    ? { ...fields, [key]: seconds, [TICK_KEY[key]]: tick }
+    : { ...fields, [key]: seconds };
+}
+
+/** The fields of one edge. An edge the result left at the snapshot comes back
+ *  from `origin` (no round trip through the other unit). A moved edge is a
+ *  whole tick and its seconds, except a seconds-based annotation's edge in a
+ *  seconds run, which is the result itself. */
+function edgeFields(
+  key: EdgeKey,
+  now: AnnotationData,
+  was: AnnotationData,
+  start: AnnotationData,
+  result: AnnotationData,
+  args: MergeBoundaryArgs
+): Partial<EdgeFields> {
+  const tickBased = isTickBased(now);
+  const originTick = start[TICK_KEY[key]];
+  if (result[key] === was[key] && (!tickBased || originTick != null)) {
+    return withEdge({}, key, originTick as number, start[key], tickBased);
+  }
+  if (args.unit === 'seconds' && !tickBased) return { [key]: result[key] };
+  const tick = Math.round(toTicks(result[key], args));
+  return withEdge({}, key, tick, args.convert.ticksToSeconds(tick), tickBased);
+}
+
+function annotationEdges(result: AnnotationData, lookup: Lookup): EdgeFields | undefined {
+  const now = lookup.current.get(result.id);
+  const was = lookup.snapshot.get(result.id);
+  const start = lookup.origin.get(result.id);
+  if (!now || !was || !start) return undefined;
+  return {
+    ...edgeFields('start', now, was, start, result, lookup.args),
+    ...edgeFields('end', now, was, start, result, lookup.args),
+  } as EdgeFields;
+}
+
+/** The first whole tick near `t` whose seconds lie in [lo, hi]: the nearest
+ *  one, then the other side, then one further each way (a float conversion
+ *  can put an exact tick one ulp across a bound). Math.round when none fits. */
+function pickTick(t: number, lo: number, hi: number, toSeconds: (tick: number) => number): number {
+  const floor = Math.floor(t);
+  const ceil = Math.ceil(t);
+  const fits = [Math.round(t), floor, ceil, floor - 1, ceil + 1].find((tick) => {
+    const seconds = toSeconds(tick);
+    return seconds >= lo && seconds <= hi;
+  });
+  return fits ?? Math.round(t);
+}
+
+/** [lo, hi] in seconds for the dragged edge: not past its own other edge, not
+ *  across a neighbour it did not carry, not past the other edge of a
+ *  neighbour it carried, and an end no later than max(maxSeconds, the core's
+ *  result): the clamp takes back only what the rounding added (#748). */
+function edgeBounds(
+  key: EdgeKey,
+  own: EdgeFields,
+  nb: EdgeFields | undefined,
+  carried: boolean,
+  coreSeconds: number,
+  maxSeconds: number
+): [number, number] {
+  if (key === 'end') {
+    const limit = nb === undefined ? Infinity : carried ? nb.end : nb.start;
+    return [own.start, Math.min(limit, Math.max(maxSeconds, coreSeconds))];
+  }
+  const limit = nb === undefined ? -Infinity : carried ? nb.start : nb.end;
+  return [limit, own.end];
 }
 
 /**
- * 'seconds' unit: the dragged edge meets a tick-based neighbour the result
- * moved at the neighbour's whole-tick seconds (#747: otherwise up to half a
- * tick apart), then the timeline clamp `maxSeconds` applies. Returns a new
- * map with the dragged annotation's fields replaced, or the same map.
+ * The dragged edge and the neighbour edge that meets it. The dragged edge
+ * becomes one whole tick, shared with a neighbour it carried so the two meet
+ * exactly (#747); with a neighbour it did not carry, the tick rounds toward
+ * the dragged annotation instead of crossing the neighbour. See `edgeBounds`.
+ * In a seconds run this applies only when a tick is involved: a tick-based
+ * neighbour the result carried, or a dragged annotation that the page made
+ * tick-based during the drag. A seconds-based dragged end then also gets the
+ * clamp min(edge, max(maxSeconds, core result)).
  */
-function meetDraggedEdge(
+function settleDraggedEdge(
   edges: ReadonlyMap<string, EdgeFields>,
-  args: MergeArgs,
-  currentById: ById,
-  snapById: ById
+  lookup: Lookup
 ): ReadonlyMap<string, EdgeFields> {
-  const { results, draggedId, draggedEdge, maxSeconds } = args;
-  const dragged = currentById.get(draggedId);
-  const index = results.findIndex((r) => r.id === draggedId);
-  if (!dragged || isTickBased(dragged) || index === -1) return edges;
-  const met = movedTickNeighbourEdge(edges, args, index, currentById, snapById);
-  const own = edges.get(draggedId);
-  if (met === undefined && !own) return edges;
-  const base = own ?? { start: results[index].start, end: results[index].end };
-  const edge = Math.min(met ?? base[draggedEdge], maxSeconds);
-  return new Map(edges).set(draggedId, { ...base, [draggedEdge]: edge });
+  const { args } = lookup;
+  const key = args.draggedEdge;
+  const meetKey: EdgeKey = key === 'end' ? 'start' : 'end';
+  const index = args.results.findIndex((r) => r.id === args.draggedId);
+  const own = edges.get(args.draggedId);
+  const dragged = lookup.current.get(args.draggedId);
+  const was = lookup.snapshot.get(args.draggedId);
+  if (index === -1 || !own || !dragged || !was) return edges;
+
+  const result = args.results[index][key];
+  const nb = args.results[key === 'end' ? index + 1 : index - 1] as AnnotationData | undefined;
+  const nbNow = nb && lookup.current.get(nb.id);
+  const nbWas = nb && lookup.snapshot.get(nb.id);
+  const carried = !!nb && !!nbNow && !!nbWas && nb[meetKey] !== nbWas[meetKey];
+  const ticksInvolved =
+    args.unit === 'ticks' || isTickBased(dragged) || (carried && isTickBased(nbNow!));
+  if ((result === was[key] && !carried) || !ticksInvolved) return edges;
+
+  const nbFields = nbNow ? (edges.get(nbNow.id) ?? nbNow) : undefined;
+  const coreSeconds = args.unit === 'ticks' ? args.convert.ticksToSeconds(result) : result;
+  const [lo, hi] = edgeBounds(key, own, nbFields, carried, coreSeconds, args.maxSeconds);
+  const tick = pickTick(toTicks(result, args), lo, hi, args.convert.ticksToSeconds);
+  const tickSeconds = args.convert.ticksToSeconds(tick);
+  const seconds =
+    key === 'end' && !isTickBased(dragged)
+      ? Math.min(tickSeconds, Math.max(args.maxSeconds, coreSeconds))
+      : tickSeconds;
+
+  const next = new Map(edges);
+  next.set(args.draggedId, withEdge(own, key, tick, seconds, isTickBased(dragged)));
+  if (carried && nbNow && nbFields) {
+    next.set(nbNow.id, withEdge(nbFields, meetKey, tick, seconds, isTickBased(nbNow)));
+  }
+  return next;
 }
 
 /** The current annotation with the edge fields that differ, or itself. */
@@ -163,37 +217,34 @@ function withEdges(a: AnnotationData, edges: EdgeFields | undefined): Annotation
 
 /**
  * Merge boundary-math results into the CURRENT list. `results` are in `unit`
- * (tick space for 'ticks', as `tickSpaceData` builds it). Writes, for each id in
- * `touched` or changed by `results` against `snapshot`, only the edge fields
- * that differ from `current`; every other field and annotation is kept.
- * A tick-based annotation gets rounded ticks + derived seconds; a seconds-based
- * one gets seconds. In 'seconds' unit, a tick-based neighbour that the result
- * moved gets ticks = round(secondsToTicks(edge)) and the DRAGGED edge is set
- * to ticksToSeconds of that tick, so the two edges meet exactly; the timeline
- * clamp `maxSeconds` is applied after. An edge of a tick-based annotation that
- * the result left where the snapshot had it gets the snapshot's tick and
- * seconds back. An id the current list no longer holds is skipped.
- * Returns `current` when nothing differs.
+ * (tick space for 'ticks', as `tickSpaceData` builds it), computed over
+ * `snapshot`; `origin` is the store's list at drag start. Writes, for the
+ * dragged annotation and each id in `touched` or changed by `results` against
+ * `snapshot`, only the edge fields that differ from `current`; every other
+ * field and annotation is kept, and an id `current` no longer holds is skipped.
+ *
+ * An edge the result left at the snapshot is written back from `origin`. A
+ * moved edge is a whole tick and its seconds (a tick-based annotation gets
+ * both; a seconds-based one in a ticks run gets the seconds), except that a
+ * seconds-based annotation in a seconds run gets the result. The dragged edge
+ * and a neighbour edge it carried share one tick and meet exactly (#747); see
+ * `settleDraggedEdge`. Returns `current` when nothing differs.
  */
-export function mergeBoundaryEdges(args: MergeArgs): readonly AnnotationData[] {
-  const { current, snapshot, results, touched, unit, convert } = args;
-  const ids = new Set([...touched, ...edgeChangedIds(snapshot, results)]);
-  const currentById = new Map(current.map((a) => [a.id, a]));
-  const snapById = new Map(snapshot.map((a) => [a.id, a]));
+export function mergeBoundaryEdges(args: MergeBoundaryArgs): readonly AnnotationData[] {
+  const { current, snapshot, results, touched, draggedId, origin } = args;
+  const ids = new Set([...touched, ...edgeChangedIds(snapshot, results), draggedId]);
+  const lookup: Lookup = {
+    args,
+    current: new Map(current.map((a) => [a.id, a])),
+    snapshot: new Map(snapshot.map((a) => [a.id, a])),
+    origin: new Map(origin.map((a) => [a.id, a])),
+  };
   const computed = new Map<string, EdgeFields>();
   for (const result of results) {
-    const was = currentById.get(result.id);
-    const snap = snapById.get(result.id);
-    if (!ids.has(result.id) || !was || !snap) continue;
-    computed.set(
-      result.id,
-      unit === 'ticks'
-        ? tickUnitEdges(was, result, convert)
-        : secondsUnitEdges(was, snap, result, convert)
-    );
+    const fields = ids.has(result.id) ? annotationEdges(result, lookup) : undefined;
+    if (fields) computed.set(result.id, fields);
   }
-  const edges =
-    unit === 'seconds' ? meetDraggedEdge(computed, args, currentById, snapById) : computed;
+  const edges = settleDraggedEdge(computed, lookup);
   const next = current.map((a) => withEdges(a, edges.get(a.id)));
   return next.some((a, i) => a !== current[i]) ? next : current;
 }

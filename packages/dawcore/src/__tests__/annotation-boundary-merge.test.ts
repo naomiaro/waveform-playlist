@@ -52,6 +52,24 @@ describe('tickSpaceData', () => {
   });
 });
 
+/** A seconds-unit run: the snapshot is the store list at drag start. */
+function secondsRun(
+  snapshot: AnnotationData[],
+  index: number,
+  newTime: number,
+  edge: 'start' | 'end',
+  duration = Infinity
+): AnnotationData[] {
+  return updateAnnotationBoundaries({
+    annotationIndex: index,
+    newTime,
+    isDraggingStart: edge === 'start',
+    annotations: snapshot,
+    duration,
+    linkEndpoints: true,
+  });
+}
+
 describe('mergeBoundaryEdges', () => {
   it('a move back to the start writes the snapshot edges back', () => {
     const snapshot = [a('A', 0, 5), a('B', 5, 10)];
@@ -61,6 +79,7 @@ describe('mergeBoundaryEdges', () => {
       ...base,
       current,
       snapshot,
+      origin: snapshot,
       results: snapshot,
       touched: new Set(['A', 'B']),
       unit: 'seconds',
@@ -80,6 +99,7 @@ describe('mergeBoundaryEdges', () => {
       ...base,
       current,
       snapshot,
+      origin: snapshot,
       results,
       touched: new Set(['A']),
       unit: 'seconds',
@@ -92,8 +112,8 @@ describe('mergeBoundaryEdges', () => {
 
   it('tick-based annotation gets rounded ticks and derived seconds', () => {
     const convert = converters(24, 60);
-    const current = [a('A', 1, 2, { startTick: 24, endTick: 48 }), a('B', 2, 3)];
-    const snapshot = current.map((x) => tickSpaceData(x, convert));
+    const origin = [a('A', 1, 2, { startTick: 24, endTick: 48 }), a('B', 2, 3)];
+    const snapshot = origin.map((x) => tickSpaceData(x, convert));
     const results = [
       { ...snapshot[0], end: 50.4 },
       { ...snapshot[1], start: 50.4 },
@@ -101,35 +121,97 @@ describe('mergeBoundaryEdges', () => {
     const merged = mergeBoundaryEdges({
       ...base,
       convert,
-      current,
+      current: origin,
       snapshot,
+      origin,
       results,
       touched: new Set(['A']),
       unit: 'ticks',
     });
     expect(merged[0]).toEqual(a('A', 1, 50 / 24, { startTick: 24, endTick: 50 }));
-    // A seconds-based annotation gets seconds and gains no ticks.
-    expect(merged[1]).toEqual(a('B', 50.4 / 24, 3));
+    // The linked seconds-based neighbour gets the same whole tick's seconds
+    // and gains no ticks.
+    expect(merged[1]).toEqual(a('B', 50 / 24, 3));
+    expect(merged[0].end).toBe(merged[1].start);
+  });
+
+  it('an unmoved edge in a ticks run is written back from origin, not round-tripped', () => {
+    // 0.1 s is 2.4 ticks at ppqn 24 and 60 bpm; the round trip need not give 0.1 back.
+    const convert = converters(24, 60);
+    const origin = [a('A', 0.1, 1.7), a('B', 2, 3, { startTick: 48, endTick: 72 })];
+    const snapshot = origin.map((x) => tickSpaceData(x, convert));
+    const current = [a('A', 0.2, 1.7), a('B', 2, 3, { startTick: 48, endTick: 72 })];
+    const merged = mergeBoundaryEdges({
+      ...base,
+      convert,
+      draggedId: 'B',
+      draggedEdge: 'start',
+      current,
+      snapshot,
+      origin,
+      results: snapshot,
+      touched: new Set(['A', 'B']),
+      unit: 'ticks',
+    });
+    expect(merged).toEqual(origin);
+  });
+
+  it('a ticks-run end stopped at a neighbour it did not carry rounds toward its own annotation', () => {
+    // B starts at 2.03 s = 48.72 ticks (not linked: 0.72 tick apart).
+    const convert = converters(24, 60);
+    const origin = [a('A', 1, 2, { startTick: 24, endTick: 48 }), a('B', 2.03, 3)];
+    const snapshot = origin.map((x) => tickSpaceData(x, convert));
+    const results = [{ ...snapshot[0], end: snapshot[1].start }, snapshot[1]];
+    const merged = mergeBoundaryEdges({
+      ...base,
+      convert,
+      current: origin,
+      snapshot,
+      origin,
+      results,
+      touched: new Set(['A']),
+      unit: 'ticks',
+    });
+    // Math.round would give tick 49 (2.0417 s), past B's start.
+    expect(merged[0].endTick).toBe(48);
+    expect(merged[0].end).toBeLessThanOrEqual(merged[1].start);
+  });
+
+  it('a ticks-run start stopped at a neighbour it did not carry rounds toward its own annotation', () => {
+    // A ends at 0.97 s = 23.28 ticks (not linked: 0.72 tick apart).
+    const convert = converters(24, 60);
+    const origin = [a('A', 0, 0.97), a('B', 1, 2, { startTick: 24, endTick: 48 })];
+    const snapshot = origin.map((x) => tickSpaceData(x, convert));
+    const results = [snapshot[0], { ...snapshot[1], start: snapshot[0].end }];
+    const merged = mergeBoundaryEdges({
+      ...base,
+      convert,
+      draggedId: 'B',
+      draggedEdge: 'start',
+      current: origin,
+      snapshot,
+      origin,
+      results,
+      touched: new Set(['B']),
+      unit: 'ticks',
+    });
+    // Math.round would give tick 23 (0.958 s), before A's end.
+    expect(merged[1].startTick).toBe(24);
+    expect(merged[1].start).toBeGreaterThanOrEqual(merged[0].end);
   });
 
   it('seconds drag with a linked tick-based neighbour writes its ticks and the edges meet exactly', () => {
     // ppqn 24 at 60 bpm: one tick is 1/24 s, so half a tick is 20.8 ms.
     const convert = converters(24, 60);
     const snapshot = [a('A', 0, 1), a('B', 1, 2, { startTick: 24, endTick: 48 })];
-    const results = updateAnnotationBoundaries({
-      annotationIndex: 0,
-      newTime: 1.03,
-      isDraggingStart: false,
-      annotations: snapshot,
-      duration: Infinity,
-      linkEndpoints: true,
-    });
+    const results = secondsRun(snapshot, 0, 1.03, 'end');
     expect(results[1].start).toBe(1.03);
     const merged = mergeBoundaryEdges({
       ...base,
       convert,
       current: snapshot,
       snapshot,
+      origin: snapshot,
       results,
       touched: new Set(['A']),
       unit: 'seconds',
@@ -142,14 +224,7 @@ describe('mergeBoundaryEdges', () => {
   it('a start drag meets the end of a tick-based neighbour before it', () => {
     const convert = converters(24, 60);
     const snapshot = [a('A', 0, 1, { startTick: 0, endTick: 24 }), a('B', 1, 2)];
-    const results = updateAnnotationBoundaries({
-      annotationIndex: 1,
-      newTime: 0.97,
-      isDraggingStart: true,
-      annotations: snapshot,
-      duration: Infinity,
-      linkEndpoints: true,
-    });
+    const results = secondsRun(snapshot, 1, 0.97, 'start');
     const merged = mergeBoundaryEdges({
       ...base,
       convert,
@@ -157,6 +232,7 @@ describe('mergeBoundaryEdges', () => {
       draggedEdge: 'start',
       current: snapshot,
       snapshot,
+      origin: snapshot,
       results,
       touched: new Set(['B']),
       unit: 'seconds',
@@ -166,7 +242,7 @@ describe('mergeBoundaryEdges', () => {
     expect(merged[1].start).toBe(merged[0].end);
   });
 
-  it('the timeline clamp comes after the meet', () => {
+  it('the timeline clamp takes back only what the rounding added, and the edges still meet', () => {
     const convert = converters(24, 60);
     const snapshot = [a('A', 0, 1), a('B', 1, 2, { startTick: 24, endTick: 48 })];
     const results = [a('A', 0, 1.03), a('B', 1.03, 2, { startTick: 24, endTick: 48 })];
@@ -176,12 +252,137 @@ describe('mergeBoundaryEdges', () => {
       maxSeconds: 1.035,
       current: snapshot,
       snapshot,
+      origin: snapshot,
       results,
       touched: new Set(['A']),
       unit: 'seconds',
     });
-    expect(merged[1].startTick).toBe(25);
-    expect(merged[0].end).toBe(1.035);
+    // Tick 25 (1.0417 s) is past 1.035; tick 24 (1 s) is not.
+    expect(merged[1].startTick).toBe(24);
+    expect(merged[0].end).toBe(1);
+    expect(merged[0].end).toBe(merged[1].start);
+  });
+
+  it('an annotation past the timeline end keeps the core result, end drag and start drag', () => {
+    const snapshot = [a('A', 12, 13)];
+    const endResults = secondsRun(snapshot, 0, 12.5, 'end', 10);
+    expect(endResults[0].end).toBeCloseTo(12.1);
+    const args = {
+      ...base,
+      current: snapshot,
+      snapshot,
+      origin: snapshot,
+      touched: new Set(['A']),
+      unit: 'seconds' as const,
+      maxSeconds: 10,
+    };
+    expect(mergeBoundaryEdges({ ...args, results: endResults })[0]).toEqual(endResults[0]);
+    const startResults = secondsRun(snapshot, 0, 12.5, 'start', 10);
+    expect(startResults[0].start).toBe(12.5);
+    const merged = mergeBoundaryEdges({ ...args, draggedEdge: 'start', results: startResults });
+    expect(merged[0]).toEqual(a('A', 12.5, 13));
+  });
+
+  it('an annotation past the timeline end meeting a tick-based neighbour is not pulled back', () => {
+    const convert = converters(24, 60);
+    const snapshot = [a('A', 12, 13), a('B', 13, 14, { startTick: 312, endTick: 336 })];
+    const results = secondsRun(snapshot, 0, 13.03, 'end', 10);
+    const merged = mergeBoundaryEdges({
+      ...base,
+      convert,
+      maxSeconds: 10,
+      current: snapshot,
+      snapshot,
+      origin: snapshot,
+      results,
+      touched: new Set(['A']),
+      unit: 'seconds',
+    });
+    expect(merged[0].end).toBeGreaterThan(10);
+    expect(merged[0].end).toBe(merged[1].start);
+  });
+
+  it('the rounded meet never inverts the dragged annotation', () => {
+    // ppqn 24 at 10 bpm: one tick is 0.25 s, more than the 0.1 s minimum.
+    const convert = converters(24, 10);
+    const snapshot = [a('A', 1.02, 1.25), a('B', 1.25, 3, { startTick: 5, endTick: 12 })];
+    const results = secondsRun(snapshot, 0, 1, 'end');
+    // The core stops at A's minimum: 1.12 s, which is 4.48 ticks.
+    expect(results[0].end).toBeCloseTo(1.12);
+    const merged = mergeBoundaryEdges({
+      ...base,
+      convert,
+      current: snapshot,
+      snapshot,
+      origin: snapshot,
+      results,
+      touched: new Set(['A']),
+      unit: 'seconds',
+    });
+    // Tick 4 (1 s) would end A before its start; tick 5 does not.
+    expect(merged[1].startTick).toBe(5);
+    expect(merged[0].end).toBe(merged[1].start);
+    expect(merged[0].end).toBeGreaterThanOrEqual(merged[0].start);
+  });
+
+  it('the rounded meet never inverts the dragged annotation, start drag', () => {
+    // ppqn 24 at 10 bpm: one tick is 0.25 s.
+    const convert = converters(24, 10);
+    const snapshot = [a('A', 0, 1, { startTick: 0, endTick: 4 }), a('B', 1, 1.23)];
+    const results = secondsRun(snapshot, 1, 2, 'start');
+    // The core stops at B's minimum: 1.13 s, which is 4.52 ticks.
+    expect(results[1].start).toBeCloseTo(1.13);
+    const merged = mergeBoundaryEdges({
+      ...base,
+      convert,
+      draggedId: 'B',
+      draggedEdge: 'start',
+      current: snapshot,
+      snapshot,
+      origin: snapshot,
+      results,
+      touched: new Set(['B']),
+      unit: 'seconds',
+    });
+    // Tick 5 (1.25 s) would start B after its end; tick 4 does not.
+    expect(merged[0].endTick).toBe(4);
+    expect(merged[1].start).toBe(merged[0].end);
+    expect(merged[1].start).toBeLessThanOrEqual(merged[1].end);
+  });
+
+  it('a dragged edge left where it was keeps its drag-start seconds in a ticks run', () => {
+    // The store's seconds were derived at 60 bpm (tick 24 = 1 s); the tempo is now 120.
+    const convert = converters(24, 120);
+    const origin = [a('A', 1, 2, { startTick: 24, endTick: 48 })];
+    const snapshot = origin.map((x) => tickSpaceData(x, convert));
+    const current = [a('A', 1, 2, { startTick: 26, endTick: 48 })];
+    const merged = mergeBoundaryEdges({
+      ...base,
+      convert,
+      draggedEdge: 'start',
+      current,
+      snapshot,
+      origin,
+      results: snapshot,
+      touched: new Set(['A']),
+      unit: 'ticks',
+    });
+    expect(merged).toEqual(origin);
+  });
+
+  it('the dragged annotation is written even when the caller left it out of touched', () => {
+    const snapshot = [a('A', 0, 5), a('B', 5, 10)];
+    const current = [a('A', 0, 6), a('B', 5, 10)];
+    const merged = mergeBoundaryEdges({
+      ...base,
+      current,
+      snapshot,
+      origin: snapshot,
+      results: snapshot,
+      touched: new Set(),
+      unit: 'seconds',
+    });
+    expect(merged[0]).toEqual(a('A', 0, 5));
   });
 
   it('a move back to the start puts a tick-based neighbour back to its snapshot', () => {
@@ -193,6 +394,7 @@ describe('mergeBoundaryEdges', () => {
       convert,
       current,
       snapshot,
+      origin: snapshot,
       results: snapshot,
       touched: new Set(['A', 'B']),
       unit: 'seconds',
@@ -210,6 +412,7 @@ describe('mergeBoundaryEdges', () => {
       convert,
       current,
       snapshot,
+      origin: snapshot,
       results: snapshot,
       touched: new Set(['A', 'B']),
       unit: 'seconds',
@@ -225,6 +428,7 @@ describe('mergeBoundaryEdges', () => {
       ...base,
       current,
       snapshot,
+      origin: snapshot,
       results,
       touched: new Set(['A', 'B']),
       unit: 'seconds',
@@ -240,6 +444,7 @@ describe('mergeBoundaryEdges', () => {
       ...base,
       current,
       snapshot,
+      origin: snapshot,
       results,
       touched: new Set(['A', 'B']),
       unit: 'seconds',
