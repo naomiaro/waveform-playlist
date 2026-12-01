@@ -1,56 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { MockInstance } from 'vitest';
 import type { AnnotationData } from '@waveform-playlist/core';
-import { TrackAnnotations, ownerForHost, ownerOf } from '../annotations/track-annotations';
-import type { AnnotationChild } from '../annotations/track-annotations';
+import { ownerForHost, ownerOf } from '../annotations/track-annotations';
+import { ann, ids, track, useTimers } from './helpers/track-annotations-stub';
 
-/**
- * A stand-in for <daw-annotation> (Task 6 brings the real element): its declaration
- * comes from its attributes and text. vitest gives each test file its own registry.
- */
-class StubAnnotation extends HTMLElement implements AnnotationChild {
-  readonly generatedId = 'annotation-' + crypto.randomUUID();
-  detachedFlag = false;
-
-  declaredData(): AnnotationData {
-    const text = (this.textContent ?? '').trim();
-    const data: AnnotationData = {
-      id: this.id || this.generatedId,
-      start: Number(this.getAttribute('start') ?? 0),
-      end: Number(this.getAttribute('end') ?? 0),
-      lines: text.length > 0 ? text.split('\n') : [''],
-    };
-    const startTick = this.getAttribute('start-tick');
-    const endTick = this.getAttribute('end-tick');
-    if (startTick !== null) data.startTick = Number(startTick);
-    if (endTick !== null) data.endTick = Number(endTick);
-    return data;
-  }
-
-  _setDetached(on: boolean): void {
-    this.detachedFlag = on;
-  }
-}
-customElements.define('daw-annotation', StubAnnotation);
-
-function ann(id: string | null, start: number, end: number, text = 'text'): StubAnnotation {
-  const el = new StubAnnotation();
-  if (id !== null) el.id = id;
-  el.setAttribute('start', String(start));
-  el.setAttribute('end', String(end));
-  el.textContent = text;
-  return el;
-}
-
-function track(...children: Element[]): { host: HTMLDivElement; owner: TrackAnnotations } {
-  const host = document.createElement('div');
-  host.append(...children);
-  return { host, owner: new TrackAnnotations(host) };
-}
-
-const ids = (owner: TrackAnnotations) => owner.list().map((a) => a.id);
 const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-let warn: ReturnType<typeof vi.spyOn>;
+let warn: MockInstance<typeof console.warn>;
 
 beforeEach(() => {
   warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -60,10 +16,6 @@ afterEach(() => {
   vi.useRealTimers();
   warn.mockRestore();
 });
-
-function useTimers() {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-}
 
 describe('TrackAnnotations: entry and reads', () => {
   it('appendChild then list() includes the child synchronously', () => {

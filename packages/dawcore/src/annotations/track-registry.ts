@@ -1,5 +1,6 @@
 /** Module-wide links between hosts, elements and their owners, and the removal stash. Internal. */
 import type { Carried } from './reconcile';
+import type { AnnotationChild } from './track-records';
 import type { TrackAnnotations } from './track-annotations';
 
 /** host element → its owner (one per `<daw-annotation-track>`, for its life). */
@@ -8,16 +9,33 @@ export const hostOwners = new WeakMap<Element, TrackAnnotations>();
 /** element → the owner whose store holds its annotation (set and cleared by owners only). */
 export const linkOwners = new WeakMap<Element, TrackAnnotations>();
 
+/** element → the owner that refused it (its `detached` set holds the element). */
+export const detachedBy = new WeakMap<Element, TrackAnnotations>();
+
 /**
- * Spec "Entry", the removal stash: the values of an element whose removal a read's flush
- * applied, kept for the owner it left until that owner's judgement.
+ * Spec "Entry", the removal stash: the values of an element whose annotation left a
+ * store before the element entered elsewhere (a removal a read's flush applied, or a
+ * move handed off at the judgement), kept until the judgement. `text` is the element's
+ * text the values were taken at (R3): a later text change is applied when they are read.
  */
-interface StashEntry {
+export interface StashEntry {
   owner: TrackAnnotations;
   carried: Carried;
+  text: string;
 }
 const stashes = new WeakMap<Element, StashEntry>();
 const stashedBy = new WeakMap<TrackAnnotations, Set<Element>>();
+
+let changes = 0;
+
+/** Counts store commits of every owner (the judgement repeats until a round changes nothing). */
+export function noteChange(): void {
+  changes += 1;
+}
+
+export function changeCount(): number {
+  return changes;
+}
 
 /** The owner of `host`, when it has one. */
 export function ownerForHost(host: Element): TrackAnnotations | undefined {
@@ -59,8 +77,15 @@ export function waitingStash(el: Element): StashEntry | undefined {
   return entry && hostOwnerOfChild(el) ? entry : undefined;
 }
 
-export function keepStash(owner: TrackAnnotations, el: Element, carried: Carried): void {
-  stashes.set(el, { owner, carried });
+/** The stash's values, with the element's text applied when it changed since they were kept. */
+export function stashValues(el: Element, entry: StashEntry): Carried {
+  if ((el.textContent ?? '') === entry.text) return entry.carried;
+  const lines = (el as AnnotationChild).declaredData().lines;
+  return { ...entry.carried, data: { ...entry.carried.data, lines } };
+}
+
+export function keepStash(owner: TrackAnnotations, el: Element, carried: Carried, text: string) {
+  stashes.set(el, { owner, carried, text });
   stashedBy.set(owner, new Set([...(stashedBy.get(owner) ?? []), el]));
 }
 
@@ -78,17 +103,29 @@ export function stashedElements(owner: TrackAnnotations): readonly Element[] {
   return [...(stashedBy.get(owner) ?? [])];
 }
 
-/** At the owner's judgement: its stash is dropped. */
-export function dropStashes(owner: TrackAnnotations): void {
+/** At the judgement: `owner`'s stash is dropped, except entries `keep` names. */
+export function dropStashes(owner: TrackAnnotations, keep: (el: Element) => boolean): void {
   for (const el of stashedElements(owner)) {
-    if (stashes.get(el)?.owner === owner) stashes.delete(el);
+    if (!keep(el) && stashes.get(el)?.owner === owner) forgetStash(el);
   }
-  stashedBy.delete(owner);
+}
+
+/** A restore of the element → owner links and stash entries of `els` as they are now. */
+export function captureElements(els: Iterable<Element>): () => void {
+  const saved = [...els].map((el) => ({ el, owner: linkOwners.get(el), stash: stashes.get(el) }));
+  return () => {
+    for (const { el, owner, stash } of saved) {
+      if (owner) linkOwners.set(el, owner);
+      else linkOwners.delete(el);
+      forgetStash(el);
+      if (stash) keepStash(stash.owner, el, stash.carried, stash.text);
+    }
+  };
 }
 
 /**
  * The owner that holds an element's live values: the one it is linked to, or, while it
- * waits in a track after a read removed it elsewhere, the one whose stash it reads.
+ * waits in a track after its annotation left elsewhere, the one whose stash it reads.
  * Null for a pending or detached element.
  */
 export function ownerOf(el: Element): TrackAnnotations | null {

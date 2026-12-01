@@ -46,6 +46,11 @@ export class TrackSelection {
     return changed;
   }
 
+  /** Put back after a failed commit (no event: nothing was announced). */
+  restore(id: string | null): void {
+    this.id = id;
+  }
+
   /** Clears the selection when it is `id`; returns true when the caller announces. */
   clearIf(id: string): boolean {
     if (this.id !== id) return false;

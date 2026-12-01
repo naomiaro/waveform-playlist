@@ -70,6 +70,10 @@ export function summarizeRecords(host: Node, records: readonly MutationRecord[])
         summary.relevant = true;
       }
       for (const node of record.removedNodes) summary.removed.add(node);
+      // An annotation back from elsewhere may have new text (its record went to that track).
+      for (const node of record.addedNodes) {
+        if (isAnnotationChild(node) && node.parentNode === host) summary.textChanged.add(node);
+      }
     } else {
       const child = directChildOf(host, record.target);
       if (isAnnotationChild(child)) {
