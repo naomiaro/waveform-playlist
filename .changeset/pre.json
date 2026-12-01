@@ -50,6 +50,7 @@
     "core-calculate-duration-removed",
     "current-time-and-active-annotation-contexts",
     "daw-ruler-tick-pixels",
+    "dawcore-annotation-store",
     "dawcore-arrangement-loading",
     "dawcore-controls-slot",
     "dawcore-handed-in-arrangement",
