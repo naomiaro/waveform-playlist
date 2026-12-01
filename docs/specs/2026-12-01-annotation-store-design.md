@@ -214,12 +214,12 @@ How the element finds its track (its `parentElement` when that is a defined `<da
 
 ## Checked in Chromium (2026-12-01)
 
-Headless Chromium 158.0.8127.18, Playwright script and pages run from `file://`; definitions registered by an inline classic script before the markup. Run, not read.
+Headless Chromium 158.0.8127.18, Playwright script and pages run from `file://`; definitions registered by an inline classic script before the markup; a small local page the parser receives in one chunk (a network-chunked parse, with text split across packets, was not run). Run, not read.
 
 | Premise | Result |
 | --- | --- |
 | Text an item has in `connectedCallback` while parsing | Empty (`""`) for both items, and for the list |
-| At the microtask queued in `connectedCallback`, during parsing | The item's own text is still empty; the previous sibling item has its full text (`"one"` seen from the second item); `list.lastChild === this` is true each time; `list.nextSibling` is null each time (the `<p>` is not parsed yet) |
+| At the microtask queued in `connectedCallback`, during parsing | The item's own text is still empty; the previous sibling item has its full text (`"one"` seen from the second item); `list.lastChild === this` is true each time; `list.nextSibling` is null at each item's checkpoint (the `<p>` is not parsed yet; no checkpoint between the last item's text and the `<p>` was probed) |
 | `item.textContent = 'z'` after load | One record: `childList` on the item. `item.firstChild.data = 'y'`: one record: `characterData` on the text node |
 | `takeRecords()` after a mutation, then a microtask and a task | The records come back (`characterData`); the observer's callback is NOT called |
 | Element defined after parsing (module script), `connectedCallback` during the upgrade | Sees the full text (`"one"`, `"two"`) |
