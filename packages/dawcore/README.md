@@ -480,7 +480,7 @@ Core orchestrator. Attributes:
 | Attribute | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `samples-per-pixel` | number | `1024` | Zoom level (clamped to the pre-computed peaks floor when one is active) |
-| `wave-height` | number | `128` | Track waveform height in pixels |
+| `wave-height` | number | `128` | Height of each channel's waveform in pixels (a track's row is this times its channel count, plus `clip-header-height` with `clip-headers`) |
 | `timescale` | boolean | `false` | Show time ruler |
 | `clip-headers` | boolean | `false` | Show clip name headers |
 | `clip-header-height` | number | `20` | Clip header height in pixels |
@@ -755,7 +755,7 @@ The package exported parts of `<daw-editor>`'s own wiring: the handlers and cont
 | `ExportAudioHost`                                                                                   | `editor.exportAudio(options)`                                                                                                                                                                                                                                                  |
 | `DawTransportButton`, `resolveTransportTarget`, `targetSupports`, `warnOnce`, `warnUnsupportedOnce` | `<daw-play-button>`, `<daw-pause-button>`, `<daw-stop-button>` and `<daw-record-button>` inside `<daw-transport for>`; for a button of your own, call the editor's `play()`, `pause()`, `stop()`                                                                               |
 | `TIME_DISPLAY_FORMATS`, `isTimeDisplayFormat`, `formatDisplayTime`                                  | `<daw-time-display>` and `<daw-time-format>`, or `editor.timeFormat` (the type `TimeDisplayFormat` stays exported)                                                                                                                                                             |
-| `parseDisplayTime`                                                                                  | nothing in dawcore (it is removed); `parseTime` from `@waveform-playlist/ui-components` reads text by the same rule (that package peers on React)                                                                                                                              |
+| `parseDisplayTime`                                                                                  | nothing in dawcore (it is removed); `parseTime` from `@waveform-playlist/ui-components` reads text by the same rule, with `'hh:mm:ss.uuu'` for dawcore's `'hh:mm:ss.sss'` (that package needs `react`, `react-dom` and `styled-components`)                                    |
 | `isDomClip`                                                                                         | `clip.kind === 'dom'` on an entry of `editor.tracks[i].clips`                                                                                                                                                                                                                  |
 | `ANNOTATION_LANE_HEIGHT`                                                                            | nothing yet: the lane is 32 px; a setting for its height is [#975](https://github.com/naomiaro/waveform-playlist/issues/975)                                                                                                                                                   |
 
