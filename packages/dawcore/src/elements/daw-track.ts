@@ -12,6 +12,8 @@ import {
   type TrackLinkValues,
 } from '../interactions/element-links';
 import { declaredPanLaw } from '../utils/track-mix';
+import { ATTRIBUTE_TEXT, requestedNumber } from '../utils/html-numbers';
+import { TRACK_NUMBERS } from '../utils/number-specs';
 
 /** The properties whose change the editor hears about (`daw-track-update`). */
 const TRACK_PROPS: readonly string[] = [
@@ -70,19 +72,26 @@ export class DawTrackElement extends LitElement {
   set name(value: string) {
     this._request('name', value ?? '');
   }
-  @property({ type: Number, noAccessor: true })
+  /** The track's volume, 0 or more (1 is unity). Only text that is all a
+   *  number is taken ("0.8", not "0.8x"), as `<input type=range>` does; an
+   *  invalid value is ignored with a warning, and the attribute keeps the
+   *  page's text (#980). */
+  @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
   get volume(): number {
     return this._linked('volume');
   }
-  set volume(value: number) {
-    this._request('volume', value);
+  set volume(given: number | string | null) {
+    const value = requestedNumber(given, TRACK_NUMBERS.volume);
+    if (value != null) this._request('volume', value);
   }
-  @property({ type: Number, noAccessor: true })
+  /** The track's pan, from -1 (left) to 1 (right); read as `volume` is. */
+  @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
   get pan(): number {
     return this._linked('pan');
   }
-  set pan(value: number) {
-    this._request('pan', value);
+  set pan(given: number | string | null) {
+    const value = requestedNumber(given, TRACK_NUMBERS.pan);
+    if (value != null) this._request('pan', value);
   }
   /**
    * The track's pan law (#684): `'mono'` (equal power, −3 dB per side at

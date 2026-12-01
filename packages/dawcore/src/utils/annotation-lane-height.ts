@@ -1,3 +1,5 @@
+import { MAX_PIXELS, parseHtmlInteger } from './html-numbers';
+
 /** Height in pixels of an annotation lane whose `<daw-annotation-track>` sets none. */
 export const ANNOTATION_LANE_HEIGHT = 32;
 
@@ -5,20 +7,7 @@ export const ANNOTATION_LANE_HEIGHT = 32;
  *  (a reflected `unsigned long`), and so does the lane. It also keeps the
  *  reflected attribute in plain digits (`String(1e21)` is "1e+21", which the
  *  integer rules read back as 1). */
-export const MAX_ANNOTATION_LANE_HEIGHT = 2147483647;
-
-/**
- * HTML's rules for parsing integers, as `<canvas height>` reads its attribute:
- * leading ASCII whitespace, an optional sign, then the leading digits; the
- * rest is ignored ("40px" is 40, "12.5" is 12, "1e2" is 1). Null when no digit
- * follows.
- */
-export function parseHtmlInteger(text: string): number | null {
-  const match = /^[\t\n\f\r ]*([+-]?)(\d+)/.exec(text);
-  if (match === null) return null;
-  const value = Number(match[2]);
-  return match[1] === '-' ? -value : value;
-}
+export const MAX_ANNOTATION_LANE_HEIGHT = MAX_PIXELS;
 
 /**
  * The whole pixels a given height means: a string is read by HTML's integer

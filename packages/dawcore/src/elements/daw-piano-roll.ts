@@ -3,6 +3,22 @@ import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
 import type { MidiNoteData } from '@waveform-playlist/core';
 import { getVisibleChunkIndices } from '../utils/viewport';
+import { ATTRIBUTE_TEXT, POSITIVE, drawnNumber } from '../utils/html-numbers';
+import type { DrawnNumberSpec } from '../utils/html-numbers';
+
+/** Drawn numbers (#980): an invalid value draws the default, with a warning. */
+const SAMPLES_PER_PIXEL: DrawnNumberSpec = {
+  element: 'daw-piano-roll',
+  attribute: 'samples-per-pixel',
+  fallback: 1024,
+  rule: POSITIVE,
+};
+const SAMPLE_RATE: DrawnNumberSpec = {
+  element: 'daw-piano-roll',
+  attribute: 'sample-rate',
+  fallback: 48000,
+  rule: POSITIVE,
+};
 
 const MAX_CANVAS_WIDTH = 1000;
 
@@ -22,32 +38,24 @@ export class DawPianoRollElement extends LitElement {
   @property({ attribute: false }) midiNotes: MidiNoteData[] = [];
   @property({ type: Number, attribute: false }) length = 0;
   @property({ type: Number, attribute: false }) waveHeight = 128;
-  @property({ type: Number, attribute: 'samples-per-pixel', noAccessor: true })
+  @property({ attribute: 'samples-per-pixel', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get samplesPerPixel(): number {
     return this._samplesPerPixel;
   }
-  set samplesPerPixel(value: number) {
-    if (!Number.isFinite(value) || value <= 0) {
-      console.warn('[dawcore] daw-piano-roll samplesPerPixel ' + value + ' is invalid — ignored');
-      return;
-    }
+  set samplesPerPixel(given: number | string | null) {
     const old = this._samplesPerPixel;
-    this._samplesPerPixel = value;
+    this._samplesPerPixel = drawnNumber(given, SAMPLES_PER_PIXEL);
     this.requestUpdate('samplesPerPixel', old);
   }
   private _samplesPerPixel = 1024;
 
-  @property({ type: Number, attribute: 'sample-rate', noAccessor: true })
+  @property({ attribute: 'sample-rate', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get sampleRate(): number {
     return this._sampleRate;
   }
-  set sampleRate(value: number) {
-    if (!Number.isFinite(value) || value <= 0) {
-      console.warn('[dawcore] daw-piano-roll sampleRate ' + value + ' is invalid — ignored');
-      return;
-    }
+  set sampleRate(given: number | string | null) {
     const old = this._sampleRate;
-    this._sampleRate = value;
+    this._sampleRate = drawnNumber(given, SAMPLE_RATE);
     this.requestUpdate('sampleRate', old);
   }
   private _sampleRate = 48000;

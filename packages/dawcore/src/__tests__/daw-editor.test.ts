@@ -26,20 +26,27 @@ describe('DawEditorElement', () => {
     expect(el.mono).toBe(false);
   });
 
-  it('samplesPerPixel setter ignores NaN', () => {
+  it('samplesPerPixel set to NaN draws the default, 1024, with a warning (the native rule, #980)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const el = document.createElement('daw-editor') as any;
     el.samplesPerPixel = 512;
     el.samplesPerPixel = NaN;
-    expect(el.samplesPerPixel).toBe(512);
+    expect(el.samplesPerPixel).toBe(1024);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 
-  it('samplesPerPixel setter ignores zero and negative values', () => {
+  it('samplesPerPixel set to zero or a negative value draws the default, 1024', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const el = document.createElement('daw-editor') as any;
     el.samplesPerPixel = 512;
     el.samplesPerPixel = 0;
-    expect(el.samplesPerPixel).toBe(512);
+    expect(el.samplesPerPixel).toBe(1024);
+    el.samplesPerPixel = 512;
     el.samplesPerPixel = -1;
-    expect(el.samplesPerPixel).toBe(512);
+    expect(el.samplesPerPixel).toBe(1024);
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
   });
 
   it('samplesPerPixel setter clamps to _minSamplesPerPixel synchronously', () => {
