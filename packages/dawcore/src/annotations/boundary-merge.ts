@@ -20,8 +20,9 @@ const TICK_KEY = { start: 'startTick', end: 'endTick' } as const;
 
 type ById = ReadonlyMap<string, AnnotationData>;
 
-/** Tick-based iff both ticks are set (the element's authority rule). */
-function isTickBased(a: AnnotationData): boolean {
+/** Tick-based iff both ticks are set (the authority rule): the store's optional
+ *  ticks or an element's declared ones (`null` when unset). */
+export function isTickBased(a: { startTick?: number | null; endTick?: number | null }): boolean {
   return a.startTick != null && a.endTick != null;
 }
 

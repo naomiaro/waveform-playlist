@@ -6,7 +6,12 @@ import {
 } from '@waveform-playlist/core';
 import type { AnnotationData, SnapTo, MeterEntry } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
-import { edgeChangedIds, mergeBoundaryEdges, tickSpaceData } from '../annotations/boundary-merge';
+import {
+  edgeChangedIds,
+  isTickBased,
+  mergeBoundaryEdges,
+  tickSpaceData,
+} from '../annotations/boundary-merge';
 import type { EdgeConverters, EdgeUnit } from '../annotations/boundary-merge';
 import { followHolder, followIds } from '../annotations/holder-ids';
 import type { IdsChange } from '../annotations/track-flush';
@@ -53,11 +58,6 @@ interface DragState {
   /** Edge time at drag start (boundary drags). Ticks in 'ticks' mode,
    * seconds in 'seconds' mode. */
   edgeTime: number;
-}
-
-/** Tick-based iff both ticks are set (the authority rule). */
-function isTickBased(a: AnnotationData): boolean {
-  return a.startTick != null && a.endTick != null;
 }
 
 /**

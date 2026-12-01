@@ -11,6 +11,8 @@ import { setCustomState } from '../interactions/element-links';
 import { ownerForHost, ownerOf } from '../annotations/track-annotations';
 import type { AnnotationRequest, TrackAnnotations } from '../annotations/track-annotations';
 import { copyAnnotation } from '../annotations/track-patch';
+import { isTickBased as hasBothTicks } from '../annotations/boundary-merge';
+import { generateAnnotationId } from '../annotations/generated-id';
 
 const time = (attribute: string): DataNumberSpec => ({
   element: 'daw-annotation',
@@ -47,8 +49,6 @@ const KEY_OF_ATTRIBUTE: Readonly<Record<string, DataKey | undefined>> = {
 
 /** Ticks as the store holds them (optional) or as the declaration does (null). */
 type Ticks = { [K in TickKey]?: number | null };
-
-const hasBothTicks = (a: Ticks): boolean => a.startTick != null && a.endTick != null;
 
 /** A request of one field (a valid value: seconds are never null). */
 function requestOf(key: DataKey, value: number | null): AnnotationRequest {
@@ -256,7 +256,7 @@ export class DawAnnotationElement extends LitElement {
     );
   }
 
-  private readonly _generatedId = 'annotation-' + crypto.randomUUID();
+  private readonly _generatedId = generateAnnotationId();
 
   /** Live: the id of its annotation (a page `id` change re-keys it at the next
    *  flush). Otherwise the `id` attribute, else a generated UUID. */

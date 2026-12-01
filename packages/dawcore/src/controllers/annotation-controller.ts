@@ -6,14 +6,12 @@ import type { DawTimeUpdateDetail } from '../events';
 import { computePlayingAnnotationId } from '../utils/annotation-playing';
 import { annotationLaneHeight } from '../utils/annotation-lane-height';
 import { derivedSeconds, withDerivedSeconds } from '../annotations/seconds-sweep';
-
-/** The form of the id a `<daw-annotation>` with no `id` attribute generates. */
-const GENERATED_ID = /^annotation-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+import { isGeneratedAnnotationId } from '../annotations/generated-id';
 
 /** A box's label: the text, nothing, or the id (the 1-based position for a generated id). */
 function boxLabelText(mode: string, a: AnnotationData, index: number): string {
   if (mode === 'none') return '';
-  if (mode === 'id') return GENERATED_ID.test(a.id) ? String(index + 1) : a.id;
+  if (mode === 'id') return isGeneratedAnnotationId(a.id) ? String(index + 1) : a.id;
   return a.lines.join(' ');
 }
 
