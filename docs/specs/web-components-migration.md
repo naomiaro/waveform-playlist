@@ -282,7 +282,7 @@ editor.armedTrackIds.forEach((id) => {
 
 | Element                  | Package    | Responsibilities                                                                                                                                                                                                     |
 | ------------------------ | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<daw-annotation-track>` | components | Timeline row containing draggable annotation boxes. Children are `<daw-annotation>` elements. Attributes: `editable`, `link-endpoints`, `continuous-play`, `keyboard-controls`, `box-label`, `name`.                 |
+| `<daw-annotation-track>` | components | Timeline row containing draggable annotation boxes. Children are `<daw-annotation>` elements. Attributes: `editable`, `link-endpoints`, `continuous-play`, `keyboard-controls`, `box-label`, `name`, `height`.       |
 | `<daw-annotation>`       | components | Single annotation with `start`, `end` (seconds) attributes, optional `start-tick`, `end-tick` (musical position) attributes, and text content. Renders as a box in the track. The track sorts its annotations by `start`; none may overlap or end before it starts (not checked).                                        |
 | `<daw-annotation-list>`  | components | Scrollable text panel. Links to a `<daw-annotation-track>` via `for` attribute — no duplicate data. `time-display` (`'time'` default \| `'bars'`) switches the times column between clock times and bar.beat ranges. |
 
@@ -596,9 +596,10 @@ continuous-play    Boolean   false    Auto-advance playback through annotations
 keyboard-controls  Boolean   false    Enable keyboard navigation and boundary editing
 box-label          String    'text'   Lane box label mode: 'text' | 'id' | 'none'
 name               String    ''       Display label for the editor's controls-column lane row
+height             Number    32       Lane height in pixels (the default is never written)
 ```
 
-`editable`, `link-endpoints`, and `continuous-play` map directly to `AnnotationListOptions` from `@waveform-playlist/core`. `keyboard-controls` enables keyboard shortcuts for annotation navigation and boundary editing (see [Keyboard Shortcuts](#keyboard-shortcuts)). `box-label` only affects the timeline lane's box text — `'text'` shows the annotation's text lines joined with spaces (default), `'id'` shows the `id` attribute or a 1-based position fallback, `'none'` renders bare region bars; `<daw-annotation-list>` always shows full text regardless of this setting. `name` mirrors `<daw-track name>` — an empty string (default) renders a blank spacer so setting it is opt-in and doesn't shift layout.
+`editable`, `link-endpoints`, and `continuous-play` map directly to `AnnotationListOptions` from `@waveform-playlist/core`. `keyboard-controls` enables keyboard shortcuts for annotation navigation and boundary editing (see [Keyboard Shortcuts](#keyboard-shortcuts)). `box-label` only affects the timeline lane's box text — `'text'` shows the annotation's text lines joined with spaces (default), `'id'` shows the `id` attribute or a 1-based position fallback, `'none'` renders bare region bars; `<daw-annotation-list>` always shows full text regardless of this setting. `name` mirrors `<daw-track name>` — an empty string (default) renders a blank spacer so setting it is opt-in and doesn't shift layout. `height` is the lane's height in pixels, also the height of its controls-column row; each lane has its own, and the beats grid starts below their sum. A value that is not a finite number above 0 draws 32 and warns once per element; removing the attribute goes back to 32 (Lit's `useDefault`, which also keeps the default off the markup). A change to any of these attributes after the track connected redraws the lane (#975).
 
 **Properties (JS only):**
 
