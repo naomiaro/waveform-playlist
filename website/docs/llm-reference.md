@@ -2795,7 +2795,8 @@ interface WaveformAnnotationBoxesProps {   // either provider
   getLabel?: GetAnnotationBoxLabelFn;
   /**
    * Height of the row in pixels. Default: 30. A value that is not a finite
-   * number above 0 is replaced by 30, with one development warning.
+   * number above 0 is replaced by 30, with a development warning (once per
+   * value).
    */
   height?: number;
 }

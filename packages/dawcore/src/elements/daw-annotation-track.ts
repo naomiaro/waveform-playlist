@@ -136,8 +136,8 @@ export class DawAnnotationTrackElement extends LitElement {
   /** Height in pixels of this track's lane in the editor (and of its row in
    *  the controls column). Default 32. A value that is not a finite number
    *  above 0 draws 32 and warns once per element. As `canvas.height` does,
-   *  setting the property writes the attribute; the default is never written,
-   *  and removing the attribute goes back to it. */
+   *  setting the property writes the attribute; the initial default is not
+   *  written, and removing the attribute goes back to it. */
   @property({ type: Number, reflect: true, useDefault: true }) height = ANNOTATION_LANE_HEIGHT;
 
   private _warnedInvalidHeight = false;
