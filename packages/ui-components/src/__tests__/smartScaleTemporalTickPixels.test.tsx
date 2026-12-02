@@ -148,4 +148,21 @@ describe('SmartScale with a width that is not finite', () => {
       restore();
     }
   });
+
+  // A finite width of a pixel with a pixel that never advances: the loop ends
+  // one step past the duration, where no tick is drawn any more.
+  it.each([
+    ['a zoom of 1e300', { samplesPerPixel: 1e300 }, 10000, false],
+    ['a sample rate of 1e-9', { sampleRate: 1e-9 }, 10000, false],
+    ['a zoom of 1e12 over an hour', { samplesPerPixel: 1e12 }, 3_600_000, false],
+    ['a zoom of 1e300 in beats', { samplesPerPixel: 1e300 }, 10000, true],
+    ['a sample rate of 1e-9 in beats', { sampleRate: 1e-9 }, 10000, true],
+  ])('returns for %s', (_name, info, durationMs, beats) => {
+    const restore = countedFloor();
+    try {
+      expect(mount(info, durationMs, beats).canvases).toBeLessThanOrEqual(1);
+    } finally {
+      restore();
+    }
+  });
 });

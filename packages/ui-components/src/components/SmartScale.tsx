@@ -204,7 +204,13 @@ export const SmartScale: FunctionComponent<SmartScaleProps> = ({
     // error at zooms that are not a power of two (48000 Hz, 1000 samples per
     // pixel: 0:02 at 95, not 96), and `(counter / 1000) * pixPerSec` rounds
     // twice (off at 1024 too).
-    for (let counter = 0; ; counter += smallStep) {
+    //
+    // The loop also ends one step past the duration. A tick there is past the
+    // width whenever a step is a pixel or more; when it is less (a zoom or a
+    // sample rate far out of range) the pixel alone does not advance, and the
+    // loop ran for as many steps as the numbers allow.
+    const lastCounter = duration + smallStep;
+    for (let counter = 0; counter <= lastCounter; counter += smallStep) {
       const pix = Math.floor((counter * sampleRate) / (1000 * samplesPerPixel));
       // Written as `!(<)` so a NaN pixel ends the loop too.
       if (!(pix < widthX)) break;

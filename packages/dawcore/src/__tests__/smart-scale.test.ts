@@ -96,4 +96,41 @@ describe('computeTemporalTicks pixels (#722)', () => {
       spy.mockRestore();
     }
   });
+
+  // #934: a finite width of a pixel or two with a pixel that never advances
+  // (a zoom or a sample rate far out of range) ran the loop for as many steps
+  // as the numbers allow. A tick more than one step past the duration is
+  // never drawn, so the loop ends there.
+  it.each([
+    ['a zoom of 1e300', 1e300, 48000, 10],
+    ['a sample rate of 1e-9', 1024, 1e-9, 10],
+    ['a zoom of 1e12 over an hour', 1e12, 48000, 3600],
+  ])('ends after the duration for %s', (_name, spp, sr, duration) => {
+    const floor = Math.floor;
+    let calls = 0;
+    const spy = vi.spyOn(Math, 'floor').mockImplementation((n: number) => {
+      calls += 1;
+      if (calls > 100_000) throw new Error('the tick loop did not end');
+      return floor(n);
+    });
+    try {
+      const { canvasInfo, widthX } = computeTemporalTicks(spp, sr, duration, 30);
+      expect(widthX).toBe(1);
+      expect([...canvasInfo.keys()]).toEqual([0]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it.each([8.2, 64.6, 128.2, 0.6])(
+    'still draws the tick at the end of %s s when the width leaves it a pixel',
+    (duration) => {
+      // 48000 Hz at 1024 (a tick every 200 ms): these ends are on a tick and
+      // inside a pixel, so the tick at the end time is the last one, also
+      // where `duration * 1000` is just below it (64.6 * 1000 is 64599.99…).
+      const { canvasInfo } = computeTemporalTicks(1024, 48000, duration, 30);
+      const endPixel = Math.floor((Math.round(duration * 1000) * 48000) / (1000 * 1024));
+      expect(Math.max(...canvasInfo.keys())).toBe(endPixel);
+    }
+  );
 });

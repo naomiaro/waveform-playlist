@@ -58,7 +58,14 @@ export function computeTemporalTicks(
   // after about 5.9 years at 48000 Hz), and then the floor is exact.
   // `(counter / 1000) * pixPerSec` rounds twice and put some ticks one pixel
   // early, also at the default 1024 samples per pixel.
-  for (let counter = 0; ; counter += smallStep) {
+  //
+  // The loop also ends one step past the duration. A tick there is past the
+  // width whenever a step is a pixel or more; when it is less (a zoom or a
+  // sample rate far out of range) the pixel alone does not advance, and the
+  // loop ran for as many steps as the numbers allow. One step of slack keeps
+  // the tick at the end itself, whatever `duration * 1000` rounds to.
+  const lastCounter = duration * 1000 + smallStep;
+  for (let counter = 0; counter <= lastCounter; counter += smallStep) {
     const pix = Math.floor((counter * sampleRate) / (1000 * samplesPerPixel));
     // Written as `!(<)` so a NaN pixel ends the loop too.
     if (!(pix < widthX)) break;
