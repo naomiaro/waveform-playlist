@@ -121,7 +121,7 @@ export function assertPositiveFinite(value: number, label: string): void {
   }
 }
 
-function assertNonNegative(value: number, label: string): void {
+export function assertNonNegative(value: number, label: string): void {
   assertFiniteNumber(value, label, 'a finite number >= 0');
   if (value < 0) {
     throw new RangeError(`[waveform-playlist] ${label} must be >= 0, got ${String(value)}`);

@@ -90,3 +90,66 @@ describe('reorderTrack takes an integer index', () => {
     }
   );
 });
+
+describe('setTempo takes an atTick that is a tick', () => {
+  const setup = () => {
+    const adapter = recordingAdapter({ setTempoResult: 'void' });
+    const engine = new EditorEngine({ adapter });
+    adapter.reset();
+    const onState = vi.fn();
+    engine.on('statechange', onState);
+    const tempoCalls = () => adapter.rawCalls.filter((c) => c.method === 'setTempo');
+    return { engine, onState, tempoCalls };
+  };
+
+  it.each([
+    ['NaN', NaN, TypeError],
+    ['Infinity', Infinity, TypeError],
+    ['a numeric string', '960', TypeError],
+    ['a negative tick', -1, RangeError],
+  ] as Array<[string, unknown, ErrorConstructor]>)(
+    '%s throws before the adapter is called',
+    (_label, value, errorClass) => {
+      const { engine, onState, tempoCalls } = setup();
+      expect(() => engine.setTempo(100, value as number)).toThrow(errorClass);
+      expect(() => engine.setTempo(100, value as number)).toThrow(
+        /^\[waveform-playlist\] setTempo: atTick must be /
+      );
+      expect(tempoCalls()).toEqual([]);
+      expect(engine.getState().bpm).toBe(120);
+      expect(onState).not.toHaveBeenCalled();
+      engine.dispose();
+    }
+  );
+
+  it('null is an atTick that was not given: the adapter gets undefined', () => {
+    const { engine, tempoCalls } = setup();
+    engine.setTempo(100, null as unknown as number);
+    expect(tempoCalls().map((c) => c.args)).toEqual([[100, undefined]]);
+    expect(engine.getState().bpm).toBe(100);
+    // The same bpm with no tick does nothing, also when the tick is null.
+    engine.setTempo(100, null as unknown as number);
+    expect(tempoCalls()).toHaveLength(1);
+    engine.dispose();
+  });
+
+  it('a tick of 0 or more is passed on, a fraction included (as a clip start tick is)', () => {
+    const { engine, tempoCalls } = setup();
+    engine.setTempo(100, 0);
+    engine.setTempo(90, 960);
+    engine.setTempo(80, 480.5);
+    expect(tempoCalls().map((c) => c.args)).toEqual([
+      [100, 0],
+      [90, 960],
+      [80, 480.5],
+    ]);
+    engine.dispose();
+  });
+
+  it('an invalid bpm still warns and returns before the tick is looked at', () => {
+    const { engine, tempoCalls } = setup();
+    expect(() => engine.setTempo(NaN, NaN)).not.toThrow();
+    expect(tempoCalls()).toEqual([]);
+    engine.dispose();
+  });
+});

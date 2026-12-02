@@ -15,7 +15,7 @@ import { ArrangementImpl } from './arrangement/Arrangement';
 import type { ArrangementChange, ArrangementVersions } from './arrangement/Arrangement';
 import type { AddTrackOptions, ClipBounds, MixerChangeOptions } from './arrangement';
 import { attachDecodeContext, attachTimeBase, isArrangement } from './arrangement/attach';
-import { assertPositiveFinite, assertValidVolume } from './arrangement/validate';
+import { assertNonNegative, assertPositiveFinite, assertValidVolume } from './arrangement/validate';
 import { calculateDuration, findClosestZoomIndex } from './operations/timelineOperations';
 import type {
   PlayoutAdapter,
@@ -426,17 +426,27 @@ export class EditorEngine {
     this._emitStateChange();
   }
 
+  /**
+   * Set the tempo. `atTick` is where the tempo starts (an adapter with a
+   * tempo map): `undefined` or `null` was not given; a value that is given
+   * must be a finite number of 0 or more, as a clip's `startTick`, or the
+   * call throws before the adapter is told.
+   */
   setTempo(bpm: number, atTick?: number): void {
     if (!Number.isFinite(bpm) || bpm <= 0) {
       console.warn('[waveform-playlist/engine] setTempo: bpm must be a positive finite number');
       return;
     }
-    if (bpm === this._bpm && atTick === undefined) return;
+    // A tick that was not given is undefined or null (#985); one that is given
+    // passes the rule of a clip's `startTick`, before anything changes.
+    const tick = atTick ?? undefined;
+    if (tick !== undefined) assertNonNegative(tick, 'setTempo: atTick');
+    if (bpm === this._bpm && tick === undefined) return;
     if (this._disposed) return;
     // Commit only when the adapter accepts (an explicit `false` means refused,
     // e.g. the transport's multi-entry tempo-map guard — #407). Void-returning
     // and absent adapters count as accepted.
-    const accepted = this._adapter?.setTempo?.(bpm, atTick);
+    const accepted = this._adapter?.setTempo?.(bpm, tick);
     if (accepted === false) return;
     this._bpm = bpm;
     // The arrangement announces the recompute; the engine's listener sends
