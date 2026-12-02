@@ -241,7 +241,7 @@ It also tells the provider its sample rate before the first adapter exists. Plac
 
 **Type:** `SoundFontCache` (from `@waveform-playlist/playout`)
 
-SoundFont cache for sample-based MIDI playback. When provided, MIDI clips use SoundFont samples instead of PolySynth synthesis. Every adapter is given the cache when an engine is built, at the first build and at each rebuild: the default Tone.js adapter is created with it, and an adapter from [`createAdapter`](#createadapter) is given it once through its `setSoundFontCache` method, when there is a cache. A cache that arrives or changes later (one loaded after the page has rendered) is handed to the live adapter without a rebuild, through the same method; an adapter without that method ignores it. See [MIDI](/docs/react/guides/midi).
+SoundFont cache for sample-based MIDI playback. When provided, MIDI clips use SoundFont samples instead of PolySynth synthesis. Every adapter is given the cache when an engine is built, at the first build and at each rebuild: the default Tone.js adapter is created with it, and an adapter from [`createAdapter`](#createadapter) is given it once through its `setSoundFontCache` method, when there is a cache. A cache that arrives or changes later (one loaded after the page has rendered) is handed to the live adapter without a rebuild, through the same method; an adapter without that method ignores it. The cache given at a build is the one the provider holds when the adapter has been made, also when it changed while `createAdapter`'s promise was pending. A `setSoundFontCache` that throws during a build fails the build: the adapter is disposed and [`onError`](#onerror) gets the error. See [MIDI](/docs/react/guides/midi).
 
 #### `createAdapter`
 

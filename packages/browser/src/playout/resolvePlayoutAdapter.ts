@@ -4,7 +4,6 @@ import type {
   SoundFontCache,
   TrackEffectsFunction,
 } from '@waveform-playlist/playout';
-import { syncSoundFontCacheToAdapter } from '../soundFontSync';
 import { installCommand } from '../utils/installCommand';
 
 /** Options for {@link resolvePlayoutAdapter}. */
@@ -16,11 +15,12 @@ export interface ResolvePlayoutAdapterOptions {
   /** Per-track effects lookup by track id — forwarded to the default Tone.js adapter only. */
   trackEffects?: (trackId: string) => TrackEffectsFunction | undefined;
   /**
-   * SoundFont cache: the default Tone.js adapter is created with it; an
-   * adapter from `createAdapter` is given it through `setSoundFontCache`,
-   * when it has that method and there is a cache. Once per adapter either way.
+   * Reads the SoundFont cache the default Tone.js adapter is created with.
+   * A function, called after the engine package has been imported: the cache
+   * can change while the import is pending. Not called with `createAdapter`:
+   * the caller gives a custom adapter its cache (`useEngineLifetime`).
    */
-  soundFontCache?: SoundFontCache;
+  soundFontCache?: () => SoundFontCache | undefined;
   /** Desired AudioContext sample rate — configures the global Tone context (default path only). */
   sampleRate?: number;
 }
@@ -34,8 +34,7 @@ const installHint = (): string =>
 
 /**
  * Resolve a {@link PlayoutAdapter}. With `createAdapter`, returns its result
- * (given the SoundFont cache, see the option) and never touches the default
- * engine — so consumers with a custom adapter install neither
+ * and never touches the default engine — so consumers with a custom adapter install neither
  * `@waveform-playlist/playout` nor `tone`. Otherwise dynamically imports
  * the Tone.js engine, rethrowing a friendly install hint (and console.warn-ing the
  * original error) when the optional peer is absent.
@@ -43,13 +42,7 @@ const installHint = (): string =>
 export async function resolvePlayoutAdapter(
   opts: ResolvePlayoutAdapterOptions
 ): Promise<PlayoutAdapter> {
-  if (opts.createAdapter) {
-    const adapter = await opts.createAdapter();
-    // Without a cache nothing is said: the factory may have given its
-    // adapter one of its own.
-    if (opts.soundFontCache) syncSoundFontCacheToAdapter(adapter, opts.soundFontCache);
-    return adapter;
-  }
+  if (opts.createAdapter) return opts.createAdapter();
 
   let mod: typeof import('@waveform-playlist/playout');
   try {
@@ -76,6 +69,6 @@ export async function resolvePlayoutAdapter(
   return mod.createToneAdapter({
     effects: opts.effects,
     trackEffects: opts.trackEffects,
-    soundFontCache: opts.soundFontCache,
+    soundFontCache: opts.soundFontCache?.(),
   });
 }

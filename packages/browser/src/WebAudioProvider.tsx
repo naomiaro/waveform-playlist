@@ -556,8 +556,9 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // Forward late-arriving / swapped SoundFontCache to the live adapter so
   // MIDI tracks upgrade from PolySynth without an engine rebuild. Before the
   // first adapter exists this runs against null, which the helper ignores;
-  // every build gives its new adapter the cache in the ref
-  // (`resolvePlayoutAdapter`), the default adapter and a custom one alike.
+  // every build gives its new adapter the cache the ref holds once the
+  // adapter is made (`buildEngine`), the default adapter and a custom one
+  // alike, so a change while an adapter is being made is not lost.
   useEffect(() => {
     syncSoundFontCacheToAdapter(adapterRef.current, soundFontCache);
   }, [soundFontCache, adapterRef]);

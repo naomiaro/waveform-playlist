@@ -82,4 +82,79 @@ describe('soundFontCache with createAdapter', () => {
     await act(async () => {});
     expect(onError).not.toHaveBeenCalled();
   });
+
+  // Found by the review of #934's fixes: the cache was read before the
+  // factory was awaited, and the provider's effect for a changed cache ran
+  // while there was no adapter to tell (or the old one), so an adapter whose
+  // factory was still pending got the cache the provider no longer held.
+  it('gives a rebuilt adapter the cache the provider holds when its factory settles', async () => {
+    const { made, given } = cacheAdapters();
+    const view = renderWithArrangement([], { soundFontCache: cacheA });
+    let open!: () => void;
+    const held = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const createAdapter = () => {
+      const adapter = Object.assign(recordingAdapter(), { setSoundFontCache: vi.fn() });
+      made.push(adapter);
+      return held.then(() => adapter) as unknown as PlayoutAdapter;
+    };
+    // A new `effects` function rebuilds, on a factory that is held.
+    view.update({ createAdapter, effects: effectsOne });
+    await waitFor(() => expect(made).toHaveLength(1));
+    view.update({ soundFontCache: cacheB });
+    await act(async () => {});
+    await act(async () => {
+      open();
+      await held;
+    });
+    await act(async () => {});
+    expect(given(0)).toEqual([cacheB]);
+  });
+
+  it('a cache that arrives while the factory is pending reaches the adapter', async () => {
+    const { made, given } = cacheAdapters();
+    let open!: () => void;
+    const held = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const createAdapter = () => {
+      const adapter = Object.assign(recordingAdapter(), { setSoundFontCache: vi.fn() });
+      made.push(adapter);
+      return held.then(() => adapter) as unknown as PlayoutAdapter;
+    };
+    const view = renderWithArrangement([], { createAdapter });
+    await waitFor(() => expect(made).toHaveLength(1));
+    view.update({ soundFontCache: cacheA });
+    await act(async () => {});
+    await act(async () => {
+      open();
+      await held;
+    });
+    await act(async () => {});
+    expect(given(0)).toEqual([cacheA]);
+  });
+
+  // A `setSoundFontCache` that throws fails the build as any later step
+  // does: the error reaches `onError`, and the adapter the factory returned
+  // is disposed, not left behind.
+  it('a setSoundFontCache that throws fails the build and disposes the adapter', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const made: Array<ReturnType<typeof recordingAdapter>> = [];
+    const createAdapter = (): PlayoutAdapter => {
+      const adapter = Object.assign(recordingAdapter(), {
+        setSoundFontCache: () => {
+          throw new Error('no cache for me');
+        },
+      });
+      made.push(adapter);
+      return adapter;
+    };
+    const onError = vi.fn();
+    renderWithArrangement([], { createAdapter, soundFontCache: cacheA, onError });
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+    expect(String(onError.mock.calls[0][0])).toMatch(/no cache for me/);
+    expect(made).toHaveLength(1);
+    expect(made[0].disposed).toBe(true);
+  });
 });

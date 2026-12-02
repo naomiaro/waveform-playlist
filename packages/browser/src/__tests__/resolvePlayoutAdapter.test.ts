@@ -34,7 +34,7 @@ describe('resolvePlayoutAdapter', () => {
   it('dynamically imports createToneAdapter when no factory is supplied', async () => {
     const fn = (() => {}) as never;
     const cache = {} as never;
-    const result = await resolvePlayoutAdapter({ effects: fn, soundFontCache: cache });
+    const result = await resolvePlayoutAdapter({ effects: fn, soundFontCache: () => cache });
     expect(result).toBe(h.adapter);
     expect(h.createToneAdapter).toHaveBeenCalledWith({ effects: fn, soundFontCache: cache });
   });
