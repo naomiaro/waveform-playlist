@@ -131,6 +131,8 @@ const WINDOW_FUNCTIONS = [
 ] as const;
 const FREQ_SCALES = ['linear', 'logarithmic', 'mel', 'bark', 'erb'] as const;
 const COLOR_MAPS: ColorMapName[] = ['viridis', 'magma', 'inferno', 'grayscale', 'igray', 'roseus'];
+/** The label of the option for a hop size that is none of the overlap steps. */
+const CUSTOM_HOP_SIZE = 'custom';
 /** The select's value for a colour map given as an array of colours. */
 const CUSTOM_COLOR_MAP = 'custom';
 
@@ -165,16 +167,35 @@ const SettingsForm: React.FC<SettingsFormProps> = ({
 
   const fftSize = shown('fftSize') ?? SPECTROGRAM_DEFAULTS.fftSize;
   const hopSize = shown('hopSize') ?? Math.floor(fftSize / 4);
+  const overlapHopSizes = [
+    { label: `${fftSize} (no overlap)`, value: fftSize },
+    { label: `${Math.floor(fftSize / 2)} (50%)`, value: Math.floor(fftSize / 2) },
+    { label: `${Math.floor(fftSize / 4)} (75%)`, value: Math.floor(fftSize / 4) },
+    { label: `${Math.floor(fftSize / 8)} (87.5%)`, value: Math.floor(fftSize / 8) },
+  ];
+  // A hop size that is none of the four (a config written by the app) gets an
+  // option of its own, as a custom colour map does: the form never shows a
+  // value the config does not hold.
+  const hopSizeOptions = overlapHopSizes.some((o) => o.value === hopSize)
+    ? overlapHopSizes
+    : [{ label: `${hopSize} (${CUSTOM_HOP_SIZE})`, value: hopSize }, ...overlapHopSizes];
   const zeroPadding = shown('zeroPaddingFactor') ?? SPECTROGRAM_DEFAULTS.zeroPaddingFactor;
   const windowFn = shown('windowFunction') ?? SPECTROGRAM_DEFAULTS.windowFunction;
   const freqScale = shown('frequencyScale') ?? SPECTROGRAM_DEFAULTS.frequencyScale;
-  const minFreq = shown('minFrequency') ?? SPECTROGRAM_DEFAULTS.minFrequency;
   const nyquist = sampleRate !== undefined ? sampleRate / 2 : undefined;
-  // An emptied field stays empty while the user types (Apply then leaves the
-  // default); only an untouched one shows the default's number.
-  const maxFreq = 'maxFrequency' in edits ? edits.maxFrequency : (config.maxFrequency ?? nyquist);
-  const gainDb = shown('gainDb') ?? SPECTROGRAM_DEFAULTS.gainDb;
-  const rangeDb = shown('rangeDb') ?? SPECTROGRAM_DEFAULTS.rangeDb;
+  // A number field: an emptied one is an edit to `undefined`. It stays empty
+  // while the user types and Apply leaves the field out of the config, so
+  // the default draws; only an untouched field shows the default's number.
+  type NumberField = 'minFrequency' | 'maxFrequency' | 'gainDb' | 'rangeDb';
+  const shownNumber = (key: NumberField, byDefault: number | undefined): number | undefined =>
+    key in edits ? edits[key] : (config[key] ?? byDefault);
+  const editNumber = (key: NumberField, text: string) =>
+    // Text that is not a number reads as '' from a number input.
+    edit({ [key]: text === '' ? undefined : Number(text) });
+  const minFreq = shownNumber('minFrequency', SPECTROGRAM_DEFAULTS.minFrequency);
+  const maxFreq = shownNumber('maxFrequency', nyquist);
+  const gainDb = shownNumber('gainDb', SPECTROGRAM_DEFAULTS.gainDb);
+  const rangeDb = shownNumber('rangeDb', SPECTROGRAM_DEFAULTS.rangeDb);
   const showLabels = shown('labels') ?? SPECTROGRAM_DEFAULTS.labels;
   const isCustomColorMap = typeof colorMap !== 'string';
   const colorMapValue = editedColorMap ?? (isCustomColorMap ? CUSTOM_COLOR_MAP : colorMap);
@@ -201,7 +222,11 @@ const SettingsForm: React.FC<SettingsFormProps> = ({
     ) as SpectrogramConfig;
     const colorMapChanged = editedColorMap !== undefined && editedColorMap !== colorMap;
     if (Object.keys(changes).length > 0 || colorMapChanged) {
-      onApply({ ...config, ...changes }, editedColorMap ?? colorMap);
+      // An emptied number field is left out, not written as `undefined`.
+      const applied = Object.fromEntries(
+        Object.entries({ ...config, ...changes }).filter(([, value]) => value !== undefined)
+      ) as SpectrogramConfig;
+      onApply(applied, editedColorMap ?? colorMap);
     }
     onClose();
   };
@@ -234,12 +259,7 @@ const SettingsForm: React.FC<SettingsFormProps> = ({
             value={hopSize}
             onChange={(e) => edit({ hopSize: Number(e.target.value) })}
           >
-            {[
-              { label: `${fftSize} (no overlap)`, value: fftSize },
-              { label: `${Math.floor(fftSize / 2)} (50%)`, value: Math.floor(fftSize / 2) },
-              { label: `${Math.floor(fftSize / 4)} (75%)`, value: Math.floor(fftSize / 4) },
-              { label: `${Math.floor(fftSize / 8)} (87.5%)`, value: Math.floor(fftSize / 8) },
-            ].map((o) => (
+            {hopSizeOptions.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
               </option>
@@ -325,8 +345,8 @@ const SettingsForm: React.FC<SettingsFormProps> = ({
             min={0}
             max={5000}
             step={50}
-            value={minFreq}
-            onChange={(e) => edit({ minFrequency: Number(e.target.value) })}
+            value={minFreq ?? ''}
+            onChange={(e) => editNumber('minFrequency', e.target.value)}
           />
         </Field>
 
@@ -339,10 +359,8 @@ const SettingsForm: React.FC<SettingsFormProps> = ({
             max={nyquist}
             step={50}
             value={maxFreq ?? ''}
-            onChange={(e) =>
-              // Emptied: back to the default, half the sample rate.
-              edit({ maxFrequency: e.target.value === '' ? undefined : Number(e.target.value) })
-            }
+            // Emptied: back to the default, half the sample rate.
+            onChange={(e) => editNumber('maxFrequency', e.target.value)}
           />
         </Field>
 
@@ -354,8 +372,8 @@ const SettingsForm: React.FC<SettingsFormProps> = ({
             min={1}
             max={120}
             step={1}
-            value={rangeDb}
-            onChange={(e) => edit({ rangeDb: Number(e.target.value) })}
+            value={rangeDb ?? ''}
+            onChange={(e) => editNumber('rangeDb', e.target.value)}
           />
         </Field>
 
@@ -367,8 +385,8 @@ const SettingsForm: React.FC<SettingsFormProps> = ({
             min={-20}
             max={60}
             step={1}
-            value={gainDb}
-            onChange={(e) => edit({ gainDb: Number(e.target.value) })}
+            value={gainDb ?? ''}
+            onChange={(e) => editNumber('gainDb', e.target.value)}
           />
         </Field>
 
