@@ -5145,8 +5145,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       console.warn('[dawcore] startRecording: no stream provided and recordingStream is null');
       return;
     }
-    // A take is audio: it cannot land on a MIDI track (#756).
     const targetId = options?.trackId ?? this._selectedTrackId;
+    // Before the MIDI check: its daw-recording-error would reset the transport
+    // buttons while the running take goes on.
+    if (targetId && this._recordingController.refusesStart(targetId)) return;
+    // A take is audio: it cannot land on a MIDI track (#756).
     const target = targetId
       ? this._arrangement.getTracks().find((t) => t.id === targetId)
       : undefined;

@@ -300,6 +300,19 @@ describe('<daw-editor> one kind of clip per track (#756)', () => {
     expect(errors[0].error.message).toMatch(/Cannot record onto MIDI track "Keys"/);
   });
 
+  // The error event resets the transport buttons, and the running take goes on.
+  it('startRecording onto a MIDI track while a take runs fires no daw-recording-error', async () => {
+    const { editor } = makeEditor();
+    const trackId = await editor.addTrack({ name: 'Keys', midi: { notes: NOTES } });
+    vi.spyOn(editor._recordingController, 'refusesStart').mockReturnValue(true);
+    const errors: unknown[] = [];
+    editor.addEventListener('daw-recording-error', (e: CustomEvent) => errors.push(e.detail));
+
+    await editor.startRecording({} as MediaStream, { trackId });
+
+    expect(errors).toEqual([]);
+  });
+
   it('updateTrack on a track without an element checks the render mode too', () => {
     const { editor } = makeEditor();
     // In the arrangement with nothing of the editor's (as after an undo, #848).

@@ -510,7 +510,7 @@ Methods:
 - Display: `setTimeFormat(format)` — sugar over the `timeFormat` property, fires `daw-time-format-change`
 - Tracks & clips: `addTrack(config, options?)`, `removeTrack(id)`, `updateTrack(id, partial, options?)` (`options.gesture`: the mix changes of every call that shares it are one undo step, as a slider drag is), `reorderTrack(id, toIndex)`, `addClip(trackId, config, options?)`, `removeClip(trackId, clipId)`, `updateClip(trackId, clipId, partial)`. They are calls on `editor.arrangement`: `addTrack` and `addClip` create no element and are no undo step (what the page adds stays through every Undo) unless `options.undoable` is `true` (a user's own "Add track" button; an `addClip` on a track still waiting to enter arrives with the track, with no step of its own), `updateTrack` / `updateClip` / `reorderTrack` write and move no element, and `removeTrack` / `removeClip` remove the element when there is one, as one undo step
 - Editing: `splitAtPlayhead()`, `undo()`, `redo()`, `setSelection(start, end)`
-- Recording: `startRecording(stream?, options?)`, `stopRecording()`, `pauseRecording()`, `resumeRecording()`, `togglePauseRecording()`. Options include `overdub` (start playback with the take), `latencyOffset` (seconds), and `clipName` (live-preview header + finalized clip name, default `"Recording"`). One take records at a time: `startRecording` on another track while a take is running (or starting) warns and starts nothing; stop the running take first
+- Recording: `startRecording(stream?, options?)`, `stopRecording()`, `pauseRecording()`, `resumeRecording()`, `togglePauseRecording()`. Options include `overdub` (start playback with the take), `latencyOffset` (seconds), and `clipName` (live-preview header + finalized clip name, default `"Recording"`). One take records at a time: `startRecording` on another track while a take is running (or starting) warns and starts nothing (check `editor.isRecording` first); start the next take after `await editor.stopRecording()`
 - Effects & export: the master-chain effects API (see [Effects](#effects)), `getEffectsState()` / `setEffectsState(entries)`, `openEffectGui()` / `closeEffectGui()`, `exportAudio(options?)`
 
 ### `<daw-track>`
@@ -665,7 +665,7 @@ Breaking changes to `@dawcore/components` made by #1050, #983, #980, #966, #484 
 
 ### One take records at a time (#1050)
 
-Until now `editor.startRecording(stream, { trackId })` on a second track, while a take was running on another, started a second take. `stopRecording()`, `pauseRecording()` and `resumeRecording()` take no track id and acted on the first take only, so the second could not be stopped or paused on its own. Now the second call warns (`A take is running on track "…"; recording on track "…" was not started.`) and starts nothing; the running take is not touched. A call made while the first take is still starting is refused the same way.
+Until now `editor.startRecording(stream, { trackId })` on a second track, while a take was running on another, started a second take. `stopRecording()`, `pauseRecording()` and `resumeRecording()` take no track id and acted on the first take only, so the second could not be stopped or paused on its own. Now the second call warns (`A take is running on track "…"; recording on track "…" was not started. …`) and starts nothing; the running take is not touched. The refusal is a console warning only: the promise resolves and no event fires, so check `editor.isRecording` before the call when the page needs to know. A call made while the first take is still starting is refused the same way.
 
 **Find:** calls of `startRecording` that can run while a take is in progress.
 
@@ -673,7 +673,7 @@ Until now `editor.startRecording(stream, { trackId })` on a second track, while 
 grep -rnE "startRecording\(" src
 ```
 
-**Replace with:** stop the running take, then start the next.
+**Replace with:** start the next take after `await editor.stopRecording()` (a start made before the stop has finished is refused too).
 
 ```javascript
 // Before: two takes at once

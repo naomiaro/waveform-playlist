@@ -307,6 +307,31 @@ describe('RecordingController', () => {
     warnSpy.mockRestore();
   });
 
+  it('records on another track after an overdub take was stopped while playback is still starting', async () => {
+    let playStarted!: () => void;
+    host.play = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          playStarted = resolve;
+        })
+    );
+    const controller = new RecordingController(host);
+    const first = controller.startRecording(createMockStream(), {
+      trackId: 'track-1',
+      overdub: true,
+    });
+    await vi.waitFor(() => expect(controller.getSession('track-1')).toBeDefined());
+    await controller.stopRecording();
+    expect(controller.getSession('track-1')).toBeUndefined();
+
+    await controller.startRecording(createMockStream(), { trackId: 'track-2' });
+
+    expect(controller.getSession('track-2')).toBeDefined();
+    playStarted();
+    await first;
+    expect(controller.getSession('track-2')).toBeDefined();
+  });
+
   it('records on another track once the running take has stopped', async () => {
     const controller = new RecordingController(host);
     await controller.startRecording(createMockStream(), { trackId: 'track-1' });
@@ -1146,8 +1171,8 @@ describe('RecordingController', () => {
 
     // Begin stop; while it's in flight, attempt pause + resume
     const stopPromise = controller.stopRecording();
-    controller.pauseRecording('track-1');
-    controller.resumeRecording('track-1');
+    controller.pauseRecording();
+    controller.resumeRecording();
 
     await stopPromise;
 
