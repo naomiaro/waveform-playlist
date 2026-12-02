@@ -139,6 +139,9 @@ export interface RecordingHost extends ReactiveControllerHost {
 /** Bookkeeping for a startRecording still in its async setup window
  * (session not yet in _sessions). */
 interface StartingEntry {
+  /** True once the start has put its session in _sessions. From then on the
+   * session itself says whether a take is running. */
+  sessionCreated: boolean;
   /** Set by stopRecording — the in-flight start consults this after its
    * awaits and aborts instead of losing the stop. */
   stopRequested: boolean;
@@ -189,9 +192,11 @@ export class RecordingController implements ReactiveController {
 
   get isRecording(): boolean {
     // The start window counts: <daw-stop-button> gates stopRecording() on
-    // this getter, so excluding _starting would make the stop-during-start
-    // cancel path unreachable from the stop button.
-    return this._sessions.size > 0 || this._starting.size > 0;
+    // this getter, so excluding it would make the stop-during-start cancel
+    // path unreachable from the stop button. A start that has made its
+    // session is counted through _sessions: once that take was stopped,
+    // nothing records, also while its overdub playback is still starting.
+    return this._sessions.size > 0 || [...this._starting.values()].some((e) => !e.sessionCreated);
   }
 
   get isPaused(): boolean {
@@ -202,18 +207,45 @@ export class RecordingController implements ReactiveController {
     return this._sessions.get(trackId);
   }
 
+  /**
+   * Whether a start on `trackId` is refused, with the warning that says why.
+   * One take records at a time: the editor's stopRecording(),
+   * pauseRecording() and resumeRecording() name no track, so a take on a
+   * second track could not be stopped or paused on its own (simultaneous
+   * takes are #471). A start that already made its session and is only
+   * waiting for overdub playback does not block another track: its take is
+   * in `_sessions` while it runs, and gone once it was stopped.
+   */
+  refusesStart(trackId: string): boolean {
+    if (this._sessions.has(trackId) || this._starting.has(trackId)) {
+      console.warn('[dawcore] RecordingController: Already recording on track "' + trackId + '"');
+      return true;
+    }
+    const startingWithoutSession = [...this._starting]
+      .filter(([, entry]) => !entry.sessionCreated)
+      .map(([id]) => id);
+    const runningTrackId = [...this._sessions.keys(), ...startingWithoutSession][0];
+    if (runningTrackId === undefined) return false;
+    console.warn(
+      '[dawcore] RecordingController: A take is running on track "' +
+        runningTrackId +
+        '"; recording on track "' +
+        trackId +
+        '" was not started. Stop the running take first: one take records at a time.'
+    );
+    return true;
+  }
+
   async startRecording(stream: MediaStream, options: RecordingOptions = {}): Promise<void> {
     const trackId = options.trackId ?? this._host._selectedTrackId;
     if (!trackId) {
       console.warn('[dawcore] RecordingController: No track selected for recording');
       return;
     }
-    if (this._sessions.has(trackId) || this._starting.has(trackId)) {
-      console.warn('[dawcore] RecordingController: Already recording on track "' + trackId + '"');
-      return;
-    }
+    if (this.refusesStart(trackId)) return;
     let resolveStartSettled!: () => void;
     const startEntry: StartingEntry = {
+      sessionCreated: false,
       stopRequested: false,
       done: new Promise<void>((resolve) => {
         resolveStartSettled = resolve;
@@ -349,6 +381,7 @@ export class RecordingController implements ReactiveController {
         stopping: false,
       };
       this._sessions.set(trackId, session);
+      startEntry.sessionCreated = true;
 
       // dawcore CLAUDE.md: wire onmessage BEFORE source.connect() and postMessage start
       workletNode.port.onmessage = (e: MessageEvent) => {
@@ -390,18 +423,22 @@ export class RecordingController implements ReactiveController {
         await this._host.play(this._host.currentTime);
       }
     } catch (err) {
+      // The take already ended (stopped while overdub playback was starting):
+      // it had its complete or error event, and another take may be running,
+      // which a daw-recording-error would reset the transport buttons under.
+      const takeAlreadyEnded = startEntry.sessionCreated && !this._sessions.has(trackId);
       // Clean up partially-created session to prevent stuck isRecording state
       this._cleanupSession(trackId);
       console.warn('[dawcore] RecordingController: Failed to start recording: ' + String(err));
-      this._dispatchRecordingError(trackId, err);
+      if (!takeAlreadyEnded) this._dispatchRecordingError(trackId, err);
     } finally {
       this._starting.delete(trackId);
       resolveStartSettled();
     }
   }
 
-  pauseRecording(trackId?: string): void {
-    const id = trackId ?? [...this._sessions.keys()][0];
+  pauseRecording(): void {
+    const id = [...this._sessions.keys()][0];
     if (!id) return;
     const session = this._sessions.get(id);
     // Skip if the session is already on its way out — would otherwise
@@ -418,8 +455,8 @@ export class RecordingController implements ReactiveController {
     );
   }
 
-  resumeRecording(trackId?: string): void {
-    const id = trackId ?? [...this._sessions.keys()][0];
+  resumeRecording(): void {
+    const id = [...this._sessions.keys()][0];
     if (!id) return;
     const session = this._sessions.get(id);
     if (!session || session.stopping) return;
@@ -437,8 +474,8 @@ export class RecordingController implements ReactiveController {
   async stopRecording(trackId?: string): Promise<void> {
     // Fall back to an in-flight start's trackId too — the stop button fires
     // with no id, and during the async start window there's no session yet.
-    // (Single-session assumption: with a live session AND an in-flight start
-    // on different tracks, a no-arg stop targets the session.)
+    // (One take at a time: startRecording refuses a second track while a
+    // session or a start is live, so there is one id to find.)
     const id = trackId ?? [...this._sessions.keys()][0] ?? [...this._starting.keys()][0];
     if (!id) return;
 
@@ -785,8 +822,7 @@ export class RecordingController implements ReactiveController {
   /** Clear the take's mute on the session's track, by its id. Each teardown
    * path calls this once, right before it drops the session from the map, so
    * a later path never reaches the same session; clearing an id that is not
-   * set is a no-op in the engine. Another session's mute on another track is
-   * left alone. */
+   * set is a no-op in the engine. */
   private _clearTakeMute(session: RecordingSession) {
     this._host._engine?.setTrackRecording(session.trackId, false);
   }
@@ -812,11 +848,9 @@ export class RecordingController implements ReactiveController {
       );
     }
     this._sessions.delete(trackId);
-    if (this._sessions.size === 0) {
-      // A leftover pause flag would misreport isPaused for the next session
-      // and send its stop down the no-ack fast path.
-      this._isPaused = false;
-    }
+    // A leftover pause flag would misreport isPaused for the next session
+    // and send its stop down the no-ack fast path.
+    this._isPaused = false;
     if (notifyError) {
       this._dispatchRecordingError(
         trackId,
