@@ -103,12 +103,11 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', () => {
     expect(Math.round((after.start * 48000) / SPP)).toBeCloseTo(start + 40, -1);
   });
 
-  test('undo of a <daw-track> arrival detaches it (:state(detached)); redo makes it live', async ({
+  test('a <daw-track> the page appends after an edit is no undo step: Undo leaves it live (#994)', async ({
     page,
   }) => {
     await page.evaluate(() => {
       const editor = document.querySelector('daw-editor') as unknown as Editor;
-      // An edit first: a page track that enters into an empty history is not an undo step.
       editor.arrangement!.setTrackVolume(editor.arrangement!.getTracks()[0].id, 0.5);
       const late = document.createElement('daw-track');
       late.setAttribute('name', 'Late');
@@ -121,15 +120,81 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', () => {
           .length === count,
       TRACK_COUNT + 1
     );
+    const state = () =>
+      page.evaluate(() => {
+        const editor = document.querySelector('daw-editor') as unknown as Editor;
+        const arrangement = editor.arrangement!;
+        return {
+          tracks: arrangement.getTracks().length,
+          volume: (arrangement as unknown as { getMixer(): Map<string, { volume: number }> })
+            .getMixer()
+            .get(arrangement.getTracks()[0].id)!.volume,
+          detached: document.querySelector('daw-track[name="Late"]')!.matches(':state(detached)'),
+        };
+      });
+    // The one Undo takes back the volume; the appended track stays.
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(state).toEqual({ tracks: TRACK_COUNT + 1, volume: 1, detached: false });
+  });
+
+  test('a removal made through the arrangement detaches the element (:state(detached)); Undo makes it live', async ({
+    page,
+  }) => {
+    await page.evaluate(() => {
+      const late = document.createElement('daw-track');
+      late.setAttribute('name', 'Late');
+      late.setAttribute('kind', 'midi');
+      document.querySelector('daw-editor')!.appendChild(late);
+    });
+    await page.waitForFunction(
+      (count) =>
+        (document.querySelector('daw-editor') as unknown as Editor).arrangement!.getTracks()
+          .length === count,
+      TRACK_COUNT + 1
+    );
     const detached = () =>
       page.evaluate(() =>
         document.querySelector('daw-track[name="Late"]')!.matches(':state(detached)')
       );
     expect(await detached()).toBe(false);
-    await page.keyboard.press('ControlOrMeta+z');
+    // #994: no Undo detaches a page track any more (its arrival is no step);
+    // an app's removal through the arrangement does, and is one step.
+    await page.evaluate(() => {
+      const editor = document.querySelector('daw-editor') as unknown as Editor;
+      const arrangement = editor.arrangement as unknown as { removeTrack(id: string): void };
+      const late = editor.arrangement!.getTracks().find((t) => t.name === 'Late')!;
+      arrangement.removeTrack(late.id);
+    });
     await expect.poll(detached).toBe(true);
-    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await page.keyboard.press('ControlOrMeta+z');
     await expect.poll(detached).toBe(false);
+  });
+
+  test('one loadFiles() call is one undo step for all its files (#994)', async ({ page }) => {
+    const loaded = await page.evaluate(async () => {
+      const editor = document.querySelector('daw-editor') as unknown as Editor & {
+        loadFiles(files: File[]): Promise<{ loaded: string[] }>;
+      };
+      const src = '/media/audio/AlbertKader_Whiptails/03_Kick.opus';
+      const bytes = await (await fetch(src)).arrayBuffer();
+      const files = ['One.opus', 'Two.opus'].map(
+        (name) => new File([bytes], name, { type: 'audio/ogg' })
+      );
+      return (await editor.loadFiles(files)).loaded.length;
+    });
+    expect(loaded).toBe(2);
+    const names = () =>
+      page.evaluate(() =>
+        (document.querySelector('daw-editor') as unknown as Editor)
+          .arrangement!.getTracks()
+          .map((t) => t.name)
+      );
+    expect(await names()).toEqual(expect.arrayContaining(['One', 'Two']));
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect
+      .poll(async () => (await names()).filter((n) => n === 'One' || n === 'Two'))
+      .toEqual([]);
+    expect((await names()).length).toBe(TRACK_COUNT);
   });
 
   test('a handed-in arrangement plays alone; null brings the page tracks back', async ({
