@@ -5524,14 +5524,15 @@ TypeScript reports a leftover prop, and a leftover option in an object literal w
 
 The tracks of an arrangement are checked the same way when they are passed in (`useCreateArrangement`, and `setTracks`, `addTrack`, `addClip` and `updateTrack` on the arrangement): a track's `volume` and `pan`, and a loaded clip's `startSample`, `offsetSamples`, `durationSamples`, `gain`, `sampleRate`, `sourceDurationSamples`, `startTick` and fades. A fade that is not an object throws a `TypeError`. A clip made with `createClip()` or `audioTrack()` from numbers in these ranges passes. `undefined` and `null` both mean a field that was not given: a loaded clip built by hand without `gain` or `sourceDurationSamples` gets a gain of 1 and the source length `createClip()` works out (the buffer's length, else the waveform data's duration), else `offsetSamples + durationSamples`. `useCreateArrangement` builds the arrangement while your component renders, so a throw from its tracks is a render error, which reaches the nearest error boundary.
 
-`reorderTrack(trackId, toIndex)` (from `useEditorControls()`, on the arrangement and on the engine) throws a `TypeError` for an index that is not an integer: `NaN`, an infinity, a fraction, a numeric string, `null` or `undefined`. Until now `NaN` moved the track to the top with an undo step, an infinity moved it to the end, and a fraction could make an undo step that changed nothing. An integer outside the order is still the first or the last place.
+`reorderTrack(trackId, toIndex)` (from `useEditorControls()`, on the arrangement and on the engine) throws a `TypeError` for an index that is not an integer: `NaN`, `Infinity` or `-Infinity`, a fraction, a numeric string, `null` or `undefined`. Until now `NaN` moved the track to the top with an undo step, `Infinity` moved it to the end, and a fraction could make an undo step that changed nothing. An integer outside the order is still the first or the last place.
 
 Code that uses the engine directly: `moveClip`, `trimClip` and `splitClip` throw a `TypeError` for a value that is not a finite number (until now `moveClip(NaN)` and `trimClip(NaN)` stored `NaN` with an undo step, and `splitClip` warned and did nothing). `new EditorEngine()` throws for a `sampleRate` or `bpm` that is not a positive finite number (`undefined` or `null` takes the default); an `adapter.ppqn` or `ppqn` option that is given but is not a whole number of 1 or more is ignored with a console warning. `engine.setTempo(bpm, atTick)` throws for an `atTick` that is given and is not a finite number of 0 or more (it was passed on to the adapter as it was); `undefined` and `null` are a tick that was not given.
 
-**Find:** `setTrackVolume(`, `setTrackPan(`, `setMasterVolume(`, `setVolume(` and `setPan(` called with a value your code computes (a string from an input's `value`, a division, a control of your own), a setter passed by reference (`onChange={setMasterVolume}`), and hand-written clip objects (`as AudioClip`, `: AudioClip`):
+**Find:** `setTrackVolume(`, `setTrackPan(`, `setMasterVolume(`, `setVolume(`, `setPan(`, `reorderTrack(` and `setTempo(` called with a value your code computes (a string from an input's `value`, a division, a control of your own), one of them passed by reference (`onChange={setMasterVolume}`), and hand-written clip objects (`as AudioClip`, `: AudioClip`):
 
 ```bash
-grep -rnE "set(TrackVolume|TrackPan|MasterVolume|Volume|Pan)\b|(as|:) AudioClip\b" src
+grep -rnwE 'set(TrackVolume|TrackPan|MasterVolume|Volume|Pan|Tempo)|reorderTrack' src
+grep -rnE '(as|:) AudioClip([^[:alnum:]_]|$)' src
 ```
 
 **Replace with:** a check before the call:
