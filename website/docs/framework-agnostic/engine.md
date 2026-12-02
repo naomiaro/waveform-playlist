@@ -86,7 +86,7 @@ const engine = new EditorEngine(options?: EditorEngineOptions);
 | `undoLimit` | `number` | `100` | Maximum number of undo steps. Only when the engine makes its own arrangement; with `arrangement` it is ignored, with a console warning |
 | `attachDecodeContext` | `boolean` | `true` | With an adapter, the engine gives its arrangement `adapter.audioContext` to decode audio with and takes it away in `dispose()`. `false`: the host attaches a context itself. See [Loading Audio](#loading-audio) |
 | `bpm` | `number` | `120` | Initial tempo. Throws for a value that is not a positive finite number |
-| `ppqn` | `number` | `960` | Pulses per quarter note without an adapter. With an adapter, `adapter.ppqn` is used. Either one that is not a whole number of 1 or more is ignored with a console warning: the next valid one is used, else `960` |
+| `ppqn` | `number` | `960` | Pulses per quarter note without an adapter, or when the adapter's is invalid. A valid `adapter.ppqn` is used before it. Either one that is not a whole number of 1 or more is ignored with a console warning: the next valid one is used, else `960` |
 
 ### State Snapshot
 
@@ -139,7 +139,7 @@ The returned `EngineState` contains:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `masterVolume` | `number` | Master output volume (`0.0`–`1.0`) |
+| `masterVolume` | `number` | Master output volume: linear gain, 0 or more (default `1`) |
 
 **Tempo & History**
 
@@ -189,7 +189,9 @@ engine.selectTrack(trackId: string | null): void;
 - two clips with the same ID on one track (the same clip ID on two different tracks is accepted);
 - clips on one track that overlap (clips that touch are accepted; `findClipOverlap(clips)` names the first two that overlap).
 
-A track's `volume`, `muted`, `soloed`, `pan` and `panLaw` fields are the mix it enters with (a track without a `panLaw` takes the law of the first decoded audio it holds, and keeps it). They are read when its ID has no mixer entry yet. `setTracks()` keeps the mix of an ID that is in the tracks it replaces; `updateTrack(id, track)` keeps the track's mix, also when the new track has another ID. In those cases the fields are not read. `addTrack()` reads them, also for the ID of a track removed earlier. Use the [volume methods](#volume) to change the mix.
+They also throw for a number that cannot be played, a `TypeError` for a value that is not a finite number and a `RangeError` for one out of range: a track's `volume` (0 or more) and `pan` (-1 to 1), and each loaded clip's `startSample`, `offsetSamples`, `sourceDurationSamples`, `gain` and `startTick` (0 or more), `durationSamples` (1 or more) and `sampleRate` (above 0); a `fadeIn` or `fadeOut` must be an object (else a `TypeError`) with a `duration` of 0 or more. A field that is `undefined` or `null` was not given: the default applies, and a `null` fade is no fade. A loaded clip without `gain` or `sourceDurationSamples` gets a gain of 1 and the source length `createClip()` works out (the buffer's length, else the waveform data's duration), else `offsetSamples + durationSamples`. A loading clip's numbers are checked when its audio arrives (see [Loading Audio](#loading-audio)).
+
+A track's `volume`, `muted`, `soloed`, `pan` and `panLaw` fields are the mix it enters with (a track without a `panLaw` takes the law of the first decoded audio it holds, and keeps it). They are read when its ID has no mixer entry yet. `setTracks()` keeps the mix of an ID that is in the tracks it replaces; `updateTrack(id, track)` keeps the track's mix, also when the new track has another ID. In those cases the fields are not read (a `volume` or `pan` that cannot be played still throws). `addTrack()` reads them, also for the ID of a track removed earlier. Use the [volume methods](#volume) to change the mix.
 
 The mix holds an entry for each current track; each undo and redo step keeps the mix it had, so a removed track's entry is in the step from before the removal and comes back with it.
 
@@ -218,6 +220,9 @@ engine.commitTransaction();
 All clip operations use **sample-based** positions (integers, not seconds):
 
 ```typescript
+// deltaSamples and atSample must be finite numbers: any other value throws a
+// TypeError and changes nothing.
+
 // Move a clip by deltaSamples (constrained to prevent overlaps).
 // Returns the delta actually applied (0 when the clip cannot move).
 engine.moveClip(trackId: string, clipId: string, deltaSamples: number, skipAdapter?: boolean): number;
@@ -297,7 +302,8 @@ engine.setZoomLevel(samplesPerPixel: number): void;
 ### Volume
 
 ```typescript
-// Master output volume: linear gain, finite and 0 or more (above 1 boosts)
+// Master output volume: linear gain, finite and 0 or more (above 1 boosts).
+// Any other value throws (a TypeError, or a RangeError below 0) and changes nothing.
 engine.setMasterVolume(volume: number): void;
 
 // Per-track mix: each call is an undo step (see Undo & Redo).
@@ -460,7 +466,7 @@ arrangement.removeClip(trackId, clipId, { undoable: false });
 arrangement.updateTrack(trackId, (track) => ({ ...track, name: 'Bass' }));
 ```
 
-`addClip()` checks the track with the clip added as `updateTrack()` checks a track: a clip of the other kind, a clip ID the track already holds, or a clip that overlaps one of the track's throws an `Error` and changes nothing. For an ID no track has it changes nothing. Without `{ undoable: true }` it is added like a track that is [not an undo step](#what-you-add-is-not-an-undo-step): the clip is written into every undo and redo state that holds the track, except a state where it would overlap one of that track's clips there (an undo of the edit that made room for it takes it out, and a redo brings it back), and an older clip of the same ID in that track is taken out of the saved states first. With `{ undoable: true }` it is one undo step. The engine has no `addClip()`.
+`addClip()` checks the track with the clip added as `updateTrack()` checks a track: a clip of the other kind, a clip ID the track already holds, or a clip that overlaps one of the track's throws an `Error` and changes nothing, and a loaded clip whose numbers cannot be played throws a `TypeError` or `RangeError`. For an ID no track has it changes nothing; a loaded clip whose numbers cannot be played throws there too. Without `{ undoable: true }` it is added like a track that is [not an undo step](#what-you-add-is-not-an-undo-step): the clip is written into every undo and redo state that holds the track, except a state where it would overlap one of that track's clips there (an undo of the edit that made room for it takes it out, and a redo brings it back), and an older clip of the same ID in that track is taken out of the saved states first. With `{ undoable: true }` it is one undo step. The engine has no `addClip()`.
 
 `updateTrack()`, given a track or a function, keeps each clip object the track already holds and copies every other clip. The clips you did not replace are therefore the same objects afterwards.
 
@@ -576,7 +582,7 @@ A source is `failed` in two cases:
 | Case | What the tracks show | `error` | How it ends |
 | --- | --- | --- | --- |
 | The load failed: the fetch, the decode, or getting the audio context | No track changes; the clips stay loading clips | What the loader rejected with | `arrangement.retry(src)` starts the load again. Nothing else does |
-| A clip in the current tracks cannot be made from the audio: its `start`, `offset` or `duration` is not a usable number | That clip stays a loading clip; other clips of the same source are loaded | An `Error` with the message `clip "<id>": <reason>` | When that clip is no longer in the current tracks. `retry()` does nothing |
+| A clip in the current tracks cannot be made from the audio: its `start`, `offset`, `duration` or `gain` is not a usable number, or a `fadeIn` or `fadeOut` is not an object with a usable `duration` | That clip stays a loading clip; other clips of the same source are loaded | An `Error` with the message `clip "<id>": <reason>` | When that clip is no longer in the current tracks. `retry()` does nothing |
 | Nothing of a clip's audio is left after its `offset` (the offset is at or past the end of the audio) | That clip is removed from every state that holds it, with a console warning; not an undo step, and a step that only added it is dropped | None: the source is not failed (`loaded` while another clip names it; otherwise it leaves `sources`) | Nothing to do |
 
 For the second case, replace or remove the clip with `updateTrack()`: the failure is cleared at once. Only clips in the current tracks count, so an undo step that still holds the clip does not keep the failure, and an undo that brings the clip back brings the failure back.

@@ -589,7 +589,9 @@ describe('null is a value that was not given (#985)', () => {
     const arrangement = createArrangement();
     const engine = new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, bpm: 120, ppqn: 960 });
     arrangement.setTracks([
-      makeTrack('A', [makeClip('c1', { startSample: 24000, startTick: null as unknown as number })]),
+      makeTrack('A', [
+        makeClip('c1', { startSample: 24000, startTick: null as unknown as number }),
+      ]),
     ]);
     // 0.5 s at 120 bpm is one beat: 960 ticks.
     expect((arrangement.getTracks()[0].clips[0] as AudioClip).startTick).toBe(960);
@@ -608,7 +610,11 @@ describe('null is a value that was not given (#985)', () => {
       },
       buf as AudioBuffer
     );
-    expect('clip' in res && res.clip).toMatchObject({ gain: 1, fadeIn: undefined, fadeOut: undefined });
+    expect('clip' in res && res.clip).toMatchObject({
+      gain: 1,
+      fadeIn: undefined,
+      fadeOut: undefined,
+    });
   });
 
   it('EditorEngine takes the defaults for a null sampleRate or bpm', () => {
@@ -672,7 +678,10 @@ describe('the filled-in source length (#985)', () => {
       .sourceDurationSamples;
 
   it('rounds a waveform duration up to a whole sample, as createClip() does', () => {
-    const waveformData = { duration: 1.00001, sample_rate: SAMPLE_RATE } as AudioClip['waveformData'];
+    const waveformData = {
+      duration: 1.00001,
+      sample_rate: SAMPLE_RATE,
+    } as AudioClip['waveformData'];
     expect(sourceOf(bare({ waveformData }))).toBe(Math.ceil(1.00001 * SAMPLE_RATE));
   });
 

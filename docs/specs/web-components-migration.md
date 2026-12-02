@@ -315,7 +315,7 @@ Spectrogram is a render mode on `<daw-track>` (the `render-mode` attribute) and 
 
 ### `<daw-editor>` API
 
-**Adapter (required):** `<daw-editor>` does not create an AudioContext or a default adapter. Set `editor.adapter` to a `PlayoutAdapter` before use — `NativePlayoutAdapter` (from `@dawcore/transport`) or `TonePlayoutAdapter` (Tone.js backend). The adapter owns the `AudioContext` and exposes a required `ppqn`; the engine aligns its tick resolution to `adapter.ppqn` on construction (#378).
+**Adapter (required):** `<daw-editor>` does not create an AudioContext or a default adapter. Set `editor.adapter` to a `PlayoutAdapter` before use — `NativePlayoutAdapter` (from `@dawcore/transport`) or `TonePlayoutAdapter` (Tone.js backend). The adapter owns the `AudioContext` and exposes a required `ppqn`; the engine aligns its tick resolution to `adapter.ppqn` on construction (#378); an `adapter.ppqn` that is not a whole number of 1 or more is ignored with a warning, and the editor and its engine keep the editor's `ppqn` (#985).
 
 **Attributes (reflected):**
 

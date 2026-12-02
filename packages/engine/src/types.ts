@@ -178,9 +178,9 @@ export interface EditorEngineOptions {
   /** Initial tempo in BPM (default 120). Throws for a value that is not a positive finite number. */
   bpm?: number;
   /**
-   * Pulses per quarter note for headless mode (no adapter). When adapter is provided, adapter.ppqn
-   * is used instead. Either one that is not a whole number of 1 or more is ignored with a console
-   * warning: the next valid one is used, else 960.
+   * Pulses per quarter note when there is no adapter, or when the adapter's `ppqn` is not a whole
+   * number of 1 or more. A valid `adapter.ppqn` is used before it. Either one that is not a whole
+   * number of 1 or more is ignored with a console warning: the next valid one is used, else 960.
    */
   ppqn?: number;
 }

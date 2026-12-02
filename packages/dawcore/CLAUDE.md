@@ -180,7 +180,7 @@ Custom properties on `<daw-editor>` or any ancestor, inherited through Shadow DO
 - **`transport` getter removed** — Consumers access transport-specific APIs on their own adapter reference (e.g., `adapter.transport.setMetronomeEnabled(true)` for `NativePlayoutAdapter`).
 - **`sample-rate` attribute removed** — Sample rate determined by adapter's AudioContext. `sampleRate` is a derived getter.
 - **`editor.bpm` setter forwards to engine** — Calls `engine.setTempo(value)` when engine exists, UNLESS both tick callbacks are set (then display-only, #407). `_buildEngine` calls `adapter.setTempo?.(this._bpm)` before creating the engine (same callback guard) so initial `setTracks()` enrichment uses the correct BPM.
-- **`adapter.ppqn` drives engine** — `_buildEngine` reads `adapter.ppqn ?? this._ppqn` for the engine's PPQN. No translation layer.
+- **`adapter.ppqn` drives engine** — `_buildEngine` copies a valid `adapter.ppqn` (a whole number of 1 or more) into the editor's `ppqn`, or warns and keeps its own, then passes `ppqn: this._ppqn` with the adapter; the engine uses a valid `adapter.ppqn` before its option, so editor and engine agree (#985). No translation layer.
 
 ## Ported Utilities
 
