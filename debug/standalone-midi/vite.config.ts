@@ -1,32 +1,37 @@
 import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
-import path from 'path';
+import path from 'node:path';
 
-// Resolve workspace packages from source (same as Docusaurus webpack aliases)
-const packagesDir = path.resolve(__dirname, '../../packages');
+const repoRoot = path.resolve(import.meta.dirname, '../..');
 
+// MIDI tracks in WebAudioProvider on the Tone.js engine, outside Docusaurus.
+// Workspace packages resolve from source, as in examples/react-starter.
 export default defineConfig({
-  plugins: [react()],
+  root: import.meta.dirname,
+  // The .mid file and the SoundFont are served from the website's assets.
+  publicDir: path.resolve(repoRoot, 'website/static'),
+  // No @vitejs/plugin-react: esbuild compiles TSX with the automatic runtime.
+  esbuild: { jsx: 'automatic' },
   resolve: {
+    // The aliased packages import bare `react` / `styled-components`: one copy,
+    // or hooks fail across the alias boundary ("Invalid hook call").
+    dedupe: ['react', 'react-dom', 'styled-components'],
     alias: {
-      '@waveform-playlist/browser': path.join(packagesDir, 'browser/src'),
-      '@waveform-playlist/core': path.join(packagesDir, 'core/src'),
-      '@dawcore/midi': path.join(packagesDir, 'dawcore-midi/src'),
-      '@waveform-playlist/playout': path.join(packagesDir, 'playout/src'),
-      '@waveform-playlist/ui-components': path.join(packagesDir, 'ui-components/src'),
-      '@waveform-playlist/engine': path.join(packagesDir, 'engine/src'),
+      // The subpath alias comes before the bare one so `/tone` wins the match.
+      '@waveform-playlist/browser/tone': path.resolve(repoRoot, 'packages/browser/src/tone.ts'),
+      '@waveform-playlist/browser': path.resolve(repoRoot, 'packages/browser/src/index.tsx'),
+      '@waveform-playlist/playout': path.resolve(repoRoot, 'packages/playout/src/index.ts'),
+      '@waveform-playlist/core': path.resolve(repoRoot, 'packages/core/src/index.ts'),
+      '@waveform-playlist/engine': path.resolve(repoRoot, 'packages/engine/src/index.ts'),
+      '@waveform-playlist/ui-components': path.resolve(
+        repoRoot,
+        'packages/ui-components/src/index.tsx'
+      ),
+      '@dawcore/midi': path.resolve(repoRoot, 'packages/dawcore-midi/src/index.ts'),
     },
   },
-  // Serve the MIDI file and SoundFont from the website's static dir
+  // `tone` must NOT be excluded from optimizeDeps: its CJS dependency
+  // `automation-events` needs pre-bundling.
   server: {
     port: 5555,
-    fs: {
-      allow: [
-        // Allow serving files from the entire monorepo
-        path.resolve(__dirname, '../..'),
-      ],
-    },
   },
-  // Copy static assets
-  publicDir: path.resolve(__dirname, '../../website/static'),
 });

@@ -700,7 +700,7 @@ function Editor({ arrangement, initialAnnotations }) {
 function useStoredAnnotations(store: AnnotationStore): readonly AnnotationData[];
 ```
 
-The store's list, for your own components; the component re-renders when it changes. The argument is required, so the hook works above the provider as well as below it. It is the same array until the annotations change. Do not write to it: in a development build (`process.env.NODE_ENV` set and not `'production'`) it is frozen, and a write in place throws (`.sort()` in any code, a field assignment in strict code). Change the annotations with `store.set` or `store.update`.
+The store's list, for your own components; the component re-renders when it changes. The argument is required, so the hook works above the provider as well as below it. It is the same array until the annotations change. Do not write to it: in a development build (`process.env.NODE_ENV` is not `'production'`, unset included; a page with no `process` at all freezes nothing) it is frozen, and a write in place throws (`.sort()` in any code, a field assignment in strict code). Change the annotations with `store.set` or `store.update`.
 
 ```tsx
 import { useEffect } from 'react';

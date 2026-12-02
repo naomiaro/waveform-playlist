@@ -7,6 +7,8 @@ description: Use when measuring or checking behaviour in a real browser outside 
 
 For specs in `e2e/` and the rules for dev servers during a test run see the skill `e2e-playwright`. The port 3000 check in root `CLAUDE.md` applies before any server is started.
 
+**The `probes/…` scripts named in the skills and the package notes are not in the repository.** They are local files on the maintainer's machine, and several predate later renames, so they do not all run against the current code (both seen there on 2026-12-02; the repository holds none of them). A name here records what was run and how; to repeat a measurement, write the probe again from the description.
+
 ## MCP browsers and ad-hoc scripts
 
 - **Ad-hoc headless Playwright smoke scripts from the scratchpad** — `NODE_PATH=$PWD/node_modules node <scratch>/smoke.cjs` (the script lives outside the repo, so `require('@playwright/test')` fails without it). An ES module script (`.mjs`, `import`) ignores `NODE_PATH` (`ERR_MODULE_NOT_FOUND` on #986): copy it into a throwaway folder inside the repository and remove it after, or write it as `.cjs`. Start the site with `cd website && pnpm exec docusaurus start --port 3000 --no-open` first; stop it (`lsof -tiTCP:3000 -sTCP:LISTEN | xargs kill` — plain `-ti:` also lists CLIENT sockets and killed a Chrome helper once) before `pnpm --filter website build` — they share the compile cache.

@@ -2169,7 +2169,7 @@ The samples show the design: on `<daw-editor>`, `daw-ready` and `daw-tracks-chan
 
 ### React 19+
 
-React 19+ has native Custom Elements interop — properties are set directly (not stringified to attributes) and custom events work via `onEventName` props. No wrapper package needed. React 18 is not supported.
+React 19+ has native Custom Elements interop — properties are set directly (not stringified to attributes) and a custom event is heard through a prop named `on` followed by the event's type exactly as it is dispatched: `ondaw-ready` for `daw-ready`. A camel-case prop does not work: `onDawReady` listens for an event typed `DawReady`, which no element dispatches (run under jsdom with React 19.2.7). No wrapper package needed. React 18 is not supported.
 
 ```tsx
 import '@dawcore/components';
@@ -2185,9 +2185,9 @@ function App() {
         samplesPerPixel={1024}
         waveHeight={128}
         timescale
-        onDawReady={() => console.log('loaded')}
-        onDawTracksChange={(e) => console.log(e.detail.tracks)}
-        onDawRecordingStart={(e) => console.log('recording', e.detail.trackId)}
+        ondaw-ready={() => console.log('loaded')}
+        ondaw-track-select={(e) => console.log('selected', e.detail.trackId)}
+        ondaw-recording-start={(e) => console.log('recording', e.detail.trackId)}
       >
         <daw-track src="/audio/vocals.mp3" name="Vocals" />
         <daw-track src="/audio/guitar.mp3" name="Guitar" recordArmed />
@@ -2317,7 +2317,7 @@ export class AppModule {}
 | Framework  | Properties       | Custom Events        | Config Needed            | Extra Types                       |
 | ---------- | ---------------- | -------------------- | ------------------------ | --------------------------------- |
 | Vanilla JS | `.property =`    | `addEventListener()` | None                     | None                              |
-| React 19+  | Native           | `onDawReady`         | None                     | JSX `IntrinsicElements` (shipped) |
+| React 19+  | Native           | `ondaw-ready`        | None                     | JSX `IntrinsicElements` (#486)    |
 | Vue 3      | `:prop` binding  | `@event`             | `isCustomElement`        | Optional Volar types              |
 | Svelte     | `prop={value}`   | `on:event`           | None                     | None                              |
 | Angular    | `[prop]` binding | `(event)`            | `CUSTOM_ELEMENTS_SCHEMA` | None                              |
