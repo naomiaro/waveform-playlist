@@ -84,6 +84,22 @@ export interface LoadMidiTracksOptions {
 }
 
 /**
+ * The parsed file. An abort while a Blob is being read is checked before its
+ * bytes are parsed, so it rejects with the signal's reason also for bytes
+ * that are not MIDI, and nothing is parsed for a load nobody waits for.
+ */
+async function parseSource(
+  src: string | File | Blob,
+  flatten: boolean | undefined,
+  signal: AbortSignal | undefined
+): Promise<ParsedMidi> {
+  if (typeof src === 'string') return parseMidiUrl(src, { flatten }, signal);
+  const bytes = await src.arrayBuffer();
+  signal?.throwIfAborted();
+  return parseMidiFile(bytes, { flatten });
+}
+
+/**
  * Load a MIDI file (a URL, a `File` or a `Blob`) as `kind: 'midi'` tracks,
  * one per MIDI track of the file (one in all with `flatten`). Each clip holds
  * the notes in `midiNotes`, positioned at `start` seconds and as long as
@@ -104,10 +120,8 @@ export async function loadMidiTracks(
 ): Promise<ClipTrack[]> {
   const { sampleRate, flatten, start, duration, name, signal } = options;
   signal?.throwIfAborted();
-  const parsed =
-    typeof src === 'string'
-      ? await parseMidiUrl(src, { flatten }, signal)
-      : parseMidiFile(await src.arrayBuffer(), { flatten });
+  const parsed = await parseSource(src, flatten, signal);
+  // A fetch that resolved although the signal aborted meanwhile.
   signal?.throwIfAborted();
   const tracks = buildMidiTracks(parsed, { sampleRate, startTime: start, duration });
   if (name === undefined || tracks.length !== 1) return tracks;

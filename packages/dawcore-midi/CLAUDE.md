@@ -39,7 +39,7 @@ The parser was moved here from `@waveform-playlist/midi` so it can be reused by 
 - **Multi-track expansion:** a `.mid` file with N MIDI tracks gives N `ClipTrack`s; `flatten: true` merges them into one.
 - **`name`** renames the track and its clip only when the file yields exactly one track; several tracks keep their own MIDI names (e.g. "Piano", "Drums"), not prefixed, which keeps clip headers short in narrow controls.
 - **MIDI has no native sample rate:** `sampleRate` is required on `LoadMidiTracksOptions` — pass the rate of the playlist's `AudioContext` (`getGlobalAudioContext().sampleRate` from playout with the default adapter). It positions clips in samples (`createClipFromSeconds`). Never hardcode a default: the real rate varies by hardware.
-- **Abort:** `signal` is checked before the fetch, passed to `parseMidiUrl`, and checked after the parse; an abort rejects with the signal's reason and returns no tracks.
+- **Abort:** `signal` is checked before the fetch or the read, passed to `parseMidiUrl`, checked after a Blob's bytes are read and before they are parsed (`parseSource`: bytes that are not MIDI then reject with the signal's reason, not the parser's error), and checked after the parse; an abort rejects with the signal's reason and returns no tracks.
 
 ### Per-note channel
 

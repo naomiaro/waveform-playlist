@@ -127,6 +127,41 @@ describe('loadMidiTracks', () => {
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
   });
 
+  it('an abort while a Blob is being read rejects before the bytes are parsed', async () => {
+    // Bytes that are not MIDI: parsing them first would reject with the parser's error.
+    const notMidi = new Blob([new Uint8Array([1, 2, 3, 4])]);
+    await expect(loadMidiTracks(notMidi, { sampleRate: SAMPLE_RATE })).rejects.not.toMatchObject({
+      name: 'AbortError',
+    });
+    const controller = new AbortController();
+    const pending = loadMidiTracks(notMidi, {
+      sampleRate: SAMPLE_RATE,
+      signal: controller.signal,
+    });
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('a string source aborted after its bytes were fetched and parsed rejects', async () => {
+    const controller = new AbortController();
+    // A fetch that does not follow the signal: the body arrives although the
+    // abort lands while it is read, and the parse runs.
+    const fetchMock = vi.fn(async (_url: string) => {
+      const response = new Response(twoTrackBytes(), { status: 200 });
+      const read = response.arrayBuffer.bind(response);
+      response.arrayBuffer = () => {
+        controller.abort();
+        return read();
+      };
+      return response;
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(
+      loadMidiTracks('/song.mid', { sampleRate: SAMPLE_RATE, signal: controller.signal })
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('an aborted signal starts no fetch', async () => {
     const fetchMock = vi.fn(async (_url: string) => new Response(twoTrackBytes(), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
