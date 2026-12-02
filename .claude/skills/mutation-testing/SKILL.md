@@ -22,6 +22,7 @@ Every new regression test is seen to fail with the line it guards broken, before
 
 ## Reading the result
 
+- **A guard that survives because another guard covers the tested path may still cover an untested one.** Before removing it, ask the reviewer for a path only it reaches: on #989 the arrival `delete` looked redundant with the removal `delete`, and a clip removed while the editor was detached reached only it.
 - **A test whose geometry changes gets its mutants run again.** On #968 the page-grip e2e caught the movement-anchor mutant only because its grip sat far below the rows; moved to `top: 30vh` for a flake fix, it sat near row 0's centre and the mutant passed 3 of 3. `top: 0` caught it again.
 - **A loop bound needs a boundary test of its own.** Tests that check every tick over a long range let `pix <= widthX` and `pix < widthX - 1` survive (#722 round 1). Add one input whose last tick is exactly at the bound (10 s at 48 px/s: none at 480) and one a pixel inside it (10.001 s: one at 480).
 - **A REFUSED mutant is not a killed one, and a fixture can hide the property.** A pattern that matches twice is refused: make it unique and run it again. On #847 "states share the track object" passed with the memo removed, because the clip sat at tick 0, which a ppqn conversion leaves unchanged; and a rename test never looked at the old id. Choose fixture values the code under test changes. A survivor on a line no test can reach was a dead line or a redundant guard each time: remove it.
