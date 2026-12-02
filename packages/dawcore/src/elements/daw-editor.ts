@@ -789,6 +789,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       if (arrangement.tracksVersion === tracksVersion) return;
       tracksVersion = arrangement.tracksVersion;
       this._refreshLinkStates();
+      // With no engine, no statechange schedules a redraw of the rows.
+      if (!this._engine) this.requestUpdate();
     });
     this._unfollow = () => {
       stopSources();
