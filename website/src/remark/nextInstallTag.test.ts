@@ -111,6 +111,7 @@ const VALUE_OPTIONS = [
   ['npm install', '-w'],
   ['npm install', '--workspace'],
   ['npm install', '--prefix'],
+  ['npm install', '-C'],
   ['yarn add', '--cwd'],
   ['bun add', '--cwd'],
   ['bun add', '--filter'],
@@ -152,6 +153,81 @@ test('an option takes a value only in the package manager that defines it', () =
   assert.equal(
     tagInstallCommands('npm install --workspaces @dawcore/midi'),
     'npm install --workspaces @dawcore/midi@next'
+  );
+});
+
+test('a line with two package managers reads each command with its own options', () => {
+  assert.equal(
+    tagInstallCommands(
+      'npm install @dawcore/midi && pnpm add --filter @waveform-playlist/browser @dawcore/transport'
+    ),
+    'npm install @dawcore/midi@next && pnpm add --filter @waveform-playlist/browser @dawcore/transport@next'
+  );
+  assert.equal(
+    tagInstallCommands(
+      'npm install -w @waveform-playlist/core @dawcore/midi && pnpm add -w @dawcore/transport'
+    ),
+    'npm install -w @waveform-playlist/core @dawcore/midi@next && pnpm add -w @dawcore/transport@next'
+  );
+  // A value still waited for does not pass to the next command: the `&&` takes its place.
+  assert.equal(
+    tagInstallCommands('npm install -w && pnpm add @dawcore/midi'),
+    'npm install -w && pnpm add @dawcore/midi@next'
+  );
+});
+
+test('a value named like a package manager is a value', () => {
+  assert.equal(
+    tagInstallCommands('yarn add --cwd npm -w @dawcore/midi'),
+    'yarn add --cwd npm -w @dawcore/midi@next'
+  );
+  assert.equal(
+    tagInstallCommands('yarn add --cwd npm @dawcore/midi'),
+    'yarn add --cwd npm @dawcore/midi@next'
+  );
+});
+
+test('a continuation line that holds another manager command starts with the manager it continues', () => {
+  assert.equal(
+    tagInstallCommands(
+      'pnpm add @dawcore/midi \\\n  --filter @waveform-playlist/browser && npm install -w @waveform-playlist/core @dawcore/transport'
+    ),
+    'pnpm add @dawcore/midi@next \\\n  --filter @waveform-playlist/browser && npm install -w @waveform-playlist/core @dawcore/transport@next'
+  );
+  // The manager the line ends with is the one the next line continues.
+  assert.equal(
+    tagInstallCommands('npm install tone && pnpm add \\\n  -w @dawcore/midi'),
+    'npm install tone && pnpm add \\\n  -w @dawcore/midi@next'
+  );
+});
+
+test('leaves a comment that starts the line', () => {
+  const lines = ['# npm install @dawcore/midi', '  # pnpm add @dawcore/midi'].join('\n');
+  assert.equal(tagInstallCommands(lines), lines);
+});
+
+test('a comment that ends with a backslash is not continued', () => {
+  const lines = ['npm install tone # then @dawcore/midi \\', 'echo @dawcore/transport'].join('\n');
+  assert.equal(tagInstallCommands(lines), lines);
+  const whole = ['# npm install tone \\', '@dawcore/transport'].join('\n');
+  assert.equal(tagInstallCommands(whole), whole);
+});
+
+test('leaves what comes before the install command on its line', () => {
+  assert.equal(
+    tagInstallCommands("import x from '@dawcore/midi'; // npm install @dawcore/midi"),
+    "import x from '@dawcore/midi'; // npm install @dawcore/midi@next"
+  );
+  assert.equal(
+    tagInstallCommands('cd packages/@dawcore/x && echo @dawcore/y && npm i @dawcore/midi'),
+    'cd packages/@dawcore/x && echo @dawcore/y && npm i @dawcore/midi@next'
+  );
+});
+
+test('leaves the value of an option it does not know, written with =', () => {
+  assert.equal(
+    tagInstallCommands('npm install --some-option=@dawcore/x @dawcore/midi'),
+    'npm install --some-option=@dawcore/x @dawcore/midi@next'
   );
 });
 

@@ -21,10 +21,7 @@ type Manager = 'npm' | 'pnpm' | 'yarn' | 'bun';
 const INSTALL_COMMAND =
   /\b(?:(npm)\s+(?:install|i|add)|(pnpm)\s+(?:add|install|i)|(yarn)\s+add|(bun)\s+add)\s/;
 
-const managerOf = (line: string): Manager | null => {
-  const found = INSTALL_COMMAND.exec(line);
-  return found ? ((found[1] ?? found[2] ?? found[3] ?? found[4]) as Manager) : null;
-};
+const MANAGERS: ReadonlySet<string> = new Set<Manager>(['npm', 'pnpm', 'yarn', 'bun']);
 
 // Options whose value is the name of a workspace package or a path, not a
 // package to install, each as the package manager's own help gives it
@@ -32,7 +29,7 @@ const managerOf = (line: string): Manager | null => {
 // `bun add --help`, yarn's CLI page). Per manager: `-w` takes a workspace
 // name in npm and is the switch `--workspace-root` in pnpm.
 const VALUE_OPTIONS: Record<Manager, ReadonlySet<string>> = {
-  npm: new Set(['-w', '--workspace', '--prefix']),
+  npm: new Set(['-w', '--workspace', '--prefix', '-C']),
   pnpm: new Set(['--filter', '-F', '--filter-prod', '-C', '--dir']),
   yarn: new Set(['--cwd']),
   bun: new Set(['--cwd', '--filter', '-F']),
@@ -41,7 +38,7 @@ const VALUE_OPTIONS: Record<Manager, ReadonlySet<string>> = {
 // A package of ours that names no version or tag yet. The lookahead keeps
 // `@waveform-playlist/browser@16` and subpaths like `@waveform-playlist/browser/tone`;
 // the lookbehind keeps a name that is part of something else: a URL's path,
-// a `#ref`, the value after an `=`.
+// a `#ref`, the value after an `=` (an option this file does not list).
 const OWN_PACKAGE = /(?<![/#=])(@(?:waveform-playlist|dawcore)\/[a-z0-9][a-z0-9-]*)(?![\w@/-])/g;
 
 // A line that goes on at the next one (the `\r` of a Windows line ending
@@ -50,67 +47,88 @@ const CONTINUED = /\\\r?$/;
 
 const NEXT_TAG = '@next';
 
-interface TaggedWords {
-  words: string[];
+/** Where the reading of a command stands. */
+interface Reading {
+  /** The package manager whose command is being read. */
+  manager: Manager;
   /** The word before was an option that takes a value: the next word is that value. */
   valueNext: boolean;
 }
 
-/** Tags our packages in the words of a command, except the values of `options`. */
-const tagWords = (command: string, options: ReadonlySet<string>, valueNext: boolean): TaggedWords =>
+interface TaggedWords extends Reading {
+  words: string[];
+}
+
+/** Tags our packages in the words of a command, except the values of the manager's options. */
+const tagWords = (command: string, from: Reading): TaggedWords =>
   // Split with the whitespace kept, so the line is put together again as it was.
   command.split(/(\s+)/).reduce<TaggedWords>(
     (state, word) => {
-      const keep = (next: boolean) => ({ words: [...state.words, word], valueNext: next });
+      const keep = (change: Partial<Reading>) => ({
+        ...state,
+        ...change,
+        words: [...state.words, word],
+      });
       // Whitespace, and the backslash of a continued line, are between words.
-      if (word.trim() === '' || word === '\\') return keep(state.valueNext);
-      if (state.valueNext) return keep(false);
+      if (word.trim() === '' || word === '\\') return keep({});
+      // A value is a value whatever it is called (`--cwd bun`), and what
+      // separates two commands (`&&`, `;`) takes the place of a missing one.
+      if (state.valueNext) return keep({ valueNext: false });
+      // Another command on the line (`… && pnpm add …`): its own options from here.
+      if (MANAGERS.has(word)) return keep({ manager: word as Manager });
+      const options = VALUE_OPTIONS[state.manager];
       // `--filter\` at the end of a line: the option, then the continuation.
-      if (options.has(word.replace(/\\$/, ''))) return keep(true);
+      if (options.has(word.replace(/\\$/, ''))) return keep({ valueNext: true });
       const equalsAt = word.indexOf('=');
-      if (equalsAt !== -1 && options.has(word.slice(0, equalsAt))) return keep(false);
+      if (equalsAt !== -1 && options.has(word.slice(0, equalsAt))) return keep({});
       return {
+        ...state,
         words: [...state.words, word.replace(OWN_PACKAGE, (name) => name + NEXT_TAG)],
-        valueNext: false,
       };
     },
-    { words: [], valueNext }
+    { ...from, words: [] }
   );
 
-/** Tags our packages on one line of an install command. */
-const tagCommandLine = (line: string, manager: Manager, valueNext: boolean) => {
-  // Only the command is rewritten: a shell comment after it may name a package too.
-  const commentAt = line.search(/\s#/);
-  const command = commentAt === -1 ? line : line.slice(0, commentAt);
-  const comment = commentAt === -1 ? '' : line.slice(commentAt);
-  const tagged = tagWords(command, VALUE_OPTIONS[manager], valueNext);
-  return { line: tagged.words.join('') + comment, valueNext: tagged.valueNext };
+interface TaggedLine {
+  line: string;
+  /** Set when the command goes on at the next line: where its reading stands. */
+  goesOn: Reading | null;
+}
+
+/** Tags our packages on one line: from its install command on, or all of a continued line. */
+const tagLine = (line: string, continued: Reading | null): TaggedLine => {
+  // Only the command is rewritten: a shell comment may name a package too.
+  const commentAt = line.search(/(^|\s)#/);
+  const code = commentAt === -1 ? line : line.slice(0, commentAt);
+  const found = continued ? null : INSTALL_COMMAND.exec(code);
+  if (!continued && !found) return { line, goesOn: null };
+  // What stands before the command on its line (an `import`, a `cd … &&`) is not part of it.
+  const start = found ? found.index : 0;
+  // The command's first word names the manager; `npm` is only where the reading starts.
+  const tagged = tagWords(code.slice(start), continued ?? { manager: 'npm', valueNext: false });
+  // No shell continues a comment that ends with a backslash.
+  const goesOn = commentAt === -1 && CONTINUED.test(line);
+  return {
+    line: code.slice(0, start) + tagged.words.join('') + line.slice(code.length),
+    goesOn: goesOn ? { manager: tagged.manager, valueNext: tagged.valueNext } : null,
+  };
 };
 
 interface Tagged {
   lines: string[];
-  /** The manager of an install command whose line before ended with a backslash. */
-  continued: Manager | null;
-  /** That line ended with an option that takes a value. */
-  valueNext: boolean;
+  /** The reading of an install command whose line before ended with a backslash. */
+  continued: Reading | null;
 }
 
 export const tagInstallCommands = (text: string): string =>
   text
     .split('\n')
     .reduce<Tagged>(
-      ({ lines, continued, valueNext }, line) => {
-        const manager = continued ?? managerOf(line);
-        if (manager === null) return { lines: [...lines, line], continued: null, valueNext: false };
-        const tagged = tagCommandLine(line, manager, valueNext);
-        const goesOn = CONTINUED.test(line);
-        return {
-          lines: [...lines, tagged.line],
-          continued: goesOn ? manager : null,
-          valueNext: goesOn && tagged.valueNext,
-        };
+      ({ lines, continued }, line) => {
+        const tagged = tagLine(line, continued);
+        return { lines: [...lines, tagged.line], continued: tagged.goesOn };
       },
-      { lines: [], continued: null, valueNext: false }
+      { lines: [], continued: null }
     )
     .lines.join('\n');
 
