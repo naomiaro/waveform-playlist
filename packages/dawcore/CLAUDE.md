@@ -24,6 +24,7 @@ Read before adding or changing an element, its attributes or properties, the tra
 - Spectrogram
 - `<daw-keyboard-shortcuts>` Must Be Inside `<daw-editor>`
 - Elements Inside `<daw-editor>`'s Shadow DOM Use `getRootNode().host`, Not `closest()`
+- Canvas Sizes: The Exact Pixel Ratio, Rounded (#998)
 
 ### Recording: `notes/recording.md`
 

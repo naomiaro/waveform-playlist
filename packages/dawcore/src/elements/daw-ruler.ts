@@ -2,6 +2,7 @@ import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { computeTemporalTicks, type TickData } from '../utils/smart-scale';
 import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
+import { canvasPixels } from '../utils/canvas-pixels';
 import type { MusicalTickData, MeterEntry } from '@waveform-playlist/core';
 
 const MAX_CANVAS_WIDTH = 1000;
@@ -98,8 +99,8 @@ export class DawRulerElement extends LitElement {
           return html`
             <canvas
               data-index=${i}
-              width=${width * dpr}
-              height=${this.rulerHeight * dpr}
+              width=${canvasPixels(width, dpr)}
+              height=${canvasPixels(this.rulerHeight, dpr)}
               style="left: ${i * MAX_CANVAS_WIDTH}px; width: ${width}px; height: ${this
                 .rulerHeight}px;"
             ></canvas>

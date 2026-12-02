@@ -4,6 +4,7 @@ import { MIN_PIXELS_PER_UNIT } from '@waveform-playlist/core';
 import type { MusicalTickData, MeterEntry } from '@waveform-playlist/core';
 import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
 import { getVisibleChunkIndices } from '../utils/viewport';
+import { canvasPixels } from '../utils/canvas-pixels';
 
 const MAX_CANVAS_WIDTH = 1000;
 
@@ -88,8 +89,8 @@ export class DawGridElement extends LitElement {
           return html`
             <canvas
               data-index=${i}
-              width=${width * dpr}
-              height=${this.height * dpr}
+              width=${canvasPixels(width, dpr)}
+              height=${canvasPixels(this.height, dpr)}
               style="left: ${i * MAX_CANVAS_WIDTH}px; width: ${width}px; height: ${this.height}px;"
             ></canvas>
           `;

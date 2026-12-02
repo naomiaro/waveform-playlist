@@ -10,6 +10,7 @@ import {
 import { useVisibleChunkIndices } from '../contexts/ScrollViewport';
 import { useClipViewportOrigin } from '../contexts/ClipViewportOrigin';
 import { useChunkedCanvasRefs } from '../hooks/useChunkedCanvasRefs';
+import { canvasPixels } from '../utils/canvasPixels';
 import { useIdentityVersion } from '../hooks/useIdentityVersion';
 import { MAX_CANVAS_WIDTH } from '@waveform-playlist/core';
 import {
@@ -193,7 +194,7 @@ export const Channel: FunctionComponent<ChannelProps> = (props) => {
 
         // Create gradient using CSS pixel coordinates (after scaling)
         // This ensures the gradient aligns with the drawing coordinates
-        const canvasWidth = canvas.width / devicePixelRatio;
+        const canvasWidth = Math.min(length - globalPixelOffset, MAX_CANVAS_WIDTH);
 
         // Choose canvas fill color based on draw mode:
         let fillColor: WaveformColor;
@@ -293,8 +294,8 @@ export const Channel: FunctionComponent<ChannelProps> = (props) => {
         key={`${length}-${i}`}
         $cssWidth={currentWidth}
         $left={chunkLeft}
-        width={currentWidth * devicePixelRatio}
-        height={waveHeight * devicePixelRatio}
+        width={canvasPixels(currentWidth, devicePixelRatio)}
+        height={canvasPixels(waveHeight, devicePixelRatio)}
         $waveHeight={waveHeight}
         data-index={i}
         ref={canvasRef}

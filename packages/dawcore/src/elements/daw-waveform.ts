@@ -9,6 +9,7 @@ import {
   type BarRect,
 } from '../utils/peak-rendering';
 import { getVisibleChunkIndices } from '../utils/viewport';
+import { canvasPixels } from '../utils/canvas-pixels';
 
 /** A segment mapping a peak-index range to a pixel range within the waveform. */
 export interface WaveformSegment {
@@ -381,8 +382,8 @@ export class DawWaveformElement extends LitElement {
           return html`
             <canvas
               data-index=${i}
-              width=${width * dpr}
-              height=${this.waveHeight * dpr}
+              width=${canvasPixels(width, dpr)}
+              height=${canvasPixels(this.waveHeight, dpr)}
               style="left: ${i * MAX_CANVAS_WIDTH}px; width: ${width}px; height: ${this
                 .waveHeight}px;"
             ></canvas>

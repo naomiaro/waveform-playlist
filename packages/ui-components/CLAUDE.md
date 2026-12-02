@@ -82,6 +82,10 @@ The theme stays on the providers (#689): it is not an option of one view, the co
 
 **Why:** `useEffect` runs after browser paint. Since canvas drawing calls `clearRect` first, users see one frame of blank canvas before the redraw. This causes visible flicker on initial load, zoom changes, and during recording (~60fps peak updates). Layout thrashing is not a concern because ClipContainer and channel Wrapper both set explicit `width`/`height` via `.attrs()` — the browser knows container dimensions before canvases mount.
 
+## Device Pixel Ratio and Canvas Sizes (#998)
+
+`useDevicePixelRatio()` is `window.devicePixelRatio` as it is, fractions included, under `DevicePixelRatioProvider` and without one (until #998 the provider rounded it up: 1.25 and 1.5 gave 2). Each canvas is sized with `canvasPixels(cssSize, ratio)` (`utils/canvasPixels.ts`, `Math.round`, not exported): a fractional `width` attribute is truncated by the browser. A drawing takes its CSS width from the layout (`Math.min(length - chunkLeft, MAX_CANVAS_WIDTH)`), never `canvas.width / ratio`. Measured on #998 (throwaway probe on `/examples/stem-tracks`, headless Chromium `deviceScaleFactor`): the rounded-up ratio used 28.6 MB of canvas backing store against 11.2 MB (1.25) and 16.1 MB (1.5) for the exact one, and side-by-side crops showed no visible difference in sharpness (the canvases do not start on whole device pixels either way). dawcore's elements and the spectrogram worker follow the same rule. `canvasPixelSize.test.tsx`.
+
 ## Canvas Draw Version Stamping
 
 `Channel.tsx` stamps each canvas with `canvas.dataset.drawVersion` after drawing. The `useLayoutEffect` skips canvases whose stamp matches the current `drawVersion` fingerprint (derived from data, bits, colors, dimensions, drawMode). Only newly mounted canvases (no stamp) or canvases after a parameter change (stamp mismatch) get redrawn. Without this, changing `visibleChunkIndices` redraws ALL mounted chunks — causing 23ms+ spikes with multiple tracks at fine zoom.

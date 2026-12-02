@@ -1,6 +1,7 @@
 import React, { useRef, useLayoutEffect } from 'react';
 import styled from 'styled-components';
 import { useDevicePixelRatio } from '../contexts';
+import { canvasPixels } from '../utils/canvasPixels';
 
 const LABELS_WIDTH = 72;
 
@@ -129,8 +130,8 @@ export const SpectrogramLabels: React.FC<SpectrogramLabelsProps> = ({
     <LabelsStickyWrapper $height={totalHeight + clipHeaderOffset}>
       <canvas
         ref={canvasRef}
-        width={LABELS_WIDTH * devicePixelRatio}
-        height={(totalHeight + clipHeaderOffset) * devicePixelRatio}
+        width={canvasPixels(LABELS_WIDTH, devicePixelRatio)}
+        height={canvasPixels(totalHeight + clipHeaderOffset, devicePixelRatio)}
         style={{
           width: LABELS_WIDTH,
           height: totalHeight + clipHeaderOffset,

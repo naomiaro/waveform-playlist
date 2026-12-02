@@ -3,6 +3,7 @@ import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
 import type { MidiNoteData } from '@waveform-playlist/core';
 import { getVisibleChunkIndices } from '../utils/viewport';
+import { canvasPixels } from '../utils/canvas-pixels';
 import { ATTRIBUTE_TEXT, POSITIVE, drawnNumber } from '../utils/html-numbers';
 import type { DrawnNumberSpec } from '../utils/html-numbers';
 
@@ -151,7 +152,7 @@ export class DawPianoRollElement extends LitElement {
       // Read data-index (matching daw-waveform pattern)
       const chunkIdx = Number((canvas as HTMLCanvasElement).dataset.index);
       const chunkPixelStart = chunkIdx * MAX_CANVAS_WIDTH;
-      const canvasWidth = (canvas as HTMLCanvasElement).width / dpr;
+      const canvasWidth = Math.min(this.length - chunkPixelStart, MAX_CANVAS_WIDTH);
 
       const ctx = (canvas as HTMLCanvasElement).getContext('2d');
       if (!ctx) continue;
@@ -227,8 +228,8 @@ export class DawPianoRollElement extends LitElement {
           // Use data-index (not data-chunk-idx) to match daw-waveform pattern
           return html`<canvas
             data-index=${i}
-            width=${chunkWidth * dpr}
-            height=${this.waveHeight * dpr}
+            width=${canvasPixels(chunkWidth, dpr)}
+            height=${canvasPixels(this.waveHeight, dpr)}
             style="left: ${chunkLeft}px; width: ${chunkWidth}px; height: ${this.waveHeight}px;"
           ></canvas>`;
         })}

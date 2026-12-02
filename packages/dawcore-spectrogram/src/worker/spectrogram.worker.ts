@@ -447,9 +447,10 @@ function renderSpectrogramToCanvas(specData: SpectrogramData, job: RenderJob): v
     const canvasWidth = canvasWidths[chunkIdx];
     const globalPixelOffset = globalPixelOffsets ? globalPixelOffsets[chunkIdx] : accumulatedOffset;
 
-    // Set physical canvas size for DPR
-    offscreen.width = canvasWidth * devicePixelRatio;
-    offscreen.height = canvasHeight * devicePixelRatio;
+    // Set physical canvas size for DPR. A canvas size is a whole number and a
+    // fraction is truncated (1 × 1.5 became 1), so it is rounded (#998).
+    offscreen.width = Math.round(canvasWidth * devicePixelRatio);
+    offscreen.height = Math.round(canvasHeight * devicePixelRatio);
 
     const ctx = offscreen.getContext('2d');
     if (!ctx) {

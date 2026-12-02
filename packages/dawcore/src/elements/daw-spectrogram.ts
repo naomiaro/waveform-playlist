@@ -5,6 +5,7 @@ import type { PropertyValues } from 'lit';
 // clip pixel k * MAX_CANVAS_WIDTH — the constant must be the shared one,
 // not a local copy that can drift (#554 layout contract).
 import { MAX_CANVAS_WIDTH, buildSpectrogramCanvasId } from '@waveform-playlist/core';
+import { canvasPixels } from '../utils/canvas-pixels';
 
 interface SpectrogramHost extends HTMLElement {
   _spectrogramRegisterCanvas?: (reg: {
@@ -121,8 +122,8 @@ export class DawSpectrogramElement extends LitElement {
       canvas.style.left = i * MAX_CANVAS_WIDTH + 'px';
       canvas.style.width = widthPx + 'px';
       const dpr = window.devicePixelRatio || 1;
-      canvas.width = widthPx * dpr;
-      canvas.height = this.waveHeight * dpr;
+      canvas.width = canvasPixels(widthPx, dpr);
+      canvas.height = canvasPixels(this.waveHeight, dpr);
       this._canvases.push(canvas);
     }
   }
