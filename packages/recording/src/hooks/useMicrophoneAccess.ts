@@ -34,15 +34,24 @@ export function useMicrophoneAccess(): UseMicrophoneAccessReturn {
   // runs (a child's effect, any layout effect) belongs to this mount.
   const mountEpochRef = useRef(0);
 
+  // Counts the device-list reads, so that a read knows whether it is the last one made.
+  const enumerationRef = useRef(0);
+
   // Enumerate audio input devices — delegates to the framework-agnostic core
   // helper (redaction-aware fallback labels, SSR/insecure-context safe).
+  // Two reads can be in flight (the mount's or a `devicechange`'s, and the one
+  // after a grant) and answer in either order: only the read made last sets
+  // the list, or the error.
   const enumerateDevices = useCallback(async () => {
+    const read = ++enumerationRef.current;
     try {
       const { devices: audioInputs, hasLabels: labelled } = await enumerateMicrophones();
+      if (read !== enumerationRef.current) return;
       setDevices(audioInputs);
       setHasLabels(labelled);
     } catch (err) {
       console.warn('[waveform-playlist] Failed to enumerate devices:', String(err));
+      if (read !== enumerationRef.current) return;
       setError(err instanceof Error ? err : new Error('Failed to enumerate devices'));
     }
   }, []);

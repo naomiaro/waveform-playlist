@@ -538,6 +538,77 @@ describe('useMicrophoneAccess', () => {
     error.mockRestore();
   });
 
+  describe('two device lists read at once (#934)', () => {
+    const input = (deviceId: string) =>
+      ({ kind: 'audioinput', deviceId, label: deviceId, groupId: 'g' }) as MediaDeviceInfo;
+
+    /** Settle a held read and let the hook's awaits on it run. */
+    const settle = (change: () => void) =>
+      act(async () => {
+        change();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+    /** Mount with the first read held, then a `devicechange` whose read is held too. */
+    async function mountWithTwoReads() {
+      const reads: Array<{
+        resolve: (list: MediaDeviceInfo[]) => void;
+        reject: (error: Error) => void;
+      }> = [];
+      const mediaDevices = navigator.mediaDevices as unknown as {
+        enumerateDevices: ReturnType<typeof vi.fn>;
+        addEventListener: ReturnType<typeof vi.fn>;
+      };
+      mediaDevices.enumerateDevices.mockImplementation(
+        () =>
+          new Promise<MediaDeviceInfo[]>((resolve, reject) => {
+            reads.push({ resolve, reject });
+          })
+      );
+      const { result } = renderHook(() => useMicrophoneAccess());
+      const onDeviceChange = mediaDevices.addEventListener.mock.calls.find(
+        ([type]) => type === 'devicechange'
+      )?.[1] as () => void;
+      // Not returned to act(): a promise would make this an async act left unawaited.
+      act(() => {
+        onDeviceChange();
+      });
+      expect(reads).toHaveLength(2);
+      return { result, reads };
+    }
+
+    it('the list read first that arrives last does not replace the newer one', async () => {
+      const { result, reads } = await mountWithTwoReads();
+
+      await settle(() => reads[1].resolve([input('new-mic')]));
+      expect(result.current.devices.map((d) => d.deviceId)).toEqual(['new-mic']);
+
+      await settle(() => reads[0].resolve([input('old-mic')]));
+      expect(result.current.devices.map((d) => d.deviceId)).toEqual(['new-mic']);
+    });
+
+    it('a failure of the read made first that arrives last sets no error', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result, reads } = await mountWithTwoReads();
+
+      await settle(() => reads[1].resolve([input('new-mic')]));
+      await settle(() => reads[0].reject(new Error('NotReadableError')));
+
+      expect(result.current.devices.map((d) => d.deviceId)).toEqual(['new-mic']);
+      expect(result.current.error).toBeNull();
+      warn.mockRestore();
+    });
+
+    it('the newer read is used when the lists arrive in the order they were asked for', async () => {
+      const { result, reads } = await mountWithTwoReads();
+
+      await settle(() => reads[0].resolve([input('old-mic')]));
+      await settle(() => reads[1].resolve([input('new-mic')]));
+
+      expect(result.current.devices.map((d) => d.deviceId)).toEqual(['new-mic']);
+    });
+  });
+
   describe('when the microphone track ends (unplugged, or its permission revoked)', () => {
     /** The browser ends the stream's track: every `ended` listener runs. */
     const end = (stream: MockStream) => {
