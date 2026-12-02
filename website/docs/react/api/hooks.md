@@ -486,9 +486,10 @@ interface EngineRefsContextValue {
 function usePlaybackRate(): PlaybackRateContextValue;
 
 interface PlaybackRateContextValue {
-  /** 0.5 to 2. */
+  /** The speed `setPlaybackRate` set last (0.5 to 2), or the provider's `playbackRate`
+   *  prop as given (the provider does not clamp it). */
   playbackRate: number;
-  /** Clamped to 0.5–2. Stable identity. */
+  /** Clamped to 0.5–2; NaN is ignored. Stable identity. */
   setPlaybackRate: (rate: number) => void;
 }
 ```
@@ -829,7 +830,7 @@ Set it with `setActiveAnnotationId(id)` from `usePlaybackControls()`. Available 
 
 ## usePlaybackControls
 
-The actions both providers have. The value changes only when the provider is given another `annotationStore`, so calling this hook does not re-render the component otherwise.
+The actions both providers have. The value changes only when the provider is given another `annotationStore`, and under `MediaElementProvider` also when the sample rate of the track's waveform data changes, so calling this hook does not re-render the component otherwise.
 
 ### Signature
 
@@ -849,7 +850,9 @@ interface PlaybackControlsContextValue {
   pause: () => void;
   /** Ends playback and returns the cursor to where playback started. */
   stop: () => void;
-  /** Moves the cursor, clamped to the audio. During playback, playback restarts there. */
+  /** Moves the cursor, held between 0 and the end of the audio. Under WebAudioProvider a
+   *  finite time past the end is kept with `indefinitePlayback` or during a recording
+   *  session. During playback, playback restarts there. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
@@ -919,7 +922,7 @@ function CustomControls() {
 
 ## useEditorControls
 
-The actions only the multitrack editor has. `WebAudioProvider` only. The value never changes.
+The actions only the multitrack editor has. `WebAudioProvider` only. The value changes only when the values of the provider's `zoomLevels` prop change (`zoomIn` and `zoomOut` step through them).
 
 ### Signature
 
@@ -1461,6 +1464,7 @@ interface UseClipDragHandlersOptions {
 #### Example
 
 ```tsx
+import { useMemo } from 'react';
 import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import {
@@ -1480,6 +1484,14 @@ function EditablePlaylist() {
   const sensors = useDragSensors();
 
   const { onDragStart, onDragMove, onDragEnd } = useClipDragHandlers();
+  // Memoized: an array built in the JSX is a new `modifiers` prop on every render.
+  const modifiers = useMemo(
+    () => [
+      RestrictToHorizontalAxis,
+      ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel }),
+    ],
+    [arrangement, samplesPerPixel]
+  );
 
   return (
     <DragDropProvider
@@ -1487,10 +1499,7 @@ function EditablePlaylist() {
       onDragStart={onDragStart}
       onDragMove={onDragMove}
       onDragEnd={onDragEnd}
-      modifiers={[
-        RestrictToHorizontalAxis,
-        ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel }),
-      ]}
+      modifiers={modifiers}
     >
       <ClipInteractionOptions enabled>
         <WaveformEditor />

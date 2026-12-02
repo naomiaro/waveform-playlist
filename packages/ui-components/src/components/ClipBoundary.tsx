@@ -83,7 +83,7 @@ export const ClipBoundary: FunctionComponent<ClipBoundaryProps> = ({
   touchOptimized = false,
 }) => {
   if (!dragHandleProps) {
-    // No drag handle props provided, render non-interactive boundary
+    // No drag handle props: nothing to drag, so no boundary is rendered
     return null;
   }
 

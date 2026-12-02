@@ -15,7 +15,10 @@ export interface PlaybackRateSelectProps {
   /** The current speed, where 1 is normal. */
   value: number;
   onChange: (rate: number) => void;
-  /** The speeds to offer, in the order to list them. */
+  /**
+   * The speeds to offer, in the order to list them. A `value` that is not
+   * among them is added, and the whole list is then sorted ascending.
+   */
   rates?: readonly number[];
   disabled?: boolean;
   className?: string;

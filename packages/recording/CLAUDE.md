@@ -127,9 +127,9 @@ The clip's `offsetSamples` skips this combined latency period. `durationSamples`
 
 `useIntegratedRecording` captures the selected track id in `startRecording()` (`recordingTrackIdRef`, also returned as the `recordingTrackId` state for the live preview) and `stopRecording()` adds the take to THAT track, whatever is selected by then. The target cannot be switched mid-take: the maintainer's rule (2026-11-11), the same as dawcore, whose session is keyed by the track id. `startRecording()` refuses a MIDI track (returns `false`, sets `error`): a track holds one kind of clip and a take is audio. Before #756 the take went to the track selected at stop, so a MIDI track selected mid-take received an audio clip, which the engine now rejects.
 
-## Multi-Instance Worklet Registration Gap
+## Worklet Modules on a Shared Context
 
-**Known issue:** `workletLoadedRef` in `useRecording` and `useMicrophoneLevel` is per-component-instance (`useRef`). Multiple instances would each try `addModule()` → `registerProcessor()` throws on the already-registered name. Fix when multi-mic is needed: promote to module-level variable or `Map<AudioContext, boolean>`.
+`useRecording` skips `addModule()` after its first success (`workletLoadedRef`, per hook instance). `useMicrophoneLevel` has no such flag: it calls `addMeterWorkletModule()` each time its stream effect runs. Several instances on one context do not collide: adding the same module URL to one context a second time resolves without an error (a throwaway run in headless Chromium, Firefox and WebKit on a native `AudioContext`, not in the repository), and standardized-audio-context, which Tone's `rawContext` is, returns at once for a URL it has already added to that context (read in its `add-audio-worklet-module.js`).
 
 ## Peak Reset on Device Switch
 

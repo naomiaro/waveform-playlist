@@ -12,7 +12,7 @@
 
 **Pattern:** Browser package defines an interface + context, this package provides implementation via a Provider component. Same pattern as `@waveform-playlist/annotations`.
 
-**Flow:** Browser defines `SpectrogramIntegrationContext` → this package creates `SpectrogramProvider` that supplies components/functions → browser components use `useSpectrogramIntegration()` and gracefully return `null` if unavailable.
+**Flow:** Browser defines `SpectrogramIntegrationContext` → this package creates `SpectrogramProvider` that supplies components/functions → browser components (`WaveformRoot`, `TrackRows`, `TrackControlsColumn`) read `use(SpectrogramIntegrationContext)` and render without spectrograms when it is `null`.
 
 **Throwing Context Hooks (Kent C. Dodds Pattern):**
 `useSpectrogramIntegration()` throws if used without the provider. This follows the [Kent C. Dodds context pattern](https://kentcdodds.com/blog/how-to-use-react-context-effectively) — fail fast with a clear error instead of silently rendering nothing.
@@ -60,7 +60,7 @@ For details on `createSpectrogramWorkerPool`, generation-based abort, lazy per-b
 
 ## Overscan Buffer (1.5x Viewport)
 
-**Critical:** `getVisibleChunkRange` in SpectrogramProvider MUST use the same 1.5× viewport-width buffer as `useVisibleChunkIndices` in ScrollViewport.tsx. Without this, canvases mounted in the buffer zone (by the virtualizer) remain black — they're classified as "remaining" and get aborted during scrolling before background batches render them.
+**Critical:** `getVisibleChunkRange` in SpectrogramProvider (through `classifyChunkTiers` in `spectrogram-helpers.ts`, which holds the 1.5×) MUST use the same 1.5× viewport-width buffer as `useVisibleChunkIndices` in ScrollViewport.tsx. Without this, canvases mounted in the buffer zone (by the virtualizer) remain black — they're classified as "remaining" and get aborted during scrolling before background batches render them.
 
 ## Three-Tier Rendering Pipeline (React Provider)
 

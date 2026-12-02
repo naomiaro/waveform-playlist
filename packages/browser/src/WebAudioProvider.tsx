@@ -600,7 +600,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   }, []);
 
   // Read the engine's scheduler lookahead (Tone adapter ~0.1s, native 0).
-  // Exposed through PlaybackRefsContextValue so consumers (e.g., recording
+  // Exposed through EngineRefsContextValue so consumers (e.g., recording
   // live preview) compute audible-latency from the same source as the playhead.
   const getLookAhead = useCallback((): number => {
     return engineRef.current?.lookAhead ?? 0;
@@ -1292,7 +1292,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   );
 
   // Its own context: these two change on every pointer move of a selection
-  // drag, and nothing else in the state value does (#733).
+  // drag (#733).
   const selectionValue: SelectionContextValue = useMemo(
     () => ({ selectionStart, selectionEnd }),
     [selectionStart, selectionEnd]
@@ -1380,7 +1380,8 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     ]
   );
 
-  // The actions only the multitrack editor has. Never changes.
+  // The actions only the multitrack editor has. Changes only with the values
+  // of the `zoomLevels` prop (`zoom.zoomIn` and `zoom.zoomOut` read them).
   const editorControlsValue: EditorControlsContextValue = useMemo(
     () => ({
       setCurrentTime: setCurrentTimeControl,

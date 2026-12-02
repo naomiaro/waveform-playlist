@@ -216,7 +216,7 @@ Array of zoom levels in samples per pixel.
 **Type:** `boolean`
 **Default:** `false`
 
-Auto-scroll to keep playhead visible. This is the initial value: afterwards the provider owns the setting, which `usePlaybackControls().setAutomaticScroll()` (or the `AutomaticScrollCheckbox`) changes, and a later change of the prop is not followed. While it is on, a drag on the waveform during playback does not select a range: the press and its release seek to where the press landed.
+Auto-scroll to keep the playhead centered during playback. This is the initial value: afterwards the provider owns the setting, which `usePlaybackControls().setAutomaticScroll()` (or the `AutomaticScrollCheckbox`) changes, and a later change of the prop is not followed. While it is on, a drag on the waveform during playback does not select a range: the press and its release seek to where the press landed.
 
 #### `indefinitePlayback`
 
@@ -387,7 +387,7 @@ interface UndoRedoContextValue {
 
 ### Playback controls (usePlaybackControls)
 
-Either provider. The actions both providers have, and the annotation store. The value changes only when the `annotationStore` prop does.
+Either provider. The actions both providers have, and the annotation store. The value changes only when the `annotationStore` prop does, and under `MediaElementProvider` also when the sample rate of the track's waveform data does.
 
 ```typescript
 interface PlaybackControlsContextValue {
@@ -395,7 +395,9 @@ interface PlaybackControlsContextValue {
   pause: () => void;
   /** Ends playback and returns the cursor to where playback started. */
   stop: () => void;
-  /** Moves the cursor, clamped to the audio. During playback, playback restarts there. */
+  /** Moves the cursor, held between 0 and the end of the audio. Under WebAudioProvider a
+   *  finite time past the end is kept with `indefinitePlayback` or during a recording
+   *  session. During playback, playback restarts there. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
@@ -420,7 +422,7 @@ interface PlaybackControlsContextValue {
 
 ### Editor controls (useEditorControls)
 
-`WebAudioProvider` only. The actions only the multitrack editor has. The value never changes.
+`WebAudioProvider` only. The actions only the multitrack editor has. The value changes only when the values of the `zoomLevels` prop change (`zoomIn` and `zoomOut` step through them).
 
 ```typescript
 interface EditorControlsContextValue {

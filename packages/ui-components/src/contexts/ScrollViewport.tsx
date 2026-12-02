@@ -30,10 +30,13 @@ class ViewportStore {
   private _notifyRafId: number | null = null;
 
   constructor(containerEl?: HTMLElement | null) {
-    // Seed with actual container width if available, otherwise estimate from
-    // window.innerWidth. This prevents the first render from mounting ALL
-    // canvas chunks (viewport=null → no filtering), only to prune them to
-    // ~3 visible chunks after the first measurement.
+    // Seed with the container's width when its ref is already set, otherwise
+    // estimate from window.innerWidth. Inside WaveformFrame the ref is not set
+    // yet (the store is made in the provider's first render, before the scroll
+    // area's ref is attached), so the seed there is window.innerWidth. A seed
+    // prevents the first render from mounting ALL canvas chunks
+    // (viewport=null → no filtering), only to prune them to ~3 visible chunks
+    // after the first measurement.
     const width =
       containerEl?.clientWidth ?? (typeof window !== 'undefined' ? window.innerWidth : 1024);
     const buffer = width * 1.5;
@@ -132,10 +135,11 @@ export const ScrollViewportProvider = ({ containerRef, children }: ScrollViewpor
     });
   }, [measure]);
 
-  // Synchronous initial measurement so children have viewport data on first render.
-  // Without this, viewport is null during the first paint and all canvas chunks
-  // mount (e.g., 8 per track × 13 tracks = 104 canvases), only to be pruned to
-  // ~3 visible chunks after the useEffect measurement fires post-paint.
+  // Measure the container in the commit of the first render. That render used
+  // the seeded width (see ViewportStore); this replaces it with the
+  // container's own, and when that changes the state, update() tells the
+  // listeners on the next animation frame. Without it, the first measurement
+  // waits for the ResizeObserver set up below.
   useLayoutEffect(() => {
     measure();
   }, [measure]);

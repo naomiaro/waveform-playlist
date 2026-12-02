@@ -17,7 +17,7 @@ const PlayheadLine = styled.div.attrs<PlayheadLineProps>((props) => ({
   width: 2px;
   background: ${(props) => props.$color};
   height: 100%;
-  z-index: 100; /* Below sticky controls (z-index: 101) so playhead is hidden when scrolled behind controls */
+  z-index: 100; /* Above clips (10), fades (50) and the selection (60); the track controls are outside the scroll area */
   pointer-events: none;
   will-change: transform;
 `;
@@ -79,7 +79,7 @@ const PlayheadWithMarkerContainer = styled.div<{ $color: string }>`
   top: 0;
   left: 0;
   height: 100%;
-  z-index: 100; /* Below sticky controls (z-index: 101) so playhead is hidden when scrolled behind controls */
+  z-index: 100; /* Above clips (10), fades (50) and the selection (60); the track controls are outside the scroll area */
   pointer-events: none;
   will-change: transform;
 `;
@@ -123,9 +123,11 @@ export const PlayheadWithMarker: React.FC<PlayheadProps> = ({
   useEffect(() => {
     const updatePosition = () => {
       if (containerRef.current) {
-        // visualTimeRef is what the listener hears, and what the progress fill
-        // is drawn from: the provider updates it on every frame of playback and
-        // on pause, seek and stop.
+        // visualTimeRef is what the progress fill is drawn from: under
+        // WebAudioProvider the audible time while playing and the commanded
+        // position at rest; under MediaElementProvider the same ref as
+        // currentTimeRef. The provider updates it on every frame of playback
+        // and on seek and stop (on pause too under WebAudioProvider).
         const time = visualTimeRef.current ?? currentTimeRef.current ?? 0;
         const pos = (time * sampleRate) / samplesPerPixel;
         containerRef.current.style.transform = `translate3d(${pos}px, 0, 0)`;
