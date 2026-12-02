@@ -481,3 +481,98 @@ describe('useZoomAnchor with the playlist in an iframe', () => {
     expect(state.element!.scrollLeft).toBe(611);
   });
 });
+
+// The listeners follow the container's document and are taken off the one it
+// left: counted on the real `addEventListener` / `removeEventListener` of the
+// page and of an iframe. With no container registered they are back on the
+// page, so the Document of a closed pop-out is not held by them.
+describe("the zoom anchor's listeners", () => {
+  type Where = 'none' | 'page' | 'frame';
+  let frame: HTMLIFrameElement;
+  let counts: Map<string, number>;
+  let restore: Array<() => void>;
+
+  function count(target: EventTarget, name: string) {
+    const { addEventListener, removeEventListener } = target;
+    const bump = (type: string, by: number) => {
+      if (/^pointer|^scroll$/.test(type)) {
+        counts.set(`${name}:${type}`, (counts.get(`${name}:${type}`) ?? 0) + by);
+      }
+    };
+    target.addEventListener = function (this: EventTarget, type: string, ...rest: unknown[]) {
+      bump(type, 1);
+      return (addEventListener as (...a: unknown[]) => void).call(this, type, ...rest);
+    } as EventTarget['addEventListener'];
+    target.removeEventListener = function (this: EventTarget, type: string, ...rest: unknown[]) {
+      bump(type, -1);
+      return (removeEventListener as (...a: unknown[]) => void).call(this, type, ...rest);
+    } as EventTarget['removeEventListener'];
+    restore.push(() => {
+      target.addEventListener = addEventListener;
+      target.removeEventListener = removeEventListener;
+    });
+  }
+  const live = () =>
+    [...counts]
+      .filter(([, n]) => n !== 0)
+      .map(([key, n]) => `${key}=${n}`)
+      .sort();
+  const ON = (doc: string, win: string) => [
+    `${doc}:pointerout=1`,
+    `${doc}:scroll=1`,
+    `${win}:pointerdown=1`,
+    `${win}:pointermove=1`,
+  ];
+
+  beforeEach(() => {
+    counts = new Map();
+    restore = [];
+    frame = document.createElement('iframe');
+    document.body.appendChild(frame);
+    count(window, 'win');
+    count(document, 'doc');
+    count(frame.contentWindow!, 'frameWin');
+    count(frame.contentDocument!, 'frameDoc');
+  });
+  afterEach(() => {
+    cleanup();
+    restore.forEach((undo) => undo());
+    frame.remove();
+  });
+
+  const Movable: React.FC<{ where: Where }> = ({ where }) => {
+    const follow = useScrollFollow(false);
+    useZoomAnchor({
+      scrollContainerRef: follow.scrollContainerRef,
+      containerDocument: follow.containerDocument,
+      samplesPerPixel: 1000,
+      sampleRate: 1000,
+      getTimes: () => NONE,
+    });
+    if (where === 'none') return null;
+    const container = <div key={where} ref={follow.setScrollContainer} />;
+    return where === 'page' ? container : createPortal(container, frame.contentDocument!.body);
+  };
+
+  it.each([
+    ['', React.Fragment],
+    [' (StrictMode)', StrictMode],
+  ])('are on one document at a time, and on none after the unmount%s', (_name, Wrapper) => {
+    const ui = (where: Where) => (
+      <Wrapper>
+        <Movable where={where} />
+      </Wrapper>
+    );
+    const view = render(ui('page'));
+    expect(live()).toEqual(ON('doc', 'win'));
+    view.rerender(ui('frame'));
+    expect(live()).toEqual(ON('frameDoc', 'frameWin'));
+    // No container: back on the page, off the iframe's document.
+    view.rerender(ui('none'));
+    expect(live()).toEqual(ON('doc', 'win'));
+    view.rerender(ui('frame'));
+    expect(live()).toEqual(ON('frameDoc', 'frameWin'));
+    view.unmount();
+    expect(live()).toEqual([]);
+  });
+});

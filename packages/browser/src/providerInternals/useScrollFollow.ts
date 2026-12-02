@@ -21,8 +21,9 @@ export interface ScrollFollow {
    * The document the scroll container is in, as state: what listens for the
    * container's events (the zoom anchor) attaches there. It is the page's own
    * document until a container in another one registers (a playlist drawn
-   * into an iframe through a portal), and stays the last container's while
-   * there is none. Null only where there is no document (a server render).
+   * into an iframe through a portal), and the page's again while there is no
+   * container, so the Document of a pop-out that was closed is not held by
+   * listeners. Null only where there is no document (a server render).
    */
   containerDocument: Document | null;
   setScrollContainer: (element: HTMLDivElement | null) => void;
@@ -32,20 +33,23 @@ export interface ScrollFollow {
   setAutomaticScroll: (enabled: boolean) => void;
 }
 
+/** The page's own document; null where there is none (a server render). */
+const pageDocument = (): Document | null => (typeof document === 'undefined' ? null : document);
+
 /** The scroll container and the automatic-scroll setting of a provider. */
 export function useScrollFollow(initialAutomaticScroll: boolean): ScrollFollow {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [isAutomaticScroll, setIsAutomaticScroll] = useState(initialAutomaticScroll);
   const isAutomaticScrollRef = useRef<boolean>(initialAutomaticScroll);
 
-  const [containerDocument, setContainerDocument] = useState<Document | null>(() =>
-    typeof document === 'undefined' ? null : document
-  );
+  const [containerDocument, setContainerDocument] = useState<Document | null>(pageDocument);
 
   const setScrollContainer = useCallback((element: HTMLDivElement | null) => {
     scrollContainerRef.current = element;
-    // The same document, which it nearly always is, renders nothing again.
-    if (element) setContainerDocument(element.ownerDocument);
+    // The same document, which it nearly always is, renders nothing again. A
+    // container replaced in one commit is unregistered and registered in it:
+    // the two writes are one update, to the new container's document.
+    setContainerDocument(element ? element.ownerDocument : pageDocument());
   }, []);
 
   const setAutomaticScroll = useCallback((enabled: boolean) => {
