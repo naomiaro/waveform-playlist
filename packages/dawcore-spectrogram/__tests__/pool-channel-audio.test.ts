@@ -135,7 +135,9 @@ describe('worker pool — each worker holds only the channels it computes (#925)
     expect(channelsIn(workers[0], 'register-audio-data')).toEqual([[0, 1, 2], [0]]);
   });
 
-  it('an id registered again with as many or more channels is not dropped anywhere', () => {
+  // A guard: it passes on the code from before the fewer-channels fix too. It
+  // fails when the drop reaches a worker the new audio still has a channel for.
+  it('guard: an id registered again with as many or more channels is not dropped anywhere', () => {
     const { factory, workers } = trackingWorkerFactory();
     const pool = createSpectrogramWorkerPool(factory, 3);
     pool.registerAudioData('clip', markedChannels(2), 48000);
@@ -149,7 +151,9 @@ describe('worker pool — each worker holds only the channels it computes (#925)
     expect(channelsIn(workers[2], 'register-audio-data')).toEqual([[2]]);
   });
 
-  it('an id registered again with fewer channels is not replayed into a worker added later', async () => {
+  // A guard: it passes on the code from before the fewer-channels fix too (a
+  // worker added later is given the registration kept last).
+  it('guard: an id registered again with fewer channels is not replayed into a worker added later', async () => {
     const { factory, workers } = trackingWorkerFactory();
     const pool = createSpectrogramWorkerPool(factory, 1);
     pool.registerAudioData('clip', markedChannels(3), 48000);
