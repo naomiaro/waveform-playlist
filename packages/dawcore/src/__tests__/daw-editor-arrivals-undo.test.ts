@@ -3,6 +3,7 @@
 // loadFiles() call) is ONE step for all its files, editor.removeTrack() /
 // removeClip() are one step each.
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
+import type { Mock } from 'vitest';
 import {
   makeAudioFile,
   makeFakeAdapter,
@@ -40,11 +41,18 @@ const TWO_CLIPS =
   '<daw-track name="A"><daw-clip src="/a.wav" duration="1"></daw-clip>' +
   '<daw-clip src="/b.wav" start="2" duration="1"></daw-clip></daw-track>';
 
-function names(editor: any): string[] {
-  return editor._arrangement.getTracks().map((t: { name: string }) => t.name);
+/** What the helpers read of the editor's arrangement. */
+interface WithArrangement {
+  _arrangement: {
+    getTracks(): ReadonlyArray<{ name: string; clips: ReadonlyArray<{ id: string }> }>;
+  };
 }
 
-function clipCount(editor: any): number {
+function names(editor: WithArrangement): string[] {
+  return editor._arrangement.getTracks().map((t) => t.name);
+}
+
+function clipCount(editor: WithArrangement): number {
   return editor._arrangement.getTracks()[0].clips.length;
 }
 
@@ -437,5 +445,92 @@ describe('review of #995, round 3', () => {
     expect(names(editor)).toEqual(['Keys', 'Bass']);
     expect(a.getMixer().get(keys).volume).toBe(1);
     expect(a.canUndo).toBe(false);
+  });
+});
+
+describe('review of #995, round 4: the move order and its errors', () => {
+  const A_AND_B = (bClips: string) =>
+    '<daw-track name="A"><daw-clip src="/a.wav" start="2" duration="1"></daw-clip></daw-track>' +
+    `<daw-track name="B">${bClips}</daw-track>`;
+  const OVERLAPPING = '<daw-clip src="/c.wav" start="2" duration="1"></daw-clip>';
+  const ids = (editor: WithArrangement, name: string) =>
+    editor._arrangement
+      .getTracks()
+      .find((t) => t.name === name)!
+      .clips.map((c) => c.id);
+
+  it.each([false, true])(
+    'a refused move (an overlap) changes nothing, inside an app transaction: %s',
+    async (inApp) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      stubFetch({ '/a.wav': 'ok', '/c.wav': 'ok' });
+      const editor = await mount(makeFakeAdapter(), A_AND_B(OVERLAPPING));
+      await settle(editor);
+      const a = editor._arrangement;
+      const [trackA, trackB] = editor.querySelectorAll('daw-track');
+      if (inApp) {
+        a.beginTransaction();
+        a.setTrackVolume(trackA.trackId, 0.5);
+      }
+      const before = a.getTracks();
+      trackB.appendChild(trackA.querySelector('daw-clip'));
+      await tick(3);
+      expect(a.getTracks()).toBe(before);
+      if (inApp) a.commitTransaction();
+      expect(a.inTransaction).toBe(false);
+      const messages = warn.mock.calls.map((c) => String(c[0]));
+      expect(messages.filter((m) => /transaction/.test(m))).toEqual([]);
+      // Only the app's change is a step.
+      expect(a.canUndo).toBe(inApp);
+    }
+  );
+
+  it.each([false, true])(
+    'the adapter throws on the move (inside an app transaction: %s): the clip moves, never on both tracks',
+    async (inApp) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      stubFetch({ '/a.wav': 'ok' });
+      const fake = makeFakeAdapter();
+      const editor = await mount(fake, A_AND_B(''));
+      await settle(editor);
+      const a = editor._arrangement;
+      const [trackA, trackB] = editor.querySelectorAll('daw-track');
+      const clipEl = trackA.querySelector('daw-clip');
+      if (inApp) a.beginTransaction();
+      (fake.adapter.updateTrack as Mock).mockImplementationOnce(() => {
+        throw new Error('adapter down');
+      });
+      trackB.appendChild(clipEl);
+      await tick(3);
+      if (inApp) a.commitTransaction();
+      expect(ids(editor, 'A')).toEqual([]);
+      expect(ids(editor, 'B')).toEqual([clipEl.clipId]);
+      expect(
+        error.mock.calls.some((c) => /adapter failed while a clip moved/.test(String(c[0])))
+      ).toBe(true);
+    }
+  );
+
+  it('a clip removeClip() removed while the editor was detached leaves no mark', async () => {
+    stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
+    const editor = await mount(makeFakeAdapter(), TWO_CLIPS);
+    await settle(editor);
+    const parent = editor.parentElement;
+    const trackEl = editor.querySelector('daw-track');
+    const clipEl = editor.querySelectorAll('daw-clip')[1];
+    editor.remove();
+    editor.removeClip(editor._arrangement.getTracks()[0].id, clipEl.clipId);
+    parent.appendChild(editor);
+    editor.adapter = makeFakeAdapter().adapter;
+    await tick(3);
+    trackEl.appendChild(clipEl);
+    await settle(editor);
+    expect(clipCount(editor)).toBe(2);
+    editor._arrangement.clearHistory();
+    clipEl.remove();
+    await tick(3);
+    expect(clipCount(editor)).toBe(1);
+    expect(editor._arrangement.canUndo).toBe(false);
   });
 });

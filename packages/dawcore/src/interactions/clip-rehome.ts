@@ -44,19 +44,33 @@ export function moveClipToTrack(
   // Joined, not replaced, when the app has a transaction open.
   const own = arrangement.inTransaction !== true;
   if (own) arrangement.beginTransaction();
+  let adapterError: unknown = null;
+  // One update: a throw that changed nothing is a refusal (rethrown); one
+  // after the change was made is the playout adapter's (the arrangement
+  // throws a listener's error to the caller once delivered), and the move
+  // goes on, so the clip is never left on both tracks (review of #995).
+  const update = (trackId: string, next: Parameters<Arrangement['updateTrack']>[1]) => {
+    const before = arrangement.getTracks().find((t) => t.id === trackId);
+    try {
+      arrangement.updateTrack(trackId, next);
+    } catch (err) {
+      if (arrangement.getTracks().find((t) => t.id === trackId) === before) throw err;
+      adapterError ??= err;
+    }
+  };
   try {
     // The add first: it is the one that can be refused (an overlap), and then
     // nothing has changed, also inside the app's transaction, which must not
     // be aborted. A clip id on two tracks for a moment is allowed.
-    arrangement.updateTrack(toTrackId, (t) => ({ ...t, clips: [...t.clips, clip] }));
-    arrangement.updateTrack(fromTrackId, (t) => ({
-      ...t,
-      clips: t.clips.filter((c) => c.id !== clipId),
-    }));
+    update(toTrackId, (t) => ({ ...t, clips: [...t.clips, clip] }));
+    update(fromTrackId, (t) => ({ ...t, clips: t.clips.filter((c) => c.id !== clipId) }));
   } catch (err) {
     if (own) arrangement.abortTransaction();
     return err instanceof Error ? err : new Error(String(err));
   }
   if (own) arrangement.commitTransaction();
+  if (adapterError) {
+    console.error('[dawcore] The playout adapter failed while a clip moved:', adapterError);
+  }
   return null;
 }
