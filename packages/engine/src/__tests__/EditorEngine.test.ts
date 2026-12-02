@@ -1810,6 +1810,56 @@ describe('EditorEngine', () => {
       expect(adapter.setTracks).not.toHaveBeenCalled();
     });
 
+    it("a failure of the adapter's own dispose() is warned, not thrown", () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const adapter = createMockAdapter();
+      const failure = new Error('dispose refused');
+      vi.mocked(adapter.dispose).mockImplementation(() => {
+        throw failure;
+      });
+      const engine = new EditorEngine({ adapter, sampleRate: 48000 });
+      engine.on('statechange', vi.fn());
+
+      expect(() => engine.dispose()).not.toThrow();
+      expect(warn.mock.calls).toEqual([
+        ['[waveform-playlist/engine] Error disposing adapter:', failure],
+      ]);
+      expect(listenerCount(engine)).toBe(0);
+      warn.mockRestore();
+    });
+
+    it("a failure of a kept adapter's setTracks([]) is warned, not thrown", () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const adapter = createMockAdapter();
+      const engine = new EditorEngine({ adapter, sampleRate: 48000 });
+      engine.on('statechange', vi.fn());
+      const failure = new Error('setTracks refused');
+      vi.mocked(adapter.setTracks).mockImplementation(() => {
+        throw failure;
+      });
+
+      expect(() => engine.dispose({ keepAdapter: true })).not.toThrow();
+      expect(warn.mock.calls).toEqual([
+        ['[waveform-playlist/engine] Error disposing adapter:', failure],
+      ]);
+      expect(adapter.dispose).not.toHaveBeenCalled();
+      expect(listenerCount(engine)).toBe(0);
+      warn.mockRestore();
+    });
+
+    it('an engine disposed while playing is not playing', () => {
+      const adapter = createMockAdapter();
+      const arrangement = createArrangement();
+      arrangement.addTrack(
+        makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 48000 })])
+      );
+      const engine = new EditorEngine({ adapter, arrangement, sampleRate: 48000 });
+      engine.play(0);
+      expect(engine.getState().isPlaying).toBe(true);
+      engine.dispose();
+      expect(engine.getState().isPlaying).toBe(false);
+    });
+
     it('with two steps that throw, the first error is the one thrown', () => {
       const adapter = { ...createMockAdapter(), onPlaybackEnded: vi.fn() };
       const arrangement = createArrangement();
