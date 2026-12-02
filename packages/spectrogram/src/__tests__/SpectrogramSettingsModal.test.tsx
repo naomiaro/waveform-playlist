@@ -407,6 +407,33 @@ describe('SpectrogramSettingsModal: Apply changes only what was edited (#814)', 
     expect(onApply.mock.lastCall?.[0]).toEqual({ windowFunction: 'hann' });
   });
 
+  // An unset hop size is drawn as a quarter of the FFT size Apply writes, so
+  // a hop size picked after an FFT-size change is an edit, also when it is a
+  // quarter of the config's FFT size.
+  const hopAfterFft = [
+    [{}, '4096', '512', { fftSize: 4096, hopSize: 512 }],
+    [{ fftSize: 4096 }, '2048', '1024', { fftSize: 2048, hopSize: 1024 }],
+    [{}, '1024', '512', { fftSize: 1024, hopSize: 512 }],
+  ] as const;
+  for (const [config, fft, hop, expected] of hopAfterFft) {
+    it(`over ${JSON.stringify(config)}, FFT ${fft} then hop ${hop} writes both`, () => {
+      const { onApply, selects } = renderModal({ config });
+      fireEvent.change(selects()[0], { target: { value: fft } });
+      fireEvent.change(selects()[1], { target: { value: hop } });
+      expect(selects()[1].value).toBe(hop);
+      apply();
+      expect(onApply.mock.lastCall?.[0]).toEqual(expected);
+    });
+  }
+
+  it('a hop size changed and set back over an empty config is no edit', () => {
+    const { onApply, selects } = renderModal({ config: {} });
+    fireEvent.change(selects()[1], { target: { value: '1024' } });
+    fireEvent.change(selects()[1], { target: { value: '512' } });
+    apply();
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
   it('an FFT size picked over an empty config is written with its hop size', () => {
     const { onApply, selects } = renderModal({ config: {} });
     fireEvent.change(selects()[0], { target: { value: '4096' } });

@@ -205,7 +205,10 @@ const SettingsForm: React.FC<SettingsFormProps> = ({
     if (config[key] !== undefined) return config[key];
     if (key === 'maxFrequency') return nyquist;
     if (key === 'hopSize') {
-      return Math.floor((config.fftSize ?? SPECTROGRAM_DEFAULTS.fftSize) / 4);
+      // An unset hop size follows the FFT size Apply writes: with another
+      // FFT size, no hop size is the one the form showed untouched.
+      const before = config.fftSize ?? SPECTROGRAM_DEFAULTS.fftSize;
+      return (edits.fftSize ?? before) === before ? Math.floor(before / 4) : undefined;
     }
     return (SPECTROGRAM_DEFAULTS as Partial<Record<keyof SpectrogramConfig, unknown>>)[key];
   };
