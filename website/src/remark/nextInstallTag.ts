@@ -8,7 +8,8 @@
  *
  * The Markdown itself stays plain (`npm install @waveform-playlist/browser`)
  * and the stable build leaves it alone. Registered in docusaurus.config.ts
- * only when DOCS_CHANNEL is `next`. Test: node --test website/src/remark/
+ * only when DOCS_CHANNEL is `next`.
+ * Test: node --test website/src/remark/nextInstallTag.test.ts
  */
 
 const INSTALL_COMMAND =
