@@ -314,6 +314,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   });
   const {
     scrollContainerRef,
+    containerDocument,
     setScrollContainer,
     isAutomaticScroll,
     isAutomaticScrollRef,
@@ -480,6 +481,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   );
   const samplesPerPixelRef = useZoomAnchor({
     scrollContainerRef,
+    containerDocument,
     samplesPerPixel,
     sampleRate,
     getTimes: getZoomAnchorTimes,

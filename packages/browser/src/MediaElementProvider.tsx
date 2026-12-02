@@ -270,6 +270,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   });
   const {
     scrollContainerRef,
+    containerDocument,
     setScrollContainer,
     isAutomaticScroll,
     isAutomaticScrollRef,
@@ -335,6 +336,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   );
   const samplesPerPixelRef = useZoomAnchor({
     scrollContainerRef,
+    containerDocument,
     samplesPerPixel,
     sampleRate,
     getTimes: getZoomAnchorTimes,

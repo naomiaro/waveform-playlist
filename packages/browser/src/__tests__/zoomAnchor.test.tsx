@@ -10,12 +10,14 @@ import './jsdom-polyfills'; // must be first — sets globals the import graph n
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { render, cleanup, act } from '@testing-library/react';
 import React, { StrictMode, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   anchoredScrollLeft,
   useZoomAnchor,
   zoomAnchorX,
   type ZoomAnchorTimes,
 } from '../providerInternals/zoomAnchor';
+import { useScrollFollow } from '../providerInternals/useScrollFollow';
 
 // `layout.maxScroll` is the browser's clamp: the content's width minus the
 // container's, which a zoom out lowers in the same commit as the zoom.
@@ -205,6 +207,7 @@ const Harness: React.FC<{ spp: number }> = ({ spp }) => {
   const ref = useRef<HTMLDivElement | null>(null);
   state.committed = useZoomAnchor({
     scrollContainerRef: ref,
+    containerDocument: document,
     samplesPerPixel: spp,
     sampleRate: 1000,
     getTimes: () => state.times,
@@ -349,5 +352,132 @@ describe('useZoomAnchor', () => {
     );
     expect(state.element!.scrollLeft).toBe(1000);
     expect(state.committed!.current).toBe(1000);
+  });
+});
+
+// #934: a playlist drawn into an iframe's document (a portal) while the app,
+// and so this hook's own `window`, is the parent page. The listeners were on
+// the hook's own window and document: a pointer over the playlist was never
+// heard, a pointer in the parent at coordinates inside the container's rect
+// (the rect is in the iframe's coordinates) counted as hovering, and the
+// container's scroll events never reached the parent's document. They are on
+// the container's own document and its window.
+describe('useZoomAnchor with the playlist in an iframe', () => {
+  // As the providers wire it: the container is registered with
+  // `useScrollFollow`, and the anchor reads the container's document from it.
+  const InFrame: React.FC<{ spp: number; frame: HTMLIFrameElement }> = ({ spp, frame }) => {
+    const follow = useScrollFollow(false);
+    state.committed = useZoomAnchor({
+      scrollContainerRef: follow.scrollContainerRef,
+      containerDocument: follow.containerDocument,
+      samplesPerPixel: spp,
+      sampleRate: 1000,
+      getTimes: () => state.times,
+    });
+    return createPortal(
+      <div
+        ref={(el) => {
+          if (el && !laidOut.has(el)) {
+            laidOut.add(el);
+            fakeLayout(el);
+          }
+          if (el) state.element = el;
+          follow.setScrollContainer(el);
+        }}
+      />,
+      frame.contentDocument!.body
+    );
+  };
+
+  let frame: HTMLIFrameElement;
+  beforeEach(() => {
+    frame = document.createElement('iframe');
+    document.body.appendChild(frame);
+    frame.contentDocument!.elementFromPoint = () => hitTest.element;
+  });
+  afterEach(() => {
+    cleanup();
+    frame.remove();
+    state.times = NONE;
+  });
+
+  it('the container is in the iframe document (the test builds what it says)', () => {
+    render(<InFrame spp={1000} frame={frame} />);
+    expect(state.element!.ownerDocument).toBe(frame.contentDocument);
+    expect(state.element!.ownerDocument).not.toBe(document);
+  });
+
+  it('a mouse over the playlist inside the iframe is the anchor', () => {
+    const view = render(<InFrame spp={1000} frame={frame} />);
+    hitTest.element = state.element;
+    pointer('pointermove', { clientX: 200, clientY: 100, pointerType: 'mouse' }, state.element!);
+    state.times = { selectionStart: 1100, selectionEnd: 1200, cursorTime: 1300 };
+    view.rerender(<InFrame spp={500} frame={frame} />);
+    expect(state.element!.scrollLeft).toBe(2100);
+  });
+
+  it('a mouse in the parent page at coordinates inside the rect is not hovering', () => {
+    const view = render(<InFrame spp={1000} frame={frame} />);
+    hitTest.element = state.element;
+    pointer('pointermove', { clientX: 200, clientY: 100, pointerType: 'mouse' }, document.body);
+    view.rerender(<InFrame spp={500} frame={frame} />);
+    // The centre, not the pointer: 2400 - 200.
+    expect(state.element!.scrollLeft).toBe(2200);
+  });
+
+  it('a mouse heard in the page before the container registered in the iframe does not count', () => {
+    // The container is drawn later than the hook: until then the listeners
+    // are on the page, and a pointer there has the page's coordinates.
+    const Late: React.FC<{ spp: number; shown: boolean }> = ({ spp, shown }) => {
+      const follow = useScrollFollow(false);
+      useZoomAnchor({
+        scrollContainerRef: follow.scrollContainerRef,
+        containerDocument: follow.containerDocument,
+        samplesPerPixel: spp,
+        sampleRate: 1000,
+        getTimes: () => state.times,
+      });
+      if (!shown) return null;
+      return createPortal(
+        <div
+          ref={(el) => {
+            if (el && !laidOut.has(el)) {
+              laidOut.add(el);
+              fakeLayout(el);
+            }
+            if (el) state.element = el;
+            follow.setScrollContainer(el);
+          }}
+        />,
+        frame.contentDocument!.body
+      );
+    };
+    const view = render(<Late spp={1000} shown={false} />);
+    pointer('pointermove', { clientX: 200, clientY: 100, pointerType: 'mouse' }, document.body);
+    view.rerender(<Late spp={1000} shown />);
+    hitTest.element = state.element;
+    view.rerender(<Late spp={500} shown />);
+    expect(state.element!.scrollLeft).toBe(2200);
+  });
+
+  it('a mouse that leaves the iframe is no longer hovering', () => {
+    const view = render(<InFrame spp={1000} frame={frame} />);
+    hitTest.element = state.element;
+    pointer('pointermove', { clientX: 200, clientY: 100, pointerType: 'mouse' }, state.element!);
+    pointer('pointerout', { relatedTarget: null }, state.element!);
+    view.rerender(<InFrame spp={500} frame={frame} />);
+    expect(state.element!.scrollLeft).toBe(2200);
+  });
+
+  it("the container's scroll events are heard: a zoom out anchors from before the clamp", () => {
+    const view = render(<InFrame spp={500} frame={frame} />);
+    act(() => {
+      state.element!.scrollLeft = 1422;
+      state.element!.dispatchEvent(new Event('scroll'));
+    });
+    layout.maxScroll = 1000;
+    view.rerender(<InFrame spp={1000} frame={frame} />);
+    // From the recorded 1422: 811 - 200. From the clamped 1000 it is 400.
+    expect(state.element!.scrollLeft).toBe(611);
   });
 });
