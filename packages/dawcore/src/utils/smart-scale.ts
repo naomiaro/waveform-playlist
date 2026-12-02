@@ -40,20 +40,27 @@ export function computeTemporalTicks(
   rulerHeight: number
 ): TickData {
   const widthX = Math.ceil((duration * sampleRate) / samplesPerPixel);
-  const config = getScaleInfo(samplesPerPixel);
-  const { marker, bigStep, smallStep } = config;
   const canvasInfo = new Map<number, number>();
   const labels: Array<{ pix: number; text: string }> = [];
+  // A width that is not finite (an endless duration or sample rate, a zoom of
+  // 0, a value that is not a number) is an empty ruler: `pix < Infinity`
+  // below never ends.
+  if (!Number.isFinite(widthX)) return { widthX: 0, canvasInfo, labels };
+
+  const config = getScaleInfo(samplesPerPixel);
+  const { marker, bigStep, smallStep } = config;
 
   // Each tick's pixel comes from its own time (an integer counter in
   // milliseconds), in one division (#722): the floor of
   // samples / samplesPerPixel, as the editor draws a clip at that time. With
-  // an integer zoom both operands are exact integers, so the floor is exact.
+  // an integer zoom and an integer sample rate both operands are integers,
+  // exact while each is below 2^53 (milliseconds times sample rate reaches it
+  // after about 5.9 years at 48000 Hz), and then the floor is exact.
   // `(counter / 1000) * pixPerSec` rounds twice and put some ticks one pixel
   // early, also at the default 1024 samples per pixel.
   for (let counter = 0; ; counter += smallStep) {
     const pix = Math.floor((counter * sampleRate) / (1000 * samplesPerPixel));
-    // Written as `!(<)` so a NaN width ends the loop too.
+    // Written as `!(<)` so a NaN pixel ends the loop too.
     if (!(pix < widthX)) break;
 
     if (counter % marker === 0) {

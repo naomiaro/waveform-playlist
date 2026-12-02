@@ -114,6 +114,10 @@ export const SmartScale: FunctionComponent<SmartScaleProps> = ({
   // the tick canvases (keyed on that map's identity) are not redrawn.
   const tickLayout = useMemo<TickLayout>(() => {
     const widthX = secondsToPixels(duration / 1000, samplesPerPixel, sampleRate);
+    // A width that is not finite (an endless duration or sample rate, a zoom
+    // of 0, a value that is not a number) is an empty scale: neither loop
+    // below ends on `pix < Infinity`, nor does the chunk count in `TimeScale`.
+    if (!Number.isFinite(widthX)) return { widthX: 0, canvasInfo: new Map(), labels: [] };
 
     if (beatsAndBars && beatsAndBars.scaleMode === 'beats') {
       const { bpm, timeSignature, ticksPerBar: tpBar, ticksPerBeat: tpBeat } = beatsAndBars;
@@ -193,14 +197,16 @@ export const SmartScale: FunctionComponent<SmartScaleProps> = ({
 
     // Each tick's pixel comes from its own time, in one division (#722): the
     // floor of samples / samplesPerPixel, as `Clip` draws a clip at that time.
-    // With an integer zoom both operands are exact integers, so the floor is
-    // exact. Adding a fractional pixel step per tick accumulated rounding
+    // With an integer zoom and an integer sample rate both operands are
+    // integers, exact while each is below 2^53 (milliseconds times sample
+    // rate reaches it after about 5.9 years at 48000 Hz), and then the floor
+    // is exact. Adding a fractional pixel step per tick accumulated rounding
     // error at zooms that are not a power of two (48000 Hz, 1000 samples per
     // pixel: 0:02 at 95, not 96), and `(counter / 1000) * pixPerSec` rounds
     // twice (off at 1024 too).
     for (let counter = 0; ; counter += smallStep) {
       const pix = Math.floor((counter * sampleRate) / (1000 * samplesPerPixel));
-      // Written as `!(<)` so a NaN width or pixel ends the loop too.
+      // Written as `!(<)` so a NaN pixel ends the loop too.
       if (!(pix < widthX)) break;
 
       if (counter % marker === 0) {

@@ -3,7 +3,7 @@
  * samples / samplesPerPixel. `(ms / 1000) * pixPerSec` rounds twice and put
  * 2:27 at pixel 15999 at 48000 Hz and 441 samples per pixel.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { computeTemporalTicks, getScaleInfo } from '../utils/smart-scale';
 
 /** The pixel of a time, in exact integer arithmetic. */
@@ -71,5 +71,29 @@ describe('computeTemporalTicks pixels (#722)', () => {
     const { labels, canvasInfo } = computeTemporalTicks(1000, 48000, NaN, 30);
     expect(labels).toEqual([]);
     expect(canvasInfo.size).toBe(0);
+  });
+
+  // #934: a width that is not finite never ends `pix < widthX`. The count
+  // makes a loop that does not end fail here instead of hanging the run.
+  it.each([
+    ['an endless duration', 1000, 48000, Infinity],
+    ['an endless sample rate', 1000, Infinity, 10],
+    ['a zoom of 0', 0, 48000, 10],
+  ])('returns an empty ruler of width 0 for %s', (_name, spp, sr, duration) => {
+    const floor = Math.floor;
+    let calls = 0;
+    const spy = vi.spyOn(Math, 'floor').mockImplementation((n: number) => {
+      calls += 1;
+      if (calls > 100_000) throw new Error('the tick loop did not end');
+      return floor(n);
+    });
+    try {
+      const { labels, canvasInfo, widthX } = computeTemporalTicks(spp, sr, duration, 30);
+      expect(labels).toEqual([]);
+      expect(canvasInfo.size).toBe(0);
+      expect(widthX).toBe(0);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
