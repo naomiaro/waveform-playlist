@@ -5215,9 +5215,11 @@ When the selected microphone left the device list, `useIntegratedRecording` aske
   </select>
 )}
 
-// After: the app asks, and the picker shows the open microphone or none
+// After: the app asks, and the picker shows the open microphone or none.
+// In the component's body:
 const listed = devices.some((d) => d.deviceId === selectedDevice);
 
+// In its JSX, where the picker was:
 {!stream && !hasLabels ? (
   <button onClick={requestMicAccess}>Enable microphone</button>
 ) : (
