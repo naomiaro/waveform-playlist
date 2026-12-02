@@ -268,6 +268,7 @@ const CustomTrackControls: React.FC = () => {
           value={[volume * 100]}
           onValueChange={([v]) => setVolume(v / 100, { gesture: gesture.id })}
           onPointerUp={() => gesture.end()}
+          onPointerCancel={() => gesture.end()}
           onKeyUp={() => gesture.end()}
           onBlur={() => gesture.end()}
           min={0}

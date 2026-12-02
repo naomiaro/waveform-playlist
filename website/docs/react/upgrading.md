@@ -4561,7 +4561,7 @@ function VolumeSlider({ trackId, volume }: { trackId: string; volume: number }) 
 
 In a track's panel, the same with `useTrack()`: `setVolume(parseFloat(e.target.value), { gesture: gesture.id })`. A slider drawn in a `.map()` over the tracks becomes a component of its own, as above, so that each has its own gesture.
 
-A slider component that is not an `<input>` (Radix's `Slider`, for one) has no `change` event for `attach()`: pass `{ gesture: gesture.id }` from its value callback and call `gesture.end()` where a drag or a key press ends, in its `onPointerUp`, `onKeyUp` and `onBlur`. The [Flexible API example](/examples/flexible-api) does this.
+A slider component that is not an `<input>` (Radix's `Slider`, for one) has no `change` event for `attach()`: pass `{ gesture: gesture.id }` from its value callback and call `gesture.end()` where a drag or a key press ends, in its `onPointerUp`, `onPointerCancel`, `onKeyUp` and `onBlur`. The [Flexible API example](/examples/flexible-api) does this.
 
 ## Mixer changes made from code are undo steps; pass `{ undoable: false }` for automation
 
