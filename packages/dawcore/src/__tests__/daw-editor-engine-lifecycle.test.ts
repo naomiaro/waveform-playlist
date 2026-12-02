@@ -89,7 +89,7 @@ describe('daw-editor: the arrangement and the engine', () => {
 
   it('an engine whose dispose throws is still let go of: the disconnect warns and a fresh adapter builds a new engine (#934)', async () => {
     const first = makeFakeAdapter();
-    // engine.dispose() calls this outside its own try/catch.
+    // engine.dispose() finishes its teardown and then throws this.
     first.adapter.onPlaybackEnded = vi.fn((callback: unknown) => {
       if (callback === null) throw new Error('adapter refused the detach');
     });
@@ -104,6 +104,8 @@ describe('daw-editor: the arrangement and the engine', () => {
     expect(messages).toContainEqual(expect.stringContaining('adapter refused the detach'));
     expect(editor.engine).toBeNull();
     expect(editor.adapter).toBeNull();
+    // The consumer's adapter was disposed all the same.
+    expect(first.adapter.dispose).toHaveBeenCalledTimes(1);
 
     document.body.appendChild(editor);
     await tick(2);

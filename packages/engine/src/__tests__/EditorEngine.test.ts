@@ -1763,6 +1763,70 @@ describe('EditorEngine', () => {
       expect(adapter.dispose).toHaveBeenCalledTimes(1);
     });
 
+    // Tracker #934: a step that throws does not stop the teardown. The first
+    // error is thrown once everything else has been attempted.
+    const listenerCount = (engine: EditorEngine) =>
+      (engine as unknown as { _listeners: Map<string, Set<unknown>> })._listeners.size;
+
+    it('an adapter whose onPlaybackEnded(null) throws is still disposed, and the error is thrown', () => {
+      const adapter = createMockAdapter();
+      adapter.onPlaybackEnded = vi.fn((callback: unknown) => {
+        if (callback === null) throw new Error('refused');
+      });
+      const engine = new EditorEngine({ adapter, sampleRate: 48000 });
+      engine.on('statechange', vi.fn());
+      expect(listenerCount(engine)).toBe(1);
+
+      expect(() => engine.dispose()).toThrow('refused');
+      expect(adapter.dispose).toHaveBeenCalledTimes(1);
+      expect(listenerCount(engine)).toBe(0);
+      // Disposed all the same: a second call does nothing.
+      expect(() => engine.dispose()).not.toThrow();
+      expect(adapter.dispose).toHaveBeenCalledTimes(1);
+    });
+
+    it('a kept adapter whose stop() throws is still unsubscribed and emptied, and the error is thrown', () => {
+      const adapter = { ...createMockAdapter(), onPlaybackEnded: vi.fn() };
+      const arrangement = createArrangement();
+      arrangement.addTrack(
+        makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 48000 })])
+      );
+      const engine = new EditorEngine({ adapter, arrangement, sampleRate: 48000 });
+      engine.on('statechange', vi.fn());
+      engine.play(0);
+      vi.mocked(adapter.stop).mockImplementation(() => {
+        throw new Error('stop refused');
+      });
+      vi.mocked(adapter.setTracks).mockClear();
+
+      expect(() => engine.dispose({ keepAdapter: true })).toThrow('stop refused');
+      expect(adapter.onPlaybackEnded).toHaveBeenLastCalledWith(null);
+      expect(adapter.setTracks).toHaveBeenLastCalledWith([]);
+      expect(adapter.dispose).not.toHaveBeenCalled();
+      expect(listenerCount(engine)).toBe(0);
+      // It no longer follows the arrangement.
+      vi.mocked(adapter.setTracks).mockClear();
+      arrangement.addTrack(makeTrack('t2', []));
+      expect(adapter.setTracks).not.toHaveBeenCalled();
+    });
+
+    it('with two steps that throw, the first error is the one thrown', () => {
+      const adapter = { ...createMockAdapter(), onPlaybackEnded: vi.fn() };
+      const arrangement = createArrangement();
+      arrangement.addTrack(
+        makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 48000 })])
+      );
+      const engine = new EditorEngine({ adapter, arrangement, sampleRate: 48000 });
+      engine.play(0);
+      vi.mocked(adapter.stop).mockImplementation(() => {
+        throw new Error('first');
+      });
+      adapter.onPlaybackEnded.mockImplementation(() => {
+        throw new Error('second');
+      });
+      expect(() => engine.dispose({ keepAdapter: true })).toThrow('first');
+    });
+
     it('dispose({ keepAdapter: true }) leaves the adapter undisposed and stops it (#848)', () => {
       const adapter = { ...createMockAdapter(), onPlaybackEnded: vi.fn() };
       const arrangement = createArrangement();
