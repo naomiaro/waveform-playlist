@@ -565,6 +565,29 @@ describe('useMicrophoneAccess', () => {
       expect(getUserMediaMock).toHaveBeenCalledTimes(1);
     });
 
+    it('stops the other tracks of the stream it lets go of (#934)', async () => {
+      const first = { stop: vi.fn(), kind: 'audio', addEventListener: vi.fn() };
+      const second = { stop: vi.fn(), kind: 'audio', addEventListener: vi.fn() };
+      const two = { id: 'two', getTracks: () => [first, second] } as unknown as MediaStream;
+      getUserMediaMock.mockResolvedValueOnce(two);
+      const { result } = renderHook(() => useMicrophoneAccess());
+      await act(async () => {
+        await result.current.requestAccess();
+      });
+      expect(result.current.stream).toBe(two);
+
+      // The browser ends the first track only.
+      act(() => {
+        for (const [type, listener] of first.addEventListener.mock.calls) {
+          if (type === 'ended') listener();
+        }
+      });
+
+      expect(result.current.stream).toBeNull();
+      // The stream is nobody's now: a track left running keeps the microphone open.
+      expect(second.stop).toHaveBeenCalledTimes(1);
+    });
+
     it('asking again opens a microphone and clears the error', async () => {
       const s1 = createMockStream('s1');
       const s2 = createMockStream('s2');

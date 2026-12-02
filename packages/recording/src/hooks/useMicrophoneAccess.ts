@@ -118,6 +118,9 @@ export function useMicrophoneAccess(): UseMicrophoneAccessReturn {
         // stream that has been replaced since is not this hook's any more.
         const onEnded = () => {
           if (streamRef.current !== newStream) return;
+          // A stream with more tracks than the one that ended: the others
+          // would keep the microphone open for a stream nobody holds.
+          newStream.getTracks().forEach((track) => track.stop());
           streamRef.current = null;
           setStream(null);
           setError(
