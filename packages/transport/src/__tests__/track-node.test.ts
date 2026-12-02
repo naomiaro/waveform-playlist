@@ -154,6 +154,11 @@ describe('TrackNode', () => {
     expect(panStages[panStages.length - 1].args).toEqual([0, 'stereo']);
   });
 
+  it('a null pan law was not given: the mono law', () => {
+    new TrackNode('track-null', ctx, null as never);
+    expect(panStages[panStages.length - 1].args).toEqual([0, 'mono']);
+  });
+
   it('a pan law the stage refuses throws before a node is made', () => {
     // What core's createPanStage does with a law that is not 'mono' or 'stereo'.
     vi.mocked(createPanStage).mockImplementationOnce(() => {
