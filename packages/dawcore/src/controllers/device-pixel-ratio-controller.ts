@@ -15,6 +15,7 @@ type Host = ReactiveControllerHost & {
 export class DevicePixelRatioController implements ReactiveController {
   private host: Host;
   private unsubscribe: (() => void) | null = null;
+  /** The ratio the host last rendered for. */
   private last = getDevicePixelRatio();
 
   constructor(host: Host) {
@@ -28,12 +29,15 @@ export class DevicePixelRatioController implements ReactiveController {
   }
 
   hostConnected(): void {
+    // A change while the element was out of the page reached no listener.
+    if (getDevicePixelRatio() !== this.last) this.follow();
+    this.unsubscribe = subscribeDevicePixelRatio(() => this.follow());
+  }
+
+  private follow(): void {
+    const previous = this.last;
     this.last = getDevicePixelRatio();
-    this.unsubscribe = subscribeDevicePixelRatio(() => {
-      const previous = this.last;
-      this.last = getDevicePixelRatio();
-      if (this.last !== previous) this.host.requestUpdate('devicePixelRatio', previous);
-    });
+    this.host.requestUpdate('devicePixelRatio', previous);
   }
 
   hostDisconnected(): void {

@@ -201,6 +201,20 @@ describe('SpectrogramProvider and the device pixel ratio (#998)', () => {
     expect(fake.registerCanvas).toEqual([]);
   });
 
+  it('a render after a ratio change has been drawn draws nothing again', async () => {
+    const view = await mount(makeTrack({}));
+    await register(registration());
+    fake.ratio = 2;
+    rerender(view);
+    await act(async () => {});
+    resetCalls();
+
+    rerender(view);
+    await act(async () => {});
+
+    expect(fake.renderChunks).toEqual([]);
+  });
+
   it('a render with the same ratio draws nothing again', async () => {
     const view = await mount(makeTrack({}));
     await register(registration());

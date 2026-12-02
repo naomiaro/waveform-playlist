@@ -82,19 +82,31 @@ interface ContextLog {
   clears: Array<{ index: number; args: number[] }>;
   fillRects: Array<{ index: number; x: number }>;
   roundRects: number[];
+  /** `save` calls minus `restore` calls, over every context. */
+  saveDepth: number;
 }
 
 /** A recording 2D context per canvas, keyed by the canvas's data-index. */
 function recordContexts(): ContextLog {
-  const log: ContextLog = { scales: new Map(), clears: [], fillRects: [], roundRects: [] };
+  const log: ContextLog = {
+    scales: new Map(),
+    clears: [],
+    fillRects: [],
+    roundRects: [],
+    saveDepth: 0,
+  };
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
     this: HTMLCanvasElement
   ) {
     const index = Number(this.dataset.index);
     return {
       resetTransform() {},
-      save() {},
-      restore() {},
+      save() {
+        log.saveDepth++;
+      },
+      restore() {
+        log.saveDepth--;
+      },
       beginPath() {},
       rect() {},
       clip() {},
@@ -230,5 +242,8 @@ describe('daw-waveform: an incremental redraw rebuilds whole device pixels (#998
     expect(log.clears.map((c) => c.args)).toEqual([[62, 0, 72 - 62, 13]]);
     // Bars are drawn at local CSS x, scaled by 125 / 100.
     expect(log.fillRects.map((r) => r.x)).toEqual([49, 50, 51, 52, 53, 54, 55, 56, 57]);
+    // Each region's clip is undone: a clip left in place would narrow every
+    // later redraw to its intersection with this one, and empty it.
+    expect(log.saveDepth).toBe(0);
   });
 });

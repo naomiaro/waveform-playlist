@@ -246,7 +246,6 @@ export class DawWaveformElement extends LitElement {
 
     const globalOffset = chunkIdx * MAX_CANVAS_WIDTH;
     const canvasWidth = Math.min(MAX_CANVAS_WIDTH, this.length - globalOffset);
-    if (!(canvasWidth > 0)) return;
     // range.min/max are bar-pixel-aligned global positions from groupDirtyByChunk
     const clearStart = Math.max(0, range.min - globalOffset);
     const clearEnd = range.max - globalOffset + this.barWidth;
@@ -260,7 +259,6 @@ export class DawWaveformElement extends LitElement {
     const scaleX = canvas.width / canvasWidth;
     const left = Math.max(0, Math.floor(clearStart * scaleX));
     const right = Math.min(canvas.width, Math.ceil(clearEnd * scaleX));
-    if (right <= left) return;
 
     ctx.resetTransform();
     ctx.save();
@@ -272,7 +270,7 @@ export class DawWaveformElement extends LitElement {
     ctx.fillStyle = waveColor;
 
     const regionStart = globalOffset + left / scaleX;
-    const regionEnd = Math.min(globalOffset + right / scaleX, globalOffset + canvasWidth);
+    const regionEnd = globalOffset + right / scaleX;
     // The first bar on the bar grid that reaches into the region.
     const firstBar = Math.floor((regionStart - this.barWidth) / step) * step;
 

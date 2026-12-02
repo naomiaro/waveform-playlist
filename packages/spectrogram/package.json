@@ -66,5 +66,13 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "styled-components": "^6.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@dnd-kit/dom": {
+      "optional": true
+    },
+    "@dnd-kit/react": {
+      "optional": true
+    }
   }
 }

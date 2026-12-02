@@ -12,8 +12,7 @@ let query: { removeEventListener(type: 'change', cb: () => void): void } | null 
 
 /** The ratio now: `window.devicePixelRatio` as it is, fractions included. */
 export function getDevicePixelRatio(): number {
-  const ratio = typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1;
-  return Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
+  return typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1;
 }
 
 function watch(): void {
@@ -27,7 +26,7 @@ function watch(): void {
 
 function onChange(): void {
   watch();
-  for (const listener of [...listeners]) listener();
+  for (const listener of listeners) listener();
 }
 
 /** Call `listener` after each change of the ratio. Returns the unsubscribe. */
@@ -35,7 +34,7 @@ export function subscribeDevicePixelRatio(listener: Listener): () => void {
   listeners.add(listener);
   if (listeners.size === 1) watch();
   return () => {
-    if (!listeners.delete(listener)) return;
+    listeners.delete(listener);
     if (listeners.size === 0) watch();
   };
 }

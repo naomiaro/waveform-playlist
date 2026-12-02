@@ -23,6 +23,5 @@ export function scaleToCanvas(
   cssWidth: number,
   cssHeight: number
 ): void {
-  if (!(cssWidth > 0) || !(cssHeight > 0)) return;
   ctx.scale(canvas.width / cssWidth, canvas.height / cssHeight);
 }

@@ -633,7 +633,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 - **Type:** Optional package (install separately)
 - **Purpose (v13+):** React Provider + UI for spectrograms. Computation, worker, and the framework-agnostic orchestrator now live in `@dawcore/spectrogram`. This package is React glue.
 - **Install:** `npm install @waveform-playlist/spectrogram @dawcore/spectrogram`
-- **Dependencies:** `@dawcore/spectrogram`, `@waveform-playlist/core`, `@waveform-playlist/ui-components` (`useDevicePixelRatio`: the provider draws at the ratio of the `DevicePixelRatioProvider` that `WebAudioProvider` mounts, the view's); peers: `@waveform-playlist/browser`, React and react-dom ^19.0.0, styled-components ^6.0.0, `@dnd-kit/dom` and `@dnd-kit/react` ^0.5.0 (forwarded from ui-components)
+- **Dependencies:** `@dawcore/spectrogram`, `@waveform-playlist/core`, `@waveform-playlist/ui-components` (`useDevicePixelRatio`: the provider draws at the ratio of the `DevicePixelRatioProvider` that `WebAudioProvider` mounts, the view's); peers: `@waveform-playlist/browser`, React and react-dom ^19.0.0, styled-components ^6.0.0, `@dnd-kit/dom` and `@dnd-kit/react` ^0.5.0 (optional peers, forwarded from ui-components, where they are optional too)
 - **Structure:**
   ```
   src/

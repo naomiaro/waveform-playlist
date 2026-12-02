@@ -103,6 +103,16 @@ describe('the canvas elements follow a change of the device pixel ratio (#998)',
     });
   }
 
+  it('an element that reconnects after a ratio change renders at the new ratio', async () => {
+    const el = await mount('daw-grid', CASES[0][1]);
+    el.remove(); // nothing listens while it is out of the page
+
+    changeRatio(2);
+    document.body.appendChild(el);
+    await el.updateComplete;
+    expect(widths(el)).toEqual([2000, 2]);
+  });
+
   it('keeps one page-wide subscription, re-made for the new ratio, and none when no element is left', async () => {
     const a = await mount('daw-waveform', { length: 10, waveHeight: 10 });
     const b = await mount('daw-ruler', { scaleMode: 'beats', totalWidth: 10, rulerHeight: 10 });

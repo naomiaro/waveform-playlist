@@ -51,7 +51,7 @@ export class SpectrogramController implements ReactiveController {
     // Lazy — orchestrator created on first registerCanvas. The ratio is
     // followed from the start (#998): <daw-spectrogram> sizes its canvases at
     // the new ratio, and the orchestrator draws at it.
-    this.unsubscribeRatio ??= subscribeDevicePixelRatio(() => {
+    this.unsubscribeRatio = subscribeDevicePixelRatio(() => {
       this.orchestrator?.setDevicePixelRatio(getDevicePixelRatio());
     });
   }
