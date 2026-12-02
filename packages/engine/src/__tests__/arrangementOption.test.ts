@@ -313,7 +313,7 @@ describe('removeTrack with undoable: false', () => {
 
   it('a track that only the redo stack holds is taken out of it', () => {
     const arrangement = createArrangement({ tracks: fixture() });
-    arrangement.addTrack(C());
+    arrangement.addTrack(C(), { undoable: true });
     arrangement.undo();
     const tracks = arrangement.getTracks();
     const listener = vi.fn();
@@ -346,7 +346,7 @@ describe('removeTrack with undoable: false', () => {
 
   it('a track that only the redo stack holds keeps its mixer entry when another track is purged', () => {
     const arrangement = createArrangement({ tracks: [...fixture(), C()] });
-    arrangement.addTrack(track('D', [], { pan: 0.75 }));
+    arrangement.addTrack(track('D', [], { pan: 0.75 }), { undoable: true });
     arrangement.undo(); // D is held by the redo stack only
     arrangement.removeTrack('C', { undoable: false });
     // Rule (#843): the redo state holds D's entry in its own Map, and the
@@ -373,7 +373,7 @@ describe('removeTrack with undoable: false', () => {
 
   it('its mixer entry goes with it', () => {
     const arrangement = createArrangement({ tracks: fixture() });
-    arrangement.addTrack(C());
+    arrangement.addTrack(C(), { undoable: true });
     arrangement.removeTrack('B'); // an ordinary removal: an undo step still holds B
     arrangement.removeTrack('C', { undoable: false });
     // Rule (#843): the current Map holds the current tracks only (the undo
@@ -417,7 +417,7 @@ describe('removeTrack with undoable: false', () => {
     const arrangement = createArrangement({ tracks: fixture() });
     const first = arrangement.getTracks();
     arrangement.moveClip('A', 'a1', 1000);
-    arrangement.addTrack(C());
+    arrangement.addTrack(C(), { undoable: true });
     arrangement.removeTrack('C', { undoable: false });
     arrangement.undo();
     expect(arrangement.getTracks()).toBe(first);
@@ -439,16 +439,18 @@ describe('removeTrack with undoable: false', () => {
     expect(adapter.calls.map((c) => [c.method, c.args[0]])).toEqual([['updateTrack', 'A']]);
   });
 
-  it('addTrack and updateTrack take no such option', () => {
+  // Rule (#994): until then addTrack took no `undoable` option and was always
+  // an undo step. Now it is no step unless `{ undoable: true }`, so
+  // `{ undoable: false }` is the default; updateTrack still takes no option.
+  it('updateTrack takes no such option; addTrack is no step unless undoable: true', () => {
     const arrangement = createArrangement({ tracks: fixture() });
-    // @ts-expect-error only removeTrack can be made without an undo step
     arrangement.addTrack(track('C', []), { undoable: false });
+    expect(arrangement.canUndo).toBe(false);
     // @ts-expect-error only removeTrack can be made without an undo step
     arrangement.updateTrack('A', track('A', []), { undoable: false });
-    // Both are ordinary undo steps.
+    // An ordinary undo step.
     arrangement.undo();
-    arrangement.undo();
-    expect(ids(arrangement)).toEqual(['A', 'B']);
+    expect(ids(arrangement)).toEqual(['A', 'B', 'C']);
     expect(arrangement.canUndo).toBe(false);
   });
 });
@@ -521,7 +523,7 @@ describe('an engine given an arrangement', () => {
 
     arrangement.moveClip('A', 'a1', 1000);
     arrangement.setTrackMute('B', true);
-    arrangement.addTrack(track('C', []));
+    arrangement.addTrack(track('C', []), { undoable: true });
     arrangement.undo();
 
     expect(adapter.calls.map((c) => c.method)).toEqual([

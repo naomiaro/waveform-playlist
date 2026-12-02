@@ -80,9 +80,9 @@ export type BaseMidiState =
 
 /**
  * Loads the page's own .mid file (`src`) into `arrangement` once: its tracks are
- * added, then the undo history is cleared (the first load is not an undo
- * step), then the status says loaded. A run that is aborted (StrictMode's
- * first run, an unmount) adds nothing.
+ * added (the page's content, not an undo step: #994), then the status says
+ * loaded. A run that is aborted (StrictMode's first run, an unmount) adds
+ * nothing.
  */
 export function useBaseMidi(arrangement: Arrangement, src: string): BaseMidiState {
   const [state, setState] = React.useState<BaseMidiState>({ status: 'loading' });
@@ -100,7 +100,6 @@ export function useBaseMidi(arrangement: Arrangement, src: string): BaseMidiStat
       .then((tracks) => {
         if (controller.signal.aborted) return;
         tracks.forEach((track) => arrangement.addTrack(track));
-        arrangement.clearHistory();
         addedRef.current = true;
         setState({ status: 'loaded' });
       })

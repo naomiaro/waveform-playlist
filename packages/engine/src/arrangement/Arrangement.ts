@@ -58,7 +58,9 @@ import {
   redoStep,
   sameState,
   stateWithDecidedPanLaws,
+  stateWithClip,
   stateWithMixerValues,
+  stateWithTrack,
   undoStep,
   withStateTracks,
   writeThrough,
@@ -81,8 +83,10 @@ import {
   assertNoOverlappingClips,
   assertUniqueTrackIds,
   duplicateTrackId,
+  findClipOverlap,
 } from './validate';
 import type {
+  AddClipOptions,
   AddTrackOptions,
   Arrangement,
   ArrangementChangeInfo,
@@ -96,6 +100,19 @@ import type {
 const DEFAULT_MIN_DURATION_SECONDS = 0.1;
 const DEFAULT_UNDO_LIMIT = 100;
 const EMPTY_RECORDING: ReadonlySet<string> = new Set();
+
+/**
+ * Whether a saved state's track can take an added clip (#994, D5): the clips
+ * match its kind and none overlap (the checks a track passes to enter).
+ */
+function clipFits(track: ArrangementTrack): boolean {
+  try {
+    assertClipsOfTrackKind(track);
+  } catch {
+    return false;
+  }
+  return findClipOverlap(track.clips) === null;
+}
 
 /** What changed, for a subscriber that has to act on it (the engine's adapter sync). */
 export type ArrangementChange =
@@ -347,6 +364,10 @@ export class ArrangementImpl implements Arrangement {
     return this._history.undo.length > 0;
   }
 
+  get inTransaction(): boolean {
+    return this._transaction !== null;
+  }
+
   get canRedo(): boolean {
     return this._history.redo.length > 0;
   }
@@ -448,18 +469,76 @@ export class ArrangementImpl implements Arrangement {
     this._emit({ type: 'set' });
   }
 
+  /**
+   * Add a track. Not an undo step unless `{ undoable: true }` (#994): content
+   * the page or the app puts in is written into every saved state too, so no
+   * undo, redo or abort takes it out.
+   */
   addTrack(track: ArrangementTrack, options?: AddTrackOptions): void {
     const index = insertIndex(options?.index, this._tracks.length);
     assertClipsOfTrackKind(track);
     assertUniqueClipIds(track);
     assertNoOverlappingClips(track);
     if (this._tracks.some((t) => t.id === track.id)) throw duplicateTrackId(track.id);
-    this._pushUndoSnapshot();
+    const undoable = options?.undoable === true;
+    if (undoable) this._pushUndoSnapshot();
+    // D4: an older track of this id goes from every saved state first.
+    else if (this._heldStates().some((tracks) => tracks.some((t) => t.id === track.id))) {
+      this._purgeSavedTrack(track.id);
+    }
     const enriched = this._ingest(track);
+    const before = this._tracks.slice(0, index).map((t) => t.id);
+    const was = this._currentState();
     this._tracks = [...this._tracks.slice(0, index), enriched, ...this._tracks.slice(index)];
     this._mixer = seedMixer(this._mixer, [enriched]);
+    if (!undoable) {
+      // A saved state that shared the current array or Map gets the new one.
+      const current = {
+        tracks: [was.tracks, this._tracks] as const,
+        mixer: [was.mixer, this._mixer] as const,
+      };
+      this._writeIntoSavedStates(stateWithTrack(enriched, before, current));
+    }
     this._tracksVersion++;
     this._emit({ type: 'add', trackId: track.id });
+  }
+
+  /**
+   * Add a clip at the end of a track's clips. Not an undo step unless
+   * `{ undoable: true }` (#994): it is written into every saved state that
+   * holds the track and where it fits (D5).
+   */
+  addClip(trackId: string, clip: AudioClip | LoadingClip, options?: AddClipOptions): void {
+    const current = this._tracks.find((t) => t.id === trackId);
+    if (!current) return;
+    const next: ArrangementTrack = { ...current, clips: [...current.clips, clip] };
+    assertClipsOfTrackKind(next);
+    assertUniqueClipIds(next);
+    assertNoOverlappingClips(next);
+    if (options?.undoable === true) {
+      this.updateTrack(trackId, next);
+      return;
+    }
+    // D4: an older clip of this id in the track goes from every saved state first.
+    const heldBefore = this._heldStates().some((tracks) =>
+      tracks.some((t) => t.id === trackId && t.clips.some((c) => c.id === clip.id))
+    );
+    if (heldBefore) this._purgeSavedClip(trackId, clip.id);
+    // The purge may have given the current track an equal, older object.
+    const now = this._tracks.find((t) => t.id === trackId) ?? current;
+    const enriched = this._ingest({ ...now, clips: [...now.clips, clip] }, new Set(now.clips));
+    const added = enriched.clips[enriched.clips.length - 1];
+    const was = this._tracks;
+    this._tracks = this._tracks.map((t) => (t.id === trackId ? enriched : t));
+    // A saved state that held the same track (or array) gets the current one.
+    this._writeIntoSavedStates(
+      stateWithClip(trackId, added, clipFits, {
+        track: [now, enriched],
+        tracks: [was, this._tracks],
+      })
+    );
+    this._tracksVersion++;
+    this._emit({ type: 'update', trackId, previous: current });
   }
 
   /**
@@ -819,7 +898,16 @@ export class ArrangementImpl implements Arrangement {
     next: Mixer
   ): void {
     this._mixer = next;
-    const write = stateWithMixerValues(trackId, values);
+    this._writeIntoSavedStates(stateWithMixerValues(trackId, values));
+  }
+
+  /**
+   * Write with `write` into every saved state (each undo and redo step, an
+   * open transaction's base, which is not marked changed, and an open
+   * gesture's `before`), then drop the steps that no longer differ from the
+   * state next to them. The current state is the caller's to set, before.
+   */
+  private _writeIntoSavedStates(write: (state: SavedState) => SavedState): void {
     const { undo } = this._history;
     const top = undo.length > 0 ? write(undo[undo.length - 1]) : undefined;
     // A step the write drops holds its neighbour's track objects: no source leaves with it.
@@ -880,6 +968,34 @@ export class ArrangementImpl implements Arrangement {
       // Only an open transaction's base held it.
       this._resyncSourcesQuietly();
     }
+  }
+
+  /**
+   * D4 of #994: a track of this id out of every saved state, before a track
+   * that is not an undo step takes the id. The current tracks do not hold it
+   * (the add checked); a step that no longer changes anything goes. Nothing
+   * is announced: the add that follows is.
+   */
+  private _purgeSavedTrack(trackId: string): void {
+    const base = this._transaction?.state ?? null;
+    const purged = purgeTrack(this._history, this._currentState(), trackId, base);
+    this._history = purged.history;
+    if (this._transaction && purged.base) {
+      this._transaction = { ...this._transaction, state: purged.base };
+    }
+    this._dropGesture();
+  }
+
+  /** D4 of #994 for a clip: a clip of this id out of the track in every saved state. */
+  private _purgeSavedClip(trackId: string, clipId: string): void {
+    const base = this._transaction?.state ?? null;
+    const purged = purgeClip(this._history, this._currentState(), trackId, clipId, base);
+    this._history = purged.history;
+    if (this._transaction && purged.base) {
+      this._transaction = { ...this._transaction, state: purged.base };
+    }
+    this._tracks = purged.current.tracks;
+    this._dropGesture();
   }
 
   /** `removeClip` with `undoable: false`: out of the current tracks and out of every stored state. */

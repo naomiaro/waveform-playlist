@@ -204,13 +204,15 @@
     }
 
     // --- Tracks (imperative) ----------------------------------------------
+    // These buttons are the user's edits: { undoable: true } makes each add one
+    // undo step (#994: an add from the page's script is none by default).
     document.getElementById('add-track-src').addEventListener('click', async () => {
       try {
         const trackId = await editor.addTrack({
           name: 'Kick (addTrack)',
           volume: 0.8,
           clips: [{ src: '/media/audio/AlbertKader_Whiptails/03_Kick.opus' }],
-        });
+        }, { undoable: true });
         addLog('addTrack({src}) → ' + trackId.slice(0, 8), 'ok');
       } catch (err) {
         addLog('addTrack rejected: ' + String(err), 'err');
@@ -225,7 +227,7 @@
             { src: '/media/audio/AlbertKader_Whiptails/04_Snare.opus', start: 0, duration: 4, offset: 0 },
             { src: '/media/audio/AlbertKader_Whiptails/04_Snare.opus', start: 6, duration: 4, offset: 4 },
           ],
-        });
+        }, { undoable: true });
         addLog('addTrack(multi-clip) → ' + trackId.slice(0, 8), 'ok');
       } catch (err) {
         addLog('addTrack rejected: ' + String(err), 'err');
@@ -234,7 +236,7 @@
 
     document.getElementById('add-track-empty').addEventListener('click', async () => {
       try {
-        const trackId = await editor.addTrack({ name: 'Empty track' });
+        const trackId = await editor.addTrack({ name: 'Empty track' }, { undoable: true });
         addLog('addTrack({}) → ' + trackId.slice(0, 8), 'ok');
       } catch (err) {
         addLog('addTrack rejected: ' + String(err), 'err');
@@ -275,7 +277,7 @@
           duration: 4,
           offset: 0,
           name: 'HiHat (addClip)',
-        });
+        }, { undoable: true });
         addLog('addClip → trackId=' + id.slice(0, 8) + ' clipId=' + clipId.slice(0, 8), 'ok');
       } catch (err) {
         addLog('addClip rejected: ' + String(err), 'err');

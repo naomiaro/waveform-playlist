@@ -180,10 +180,9 @@ export function WaveformDataExample() {
         trackConfigs.forEach((config, index) => {
           // Without peaks (the file failed) the waveform comes from the audio
           const waveformData = peaks[index] ?? undefined;
+          // The page's content: not an undo step (#994)
           arrangement.addTrack(audioTrack({ src: config.audioSrc, name: config.name, waveformData }));
         });
-        // The first load is not an undo step
-        arrangement.clearHistory();
       }
       setPeaksSettled(true);
     });

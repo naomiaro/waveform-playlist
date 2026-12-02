@@ -43,6 +43,7 @@ const TOLERANCE = 1.5;
 interface Arrangement {
   getTracks(): ReadonlyArray<{ id: string; name?: string }>;
   setTrackVolume(id: string, v: number): void;
+  removeTrack(id: string): void;
   sources: { getSnapshot(): { isLoading: boolean } };
 }
 interface Editor extends HTMLElement {
@@ -415,13 +416,11 @@ test.describe('dawcore: custom track-controls rows (#484)', () => {
     }
   });
 
-  test('a detached track (Undo of its arrival) with content: no row; the content not drawn', async ({
+  test('a detached track (its track removed through the arrangement) with content: no row; the content not drawn', async ({
     page,
   }) => {
     await page.evaluate(() => {
       const editor = document.querySelector('#editor') as unknown as Editor;
-      // An edit first: a page track that enters into an empty history is not an undo step.
-      editor.arrangement!.setTrackVolume(editor.arrangement!.getTracks()[0].id, 0.5);
       const late = document.createElement('daw-track');
       late.id = 'late';
       late.setAttribute('name', 'Late');
@@ -433,7 +432,12 @@ test.describe('dawcore: custom track-controls rows (#484)', () => {
     await expectDrawnInRow(page, '#late');
     const late = await trackIdOf(page, '#late');
 
-    await page.evaluate(() => (document.querySelector('#editor') as unknown as Editor).undo());
+    // #994: a page track's arrival is no undo step, so no Undo detaches it; a
+    // removal made through the arrangement does.
+    await page.evaluate(
+      (id) => (document.querySelector('#editor') as unknown as Editor).arrangement!.removeTrack(id),
+      late
+    );
     await expect
       .poll(() => page.evaluate(() => document.querySelector('#late')!.matches(':state(detached)')))
       .toBe(true);
@@ -442,11 +446,16 @@ test.describe('dawcore: custom track-controls rows (#484)', () => {
     await expect.poll(async () => notDrawn(await rectOf(page, '#late-content'))).toBe(true);
   });
 
-  test('the page removes a custom-row track, then Undo: a strip row for the track', async ({
+  test('editor.removeTrack() of a custom-row track, then Undo: a strip row for the track', async ({
     page,
   }) => {
     const lead = await trackIdOf(page, '#lead');
-    await page.evaluate(() => document.querySelector('#lead')!.remove());
+    // #994: the page's own removal is gone for good (no step); the editor's
+    // removeTrack() is the user's edit, one step, and removes the element too.
+    await page.evaluate(
+      (id) => (document.querySelector('#editor') as unknown as Editor).removeTrack(id),
+      lead
+    );
     await waitForRows(page, TRACK_COUNT - 1);
     expect(await rowKind(page, lead)).toBeNull();
 

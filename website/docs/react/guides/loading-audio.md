@@ -106,10 +106,18 @@ function AddFiles() {
   const arrangement = useArrangement();
 
   const handleFiles = (files: File[]) => {
-    files
-      .filter((file) => file.type.startsWith('audio/'))
+    const audioFiles = files.filter((file) => file.type.startsWith('audio/'));
+    if (audioFiles.length === 0) return;
+    // The user's pick is one undo step, however many files it holds
+    arrangement.beginTransaction();
+    try {
       // A File is a source by identity; the track is named after the file
-      .forEach((file) => arrangement.addTrack(audioTrack({ src: file })));
+      for (const file of audioFiles) {
+        arrangement.addTrack(audioTrack({ src: file }), { undoable: true });
+      }
+    } finally {
+      arrangement.commitTransaction();
+    }
   };
 
   return (
@@ -122,6 +130,8 @@ function AddFiles() {
   );
 }
 ```
+
+What your app adds with `arrangement.addTrack(track)` is not an undo step: it is the page's content, like a project a DAW opens, and no Undo takes it out (it is written into every undo and redo state as well). Pass `{ undoable: true }` when the add is the user's own edit, such as a dropped or picked file or a "new track" button, and add the tracks of one drop inside `beginTransaction()` / `commitTransaction()` so that one Undo takes the whole drop out.
 
 `arrangement.removeTrack(id)` removes a track as an undo step; `arrangement.removeTrack(id, { undoable: false })` removes it for good (no undo brings it back), which suits a dropped file that could not be decoded. `arrangement.setTracks([])` removes every track and clears the undo history.
 
@@ -291,9 +301,8 @@ function MyEditor() {
         // An effect run again (StrictMode, Fast Refresh) must not add the track twice
         if (arrangement.getTracks().length === 0) {
           // 2. The clip names its audio and carries its peaks: drawn at once, playable once decoded
+          // Not an undo step: no Undo takes the loaded track out
           arrangement.addTrack(audioTrack({ src: '/audio/podcast.mp3', name: 'Podcast Episode', waveformData }));
-          // The first load is not an undo step
-          arrangement.clearHistory();
         }
         setPeaksSettled(true);
       });
@@ -353,7 +362,8 @@ The server must allow the cross-origin request (CORS); otherwise the source fail
 Pass the `File` itself as `src`; it is read with `file.arrayBuffer()`, so no blob URL is needed:
 
 ```tsx
-arrangement.addTrack(audioTrack({ src: file })); // named after the file, without its extension
+// Named after the file, without its extension. A file the user drops or picks is their edit: one undo step
+arrangement.addTrack(audioTrack({ src: file }), { undoable: true });
 ```
 
 ### AudioBuffer (Decoded Already)
@@ -407,7 +417,7 @@ function LoadingStatus() {
 
 After the first ready, `isReady` is false only while a later engine is being built (when `effects` changes identity or `zoomLevels` changes content), and true again as soon as that engine is attached, whatever is still loading. `onReady` and the event are not repeated then, nor after a StrictMode remount or an `<Activity>` hide and reveal.
 
-A page that has to load something before its tracks exist (MIDI with `loadMidiTracks`, peaks files) adds the tracks, calls `arrangement.clearHistory()` once, and renders the provider after that, as in [Using Pre-computed Waveforms](#using-pre-computed-waveforms).
+A page that has to load something before its tracks exist (MIDI with `loadMidiTracks`, peaks files) adds the tracks and renders the provider after that, as in [Using Pre-computed Waveforms](#using-pre-computed-waveforms). The tracks it adds are not undo steps, so no `clearHistory()` is needed.
 
 ### Custom Event
 

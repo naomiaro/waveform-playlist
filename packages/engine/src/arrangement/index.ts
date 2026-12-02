@@ -11,6 +11,7 @@ export type {
   MixerChangeOptions,
   RemoveClipOptions,
   RemoveTrackOptions,
+  AddClipOptions,
   AddTrackOptions,
 } from './types';
 export type { TrackMixerValues } from './mixer';

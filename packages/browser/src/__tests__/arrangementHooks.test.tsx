@@ -169,8 +169,9 @@ describe('useCreateArrangement', () => {
       return null;
     };
     render(<Probe />);
-    arrangement!.addTrack(track('A'));
-    arrangement!.addTrack(track('B'));
+    // #994: an add is no undo step unless asked; these two are the steps.
+    arrangement!.addTrack(track('A'), { undoable: true });
+    arrangement!.addTrack(track('B'), { undoable: true });
     arrangement!.undo();
     expect(arrangement!.canUndo).toBe(false);
     expect(arrangement!.getTracks().map((t) => t.id)).toEqual(['A']);

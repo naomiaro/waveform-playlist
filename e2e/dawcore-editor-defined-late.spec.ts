@@ -114,20 +114,18 @@ test.describe('dawcore: the editor finds its children on connect (#981)', () => 
     expect(premise.trackEnteredBeforeClips).toBe(true);
     await expectEverythingOnce(page);
     expect(errors).toEqual([]);
-    // Each late clip is an undo step, like an appended clip (#994 asks
-    // whether a page's arrivals should be steps at all): two Undos take the
-    // two clips out, one at a time.
-    const clipsAfterUndos = await page.evaluate(() => {
+    // Rule (#994): a late clip is no undo step, like any clip the page
+    // appends (until then each was one, and two Undos took the two clips out).
+    const afterUndo = await page.evaluate(() => {
       const editor = document.getElementById('editor') as unknown as EditorProbe & {
         undo(): void;
+        canUndo: boolean;
       };
-      const count = () => editor.engine?.getState().tracks[0]?.clips.length ?? -1;
+      const canUndo = editor.canUndo;
       editor.undo();
-      const afterOne = count();
-      editor.undo();
-      return [afterOne, count()];
+      return { canUndo, clips: editor.engine?.getState().tracks[0]?.clips.length ?? -1 };
     });
-    expect(clipsAfterUndos).toEqual([1, 0]);
+    expect(afterUndo).toEqual({ canUndo: false, clips: 2 });
   });
 
   test('markup set with innerHTML registers its children once, without errors', async ({

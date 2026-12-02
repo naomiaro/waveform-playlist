@@ -23,6 +23,7 @@ export type {
   MixerChangeOptions,
   RemoveClipOptions,
   RemoveTrackOptions,
+  AddClipOptions,
   AddTrackOptions,
   TrackMixerValues,
 } from './arrangement';

@@ -1,9 +1,8 @@
 /**
  * A <daw-clip> not defined yet when its <daw-track> entered arrives from its
- * own event once defined (#981), as one undo step, like a clip the page
- * appends. Whether a page's arrivals should be undo steps at all is #994 (a
- * no-step rule for late clips alone needed a per-editor mark that outlived
- * the load in six ways over three review rounds of #989, and was dropped).
+ * own event once defined (#981), with no undo step, like a clip the page
+ * appends (#994: what the page adds is not an undo step; until #994 it was
+ * one step, see the test's Rule comment).
  *
  * A MIDI track: happy-dom calls no attributeChangedCallback at an upgrade
  * (notes/testing.md), so the late clip's properties get no values from its
@@ -27,7 +26,7 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
-it('a clip defined after its track entered is one undo step, like an appended clip', async () => {
+it('a clip defined after its track entered is no undo step, like an appended clip', async () => {
   vi.stubGlobal('devicePixelRatio', 1);
   expect(customElements.get('daw-clip')).toBeUndefined();
   document.body.innerHTML =
@@ -41,7 +40,9 @@ it('a clip defined after its track entered is one undo step, like an appended cl
   await import('../elements/daw-clip');
   await nextTask();
   expect(editor.arrangement.getTracks()[0].clips).toHaveLength(1);
-  expect(editor.arrangement.canUndo).toBe(true);
+  // Rule (#994): the late clip was one undo step (canUndo true, and an Undo
+  // took the clip out); now no step, and no Undo takes it out.
+  expect(editor.arrangement.canUndo).toBe(false);
   editor.undo();
-  expect(editor.arrangement.getTracks()[0].clips).toHaveLength(0);
+  expect(editor.arrangement.getTracks()[0].clips).toHaveLength(1);
 });

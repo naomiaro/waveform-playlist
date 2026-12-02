@@ -59,7 +59,7 @@ describe('Arrangement.removeClip', () => {
 
   it('undoable: false removes it from the current state and no undo brings it back', () => {
     const a = createArrangement({ tracks: [track('T', [clip('c1', 0), clip('c2', 2 * RATE)])] });
-    a.addTrack(track('U', []));
+    a.addTrack(track('U', []), { undoable: true });
     a.removeClip('T', 'c2', { undoable: false });
     expect(clipIds(a, 'T')).toEqual(['c1']);
     a.undo(); // the addition of U
@@ -70,7 +70,7 @@ describe('Arrangement.removeClip', () => {
 
   it('undoable: false on a track that only a redo state holds: the redo brings the track back without the clip', () => {
     const a = createArrangement({ tracks: [track('A', [])] });
-    a.addTrack(track('T', [clip('c1', 0), clip('c2', 2 * RATE)]));
+    a.addTrack(track('T', [clip('c1', 0), clip('c2', 2 * RATE)]), { undoable: true });
     a.undo();
     const events: string[] = [];
     changesOf(a).onChange((e) => events.push(e.type));

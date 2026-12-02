@@ -308,7 +308,10 @@ describe.each(KINDS)('<$tag> linking', ({ tag, field }) => {
     const kickEl = editor.querySelector('#kick');
     const id = kickEl.trackId;
     kickEl.id = 'renamed';
-    kickEl.remove();
+    // #994: the page's removal of a <daw-track> is no longer an undo step (the
+    // Undo below brought the track back); editor.removeTrack() removes the
+    // element in the same task and is one.
+    editor.removeTrack(id);
     await vi.waitFor(() => expect(editor.tracks).toHaveLength(0));
     editor.engine.undo();
     await redrawn(el);

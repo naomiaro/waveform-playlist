@@ -52,8 +52,8 @@ function MidiPlayer() {
       .then((tracks) => {
         // An effect run again (StrictMode, Fast Refresh) must not add them twice
         if (arrangement.getTracks().length === 0) {
+          // Not undo steps: no Undo takes the loaded file out
           tracks.forEach((track) => arrangement.addTrack(track));
-          arrangement.clearHistory(); // the first load is not an undo step
         }
         setStatus('loaded');
       })
@@ -75,7 +75,7 @@ function MidiPlayer() {
 }
 ```
 
-The provider is rendered after the tracks are in because the playlist's [ready](/docs/react/guides/loading-audio#ready) happens once per mount and waits only for audio sources: a provider mounted over the empty arrangement would be ready at once. A dropped `.mid` file later is `loadMidiTracks(file, …)` followed by `arrangement.addTrack(track)` for each track, an undo step like any added track.
+The provider is rendered after the tracks are in because the playlist's [ready](/docs/react/guides/loading-audio#ready) happens once per mount and waits only for audio sources: a provider mounted over the empty arrangement would be ready at once. A dropped `.mid` file later is `loadMidiTracks(file, …)` followed by `arrangement.addTrack(track, { undoable: true })` for each track, inside `beginTransaction()` / `commitTransaction()`: the user's drop is one undo step (an add without `{ undoable: true }` is none).
 
 `sampleRate` is the rate the clips are positioned at: pass the rate of the `AudioContext` the playlist plays on. With the default Tone.js adapter that is `getGlobalAudioContext().sampleRate` from `@waveform-playlist/playout`, as here; with `createAdapter`, the rate of your adapter's context. A fixed number is wrong on hardware that runs at another rate: the provider's [`sampleRate` prop](/docs/react/api/providers/web-audio-provider#samplerate) only requests a rate, and the context can run at another one.
 
@@ -93,6 +93,8 @@ const tracks = await loadMidiTracks(file, {
   sampleRate: audioContext.sampleRate,
   signal: controller.signal,
 });
+// The app's content: no undo step. For a file the user dropped, pass
+// { undoable: true } inside beginTransaction() / commitTransaction().
 tracks.forEach((track) => arrangement.addTrack(track));
 ```
 
@@ -286,10 +288,11 @@ editor.loadMidi(source: string | File, options?: MidiLoadOptions): Promise<MidiL
 interface MidiLoadOptions {
   startTime?: number;       // Timeline position in seconds (default 0)
   signal?: AbortSignal;     // Cancels the fetch, the parse and the tracks waiting to enter — see "AbortSignal Scope" below
+  undoable?: boolean;       // Left out: the call is one undo step for all its tracks (a user's load). false: no step, for content the page loads itself
 }
 
 interface MidiLoadResult {
-  readonly trackIds: readonly string[];
+  readonly trackIds: readonly string[]; // The ids of the tracks added (no <daw-track> element is created), in MIDI track order
   readonly bpm: number;
   readonly timeSignature: readonly [number, number];
   readonly duration: number;
@@ -313,7 +316,7 @@ interface MidiLoadResult {
 
 ### Cleanup-on-Failure
 
-If any per-track creation fails, every track the call added is removed (`addTrack` creates no `<daw-track>` element since #848; a track whose `addTrack` rejected never entered). No orphan tracks are left on partial failure. The removals make no undo step, so the editor is as it was before the call. `options.signal` cancels the call (the fetch, the parse and the tracks waiting to enter) the same way, rejecting with the signal's `reason`.
+If any per-track creation fails, every track the call added is removed (`addTrack` creates no `<daw-track>` element since #848; a track whose `addTrack` rejected never entered). No orphan tracks are left on partial failure. A call's tracks enter as one undo step, and the removals make none, so that step then changes nothing and is dropped: the tracks and the undo steps are as they were before the call (a Redo list the step cleared stays cleared). `options.signal` cancels the call (the fetch, the parse and the tracks waiting to enter) the same way, rejecting with the signal's `reason`.
 
 ### AbortSignal Scope
 

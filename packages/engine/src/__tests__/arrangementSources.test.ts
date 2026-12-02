@@ -126,7 +126,7 @@ afterEach(() => {
 describe('sources retained by mixer history', () => {
   it('releases a redo-only source after a mixer edit and keeps a source still in use', async () => {
     const { arrangement, loads } = await setup([track('keep', [loading('shared', 'shared')])]);
-    arrangement.addTrack(track('redo', [loading('orphan', 'orphan')]));
+    arrangement.addTrack(track('redo', [loading('orphan', 'orphan')]), { undoable: true });
     await flush();
     arrangement.undo();
 
@@ -143,13 +143,15 @@ describe('sources retained by mixer history', () => {
 
   it('delivers the mixer edit before an abort listener adds a replacement track', async () => {
     const { arrangement, loads } = await setup([track('keep', [])]);
-    arrangement.addTrack(track('redo', [loading('orphan', 'orphan')]));
+    arrangement.addTrack(track('redo', [loading('orphan', 'orphan')]), { undoable: true });
     await flush();
     arrangement.undo();
 
     const first = loads.of('orphan')[0];
     first.signal.addEventListener('abort', () => {
-      arrangement.addTrack(track('replacement', [loading('replacement', 'orphan')]));
+      arrangement.addTrack(track('replacement', [loading('replacement', 'orphan')]), {
+        undoable: true,
+      });
     });
     const changes: string[] = [];
     arrangement.subscribe(({ type }) => changes.push(type));
@@ -187,7 +189,7 @@ describe('sources retained by mixer history', () => {
 
   it('keeps the redo source if a mixer gesture returns to its original value', async () => {
     const { arrangement, loads } = await setup([track('keep', [])]);
-    arrangement.addTrack(track('redo', [loading('pending', 'pending')]));
+    arrangement.addTrack(track('redo', [loading('pending', 'pending')]), { undoable: true });
     await flush();
     arrangement.undo();
 
@@ -224,7 +226,7 @@ describe('sources retained by mixer history', () => {
     'releases a source held by a mixer gesture when %s ends it',
     async (endGesture) => {
       const { arrangement, loads } = await setup([track('keep', [])]);
-      arrangement.addTrack(track('redo', [loading('orphan', 'orphan')]));
+      arrangement.addTrack(track('redo', [loading('orphan', 'orphan')]), { undoable: true });
       await flush();
       arrangement.undo();
 
@@ -314,7 +316,7 @@ describe('which sources are loaded', () => {
 
   it('a redo step names its sources; the edit that clears the redo stack lets go of them', async () => {
     const { arrangement, loads } = await setup([track('B', [clip('b1', 0)])]);
-    arrangement.addTrack(track('A', [loading('L', 'a.opus')]));
+    arrangement.addTrack(track('A', [loading('L', 'a.opus')]), { undoable: true });
     await flush();
     arrangement.undo();
     expect(clipsOf(arrangement, 'A')).toEqual([]);
@@ -572,7 +574,7 @@ describe('the switch reaches every state the arrangement can return to', () => {
 
   it('a track added with a pending clip, undo, redo, then the arrival', async () => {
     const { arrangement, loads } = await setup([track('B', [clip('b1', 0)])]);
-    arrangement.addTrack(track('A', [loading('L', 'a.opus')]));
+    arrangement.addTrack(track('A', [loading('L', 'a.opus')]), { undoable: true });
     await flush();
     arrangement.undo();
     arrangement.redo();
@@ -590,7 +592,7 @@ describe('the switch reaches every state the arrangement can return to', () => {
 
   it('an arrival while the clip is only in a redo state: redo brings it back loaded, with no notification at the arrival', async () => {
     const { arrangement, loads } = await setup([track('B', [clip('b1', 0)])]);
-    arrangement.addTrack(track('A', [loading('L', 'a.opus')]));
+    arrangement.addTrack(track('A', [loading('L', 'a.opus')]), { undoable: true });
     await flush();
     arrangement.undo();
     const told = vi.fn();
@@ -1122,6 +1124,44 @@ describe('an engine playing the arrangement', () => {
     await flush();
     expect(adapter.calls).toEqual([]);
     expect(events).not.toHaveBeenCalled();
+    engine.dispose();
+  });
+});
+
+describe('what the page or the app adds is no undo step (#994)', () => {
+  it('an added loading clip is fetched once, and an Undo of an earlier edit keeps it wanted', async () => {
+    const { arrangement, loads } = await setup([track('A', [clip('a1', 0)])]);
+    arrangement.moveClip('A', 'a1', SECOND);
+    arrangement.addClip('A', loading('L', 'late.opus', 4));
+    await flush();
+    expect(loads.of('late.opus')).toHaveLength(1);
+
+    arrangement.undo();
+    await flush();
+    expect(loads.of('late.opus')).toHaveLength(1);
+    expect(loads.of('late.opus')[0].signal.aborted).toBe(false);
+    expect(statusOf(arrangement, 'late.opus')).toBe('pending');
+
+    loads.of('late.opus')[0].resolve(fakeBuffer());
+    await flush();
+    expect(isLoaded(clipOf(arrangement, 'A', 'L'))).toBe(true);
+    arrangement.redo();
+    expect(isLoaded(clipOf(arrangement, 'A', 'L'))).toBe(true);
+  });
+
+  it('an engine sends an added track once, and an Undo of an earlier edit does not take it out', () => {
+    const adapter = recordingAdapter();
+    const engine = new EditorEngine({ adapter, sampleRate: RATE });
+    engine.setTracks([track('A', [clip('a1', 0)])] as ClipTrack[]);
+    engine.moveClip('A', 'a1', SECOND);
+    adapter.reset();
+    engine.addTrack(track('B', [clip('b1', 0)]) as ClipTrack);
+    expect(adapter.calls.map((c) => c.method)).toEqual(['addTrack']);
+
+    adapter.reset();
+    engine.undo();
+    expect(adapter.calls.map((c) => [c.method, c.args[0]])).toEqual([['updateTrack', 'A']]);
+    expect(engine.getState().tracks.map((t) => t.id)).toEqual(['A', 'B']);
     engine.dispose();
   });
 });

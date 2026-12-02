@@ -66,17 +66,26 @@ const three = () =>
       '<daw-track name="B"></daw-track><daw-track name="C"></daw-track>'
   );
 
-/** A page track whose arrival is an undo step, with one clip; returns it and the editor. */
-async function lateTrack(): Promise<{ ed: Editor; own: Arrangement; late: El; clip: El }> {
+/**
+ * A page track with one clip, which the app then removes through the own
+ * arrangement (one undo step): its element shows detached, and an Undo of
+ * that removal would bring the track back. #994: a page track's arrival is no
+ * longer an undo step, so this helper no longer leaves the arrival for the
+ * test to undo (an Undo now takes nothing out).
+ */
+async function detachedLate(): Promise<{ ed: Editor; own: Arrangement; late: El; clip: El }> {
   const ed = await three();
   const own: Arrangement = ed.arrangement;
-  own.setTrackVolume(own.getTracks()[0].id, 0.3); // an edit first: the arrival is a step
   const late: El = document.createElement('daw-track');
   late.setAttribute('name', 'Late');
   late.innerHTML = '<daw-clip src="/b.wav"></daw-clip>';
   ed.appendChild(late);
   await tick(3);
   await settle(ed);
+  own.removeTrack(late.trackId);
+  await tick(2);
+  expect(isDetached(late)).toBe(true);
+  expect(own.canUndo).toBe(true);
   return { ed, own, late, clip: late.querySelector('daw-clip') };
 }
 
@@ -98,31 +107,35 @@ describe('review round 2 of #848 PR 3', () => {
     expect(where(own, clip.clipId)).toEqual(['B']);
   });
 
-  it('M2: a detached track removed while a handed-in arrangement is set does not come back on Redo', async () => {
-    const { ed, own, late } = await lateTrack();
-    own.undo(); // the arrival of Late
+  // #994: these two undid Late's arrival to detach it and checked that a Redo
+  // did not bring back what the page removed meanwhile. The arrival is no
+  // step now; Late is detached by the app's removal (detachedLate), and the
+  // Undo of that removal is what must not bring it back.
+  it('M2: a detached track removed while a handed-in arrangement is set does not come back on Undo', async () => {
+    const { ed, own, late } = await detachedLate();
     ed.arrangement = other();
     late.remove();
     await tick(3);
     ed.arrangement = null;
     await tick(3);
-    while (own.canRedo) own.redo();
+    while (own.canUndo) own.undo();
     expect(own.getTracks().map((t) => t.name)).not.toContain('Late');
   });
 
-  it('M2: a clip of a detached track removed while handed in does not come back on Redo', async () => {
-    const { ed, own, clip } = await lateTrack();
-    own.undo();
+  it('M2: a clip of a detached track removed while handed in does not come back on Undo', async () => {
+    const { ed, own, clip } = await detachedLate();
     ed.arrangement = other();
     clip.remove();
     await tick(3);
     ed.arrangement = null;
     await tick(3);
-    while (own.canRedo) own.redo();
+    expect(own.getTracks().map((t) => t.name)).not.toContain('Late');
+    while (own.canUndo) own.undo();
+    expect(own.getTracks().map((t) => t.name)).toContain('Late'); // the Undo brought it back
     expect(where(own, clip.clipId)).toEqual([]);
   });
 
-  it('L2: an Undo made while the editor is out of the page shows as detached once it is back', async () => {
+  it('L2: a Redo made while the editor is out of the page shows as detached once it is back', async () => {
     const ed = await mount('<daw-track name="A" kind="midi"></daw-track>');
     const own: Arrangement = ed.arrangement;
     own.setTrackVolume(own.getTracks()[0].id, 0.2);
@@ -131,9 +144,17 @@ describe('review round 2 of #848 PR 3', () => {
     late.setAttribute('kind', 'midi');
     ed.appendChild(late);
     await tick(3);
+    // #994: a page track's arrival is no longer an undo step (this test undid
+    // it while the editor was out of the page). The app's removal through the
+    // arrangement is one step: removed and undone in the page, then redone
+    // while the editor is out of it.
+    own.removeTrack(late.trackId);
+    own.undo();
+    await tick(2);
+    expect(isDetached(late)).toBe(false);
     const parent = ed.parentElement;
     ed.remove();
-    own.undo(); // Late's arrival, while out of the page
+    own.redo(); // Late's removal, while out of the page
     parent.appendChild(ed);
     await tick(4);
     expect(isDetached(late)).toBe(true);
@@ -193,17 +214,24 @@ describe('review round 2 of #848 PR 3', () => {
   });
 
   it('a clip moved into a detached page track while handed in is refused (daw-clip-error)', async () => {
-    const { ed, own, late } = await lateTrack();
+    // #994: Late's arrival is no longer an undo step (this test undid it);
+    // the app's removal through the own arrangement detaches it (detachedLate).
+    const { ed, own, late } = await detachedLate();
     const A = ed.querySelector('daw-track');
     const clip: El = A.querySelector('daw-clip');
-    own.undo(); // the arrival of Late: detached
+    expect(own.getTracks().map((t) => t.name)).not.toContain('Late');
     ed.arrangement = other();
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const errors: unknown[] = [];
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const errors: Array<{ error: Error }> = [];
     ed.addEventListener('daw-clip-error', (e: CustomEvent) => errors.push(e.detail));
     late.appendChild(clip);
     await tick(3);
     expect(errors).toHaveLength(1);
+    // The refusal of a move into a track the arrangement does not hold.
+    expect(errors[0].error.message).toMatch(/is not in the arrangement/);
+    expect(
+      warn.mock.calls.some(([m]) => /cannot move into <daw-track> "Late"/.test(String(m)))
+    ).toBe(true);
     expect(where(own, clip.clipId)).toEqual(['A']);
   });
 

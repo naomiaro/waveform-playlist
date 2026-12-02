@@ -69,6 +69,7 @@ import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { MicrophoneIcon, SpeakerHighIcon } from '@phosphor-icons/react';
 import { FileDropZone } from '../FileDropZone';
 import { FailedDropsAlert, useFailedDrops } from './FailedDrops';
+import { addUserTracks } from './addUserTracks';
 
 const Container = styled.div`
   max-width: 1400px;
@@ -539,7 +540,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   const handleFiles = useCallback(
     (files: File[]) => {
       const audioFiles = files.filter(file => file.type.startsWith('audio/'));
-      audioFiles.forEach((file) => arrangement.addTrack(audioTrack({ src: file })));
+      addUserTracks(arrangement, audioFiles.map((file) => audioTrack({ src: file })));
     },
     [arrangement]
   );
@@ -784,7 +785,8 @@ export function RecordingExample() {
       volume: 1.0,
       pan: 0,
     });
-    arrangement.addTrack(newTrack);
+    // The user's "new track": one undo step (#994: an add is none unless asked)
+    arrangement.addTrack(newTrack, { undoable: true });
     setSelectedTrackId(newTrack.id);
   }, [arrangement]);
 

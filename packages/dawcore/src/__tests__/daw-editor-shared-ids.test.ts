@@ -11,6 +11,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vite
 import { createArrangement } from '@waveform-playlist/engine';
 import {
   appendTrackElement,
+  makeAudioFile,
   makeFakeAdapter,
   mountEditor,
   stubFetch,
@@ -40,6 +41,17 @@ afterEach(() => {
 type Any = any;
 const NOTES = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
 const ids = (a: Any) => a.getTracks().map((t: Any) => t.id);
+/**
+ * A track the editor adds as one undo step, on the arrangement played: one
+ * file through `loadFiles()`. #994: `editor.addTrack()` is no longer an undo
+ * step, so the tests whose Undo took such a track out load a file instead.
+ */
+async function loadOneFile(editor: Any, name: string): Promise<string> {
+  stubPeakPipeline(editor);
+  const { loaded } = await editor.loadFiles([makeAudioFile(name + '.wav')]);
+  expect(loaded).toHaveLength(1);
+  return loaded[0];
+}
 
 async function sharedSetup() {
   const editor: Any = await mountEditor();
@@ -90,7 +102,9 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
     await vi.waitFor(() => expect(ids(own)).not.toContain(id));
     expect(ids(handed)).toContain(id);
     expect(editor.tracks.map((t: Any) => t.trackId)).toContain(id);
-    expect(own.canUndo).toBe(true);
+    // Rule (#994): the page's removal was one undo step on the own
+    // arrangement (canUndo true); now it is no step, also while handed in.
+    expect(own.canUndo).toBe(false);
     // What the editor keeps by id stays with the track played.
     expect(editor._extras.has(id)).toBe(true);
   });
@@ -206,7 +220,9 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
     it("allow-undone: a track the played arrangement's Undo took out is removed for good, as on the own one", async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const { editor, handed } = await freshHandedIn();
-      const added: string = await editor.addTrack({ name: 'Late', midi: { notes: NOTES } });
+      // #994: editor.addTrack() is no longer an undo step (the Undo below took
+      // it out); a loadFiles() call is one (loadOneFile).
+      const added = await loadOneFile(editor, 'Late');
       expect(ids(handed)).toContain(added);
       handed.undo();
       expect(ids(handed)).not.toContain(added);
@@ -221,8 +237,11 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const editor: Any = await mountEditor();
       const own = editor.arrangement;
-      const late: string = await editor.addTrack({ name: 'Late', midi: { notes: NOTES } });
+      // #994: editor.addTrack() is no longer an undo step (the Undo below took
+      // nothing out); a loadFiles() call is one (loadOneFile).
+      const late = await loadOneFile(editor, 'Late');
       own.undo();
+      expect(ids(own)).not.toContain(late);
       editor.arrangement = createArrangement({ tracks: [] });
       await tick(2);
       editor.removeTrack(late);
@@ -239,8 +258,11 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
     it("with the own arrangement played, a handed-in arrangement's undone track is refused", async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const { editor, handed } = await freshHandedIn();
-      const added: string = await editor.addTrack({ name: 'Late', midi: { notes: NOTES } });
+      // #994: editor.addTrack() is no longer an undo step (the Undo below took
+      // it out); a loadFiles() call is one (loadOneFile).
+      const added = await loadOneFile(editor, 'Late');
       handed.undo();
+      expect(ids(handed)).not.toContain(added);
       editor.arrangement = null;
       await tick(2);
       editor.removeTrack(added);
@@ -255,12 +277,14 @@ describe('a handed-in arrangement sharing the page tracks ids', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const editor: Any = await mountEditor();
       const own = editor.arrangement;
-      const id: string = await editor.addTrack({ name: 'Late', midi: { notes: NOTES } });
+      // #994: editor.addTrack() is no longer an undo step (the second Undo
+      // below took it out); a loadFiles() call is one (loadOneFile).
+      const id = await loadOneFile(editor, 'Late');
       editor.removeTrack(id);
       await tick(2);
       own.undo(); // the track is back, with no extras
       editor.updateTrack(id, { renderMode: 'spectrogram' }); // extras again, outside an entry
-      own.undo(); // the add: the track is out
+      own.undo(); // the load: the track is out
       expect(ids(own)).not.toContain(id);
       editor.removeTrack(id);
       await tick(2);

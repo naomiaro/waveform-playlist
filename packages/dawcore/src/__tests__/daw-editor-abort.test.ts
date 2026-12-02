@@ -258,7 +258,7 @@ describe('loadFiles(files, { signal }) (D5)', () => {
     return f;
   };
 
-  it('an abort rejects, skips the files not started and removes the tracks it added for good', async () => {
+  it('an abort rejects and removes every track it added for good, the files queued with it included', async () => {
     const { ed, fake } = await setup('');
     fake.holdDecode('');
     ed.arrangement.addTrack({ ...createTrack({ name: 'Before', clips: [] }), id: 'before' });
@@ -266,9 +266,13 @@ describe('loadFiles(files, { signal }) (D5)', () => {
     const c = new AbortController();
     const o = outcomeOf(ed.loadFiles([file('one.wav'), file('two.wav')], { signal: c.signal }));
     await tick(4);
+    // Rule (#994): the files entered one after another (only 'one' was in
+    // here, and the abort skipped 'two', not started); now a call's files are
+    // queued at once and enter together, as one undo step.
     expect(ed.arrangement.getTracks().map((t: { name: string }) => t.name)).toEqual([
       'Before',
       'one',
+      'two',
     ]);
     c.abort();
     await tick(4);
@@ -313,21 +317,25 @@ describe('review round 3', () => {
     return f;
   };
 
-  it('a swap ends loadFiles() as a disconnect does: the file loading stays, the rest fail and enter nowhere', async () => {
+  it('a swap ends loadFiles() as a disconnect does: the files loading (all of the call, entered together) stay', async () => {
     const { ed, fake } = await setup('');
     const own = ed.arrangement;
     fake.holdDecode('');
     const o = ed.loadFiles([file('one.wav'), file('two.wav')]);
     await tick(4);
-    expect(own.getTracks().map((t: { name: string }) => t.name)).toEqual(['one']);
+    // Rule (#994): only 'one' had entered here, and after the swap 'two'
+    // (not started) failed and entered nowhere (loaded 1, failed ['two.wav']).
+    // Now a call's files enter together, so both are loading at the swap:
+    // both stay and are reported loaded.
+    expect(own.getTracks().map((t: { name: string }) => t.name)).toEqual(['one', 'two']);
     const h = handed();
     ed.arrangement = h;
     const result = await o;
-    expect(result.loaded).toHaveLength(1);
-    expect(result.failed.map((f: { file: File }) => f.file.name)).toEqual(['two.wav']);
+    expect(result.loaded).toHaveLength(2);
+    expect(result.failed).toEqual([]);
     await tick(4);
     expect(h.getTracks().map((t) => t.name)).toEqual(['H']);
-    expect(own.getTracks().map((t: { name: string }) => t.name)).toEqual(['one']);
+    expect(own.getTracks().map((t: { name: string }) => t.name)).toEqual(['one', 'two']);
   });
 
   it('a swap before the first file has entered: it fails and enters nowhere', async () => {

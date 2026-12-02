@@ -172,8 +172,9 @@ const arrangement = useCreateArrangement(() => [
 // Where each file is (pending, loaded, failed), and arrangement.retry(src)
 const { pendingCount, failedCount } = useArrangementSources(arrangement);
 
-// Add a dropped file (below the provider, useArrangement() returns the same arrangement)
-arrangement.addTrack(audioTrack({ src: file }));
+// Add a dropped file: the user's edit, so one undo step (an add is none unless
+// asked; below the provider, useArrangement() returns the same arrangement)
+arrangement.addTrack(audioTrack({ src: file }), { undoable: true });
 
 // Playback controls
 const { play, pause, stop, seekTo } = usePlaybackControls();

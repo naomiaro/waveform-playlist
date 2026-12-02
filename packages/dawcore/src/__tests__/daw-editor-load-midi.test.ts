@@ -202,14 +202,16 @@ describe('<daw-editor>.loadMidi', () => {
   });
 
   it('cleans up successfully-created tracks when one fails', async () => {
-    // Two tracks parsed; we intercept addTrack to reject the second one.
+    // Two tracks parsed; we intercept _addTrack to reject the second one.
+    // #994: loadMidi calls the internal _addTrack (its tracks share one undo
+    // step), not addTrack; the spy passes the call's group through.
     mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
-    const originalAddTrack = editor.addTrack.bind(editor);
+    const originalAddTrack = editor._addTrack.bind(editor);
     let callCount = 0;
-    editor.addTrack = vi.fn(async (config) => {
+    editor._addTrack = vi.fn(async (config, options, group) => {
       callCount += 1;
       if (callCount === 2) throw new Error('synthetic — track 2 failed');
-      return originalAddTrack(config);
+      return originalAddTrack(config, options, group);
     });
 
     await expect(editor.loadMidi('/midi/partial.mid')).rejects.toThrow(/track 2 failed/);
@@ -219,17 +221,18 @@ describe('<daw-editor>.loadMidi', () => {
 
   it('cleanup waits for late settlements (allSettled, not all)', async () => {
     mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
-    const originalAddTrack = editor.addTrack.bind(editor);
+    // #994: loadMidi calls the internal _addTrack, not addTrack.
+    const originalAddTrack = editor._addTrack.bind(editor);
     let lateId: string | null = null;
     let callCount = 0;
-    editor.addTrack = vi.fn(async (config) => {
+    editor._addTrack = vi.fn(async (config, options, group) => {
       callCount += 1;
       if (callCount === 1) {
-        // First addTrack call rejects synchronously.
+        // First _addTrack call rejects synchronously.
         throw new Error('synthetic — track 0 fails fast');
       }
       // Second resolves after a microtask tick — proving cleanup waits.
-      const id = await originalAddTrack(config);
+      const id = await originalAddTrack(config, options, group);
       lateId = id;
       return id;
     });
@@ -242,7 +245,8 @@ describe('<daw-editor>.loadMidi', () => {
   it('summarizes multi-track failures and warns each subsequent rejection', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 3 }));
-    editor.addTrack = vi.fn(async () => {
+    // #994: loadMidi calls the internal _addTrack, not addTrack.
+    editor._addTrack = vi.fn(async () => {
       throw new Error('synthetic — all tracks fail');
     });
 
@@ -300,13 +304,19 @@ describe('<daw-editor>.loadMidi', () => {
 
     it('the cleanup after a failure leaves no undo step: an Undo does not bring a track back', async () => {
       mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
-      editor.arrangement!.addTrack({ ...createTrack({ name: 'Before', clips: [] }), id: 'before' });
-      const originalAddTrack = editor.addTrack.bind(editor);
+      // #994: an app's arrangement.addTrack() is no longer an undo step; this
+      // one asks for one, so that the Undo below has a step to undo.
+      editor.arrangement!.addTrack(
+        { ...createTrack({ name: 'Before', clips: [] }), id: 'before' },
+        { undoable: true }
+      );
+      // #994: loadMidi calls the internal _addTrack, not addTrack.
+      const originalAddTrack = editor._addTrack.bind(editor);
       let calls = 0;
-      editor.addTrack = vi.fn(async (config) => {
+      editor._addTrack = vi.fn(async (config, options, group) => {
         calls += 1;
         if (calls === 2) throw new Error('synthetic — track 1 fails');
-        return originalAddTrack(config);
+        return originalAddTrack(config, options, group);
       });
       await expect(editor.loadMidi('/midi/partial.mid')).rejects.toThrow(/track 1 fails/);
       expect(editor.arrangement!.getTracks().map((t) => t.name)).toEqual(['Before']);
@@ -321,11 +331,12 @@ describe('<daw-editor>.loadMidi', () => {
     const x = createArrangement();
     editor.arrangement = x;
     await new Promise((r) => setTimeout(r, 0));
-    const original = editor.addTrack.bind(editor);
+    // #994: loadMidi calls the internal _addTrack, not addTrack.
+    const original = editor._addTrack.bind(editor);
     let calls = 0;
-    editor.addTrack = vi.fn((config, options) => {
+    editor._addTrack = vi.fn((config, options, group) => {
       calls += 1;
-      if (calls === 1) return original(config, options);
+      if (calls === 1) return original(config, options, group);
       // The second never enters: it ends with the signal.
       return new Promise<string>((_, reject) =>
         options?.signal?.addEventListener('abort', () => reject(options.signal!.reason))
@@ -341,5 +352,36 @@ describe('<daw-editor>.loadMidi', () => {
     expect(x.getTracks()).toHaveLength(0);
     // A track of an arrangement not played: the editor announces nothing for it.
     expect(removed).toEqual([]);
+  });
+});
+
+describe('<daw-editor>.loadMidi and the undo history (#994)', () => {
+  let editor: DawEditorElement;
+
+  beforeEach(() => {
+    mockParseMidiUrl.mockReset();
+    editor = document.createElement('daw-editor') as DawEditorElement;
+    editor.adapter = makeMockAdapter() as any;
+    document.body.appendChild(editor);
+  });
+
+  afterEach(() => {
+    editor.remove();
+  });
+
+  it('one call is one undo step for all its tracks', async () => {
+    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 3 }));
+    await editor.loadMidi('/midi/multi.mid');
+    expect(editor.tracks).toHaveLength(3);
+    editor.arrangement!.undo();
+    expect(editor.tracks).toHaveLength(0);
+    expect(editor.arrangement!.canUndo).toBe(false);
+  });
+
+  it('{ undoable: false } adds the tracks with no step (the page’s own content)', async () => {
+    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
+    await editor.loadMidi('/midi/multi.mid', { undoable: false });
+    expect(editor.tracks).toHaveLength(2);
+    expect(editor.arrangement!.canUndo).toBe(false);
   });
 });

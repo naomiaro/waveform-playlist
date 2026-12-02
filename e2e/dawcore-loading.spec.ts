@@ -19,7 +19,7 @@ interface EditorProbe {
   shadowRoot: ShadowRoot | null;
   engine: { getState(): { tracks: ReadonlyArray<{ id: string; name: string }> } } | null;
   _arrangement: { sources: { getSnapshot(): { isLoading: boolean } } };
-  addTrack(config: unknown): Promise<string>;
+  addTrack(config: unknown, options?: { undoable?: boolean }): Promise<string>;
   updateTrack(trackId: string, partial: unknown): void;
   retryTrack(trackId: string): void;
 }
@@ -73,7 +73,7 @@ test.describe('dawcore loading through the arrangement (#848)', () => {
     expect(await names(page)).toEqual(before);
   });
 
-  test('after a volume change and an added track, Undo takes back the track, then the volume', async ({
+  test("after a volume change and a user's addTrack({ undoable: true }), Undo takes back the track, then the volume", async ({
     page,
   }) => {
     await page.evaluate(() => {
@@ -83,10 +83,12 @@ test.describe('dawcore loading through the arrangement (#848)', () => {
     });
     await page.evaluate(
       (src) =>
-        (document.querySelector('daw-editor') as unknown as EditorProbe).addTrack({
-          name: 'Added',
-          clips: [{ src, duration: 2 }],
-        }),
+        // #994: an add from the page's script is no undo step unless asked; a
+        // user's "Add track" asks for one.
+        (document.querySelector('daw-editor') as unknown as EditorProbe).addTrack(
+          { name: 'Added', clips: [{ src, duration: 2 }] },
+          { undoable: true }
+        ),
       KICK
     );
     expect(await names(page)).toContain('Added');

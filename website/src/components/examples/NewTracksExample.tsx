@@ -36,6 +36,7 @@ import { audioTrack } from '@waveform-playlist/core';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { FileDropZone } from '../FileDropZone';
 import { FailedDropsAlert, useFailedDrops } from './FailedDrops';
+import { addUserTracks } from './addUserTracks';
 
 const Container = styled.div`
   max-width: 1400px;
@@ -91,7 +92,7 @@ export function NewTracksExample() {
     (files: File[]) => {
       const audioFiles = files.filter((file) => file.type.startsWith('audio/'));
       // The track is named after the file, without its extension
-      audioFiles.forEach((file) => arrangement.addTrack(audioTrack({ src: file })));
+      addUserTracks(arrangement, audioFiles.map((file) => audioTrack({ src: file })));
     },
     [arrangement]
   );

@@ -294,10 +294,8 @@ describe('<daw-editor> controls rows (#484)', () => {
     expect(lastAssign(hiddenSlot(editor))).toEqual([a]);
   });
 
-  it('a detached track (Undo of its arrival) with content: no row; in the hidden slot, not the trailing one', async () => {
+  it('a detached track (its track removed through the arrangement) with content: no row; in the hidden slot, not the trailing one', async () => {
     const { editor, b } = await mounted('<daw-track id="b" name="B" kind="midi"></daw-track>');
-    // An edit first: a page track entering an empty history is no undo step.
-    editor.updateTrack(b.trackId, { volume: 0.5 });
     const late: Any = document.createElement('daw-track');
     late.setAttribute('kind', 'midi');
     late.appendChild(controlsChild());
@@ -305,7 +303,10 @@ describe('<daw-editor> controls rows (#484)', () => {
     await tick(3);
     await drawn(editor);
     expect(rowSlot(editor, late.trackId)).not.toBeNull();
-    editor._arrangement.undo(); // the arrival
+    // #994: a page track's arrival is no longer an undo step, so an Undo of
+    // it no longer detaches the element; the app's removal through the
+    // arrangement does (the element stays in the page).
+    editor._arrangement.removeTrack(late.trackId);
     await drawn(editor);
     expect(editor._trackLinkState(late.trackId)).toBe('detached');
     expect(rowOf(editor, late.trackId)).toBeNull();
@@ -326,11 +327,14 @@ describe('<daw-editor> controls rows (#484)', () => {
     expect(lastAssign(hiddenSlot(editor))).toEqual([a]);
   });
 
-  it('the page removes a custom-row track, then Undo: a strip row, no error', async () => {
+  it('editor.removeTrack() of a custom-row track, then Undo: a strip row, no error', async () => {
     const errors = vi.spyOn(console, 'error');
     const { editor, a } = await mounted();
     const id = a.trackId;
-    a.remove();
+    // #994: the page's removal of a <daw-track> is no longer an undo step (an
+    // Undo brought the track back without its element); editor.removeTrack()
+    // removes the element and is one step, so its Undo does.
+    editor.removeTrack(id);
     await drawn(editor);
     expect(rowOf(editor, id)).toBeNull();
     editor._arrangement.undo();
@@ -365,7 +369,10 @@ describe('<daw-editor> controls rows (#484)', () => {
   it('the element of a track an Undo brought back, inserted again: its row is custom', async () => {
     const { editor, a } = await mounted();
     const id = a.trackId;
-    a.remove();
+    // #994: the page's removal is no longer an undo step; editor.removeTrack()
+    // removes the element and is one, so its Undo brings the track back
+    // without its element.
+    editor.removeTrack(id);
     await drawn(editor);
     editor.undo();
     await drawn(editor);

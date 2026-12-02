@@ -839,7 +839,8 @@ function RecordingExample() {
   // addTrack is synchronous: the next take finds the track
   const handleAddTrack = useCallback(() => {
     const newTrack = createTrack({ name: `Track ${arrangement.getTracks().length + 1}` });
-    arrangement.addTrack(newTrack);
+    // The user's "new track": one undo step (an add without the option is none)
+    arrangement.addTrack(newTrack, { undoable: true });
     setSelectedTrackId(newTrack.id);
   }, [arrangement]);
 

@@ -921,7 +921,8 @@ const arrangement = useCreateArrangement(() => [
   audioTrack({ src: '/audio/vocals.mp3', name: 'Vocals' }),          // a LoadingClip: drawn once loaded
   audioTrack({ src: '/audio/drums.mp3', name: 'Drums', duration: 30 }), // with a duration: a placeholder at once
 ]);
-// A dropped file: arrangement.addTrack(audioTrack({ src: file }))
+// A dropped file: arrangement.addTrack(audioTrack({ src: file }), { undoable: true }) (a user's edit: one undo step;
+//   the files of one drop inside beginTransaction()/commitTransaction()). Without the option an add is no undo step
 // A failed source: useArrangementSources(arrangement).sources.get(src)?.error; arrangement.retry(src)
 <WebAudioProvider arrangement={arrangement}><Waveform /></WebAudioProvider>
 ```
@@ -1641,7 +1642,7 @@ interface LoadMidiTracksOptions {
 }
 ```
 
-Each track has `kind: 'midi'`, and every call makes new track and clip ids. To play them under `WebAudioProvider`, add each to the arrangement (`arrangement.addTrack(track)`), call `arrangement.clearHistory()` once so the first load is not an undo step, and render the provider after that (its ready waits only for audio sources, not for your load). A URL that does not answer with an OK status rejects with `Failed to fetch MIDI file <url>: <status>`, with the status text after the code when there is one (`Failed to fetch MIDI file /missing.mid: 404 Not Found`); data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
+Each track has `kind: 'midi'`, and every call makes new track and clip ids. To play them under `WebAudioProvider`, add each to the arrangement (`arrangement.addTrack(track)`: not an undo step, so no Undo takes the loaded file out; pass `{ undoable: true }` for a file the user drops or picks), and render the provider after that (its ready waits only for audio sources, not for your load). A URL that does not answer with an OK status rejects with `Failed to fetch MIDI file <url>: <status>`, with the status text after the code when there is one (`Failed to fetch MIDI file /missing.mid: 404 Not Found`); data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
 
 ### parseMidiFile / parseMidiUrl
 
@@ -1685,6 +1686,7 @@ loadMidi(source: string | File, options?: MidiLoadOptions): Promise<MidiLoadResu
 interface MidiLoadOptions {
   startTime?: number;                          // Timeline position in seconds applied to every created clip (default 0). Throws RangeError on NaN/negative.
   signal?: AbortSignal;                        // Cancels the fetch, the parse and the addTrack waits (a swap of editor.arrangement aborts too); rejects with its reason, the tracks added are taken out, no undo step
+  undoable?: boolean;                          // Left out: the call is one undo step for all its tracks (a user's load). false: no step, for content the page loads itself (no clearHistory() needed)
 }
 
 interface MidiLoadResult {
@@ -1697,12 +1699,14 @@ interface MidiLoadResult {
 
 // addTrack(config, options?), addClip(trackId, config, options?) and loadFiles(files, options?) take:
 interface EditorCallOptions {
-  signal?: AbortSignal;                        // Cancels the call: rejects with its reason; what it added is taken out, no undo step (a Redo list its arrival cleared stays cleared)
+  signal?: AbortSignal;                        // Cancels the call: rejects with its reason; what it added is taken out, no undo step (a Redo list that an undoable call's step cleared stays cleared)
+  undoable?: boolean;                          // addTrack/addClip: left out, no undo step (the page's content); true, one step (a user's "Add track" button; addClip: on a track that has entered).
+                                               // loadFiles: left out, one step for all its files (a user's drop or pick); false, no step (content the page loads itself)
 }
 // addTrack adds to the arrangement played when it is called; a swap before the track enters rejects it (AbortError)
 ```
 
-Created tracks are MIDI tracks (`kind="midi"`), drawn as piano rolls, with no `<daw-track>` element (`addTrack` creates none since #848). **Cleanup-on-failure:** any per-track rejection removes every track the call added (by id); a track whose `addTrack` rejected never entered (the call waits for every `addTrack` with `Promise.allSettled`). Each removal is an undo step, so the history is not rewound to before the call. If `@dawcore/midi` is not installed, rejects with a friendly install hint and `console.warn`s the original module-resolution error.
+Created tracks are MIDI tracks (`kind="midi"`), drawn as piano rolls, with no `<daw-track>` element (`addTrack` creates none since #848), and enter together as one undo step, or none with `{ undoable: false }` (#994; `editor.addTrack()` alone is none unless `{ undoable: true }`). **Cleanup-on-failure:** any per-track rejection removes every track the call added (by id); a track whose `addTrack` rejected never entered (the call waits for every `addTrack` with `Promise.allSettled`). Each removal is for good, with no undo step, and the call's one undo step then changes nothing and is dropped. If `@dawcore/midi` is not installed, rejects with a friendly install hint and `console.warn`s the original module-resolution error.
 
 ---
 
@@ -1710,7 +1714,7 @@ Created tracks are MIDI tracks (`kind="midi"`), drawn as piano rolls, with no `<
 
 Framework-agnostic timeline engine. Used internally by the browser package provider.
 
-`setTracks(tracks)`, `addTrack(track)` and `updateTrack(id, track)` throw an `Error` when a track's clips are not all of its `kind` (see `ClipTrack` under Data Types), when a track id is a duplicate, and when two clips of one track have the same id. The check runs before any state changes: no undo step, no adapter call. A `LoadingClip` is an audio clip for this check, so the arrangement refuses a `kind: 'midi'` track that holds one.
+`setTracks(tracks)`, `addTrack(track)` and `updateTrack(id, track)` throw an `Error` when a track's clips are not all of its `kind` (see `ClipTrack` under Data Types), when a track id is a duplicate, when two clips of one track have the same id, and when clips of one track overlap. The arrangement's `addClip(trackId, clip)` checks the track with the clip added the same way. The check runs before any state changes: no undo step, no adapter call. A `LoadingClip` is an audio clip for this check, so the arrangement refuses a `kind: 'midi'` track that holds one.
 
 The arrangement (`createArrangement()`) owns the tracks, the mix and the undo history; an `EditorEngine` plays it, and makes its own when the `arrangement` option is left out. Nothing either hands out is a copy: `getState().tracks` and `arrangement.getTracks()` are shared with the undo history and frozen outside production builds. The tracks an adapter receives are copies without the view fields (core's `TRACK_VIEW_FIELDS`, typed `PlayoutTrack`) that share these clips, frozen the same way.
 
@@ -1728,6 +1732,7 @@ import type {
   LoadSource,
   MixerChangeOptions,
   AddTrackOptions,
+  AddClipOptions,
   RemoveTrackOptions,
   RemoveClipOptions,
   EngineDisposeOptions,
@@ -1793,6 +1798,17 @@ interface ArrangementSourcesValue {      // What arrangement.sources holds. A ne
 
 interface AddTrackOptions {
   index?: number;                 // Where the track enters: cut to a whole number, held between 0 and the number of tracks. Left out: the end. Not a finite number: throws a TypeError, nothing changes
+  undoable?: boolean;             // true: one undo step (a user's edit: a dropped file, a "new track" button). Left out: no step; the track is written into
+                                  // every undo and redo state and an open transaction's base (no undo, redo or abort takes it out; redo is kept). In an older
+                                  // state it goes after the nearest track before it that the state holds (first when none); a state holding another track of
+                                  // its id loses that track first (also one renamed away from the id: an undo past the rename then has
+                                  // neither the renamed track nor the old one; the new track stays), and a step that then changes nothing
+                                  // is dropped
+}
+
+interface AddClipOptions {
+  undoable?: boolean;             // true: one undo step. Left out: no step; the clip is written into every undo and redo state that holds its track,
+                                  // except one where it would overlap a clip of the track there; an older clip of its id in the track leaves the saved states first
 }
 
 interface RemoveTrackOptions {
@@ -1852,7 +1868,9 @@ interface Arrangement {
   setTracks(tracks: readonly ArrangementTrack[]): void; // Replace every track. Clears the undo history. An id that is in the tracks being replaced keeps its mix; any other id is seeded from the new track's fields
 
   // tracks
-  addTrack(track: ArrangementTrack, options?: AddTrackOptions): void; // An undo step
+  addTrack(track: ArrangementTrack, options?: AddTrackOptions): void; // Not an undo step unless { undoable: true } (see AddTrackOptions)
+  addClip(trackId: string, clip: AudioClip | LoadingClip, options?: AddClipOptions): void; // At the end of the track's clips. Not an undo step unless { undoable: true }.
+                                                        // Nothing for an id no track has; throws, changing nothing, for a clip of the other kind, a clip id the track holds or an overlap. Arrangement only
   removeTrack(trackId: string, options?: RemoveTrackOptions): void;
   removeClip(trackId: string, clipId: string, options?: RemoveClipOptions): void; // An undo step; nothing when the current tracks do not hold the clip
   updateTrack(                                          // Changes nothing for an id no track has (the track object is still checked and may throw; a function is not called). The mix stays; a track given a new id takes its mix with it.
@@ -1917,6 +1935,8 @@ interface Arrangement {
   beginTransaction(): void;                             // Changes made until commitTransaction are one undo step
   commitTransaction(): void;                            // No step when the tracks and the mix are back where the transaction began
   abortTransaction(): void;                             // Put the tracks and the mix back as they were when the transaction began
+  readonly inTransaction: boolean;                      // A transaction is open: code that groups its own changes joins it instead
+                                                        // of opening one, which would replace it (<daw-editor> does)
 
   // loading
   readonly sources: ValueSource<ArrangementSourcesValue>;  // Where each source is. Read with getSnapshot() or subscribe(); published after the tracks notification,
@@ -1930,9 +1950,10 @@ interface Arrangement {
 // plus the src of a loaded clip that carries BOTH src and audioBuffer (its buffer is used; nothing is fetched).
 // A loaded clip with src and no audioBuffer is not fetched and not in `sources` (it never gets audio from the arrangement). A source no state names any more is dropped
 // (its load aborted); named again, it is fetched again.
-// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v3'),
+// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v4'),
 // not by instanceof, so an arrangement made by another installed copy of the package is accepted when both use the same
-// key version (v1 until the mixer became undoable, v2 until addTrack took an index: copies of different key versions refuse each other).
+// key version (v1 until the mixer became undoable, v2 until addTrack took an index, v3 until addTrack became no undo step by default and addClip
+// was added: copies of different key versions refuse each other).
 
 interface EngineState {
   tracks: readonly ClipTrack[]; // Each track with its current mixer values (muted while a take records onto it) and without clips that are still loading. Shared, not a copy: never write to it. Frozen outside production builds
@@ -1960,7 +1981,7 @@ interface EngineState {
 }
 
 // Key methods on EditorEngine:
-// Track management: setTracks(tracks: readonly ClipTrack[]), addTrack(), removeTrack(), updateTrack(), reorderTrack(), selectTrack()
+// Track management: setTracks(tracks: readonly ClipTrack[]), addTrack(track, options?: AddTrackOptions) (not an undo step unless { undoable: true }), removeTrack(), updateTrack(), reorderTrack(), selectTrack()
 // Clip editing: moveClip(), trimClip(), splitClip(), getClipBounds(), constrainTrimDelta()
 // Track mix (undo steps): setTrackVolume(trackId, volume, options?: MixerChangeOptions), setTrackMute(), setTrackSolo(), setTrackPan(), setTrackPanLaw(trackId, 'mono' | 'stereo', options?)
 // The take's mute (not an undo step; the track a take records onto plays muted): setTrackRecording(trackId: string, recording: boolean)

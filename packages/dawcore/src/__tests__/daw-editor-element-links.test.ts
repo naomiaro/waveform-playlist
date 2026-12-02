@@ -120,11 +120,8 @@ describe('<daw-track> / <daw-clip> linked to the arrangement (#848)', () => {
     expect(late.hasAttribute('volume')).toBe(false);
   });
 
-  it("undo of a track's arrival detaches its element; redo makes it live again", async () => {
+  it('a track the app removes through the arrangement detaches its element; Undo makes it live again', async () => {
     const editor = await setup(A);
-    // An edit first: a page track that enters into an empty history is not
-    // an undo step (the page-load rule), this one must be.
-    editor._arrangement.setTrackVolume(firstTrack(editor).trackId, 0.7);
     const late = document.createElement('daw-track') as TrackEl;
     late.setAttribute('name', 'Late');
     late.setAttribute('volume', '0.4');
@@ -132,13 +129,17 @@ describe('<daw-track> / <daw-clip> linked to the arrangement (#848)', () => {
     await tick(3);
     editor._arrangement.setTrackVolume(late.trackId, 0.9);
     editor._arrangement.undo(); // the volume
-    editor._arrangement.undo(); // the arrival
+    // #994: a page track's arrival is no longer an undo step (this test
+    // undid it to detach the element, and a Redo made it live again), so the
+    // app's removal through the arrangement (one step) detaches it, and the
+    // Undo of that removal makes it live again.
+    editor._arrangement.removeTrack(late.trackId);
     expect(isDetached(late)).toBe(true);
     expect(isDetached(firstTrack(editor))).toBe(false);
     expect(editor.tracks.map((t) => t.trackId)).not.toContain(late.trackId);
     expect(late.volume).toBe(0.4); // its attribute
     expect(late.index).toBe(-1);
-    editor._arrangement.redo();
+    editor._arrangement.undo();
     expect(isDetached(late)).toBe(false);
     expect(late.index).toBe(1);
   });
