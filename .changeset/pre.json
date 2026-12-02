@@ -68,6 +68,7 @@
     "dawcore-track-control-parts",
     "derive-peaks-and-duration",
     "device-pixel-ratio-provider",
+    "doc-comments-corrected",
     "drop-playlist-names",
     "dynamic-tracks-and-peaks-fixes",
     "effect-prepare-hook",
