@@ -41,6 +41,7 @@ interface Editor extends HTMLElement {
   waveHeight: number;
   updateComplete: Promise<boolean>;
   undo(): void;
+  reorderTrack(id: string, toIndex: number): void;
   removeTrack(id: string): void;
   moveBefore(node: Node, child: Node | null): void;
 }
@@ -242,6 +243,46 @@ test.describe('dawcore: custom-row moves (#484)', () => {
     );
     await waitForRows(page, TRACK_COUNT);
     for (const track of CUSTOM) await expectDrawnInRow(page, track);
+  });
+
+  test('track reorder redraws controls and lanes after the editor moves without a new adapter', async ({
+    page,
+  }) => {
+    const { hasAdapter, before, order, controls, lanes } = await page
+      .locator('#editor')
+      .evaluate(async (element) => {
+        const editor = element as unknown as Editor;
+        const holder = document.createElement('div');
+        editor.before(holder);
+        holder.append(editor);
+        // The tracks announce their reconnect from timers and request a render.
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        await editor.updateComplete;
+
+        const trackIds = () => editor.tracks.map((track) => track.trackId);
+        const rowIds = (selector: string) =>
+          Array.from(
+            editor.shadowRoot!.querySelectorAll<HTMLElement>(selector),
+            (row) => row.dataset.trackId
+          );
+        const hasAdapter = editor.adapter !== null;
+        const before = trackIds();
+        editor.reorderTrack(before.at(-1)!, 0);
+        await editor.updateComplete;
+        return {
+          hasAdapter,
+          before,
+          order: trackIds(),
+          controls: rowIds('.controls-row'),
+          lanes: rowIds('.track-row'),
+        };
+      });
+
+    expect(hasAdapter).toBe(false);
+    expect(before).toHaveLength(TRACK_COUNT);
+    const expected = [before.at(-1), ...before.slice(0, -1)];
+    expect(order).toEqual(expected);
+    expect({ controls, lanes }).toEqual({ controls: expected, lanes: expected });
   });
 
   test('a waiting track (adapter set later) with content: no row; the content not drawn; drawn in its row after entry', async ({

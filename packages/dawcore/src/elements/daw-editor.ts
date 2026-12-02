@@ -789,6 +789,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       if (arrangement.tracksVersion === tracksVersion) return;
       tracksVersion = arrangement.tracksVersion;
       this._refreshLinkStates();
+      // With no engine, no statechange brings the timeline's duration or a
+      // redraw of the rows.
+      if (!this._engine) {
+        this._recomputeDuration();
+        this.requestUpdate();
+      }
     });
     this._unfollow = () => {
       stopSources();
@@ -2124,6 +2130,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // and show what changed meanwhile (an Undo made while out of the page).
     this._follow(this._arrangement);
     this._refreshLinkStates();
+    this._recomputeDuration();
     // A control that reads the connection (the grip) redraws (#484).
     this._notifyTrackControls();
     // A child appended while out of the page is assigned at this render (#484).
