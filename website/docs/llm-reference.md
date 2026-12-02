@@ -1645,10 +1645,12 @@ function loadMidiTracks(
 ): Promise<ClipTrack[]>;
 
 interface LoadMidiTracksOptions {
-  sampleRate: number; // Required — pass AudioContext.sampleRate
+  sampleRate: number; // Required — pass AudioContext.sampleRate. A positive finite number
   flatten?: boolean; // Merge all MIDI tracks of the file into one (default false)
-  start?: number; // Clip position in seconds (default 0)
-  duration?: number; // Clip duration in seconds (default: end of the track's last note)
+  start?: number; // Clip position in seconds, 0 or more (default 0; null is not given)
+  duration?: number; // Clip duration in seconds, above 0 (default: end of the track's last note; null is not given)
+  // A sampleRate, start or duration that is not a finite number rejects with a TypeError (a numeric
+  // string included), one out of range with a RangeError, before anything is fetched or read
   name?: string; // Names the track and its clip when the file yields exactly one track; several tracks keep their own MIDI names
   signal?: AbortSignal; // An aborted signal rejects with the signal's reason
 }
