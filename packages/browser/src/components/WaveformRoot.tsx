@@ -177,8 +177,8 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
 
   displayDuration = Math.max(displayDuration, trimPreviewEnd);
 
-  // Reads `tracks` through a ref so its identity survives `tracks` changes: it
-  // is a prop of every memoized clip and control panel.
+  // Reads `tracks` through a ref so its identity survives `tracks` changes:
+  // every memoized clip reads it from `ClipDisplayContext` (TrackRows.tsx).
   const tracksRef = useRef(tracks);
   tracksRef.current = tracks;
   const selectTrack = useCallback(

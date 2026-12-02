@@ -102,7 +102,7 @@ function shownDuringDrag(drag: DragState): readonly AnnotationData[] {
  *     onDragStart={onDragStart}
  *     onDragMove={onDragMove}
  *     onDragEnd={onDragEnd}
- *     modifiers={[RestrictToHorizontalAxis]}
+ *     modifiers={HORIZONTAL_ONLY} // const HORIZONTAL_ONLY = [RestrictToHorizontalAxis], outside the component
  *   >
  *     {renderAnnotations()}
  *   </DragDropProvider>

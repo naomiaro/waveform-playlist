@@ -337,11 +337,11 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
     }
   }, [activeAnnotationId, shouldScrollToActive, scrollActivePosition, scrollActiveContainer]);
 
-  // The three handlers below are props of every memoized row. Their
-  // dependencies do not change when only the active annotation does.
-  // The handlers below are props of every memoized row. They read the list
-  // through a ref so that a change to one annotation (each move of an edge
-  // drag) re-renders that annotation's row and not all of them.
+  // The three handlers below are props of every memoized row. They read the
+  // list through a ref, so their dependencies (`editable`, `store`) do not
+  // change when the active annotation or one annotation does: a change to one
+  // annotation (each move of an edge drag) re-renders that annotation's row
+  // and not all of them.
   const annotationsRef = useRef(annotations);
   annotationsRef.current = annotations;
   // The options an action is called with are only needed when its button is

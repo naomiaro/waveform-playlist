@@ -37,4 +37,12 @@ export const DevicePixelRatioProvider = ({ children }: Props) => {
   return <DevicePixelRatioContext value={Math.ceil(scale)}>{children}</DevicePixelRatioContext>;
 };
 
+/**
+ * The ratio the canvases are drawn at. Under a `DevicePixelRatioProvider`
+ * (both view roots of `@waveform-playlist/browser` mount one) it is
+ * `window.devicePixelRatio` rounded up to a whole number (1.25 and 1.5 give 2),
+ * and a change of the ratio re-renders the readers. Without a provider it is
+ * `window.devicePixelRatio` as it is when the reader renders (1.25 stays 1.25),
+ * with no subscription to changes.
+ */
 export const useDevicePixelRatio = (): number => use(DevicePixelRatioContext) ?? getScale();

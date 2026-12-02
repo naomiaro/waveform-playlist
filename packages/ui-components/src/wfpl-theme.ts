@@ -169,8 +169,8 @@ export interface WaveformTheme {
 
 export const defaultTheme: WaveformTheme = {
   waveformDrawMode: 'inverted',
-  waveOutlineColor: '#ffffff',
-  waveFillColor: '#1a7f8e', // White background for crisp look
+  waveOutlineColor: '#ffffff', // Inverted mode: white around the waveform
+  waveFillColor: '#1a7f8e', // Teal waveform (shows through where the peaks are)
   waveProgressColor: 'rgba(0, 0, 0, 0.10)', // Subtle dark overlay for light mode
 
   selectedWaveOutlineColor: '#ffffff',
@@ -242,7 +242,7 @@ export const defaultTheme: WaveformTheme = {
 };
 
 export const darkTheme: WaveformTheme = {
-  // Normal mode: waveOutlineColor = bars, waveFillColor = background
+  // Inverted mode: waveOutlineColor = background, waveFillColor = bars
   waveformDrawMode: 'inverted',
   // Dark bars on warm amber background
   waveOutlineColor: '#c49a6c', // Solid warm amber for background

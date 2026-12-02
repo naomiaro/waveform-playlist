@@ -90,7 +90,7 @@ export interface LoopRegionMarkersProps {
   onLoopEndChange?: (newPositionPixels: number) => void;
   /** Called when the entire region is moved */
   onLoopRegionMove?: (newStartPixels: number, newEndPixels: number) => void;
-  /** Minimum position in pixels (usually controls width offset) */
+  /** Minimum position in pixels, from the start of the timeline (default 0) */
   minPosition?: number;
   /** Maximum position in pixels */
   maxPosition?: number;

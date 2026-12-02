@@ -20,7 +20,7 @@
 2. Export `WaveformTheme` interface and `defaultTheme`
 3. Extend styled-components DefaultTheme via `src/styled.d.ts`
 4. Components access theme via `props.theme.propertyName` in styled components
-5. No color/styling props passed through component interfaces
+5. Colours come from the theme. The low-level parts that draw one thing take their colour as a prop (`Playhead`'s and `Selection`'s `color`, `Channel`'s `waveOutlineColor` / `waveFillColor`, `LoopRegionMarkers`' `markerColor` / `regionColor`, `PianoRollChannel`'s note colours); the component that renders them reads the theme and passes the value in (`SmartChannel` for the channels, the browser package for the selection and loop region; browser draws its own playhead, `AnimatedPlayhead`, in `theme.playheadColor`, and renders no `Playhead` of this package). `SegmentedVUMeter`'s `labelColor` is the exception: the app passes it, the theme has no key for it ("SegmentedVUMeter Theming" below)
 
 **Type Safety:** Use `Partial<WaveformTheme>` for theme props. Single source of truth in `wfpl-theme.ts`.
 
@@ -30,12 +30,12 @@
 
 The theme stays on the providers (#689): it is not an option of one view, the controls outside a view read it. The view's sizes and bar style are `<WaveformViewOptions>` in the browser package, published to the primitives through `WaveformViewInfoContext` (`{ sampleRate, samplesPerPixel, waveHeight, timeScaleHeight, barWidth, barGap, roundedBars, progressBarWidth }`; `controls` and `zoomLevels` were removed, nothing read them). `barStep()` in `utils/peakRendering.ts` keeps `Channel`'s bar loop at a step of at least one pixel. `SpectrogramChannel` keys its canvases on `waveHeight` so a new height registers new canvases.
 
-**Decision:** Use styled-components `ThemeProvider` at the `WebAudioProvider` level.
+**Decision:** Use styled-components `ThemeProvider` at the provider level (`WebAudioProvider` and `MediaElementProvider`).
 
 **Implementation:**
 
-1. `WebAudioProvider` accepts `theme?: Partial<WaveformTheme>`
-2. Provider merges user theme with `defaultTheme`: `{ ...defaultTheme, ...userTheme }`
+1. Each provider accepts `theme?: Partial<WaveformTheme>`
+2. Provider merges user theme with `defaultTheme` (`useMergedTheme` in the browser package): `{ ...defaultTheme, ...userTheme }`
 3. Provider wraps children with styled-components `<ThemeProvider theme={mergedTheme}>`
 4. All child components access theme via `useTheme()` hook from `ui-components`
 5. `Waveform` component does NOT accept its own theme prop - gets from context
@@ -60,7 +60,7 @@ The theme stays on the providers (#689): it is not an option of one view, the co
 
 - Use MutationObserver to detect `data-theme` attribute changes
 - Switch between `defaultTheme` and `darkTheme` based on Docusaurus mode
-- Example: `minimal-app.tsx` detects and responds to theme toggle
+- Example: `website/src/hooks/useDocusaurusTheme.ts` detects and responds to theme toggle
 
 ## Track Selection Styling
 
@@ -70,24 +70,15 @@ The theme stays on the providers (#689): it is not an option of one view, the co
 
 ## SpectrogramChannel Hook Stability
 
-**Decision:** Use stable default references for LUT/scale and remove hook dependency suppression.
-
 **Implementation:** `src/components/SpectrogramChannel.tsx`
 
-- Hoisted stable defaults:
-  - `DEFAULT_COLOR_LUT`
-  - `LINEAR_FREQUENCY_SCALE`
-- Updated effect dependencies to include worker/callback references explicitly
-- Removed `react-hooks/exhaustive-deps` suppression
-
-**Why:**
-
-- Prevents unnecessary redraw/recompute caused by new inline default references each render
-- Reduces stale-closure risk in worker canvas registration effect
+- `SpectrogramChannel` does not draw: it transfers its canvases to the spectrogram provider, which draws them in a worker. It takes no colour map or frequency scale.
+- `onCanvasRegister` / `onCanvasUnregister` are read through refs, each kept current by its own effect, so a new callback identity does not re-run the registration effect. That effect's dependencies are the canvas geometry (`clipId`, `channelIndex`, `length`, `waveHeight`, `offsetSamples`, `durationSamples`), `visibleChunkIndices` and `generation` (and the ref `canvasMapRef`).
+- No `react-hooks/exhaustive-deps` suppression in the file.
 
 ## Canvas Drawing Timing (All Channel Components)
 
-**Decision:** `useLayoutEffect` for canvas drawing (not `useEffect`) in Channel, PianoRollChannel, and SpectrogramChannel.
+**Decision:** `useLayoutEffect` for canvas drawing (not `useEffect`) in Channel, PianoRollChannel and TimeScale. `SpectrogramChannel` does not draw: its registration effect is a `useEffect` that hands the canvases to the spectrogram provider.
 
 **Why:** `useEffect` runs after browser paint. Since canvas drawing calls `clearRect` first, users see one frame of blank canvas before the redraw. This causes visible flicker on initial load, zoom changes, and during recording (~60fps peak updates). Layout thrashing is not a concern because ClipContainer and channel Wrapper both set explicit `width`/`height` via `.attrs()` — the browser knows container dimensions before canvases mount.
 
@@ -103,8 +94,8 @@ The theme stays on the providers (#689): it is not an option of one view, the co
 
 **Implementation:**
 
-- `ScrollViewportContext` in `src/contexts/ScrollViewport.tsx`
-- `ScrollViewportProvider` wraps content inside `WaveformFrame.tsx`, observes `Wrapper` scroll element
+- `ViewportStore` (an external store, read with `useSyncExternalStore`) and its `ViewportStoreContext` in `src/contexts/ScrollViewport.tsx`
+- `ScrollViewportProvider` wraps content inside `WaveformFrame.tsx`, observes the `ScrollArea` scroll element
 - `useScrollViewport()` returns `{ scrollLeft, containerWidth, visibleStart, visibleEnd }` or `null`
 - Buffer: 1.5x viewport width on each side
 - RAF-throttled scroll listener + ResizeObserver
@@ -125,7 +116,7 @@ The theme stays on the providers (#689): it is not an option of one view, the co
 
 **Backwards compatibility:** `useScrollViewport()` returns `null` without provider. All components default to rendering everything when viewport is `null`.
 
-**Overscan buffer contract:** The 1.5× container-width buffer in `ScrollViewportProvider` is a contract — `SpectrogramProvider.getVisibleChunkRange()` depends on matching this exact buffer size. If changed, update both.
+**Overscan buffer contract:** The 1.5× container-width buffer in `ViewportStore` (`ScrollViewport.tsx`, read through `ScrollViewportProvider`) is a contract — `classifyChunkTiers()` in the spectrogram package (`spectrogram-helpers.ts`, called by `SpectrogramProvider`) depends on matching this exact buffer size. If changed, update both.
 
 **dnd-kit:** how the Feedback plugin is configured per draggable (`Clip.tsx`, `AnnotationBox.tsx`) is in the project skill `dnd-kit`, "Feedback is configured per entity".
 
@@ -135,7 +126,7 @@ The theme stays on the providers (#689): it is not an option of one view, the co
 
 **Performance:** When `step === 1` (the common case), the aggregation loop body never executes — zero overhead.
 
-**Implementation:** Peak rendering math is extracted into pure functions in `src/utils/peakRendering.ts` (`aggregatePeaks`, `calculateBarRects`, `calculateFirstBarPosition`), tested in `src/__tests__/peakRendering.test.ts` (22 tests). Channel.tsx imports and calls these helpers in its `useLayoutEffect`.
+**Implementation:** Peak rendering math is extracted into pure functions in `src/utils/peakRendering.ts` (`aggregatePeaks`, `calculateBarRects`, `calculateFirstBarPosition`), tested in `src/__tests__/peakRendering.test.ts`. Channel.tsx imports and calls these helpers in its `useLayoutEffect`.
 
 ## Rounded Bars (Channel.tsx)
 
@@ -193,7 +184,7 @@ Firefox enforces a `will-change` memory budget of 3× document surface area. Onl
 
 ## FileDropZone Hidden Input Pattern
 
-For programmatic `.click()` on file inputs, use `opacity: 0; width: 0; height: 0; pointer-events: none;` — NOT `clip: rect(0,0,0,0)` or `display: none`. Add `onClick={(e) => e.stopPropagation()}` on the input to prevent event bubbling back to the Zone's click handler.
+`FileDropZone` is a website component (`website/src/components/FileDropZone.tsx`), not part of this package. For programmatic `.click()` on file inputs, use `opacity: 0; width: 0; height: 0; pointer-events: none;` — NOT `clip: rect(0,0,0,0)` or `display: none`. Add `onClick={(e) => e.stopPropagation()}` on the input to prevent event bubbling back to the Zone's click handler.
 
 ## Important Patterns (UI-Specific)
 
@@ -202,8 +193,8 @@ For programmatic `.click()` on file inputs, use `opacity: 0; width: 0; height: 0
 - **A spectrogram canvas registers with the geometry it is drawn for** (#812). `SpectrogramChannel`'s optional `offsetSamples` / `durationSamples` (`SmartChannel`: `spectrogramOffsetSamples` / `spectrogramDurationSamples`) go into each registration, and the provider renders that range instead of the clip's own. They are in the canvas key and the registration effect's dependencies with `length` and `waveHeight`: a transferred canvas cannot be registered again, so a new range mounts new canvases, registered over the same ids. Omitted, a registration has neither field and the provider uses the clip's. `SpectrogramChannelRange.test.tsx`.
 - **`SpectrogramChannel` releases its canvases in every cleanup, and mounts fresh ones when the effects run again** (#856). The registered ids are a `Set` (a remount under the same id once added a duplicate, unregistered once per copy); the registration effect drops ids whose canvas is gone or not `isConnected` (`releaseUnmounted()`). The unmount effect's cleanup unregisters every id: React runs it for an unmount, StrictMode's simulated unmount, an `<Activity>` hide and Fast Refresh, and cannot tell them apart, and after a hide it may be the LAST cleanup (a channel deleted while its `<Activity>` is hidden runs none). When that effect's setup runs again on the same component, it raises a `generation` that is in the canvas key, so fresh canvases mount and register: a transferred canvas cannot be handed to the worker a second time. While `releasedRef` is set the registration effect does nothing: on a reveal it runs before that setup, and a canvas that mounted while hidden or in the reveal commit would otherwise be registered, replaced and registered again (one extra worker handover and one extra provider draw pass). Cost: under StrictMode (development) each mount registers, releases and registers again; an `<Activity>` reveal draws its canvases from scratch. The same choice as the provider's engine on a hide (dispose, rebuild on the reveal). `SpectrogramChannelUnregister.test.tsx`.
 - **Canvas Cleanup on Chunk Changes** - `useChunkedCanvasRefs` runs cleanup on every render (no dependency array) because the virtualizer can unmount canvases between any render. SpectrogramChannel's worker registration effect uses `visibleChunkIndices` as a dependency so it re-runs when chunks mount/unmount, cleaning stale registrations and transferring new canvases in a single pass.
-- **Virtual Scrolling Chunk Offsets** - Canvas registries may contain non-consecutive chunks (e.g., chunks 50-55). Use `extractChunkNumber(canvasId)` to get the real chunk index — never compute offsets by summing widths from array index 0.
-- **Multi-Channel Rendering Fairness** - Render visible chunks for ALL channels before background batches. Sequential per-channel rendering causes channel starvation when generation aborts interrupt background work.
+- **Virtual Scrolling Chunk Offsets** (spectrogram package, `SpectrogramProvider`) - Its canvas registry may contain non-consecutive chunks (e.g., chunks 50-55). Use `extractChunkNumber(canvasId)` (`spectrogram-helpers.ts`) to get the real chunk index — never compute offsets by summing widths from array index 0.
+- **Multi-Channel Rendering Fairness** (spectrogram package, `SpectrogramProvider`) - Render visible chunks for ALL channels before background batches. Sequential per-channel rendering causes channel starvation when generation aborts interrupt background work.
 
 ## Beats & Bars Timescale
 

@@ -23,7 +23,7 @@ Requires `@waveform-playlist/browser`, `react`, and `styled-components` as peer 
 
 ## Usage
 
-Wrap your editor with `<SpectrogramProvider>` and set a track's `renderMode`:
+Put `<SpectrogramProvider>` inside `<WebAudioProvider>`, around the view, and set a track's `renderMode`:
 
 ```tsx
 import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';

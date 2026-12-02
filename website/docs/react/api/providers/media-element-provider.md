@@ -220,9 +220,10 @@ The playback speed and its setter.
 
 ```typescript
 interface PlaybackRateContextValue {
-  /** 0.5 to 2. */
+  /** The speed `setPlaybackRate` set last (0.5 to 2), or the provider's `playbackRate`
+   *  prop as given (the provider does not clamp it). */
   playbackRate: number;
-  /** Clamped to 0.5–2. Stable identity. */
+  /** Clamped to 0.5–2; NaN is ignored. Stable identity. */
   setPlaybackRate: (rate: number) => void;
 }
 ```

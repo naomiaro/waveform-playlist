@@ -49,10 +49,9 @@ type Slot<T> = T | Blocked | null;
 // ---------------------------------------------------------------------------
 
 /**
- * Whether playback is running. Its own context (#768): it is the only value of
- * the playback state that changes on play, pause and stop, and a component
- * that needs a ref or a frame callback (`usePlaybackRefs`) must not re-render
- * with it.
+ * Whether playback is running. Its own context (#768): it changes on play,
+ * pause and stop, and a component that needs a ref or a frame callback
+ * (`usePlaybackRefs`) must not re-render with it.
  */
 export interface IsPlayingContextValue {
   isPlaying: boolean;
@@ -80,9 +79,9 @@ export interface PlaybackRefsContextValue {
 }
 
 /**
- * The selected time range, in seconds. Apart from the state context because it
- * is the only state that changes on every pointer move of a selection drag
- * (#733). `selectionStart === selectionEnd` means nothing is selected.
+ * The selected time range, in seconds. Its own context because it changes on
+ * every pointer move of a selection drag (#733). `selectionStart ===
+ * selectionEnd` means nothing is selected.
  */
 export interface SelectionContextValue {
   selectionStart: number;
@@ -122,10 +121,10 @@ export interface AnnotationsContextValue {
 /**
  * The three annotation options, under both providers (#686): whether
  * annotations can be edited, whether an edge takes the edge it touches along,
- * and whether playback runs on past the end of an annotation. They start from
- * the provider's `annotationList` prop and are set with
- * `setAnnotationsEditable`, `setLinkEndpoints` and `setContinuousPlay` of
- * `usePlaybackControls()`.
+ * and whether playback runs on past the end of an annotation. They follow the
+ * provider's `annotationList` prop (when a field's value changes, the option
+ * takes it) and are set with `setAnnotationsEditable`, `setLinkEndpoints` and
+ * `setContinuousPlay` of `usePlaybackControls()`.
  */
 export interface AnnotationOptionsContextValue {
   editable: boolean;
@@ -135,8 +134,9 @@ export interface AnnotationOptionsContextValue {
 
 /**
  * The actions both providers have (#688). The value changes only when the
- * provider's `annotationStore` prop does, so reading it does not re-render
- * on playback, edits or option changes.
+ * provider's `annotationStore` prop does, and under `MediaElementProvider`
+ * also when the sample rate of the track's waveform data does, so reading it
+ * does not re-render on playback, edits or option changes.
  */
 export interface PlaybackControlsContextValue {
   /**
@@ -147,7 +147,9 @@ export interface PlaybackControlsContextValue {
   pause: () => void;
   /** Ends playback and returns the cursor to where playback started. */
   stop: () => void;
-  /** Moves the cursor, clamped to the audio. During playback, playback restarts there. */
+  /** Moves the cursor, held between 0 and the end of the audio. Under WebAudioProvider a
+   *  finite time past the end is kept with `indefinitePlayback` or during a recording
+   *  session. During playback, playback restarts there. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
@@ -248,7 +250,10 @@ export interface ZoomContextValue {
 // ---------------------------------------------------------------------------
 
 /**
- * The actions only the multitrack editor has (#688). The value never changes.
+ * The actions only the multitrack editor has (#688). The value changes only
+ * when the values of the provider's `zoomLevels` prop do (`zoomIn` and
+ * `zoomOut` step through them; leaving the prop out and passing the default
+ * list count as different values).
  */
 export interface EditorControlsContextValue {
   /**
@@ -440,9 +445,10 @@ export interface RecordingTrackContextValue {
 
 /** The playback speed and its setter (#688). Changes when the speed does. */
 export interface PlaybackRateContextValue {
-  /** 0.5 to 2. */
+  /** The speed `setPlaybackRate` set last (0.5 to 2), or the provider's `playbackRate`
+   *  prop as given (the provider does not clamp it). */
   playbackRate: number;
-  /** Clamped to 0.5–2. Stable identity. */
+  /** Clamped to 0.5–2; NaN is ignored. Stable identity. */
   setPlaybackRate: (rate: number) => void;
 }
 
@@ -597,7 +603,8 @@ export const useAnnotationOptions = () =>
  * The actions both providers have: `play`, `pause`, `stop`, `seekTo`,
  * `setSelection`, the annotation store, and the annotation, scroll and
  * time-format setters. The value changes only when the provider's
- * `annotationStore` prop does.
+ * `annotationStore` prop does, and under `MediaElementProvider` also when the
+ * sample rate of the track's waveform data does.
  */
 export const usePlaybackControls = () =>
   useSlot(PlaybackControlsContext, 'usePlaybackControls', EITHER);
@@ -624,9 +631,11 @@ export const useZoom = () => useSlot(ZoomContext, 'useZoom', EITHER);
 export const useArrangement = () => useSlot(ArrangementContext, 'useArrangement', WEB_AUDIO);
 
 /**
- * The multitrack editor's actions: track mixer and order, zoom, loop, undo,
- * annotation editing settings, recording. WebAudioProvider only. The
- * value never changes.
+ * The multitrack editor's actions: the cursor without playback, track mixer
+ * and order, the selected track, zoom, master volume, loop, undo, recording.
+ * WebAudioProvider only. The value changes only when the values of the
+ * provider's `zoomLevels` prop do (leaving the prop out and passing the
+ * default list count as different values).
  */
 export const useEditorControls = () =>
   useSlot(EditorControlsContext, 'useEditorControls', WEB_AUDIO);

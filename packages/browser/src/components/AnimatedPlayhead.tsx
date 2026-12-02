@@ -19,7 +19,7 @@ const PlayheadLine = styled.div.attrs<{ $color: string; $width: number }>((props
   top: 0;
   left: 0;
   height: 100%;
-  z-index: 100; /* Below sticky controls (z-index: 101) so playhead is hidden when scrolled behind controls */
+  z-index: 100; /* Above clips (10), fades (50) and the selection (60); the track controls are outside the scroll area */
   pointer-events: none;
   will-change: transform;
 `;

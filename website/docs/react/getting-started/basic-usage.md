@@ -111,7 +111,7 @@ import {
 
 ## Loading Audio
 
-The arrangement fetches and decodes the files its tracks name, once the provider has its audio context. The playlist is drawn at once; each clip appears when its file has decoded (or at once as a placeholder when you give its `duration`), and Play starts working when the first files have settled:
+The arrangement fetches and decodes the files its tracks name, once the provider has its audio context. The playlist is drawn at once; each clip appears when its file has decoded (or at once as a placeholder when you give its `duration`), and Play starts working once every file has loaded or failed (see [Ready](/docs/react/guides/loading-audio#ready)):
 
 ```tsx
 import { useArrangement, useArrangementSources } from '@waveform-playlist/browser';

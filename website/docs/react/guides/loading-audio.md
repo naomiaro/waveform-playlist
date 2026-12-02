@@ -194,11 +194,11 @@ A placeholder is dimmed (theme key `placeholderClipOpacity`, 0.5 by default), ha
 
 No placeholder is drawn until the provider has a sample rate: from mount at the provider's `sampleRate` prop when you pass it (a request: when the first adapter's context runs at another rate, placeholders are drawn again at that rate), otherwise once its first adapter exists. If the adapter can never be built (a missing optional peer, a `createAdapter` that throws) and no `sampleRate` prop is given, no placeholder is ever drawn. Pass `sampleRate` if placeholders must appear whatever happens to the engine. A placeholder's position and length are at the provider's sample rate, also when its peaks file was made at another rate.
 
-`duration` in `useTimeline()` counts loaded audio only. The view is drawn wide enough for a placeholder that ends later. A click on such a placeholder past the end of the loaded audio puts the cursor there; Play from there starts and stops at once, because the position is past the end of the loaded audio, and the cursor stays where it was. `seekTo` clamps to the loaded audio.
+`duration` in `useTimeline()` counts loaded audio only. The view is drawn wide enough for a placeholder that ends later. A click on such a placeholder past the end of the loaded audio puts the cursor there; Play from there starts and stops at once, because the position is past the end of the loaded audio, and the cursor stays where it was. `seekTo` clamps to the loaded audio (a finite time past its end is kept with `indefinitePlayback` or during a recording session).
 
 ### Immediate Mode (Progressive Loading)
 
-There is no mode to turn on: every playlist loads progressively. The provider draws at once, a clip with a `duration` or `waveformData` shows as a placeholder while its file decodes, and each clip becomes playable as its file arrives. (The removed `useAudioTracks` hook needed `{ immediate: true }` and the provider's `deferEngineRebuild` for this.)
+There is no mode to turn on: every playlist loads progressively. The provider draws at once, a clip with a `duration` or `waveformData` shows as a placeholder while its file decodes, and each clip is added to `useTimeline().tracks` as its file arrives. Play starts working at the first [ready](#ready), when no file is still loading. (The removed `useAudioTracks` hook needed `{ immediate: true }` and the provider's `deferEngineRebuild` for this.)
 
 For instant waveforms of large files, give each clip its pre-computed peaks: see [Using Pre-computed Waveforms](#using-pre-computed-waveforms).
 
