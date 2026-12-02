@@ -151,7 +151,7 @@ Grid line spacing matches the ruler's label spacing — they share the same tick
 
 Highlight stripes alternate at whatever the current granularity is (bars at medium zoom, beats at fine zoom). At coarse zoom, no stripes — just lines.
 
-**Data source:** the editor renders the grid in its shadow root while `scale-mode="beats"` and hands it `ticksPerPixel`, `meterEntries` (the editor's `meterEntries`, else one entry from `timeSignature`), `ppqn`, the visible range, the timeline width and the height of the track rows (a fixed height while there are no tracks) as properties. The grid listens to no editor or transport event: it redraws when the editor's render gives it new values (zoom, scroll, a meter or `ppqn` change), and when the device pixel ratio changes (#998). The tempo does not enter: the grid is drawn in ticks.
+**Data source:** the editor renders the grid in its shadow root while `scale-mode="beats"` and hands it `ticksPerPixel`, `meterEntries` (the editor's `meterEntries`, else one entry from `timeSignature`), `ppqn`, the visible range, the timeline width and the height of the track rows (with no tracks: what is left of the scroll area below the annotation lanes) as properties. The grid listens to no editor or transport event: it redraws when the editor's render gives it new values (zoom, scroll, a meter or `ppqn` change), and when the device pixel ratio changes (#998). The tempo does not enter: the grid is drawn in ticks.
 
 **Usage:**
 
