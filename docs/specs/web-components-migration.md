@@ -151,7 +151,7 @@ Grid line spacing matches the ruler's label spacing — they share the same tick
 
 Highlight stripes alternate at whatever the current granularity is (bars at medium zoom, beats at fine zoom). At coarse zoom, no stripes — just lines.
 
-**Data source:** the editor renders the grid in its shadow root while `scale-mode="beats"` and hands it `ticksPerPixel`, `meterEntries` (the editor's `meterEntries`, else one entry from `timeSignature`), `ppqn`, the visible range, the timeline width and the height of the track rows as properties. The grid listens to nothing: it redraws when the editor's render gives it new values (zoom, scroll, a meter or `ppqn` change). The tempo does not enter: the grid is drawn in ticks.
+**Data source:** the editor renders the grid in its shadow root while `scale-mode="beats"` and hands it `ticksPerPixel`, `meterEntries` (the editor's `meterEntries`, else one entry from `timeSignature`), `ppqn`, the visible range, the timeline width and the height of the track rows (a fixed height while there are no tracks) as properties. The grid listens to no editor or transport event: it redraws when the editor's render gives it new values (zoom, scroll, a meter or `ppqn` change), and when the device pixel ratio changes (#998). The tempo does not enter: the grid is drawn in ticks.
 
 **Usage:**
 
@@ -336,7 +336,7 @@ rounded-bars         Boolean   false    Pill-shaped bar caps (radius bar-width/2
 gain-scaled-waveforms Boolean  false    Draw each clip's waveform scaled by its gain (clamped to channel height; draw-time only, no peak regeneration)
 clip-headers         Boolean   false    Show clip name headers
 clip-header-height   Number    20       Height of the clip headers in px
-interactive-clips    Boolean   false    Enable clip move / trim / split interactions
+interactive-clips    Boolean   false    Enable clip move / trim by pointer (a split is splitAtPlayhead(), not gated by this)
 track-reordering     Boolean   false    Enable the grips and move buttons (the strip's, and every <daw-track-grip> / <daw-move-track-button> linked to this editor)
 file-drop            Boolean   false    Accept dropped audio files (MIDI: #492)
 time-format          String    hh:mm:ss.sss  The starting time display format ('hh:mm:ss.sss' | 'hh:mm:ss' | 'seconds'); editor.timeFormat is live and never writes it
@@ -351,7 +351,7 @@ eager-resume         String    —        Resume the AudioContext on the first p
 **Properties (JS only):**
 
 ```typescript
-editor.adapter: PlayoutAdapter | null // Required — consumer-provided audio backend (#378); null until set, and again after a disconnect
+editor.adapter: PlayoutAdapter | null // Required — consumer-provided audio backend (#378); null until set, and again after a disconnect that disposed the engine built on it
 editor.audioContext: AudioContext    // Read-only: the adapter's context; throws when no adapter is set
 editor.sampleRate: number            // Read-only: the adapter context's rate (without an adapter: a loaded clip's rate, else 48000)
 editor.arrangement: Arrangement      // The arrangement played. Set one to play it in place of the one the children declare; null goes back (see Element Lifecycle)
@@ -474,7 +474,7 @@ editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise
 'daw-time-format-change'; // editor.timeFormat changed: detail: {format}
 'daw-selection'; // Selection changed: detail: {start, end}
 'daw-track-select'; // Track selected: detail: {trackId}
-'daw-error'; // An operation failed: detail: {operation, error} — operation is 'engine' (the engine could not be built), 'play', 'seek', 'file-drop', 'recording-peaks' or 'keyboard-shortcut' (that one also carries key)
+'daw-error'; // An operation failed: detail: {operation, error} — operation is 'engine' (the engine could not be built), 'play', 'seek', 'file-drop', 'recording-peaks', 'keyboard-shortcut' or 'annotation-shortcut' (from a <daw-annotation-track>); the last two also carry key
 'daw-tracks-change'; // Tracks mutated: detail: {tracks} — not implemented (#468); today editor.arrangement.subscribe(listener) runs after every change (an edit, undo, redo)
 'daw-zoom'; // Zoom changed: detail: {samplesPerPixel} — not implemented (#462)
 // Effect events (bubble from <daw-track> for per-track, dispatched on <daw-editor> for master)
@@ -499,9 +499,9 @@ editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise
 'daw-clip-error'; // Clip failed to load, was refused (the other kind, or it would overlap a clip of its track: #859), or was removed by the arrangement when its audio arrived (nothing of it left after its offset; its <daw-clip> stays): detail: {trackId, clipId, error}
 // Clip edits the user made (notifications, sent after the arrangement changed)
 'daw-clip-move'; // A clip drag was released and moved the clip: detail: {trackId, clipId, deltaSamples} — the delta applied
-'daw-clip-trim'; // A boundary drag was released: detail: {trackId, clipId, boundary: 'left' | 'right', deltaSamples}
+'daw-clip-trim'; // A boundary drag was released with a non-zero delta: detail: {trackId, clipId, boundary: 'left' | 'right', deltaSamples}
 'daw-clip-split'; // splitAtPlayhead() split a clip: detail: {trackId, originalClipId, leftClipId, rightClipId}
-// From the data elements (bubbling, composed; the editor registers on the two connected events)
+// From the data elements (bubbling, composed; the editor listens to all but daw-clip-update)
 'daw-track-connected'; // A <daw-track> connected or was moved: detail: {trackId, element}
 'daw-track-update'; // A <daw-track> property changed: detail: {trackId, changed} — changed lists the property names
 'daw-clip-connected'; // A <daw-clip> connected or was moved: detail: {clipId, element}
@@ -535,7 +535,7 @@ track.kind: 'audio' | 'midi'     // Reflects kind attribute (the default 'audio'
 track.name / volume / pan / panLaw / muted / soloed  // Live (#848; panLaw is 'auto' until the track has audio, #684): the arrangement's values while it holds the track (muted: the stored mute); a set is one undo step and never writes the attribute; the declaration otherwise
 track.index: number              // Read-only: position in the arrangement the editor plays, -1 when not in it
 track.trackId: string            // Read-only: the id the track has in the arrangement and in every id-keyed editor method
-track.src: string                // The src shorthand (declaration-only)
+track.src: string                // The src shorthand; a change after the track has entered replaces its clip with a new loading clip
 track.renderMode: string         // The render-mode attribute's property (a set from code writes no attribute)
 track.isRecording: boolean       // Read-only: currently recording (armed + editor.isRecording) — not implemented (#469)
 track.inputStream: MediaStream   // Read-only: active mic stream when recording — not implemented (#469)
@@ -862,7 +862,7 @@ daw-annotation-list {
 }
 ```
 
-The grid's and the piano roll's properties are under [Beat & Bar Grid](#beat--bar-grid) and [Piano-Roll Theming](#piano-roll-theming). A `--daw-*` property is set on the host element itself (`<daw-editor>`, `<daw-transport>`), not on an ancestor: the host's own `:host` rule gives each a value, which wins over an inherited one.
+The grid's and the piano roll's properties are under [Beat & Bar Grid](#beat--bar-grid) and [Piano-Roll Theming](#piano-roll-theming). Where to set them: the twelve properties `<daw-editor>` gives a value in its own `:host` rule (`--daw-wave-color`, `--daw-progress-color`, `--daw-playhead-color`, `--daw-background`, `--daw-track-background`, `--daw-ruler-color`, `--daw-ruler-background`, `--daw-controls-background`, `--daw-controls-text`, `--daw-selection-color`, `--daw-clip-header-background`, `--daw-clip-header-text`) are set on `<daw-editor>` itself, not on an ancestor: the `:host` value wins over an inherited one. The others in the block (`--daw-controls-width`, `--daw-min-height`, `--daw-placeholder-clip-opacity`, `--daw-clip-failed-color`, `--daw-spectrogram-background`, the `--daw-annotation-*` properties) are read with a fallback and may be set on the editor or any ancestor. `<daw-transport>` has no shadow root and sets none: its buttons read `--daw-controls-background` / `--daw-controls-text` from whatever they inherit. `<daw-annotation-list>` also reads `--daw-annotation-text-color`, `--daw-annotation-box-border`, `--daw-annotation-playing-background` and `--daw-annotation-active-background`; a list outside the editor does not inherit the editor's values.
 
 ### CSS Parts (External Styling)
 
@@ -1755,7 +1755,7 @@ Removal works via `element.remove()` — the editor's MutationObserver detects d
 
 #### Late `<daw-clip>` mutation
 
-`<daw-clip>` dispatches `daw-clip-connected` (deferred via `setTimeout(0)` after construction) and `daw-clip-update` (when reflected attributes change after the initial render). The editor's MutationObserver detects clip removals on the `<daw-track>` subtree.
+`<daw-clip>` dispatches `daw-clip-connected` (deferred via `setTimeout(0)` after a connect or a `moveBefore()` move) and `daw-clip-update` (when one of its properties changes after the initial render). The editor's MutationObserver detects clip removals on the `<daw-track>` subtree.
 
 - Appending a `<daw-clip>` to a `<daw-track>` that has entered adds a loading clip to that track (a loaded one for MIDI), with no undo step (#994).
 - Changing `start`, `offset`, `duration`, `gain`, `name` or a MIDI field of a live `<daw-clip>`, as an attribute or a property, is a request to the arrangement made by the element's setter: one undo step. `daw-clip-update` follows as a notification; the editor does not act on it. `fade-in`, `fade-out`, `fade-type` and `color` are declaration-only (fades are not applied yet, #489).
@@ -2403,7 +2403,7 @@ Create `@dawcore/components` package with core elements:
 - [x] `<daw-editor>` — engine lifecycle, track management (adapter-pluggable, #378)
 - [x] `<daw-track>` — track declaration via attributes
 - [x] `<daw-clip>` — clip element with src/peaks-src, positioning (fades captured but not yet applied — #489)
-- [x] Resource cache — URL-keyed dedup for AudioBuffer and peaks across clips
+- [x] Resource dedup — audio once per source by the arrangement, peaks by the editor's `peaks-src` cache
 - [x] `<daw-waveform>` — chunked canvas waveform rendering with virtual scrolling
 - [x] `<daw-playhead>` — animated playhead
 - [x] `<daw-ruler>` — time ruler (virtual scrolling pending — #490)
@@ -2526,5 +2526,5 @@ React 19+ users consume `@dawcore/components` directly in JSX — no wrapper pac
 
 1. **Lit or vanilla?** — Decided: **Lit**. Adds ~6KB but provides reactive properties, efficient re-rendering, and `@property` decorators. Reduces boilerplate significantly compared to vanilla `HTMLElement` subclasses. Well-maintained by Google, widely adopted, and has first-class Storybook support.
 2. **Custom Elements Manifest** — Decided: **yes**. Generate with `@custom-elements-manifest/analyzer` from Lit source. Provides IDE autocomplete (VS Code suggests attributes in HTML) and machine-readable API docs. No manual maintenance — reads `@property()` decorators and JSDoc automatically. Implementation tracked in #487.
-3. **Development strategy** — Superseded: the long-lived `feat/dawcore` branch was never used. Development happens via short-lived feature branches merged to `dev`, the default branch; each merge publishes the changed `@dawcore/*` packages (0.x) to npm under `next`, and a stable release moves `main` forward, while the React surface continues uninterrupted.
+3. **Development strategy** — Superseded: the long-lived `feat/dawcore` branch was never used. Development happens via short-lived feature branches merged to `dev`, the default branch; each merge that carries a changeset publishes the packages it names, and their dependents, to npm under `next`, and a stable release moves `main` forward, while the React surface continues uninterrupted.
 4. **Repo migration** — Deferred. Develop and publish `@dawcore/*` packages from the existing `naomiaro/waveform-playlist` repo for now. Transfer to `dawcore` org later if desired — GitHub's transfer ownership preserves stars, watchers, forks, issues, PRs, and redirects old URLs.
