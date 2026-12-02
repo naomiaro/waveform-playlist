@@ -3,7 +3,7 @@
  * own event once defined (#981), as one undo step, like a clip the page
  * appends. Whether a page's arrivals should be undo steps at all is #994 (a
  * no-step rule for late clips alone needed a per-editor mark that outlived
- * the load in each review round of #989, and was dropped).
+ * the load in six ways over three review rounds of #989, and was dropped).
  *
  * A MIDI track: happy-dom calls no attributeChangedCallback at an upgrade
  * (notes/testing.md), so the late clip's properties get no values from its
