@@ -53,6 +53,7 @@
     "dawcore-annotation-store",
     "dawcore-arrangement-loading",
     "dawcore-controls-slot",
+    "dawcore-editor-defined-late",
     "dawcore-handed-in-arrangement",
     "dawcore-key-binding-from-core",
     "dawcore-midi-signal-doc",
