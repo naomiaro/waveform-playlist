@@ -57,6 +57,7 @@
     "daw-ruler-tick-pixels",
     "dawcore-annotation-store",
     "dawcore-arrangement-loading",
+    "dawcore-comment-corrections",
     "dawcore-controls-slot",
     "dawcore-editor-defined-late",
     "dawcore-engine-free-track-redraw",
