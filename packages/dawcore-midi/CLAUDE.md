@@ -2,14 +2,14 @@
 
 ## Purpose
 
-Framework-agnostic MIDI: the pure `parseMidiFile`/`parseMidiUrl` functions, `loadMidiTracks` (a `.mid` file as `kind: 'midi'` `ClipTrack[]` for an arrangement), and the `MidiLoadOptions`/`MidiLoadResult` types used by `editor.loadMidi()` on `@dawcore/components`. No React, no DOM, no Lit.
+Framework-agnostic MIDI: the pure `parseMidiFile`/`parseMidiUrl` functions, `loadMidiTracks` (a `.mid` file as `kind: 'midi'` `ClipTrack[]` for an arrangement), and the `MidiLoadOptions`/`MidiLoadResult` types used by `editor.loadMidi()` on `@dawcore/components`. No React, no DOM, no Lit, so the web-components layer can use the parser without React in its transitive deps.
 
 **Consumers:**
 
-- `@dawcore/components` — optional peer dep; `editor.loadMidi()` dynamic-imports this package and builds its tracks from `parseMidiFile`/`parseMidiUrl` itself (descriptors through `host._addTrack`, one undo step per call, #994, or none with `MidiLoadOptions.undoable: false`), not through `loadMidiTracks`.
+- `@dawcore/components` — optional peer dep; `editor.loadMidi()` dynamic-imports this package and builds its tracks from `parseMidiFile`/`parseMidiUrl` itself (descriptors through `host._addTrack`, one undo step per call, or none with `MidiLoadOptions.undoable: false`), not through `loadMidiTracks`.
 - React apps — `loadMidiTracks`, then `arrangement.addTrack(track)` for each track (the website's MIDI example, `debug/standalone-midi`).
 
-**Until #807 there was a second package, `@waveform-playlist/midi`:** it re-exported this package's parser and defined `loadMidiTracks`. After its React hook `useMidiTracks` was removed (#812) it had no React code left, so `loadMidiTracks` and its test moved here and the package was removed from the workspace. Its last versions stay on npm (`13.0.4` on `latest`, `14.0.0-next.8` on `next`); marking it deprecated is a release step.
+**`@waveform-playlist/midi` is gone from the workspace;** its parser re-export and `loadMidiTracks` are this package's. Its last versions stay on npm (`13.0.4` on `latest`, `14.0.0-next.8` on `next`); marking it deprecated is a release step.
 
 This package does the data pipeline only: `.mid` file → parser → `ClipTrack[]` with `midiNotes`. Synthesis (PolySynth, SoundFont, Transport scheduling) lives in `@waveform-playlist/playout` (`MidiToneTrack`, `SoundFontToneTrack`).
 
@@ -29,17 +29,15 @@ This package does the data pipeline only: `.mid` file → parser → `ClipTrack[
                                           arrangement.addTrack(track)
 ```
 
-The parser was moved here from `@waveform-playlist/midi` so it can be reused by the web-components layer without pulling React into dawcore's transitive deps (PR #392; its design document was removed when the work was done).
-
-**`loadMidiTracks` makes core a runtime import of this package** (until #807 the parser used core for types only). dawcore's lazy `loadMidi()` chunk (`await import('@dawcore/midi')`) keeps `loadMidiTracks` and its imports of core's `createClipFromSeconds` and `createTrack`, about 1 kB, although dawcore calls only the parser (esbuild with splitting, measured by the review of #937). When the app's core and this package's exact-pinned core differ, that chunk evaluates the second copy's clip helpers.
+**`loadMidiTracks` makes core a runtime import of this package.** dawcore's lazy `loadMidi()` chunk (`await import('@dawcore/midi')`) keeps `loadMidiTracks` and its imports of core's `createClipFromSeconds` and `createTrack`, about 1 kB, although dawcore calls only the parser (esbuild with splitting). When the app's core and this package's exact-pinned core differ, that chunk evaluates the second copy's clip helpers.
 
 ### `loadMidiTracks`
 
-- **Tracks are MIDI tracks:** every track is built with `createTrack({ kind: 'midi', … })` (#756). A track without it is read as an audio track and the engine rejects its MIDI clip.
+- **Tracks are MIDI tracks:** every track is built with `createTrack({ kind: 'midi', … })`. A track without it is read as an audio track and the engine rejects its MIDI clip.
 - **Multi-track expansion:** a `.mid` file with N MIDI tracks gives N `ClipTrack`s; `flatten: true` merges them into one.
 - **`name`** renames the track and its clip only when the file yields exactly one track; several tracks keep their own MIDI names (e.g. "Piano", "Drums"), not prefixed, which keeps clip headers short in narrow controls.
 - **MIDI has no native sample rate:** `sampleRate` is required on `LoadMidiTracksOptions` — pass the rate of the playlist's `AudioContext` (`getGlobalAudioContext().sampleRate` from playout with the default adapter). It positions clips in samples (`createClipFromSeconds`). Never hardcode a default: the real rate varies by hardware.
-- **Numbers (#934, after the rule of #985):** `assertPlacement` runs first, before the abort check, the fetch and the read, so a bad number REJECTS (the function is async) and nothing is fetched: `sampleRate` a positive finite number (required), `start` finite and 0 or more, `duration` finite and above 0 (as `audioTrack()` requires); a `TypeError` for a value `Number.isFinite` refuses (a numeric string included), a `RangeError` out of range; a `start` or `duration` of `undefined` or `null` was not given. Until then such a call resolved, mostly with a clip the arrangement refused, in terms of samples (a numeric-string `start` was converted and accepted). `name: ''` is a name (as in `audioTrack()`).
+- **Numbers:** `assertPlacement` runs first, before the abort check, the fetch and the read, so a bad number REJECTS (the function is async) and nothing is fetched: `sampleRate` a positive finite number (required), `start` finite and 0 or more, `duration` finite and above 0 (as `audioTrack()` requires); a `TypeError` for a value `Number.isFinite` refuses (a numeric string included), a `RangeError` out of range; a `start` or `duration` of `undefined` or `null` was not given. `name: ''` is a name (as in `audioTrack()`).
 - **Abort:** `signal` is checked before the fetch or the read, passed to `parseMidiUrl`, checked after a Blob's bytes are read and before they are parsed (`parseSource`: bytes that are not MIDI then reject with the signal's reason, not the parser's error), and checked after the parse; an abort rejects with the signal's reason and returns no tracks.
 
 ### Per-note channel
@@ -48,7 +46,7 @@ The parser was moved here from `@waveform-playlist/midi` so it can be reused by 
 
 ### Program number (GM instrument)
 
-`ParsedMidiTrack.programNumber` is set from `track.instrument.number`. Passed through `buildMidiTracks` → `clip.midiProgram` → `SoundFontToneTrack` for the instrument sample lookup. Defaults to 0 (Acoustic Grand Piano). Preserved in flatten mode.
+`ParsedMidiTrack.programNumber` is set from `track.instrument.number`. Passed through `buildMidiTracks` → `clip.midiProgram` → `SoundFontToneTrack` for the instrument sample lookup. Defaults to 0 (Acoustic Grand Piano). With `flatten`, the merged track has the first parsed track's program.
 
 ### Track naming
 
@@ -58,17 +56,15 @@ The parser was moved here from `@waveform-playlist/midi` so it can be reused by 
 - Program > 0 → title-cased GM name (e.g., "Electric Bass (Finger)")
 - Program 0 → track name from MIDI file → "Acoustic Grand Piano" → "Channel N"
 
-### Flatten Is Visual-Only (Planned)
+### `flatten`
 
-Flatten would merge `midiNotes` into one visual track but keep separate `ClipTrack` objects per channel for audio playback, the others with `hidden: true` so they produce audio without rendering.
-
-**Why not single-track flatten:** Separate `PolySynth` instances per channel create natural chorus/phase thickening. A single synth playing all notes sounds perceptibly thinner, even though all notes are present and polyphony (peak: 19 concurrent) is well within limits (default: 32).
+`flatten: true` (`ParseMidiOptions`, `LoadMidiTracksOptions`) merges the notes of every parsed track into one track, sorted by time, so `loadMidiTracks` returns one `ClipTrack` and one track plays all the notes. Each note keeps its own `channel`; the merged track's `channel`, `instrument` and `programNumber` are the first parsed track's and are labels only. A file with no note-bearing track gives zero tracks, with or without `flatten`.
 
 ## Testing
 
 `cd packages/dawcore-midi && npx vitest run` (Node environment; tests in `__tests__/` at the package root, not under `src/`).
 
-Test data is synthesized via `@tonejs/midi`'s `Midi` constructor — no binary fixture files. `loadMidiTracks.test.ts` uses Node's own `Blob` (it has `arrayBuffer()`, which jsdom's did not, the reason for a workaround in its Blob helper and in one test while the file lived in `@waveform-playlist/midi`) and `createArrangement` from `@waveform-playlist/engine`, a devDependency for that test only.
+Test data is synthesized via `@tonejs/midi`'s `Midi` constructor — no binary fixture files. `loadMidiTracks.test.ts` uses Node's own `Blob` (it has `arrayBuffer()`) and `createArrangement` from `@waveform-playlist/engine`, a devDependency for that test only.
 
 ### @tonejs/midi gotchas
 
@@ -92,7 +88,7 @@ midi.header.timeSignatures.push({ ticks: 0, timeSignature: [3, 4], measures: 0 }
 
 **Precision loss on round-trips:** MIDI stores tempo as integer microseconds-per-beat (`140` → `140.00014000014`) and velocity as a 0–127 integer (`0.9` → `114/127` ≈ `0.8976`). Use `toBeCloseTo()` in tests, not exact equality.
 
-## Parser Facts (verified against @tonejs/midi 2.0.28 source, 2026-07-09)
+## Parser Facts (verified against @tonejs/midi 2.0.28 source)
 
 - `header.tempos[0]` / `timeSignatures[0]` ARE the earliest events — upstream sorts both by tick during parse (`Header.update()`).
 - The `channel === 9` → "Drums" heuristic is sound: upstream `splitTracks()` guarantees ≤1 [program, channel] pair per parsed track, even for multi-channel format-0 files.

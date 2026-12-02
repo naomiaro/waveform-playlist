@@ -2696,7 +2696,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Outbound notification (symmetric with daw-track-ready) — fired after
     // the removal so handlers reading editor.tracks see it.
     // Only for a track that was registered, and never on a detached editor
-    // (a bubbling/composed event can't reach ancestors — CLAUDE.md pattern #36).
+    // (a bubbling/composed event from a detached editor can't reach ancestors).
     if (existed && this.isConnected) {
       this.dispatchEvent(
         new CustomEvent<DawTrackIdDetail>('daw-track-removed', {

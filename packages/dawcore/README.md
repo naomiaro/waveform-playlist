@@ -24,7 +24,7 @@ Framework-agnostic Web Components for multi-track audio editing. Drop `<daw-edit
 - **Lightweight single-track player** — `<daw-player>` wraps `@waveform-playlist/media-element-playout` (`HTMLMediaElement`, no adapter/AudioContext/EditorEngine) for podcast/audiobook-style playback with pitch-preserving rate control (0.25×–4×). See [Single-Track Player](#single-track-player).
 - **Time display & format** — `<daw-time-display>` / `<daw-time-format>` show and switch the playback clock (`hh:mm:ss.sss`, `hh:mm:ss`, `seconds`) for any transport target.
 - **CSS theming** — Dark mode by default, fully customizable via CSS custom properties
-- **Native Web Audio** — Uses `@dawcore/transport` for playback scheduling. No Tone.js dependency.
+- **Audio backend of your choice** — the page sets a `PlayoutAdapter`: native Web Audio (`@dawcore/transport`) or Tone.js (`@waveform-playlist/playout`). The package itself has no Tone.js dependency. See [Choosing an Audio Backend](#choosing-an-audio-backend).
 
 ## Installation
 

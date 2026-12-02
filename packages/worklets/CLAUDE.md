@@ -24,7 +24,7 @@
 
 ## Recording Processor Start Message
 
-- **Do NOT send `sampleRate` in the `start` message** — The processor uses the AudioWorklet global `sampleRate` (always correct for the context). Passing it in the message was a source of bugs when callers passed a different rate than the AudioContext's actual rate.
+- **Do NOT send `sampleRate` in the `start` message** — The processor uses the AudioWorklet global `sampleRate` (always correct for the context). A rate in the message can differ from the AudioContext's actual rate.
 - **Required fields:** `{ command: 'start', channelCount }` — channelCount configures per-channel buffers.
 
 ## Recording Processor Transferable Buffers

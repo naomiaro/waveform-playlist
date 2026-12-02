@@ -76,25 +76,21 @@ cleanups, passive effects; then async continuations and store notifications.
 - **Moving a seam is not removing it.** List every other object that still
   stores the value. If one of them writes back to the owner, there are still
   two owners.
-- **When the arrangement becomes the owner, list what each write now does there.** Every `updateTrack` is an undo step that clears redo, and the adapter gets every track change that is not of a view field (`TRACK_VIEW_FIELDS`). On #930 that gave:
-  - an unchanged Apply that was an empty step;
-  - `setRenderMode('waveform')` on a track with no mode, also an empty step;
-  - a render-mode choice that silenced playback on the native transport.
-  A write that changes nothing the user can see returns the track it was given (no step), compared on what is drawn (`renderMode ?? 'waveform'`), not on the stored field.
-- **A new owner keeps the shape the old one had.** When the provider took the zoom over from the engine (#826), the engine kept an INDEX into the app's `zoomLevels` and the hook first kept only the level. With a level given twice, or unsorted levels, the two shapes step differently: two review rounds found a stopped `zoomOut` and then an unreachable level before the hook kept an index too. Before moving a value, read how the old owner stores it and which inputs make that differ from the obvious shape; and list the rules the old owner applied by itself (the engine cleared the selected track for some kinds of change and not for `setTracks`), because each one has to be carried over or asked about.
+- **When the arrangement becomes the owner, list what each write now does there.** Every `updateTrack` is an undo step that clears redo, and the adapter gets every track change that is not of a view field (`TRACK_VIEW_FIELDS`); a drawn-only change that reaches the native transport stops the track's playing sources. A write that changes nothing the user can see returns the track it was given (no step), compared on what is drawn (`renderMode ?? 'waveform'`), not on the stored field: an unchanged Apply, or `setRenderMode('waveform')` on a track with no mode, is otherwise an empty undo step.
+- **A new owner keeps the shape the old one had.** Before moving a value, read how the old owner stores it and which inputs make that differ from the obvious shape: the zoom is kept as an INDEX into the app's `zoomLevels`, because with a level given twice, or unsorted levels, an index and a level step differently (a `zoomOut` that stops, a level that cannot be reached). List the rules the old owner applied by itself (the engine cleared the selected track for some kinds of change and not for `setTracks`): each one has to be carried over or asked about.
 - Ask the reviewer one question before any other: "which state here is still
   stored in two places, and which place writes back?"
 - State a consumer can see changes hands: list what each consumer tree does
   before and after (the skill `design-proposals`, "Nothing breaks is a claim
   about behaviour").
 
-- **A consumer does not infer what the owner did from a diff of its state.** On #962 dawcore diffed `getTracks()` across notifications to find clips the arrangement removed: another subscriber's edit in the same delivery read as a removal, and an add made from inside a delivery was missed. The owner says what it did, on the change it did it in (`ArrangementChangeInfo.removedClips`).
+- **A consumer does not infer what the owner did from a diff of its state.** A diff of `getTracks()` across notifications reads another subscriber's edit in the same delivery as a removal, and misses an add made from inside a delivery. The owner says what it did, on the change it did it in (`ArrangementChangeInfo.removedClips`).
 
 ## Run it where both sides are real
 
 A sequence that crosses React and the engine is run in a browser before it is
-called correct. Unit tests with a fake adapter passed while a real page lost
-rows. The probes are in the skill `browser-probes`, the dev-server rules in
+called correct: unit tests with a fake adapter can pass while a real page
+loses rows. The probes are in the skill `browser-probes`, the dev-server rules in
 root `CLAUDE.md` and the skill `e2e-playwright`.
 
 ## Shapes that hold one owner
