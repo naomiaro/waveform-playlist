@@ -43,7 +43,7 @@ React packages without a Web Components equivalent yet: the recording arming sur
 
 ## Custom Elements
 
-> **Implementation status:** the core editor elements are shipped. `<daw-player>` core (#473) is implemented. Annotation elements (epic #455) are implemented. Elements listed in this spec that don't exist yet are tracked in epics: transport/control elements (#452), record arming + VU meter (#453), `<daw-player>` follow-ups — effects (#475), `<daw-playback-rate>` (#476), transport-compat tests (#474), annotation hosting in `<daw-player>` (#477) — individual track-control elements (#457).
+> **Implementation status:** the core editor elements are shipped. `<daw-player>` core (#473) is implemented. Annotation elements (epic #455) and individual track controls (epic #457) are implemented. Remaining work includes transport/control elements (#452), record arming + VU meter (#453), `<daw-player>` follow-ups — effects (#475), `<daw-playback-rate>` (#476), transport-compat tests (#474), and annotation hosting in `<daw-player>` (#477).
 
 ### Core Elements
 
@@ -93,21 +93,21 @@ React packages without a Web Components equivalent yet: the recording arming sur
 | `<daw-record-button>`       | record()                                   | `record()` and arming not implemented (#470): today it calls `startRecording(editor.recordingStream)` on the selected track. Arms/starts recording on all armed tracks. When clicked during stop, arms the selected track (or first track). When clicked during play, starts overdub on armed tracks.                   |
 | `<daw-rewind-button>`       | seekTo(0)                                  | **Not implemented (#460).** Rewinds playhead to the start of the timeline.                                                                                                                                                                                                  |
 | `<daw-fast-forward-button>` | seekTo(duration)                           | **Not implemented (#460).** Jumps playhead to the end of the timeline.                                                                                                                                                                                                      |
-| `<daw-loop-button>`         | toggleLoop()                               | **Not implemented (#461).** Toggles loop playback for the current selection. Reflects `aria-pressed` state.                                                                                                                                                                 |
+| `<daw-loop-button>`         | `setLoopEnabled()` / `setLoopRegion()`     | **Not implemented (#461).** Toggles loop playback for the current selection. Reflects `aria-pressed` state.                                                                                                                                                                 |
 | `<daw-time-display>`        | currentTime                                | Shows formatted playback time.                                                                                                                                                                                                                                              |
 | `<daw-selection-start>`     | setSelection()                             | **Not implemented (#463).** Editable input showing selection start time. Updates selection on change.                                                                                                                                                                       |
 | `<daw-selection-end>`       | setSelection()                             | **Not implemented (#463).** Editable input showing selection end time. Updates selection on change.                                                                                                                                                                         |
 | `<daw-time-format>`         | setTimeFormat()                            | Select for time display format (`hh:mm:ss.sss`, `hh:mm:ss`, `seconds`). Affects time display and selection inputs.                                                                                                                                                          |
 | `<daw-tempo>`               | editor.bpm property                        | **Not implemented (#464).** Editable BPM input. Reflects current tempo. Drives grid/ruler musical time and snap. Display-only when consumer tick callbacks make the external tempo map authoritative (#407).                                                                |
 | `<daw-time-signature>`      | editor.timeSignature property              | **Not implemented (#464).** Editable time signature (e.g., `4/4`, `3/4`, `6/8`). Drives ruler subdivisions and snap grid.                                                                                                                                                   |
-| `<daw-snap-to>`             | setSnapTo()                                | **Not implemented (#465).** Select for snap granularity. Controls clip drag/trim snapping and `<daw-grid>` line density. See [Snap Subdivisions](#snap-subdivisions).                                                                                                       |
-| `<daw-scale-mode>`          | setScaleMode()                             | **Not implemented (#465).** Select for ruler display mode (`beats`, `temporal`). Switches between bar:beat and minutes:seconds ruler.                                                                                                                                       |
+| `<daw-snap-to>`             | `editor.snapTo`                            | **Not implemented (#465).** Select for snap granularity. Controls clip drag/trim snapping and `<daw-grid>` line density. See [Snap Subdivisions](#snap-subdivisions).                                                                                                       |
+| `<daw-scale-mode>`          | `editor.scaleMode`                         | **Not implemented (#465).** Select for ruler display mode (`beats`, `temporal`). Switches between bar:beat and minutes:seconds ruler.                                                                                                                                       |
 | `<daw-zoom-in>`             | zoomIn()                                   | **Not implemented (#462).** Zoom in button. Disabled when at maximum zoom.                                                                                                                                                                                                  |
 | `<daw-zoom-out>`            | zoomOut()                                  | **Not implemented (#462).** Zoom out button. Disabled when at minimum zoom.                                                                                                                                                                                                 |
 | `<daw-undo-button>`         | undo()                                     | **Not implemented (#466).** Undo last structural edit. Auto-disables when `canUndo` is false.                                                                                                                                                                               |
 | `<daw-redo-button>`         | redo()                                     | **Not implemented (#466).** Redo last undone edit. Auto-disables when `canRedo` is false.                                                                                                                                                                                   |
 | `<daw-playback-rate>`       | setPlaybackRate()                          | **Not implemented (#476).** Playback speed control. Works with both `<daw-editor>` and `<daw-player>`.                                                                                                                                                                      |
-| `<daw-player>`              | HTMLMediaElement                           | Lightweight single-track player. Uses `<audio>` element internally — no Tone.js, no engine. Supports waveform, transport, annotations, and optional effects (not implemented: transport #474, annotations #477, effects #475).                                              |
+| `<daw-player>`              | HTMLMediaElement                           | Lightweight single-track player. Uses `<audio>` element internally — no Tone.js, no engine. Supports waveform and transport. Follow-ups include transport compatibility tests (#474), annotations (#477), and effects (#475).                                              |
 | `<daw-mute-button>`         | `updateTrack(id, { muted })`               | Shipped (#485). Linked by `for` (a `<daw-track>` DOM id) or `trackId` + `editor`, anywhere on the page. `aria-pressed`, `:state(pressed)`; disabled during a take on its track. See [Custom Controls and Linking by Id](#custom-controls-and-linking-by-id). |
 | `<daw-solo-button>`         | `updateTrack(id, { soloed })`              | Shipped (#485). Linked like `<daw-mute-button>`. `aria-pressed`, `:state(pressed)`. |
 | `<daw-volume-slider>`       | `updateTrack(id, { volume }, { gesture })` / setMasterVolume() | Per track: shipped (#485), linked like `<daw-mute-button>`; one drag is one undo step. Master volume: not implemented (#467); a slider with no `for` and no `trackId` outside any `<daw-track>` is left for it and is unlinked today. |
@@ -213,7 +213,7 @@ Single source of truth for converting `SnapTo` → tick count. Used by `SnapToGr
 
 ### Multi-Track Record Arming
 
-> Tracked in epic #453. The recording backend (worklet pipeline, one session at a time keyed by track, pause/resume, latency compensation) is shipped; the arming API below is not yet.
+> Epic #453 tracks open record-arming decisions for both React and dawcore. The recording backend already supports one take at a time, keyed by track, with pause/resume and latency compensation. The API, examples, and multi-track behavior below are proposals pending those decisions.
 
 ```html
 <!-- Arm individual tracks for recording -->
@@ -375,7 +375,7 @@ editor.meterEntries?: MeterEntry[]   // A meter map for the ruler and grid; when
 editor.secondsToTicks / ticksToSeconds  // Optional tempo-map callbacks; with BOTH set the tempo is variable and bpm is display-only (#407)
 editor.canUndo: boolean              // Has undo history
 editor.canRedo: boolean              // Has redo history
-editor.undoLimit: number             // Max undo steps (default 100) — not implemented (#466)
+editor.arrangement.undoLimit: number // Read-only max undo steps (default 100)
 editor.engine: EditorEngine | null // Direct engine access; null until the editor is connected with an adapter
 ```
 
@@ -789,7 +789,7 @@ player.moveEffect(effectId: string, newIndex: number): void // not implemented (
 
 ### Transport Compatibility
 
-`<daw-transport>` works with both `<daw-editor>` and `<daw-player>` via the `for` attribute. Most transport elements work with either target, but some are editor-only:
+`<daw-transport>` resolves the element with the ID given by its `for` attribute, including a `<daw-editor>` or `<daw-player>`. The table covers both shipped and planned controls. The [Element Registry](#element-registry) tracks implementation status.
 
 | Element                     | `<daw-editor>` | `<daw-player>` | Notes                              |
 | --------------------------- | :------------: | :------------: | ---------------------------------- |
@@ -807,7 +807,7 @@ player.moveEffect(effectId: string, newIndex: number): void // not implemented (
 | `<daw-record-button>`       |      Yes       |       No       | Player doesn't support recording   |
 | `<daw-selection-start>`     |      Yes       |       No       |                                    |
 | `<daw-selection-end>`       |      Yes       |       No       |                                    |
-| `<daw-time-format>`         |      Yes       |      Yes       |                                    |
+| `<daw-time-format>`         |      Yes       |       No       | Player has no `setTimeFormat()`    |
 | `<daw-tempo>`               |      Yes       |       No       |                                    |
 | `<daw-time-signature>`      |      Yes       |       No       |                                    |
 | `<daw-snap-to>`             |      Yes       |       No       |                                    |
@@ -815,9 +815,7 @@ player.moveEffect(effectId: string, newIndex: number): void // not implemented (
 | `<daw-zoom-in>`             |      Yes       |       No       | Player has fixed zoom              |
 | `<daw-zoom-out>`            |      Yes       |       No       |                                    |
 
-Transport elements that don't apply to `<daw-player>` render as disabled and log a warning to the console on first interaction.
-
-Not implemented yet: `<daw-transport for>` does not accept a `<daw-player>` target, nor the disabled state and warning above (#474). Of the elements in the table only `<daw-play-button>`, `<daw-pause-button>`, `<daw-stop-button>`, `<daw-record-button>`, `<daw-time-display>` and `<daw-time-format>` exist; the issues for the others are in the [Element Registry](#element-registry).
+The record button and time-format control disable their inputs when the resolved target lacks a required method. Both are disabled with a `<daw-player>` target. A `pointerdown` on the unsupported control host logs a console warning once per control for that message. #474 tracks tests and an example with a real player, and whether to add time-format support to the player.
 
 ---
 
@@ -1914,9 +1912,7 @@ editor.addEventListener('daw-files-load-error', (e) => {
 
 ## Accessibility
 
-> Tracked in epic #456 — not yet implemented. The 2026-06-11 audit found no ARIA roles, live region, or keyboard track navigation in the shipped elements; this section is the target behavior.
-
-All elements render correct ARIA roles, labels, and states in their Shadow DOM automatically. Consumers can override `aria-label` on host elements.
+> Interactive track controls already expose ARIA labels and, where applicable, states or values. `<daw-time-display>` exposes a status role, and `<daw-time-format>` has an accessible label. Epic #456 tracks the remaining work, including editor and track semantics, live announcements, and keyboard track navigation.
 
 ### ARIA Roles & Semantics
 
@@ -2087,7 +2083,7 @@ A mixer move is one step per gesture: one slider drag or key press on a `<daw-vo
 
 Each undo step stores a frozen copy of `tracks[]` and the mix (by track id) before the operation. Undo restores the previous snapshot; redo re-applies the undone snapshot. No per-operation inverse logic — eliminates a class of bugs from incorrect reverse operations.
 
-The stack has a fixed default limit of **100 steps**, set with the `undoLimit` option of `createArrangement()` (read back as `arrangement.undoLimit` or `engine.undoLimit`; `editor.undoLimit` is not implemented, #466). When the limit is reached, the oldest entry is dropped.
+The stack limit defaults to **100 steps** and is set when the arrangement is created, via `createArrangement({ undoLimit })`. Read the limit as `arrangement.undoLimit`, `engine.undoLimit`, or `editor.arrangement.undoLimit`. When the limit is reached, the oldest entry is dropped.
 
 Any new structural edit clears the redo stack (standard behavior — you can't redo after making a new change). `clearHistory()` is called automatically when tracks are fully replaced via `setTracks()`, since old snapshots reference a different track set. `<daw-editor>` no longer calls `setTracks()` when a track loads (#848): loading never clears the history. Since #994 it does not clear it after the page's tracks enter either: what the page adds is no step (the arrangement writes it into every undo and redo state, so the Redo steps are kept).
 
@@ -2127,15 +2123,13 @@ engine.abortTransaction(): void    // Cancel — restore pre-transaction state
 
 ### Web Components API
 
-`<daw-editor>` delegates to the engine:
+`<daw-editor>` delegates undo and redo to the engine. The undo limit belongs to the arrangement.
 
 ```typescript
 // Properties (read-only)
 editor.canUndo: boolean
 editor.canRedo: boolean
-
-// Properties (read-write)
-editor.undoLimit: number // not implemented (#466)
+editor.arrangement.undoLimit: number
 
 // Methods
 editor.undo(): void
@@ -2143,7 +2137,7 @@ editor.redo(): void
 editor.clearHistory(): void // not implemented (#466)
 ```
 
-**Transport elements** (tracked in #466, with `daw-undo-state` and `editor.undoLimit`/`clearHistory()`):
+**Transport elements** (tracked in #466, alongside `daw-undo-state`, `clearHistory()`, and the decision about a direct `editor.undoLimit` getter):
 
 `<daw-undo-button>` and `<daw-redo-button>` auto-wire to the editor via `<daw-transport for="...">`. They reflect disabled state based on `canUndo`/`canRedo`.
 

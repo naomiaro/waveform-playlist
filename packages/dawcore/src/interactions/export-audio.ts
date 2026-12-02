@@ -73,8 +73,7 @@ interface OfflineChain {
  * wam-studio cloneInto pattern). All offline plugin instances are destroyed
  * after rendering, success or failure.
  *
- * Parity note: clip fades are not rendered — the native ClipPlayer does not
- * apply them during playback either.
+ * Offline export omits clip fades. Native ClipPlayer applies them during playback.
  */
 export async function exportAudioImpl(
   host: ExportAudioHost,

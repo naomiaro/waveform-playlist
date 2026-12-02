@@ -5,7 +5,7 @@ import type { DawTransportElement } from '../elements/daw-transport';
  *
  * Transport controls never instanceof-check their target — they probe for the
  * methods they need (`typeof target[m] === 'function'`). This is what lets the
- * same controls drive <daw-editor>, the future <daw-player> (#454), or any
+ * same controls drive <daw-editor>, <daw-player>, or any
  * conforming element, and lets editor-only controls render disabled against a
  * player (#474; `docs/specs/web-components-migration.md`, "Transport Compatibility").
  */

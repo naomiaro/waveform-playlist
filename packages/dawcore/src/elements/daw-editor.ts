@@ -3147,7 +3147,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
 
     // MIDI clips: rebuild the clip when notes/channel/program change. Detect
     // MIDI by either current or previous state being MIDI. oldClip.midiNotes
-    // is an array (possibly empty []) for any clip registered via _buildMidiClip
+    // is an array (possibly empty []) for any clip registered via buildMidiClip
     // — including placeholders. For audio clips it is undefined.
     // Use loose != null consistently: treats both null and undefined as "not MIDI"
     // for both clipEl.midiNotes (DawClipElement defaults to null) and oldClip.midiNotes.

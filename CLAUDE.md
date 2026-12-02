@@ -532,7 +532,7 @@ Package-specific patterns live in each package's CLAUDE.md (see "Per-Package Doc
 
 **Effects/WAM roadmap:** The architecture/design record of the unified effects chain (#412), WAM 2.0 (`@dawcore/wam`, #413) and Faust (#414) lives in those epic issue bodies (closed), not in docs/specs. The WCLAP spike is #415 (open). TODO.md's WAM section is superseded by these issues.
 
-**Web Components migration:** `docs/specs/web-components-migration.md` is the long-lived spec for the `@dawcore/*` WC surface (exception to the remove-specs-when-done rule). Remaining work is tracked as epics #452 (transport/control elements), #453 (record arming + VU meter), #454 (`<daw-player>`), #456 (accessibility), #457 (custom track controls), #458 (JSX types + CEM), plus standalone issues #489–#494.
+**Web Components migration:** `docs/specs/web-components-migration.md` is the long-lived spec for the `@dawcore/*` WC surface (exception to the remove-specs-when-done rule). Remaining work is tracked as epics #452 (transport/control elements), #453 (record arming + VU meter), #454 (`<daw-player>`), #456 (accessibility), #458 (JSX types + CEM), plus standalone issues #489–#494.
 
 **Debug tests:** `debug/tonejs/` contains standalone HTML reproductions of upstream Tone.js bugs. Each file loads Tone.js from CDN with a one-click reproduce button — change the `<script src>` version to test new releases. See `debug/tonejs/README.md`.
 
