@@ -24,7 +24,7 @@ Read before adding or changing an element, its attributes or properties, the tra
 - Spectrogram
 - `<daw-keyboard-shortcuts>` Must Be Inside `<daw-editor>`
 - Elements Inside `<daw-editor>`'s Shadow DOM Use `getRootNode().host`, Not `closest()`
-- Canvas Sizes: The Exact Pixel Ratio, Rounded; the ratio followed; whole-pixel incremental redraw
+- Canvas Sizes: The Exact Pixel Ratio, Rounded (the ratio followed; whole-pixel incremental redraw)
 
 ### Recording: `notes/recording.md`
 
@@ -71,7 +71,7 @@ Read before changing the beats-and-bars grid, tempo handling or MIDI tracks.
 
 Read before writing or changing a test in `src/__tests__` (after the skill `unit-testing`).
 
-- Testing gotchas
+- Unit tests of this package (the file's one heading; its list is "Testing gotchas")
 
 ## What the Package Exports (maintainer, 2026-11-30)
 

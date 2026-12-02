@@ -96,4 +96,4 @@ Rules:
 - The MediaElement provider renders the shared context objects; `useMediaElementAnimation()`, `useMediaElementState()`, `useMediaElementControls()` and `useMediaElementData()` do not exist. See "One Set of Context Objects for Both Providers".
 - The provider nests the contexts with the least-changing outermost. The order has no effect on behaviour.
 
-Measuring: `probes/split768.cjs <port> <route> [throttle]` performs single actions (volume, pan, mute, master volume, loop, checkboxes, time format, reorder button, track selection, zoom, play/stop) and reports components rendered per action with the trigger roots; `probes/trim767.cjs` does the same for a trim. The `probes/` scripts are not in the repository (skill `browser-probes`).
+Measuring: the skill `browser-probes` ("Measuring React work in the browser without the Profiler": components rendered per action).

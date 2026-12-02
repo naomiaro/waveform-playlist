@@ -208,9 +208,8 @@ factory/definitions, the WAM pieces (`WamEffectGui`, `loadWamModule`,
 `createWamEffectInstance`), `useExportWav` + `ExportWavButton`, `useOutputMeter`,
 `useMasterAnalyser` — live at `@waveform-playlist/browser/tone` (`src/tone.ts`). A
 MediaElement-only or custom-adapter consumer never resolves `tone`/`playout` under any
-bundler. `useAudioTracks` and `useDynamicTracks` are gone (with `AudioTrackConfig`,
-`TrackSource`, `TrackLoadError`): a track names its audio in a clip and the arrangement
-loads it, decoding with the current adapter's `AudioContext`. The
+bundler. No hook of this package loads audio: a track names its audio in a clip and the
+arrangement loads it, decoding with the current adapter's `AudioContext`. The
 arrangement hooks (`useCreateArrangement`, `useArrangementTracks`, `useArrangementSources`,
 `useArrangement`) are in the core entry: `@waveform-playlist/engine` has no Tone dependency.
 
