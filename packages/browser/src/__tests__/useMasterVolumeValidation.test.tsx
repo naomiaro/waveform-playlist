@@ -33,7 +33,7 @@ describe('useMasterVolume numeric validation (#985)', () => {
     }
   );
 
-  it('normalizes -0 to 0 and forwards valid volume to the engine', () => {
+  it('forwards a valid volume to the ref, the state and the engine', () => {
     const setMasterVolumeSpy = vi.fn();
     const engineRef = {
       current: { setMasterVolume: setMasterVolumeSpy } as unknown as EditorEngine,
@@ -41,11 +41,11 @@ describe('useMasterVolume numeric validation (#985)', () => {
     const { result } = renderHook(() => useMasterVolume({ engineRef }));
 
     act(() => {
-      result.current.setMasterVolume(-0);
+      result.current.setMasterVolume(0);
     });
 
-    expect(Object.is(result.current.masterVolume, 0)).toBe(true);
-    expect(Object.is(result.current.masterVolumeRef.current, 0)).toBe(true);
-    expect(Object.is(setMasterVolumeSpy.mock.calls[0]?.[0], 0)).toBe(true);
+    expect(result.current.masterVolume).toBe(0);
+    expect(result.current.masterVolumeRef.current).toBe(0);
+    expect(setMasterVolumeSpy).toHaveBeenLastCalledWith(0);
   });
 });

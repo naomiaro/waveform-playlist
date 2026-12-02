@@ -417,10 +417,9 @@ export class EditorEngine {
 
   setMasterVolume(volume: number): void {
     assertValidVolume(volume, 'setMasterVolume');
-    const normalized = volume === 0 ? 0 : volume;
-    if (Object.is(normalized, this._masterVolume)) return;
-    this._masterVolume = normalized;
-    this._adapter?.setMasterVolume(normalized);
+    if (volume === this._masterVolume) return;
+    this._masterVolume = volume;
+    this._adapter?.setMasterVolume(volume);
     this._emitStateChange();
   }
 
@@ -547,11 +546,10 @@ export class EditorEngine {
   // rebuild no longer reverts live mixer state (#501).
 
   setTrackVolume(trackId: string, volume: number, options?: MixerChangeOptions): void {
-    const normalized = volume === 0 ? 0 : volume;
     const changed = this._mixerChanged(() =>
-      this._arrangement.setTrackVolume(trackId, normalized, options)
+      this._arrangement.setTrackVolume(trackId, volume, options)
     );
-    if (!changed && !this._disposed) this._adapter?.setTrackVolume(trackId, normalized);
+    if (!changed && !this._disposed) this._adapter?.setTrackVolume(trackId, volume);
   }
 
   setTrackMute(trackId: string, muted: boolean, options?: MixerChangeOptions): void {
@@ -571,11 +569,8 @@ export class EditorEngine {
   }
 
   setTrackPan(trackId: string, pan: number, options?: MixerChangeOptions): void {
-    const normalized = pan === 0 ? 0 : pan;
-    const changed = this._mixerChanged(() =>
-      this._arrangement.setTrackPan(trackId, normalized, options)
-    );
-    if (!changed && !this._disposed) this._adapter?.setTrackPan(trackId, normalized);
+    const changed = this._mixerChanged(() => this._arrangement.setTrackPan(trackId, pan, options));
+    if (!changed && !this._disposed) this._adapter?.setTrackPan(trackId, pan);
   }
 
   /**

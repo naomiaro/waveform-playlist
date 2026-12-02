@@ -155,18 +155,11 @@ function assertValidLoadedClipNumbers(trackId: string, clip: AudioClip): void {
       `[waveform-playlist] ${prefix}: durationSamples must be >= 1, got ${String(clip.durationSamples)}`
     );
   }
-  if (clip.gain !== undefined) {
-    assertNonNegative(clip.gain, `${prefix}: gain`);
-  }
-  assertFiniteNumber(clip.sampleRate, `${prefix}: sampleRate`, 'a positive finite number');
-  if (clip.sampleRate <= 0) {
-    throw new RangeError(
-      `[waveform-playlist] ${prefix}: sampleRate must be > 0, got ${String(clip.sampleRate)}`
-    );
-  }
-  if (clip.sourceDurationSamples !== undefined) {
-    assertNonNegative(clip.sourceDurationSamples, `${prefix}: sourceDurationSamples`);
-  }
+  // Required by AudioClip: a clip built without one (plain JavaScript) is refused here,
+  // not given a default (#985).
+  assertNonNegative(clip.gain, `${prefix}: gain`);
+  assertPositiveFinite(clip.sampleRate, `${prefix}: sampleRate`);
+  assertNonNegative(clip.sourceDurationSamples, `${prefix}: sourceDurationSamples`);
   if (clip.startTick !== undefined) {
     assertNonNegative(clip.startTick, `${prefix}: startTick`);
   }

@@ -40,10 +40,9 @@ export function useMasterVolume({
           `[waveform-playlist] setMasterVolume: volume must be >= 0, got ${String(volume)}`
         );
       }
-      const normalized = volume === 0 ? 0 : volume;
-      masterVolumeRef.current = normalized;
-      setMasterVolumeState(normalized);
-      engineRef.current?.setMasterVolume(normalized);
+      masterVolumeRef.current = volume;
+      setMasterVolumeState(volume);
+      engineRef.current?.setMasterVolume(volume);
     },
     [engineRef]
   );

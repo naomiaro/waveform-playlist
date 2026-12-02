@@ -452,8 +452,10 @@ export class ArrangementImpl implements Arrangement {
   // ---------------------------------------------------------------------------
 
   // A track holds audio clips or MIDI clips, never both (#756); track ids are
-  // unique, and so are clip ids within a track; its clips do not overlap (#859). The three methods that take a
-  // track check it before they change anything, so a throw leaves the tracks,
+  // unique, and so are clip ids within a track; its clips do not overlap (#859); its mixer
+  // numbers and its loaded clips' numbers are ones that can be played (#985). The three
+  // methods that take a track, and addClip, check it before they change anything, so a
+  // throw leaves the tracks,
   // the undo history, the mixer and every subscriber untouched.
   setTracks(tracks: readonly ArrangementTrack[]): void {
     tracks.forEach(assertClipsOfTrackKind);
@@ -520,6 +522,7 @@ export class ArrangementImpl implements Arrangement {
     const next: ArrangementTrack = { ...current, clips: [...current.clips, clip] };
     assertClipsOfTrackKind(next);
     assertUniqueClipIds(next);
+    assertValidTrackNumbers(next);
     assertNoOverlappingClips(next);
     if (options?.undoable === true) {
       this.updateTrack(trackId, next);
@@ -700,7 +703,7 @@ export class ArrangementImpl implements Arrangement {
 
   setTrackVolume(trackId: string, volume: number, options?: MixerChangeOptions): void {
     assertValidVolume(volume, 'setTrackVolume');
-    this._setMixerValues(trackId, { volume: volume === 0 ? 0 : volume }, options);
+    this._setMixerValues(trackId, { volume }, options);
   }
 
   setTrackMute(trackId: string, muted: boolean, options?: MixerChangeOptions): void {
@@ -713,7 +716,7 @@ export class ArrangementImpl implements Arrangement {
 
   setTrackPan(trackId: string, pan: number, options?: MixerChangeOptions): void {
     assertValidPan(pan, 'setTrackPan');
-    this._setMixerValues(trackId, { pan: pan === 0 ? 0 : pan }, options);
+    this._setMixerValues(trackId, { pan }, options);
   }
 
   /**
@@ -840,15 +843,7 @@ export class ArrangementImpl implements Arrangement {
         if (held?.has(clip)) return clip;
         // A clip that is still loading has no samples to count a tick from.
         if (isLoadingClip(clip)) return { ...clip };
-        return {
-          ...clip,
-          gain: clip.gain ?? 1,
-          sourceDurationSamples:
-            clip.sourceDurationSamples ??
-            clip.audioBuffer?.length ??
-            clip.offsetSamples + clip.durationSamples,
-          startTick: clip.startTick ?? this._tickAt(clip.startSample),
-        };
+        return { ...clip, startTick: clip.startTick ?? this._tickAt(clip.startSample) };
       }),
     };
   }

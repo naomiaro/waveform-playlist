@@ -116,21 +116,17 @@ describe('arrangement mixer setters reject invalid numbers (#985)', () => {
     expect(() => arrangement.setTrackPan('missing', 2)).toThrow(RangeError);
   });
 
-  it('accepts valid volume (>= 0, including > 1 boost and -0 -> 0) and pan ([-1, 1])', () => {
+  it('accepts valid volume (>= 0, including > 1 boost) and pan ([-1, 1])', () => {
     const arrangement = createArrangement({ tracks: [makeTrack('A')] });
     arrangement.setTrackVolume('A', 0);
     expect(arrangement.getMixer().get('A')?.volume).toBe(0);
     arrangement.setTrackVolume('A', 2.5);
     expect(arrangement.getMixer().get('A')?.volume).toBe(2.5);
-    arrangement.setTrackVolume('A', -0);
-    expect(Object.is(arrangement.getMixer().get('A')?.volume, 0)).toBe(true);
 
     arrangement.setTrackPan('A', -1);
     expect(arrangement.getMixer().get('A')?.pan).toBe(-1);
     arrangement.setTrackPan('A', 1);
     expect(arrangement.getMixer().get('A')?.pan).toBe(1);
-    arrangement.setTrackPan('A', -0);
-    expect(Object.is(arrangement.getMixer().get('A')?.pan, 0)).toBe(true);
   });
 
   it('through EditorEngine: throws before calling the adapter or emitting statechange', () => {
@@ -168,10 +164,16 @@ describe('arrangement track/clip mutations reject invalid loaded-clip and enteri
     ['gain null', { gain: null as unknown as number }, TypeError],
     ['gain Infinity', { gain: Infinity }, TypeError],
     ['gain negative', { gain: -0.5 }, RangeError],
+    ['gain missing', { gain: undefined as unknown as number }, TypeError],
     ['sampleRate 0', { sampleRate: 0 }, RangeError],
     ['sampleRate negative', { sampleRate: -48000 }, RangeError],
     ['sourceDurationSamples NaN', { sourceDurationSamples: NaN }, TypeError],
     ['sourceDurationSamples negative', { sourceDurationSamples: -1 }, RangeError],
+    [
+      'sourceDurationSamples missing',
+      { sourceDurationSamples: undefined as unknown as number },
+      TypeError,
+    ],
     ['startTick NaN', { startTick: NaN }, TypeError],
     ['startTick negative', { startTick: -1 }, RangeError],
     ['fadeIn null', { fadeIn: null as unknown as AudioClip['fadeIn'] }, TypeError],
@@ -209,6 +211,31 @@ describe('arrangement track/clip mutations reject invalid loaded-clip and enteri
     }
   );
 
+  it.each(badClips)(
+    'addClip rejects %s, as an undo step or not, without mutating state, history or subscribers',
+    (_label, overrides, ErrorClass) => {
+      const arrangement = createArrangement({ tracks: [makeTrack('A')] });
+      const subscriber = vi.fn();
+      arrangement.subscribe(subscriber);
+      const before = snapshot(arrangement);
+      // After c1 (0 to 48000), so only the bad number can refuse it.
+      const clip = makeClip('c2', { startSample: 96000, ...overrides });
+
+      expect(() => arrangement.addClip('A', clip)).toThrow(ErrorClass);
+      expect(() => arrangement.addClip('A', clip, { undoable: true })).toThrow(ErrorClass);
+
+      expect(snapshot(arrangement)).toEqual(before);
+      expect(arrangement.getTracks()).toBe(before.tracks);
+      expect(subscriber).not.toHaveBeenCalled();
+    }
+  );
+
+  it('addClip accepts a valid clip after the same checks', () => {
+    const arrangement = createArrangement({ tracks: [makeTrack('A')] });
+    arrangement.addClip('A', makeClip('c2', { startSample: 96000 }));
+    expect(arrangement.getTracks()[0].clips.map((c) => c.id)).toEqual(['c1', 'c2']);
+  });
+
   it('setTracks and addTrack reject invalid clip numbers and invalid entering volume/pan without side effects', () => {
     const adapter = recordingAdapter();
     const arrangement = createArrangement({ tracks: [makeTrack('A')] });
@@ -240,25 +267,8 @@ describe('arrangement track/clip mutations reject invalid loaded-clip and enteri
     engine.dispose();
   });
 
-  it('normalizes -0 entering volume/pan to +0 in mixer, engine state and adapter payload', () => {
-    const adapter = recordingAdapter();
-    const arrangement = createArrangement();
-    const engine = new EditorEngine({ arrangement, adapter, sampleRate: SAMPLE_RATE });
-    engine.setTracks([makeTrack('A', [makeClip('c1')], { volume: -0, pan: -0 }) as ClipTrack]);
-
-    expect(Object.is(arrangement.getMixer().get('A')?.volume, 0)).toBe(true);
-    expect(Object.is(arrangement.getMixer().get('A')?.pan, 0)).toBe(true);
-    expect(Object.is(engine.getState().tracks[0].volume, 0)).toBe(true);
-    expect(Object.is(engine.getState().tracks[0].pan, 0)).toBe(true);
-
-    const setTracksCall = adapter.rawCalls.find((c) => c.method === 'setTracks');
-    const sentTrack = (setTracksCall?.args[0] as ClipTrack[])[0];
-    expect(Object.is(sentTrack.volume, 0)).toBe(true);
-    expect(Object.is(sentTrack.pan, 0)).toBe(true);
-    engine.dispose();
-  });
-
-  it('normalizes omitted gain and sourceDurationSamples at ingestion so playback and right-trim stay finite', () => {
+  it('refuses a loaded clip that omits gain or sourceDurationSamples (AudioClip requires both)', () => {
+    // A clip built in plain JavaScript without createClip(): refused, not given a default.
     const partialClip = {
       id: 'c1',
       startSample: 0,
@@ -266,17 +276,16 @@ describe('arrangement track/clip mutations reject invalid loaded-clip and enteri
       offsetSamples: 0,
       sampleRate: SAMPLE_RATE,
     } as AudioClip;
-    const arrangement = createArrangement({ tracks: [makeTrack('A', [partialClip])] });
-    const ingested = arrangement.getTracks()[0].clips[0] as AudioClip;
-    expect(ingested.gain).toBe(1);
-    expect(ingested.sourceDurationSamples).toBe(48000);
+    const arrangement = createArrangement();
+    const before = snapshot(arrangement);
 
-    // Right trim beyond source length constrains cleanly instead of storing NaN
-    arrangement.trimClip('A', 'c1', 'right', 1000);
-    expect((arrangement.getTracks()[0].clips[0] as AudioClip).durationSamples).toBe(48000);
-    // Right trim shorter works cleanly
-    arrangement.trimClip('A', 'c1', 'right', -12000);
-    expect((arrangement.getTracks()[0].clips[0] as AudioClip).durationSamples).toBe(36000);
+    expect(() => arrangement.setTracks([makeTrack('A', [partialClip])])).toThrow(
+      /clip "c1": gain must be a finite number >= 0, got undefined/
+    );
+    expect(() => arrangement.addTrack(makeTrack('A', [{ ...partialClip, gain: 1 }]))).toThrow(
+      /clip "c1": sourceDurationSamples must be a finite number >= 0, got undefined/
+    );
+    expect(snapshot(arrangement)).toEqual(before);
   });
 
   it.each([
@@ -469,14 +478,14 @@ describe('EditorEngine constructor sampleRate/bpm and setMasterVolume validation
     }
   );
 
-  it('setMasterVolume accepts valid values (>= 0) and normalizes -0 to 0', () => {
+  it('setMasterVolume accepts valid values (0, and above 1)', () => {
     const setMasterVolume = vi.fn();
     const adapter: PlayoutAdapter = { ...recordingAdapter(), setMasterVolume };
     const engine = new EditorEngine({ adapter, sampleRate: SAMPLE_RATE });
 
-    engine.setMasterVolume(-0);
-    expect(Object.is(engine.getState().masterVolume, 0)).toBe(true);
-    expect(Object.is(setMasterVolume.mock.calls[0]?.[0], 0)).toBe(true);
+    engine.setMasterVolume(0);
+    expect(engine.getState().masterVolume).toBe(0);
+    expect(setMasterVolume).toHaveBeenLastCalledWith(0);
 
     engine.setMasterVolume(1.5);
     expect(engine.getState().masterVolume).toBe(1.5);
