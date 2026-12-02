@@ -64,7 +64,10 @@ afterEach(() => {
 });
 
 async function mount(tag: string, props: Record<string, unknown>) {
-  const el = document.createElement(tag) as HTMLElement & { updateComplete: Promise<unknown> };
+  const el = document.createElement(tag) as HTMLElement & {
+    updateComplete: Promise<unknown>;
+    isUpdatePending: boolean;
+  };
   Object.assign(el, props);
   document.body.appendChild(el);
   await el.updateComplete;
@@ -114,9 +117,7 @@ describe('the canvas elements follow a change of the device pixel ratio (#998)',
   });
 
   it('an element that reconnects at the same ratio does not render again', async () => {
-    const el = (await mount('daw-grid', CASES[0][1])) as HTMLElement & {
-      isUpdatePending: boolean;
-    };
+    const el = await mount('daw-grid', CASES[0][1]);
     el.remove();
     document.body.appendChild(el); // what a keyed list does when it moves an item
     expect(el.isUpdatePending).toBe(false);
