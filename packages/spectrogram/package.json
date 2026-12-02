@@ -56,11 +56,15 @@
   },
   "dependencies": {
     "@dawcore/spectrogram": "workspace:*",
-    "@waveform-playlist/core": "workspace:*"
+    "@waveform-playlist/core": "workspace:*",
+    "@waveform-playlist/ui-components": "workspace:*"
   },
   "peerDependencies": {
+    "@dnd-kit/dom": "^0.5.0",
+    "@dnd-kit/react": "^0.5.0",
     "@waveform-playlist/browser": "workspace:^",
     "react": "^19.0.0",
+    "react-dom": "^19.0.0",
     "styled-components": "^6.0.0"
   }
 }

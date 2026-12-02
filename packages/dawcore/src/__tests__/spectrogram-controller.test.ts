@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { SpectrogramController } from '../controllers/spectrogram-controller';
 
 const mockOrchestrator = {
@@ -85,5 +85,48 @@ describe('SpectrogramController', () => {
     const lastColorMap = mockOrchestrator.setColorMap.mock.lastCall?.[0];
     expect(lastConfig.fftSize).toBe(2048);
     expect(lastColorMap).toBe('magma');
+  });
+});
+
+// #998: the orchestrator draws at the ratio the canvases are sized for, and
+// follows a change of it (browser zoom, another screen).
+describe('SpectrogramController and the device pixel ratio', () => {
+  let listeners: Set<() => void>;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    listeners = new Set();
+    vi.stubGlobal('devicePixelRatio', 1.25);
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener: (_: string, cb: () => void) => listeners.add(cb),
+      removeEventListener: (_: string, cb: () => void) => listeners.delete(cb),
+    }));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('creates the orchestrator at the current ratio', async () => {
+    const controller = new SpectrogramController(makeHost(), () => new Worker(''));
+    controller.hostConnected();
+    controller.registerCanvas(makeCanvasReg());
+    const mod = await import('@dawcore/spectrogram');
+    expect(vi.mocked(mod.SpectrogramOrchestrator).mock.calls[0][0]).toMatchObject({
+      devicePixelRatio: 1.25,
+    });
+    controller.hostDisconnected();
+  });
+
+  it('gives the orchestrator a new ratio, and stops listening when disconnected', () => {
+    const controller = new SpectrogramController(makeHost(), () => new Worker(''));
+    controller.hostConnected();
+    controller.registerCanvas(makeCanvasReg());
+
+    vi.stubGlobal('devicePixelRatio', 2);
+    [...listeners].forEach((cb) => cb());
+    expect(mockOrchestrator.setDevicePixelRatio).toHaveBeenCalledWith(2);
+
+    controller.hostDisconnected();
+    expect(listeners.size).toBe(0);
   });
 });

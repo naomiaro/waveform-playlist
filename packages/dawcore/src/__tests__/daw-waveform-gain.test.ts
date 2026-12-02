@@ -17,6 +17,9 @@ function createMockCtx() {
   return {
     clearRect: vi.fn(),
     resetTransform: vi.fn(),
+    save: vi.fn(),
+    restore: vi.fn(),
+    clip: vi.fn(),
     scale: vi.fn(),
     fillRect: vi.fn(),
     beginPath: vi.fn(),

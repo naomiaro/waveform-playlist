@@ -5,7 +5,7 @@ import { MAX_CANVAS_WIDTH } from '@waveform-playlist/core';
 import { useVisibleChunkIndices } from '../contexts/ScrollViewport';
 import { useClipViewportOrigin } from '../contexts/ClipViewportOrigin';
 import { useChunkedCanvasRefs } from '../hooks/useChunkedCanvasRefs';
-import { canvasPixels } from '../utils/canvasPixels';
+import { canvasPixels, scaleToCanvas } from '../utils/canvasPixels';
 import { useIdentityVersion } from '../hooks/useIdentityVersion';
 
 interface CanvasProps {
@@ -122,7 +122,7 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
       ctx.resetTransform();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.imageSmoothingEnabled = false;
-      ctx.scale(devicePixelRatio, devicePixelRatio);
+      scaleToCanvas(ctx, canvas, canvasWidth, waveHeight);
 
       // Time range this chunk covers (relative to clip start)
       const chunkStartTime = (chunkPixelStart * samplesPerPixel) / sampleRate;

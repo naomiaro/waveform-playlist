@@ -10,7 +10,7 @@ import {
 import { useVisibleChunkIndices } from '../contexts/ScrollViewport';
 import { useClipViewportOrigin } from '../contexts/ClipViewportOrigin';
 import { useChunkedCanvasRefs } from '../hooks/useChunkedCanvasRefs';
-import { canvasPixels } from '../utils/canvasPixels';
+import { canvasPixels, scaleToCanvas } from '../utils/canvasPixels';
 import { useIdentityVersion } from '../hooks/useIdentityVersion';
 import { MAX_CANVAS_WIDTH } from '@waveform-playlist/core';
 import {
@@ -190,11 +190,11 @@ export const Channel: FunctionComponent<ChannelProps> = (props) => {
         ctx.resetTransform();
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.imageSmoothingEnabled = false;
-        ctx.scale(devicePixelRatio, devicePixelRatio);
 
         // Create gradient using CSS pixel coordinates (after scaling)
         // This ensures the gradient aligns with the drawing coordinates
         const canvasWidth = Math.min(length - globalPixelOffset, MAX_CANVAS_WIDTH);
+        scaleToCanvas(ctx, canvas, canvasWidth, waveHeight);
 
         // Choose canvas fill color based on draw mode:
         let fillColor: WaveformColor;

@@ -1,7 +1,7 @@
 import React, { useRef, useLayoutEffect } from 'react';
 import styled from 'styled-components';
 import { useDevicePixelRatio } from '../contexts';
-import { canvasPixels } from '../utils/canvasPixels';
+import { canvasPixels, scaleToCanvas } from '../utils/canvasPixels';
 
 const LABELS_WIDTH = 72;
 
@@ -88,7 +88,7 @@ export const SpectrogramLabels: React.FC<SpectrogramLabelsProps> = ({
 
     ctx.resetTransform();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.scale(devicePixelRatio, devicePixelRatio);
+    scaleToCanvas(ctx, canvas, LABELS_WIDTH, totalHeight + clipHeaderOffset);
 
     const labelFreqs = getFrequencyLabels(minFrequency, maxFrequency, spectrogramHeight);
 
@@ -124,6 +124,7 @@ export const SpectrogramLabels: React.FC<SpectrogramLabelsProps> = ({
     devicePixelRatio,
     spectrogramHeight,
     clipHeaderOffset,
+    totalHeight,
   ]);
 
   return (

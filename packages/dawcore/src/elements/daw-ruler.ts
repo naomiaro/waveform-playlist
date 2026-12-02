@@ -2,13 +2,16 @@ import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { computeTemporalTicks, type TickData } from '../utils/smart-scale';
 import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
-import { canvasPixels } from '../utils/canvas-pixels';
+import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
+import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 import type { MusicalTickData, MeterEntry } from '@waveform-playlist/core';
 
 const MAX_CANVAS_WIDTH = 1000;
 
 @customElement('daw-ruler')
 export class DawRulerElement extends LitElement {
+  /** The device pixel ratio, followed: a change re-renders the canvases (#998). */
+  private _dpr = new DevicePixelRatioController(this);
   @property({ type: Number, attribute: false }) samplesPerPixel = 1024;
   @property({ type: Number, attribute: false }) sampleRate = 48000;
   @property({ type: Number, attribute: false }) duration = 0;
@@ -86,7 +89,7 @@ export class DawRulerElement extends LitElement {
 
     const totalChunks = Math.ceil(widthX / MAX_CANVAS_WIDTH);
     const indices = Array.from({ length: totalChunks }, (_, i) => i);
-    const dpr = typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1;
+    const dpr = this._dpr.value;
 
     const beatsLabels =
       this.scaleMode === 'beats' ? (this._musicalTickData?.ticks.filter((t) => t.label) ?? []) : [];
@@ -131,7 +134,6 @@ export class DawRulerElement extends LitElement {
     const canvases = this.shadowRoot?.querySelectorAll('canvas');
     if (!canvases) return;
 
-    const dpr = typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1;
     const rulerColor =
       getComputedStyle(this).getPropertyValue('--daw-ruler-color').trim() || '#c49a6c';
     const widthX = this.scaleMode === 'beats' ? this.totalWidth : (this._tickData?.widthX ?? 0);
@@ -146,7 +148,7 @@ export class DawRulerElement extends LitElement {
 
       ctx.resetTransform();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.scale(dpr, dpr);
+      scaleToCanvas(ctx, canvas, canvasWidth, this.rulerHeight);
       ctx.strokeStyle = rulerColor;
       ctx.lineWidth = 1;
 

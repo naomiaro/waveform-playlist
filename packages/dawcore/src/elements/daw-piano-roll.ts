@@ -3,7 +3,8 @@ import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
 import type { MidiNoteData } from '@waveform-playlist/core';
 import { getVisibleChunkIndices } from '../utils/viewport';
-import { canvasPixels } from '../utils/canvas-pixels';
+import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
+import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 import { ATTRIBUTE_TEXT, POSITIVE, drawnNumber } from '../utils/html-numbers';
 import type { DrawnNumberSpec } from '../utils/html-numbers';
 
@@ -36,6 +37,8 @@ const LAYOUT_PROPS = new Set([
 
 @customElement('daw-piano-roll')
 export class DawPianoRollElement extends LitElement {
+  /** The device pixel ratio, followed: a change re-renders the canvases (#998). */
+  private _dpr = new DevicePixelRatioController(this);
   @property({ attribute: false }) midiNotes: MidiNoteData[] = [];
   @property({ type: Number, attribute: false }) length = 0;
   @property({ type: Number, attribute: false }) waveHeight = 128;
@@ -145,7 +148,6 @@ export class DawPianoRollElement extends LitElement {
     const noteRange = maxMidi - minMidi + 1;
     const noteHeight = Math.max(2, this.waveHeight / noteRange);
     const pixelsPerSecond = this.sampleRate / this.samplesPerPixel;
-    const dpr = typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1;
     const color = this._getNoteColor();
 
     for (const canvas of canvases) {
@@ -165,7 +167,7 @@ export class DawPianoRollElement extends LitElement {
         (canvas as HTMLCanvasElement).height
       );
       ctx.imageSmoothingEnabled = false;
-      ctx.scale(dpr, dpr);
+      scaleToCanvas(ctx, canvas as HTMLCanvasElement, canvasWidth, this.waveHeight);
 
       const chunkStartTime = (chunkPixelStart * this.samplesPerPixel) / this.sampleRate;
       const chunkEndTime =
@@ -209,7 +211,7 @@ export class DawPianoRollElement extends LitElement {
   render() {
     if (this.length <= 0)
       return html`<div class="container" style="width: 0; height: ${this.waveHeight}px;"></div>`;
-    const dpr = typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1;
+    const dpr = this._dpr.value;
     const visibleIndices = getVisibleChunkIndices(
       this.length,
       MAX_CANVAS_WIDTH,

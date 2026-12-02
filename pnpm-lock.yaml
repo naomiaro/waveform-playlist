@@ -547,9 +547,18 @@ importers:
       '@dawcore/spectrogram':
         specifier: workspace:*
         version: link:../dawcore-spectrogram
+      '@dnd-kit/dom':
+        specifier: ^0.5.0
+        version: 0.5.3
+      '@dnd-kit/react':
+        specifier: ^0.5.0
+        version: 0.5.3(react-dom@19.2.7)(react@19.2.7)
       '@waveform-playlist/core':
         specifier: workspace:*
         version: link:../core
+      '@waveform-playlist/ui-components':
+        specifier: workspace:*
+        version: link:../ui-components
     devDependencies:
       '@testing-library/react':
         specifier: ^16.3.2

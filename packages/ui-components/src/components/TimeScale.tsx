@@ -4,7 +4,7 @@ import { WaveformViewInfoContext } from '../contexts/WaveformViewInfo';
 import { useDevicePixelRatio } from '../contexts/DevicePixelRatio';
 import { useVisibleChunkIndices } from '../contexts/ScrollViewport';
 import { useChunkedCanvasRefs } from '../hooks/useChunkedCanvasRefs';
-import { canvasPixels } from '../utils/canvasPixels';
+import { canvasPixels, scaleToCanvas } from '../utils/canvasPixels';
 import { useIdentityVersion } from '../hooks/useIdentityVersion';
 import { MAX_CANVAS_WIDTH } from '@waveform-playlist/core';
 
@@ -145,7 +145,7 @@ export const TimeScale: FunctionComponent<TimeScalePropsWithTheme> = (props) => 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.imageSmoothingEnabled = false;
       ctx.fillStyle = timeColor;
-      ctx.scale(devicePixelRatio, devicePixelRatio);
+      scaleToCanvas(ctx, canvas, chunkRight - chunkLeft, timeScaleHeight);
 
       for (let i = firstTickAtOrAfter(sortedTicks, chunkLeft); i < sortedTicks.length; i++) {
         const [pixLeft, scaleHeight] = sortedTicks[i];

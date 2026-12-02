@@ -6,6 +6,7 @@ import type { PropertyValues } from 'lit';
 // not a local copy that can drift (#554 layout contract).
 import { MAX_CANVAS_WIDTH, buildSpectrogramCanvasId } from '@waveform-playlist/core';
 import { canvasPixels } from '../utils/canvas-pixels';
+import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 
 interface SpectrogramHost extends HTMLElement {
   _spectrogramRegisterCanvas?: (reg: {
@@ -24,6 +25,8 @@ interface SpectrogramHost extends HTMLElement {
 
 @customElement('daw-spectrogram')
 export class DawSpectrogramElement extends LitElement {
+  /** The device pixel ratio, followed: a change re-renders the canvases (#998). */
+  private _dpr = new DevicePixelRatioController(this);
   @property({ attribute: false }) clipId = '';
   @property({ attribute: false }) trackId = '';
   @property({ type: Number, attribute: false }) channelIndex = 0;
@@ -103,7 +106,9 @@ export class DawSpectrogramElement extends LitElement {
       changed.has('waveHeight') ||
       changed.has('samplesPerPixel') ||
       changed.has('clipId') ||
-      changed.has('channelIndex');
+      changed.has('channelIndex') ||
+      // Reported by DevicePixelRatioController: canvases at the new ratio.
+      changed.has('devicePixelRatio');
     if (layoutChanged) {
       this._rebuildChunks();
     }
@@ -121,7 +126,7 @@ export class DawSpectrogramElement extends LitElement {
       const canvas = document.createElement('canvas');
       canvas.style.left = i * MAX_CANVAS_WIDTH + 'px';
       canvas.style.width = widthPx + 'px';
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = this._dpr.value;
       canvas.width = canvasPixels(widthPx, dpr);
       canvas.height = canvasPixels(this.waveHeight, dpr);
       this._canvases.push(canvas);

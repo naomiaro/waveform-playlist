@@ -40,8 +40,10 @@ export const DevicePixelRatioProvider = ({ children }: Props) => {
 /**
  * The ratio the canvases are drawn at: `window.devicePixelRatio` as it is,
  * fractions included (1.25 at a 125 % display scale or browser zoom). Under a
- * `DevicePixelRatioProvider` (both view roots of `@waveform-playlist/browser`
- * mount one) a change of the ratio re-renders the readers. Without a provider
+ * `DevicePixelRatioProvider` (`WebAudioProvider` and `MediaElementProvider`
+ * of `@waveform-playlist/browser` each mount one, so the view and
+ * `SpectrogramProvider` read the same value) a change of the ratio re-renders
+ * the readers. Without a provider
  * it is the ratio when the reader renders, with no subscription to changes.
  * A canvas's size in device pixels is the CSS size times this ratio, rounded
  * to a whole number.

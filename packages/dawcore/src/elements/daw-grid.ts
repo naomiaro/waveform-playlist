@@ -4,7 +4,8 @@ import { MIN_PIXELS_PER_UNIT } from '@waveform-playlist/core';
 import type { MusicalTickData, MeterEntry } from '@waveform-playlist/core';
 import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
 import { getVisibleChunkIndices } from '../utils/viewport';
-import { canvasPixels } from '../utils/canvas-pixels';
+import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
+import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 
 const MAX_CANVAS_WIDTH = 1000;
 
@@ -26,6 +27,8 @@ const MAX_CANVAS_WIDTH = 1000;
  */
 @customElement('daw-grid')
 export class DawGridElement extends LitElement {
+  /** The device pixel ratio, followed: a change re-renders the canvases (#998). */
+  private _dpr = new DevicePixelRatioController(this);
   @property({ type: Number, attribute: false }) ticksPerPixel = 24;
   @property({ attribute: false }) meterEntries: MeterEntry[] = [
     { tick: 0, numerator: 4, denominator: 4 },
@@ -74,7 +77,7 @@ export class DawGridElement extends LitElement {
     if (!this._tickData) return html``;
 
     const totalWidth = this.length;
-    const dpr = typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1;
+    const dpr = this._dpr.value;
     const indices = getVisibleChunkIndices(
       totalWidth,
       MAX_CANVAS_WIDTH,
@@ -109,7 +112,6 @@ export class DawGridElement extends LitElement {
     const canvases = this.shadowRoot?.querySelectorAll('canvas');
     if (!canvases) return;
 
-    const dpr = typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1;
     const style = getComputedStyle(this);
     const barHighlight =
       style.getPropertyValue('--daw-grid-bar-highlight').trim() || 'rgba(255,255,255,0.02)';
@@ -130,7 +132,7 @@ export class DawGridElement extends LitElement {
 
       ctx.resetTransform();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.scale(dpr, dpr);
+      scaleToCanvas(ctx, canvas, canvasWidth, this.height);
 
       // Zebra stripes: use barIndex from tick data for exact alignment with grid lines.
       // Draw a stripe from each odd-barIndex major tick to the next major tick.
