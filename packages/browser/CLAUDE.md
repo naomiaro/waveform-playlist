@@ -235,7 +235,7 @@ Uses tsup (same as all other packages). tsup auto-externalizes `dependencies` an
 - `useSelectionState` - Owns the selection (start/end) and hands it to the engine there is (#826)
 - `useLoopState` - Owns the loop (enabled, start, end), likewise
 - `useSelectedTrack` - Owns the selected track ID, likewise; clears it when the track leaves the arrangement
-- `useZoomControls` - Owns the zoom (samplesPerPixel; steps through the zoom levels itself; canZoomIn/Out computed from the two) (internal since #828, like the three above: consumers read `useZoom()`)
+- `useZoomControls` - Owns the zoom (samplesPerPixel; steps through the zoom levels itself; canZoomIn/Out computed from its place in the levels) (internal since #828, like the three above: consumers read `useZoom()`)
 - `useMasterVolume` - Owns the master volume and hands it to the engine there is (internal since #828: `useMixer().masterVolume`, `useEditorControls().setMasterVolume`)
 - `useCreateArrangement`, `useArrangementTracks`, `useArrangementSources` - Over an engine `Arrangement` (`src/hooks/useCreate*.ts`, `useArrangement*.ts`; core entry). `useCreateArrangement` reads `init` and `options` once and an initializer that throws goes to the render's error boundary; the other two are `useSyncExternalStore` over `arrangement.subscribe` and `arrangement.sources` (`arrangementHooks.test.tsx`). `WebAudioProvider` takes the arrangement as its `arrangement` prop, and `useArrangement()` returns it below the provider: see "The Provider Plays an Arrangement".
 - `useRecordingSession` - Tells the provider that a take is recorded into a track while `isRecording` (`setRecordingActive` in an effect with cleanup)
