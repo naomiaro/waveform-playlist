@@ -60,6 +60,23 @@ describe("a clip's draggable ids", () => {
     expect(move?.data).toMatchObject({ clipId: 'c1', trackIndex: 2, clipIndex: 3 });
   });
 
+  // #934: the handlers find the track by this id, so a row index that is out
+  // of date (the rows reordered since the clip was drawn) cannot name another
+  // track's clip of the same id.
+  it("all three draggables carry the track's id in their data", () => {
+    const view = mount({ trackId: 't1', trackIndex: 0, clipIndex: 0 });
+    const data = [...view.manager.registry.draggables].map((draggable) => draggable.data);
+    expect(data).toHaveLength(3);
+    for (const entry of data) expect(entry).toMatchObject({ trackId: 't1', clipId: 'c1' });
+  });
+
+  it('a clip drawn without a trackId has none in its data', () => {
+    const view = mount({ trackIndex: 1, clipIndex: 2 });
+    const data = [...view.manager.registry.draggables].map((draggable) => draggable.data);
+    expect(data).toHaveLength(3);
+    for (const entry of data) expect(entry.trackId).toBeUndefined();
+  });
+
   it('ids with a slash or a hyphen in them do not run into each other', () => {
     const a = mount({ trackId: 't-1', clipId: 'c', trackIndex: 0, clipIndex: 0 });
     const b = mount({ trackId: 't', clipId: '1-c', trackIndex: 0, clipIndex: 0 });

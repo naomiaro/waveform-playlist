@@ -316,3 +316,86 @@ describe('ClipCollisionModifier by id', () => {
     expect(modifier.apply(op('placeholder')).x).toBe(-500);
   });
 });
+
+// #934: clip ids are unique per track only, and the row index in the drag data
+// is the row the clip was DRAWN in. With the track's id in the data, a row
+// order that changed between the render and the drag start cannot hand the
+// drag to another track's clip of the same id.
+describe('a drag finds its track by the id in the drag data', () => {
+  // Two tracks, each with a clip `x`: upper's at 0 s, lower's at 3 s.
+  const upper = () =>
+    ({ id: 'upper', name: 'Upper', clips: [clip('x', 0, SAMPLE_RATE)] }) as ClipTrack;
+  const lower = () =>
+    ({ id: 'lower', name: 'Lower', clips: [clip('x', 3 * SAMPLE_RATE, SAMPLE_RATE)] }) as ClipTrack;
+
+  function setup() {
+    // Drawn as [upper, lower]; reordered to [lower, upper] before the drag
+    // starts, so the data of upper's clip still says row 0.
+    const engine = fakeArrangement([upper(), lower()]);
+    const preview = createValueSource<TrimPreview | null>(null);
+    const hook = renderHook(() => useClipDragHandlers(), {
+      wrapper: withArrangement(engine, preview),
+    });
+    engine.tracks = [lower(), upper()];
+    return { hook, engine, preview: () => preview.source.getSnapshot() };
+  }
+
+  function event(dx: number, data: Record<string, unknown>) {
+    return {
+      canceled: false,
+      to: { x: 100 + dx, y: 0 },
+      operation: {
+        source: { data: { trackIndex: 0, clipIndex: 0, clipId: 'x', ...data } },
+        position: { initial: { x: 100, y: 0 }, current: { x: 100, y: 0 } },
+        transform: { x: dx, y: 0 },
+      },
+    } as never;
+  }
+
+  it('a move with a row index that is out of date moves the clip of the named track', () => {
+    const { hook, engine } = setup();
+    const data = { trackId: 'upper' };
+    hook.result.current.onDragStart(event(0, data));
+    hook.result.current.onDragEnd(event(5, data));
+    expect(engine.moveClip).toHaveBeenCalledTimes(1);
+    expect(engine.moveClip).toHaveBeenCalledWith('upper', 'x', 5000);
+  });
+
+  it('a trim with a row index that is out of date trims the clip of the named track', () => {
+    const { hook, engine, preview } = setup();
+    const data = { trackId: 'upper', boundary: 'right' };
+    hook.result.current.onDragStart(event(0, data));
+    hook.result.current.onDragMove(event(-10, data));
+    expect(preview()).toMatchObject({ trackId: 'upper', clipId: 'x', startSample: 0 });
+    hook.result.current.onDragEnd(event(-10, data));
+    expect(engine.trimClip).toHaveBeenCalledWith('upper', 'x', 'right', -10000);
+  });
+
+  it('a drop whose drag start was not seen moves the clip of the named track', () => {
+    const { hook, engine } = setup();
+    hook.result.current.onDragEnd(event(5, { trackId: 'upper' }));
+    expect(engine.moveClip).toHaveBeenCalledWith('upper', 'x', 5000);
+  });
+
+  it('a track id that is not in the arrangement is not replaced by the row index', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { hook, engine, preview } = setup();
+    const data = { trackId: 'gone' };
+    hook.result.current.onDragStart(event(0, data));
+    hook.result.current.onDragEnd(event(5, data));
+    hook.result.current.onDragStart(event(0, { ...data, boundary: 'left' }));
+    hook.result.current.onDragMove(event(-10, { ...data, boundary: 'left' }));
+    expect(preview()).toBeNull();
+    hook.result.current.onDragEnd(event(-10, { ...data, boundary: 'left' }));
+    expect(engine.moveClip).not.toHaveBeenCalled();
+    expect(engine.trimClip).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('track "gone"'));
+  });
+
+  it('data without a track id (a Clip drawn without one) still goes by the row', () => {
+    const { hook, engine } = setup();
+    hook.result.current.onDragStart(event(0, {}));
+    hook.result.current.onDragEnd(event(5, {}));
+    expect(engine.moveClip).toHaveBeenCalledWith('lower', 'x', 5000);
+  });
+});

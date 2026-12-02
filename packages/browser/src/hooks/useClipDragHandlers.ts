@@ -25,9 +25,26 @@ type Boundary = 'left' | 'right';
 interface ClipDragData {
   kind?: string;
   clipId: string;
+  /** The clip's track. Absent for a `Clip` drawn without a `trackId`. */
+  trackId?: string;
   boundary?: Boundary;
   trackIndex: number;
   clipIndex: number;
+}
+
+/**
+ * The track a clip's drag data names. By id when the data has one: clip ids
+ * are unique per track only, and `trackIndex` is the row the clip was drawn
+ * in, which the arrangement may have reordered since. An id that names no
+ * track finds none; the row is read only for data without an id (a `Clip`
+ * drawn without a `trackId`).
+ */
+function trackOfDragData(
+  tracks: readonly ArrangementTrack[],
+  data: ClipDragData
+): ArrangementTrack | undefined {
+  if (data.trackId !== undefined) return tracks.find((t) => t.id === data.trackId);
+  return tracks[data.trackIndex];
 }
 
 type Geometry = Pick<AudioClip, 'startSample' | 'durationSamples' | 'offsetSamples'>;
@@ -237,8 +254,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       lastBoundaryDeltaRef.current = 0;
       lastPixelDeltaRef.current = null;
       publishedRef.current = false;
-      // The row the drag began on is the arrangement's track at that index.
-      const track = arrangement.getTracks()[data.trackIndex];
+      const track = trackOfDragData(arrangement.getTracks(), data);
       if (!track) return;
       // A move needs nothing else until the drop.
       if (!data.boundary) {
@@ -397,12 +413,15 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       // data only when the drag start was not seen (a custom wiring that
       // calls onDragEnd alone).
       const clipId = move ? move.clipId : data.clipId;
-      const trackId = move ? move.trackId : tracks[data.trackIndex]?.id;
-      const track = trackId === undefined ? undefined : tracks.find((t) => t.id === trackId);
+      const track = move
+        ? tracks.find((t) => t.id === move.trackId)
+        : trackOfDragData(tracks, data);
       if (!track) {
+        const named = move?.trackId ?? data.trackId;
         console.warn(
           `[waveform-playlist] The move was dropped: the clip's track is not there ` +
-            `(row ${data.trackIndex}). The clip stays where it was.`
+            `(${named === undefined ? `row ${data.trackIndex}` : `track "${named}"`}). ` +
+            `The clip stays where it was.`
         );
       } else if (!loadedClipsOf(track).some((c) => c.id === clipId)) {
         console.warn(
