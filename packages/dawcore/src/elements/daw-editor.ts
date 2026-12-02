@@ -2735,7 +2735,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     };
     this._extras = new Map(this._extras).set(trackId, next);
     // The mix and the name are not handled here: the element's setters ask
-    // the arrangement directly (#848, element-links.ts).
+    // the editor directly (`_requestTrackChange`, #848, element-links.ts).
     if (old.src !== next.src) this._replaceShorthandClips(trackId, trackEl);
     const loaded = this._loadedTracks().find((t) => t.id === trackId)?.clips ?? [];
     // Track switched into spectrogram mode — push existing clip audio into the controller.
@@ -4761,7 +4761,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     );
   }
   /**
-   * Change a clip's position (start/duration/offset), gain or name: one undo
+   * Change a clip's position (start/duration/offset), gain, name or MIDI
+   * fields (`midiNotes`, `midiChannel`, `midiProgram`): one undo
    * step on the arrangement (#848; a clip still loading changes its loading
    * clip). A `<daw-clip>`'s properties show the change, its attributes do
    * not. Fades are a `<daw-clip>` declaration only (engine-side fades are
