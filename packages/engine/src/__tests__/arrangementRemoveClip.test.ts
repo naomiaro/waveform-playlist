@@ -222,3 +222,42 @@ describe('Arrangement.removeClip', () => {
     expect(a.canUndo).toBe(false);
   });
 });
+
+describe("a clip only an open gesture's saved history holds (#934)", () => {
+  const twoTracks = () =>
+    createArrangement({ tracks: [track('A', [clip('a1', 0)]), track('B', [clip('b1', 0)])] });
+  const clipIds = (a: Arrangement, trackId: string) =>
+    a
+      .getTracks()
+      .find((t) => t.id === trackId)!
+      .clips.map((c) => c.id);
+
+  it('removeClip({ undoable: false }) ends the gesture: no redo brings the clip back', () => {
+    const a = twoTracks();
+    a.addClip('B', clip('c4', 2 * RATE), { undoable: true });
+    a.undo();
+    // The gesture's push clears the redo step that holds c4, and keeps it to put back.
+    a.setTrackVolume('A', 0.5, { gesture: 'g' });
+    a.removeClip('B', 'c4', { undoable: false });
+    // Back where the gesture began: a gesture still open would put the redo step back.
+    a.setTrackVolume('A', 1, { gesture: 'g' });
+    expect(a.canRedo).toBe(false);
+    while (a.canRedo) a.redo();
+    expect(clipIds(a, 'B')).toEqual(['b1']);
+  });
+
+  it('control: a clip id nothing holds leaves the gesture open', () => {
+    const a = twoTracks();
+    a.addClip('B', clip('c4', 2 * RATE), { undoable: true });
+    a.undo();
+    a.setTrackVolume('A', 0.5, { gesture: 'g' });
+    a.removeClip('B', 'nope', { undoable: false });
+    a.removeClip('A', 'c4', { undoable: false }); // c4 was on B, not on A
+    // The gesture is still open: back at its start it is no step, and the redo step returns.
+    a.setTrackVolume('A', 1, { gesture: 'g' });
+    expect(a.canUndo).toBe(false);
+    expect(a.canRedo).toBe(true);
+    a.redo();
+    expect(clipIds(a, 'B')).toEqual(['b1', 'c4']);
+  });
+});

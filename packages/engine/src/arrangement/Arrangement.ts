@@ -1062,6 +1062,12 @@ export class ArrangementImpl implements Arrangement {
     const purged = purgeClip(this._history, this._currentState(), trackId, clipId, base);
     const historyChanged = purged.history !== this._history;
     const baseChanged = purged.base !== base;
+    // The history an open gesture would put back (a redo step its push cleared).
+    const gestureHeld =
+      this._gesture !== null &&
+      [...this._gesture.before.undo, ...this._gesture.before.redo].some((state) =>
+        state.tracks.some((t) => t.id === trackId && t.clips.some((c) => c.id === clipId))
+      );
     this._history = purged.history;
     if (this._transaction && purged.base) {
       this._transaction = { ...this._transaction, state: purged.base };
@@ -1074,8 +1080,9 @@ export class ArrangementImpl implements Arrangement {
     } else if (historyChanged) {
       this._gesture = null;
       this._emit({ type: 'history' });
-    } else if (baseChanged) {
-      // Only an open transaction's base held it.
+    } else if (baseChanged || gestureHeld) {
+      // Only an open transaction's base, or an open gesture's saved history, held it.
+      if (gestureHeld) this._gesture = null;
       this._resyncSourcesQuietly();
     }
   }
