@@ -3,8 +3,10 @@
  * own event once defined (#981). It is part of the page's load, so it gets
  * the page tracks' history rule (maintainer's choice, #989): entering an
  * empty history it makes no undo step; after an edit (or with something to
- * redo) it is one, like any append. The mark is used once: the same element
- * put back by a script is an ordinary append.
+ * redo) it is one, like any append. The mark is dropped when the rule uses
+ * it, when the clip is read upgraded, when the element leaves the editor and
+ * when the editor disconnects: an element put back later by a script (also
+ * after the app cleared the history) is an ordinary append.
  *
  * MIDI tracks: happy-dom calls no attributeChangedCallback at an upgrade
  * (notes/testing.md), so a late clip's properties get no values from its
@@ -42,7 +44,32 @@ function lateClipEditor(): LateClipEditor {
   return { editor, track, clip: track.querySelector('daw-clip') as HTMLElement };
 }
 
-const clipCount = (editor: DawEditorElement) => editor.arrangement.getTracks()[0].clips.length;
+const clipCount = (editor: DawEditorElement, index = 0) =>
+  editor.arrangement.getTracks()[index].clips.length;
+
+/** A late-clip editor with a second, empty MIDI track to move the clip into. */
+function twoTrackEditor(): LateClipEditor & { other: DawTrackElement } {
+  const late = lateClipEditor();
+  const other = document.createElement('daw-track') as DawTrackElement;
+  other.setAttribute('name', 'Other');
+  other.setAttribute('kind', 'midi');
+  late.editor.appendChild(other);
+  return { ...late, other };
+}
+
+/**
+ * The app takes the clip out of the arrangement and clears the history; the
+ * page then moves the element into the other track. No track holds its clip,
+ * so the move reaches the late-clip rule: with a mark left over it would make
+ * no undo step.
+ */
+async function takeOutAndMove(late: LateClipEditor & { other: DawTrackElement }) {
+  const clipId = (late.clip as unknown as { clipId: string }).clipId;
+  late.editor.arrangement.removeClip(late.track.trackId, clipId);
+  late.editor.arrangement.clearHistory();
+  late.other.appendChild(late.clip);
+  await nextTask();
+}
 
 let atLoad: LateClipEditor;
 let afterEdit: LateClipEditor;
@@ -51,6 +78,9 @@ let removedPlain: LateClipEditor;
 let waiting: LateClipEditor;
 let handedIn: LateClipEditor;
 let handed: Arrangement;
+let usedThenMoved: LateClipEditor & { other: DawTrackElement };
+let readUpgraded: LateClipEditor & { other: DawTrackElement };
+let reparented: LateClipEditor;
 
 beforeAll(async () => {
   vi.stubGlobal('devicePixelRatio', 1);
@@ -61,13 +91,30 @@ beforeAll(async () => {
   afterUndo = lateClipEditor();
   removedPlain = lateClipEditor();
   handedIn = lateClipEditor();
-  for (const { editor } of [atLoad, afterEdit, afterUndo, removedPlain, handedIn]) {
+  usedThenMoved = twoTrackEditor();
+  reparented = lateClipEditor();
+  for (const { editor } of [
+    atLoad,
+    afterEdit,
+    afterUndo,
+    removedPlain,
+    handedIn,
+    usedThenMoved,
+    reparented,
+  ]) {
     editor.adapter = adapter();
   }
   // No adapter: its track waits; listing it reads (and marks) the plain clip.
   waiting = lateClipEditor();
+  readUpgraded = twoTrackEditor();
   await nextTask();
   expect(waiting.editor.tracks).toHaveLength(1);
+  expect(readUpgraded.editor.tracks).toHaveLength(2);
+  // Detached, the page removes its plain clip; the observer is off.
+  reparented.editor.remove();
+  reparented.clip.remove();
+  document.body.appendChild(reparented.editor);
+  reparented.editor.adapter = adapter();
 
   // A user edit after load: something to undo.
   afterEdit.editor.updateTrack(afterEdit.track.trackId, { volume: 0.5 });
@@ -137,6 +184,33 @@ describe('a <daw-clip> defined after its track entered', () => {
     await nextTask();
     expect(clipCount(waiting.editor)).toBe(1);
     expect(waiting.editor.canUndo).toBe(true);
+  });
+
+  it('used by its arrival, then moved after the app took it out and cleared the history, is an undo step', async () => {
+    expect(clipCount(usedThenMoved.editor)).toBe(1);
+    expect(usedThenMoved.editor.arrangement.canUndo).toBe(false);
+    await takeOutAndMove(usedThenMoved);
+    expect(clipCount(usedThenMoved.editor, 1)).toBe(1);
+    expect(usedThenMoved.editor.arrangement.canUndo).toBe(true);
+  });
+
+  it('read upgraded at its entry, then moved after the app took it out, is an undo step', async () => {
+    // Marked while its track waited; defined before the track entered.
+    readUpgraded.editor.adapter = adapter();
+    await nextTask();
+    expect(clipCount(readUpgraded.editor)).toBe(1);
+    await takeOutAndMove(readUpgraded);
+    expect(clipCount(readUpgraded.editor, 1)).toBe(1);
+    expect(readUpgraded.editor.arrangement.canUndo).toBe(true);
+  });
+
+  it('removed while the editor was detached, then put back by a script, is an undo step', async () => {
+    expect(clipCount(reparented.editor)).toBe(0);
+    expect(reparented.editor.arrangement.canUndo).toBe(false);
+    reparented.track.appendChild(reparented.clip);
+    await nextTask();
+    expect(clipCount(reparented.editor)).toBe(1);
+    expect(reparented.editor.arrangement.canUndo).toBe(true);
   });
 
   it('a clip a script appends after load is an undo step, as before', async () => {

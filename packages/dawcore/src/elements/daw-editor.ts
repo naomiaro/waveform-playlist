@@ -2250,6 +2250,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   disconnectedCallback() {
     super.disconnectedCallback();
+    // A detached editor does not see its clips leave (the observer is off,
+    // and a reconnect removes their clips without _onClipRemovedFromDom):
+    // the marks of the late clips go, so nothing put back later skips its
+    // undo step. Losing one only makes a step (#989).
+    this._clipsPlainAtEntry = new WeakSet();
     // A removed editor does not follow its arrangement: a handed-in one would
     // keep it alive and run its listeners (review of #919).
     this._unfollow();
@@ -2790,8 +2795,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // makes no undo step; after an edit it is one, like any append
     // (maintainer's choice, #989).
     const arrangement = this._arrangementOf(trackId);
-    const atLoad =
-      this._clipsPlainAtEntry.has(clipEl) && !arrangement.canUndo && !arrangement.canRedo;
+    const plainAtEntry = this._clipsPlainAtEntry.delete(clipEl);
+    const atLoad = plainAtEntry && !arrangement.canUndo && !arrangement.canRedo;
     this._loadAndAppendClip(trackId, this._readClipDescriptor(clipEl));
     if (atLoad) arrangement.clearHistory();
   };
@@ -2896,7 +2901,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return true;
   }
   private _onClipRemovedFromDom(clipEl: DawClipElement) {
-    // Removed while plain: put back, it is an append like any other (#989).
+    // A clip that leaves the editor loses its mark: put back by a script, it
+    // is an append like any other (#989).
     this._clipsPlainAtEntry.delete(clipEl);
     const clipId = clipEl.clipId;
     // A <daw-clip> declares the own arrangement (P7), also while a handed-in
@@ -3327,11 +3333,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * `<daw-clip>` elements that were not defined yet when their track was
    * read (#981): when one arrives from its own event, it gets the page
-   * tracks' history rule (`_onClipConnected`). Dropped when the element
-   * leaves the editor (`_onClipRemovedFromDom`), so a script that appends it
-   * again makes an undo step (#989). Kept otherwise: once taken, the clip
-   * comes back to `_onClipConnected` only by a move (`_rehomeClip`) or as
-   * a clip already taken, neither of which reaches the rule.
+   * tracks' history rule (`_onClipConnected`). A mark only ever saves an
+   * undo step, so it is dropped wherever it could outlive the load (#989):
+   * when the rule uses it, when the clip is read upgraded, when the element
+   * leaves the editor (`_onClipRemovedFromDom`), and when the editor
+   * disconnects. An element put back later makes a step like any append.
    */
   private _clipsPlainAtEntry = new WeakSet<Element>();
   private _readTrackDescriptor(trackEl: DawTrackElement): StoredTrackDescriptor {
@@ -3361,8 +3367,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       // A <daw-clip> not defined yet enters from its own event when it
       // upgrades (#981); its plain element has none of the clip's values.
       for (const clipEl of clipEls) {
-        if (isUpgradedClip(clipEl)) clips.push(this._readClipDescriptor(clipEl));
-        else this._clipsPlainAtEntry.add(clipEl);
+        if (isUpgradedClip(clipEl)) {
+          this._clipsPlainAtEntry.delete(clipEl);
+          clips.push(this._readClipDescriptor(clipEl));
+        } else this._clipsPlainAtEntry.add(clipEl);
       }
     }
     return {
