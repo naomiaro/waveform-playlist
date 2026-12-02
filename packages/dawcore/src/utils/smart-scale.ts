@@ -59,11 +59,18 @@ export function computeTemporalTicks(
   // `(counter / 1000) * pixPerSec` rounds twice and put some ticks one pixel
   // early, also at the default 1024 samples per pixel.
   //
-  // The loop also ends one step past the duration. A tick there is past the
-  // width whenever a step is a pixel or more; when it is less (a zoom or a
-  // sample rate far out of range) the pixel alone does not advance, and the
-  // loop ran for as many steps as the numbers allow. One step of slack keeps
-  // the tick at the end itself, whatever `duration * 1000` rounds to.
+  // The loop also ends one step past the duration. A tick later than that is
+  // past the width whenever a step is a pixel or more, so there the bound
+  // changes nothing. When a step is less than a pixel (a zoom above five
+  // times the sample rate, or above the rate for rates under 12 kHz) the
+  // pixel alone hardly advances: the loop ran on through every time that
+  // still fell into the last pixel, which set that pixel's height and stacked
+  // their labels on it, and with a zoom or a rate far out of range it ran for
+  // as many steps as the numbers allow. One step of slack keeps the tick at
+  // the end itself, whatever `duration * 1000` rounds to.
+  //
+  // What this does not bound: the loop still takes duration / step turns, so
+  // a duration that is itself out of range (1e300 s) does not return.
   const lastCounter = duration * 1000 + smallStep;
   for (let counter = 0; counter <= lastCounter; counter += smallStep) {
     const pix = Math.floor((counter * sampleRate) / (1000 * samplesPerPixel));

@@ -90,6 +90,14 @@ describe('SmartScale temporal tick pixels (#722)', () => {
   it('draws no labels, and returns, for a duration that is not a number', () => {
     expect(labelPixels({}, NaN).size).toBe(0);
   });
+
+  // The loop's bound by the duration has one step of slack (#934): a tick
+  // just past the end can still be inside the width, which is rounded up.
+  // 9.99 s at 1024 samples per pixel is 468.28 px, so 469 px wide, and the
+  // 0:10 tick is at 468.75: pixel 468, the last one.
+  it('draws a tick just past the duration when its pixel is inside the width', () => {
+    expect(labelPixels({ samplesPerPixel: 1024 }, 9990).get('0:10')).toBe(468);
+  });
 });
 
 // #934: a width that is not finite never ends `pix < widthX`, and

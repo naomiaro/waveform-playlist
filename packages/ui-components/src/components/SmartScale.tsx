@@ -205,10 +205,18 @@ export const SmartScale: FunctionComponent<SmartScaleProps> = ({
     // pixel: 0:02 at 95, not 96), and `(counter / 1000) * pixPerSec` rounds
     // twice (off at 1024 too).
     //
-    // The loop also ends one step past the duration. A tick there is past the
-    // width whenever a step is a pixel or more; when it is less (a zoom or a
-    // sample rate far out of range) the pixel alone does not advance, and the
-    // loop ran for as many steps as the numbers allow.
+    // The loop also ends one step past the duration. A tick later than that
+    // is past the width whenever a step is a pixel or more, so there the
+    // bound changes nothing. When a step is less than a pixel (a zoom above
+    // five times the sample rate, or above the rate for rates under 12 kHz)
+    // the pixel alone hardly advances: the loop ran on through every time
+    // that still fell into the last pixel, which set that pixel's height and
+    // stacked their labels on it, and with a zoom or a rate far out of range
+    // it ran for as many steps as the numbers allow. The step of slack keeps
+    // a tick just past the end whose pixel is inside the rounded-up width.
+    //
+    // What this does not bound: the loop still takes duration / step turns,
+    // so a duration that is itself out of range does not return.
     const lastCounter = duration + smallStep;
     for (let counter = 0; counter <= lastCounter; counter += smallStep) {
       const pix = Math.floor((counter * sampleRate) / (1000 * samplesPerPixel));
