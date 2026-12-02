@@ -1099,7 +1099,9 @@ describe('audit wave 6 — lifecycle & rendering state', () => {
   it('lists a track restored by undo with its name and mix', async () => {
     const { editor } = await setupLoadingEditor();
     const id = await addElementTrack(editor, { name: 'Guitar', volume: 0.7, pan: -0.2 });
-    trackElement(editor, id).remove();
+    // #994: the page's removal of a <daw-track> is no longer an undo step;
+    // editor.removeTrack() removes the element and is one.
+    editor.removeTrack(id);
     await vi.waitFor(() => expect(editor._extras.has(id)).toBe(false));
 
     editor.engine.undo(); // the removal: the track comes back without an element
@@ -1115,7 +1117,9 @@ describe('audit wave 6 — lifecycle & rendering state', () => {
   it('a track removed again by redo is no longer listed, and removeTrack does not find it', async () => {
     const { editor } = await setupLoadingEditor();
     const id = await addElementTrack(editor, { name: 'Guitar' });
-    trackElement(editor, id).remove();
+    // #994: the page's removal of a <daw-track> is no longer an undo step;
+    // editor.removeTrack() removes the element and is one.
+    editor.removeTrack(id);
     await vi.waitFor(() => expect(editor._extras.has(id)).toBe(false));
     editor.engine.undo();
     expect(editor.tracks.map((t: { trackId: string }) => t.trackId)).toEqual([id]);

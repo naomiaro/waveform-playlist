@@ -439,7 +439,7 @@ The selected track's colours come from the theme: `selectedTrackBackground` is t
 
 ## Adding and Removing Tracks
 
-Tracks are added and removed through the arrangement: `arrangement.addTrack(track)`, `arrangement.removeTrack(trackId)`, `arrangement.updateTrack(trackId, fn)` and `arrangement.setTracks(tracks)`. Each is an undo step except `setTracks`, which also clears the history. Edits made in the view (a reorder, a clip move, a take) change the same arrangement, so there is nothing to keep in step:
+Tracks are added and removed through the arrangement: `arrangement.addTrack(track)`, `arrangement.removeTrack(trackId)`, `arrangement.updateTrack(trackId, fn)` and `arrangement.setTracks(tracks)`. `removeTrack` and `updateTrack` are undo steps; `setTracks` clears the history. `addTrack` is not an undo step unless you pass `{ undoable: true }`: what your app loads stays through every Undo, and a track the user adds (a picked file, a "new track" button) is their edit, one undo step. Edits made in the view (a reorder, a clip move, a take) change the same arrangement, so there is nothing to keep in step:
 
 ```tsx
 import { useCallback } from 'react';
@@ -466,7 +466,10 @@ function TrackManagementExample() {
 
   // Stable, so the track panels do not render with this component.
   const removeTrack = useCallback((trackId: string) => arrangement.removeTrack(trackId), [arrangement]);
-  const addFile = useCallback((file: File) => arrangement.addTrack(audioTrack({ src: file })), [arrangement]);
+  const addFile = useCallback(
+    (file: File) => arrangement.addTrack(audioTrack({ src: file }), { undoable: true }),
+    [arrangement]
+  );
 
   return (
     <>

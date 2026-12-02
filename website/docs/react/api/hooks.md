@@ -105,8 +105,8 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 | [`useSelection()`](#useselection) | `selectionStart`, `selectionEnd` | every pointer move of a selection drag |
 | [`useActiveAnnotation()`](#useactiveannotation) | `activeAnnotationId` | every annotation boundary during playback |
 | [`useAnnotations()`](#useannotations) | `annotations` | an annotation edit |
-| [`useAnnotationOptions()`](#useannotationoptions) | `editable`, `linkEndpoints`, `continuousPlay` | one of the three options being toggled |
-| [`usePlaybackControls()`](#useplaybackcontrols) | `play`, `pause`, `stop`, `seekTo`, `setSelection`, the annotation store, and the annotation, scroll and time-format setters | only when the `annotationStore` prop changes |
+| [`useAnnotationOptions()`](#useannotationoptions) | `editable`, `linkEndpoints`, `continuousPlay` | one of the three options changing value (a toggle, or a field of the `annotationList` prop taking a value the option does not have) |
+| [`usePlaybackControls()`](#useplaybackcontrols) | `play`, `pause`, `stop`, `seekTo`, `setSelection`, the annotation store, and the annotation, scroll and time-format setters | a new `annotationStore` prop; under `MediaElementProvider` also a track whose waveform data has another sample rate |
 | [`usePlaybackRefs()`](#useplaybackrefs) | `currentTimeRef`, `visualTimeRef`, `registerFrameCallback`, `unregisterFrameCallback` | never |
 | [`useAudioSettings()`](#useaudiosettings) | `sampleRate`, `mono`, `indefinitePlayback` | a provider prop change |
 | [`useDisplaySettings()`](#usedisplaysettings) | `timeFormat`, `isAutomaticScroll` | the user changing either setting |
@@ -117,7 +117,7 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 | Hook | Returns | The component re-renders on |
 | --- | --- | --- |
 | [`useArrangement()`](#usearrangement) | the provider's `Arrangement` | never |
-| [`useEditorControls()`](#useeditorcontrols) | track mixer and order, zoom, loop, undo, recording | never |
+| [`useEditorControls()`](#useeditorcontrols) | track mixer and order, zoom, loop, undo, recording | a change of the values of the `zoomLevels` prop |
 | [`useEngineRefs()`](#useenginerefs) | `playoutRef`, the engine's clock refs and functions | never |
 | [`useTimeline()`](#usetimeline) | `tracks`, `peaksDataArray`, `duration`, `isReady` | every clip operation (a trim once, on release), a zoom, audio or peaks arriving, `isReady` changing |
 | [`useMixer()`](#usemixer) | `trackStates`, `masterVolume` | every mute, solo, volume or pan change (also by an undo or a redo); a take starting or ending on a track; tracks added, removed, renamed or reordered |
@@ -486,9 +486,10 @@ interface EngineRefsContextValue {
 function usePlaybackRate(): PlaybackRateContextValue;
 
 interface PlaybackRateContextValue {
-  /** 0.5 to 2. */
+  /** The speed `setPlaybackRate` set last (0.5 to 2), or the provider's `playbackRate`
+   *  prop as given (the provider does not clamp it). */
   playbackRate: number;
-  /** Clamped to 0.5–2. Stable identity. */
+  /** Clamped to 0.5–2; NaN is ignored. Stable identity. */
   setPlaybackRate: (rate: number) => void;
 }
 ```
@@ -577,7 +578,8 @@ function AddFileButton() {
       accept="audio/*"
       onChange={(e) => {
         const file = e.target.files?.[0];
-        if (file) arrangement.addTrack(audioTrack({ src: file }));
+        // The user's pick: one undo step (an add without the option is none)
+        if (file) arrangement.addTrack(audioTrack({ src: file }), { undoable: true });
       }}
     />
   );
@@ -828,7 +830,7 @@ Set it with `setActiveAnnotationId(id)` from `usePlaybackControls()`. Available 
 
 ## usePlaybackControls
 
-The actions both providers have. The value changes only when the provider is given another `annotationStore`, so calling this hook does not re-render the component otherwise.
+The actions both providers have. The value changes only when the provider is given another `annotationStore`, and under `MediaElementProvider` also when the sample rate of the track's waveform data changes, so calling this hook does not re-render the component otherwise.
 
 ### Signature
 
@@ -848,7 +850,9 @@ interface PlaybackControlsContextValue {
   pause: () => void;
   /** Ends playback and returns the cursor to where playback started. */
   stop: () => void;
-  /** Moves the cursor, clamped to the audio. During playback, playback restarts there. */
+  /** Moves the cursor, held between 0 and the end of the audio. Under WebAudioProvider a
+   *  finite time past the end is kept with `indefinitePlayback` or during a recording
+   *  session. During playback, playback restarts there. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
@@ -918,7 +922,7 @@ function CustomControls() {
 
 ## useEditorControls
 
-The actions only the multitrack editor has. `WebAudioProvider` only. The value never changes.
+The actions only the multitrack editor has. `WebAudioProvider` only. The value changes only when the values of the provider's `zoomLevels` prop change (`zoomIn` and `zoomOut` step through them).
 
 ### Signature
 
@@ -1460,6 +1464,7 @@ interface UseClipDragHandlersOptions {
 #### Example
 
 ```tsx
+import { useMemo } from 'react';
 import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import {
@@ -1479,6 +1484,14 @@ function EditablePlaylist() {
   const sensors = useDragSensors();
 
   const { onDragStart, onDragMove, onDragEnd } = useClipDragHandlers();
+  // Memoized: an array built in the JSX is a new `modifiers` prop on every render.
+  const modifiers = useMemo(
+    () => [
+      RestrictToHorizontalAxis,
+      ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel }),
+    ],
+    [arrangement, samplesPerPixel]
+  );
 
   return (
     <DragDropProvider
@@ -1486,10 +1499,7 @@ function EditablePlaylist() {
       onDragStart={onDragStart}
       onDragMove={onDragMove}
       onDragEnd={onDragEnd}
-      modifiers={[
-        RestrictToHorizontalAxis,
-        ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel }),
-      ]}
+      modifiers={modifiers}
     >
       <ClipInteractionOptions enabled>
         <WaveformEditor />

@@ -380,7 +380,7 @@ Two related values keep their names and types (now on `useTimeline()`) but are d
 
 Nothing in the library read either field.
 
-`usePlaylistControls().formatTime` formatted a time in the playlist's current time format. It was a new function after every `setTimeFormat`, which made the whole controls value change, so every component that called `usePlaylistControls()` rendered again. The controls that replace it (`usePlaybackControls()`, `useEditorControls()`: see [one set of hooks and controls for both providers](#one-set-of-hooks-and-controls-for-both-providers)) never change, neither with the time format nor with `duration`.
+`usePlaylistControls().formatTime` formatted a time in the playlist's current time format. It was a new function after every `setTimeFormat`, which made the whole controls value change, so every component that called `usePlaylistControls()` rendered again. The controls that replace it (`usePlaybackControls()`, `useEditorControls()`: see [one set of hooks and controls for both providers](#one-set-of-hooks-and-controls-for-both-providers)) do not change with the time format or with `duration`.
 
 **Find:** `formatTime` read from `usePlaylistControls()`.
 
@@ -1023,7 +1023,7 @@ Under either provider:
 | `usePlaybackRate()` | `playbackRate`, `setPlaybackRate` |
 | `useMediaElementTrack()` | `duration`, `isReady`, `peaksDataArray`, `playoutRef` (the fades are on the clip in `peaksDataArray`: [see below](#usemediaelementtrack-fadein-and-fadeout-are-removed)) |
 
-The values of `usePlaybackControls()`, `useEditorControls()`, `usePlaybackRefs()` and `useEngineRefs()` never change, so calling them never re-renders the component.
+The values of `usePlaybackRefs()` and `useEngineRefs()` never change, so calling them never re-renders the component. The values of `usePlaybackControls()` and `useEditorControls()` change seldom: the first with the `annotationStore` prop (under `MediaElementProvider` also with the sample rate of the track's waveform data), the second with the values of the `zoomLevels` prop.
 
 Type names: `PlaylistControlsContextValue`, `MediaElementAnimationContextValue`, `MediaElementStateContextValue`, `MediaElementControlsContextValue` and `MediaElementDataContextValue` are removed. The new value types are `PlaybackControlsContextValue`, `EditorControlsContextValue`, `AnnotationsContextValue`, `AnnotationOptionsContextValue`, `EngineRefsContextValue`, `PlaybackRefsContextValue`, `PlaybackRateContextValue` and `MediaElementTrackContextValue`.
 
@@ -3665,7 +3665,7 @@ Also changed: `EffectDefinition['category']` is now `EffectCategory`, the known 
 
 This entry is for code that calls an `EditorEngine` itself: an engine you construct, or the one behind `useEngineRefs().playoutRef`. A React app on `WebAudioProvider` makes the arrangement itself and gives it to the provider: see [`WebAudioProvider` takes an `arrangement`](#webaudioprovider-takes-an-arrangement-tracks-ontrackschange-and-deferenginerebuild-are-removed).
 
-The tracks, the per-track mix and the undo history now have one owner, the arrangement (`createArrangement()` from `@waveform-playlist/engine`). An engine built without the new `arrangement` option makes its own, so constructing and calling an engine works as before, except for the seven changes that have a heading below and the seven listed under [Also changed](#also-changed-in-the-engine) at the end. One more heading, [The arrangement's own API](#the-arrangements-own-api-clips-that-are-still-loading), is about code written against the arrangement itself, which is new. The [engine guide](/docs/framework-agnostic/engine#the-arrangement) describes the arrangement.
+The tracks, the per-track mix and the undo history now have one owner, the arrangement (`createArrangement()` from `@waveform-playlist/engine`). An engine built without the new `arrangement` option makes its own, so constructing and calling an engine works as before, except for the eight changes that have a heading below and the seven listed under [Also changed](#also-changed-in-the-engine) at the end. One more heading, [The arrangement's own API](#the-arrangements-own-api-clips-that-are-still-loading), is about code written against the arrangement itself, which is new. The [engine guide](/docs/framework-agnostic/engine#the-arrangement) describes the arrangement.
 
 ### `getState().tracks` is read-only
 
@@ -3826,6 +3826,43 @@ Between `beginTransaction()` and `commitTransaction()`, `undo()` and `redo()` no
 After an `undo()` that aborted the transaction there is no transaction any more. A drag handler that goes on calling `moveClip(…, skipAdapter)` for later pointer moves makes each of them an undo step of its own, and its `commitTransaction()` or `abortTransaction()` at the end logs a console warning and does nothing. A host that offers undo during a drag has to cancel the gesture when undo is pressed (stop handling its pointer moves), or not offer undo while a drag is in progress.
 
 The built-in editors do not offer undo during a drag ([#848](https://github.com/naomiaro/waveform-playlist/issues/848)): `useEditorControls().undo()` / `redo()` and `<KeyboardShortcuts undo />` do nothing while a clip move, a clip trim or a track-reorder drag is in progress (see [Undo and Escape during a drag](#undo-and-escape-during-a-drag-848)), and `<daw-editor>` does the same and opens its drag's transaction only when the pointer has passed the drag threshold. Escape cancels the drag in both. The arrangement's own `undo()` is not stopped: in React it still lands the clip away from the pointer (the drags there open no transaction), and in `<daw-editor>` `editor.engine.undo()` still aborts the drag's transaction this way.
+
+### `addTrack()` is not an undo step unless `{ undoable: true }`
+
+`engine.addTrack(track)` no longer makes an undo step. A track your code adds is the content the app loads, like a project a DAW opens: no `undo()`, `redo()` or `abortTransaction()` takes it out, because the track is also written into every undo and redo state and into the base of an open transaction. The redo steps are kept. In an older state the track goes after the nearest track before it (in the current order) that the state holds, or first when it holds none of them. An older state that holds another track of the same id (one removed earlier) loses that track first, and a step that then changes nothing is dropped. Before, each `addTrack()` pushed an undo step and cleared the redo steps, so an undo right after loading took the loaded track out, and apps called `clearHistory()` after their first load to prevent it.
+
+`engine.addTrack(track, { undoable: true })` is one undo step, as `addTrack()` was. Use it when the add is the user's own edit: a dropped or picked file, a "new track" button. `removeTrack()` is unchanged: one undo step.
+
+The arrangement has the same option on its `addTrack()`, and an `addClip(trackId, clip, options?)` that adds a clip the same way (see [The arrangement's own API](#the-arrangements-own-api-clips-that-are-still-loading) for the arrangement, which is new).
+
+**Find:** calls of `addTrack()`, and the `clearHistory()` calls made after a first load:
+
+```bash
+grep -rnE '\.(addTrack|clearHistory)\(' src
+```
+
+For each `addTrack()` call, decide whether it is the user's edit. Each `clearHistory()` that only made the first load not undoable can go.
+
+**Replace with:**
+
+```typescript
+// Before: tracks loaded at start, then the history cleared so that Undo does not remove them
+for (const track of loadedTracks) engine.addTrack(track);
+engine.clearHistory();
+
+// After: an add is not an undo step
+for (const track of loadedTracks) engine.addTrack(track);
+```
+
+```typescript
+// Before: each dropped file was an undo step
+for (const track of droppedTracks) engine.addTrack(track);
+
+// After: the user's drop, one undo step for all its files
+engine.beginTransaction();
+for (const track of droppedTracks) engine.addTrack(track, { undoable: true });
+engine.commitTransaction();
+```
 
 ### The arrangement's own API: clips that are still loading
 
@@ -4015,7 +4052,7 @@ What goes with it:
 - **No copy of the tracks in your state.** Change tracks through the arrangement's methods (`addTrack`, `removeTrack`, `updateTrack`, `setTracks`, `reorderTrack`, the mixer setters, `undo`, `redo`), from a handler or an effect. Below the provider `useArrangement()` returns it. Read the tracks with `useArrangementTracks(arrangement)` (every clip, loading or not) or, below the provider, `useTimeline().tracks` (loaded clips only).
 - **One arrangement per playlist.** `useCreateArrangement` reads its initializer once and returns the same object on every render. A new `arrangement` object passed to the provider is a new playlist: everything below the provider mounts again, with a new engine; playback stops, and the zoom, the selection, the loop, the master volume and the scroll position start from their initial values. A development build says so once with a console warning (`WebAudioProvider was given a new \`arrangement\` prop: everything below it mounts again …`).
 - **A track change never builds a new engine.** Before, a `tracks` array that did not come from the engine (a set of tracks that replaced the previous one) disposed the engine and built a new one, and `deferEngineRebuild` held that back during progressive loading. Now an engine is built when the provider mounts, when `effects` changes identity and when `zoomLevels` changes content; adding, removing or replacing tracks changes the running engine. `deferEngineRebuild` has nothing left to defer.
-- **Not an undo step:** the tracks the initializer returns. Tracks you add later with `addTrack` are; call `arrangement.clearHistory()` once after a first load you make yourself (see [Loading Audio](/docs/react/guides/loading-audio#ready)).
+- **Not an undo step:** the tracks the initializer returns, and the tracks you add later with `addTrack` unless you pass `{ undoable: true }` (for the user's own edit, such as a dropped file; see [Adding Tracks at Runtime](/docs/react/guides/loading-audio#adding-tracks-at-runtime)). A first load you make yourself needs no `clearHistory()`.
 
 In plain JavaScript a leftover `tracks`, `onTracksChange` or `deferEngineRebuild` prop is ignored: nothing reads it, nothing warns. A provider given no `arrangement` at all (or anything that is not an object, `null` included) throws an `Error` while it renders, in development and production builds alike, with this message:
 
@@ -4090,12 +4127,12 @@ A leftover import of a removed name fails the build (`useAudioTracks` is not exp
 | `loading` | `useArrangementSources(arrangement).isLoading` (the provider need not wait for it; Play works from the first ready) |
 | `loadedCount`, `totalCount` | `sources.size - pendingCount - failedCount`, `sources.size` of `useArrangementSources(arrangement)` |
 | `error` (a string) | the `error` (an `Error`) of each `failed` entry in `useArrangementSources(arrangement).sources`; `arrangement.retry(src)` starts it again |
-| `useDynamicTracks().addTracks(sources)` | `arrangement.addTrack(audioTrack({ src }))` for each source; a `{ src, name }` source is `audioTrack({ src, name })` |
+| `useDynamicTracks().addTracks(sources)` | `arrangement.addTrack(audioTrack({ src }), { undoable: true })` for each source of a user's drop (inside `beginTransaction()` / `commitTransaction()` for one undo step), without the option for content your app loads; a `{ src, name }` source is `audioTrack({ src, name })` |
 | `removeTrack(trackId)` | `arrangement.removeTrack(trackId)` |
 | `loadingCount`, `isLoading` | `pendingCount`, `isLoading` of `useArrangementSources(arrangement)` |
 | `errors` (failed tracks, removed automatically) | the `failed` entries of `useArrangementSources(arrangement).sources`. A failed track is not removed for you: to take a dropped file out again, call `arrangement.removeTrack(id, { undoable: false })` from an effect over that value (not from inside `arrangement.subscribe`) |
 
-**A dropped file's track looks different while it loads.** `useDynamicTracks` added a placeholder track with `clips: []` and a name ending in `" (loading...)"`, and replaced it with the loaded track (same id). `arrangement.addTrack(audioTrack({ src: file }))` adds the track at once with its plain name (the file name without its extension) and one clip that is still loading (`isLoadingClip(clip)` is true); when the file has decoded, that clip becomes a loaded clip of the same id, in place. Code that recognised a loading track by `clips.length === 0` or by the `" (loading...)"` suffix reads `isLoadingClip` or `useArrangementSources(arrangement)` instead.
+**A dropped file's track looks different while it loads.** `useDynamicTracks` added a placeholder track with `clips: []` and a name ending in `" (loading...)"`, and replaced it with the loaded track (same id). `arrangement.addTrack(audioTrack({ src: file }), { undoable: true })` adds the track at once with its plain name (the file name without its extension) and one clip that is still loading (`isLoadingClip(clip)` is true); when the file has decoded, that clip becomes a loaded clip of the same id, in place. Code that recognised a loading track by `clips.length === 0` or by the `" (loading...)"` suffix reads `isLoadingClip` or `useArrangementSources(arrangement)` instead.
 
 **The load error messages changed.** The hooks threw `Failed to fetch <src>: <statusText>` (with the whole `src`) and `Invalid audio buffer for <src>`. The arrangement's loader gives `Failed to fetch <label>: <status> <statusText>` for a response that is not OK, `Failed to fetch <label>` for a network failure or a refused cross-origin request, `Decoded audio is empty: <label>`, and the browser's own error, unchanged, when the decoder rejects the data. `<label>` is the URL without its query string, its fragment and a user name or password, `data: URL` / `blob: URL` for those, a `File`'s name, or `Blob`. Code that matches on the text of the old messages has to match the new ones.
 
@@ -4130,13 +4167,15 @@ const arrangement = useCreateArrangement(() => [
 ]);
 const { isLoading, failedCount } = useArrangementSources(arrangement);
 
-// Runtime additions
-files.forEach((file) => arrangement.addTrack(audioTrack({ src: file })));
+// Runtime additions: the user's drop, one undo step
+arrangement.beginTransaction();
+files.forEach((file) => arrangement.addTrack(audioTrack({ src: file }), { undoable: true }));
+arrangement.commitTransaction();
 ```
 
 Several clips on one track are `LoadingClip` objects (`{ id, src, start, duration, offset }`, seconds) in the track's `clips`; see [Several Clips per Track](/docs/react/guides/loading-audio#several-clips-per-track).
 
-**MIDI:** `useMidiTracks` from `@waveform-playlist/midi` is removed. Load with `loadMidiTracks(src, { sampleRate })` from `@dawcore/midi`, add each track to the arrangement, call `arrangement.clearHistory()` once, and render the provider after that: see [`useMidiTracks` is removed: load with `loadMidiTracks`](#usemiditracks-is-removed-load-with-loadmiditracks).
+**MIDI:** `useMidiTracks` from `@waveform-playlist/midi` is removed. Load with `loadMidiTracks(src, { sampleRate })` from `@dawcore/midi`, add each track to the arrangement (not an undo step), and render the provider after that: see [`useMidiTracks` is removed: load with `loadMidiTracks`](#usemiditracks-is-removed-load-with-loadmiditracks).
 
 ## `useTimeline()`: `onTracksChange` is removed; `tracks` is read-only and holds loaded clips
 
@@ -4147,7 +4186,7 @@ In the last release these four values and `onTracksChange` were on `usePlaylistD
 - **`onTracksChange` is removed.** It is on no hook; a leftover read from the value is `undefined`, and calling it throws a `TypeError`. Change tracks through the arrangement (`useArrangement()`).
 - **`tracks` is `readonly ClipTrack[]` and holds loaded clips only.** It is the arrangement's tracks without the clips whose audio is still loading. A track whose clips are all loaded is the arrangement's own object, frozen outside production builds; a track that holds a clip still loading is a copy without that clip. Do not write to either. Every track is there, also while all its clips load.
 - **`peaksDataArray` can hold placeholder records.** A clip still loading that has a `duration` or `waveformData` has a record with `isPlaceholder: true` in its track's row, and no clip in `tracks`. So below the track, the two arrays do not line up: find a record by `clipId`. At track level they still do: `tracks[i]`, `peaksDataArray[i]` and `useMixer().trackStates[i]` are the same track.
-- **`duration` counts loaded audio only**, and equals the engine's. The view is drawn wide enough for a placeholder that ends later; `seekTo` clamps to `duration`.
+- **`duration` counts loaded audio only**, and equals the engine's. The view is drawn wide enough for a placeholder that ends later; `seekTo` holds the time at `duration` or before (a finite time past it is kept with `indefinitePlayback` or during a recording session).
 - **An export renders what has loaded.** `ExportWavButton` and `useExportWav().exportWav(tracks, trackStates)` with these `tracks` render the loaded clips; a clip still loading is left out.
 - **Read-only parameters (not breaking).** `useExportWav().exportWav(tracks, trackStates, options?)` now takes `readonly ClipTrack[]` and `readonly TrackState[]`, and `ClipCollisionModifier.configure({ tracks })` takes `readonly ClipTrack[]` (or a function returning one), so these `tracks` can be passed as they are; a mutable array is still accepted.
 
@@ -4702,8 +4741,8 @@ useEffect(() => {
   loadMidiTracks('/music/song.mid', { sampleRate: 48000, signal: controller.signal })
     .then((tracks) => {
       if (arrangement.getTracks().length === 0) {
+        // Not undo steps: no Undo takes the loaded file out
         tracks.forEach((track) => arrangement.addTrack(track));
-        arrangement.clearHistory(); // the first load is not an undo step
       }
       setLoaded(true);
     })

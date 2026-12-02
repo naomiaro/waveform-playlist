@@ -56,6 +56,7 @@ import {
   TrackReorderPreviewContext,
   TrimPreviewContext,
   RecordingTrackContext,
+  DragGuardContext,
   TrimPreviewPeaksContext,
   UndoRedoContext,
   type ActiveAnnotationContextValue,
@@ -926,7 +927,8 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   // What a click on an annotation does (#686). An open-ended play: where it
   // ends (the annotation's end, or not at all with continuous play) is the
   // animation loop's job, which follows the option and the annotation as they
-  // are at that moment. Never changes.
+  // are at that moment. Changes with `play`, which changes only with the
+  // sample rate of the track's waveform data (the animation loop reads it).
   const playAnnotation = useCallback(
     (annotation: AnnotationData) => {
       setActiveAnnotationId(annotation.id);
@@ -942,7 +944,8 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     [play, setActiveAnnotationId]
   );
 
-  // Changes only with the `annotationStore` prop.
+  // Changes only with the `annotationStore` prop and with the sample rate of
+  // the track's waveform data (through `play`).
   const controlsValue: PlaybackControlsContextValue = useMemo(
     () => ({
       play,
@@ -1008,7 +1011,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     [duration, isReady, peaksDataArray]
   );
 
-  // The twelve contexts only the WebAudio provider serves are blocked, so that
+  // The thirteen contexts only the WebAudio provider serves are blocked, so that
   // inside this provider `useLoop()` (say) throws instead of reading a
   // WebAudio provider further out. Outermost: what changes least.
   return (
@@ -1041,7 +1044,9 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
                                                     <SelectionContext value={selection}>
                                                       <SelectedRowContext value={ONLY_ROW_SELECTED}>
                                                         <RecordingTrackContext value={BLOCKED}>
-                                                          {children}
+                                                          <DragGuardContext value={BLOCKED}>
+                                                            {children}
+                                                          </DragGuardContext>
                                                         </RecordingTrackContext>
                                                       </SelectedRowContext>
                                                     </SelectionContext>

@@ -422,12 +422,12 @@ describe('an arrangement made by another copy of the package', () => {
   // #843 moved the keys to v2 (the history holds the mix, the setters take
   // options, the take's mute); #848 to v3 (addTrack takes an index), so the
   // interface reached by name changed again.
-  it('the key strings end in /v3', () => {
+  it('the key strings end in /v4', () => {
     expect(ARRANGEMENT_ATTACH_DECODE.description).toBe(
-      '@waveform-playlist/engine/arrangement/attach-decode/v3'
+      '@waveform-playlist/engine/arrangement/attach-decode/v4'
     );
     expect(ARRANGEMENT_ATTACH_TIME_BASE.description).toBe(
-      '@waveform-playlist/engine/arrangement/time-base/v3'
+      '@waveform-playlist/engine/arrangement/time-base/v4'
     );
   });
 

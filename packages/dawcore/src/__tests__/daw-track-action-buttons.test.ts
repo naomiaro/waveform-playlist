@@ -426,11 +426,14 @@ describe('<daw-move-track-button> direction', () => {
   });
 });
 
-describe('<daw-move-track-button> for a track the page removed and Undo brought back', () => {
+describe('<daw-move-track-button> for a track editor.removeTrack() removed and Undo brought back', () => {
   it('still moves it (the track has no element now)', async () => {
     const editor = await reorderEditor();
     const el = await linkedTo('for', 'daw-move-track-button', editor, 'b', { direction: 'up' });
-    editor.querySelector('#b').remove();
+    // #994: the page's removal of a <daw-track> is no longer an undo step (the
+    // Undo below brought the track back); editor.removeTrack() removes the
+    // element and is one.
+    editor.removeTrack(idOf(editor, 'b'));
     await vi.waitFor(() => expect(order(editor)).toEqual(['A', 'C']));
     editor.undo();
     await vi.waitFor(() => expect(order(editor)).toEqual(['A', 'B', 'C']));

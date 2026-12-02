@@ -520,7 +520,8 @@ describe('calls made while the engine is being rebuilt (#826)', () => {
 
   it('an undo that takes the selected track away selects nothing', async () => {
     await mountReady();
-    act(() => probe.arrangement.addTrack(makeTrack('track-c')));
+    // #994: the user's add (one undo step), so an Undo takes the track away.
+    act(() => probe.arrangement.addTrack(makeTrack('track-c'), { undoable: true }));
     act(() => probe.setSelectedTrackId('track-c'));
     act(() => probe.arrangement.undo());
     expect(probe.selectedTrackId).toBeNull();

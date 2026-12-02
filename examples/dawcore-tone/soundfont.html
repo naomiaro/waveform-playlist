@@ -90,13 +90,13 @@
       //    instrument selection; routing is per-note, so any note on MIDI
       //    channel 9 plays from the percussion bank even in mixed-channel clips.
       try {
-        const result = await editor.loadMidi('/media/midi/RedHotChiliPeppers-Otherside.mid');
+        // The page's starting content: no undo step (#994).
+        const result = await editor.loadMidi('/media/midi/RedHotChiliPeppers-Otherside.mid', {
+          undoable: false,
+        });
         addLog('loaded ' + result.trackIds.length + ' track(s); bpm=' + result.bpm.toFixed(1) + ' ts=' + result.timeSignature.join('/'));
         editor.bpm = result.bpm;
         editor.timeSignature = result.timeSignature;
-        // loadMidi's tracks are undo steps; these are the page's starting
-        // content, so Undo right after load should not remove them.
-        editor.engine.clearHistory();
       } catch (err) {
         if (err && err.name === 'AbortError') return; // navigation away mid-load
         console.error('[loadMidi]', err);

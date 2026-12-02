@@ -7,7 +7,7 @@ description: "FFT spectrogram visualization for tracks — color maps, frequency
 
 Waveform Playlist can render tracks as FFT spectrograms — color-mapped time-frequency plots derived from the audio. Two flavors:
 
-- **React** — the `@waveform-playlist/spectrogram` package provides `<SpectrogramProvider>` (plus optional menu / modal UI) that wraps `<WebAudioProvider>`.
+- **React** — the `@waveform-playlist/spectrogram` package provides `<SpectrogramProvider>` (plus optional menu / modal UI), which goes inside `<WebAudioProvider>`, around the view.
 - **Web Components** — `<daw-track render-mode="spectrogram">` on `<daw-editor>`, backed by `@dawcore/spectrogram`.
 
 Both paths share the same framework-agnostic computation and Web Worker pool. The dawcore elements also use `SpectrogramOrchestrator` (viewport-aware chunked rendering, generation-based abort, color LUT cache); the React Provider keeps its own chunked pipeline.
@@ -24,7 +24,7 @@ npm install @waveform-playlist/spectrogram
 
 ### Basic Usage
 
-Wrap your editor with `<SpectrogramProvider>` and set a track's `renderMode`:
+Put `<SpectrogramProvider>` inside `<WebAudioProvider>`, around the view, and set a track's `renderMode`:
 
 ```tsx
 import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';

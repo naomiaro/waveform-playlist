@@ -40,6 +40,7 @@ import {
   useMediaElementTrack,
   useLoopOptional,
   useTrimPreviewOptional,
+  useDragGuardOptional,
   useTrimPreviewPeaksOptional,
 } from '../contexts/providerContexts';
 import {
@@ -610,6 +611,23 @@ describe('what only one provider has throws under the other', () => {
     expect(outer.values.peaks).not.toBeNull();
     expect(inner.values.preview).toBeNull();
     expect(inner.values.peaks).toBeNull();
+  });
+
+  // The drag guard (#848) is WebAudio-only too: undo inside a MediaElement
+  // provider must not be held by an outer WebAudio provider's drag.
+  it('the drag guard reader is null under MediaElementProvider, also inside a WebAudio provider', () => {
+    const outer = makeReaders({ guard: useDragGuardOptional });
+    const inner = makeReaders({ guard: useDragGuardOptional });
+    render(
+      webAudio(
+        <>
+          {outer.children}
+          {mediaElement(inner.children)}
+        </>
+      )
+    );
+    expect(outer.values.guard).not.toBeNull();
+    expect(inner.values.guard).toBeNull();
   });
 
   it('the shared hooks read the NEAREST provider when the two are nested', async () => {

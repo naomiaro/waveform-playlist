@@ -38,6 +38,7 @@ import { getGlobalAudioContext } from '@waveform-playlist/playout';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { FileDropZone } from '../FileDropZone';
 import { FailedDropsAlert, useFailedDrops, type FailedDrop } from './FailedDrops';
+import { addUserTracks } from './addUserTracks';
 import { errorMessage, useBaseMidi, useSoundFontCache } from './midiLoading';
 
 const darkThemeOverrides: Partial<WaveformTheme> = {
@@ -262,7 +263,7 @@ export function MidiExample() {
 
   // One track per audio file, named after the file without its extension
   const addAudioFiles = React.useCallback(
-    (files: File[]) => files.forEach((file) => arrangement.addTrack(audioTrack({ src: file }))),
+    (files: File[]) => addUserTracks(arrangement, files.map((file) => audioTrack({ src: file }))),
     [arrangement]
   );
 

@@ -60,17 +60,22 @@ export default function CustomDragSetupExamplePage(): React.ReactElement {
 const arrangement = useArrangement();
 const { samplesPerPixel } = useZoom();
 const { onDragStart, onDragMove, onDragEnd } = useClipDragHandlers();
+// Memoized: a list built in the JSX is a new \`modifiers\` prop on every render.
+const modifiers = useMemo(
+  () => [
+    RestrictToHorizontalAxis,
+    // The arrangement's tracks: a move stops at a clip still loading
+    ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel }),
+  ],
+  [arrangement, samplesPerPixel]
+);
 
 <DragDropProvider
   sensors={sensors}
   onDragStart={onDragStart}
   onDragMove={onDragMove}
   onDragEnd={onDragEnd}
-  modifiers={[
-    RestrictToHorizontalAxis,
-    // The arrangement's tracks: a move stops at a clip still loading
-    ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel }),
-  ]}
+  modifiers={modifiers}
 >
   <ClipInteractionOptions enabled={interactive} touchOptimized={touchOptimized}>
     <WaveformEditor />
@@ -78,8 +83,8 @@ const { onDragStart, onDragMove, onDragEnd } = useClipDragHandlers();
 </DragDropProvider>`}
           </pre>
           <p>
-            This is shortened: the page also selects the track of a clip when its drag starts, and gives
-            the collision modifier a function for <code>tracks</code> so it is not rebuilt each time the tracks change.
+            This is shortened: the page also selects the track of a clip when its drag starts. The collision
+            modifier takes a function for <code>tracks</code>, so the list is not rebuilt each time the tracks change.
             The full walkthrough, with snap-to-grid and annotation dragging, is in the{' '}
             <Link to="/docs/react/guides/custom-drag-setup">Custom Drag Setup guide</Link>.
           </p>

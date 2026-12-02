@@ -266,8 +266,8 @@ The controls follow the same rules as `WebAudioProvider`'s:
 | `useSelection()` | each move of a selection drag | `selectionStart`, `selectionEnd` |
 | `useActiveAnnotation()` | each annotation boundary during playback | `activeAnnotationId` |
 | `useAnnotations()` | an annotation edit | `annotations` |
-| `useAnnotationOptions()` | one of the three annotation options being toggled | `editable`, `linkEndpoints`, `continuousPlay` |
-| `usePlaybackControls()` | a new `annotationStore` prop | `play`, `pause`, `stop`, `seekTo`, `setSelection`, `setTimeFormat`, `setAutomaticScroll`, `setScrollContainer`, `scrollContainerRef`, `setContinuousPlay`, `setAnnotationsEditable`, `setLinkEndpoints`, `annotationPreview`, `annotationStore`, `setActiveAnnotationId`, `playAnnotation` |
+| `useAnnotationOptions()` | one of the three annotation options changing value (a toggle, or a field of the `annotationList` prop taking a value the option does not have) | `editable`, `linkEndpoints`, `continuousPlay` |
+| `usePlaybackControls()` | a new `annotationStore` prop, or a track whose waveform data has another sample rate | `play`, `pause`, `stop`, `seekTo`, `setSelection`, `setTimeFormat`, `setAutomaticScroll`, `setScrollContainer`, `scrollContainerRef`, `setContinuousPlay`, `setAnnotationsEditable`, `setLinkEndpoints`, `annotationPreview`, `annotationStore`, `setActiveAnnotationId`, `playAnnotation` |
 | `usePlaybackRefs()` | never | `currentTimeRef` (advances during playback), `visualTimeRef` (the same ref here), `registerFrameCallback`, `unregisterFrameCallback` |
 | `useAudioSettings()` | a provider prop change | `sampleRate` (`mono` and `indefinitePlayback` are always `false` here) |
 | `useDisplaySettings()` | the user changing either setting | `timeFormat`, `isAutomaticScroll` |

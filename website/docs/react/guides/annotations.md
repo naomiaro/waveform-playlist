@@ -581,7 +581,7 @@ With `preview`, the release writes the bounds of every annotation the drag touch
 
 The handlers act on a draggable whose data is `{ annotationId, annotationIndex, edge: 'start' | 'end' }`; a drag with other data is ignored. The `AnnotationBox` of the annotations package registers its two edge handles that way.
 
-For the click on one of your boxes, call `playAnnotation(annotation)` from `usePlaybackControls()`. It is what the built-in boxes and list rows call: the annotation becomes the active one and plays from its start, and with continuous play off playback ends where the annotation ends. The function never changes, so it can be a prop of memoized boxes.
+For the click on one of your boxes, call `playAnnotation(annotation)` from `usePlaybackControls()`. It is what the built-in boxes and list rows call: the annotation becomes the active one and plays from its start, and with continuous play off playback ends where the annotation ends. The function never changes under `WebAudioProvider`; under `MediaElementProvider` it changes with the sample rate of the track's waveform data. So it can be a prop of memoized boxes.
 
 ## Annotation Package Components
 

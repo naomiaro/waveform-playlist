@@ -1,6 +1,6 @@
 /**
  * MIDI loading logic extracted from daw-editor. Operates on the editor via a
- * narrow host interface (`addTrack`, `_discardTrack`, `_operationSignal`) —
+ * narrow host interface (`_addTrack`, `_discardTrack`, `_operationSignal`) —
  * `<daw-editor>` satisfies it.
  *
  * Numbered steps below match the Data Flow diagram in
@@ -22,8 +22,11 @@ export type { MidiLoadOptions, MidiLoadResult };
  * nothing to remove (#848: `addTrack` makes no element).
  */
 export interface MidiLoaderHost {
-  /** Resolves with the track id once the track has entered (#848). */
-  addTrack(config: TrackConfig, options?: EditorCallOptions): Promise<string>;
+  /**
+   * Resolves with the track id once the track has entered (#848). The tracks
+   * of one `group` enter as one undo step (#994).
+   */
+  _addTrack(config: TrackConfig, options?: EditorCallOptions, group?: object): Promise<string>;
   /** Take a track out for good: no undo step, and no undo brings it back. */
   _discardTrack(trackId: string, from?: Arrangement): void;
   /** The arrangement played (the tracks enter it). */
@@ -105,9 +108,12 @@ export async function loadMidiImpl(
   // (4) Concurrent addTrack with allSettled so we can wait for every settlement
   // before deciding. Promise.all would early-reject while other addTrack calls
   // keep running, leaving orphan tracks after cleanup.
+  // One group: the call's tracks are one undo step (#994); none with
+  // `undoable: false` (the page's own content).
+  const group = options.undoable === false ? undefined : {};
   const settlements = await Promise.allSettled(
     parsed.tracks.map((t) =>
-      host.addTrack(
+      host._addTrack(
         {
           name: t.name,
           kind: 'midi',
@@ -120,7 +126,8 @@ export async function loadMidiImpl(
             },
           ],
         },
-        { signal }
+        { signal },
+        group
       )
     )
   );

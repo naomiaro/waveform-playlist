@@ -147,17 +147,23 @@ function proposedTrimDelta({
  * const arrangement = useArrangement();
  * const { samplesPerPixel } = useZoom();
  * const { onDragStart, onDragMove, onDragEnd } = useClipDragHandlers();
+ * // Memoized, as ClipInteractionProvider does: an array built in the JSX is a
+ * // new `modifiers` prop on every render.
+ * const modifiers = useMemo(
+ *   () => [
+ *     RestrictToHorizontalAxis,
+ *     // The arrangement's tracks: a move stops at a clip still loading (#859).
+ *     ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel }),
+ *   ],
+ *   [arrangement, samplesPerPixel]
+ * );
  *
  * return (
  *   <DragDropProvider
  *     onDragStart={onDragStart}
  *     onDragMove={onDragMove}
  *     onDragEnd={onDragEnd}
- *     modifiers={[
- *       RestrictToHorizontalAxis,
- *       // The arrangement's tracks: a move stops at a clip still loading (#859).
- *       ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel }),
- *     ]}
+ *     modifiers={modifiers}
  *   >
  *     <WaveformEditor />
  *   </DragDropProvider>

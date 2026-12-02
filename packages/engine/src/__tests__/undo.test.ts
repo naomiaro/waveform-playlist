@@ -263,7 +263,7 @@ describe('EditorEngine — Undo/Redo', () => {
       expect(engine.getState().tracks).toHaveLength(1);
 
       const newTrack = makeTrack([makeClip(0, 24000)]);
-      engine.addTrack(newTrack);
+      engine.addTrack(newTrack, { undoable: true });
       expect(engine.getState().tracks).toHaveLength(2);
 
       engine.undo();

@@ -137,7 +137,7 @@ For spectrogram visualization (FFT computation, worker-based rendering, color ma
 npm install @waveform-playlist/spectrogram
 ```
 
-Wrap your playlist with `SpectrogramProvider` to enable spectrogram features:
+Put `SpectrogramProvider` inside `WebAudioProvider`, around the view, to enable spectrogram features:
 
 ```tsx
 import { SpectrogramProvider } from '@waveform-playlist/spectrogram';

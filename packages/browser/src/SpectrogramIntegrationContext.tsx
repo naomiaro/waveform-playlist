@@ -70,7 +70,7 @@ export function useSpectrogramIntegration(): SpectrogramIntegration {
       'useSpectrogramIntegration must be used within <SpectrogramProvider>. ' +
         'Install @waveform-playlist/spectrogram (' +
         installCommand('@waveform-playlist/spectrogram') +
-        ') and wrap your app with <SpectrogramProvider>.'
+        ') and put <SpectrogramProvider> inside <WebAudioProvider>, around the view.'
     );
   }
   return context;

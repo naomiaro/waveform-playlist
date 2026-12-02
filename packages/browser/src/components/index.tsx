@@ -39,6 +39,3 @@ export {
 export type { TrackRemoveButtonProps } from './TrackControlPieces';
 export { useTrack } from './trackContext';
 export type { TrackContextValue } from './trackContext';
-
-// Re-export WebAudioProvider and types from context
-export { WebAudioProvider } from '../WebAudioProvider';

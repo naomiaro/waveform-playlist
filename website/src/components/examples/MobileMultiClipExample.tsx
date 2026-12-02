@@ -225,9 +225,8 @@ export function MobileMultiClipExample() {
       if (cancelled) return;
       // Tracks already there (an effect run again by Fast Refresh) are not added twice
       if (arrangement.getTracks().length === 0) {
+        // The page's content: not an undo step (#994)
         buildTracks(peaks).forEach((track) => arrangement.addTrack(track));
-        // The first load is not an undo step
-        arrangement.clearHistory();
       }
       setPeaksSettled(true);
     });

@@ -57,6 +57,7 @@ import type { UseTrackDynamicEffectsReturn } from '@waveform-playlist/browser/to
 import { SourceLoadError } from './SourceLoadError';
 import { LoadingBadge, LoadingBadgeFrame } from './LoadingBadge';
 import { FailedDropsAlert, useFailedDrops } from './FailedDrops';
+import { addUserTracks } from './addUserTracks';
 
 // Track configurations - Albert Kader "Ubiquitous" minimal techno
 const audioConfigs: AudioTrackOptions[] = [
@@ -492,7 +493,7 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
   // file without its extension; the arrangement loads each one
   const handleFiles = useCallback((files: File[]) => {
     const audioFiles = files.filter(file => file.type.startsWith('audio/'));
-    audioFiles.forEach((file) => arrangement.addTrack(audioTrack({ src: file })));
+    addUserTracks(arrangement, audioFiles.map((file) => audioTrack({ src: file })));
   }, [arrangement]);
 
   return (

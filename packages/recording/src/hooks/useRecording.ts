@@ -524,9 +524,11 @@ export function useRecordingWithTakeEnded(
     }
   }, [startDurationLoop]);
 
-  // Cleanup on unmount — read refs in cleanup, not effect body.
-  // Pattern #16 (copy refs in effect body) doesn't apply to [] deps — refs are
-  // null at mount and only set later during startRecording.
+  // Cleanup on unmount — the capture refs are read in the cleanup, not copied
+  // in the effect body. Copying refs in the body (project skill
+  // `react-patterns`, "Copy Refs in useEffect Body") doesn't apply to [] deps —
+  // these refs are null at mount and only set later during startRecording.
+  // The mount epoch is the exception: it is copied on purpose (below).
   useEffect(() => {
     // Reset on (re)mount — StrictMode dev remounts reuse the same hook
     // instance, so a flag left true by the probe-unmount's cleanup would

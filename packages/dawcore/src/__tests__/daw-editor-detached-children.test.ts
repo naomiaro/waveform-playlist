@@ -42,7 +42,13 @@ type Editor = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type El = any;
 
-/** An editor with one track whose arrival is an undo step, then that step undone. */
+/**
+ * An editor with one page track the app removed through the arrangement (one
+ * undo step): its element shows detached, and an Undo makes it live again.
+ * #994: a page track's arrival is no longer an undo step, so this helper no
+ * longer undoes the arrival (and Redo made it live again); it removes the track
+ * through the arrangement, and the tests Undo where they did Redo.
+ */
 async function detachedTrack(): Promise<{ ed: Editor; track: El; c1: El; c2: El }> {
   stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok', '/c.wav': 'ok' });
   const ed: Editor = await mountEditor({
@@ -52,7 +58,6 @@ async function detachedTrack(): Promise<{ ed: Editor; track: El; c1: El; c2: El 
   });
   editors.push(ed);
   await settle(ed);
-  ed.querySelector('daw-track').volume = 0.5; // an edit first: the next arrival is an undo step
   const track: El = document.createElement('daw-track');
   track.setAttribute('name', 'T');
   track.innerHTML =
@@ -61,7 +66,7 @@ async function detachedTrack(): Promise<{ ed: Editor; track: El; c1: El; c2: El 
   await settle(ed);
   await tick(3);
   const [c1, c2] = track.querySelectorAll('daw-clip');
-  ed.undo();
+  ed.arrangement.removeTrack(track.trackId);
   await tick(2);
   expect(ed._trackLinkState(track.trackId)).toBe('detached');
   return { ed, track, c1, c2 };
@@ -73,15 +78,15 @@ const clipIdsOf = (ed: Editor, trackId: string): string[] =>
     ?.clips.map((c: { id: string }) => c.id) ?? [];
 
 describe('<daw-editor>: the children of a detached <daw-track>', () => {
-  it('a <daw-clip> removed while its track is detached is not brought back by Redo', async () => {
+  it('a <daw-clip> removed while its track is detached is not brought back by the Undo that brings the track back', async () => {
     const { ed, track, c1, c2 } = await detachedTrack();
     c2.remove();
     await tick(3);
-    expect(ed.canRedo).toBe(true);
-    ed.redo();
+    expect(ed.arrangement.canUndo).toBe(true);
+    ed.undo();
     await settle(ed);
     expect(clipIdsOf(ed, track.trackId)).toEqual([c1.clipId]);
-    expect(ed.canRedo).toBe(false);
+    expect(ed.arrangement.canUndo).toBe(false);
   });
 
   it('a <daw-clip> added while its track is detached never enters: it warns and shows detached', async () => {
@@ -95,7 +100,7 @@ describe('<daw-editor>: the children of a detached <daw-track>', () => {
     expect(warn.mock.calls.some(([m]) => /is detached .*<daw-clip> added/.test(String(m)))).toBe(
       true
     );
-    ed.redo();
+    ed.undo();
     await settle(ed);
     expect(clipIdsOf(ed, track.trackId)).toEqual([c1.clipId, c2.clipId]);
     expect(ed._clipLinkState(track.trackId, c3.clipId)).toBe('detached');
@@ -103,18 +108,18 @@ describe('<daw-editor>: the children of a detached <daw-track>', () => {
     expect(states.get(c3)?.has('detached')).toBe(true);
   });
 
-  it('a <daw-track> removed while detached is not brought back by Redo', async () => {
+  it('a <daw-track> removed while detached is not brought back by Undo', async () => {
     const { ed, track } = await detachedTrack();
     track.remove();
     await tick(3);
-    ed.redo();
+    ed.undo();
     await settle(ed);
     expect(ed.arrangement.getTracks().some((t: { id: string }) => t.id === track.trackId)).toBe(
       false
     );
   });
 
-  it('a <daw-clip> whose own arrival was undone, then removed, is not brought back by Redo', async () => {
+  it('a <daw-clip> an Undo took out, then removed, is not brought back by Redo', async () => {
     stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
     const ed: Editor = await mountEditor({
       adapter: makeFakeAdapter().adapter,
@@ -124,12 +129,19 @@ describe('<daw-editor>: the children of a detached <daw-track>', () => {
     editors.push(ed);
     await settle(ed);
     const track: El = ed.querySelector('daw-track');
+    // #994: an appended clip's arrival is no longer an undo step (this test
+    // undid it). An Undo still takes out a clip added where it would overlap
+    // in the older state (D5): the first clip (0 to 2 s) is moved away (one
+    // step), the new clip goes into the gap at 1 s, and the Undo of the move
+    // takes it out.
+    track.querySelector('daw-clip').start = 5;
     const c2: El = document.createElement('daw-clip');
     c2.setAttribute('src', '/b.wav');
-    c2.setAttribute('start', '3');
+    c2.setAttribute('start', '1');
     track.appendChild(c2);
     await settle(ed);
     await tick(3);
+    expect(clipIdsOf(ed, track.trackId)).toContain(c2.clipId);
     ed.undo();
     expect(ed._clipLinkState(track.trackId, c2.clipId)).toBe('detached');
     c2.remove();
@@ -146,7 +158,7 @@ describe('<daw-editor>: the children of a detached <daw-track>', () => {
     document.body.appendChild(ed);
     ed.adapter = makeFakeAdapter().adapter; // a disconnect disposed the old one
     await settle(ed);
-    ed.redo();
+    ed.undo();
     await settle(ed);
     expect(clipIdsOf(ed, track.trackId)).toEqual([c1.clipId]);
   });

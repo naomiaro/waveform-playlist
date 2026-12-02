@@ -100,7 +100,7 @@ describe('an engine that cannot attach', () => {
   it('leaves the arrangement exactly as it was, and unattached', () => {
     const arrangement = createArrangement({ tracks: fixture() });
     new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, ppqn: 192 }).dispose();
-    arrangement.addTrack(track('C', [clip('c1', 48000)])); // no tick: no engine
+    arrangement.addTrack(track('C', [clip('c1', 48000)]), { undoable: true }); // no tick: no engine
     const tracks = arrangement.getTracks();
     const version = arrangement.tracksVersion;
     const listener = vi.fn();
@@ -420,14 +420,14 @@ describe('skipAdapter when the arrangement call throws', () => {
 describe('mixer entries of tracks that are gone', () => {
   it('an entry is not in the current Map while only the redo state holds its track, and is not found again once a new step clears it', () => {
     const arrangement = createArrangement({ tracks: fixture() });
-    arrangement.addTrack(track('C', [], { volume: 0.2 }));
+    arrangement.addTrack(track('C', [], { volume: 0.2 }), { undoable: true });
     arrangement.undo(); // only the redo stack holds C
     // Rule (#843): the current Map holds the current tracks only (the redo
     // state holds C's entry in its own Map); before, `true`.
     expect(arrangement.getMixer().has('C')).toBe(false);
     arrangement.moveClip('A', 'a1', 1000); // the redo stack is cleared
     expect(arrangement.getMixer().has('C')).toBe(false);
-    arrangement.addTrack(track('C', [], { volume: 0.9 }));
+    arrangement.addTrack(track('C', [], { volume: 0.9 }), { undoable: true });
     expect(arrangement.getMixer().get('C')?.volume).toBe(0.9);
   });
 
@@ -457,17 +457,17 @@ describe('mixer entries of tracks that are gone', () => {
   it('an entry is dropped when an aborted transaction was the only thing that held its track', () => {
     const arrangement = createArrangement({ tracks: fixture() });
     arrangement.beginTransaction();
-    arrangement.addTrack(track('C', [], { volume: 0.2 }));
+    arrangement.addTrack(track('C', [], { volume: 0.2 }), { undoable: true });
     arrangement.abortTransaction();
     expect(arrangement.getMixer().has('C')).toBe(false);
-    arrangement.addTrack(track('C', [], { volume: 0.9 }));
+    arrangement.addTrack(track('C', [], { volume: 0.9 }), { undoable: true });
     expect(arrangement.getMixer().get('C')?.volume).toBe(0.9);
   });
 
   it('an entry is dropped when its track was added and removed inside one transaction', () => {
     const arrangement = createArrangement({ tracks: fixture() });
     arrangement.beginTransaction();
-    arrangement.addTrack(track('C', [], { volume: 0.2 }));
+    arrangement.addTrack(track('C', [], { volume: 0.2 }), { undoable: true });
     arrangement.removeTrack('C');
     arrangement.moveClip('A', 'a1', 100);
     arrangement.commitTransaction();

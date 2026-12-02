@@ -2,7 +2,7 @@
 // engine, with a loading clip per audio clip; the arrangement loads them,
 // and the editor's load events are read from it.
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
-import { isLoadingClip } from '@waveform-playlist/core';
+import { createTrack, isLoadingClip } from '@waveform-playlist/core';
 import {
   makeAudioBuffer,
   makeAudioFile,
@@ -88,11 +88,13 @@ describe('daw-editor: tracks enter the arrangement and load through it', () => {
     held.resolve();
     await settle(editor);
     expect(editor._arrangement.canUndo).toBe(true);
+    // Rule (#994): B's arrival was an undo step of its own (the first Undo
+    // took B out, the second the volume); now it is no step: the one Undo
+    // there is undoes the volume, and B stays.
     editor._arrangement.undo();
-    expect(names(editor)).toEqual(['Keys']);
-    expect(editor._arrangement.getMixer().get(keys).volume).toBe(0.5);
-    editor._arrangement.undo();
+    expect(names(editor)).toEqual(['Keys', 'B']);
     expect(editor._arrangement.getMixer().get(keys).volume).toBe(1);
+    expect(editor._arrangement.canUndo).toBe(false);
   });
 
   it('the page tracks are not undo steps', async () => {
@@ -107,7 +109,7 @@ describe('daw-editor: tracks enter the arrangement and load through it', () => {
     expect(editor._arrangement.canUndo).toBe(false);
   });
 
-  it('page tracks appended after an edit are undo steps', async () => {
+  it('page tracks appended after an edit are no undo steps either', async () => {
     const fake = makeFakeAdapter();
     stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
     const editor = await mount(fake, MIDI_TRACK);
@@ -115,10 +117,12 @@ describe('daw-editor: tracks enter the arrangement and load through it', () => {
     editor.insertAdjacentHTML('beforeend', audioTrack('A', '/a.wav') + audioTrack('B', '/b.wav'));
     await tick(2);
     await settle(editor);
+    // Rule (#994): each arrival was an undo step (two Undos took A and B out,
+    // and the volume step was left); now no arrival is a step: the one Undo
+    // undoes the volume, and the tracks stay.
     editor._arrangement.undo();
-    editor._arrangement.undo();
-    expect(names(editor)).toEqual(['Keys']);
-    expect(editor._arrangement.canUndo).toBe(true);
+    expect(names(editor)).toEqual(['Keys', 'A', 'B']);
+    expect(editor._arrangement.canUndo).toBe(false);
   });
 
   it('page tracks keep DOM order whatever order their audio loads in', async () => {
@@ -387,7 +391,7 @@ describe("daw-editor's methods on the arrangement (#848)", () => {
     expect(names(editor)).toEqual(['A']);
   });
 
-  it('addClip adds a loading clip as one undo step and resolves on daw-clip-ready', async () => {
+  it('addClip adds a loading clip with no undo step and resolves on daw-clip-ready', async () => {
     const fake = makeFakeAdapter();
     stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
     const editor = await mount(fake, audioTrack('A', '/a.wav'));
@@ -399,7 +403,8 @@ describe("daw-editor's methods on the arrangement (#848)", () => {
     const clips = editor._arrangement.getTracks()[0].clips;
     expect(clips).toHaveLength(2);
     expect(isLoadingClip(clips[1])).toBe(true);
-    expect(editor._arrangement.canUndo).toBe(true);
+    // Rule (#994): addClip was one undo step (canUndo true); now no step.
+    expect(editor._arrangement.canUndo).toBe(false);
     held.resolve();
     const clipId = await pending;
     expect(clipId).toBe(clips[1].id);
@@ -485,11 +490,16 @@ describe("daw-editor's methods on the arrangement (#848)", () => {
 });
 
 describe('editor.tracks follows the arrangement (#848)', () => {
-  it('an undone addTrack is not in editor.tracks; a redo brings it back', async () => {
+  it('a track an Undo takes out is not in editor.tracks; a redo brings it back', async () => {
     const fake = makeFakeAdapter();
     const editor = await mount(fake, MIDI_TRACK);
     editor._arrangement.setTrackVolume(editor._arrangement.getTracks()[0].id, 0.5);
-    await editor.addTrack({ name: 'Added', midi: { notes: [] } });
+    // #994: editor.addTrack() is no longer an undo step (this test undid it),
+    // so the track is added through the arrangement as a user's edit.
+    editor._arrangement.addTrack(
+      { ...createTrack({ name: 'Added', kind: 'midi', clips: [] }), id: 'added' },
+      { undoable: true }
+    );
     expect(editor.tracks.map((t: { name: string }) => t.name)).toEqual(['Keys', 'Added']);
     editor._arrangement.undo();
     expect(editor.tracks.map((t: { name: string }) => t.name)).toEqual(['Keys']);
@@ -552,7 +562,10 @@ describe('review fixes (#917)', () => {
         MIDI_TRACK.replace('Keys', 'B') +
         MIDI_TRACK.replace('Keys', 'C')
     );
-    editor.querySelectorAll('daw-track')[1].remove();
+    // #994: the page's removal of a <daw-track> is no longer an undo step;
+    // editor.removeTrack() removes the element and is one, so its Undo brings
+    // B back without an element.
+    editor.removeTrack(editor._arrangement.getTracks()[1].id);
     await tick();
     editor._arrangement.undo(); // B comes back without an element, in the middle
     expect(names(editor)).toEqual(['A', 'B', 'C']);
@@ -566,7 +579,9 @@ describe('review fixes (#917)', () => {
   it('M3: a reparent with the adapter set at once does not add an undone track again', async () => {
     const editor = await mount(makeFakeAdapter(), MIDI_TRACK);
     editor._arrangement.setTrackVolume(editor._arrangement.getTracks()[0].id, 0.5);
-    await editor.addTrack({ name: 'B', midi: { notes: [] } });
+    // #994: editor.addTrack() is no longer an undo step (this test undid it);
+    // a loadFiles() call is one, and its track goes through the same entry.
+    await editor.loadFiles([makeAudioFile('B.wav')]);
     editor._arrangement.undo();
     expect(names(editor)).toEqual(['Keys']);
     const other = document.createElement('div');
@@ -578,7 +593,7 @@ describe('review fixes (#917)', () => {
     expect(editor._arrangement.canRedo).toBe(true);
   });
 
-  it('M4: loadFiles resolves when the editor is disconnected; the file loading then is kept and reported loaded', async () => {
+  it('M4: loadFiles resolves when the editor is disconnected; the files loading then are kept and reported loaded', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const fake = makeFakeAdapter();
     const editor = await mount(fake, '');
@@ -590,9 +605,12 @@ describe('review fixes (#917)', () => {
     const settled = await Promise.race([result, tick(20).then(() => 'still pending')]);
     expect(settled).not.toBe('still pending');
     const { loaded, failed } = settled as { loaded: string[]; failed: Array<{ file: File }> };
-    expect(loaded).toHaveLength(2);
-    expect(failed.map((f) => f.file)).toEqual([files[2]]);
-    expect(names(editor)).toEqual(['f1', 'f2']);
+    // Rule (#994): the files entered one after another, so f3 had not started
+    // at the disconnect and failed (loaded 2, failed [f3], tracks f1 and f2).
+    // Now a call's files enter together: all three are in and kept.
+    expect(loaded).toHaveLength(3);
+    expect(failed).toEqual([]);
+    expect(names(editor)).toEqual(['f1', 'f2', 'f3']);
     held.resolve();
   });
 
@@ -638,7 +656,9 @@ describe('review fixes (#917)', () => {
       makeFakeAdapter(),
       MIDI_TRACK.replace('Keys', 'A') + MIDI_TRACK.replace('Keys', 'B')
     );
-    editor.querySelectorAll('daw-track')[1].remove();
+    // #994: the page's removal is no longer an undo step; editor.removeTrack()
+    // removes the element and is one, so its Undo brings B back element-less.
+    editor.removeTrack(editor._arrangement.getTracks()[1].id);
     await tick();
     editor._arrangement.undo();
     const b = editor._arrangement.getTracks()[1].id;
@@ -664,8 +684,14 @@ describe('review fixes, round 1 fuzz (#917)', () => {
     const editor = await mount(fake, audioTrack('A', '/a.wav'));
     await settle(editor);
     const trackId = editor._arrangement.getTracks()[0].id;
+    // #994: addClip is no longer an undo step (this test undid it). An Undo
+    // still takes out a clip added where it would overlap in the older state
+    // (D5): A's clip (0 to 2 s) is moved to 5 s (one step), the new clip goes
+    // into the gap at 1 s, and the Undo of the move takes it out.
+    const clipA = editor._arrangement.getTracks()[0].clips[0].id;
+    editor._arrangement.moveClip(trackId, clipA, 5 * 48000);
     fake.holdDecode('/b.wav');
-    const outcome = editor.addClip(trackId, { src: '/b.wav', start: 3, duration: 1 }).then(
+    const outcome = editor.addClip(trackId, { src: '/b.wav', start: 1, duration: 1 }).then(
       () => 'resolved',
       (err: Error) => err.message
     );
@@ -710,7 +736,11 @@ describe('review fixes, round 2 (#917)', () => {
   it('N2: addClip onto a track whose arrival an Undo took out rejects', async () => {
     const editor = await mount(makeFakeAdapter(), MIDI_TRACK);
     editor._arrangement.setTrackVolume(editor._arrangement.getTracks()[0].id, 0.5);
-    const id = await editor.addTrack({ name: 'Added', clips: [] });
+    // #994: editor.addTrack() is no longer an undo step (this test undid it);
+    // a loadFiles() call is one.
+    const {
+      loaded: [id],
+    } = await editor.loadFiles([makeAudioFile('Added.wav')]);
     editor._arrangement.undo();
     stubFetch({ '/a.wav': 'ok' });
     const outcome = editor.addClip(id, { src: '/a.wav', duration: 1 }).then(
@@ -842,8 +872,13 @@ describe('review fixes, round 4 (#917)', () => {
     stubFetch({ '/a.wav': 'ok' });
     const editor = await mount(makeFakeAdapter(), MIDI_TRACK);
     editor._arrangement.setTrackVolume(editor._arrangement.getTracks()[0].id, 0.5);
-    const id = await editor.addTrack({ name: 'Added', clips: [] });
-    const outcome = pending(editor.addClip(id, { src: '/a.wav', duration: 1 }));
+    // #994: editor.addTrack() is no longer an undo step (this test undid it);
+    // a loadFiles() call is one.
+    const {
+      loaded: [id],
+    } = await editor.loadFiles([makeAudioFile('Added.wav')]);
+    // After the file's own clip (0 to 2 s).
+    const outcome = pending(editor.addClip(id, { src: '/a.wav', start: 5, duration: 1 }));
     editor._arrangement.undo();
     expect(await outcome).toMatch(/not in the editor|removed before/);
   });

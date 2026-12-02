@@ -21,6 +21,7 @@ For standard clip interactions, use `ClipInteractionProvider` instead — it eli
 ## Required Imports
 
 ```tsx
+import { useMemo } from 'react';
 import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import {
@@ -68,21 +69,27 @@ function PlaylistWithDrag() {
     handleDragStart(event);
   };
 
+  // Memoized: an array built in the JSX is a new `modifiers` prop on every render.
+  const modifiers = useMemo(
+    () => [
+      RestrictToHorizontalAxis,
+      // A function of the arrangement's tracks: clips still loading are
+      // neighbours too, as for the moveClip of the drop.
+      ClipCollisionModifier.configure({
+        tracks: () => arrangement.getTracks(),
+        samplesPerPixel,
+      }),
+    ],
+    [arrangement, samplesPerPixel]
+  );
+
   return (
     <DragDropProvider
       sensors={sensors}
       onDragStart={onDragStart}
       onDragMove={onDragMove}
       onDragEnd={onDragEnd}
-      modifiers={[
-        RestrictToHorizontalAxis,
-        // A function of the arrangement's tracks: clips still loading are
-        // neighbours too, as for the moveClip of the drop.
-        ClipCollisionModifier.configure({
-          tracks: () => arrangement.getTracks(),
-          samplesPerPixel,
-        }),
-      ]}
+      modifiers={modifiers}
     >
       <ClipInteractionOptions enabled>
         <WaveformEditor />
@@ -239,10 +246,7 @@ A clip drag setup has no annotation branch. `<WaveformAnnotationBoxes>` has its 
   onDragStart={onDragStart}
   onDragMove={onDragMove}
   onDragEnd={onDragEnd}
-  modifiers={[
-    RestrictToHorizontalAxis,
-    ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel }),
-  ]}
+  modifiers={modifiers} // the memoized list of the Basic Setup
 >
   <ClipInteractionOptions enabled>
     {/* The clip handlers above; the annotation boxes inside the view handle their own edges. */}
