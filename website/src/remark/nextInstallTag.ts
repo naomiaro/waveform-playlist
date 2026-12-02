@@ -28,8 +28,9 @@ const OWN_PACKAGE = /(?<![/#=])(@(?:waveform-playlist|dawcore)\/[a-z0-9][a-z0-9-
 // workspace package, not a package to install.
 const FILTER_OPTION = /(?:--filter|-F)\s+$/;
 
-// A line that goes on at the next one.
-const CONTINUED = /\\$/;
+// A line that goes on at the next one (the `\r` of a Windows line ending
+// stays on the line after the split at `\n`).
+const CONTINUED = /\\\r?$/;
 
 const NEXT_TAG = '@next';
 

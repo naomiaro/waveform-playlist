@@ -72,6 +72,13 @@ test('tags the lines an install command is continued on with a backslash', () =>
   );
 });
 
+test('tags a continued line of a block with Windows line endings', () => {
+  assert.equal(
+    tagInstallCommands('npm install @waveform-playlist/browser \\\r\n  @dawcore/midi\r\nnpm test'),
+    'npm install @waveform-playlist/browser@next \\\r\n  @dawcore/midi@next\r\nnpm test'
+  );
+});
+
 test('leaves the continuation of a line that is not an install command', () => {
   const lines = 'echo @dawcore/transport \\\n  @dawcore/midi';
   assert.equal(tagInstallCommands(lines), lines);
