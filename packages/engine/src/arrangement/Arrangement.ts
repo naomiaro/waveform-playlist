@@ -77,9 +77,13 @@ import type { Mixer, TrackMixerValues } from './mixer';
 import { forLoadedClips, tickPreparer, withClips } from './ticks';
 import {
   assertClipsOfTrackKind,
+  assertFiniteNumber,
   assertUniqueClipIds,
   assertNoOverlappingClips,
   assertUniqueTrackIds,
+  assertValidPan,
+  assertValidTrackNumbers,
+  assertValidVolume,
   duplicateTrackId,
 } from './validate';
 import type {
@@ -434,6 +438,7 @@ export class ArrangementImpl implements Arrangement {
     tracks.forEach(assertClipsOfTrackKind);
     assertUniqueTrackIds(tracks);
     tracks.forEach(assertUniqueClipIds);
+    tracks.forEach(assertValidTrackNumbers);
     tracks.forEach(assertNoOverlappingClips);
     // Everything before is replaced, an open transaction included.
     this._transaction = null;
@@ -452,6 +457,7 @@ export class ArrangementImpl implements Arrangement {
     const index = insertIndex(options?.index, this._tracks.length);
     assertClipsOfTrackKind(track);
     assertUniqueClipIds(track);
+    assertValidTrackNumbers(track);
     assertNoOverlappingClips(track);
     if (this._tracks.some((t) => t.id === track.id)) throw duplicateTrackId(track.id);
     this._pushUndoSnapshot();
@@ -538,6 +544,7 @@ export class ArrangementImpl implements Arrangement {
 
     assertClipsOfTrackKind(track);
     assertUniqueClipIds(track);
+    assertValidTrackNumbers(track);
     assertNoOverlappingClips(track);
     if (track.id !== trackId && this._tracks.some((t) => t.id === track.id)) {
       throw duplicateTrackId(track.id);
@@ -576,6 +583,7 @@ export class ArrangementImpl implements Arrangement {
 
   /** Move a clip by deltaSamples. Returns the constrained delta actually applied (0 if no-op). */
   moveClip(trackId: string, clipId: string, deltaSamples: number): number {
+    assertFiniteNumber(deltaSamples, 'moveClip: deltaSamples', 'a finite number');
     const moved = moveClip(this._tracks, trackId, clipId, deltaSamples, this._clipTime);
     if (!moved) return 0;
     this._replaceTrack(trackId, moved.tracks);
@@ -583,6 +591,7 @@ export class ArrangementImpl implements Arrangement {
   }
 
   splitClip(trackId: string, clipId: string, atSample: number): void {
+    assertFiniteNumber(atSample, 'splitClip: atSample', 'a finite number');
     const next = splitClip(this._tracks, trackId, clipId, atSample, this._clipTime);
     if (next) this._replaceTrack(trackId, next);
   }
@@ -593,6 +602,7 @@ export class ArrangementImpl implements Arrangement {
     boundary: 'left' | 'right',
     deltaSamples: number
   ): void {
+    assertFiniteNumber(deltaSamples, 'trimClip: deltaSamples', 'a finite number');
     const next = trimClip(this._tracks, trackId, clipId, boundary, deltaSamples, this._clipTime);
     if (next) this._replaceTrack(trackId, next);
   }
@@ -610,7 +620,8 @@ export class ArrangementImpl implements Arrangement {
   // not change, or an id that is not in the current tracks, does nothing.
 
   setTrackVolume(trackId: string, volume: number, options?: MixerChangeOptions): void {
-    this._setMixerValues(trackId, { volume }, options);
+    assertValidVolume(volume, 'setTrackVolume');
+    this._setMixerValues(trackId, { volume: volume === 0 ? 0 : volume }, options);
   }
 
   setTrackMute(trackId: string, muted: boolean, options?: MixerChangeOptions): void {
@@ -622,7 +633,8 @@ export class ArrangementImpl implements Arrangement {
   }
 
   setTrackPan(trackId: string, pan: number, options?: MixerChangeOptions): void {
-    this._setMixerValues(trackId, { pan }, options);
+    assertValidPan(pan, 'setTrackPan');
+    this._setMixerValues(trackId, { pan: pan === 0 ? 0 : pan }, options);
   }
 
   /**
@@ -701,6 +713,8 @@ export class ArrangementImpl implements Arrangement {
 
   /** The tracks after an edit of one track: an undo step, the new array, the announcement. */
   private _replaceTrack(trackId: string, tracks: readonly ArrangementTrack[]): void {
+    const nextTrack = tracks.find((t) => t.id === trackId);
+    if (nextTrack) assertValidTrackNumbers(nextTrack);
     // The edit found the track, so it is there.
     const previous = this._tracks.find((t) => t.id === trackId) as ArrangementTrack;
     this._pushUndoSnapshot();
@@ -747,7 +761,15 @@ export class ArrangementImpl implements Arrangement {
         if (held?.has(clip)) return clip;
         // A clip that is still loading has no samples to count a tick from.
         if (isLoadingClip(clip)) return { ...clip };
-        return { ...clip, startTick: clip.startTick ?? this._tickAt(clip.startSample) };
+        return {
+          ...clip,
+          gain: clip.gain ?? 1,
+          sourceDurationSamples:
+            clip.sourceDurationSamples ??
+            clip.audioBuffer?.length ??
+            clip.offsetSamples + clip.durationSamples,
+          startTick: clip.startTick ?? this._tickAt(clip.startSample),
+        };
       }),
     };
   }

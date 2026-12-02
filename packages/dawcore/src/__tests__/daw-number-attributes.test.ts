@@ -366,6 +366,31 @@ describe('a live element: a refused value reaches nothing', () => {
     );
   });
 
+  it.each([0, 480.5])(
+    'an adapter with an invalid ppqn (%s) keeps the page ppqn on both editor and engine (#985)',
+    async (badPpqn) => {
+      const warn = silence();
+      const adapter = makeFakeAdapter().adapter;
+      (adapter as { ppqn: unknown }).ppqn = badPpqn;
+      const editor = await mountEditor({
+        adapter,
+        before: (e) => {
+          stubPeakPipeline(e);
+          e.setAttribute('ppqn', '480');
+        },
+      });
+      mounted.push(editor);
+      await settle(editor);
+      expect(editor.ppqn).toBe(480);
+      const engine = (editor as unknown as { _engine: { getState(): { ppqn: number } } })._engine;
+      expect(engine.getState().ppqn).toBe(480);
+      expect(invalidWarnings(warn)).toHaveLength(0);
+      expect(warn.mock.calls.map((c) => String(c[0]))).toContain(
+        `[dawcore] the adapter's ppqn ${badPpqn} is not a whole number of 1 or more; <daw-editor> keeps 480`
+      );
+    }
+  );
+
   it('editor.updateTrack reads a string as the attribute and null as the default', async () => {
     const editor = await mountLive();
     const track = editor.querySelector('daw-track') as unknown as El & { trackId: string };

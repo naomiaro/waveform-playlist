@@ -117,7 +117,7 @@ export interface EngineState {
   selectionStart: number;
   /** End of the audio selection range. Guaranteed: selectionStart <= selectionEnd. */
   selectionEnd: number;
-  /** Master output volume, 0.0–1.0. */
+  /** Master output volume (linear gain >= 0, default 1.0). */
   masterVolume: number;
   /** Start of the loop region. Guaranteed: loopStart <= loopEnd. */
   loopStart: number;

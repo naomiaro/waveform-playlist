@@ -3900,9 +3900,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     adapter.setPpqn?.(this._ppqn);
     // Copied only when it is one (the PlayoutAdapter type requires it): the
     // page's ppqn is not replaced by the default, and the setter's warning
-    // would name <daw-editor ppqn> for the adapter's value. The engine is
-    // given the editor's as its fallback, so an adapter with none agrees with
-    // the editor (the engine prefers any value the adapter has, #985).
+    // would name <daw-editor ppqn> for the adapter's value. The engine ignores
+    // an invalid adapter ppqn and uses the editor's as its fallback, so both
+    // agree on the page's ppqn (#985).
     if (numberUnder(adapter.ppqn, PPQN.rule) !== null) this.ppqn = adapter.ppqn;
     else
       console.warn(

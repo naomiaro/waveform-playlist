@@ -40,13 +40,15 @@ export const EMPTY_MIXER: Mixer = new Map();
 const DEFAULT_VOLUME = 1;
 const DEFAULT_PAN = 0;
 
+const normalizeZero = (value: number): number => (value === 0 ? 0 : value);
+
 /** The mixer values a track carries in its own fields (defaults for a field it lacks). */
 export function mixerValuesOf(track: ArrangementTrack): TrackMixerValues {
   return {
-    volume: track.volume ?? DEFAULT_VOLUME,
+    volume: normalizeZero(track.volume ?? DEFAULT_VOLUME),
     muted: track.muted ?? false,
     soloed: track.soloed ?? false,
-    pan: track.pan ?? DEFAULT_PAN,
+    pan: normalizeZero(track.pan ?? DEFAULT_PAN),
     panLaw: enteringPanLaw(track),
   };
 }
@@ -210,10 +212,10 @@ export function withMixerValues<T extends ArrangementTrack>(
 ): T {
   if (
     !values ||
-    (track.volume === values.volume &&
+    (Object.is(track.volume, values.volume) &&
       track.muted === values.muted &&
       track.soloed === values.soloed &&
-      track.pan === values.pan &&
+      Object.is(track.pan, values.pan) &&
       // A track that carries no law is an 'auto' track: no copy for that alone.
       (track.panLaw ?? DEFAULT_PAN_LAW) === values.panLaw)
   ) {

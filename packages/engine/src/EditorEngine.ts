@@ -15,6 +15,7 @@ import { ArrangementImpl } from './arrangement/Arrangement';
 import type { ArrangementChange, ArrangementVersions } from './arrangement/Arrangement';
 import type { AddTrackOptions, ClipBounds, MixerChangeOptions } from './arrangement';
 import { attachDecodeContext, attachTimeBase, isArrangement } from './arrangement/attach';
+import { assertPositiveFinite, assertValidVolume } from './arrangement/validate';
 import { calculateDuration, findClosestZoomIndex } from './operations/timelineOperations';
 import type {
   PlayoutAdapter,
@@ -27,6 +28,12 @@ import type {
 const DEFAULT_SAMPLE_RATE = 48000;
 const DEFAULT_SAMPLES_PER_PIXEL = 1024;
 const DEFAULT_ZOOM_LEVELS = [256, 512, 1024, 2048, 4096, 8192];
+const DEFAULT_PPQN = 960;
+
+/** A valid PPQN is a whole number of 1 or more (#985). */
+function validPpqn(value: number | undefined): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : undefined;
+}
 
 type EventName = keyof EngineEvents;
 
@@ -59,6 +66,12 @@ export class EditorEngine {
   readonly undoLimit: number;
 
   constructor(options: EditorEngineOptions = {}) {
+    if (options.sampleRate !== undefined) {
+      assertPositiveFinite(options.sampleRate, 'EditorEngine: sampleRate');
+    }
+    if (options.bpm !== undefined) {
+      assertPositiveFinite(options.bpm, 'EditorEngine: bpm');
+    }
     this._sampleRate = options.sampleRate ?? DEFAULT_SAMPLE_RATE;
     this._zoomLevels = [...(options.zoomLevels ?? DEFAULT_ZOOM_LEVELS)];
     this._adapter = options.adapter ?? null;
@@ -91,8 +104,23 @@ export class EditorEngine {
     }
     this._zoomIndex = zoomIndex;
     this._bpm = options.bpm ?? 120;
-    // Adapter is the source of truth for PPQN. Headless mode falls back to options.ppqn or 960.
-    this._ppqn = options.adapter?.ppqn ?? options.ppqn ?? 960;
+    // Adapter is the source of truth for PPQN when it supplies a whole number >= 1;
+    // otherwise fall back to options.ppqn (when valid) or 960 (#985).
+    const adapterPpqn = options.adapter?.ppqn;
+    const validAdapterPpqn = validPpqn(adapterPpqn);
+    if (adapterPpqn !== undefined && validAdapterPpqn === undefined) {
+      console.warn(
+        `[waveform-playlist/engine] EditorEngine: adapter ppqn ${String(adapterPpqn)} is not a whole number of 1 or more; ignoring it`
+      );
+    }
+    const optionPpqn = options.ppqn;
+    const validOptionPpqn = validPpqn(optionPpqn);
+    if (optionPpqn !== undefined && validOptionPpqn === undefined) {
+      console.warn(
+        `[waveform-playlist/engine] EditorEngine: ppqn ${String(optionPpqn)} is not a whole number of 1 or more; ignoring it`
+      );
+    }
+    this._ppqn = validAdapterPpqn ?? validOptionPpqn ?? DEFAULT_PPQN;
 
     const timeBase = {
       sampleRate: this._sampleRate,
@@ -388,9 +416,11 @@ export class EditorEngine {
   }
 
   setMasterVolume(volume: number): void {
-    if (volume === this._masterVolume) return;
-    this._masterVolume = volume;
-    this._adapter?.setMasterVolume(volume);
+    assertValidVolume(volume, 'setMasterVolume');
+    const normalized = volume === 0 ? 0 : volume;
+    if (Object.is(normalized, this._masterVolume)) return;
+    this._masterVolume = normalized;
+    this._adapter?.setMasterVolume(normalized);
     this._emitStateChange();
   }
 
@@ -517,10 +547,11 @@ export class EditorEngine {
   // rebuild no longer reverts live mixer state (#501).
 
   setTrackVolume(trackId: string, volume: number, options?: MixerChangeOptions): void {
+    const normalized = volume === 0 ? 0 : volume;
     const changed = this._mixerChanged(() =>
-      this._arrangement.setTrackVolume(trackId, volume, options)
+      this._arrangement.setTrackVolume(trackId, normalized, options)
     );
-    if (!changed && !this._disposed) this._adapter?.setTrackVolume(trackId, volume);
+    if (!changed && !this._disposed) this._adapter?.setTrackVolume(trackId, normalized);
   }
 
   setTrackMute(trackId: string, muted: boolean, options?: MixerChangeOptions): void {
@@ -540,8 +571,11 @@ export class EditorEngine {
   }
 
   setTrackPan(trackId: string, pan: number, options?: MixerChangeOptions): void {
-    const changed = this._mixerChanged(() => this._arrangement.setTrackPan(trackId, pan, options));
-    if (!changed && !this._disposed) this._adapter?.setTrackPan(trackId, pan);
+    const normalized = pan === 0 ? 0 : pan;
+    const changed = this._mixerChanged(() =>
+      this._arrangement.setTrackPan(trackId, normalized, options)
+    );
+    if (!changed && !this._disposed) this._adapter?.setTrackPan(trackId, normalized);
   }
 
   /**

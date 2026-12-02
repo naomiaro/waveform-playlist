@@ -97,3 +97,101 @@ export function duplicateTrackId(trackId: string): Error {
     `[waveform-playlist] Duplicate track id "${trackId}". Track ids must be unique in an arrangement.`
   );
 }
+
+export function assertFiniteNumber(value: number, label: string, requirement: string): void {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new TypeError(
+      `[waveform-playlist] ${label} must be ${requirement}, got ${String(value)}`
+    );
+  }
+}
+
+export function assertPositiveFinite(value: number, label: string): void {
+  assertFiniteNumber(value, label, 'a positive finite number');
+  if (value <= 0) {
+    throw new RangeError(`[waveform-playlist] ${label} must be > 0, got ${String(value)}`);
+  }
+}
+
+function assertNonNegative(value: number, label: string): void {
+  assertFiniteNumber(value, label, 'a finite number >= 0');
+  if (value < 0) {
+    throw new RangeError(`[waveform-playlist] ${label} must be >= 0, got ${String(value)}`);
+  }
+}
+
+/** A clip fade object must be a non-null object with a finite duration >= 0. */
+export function assertValidFade(fade: unknown, label: string): void {
+  if (typeof fade !== 'object' || fade === null) {
+    throw new TypeError(
+      `[waveform-playlist] ${label} must be an object with a finite duration >= 0, got ${String(fade)}`
+    );
+  }
+  assertNonNegative((fade as { duration: number }).duration, `${label}.duration`);
+}
+
+/** Track volume must be a finite number >= 0 (0.0 to 1.0+). */
+export function assertValidVolume(volume: number, context: string): void {
+  assertNonNegative(volume, `${context}: volume`);
+}
+
+/** Track pan must be a finite number in [-1, 1]. */
+export function assertValidPan(pan: number, context: string): void {
+  assertFiniteNumber(pan, `${context}: pan`, 'a finite number in [-1, 1]');
+  if (pan < -1 || pan > 1) {
+    throw new RangeError(
+      `[waveform-playlist] ${context}: pan must be between -1 and 1, got ${String(pan)}`
+    );
+  }
+}
+
+function assertValidLoadedClipNumbers(trackId: string, clip: AudioClip): void {
+  const prefix = `Track "${trackId}", clip "${clip.id}"`;
+  assertNonNegative(clip.startSample, `${prefix}: startSample`);
+  assertNonNegative(clip.offsetSamples, `${prefix}: offsetSamples`);
+  assertFiniteNumber(clip.durationSamples, `${prefix}: durationSamples`, 'a finite number >= 1');
+  if (clip.durationSamples < 1) {
+    throw new RangeError(
+      `[waveform-playlist] ${prefix}: durationSamples must be >= 1, got ${String(clip.durationSamples)}`
+    );
+  }
+  if (clip.gain !== undefined) {
+    assertNonNegative(clip.gain, `${prefix}: gain`);
+  }
+  assertFiniteNumber(clip.sampleRate, `${prefix}: sampleRate`, 'a positive finite number');
+  if (clip.sampleRate <= 0) {
+    throw new RangeError(
+      `[waveform-playlist] ${prefix}: sampleRate must be > 0, got ${String(clip.sampleRate)}`
+    );
+  }
+  if (clip.sourceDurationSamples !== undefined) {
+    assertNonNegative(clip.sourceDurationSamples, `${prefix}: sourceDurationSamples`);
+  }
+  if (clip.startTick !== undefined) {
+    assertNonNegative(clip.startTick, `${prefix}: startTick`);
+  }
+  if (clip.fadeIn !== undefined) {
+    assertValidFade(clip.fadeIn, `${prefix}: fadeIn`);
+  }
+  if (clip.fadeOut !== undefined) {
+    assertValidFade(clip.fadeOut, `${prefix}: fadeOut`);
+  }
+}
+
+/**
+ * Every entering track's mixer numbers (when present) and every loaded clip's
+ * numeric fields must be finite and within playable bounds (#985). Loading
+ * clips are validated by `resolveLoadingClip` when their audio arrives.
+ */
+export function assertValidTrackNumbers(track: ArrangementTrack): void {
+  if (track.volume !== undefined) {
+    assertValidVolume(track.volume, `Track "${track.id}"`);
+  }
+  if (track.pan !== undefined) {
+    assertValidPan(track.pan, `Track "${track.id}"`);
+  }
+  for (const clip of track.clips) {
+    if (isLoadingClip(clip)) continue;
+    assertValidLoadedClipNumbers(track.id, clip);
+  }
+}

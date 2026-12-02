@@ -30,9 +30,20 @@ export function useMasterVolume({
 
   const setMasterVolume = useCallback(
     (volume: number) => {
-      masterVolumeRef.current = volume;
-      setMasterVolumeState(volume);
-      engineRef.current?.setMasterVolume(volume);
+      if (typeof volume !== 'number' || !Number.isFinite(volume)) {
+        throw new TypeError(
+          `[waveform-playlist] setMasterVolume: volume must be a finite number >= 0, got ${String(volume)}`
+        );
+      }
+      if (volume < 0) {
+        throw new RangeError(
+          `[waveform-playlist] setMasterVolume: volume must be >= 0, got ${String(volume)}`
+        );
+      }
+      const normalized = volume === 0 ? 0 : volume;
+      masterVolumeRef.current = normalized;
+      setMasterVolumeState(normalized);
+      engineRef.current?.setMasterVolume(normalized);
     },
     [engineRef]
   );
