@@ -105,7 +105,7 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 | [`useSelection()`](#useselection) | `selectionStart`, `selectionEnd` | every pointer move of a selection drag |
 | [`useActiveAnnotation()`](#useactiveannotation) | `activeAnnotationId` | every annotation boundary during playback |
 | [`useAnnotations()`](#useannotations) | `annotations` | an annotation edit |
-| [`useAnnotationOptions()`](#useannotationoptions) | `editable`, `linkEndpoints`, `continuousPlay` | one of the three options being toggled, or a field of the `annotationList` prop changing value |
+| [`useAnnotationOptions()`](#useannotationoptions) | `editable`, `linkEndpoints`, `continuousPlay` | one of the three options changing value (a toggle, or a field of the `annotationList` prop taking a value the option does not have) |
 | [`usePlaybackControls()`](#useplaybackcontrols) | `play`, `pause`, `stop`, `seekTo`, `setSelection`, the annotation store, and the annotation, scroll and time-format setters | a new `annotationStore` prop; under `MediaElementProvider` also a track whose waveform data has another sample rate |
 | [`usePlaybackRefs()`](#useplaybackrefs) | `currentTimeRef`, `visualTimeRef`, `registerFrameCallback`, `unregisterFrameCallback` | never |
 | [`useAudioSettings()`](#useaudiosettings) | `sampleRate`, `mono`, `indefinitePlayback` | a provider prop change |

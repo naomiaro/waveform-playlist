@@ -634,7 +634,8 @@ export const useArrangement = () => useSlot(ArrangementContext, 'useArrangement'
  * The multitrack editor's actions: the cursor without playback, track mixer
  * and order, the selected track, zoom, master volume, loop, undo, recording.
  * WebAudioProvider only. The value changes only when the values of the
- * provider's `zoomLevels` prop do.
+ * provider's `zoomLevels` prop do (leaving the prop out and passing the
+ * default list count as different values).
  */
 export const useEditorControls = () =>
   useSlot(EditorControlsContext, 'useEditorControls', WEB_AUDIO);
