@@ -326,3 +326,42 @@ describe('createPanStage', () => {
     warn.mockRestore();
   });
 });
+
+describe('a pan law that is not decided is refused', () => {
+  const notALaw: Array<[string, unknown]> = [
+    ['auto', 'auto'],
+    ['undefined', undefined],
+    ['null', null],
+    ['a channel count', 1],
+    ['another string', 'Stereo'],
+  ];
+
+  it.each(notALaw)('panMatrix: %s throws a TypeError', (_label, value) => {
+    expect(() => panMatrix(0, value as never)).toThrow(TypeError);
+    expect(() => panMatrix(0, value as never)).toThrow(
+      /^\[waveform-playlist\] panMatrix: panLaw must be 'mono' or 'stereo', got /
+    );
+  });
+
+  it.each(notALaw)('createPanStage: %s throws before a node is made', (_label, value) => {
+    const { context, raw } = mockContext();
+    expect(() => createPanStage(context, 0, value as never)).toThrow(
+      /^\[waveform-playlist\] createPanStage: panLaw must be 'mono' or 'stereo', got /
+    );
+    expect(raw.createGain).not.toHaveBeenCalled();
+  });
+
+  it.each(notALaw)('setPanLaw: %s throws and the stage keeps its law', (_label, value) => {
+    const { context, created } = mockContext();
+    const stage = createPanStage(context, -1, 'mono');
+    const before = gainValues(created);
+    expect(() => stage.setPanLaw(value as never)).toThrow(
+      /^\[waveform-playlist\] setPanLaw: panLaw must be 'mono' or 'stereo', got /
+    );
+    for (const gain of created.gains) {
+      expect(gain.gain!.linearRampToValueAtTime).not.toHaveBeenCalled();
+    }
+    stage.setPan(-1);
+    expect(gainValues(created)).toEqual(before);
+  });
+});

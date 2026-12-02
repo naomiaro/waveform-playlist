@@ -112,7 +112,7 @@ Why not the built-in nodes:
 - **`StereoPannerNode`** chooses its pan law from the signal it receives: equal-power for mono input (−3 dB per side at centre), the stereo law for stereo input (unity at centre). Track effects are pre-fader inserts, so the panner would be fed by the effects chain and the law would follow the chain's output: a mono track would jump about 3 dB at centre as soon as a stereo effect was added.
 - **Tone.js `Panner`** wraps a `StereoPannerNode` with a fixed channel count. On Tone's default context (standardized-audio-context) that setting cannot be changed, so a mono track's panner is locked to one channel and a stereo effect on the track is summed to mono before it is panned.
 
-The stage implements the same two laws as `StereoPannerNode` (`panMatrix(pan, panLaw)` is the pure math) but takes the law from the caller and always passes stereo through. It works on any `AudioContext` or `OfflineAudioContext`, and on the raw context behind Tone.js.
+The stage implements the same two laws as `StereoPannerNode` (`panMatrix(pan, panLaw)` is the pure math) but takes the law from the caller and always passes stereo through. The law is `'mono'` or `'stereo'`: `createPanStage`, `panMatrix` and the stage's `setPanLaw` throw a `TypeError` for any other value (`'auto'` included: decide it first with `trackPanLaw(track)`). It works on any `AudioContext` or `OfflineAudioContext`, and on the raw context behind Tone.js.
 
 ### A track's pan law
 

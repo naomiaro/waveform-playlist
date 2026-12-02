@@ -1,6 +1,18 @@
-import type { DecidedPanLaw } from './panLaw';
+import { isDecidedPanLaw, type DecidedPanLaw } from './panLaw';
 
 const PREFIX = '[waveform-playlist] ';
+
+/**
+ * A pan stage applies a decided law. Anything else (`'auto'`, a missing
+ * value, a channel count) is refused: no value is read as a law it is not.
+ */
+function assertDecidedPanLaw(panLaw: unknown, context: string): asserts panLaw is DecidedPanLaw {
+  if (!isDecidedPanLaw(panLaw)) {
+    throw new TypeError(
+      `${PREFIX}${context}: panLaw must be 'mono' or 'stereo', got ${JSON.stringify(panLaw) ?? String(panLaw)}`
+    );
+  }
+}
 
 /** Gains of the pan matrix: `out = [[ll, rl], [lr, rr]] · in`, where e.g.
  *  `rl` is how much of the input's RIGHT channel reaches the LEFT output. */
@@ -25,9 +37,11 @@ export interface PanMatrix {
  *   panning left folds the right channel into the left
  *   (L + R·cos x, R·sin x with x = (pan + 1)·π/2), and symmetrically right.
  *
- * `pan` is clamped to −1 … 1; a non-finite value is treated as centre.
+ * `pan` is clamped to −1 … 1; a non-finite value is treated as centre. A
+ * `panLaw` that is not `'mono'` or `'stereo'` throws a `TypeError`.
  */
 export function panMatrix(pan: number, panLaw: DecidedPanLaw): PanMatrix {
+  assertDecidedPanLaw(panLaw, 'panMatrix');
   const p = Number.isFinite(pan) ? Math.max(-1, Math.min(1, pan)) : 0;
   if (panLaw === 'mono') {
     const theta = ((p + 1) * Math.PI) / 4;
@@ -62,7 +76,8 @@ export interface PanStage {
   /**
    * Switch the pan law, keeping the pan. The four gains ramp to the new
    * matrix over `PAN_LAW_RAMP_SECONDS`; the law the stage already has does
-   * nothing.
+   * nothing. A value that is not `'mono'` or `'stereo'` throws a `TypeError`
+   * and the stage keeps its law.
    */
   setPanLaw(panLaw: DecidedPanLaw): void;
   /** Disconnect every node of the stage. */
@@ -84,12 +99,15 @@ export interface PanStage {
  * This stage is a 2×2 gain matrix built from plain gain, splitter and merger
  * nodes — none of which is restricted — so it behaves identically on every
  * context, always passes stereo through, and takes its law from the caller.
+ * A `panLaw` that is not `'mono'` or `'stereo'` throws a `TypeError` before
+ * a node is made.
  */
 export function createPanStage(
   context: PanStageContext,
   pan: number,
   panLaw: DecidedPanLaw
 ): PanStage {
+  assertDecidedPanLaw(panLaw, 'createPanStage');
   // Take the incoming signal as stereo regardless of its layout: with an
   // explicit count of 2 (speakers interpretation) mono is upmixed to L = R
   // and stereo passes through unchanged.
@@ -155,6 +173,7 @@ export function createPanStage(
       apply();
     },
     setPanLaw: (value) => {
+      assertDecidedPanLaw(value, 'setPanLaw');
       if (value === currentLaw) return;
       currentLaw = value;
       ramp();

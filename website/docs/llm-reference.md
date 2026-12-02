@@ -3450,6 +3450,7 @@ interface PanStage {
   dispose(): void;
 }
 const PAN_LAW_RAMP_SECONDS: number; // 0.01
+// panMatrix, createPanStage and PanStage.setPanLaw throw a TypeError for a panLaw that is not 'mono' or 'stereo'
 panMatrix(pan: number, panLaw: DecidedPanLaw): PanMatrix;
 createPanStage(context: PanStageContext, pan: number, panLaw: DecidedPanLaw): PanStage;
 trackChannelCount(track: { clips: ReadonlyArray<{ audioBuffer?: { numberOfChannels: number } }> }): number;
