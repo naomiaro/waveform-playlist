@@ -79,9 +79,14 @@ import type { Mixer, TrackMixerValues } from './mixer';
 import { forLoadedClips, tickPreparer, withClips } from './ticks';
 import {
   assertClipsOfTrackKind,
+  assertFiniteNumber,
   assertUniqueClipIds,
   assertNoOverlappingClips,
   assertUniqueTrackIds,
+  assertValidLoadedClipNumbers,
+  assertValidPan,
+  assertValidTrackNumbers,
+  assertValidVolume,
   duplicateTrackId,
   findClipOverlap,
 } from './validate';
@@ -164,6 +169,19 @@ export interface ArrangementVersions {
 }
 
 type ChangeListener = (change: ArrangementChange, at: ArrangementVersions) => void;
+
+/**
+ * The source length, in samples, of a clip that carries none (#985): as
+ * createClip() works it out (the buffer's length, else the waveform data's
+ * duration at the clip's rate), else the part the clip plays.
+ */
+function sourceLengthOf(clip: AudioClip): number {
+  if (clip.audioBuffer) return clip.audioBuffer.length;
+  const fromPeaks = clip.waveformData
+    ? Math.ceil(clip.waveformData.duration * clip.sampleRate)
+    : NaN;
+  return Number.isFinite(fromPeaks) ? fromPeaks : clip.offsetSamples + clip.durationSamples;
+}
 
 /**
  * Where `addTrack` puts a track among `length` tracks: `index` cut to a whole
@@ -448,13 +466,16 @@ export class ArrangementImpl implements Arrangement {
   // ---------------------------------------------------------------------------
 
   // A track holds audio clips or MIDI clips, never both (#756); track ids are
-  // unique, and so are clip ids within a track; its clips do not overlap (#859). The three methods that take a
-  // track check it before they change anything, so a throw leaves the tracks,
-  // the undo history, the mixer and every subscriber untouched.
+  // unique, and so are clip ids within a track; its clips do not overlap
+  // (#859); its mixer numbers and its loaded clips' numbers are ones that can
+  // be played (#985). The three methods that take a track, and addClip, check
+  // it before they change anything, so a throw leaves the tracks, the undo
+  // history, the mixer and every subscriber untouched.
   setTracks(tracks: readonly ArrangementTrack[]): void {
     tracks.forEach(assertClipsOfTrackKind);
     assertUniqueTrackIds(tracks);
     tracks.forEach(assertUniqueClipIds);
+    tracks.forEach(assertValidTrackNumbers);
     tracks.forEach(assertNoOverlappingClips);
     // Everything before is replaced, an open transaction included.
     this._transaction = null;
@@ -478,6 +499,7 @@ export class ArrangementImpl implements Arrangement {
     const index = insertIndex(options?.index, this._tracks.length);
     assertClipsOfTrackKind(track);
     assertUniqueClipIds(track);
+    assertValidTrackNumbers(track);
     assertNoOverlappingClips(track);
     if (this._tracks.some((t) => t.id === track.id)) throw duplicateTrackId(track.id);
     const undoable = options?.undoable === true;
@@ -509,6 +531,8 @@ export class ArrangementImpl implements Arrangement {
    * holds the track and where it fits (D5).
    */
   addClip(trackId: string, clip: AudioClip | LoadingClip, options?: AddClipOptions): void {
+    // Numbers are refused for an id no track has too, as the mixer setters do.
+    if (!isLoadingClip(clip)) assertValidLoadedClipNumbers(trackId, clip);
     const current = this._tracks.find((t) => t.id === trackId);
     if (!current) return;
     const next: ArrangementTrack = { ...current, clips: [...current.clips, clip] };
@@ -617,6 +641,7 @@ export class ArrangementImpl implements Arrangement {
 
     assertClipsOfTrackKind(track);
     assertUniqueClipIds(track);
+    assertValidTrackNumbers(track);
     assertNoOverlappingClips(track);
     if (track.id !== trackId && this._tracks.some((t) => t.id === track.id)) {
       throw duplicateTrackId(track.id);
@@ -655,6 +680,7 @@ export class ArrangementImpl implements Arrangement {
 
   /** Move a clip by deltaSamples. Returns the constrained delta actually applied (0 if no-op). */
   moveClip(trackId: string, clipId: string, deltaSamples: number): number {
+    assertFiniteNumber(deltaSamples, 'moveClip: deltaSamples', 'a finite number');
     const moved = moveClip(this._tracks, trackId, clipId, deltaSamples, this._clipTime);
     if (!moved) return 0;
     this._replaceTrack(trackId, moved.tracks);
@@ -662,6 +688,7 @@ export class ArrangementImpl implements Arrangement {
   }
 
   splitClip(trackId: string, clipId: string, atSample: number): void {
+    assertFiniteNumber(atSample, 'splitClip: atSample', 'a finite number');
     const next = splitClip(this._tracks, trackId, clipId, atSample, this._clipTime);
     if (next) this._replaceTrack(trackId, next);
   }
@@ -672,6 +699,7 @@ export class ArrangementImpl implements Arrangement {
     boundary: 'left' | 'right',
     deltaSamples: number
   ): void {
+    assertFiniteNumber(deltaSamples, 'trimClip: deltaSamples', 'a finite number');
     const next = trimClip(this._tracks, trackId, clipId, boundary, deltaSamples, this._clipTime);
     if (next) this._replaceTrack(trackId, next);
   }
@@ -689,6 +717,7 @@ export class ArrangementImpl implements Arrangement {
   // not change, or an id that is not in the current tracks, does nothing.
 
   setTrackVolume(trackId: string, volume: number, options?: MixerChangeOptions): void {
+    assertValidVolume(volume, 'setTrackVolume');
     this._setMixerValues(trackId, { volume }, options);
   }
 
@@ -701,6 +730,7 @@ export class ArrangementImpl implements Arrangement {
   }
 
   setTrackPan(trackId: string, pan: number, options?: MixerChangeOptions): void {
+    assertValidPan(pan, 'setTrackPan');
     this._setMixerValues(trackId, { pan }, options);
   }
 
@@ -804,10 +834,13 @@ export class ArrangementImpl implements Arrangement {
     return this._timeBase.secondsToTicks(startSample / this._timeBase.sampleRate);
   }
 
-  /** The shortest a clip may be: a tenth of a second, at the engine's rate or else the clip's own. */
+  /**
+   * The shortest a clip may be: a tenth of a second, at the engine's rate or
+   * else the clip's own, and never less than one sample (#985).
+   */
   private _minDuration(clip: AudioClip): number {
     const sampleRate = this._timeBase?.sampleRate ?? clip.sampleRate;
-    return Math.floor(DEFAULT_MIN_DURATION_SECONDS * sampleRate);
+    return Math.max(1, Math.floor(DEFAULT_MIN_DURATION_SECONDS * sampleRate));
   }
 
   /**
@@ -826,7 +859,19 @@ export class ArrangementImpl implements Arrangement {
         if (held?.has(clip)) return clip;
         // A clip that is still loading has no samples to count a tick from.
         if (isLoadingClip(clip)) return { ...clip };
-        return { ...clip, startTick: clip.startTick ?? this._tickAt(clip.startSample) };
+        // gain and sourceDurationSamples are required by AudioClip, but a clip
+        // built without createClip() may lack them (undefined or null): it gets
+        // a gain of 1 and the source length createClip() works out, else the
+        // part it plays, so playback and a right trim read numbers (#985).
+        return {
+          ...clip,
+          gain: clip.gain ?? 1,
+          sourceDurationSamples: clip.sourceDurationSamples ?? sourceLengthOf(clip),
+          startTick: clip.startTick ?? this._tickAt(clip.startSample),
+          // A fade that is null (plain JavaScript, JSON) is no fade.
+          ...(clip.fadeIn === null ? { fadeIn: undefined } : {}),
+          ...(clip.fadeOut === null ? { fadeOut: undefined } : {}),
+        };
       }),
     };
   }

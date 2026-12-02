@@ -341,6 +341,8 @@ The exceptions that stay, decided on #828 (do not copy them as precedent): `pres
 
 **When an open issue's facts change, rewrite its description; do not comment (maintainer, 2026-11-24).** An item fixed by a merged PR, code moved to another file, an item moved to or from another issue: edit the body (`gh issue edit <n> --body-file <file>`) so it reads correctly on its own. Say what changed and in which PR, keep the original findings and their run/read status, mark old line numbers "from before the move", and replace a moved item with one line naming the issue that tracks it. A comment is for closing an issue (why, and what was run). Comments of mine that the body now holds are deleted (`gh api -X DELETE repos/naomiaro/waveform-playlist/issues/comments/<id>`); never someone else's.
 
+**An outside contributor's PR is changed on the contributor's branch** when the PR allows it (`gh pr view <n> --json maintainerCanModify`): a worktree on a local branch of the PR's head, `git merge origin/dev` for a newer `dev` (never a rebase or a force-push), and `git push https://github.com/<owner>/<fork>.git <local>:<head-branch>` (#1001).
+
 **Commit messages with backticks:** never inline them in a double-quoted `git commit -m "…"` — the shell command-substitutes them (one release-arc commit shipped with a word silently deleted). Use `git commit -F - << 'EOF'` (quoted delimiter).
 
 **A command refused by the permission check runs none of its parts.** In auto mode `gh pr merge` ("Merge Without Review") and `gh issue create` ("External System Writes") were refused until the maintainer said in the conversation to merge or to file. Do not work around a refusal: carry on with other work and tell them. A file written by an earlier `cat <<'EOF'` in the same refused command does not exist, so do not report its path.
@@ -428,7 +430,7 @@ interface AudioClip {
 
 **Why:** Consumers choose their audio backend — `NativePlayoutAdapter` (native Web Audio, multi-tempo) or `TonePlayoutAdapter` (Tone.js, effects/MIDI). AudioContext owned by the adapter, not the editor.
 
-**Interface:** `PlayoutAdapter` has required `readonly audioContext: AudioContext` and required `readonly ppqn: number`. Engine reads `adapter.ppqn` on construction to align tick resolution. `setPpqn?(ppqn)` is optional — allows the editor to request a PPQN before reading.
+**Interface:** `PlayoutAdapter` has required `readonly audioContext: AudioContext` and required `readonly ppqn: number`. Engine reads `adapter.ppqn` on construction to align tick resolution; one that is not a whole number of 1 or more is ignored with a warning, and the engine uses its `ppqn` option, else 960 (#985). `setPpqn?(ppqn)` is optional — allows the editor to request a PPQN before reading.
 
 **Breaking changes (dawcore 0.0.x):** `adapter` property required, `transport` getter removed, `audioContext` setter removed, `sample-rate` attribute removed, `@dawcore/transport` is optional peer dep.
 

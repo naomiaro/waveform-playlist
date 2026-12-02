@@ -15,6 +15,7 @@ import { ArrangementImpl } from './arrangement/Arrangement';
 import type { ArrangementChange, ArrangementVersions } from './arrangement/Arrangement';
 import type { AddTrackOptions, ClipBounds, MixerChangeOptions } from './arrangement';
 import { attachDecodeContext, attachTimeBase, isArrangement } from './arrangement/attach';
+import { assertPositiveFinite, assertValidVolume } from './arrangement/validate';
 import { calculateDuration, findClosestZoomIndex } from './operations/timelineOperations';
 import type {
   PlayoutAdapter,
@@ -27,6 +28,12 @@ import type {
 const DEFAULT_SAMPLE_RATE = 48000;
 const DEFAULT_SAMPLES_PER_PIXEL = 1024;
 const DEFAULT_ZOOM_LEVELS = [256, 512, 1024, 2048, 4096, 8192];
+const DEFAULT_PPQN = 960;
+
+/** A valid PPQN is a whole number of 1 or more (#985). */
+function validPpqn(value: number | undefined): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : undefined;
+}
 
 type EventName = keyof EngineEvents;
 
@@ -59,6 +66,13 @@ export class EditorEngine {
   readonly undoLimit: number;
 
   constructor(options: EditorEngineOptions = {}) {
+    // undefined or null is not given: the default applies.
+    if (options.sampleRate != null) {
+      assertPositiveFinite(options.sampleRate, 'EditorEngine: sampleRate');
+    }
+    if (options.bpm != null) {
+      assertPositiveFinite(options.bpm, 'EditorEngine: bpm');
+    }
     this._sampleRate = options.sampleRate ?? DEFAULT_SAMPLE_RATE;
     this._zoomLevels = [...(options.zoomLevels ?? DEFAULT_ZOOM_LEVELS)];
     this._adapter = options.adapter ?? null;
@@ -91,8 +105,24 @@ export class EditorEngine {
     }
     this._zoomIndex = zoomIndex;
     this._bpm = options.bpm ?? 120;
-    // Adapter is the source of truth for PPQN. Headless mode falls back to options.ppqn or 960.
-    this._ppqn = options.adapter?.ppqn ?? options.ppqn ?? 960;
+    // Adapter is the source of truth for PPQN when it supplies a whole number >= 1;
+    // otherwise fall back to options.ppqn (when valid) or 960 (#985). A value
+    // that is not given (undefined or null) is passed over without a warning.
+    const adapterPpqn = options.adapter?.ppqn;
+    const optionPpqn = options.ppqn;
+    const validAdapterPpqn = validPpqn(adapterPpqn);
+    const validOptionPpqn = validPpqn(optionPpqn);
+    this._ppqn = validAdapterPpqn ?? validOptionPpqn ?? DEFAULT_PPQN;
+    if (adapterPpqn != null && validAdapterPpqn === undefined) {
+      console.warn(
+        `[waveform-playlist/engine] EditorEngine: adapter ppqn ${String(adapterPpqn)} is not a whole number of 1 or more; ignoring it, using ${this._ppqn}`
+      );
+    }
+    if (optionPpqn != null && validOptionPpqn === undefined) {
+      console.warn(
+        `[waveform-playlist/engine] EditorEngine: ppqn ${String(optionPpqn)} is not a whole number of 1 or more; ignoring it, using ${this._ppqn}`
+      );
+    }
 
     const timeBase = {
       sampleRate: this._sampleRate,
@@ -388,6 +418,7 @@ export class EditorEngine {
   }
 
   setMasterVolume(volume: number): void {
+    assertValidVolume(volume, 'setMasterVolume');
     if (volume === this._masterVolume) return;
     this._masterVolume = volume;
     this._adapter?.setMasterVolume(volume);

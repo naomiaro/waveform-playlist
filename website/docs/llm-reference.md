@@ -471,7 +471,9 @@ interface EditorControlsContextValue {
   // to that track.
   setTrackMute: (trackId: string, muted: boolean, options?: MixerChangeOptions) => void;
   setTrackSolo: (trackId: string, soloed: boolean, options?: MixerChangeOptions) => void;
+  /** Finite and 0 or more (above 1 boosts). A non-number or a non-finite value throws a TypeError, a negative one a RangeError, before anything changes. */
   setTrackVolume: (trackId: string, volume: number, options?: MixerChangeOptions) => void;
+  /** Finite, from -1 to 1. A non-number or a non-finite value throws a TypeError, one outside the range a RangeError, before anything changes. */
   setTrackPan: (trackId: string, pan: number, options?: MixerChangeOptions) => void;
   /** 'mono' or 'stereo'; any other value, 'auto' included, throws a TypeError. */
   setTrackPanLaw: (trackId: string, panLaw: DecidedPanLaw, options?: MixerChangeOptions) => void;
@@ -493,6 +495,7 @@ interface EditorControlsContextValue {
   zoomOut: () => void;
 
   // Master volume
+  /** Finite and 0 or more (above 1 boosts). A non-number or a non-finite value throws a TypeError, a negative one a RangeError, before anything changes. */
   setMasterVolume: (volume: number) => void;
 
   // Loop controls
@@ -1722,7 +1725,7 @@ Created tracks are MIDI tracks (`kind="midi"`), drawn as piano rolls, with no `<
 
 Framework-agnostic timeline engine. Used internally by the browser package provider.
 
-`setTracks(tracks)`, `addTrack(track)` and `updateTrack(id, track)` throw an `Error` when a track's clips are not all of its `kind` (see `ClipTrack` under Data Types), when a track id is a duplicate, when two clips of one track have the same id, and when clips of one track overlap. The arrangement's `addClip(trackId, clip)` checks the track with the clip added the same way. The check runs before any state changes: no undo step, no adapter call. A `LoadingClip` is an audio clip for this check, so the arrangement refuses a `kind: 'midi'` track that holds one.
+`setTracks(tracks)`, `addTrack(track)` and `updateTrack(id, track)` throw an `Error` when a track's clips are not all of its `kind` (see `ClipTrack` under Data Types), when a track id is a duplicate, when two clips of one track have the same id, and when clips of one track overlap. The arrangement's `addClip(trackId, clip)` checks the track with the clip added the same way. The check runs before any state changes: no undo step, no adapter call. A `LoadingClip` is an audio clip for this check, so the arrangement refuses a `kind: 'midi'` track that holds one. They, and `addClip`, also refuse numbers that cannot be played (#985): a track's `volume` (finite, 0 or more) or `pan` (finite, -1 to 1), and a loaded clip's `startSample`, `offsetSamples`, `sourceDurationSamples`, `gain` or `startTick` (finite, 0 or more), `durationSamples` (1 or more), `sampleRate` (above 0), or a `fadeIn` or `fadeOut` that is not an object with a finite `duration` of 0 or more: a `TypeError` for a non-number, a non-finite value or a fade that is not an object, a `RangeError` for a number out of range. An optional field (`volume`, `pan`, `gain`, `sourceDurationSamples`, `startTick`, `fadeIn`, `fadeOut`) that is `undefined` or `null` was not given: the default applies, and a `null` fade is no fade. A `null` `startSample`, `offsetSamples` or `durationSamples` throws a `TypeError`; a clip whose `sampleRate` is missing or `null` is a loading clip (`isLoadingClip`): its sample fields (`startSample`, `offsetSamples`, `durationSamples`) are not read, and when its `src` has loaded it is made from `start`, `offset` and `duration` in seconds, which are checked then; one without a `src` never loads (#1007). A loaded clip without `gain` or `sourceDurationSamples` gets a gain of 1 and the source length `createClip()` works out (the buffer's length, else the waveform data's duration), else `offsetSamples + durationSamples`. `addClip` checks a loaded clip's numbers also for a track id no track has.
 
 The arrangement (`createArrangement()`) owns the tracks, the mix and the undo history; an `EditorEngine` plays it, and makes its own when the `arrangement` option is left out. Nothing either hands out is a copy: `getState().tracks` and `arrangement.getTracks()` are shared with the undo history and frozen outside production builds. The tracks an adapter receives are copies without the view fields (core's `TRACK_VIEW_FIELDS`, typed `PlayoutTrack`) that share these clips, frozen the same way.
 
@@ -1750,14 +1753,14 @@ import type {
 interface EditorEngineOptions {
   adapter?: PlayoutAdapter;
   arrangement?: Arrangement;    // From createArrangement(). Outlives the engine; left out, the engine makes its own. One engine at a time
-  sampleRate?: number;          // Default: 48000 (use AudioContext.sampleRate for hardware rate)
+  sampleRate?: number;          // Default: 48000 (use AudioContext.sampleRate for hardware rate). Throws unless a positive finite number; null takes the default
   samplesPerPixel?: number;     // Default: 1024; must be one of zoomLevels
   zoomLevels?: number[];        // Default: [256, 512, 1024, 2048, 4096, 8192]
   undoLimit?: number;           // Default: 100. Only when the engine makes its own arrangement
   attachDecodeContext?: boolean; // Default: true: an engine with an adapter gives its arrangement adapter.audioContext to decode with, and takes it away in dispose().
                                 // false: the host calls attachDecodeContext() itself. An engine without an adapter attaches nothing
-  bpm?: number;                 // Default: 120
-  ppqn?: number;                // Without an adapter (default 960); with one, adapter.ppqn is used
+  bpm?: number;                 // Default: 120. Throws unless a positive finite number; null takes the default
+  ppqn?: number;                // Used when there is no adapter, or its ppqn is not a whole number >= 1 (default 960); a given invalid one is ignored with a warning, null without one
 }
 
 function createArrangement(options?: CreateArrangementOptions): Arrangement;
@@ -1907,9 +1910,11 @@ interface Arrangement {
   // that is no step. An undo, a redo or an abort brings back the mix of the
   // state it returns to. A value that does not change, or a track that is
   // not in the current tracks, changes nothing)
+  /** Finite and 0 or more (above 1 boosts). A non-number or a non-finite value throws a TypeError, a negative one a RangeError, before anything changes. */
   setTrackVolume(trackId: string, volume: number, options?: MixerChangeOptions): void;
   setTrackMute(trackId: string, muted: boolean, options?: MixerChangeOptions): void;
   setTrackSolo(trackId: string, soloed: boolean, options?: MixerChangeOptions): void;
+  /** Finite, from -1 to 1. A non-number or a non-finite value throws a TypeError, one outside the range a RangeError, before anything changes. */
   setTrackPan(trackId: string, pan: number, options?: MixerChangeOptions): void;
   /** 'mono' or 'stereo'; any other value, 'auto' included, throws a TypeError. Nothing for a MIDI track. */
   setTrackPanLaw(trackId: string, panLaw: DecidedPanLaw, options?: MixerChangeOptions): void;
@@ -1978,7 +1983,7 @@ interface EngineState {
   canZoomOut: boolean;
   selectionStart: number;       // Guaranteed: selectionStart <= selectionEnd
   selectionEnd: number;
-  masterVolume: number;         // 0.0–1.0
+  masterVolume: number;         // linear gain, 0 or more (default 1.0)
   loopStart: number;            // Guaranteed: loopStart <= loopEnd
   loopEnd: number;
   isLoopEnabled: boolean;
@@ -2674,7 +2679,7 @@ interface TrackContextValue {
   /** The track's own mute, or true while a take is recording onto it (`isRecording`). */
   muted: boolean;
   soloed: boolean;
-  /** 0 to 1. */
+  /** Linear gain, 0 or more (the built-in slider sets 0 to 1). */
   volume: number;
   /** -1 (left) to 1 (right). */
   pan: number;
@@ -2710,7 +2715,9 @@ interface TrackContextValue {
   // value with `undoable: false` no step.
   setMuted: (muted: boolean, options?: MixerChangeOptions) => void;
   setSoloed: (soloed: boolean, options?: MixerChangeOptions) => void;
+  /** Finite and 0 or more (above 1 boosts). A non-number or a non-finite value throws a TypeError, a negative one a RangeError, before anything changes. */
   setVolume: (volume: number, options?: MixerChangeOptions) => void;
+  /** Finite, from -1 to 1. A non-number or a non-finite value throws a TypeError, one outside the range a RangeError, before anything changes. */
   setPan: (pan: number, options?: MixerChangeOptions) => void;
   /** 'mono' or 'stereo'; any other value throws a TypeError. Nothing happens for a MIDI track. */
   setPanLaw: (panLaw: DecidedPanLaw, options?: MixerChangeOptions) => void;

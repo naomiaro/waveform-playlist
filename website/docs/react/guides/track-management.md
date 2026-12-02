@@ -333,7 +333,7 @@ When multiple tracks are soloed, only those tracks are audible.
 
 ## Volume Control
 
-Volume ranges from 0 (silent) to 1 (full volume):
+Volume is linear gain: 0 is silent, 1 is full volume and above 1 boosts (the built-in slider goes from 0 to 1). A value that is not a finite number of 0 or more throws:
 
 ```tsx
 // In a track's panel
@@ -347,7 +347,7 @@ setTrackVolume(trackId, 0.5);
 
 ## Pan Control
 
-Pan ranges from -1 (full left) to 1 (full right):
+Pan ranges from -1 (full left) to 1 (full right). A value that is not a finite number in that range throws:
 
 ```tsx
 // In a track's panel

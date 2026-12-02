@@ -27,7 +27,7 @@ export interface TrackContextValue {
   /** The track's own mute, or true while a take is recording onto it (`isRecording`). */
   muted: boolean;
   soloed: boolean;
-  /** 0 to 1. */
+  /** Linear gain, 0 or more (the built-in slider sets 0 to 1). */
   volume: number;
   /** -1 (left) to 1 (right). */
   pan: number;
@@ -63,7 +63,9 @@ export interface TrackContextValue {
   // value with `undoable: false` no step.
   setMuted: (muted: boolean, options?: MixerChangeOptions) => void;
   setSoloed: (soloed: boolean, options?: MixerChangeOptions) => void;
+  /** Finite and 0 or more (above 1 boosts). A non-number or a non-finite value throws a TypeError, a negative one a RangeError, before anything changes. */
   setVolume: (volume: number, options?: MixerChangeOptions) => void;
+  /** Finite, from -1 to 1. A non-number or a non-finite value throws a TypeError, one outside the range a RangeError, before anything changes. */
   setPan: (pan: number, options?: MixerChangeOptions) => void;
   /**
    * Sets the track's pan law (#684): `'mono'` or `'stereo'`, an undo step
