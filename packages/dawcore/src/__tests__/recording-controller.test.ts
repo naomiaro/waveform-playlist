@@ -272,6 +272,51 @@ describe('RecordingController', () => {
     warnSpy.mockRestore();
   });
 
+  // One take at a time (#1050): stop, pause and resume take no track id.
+  it('refuses a take on a second track while a take is running', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const events: CustomEvent[] = [];
+    host.addEventListener('daw-recording-start', (e: Event) => events.push(e as CustomEvent));
+    const controller = new RecordingController(host);
+    await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+    const nodesBefore = vi.mocked(AudioWorkletNode).mock.calls.length;
+
+    await controller.startRecording(createMockStream(), { trackId: 'track-2' });
+
+    expect(controller.getSession('track-2')).toBeUndefined();
+    expect(controller.getSession('track-1')).toBeDefined();
+    expect(vi.mocked(AudioWorkletNode).mock.calls.length).toBe(nodesBefore);
+    expect(events.map((e) => e.detail.trackId)).toEqual(['track-1']);
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringMatching(/take is running on track "track-1".*track "track-2" was not started/)
+    );
+    warnSpy.mockRestore();
+  });
+
+  it('refuses a take on a second track while the first is still starting', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const controller = new RecordingController(host);
+    const first = controller.startRecording(createMockStream(), { trackId: 'track-1' });
+
+    await controller.startRecording(createMockStream(), { trackId: 'track-2' });
+    await first;
+
+    expect(controller.getSession('track-1')).toBeDefined();
+    expect(controller.getSession('track-2')).toBeUndefined();
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('was not started'));
+    warnSpy.mockRestore();
+  });
+
+  it('records on another track once the running take has stopped', async () => {
+    const controller = new RecordingController(host);
+    await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+    await controller.stopRecording();
+
+    await controller.startRecording(createMockStream(), { trackId: 'track-2' });
+
+    expect(controller.getSession('track-2')).toBeDefined();
+  });
+
   it('dispatches daw-recording-start event on start', async () => {
     const events: CustomEvent[] = [];
     const origDispatch = host.dispatchEvent.bind(host);
@@ -1460,7 +1505,8 @@ describe('RecordingController', () => {
       expect(host._engine.setTrackRecording).not.toHaveBeenCalled();
     });
 
-    it('two sessions mute two tracks, and ending one clears only its own', async () => {
+    // Takes run one at a time (#1050), so two tracks are muted in turn.
+    it('each take mutes its own track and clears only that one', async () => {
       // A worklet node per session, each acknowledging its own stop.
       vi.stubGlobal(
         'AudioWorkletNode',
@@ -1482,18 +1528,16 @@ describe('RecordingController', () => {
       host._engine = recordingSpyEngine();
       const controller = new RecordingController(host);
       await controller.startRecording(createMockStream(), { trackId: 'track-1' });
-      await controller.startRecording(createMockStream(), { trackId: 'track-2' });
-      expect(host._engine.setTrackRecording.mock.calls).toEqual([
-        ['track-1', true],
-        ['track-2', true],
-      ]);
+      expect(host._engine.setTrackRecording.mock.calls).toEqual([['track-1', true]]);
 
       await controller.stopRecording('track-1');
       expect(host._engine.setTrackRecording.mock.calls).toEqual([
         ['track-1', true],
-        ['track-2', true],
         ['track-1', false],
       ]);
+
+      await controller.startRecording(createMockStream(), { trackId: 'track-2' });
+      expect(host._engine.setTrackRecording.mock.calls.slice(2)).toEqual([['track-2', true]]);
       expect(controller.getSession('track-2')).toBeDefined();
 
       await controller.stopRecording('track-2');

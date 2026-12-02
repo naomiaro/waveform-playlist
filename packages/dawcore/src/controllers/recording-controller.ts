@@ -212,6 +212,20 @@ export class RecordingController implements ReactiveController {
       console.warn('[dawcore] RecordingController: Already recording on track "' + trackId + '"');
       return;
     }
+    // One take at a time: stopRecording(), pauseRecording() and
+    // resumeRecording() take no track id, so a take on a second track could
+    // not be stopped or paused on its own. Simultaneous takes are #471.
+    const runningTrackId = [...this._sessions.keys(), ...this._starting.keys()][0];
+    if (runningTrackId !== undefined) {
+      console.warn(
+        '[dawcore] RecordingController: A take is running on track "' +
+          runningTrackId +
+          '"; recording on track "' +
+          trackId +
+          '" was not started. Stop the running take first: one take records at a time.'
+      );
+      return;
+    }
     let resolveStartSettled!: () => void;
     const startEntry: StartingEntry = {
       stopRequested: false,
@@ -437,8 +451,8 @@ export class RecordingController implements ReactiveController {
   async stopRecording(trackId?: string): Promise<void> {
     // Fall back to an in-flight start's trackId too — the stop button fires
     // with no id, and during the async start window there's no session yet.
-    // (Single-session assumption: with a live session AND an in-flight start
-    // on different tracks, a no-arg stop targets the session.)
+    // (One take at a time: startRecording refuses a second track while a
+    // session or a start is live, so there is one id to find.)
     const id = trackId ?? [...this._sessions.keys()][0] ?? [...this._starting.keys()][0];
     if (!id) return;
 

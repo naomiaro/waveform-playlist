@@ -389,7 +389,7 @@ editor.pause(): void                               // Pauses playback Transport 
 editor.stop(): void                                // Stops playback
 editor.togglePlayPause(): void                     // Play or pause; during a take, togglePauseRecording() (what the Space shortcut calls)
 editor.record(): Promise<void>                     // Starts recording on all armed tracks — not implemented (#470)
-editor.startRecording(stream?, options?: RecordingOptions): Promise<void>  // Start a take with the given MediaStream (else editor.recordingStream), on options.trackId or the selected track; options: bits, channelCount, startSample, overdub, latencyOffset, clipName
+editor.startRecording(stream?, options?: RecordingOptions): Promise<void>  // Start a take with the given MediaStream (else editor.recordingStream), on options.trackId or the selected track; options: bits, channelCount, startSample, overdub, latencyOffset, clipName. One take at a time: a call for another track while a take runs warns and starts nothing (#471)
 editor.stopRecording(): Promise<void>              // Stop and finalize recording (awaits worklet's done ack)
 editor.pauseRecording(): void                      // Pause worklet capture only (no Transport effect)
 editor.resumeRecording(): void                     // Resume worklet capture
