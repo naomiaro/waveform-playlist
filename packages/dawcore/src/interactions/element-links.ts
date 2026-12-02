@@ -8,7 +8,7 @@
  * - live: the arrangement holds its id. Properties read the arrangement, and
  *   setting one (or changing its attribute) is a request to it, one undo step;
  * - detached: the editor took it, and the arrangement no longer holds its id
- *   (an Undo of its arrival, a removal made on the arrangement, a refusal).
+ *   (a removal made on the arrangement, a refusal).
  *   Properties read the declaration; a change does nothing, with a warning.
  *   The element carries the custom state `detached` (`:state(detached)`).
  *

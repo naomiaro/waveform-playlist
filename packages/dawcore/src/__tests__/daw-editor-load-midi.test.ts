@@ -354,3 +354,34 @@ describe('<daw-editor>.loadMidi', () => {
     expect(removed).toEqual([]);
   });
 });
+
+describe('<daw-editor>.loadMidi and the undo history (#994)', () => {
+  let editor: DawEditorElement;
+
+  beforeEach(() => {
+    mockParseMidiUrl.mockReset();
+    editor = document.createElement('daw-editor') as DawEditorElement;
+    editor.adapter = makeMockAdapter() as any;
+    document.body.appendChild(editor);
+  });
+
+  afterEach(() => {
+    editor.remove();
+  });
+
+  it('one call is one undo step for all its tracks', async () => {
+    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 3 }));
+    await editor.loadMidi('/midi/multi.mid');
+    expect(editor.tracks).toHaveLength(3);
+    editor.arrangement!.undo();
+    expect(editor.tracks).toHaveLength(0);
+    expect(editor.arrangement!.canUndo).toBe(false);
+  });
+
+  it('{ undoable: false } adds the tracks with no step (the page’s own content)', async () => {
+    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
+    await editor.loadMidi('/midi/multi.mid', { undoable: false });
+    expect(editor.tracks).toHaveLength(2);
+    expect(editor.arrangement!.canUndo).toBe(false);
+  });
+});

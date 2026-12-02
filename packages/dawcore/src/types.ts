@@ -153,11 +153,19 @@ export function isDomClip(desc: ClipDescriptor): desc is DomClipDescriptor {
  * Options of `addTrack`, `addClip` and `loadFiles` (#848). `signal` cancels
  * the call: it rejects with the signal's `reason`, and what it added is
  * taken out for good (see each method), with no undo step left. A Redo list
- * its arrival cleared stays cleared, as after any edit. A signal already
- * aborted rejects at once and adds nothing.
+ * an undoable call cleared stays cleared, as after any edit. A signal
+ * already aborted rejects at once and adds nothing.
  */
 export interface EditorCallOptions {
   signal?: AbortSignal;
+  /**
+   * Whether the call is one undo step (#994). `addTrack` and `addClip`:
+   * left out, no step (what the page's script adds is its content, like
+   * markup); `true` for a user's own edit (an "Add track" button).
+   * `loadFiles`: left out, one step for all its files (a user's drop or
+   * pick); `false` for content the page loads itself.
+   */
+  undoable?: boolean;
 }
 
 /** Options of `editor.updateTrack(trackId, partial, options)`. */

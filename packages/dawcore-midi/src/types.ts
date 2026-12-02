@@ -16,6 +16,12 @@ export interface MidiLoadOptions {
    * good, with no undo step.
    */
   signal?: AbortSignal;
+  /**
+   * Whether the call is one undo step for all the tracks it adds (#994).
+   * Left out: one step (a user's load). `false`: no step, for content the
+   * page loads itself.
+   */
+  undoable?: boolean;
 }
 
 /**
@@ -23,7 +29,7 @@ export interface MidiLoadOptions {
  * snapshots of what was loaded — treat as immutable.
  */
 export interface MidiLoadResult {
-  /** IDs of the `<daw-track>` elements created, in MIDI track order. */
+  /** IDs of the tracks added (no `<daw-track>` element is created), in MIDI track order. */
   readonly trackIds: readonly string[];
   /** Tempo from the MIDI header (defaults to 120 if absent). */
   readonly bpm: number;

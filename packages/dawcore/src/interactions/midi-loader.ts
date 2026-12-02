@@ -108,8 +108,9 @@ export async function loadMidiImpl(
   // (4) Concurrent addTrack with allSettled so we can wait for every settlement
   // before deciding. Promise.all would early-reject while other addTrack calls
   // keep running, leaving orphan tracks after cleanup.
-  // One group: the call's tracks are one undo step (#994).
-  const group = {};
+  // One group: the call's tracks are one undo step (#994); none with
+  // `undoable: false` (the page's own content).
+  const group = options.undoable === false ? undefined : {};
   const settlements = await Promise.allSettled(
     parsed.tracks.map((t) =>
       host._addTrack(

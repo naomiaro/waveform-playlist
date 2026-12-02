@@ -18,7 +18,7 @@ export interface FileLoaderHost {
   readonly isConnected: boolean;
   /**
    * Add the file as a track; resolves with its id once it has entered. The
-   * files of one `group` enter as one undo step.
+   * files of one `group` enter as one undo step; without a group, no step.
    */
   _addDroppedFile(file: File, group?: object): Promise<string>;
   /** Resolves when the track has loaded or the editor was disconnected; rejects when its audio failed. */
@@ -27,8 +27,6 @@ export interface FileLoaderHost {
   _discardTrack(trackId: string, from?: Arrangement): void;
   /** The arrangement played (the tracks enter it). */
   readonly arrangement: Arrangement;
-  /** The signal of the arrangement played: aborted when it is swapped out. */
-  _operationSignal(signal?: AbortSignal): AbortSignal;
   dispatchEvent(event: Event): boolean;
 }
 
@@ -50,10 +48,9 @@ export async function loadFiles(
   }
 
   const fileArray = Array.from(files);
-  // The arrangement the files enter, and its signal: a swap ends the call as
-  // a disconnect does (the file loading is kept; the rest fail).
+  // The arrangement the files enter: a swap ends the call as a disconnect
+  // does (the files loading are kept; one still waiting to enter fails).
   const target = host.arrangement;
-  const played = host._operationSignal();
   const loaded: string[] = [];
   const failed: Array<{ file: File; error: unknown }> = [];
 
@@ -71,8 +68,9 @@ export async function loadFiles(
   };
 
   // Every file is queued first, in drop order (the order of the tracks), so
-  // that they enter together as one undo step (#994).
-  const group = {};
+  // that they enter together as one undo step (#994); none with
+  // `undoable: false` (the page's own content).
+  const group = options.undoable === false ? undefined : {};
   const queued: Array<{ file: File; adding: Promise<string>; loading: Promise<void> }> = [];
   for (const file of fileArray) {
     // file.type can be '' for valid audio (.opus on some browsers) — only
@@ -83,13 +81,9 @@ export async function loadFiles(
       dispatchLoadError(file, error);
       continue;
     }
-    // A disconnected editor or a swap adds nothing (#917).
+    // A disconnected editor adds nothing (#917).
     if (!host.isConnected) {
       dispatchLoadError(file, new Error('<daw-editor> was disconnected'));
-      continue;
-    }
-    if (played.aborted) {
-      dispatchLoadError(file, reasonOf(played));
       continue;
     }
     const adding = host._addDroppedFile(file, group);

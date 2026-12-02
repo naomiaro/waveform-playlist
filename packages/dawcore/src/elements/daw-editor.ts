@@ -2185,9 +2185,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           movedTrackIds.add(trackId); // move, not removal
           continue;
         }
-        // The track and what its children declared are one undo step: a
-        // child may be the element of another track's clip (after an Undo
-        // of a move), which goes with it (the maintainer's choice, #848).
+        // The track and what its children declared go together: a child
+        // may be the element of another track's clip (after an Undo of a
+        // move), which goes with it (the maintainer's choice, #848).
         const children = (clipsOfRemoved.get(trackId) ?? []).filter((c) => !c.isConnected);
         // Only the arrangement that holds the track (a page track's children
         // declare clips of the same one): an app's open transaction on
@@ -2542,8 +2542,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // fires for a track that was actually registered.
     const existed =
       this._pending.has(trackId) || this._extras.has(trackId) || this._isEntered(trackId);
-    // Detached (an Undo of its arrival): gone for good, also from the undo
-    // and redo states (maintainer's choice, #848).
+    // Detached (a removal made on the arrangement, a refusal): gone for
+    // good, also from the undo and redo states (maintainer's choice, #848).
     const isPageTrack = this._trackElements.has(trackId);
     const pageRemoval = isPageTrack && !fromPlayed;
     // The page element stays (a request for the handed-in track of that id):
@@ -2769,9 +2769,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       .getTracks()
       .some((t) => t.id === trackId);
     if (!entered && !this._pending.has(trackId) && this._trackLinkState(trackId) === 'detached') {
-      // Added under a detached track (an Undo of its arrival): it never
-      // enters, also after a Redo. It is taken, so it shows detached
-      // (maintainer's choice, #848).
+      // Added under a detached track (its track removed through the
+      // arrangement): it never enters, also after an Undo brings the track
+      // back. It is taken, so it shows detached (maintainer's choice, #848).
       this._takeClip(trackId, clipEl.clipId, clipEl.peaksSrc || '');
       console.warn(
         detachedWarning(
@@ -2847,8 +2847,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       return false;
     }
     const entered = arrangement.getTracks().some((t) => t.id === trackId);
-    // Into a track waiting to enter: the clip moves when it enters, as it is,
-    // with its arrival (the maintainer's choice c, #848; _enterTrack).
+    // Into a track waiting to enter: the clip moves when it enters, as it is
+    // (the maintainer's choice c, #848; _enterTrack: the move is one step).
     if (!entered && this._pending.has(trackId)) return true;
     const toExtras = this._extras.get(trackId) ?? this._defaultExtras(trackId);
     if (!entered || !toExtras) {
@@ -2959,7 +2959,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * with no undo step (#994). Its audio loads
    * like any other; `daw-clip-ready` or `daw-clip-error` follows (#848).
    */
-  private _loadAndAppendClip(trackId: string, clipDesc: ClipDescriptor & { clipId: string }) {
+  private _loadAndAppendClip(
+    trackId: string,
+    clipDesc: ClipDescriptor & { clipId: string },
+    undoable = false
+  ) {
     const arrangement = this._arrangementOf(trackId);
     const track = arrangement.getTracks().find((t) => t.id === trackId);
     // A track with no extras (a handed-in one, one an Undo brought back)
@@ -2982,8 +2986,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (!clipIsMidi) this._announcer.expectClip(clipDesc.clipId);
     try {
       if (kindError) throw kindError;
-      // What the page or its script adds is not an undo step (#994).
-      arrangement.addClip(trackId, clip);
+      // What the page or its script adds is not an undo step (#994), unless
+      // addClip() was asked for one.
+      arrangement.addClip(trackId, clip, { undoable });
     } catch (err) {
       console.warn('[dawcore] _loadAndAppendClip failed: ' + String(err));
       this.dispatchEvent(
@@ -3431,7 +3436,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // without an adapter warns and fires daw-error with the no-adapter error).
     if (!this._engine) return;
     // No drag holds a transaction (#848 PR 3): a track enters during a drag
-    // as at any other time, an undo step of its own.
+    // as at any other time.
     const isPageTrack = (id: string) => this._trackElements.has(id);
     // The children declare the editor's OWN arrangement: while a handed-in
     // one is played they wait (P7); addTrack() and drops go to the one played.
@@ -3702,9 +3707,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * A dropped file as a track with no element (a File cannot be an attribute):
    * one loading clip whose source is the file. Resolves with the track id once
    * it has entered. The files of one `group` (one drop, one `loadFiles()`
-   * call) are one undo step together (#994).
+   * call) are one undo step together (#994); without a group, no step.
    */
-  _addDroppedFile(file: File, group: object = {}): Promise<string> {
+  _addDroppedFile(file: File, group?: object): Promise<string> {
     const trackId = crypto.randomUUID();
     const name = file.name.replace(/\.\w+$/, '');
     const descriptor: StoredTrackDescriptor = {
@@ -3733,7 +3738,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       ],
     };
     this._pending = new Map(this._pending).set(trackId, { descriptor, mix: DEFAULT_TRACK_MIX });
-    this._entryGroups.set(trackId, group);
+    if (group) this._entryGroups.set(trackId, group);
     const entered = this._waitForEntry(trackId);
     // A swap before it enters ends it, as a disconnect does (review of #919).
     this._endEntryOnSwap(trackId, entered);
@@ -4156,7 +4161,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * Add a track built from `config` to the arrangement the editor plays when
    * it is called, and resolve with its id once it has entered (#848), before
-   * its audio has loaded. A swap of `editor.arrangement` before it enters
+   * its audio has loaded. Not an undo step unless `options.undoable`
+   * (#994: the page's script adds its content; an "Add track" button of the
+   * user's passes `true`). A swap of `editor.arrangement` before it enters
    * rejects with an `AbortError` and the track enters nowhere; to add to
    * another arrangement, call that arrangement's own `addTrack`. No element is created: the track is drawn and listed like any
    * other, and `<daw-track>` children stay the page's declaration. To follow
@@ -4172,7 +4179,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * already aborted rejects at once and queues nothing.
    */
   addTrack(given: TrackConfig = {}, options: EditorCallOptions = {}): Promise<string> {
-    return this._addTrack(given, options);
+    // `undoable: true`: a group of one, entered as one step (#994).
+    return this._addTrack(given, options, options.undoable === true ? {} : undefined);
   }
   /**
    * `addTrack`, and for `loadMidi()` the tracks of one call: with a `group`
@@ -4480,9 +4488,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * Add a clip to a track (with or without an element) and resolve with its
    * id once its audio has loaded (`daw-clip-ready`, before its peaks are
-   * drawn). The clip enters the arrangement as a loading clip, one undo
-   * step; no `<daw-clip>` is created (#848). Rejects when it fails to load,
-   * is refused (its kind), or leaves the arrangement before it loads (a
+   * drawn). The clip enters the arrangement as a loading clip; no
+   * `<daw-clip>` is created (#848). Not an undo step unless
+   * `options.undoable` (#994). Rejects when it fails to load, is refused
+   * (its kind, an overlap), or leaves the arrangement before it loads (a
    * removal, an Undo). A clip added while the editor is detached loads once
    * a fresh adapter is set.
    *
@@ -4608,7 +4617,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       });
       if (this._isEntered(trackId)) {
         seen = true;
-        this._loadAndAppendClip(trackId, clipDesc);
+        this._loadAndAppendClip(trackId, clipDesc, options.undoable === true);
       } else if (pending) {
         // It enters with its track.
         this._pending = new Map(this._pending).set(
