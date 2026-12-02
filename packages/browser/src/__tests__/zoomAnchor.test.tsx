@@ -557,7 +557,7 @@ describe("the zoom anchor's listeners", () => {
   it.each([
     ['', React.Fragment],
     [' (StrictMode)', StrictMode],
-  ])('are on one document at a time, and on none after the unmount%s', (_name, Wrapper) => {
+  ])('are on one document at a time, and on none after the unmount%s', async (_name, Wrapper) => {
     const ui = (where: Where) => (
       <Wrapper>
         <Movable where={where} />
@@ -568,11 +568,73 @@ describe("the zoom anchor's listeners", () => {
     view.rerender(ui('frame'));
     expect(live()).toEqual(ON('frameDoc', 'frameWin'));
     // No container: back on the page, off the iframe's document.
-    view.rerender(ui('none'));
+    // (decided a microtask after the detach).
+    await act(async () => {
+      view.rerender(ui('none'));
+    });
     expect(live()).toEqual(ON('doc', 'win'));
     view.rerender(ui('frame'));
     expect(live()).toEqual(ON('frameDoc', 'frameWin'));
     view.unmount();
     expect(live()).toEqual([]);
+    // The unmount detached the container too: its microtask adds nothing.
+    await act(async () => {});
+    expect(live()).toEqual([]);
+  });
+});
+
+// A view that hands its container over through an inline ref callback is
+// detached and attached again on each of its renders (React calls the old
+// function with null and the new one with the element). That is no change of
+// document, and must not run the provider again.
+describe('a container registered through an inline ref callback', () => {
+  let frame: HTMLIFrameElement;
+  beforeEach(() => {
+    frame = document.createElement('iframe');
+    document.body.appendChild(frame);
+  });
+  afterEach(() => {
+    cleanup();
+    frame.remove();
+  });
+
+  it.each([
+    ['in the page', false, React.Fragment],
+    ['in an iframe', true, React.Fragment],
+    ['in an iframe (StrictMode)', true, StrictMode],
+  ])('%s: renders of the view do not render the provider', async (_name, inFrame, Wrapper) => {
+    let providerRenders = 0;
+    let renderView: () => void = () => {};
+    const View: React.FC<{ register: (el: HTMLDivElement | null) => void }> = ({ register }) => {
+      const [, setCount] = React.useState(0);
+      renderView = () => setCount((n) => n + 1);
+      const container = <div ref={(el) => register(el)} />;
+      return inFrame ? createPortal(container, frame.contentDocument!.body) : container;
+    };
+    const Provider: React.FC = () => {
+      providerRenders += 1;
+      const follow = useScrollFollow(false);
+      useZoomAnchor({
+        scrollContainerRef: follow.scrollContainerRef,
+        containerDocument: follow.containerDocument,
+        samplesPerPixel: 1000,
+        sampleRate: 1000,
+        getTimes: () => NONE,
+      });
+      return <View register={follow.setScrollContainer} />;
+    };
+    await act(async () => {
+      render(
+        <Wrapper>
+          <Provider />
+        </Wrapper>
+      );
+    });
+    providerRenders = 0;
+    // Awaited: the detach is decided in a microtask.
+    for (let i = 0; i < 10; i++) {
+      await act(async () => renderView());
+    }
+    expect(providerRenders).toBe(0);
   });
 });

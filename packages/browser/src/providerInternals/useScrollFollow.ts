@@ -22,8 +22,9 @@ export interface ScrollFollow {
    * container's events (the zoom anchor) attaches there. It is the page's own
    * document until a container in another one registers (a playlist drawn
    * into an iframe through a portal), and the page's again while there is no
-   * container, so the Document of a pop-out that was closed is not held by
-   * listeners. Null only where there is no document (a server render).
+   * container (from a microtask after the detach), so the Document of a
+   * pop-out that was closed is not held by listeners. Null only where there
+   * is no document (a server render).
    */
   containerDocument: Document | null;
   setScrollContainer: (element: HTMLDivElement | null) => void;
@@ -46,10 +47,19 @@ export function useScrollFollow(initialAutomaticScroll: boolean): ScrollFollow {
 
   const setScrollContainer = useCallback((element: HTMLDivElement | null) => {
     scrollContainerRef.current = element;
-    // The same document, which it nearly always is, renders nothing again. A
-    // container replaced in one commit is unregistered and registered in it:
-    // the two writes are one update, to the new container's document.
-    setContainerDocument(element ? element.ownerDocument : pageDocument());
+    // The same document, which it nearly always is, renders nothing again.
+    if (element) {
+      setContainerDocument(element.ownerDocument);
+      return;
+    }
+    // Detached. Whether there is no container any more is decided a
+    // microtask later: an inline ref callback is called with null and then
+    // with the element on every render of its view, and setting the page's
+    // document in between ran the provider once per render of a view in an
+    // iframe (to the same state again, so nothing was committed).
+    queueMicrotask(() => {
+      if (scrollContainerRef.current === null) setContainerDocument(pageDocument());
+    });
   }, []);
 
   const setAutomaticScroll = useCallback((enabled: boolean) => {
