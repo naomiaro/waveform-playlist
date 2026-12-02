@@ -2345,7 +2345,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     } catch (err) {
       console.warn('[dawcore] Error disposing engine: ' + String(err));
     }
-    // engine.dispose() disposed the CONSUMER's adapter. Some adapters
+    // engine.dispose() disposed the CONSUMER's adapter, also when one of its
+    // steps threw: it attempts every step and throws afterwards. Some adapters
     // (NativePlayoutAdapter) leave the AudioContext open, so building on it
     // again would decode into a dead transport graph: waveforms, no audio.
     // The editor lets go of it; a fresh editor.adapter builds a new engine
@@ -4126,10 +4127,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
   }
   private _disposeEngine() {
-    if (this._engine) {
-      this._engine.dispose();
-      this._engine = null;
-    }
+    const engine = this._engine;
+    if (!engine) return;
+    // Let go of it whatever dispose() does: the engine attempts every step of
+    // its teardown (the adapter's dispose included) and throws the first error
+    // at the end, so one that threw is disposed all the same, and keeping it
+    // would stop a later build (#934). The throw goes on to the caller, which
+    // reports it.
+    this._engine = null;
+    engine.dispose();
   }
   // --- File Drop ---
   private _onDragOver = (e: DragEvent) => {

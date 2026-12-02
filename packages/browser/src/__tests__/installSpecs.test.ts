@@ -88,8 +88,11 @@ describe('hintRange', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('gives the published range for a workspace token', () => {
+  it('gives the published range for a workspace token, without a warning', () => {
+    const warn = quiet();
     expect(hintRange('workspace:*', '2.0.0', 'x')).toBe('2.0.0');
+    expect(hintRange('workspace:^', '2.0.0', 'x')).toBe('^2.0.0');
+    expect(warn).not.toHaveBeenCalled();
   });
 });
 

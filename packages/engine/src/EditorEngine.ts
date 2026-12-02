@@ -663,17 +663,46 @@ export class EditorEngine {
   // Lifecycle
   // ---------------------------------------------------------------------------
 
+  /**
+   * A step that throws does not stop the teardown: every step is attempted,
+   * and the first error is thrown once the engine has let go of everything
+   * (#934; an adapter whose `onPlaybackEnded(null)` threw was left undisposed).
+   * A failure of the adapter's own `dispose()` / `setTracks([])` is warned,
+   * not thrown.
+   */
   dispose(options: EngineDisposeOptions = {}): void {
     if (this._disposed) return;
-    // The adapter outlives this engine: stop what it plays first.
-    if (options.keepAdapter && this._isPlaying) this.stop();
-    this._disposed = true;
-    this._stopFollowingArrangement();
-    this._detachFromArrangement();
-    this._detachDecodeContext?.();
-    this._detachDecodeContext = null;
-    this._isPlaying = false;
-    this._adapter?.onPlaybackEnded?.(null);
+    const steps: Array<() => void> = [
+      // The adapter outlives this engine: stop what it plays first.
+      () => {
+        if (options.keepAdapter && this._isPlaying) this.stop();
+      },
+      () => {
+        this._disposed = true;
+        this._stopFollowingArrangement();
+      },
+      () => this._detachFromArrangement(),
+      () => this._detachDecodeContext?.(),
+      () => {
+        this._detachDecodeContext = null;
+        this._isPlaying = false;
+        this._adapter?.onPlaybackEnded?.(null);
+      },
+      () => this._releaseAdapter(options),
+      () => this._listeners.clear(),
+    ];
+    const failures = steps.flatMap((step) => {
+      try {
+        step();
+        return [];
+      } catch (err) {
+        return [err];
+      }
+    });
+    if (failures.length > 0) throw failures[0];
+  }
+
+  private _releaseAdapter(options: EngineDisposeOptions): void {
     try {
       // A kept adapter is emptied: the next engine may have nothing to send
       // (an empty arrangement sends no setTracks), and this one's tracks must
@@ -683,7 +712,6 @@ export class EditorEngine {
     } catch (err) {
       console.warn('[waveform-playlist/engine] Error disposing adapter:', err);
     }
-    this._listeners.clear();
   }
 
   // ---------------------------------------------------------------------------

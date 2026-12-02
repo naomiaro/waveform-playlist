@@ -20,6 +20,7 @@
     "storybook": "pnpm --filter @waveform-playlist/ui-components storybook",
     "website": "pnpm --filter website start",
     "test:unit": "pnpm -r --filter './packages/*' --if-present run test",
+    "test:website": "pnpm --filter website run test",
     "website:build": "pnpm --filter website build",
     "changeset": "changeset",
     "release:version": "changeset version",

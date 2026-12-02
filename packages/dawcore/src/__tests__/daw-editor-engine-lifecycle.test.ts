@@ -2,6 +2,7 @@
 // engine as soon as it is connected with an adapter.
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import { createClip, createTrack } from '@waveform-playlist/core';
+import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import {
   makeFakeAdapter,
   mountEditor,
@@ -84,6 +85,35 @@ describe('daw-editor: the arrangement and the engine', () => {
     expect(editor.engine).not.toBe(firstEngine);
     expect(editor.engine.getState().tracks.map((t: { id: string }) => t.id)).toEqual(['keys']);
     expect(editor.engine.canUndo).toBe(true);
+  });
+
+  it('an engine whose dispose throws is still let go of: the disconnect warns and a fresh adapter builds a new engine (#934)', async () => {
+    const first = makeFakeAdapter();
+    // engine.dispose() finishes its teardown and then throws this.
+    first.adapter.onPlaybackEnded = vi.fn((callback: unknown) => {
+      if (callback === null) throw new Error('adapter refused the detach');
+    });
+    const editor = await mountEditor({ adapter: first.adapter });
+    const firstEngine = editor.engine;
+    expect(firstEngine).not.toBeNull();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    editor.remove();
+
+    const messages = warn.mock.calls.map((call) => String(call[0]));
+    expect(messages).toContainEqual(expect.stringContaining('adapter refused the detach'));
+    expect(editor.engine).toBeNull();
+    expect(editor.adapter).toBeNull();
+    // The consumer's adapter was disposed all the same.
+    expect(first.adapter.dispose).toHaveBeenCalledTimes(1);
+
+    document.body.appendChild(editor);
+    await tick(2);
+    const second = makeFakeAdapter({ sampleRate: 44100 });
+    editor.adapter = second.adapter as unknown as PlayoutAdapter;
+    expect(editor.engine).not.toBeNull();
+    expect(editor.engine).not.toBe(firstEngine);
+    expect(editor.engine!.getState().sampleRate).toBe(44100);
   });
 
   it('sampleRate is the adapter context rate', async () => {

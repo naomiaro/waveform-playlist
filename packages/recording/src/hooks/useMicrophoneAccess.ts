@@ -34,16 +34,41 @@ export function useMicrophoneAccess(): UseMicrophoneAccessReturn {
   // runs (a child's effect, any layout effect) belongs to this mount.
   const mountEpochRef = useRef(0);
 
+  // Counts the device-list reads: a read knows whether it is the newest one made.
+  const enumerationRef = useRef(0);
+  // The read whose list is shown: a list from a read made before it is older news.
+  const shownReadRef = useRef(0);
+  // The error a failed read set, and which read: a good read made after it
+  // clears that error only (`error` also holds a refused request and a
+  // microphone that went away).
+  const enumerationErrorRef = useRef<{ error: Error; read: number } | null>(null);
+
   // Enumerate audio input devices — delegates to the framework-agnostic core
   // helper (redaction-aware fallback labels, SSR/insecure-context safe).
+  // Several reads can be in flight (the mount's, a `devicechange`'s, the one
+  // after a grant) and answer in any order. Newer information wins: a list is
+  // shown unless a list read after it is shown already, so a good list is not
+  // thrown away because a newer read failed; an error is set by the newest
+  // read made alone, and cleared by any good read made after the one that failed.
   const enumerateDevices = useCallback(async () => {
+    const read = ++enumerationRef.current;
     try {
       const { devices: audioInputs, hasLabels: labelled } = await enumerateMicrophones();
+      if (read < shownReadRef.current) return;
+      shownReadRef.current = read;
       setDevices(audioInputs);
       setHasLabels(labelled);
+      const failed = enumerationErrorRef.current;
+      if (failed && read > failed.read) {
+        enumerationErrorRef.current = null;
+        setError((current) => (current === failed.error ? null : current));
+      }
     } catch (err) {
       console.warn('[waveform-playlist] Failed to enumerate devices:', String(err));
-      setError(err instanceof Error ? err : new Error('Failed to enumerate devices'));
+      if (read !== enumerationRef.current) return;
+      const failure = err instanceof Error ? err : new Error('Failed to enumerate devices');
+      enumerationErrorRef.current = { error: failure, read };
+      setError(failure);
     }
   }, []);
 
@@ -118,6 +143,9 @@ export function useMicrophoneAccess(): UseMicrophoneAccessReturn {
         // stream that has been replaced since is not this hook's any more.
         const onEnded = () => {
           if (streamRef.current !== newStream) return;
+          // A stream with more tracks than the one that ended: the others
+          // would keep the microphone open for a stream nobody holds.
+          newStream.getTracks().forEach((track) => track.stop());
           streamRef.current = null;
           setStream(null);
           setError(

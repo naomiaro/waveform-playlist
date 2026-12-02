@@ -343,6 +343,193 @@ describe('SpectrogramSettingsModal: Apply changes only what was edited (#814)', 
     expect(onApply).not.toHaveBeenCalled();
   });
 
+  // Tracker #934: over a config without the field, the form shows the default,
+  // and a field set back to what the form showed is no edit either.
+  it('a checkbox toggled away and back over a config without the field is no edit', () => {
+    const { onApply, onClose } = renderModal({ config: {} });
+    const labels = screen.getByRole('checkbox') as HTMLInputElement;
+    expect(labels.checked).toBe(false);
+    fireEvent.click(labels);
+    fireEvent.click(labels);
+    apply();
+    expect(onApply).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('an FFT size changed and set back over an empty config is no edit (the hop size follows)', () => {
+    const { onApply, selects } = renderModal({ config: {} });
+    fireEvent.change(selects()[0], { target: { value: '4096' } });
+    fireEvent.change(selects()[0], { target: { value: '2048' } });
+    apply();
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it('an FFT size changed and set back over a config with no hop size is no edit', () => {
+    const { onApply, selects } = renderModal({ config: { fftSize: 4096 } });
+    fireEvent.change(selects()[0], { target: { value: '1024' } });
+    fireEvent.change(selects()[0], { target: { value: '4096' } });
+    apply();
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it('a Max Frequency typed back to the half sample rate it showed is no edit', () => {
+    const { onApply } = renderModal({ config: {}, sampleRate: 48000 });
+    fireEvent.change(maxFrequency(), { target: { value: '20000' } });
+    fireEvent.change(maxFrequency(), { target: { value: '24000' } });
+    apply();
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it('an emptied Max Frequency over a config that has none is no edit', () => {
+    const { onApply } = renderModal({ config: {}, sampleRate: 48000 });
+    fireEvent.change(maxFrequency(), { target: { value: '' } });
+    expect(maxFrequency().value).toBe('');
+    apply();
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it('a field set back to the default it showed is not written with another edit', () => {
+    const { onApply, selects, numbers } = renderModal({ config: { alpha: 0.6 } });
+    const labels = screen.getByRole('checkbox') as HTMLInputElement;
+    fireEvent.click(labels);
+    fireEvent.click(labels);
+    fireEvent.change(selects()[3], { target: { value: 'blackman' } });
+    fireEvent.change(selects()[3], { target: { value: 'hann' } }); // the default it showed
+    fireEvent.change(numbers()[3], { target: { value: '35' } }); // gain
+    apply();
+    expect(onApply.mock.lastCall?.[0]).toEqual({ alpha: 0.6, gainDb: 35 });
+  });
+
+  it('a default picked over a config that has another value is an edit', () => {
+    const { onApply, selects } = renderModal({ config: { windowFunction: 'hamming' } });
+    fireEvent.change(selects()[3], { target: { value: 'hann' } }); // the default
+    apply();
+    expect(onApply.mock.lastCall?.[0]).toEqual({ windowFunction: 'hann' });
+  });
+
+  // An unset hop size is drawn as a quarter of the FFT size Apply writes, so
+  // a hop size picked after an FFT-size change is an edit, also when it is a
+  // quarter of the config's FFT size.
+  const hopAfterFft = [
+    [{}, '4096', '512', { fftSize: 4096, hopSize: 512 }],
+    [{ fftSize: 4096 }, '2048', '1024', { fftSize: 2048, hopSize: 1024 }],
+    [{}, '1024', '512', { fftSize: 1024, hopSize: 512 }],
+  ] as const;
+  for (const [config, fft, hop, expected] of hopAfterFft) {
+    it(`over ${JSON.stringify(config)}, FFT ${fft} then hop ${hop} writes both`, () => {
+      const { onApply, selects } = renderModal({ config });
+      fireEvent.change(selects()[0], { target: { value: fft } });
+      fireEvent.change(selects()[1], { target: { value: hop } });
+      expect(selects()[1].value).toBe(hop);
+      apply();
+      expect(onApply.mock.lastCall?.[0]).toEqual(expected);
+    });
+  }
+
+  it('a hop size changed and set back over an empty config is no edit', () => {
+    const { onApply, selects } = renderModal({ config: {} });
+    fireEvent.change(selects()[1], { target: { value: '1024' } });
+    fireEvent.change(selects()[1], { target: { value: '512' } });
+    apply();
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it('an FFT size picked over an empty config is written with its hop size', () => {
+    const { onApply, selects } = renderModal({ config: {} });
+    fireEvent.change(selects()[0], { target: { value: '4096' } });
+    apply();
+    expect(onApply.mock.lastCall?.[0]).toEqual({ fftSize: 4096, hopSize: 1024 });
+  });
+
+  // Tracker #934: an emptied number field means unset, as Max Frequency does.
+  describe('an emptied number field', () => {
+    const full: SpectrogramConfig = { minFrequency: 100, rangeDb: 70, gainDb: 30, alpha: 0.6 };
+    const fields = [
+      ['Min Frequency (Hz)', 'minFrequency'],
+      ['Range (dB)', 'rangeDb'],
+      ['Gain (dB)', 'gainDb'],
+      ['Max Frequency (Hz)', 'maxFrequency'],
+    ] as const;
+
+    for (const [label, key] of fields) {
+      it(`${label}: stays empty while typing, and Apply leaves the field out`, () => {
+        const config = { ...full, maxFrequency: 18000 };
+        const { onApply } = renderModal({ config, sampleRate: 48000 });
+        const input = screen.getByLabelText(label) as HTMLInputElement;
+        fireEvent.change(input, { target: { value: '' } });
+        expect(input.value).toBe('');
+        apply();
+        const applied = onApply.mock.lastCall?.[0] as SpectrogramConfig;
+        expect(key in applied).toBe(false);
+        const { [key]: _removed, ...rest } = config;
+        expect(applied).toEqual(rest);
+      });
+    }
+
+    it('emptied over a config that has no value for it is no edit', () => {
+      const { onApply, numbers } = renderModal({ config: { alpha: 0.6 } });
+      for (const index of [0, 2, 3]) {
+        fireEvent.change(numbers()[index], { target: { value: '' } });
+        expect(numbers()[index].value).toBe('');
+      }
+      apply();
+      expect(onApply).not.toHaveBeenCalled();
+    });
+
+    it('emptied, then typed: the number typed is written', () => {
+      const { onApply, numbers } = renderModal({ config: full });
+      fireEvent.change(numbers()[3], { target: { value: '' } });
+      fireEvent.change(numbers()[3], { target: { value: '25' } });
+      expect(numbers()[3].value).toBe('25');
+      apply();
+      expect(onApply.mock.lastCall?.[0]).toEqual({ ...full, gainDb: 25 });
+    });
+
+    it('a zero typed is a value, not an emptied field', () => {
+      const { onApply, numbers } = renderModal({ config: full });
+      fireEvent.change(numbers()[3], { target: { value: '0' } });
+      expect(numbers()[3].value).toBe('0');
+      apply();
+      expect(onApply.mock.lastCall?.[0]).toEqual({ ...full, gainDb: 0 });
+    });
+  });
+
+  // Tracker #934: the form never shows a hop size the config does not hold.
+  describe('a hop size that is not one of the options', () => {
+    const hopOptions = (select: HTMLSelectElement) =>
+      Array.from(select.options, (o) => [o.value, o.textContent]);
+
+    it('is shown as an option of its own, and kept by an Apply of another edit', () => {
+      const config: SpectrogramConfig = { fftSize: 2048, hopSize: 300 };
+      const { onApply, selects, numbers } = renderModal({ config });
+      expect(selects()[1].value).toBe('300');
+      expect(hopOptions(selects()[1])[0]).toEqual(['300', '300 (custom)']);
+      expect(selects()[1].options).toHaveLength(5);
+      fireEvent.change(numbers()[3], { target: { value: '35' } }); // gain
+      apply();
+      expect(onApply.mock.lastCall?.[0]).toEqual({ ...config, gainDb: 35 });
+    });
+
+    it('goes when another hop size is picked, or the FFT size changes', () => {
+      const { selects } = renderModal({ config: { fftSize: 2048, hopSize: 300 } });
+      fireEvent.change(selects()[1], { target: { value: '1024' } });
+      expect(selects()[1].value).toBe('1024');
+      expect(selects()[1].options).toHaveLength(4);
+
+      cleanup();
+      const second = renderModal({ config: { fftSize: 2048, hopSize: 300 } });
+      fireEvent.change(second.selects()[0], { target: { value: '4096' } });
+      expect(second.selects()[1].value).toBe('1024');
+      expect(second.selects()[1].options).toHaveLength(4);
+    });
+
+    it('is not offered for a hop size that is one of the four', () => {
+      const { selects } = renderModal({ config: { fftSize: 2048, hopSize: 1024 } });
+      expect(selects()[1].value).toBe('1024');
+      expect(selects()[1].options).toHaveLength(4);
+    });
+  });
+
   it('offers no custom option for a named colour map', () => {
     const { selects } = renderModal({ colorMap: 'magma' });
     const texts = Array.from(selects()[5].options, (o) => o.textContent);

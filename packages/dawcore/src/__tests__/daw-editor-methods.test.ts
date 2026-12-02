@@ -126,4 +126,44 @@ describe('<daw-editor> methods call the arrangement (#848)', () => {
     editor.adapter = makeFakeAdapter().adapter;
     await expect(pending).resolves.toEqual(expect.any(String));
   });
+
+  // Tracker #934: a call made while detached waits for an adapter, as
+  // addTrack() without one does. (loadFiles() refuses a detached editor.)
+  it('an addClip made while the editor is detached waits for an adapter, then loads once', async () => {
+    const first = makeFakeAdapter();
+    const fetchStub = stubFetch({ '/detached.wav': 'ok' });
+    const mounted = await mountEditor({
+      adapter: first.adapter,
+      before: (e) => stubPeakPipeline(e),
+    });
+    editors.push(mounted);
+    const editor = mounted as unknown as Editor;
+    const id = await editor.addTrack({ name: 'A' });
+    editor.remove();
+    expect(editor.adapter).toBeNull();
+
+    let outcome = 'pending';
+    const pending = editor.addClip(id, { src: '/detached.wav' });
+    pending.then(
+      () => (outcome = 'resolved'),
+      () => (outcome = 'rejected')
+    );
+    await tick(3);
+    expect(outcome).toBe('pending');
+    // The clip is in the arrangement, loading; nothing was fetched for it.
+    expect(trackOf(editor, id)?.clips).toHaveLength(1);
+    expect(fetchStub).not.toHaveBeenCalledWith('/detached.wav', expect.anything());
+    expect(fetchStub).not.toHaveBeenCalledWith('/detached.wav');
+
+    document.body.appendChild(editor);
+    await tick(3);
+    expect(outcome).toBe('pending');
+
+    const second = makeFakeAdapter();
+    editor.adapter = second.adapter;
+    const clipId = await pending;
+    expect(trackOf(editor, id)?.clips.map((c) => c.id)).toEqual([clipId]);
+    expect(first.decodeCount('/detached.wav')).toBe(0);
+    expect(second.decodeCount('/detached.wav')).toBe(1);
+  });
 });

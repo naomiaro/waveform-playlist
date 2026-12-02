@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from 'vite
 import type { Mock } from 'vitest';
 import type { DawEditorElement } from '../elements/daw-editor';
 import { createTrack } from '@waveform-playlist/core';
+import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
 // Mock @dawcore/midi so we don't need a real binary fixture.
 vi.mock('@dawcore/midi', () => ({
@@ -85,7 +86,7 @@ describe('<daw-editor>.loadMidi', () => {
     mockParseMidiUrl.mockReset();
     mockParseMidiFile.mockReset();
     editor = document.createElement('daw-editor') as DawEditorElement;
-    editor.adapter = makeMockAdapter() as any;
+    editor.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
     document.body.appendChild(editor);
   });
 
@@ -296,7 +297,7 @@ describe('<daw-editor>.loadMidi', () => {
       expect(error).toBeInstanceOf(DOMException);
       expect((error as DOMException).name).toBe('AbortError');
       expect(waiting.tracks).toHaveLength(0);
-      waiting.adapter = makeMockAdapter() as any;
+      waiting.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
       await new Promise((r) => setTimeout(r, 0));
       expect(waiting.arrangement!.getTracks()).toHaveLength(0);
       waiting.remove();
@@ -361,7 +362,7 @@ describe('<daw-editor>.loadMidi and the undo history (#994)', () => {
   beforeEach(() => {
     mockParseMidiUrl.mockReset();
     editor = document.createElement('daw-editor') as DawEditorElement;
-    editor.adapter = makeMockAdapter() as any;
+    editor.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
     document.body.appendChild(editor);
   });
 

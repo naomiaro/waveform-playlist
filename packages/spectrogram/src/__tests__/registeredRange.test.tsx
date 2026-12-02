@@ -209,4 +209,66 @@ describe('SpectrogramProvider renders the range a canvas registered with (#812)'
     expect(fake.computeFFT).toEqual([]);
     expect(fake.renderChunks).toEqual([]);
   });
+
+  // Tracker #934: an undo (and a redo) of a trim. The tracks go back to the
+  // old range, the view takes down the canvases drawn for the trimmed clip and
+  // registers new ones for the old range (`SpectrogramChannel` keys them on it).
+  describe('an undo and a redo of a trim', () => {
+    const FULL = { offsetSamples: 0, durationSamples: 144_000 }; // 1440 px: two chunks
+    const TRIMMED = { offsetSamples: 24_000, durationSamples: 48_000 }; // 480 px: one chunk
+    const chunk = (chunkIndex: number, widthPx: number, range: typeof FULL) =>
+      registration({ canvasId: `c1-ch0-chunk${chunkIndex}`, chunkIndex, widthPx, ...range });
+    const fullChunks = [chunk(0, 1000, FULL), chunk(1, 440, FULL)];
+    const trimmedChunks = [chunk(0, 480, TRIMMED)];
+
+    /** The tracks change and, in the same commit, the view swaps the clip's canvases. */
+    async function commit(
+      view: Awaited<ReturnType<typeof mount>>,
+      range: typeof FULL,
+      gone: SpectrogramCanvasRegistration[],
+      drawn: SpectrogramCanvasRegistration[]
+    ) {
+      fake.timeline = { tracks: [makeTrack(range)], isReady: true };
+      await act(async () => {
+        view.rerender(
+          <SpectrogramProvider>
+            <div />
+          </SpectrogramProvider>
+        );
+        for (const reg of gone) fake.integration!.unregisterSpectrogramCanvas(reg.canvasId);
+        for (const reg of drawn) fake.integration!.registerSpectrogramCanvas(reg);
+      });
+      await act(async () => {});
+    }
+
+    const drawnIds = () => fake.renderChunks.flatMap((call) => call.canvasIds).sort();
+
+    it('an undo draws the clip for the range it had before the trim, on the new canvases', async () => {
+      const view = await mount(makeTrack(FULL));
+      for (const reg of fullChunks) await register(reg);
+      await commit(view, TRIMMED, fullChunks, trimmedChunks); // the trim
+      resetCalls();
+
+      await commit(view, FULL, trimmedChunks, fullChunks); // its undo
+
+      expect(fake.computeFFT.length).toBeGreaterThan(0);
+      for (const call of fake.computeFFT) expect(call).toEqual(FULL);
+      expect(drawnIds()).toEqual(['c1-ch0-chunk0', 'c1-ch0-chunk1']);
+    });
+
+    it('a redo draws the trimmed range again, and only the canvas the trimmed clip has', async () => {
+      const view = await mount(makeTrack(FULL));
+      for (const reg of fullChunks) await register(reg);
+      await commit(view, TRIMMED, fullChunks, trimmedChunks); // the trim
+      await commit(view, FULL, trimmedChunks, fullChunks); // its undo
+      resetCalls();
+
+      await commit(view, TRIMMED, fullChunks, trimmedChunks); // the redo
+
+      expect(fake.computeFFT.length).toBeGreaterThan(0);
+      for (const call of fake.computeFFT) expect(call).toEqual(TRIMMED);
+      // The second chunk went with the undone range: it is not drawn again.
+      expect(drawnIds()).toEqual(['c1-ch0-chunk0']);
+    });
+  });
 });
