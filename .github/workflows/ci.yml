@@ -72,6 +72,11 @@ jobs:
       - name: Run unit tests
         run: pnpm test:unit
 
+      # Not part of `test:unit`: the publish workflow runs that script, and
+      # the website must not be able to stop a publish.
+      - name: Run the website's plugin tests
+        run: pnpm test:website
+
   # Tone.js's stable line rarely releases; `next` is the 15.5.x prerelease
   # line that the `tone ^15.0.0` peer range also admits (#671). This job
   # compiles every package against its types and runs the unit tests,
