@@ -1,25 +1,30 @@
 {
-  "name": "standalone-midi-test",
+  "name": "@waveform-playlist/debug-standalone-midi",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
+  "description": "MIDI tracks in WebAudioProvider outside Docusaurus, for isolating rendering bugs.",
   "scripts": {
     "dev": "vite"
   },
   "dependencies": {
     "@dawcore/midi": "workspace:*",
+    "@dnd-kit/abstract": "^0.5.3",
+    "@dnd-kit/dom": "^0.5.3",
+    "@dnd-kit/react": "^0.5.3",
     "@waveform-playlist/browser": "workspace:*",
     "@waveform-playlist/core": "workspace:*",
     "@waveform-playlist/playout": "workspace:*",
     "@waveform-playlist/ui-components": "workspace:*",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "styled-components": "^6.1.14"
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "styled-components": "^6.0.0",
+    "tone": "^15.1.22"
   },
   "devDependencies": {
-    "@types/react": "^19.0.0",
-    "@types/react-dom": "^19.0.0",
-    "@vitejs/plugin-react": "^4.7.0",
-    "typescript": "^5.7.3",
-    "vite": "^6.4.1"
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.8"
   }
 }
