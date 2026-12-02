@@ -375,6 +375,7 @@ interface Arrangement {
   setTrackRecording(trackId: string, recording: boolean): void;
 
   // history
+  readonly undoLimit: number; // the undoLimit it was made with (default 100)
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   undo(): void;

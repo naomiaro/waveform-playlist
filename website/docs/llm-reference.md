@@ -1941,6 +1941,7 @@ interface Arrangement {
   readonly recordingTrackIds: ReadonlySet<string>;
 
   // history
+  readonly undoLimit: number;                           // The undoLimit it was made with (default 100); does not change
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   undo(): void;                                         // With a transaction open: aborts it first

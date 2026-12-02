@@ -52,7 +52,7 @@ describe('reorderTrack takes an integer index', () => {
   });
 
   it('through EditorEngine: throws before a statechange', () => {
-    const engine = new EditorEngine({ adapter: recordingAdapter().adapter });
+    const engine = new EditorEngine({ adapter: recordingAdapter() });
     engine.setTracks([track('A'), track('B')] as never);
     const onState = vi.fn();
     engine.on('statechange', onState);

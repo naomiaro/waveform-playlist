@@ -274,6 +274,12 @@ export interface Arrangement {
   setTrackRecording(trackId: string, recording: boolean): void;
 
   // history
+  /**
+   * How many undo steps the arrangement keeps: the `undoLimit` it was made
+   * with (`createArrangement({ undoLimit })`), 100 without one. It does not
+   * change; when the limit is reached the oldest step is dropped.
+   */
+  readonly undoLimit: number;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   /** With a transaction open: aborts it first. */

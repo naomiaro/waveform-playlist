@@ -413,7 +413,7 @@ import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
 
 const arrangement = createArrangement({
   tracks: [track], // the first tracks; not an undo step
-  undoLimit: 50,   // default 100
+  undoLimit: 50,   // default 100; read back as arrangement.undoLimit
 });
 
 const engine = new EditorEngine({ adapter, arrangement });
@@ -1230,6 +1230,7 @@ interface Arrangement {
   setTrackRecording(trackId: string, recording: boolean): void;
 
   // history
+  readonly undoLimit: number; // the undoLimit it was made with (default 100)
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   undo(): void;

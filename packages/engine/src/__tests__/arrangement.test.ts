@@ -7,6 +7,8 @@ import { createClip, createTrack } from '@waveform-playlist/core';
 import type { ClipTrack } from '@waveform-playlist/core';
 import { ArrangementImpl as Arrangement } from '../arrangement/Arrangement';
 import type { ArrangementChange, ArrangementTimeBase } from '../arrangement/Arrangement';
+import { createArrangement } from '../index';
+import type { Arrangement as PublicArrangement } from '../index';
 import { loaded } from './helpers/loadedTracks';
 
 const SAMPLE_RATE = 48000;
@@ -653,5 +655,24 @@ describe('Arrangement: onChange', () => {
     );
     arrangement.setTracks(fixture());
     expect(seen).toEqual([2, 1]);
+  });
+});
+
+describe('undoLimit is read back through the public interface (#934)', () => {
+  it('is the option, or 100 without one, and the history keeps to it', () => {
+    // Typed as the public interface: `pnpm typecheck` fails here if the member is not declared.
+    const limited: PublicArrangement = createArrangement({ undoLimit: 2 });
+    const byDefault: PublicArrangement = createArrangement();
+    expect(limited.undoLimit).toBe(2);
+    expect(byDefault.undoLimit).toBe(100);
+
+    limited.setTracks([{ ...createTrack({ name: 'A', clips: [] }), id: 'A' }]);
+    for (const name of ['b', 'c', 'd']) limited.updateTrack('A', (t) => ({ ...t, name }));
+    let steps = 0;
+    while (limited.canUndo) {
+      limited.undo();
+      steps++;
+    }
+    expect(steps).toBe(limited.undoLimit);
   });
 });
