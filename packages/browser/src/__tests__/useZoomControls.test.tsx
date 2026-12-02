@@ -51,9 +51,11 @@ describe('useZoomControls', () => {
     const arrived = new Promise<void>((resolve) => {
       release = resolve;
     });
+    // A promise React reads as settled already, so the first zoom draws at once.
+    const ready = Object.assign(Promise.resolve(), { status: 'fulfilled', value: undefined });
     /** Draws 1024 at once and suspends for any other zoom until `release()`. */
     const View: React.FC<{ samplesPerPixel: number }> = ({ samplesPerPixel }) => {
-      if (samplesPerPixel !== 1024) use(arrived);
+      use(samplesPerPixel === 1024 ? ready : arrived);
       return <span>zoom {samplesPerPixel}</span>;
     };
     let zoom: ZoomControls | undefined;
