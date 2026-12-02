@@ -80,6 +80,7 @@ import { forLoadedClips, tickPreparer, withClips } from './ticks';
 import {
   assertClipsOfTrackKind,
   assertFiniteNumber,
+  assertInteger,
   assertUniqueClipIds,
   assertNoOverlappingClips,
   assertUniqueTrackIds,
@@ -603,9 +604,12 @@ export class ArrangementImpl implements Arrangement {
 
   /**
    * Move a track to a new position in the track order. Purely organizational —
-   * track order is not audible.
+   * track order is not audible. `toIndex` is an integer: anything else throws
+   * a `TypeError` before anything changes, also for an id no track has. An
+   * integer outside the order is the first or the last place.
    */
   reorderTrack(trackId: string, toIndex: number): void {
+    assertInteger(toIndex, 'reorderTrack: toIndex');
     const fromIndex = this._tracks.findIndex((t) => t.id === trackId);
     if (fromIndex === -1) return;
     const clamped = Math.max(0, Math.min(toIndex, this._tracks.length - 1));

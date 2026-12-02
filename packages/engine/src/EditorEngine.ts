@@ -258,7 +258,8 @@ export class EditorEngine {
    * Move a track to a new position in the track order. Purely organizational —
    * track order is not audible (adapter nodes are keyed by track id), so the
    * adapter is deliberately NOT called: a setTracks() here would rebuild
-   * playout and interrupt playback for a visual-only change.
+   * playout and interrupt playback for a visual-only change. `toIndex` is
+   * an integer (the arrangement throws a `TypeError` for anything else).
    */
   reorderTrack(trackId: string, toIndex: number): void {
     this._arrangement.reorderTrack(trackId, toIndex);

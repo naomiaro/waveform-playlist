@@ -175,7 +175,9 @@ engine.removeTrack(trackId: string): void;
 // Without one: send the current track to the adapter again.
 engine.updateTrack(trackId: string, track?: ClipTrack): void;
 
-// Move a track to another place in the order (not audible; the adapter is not called)
+// Move a track to another place in the order (not audible; the adapter is not called).
+// toIndex is an integer: one outside the order is the first or the last place;
+// anything else (NaN, an infinity, a fraction, a string) throws a TypeError.
 engine.reorderTrack(trackId: string, toIndex: number): void;
 
 // Select a track (no-op if already selected)

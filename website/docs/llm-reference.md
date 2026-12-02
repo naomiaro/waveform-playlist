@@ -480,7 +480,8 @@ interface EditorControlsContextValue {
 
   /** Move a track to a new index in the vertical track order. Purely
    *  organizational — playback is not interrupted. An undo step of the
-   *  arrangement (#812). */
+   *  arrangement (#812). `toIndex` is an integer: one outside the order is
+   *  the first or the last place, anything else throws a `TypeError`. */
   reorderTrack: (trackId: string, toIndex: number) => void;
 
   /** INTERNAL wiring for ClipInteractionProvider: publishes/clears the live
