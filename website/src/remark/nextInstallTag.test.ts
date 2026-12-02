@@ -1,5 +1,5 @@
 // Run with: node --test website/src/remark/nextInstallTag.test.ts
-// (website's `test` script, so `pnpm test:unit` at the root runs it too).
+// (website's `test` script; at the root `pnpm test:website`, not part of `pnpm test:unit`).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import remarkNextInstallTag, { tagInstallCommands } from './nextInstallTag.ts';
