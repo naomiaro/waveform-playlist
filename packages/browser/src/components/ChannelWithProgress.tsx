@@ -127,8 +127,7 @@ const ClipProgress: React.FC<ClipProgressProps> = ({
 }) => {
   const progressRef = useRef<HTMLDivElement>(null);
   const callbackId = useId();
-  const { currentTimeRef, visualTimeRef, registerFrameCallback, unregisterFrameCallback } =
-    usePlaybackRefs();
+  const { visualTimeRef, registerFrameCallback, unregisterFrameCallback } = usePlaybackRefs();
   const { isPlaying } = useIsPlaying();
   // Subscribed for the re-render only: the effect below reads the refs.
   useCurrentTime();
@@ -170,7 +169,7 @@ const ClipProgress: React.FC<ClipProgressProps> = ({
   // whenever the resting position changes.
   useEffect(() => {
     if (!isPlaying && progressRef.current) {
-      const currentTime = visualTimeRef.current ?? currentTimeRef.current ?? 0;
+      const currentTime = visualTimeRef.current;
       const ratio = playedRatio(currentTime, sampleRate, clipStartSample, clipDurationSamples);
       progressRef.current.style.transform = `scaleX(${ratio})`;
     }

@@ -464,8 +464,8 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // else the cursor, else the centre (#828; `zoomAnchorX`).
   const getZoomAnchorTimes = useCallback(
     () => ({
-      selectionStart: selectionStartRef.current ?? 0,
-      selectionEnd: selectionEndRef.current ?? 0,
+      selectionStart: selectionStartRef.current,
+      selectionEnd: selectionEndRef.current,
       cursorTime: visualTimeRef.current,
     }),
     [selectionStartRef, selectionEndRef]
@@ -536,8 +536,8 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
 
   // Cross-hook concern: reads selection refs to set loop region
   const setLoopRegionFromSelection = useCallback(() => {
-    const start = selectionStartRef.current ?? 0;
-    const end = selectionEndRef.current ?? 0;
+    const start = selectionStartRef.current;
+    const end = selectionEndRef.current;
     if (start !== end && end > start) {
       setLoopRegion(start, end);
     }
@@ -585,8 +585,8 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
           'Falling back to manual elapsed time (loop wrapping will not work).'
       );
     }
-    const elapsed = getAudioContextTime() - (playbackStartTimeRef.current ?? 0);
-    return (audioStartPositionRef.current ?? 0) + elapsed;
+    const elapsed = getAudioContextTime() - playbackStartTimeRef.current;
+    return audioStartPositionRef.current + elapsed;
   }, [getAudioContextTime, engineRef]);
 
   // Pair-write helper for the dual-ref pattern. Storage stays raw on
@@ -661,10 +661,10 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   useLayoutEffect(() => {
     followersRef.current = {
       seed: (engine) => {
-        engine.setSelection(selectionStartRef.current ?? 0, selectionEndRef.current ?? 0);
-        engine.setLoopRegion(loopStartRef.current ?? 0, loopEndRef.current ?? 0);
+        engine.setSelection(selectionStartRef.current, selectionEndRef.current);
+        engine.setLoopRegion(loopStartRef.current, loopEndRef.current);
         if (isLoopEnabledRef.current) engine.setLoopEnabled(true);
-        engine.setMasterVolume(masterVolumeRef.current ?? 1.0);
+        engine.setMasterVolume(masterVolumeRef.current);
         if (selectedTrackIdRef.current) engine.selectTrack(selectedTrackIdRef.current);
       },
       follow: (engine) => {
@@ -946,8 +946,8 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       const endTime = playDuration !== undefined ? actualStartTime + playDuration : undefined;
 
       // Is this the highlighted selection being played?
-      const selectionStartNow = selectionStartRef.current ?? 0;
-      const selectionEndNow = selectionEndRef.current ?? 0;
+      const selectionStartNow = selectionStartRef.current;
+      const selectionEndNow = selectionEndRef.current;
       // It may start inside the selection (resuming after a pause) but always
       // runs to the selection's end.
       isSelectionPlayRef.current =
@@ -1159,7 +1159,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       // highlighted range is played start to end, as the Play button would
       // (looping on: open-ended, the transport's loop handles the bounds). A
       // plain cursor move carries on open-ended from the new position.
-      const playsRange = end > start && !(isLoopEnabledRef.current ?? false);
+      const playsRange = end > start && !isLoopEnabledRef.current;
       const endTime = playsRange ? end : undefined;
 
       // Whatever bounded play was running or queued (a selection, an

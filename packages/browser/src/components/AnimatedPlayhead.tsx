@@ -39,8 +39,7 @@ export const AnimatedPlayhead: React.FC<AnimatedPlayheadProps> = ({ color = '#ff
   // and the registry keeps one callback per id.
   const frameCallbackId = useId();
 
-  const { currentTimeRef, visualTimeRef, registerFrameCallback, unregisterFrameCallback } =
-    usePlaybackRefs();
+  const { visualTimeRef, registerFrameCallback, unregisterFrameCallback } = usePlaybackRefs();
   const { isPlaying } = useIsPlaying();
   // Subscribed for the re-render only: the resting-position effect below
   // reads the refs.
@@ -71,7 +70,7 @@ export const AnimatedPlayhead: React.FC<AnimatedPlayheadProps> = ({ color = '#ff
   // (the pause/seek paths sync visualTimeRef when they update currentTimeRef).
   useEffect(() => {
     if (!isPlaying && playheadRef.current) {
-      const time = visualTimeRef.current ?? currentTimeRef.current ?? 0;
+      const time = visualTimeRef.current;
       const position = (time * sampleRate) / samplesPerPixel;
       playheadRef.current.style.transform = `translate3d(${position}px, 0, 0)`;
     }

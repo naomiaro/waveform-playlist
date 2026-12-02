@@ -112,7 +112,6 @@ const MarkerLine = styled.div<{ $color: string }>`
 export const PlayheadWithMarker: React.FC<PlayheadProps> = ({
   color = '#ff0000',
   isPlaying,
-  currentTimeRef,
   visualTimeRef,
   samplesPerPixel,
   sampleRate,
@@ -128,7 +127,7 @@ export const PlayheadWithMarker: React.FC<PlayheadProps> = ({
         // position at rest; under MediaElementProvider the same ref as
         // currentTimeRef. The provider updates it on every frame of playback
         // and on seek and stop (on pause too under WebAudioProvider).
-        const time = visualTimeRef.current ?? currentTimeRef.current ?? 0;
+        const time = visualTimeRef.current;
         const pos = (time * sampleRate) / samplesPerPixel;
         containerRef.current.style.transform = `translate3d(${pos}px, 0, 0)`;
       }
@@ -150,12 +149,12 @@ export const PlayheadWithMarker: React.FC<PlayheadProps> = ({
         animationFrameRef.current = null;
       }
     };
-  }, [isPlaying, sampleRate, samplesPerPixel, currentTimeRef, visualTimeRef]);
+  }, [isPlaying, sampleRate, samplesPerPixel, visualTimeRef]);
 
   // Update position when stopped (for seeks)
   useEffect(() => {
     if (!isPlaying && containerRef.current) {
-      const time = visualTimeRef.current ?? currentTimeRef.current ?? 0;
+      const time = visualTimeRef.current;
       const pos = (time * sampleRate) / samplesPerPixel;
       containerRef.current.style.transform = `translate3d(${pos}px, 0, 0)`;
     }

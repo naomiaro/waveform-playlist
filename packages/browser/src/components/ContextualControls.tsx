@@ -86,13 +86,13 @@ export const AudioPosition: React.FC<{ className?: string }> = ({ className }) =
   // Update when stopped (for seeks)
   useEffect(() => {
     if (!isPlaying && timeRef.current) {
-      timeRef.current.textContent = formatTime(currentTimeRef.current ?? 0, format);
+      timeRef.current.textContent = formatTime(currentTimeRef.current, format);
     }
   });
 
   return (
     <PositionDisplay ref={timeRef} className={className} aria-label="Audio position">
-      {formatTime(currentTimeRef.current ?? 0, format)}
+      {formatTime(currentTimeRef.current, format)}
     </PositionDisplay>
   );
 };
