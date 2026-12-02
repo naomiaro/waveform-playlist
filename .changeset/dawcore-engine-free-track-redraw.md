@@ -2,4 +2,4 @@
 '@dawcore/components': patch
 ---
 
-Fix stale track order in the controls column and timeline after reparenting `<daw-editor>` without a new adapter.
+Fix stale track order in the controls column and timeline, and a stale timeline length after a clip change, in a `<daw-editor>` that has no engine (reparented without a new adapter, or given no adapter yet).
