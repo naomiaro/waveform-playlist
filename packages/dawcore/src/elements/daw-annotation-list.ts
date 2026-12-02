@@ -73,7 +73,7 @@ export class DawAnnotationListElement extends LitElement {
    *  editor — reset alongside `_warnedMissing` on `for` change so a
    *  retargeted list can warn again for its new target. */
   private _warnedNoEditorForBars = false;
-  /** Waiting for <daw-editor> to be defined, to draw bars (#981); ends with the connection. */
+  /** A wait for <daw-editor> to be defined is registered (#981): one per connection. */
   private _awaitingEditor = false;
   /** Set around `_cancelEdit`'s `span.blur()` so the resulting synchronous
    *  blur event doesn't re-enter `_commitEdit` (cancel already restores the
@@ -321,8 +321,13 @@ export class DawAnnotationListElement extends LitElement {
 
   /** Formats a row's times span per `timeDisplay`. `'bars'` resolves the
    *  host editor once (shared across all rows in a render) and falls back
-   *  to time display, warning once, when no editor is found. */
-  private _formatTimes(a: AnnotationData, editor: AnnotationListHostEditor | null): string {
+   *  to time display, warning once, when no editor is found; without the
+   *  warning while the track's editor is not defined yet (`editorPending`). */
+  private _formatTimes(
+    a: AnnotationData,
+    editor: AnnotationListHostEditor | null,
+    editorPending: boolean
+  ): string {
     if (this.timeDisplay === 'bars') {
       if (editor) {
         const ticks = isTickBased(a);
@@ -332,7 +337,7 @@ export class DawAnnotationListElement extends LitElement {
         const end = ticksToBarBeat(endTick, editor._meterEntries, editor.ppqn);
         return start.bar + '.' + start.beat + ' – ' + end.bar + '.' + end.beat;
       }
-      if (!this._warnedNoEditorForBars && !this._awaitingEditor) {
+      if (!this._warnedNoEditorForBars && !editorPending) {
         console.warn(
           '[dawcore] <daw-annotation-list for="' +
             this.for +
@@ -403,6 +408,9 @@ export class DawAnnotationListElement extends LitElement {
     const activeId = track?.activeAnnotationId ?? null;
     const editable = track?.editable ?? false;
     const editor = this.timeDisplay === 'bars' && track ? this._barsEditor(track) : null;
+    // Its editor is not defined yet: times without the no-editor warning (#981).
+    const editorPending = editor === null && track !== null && editorNotDefinedYet(track);
+    const timesOf = (a: AnnotationData) => this._formatTimes(a, editor, editorPending);
     return html`
       ${repeat(
         annotations,
@@ -430,7 +438,7 @@ export class DawAnnotationListElement extends LitElement {
               this._onRowClick(a);
             }}
           >
-            <span class="annotation-row-times"> ${this._formatTimes(a, editor)} </span>
+            <span class="annotation-row-times"> ${timesOf(a)} </span>
             <span
               class="annotation-row-text"
               data-id=${a.id}

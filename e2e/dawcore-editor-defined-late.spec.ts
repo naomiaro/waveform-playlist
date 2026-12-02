@@ -4,14 +4,18 @@
  *
  * - Defined late: the page defines the data elements first, their connected
  *   events go out while the editor is a plain element, and the editor is
- *   defined later. Only the connect-time lookup registers them.
+ *   defined in a later task. Only the connect-time lookup registers them.
  * - Defined together: the package entry from a module script, the common
  *   load. It defines <daw-clip> and <daw-track> before <daw-editor> in one
  *   task, so the connect-time lookup registers the tracks first and their
  *   clips' own deferred events arrive after: each clip enters once.
+ * - Set with innerHTML into the page, everything defined: Chromium connects
+ *   the editor before its children are upgraded, so the lookup must skip
+ *   them (they announce themselves when they upgrade).
  *
- * What happy-dom cannot show: a browser upgrades the editor inside
- * `customElements.define()`, in a later task than the children's events.
+ * Why a browser run as well: the real module loading, the package entry's
+ * definition order, and a browser's parent-first connectedCallback order
+ * (happy-dom runs the children first).
  *
  * Runs against the dawcore-native Vite example (started by
  * `playwright.config.ts`, port 5273 by default; see dawcore-spectrogram.spec.ts):
@@ -80,5 +84,34 @@ test.describe('dawcore: the editor finds its children on connect (#981)', () => 
     const premise = await openFixture(page, '?together');
     expect(premise.tracksDefinedFirst).toBe(true);
     await expectEverythingOnce(page);
+  });
+
+  test('markup set with innerHTML registers its children once, without errors', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await openFixture(page, '?together');
+    const state = await page.evaluate(async () => {
+      const host = document.createElement('div');
+      document.body.append(host);
+      host.innerHTML =
+        '<daw-editor id="second">' +
+        '<daw-track name="Second"></daw-track>' +
+        '<daw-annotation-track><daw-annotation start="0" end="1">A</daw-annotation></daw-annotation-track>' +
+        '</daw-editor>';
+      const second = document.getElementById('second') as HTMLElement & {
+        tracks: unknown[];
+        updateComplete: Promise<boolean>;
+      };
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await second.updateComplete;
+      return {
+        tracks: second.tracks.length,
+        lanes: second.shadowRoot?.querySelectorAll('.annotation-lane').length ?? 0,
+      };
+    });
+    expect(state).toEqual({ tracks: 1, lanes: 1 });
+    expect(errors).toEqual([]);
   });
 });

@@ -71,7 +71,7 @@ A number attribute that is invalid draws its default or is ignored: see [Number 
 | `daw-seek`               | `{ time: number }`                                                      | Cursor position changed                                                                                        |
 | `daw-selection`          | `{ start, end }`                                                        | Selection region changed                                                                                       |
 | `daw-track-select`       | `{ trackId }`                                                           | Track selected: a timeline click, a pointerdown or focus in its strip or its custom controls row, or `selectedTrackId` set (not on a clear) |
-| `daw-track-connected`    | `{ trackId }`                                                           | Track element connected to DOM                                                                                 |
+| `daw-track-connected`    | `{ trackId, element }`                                                  | Track element connected to DOM                                                                                 |
 | `daw-track-ready`        | `{ trackId }`                                                           | The track's audio has loaded (its peaks are drawn a moment later), or the track asked for no audio. Fires again each time the track has loaded again after loading or failing (a clip added later, `retryTrack`) |
 | `daw-track-error`        | `{ trackId, error }`                                                    | Every clip of the track failed to load (or was refused for its kind). The track stays in the editor; its clip is drawn failed where its length is known |
 | `daw-clip-ready`         | `{ trackId, clipId }`                                                   | A clip's audio has loaded |
@@ -540,7 +540,7 @@ Starts/stops recording on the selected track. Requires `recordingStream` to be s
 
 ### `<daw-keyboard-shortcuts>`
 
-Render-less element that adds keyboard shortcuts to the editor. Must be a direct child of `<daw-editor>`. Inside an editor that is not defined yet, the preset shortcuts start once it is (#981); `customShortcuts` work from the start.
+Render-less element that adds keyboard shortcuts to the editor. Must be inside a `<daw-editor>` (it finds it with `closest()`). Inside an editor that is not defined yet, the preset shortcuts start once it is (#981); `customShortcuts` work from the start.
 
 **Attributes:**
 
@@ -619,7 +619,7 @@ A number attribute keeps the page's text: no element writes it back, and `getAtt
 
 1. Import `@dawcore/components` registers all custom elements. A `<daw-editor>` owns an arrangement (`createArrangement()` from `@waveform-playlist/engine`) from the moment it is created.
 2. Setting `editor.adapter` on a connected editor (or connecting an editor that has one) builds the `EditorEngine` on that arrangement. Without an adapter, tracks wait.
-3. `<daw-track>` connects to the DOM → dispatches `daw-track-connected` → enters the arrangement at its DOM position, each audio `<daw-clip>` as a loading clip. The arrangement fetches and decodes; `daw-clip-ready` / `daw-track-ready` (or `daw-clip-error` / `daw-track-error`) follow. The order of definition does not matter (#981): a `<daw-editor>` defined after its children (a page that imports the data elements first, or whose editor script loads later) registers the `<daw-track>` and `<daw-annotation-track>` elements already inside it when it connects. Until then the editor is a plain element and counts as no editor: `<daw-annotation-track>`'s `playActive()` warns that it is not defined yet, the `<daw-track>` effects methods throw (`effects` is `[]`), and `<daw-keyboard-shortcuts>` and a `<daw-annotation-list time-display="bars">` wait for the definition.
+3. `<daw-track>` connects to the DOM → dispatches `daw-track-connected` → enters the arrangement at its DOM position, each audio `<daw-clip>` as a loading clip. The arrangement fetches and decodes; `daw-clip-ready` / `daw-track-ready` (or `daw-clip-error` / `daw-track-error`) follow. Whether `<daw-editor>` is defined before or after its `<daw-track>` and `<daw-annotation-track>` children no longer matters (#981): an editor defined in a later task (a page that defines the data elements in an earlier script, or whose editor script loads later) registers the ones already inside it when it connects, and an `editor.arrangement` set before the definition is played. Until then the editor is a plain element and counts as no editor: `<daw-annotation-track>`'s `playActive()` warns that it is not defined yet, the `<daw-track>` effects methods throw (`effects` is `[]`, `getEffectsState()` resolves `[]`), and `<daw-keyboard-shortcuts>` and a `<daw-annotation-list time-display="bars">` wait for the definition.
 4. A clip still loading is drawn dimmed where its length is known (a `duration`, or its `peaks-src` `.dat`); a clip whose audio failed stays, drawn failed where its length is known, until `retryTrack(trackId)` loads it or the app removes the track.
 5. Waveforms render from peaks as each clip loads (no play required)
 6. First play click resumes `AudioContext` (user gesture requirement)

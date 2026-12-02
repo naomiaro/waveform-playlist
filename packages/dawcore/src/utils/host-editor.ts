@@ -1,10 +1,11 @@
 /**
  * The `<daw-editor>` around a data element or control, found by
  * `closest('daw-editor')`. Before `<daw-editor>` is defined (a page that
- * imports the other elements first, or whose editor script loads later) that
- * is a plain element without the editor's methods (#981). It counts as no
- * editor: a call warns or throws as with none, and an element that holds the
- * editor waits for the definition (`whenEditorDefined`).
+ * defines the other elements in an earlier script, or whose editor script
+ * loads later) that is a plain element without the editor's methods (#981).
+ * It counts as no editor: a call warns or throws as with none, and an
+ * element that holds the editor waits for the definition
+ * (`whenEditorDefined`).
  *
  * Duck-typed on a method the caller needs, as `linkHostOf` and
  * `trackControlHostOf` are: an editor defined but not upgraded (in a tree

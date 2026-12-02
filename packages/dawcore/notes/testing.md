@@ -4,6 +4,8 @@ Notes of dawcore Package (`@dawcore/components`), moved out of the package's `CL
 
 **Testing gotchas:**
 
+- **happy-dom 21 and element upgrades (#981, run):** `customElements.define()` upgrades the connected elements of that name at once, as a browser does, before any `whenDefined()` callback; `customElements.upgrade()` is a no-op (an empty stub). An element created before its definition and connected later upgrades when it connects. `connectedCallback` runs children-first, where a browser runs the parent first, so an editor's connect-time lookup always meets connected children in a unit test; and `attributeChangedCallback` is not called at an upgrade. A browser order belongs in an e2e test (`e2e/dawcore-editor-defined-late.spec.ts` sets markup with `innerHTML`, where Chromium connects the editor before its children upgrade).
+
 - `isConnected` is a readonly getter in happy-dom — cannot be set via `Object.assign` on elements. Append the element to `document.body` instead.
 - Mocks for async functions (e.g., `resumeGlobalAudioContext`) must return `Promise.resolve()`, not `undefined`. Calling `.catch()` on `undefined` crashes.
 - `canvas.getContext('2d')` returns `null` in happy-dom. Tests must mock it: `vi.spyOn(canvas, 'getContext').mockReturnValue(mockCtx as any)` where `mockCtx` has `clearRect`, `resetTransform`, `scale`, `fillStyle`, `fillRect` as `vi.fn()`.

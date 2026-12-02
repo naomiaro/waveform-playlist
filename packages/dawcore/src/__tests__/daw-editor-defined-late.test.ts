@@ -1,7 +1,15 @@
 /**
- * A <daw-editor> defined after its children connected (#981): a page that
- * imports the data elements before the editor, or whose editor script loads
- * later. Until then the editor's children are inside a plain element.
+ * A <daw-editor> defined in a later task than its children connected (#981):
+ * a page that defines the data elements in an earlier script than the
+ * editor, or whose editor script loads later. Until then the editor's
+ * children are inside a plain element.
+ *
+ * happy-dom 21 upgrades a connected element inside `define()`, as a browser
+ * does (its `customElements.upgrade()` is a no-op), so importing the editor
+ * partway through the file is the late definition. It runs connectedCallback
+ * children-first, where a browser runs the parent first: the editor's
+ * connect-time lookup always meets connected children here (the browser
+ * order is e2e/dawcore-editor-defined-late.spec.ts).
  *
  * - Calls into the plain element behave as with no editor (#981): no
  *   TypeError from a method the plain element does not have.
@@ -48,7 +56,11 @@ beforeAll(async () => {
     '</daw-annotation-track>' +
     '<daw-keyboard-shortcuts playback></daw-keyboard-shortcuts>' +
     '</daw-editor>' +
-    '<daw-annotation-list for="sections" time-display="bars"></daw-annotation-list>';
+    '<daw-annotation-track id="loose">' +
+    '<daw-annotation id="outro" start="2" end="3">Outro</daw-annotation>' +
+    '</daw-annotation-track>' +
+    '<daw-annotation-list for="sections" time-display="bars"></daw-annotation-list>' +
+    '<daw-annotation-list id="retargeted" for="sections" time-display="bars"></daw-annotation-list>';
   editor = document.querySelector('daw-editor') as DawEditorElement;
   track = document.querySelector('daw-track') as DawTrackElement;
   annotationTrack = document.querySelector('daw-annotation-track') as DawAnnotationTrackElement;
@@ -107,22 +119,22 @@ describe('before <daw-editor> is defined', () => {
     expect(list.shadowRoot?.textContent).toContain('0:00.000');
     expect(plainWarnings).not.toContainEqual(expect.stringMatching(/found no parent <daw-editor>/));
   });
+
+  it('a bars-mode list moved to a track in no editor warns while the other editor is pending', async () => {
+    const retargeted = document.getElementById('retargeted') as DawAnnotationListElement;
+    await retargeted.updateComplete;
+    retargeted.setAttribute('for', 'loose');
+    await retargeted.updateComplete;
+    expect(plainWarnings).toContainEqual(
+      expect.stringMatching(/for="loose" time-display="bars"> found no parent <daw-editor>/)
+    );
+  });
 });
 
 describe('once <daw-editor> is defined', () => {
   beforeAll(async () => {
-    // A browser upgrades the editor inside define(), before any
-    // whenDefined() callback runs; happy-dom upgrades only on connect.
-    const define = customElements.define.bind(customElements);
-    const spy = vi.spyOn(customElements, 'define').mockImplementation((name, ctor, options) => {
-      define(name, ctor, options);
-      if (name === 'daw-editor') customElements.upgrade(document.body);
-    });
-    try {
-      await import('../elements/daw-editor');
-    } finally {
-      spy.mockRestore();
-    }
+    // define() upgrades the connected editor, before any whenDefined() callback runs.
+    await import('../elements/daw-editor');
     expect(editor.constructor).toBe(customElements.get('daw-editor'));
     await editor.updateComplete;
   });
@@ -137,9 +149,9 @@ describe('once <daw-editor> is defined', () => {
     expect(lanes.length).toBe(1);
   });
 
-  it('registers each child once when their own events arrive later', async () => {
+  it('a track taken out and put back after the definition is registered once', async () => {
     track.remove();
-    editor.prepend(track); // a reconnect announces the track again
+    editor.prepend(track); // its event comes on top of the editor's own registration
     await nextTask();
     await editor.updateComplete;
     expect(editor.tracks.map((t) => t.trackId)).toEqual([track.trackId]);

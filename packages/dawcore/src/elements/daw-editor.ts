@@ -744,7 +744,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * built on the new arrangement. Refused (with a warning) during a take.
    * The editor never disposes or clears an arrangement it was handed.
    * Throws a `TypeError` for a value that is not an arrangement.
+   *
+   * A Lit property with no accessor of Lit's own (#981): a value set while
+   * the editor was not defined yet is replayed through the setter at the
+   * first update, as `selectedTrackId` is; a plain accessor stayed shadowed
+   * by that own property.
    */
+  @property({ attribute: false, noAccessor: true })
   get arrangement(): Arrangement {
     return this._arrangement;
   }

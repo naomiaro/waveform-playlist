@@ -1546,7 +1546,7 @@ Number attributes (#980): the attribute keeps the page's text whatever it holds.
 | The page… | Result | Undo / Redo |
 |---|---|---|
 | appends a `<daw-track>` | It enters the arrangement at the next flush, in DOM position, its `<daw-clip>` children read then | One undo step (except at page load: tracks entering an empty history make none) |
-| defines `<daw-editor>` after its children connected (#981) | The editor registers the `<daw-track>` and `<daw-annotation-track>` elements already inside it when it connects, as if each had just been appended | As at page load |
+| defines `<daw-editor>` in a later task than its children connected (#981) | The editor registers the `<daw-track>` and `<daw-annotation-track>` elements already inside it when it connects, as if each had just been appended | As at page load |
 | appends a `<daw-clip>` to a live track | A loading clip (a loaded one for MIDI) enters the track; one that would overlap a clip of the track is refused (`daw-clip-error`, #859) | One step (none when refused) |
 | appends a `<daw-clip>` to a pending track | Read when the track enters | Part of the track's entry |
 | appends a `<daw-clip>` to a detached track | Never enters, also after a Redo; warns; `:state(detached)` | None |
@@ -1657,7 +1657,7 @@ console.log(editor.engine); // EditorEngine
 
 ### Declarative DOM Mutation
 
-Appending a `<daw-track>` element to a connected `<daw-editor>` is fully supported. The track element fires a `daw-track-connected` event on `connectedCallback` (deferred via `setTimeout(0)`); the editor reads the descriptor and enters the track into its arrangement at its DOM position, where its audio loads. The editor also registers the upgraded `<daw-track>` and `<daw-annotation-track>` elements already inside it when it connects (#981): an editor defined after its children missed their events, sent while it was a plain element. Both paths are idempotent, and a child whose own definition has not loaded yet announces itself when it upgrades.
+Appending a `<daw-track>` element to a connected `<daw-editor>` is fully supported. The track element fires a `daw-track-connected` event on `connectedCallback` (deferred via `setTimeout(0)`); the editor reads the descriptor and enters the track into its arrangement at its DOM position, where its audio loads. The editor also registers the upgraded `<daw-track>` and `<daw-annotation-track>` elements already inside it when it connects (#981): an editor defined in a later task than its children missed their events, sent while it was a plain element. Both paths are idempotent, and a child whose own definition has not loaded yet announces itself when it upgrades.
 
 ```javascript
 const t = document.createElement('daw-track');
