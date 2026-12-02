@@ -2792,7 +2792,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const arrangement = this._arrangementOf(trackId);
     const atLoad =
       this._clipsPlainAtEntry.has(clipEl) && !arrangement.canUndo && !arrangement.canRedo;
-    this._clipsPlainAtEntry.delete(clipEl);
     this._loadAndAppendClip(trackId, this._readClipDescriptor(clipEl));
     if (atLoad) arrangement.clearHistory();
   };
@@ -2897,6 +2896,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return true;
   }
   private _onClipRemovedFromDom(clipEl: DawClipElement) {
+    // Removed while plain: put back, it is an append like any other (#989).
+    this._clipsPlainAtEntry.delete(clipEl);
     const clipId = clipEl.clipId;
     // A <daw-clip> declares the own arrangement (P7), also while a handed-in
     // one is played, which may share its ids (#966).
@@ -3326,7 +3327,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * `<daw-clip>` elements that were not defined yet when their track was
    * read (#981): when one arrives from its own event, it gets the page
-   * tracks' history rule (`_onClipConnected`). Used once.
+   * tracks' history rule (`_onClipConnected`). Dropped when the element
+   * leaves the editor (`_onClipRemovedFromDom`), so a script that appends it
+   * again makes an undo step (#989). Kept otherwise: once taken, the clip
+   * comes back to `_onClipConnected` only by a move (`_rehomeClip`) or as
+   * a clip already taken, neither of which reaches the rule.
    */
   private _clipsPlainAtEntry = new WeakSet<Element>();
   private _readTrackDescriptor(trackEl: DawTrackElement): StoredTrackDescriptor {

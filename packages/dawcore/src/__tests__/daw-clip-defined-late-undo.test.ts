@@ -2,54 +2,150 @@
  * A <daw-clip> not defined yet when its <daw-track> entered arrives from its
  * own event once defined (#981). It is part of the page's load, so it gets
  * the page tracks' history rule (maintainer's choice, #989): entering an
- * empty history it makes no undo step. A clip a script appends afterwards
- * is one step, as before.
+ * empty history it makes no undo step; after an edit (or with something to
+ * redo) it is one, like any append. The mark is used once: the same element
+ * put back by a script is an ordinary append.
  *
- * A MIDI track: happy-dom calls no attributeChangedCallback at an upgrade
- * (notes/testing.md), so the late clip's properties get no values from its
- * attributes, and an empty MIDI clip
- * is valid there (on an audio track it would be refused for having no
- * source). The Chromium run with sources is
+ * MIDI tracks: happy-dom calls no attributeChangedCallback at an upgrade
+ * (notes/testing.md), so a late clip's properties get no values from its
+ * attributes, and an empty MIDI clip is valid there (on an audio track it
+ * would be refused for having no source). The Chromium run with sources is
  * e2e/dawcore-editor-defined-late.spec.ts (`?clip-late`).
  *
- * A file of its own: <daw-clip> is defined partway through (skill
- * unit-testing).
+ * A file of its own, run in order: <daw-clip> is defined once, in
+ * beforeAll, after every editor below was set up (skill unit-testing).
  */
-import { it, expect, vi, afterAll } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
+import { createArrangement, type Arrangement } from '@waveform-playlist/engine';
+import { createTrack } from '@waveform-playlist/core';
 import '../elements/daw-track';
 import '../elements/daw-editor';
 import type { DawEditorElement } from '../elements/daw-editor';
+import type { DawTrackElement } from '../elements/daw-track';
 import { makeFakeAdapter } from './helpers/editor-harness';
 
 const nextTask = () => new Promise((resolve) => setTimeout(resolve, 20));
+const adapter = () => makeFakeAdapter().adapter as unknown as DawEditorElement['adapter'];
+
+interface LateClipEditor {
+  editor: DawEditorElement;
+  track: DawTrackElement;
+  clip: HTMLElement;
+}
+
+/** An editor holding one MIDI track with one plain <daw-clip>, in the document. */
+function lateClipEditor(): LateClipEditor {
+  const editor = document.createElement('daw-editor') as DawEditorElement;
+  editor.innerHTML = '<daw-track name="Keys" kind="midi"><daw-clip></daw-clip></daw-track>';
+  document.body.appendChild(editor);
+  const track = editor.querySelector('daw-track') as DawTrackElement;
+  return { editor, track, clip: track.querySelector('daw-clip') as HTMLElement };
+}
+
+const clipCount = (editor: DawEditorElement) => editor.arrangement.getTracks()[0].clips.length;
+
+let atLoad: LateClipEditor;
+let afterEdit: LateClipEditor;
+let afterUndo: LateClipEditor;
+let removedPlain: LateClipEditor;
+let waiting: LateClipEditor;
+let handedIn: LateClipEditor;
+let handed: Arrangement;
+
+beforeAll(async () => {
+  vi.stubGlobal('devicePixelRatio', 1);
+  expect(customElements.get('daw-clip')).toBeUndefined();
+
+  atLoad = lateClipEditor();
+  afterEdit = lateClipEditor();
+  afterUndo = lateClipEditor();
+  removedPlain = lateClipEditor();
+  handedIn = lateClipEditor();
+  for (const { editor } of [atLoad, afterEdit, afterUndo, removedPlain, handedIn]) {
+    editor.adapter = adapter();
+  }
+  // No adapter: its track waits; listing it reads (and marks) the plain clip.
+  waiting = lateClipEditor();
+  await nextTask();
+  expect(waiting.editor.tracks).toHaveLength(1);
+
+  // A user edit after load: something to undo.
+  afterEdit.editor.updateTrack(afterEdit.track.trackId, { volume: 0.5 });
+  // An edit undone: nothing to undo, something to redo.
+  afterUndo.editor.updateTrack(afterUndo.track.trackId, { volume: 0.5 });
+  afterUndo.editor.undo();
+  // A plain clip the page removes after its track entered.
+  removedPlain.clip.remove();
+  // A handed-in arrangement with history of its own; the late clip belongs to
+  // the editor's own arrangement (the children declare it).
+  handed = createArrangement({
+    tracks: [{ ...createTrack({ name: 'Handed', clips: [] }), id: 'handed-1' }],
+  });
+  handed.setTrackVolume('handed-1', 0.5);
+  handedIn.editor.arrangement = handed;
+
+  await import('../elements/daw-clip');
+  await nextTask();
+});
 
 afterAll(() => {
   document.body.innerHTML = '';
   vi.unstubAllGlobals();
 });
 
-it('a late clip makes no undo step at load; a clip appended afterwards makes one', async () => {
-  vi.stubGlobal('devicePixelRatio', 1);
-  expect(customElements.get('daw-clip')).toBeUndefined();
-  document.body.innerHTML =
-    '<daw-editor><daw-track name="Keys" kind="midi"><daw-clip></daw-clip></daw-track></daw-editor>';
-  const editor = document.querySelector('daw-editor') as DawEditorElement;
-  editor.adapter = makeFakeAdapter().adapter as unknown as DawEditorElement['adapter'];
-  await nextTask();
-  expect(editor.arrangement.getTracks()[0].clips).toHaveLength(0);
-  expect(editor.canUndo).toBe(false);
+describe('a <daw-clip> defined after its track entered', () => {
+  it('makes no undo step when it enters an empty history', () => {
+    expect(clipCount(atLoad.editor)).toBe(1);
+    expect(atLoad.editor.canUndo).toBe(false);
+  });
 
-  await import('../elements/daw-clip');
-  await nextTask();
-  expect(editor.arrangement.getTracks()[0].clips).toHaveLength(1);
-  expect(editor.canUndo).toBe(false);
+  it('is an undo step after a user edit, which stays undoable', () => {
+    expect(clipCount(afterEdit.editor)).toBe(1);
+    expect(afterEdit.editor.canUndo).toBe(true);
+    afterEdit.editor.undo();
+    expect(clipCount(afterEdit.editor)).toBe(0);
+    expect(afterEdit.editor.canUndo).toBe(true); // the volume edit
+  });
 
-  // A clip the page appends after load is an undo step, as before.
-  const appended = document.createElement('daw-clip');
-  appended.setAttribute('start', '5');
-  appended.setAttribute('duration', '1');
-  editor.querySelector('daw-track')!.appendChild(appended);
-  await nextTask();
-  expect(editor.arrangement.getTracks()[0].clips).toHaveLength(2);
-  expect(editor.canUndo).toBe(true);
+  it('is an undo step when there is something to redo', () => {
+    expect(clipCount(afterUndo.editor)).toBe(1);
+    expect(afterUndo.editor.canUndo).toBe(true);
+  });
+
+  it('enters the own arrangement without touching a handed-in one', () => {
+    expect(handed.canUndo).toBe(true);
+    handedIn.editor.arrangement = null;
+    expect(clipCount(handedIn.editor)).toBe(1);
+    expect(handedIn.editor.canUndo).toBe(false);
+  });
+
+  it('removed while plain, then put back by a script, is an undo step', async () => {
+    expect(clipCount(removedPlain.editor)).toBe(0);
+    removedPlain.track.appendChild(removedPlain.clip);
+    await nextTask();
+    expect(clipCount(removedPlain.editor)).toBe(1);
+    expect(removedPlain.editor.canUndo).toBe(true);
+  });
+
+  it('read while its track waited, then put back by a script after entry, is an undo step', async () => {
+    waiting.clip.remove();
+    waiting.editor.adapter = adapter();
+    await nextTask();
+    expect(clipCount(waiting.editor)).toBe(0);
+    expect(waiting.editor.canUndo).toBe(false);
+    waiting.track.appendChild(waiting.clip);
+    await nextTask();
+    expect(clipCount(waiting.editor)).toBe(1);
+    expect(waiting.editor.canUndo).toBe(true);
+  });
+
+  it('a clip a script appends after load is an undo step, as before', async () => {
+    const appended = document.createElement('daw-clip');
+    appended.setAttribute('start', '5');
+    appended.setAttribute('duration', '1');
+    atLoad.track.appendChild(appended);
+    await nextTask();
+    expect(clipCount(atLoad.editor)).toBe(2);
+    expect(atLoad.editor.canUndo).toBe(true);
+  });
 });

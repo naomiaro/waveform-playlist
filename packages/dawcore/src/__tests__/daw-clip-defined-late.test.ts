@@ -10,8 +10,8 @@
  * attributeChangedCallback at an upgrade (notes/testing.md), so the
  * properties of the clip it upgrades never get its attributes' values. The
  * undo rule of a late clip is daw-clip-defined-late-undo.test.ts; the whole
- * path with sources, the clip entering
- * once it is defined, is e2e/dawcore-editor-defined-late.spec.ts.
+ * path with sources, the clip entering once it is defined, is
+ * e2e/dawcore-editor-defined-late.spec.ts.
  *
  * A file of its own: <daw-clip> must stay undefined (skill unit-testing).
  */
