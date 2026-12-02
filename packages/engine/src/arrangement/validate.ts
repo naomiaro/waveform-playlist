@@ -107,6 +107,13 @@ export function assertFiniteNumber(value: number, label: string, requirement: st
   }
 }
 
+/** A position in a list is a whole number: a fraction is not truncated, and no non-number is read as one. */
+export function assertInteger(value: number, label: string): void {
+  if (!Number.isInteger(value)) {
+    throw new TypeError(`[waveform-playlist] ${label} must be an integer, got ${String(value)}`);
+  }
+}
+
 export function assertPositiveFinite(value: number, label: string): void {
   assertFiniteNumber(value, label, 'a positive finite number');
   if (value <= 0) {
@@ -114,7 +121,7 @@ export function assertPositiveFinite(value: number, label: string): void {
   }
 }
 
-function assertNonNegative(value: number, label: string): void {
+export function assertNonNegative(value: number, label: string): void {
   assertFiniteNumber(value, label, 'a finite number >= 0');
   if (value < 0) {
     throw new RangeError(`[waveform-playlist] ${label} must be >= 0, got ${String(value)}`);

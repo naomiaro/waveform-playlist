@@ -89,16 +89,18 @@ export class ToneTrack {
   constructor(options: ToneTrackOptions) {
     this.track = options.track;
 
-    // Create shared track-level Tone.js nodes
-    this.inputGain = new Gain({ gain: 1 });
-    this.volumeNode = new Volume(gainToDb(options.track.gain));
     // Core's gain-matrix pan stage, built from native nodes on Tone's raw
-    // context. The pan LAW is the track's own (core's trackPanLaw).
+    // context. The pan LAW is the track's own (core's trackPanLaw). It is
+    // built first: a law that is not 'mono' or 'stereo' throws there, before
+    // a Tone node exists that nothing would dispose.
     this.panStage = createPanStage(
       getContext().rawContext as BaseAudioContext,
       options.track.stereoPan,
       options.panLaw ?? 'mono'
     );
+    // Create shared track-level Tone.js nodes
+    this.inputGain = new Gain({ gain: 1 });
+    this.volumeNode = new Volume(gainToDb(options.track.gain));
     this.muteGain = new Gain(options.track.muted ? 0 : 1);
 
     // Every source goes through the gain-matrix pan stage (never a Tone

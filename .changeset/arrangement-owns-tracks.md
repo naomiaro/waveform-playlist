@@ -22,7 +22,7 @@ Breaking in the engine:
 - `updateTrack(id, track)` keeps each clip object the track already holds and copies every other clip. When the track's loaded clips are the same objects in the same order and its own fields are unchanged, the adapter is not called (the undo step and the `statechange` are as before); `updateTrack(id)` always sends.
 - `commitTransaction` (with a change) and `clearHistory` (with history) emit `statechange`; `commitTransaction` adds no step when the tracks and the mix are back where the transaction began. A mixer setter for a track that is not in the current tracks (also a removed track) still calls the adapter, changes nothing and emits no `statechange`.
 - `undo` and `redo` with a transaction open abort it first, and `setTracks` ends an open transaction.
-- Track, clip, mixer and history methods called on a disposed engine change its arrangement but no longer reach the adapter or emit, and `setTempo` on it does nothing.
+- Track, clip, mixer and history methods called on a disposed engine change its arrangement but no longer reach the adapter or emit, and `setTempo` on it does nothing (a number that is refused still throws: a volume or pan that cannot be played, an `atTick` that is not a tick).
 - A change made from inside a `statechange` listener is delivered after the one being handled. Two or more track edits made in one listener run make the engine send the adapter every track once (`setTracks`); one edit is sent as itself.
 
 browser: type-only changes to follow the engine's readonly tracks. What `WebAudioProvider` does with an arrangement is in the changeset of its `arrangement` prop.

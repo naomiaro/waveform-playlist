@@ -12,10 +12,10 @@
  * the object as an arrangement of this version and uses it BY NAME: the
  * whole public `Arrangement` interface (every track, clip, mixer, recording
  * and history method it delegates to, `getTracks`, `getMixer`,
- * `recordingTrackIds`,
+ * `recordingTrackIds`, `undoLimit`,
  * the two version counters) and the internal `onChange(listener)` (with the
- * `ArrangementChange` and `ArrangementVersions` shapes of this version),
- * `recomputeStartSamples()` and `undoLimit`. A change to any of that needs a
+ * `ArrangementChange` and `ArrangementVersions` shapes of this version)
+ * and `recomputeStartSamples()`. A change to any of that needs a
  * new key, so that copies which do not agree refuse each other instead of
  * misreading each other.
  *

@@ -269,7 +269,7 @@ const analyser = context.createAnalyser();
 
 ## Tone.js Panner Stereo Downmix Gotcha
 
-`new Panner(pan)` defaults to `channelCount: 1` + `channelCountMode: "explicit"` — a forced stereo→mono downmix at 1/√2 before panning. Track signal paths no longer use `Panner` at all (see "Pan stage" above); `ToneTrackOptions.panLaw` (callers pass `trackPanLaw(track)` from core) is the pan LAW of core's `createPanStage`. MidiToneTrack/SoundFontToneTrack pass `'mono'` (mono voices). The gotcha still applies to any `Panner` you create yourself, e.g. as an effect.
+`new Panner(pan)` defaults to `channelCount: 1` + `channelCountMode: "explicit"` — a forced stereo→mono downmix at 1/√2 before panning. Track signal paths no longer use `Panner` at all (see "Pan stage" above); `ToneTrackOptions.panLaw` (callers pass `trackPanLaw(track)` from core) is the pan LAW of core's `createPanStage`. MidiToneTrack/SoundFontToneTrack pass `'mono'` (mono voices). A law that is not `'mono'` or `'stereo'` throws from core's stage, and before anything is made or changed (#934): `ToneTrack`'s constructor builds the stage before its Tone nodes, and `TonePlayout.replaceTrackClips` sets the law before it replaces the clips; a missing or `null` law is the mono law for a new track and "leave it" for `replaceTrackClips`. The gotcha still applies to any `Panner` you create yourself, e.g. as an effect.
 
 ## Native AudioContext for sampleRate Control
 

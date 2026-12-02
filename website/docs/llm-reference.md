@@ -480,7 +480,8 @@ interface EditorControlsContextValue {
 
   /** Move a track to a new index in the vertical track order. Purely
    *  organizational — playback is not interrupted. An undo step of the
-   *  arrangement (#812). */
+   *  arrangement (#812). `toIndex` is an integer: one outside the order is
+   *  the first or the last place, anything else throws a `TypeError`. */
   reorderTrack: (trackId: string, toIndex: number) => void;
 
   /** INTERNAL wiring for ClipInteractionProvider: publishes/clears the live
@@ -1644,10 +1645,12 @@ function loadMidiTracks(
 ): Promise<ClipTrack[]>;
 
 interface LoadMidiTracksOptions {
-  sampleRate: number; // Required — pass AudioContext.sampleRate
+  sampleRate: number; // Required — pass AudioContext.sampleRate. A positive finite number
   flatten?: boolean; // Merge all MIDI tracks of the file into one (default false)
-  start?: number; // Clip position in seconds (default 0)
-  duration?: number; // Clip duration in seconds (default: end of the track's last note)
+  start?: number; // Clip position in seconds, 0 or more (default 0; null is not given)
+  duration?: number; // Clip duration in seconds, above 0 (default: end of the track's last note; null is not given)
+  // A sampleRate, start or duration that is not a finite number rejects with a TypeError (a numeric
+  // string included), one out of range with a RangeError, before anything is fetched or read
   name?: string; // Names the track and its clip when the file yields exactly one track; several tracks keep their own MIDI names
   signal?: AbortSignal; // An aborted signal rejects with the signal's reason
 }
@@ -1940,6 +1943,7 @@ interface Arrangement {
   readonly recordingTrackIds: ReadonlySet<string>;
 
   // history
+  readonly undoLimit: number;                           // The undoLimit it was made with (default 100); does not change
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   undo(): void;                                         // With a transaction open: aborts it first
@@ -3449,6 +3453,7 @@ interface PanStage {
   dispose(): void;
 }
 const PAN_LAW_RAMP_SECONDS: number; // 0.01
+// panMatrix, createPanStage and PanStage.setPanLaw throw a TypeError for a panLaw that is not 'mono' or 'stereo'
 panMatrix(pan: number, panLaw: DecidedPanLaw): PanMatrix;
 createPanStage(context: PanStageContext, pan: number, panLaw: DecidedPanLaw): PanStage;
 trackChannelCount(track: { clips: ReadonlyArray<{ audioBuffer?: { numberOfChannels: number } }> }): number;

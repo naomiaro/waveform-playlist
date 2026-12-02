@@ -182,4 +182,100 @@ describe('Arrangement.removeClip', () => {
     a.redo(); // the first redo changes something: y comes
     expect(clipIds(a, 'B')).toEqual(['y']);
   });
+
+  it('undoable: false drops a step whose other track equals the current one in another object', () => {
+    // Found by a random-sequence probe (#934). A purge inside a transaction
+    // strips B in the base and in the redo step, with the renamed B of the
+    // current state between them: two equal tracks, two objects. After the
+    // abort the redo step differs from the current state only in A's clip.
+    const a = createArrangement({
+      tracks: [track('A', [clip('a1', 0)]), track('B', [clip('b1', 0)])],
+    });
+    a.moveClip('A', 'a1', 1000);
+    a.undo(); // the move is a redo step
+    a.beginTransaction();
+    a.updateTrack('B', (t) => ({ ...t, name: 'renamed' }));
+    a.removeClip('B', 'b1', { undoable: false });
+    a.abortTransaction();
+    expect(a.canRedo).toBe(true);
+
+    a.removeClip('A', 'a1', { undoable: false });
+
+    // The redo step held nothing but the moved clip: a redo would do nothing.
+    expect(a.canRedo).toBe(false);
+    expect(a.canUndo).toBe(false);
+  });
+
+  it('undoable: false that drops no step announces nothing, also with equal tracks in two objects', () => {
+    const a = createArrangement({ tracks: [track('A', [clip('a1', 0)])] });
+    a.updateTrack('A', (t) => ({ ...t, name: 'renamed' }));
+    a.updateTrack('A', (t) => ({ ...t, name: 'A' })); // equal to the first state, another object
+    const listener = vi.fn();
+    changesOf(a).onChange(listener);
+
+    a.removeClip('A', 'nope', { undoable: false });
+
+    expect(listener).not.toHaveBeenCalled();
+    a.undo();
+    a.undo();
+    expect(a.getTracks()[0].name).toBe('A');
+    expect(a.canUndo).toBe(false);
+  });
+});
+
+describe("a clip only an open gesture's saved history holds (#934)", () => {
+  const twoTracks = () =>
+    createArrangement({ tracks: [track('A', [clip('a1', 0)]), track('B', [clip('b1', 0)])] });
+  const clipIds = (a: Arrangement, trackId: string) =>
+    a
+      .getTracks()
+      .find((t) => t.id === trackId)!
+      .clips.map((c) => c.id);
+
+  it('removeClip({ undoable: false }) ends the gesture: no redo brings the clip back', () => {
+    const a = twoTracks();
+    a.addClip('B', clip('c4', 2 * RATE), { undoable: true });
+    a.undo();
+    // The gesture's push clears the redo step that holds c4, and keeps it to put back.
+    a.setTrackVolume('A', 0.5, { gesture: 'g' });
+    a.removeClip('B', 'c4', { undoable: false });
+    // Back where the gesture began: a gesture still open would put the redo step back.
+    a.setTrackVolume('A', 1, { gesture: 'g' });
+    expect(a.canRedo).toBe(false);
+    while (a.canRedo) a.redo();
+    expect(clipIds(a, 'B')).toEqual(['b1']);
+  });
+
+  it('a clip only the undo step the limit dropped for the gesture holds: the gesture ends', () => {
+    const a = createArrangement({
+      tracks: [track('A', [clip('a1', 0), clip('a2', 2 * RATE)])],
+      undoLimit: 1,
+    });
+    a.removeClip('A', 'a2');
+    // The gesture's push drops the one step the limit allows, and keeps it to put back.
+    a.setTrackVolume('A', 0.5, { gesture: 'g' });
+    a.removeClip('A', 'a2', { undoable: false });
+    a.setTrackVolume('A', 1, { gesture: 'g' });
+    const seen = [clipIds(a, 'A')];
+    while (a.canUndo) {
+      a.undo();
+      seen.push(clipIds(a, 'A'));
+    }
+    expect(seen.every((ids) => ids.join() === 'a1')).toBe(true);
+  });
+
+  it('control: a clip id nothing holds leaves the gesture open', () => {
+    const a = twoTracks();
+    a.addClip('B', clip('c4', 2 * RATE), { undoable: true });
+    a.undo();
+    a.setTrackVolume('A', 0.5, { gesture: 'g' });
+    a.removeClip('B', 'nope', { undoable: false });
+    a.removeClip('A', 'c4', { undoable: false }); // c4 was on B, not on A
+    // The gesture is still open: back at its start it is no step, and the redo step returns.
+    a.setTrackVolume('A', 1, { gesture: 'g' });
+    expect(a.canUndo).toBe(false);
+    expect(a.canRedo).toBe(true);
+    a.redo();
+    expect(clipIds(a, 'B')).toEqual(['b1', 'c4']);
+  });
 });

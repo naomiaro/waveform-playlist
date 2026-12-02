@@ -314,7 +314,8 @@ function sameTrackFields(a: SavedTrack, b: SavedTrack): boolean {
 
 /**
  * Apply `strip` to the current state, an open transaction's base and every
- * undo and redo state, then drop the steps that no longer differ.
+ * undo and redo state, then drop the steps that no longer differ, also a
+ * step that differs only by which object holds an equal track.
  */
 function purgeStates(
   history: History,
@@ -324,7 +325,17 @@ function purgeStates(
 ): { history: History; current: SavedState; base: SavedState | null } {
   const nextCurrent = strip(current);
   const nextBase = base && strip(base);
-  const stripped = dropRepeats(mapHistoryStates(history, strip), nextBase ?? nextCurrent);
+  const next = nextBase ?? nextCurrent;
+  const mapped = mapHistoryStates(history, strip);
+  // A saved track can equal the track of the state next to the steps in
+  // another object (an earlier purge made each from its own state, with a
+  // state that differed between them, inside a transaction that was then
+  // aborted): compare by content, as a gesture that returns does. Only when
+  // that drops a step; otherwise every state stays the object it was.
+  const byContent = dropRepeats(withCurrentTracks(mapped, next), next);
+  const dropped =
+    byContent.undo.length < mapped.undo.length || byContent.redo.length < mapped.redo.length;
+  const stripped = dropped ? byContent : mapped;
   return {
     history: sameSteps(stripped, history) ? history : stripped,
     current: nextCurrent,

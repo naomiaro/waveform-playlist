@@ -175,7 +175,9 @@ engine.removeTrack(trackId: string): void;
 // Without one: send the current track to the adapter again.
 engine.updateTrack(trackId: string, track?: ClipTrack): void;
 
-// Move a track to another place in the order (not audible; the adapter is not called)
+// Move a track to another place in the order (not audible; the adapter is not called).
+// toIndex is an integer: one outside the order is the first or the last place;
+// anything else (NaN, an infinity, a fraction, a string) throws a TypeError.
 engine.reorderTrack(trackId: string, toIndex: number): void;
 
 // Select a track (no-op if already selected)
@@ -355,7 +357,7 @@ engine.abortTransaction(): void; // put the tracks and the mix back as they were
 
 #### Mixer moves
 
-By default each mixer call is an undo step of its own. A fader drag makes many calls, so pass the same `gesture` ID for all of them: calls with one ID, one after another, are one step. Another undo step, an undo, a redo, `clearHistory()`, `setTracks()` or a transaction in between ends that step, and the next call with the ID makes a new one; a take's mute (`setTrackRecording()`), a call that changes nothing and an `{ undoable: false }` call do not (unless the `undoable: false` call makes the gesture's step equal to the current state, which drops the step; one that makes the step below equal to the gesture's step leaves the gesture going). When a gesture ends where its step began, the step is dropped and the history it found comes back: the redo states its first call cleared, and a step the undo limit evicted for it. `{ undoable: false }` makes no step: the value is written into every undo and redo state as well, so no undo or redo brings back an older one; it is for values that are not the user's edit, such as automation, and it wins over `gesture`.
+By default each mixer call is an undo step of its own. A fader drag makes many calls, so pass the same `gesture` ID for all of them: calls with one ID, one after another, are one step. Another undo step, an undo, a redo, `clearHistory()`, `setTracks()`, a transaction, or a `removeTrack()` or `removeClip()` with `{ undoable: false }` that takes something out of the tracks or of a saved state, in between ends that step, and the next call with the ID makes a new one; a take's mute (`setTrackRecording()`), a call that changes nothing and an `{ undoable: false }` call do not (unless the `undoable: false` call makes the gesture's step equal to the current state, which drops the step; one that makes the step below equal to the gesture's step leaves the gesture going). When a gesture ends where its step began, the step is dropped and the history it found comes back: the redo states its first call cleared, and a step the undo limit evicted for it. `{ undoable: false }` makes no step: the value is written into every undo and redo state as well, so no undo or redo brings back an older one; it is for values that are not the user's edit, such as automation, and it wins over `gesture`.
 
 `createMixerGesture()`, from `@waveform-playlist/core`, makes the IDs for one control. Use one per slider:
 
@@ -411,7 +413,7 @@ import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
 
 const arrangement = createArrangement({
   tracks: [track], // the first tracks; not an undo step
-  undoLimit: 50,   // default 100
+  undoLimit: 50,   // default 100; read back as arrangement.undoLimit
 });
 
 const engine = new EditorEngine({ adapter, arrangement });
@@ -1228,6 +1230,7 @@ interface Arrangement {
   setTrackRecording(trackId: string, recording: boolean): void;
 
   // history
+  readonly undoLimit: number; // the undoLimit it was made with (default 100)
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   undo(): void;
