@@ -11,6 +11,9 @@ function createMockCtx({ withRoundRect = true }: { withRoundRect?: boolean } = {
   const ctx: Record<string, unknown> = {
     clearRect: vi.fn(),
     resetTransform: vi.fn(),
+    save: vi.fn(),
+    restore: vi.fn(),
+    clip: vi.fn(),
     scale: vi.fn(),
     fillRect: vi.fn(),
     beginPath: vi.fn(),
@@ -104,7 +107,13 @@ describe('DawWaveformElement roundedBars', () => {
     wf.peaks = new Int16Array([-16384, 16384, -16384, 16384, -16384, 16384, -16384, 16384]);
     flushRaf();
 
-    expect(mockCtx.beginPath).toHaveBeenCalledTimes(1);
+    // Two paths: the clip to the redrawn device pixels (#998), then ONE for all
+    // the bars, after it.
+    expect(mockCtx.beginPath).toHaveBeenCalledTimes(2);
+    expect(mockCtx.clip).toHaveBeenCalledTimes(1);
+    expect(mockCtx.beginPath.mock.invocationCallOrder[1]).toBeGreaterThan(
+      mockCtx.clip.mock.invocationCallOrder[0]
+    );
     expect(mockCtx.roundRect).toHaveBeenCalled();
     const [x, y, w, h, radius] = mockCtx.roundRect.mock.calls[0];
     expect(x).toBe(0);

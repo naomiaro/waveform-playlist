@@ -9,6 +9,8 @@ import {
   type BarRect,
 } from '../utils/peak-rendering';
 import { getVisibleChunkIndices } from '../utils/viewport';
+import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
+import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 
 /** A segment mapping a peak-index range to a pixel range within the waveform. */
 export interface WaveformSegment {
@@ -33,6 +35,9 @@ const LAYOUT_PROPS = new Set([
   'roundedBars',
   'segments',
   'gain',
+  // Not a declared property: DevicePixelRatioController reports a change of
+  // the ratio under this name. The canvases are resized, which clears them.
+  'devicePixelRatio',
 ]);
 
 /**
@@ -77,6 +82,8 @@ function groupDirtyByChunk(
 
 @customElement('daw-waveform')
 export class DawWaveformElement extends LitElement {
+  /** The device pixel ratio, followed: a change re-renders the canvases (#998). */
+  private _dpr = new DevicePixelRatioController(this);
   private _peaks: Peaks = new Int16Array(0);
   private _dirtyPixels: Set<number> = new Set();
   private _drawScheduled = false;
@@ -197,7 +204,6 @@ export class DawWaveformElement extends LitElement {
     }
 
     const step = this.barWidth + this.barGap;
-    const dpr = typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1;
     const halfHeight = this.waveHeight / 2;
     const bits = this.bits;
     const waveColor =
@@ -210,7 +216,7 @@ export class DawWaveformElement extends LitElement {
       for (const canvas of canvases) {
         const chunkIdx = Number(canvas.dataset.index);
         this._drawnChunks.add(chunkIdx);
-        this._drawSegments(canvas, chunkIdx, dpr, halfHeight, bits, waveColor);
+        this._drawSegments(canvas, chunkIdx, halfHeight, bits, waveColor);
       }
     } else {
       const dirtyByChunk = groupDirtyByChunk(this._dirtyPixels, step, this.barWidth);
@@ -219,7 +225,7 @@ export class DawWaveformElement extends LitElement {
         this._drawnChunks.add(chunkIdx);
         const range = dirtyByChunk.get(chunkIdx);
         if (!range) continue;
-        this._drawChunk(canvas, chunkIdx, range, step, dpr, halfHeight, bits, waveColor);
+        this._drawChunk(canvas, chunkIdx, range, step, halfHeight, bits, waveColor);
       }
     }
 
@@ -231,7 +237,6 @@ export class DawWaveformElement extends LitElement {
     chunkIdx: number,
     range: { min: number; max: number },
     step: number,
-    dpr: number,
     halfHeight: number,
     bits: Bits,
     waveColor: string
@@ -240,25 +245,41 @@ export class DawWaveformElement extends LitElement {
     if (!ctx) return;
 
     const globalOffset = chunkIdx * MAX_CANVAS_WIDTH;
+    const canvasWidth = Math.min(MAX_CANVAS_WIDTH, this.length - globalOffset);
     // range.min/max are bar-pixel-aligned global positions from groupDirtyByChunk
     const clearStart = Math.max(0, range.min - globalOffset);
     const clearEnd = range.max - globalOffset + this.barWidth;
-    const clearWidth = clearEnd - clearStart;
-    const firstBar = range.min;
+
+    // The region in device pixels, widened to whole pixels. At a fractional
+    // ratio its edges fall inside a pixel: a clear there kept part of what was
+    // drawn, and the bars drawn again added to it, so an incremental redraw
+    // (a recording) differed from a full draw at every region edge (#998).
+    // The whole pixels are cleared, and every bar that reaches into them is
+    // drawn again inside a clip to them, as a full draw would build them.
+    const scaleX = canvas.width / canvasWidth;
+    const left = Math.max(0, Math.floor(clearStart * scaleX));
+    const right = Math.min(canvas.width, Math.ceil(clearEnd * scaleX));
 
     ctx.resetTransform();
-    ctx.clearRect(clearStart * dpr, 0, clearWidth * dpr, canvas.height);
-    ctx.scale(dpr, dpr);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left, 0, right - left, canvas.height);
+    ctx.clip();
+    ctx.clearRect(left, 0, right - left, canvas.height);
+    scaleToCanvas(ctx, canvas, canvasWidth, this.waveHeight);
     ctx.fillStyle = waveColor;
 
-    const canvasWidth = Math.min(MAX_CANVAS_WIDTH, this.length - globalOffset);
-    const regionEnd = Math.min(globalOffset + clearEnd, globalOffset + canvasWidth);
+    const regionStart = globalOffset + left / scaleX;
+    const regionEnd = globalOffset + right / scaleX;
+    // The first bar on the bar grid that reaches into the region.
+    const firstBar = Math.floor((regionStart - this.barWidth) / step) * step;
 
     // Rounded bars batch into one path with a single fill per region draw.
     const barRadius = this.roundedBars ? this.barWidth / 2 : null;
     if (barRadius !== null) ctx.beginPath();
 
     for (let bar = Math.max(0, firstBar); bar < regionEnd; bar += step) {
+      if (bar + this.barWidth <= regionStart) continue;
       const source = aggregatePeaks(this._peaks, bits, bar, bar + step);
       if (!source) continue;
       const peak = scalePeakByGain(source, this.gain);
@@ -274,6 +295,7 @@ export class DawWaveformElement extends LitElement {
     }
 
     if (barRadius !== null) ctx.fill();
+    ctx.restore();
   }
 
   /** Draw bar rects: fillRect when radius is null, else add rounded bars to the current path. */
@@ -294,7 +316,6 @@ export class DawWaveformElement extends LitElement {
   private _drawSegments(
     canvas: HTMLCanvasElement,
     chunkIdx: number,
-    dpr: number,
     halfHeight: number,
     bits: Bits,
     waveColor: string
@@ -308,7 +329,7 @@ export class DawWaveformElement extends LitElement {
 
     ctx.resetTransform();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.scale(dpr, dpr);
+    scaleToCanvas(ctx, canvas, canvasWidth, this.waveHeight);
     ctx.fillStyle = waveColor;
 
     const step = Math.max(1, Math.round(this.barWidth + this.barGap));
@@ -372,7 +393,7 @@ export class DawWaveformElement extends LitElement {
 
   render() {
     const indices = this._getVisibleChunkIndices();
-    const dpr = typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1;
+    const dpr = this._dpr.value;
 
     return html`
       <div class="container" style="width: ${this.length}px; height: ${this.waveHeight}px;">
@@ -381,8 +402,8 @@ export class DawWaveformElement extends LitElement {
           return html`
             <canvas
               data-index=${i}
-              width=${width * dpr}
-              height=${this.waveHeight * dpr}
+              width=${canvasPixels(width, dpr)}
+              height=${canvasPixels(this.waveHeight, dpr)}
               style="left: ${i * MAX_CANVAS_WIDTH}px; width: ${width}px; height: ${this
                 .waveHeight}px;"
             ></canvas>

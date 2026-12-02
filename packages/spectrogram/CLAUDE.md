@@ -75,6 +75,14 @@ For details on `createSpectrogramWorkerPool`, generation-based abort, lazy per-b
 
 **Contiguous grouping (critical):** Buffer indices may map to non-contiguous chunk numbers (e.g., indices `[0,3,4,5]` → chunks `[10,14,15,11]`). Always use `groupContiguousIndices()` before `computeFFTForChunks()` — without it, min-to-max spanning computes a huge FFT range (96K frames / 4.5s instead of 16K / 700ms per group).
 
+## A Replaced Pass Hands Its Unfinished Clips On (#998)
+
+Each render of the provider that changes what is drawn (a track's look, a canvas registered, a new device pixel ratio) starts a pass and abandons the one in flight (generation bump plus abort token). `unfinishedClipIdsRef` holds the clips the latest pass set out to draw and has not finished; the next pass draws their tracks too, and a clip leaves the set only when the pass that is still current has drawn it (the generation check matters: an older pass's draw that fails with a plain worker error warns and falls through). A render that changes nothing for the spectrogram returns before any of this and leaves the pass in flight alone: a mixer move gives new `tracks` objects, and restarting on it would starve the background batches. `unfinishedPass.test.tsx` has the cases and a seeded random-sequence test (every registered canvas ends drawn at the current ratio; 17 of 150 seeds failed before, in the review of #1000).
+
+## The Device Pixel Ratio Comes From the App Provider (#998)
+
+`useDevicePixelRatio()` (ui-components) under the `DevicePixelRatioProvider` that `WebAudioProvider` mounts: the same value the view's canvases are sized for. A new ratio draws every registered canvas again (the worker resizes the transferred bitmaps from the ratio it is sent). Never `window.devicePixelRatio` here: this provider sits above the view.
+
 ## Controls Outside Scroll Container
 
 **Gotcha:** `scrollContainerRef` coordinates do NOT include `controlWidth`. Controls render in a fixed `ControlsColumn` outside the scroll area. Never add `controlWidth` to chunk pixel positions in `getVisibleChunkRange` or viewport calculations.

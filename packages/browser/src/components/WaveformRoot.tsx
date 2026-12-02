@@ -8,7 +8,7 @@ import React, {
   useCallback,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { DevicePixelRatioProvider, CLIP_HEADER_HEIGHT } from '@waveform-playlist/ui-components';
+import { CLIP_HEADER_HEIGHT } from '@waveform-playlist/ui-components';
 import {
   useAudioSettings,
   useZoom,
@@ -297,7 +297,7 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
     settingsModalTrackId !== null ? tracks.find((t) => t.id === settingsModalTrackId) : undefined;
 
   return (
-    <DevicePixelRatioProvider>
+    <>
       {frame}
       {spectrogram?.SettingsModal &&
         typeof document !== 'undefined' &&
@@ -322,6 +322,6 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
           />,
           document.body
         )}
-    </DevicePixelRatioProvider>
+    </>
   );
 };

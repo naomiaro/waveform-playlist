@@ -10,6 +10,7 @@ import {
   SPECTROGRAM_DEFAULTS as LIBRARY_DEFAULTS,
   DEFAULT_SPECTROGRAM_COLOR_MAP as LIBRARY_DEFAULT_COLOR_MAP,
 } from '@waveform-playlist/core';
+import { getDevicePixelRatio, subscribeDevicePixelRatio } from '../utils/device-pixel-ratio';
 
 export interface SpectrogramControllerHost extends ReactiveControllerHost {
   dispatchEvent(event: Event): boolean;
@@ -38,6 +39,7 @@ export class SpectrogramController implements ReactiveController {
   private editorColorMap: ColorMapValue | null = null;
   private trackConfigs = new Map<string, SpectrogramConfig | null>();
   private trackColorMaps = new Map<string, ColorMapValue | null>();
+  private unsubscribeRatio: (() => void) | null = null;
 
   constructor(host: SpectrogramControllerHost, workerFactory: () => Worker) {
     this.host = host;
@@ -46,10 +48,17 @@ export class SpectrogramController implements ReactiveController {
   }
 
   hostConnected(): void {
-    // Lazy — orchestrator created on first registerCanvas.
+    // Lazy — orchestrator created on first registerCanvas. The ratio is
+    // followed from the start (#998): <daw-spectrogram> sizes its canvases at
+    // the new ratio, and the orchestrator draws at it.
+    this.unsubscribeRatio = subscribeDevicePixelRatio(() => {
+      this.orchestrator?.setDevicePixelRatio(getDevicePixelRatio());
+    });
   }
 
   hostDisconnected(): void {
+    this.unsubscribeRatio?.();
+    this.unsubscribeRatio = null;
     this.dispose();
   }
 
@@ -115,6 +124,7 @@ export class SpectrogramController implements ReactiveController {
         workerPoolSize: 2,
         config: this.mergedConfig(),
         colorMap: this.mergedColorMap(),
+        devicePixelRatio: getDevicePixelRatio(),
       });
       this.orchestrator.addEventListener('viewport-ready', (e: Event) => {
         const detail = (e as CustomEvent<{ trackId: string; generation: number }>).detail;
