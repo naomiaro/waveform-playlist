@@ -688,3 +688,13 @@ it('the shortest clip is at least one sample, so a trim at a very low rate is cl
   arrangement.trimClip('A', 'c1', 'right', -3);
   expect((arrangement.getTracks()[0].clips[0] as AudioClip).durationSamples).toBe(1);
 });
+
+it('a fade that is not an object is named as such, not by its missing duration (#985)', () => {
+  const arrangement = createArrangement({ tracks: [makeTrack('A')] });
+  expect(() =>
+    arrangement.updateTrack('A', (t) => ({
+      ...t,
+      clips: [makeClip('c1', { fadeIn: 42 as unknown as AudioClip['fadeIn'] })],
+    }))
+  ).toThrow('[waveform-playlist] Track "A", clip "c1": fadeIn must be an object');
+});
