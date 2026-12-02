@@ -64,7 +64,8 @@ interface WebAudioProviderProps {
    *  that fails to load (read useArrangementSources) and NOT for a track the
    *  arrangement refuses (that throws at the call). Read when called. */
   onError?: (err: Error) => void;
-  /** SoundFont cache for sample-based MIDI playback */
+  /** SoundFont cache for sample-based MIDI playback. Every adapter is given it when it is built
+   *  (one from `createAdapter` through its `setSoundFontCache` method, if it has one) and when it changes. */
   soundFontCache?: SoundFontCache;
   /** Disable end-of-timeline auto-stop — roll until explicit stop (DAW style). The multitrack
    *  view then draws the timeline as wide as its container, as `<WaveformViewOptions fillViewport>`

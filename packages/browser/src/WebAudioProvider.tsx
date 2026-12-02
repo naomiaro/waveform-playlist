@@ -212,7 +212,9 @@ export interface WebAudioProviderProps {
    *  provider already logs the error; use this to surface it in your UI. */
   onError?: (err: Error) => void;
   /** SoundFont cache for sample-based MIDI playback. When provided, MIDI clips
-   *  use SoundFont samples instead of PolySynth synthesis. */
+   *  use SoundFont samples instead of PolySynth synthesis. Every adapter is
+   *  given it when it is built (an adapter from `createAdapter` through its
+   *  `setSoundFontCache` method, if it has one) and when it changes. */
   soundFontCache?: SoundFontCache;
   /** Disable the automatic stop when the cursor reaches the end of the
    *  longest track — the transport rolls until an explicit stop/pause
@@ -546,7 +548,8 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // Forward late-arriving / swapped SoundFontCache to the live adapter so
   // MIDI tracks upgrade from PolySynth without an engine rebuild. Before the
   // first adapter exists this runs against null, which the helper ignores;
-  // the build reads the cache from its ref.
+  // every build gives its new adapter the cache in the ref
+  // (`resolvePlayoutAdapter`), the default adapter and a custom one alike.
   useEffect(() => {
     syncSoundFontCacheToAdapter(adapterRef.current, soundFontCache);
   }, [soundFontCache, adapterRef]);

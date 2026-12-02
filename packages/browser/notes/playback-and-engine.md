@@ -151,7 +151,7 @@ A rebuild (a new `effects` function, other zoom levels, a remount or an `<Activi
 
 ## SoundFont Late-Load Wiring
 
-The `soundFontCache` prop is deliberately NOT a dependency of the engine build effect (`useEngineLifetime` gets `soundFontCacheRef` and reads it when a build runs) — late cache changes are forwarded to the live adapter by a dedicated effect (`syncSoundFontCacheToAdapter(adapterRef.current, soundFontCache)`), which rebuilds only MIDI tracks. Making it a dependency would rebuild the engine on every cache arrival. `adapterRef` is nulled with `engineRef` in `disposeEngineKeepingPlayback()`, so the sync never reaches a disposed adapter.
+The `soundFontCache` prop is deliberately NOT a dependency of the engine build effect (`useEngineLifetime` gets `soundFontCacheRef` and reads it when a build runs) — late cache changes are forwarded to the live adapter by a dedicated effect (`syncSoundFontCacheToAdapter(adapterRef.current, soundFontCache)`), which rebuilds only MIDI tracks. Making it a dependency would rebuild the engine on every cache arrival. `adapterRef` is nulled with `engineRef` in `disposeEngineKeepingPlayback()`, so the sync never reaches a disposed adapter. A build gives its new adapter the cache in the ref, once (`resolvePlayoutAdapter`): the default Tone.js adapter is created with it, and an adapter from `createAdapter` that has `setSoundFontCache` is called with it when there is a cache (#934; until then a custom adapter heard only of a cache that changed while it was live, so a rebuilt one had none). Without a cache the custom adapter is not called: its factory may have given it one. Test: `soundFontCacheCustomAdapter.test.tsx`.
 
 ## Error Handling in Playback Callbacks
 
