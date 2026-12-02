@@ -980,6 +980,35 @@ describe('found by the review of part 4', () => {
     expect(arrangement.sources.getSnapshot().sources.has('t.opus')).toBe(false);
   });
 
+  it("a clip taken out for good while only an open transaction's base held it: its source is let go at once", async () => {
+    const { arrangement, loads } = await setup([
+      track('T', [loading('L', 't.opus'), clip('t1', 2 * SECOND)]),
+    ]);
+    arrangement.beginTransaction();
+    arrangement.removeClip('T', 'L');
+    // The track now differs from the base's by more than L: the purge changes the base alone.
+    arrangement.moveClip('T', 't1', SECOND);
+    expect(loads.calls[0].signal.aborted).toBe(false);
+
+    arrangement.removeClip('T', 'L', { undoable: false });
+    expect(loads.calls[0].signal.aborted).toBe(true);
+    expect(arrangement.sources.getSnapshot().sources.has('t.opus')).toBe(false);
+  });
+
+  it("a clip taken out for good while only an open gesture's saved redo step held it: its source is let go at once", async () => {
+    const { arrangement, loads } = await setup([track('T', [clip('t1', 0)])]);
+    arrangement.addClip('T', loading('L', 't.opus', 3), { undoable: true });
+    await flush();
+    arrangement.undo();
+    // The gesture's push clears the redo step that holds L, and keeps it to put back.
+    arrangement.setTrackVolume('T', 0.5, { gesture: 'g' });
+    expect(loads.calls[0].signal.aborted).toBe(false);
+
+    arrangement.removeClip('T', 'L', { undoable: false });
+    expect(loads.calls[0].signal.aborted).toBe(true);
+    expect(arrangement.sources.getSnapshot().sources.has('t.opus')).toBe(false);
+  });
+
   it('beginTransaction over an open transaction lets go of what only the old base named', async () => {
     const { arrangement, loads } = await setup([
       track('T', [loading('L', 't.opus')]),

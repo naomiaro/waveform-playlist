@@ -440,7 +440,7 @@ interface EditorControlsContextValue {
   /** Finite, from -1 to 1. A non-number or a non-finite value throws a TypeError, one outside the range a RangeError, before anything changes. */
   setTrackPan: (trackId: string, pan: number, options?: MixerChangeOptions) => void;
   setTrackPanLaw: (trackId: string, panLaw: 'mono' | 'stereo', options?: MixerChangeOptions) => void;
-  /** An undo step of the arrangement. */
+  /** An undo step of the arrangement. `toIndex` is an integer; anything else throws a `TypeError`. */
   reorderTrack: (trackId: string, toIndex: number) => void;
   /** Internal wiring for ClipInteractionProvider. */
   setTrackDragPreview: Dispatch<SetStateAction<TrackDragPreview | null>>;

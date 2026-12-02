@@ -70,9 +70,9 @@ export interface LoadMidiTracksOptions {
   sampleRate: number;
   /** Merge all MIDI tracks of the file into one track (default false). */
   flatten?: boolean;
-  /** Where the clips start on the timeline, in seconds (default 0). */
+  /** Where the clips start on the timeline, in seconds: 0 or more (default 0). */
   start?: number;
-  /** Clip duration in seconds (default: the end of the track's last note). */
+  /** Clip duration in seconds, above 0 (default: the end of the track's last note). */
   duration?: number;
   /**
    * Names the track and its clip when the file yields exactly one (a
@@ -83,6 +83,53 @@ export interface LoadMidiTracksOptions {
   signal?: AbortSignal;
 }
 
+const PREFIX = '[waveform-playlist] loadMidiTracks: ';
+
+/** A number, or a `TypeError` in the style of the arrangement's number checks. */
+function assertFinite(value: unknown, name: string, requirement: string): asserts value is number {
+  // Number.isFinite does not convert: a numeric string is not a number.
+  if (!Number.isFinite(value)) {
+    throw new TypeError(`${PREFIX}${name} must be ${requirement}, got ${String(value)}`);
+  }
+}
+
+function assertPositive(value: unknown, name: string): void {
+  assertFinite(value, name, 'a positive finite number');
+  if (value <= 0) throw new RangeError(`${PREFIX}${name} must be > 0, got ${String(value)}`);
+}
+
+/**
+ * The numbers a clip is placed with, checked before anything is fetched or
+ * read: a `TypeError` for a value that is not a finite number, a
+ * `RangeError` for one out of range. `start` and `duration` that are
+ * `undefined` or `null` were not given; `sampleRate` is required.
+ */
+function assertPlacement(options: LoadMidiTracksOptions): void {
+  const { sampleRate, start, duration } = options;
+  assertPositive(sampleRate, 'sampleRate');
+  if (start != null) {
+    assertFinite(start, 'start', 'a finite number >= 0');
+    if (start < 0) throw new RangeError(`${PREFIX}start must be >= 0, got ${String(start)}`);
+  }
+  if (duration != null) assertPositive(duration, 'duration');
+}
+
+/**
+ * The parsed file. An abort while a Blob is being read is checked before its
+ * bytes are parsed, so it rejects with the signal's reason also for bytes
+ * that are not MIDI, and nothing is parsed for a load nobody waits for.
+ */
+async function parseSource(
+  src: string | File | Blob,
+  flatten: boolean | undefined,
+  signal: AbortSignal | undefined
+): Promise<ParsedMidi> {
+  if (typeof src === 'string') return parseMidiUrl(src, { flatten }, signal);
+  const bytes = await src.arrayBuffer();
+  signal?.throwIfAborted();
+  return parseMidiFile(bytes, { flatten });
+}
+
 /**
  * Load a MIDI file (a URL, a `File` or a `Blob`) as `kind: 'midi'` tracks,
  * one per MIDI track of the file (one in all with `flatten`). Each clip holds
@@ -90,6 +137,13 @@ export interface LoadMidiTracksOptions {
  * `duration` seconds (default: the track's last note), both converted to
  * samples at `sampleRate`. Each call makes new track and clip ids, so two calls
  * on one file never share an id.
+ *
+ * A `sampleRate` that is not a positive finite number, a `start` that is
+ * not a finite number of 0 or more and a `duration` that is not a positive
+ * finite number reject the promise before anything is fetched or read, with
+ * a `TypeError` (not a finite number, a numeric string included) or a
+ * `RangeError` (out of range). A `start` or `duration` of `undefined` or
+ * `null` was not given.
  *
  * If `signal` aborts, the promise rejects with the signal's reason (an
  * `AbortError` for `controller.abort()`) and no tracks are returned, wherever
@@ -102,12 +156,12 @@ export async function loadMidiTracks(
   src: string | File | Blob,
   options: LoadMidiTracksOptions
 ): Promise<ClipTrack[]> {
+  assertPlacement(options);
+  // A null `start` or `duration` was not given: `createMidiTrack` reads both with `??`.
   const { sampleRate, flatten, start, duration, name, signal } = options;
   signal?.throwIfAborted();
-  const parsed =
-    typeof src === 'string'
-      ? await parseMidiUrl(src, { flatten }, signal)
-      : parseMidiFile(await src.arrayBuffer(), { flatten });
+  const parsed = await parseSource(src, flatten, signal);
+  // A fetch that resolved although the signal aborted meanwhile.
   signal?.throwIfAborted();
   const tracks = buildMidiTracks(parsed, { sampleRate, startTime: start, duration });
   if (name === undefined || tracks.length !== 1) return tracks;

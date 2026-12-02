@@ -450,6 +450,26 @@ describe('a clip that finishes loading', () => {
     expect(arrangement.canUndo).toBe(false);
   });
 
+  it("a gesture goes on as one step when the load fills the gesture's own step too", async () => {
+    // `v` waits for the same file, so the gesture's step (v: auto) is itself
+    // changed by the fill, and only then equals the step below it.
+    const { arrangement, settle } = await withLoads([
+      track('t', [loading('S', 's.opus')]),
+      track('u'),
+      track('v', [loading('V', 's.opus')]),
+    ]);
+    arrangement.setTrackPanLaw('t', 'stereo');
+    arrangement.setTrackPan('u', 0.3, { gesture: 'g' });
+
+    await settle('s.opus', 2);
+    expect(law(arrangement, 'v')).toBe('stereo');
+    arrangement.setTrackPan('u', 0.7, { gesture: 'g' });
+
+    arrangement.undo();
+    expect(arrangement.getMixer().get('u')?.pan).toBe(0);
+    expect(arrangement.canUndo).toBe(false);
+  });
+
   it('a step that still differs after the load is kept', async () => {
     const { arrangement, settle } = await withLoads([track('t', [loading('S', 's.opus')])]);
     arrangement.setTrackPanLaw('t', 'mono');

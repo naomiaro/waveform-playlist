@@ -96,7 +96,8 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => ({
 
 import { ToneTrack } from '../ToneTrack';
 import type { ClipInfo } from '../ToneTrack';
-import { applyFadeIn } from '@waveform-playlist/core'; // mocked above
+import { applyFadeIn, createPanStage } from '@waveform-playlist/core'; // mocked above
+import { Gain, Volume } from 'tone'; // mocked above
 import type { Track } from '@waveform-playlist/core';
 
 function makeBuffer(length = 48000): AudioBuffer {
@@ -526,6 +527,27 @@ describe('ToneTrack', () => {
       expect(mockInputGain.connect).not.toHaveBeenCalled();
       // Mute still reaches the destination — it is after the effects now.
       expect(mockMuteGain.connect).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('a pan law the stage refuses', () => {
+    it('throws before a Tone node is made', () => {
+      // What core's createPanStage does with a law that is not 'mono' or 'stereo'.
+      vi.mocked(createPanStage).mockImplementationOnce(() => {
+        throw new TypeError('createPanStage: panLaw must be …');
+      });
+
+      expect(
+        () => new ToneTrack({ clips: [], track: makeTrack(), panLaw: 'auto' as never })
+      ).toThrow(TypeError);
+
+      expect(Gain).not.toHaveBeenCalled();
+      expect(Volume).not.toHaveBeenCalled();
+    });
+
+    it('null is a law that was not given: the mono law', () => {
+      new ToneTrack({ clips: [], track: makeTrack(), panLaw: null as never });
+      expect(vi.mocked(createPanStage).mock.calls[0][2]).toBe('mono');
     });
   });
 

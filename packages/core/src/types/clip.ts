@@ -174,7 +174,8 @@ export interface LoadingClip {
  * adapter is never given them (`PlayoutTrack`), and the engine makes no
  * adapter call for a change of these fields alone: on the native transport an
  * `updateTrack` stops the track's playing sources (silent until its next
- * clip), so a render-mode choice during playback silenced it (review of #930). The one list; the engine reads it.
+ * clip), so a render-mode choice during playback silenced it (review of
+ * #930). The one list; the engine reads it.
  */
 export const TRACK_VIEW_FIELDS = [
   'name',
