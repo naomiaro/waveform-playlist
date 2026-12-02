@@ -213,7 +213,12 @@ export interface Arrangement {
     trackId: string,
     next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack)
   ): void;
-  /** Move a track to another place in the order. */
+  /**
+   * Move a track to another place in the order. `toIndex` is an integer: one
+   * outside the order is the first or the last place, and anything else
+   * (`NaN`, an infinity, a fraction, a non-number) throws a `TypeError`
+   * before anything changes.
+   */
   reorderTrack(trackId: string, toIndex: number): void;
 
   // clips (a clip that is still loading cannot be edited: these treat it as
@@ -269,6 +274,12 @@ export interface Arrangement {
   setTrackRecording(trackId: string, recording: boolean): void;
 
   // history
+  /**
+   * How many undo steps the arrangement keeps: the `undoLimit` it was made
+   * with (`createArrangement({ undoLimit })`), 100 without one. It does not
+   * change; when the limit is reached the oldest step is dropped.
+   */
+  readonly undoLimit: number;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   /** With a transaction open: aborts it first. */

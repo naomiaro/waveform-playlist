@@ -28,6 +28,7 @@ vi.mock('@waveform-playlist/core', () => ({
   }),
 }));
 
+import { createPanStage } from '@waveform-playlist/core'; // mocked above
 import { TrackNode } from '../audio/track-node';
 
 /**
@@ -151,6 +152,21 @@ describe('TrackNode', () => {
   it('builds the pan stage for the given pan law', () => {
     new TrackNode('track-2', ctx, 'stereo');
     expect(panStages[panStages.length - 1].args).toEqual([0, 'stereo']);
+  });
+
+  it('a null pan law was not given: the mono law', () => {
+    new TrackNode('track-null', ctx, null as never);
+    expect(panStages[panStages.length - 1].args).toEqual([0, 'mono']);
+  });
+
+  it('a pan law the stage refuses throws before a node is made', () => {
+    // What core's createPanStage does with a law that is not 'mono' or 'stereo'.
+    vi.mocked(createPanStage).mockImplementationOnce(() => {
+      throw new TypeError('createPanStage: panLaw must be …');
+    });
+    const fresh = mockAudioContext();
+    expect(() => new TrackNode('track-3', fresh, 'auto' as never)).toThrow(TypeError);
+    expect(fresh.createGain).not.toHaveBeenCalled();
   });
 
   it('setPanLaw switches the pan law', () => {

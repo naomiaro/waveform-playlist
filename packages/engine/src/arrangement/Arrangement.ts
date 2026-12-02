@@ -80,6 +80,7 @@ import { forLoadedClips, tickPreparer, withClips } from './ticks';
 import {
   assertClipsOfTrackKind,
   assertFiniteNumber,
+  assertInteger,
   assertUniqueClipIds,
   assertNoOverlappingClips,
   assertUniqueTrackIds,
@@ -603,9 +604,12 @@ export class ArrangementImpl implements Arrangement {
 
   /**
    * Move a track to a new position in the track order. Purely organizational —
-   * track order is not audible.
+   * track order is not audible. `toIndex` is an integer: anything else throws
+   * a `TypeError` before anything changes, also for an id no track has. An
+   * integer outside the order is the first or the last place.
    */
   reorderTrack(trackId: string, toIndex: number): void {
+    assertInteger(toIndex, 'reorderTrack: toIndex');
     const fromIndex = this._tracks.findIndex((t) => t.id === trackId);
     if (fromIndex === -1) return;
     const clamped = Math.max(0, Math.min(toIndex, this._tracks.length - 1));
@@ -997,6 +1001,14 @@ export class ArrangementImpl implements Arrangement {
     const base = this._transaction?.state ?? null;
     const purged = purgeTrack(this._history, this._currentState(), trackId, base);
     const historyChanged = purged.history !== this._history;
+    // The history an open gesture would put back (a redo step its push cleared).
+    const gestureHeld =
+      this._gesture !== null &&
+      [...this._gesture.before.undo, ...this._gesture.before.redo].some((state) =>
+        state.tracks.some((t) => t.id === trackId)
+      );
+    // An id nothing holds changes nothing, and an open gesture goes on.
+    if (!wasThere && !historyChanged && purged.base === base && !gestureHeld) return;
     this._history = purged.history;
     this._gesture = null;
     if (this._transaction && purged.base) {
@@ -1010,7 +1022,7 @@ export class ArrangementImpl implements Arrangement {
     } else if (historyChanged) {
       this._emit({ type: 'history' });
     } else {
-      // Only an open transaction's base held it.
+      // Only an open transaction's base, or an open gesture's saved history, held it.
       this._resyncSourcesQuietly();
     }
   }
@@ -1050,6 +1062,12 @@ export class ArrangementImpl implements Arrangement {
     const purged = purgeClip(this._history, this._currentState(), trackId, clipId, base);
     const historyChanged = purged.history !== this._history;
     const baseChanged = purged.base !== base;
+    // The history an open gesture would put back (a redo step its push cleared).
+    const gestureHeld =
+      this._gesture !== null &&
+      [...this._gesture.before.undo, ...this._gesture.before.redo].some((state) =>
+        state.tracks.some((t) => t.id === trackId && t.clips.some((c) => c.id === clipId))
+      );
     this._history = purged.history;
     if (this._transaction && purged.base) {
       this._transaction = { ...this._transaction, state: purged.base };
@@ -1062,8 +1080,9 @@ export class ArrangementImpl implements Arrangement {
     } else if (historyChanged) {
       this._gesture = null;
       this._emit({ type: 'history' });
-    } else if (baseChanged) {
-      // Only an open transaction's base held it.
+    } else if (baseChanged || gestureHeld) {
+      // Only an open transaction's base, or an open gesture's saved history, held it.
+      if (gestureHeld) this._gesture = null;
       this._resyncSourcesQuietly();
     }
   }

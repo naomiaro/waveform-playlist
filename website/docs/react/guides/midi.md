@@ -98,7 +98,7 @@ const tracks = await loadMidiTracks(file, {
 tracks.forEach((track) => arrangement.addTrack(track));
 ```
 
-The other options are `flatten` (merge all MIDI tracks of the file into one), `start` and `duration` (both in seconds) and `name`, which names the track and its clip only when the file yields exactly one track (several tracks keep their own MIDI names). An aborted `signal` rejects with the signal's reason. A URL that does not answer with an OK status rejects with `Failed to fetch MIDI file <url>: <status>`, with the status text after the code when there is one (`Failed to fetch MIDI file /missing.mid: 404 Not Found`), and data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
+The other options are `flatten` (merge all MIDI tracks of the file into one), `start` (seconds, 0 or more) and `duration` (seconds, above 0), and `name`, which names the track and its clip only when the file yields exactly one track (several tracks keep their own MIDI names). A `sampleRate` that is not a positive finite number, or a `start` or `duration` outside its range, rejects before anything is fetched or read: a `TypeError` for a value that is not a finite number (a numeric string such as `'2'` included), a `RangeError` for a number out of range; `undefined` and `null` are a `start` or `duration` that was not given. An aborted `signal` rejects with the signal's reason. A URL that does not answer with an OK status rejects with `Failed to fetch MIDI file <url>: <status>`, with the status text after the code when there is one (`Failed to fetch MIDI file /missing.mid: 404 Not Found`), and data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
 
 ### MIDI Tracks
 

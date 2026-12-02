@@ -92,10 +92,12 @@ function MidiPlaylist() {
 
 ```typescript
 interface LoadMidiTracksOptions {
-  sampleRate: number; // required — pass AudioContext.sampleRate
+  sampleRate: number; // required — pass AudioContext.sampleRate; a positive finite number
   flatten?: boolean; // merge all tracks in the file into one ClipTrack (default false)
-  start?: number; // clip position on timeline, in seconds (default 0)
-  duration?: number; // clip duration in seconds (default: end of the track's last note)
+  start?: number; // clip position on timeline, in seconds, 0 or more (default 0)
+  duration?: number; // clip duration in seconds, above 0 (default: end of the track's last note)
+  // a number that is not finite rejects with a TypeError, one out of range with a RangeError,
+  // before anything is fetched or read; a null start or duration was not given
   name?: string; // names the track and its clip when the file yields exactly one track
   signal?: AbortSignal; // an aborted signal rejects with the signal's reason
 }

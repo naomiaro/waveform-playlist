@@ -162,8 +162,9 @@ export class TonePlayout {
   /**
    * Replace clips on a track, preserving the track's audio graph.
    * Only works for ToneTrack (audio clips), not MidiToneTrack.
-   * `panLaw` is the track's pan law (core's trackPanLaw); omit to leave it
-   * unchanged.
+   * `panLaw` is the track's pan law (core's trackPanLaw); `undefined` or
+   * `null` leaves it unchanged. A law that is not `'mono'` or `'stereo'`
+   * throws (core's pan stage) before the clips are replaced.
    */
   replaceTrackClips(
     trackId: string,
@@ -174,10 +175,11 @@ export class TonePlayout {
     const track = this.tracks.get(trackId);
     if (!track || !('replaceClips' in track)) return false;
     const toneTrack = track as ToneTrack;
-    toneTrack.replaceClips(newClips, newStartTime);
-    if (panLaw !== undefined) {
+    // The law first: a refused one throws before anything has changed.
+    if (panLaw != null) {
       toneTrack.setPanLaw(panLaw);
     }
+    toneTrack.replaceClips(newClips, newStartTime);
     return true;
   }
 

@@ -127,6 +127,41 @@ describe('loadMidiTracks', () => {
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
   });
 
+  it('an abort while a Blob is being read rejects before the bytes are parsed', async () => {
+    // Bytes that are not MIDI: parsing them first would reject with the parser's error.
+    const notMidi = new Blob([new Uint8Array([1, 2, 3, 4])]);
+    await expect(loadMidiTracks(notMidi, { sampleRate: SAMPLE_RATE })).rejects.not.toMatchObject({
+      name: 'AbortError',
+    });
+    const controller = new AbortController();
+    const pending = loadMidiTracks(notMidi, {
+      sampleRate: SAMPLE_RATE,
+      signal: controller.signal,
+    });
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('a string source aborted after its bytes were fetched and parsed rejects', async () => {
+    const controller = new AbortController();
+    // A fetch that does not follow the signal: the body arrives although the
+    // abort lands while it is read, and the parse runs.
+    const fetchMock = vi.fn(async (_url: string) => {
+      const response = new Response(twoTrackBytes(), { status: 200 });
+      const read = response.arrayBuffer.bind(response);
+      response.arrayBuffer = () => {
+        controller.abort();
+        return read();
+      };
+      return response;
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(
+      loadMidiTracks('/song.mid', { sampleRate: SAMPLE_RATE, signal: controller.signal })
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('an aborted signal starts no fetch', async () => {
     const fetchMock = vi.fn(async (_url: string) => new Response(twoTrackBytes(), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
@@ -154,6 +189,78 @@ describe('loadMidiTracks', () => {
     expect(fetchMock.mock.calls[0][1]?.signal).toBe(controller.signal);
     controller.abort();
     await expect(pending).rejects.toBe(controller.signal.reason);
+  });
+
+  describe('numbers that cannot place a clip reject before anything is fetched or read', () => {
+    const bad: Array<[string, Record<string, unknown>, ErrorConstructor, RegExp]> = [
+      ['start: -1', { start: -1 }, RangeError, /loadMidiTracks: start must be >= 0, got -1$/],
+      ['start: NaN', { start: NaN }, TypeError, /loadMidiTracks: start must be a finite number/],
+      ["start: '2'", { start: '2' }, TypeError, /loadMidiTracks: start must be a finite number/],
+      ['duration: 0', { duration: 0 }, RangeError, /loadMidiTracks: duration must be > 0, got 0$/],
+      ['duration: -1', { duration: -1 }, RangeError, /loadMidiTracks: duration must be > 0/],
+      [
+        'duration: Infinity',
+        { duration: Infinity },
+        TypeError,
+        /loadMidiTracks: duration must be a positive finite number, got Infinity$/,
+      ],
+      ['sampleRate: 0', { sampleRate: 0 }, RangeError, /loadMidiTracks: sampleRate must be > 0/],
+      ['sampleRate: -48000', { sampleRate: -48000 }, RangeError, /sampleRate must be > 0/],
+      ['sampleRate: NaN', { sampleRate: NaN }, TypeError, /loadMidiTracks: sampleRate must be/],
+      ['sampleRate: undefined', { sampleRate: undefined }, TypeError, /sampleRate must be/],
+      ['sampleRate: null', { sampleRate: null }, TypeError, /sampleRate must be/],
+      ["sampleRate: '48000'", { sampleRate: '48000' }, TypeError, /sampleRate must be/],
+    ];
+
+    it.each(bad)('%s', async (_label, options, errorClass, message) => {
+      const fetchMock = vi.fn(async (_url: string) => new Response(twoTrackBytes()));
+      vi.stubGlobal('fetch', fetchMock);
+      const blob = midiBlob();
+      const read = vi.spyOn(blob, 'arrayBuffer');
+      const all = { sampleRate: SAMPLE_RATE, ...options } as never;
+
+      // A rejection, not a throw: the call itself returns a promise.
+      const fromUrl = loadMidiTracks('/song.mid', all);
+      const fromBlob = loadMidiTracks(blob, all);
+      for (const pending of [fromUrl, fromBlob]) {
+        const error: unknown = await pending.catch((e) => e);
+        expect(error).toBeInstanceOf(errorClass);
+        expect((error as Error).message).toMatch(message);
+        expect((error as Error).message.startsWith('[waveform-playlist] ')).toBe(true);
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(read).not.toHaveBeenCalled();
+    });
+
+    it('a bad number is reported before an aborted signal', async () => {
+      const controller = new AbortController();
+      controller.abort();
+      await expect(
+        loadMidiTracks(midiBlob(), { sampleRate: 0, signal: controller.signal })
+      ).rejects.toBeInstanceOf(RangeError);
+    });
+
+    it('null is a start or a duration that was not given', async () => {
+      const [track] = await loadMidiTracks(midiBlob(), {
+        sampleRate: SAMPLE_RATE,
+        flatten: true,
+        start: null,
+        duration: null,
+      } as never);
+      expect(track.clips[0].startSample).toBe(0);
+      expect(track.clips[0].durationSamples).toBe(2.5 * SAMPLE_RATE);
+    });
+
+    it('a start of 0 and a fraction of a second are accepted', async () => {
+      const [track] = await loadMidiTracks(midiBlob(), {
+        sampleRate: SAMPLE_RATE,
+        flatten: true,
+        start: 0,
+        duration: 0.5,
+      });
+      expect(track.clips[0].startSample).toBe(0);
+      expect(track.clips[0].durationSamples).toBe(0.5 * SAMPLE_RATE);
+    });
   });
 
   it('the result passes createArrangement({ tracks }) without throwing', async () => {

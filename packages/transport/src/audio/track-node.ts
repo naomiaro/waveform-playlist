@@ -29,11 +29,14 @@ export class TrackNode {
 
   constructor(id: string, audioContext: AudioContext, panLaw: DecidedPanLaw = 'mono') {
     this.id = id;
+    // First: a law that is not 'mono' or 'stereo' throws here, before a node
+    // exists that nothing would disconnect. `null` is a law that was not
+    // given (the default parameter covers only `undefined`).
+    this._panStage = createPanStage(audioContext, 0, panLaw ?? 'mono');
     // Unity-gain summing point for the track's clip sources — the stable
     // node an effects chain is inserted after.
     this._inputNode = audioContext.createGain();
     this._volumeNode = audioContext.createGain();
-    this._panStage = createPanStage(audioContext, 0, panLaw);
     this._muteNode = audioContext.createGain();
 
     // Wire: input → volume → pan → mute (caller connects output via connectOutput)

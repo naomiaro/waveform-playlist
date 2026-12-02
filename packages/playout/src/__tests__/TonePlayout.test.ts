@@ -420,6 +420,35 @@ describe('TonePlayout', () => {
       expect(track.setPanLaw).not.toHaveBeenCalled();
     });
 
+    it('null is a pan law that was not given: the clips are replaced and the law is left alone', () => {
+      const playout = new TonePlayout();
+      const track = playout.addTrack({ clips: [], track: makeTrack('t1') }) as unknown as {
+        replaceClips: ReturnType<typeof vi.fn>;
+        setPanLaw: ReturnType<typeof vi.fn>;
+      };
+
+      expect(playout.replaceTrackClips('t1', [], 0, null as never)).toBe(true);
+
+      expect(track.replaceClips).toHaveBeenCalledWith([], 0);
+      expect(track.setPanLaw).not.toHaveBeenCalled();
+    });
+
+    it('a pan law the stage refuses throws before the clips are replaced', () => {
+      const playout = new TonePlayout();
+      const track = playout.addTrack({ clips: [], track: makeTrack('t1') }) as unknown as {
+        replaceClips: ReturnType<typeof vi.fn>;
+        setPanLaw: ReturnType<typeof vi.fn>;
+      };
+      // What core's stage does with a law that is not 'mono' or 'stereo'.
+      track.setPanLaw.mockImplementationOnce(() => {
+        throw new TypeError('setPanLaw: panLaw must be …');
+      });
+
+      expect(() => playout.replaceTrackClips('t1', [], 0, 'auto' as never)).toThrow(TypeError);
+
+      expect(track.replaceClips).not.toHaveBeenCalled();
+    });
+
     it('returns false for an unknown track', () => {
       expect(new TonePlayout().replaceTrackClips('nope', [], 0, 'stereo')).toBe(false);
     });

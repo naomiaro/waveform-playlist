@@ -496,7 +496,7 @@ A track is removed even while its audio loads; its load is dropped once no undo 
 
 ### Reordering from code
 
-`<TrackReorderGrip />` covers reordering from the view. From code, call `reorderTrack` of `useEditorControls()` (or `arrangement.reorderTrack`) with the track's id and its new position; playback is not interrupted, and the reorder is an undo step:
+`<TrackReorderGrip />` covers reordering from the view. From code, call `reorderTrack` of `useEditorControls()` (or `arrangement.reorderTrack`) with the track's id and its new position, an integer (one outside the order is the first or the last place; a value that is not an integer throws a `TypeError`); playback is not interrupted, and the reorder is an undo step:
 
 ```tsx
 const { reorderTrack } = useEditorControls();
