@@ -2,3 +2,4 @@ packages:
   - 'packages/*'
   - 'website'
   - 'examples/*'
+  - 'debug/standalone-midi'
