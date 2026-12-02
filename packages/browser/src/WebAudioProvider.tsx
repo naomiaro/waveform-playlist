@@ -18,6 +18,7 @@ import { type Fade, type MidiNoteData } from '@waveform-playlist/core';
 import { DevicePixelRatioProvider, type WaveformTheme } from '@waveform-playlist/ui-components';
 import { syncSoundFontCacheToAdapter } from './soundFontSync';
 import type { TrackDragPreview } from './utils/trackOrderPreview';
+import { drawnSamplesPerPixel } from './utils/samplesPerPixelProp';
 import type { PanLaw, PeakData } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
 import {
@@ -157,7 +158,8 @@ export interface WebAudioProviderProps {
    * The zoom level the provider starts at, in samples per pixel (default
    * 1024). The initial value only: afterwards the provider owns the level,
    * which `useEditorControls().zoomIn()` / `zoomOut()` change. A later change
-   * of this prop is not followed.
+   * of this prop is not followed. A value that is not a finite number above 0
+   * starts at 1024, with a warning.
    */
   samplesPerPixel?: number;
   zoomLevels?: number[]; // Array of zoom levels in samples per pixel (lower = more zoomed in)
@@ -264,7 +266,7 @@ interface EngineFollowers {
 const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   arrangement,
   mono = false,
-  samplesPerPixel: initialSamplesPerPixel = 1024,
+  samplesPerPixel: samplesPerPixelProp,
   zoomLevels,
   automaticScroll = false,
   theme: userThemeProp,
@@ -375,6 +377,10 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // The zoom outside render. `useZoomControls` owns it and is its only
   // writer; it is made here because the engine's lifetime, set up first,
   // builds each engine with it.
+  // Read once: the prop is the level the provider starts at.
+  const [initialSamplesPerPixel] = useState(() =>
+    drawnSamplesPerPixel(samplesPerPixelProp, 'WebAudioProvider')
+  );
   const zoomSamplesPerPixelRef = useRef(initialSamplesPerPixel);
   // True while the bounded play in progress is the highlighted selection itself
   // (its start and end are the selection's). Set by play(). Selection playback

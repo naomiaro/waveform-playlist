@@ -36,7 +36,7 @@ interface WebAudioProviderProps {
   /** Draw and analyse every track as one channel. A provider option, not a
    *  view option: the provider computes the peaks with it. */
   mono?: boolean;                         // Default: false
-  samplesPerPixel?: number;               // Default: 1024. Initial value: zoomIn()/zoomOut() change it; a later prop change is not followed
+  samplesPerPixel?: number;               // Default: 1024. Initial value: zoomIn()/zoomOut() change it; a later prop change is not followed. Not a finite number above 0: 1024 with one warning
   zoomLevels?: number[];
   automaticScroll?: boolean;              // Default: false. Initial value: setAutomaticScroll() changes it; a later prop change is not followed. While on, a drag during playback is one seek to the press, no range
   theme?: Partial<WaveformTheme>; // merged over defaultTheme: { ...defaultTheme, ...theme }
@@ -129,7 +129,7 @@ interface MediaElementProviderProps {
   track: MediaElementTrackConfig;
   children: ReactNode;
   audioContext?: AudioContext;            // Enables Web Audio routing (fades, effects)
-  samplesPerPixel?: number;              // Default: 1024. Followed: a new value redraws the waveform at it (no zoom control here); no finer than the waveform data's scale
+  samplesPerPixel?: number;              // Default: 1024. Followed: a new value redraws the waveform at it (no zoom control here); no finer than the waveform data's scale. Not a finite number above 0: drawn as 1024 with one warning
   playbackRate?: number; // Default: 1. Not clamped by the provider (setPlaybackRate clamps to 0.5–2.0)
   preservesPitch?: boolean;              // Default: true (set false for external pitch processor)
   automaticScroll?: boolean;             // Default: false. Initial value: setAutomaticScroll() changes it; a later prop change is not followed. While on, a drag during playback is one seek to the press, no range
