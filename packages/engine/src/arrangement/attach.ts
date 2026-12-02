@@ -27,7 +27,8 @@
  *
  * v4 (#994): `addTrack` is no undo step unless `{ undoable: true }`, and
  * `addClip(trackId, clip, options)` is new: what the page or the app adds is
- * written into every saved state.
+ * written into every saved state; `inTransaction` (read by a host, not by
+ * the engine).
  *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument

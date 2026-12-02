@@ -1802,7 +1802,8 @@ interface AddTrackOptions {
                                   // every undo and redo state and an open transaction's base (no undo, redo or abort takes it out; redo is kept). In an older
                                   // state it goes after the nearest track before it that the state holds (first when none); a state holding another track of
                                   // its id loses that track first (also one renamed away from the id: an undo past the rename then has
-                                  // neither), and a step that then changes nothing is dropped
+                                  // neither the renamed track nor the old one; the new track stays), and a step that then changes nothing
+                                  // is dropped
 }
 
 interface AddClipOptions {
@@ -1934,6 +1935,8 @@ interface Arrangement {
   beginTransaction(): void;                             // Changes made until commitTransaction are one undo step
   commitTransaction(): void;                            // No step when the tracks and the mix are back where the transaction began
   abortTransaction(): void;                             // Put the tracks and the mix back as they were when the transaction began
+  readonly inTransaction: boolean;                      // A transaction is open: code that groups its own changes joins it instead
+                                                        // of opening one, which would replace it (<daw-editor> does)
 
   // loading
   readonly sources: ValueSource<ArrangementSourcesValue>;  // Where each source is. Read with getSnapshot() or subscribe(); published after the tracks notification,

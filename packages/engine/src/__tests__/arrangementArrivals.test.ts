@@ -405,3 +405,39 @@ describe('the purges of D4 reach a transaction and a gesture (review of #995)', 
     expect(arrangement.getTracks()[0].clips).toEqual([]);
   });
 });
+
+describe('inTransaction (review of #995)', () => {
+  it('is true between beginTransaction and its commit or abort', () => {
+    const { arrangement } = setup();
+    expect(arrangement.inTransaction).toBe(false);
+    arrangement.beginTransaction();
+    expect(arrangement.inTransaction).toBe(true);
+    arrangement.commitTransaction();
+    expect(arrangement.inTransaction).toBe(false);
+    arrangement.beginTransaction();
+    arrangement.abortTransaction();
+    expect(arrangement.inTransaction).toBe(false);
+  });
+});
+
+describe('the seeds of the history writes (review of #995, round 2)', () => {
+  it('addClip after a D4 purge: the saved states get the current track object', () => {
+    const { arrangement } = setup();
+    arrangement.setTrackMute('B', true); // a step that shares B with the current state
+    arrangement.addClip('B', clip('c2', 0 * SECOND + 2 * SECOND));
+    arrangement.removeClip('B', 'c2'); // a step
+    arrangement.addClip('B', clip('c2', 4 * SECOND)); // D4: the older c2 goes first
+    const b = arrangement.getTracks().find((t) => t.id === 'B');
+    arrangement.undo(); // the mute: B is the current track object
+    expect(arrangement.getTracks().find((t) => t.id === 'B')).toBe(b);
+  });
+
+  it('addTrack: a saved state that shared the current Map shares the new one', () => {
+    const { arrangement } = setup();
+    arrangement.moveClip('A', 'a1', SECOND / 2); // a step that shares the Map
+    arrangement.addTrack(track('C', []));
+    const mixer = arrangement.getMixer();
+    arrangement.undo();
+    expect(arrangement.getMixer()).toBe(mixer);
+  });
+});

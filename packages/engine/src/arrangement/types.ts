@@ -56,7 +56,8 @@ export interface AddTrackOptions {
    * the nearest track before it that the state holds (first when none); an
    * older state that holds another track of its id loses that track first,
    * also a track the app renamed away from that id: an undo back past the
-   * rename then has neither track (maintainer's choice, #995).
+   * rename has neither the renamed track nor the old one; the new track
+   * stays (maintainer's choice, #995).
    */
   undoable?: boolean;
 }
@@ -275,6 +276,12 @@ export interface Arrangement {
   clearHistory(): void;
   /** Changes made until `commitTransaction` are one undo step. */
   beginTransaction(): void;
+  /**
+   * Whether a transaction is open (between `beginTransaction` and its commit
+   * or abort). Code that groups its own changes into one step joins an open
+   * transaction instead of opening one, which would replace it (#995).
+   */
+  readonly inTransaction: boolean;
   commitTransaction(): void;
   /** Put the tracks and the mix back as they were when the transaction began. */
   abortTransaction(): void;

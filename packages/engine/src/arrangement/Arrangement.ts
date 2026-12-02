@@ -364,6 +364,10 @@ export class ArrangementImpl implements Arrangement {
     return this._history.undo.length > 0;
   }
 
+  get inTransaction(): boolean {
+    return this._transaction !== null;
+  }
+
   get canRedo(): boolean {
     return this._history.redo.length > 0;
   }

@@ -1953,13 +1953,20 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       refused,
     };
   }
-  /** Run `fn` as one undo step of each arrangement it changes. */
+  /**
+   * Run `fn` as one undo step of each arrangement it changes. An arrangement
+   * with a transaction already open (the app's) is joined, not replaced: the
+   * changes become part of that transaction's step (review of #995). One made
+   * by another copy of the engine, with no `inTransaction`, is treated as
+   * having none.
+   */
   private _inOneStep(arrangements: readonly Arrangement[], fn: () => void): void {
-    for (const a of arrangements) a.beginTransaction();
+    const own = arrangements.filter((a) => a.inTransaction !== true);
+    for (const a of own) a.beginTransaction();
     try {
       fn();
     } finally {
-      for (const a of arrangements) a.commitTransaction();
+      for (const a of own) a.commitTransaction();
     }
   }
   /** The `peaks-src` some track took for a clip element, if any. */
@@ -2188,6 +2195,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       for (const [trackId, trackEl] of removedTracks) {
         if (addedTrackIds.has(trackId)) {
           movedTrackIds.add(trackId); // move, not removal
+          // A removeTrack() mark the page undid by putting it back: read and gone.
+          this._editRemovals.delete(trackEl);
           continue;
         }
         // The track and what its children declared go together: a child
@@ -2212,7 +2221,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         // A clip that moved with its track, or into another track of this
         // editor (its connected event moves it, #848), is still here. One
         // moved out of the editor goes.
-        if (clip.isConnected && this.contains(clip)) continue;
+        if (clip.isConnected && this.contains(clip)) {
+          // Put back or moved: a removeClip() mark on it is read and gone.
+          this._takeClipEditRemoval(clip);
+          continue;
+        }
         this._onClipRemovedFromDom(clip, this._takeClipEditRemoval(clip));
       }
       if (movedTrackIds.size > 0) this._placeMovedTracks(movedTrackIds);

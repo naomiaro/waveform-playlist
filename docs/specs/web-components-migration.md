@@ -1535,7 +1535,7 @@ An element is linked to the arrangement by id (`trackEl.trackId`, `clipEl.clipId
 |---|---|---|---|
 | **pending** | Outside an editor, or registered and not entered yet (waiting for `editor.adapter`) | The declaration | Changes the declaration: it is the value the track enters with |
 | **live** | The arrangement played holds the id | The arrangement (`name`, `volume`, `pan`, `muted`, `soloed`, `kind`; `start`, `duration`, `offset`, `gain`, `name`, the MIDI fields) | A request to the arrangement, synchronous, one undo step (mix changes in one synchronous run are one step); the attribute keeps what the page wrote |
-| **detached** | The editor took it and the arrangement no longer holds its id (a removal made through the arrangement, or a Redo of one; a refusal), or a handed-in arrangement is set. An Undo never takes out a page element's arrival: what the page adds is not an undo step (#994) | The declaration | Changes nothing in the arrangement and logs a warning; an attribute change still updates the declaration. The element carries `:state(detached)`; an Undo of the removal makes it live again (for a handed-in arrangement: `editor.arrangement = null`) |
+| **detached** | The editor took it and the arrangement no longer holds its id (a removal made through the arrangement, or a Redo of one; a refusal; for a `<daw-clip>`, an Undo back to a state where its clip would overlap another clip of the track, which a Redo undoes: #994, D5), or a handed-in arrangement is set. An Undo never takes out a page element's arrival: what the page adds is not an undo step (#994) | The declaration | Changes nothing in the arrangement and logs a warning; an attribute change still updates the declaration. The element carries `:state(detached)`; an Undo of the removal makes it live again (for a handed-in arrangement: `editor.arrangement = null`) |
 
 `src`, `render-mode`, `spectrogramConfig`, fades and `color` are declaration-only: the arrangement has no field for them (`editor.updateTrack()` changes what is drawn; read it from `editor.tracks`). `kind` is live and cannot change after entry: a later change warns, and the attribute keeps what the page wrote. A `<daw-clip>` is linked to its clip by id wherever it sits, so after an Undo of a move it can sit in another track's element and still be live.
 
@@ -2445,7 +2445,7 @@ The React packages are **not** being replaced — both surfaces coexist (see Pac
 | `loadMidiTracks()` function                        | `editor.loadMidi()` method                                                    |
 | `<KeyboardShortcuts>` (React component)            | `<daw-keyboard-shortcuts>` element                                            |
 | `useAnnotationKeyboardControls()` hook             | `<daw-annotation-track keyboard-controls>` attribute                          |
-| `arrangement.addTrack(audioTrack({ src: file }))`  | `editor.loadFiles()` method + `file-drop` attribute                           |
+| `arrangement.addTrack(audioTrack({ src: file }), { undoable: true })`  | `editor.loadFiles()` method + `file-drop` attribute                           |
 | `useUndoRedo()` hook                               | `engine.undo()` / `engine.redo()` + `<daw-undo-button>` / `<daw-redo-button>` (not implemented, #466) |
 | `MediaElementProvider` (React context)     | `<daw-player>` element                                                        |
 | `usePlaybackControls()` under that provider        | `player.play()`, `player.pause()`, etc.                                       |
