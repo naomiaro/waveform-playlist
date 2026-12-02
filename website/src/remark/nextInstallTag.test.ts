@@ -36,6 +36,13 @@ test('leaves a package that already names a version or tag', () => {
   );
 });
 
+test('leaves a subpath on an install line: a tag does not go inside a path', () => {
+  assert.equal(
+    tagInstallCommands('npm install @waveform-playlist/browser/tone @dawcore/transport'),
+    'npm install @waveform-playlist/browser/tone @dawcore/transport@next'
+  );
+});
+
 test('leaves lines that are not install commands', () => {
   const lines = [
     "import { Waveform } from '@waveform-playlist/browser';",
