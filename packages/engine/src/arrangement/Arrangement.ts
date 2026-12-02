@@ -174,6 +174,19 @@ type ChangeListener = (change: ArrangementChange, at: ArrangementVersions) => vo
  * number and held between 0 and `length`; the end when it is left out. Throws
  * before anything changes for an index that is not a finite number (#848).
  */
+/**
+ * The source length, in samples, of a clip that carries none (#985): as
+ * createClip() works it out (the buffer's length, else the waveform data's
+ * duration at the clip's rate), else the part the clip plays.
+ */
+function sourceLengthOf(clip: AudioClip): number {
+  if (clip.audioBuffer) return clip.audioBuffer.length;
+  const fromPeaks = clip.waveformData
+    ? Math.ceil(clip.waveformData.duration * clip.sampleRate)
+    : NaN;
+  return Number.isFinite(fromPeaks) ? fromPeaks : clip.offsetSamples + clip.durationSamples;
+}
+
 function insertIndex(index: number | undefined, length: number): number {
   if (index === undefined) return length;
   if (typeof index !== 'number' || !Number.isFinite(index)) {
@@ -843,7 +856,15 @@ export class ArrangementImpl implements Arrangement {
         if (held?.has(clip)) return clip;
         // A clip that is still loading has no samples to count a tick from.
         if (isLoadingClip(clip)) return { ...clip };
-        return { ...clip, startTick: clip.startTick ?? this._tickAt(clip.startSample) };
+        // gain and sourceDurationSamples are required by AudioClip, but a clip
+        // built without createClip() may lack them: they get createClip's
+        // values, so playback and a right trim never read undefined (#985).
+        return {
+          ...clip,
+          gain: clip.gain ?? 1,
+          sourceDurationSamples: clip.sourceDurationSamples ?? sourceLengthOf(clip),
+          startTick: clip.startTick ?? this._tickAt(clip.startSample),
+        };
       }),
     };
   }

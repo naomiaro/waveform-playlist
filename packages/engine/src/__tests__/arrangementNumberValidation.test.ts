@@ -164,16 +164,10 @@ describe('arrangement track/clip mutations reject invalid loaded-clip and enteri
     ['gain null', { gain: null as unknown as number }, TypeError],
     ['gain Infinity', { gain: Infinity }, TypeError],
     ['gain negative', { gain: -0.5 }, RangeError],
-    ['gain missing', { gain: undefined as unknown as number }, TypeError],
     ['sampleRate 0', { sampleRate: 0 }, RangeError],
     ['sampleRate negative', { sampleRate: -48000 }, RangeError],
     ['sourceDurationSamples NaN', { sourceDurationSamples: NaN }, TypeError],
     ['sourceDurationSamples negative', { sourceDurationSamples: -1 }, RangeError],
-    [
-      'sourceDurationSamples missing',
-      { sourceDurationSamples: undefined as unknown as number },
-      TypeError,
-    ],
     ['startTick NaN', { startTick: NaN }, TypeError],
     ['startTick negative', { startTick: -1 }, RangeError],
     ['fadeIn null', { fadeIn: null as unknown as AudioClip['fadeIn'] }, TypeError],
@@ -267,25 +261,81 @@ describe('arrangement track/clip mutations reject invalid loaded-clip and enteri
     engine.dispose();
   });
 
-  it('refuses a loaded clip that omits gain or sourceDurationSamples (AudioClip requires both)', () => {
-    // A clip built in plain JavaScript without createClip(): refused, not given a default.
-    const partialClip = {
-      id: 'c1',
-      startSample: 0,
-      durationSamples: 48000,
-      offsetSamples: 0,
-      sampleRate: SAMPLE_RATE,
-    } as AudioClip;
-    const arrangement = createArrangement();
-    const before = snapshot(arrangement);
+  describe('a loaded clip without gain or sourceDurationSamples gets the values createClip() gives', () => {
+    // A clip built in plain JavaScript without createClip().
+    const partialClip = (over: Partial<AudioClip> = {}): AudioClip =>
+      ({
+        id: 'c1',
+        startSample: 0,
+        durationSamples: 48000,
+        offsetSamples: 0,
+        sampleRate: SAMPLE_RATE,
+        ...over,
+      }) as AudioClip;
+    const entered = (arrangement: Arrangement, clipId = 'c1') =>
+      arrangement.getTracks()[0].clips.find((c) => c.id === clipId) as AudioClip;
 
-    expect(() => arrangement.setTracks([makeTrack('A', [partialClip])])).toThrow(
-      /clip "c1": gain must be a finite number >= 0, got undefined/
-    );
-    expect(() => arrangement.addTrack(makeTrack('A', [{ ...partialClip, gain: 1 }]))).toThrow(
-      /clip "c1": sourceDurationSamples must be a finite number >= 0, got undefined/
-    );
-    expect(snapshot(arrangement)).toEqual(before);
+    it('without audio: gain 1 and the part it plays, and a right trim stops there', () => {
+      const arrangement = createArrangement({ tracks: [makeTrack('A', [partialClip()])] });
+      expect(entered(arrangement).gain).toBe(1);
+      expect(entered(arrangement).sourceDurationSamples).toBe(48000);
+
+      arrangement.trimClip('A', 'c1', 'right', 1000);
+      expect(entered(arrangement).durationSamples).toBe(48000);
+      arrangement.trimClip('A', 'c1', 'right', -12000);
+      expect(entered(arrangement).durationSamples).toBe(36000);
+    });
+
+    it("with an audioBuffer: the buffer's length", () => {
+      const audioBuffer = {
+        length: 96000,
+        duration: 2,
+        sampleRate: SAMPLE_RATE,
+        numberOfChannels: 1,
+      } as unknown as AudioBuffer;
+      const arrangement = createArrangement({
+        tracks: [makeTrack('A', [partialClip({ audioBuffer })])],
+      });
+      expect(entered(arrangement).sourceDurationSamples).toBe(96000);
+    });
+
+    it("with waveform data only: its duration at the clip's sample rate", () => {
+      const waveformData = { duration: 3, sample_rate: SAMPLE_RATE } as AudioClip['waveformData'];
+      const arrangement = createArrangement({
+        tracks: [makeTrack('A', [partialClip({ waveformData })])],
+      });
+      expect(entered(arrangement).sourceDurationSamples).toBe(3 * SAMPLE_RATE);
+    });
+
+    it('keeps the values a clip carries', () => {
+      const arrangement = createArrangement({
+        tracks: [makeTrack('A', [partialClip({ gain: 0.5, sourceDurationSamples: 96000 })])],
+      });
+      expect(entered(arrangement).gain).toBe(0.5);
+      expect(entered(arrangement).sourceDurationSamples).toBe(96000);
+    });
+
+    it.each([
+      ['setTracks', (a: Arrangement) => a.setTracks([makeTrack('A', [partialClip()])])],
+      ['addTrack', (a: Arrangement) => a.addTrack(makeTrack('A', [partialClip()]))],
+      ['updateTrack', (a: Arrangement) => a.updateTrack('A', makeTrack('A', [partialClip()]))],
+    ] as const)('through %s', (_name, enter) => {
+      const arrangement = createArrangement({
+        tracks: _name === 'updateTrack' ? [makeTrack('A')] : [],
+      });
+      enter(arrangement);
+      expect(entered(arrangement)).toMatchObject({ gain: 1, sourceDurationSamples: 48000 });
+    });
+
+    it.each([false, true])('through addClip (undoable: %s), also after an undo and a redo', (undoable) => {
+      const arrangement = createArrangement({ tracks: [makeTrack('A')] });
+      arrangement.addClip('A', partialClip({ id: 'c2', startSample: 96000 }), { undoable });
+      expect(entered(arrangement, 'c2')).toMatchObject({ gain: 1, sourceDurationSamples: 48000 });
+      if (!undoable) return;
+      arrangement.undo();
+      arrangement.redo();
+      expect(entered(arrangement, 'c2')).toMatchObject({ gain: 1, sourceDurationSamples: 48000 });
+    });
   });
 
   it.each([

@@ -155,11 +155,13 @@ function assertValidLoadedClipNumbers(trackId: string, clip: AudioClip): void {
       `[waveform-playlist] ${prefix}: durationSamples must be >= 1, got ${String(clip.durationSamples)}`
     );
   }
-  // Required by AudioClip: a clip built without one (plain JavaScript) is refused here,
-  // not given a default (#985).
-  assertNonNegative(clip.gain, `${prefix}: gain`);
+  // A missing gain or sourceDurationSamples is filled in when the clip enters
+  // (the arrangement's _ingest); a value that is there must be playable.
+  if (clip.gain !== undefined) assertNonNegative(clip.gain, `${prefix}: gain`);
   assertPositiveFinite(clip.sampleRate, `${prefix}: sampleRate`);
-  assertNonNegative(clip.sourceDurationSamples, `${prefix}: sourceDurationSamples`);
+  if (clip.sourceDurationSamples !== undefined) {
+    assertNonNegative(clip.sourceDurationSamples, `${prefix}: sourceDurationSamples`);
+  }
   if (clip.startTick !== undefined) {
     assertNonNegative(clip.startTick, `${prefix}: startTick`);
   }
