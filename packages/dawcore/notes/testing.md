@@ -4,6 +4,9 @@ Notes of dawcore Package (`@dawcore/components`), moved out of the package's `CL
 
 **Testing gotchas:**
 
+- **happy-dom 21 and element upgrades (#981, run by the doc reviewer of #989):** `customElements.define()` upgrades the connected elements of that name at once, as a browser does, before any `whenDefined()` callback; `customElements.upgrade()` is a no-op (an empty stub). An element created before its definition and connected later upgrades when it connects, and then gets `connectedCallback` twice. The connect order depends on how the tree enters: a built tree appended (`appendChild`, `importNode`) connects children-first, where a browser runs the parent first; with `innerHTML` the parent connects before its children exist, so a connect-time lookup finds none and the children's own events register them. No `attributeChangedCallback` is called at an upgrade (the bullet "happy-dom 21 runs no `attributeChangedCallback`…" below), so the properties of an element upgraded late never get its attributes' values. Upgrade and connect order belong in an e2e test (`e2e/dawcore-editor-defined-late.spec.ts`: a late editor, the package entry's own load, `innerHTML`, and a late `<daw-clip>`).
+
+- `editor.canUndo` reads the engine and is `false` without one (no adapter, or right after a reparent): assert `editor.arrangement.canUndo` in a history test (#989).
 - `isConnected` is a readonly getter in happy-dom — cannot be set via `Object.assign` on elements. Append the element to `document.body` instead.
 - Mocks for async functions (e.g., `resumeGlobalAudioContext`) must return `Promise.resolve()`, not `undefined`. Calling `.catch()` on `undefined` crashes.
 - `canvas.getContext('2d')` returns `null` in happy-dom. Tests must mock it: `vi.spyOn(canvas, 'getContext').mockReturnValue(mockCtx as any)` where `mockCtx` has `clearRect`, `resetTransform`, `scale`, `fillStyle`, `fillRect` as `vi.fn()`.

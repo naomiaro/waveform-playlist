@@ -176,6 +176,20 @@ describe('<daw-annotation-track>', () => {
     editor.remove();
   });
 
+  it("moveEndBoundary stops at the host editor's timeline length", () => {
+    // A fake editor with the clamp only: the clamp is read on its own, not
+    // through the tempo lookup a tick-based edit needs (#981).
+    const editor = document.createElement('daw-editor');
+    document.body.appendChild(editor);
+    Object.defineProperty(editor, '_annotationClampDuration', { value: 8, configurable: true });
+    editor.appendChild(track);
+    track.editable = true;
+    track.activeAnnotationId = 'c'; // last annotation, end=6
+    track.moveEndBoundary(100000); // +100s
+    expect(track.annotations[2].end).toBe(8);
+    editor.remove();
+  });
+
   it('playActive with continuous-play off plays the annotation range on the host editor', () => {
     const editor = document.createElement('daw-editor');
     document.body.appendChild(editor);
