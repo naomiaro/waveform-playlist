@@ -158,7 +158,7 @@ export interface EditorEngineOptions {
    * the engine makes an arrangement of its own. One engine at a time.
    */
   arrangement?: Arrangement;
-  /** Audio sample rate (default 48000). Throws for a value that is not a positive finite number. */
+  /** Audio sample rate (default 48000). Throws for a value that is not a positive finite number; `undefined` or `null` takes the default. */
   sampleRate?: number;
   samplesPerPixel?: number;
   zoomLevels?: number[];
@@ -175,12 +175,13 @@ export interface EditorEngineOptions {
    * `dispose()`. An engine without an adapter has no context to attach.
    */
   attachDecodeContext?: boolean;
-  /** Initial tempo in BPM (default 120). Throws for a value that is not a positive finite number. */
+  /** Initial tempo in BPM (default 120). Throws for a value that is not a positive finite number; `undefined` or `null` takes the default. */
   bpm?: number;
   /**
    * Pulses per quarter note when there is no adapter, or when the adapter's `ppqn` is not a whole
-   * number of 1 or more. A valid `adapter.ppqn` is used before it. Either one that is not a whole
-   * number of 1 or more is ignored with a console warning: the next valid one is used, else 960.
+   * number of 1 or more. A valid `adapter.ppqn` is used before it. Either one that is given but is
+   * not a whole number of 1 or more is ignored with a console warning: the next valid one is used,
+   * else 960. `undefined` or `null` is passed over without a warning.
    */
   ppqn?: number;
 }

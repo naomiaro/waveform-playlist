@@ -80,13 +80,13 @@ const engine = new EditorEngine(options?: EditorEngineOptions);
 |--------|------|---------|-------------|
 | `adapter` | `PlayoutAdapter` | `null` | Audio playback backend |
 | `arrangement` | `Arrangement` | a new, empty one | The arrangement to play, from `createArrangement()`. See [The Arrangement](#the-arrangement) |
-| `sampleRate` | `number` | `48000` | Audio sample rate (use `AudioContext.sampleRate` for hardware rate). Throws for a value that is not a positive finite number |
+| `sampleRate` | `number` | `48000` | Audio sample rate (use `AudioContext.sampleRate` for hardware rate). Throws for a value that is not a positive finite number; `undefined` or `null` takes the default |
 | `samplesPerPixel` | `number` | `1024` | Initial zoom level. Must be one of `zoomLevels`, or the constructor throws |
 | `zoomLevels` | `number[]` | `[256, 512, 1024, 2048, 4096, 8192]` | Available zoom steps (samples per pixel) |
 | `undoLimit` | `number` | `100` | Maximum number of undo steps. Only when the engine makes its own arrangement; with `arrangement` it is ignored, with a console warning |
 | `attachDecodeContext` | `boolean` | `true` | With an adapter, the engine gives its arrangement `adapter.audioContext` to decode audio with and takes it away in `dispose()`. `false`: the host attaches a context itself. See [Loading Audio](#loading-audio) |
-| `bpm` | `number` | `120` | Initial tempo. Throws for a value that is not a positive finite number |
-| `ppqn` | `number` | `960` | Pulses per quarter note without an adapter, or when the adapter's is invalid. A valid `adapter.ppqn` is used before it. Either one that is not a whole number of 1 or more is ignored with a console warning: the next valid one is used, else `960` |
+| `bpm` | `number` | `120` | Initial tempo. Throws for a value that is not a positive finite number; `undefined` or `null` takes the default |
+| `ppqn` | `number` | `960` | Pulses per quarter note without an adapter, or when the adapter's is invalid. A valid `adapter.ppqn` is used before it. Either one that is given but is not a whole number of 1 or more is ignored with a console warning: the next valid one is used, else `960`. `undefined` or `null` is passed over without a warning |
 
 ### State Snapshot
 
@@ -189,7 +189,7 @@ engine.selectTrack(trackId: string | null): void;
 - two clips with the same ID on one track (the same clip ID on two different tracks is accepted);
 - clips on one track that overlap (clips that touch are accepted; `findClipOverlap(clips)` names the first two that overlap).
 
-They also throw for a number that cannot be played, a `TypeError` for a value that is not a finite number and a `RangeError` for one out of range: a track's `volume` (0 or more) and `pan` (-1 to 1), and each loaded clip's `startSample`, `offsetSamples`, `sourceDurationSamples`, `gain` and `startTick` (0 or more), `durationSamples` (1 or more) and `sampleRate` (above 0); a `fadeIn` or `fadeOut` must be an object (else a `TypeError`) with a `duration` of 0 or more. A field that is `undefined` or `null` was not given: the default applies, and a `null` fade is no fade. A loaded clip without `gain` or `sourceDurationSamples` gets a gain of 1 and the source length `createClip()` works out (the buffer's length, else the waveform data's duration), else `offsetSamples + durationSamples`. A loading clip's numbers are checked when its audio arrives (see [Loading Audio](#loading-audio)).
+They also throw for a number that cannot be played, a `TypeError` for a value that is not a finite number and a `RangeError` for one out of range: a track's `volume` (0 or more) and `pan` (-1 to 1), and each loaded clip's `startSample`, `offsetSamples`, `sourceDurationSamples`, `gain` and `startTick` (0 or more), `durationSamples` (1 or more) and `sampleRate` (above 0); a `fadeIn` or `fadeOut` must be an object (else a `TypeError`) with a `duration` of 0 or more. An optional field (`volume`, `pan`, `gain`, `sourceDurationSamples`, `startTick`, `fadeIn`, `fadeOut`) that is `undefined` or `null` was not given: the default applies, and a `null` fade is no fade. A required number that is `null` throws a `TypeError`. A loaded clip without `gain` or `sourceDurationSamples` gets a gain of 1 and the source length `createClip()` works out (the buffer's length, else the waveform data's duration), else `offsetSamples + durationSamples`. A loading clip's numbers are checked when its audio arrives (see [Loading Audio](#loading-audio)).
 
 A track's `volume`, `muted`, `soloed`, `pan` and `panLaw` fields are the mix it enters with (a track without a `panLaw` takes the law of the first decoded audio it holds, and keeps it). They are read when its ID has no mixer entry yet. `setTracks()` keeps the mix of an ID that is in the tracks it replaces; `updateTrack(id, track)` keeps the track's mix, also when the new track has another ID. In those cases the fields are not read (a `volume` or `pan` that cannot be played still throws). `addTrack()` reads them, also for the ID of a track removed earlier. Use the [volume methods](#volume) to change the mix.
 
@@ -582,7 +582,7 @@ A source is `failed` in two cases:
 | Case | What the tracks show | `error` | How it ends |
 | --- | --- | --- | --- |
 | The load failed: the fetch, the decode, or getting the audio context | No track changes; the clips stay loading clips | What the loader rejected with | `arrangement.retry(src)` starts the load again. Nothing else does |
-| A clip in the current tracks cannot be made from the audio: its `start`, `offset`, `duration` or `gain` is not a usable number, or a `fadeIn` or `fadeOut` is not an object with a usable `duration` | That clip stays a loading clip; other clips of the same source are loaded | An `Error` with the message `clip "<id>": <reason>` | When that clip is no longer in the current tracks. `retry()` does nothing |
+| A clip in the current tracks cannot be made from the audio: its `start`, `offset`, `duration` or `gain` is not a usable number, or a `fadeIn` or `fadeOut` is not an object with a usable `duration` (a `null` gain or fade is not given) | That clip stays a loading clip; other clips of the same source are loaded | An `Error` with the message `clip "<id>": <reason>` | When that clip is no longer in the current tracks. `retry()` does nothing |
 | Nothing of a clip's audio is left after its `offset` (the offset is at or past the end of the audio) | That clip is removed from every state that holds it, with a console warning; not an undo step, and a step that only added it is dropped | None: the source is not failed (`loaded` while another clip names it; otherwise it leaves `sources`) | Nothing to do |
 
 For the second case, replace or remove the clip with `updateTrack()`: the failure is cleared at once. Only clips in the current tracks count, so an undo step that still holds the clip does not keep the failure, and an undo that brings the clip back brings the failure back.

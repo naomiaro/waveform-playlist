@@ -121,9 +121,9 @@ function assertNonNegative(value: number, label: string): void {
   }
 }
 
-/** A clip fade, when given, must be an object with a finite duration >= 0. */
+/** A clip fade, when given (not undefined or null), must be an object with a finite duration >= 0. */
 export function assertValidFade(fade: unknown, label: string): void {
-  if (typeof fade !== 'object' || fade === null) {
+  if (typeof fade !== 'object') {
     throw new TypeError(
       `[waveform-playlist] ${label} must be an object with a finite duration >= 0, got ${String(fade)}`
     );

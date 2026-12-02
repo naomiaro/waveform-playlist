@@ -707,3 +707,27 @@ it('a fade that is not an object is named as such, not by its missing duration (
     }))
   ).toThrow('[waveform-playlist] Track "A", clip "c1": fadeIn must be an object');
 });
+
+it('a loading clip whose fade is not an object is refused by name, not by its missing duration (#985)', () => {
+  const buf = { sampleRate: SAMPLE_RATE, length: 48000, duration: 1, numberOfChannels: 1 };
+  const res = resolveLoadingClip(
+    { id: 'l1', src: '/a.wav', fadeIn: 5 as unknown as LoadingClip['fadeIn'] },
+    buf as AudioBuffer
+  );
+  expect('unusable' in res && res.unusable).toBe(
+    'clip "l1": fadeIn must be an object with a finite duration >= 0, got 5'
+  );
+});
+
+it('an invalid ppqn option names the adapter ppqn the engine uses instead (#985)', () => {
+  const engine = new EditorEngine({
+    adapter: { ...recordingAdapter(), ppqn: 480 },
+    ppqn: 0.5,
+    sampleRate: SAMPLE_RATE,
+  });
+  expect(engine.getState().ppqn).toBe(480);
+  expect(console.warn).toHaveBeenCalledWith(
+    '[waveform-playlist/engine] EditorEngine: ppqn 0.5 is not a whole number of 1 or more; ignoring it, using 480'
+  );
+  engine.dispose();
+});
