@@ -207,8 +207,9 @@ export const SmartScale: FunctionComponent<SmartScaleProps> = ({
     //
     // The loop also ends one step past the duration. A tick later than that
     // is past the width whenever a step is a pixel or more, so there the
-    // bound changes nothing. When a step is less than a pixel (a zoom above
-    // five times the sample rate, or above the rate for rates under 12 kHz)
+    // bound changes nothing. When a step is less than a pixel (its samples
+    // under the zoom: any zoom above five times the sample rate, and at
+    // 8000 Hz also 4001 to 4999 and 8001 to 11999 samples per pixel)
     // the pixel alone hardly advances: the loop ran on through every time
     // that still fell into the last pixel, which set that pixel's height and
     // stacked their labels on it, and with a zoom or a rate far out of range
