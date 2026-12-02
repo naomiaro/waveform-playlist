@@ -2130,6 +2130,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // and show what changed meanwhile (an Undo made while out of the page).
     this._follow(this._arrangement);
     this._refreshLinkStates();
+    this._recomputeDuration();
     // A control that reads the connection (the grip) redraws (#484).
     this._notifyTrackControls();
     // A child appended while out of the page is assigned at this render (#484).

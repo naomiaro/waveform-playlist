@@ -84,4 +84,15 @@ describe('<daw-editor> with no engine follows its arrangement (#973)', () => {
 
     expect(editor.duration).toBe(5);
   });
+
+  it('a clip moved while the editor is out of the page: the timeline is longer when it is back', async () => {
+    const { editor, arrangement } = await mountWithoutEngine();
+    editor.remove();
+
+    arrangement.moveClip('one', 'clip-one', 4 * SAMPLE_RATE);
+    document.body.appendChild(editor);
+    await editor.updateComplete;
+
+    expect(editor.duration).toBe(5);
+  });
 });
