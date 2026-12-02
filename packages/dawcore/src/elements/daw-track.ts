@@ -14,6 +14,7 @@ import {
 import { declaredPanLaw } from '../utils/track-mix';
 import { ATTRIBUTE_TEXT, requestedNumber } from '../utils/html-numbers';
 import { TRACK_NUMBERS } from '../utils/number-specs';
+import { editorNotDefinedYet, hostEditorOf } from '../utils/host-editor';
 
 /** The properties whose change the editor hears about (`daw-track-update`). */
 const TRACK_PROPS: readonly string[] = [
@@ -284,8 +285,7 @@ export class DawTrackElement extends LitElement {
 
   /** Snapshot this track's chain in its persisted form (see dawcore README). */
   getEffectsState(): Promise<SerializedEffectEntry[]> {
-    const editor = this.closest('daw-editor') as TrackEffectsDelegate | null;
-    return editor?.getTrackEffectsState(this.trackId) ?? Promise.resolve([]);
+    return this._hostEditor()?.getTrackEffectsState(this.trackId) ?? Promise.resolve([]);
   }
 
   /** Replace this track's chain with a persisted snapshot. */
@@ -324,15 +324,21 @@ export class DawTrackElement extends LitElement {
   }
 
   get effects(): TrackEffectState[] {
-    const editor = this.closest('daw-editor') as TrackEffectsDelegate | null;
-    return editor?.trackEffects(this.trackId) ?? [];
+    return this._hostEditor()?.trackEffects(this.trackId) ?? [];
+  }
+
+  /** The editor around this track; null when there is none, or it is not defined yet (#981). */
+  private _hostEditor(): TrackEffectsDelegate | null {
+    return hostEditorOf<TrackEffectsDelegate>(this, 'trackEffects');
   }
 
   private _effectsEditor(): TrackEffectsDelegate {
-    const editor = this.closest('daw-editor') as TrackEffectsDelegate | null;
+    const editor = this._hostEditor();
     if (!editor) {
       throw new Error(
-        '[waveform-playlist] <daw-track> effects API requires the track to be inside a <daw-editor>'
+        editorNotDefinedYet(this)
+          ? '[waveform-playlist] <daw-track> effects API: its parent <daw-editor> is not defined yet'
+          : '[waveform-playlist] <daw-track> effects API requires the track to be inside a <daw-editor>'
       );
     }
     return editor;
@@ -359,8 +365,9 @@ export class DawTrackElement extends LitElement {
   /** Tell the editor this element is here (a connect or a moveBefore() move). */
   private _announceConnected(): void {
     // Defer so the editor's connectedCallback (which registers the
-    // daw-track-connected listener) has time to run. Without this,
-    // tracks parsed before the editor would fire events with no listener.
+    // daw-track-connected listener) has time to run when the elements are
+    // defined in one task. An editor defined in a later task misses this
+    // event and finds the track when it connects (#981).
     setTimeout(() => {
       this.dispatchEvent(
         new CustomEvent('daw-track-connected', {

@@ -10,6 +10,7 @@ import { textToLines } from '../annotations/track-patch';
 import { isTickBased } from '../annotations/boundary-merge';
 import type { DawAnnotationSelectDetail, DawTimeUpdateDetail } from '../events';
 import { computePlayingAnnotationId } from '../utils/annotation-playing';
+import { editorNotDefinedYet, hostEditorOf, whenEditorDefined } from '../utils/host-editor';
 
 /**
  * m:ss.mmm for annotation timestamps (finer than the ruler's m:ss). Milliseconds
@@ -72,6 +73,8 @@ export class DawAnnotationListElement extends LitElement {
    *  editor — reset alongside `_warnedMissing` on `for` change so a
    *  retargeted list can warn again for its new target. */
   private _warnedNoEditorForBars = false;
+  /** Waiting for <daw-editor> to be defined, to draw bars (#981); ends with the connection. */
+  private _awaitingEditor = false;
   /** Set around `_cancelEdit`'s `span.blur()` so the resulting synchronous
    *  blur event doesn't re-enter `_commitEdit` (cancel already restores the
    *  text and clears `_editingId` itself). */
@@ -172,6 +175,7 @@ export class DawAnnotationListElement extends LitElement {
     super.disconnectedCallback();
     this._listeners?.abort();
     this._listeners = null;
+    this._awaitingEditor = false;
     this._unwatchTrack();
   }
 
@@ -328,7 +332,7 @@ export class DawAnnotationListElement extends LitElement {
         const end = ticksToBarBeat(endTick, editor._meterEntries, editor.ppqn);
         return start.bar + '.' + start.beat + ' – ' + end.bar + '.' + end.beat;
       }
-      if (!this._warnedNoEditorForBars) {
+      if (!this._warnedNoEditorForBars && !this._awaitingEditor) {
         console.warn(
           '[dawcore] <daw-annotation-list for="' +
             this.for +
@@ -338,6 +342,23 @@ export class DawAnnotationListElement extends LitElement {
       }
     }
     return formatAnnotationTime(a.start) + ' – ' + formatAnnotationTime(a.end);
+  }
+
+  /**
+   * The editor that converts to bars: the track's, when it is defined. One
+   * that is not defined yet is no editor (#981): the rows draw times, without
+   * the no-editor warning, and draw bars once it is defined.
+   */
+  private _barsEditor(track: Element): AnnotationListHostEditor | null {
+    const editor = hostEditorOf<AnnotationListHostEditor>(track, '_secondsToTicks');
+    if (!editor && !this._awaitingEditor && this._listeners && editorNotDefinedYet(track)) {
+      this._awaitingEditor = true;
+      whenEditorDefined(this._listeners.signal, () => {
+        this._awaitingEditor = false;
+        this.requestUpdate();
+      });
+    }
+    return editor;
   }
 
   private _commitEdit(span: HTMLElement): void {
@@ -381,10 +402,7 @@ export class DawAnnotationListElement extends LitElement {
     const annotations = this._listOf(track);
     const activeId = track?.activeAnnotationId ?? null;
     const editable = track?.editable ?? false;
-    const editor =
-      this.timeDisplay === 'bars'
-        ? ((track?.closest('daw-editor') as AnnotationListHostEditor | null) ?? null)
-        : null;
+    const editor = this.timeDisplay === 'bars' && track ? this._barsEditor(track) : null;
     return html`
       ${repeat(
         annotations,

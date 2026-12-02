@@ -2218,6 +2218,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         } else this._dropUnheldClip(trackId, clipId);
       }
     }
+    // The children already here, once those the page removed are gone (#981).
+    this._registerPresentChildren();
     if (this._externalAdapter && !this._engine) this._buildEngineReporting();
   }
   disconnectedCallback() {
@@ -2432,6 +2434,30 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       console.warn('[dawcore] Invalid daw-track-connected event detail: ' + String(e.detail));
       return;
     }
+    this._registerTrackElement(trackId, trackEl as DawTrackElement);
+  };
+  /**
+   * The data children already inside the editor when it connects (#981).
+   * An editor defined after its children connected missed their connected
+   * events, sent while it was a plain element; a reparented editor finds its
+   * own children again (their events, still to come, find them registered).
+   * The children read here are the upgraded ones: one whose own definition
+   * has not loaded yet announces itself when it upgrades.
+   */
+  private _registerPresentChildren(): void {
+    for (const el of this.querySelectorAll('daw-track')) {
+      const trackId = (el as Partial<DawTrackElement>).trackId;
+      if (typeof trackId === 'string') this._registerTrackElement(trackId, el as DawTrackElement);
+    }
+    const annotationTrack = customElements.get('daw-annotation-track');
+    if (!annotationTrack) return;
+    for (const el of this.querySelectorAll('daw-annotation-track')) {
+      if (el instanceof annotationTrack)
+        this._annotations.handleTrackConnected(el as DawAnnotationTrackElement);
+    }
+  }
+  /** A `<daw-track>` is here: from its connected event or found on connect. */
+  private _registerTrackElement(trackId: string, trackEl: DawTrackElement): void {
     // A DOM MOVE sends daw-track-connected again for the SAME trackId: an
     // insertBefore runs disconnectedCallback+connectedCallback, a
     // moveBefore() runs connectedMoveCallback, and both announce (#848). If the track is
@@ -2442,7 +2468,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // the arrangement and the descriptors (#848), so the children's
     // reconnect enters nothing again, also a track an Undo took out.
     if (this._pending.has(trackId) || this._extras.has(trackId) || this._isEntered(trackId)) {
-      this._trackElements.set(trackId, trackEl as DawTrackElement);
+      this._trackElements.set(trackId, trackEl);
       this._notifyTrackControls();
       // The row reads the element (#484): an element inserted again for a
       // track the arrangement holds (after an Undo) can make its row custom,
@@ -2452,15 +2478,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     // Its declaration is read when it enters (#848 PR 3).
     this._pending = new Map(this._pending).set(trackId, {
-      element: trackEl as DawTrackElement,
+      element: trackEl,
       extraClips: [],
     });
-    this._trackElements.set(trackId, trackEl as DawTrackElement);
+    this._trackElements.set(trackId, trackEl);
     // It enters the arrangement at the next flush, in DOM position (#848).
     this._queueEntry(trackId);
     // A control linked to it draws it from now on (waiting, or entered).
     this._notifyTrackControls();
-  };
+  }
   /**
    * A track leaves: its `<daw-track>` went (`fromPlayed` false), or
    * `removeTrack()` / the strip's remove button asked for the track of the

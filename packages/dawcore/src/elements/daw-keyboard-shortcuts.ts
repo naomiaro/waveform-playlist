@@ -1,6 +1,7 @@
 import { LitElement } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { handleKeyboardEvent } from '@waveform-playlist/core';
+import { editorNotDefinedYet, hostEditorOf, whenEditorDefined } from '../utils/host-editor';
 import type { KeyBinding, KeyboardShortcut } from '@waveform-playlist/core';
 import type { DawEditorElement } from './daw-editor';
 
@@ -127,17 +128,27 @@ export class DawKeyboardShortcutsElement extends LitElement {
         (this as any)[prop] = value;
       }
     }
-    this._editor = this.closest('daw-editor') as DawEditorElement | null;
-    if (!this._editor) {
-      console.warn(
-        '[dawcore] <daw-keyboard-shortcuts> must be placed inside a <daw-editor>. ' +
-          'Preset shortcuts (playback, splitting, undo) will be inactive; only customShortcuts will fire.'
-      );
-    }
     this._listeners?.abort();
     this._listeners = new AbortController();
     const { signal } = this._listeners;
+    this._linkEditor();
+    if (!this._editor) {
+      // Inside an editor that is not defined yet (#981): the presets wait
+      // for it, as the track controls do.
+      if (editorNotDefinedYet(this)) whenEditorDefined(signal, () => this._linkEditor());
+      else
+        console.warn(
+          '[dawcore] <daw-keyboard-shortcuts> must be placed inside a <daw-editor>. ' +
+            'Preset shortcuts (playback, splitting, undo) will be inactive; only customShortcuts will fire.'
+        );
+    }
     document.addEventListener('keydown', this._onKeyDown, { signal });
+  }
+
+  /** The editor around this element, or null (none, or not defined yet); the presets follow it. */
+  private _linkEditor(): void {
+    this._editor = hostEditorOf<DawEditorElement>(this, 'togglePlayPause');
+    this._cachedShortcuts = null;
   }
 
   override disconnectedCallback(): void {

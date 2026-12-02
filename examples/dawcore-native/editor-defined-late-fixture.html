@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>dawcore: an editor defined after its children</title>
+  <!--
+    Test fixture for e2e/dawcore-editor-defined-late.spec.ts (not a demo page).
+    The module defines the data elements first, lets their connected events go
+    out while <daw-editor> is a plain element, and only then defines the
+    editor (a page whose editor script loads later, #981). With ?together it
+    loads the package entry alone, the common load (see the module).
+  -->
+  <script type="module" src="./editor-defined-late-fixture.js"></script>
+</head>
+<body>
+  <daw-editor id="editor" samples-per-pixel="1024" wave-height="80">
+    <daw-track name="Drums">
+      <daw-clip src="/media/audio/AlbertKader_Whiptails/03_Kick.opus" start="0" duration="2"></daw-clip>
+      <daw-clip src="/media/audio/AlbertKader_Whiptails/05_Claps.opus" start="3" duration="2"></daw-clip>
+    </daw-track>
+    <daw-annotation-track id="sections" height="48">
+      <daw-annotation id="intro" start="0" end="1">Intro</daw-annotation>
+    </daw-annotation-track>
+  </daw-editor>
+</body>
+</html>

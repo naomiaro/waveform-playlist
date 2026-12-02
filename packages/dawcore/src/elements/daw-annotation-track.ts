@@ -17,6 +17,7 @@ import type { DawAnnotationElement } from './daw-annotation';
 import { TrackAnnotations } from '../annotations/track-annotations';
 import { copyAnnotation } from '../annotations/track-patch';
 import { boundaryKeyWrite, editorConverters } from '../annotations/boundary-keys';
+import { editorNotDefinedYet, hostEditorOf, missingEditorText } from '../utils/host-editor';
 import {
   ANNOTATION_LANE_HEIGHT,
   annotationLaneHeight,
@@ -206,10 +207,12 @@ export class DawAnnotationTrackElement extends LitElement {
   playActive(): void {
     const active = this._activeAnnotation();
     if (!active) return;
-    const editor = this._hostEditor();
+    const editor = this._hostEditor('play');
     if (!editor) {
       console.warn(
-        '[dawcore] <daw-annotation-track> playActive: no parent <daw-editor> — call ignored'
+        '[dawcore] <daw-annotation-track> playActive: ' +
+          missingEditorText(this) +
+          ' — call ignored'
       );
       return;
     }
@@ -238,28 +241,27 @@ export class DawAnnotationTrackElement extends LitElement {
     const id = this._owner.selectedId;
     const index = list.findIndex((a) => a.id === id);
     if (index === -1) return;
-    const editor = this._hostEditor();
+    // The tempo conversion is what a tick-based edit needs of the editor.
+    const editor = this._hostEditor('_ticksToSeconds');
     const write = boundaryKeyWrite({
       list,
       index,
       isStart,
       deltaMs,
       linkEndpoints: this.linkEndpoints,
-      maxSeconds: this._timelineDuration(),
+      maxSeconds: editor?._annotationClampDuration ?? Infinity,
       convert: editorConverters(editor),
       ppqn: editor?.ppqn ?? 0,
     });
     if (!write) {
       console.warn(
-        '[dawcore] daw-annotation-track: tick-based boundary edits need a parent <daw-editor> for tempo conversion — call ignored'
+        '[dawcore] daw-annotation-track: tick-based boundary edits need a parent <daw-editor> for tempo conversion' +
+          (editorNotDefinedYet(this) ? ' (it is not defined yet)' : '') +
+          ' — call ignored'
       );
       return;
     }
     this._owner.write(write);
-  }
-
-  private _timelineDuration(): number {
-    return this._hostEditor()?._annotationClampDuration ?? Infinity;
   }
 
   private _activeAnnotation(): AnnotationData | null {
@@ -269,8 +271,10 @@ export class DawAnnotationTrackElement extends LitElement {
     return active ? copyAnnotation(active) : null;
   }
 
-  private _hostEditor(): AnnotationHostEditor | null {
-    return this.closest('daw-editor') as AnnotationHostEditor | null;
+  /** The editor around this track, if it has `method`; null when there is
+   *  none, or it is not defined yet (#981). */
+  private _hostEditor(method: keyof AnnotationHostEditor & string): AnnotationHostEditor | null {
+    return hostEditorOf<AnnotationHostEditor>(this, method);
   }
 
   // --- Keyboard remapping (accessor pair: cache invalidation on set) ---
@@ -397,15 +401,13 @@ export class DawAnnotationTrackElement extends LitElement {
     super.updated(changed);
     // The editor draws the lane from these properties; it does not observe
     // them, so a change after the track entered would show only at the
-    // editor's next unrelated render. On the first update the editor has not
-    // registered the track yet (daw-annotation-track-connected is deferred);
-    // the extra request then is harmless.
+    // editor's next unrelated render. On the first update the editor may not
+    // have registered the track yet (daw-annotation-track-connected is
+    // deferred); the extra request then is harmless.
     if (DRAWN_PROPERTIES.some((name) => changed.has(name))) {
-      // A <daw-editor> not defined yet is a plain element with no
-      // requestUpdate. (It does not register this track when it upgrades
-      // either: the connected event was missed, #981.)
-      const editor = this._hostEditor();
-      if (typeof editor?.requestUpdate === 'function') editor.requestUpdate();
+      // A <daw-editor> not defined yet is no editor here (#981); it reads
+      // this track when it connects.
+      this._hostEditor('requestUpdate')?.requestUpdate();
     }
     // Internal (not in DawEventMap): the <daw-annotation-list> views of this
     // track listen for it on the track to redraw their edit controls.
