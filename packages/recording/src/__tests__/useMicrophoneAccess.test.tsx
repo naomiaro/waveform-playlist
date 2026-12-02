@@ -626,6 +626,34 @@ describe('useMicrophoneAccess', () => {
       warn.mockRestore();
     });
 
+    it('a good read made after the failed one clears its error, also when it is not the newest made', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result, reads, onDeviceChange } = await mountWithReads(1);
+      await settle(() => reads[0].reject(new Error('NotReadableError')));
+      expect(result.current.error?.message).toBe('NotReadableError');
+
+      act(() => {
+        onDeviceChange();
+      });
+      act(() => {
+        onDeviceChange();
+      });
+      await settle(() => reads[1].resolve([input('mic-1')]));
+      expect(result.current.devices.map((d) => d.deviceId)).toEqual(['mic-1']);
+      expect(result.current.error).toBeNull();
+      warn.mockRestore();
+    });
+
+    it('a good read made before the failed one leaves its error', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result, reads } = await mountWithReads(2);
+      await settle(() => reads[1].reject(new Error('NotReadableError')));
+      await settle(() => reads[0].resolve([input('mic-0')]));
+      expect(result.current.devices.map((d) => d.deviceId)).toEqual(['mic-0']);
+      expect(result.current.error?.message).toBe('NotReadableError');
+      warn.mockRestore();
+    });
+
     it('a read that succeeds leaves an error that is not a device list error', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const { result, reads, onDeviceChange } = await mountWithReads(1);
