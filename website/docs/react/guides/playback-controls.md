@@ -33,7 +33,7 @@ function Controls() {
 }
 ```
 
-These buttons automatically connect to the playlist context and update their state accordingly. Play is disabled while playing; Pause and Stop are disabled unless playing. Rewind, Fast Forward and the two skip buttons call `seekTo`, which holds the position between 0 and the end of the audio (past the end is kept with `indefinitePlayback` and during a recording session) and, during playback, restarts playback at the new position.
+These buttons automatically connect to the playlist context and update their state accordingly. Play is disabled while playing; Pause and Stop are disabled unless playing. Rewind, Fast Forward and the two skip buttons call `seekTo`, which holds the position between 0 and the end of the audio (a finite time past the end is kept with `indefinitePlayback` or during a recording session; Fast Forward goes to the end) and, during playback, restarts playback at the new position.
 
 ### Which controls work under which provider
 

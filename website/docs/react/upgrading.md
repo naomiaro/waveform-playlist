@@ -380,7 +380,7 @@ Two related values keep their names and types (now on `useTimeline()`) but are d
 
 Nothing in the library read either field.
 
-`usePlaylistControls().formatTime` formatted a time in the playlist's current time format. It was a new function after every `setTimeFormat`, which made the whole controls value change, so every component that called `usePlaylistControls()` rendered again. The controls that replace it (`usePlaybackControls()`, `useEditorControls()`: see [one set of hooks and controls for both providers](#one-set-of-hooks-and-controls-for-both-providers)) never change, neither with the time format nor with `duration`.
+`usePlaylistControls().formatTime` formatted a time in the playlist's current time format. It was a new function after every `setTimeFormat`, which made the whole controls value change, so every component that called `usePlaylistControls()` rendered again. The controls that replace it (`usePlaybackControls()`, `useEditorControls()`: see [one set of hooks and controls for both providers](#one-set-of-hooks-and-controls-for-both-providers)) do not change with the time format or with `duration`.
 
 **Find:** `formatTime` read from `usePlaylistControls()`.
 
@@ -1023,7 +1023,7 @@ Under either provider:
 | `usePlaybackRate()` | `playbackRate`, `setPlaybackRate` |
 | `useMediaElementTrack()` | `duration`, `isReady`, `peaksDataArray`, `playoutRef` (the fades are on the clip in `peaksDataArray`: [see below](#usemediaelementtrack-fadein-and-fadeout-are-removed)) |
 
-The values of `usePlaybackControls()`, `useEditorControls()`, `usePlaybackRefs()` and `useEngineRefs()` never change, so calling them never re-renders the component.
+The values of `usePlaybackRefs()` and `useEngineRefs()` never change, so calling them never re-renders the component. The values of `usePlaybackControls()` and `useEditorControls()` change seldom: the first with the `annotationStore` prop (under `MediaElementProvider` also with the sample rate of the track's waveform data), the second with the values of the `zoomLevels` prop.
 
 Type names: `PlaylistControlsContextValue`, `MediaElementAnimationContextValue`, `MediaElementStateContextValue`, `MediaElementControlsContextValue` and `MediaElementDataContextValue` are removed. The new value types are `PlaybackControlsContextValue`, `EditorControlsContextValue`, `AnnotationsContextValue`, `AnnotationOptionsContextValue`, `EngineRefsContextValue`, `PlaybackRefsContextValue`, `PlaybackRateContextValue` and `MediaElementTrackContextValue`.
 
@@ -4186,7 +4186,7 @@ In the last release these four values and `onTracksChange` were on `usePlaylistD
 - **`onTracksChange` is removed.** It is on no hook; a leftover read from the value is `undefined`, and calling it throws a `TypeError`. Change tracks through the arrangement (`useArrangement()`).
 - **`tracks` is `readonly ClipTrack[]` and holds loaded clips only.** It is the arrangement's tracks without the clips whose audio is still loading. A track whose clips are all loaded is the arrangement's own object, frozen outside production builds; a track that holds a clip still loading is a copy without that clip. Do not write to either. Every track is there, also while all its clips load.
 - **`peaksDataArray` can hold placeholder records.** A clip still loading that has a `duration` or `waveformData` has a record with `isPlaceholder: true` in its track's row, and no clip in `tracks`. So below the track, the two arrays do not line up: find a record by `clipId`. At track level they still do: `tracks[i]`, `peaksDataArray[i]` and `useMixer().trackStates[i]` are the same track.
-- **`duration` counts loaded audio only**, and equals the engine's. The view is drawn wide enough for a placeholder that ends later; `seekTo` clamps to `duration`.
+- **`duration` counts loaded audio only**, and equals the engine's. The view is drawn wide enough for a placeholder that ends later; `seekTo` holds the time at `duration` or before (a finite time past it is kept with `indefinitePlayback` or during a recording session).
 - **An export renders what has loaded.** `ExportWavButton` and `useExportWav().exportWav(tracks, trackStates)` with these `tracks` render the loaded clips; a clip still loading is left out.
 - **Read-only parameters (not breaking).** `useExportWav().exportWav(tracks, trackStates, options?)` now takes `readonly ClipTrack[]` and `readonly TrackState[]`, and `ClipCollisionModifier.configure({ tracks })` takes `readonly ClipTrack[]` (or a function returning one), so these `tracks` can be passed as they are; a mutable array is still accepted.
 

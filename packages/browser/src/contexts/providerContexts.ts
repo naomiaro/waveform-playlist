@@ -252,7 +252,8 @@ export interface ZoomContextValue {
 /**
  * The actions only the multitrack editor has (#688). The value changes only
  * when the values of the provider's `zoomLevels` prop do (`zoomIn` and
- * `zoomOut` step through them).
+ * `zoomOut` step through them; leaving the prop out and passing the default
+ * list count as different values).
  */
 export interface EditorControlsContextValue {
   /**

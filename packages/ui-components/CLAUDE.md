@@ -20,7 +20,7 @@
 2. Export `WaveformTheme` interface and `defaultTheme`
 3. Extend styled-components DefaultTheme via `src/styled.d.ts`
 4. Components access theme via `props.theme.propertyName` in styled components
-5. Colours come from the theme. The low-level parts that draw one thing take their colour as a prop (`Playhead`'s and `Selection`'s `color`, `Channel`'s `waveOutlineColor` / `waveFillColor`, `LoopRegionMarkers`' `markerColor` / `regionColor`, `PianoRollChannel`'s note colours); the component that renders them reads the theme and passes the value in (`SmartChannel` for the channels, the browser package for the playhead, selection and loop region). `SegmentedVUMeter`'s `labelColor` is the exception: the app passes it, the theme has no key for it ("SegmentedVUMeter Theming" below)
+5. Colours come from the theme. The low-level parts that draw one thing take their colour as a prop (`Playhead`'s and `Selection`'s `color`, `Channel`'s `waveOutlineColor` / `waveFillColor`, `LoopRegionMarkers`' `markerColor` / `regionColor`, `PianoRollChannel`'s note colours); the component that renders them reads the theme and passes the value in (`SmartChannel` for the channels, the browser package for the selection and loop region; browser draws its own playhead, `AnimatedPlayhead`, in `theme.playheadColor`, and renders no `Playhead` of this package). `SegmentedVUMeter`'s `labelColor` is the exception: the app passes it, the theme has no key for it ("SegmentedVUMeter Theming" below)
 
 **Type Safety:** Use `Partial<WaveformTheme>` for theme props. Single source of truth in `wfpl-theme.ts`.
 
@@ -73,7 +73,7 @@ The theme stays on the providers (#689): it is not an option of one view, the co
 **Implementation:** `src/components/SpectrogramChannel.tsx`
 
 - `SpectrogramChannel` does not draw: it transfers its canvases to the spectrogram provider, which draws them in a worker. It takes no colour map or frequency scale.
-- `onCanvasRegister` / `onCanvasUnregister` are read through refs, each kept current by its own effect, so a new callback identity does not re-run the registration effect. That effect's dependencies are the canvas geometry (`clipId`, `channelIndex`, `length`, `waveHeight`, `offsetSamples`, `durationSamples`), `visibleChunkIndices` and `generation`.
+- `onCanvasRegister` / `onCanvasUnregister` are read through refs, each kept current by its own effect, so a new callback identity does not re-run the registration effect. That effect's dependencies are the canvas geometry (`clipId`, `channelIndex`, `length`, `waveHeight`, `offsetSamples`, `durationSamples`), `visibleChunkIndices` and `generation` (and the ref `canvasMapRef`).
 - No `react-hooks/exhaustive-deps` suppression in the file.
 
 ## Canvas Drawing Timing (All Channel Components)
@@ -116,7 +116,7 @@ The theme stays on the providers (#689): it is not an option of one view, the co
 
 **Backwards compatibility:** `useScrollViewport()` returns `null` without provider. All components default to rendering everything when viewport is `null`.
 
-**Overscan buffer contract:** The 1.5× container-width buffer in `ScrollViewportProvider` is a contract — `classifyChunkTiers()` in the spectrogram package (`spectrogram-helpers.ts`, called by `SpectrogramProvider`) depends on matching this exact buffer size. If changed, update both.
+**Overscan buffer contract:** The 1.5× container-width buffer in `ViewportStore` (`ScrollViewport.tsx`, read through `ScrollViewportProvider`) is a contract — `classifyChunkTiers()` in the spectrogram package (`spectrogram-helpers.ts`, called by `SpectrogramProvider`) depends on matching this exact buffer size. If changed, update both.
 
 **dnd-kit:** how the Feedback plugin is configured per draggable (`Clip.tsx`, `AnnotationBox.tsx`) is in the project skill `dnd-kit`, "Feedback is configured per entity".
 

@@ -105,8 +105,8 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 | [`useSelection()`](#useselection) | `selectionStart`, `selectionEnd` | every pointer move of a selection drag |
 | [`useActiveAnnotation()`](#useactiveannotation) | `activeAnnotationId` | every annotation boundary during playback |
 | [`useAnnotations()`](#useannotations) | `annotations` | an annotation edit |
-| [`useAnnotationOptions()`](#useannotationoptions) | `editable`, `linkEndpoints`, `continuousPlay` | one of the three options being toggled |
-| [`usePlaybackControls()`](#useplaybackcontrols) | `play`, `pause`, `stop`, `seekTo`, `setSelection`, the annotation store, and the annotation, scroll and time-format setters | only when the `annotationStore` prop changes |
+| [`useAnnotationOptions()`](#useannotationoptions) | `editable`, `linkEndpoints`, `continuousPlay` | one of the three options being toggled, or a field of the `annotationList` prop changing value |
+| [`usePlaybackControls()`](#useplaybackcontrols) | `play`, `pause`, `stop`, `seekTo`, `setSelection`, the annotation store, and the annotation, scroll and time-format setters | a new `annotationStore` prop; under `MediaElementProvider` also a track whose waveform data has another sample rate |
 | [`usePlaybackRefs()`](#useplaybackrefs) | `currentTimeRef`, `visualTimeRef`, `registerFrameCallback`, `unregisterFrameCallback` | never |
 | [`useAudioSettings()`](#useaudiosettings) | `sampleRate`, `mono`, `indefinitePlayback` | a provider prop change |
 | [`useDisplaySettings()`](#usedisplaysettings) | `timeFormat`, `isAutomaticScroll` | the user changing either setting |
@@ -117,7 +117,7 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 | Hook | Returns | The component re-renders on |
 | --- | --- | --- |
 | [`useArrangement()`](#usearrangement) | the provider's `Arrangement` | never |
-| [`useEditorControls()`](#useeditorcontrols) | track mixer and order, zoom, loop, undo, recording | never |
+| [`useEditorControls()`](#useeditorcontrols) | track mixer and order, zoom, loop, undo, recording | a change of the values of the `zoomLevels` prop |
 | [`useEngineRefs()`](#useenginerefs) | `playoutRef`, the engine's clock refs and functions | never |
 | [`useTimeline()`](#usetimeline) | `tracks`, `peaksDataArray`, `duration`, `isReady` | every clip operation (a trim once, on release), a zoom, audio or peaks arriving, `isReady` changing |
 | [`useMixer()`](#usemixer) | `trackStates`, `masterVolume` | every mute, solo, volume or pan change (also by an undo or a redo); a take starting or ending on a track; tracks added, removed, renamed or reordered |

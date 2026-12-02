@@ -129,7 +129,7 @@ The clip's `offsetSamples` skips this combined latency period. `durationSamples`
 
 ## Worklet Modules on a Shared Context
 
-`useRecording` skips `addModule()` after its first success (`workletLoadedRef`, per hook instance). `useMicrophoneLevel` has no such flag: it calls `addMeterWorkletModule()` each time its stream effect runs. Several instances on one context do not collide: adding the same module URL to one context a second time resolves without an error (a throwaway run in headless Chromium, Firefox and WebKit on a native `AudioContext`, not in the repository), and standardized-audio-context, which Tone's `rawContext` is, returns at once for a URL it has already added to that context (read in its `add-audio-worklet-module.js`).
+`useRecording` skips `addModule()` after its first success (`workletLoadedRef`, per hook instance). `useMicrophoneLevel` has no such flag: it calls `addMeterWorkletModule()` each time its stream effect runs. Several instances on one context do not collide: adding the same module URL to one context a second time resolves without an error (a throwaway run in headless Chromium, Firefox and WebKit on a native `AudioContext`, one call after the other and two at once, not in the repository), and standardized-audio-context, which Tone's `rawContext` is, returns at once for a URL it has already added to that context (read in its `add-audio-worklet-module.js`).
 
 ## Peak Reset on Device Switch
 

@@ -17,7 +17,7 @@ const PlayheadLine = styled.div.attrs<PlayheadLineProps>((props) => ({
   width: 2px;
   background: ${(props) => props.$color};
   height: 100%;
-  z-index: 100; /* Above clips (10), fades (50) and the selection (60); the track controls are outside the scroll area */
+  z-index: 100; /* Above clips (10), fades (50) and the selection (60) beside it; the track controls are outside the scroll area */
   pointer-events: none;
   will-change: transform;
 `;
@@ -79,7 +79,7 @@ const PlayheadWithMarkerContainer = styled.div<{ $color: string }>`
   top: 0;
   left: 0;
   height: 100%;
-  z-index: 100; /* Above clips (10), fades (50) and the selection (60); the track controls are outside the scroll area */
+  z-index: 100; /* Above clips (10), fades (50) and the selection (60) beside it; the track controls are outside the scroll area */
   pointer-events: none;
   will-change: transform;
 `;

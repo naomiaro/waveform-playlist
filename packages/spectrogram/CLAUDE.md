@@ -60,7 +60,7 @@ For details on `createSpectrogramWorkerPool`, generation-based abort, lazy per-b
 
 ## Overscan Buffer (1.5x Viewport)
 
-**Critical:** `getVisibleChunkRange` in SpectrogramProvider (through `classifyChunkTiers` in `spectrogram-helpers.ts`, which holds the 1.5×) MUST use the same 1.5× viewport-width buffer as `useVisibleChunkIndices` in ScrollViewport.tsx. Without this, canvases mounted in the buffer zone (by the virtualizer) remain black — they're classified as "remaining" and get aborted during scrolling before background batches render them.
+**Critical:** `getVisibleChunkRange` in SpectrogramProvider (through `classifyChunkTiers` in `spectrogram-helpers.ts`, which holds the 1.5×) MUST use the same 1.5× viewport-width buffer as `ViewportStore` in ui-components' ScrollViewport.tsx (whose `visibleStart` / `visibleEnd` `useVisibleChunkIndices` reads). Without this, canvases mounted in the buffer zone (by the virtualizer) remain black — they're classified as "remaining" and get aborted during scrolling before background batches render them.
 
 ## Three-Tier Rendering Pipeline (React Provider)
 
