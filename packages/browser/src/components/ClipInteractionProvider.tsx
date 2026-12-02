@@ -24,6 +24,7 @@ import { useClipDragHandlers } from '../hooks/useClipDragHandlers';
 import { DragWatch } from '../providerInternals/DragWatch';
 import { useDragSensors } from '../hooks/useDragSensors';
 import { ClipCollisionModifier } from '../modifiers/ClipCollisionModifier';
+import { trackOfDragData } from '../utils/clipDragData';
 import { SnapToGridModifier } from '../modifiers/SnapToGridModifier';
 import { ClipInteractionOptions, useClipInteraction } from '../contexts/ClipInteractionContext';
 
@@ -128,8 +129,7 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
         if (data.trackId) setSelectedTrackId(data.trackId);
         return; // clip handler guards also skip this kind
       }
-      const trackIndex = data?.trackIndex;
-      const track = trackIndex !== undefined ? tracksRef.current[trackIndex] : undefined;
+      const track = data ? trackOfDragData(tracksRef.current, data) : undefined;
       if (track) {
         setSelectedTrackId(track.id);
       }

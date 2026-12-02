@@ -4,6 +4,7 @@ import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
 import { trackClipSpans } from '@waveform-playlist/engine';
 import { calculateBoundaryTrim } from '../utils/boundaryTrim';
 import { loadedClipsOf } from '../utils/loadedTracks';
+import { trackOfDragData } from '../utils/clipDragData';
 import {
   useArrangement,
   useDragGuardOptional,
@@ -30,21 +31,6 @@ interface ClipDragData {
   boundary?: Boundary;
   trackIndex: number;
   clipIndex: number;
-}
-
-/**
- * The track a clip's drag data names. By id when the data has one: clip ids
- * are unique per track only, and `trackIndex` is the row the clip was drawn
- * in, which the arrangement may have reordered since. An id that names no
- * track finds none; the row is read only for data without an id (a `Clip`
- * drawn without a `trackId`).
- */
-function trackOfDragData(
-  tracks: readonly ArrangementTrack[],
-  data: ClipDragData
-): ArrangementTrack | undefined {
-  if (data.trackId !== undefined) return tracks.find((t) => t.id === data.trackId);
-  return tracks[data.trackIndex];
 }
 
 type Geometry = Pick<AudioClip, 'startSample' | 'durationSamples' | 'offsetSamples'>;

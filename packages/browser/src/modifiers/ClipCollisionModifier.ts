@@ -7,6 +7,7 @@ import {
 import { constrainClipDrag, trackClipSpans } from '@waveform-playlist/engine';
 import { isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
+import { trackOfDragData } from '../utils/clipDragData';
 
 interface ClipCollisionOptions {
   /**
@@ -43,12 +44,14 @@ export class ClipCollisionModifier extends Modifier<
     if (!source?.data || !this.options) return transform;
 
     // `clipIndex` is a position in the drawn row, not in `track.clips`: the clip
-    // is found by its id.
-    const { boundary, trackIndex, clipId } = source.data as {
+    // is found by its id, on the track the data names (`trackOfDragData`).
+    const data = source.data as {
       boundary?: 'left' | 'right';
-      trackIndex: number;
+      trackId?: string;
+      trackIndex?: number;
       clipId: string;
     };
+    const { boundary, clipId } = data;
 
     // Boundary trims: zero transform (the trim preview draws the clip)
     if (boundary) return { x: 0, y: 0 };
@@ -56,7 +59,7 @@ export class ClipCollisionModifier extends Modifier<
     const { samplesPerPixel } = this.options;
     const tracks =
       typeof this.options.tracks === 'function' ? this.options.tracks() : this.options.tracks;
-    const track = tracks[trackIndex];
+    const track = trackOfDragData(tracks, data);
     if (!track) return transform;
 
     const clip = track.clips.find((c): c is AudioClip => c.id === clipId && !isLoadingClip(c));
