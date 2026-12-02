@@ -1,6 +1,6 @@
 # dawcore Package (`@dawcore/components`)
 
-**Purpose:** Framework-agnostic Web Components for multi-track audio editing. Wraps `EditorEngine` + `NativePlayoutAdapter` in Lit elements so any framework (or vanilla HTML) can render waveforms and control playback. No Tone.js dependency — uses native Web Audio exclusively.
+**Purpose:** Framework-agnostic Web Components for multi-track audio editing. Wraps `EditorEngine` in Lit elements so any framework (or vanilla HTML) can render waveforms and control playback. The page sets the `PlayoutAdapter` (`NativePlayoutAdapter` from `@dawcore/transport`, or the Tone adapter from `@waveform-playlist/playout`); the package imports neither and has no Tone.js dependency.
 
 **Architecture:** Data elements (`<daw-track>`, `<daw-clip>`) keep their children in the light DOM (`<daw-clip>` has no shadow root; `<daw-track>` has one that draws only `<slot name="controls">`, the track's own row in the controls column); visual elements (`<daw-waveform>`, `<daw-playhead>`, `<daw-ruler>`) use Shadow DOM with chunked canvas rendering. `<daw-editor>` orchestrates everything. Transport elements find their target via `for` attribute.
 
@@ -57,7 +57,7 @@ Read before changing `addTrack` / `removeTrack`, the file loader, track loading 
 - Web Worker Peak Generation
 - Virtual Scrolling
 - File Loader Extraction
-- Read `clip.audioBuffer` Directly (in helpers called during concurrent track loading)
+- Read `clip.audioBuffer` Directly
 
 ### Beats and bars, tempo, MIDI: `notes/tempo-and-midi.md`
 
@@ -182,7 +182,7 @@ Custom properties on `<daw-editor>` or any ancestor, inherited through Shadow DO
 
 ## Adapter Pluggability
 
-- **`editor.adapter` required** — Set a `PlayoutAdapter` before use. No default adapter created. Throws helpful error with install instructions if missing.
+- **`editor.adapter` required** — Set a `PlayoutAdapter` before use. No default adapter created. Without one, the `audioContext` getter and the engine build throw `noAdapterError()`, whose text gives the install command, the import and the `editor.adapter = …` line for each of the two adapters; `play()` catches it, warns and fires `daw-error` (`operation: 'play'`).
 - **AudioContext from adapter** — `editor.audioContext` reads `adapter.audioContext`. No setter, no owned context. Adapter owns the AudioContext lifecycle.
 - **No `transport` getter** — Consumers access transport-specific APIs on their own adapter reference (e.g., `adapter.transport.setMetronomeEnabled(true)` for `NativePlayoutAdapter`).
 - **No `sample-rate` attribute** — Sample rate determined by adapter's AudioContext. `sampleRate` is a derived getter.

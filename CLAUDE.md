@@ -225,7 +225,7 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 - **Build packages**: `pnpm build` - Build all packages
 - **TypeScript check**: `pnpm typecheck` (enforced in build scripts)
 - **Lint**: `pnpm lint` - Prettier check + ESLint across all packages. **Always run before committing.** This is a root-only script; run from repo root or use `pnpm -w lint`. Fix formatting issues with `pnpm format`.
-- **Unit tests**: Run from each package directory with `npx vitest run` (engine, core, playout, ui-components, browser)
+- **Unit tests**: Run from each package directory with `npx vitest run` (every package under `packages/` has a `test` script that runs it)
 - **Dev server**: `pnpm --filter website start` - Docusaurus dev server
 - **Example: dawcore-native**: `pnpm example:dawcore-native` — Vite dev server at localhost:5173
 - **Example: dawcore-tone**: `pnpm example:dawcore-tone` — Vite dev server at localhost:5174
@@ -422,7 +422,7 @@ interface AudioClip {
 
 - Rendering: Canvas API (optimized waveform code)
 - Interactions: @dnd-kit (13KB) for drag-and-drop
-- State: React Context + useReducer for undo/redo
+- State: React Context; the `Arrangement` holds the undo history
 
 ### UI Library Strategy
 
@@ -471,6 +471,7 @@ When a `@waveform-playlist/*` package has framework-agnostic logic (parsing, com
 - `examples/dawcore-wam/` — WAM 2.0 plugins end-to-end: community-library picker, GUIs, localStorage persistence, WAV export, plus in-browser Faust compilation (textarea → `addFaustEffect`). `@dawcore/wam` and `@dawcore/faust` are source-aliased (pure TS, no Lit decorators), which also resolves dawcore's dynamic imports of both
 - `examples/faust-precompiled/` — not a server of its own: the shared sources for the precompiled-Faust demo PAGES (`examples/dawcore-wam/faust-precompiled.html` on the native transport, `examples/dawcore-tone/faust-precompiled.html` on the Tone adapter). `tremolo.dsp`, `compile.mjs` (`pnpm example:faust:compile`; `--fixtures` regenerates `website/static/faust-wams/`), the route-A effect registration, the shared page script, and `vite-plugin.mjs`, which both example configs load to serve the git-ignored `compiled/` folder at `/faust-compiled/` as static files (compiling on first start). Licensing rules for anything Faust-generated: `packages/dawcore-faust/CLAUDE.md`.
 - `examples/media-element-player/` — React `MediaElementProvider` starter; depends on only `@waveform-playlist/browser` + `@waveform-playlist/media-element-playout` (no `playout`/`tone`). See the React-example note below.
+- `examples/react-starter/` — React `WebAudioProvider` starter on the default Tone.js engine, with mixer controls (`pnpm example:react-starter`, port 5177); its Vite config resolves `@waveform-playlist/playout` and `tone`.
 
 **Do NOT exclude `tone` from `optimizeDeps` in examples that import it** (dawcore-tone) — excluding it serves its CJS dep `automation-events` raw and imports fail with "does not provide an export named". dawcore-wam's `exclude: ['tone', ...]` is inert there (native adapter, no tone import). One-time dep-optimization page reloads on first load after a config change are normal.
 
@@ -548,7 +549,7 @@ Package-specific patterns live in each package's CLAUDE.md (see "Per-Package Doc
 - **Default branch, base of every PR:** `dev`
 - **Stable line (npm `latest`):** `main`
 - **Dev server:** `http://localhost:3000/` (Docusaurus)
-- **dawcore uses `@dawcore/transport`** — No Tone.js dependency. Native `AudioContext` for decode, playback, and recording. The `audioContext` property on `<daw-editor>` accepts a consumer-provided context.
+- **`<daw-editor>` creates no audio backend** — the page gives it an adapter: `NativePlayoutAdapter` from `@dawcore/transport` (an optional peer of dawcore) or `createToneAdapter()` from `@waveform-playlist/playout`. Decoding, playback and recording run on the adapter's `AudioContext`; the editor's `audioContext` property is a getter that returns it and throws when no adapter is set.
 
 ---
 

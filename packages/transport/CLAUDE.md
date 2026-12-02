@@ -232,7 +232,7 @@ Thin bridge to `EditorEngine`. Implements all `PlayoutAdapter` methods (required
 
 `AudioBufferSourceNode.start(when)` and `AudioParam` scheduling methods expect `when` in `AudioContext.currentTime` space (absolute hardware time, e.g., 100.5). The scheduler generates events in **transport time** (elapsed seconds from timeline start, e.g., 0.5). Without conversion, all clips in the lookahead window fire immediately (past timestamps).
 
-**Fix:** `Clock.toAudioTime(transportTime)` converts: `audioContext.currentTime + (transportTime - clock.getTime())`. Both `ClipPlayer` and `MetronomePlayer` receive this as a constructor parameter.
+**Fix:** `Clock.toAudioTime(transportTime)` converts through the clock's anchor (the formula is under "Clock"). `ClipPlayer`, `MetronomePlayer` and `CountInPlayer` receive it as a constructor parameter.
 
 ### Generate-Once Scheduling
 
@@ -267,11 +267,11 @@ Under vitest there is no `Worker`, so the Timer takes its `setTimeout` fallback:
 
 ### dawcore (`<daw-editor>`)
 
-Set `editor.audioContext = new AudioContext({ sampleRate: 48000 })` before tracks load. The editor uses `NativePlayoutAdapter` internally — no Tone.js dependency.
+Set `editor.adapter = new NativePlayoutAdapter(new AudioContext({ sampleRate: 48000 }))`. The editor creates no adapter and no `AudioContext` of its own; `editor.audioContext` is a getter that returns the adapter's.
 
 ### dawcore example pages (`examples/dawcore-native/`)
 
-All example pages use the native transport. `multiclip.html` passes a custom AudioContext; `index.html` and `record.html` use the editor's default.
+All example pages use the native transport. Each page with a `<daw-editor>` (`record.html` included) builds a `NativePlayoutAdapter` on its own `AudioContext` and sets `editor.adapter`; `automation.html` and `metronome.html` build a `Transport` without an editor.
 
 **Gotcha:** Example pages call `Transport` methods directly (not via the adapter). When a Transport API changes behavior OR signature (e.g. `setLoop` taking ticks, the defaulted-`setTempo` guard), they break silently. Always grep `examples/dawcore-native/` for the changed method names (`metronome.html`'s tempo slider passes an explicit tick-0 arg because of the guard).
 
@@ -301,4 +301,4 @@ Consumers create an `OfflineAudioContext`, a separate `Transport` instance, and 
 
 ## Not Yet Supported
 
-- **Recording** — The transport handles playback only. Recording (mic capture, AudioWorklet, clip creation) is handled by `@waveform-playlist/recording` and dawcore's `RecordingController`, which use the AudioContext directly and don't depend on Tone.js Transport. Recording should work alongside the native transport if the AudioContext is shared, but this path is untested. `record.html` stays on the Tone adapter for now.
+- **Recording** — The transport handles playback only. Recording (mic capture, AudioWorklet, clip creation) is handled by `@waveform-playlist/recording` and dawcore's `RecordingController`, which use the AudioContext directly and don't depend on Tone.js Transport. `examples/dawcore-native/record.html` records through `<daw-editor>` on the context of its `NativePlayoutAdapter`.

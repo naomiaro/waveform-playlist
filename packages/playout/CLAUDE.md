@@ -255,19 +255,22 @@ export function getGlobalContext(): Context {
 }
 ```
 
-**Recording/Monitoring:** Use Tone.js Context methods directly:
+**Recording/Monitoring:** nodes come from the Tone.js Context; the worklet module is loaded on its raw context:
 
 ```typescript
 // packages/recording/src/hooks/useRecording.ts
 import { getGlobalContext } from '@waveform-playlist/playout';
+import { addRecordingWorkletModule } from '@waveform-playlist/worklets';
 
 const context = getGlobalContext();
 
-// These methods handle cross-browser compatibility automatically:
-await context.addAudioWorkletModule(workletUrl);
-const workletNode = context.createAudioWorkletNode('recording-processor');
+// Not Tone's context.addAudioWorkletModule(): it caches one promise per
+// context and skips every URL after the first.
+const rawCtx = context.rawContext as AudioContext;
+await addRecordingWorkletModule((url) => rawCtx.audioWorklet.addModule(url));
+
 const source = context.createMediaStreamSource(stream);
-const analyser = context.createAnalyser();
+const workletNode = context.createAudioWorkletNode('recording-processor', options);
 ```
 
 **Key Files:**

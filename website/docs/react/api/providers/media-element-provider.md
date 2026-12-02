@@ -12,7 +12,7 @@ A simplified playlist provider for single-track playback using `HTMLAudioElement
 | Feature | MediaElementProvider | WebAudioProvider |
 |---------|------------------------------|--------------------------|
 | Instances | Multiple per page | **Single instance only** (shared Tone.js Transport) |
-| Tracks | Single track (`track` prop) | Multiple tracks (`tracks` prop) |
+| Tracks | Single track (`track` prop) | Multiple tracks (an `arrangement`, the `arrangement` prop) |
 | Audio engine | HTMLAudioElement | Tone.js / Web Audio API |
 | Waveform data | Pre-computed (`WaveformDataObject`) | Decoded from AudioBuffer |
 | Playback rate | Pitch-preserving (0.5x - 2.0x) | Not built-in |

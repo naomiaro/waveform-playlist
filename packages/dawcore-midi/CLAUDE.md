@@ -46,7 +46,7 @@ This package does the data pipeline only: `.mid` file → parser → `ClipTrack[
 
 ### Program number (GM instrument)
 
-`ParsedMidiTrack.programNumber` is set from `track.instrument.number`. Passed through `buildMidiTracks` → `clip.midiProgram` → `SoundFontToneTrack` for the instrument sample lookup. Defaults to 0 (Acoustic Grand Piano). Preserved in flatten mode.
+`ParsedMidiTrack.programNumber` is set from `track.instrument.number`. Passed through `buildMidiTracks` → `clip.midiProgram` → `SoundFontToneTrack` for the instrument sample lookup. Defaults to 0 (Acoustic Grand Piano). With `flatten`, the merged track has the first parsed track's program.
 
 ### Track naming
 
@@ -56,11 +56,9 @@ This package does the data pipeline only: `.mid` file → parser → `ClipTrack[
 - Program > 0 → title-cased GM name (e.g., "Electric Bass (Finger)")
 - Program 0 → track name from MIDI file → "Acoustic Grand Piano" → "Channel N"
 
-### Flatten Is Visual-Only (Planned)
+### `flatten`
 
-Flatten would merge `midiNotes` into one visual track but keep separate `ClipTrack` objects per channel for audio playback, the others with `hidden: true` so they produce audio without rendering.
-
-**Why not single-track flatten:** Separate `PolySynth` instances per channel create natural chorus/phase thickening. A single synth playing all notes sounds perceptibly thinner, even though all notes are present and polyphony (peak: 19 concurrent) is well within limits (default: 32).
+`flatten: true` (`ParseMidiOptions`, `LoadMidiTracksOptions`) merges the notes of every parsed track into one track, sorted by time, so `loadMidiTracks` returns one `ClipTrack` and one track plays all the notes. Each note keeps its own `channel`; the merged track's `channel`, `instrument` and `programNumber` are the first parsed track's and are labels only. A file with no note-bearing track gives zero tracks, with or without `flatten`.
 
 ## Testing
 
