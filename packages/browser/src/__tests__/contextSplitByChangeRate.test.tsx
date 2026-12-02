@@ -553,6 +553,8 @@ describe('an action re-renders only the readers of the group it changes (#768)',
       'trimPreview',
       'trimPreviewPeaks',
       'arrangement',
+      // #994: an add is not an undo step, so the undo readers stay quiet.
+      'undo',
       'recordingTrack',
     ] as HookName[]) {
       expect(names).not.toContain(quiet);
