@@ -332,6 +332,82 @@ describe('RecordingController', () => {
     expect(controller.getSession('track-2')).toBeDefined();
   });
 
+  it('an overdub take stopped while playback is still starting: nothing records, the same track waits', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let playStarted!: () => void;
+    host.play = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          playStarted = resolve;
+        })
+    );
+    const controller = new RecordingController(host);
+    const first = controller.startRecording(createMockStream(), {
+      trackId: 'track-1',
+      overdub: true,
+    });
+    await vi.waitFor(() => expect(controller.getSession('track-1')).toBeDefined());
+    expect(controller.isRecording).toBe(true);
+    await controller.stopRecording();
+
+    expect(controller.isRecording).toBe(false);
+    await controller.startRecording(createMockStream(), { trackId: 'track-1' });
+    expect(controller.getSession('track-1')).toBeUndefined();
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Already recording'));
+
+    playStarted();
+    await first;
+    warnSpy.mockRestore();
+  });
+
+  it('playback that fails after the overdub take was stopped fires no error under the next take', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let playFailed!: (err: Error) => void;
+    host.play = vi.fn(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          playFailed = reject;
+        })
+    );
+    const errors: string[] = [];
+    host.addEventListener('daw-recording-error', (e: Event) =>
+      errors.push((e as CustomEvent).detail.trackId)
+    );
+    const controller = new RecordingController(host);
+    const first = controller.startRecording(createMockStream(), {
+      trackId: 'track-1',
+      overdub: true,
+    });
+    await vi.waitFor(() => expect(controller.getSession('track-1')).toBeDefined());
+    await controller.stopRecording();
+    errors.length = 0;
+    await controller.startRecording(createMockStream(), { trackId: 'track-2' });
+
+    playFailed(new Error('play failed'));
+    await first;
+
+    expect(errors).toEqual([]);
+    expect(controller.getSession('track-2')).toBeDefined();
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to start recording'));
+    warnSpy.mockRestore();
+  });
+
+  it('playback that fails while the overdub take runs ends it with an error', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    host.play = vi.fn(() => Promise.reject(new Error('play failed')));
+    const errors: string[] = [];
+    host.addEventListener('daw-recording-error', (e: Event) =>
+      errors.push((e as CustomEvent).detail.trackId)
+    );
+    const controller = new RecordingController(host);
+
+    await controller.startRecording(createMockStream(), { trackId: 'track-1', overdub: true });
+
+    expect(errors).toEqual(['track-1']);
+    expect(controller.isRecording).toBe(false);
+    warnSpy.mockRestore();
+  });
+
   it('records on another track once the running take has stopped', async () => {
     const controller = new RecordingController(host);
     await controller.startRecording(createMockStream(), { trackId: 'track-1' });

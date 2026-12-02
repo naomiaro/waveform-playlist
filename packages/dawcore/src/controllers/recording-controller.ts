@@ -192,9 +192,11 @@ export class RecordingController implements ReactiveController {
 
   get isRecording(): boolean {
     // The start window counts: <daw-stop-button> gates stopRecording() on
-    // this getter, so excluding _starting would make the stop-during-start
-    // cancel path unreachable from the stop button.
-    return this._sessions.size > 0 || this._starting.size > 0;
+    // this getter, so excluding it would make the stop-during-start cancel
+    // path unreachable from the stop button. A start that has made its
+    // session is counted through _sessions: once that take was stopped,
+    // nothing records, also while its overdub playback is still starting.
+    return this._sessions.size > 0 || [...this._starting.values()].some((e) => !e.sessionCreated);
   }
 
   get isPaused(): boolean {
@@ -421,10 +423,14 @@ export class RecordingController implements ReactiveController {
         await this._host.play(this._host.currentTime);
       }
     } catch (err) {
+      // The take already ended (stopped while overdub playback was starting):
+      // it had its complete or error event, and another take may be running,
+      // which a daw-recording-error would reset the transport buttons under.
+      const takeAlreadyEnded = startEntry.sessionCreated && !this._sessions.has(trackId);
       // Clean up partially-created session to prevent stuck isRecording state
       this._cleanupSession(trackId);
       console.warn('[dawcore] RecordingController: Failed to start recording: ' + String(err));
-      this._dispatchRecordingError(trackId, err);
+      if (!takeAlreadyEnded) this._dispatchRecordingError(trackId, err);
     } finally {
       this._starting.delete(trackId);
       resolveStartSettled();
