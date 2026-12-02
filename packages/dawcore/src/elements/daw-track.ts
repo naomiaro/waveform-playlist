@@ -394,7 +394,7 @@ export class DawTrackElement extends LitElement {
     }
 
     // The names go in the event (#843): the editor's _onTrackUpdate takes
-    // kind, renderMode, spectrogramConfig and src only when they are among
+    // renderMode, spectrogramConfig and src only when they are among
     // them. The mix and the name do not go through this event: their setters
     // ask the editor directly (#848).
     const trackChanged = TRACK_PROPS.filter((p) => changed.has(p as keyof this));

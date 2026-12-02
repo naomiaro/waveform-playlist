@@ -209,9 +209,10 @@ export interface TrackConfig {
   spectrogramConfig?: SpectrogramConfig | null;
   clips?: ClipConfig[];
   /**
-   * Convenience: makes the track a MIDI track (`kind: 'midi'`) with a single
-   * clip holding these notes; no element is created (#848). Equivalent to
-   * passing `{ kind: 'midi', clips: [{ midiNotes, midiChannel, midiProgram }] }`.
+   * Convenience: adds a clip holding these notes after any `clips`, and makes
+   * the track a MIDI track unless `kind` says otherwise; no element is created
+   * (#848). Alone, equivalent to passing
+   * `{ kind: 'midi', clips: [{ midiNotes, midiChannel, midiProgram }] }`.
    *
    * Creation-only — ignored by `updateTrack`. To modify notes after the
    * track is built, use `editor.updateClip(trackId, clipId, { midiNotes })`

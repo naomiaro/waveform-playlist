@@ -45,9 +45,10 @@ export interface DawTrackUpdateDetail {
    * (`'volume'`, `'pan'`, `'panLaw'`, `'muted'`, `'soloed'`, `'src'`,
    * `'name'`, `'kind'`, `'renderMode'`, `'spectrogramConfig'`). A
    * notification: the mix and the name are changed by the element's setters,
-   * which ask the arrangement directly (#848). The editor takes only
-   * `renderMode`, `spectrogramConfig` and `src` from this event, each only
-   * when it is in this list.
+   * which ask the editor directly, and the editor writes them to the
+   * arrangement (#848). The editor takes only `renderMode`,
+   * `spectrogramConfig` and `src` from this event, each only when it is in
+   * this list.
    */
   changed: readonly string[];
 }
