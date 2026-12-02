@@ -248,6 +248,30 @@ describe('gesture', () => {
     expect(undoAll(arrangement)).toBe(2);
   });
 
+  it('a purge of an id nothing holds does not end the gesture', () => {
+    const { arrangement, changes } = setup();
+    arrangement.setTrackVolume('A', 0.5, { gesture: 'g' });
+    changes.length = 0;
+    arrangement.removeTrack('nope', { undoable: false });
+    expect(changes).toEqual([]);
+    arrangement.setTrackVolume('A', 0.4, { gesture: 'g' });
+    expect(undoAll(arrangement)).toBe(1);
+    expect(volumeOf(arrangement)).toBe(1);
+  });
+
+  it("a purge of a track only the gesture's saved history holds ends the gesture", () => {
+    const { arrangement } = setup();
+    arrangement.addTrack(track('C', []), { undoable: true });
+    arrangement.undo();
+    // The gesture's push clears the redo step that holds C, and keeps it to put back.
+    arrangement.setTrackVolume('A', 0.5, { gesture: 'g' });
+    arrangement.removeTrack('C', { undoable: false });
+    // Back where the gesture began: a gesture still open would put the redo step back.
+    arrangement.setTrackVolume('A', 1, { gesture: 'g' });
+    expect(arrangement.canRedo).toBe(false);
+    expect(arrangement.getTracks().map((t) => t.id)).toEqual(['A', 'B']);
+  });
+
   it('inside an open transaction a gesture change joins the transaction', () => {
     const { arrangement } = setup();
     arrangement.beginTransaction();

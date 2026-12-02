@@ -997,6 +997,14 @@ export class ArrangementImpl implements Arrangement {
     const base = this._transaction?.state ?? null;
     const purged = purgeTrack(this._history, this._currentState(), trackId, base);
     const historyChanged = purged.history !== this._history;
+    // The history an open gesture would put back (a redo step its push cleared).
+    const gestureHeld =
+      this._gesture !== null &&
+      [...this._gesture.before.undo, ...this._gesture.before.redo].some((state) =>
+        state.tracks.some((t) => t.id === trackId)
+      );
+    // An id nothing holds changes nothing, and an open gesture goes on.
+    if (!wasThere && !historyChanged && purged.base === base && !gestureHeld) return;
     this._history = purged.history;
     this._gesture = null;
     if (this._transaction && purged.base) {
@@ -1010,7 +1018,7 @@ export class ArrangementImpl implements Arrangement {
     } else if (historyChanged) {
       this._emit({ type: 'history' });
     } else {
-      // Only an open transaction's base held it.
+      // Only an open transaction's base, or an open gesture's saved history, held it.
       this._resyncSourcesQuietly();
     }
   }
