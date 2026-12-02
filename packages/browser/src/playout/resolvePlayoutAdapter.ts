@@ -14,8 +14,13 @@ export interface ResolvePlayoutAdapterOptions {
   effects?: EffectsFunction;
   /** Per-track effects lookup by track id — forwarded to the default Tone.js adapter only. */
   trackEffects?: (trackId: string) => TrackEffectsFunction | undefined;
-  /** SoundFont cache — forwarded to the default Tone.js adapter only. */
-  soundFontCache?: SoundFontCache;
+  /**
+   * Reads the SoundFont cache the default Tone.js adapter is created with.
+   * A function, called after the engine package has been imported: the cache
+   * can change while the import is pending. Not called with `createAdapter`:
+   * the caller gives a custom adapter its cache (`useEngineLifetime`).
+   */
+  soundFontCache?: () => SoundFontCache | undefined;
   /** Desired AudioContext sample rate — configures the global Tone context (default path only). */
   sampleRate?: number;
 }
@@ -28,18 +33,16 @@ const installHint = (): string =>
   ' — or pass a custom `createAdapter`.';
 
 /**
- * Resolve a {@link PlayoutAdapter}. With `createAdapter`, returns its result and
- * never touches the default engine — so consumers with a custom adapter install
- * neither `@waveform-playlist/playout` nor `tone`. Otherwise dynamically imports
+ * Resolve a {@link PlayoutAdapter}. With `createAdapter`, returns its result
+ * and never touches the default engine — so consumers with a custom adapter install neither
+ * `@waveform-playlist/playout` nor `tone`. Otherwise dynamically imports
  * the Tone.js engine, rethrowing a friendly install hint (and console.warn-ing the
  * original error) when the optional peer is absent.
  */
 export async function resolvePlayoutAdapter(
   opts: ResolvePlayoutAdapterOptions
 ): Promise<PlayoutAdapter> {
-  if (opts.createAdapter) {
-    return opts.createAdapter();
-  }
+  if (opts.createAdapter) return opts.createAdapter();
 
   let mod: typeof import('@waveform-playlist/playout');
   try {
@@ -66,6 +69,6 @@ export async function resolvePlayoutAdapter(
   return mod.createToneAdapter({
     effects: opts.effects,
     trackEffects: opts.trackEffects,
-    soundFontCache: opts.soundFontCache,
+    soundFontCache: opts.soundFontCache?.(),
   });
 }

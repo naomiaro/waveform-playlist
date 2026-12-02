@@ -59,7 +59,8 @@ describe('useCreateArrangement', () => {
     const { rerender } = render(<Probe init={() => [track('A')]} />);
     rerender(<Probe init={() => [track('B')]} />);
     rerender(<Probe init={() => []} />);
-    expect(seen.length).toBeGreaterThanOrEqual(3);
+    // One render and two re-renders, outside StrictMode.
+    expect(seen.length).toBe(3);
     expect(new Set(seen).size).toBe(1);
     expect(seen[0].getTracks().map((t) => t.id)).toEqual(['A']);
   });
@@ -114,7 +115,10 @@ describe('useCreateArrangement', () => {
     expect(caught).toBeInstanceOf(Error);
   });
 
-  it('under StrictMode no source is fetched by either of the two arrangements the initializer makes', async () => {
+  // What keeps the fetch away is the missing decode context, with or without
+  // StrictMode (the next test attaches one): this pins that the initializer's
+  // second run under StrictMode starts nothing either.
+  it('without a decode context no source is fetched, also when StrictMode runs the initializer twice', async () => {
     const loads = fakeLoads();
     const loadSource = vi.fn(loads.loadSource);
     let initCalls = 0;

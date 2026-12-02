@@ -218,7 +218,7 @@ Firefox enforces a `will-change` memory budget of 3× document surface area. Onl
 
 ## Clip Draggable Data Shape
 
-All three draggables in `Clip.tsx` include `startSample` and `durationSamples` in their `data` object (alongside `clipId`, `trackIndex`, `clipIndex`, and optional `boundary`). This allows modifiers like `SnapToGridModifier` to compute absolute timeline positions for grid snapping.
+All three draggables in `Clip.tsx` include `startSample` and `durationSamples` in their `data` object (alongside `clipId`, `trackId` when the `Clip` was given one, `trackIndex`, `clipIndex`, and optional `boundary`). This allows modifiers like `SnapToGridModifier` to compute absolute timeline positions for grid snapping.
 
 ## SegmentedVUMeter Color Stops
 

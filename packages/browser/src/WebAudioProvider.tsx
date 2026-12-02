@@ -18,6 +18,7 @@ import { type Fade, type MidiNoteData } from '@waveform-playlist/core';
 import { DevicePixelRatioProvider, type WaveformTheme } from '@waveform-playlist/ui-components';
 import { syncSoundFontCacheToAdapter } from './soundFontSync';
 import type { TrackDragPreview } from './utils/trackOrderPreview';
+import { drawnSamplesPerPixel } from './utils/samplesPerPixelProp';
 import type { PanLaw, PeakData } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
 import {
@@ -157,7 +158,8 @@ export interface WebAudioProviderProps {
    * The zoom level the provider starts at, in samples per pixel (default
    * 1024). The initial value only: afterwards the provider owns the level,
    * which `useEditorControls().zoomIn()` / `zoomOut()` change. A later change
-   * of this prop is not followed.
+   * of this prop is not followed. A value that is not a finite number above 0
+   * starts at 1024, with a warning.
    */
   samplesPerPixel?: number;
   zoomLevels?: number[]; // Array of zoom levels in samples per pixel (lower = more zoomed in)
@@ -212,7 +214,9 @@ export interface WebAudioProviderProps {
    *  provider already logs the error; use this to surface it in your UI. */
   onError?: (err: Error) => void;
   /** SoundFont cache for sample-based MIDI playback. When provided, MIDI clips
-   *  use SoundFont samples instead of PolySynth synthesis. */
+   *  use SoundFont samples instead of PolySynth synthesis. Every adapter is
+   *  given it when it is built (an adapter from `createAdapter` through its
+   *  `setSoundFontCache` method, if it has one) and when it changes. */
   soundFontCache?: SoundFontCache;
   /** Disable the automatic stop when the cursor reaches the end of the
    *  longest track — the transport rolls until an explicit stop/pause
@@ -262,7 +266,7 @@ interface EngineFollowers {
 const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   arrangement,
   mono = false,
-  samplesPerPixel: initialSamplesPerPixel = 1024,
+  samplesPerPixel: samplesPerPixelProp,
   zoomLevels,
   automaticScroll = false,
   theme: userThemeProp,
@@ -310,6 +314,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   });
   const {
     scrollContainerRef,
+    containerDocument,
     setScrollContainer,
     isAutomaticScroll,
     isAutomaticScrollRef,
@@ -373,6 +378,10 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // The zoom outside render. `useZoomControls` owns it and is its only
   // writer; it is made here because the engine's lifetime, set up first,
   // builds each engine with it.
+  // Read once: the prop is the level the provider starts at.
+  const [initialSamplesPerPixel] = useState(() =>
+    drawnSamplesPerPixel(samplesPerPixelProp, 'WebAudioProvider')
+  );
   const zoomSamplesPerPixelRef = useRef(initialSamplesPerPixel);
   // True while the bounded play in progress is the highlighted selection itself
   // (its start and end are the selection's). Set by play(). Selection playback
@@ -464,14 +473,15 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // else the cursor, else the centre (#828; `zoomAnchorX`).
   const getZoomAnchorTimes = useCallback(
     () => ({
-      selectionStart: selectionStartRef.current ?? 0,
-      selectionEnd: selectionEndRef.current ?? 0,
+      selectionStart: selectionStartRef.current,
+      selectionEnd: selectionEndRef.current,
       cursorTime: visualTimeRef.current,
     }),
     [selectionStartRef, selectionEndRef]
   );
   const samplesPerPixelRef = useZoomAnchor({
     scrollContainerRef,
+    containerDocument,
     samplesPerPixel,
     sampleRate,
     getTimes: getZoomAnchorTimes,
@@ -536,8 +546,8 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
 
   // Cross-hook concern: reads selection refs to set loop region
   const setLoopRegionFromSelection = useCallback(() => {
-    const start = selectionStartRef.current ?? 0;
-    const end = selectionEndRef.current ?? 0;
+    const start = selectionStartRef.current;
+    const end = selectionEndRef.current;
     if (start !== end && end > start) {
       setLoopRegion(start, end);
     }
@@ -546,7 +556,9 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // Forward late-arriving / swapped SoundFontCache to the live adapter so
   // MIDI tracks upgrade from PolySynth without an engine rebuild. Before the
   // first adapter exists this runs against null, which the helper ignores;
-  // the build reads the cache from its ref.
+  // every build gives its new adapter the cache the ref holds once the
+  // adapter is made (`buildEngine`), the default adapter and a custom one
+  // alike, so a change while an adapter is being made is not lost.
   useEffect(() => {
     syncSoundFontCacheToAdapter(adapterRef.current, soundFontCache);
   }, [soundFontCache, adapterRef]);
@@ -585,8 +597,8 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
           'Falling back to manual elapsed time (loop wrapping will not work).'
       );
     }
-    const elapsed = getAudioContextTime() - (playbackStartTimeRef.current ?? 0);
-    return (audioStartPositionRef.current ?? 0) + elapsed;
+    const elapsed = getAudioContextTime() - playbackStartTimeRef.current;
+    return audioStartPositionRef.current + elapsed;
   }, [getAudioContextTime, engineRef]);
 
   // Pair-write helper for the dual-ref pattern. Storage stays raw on
@@ -661,10 +673,10 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   useLayoutEffect(() => {
     followersRef.current = {
       seed: (engine) => {
-        engine.setSelection(selectionStartRef.current ?? 0, selectionEndRef.current ?? 0);
-        engine.setLoopRegion(loopStartRef.current ?? 0, loopEndRef.current ?? 0);
+        engine.setSelection(selectionStartRef.current, selectionEndRef.current);
+        engine.setLoopRegion(loopStartRef.current, loopEndRef.current);
         if (isLoopEnabledRef.current) engine.setLoopEnabled(true);
-        engine.setMasterVolume(masterVolumeRef.current ?? 1.0);
+        engine.setMasterVolume(masterVolumeRef.current);
         if (selectedTrackIdRef.current) engine.selectTrack(selectedTrackIdRef.current);
       },
       follow: (engine) => {
@@ -946,8 +958,8 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       const endTime = playDuration !== undefined ? actualStartTime + playDuration : undefined;
 
       // Is this the highlighted selection being played?
-      const selectionStartNow = selectionStartRef.current ?? 0;
-      const selectionEndNow = selectionEndRef.current ?? 0;
+      const selectionStartNow = selectionStartRef.current;
+      const selectionEndNow = selectionEndRef.current;
       // It may start inside the selection (resuming after a pause) but always
       // runs to the selection's end.
       isSelectionPlayRef.current =
@@ -1159,7 +1171,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       // highlighted range is played start to end, as the Play button would
       // (looping on: open-ended, the transport's loop handles the bounds). A
       // plain cursor move carries on open-ended from the new position.
-      const playsRange = end > start && !(isLoopEnabledRef.current ?? false);
+      const playsRange = end > start && !isLoopEnabledRef.current;
       const endTime = playsRange ? end : undefined;
 
       // Whatever bounded play was running or queued (a selection, an

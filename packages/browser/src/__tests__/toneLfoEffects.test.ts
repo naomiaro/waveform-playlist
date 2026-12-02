@@ -43,13 +43,46 @@ const startCalls = (source: string): string[] =>
 const STEREO_START_METHOD = ['this._lfoL.start(time);', 'this._lfoR.start(time);'];
 /** The option Tone 15.5.x added for an effect that starts its own LFO. */
 const AUTOSTART = /autostart/;
-const HAS_START_METHOD = /^ {4}start\(time\) \{/m;
+/**
+ * A line that begins a method named `start` with one parameter, whatever the
+ * build's indentation and the parameter's name. Anchored at the start of the
+ * line, so a call (`this.start(time)`) or another name (`restart(time) {`)
+ * is not one.
+ */
+const HAS_START_METHOD = /^[ \t]*start\(\s*[A-Za-z_$][\w$]*\s*\)\s*\{/m;
 
 // A constructor can start its LFO in more than one spelling: `.start()`
 // (Phaser and Vibrato on 15.1.x), `.start(now)`, or 15.5.x's
 // `this._onContextRunning(() => this.start(this.immediate()))`. So the tests
 // below do not look for one of them: they list every `.start(` call a file may
 // contain, and any other one fails.
+describe('HAS_START_METHOD', () => {
+  it.each([
+    ['Tone 15 as built', '    start(time) {'],
+    ['two spaces', '  start(time) {'],
+    ['a tab', '\tstart(time) {'],
+    ['no indentation', 'start(time) {'],
+    ['another parameter name', '    start(when) {'],
+    ['other spacing', '    start( time ){'],
+  ])('matches %s', (_name, line) => {
+    expect('class A {\n' + line + '\n    }\n}').toMatch(HAS_START_METHOD);
+  });
+
+  it.each([
+    ['a call of start', '        this.start(time);'],
+    ['a call inside a block opener', '        if (this.start(time)) {'],
+    [
+      'a call through a callback',
+      '    this._onContextRunning(() => this.start(this.immediate()));',
+    ],
+    ['another method', '    restart(time) {'],
+    ['a private method', '    _start(time) {'],
+    ['an LFO started', '        this._lfo.start(time);'],
+  ])('does not match %s', (_name, line) => {
+    expect('class A {\n' + line + '\n    }\n}').not.toMatch(HAS_START_METHOD);
+  });
+});
+
 describe('Tone.js ' + version + ': which LFO effects start themselves', () => {
   it('is a 15.x build (the peer range)', () => {
     expect(version).toMatch(/^15\./);

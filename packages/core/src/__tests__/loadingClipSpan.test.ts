@@ -57,6 +57,17 @@ describe('loadingClipSpan', () => {
     expect(loadingClipSpan(clip, RATE)).toEqual({ startSample: 0, endSample: null });
   });
 
+  // The engine makes the loaded clip with `start ?? 0` and `offset ?? 0`
+  // (`resolveLoadingClip`); the span is where that clip will lie.
+  it('a null start or offset (plain JavaScript, JSON) is a time not given', () => {
+    const noStart = loading({ duration: 1 });
+    (noStart as { start: unknown }).start = null;
+    expect(loadingClipSpan(noStart, RATE)).toEqual({ startSample: 0, endSample: RATE });
+    const noOffset = loading({ start: 1, duration: 1, waveformData: peaks(3) });
+    (noOffset as { offset: unknown }).offset = null;
+    expect(loadingClipSpan(noOffset, RATE)).toEqual({ startSample: RATE, endSample: 2 * RATE });
+  });
+
   it.each([
     ['a negative start', { start: -1 }],
     ['a NaN start', { start: Number.NaN }],

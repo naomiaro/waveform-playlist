@@ -4,12 +4,13 @@
  * per pixel the accumulated step put the `0:02` label at pixel 95 for a time
  * that is at pixel 96.
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
 import { ThemeProvider } from 'styled-components';
 import { SmartScale } from '../components/SmartScale';
 import { defaultTheme } from '../wfpl-theme';
 import { WaveformViewInfoContext, type WaveformViewInfo } from '../contexts/WaveformViewInfo';
+import { BeatsAndBarsProvider } from '../contexts/BeatsAndBars';
 
 afterEach(cleanup);
 
@@ -88,5 +89,88 @@ describe('SmartScale temporal tick pixels (#722)', () => {
 
   it('draws no labels, and returns, for a duration that is not a number', () => {
     expect(labelPixels({}, NaN).size).toBe(0);
+  });
+
+  // The loop's bound by the duration has one step of slack (#934): a tick
+  // just past the end can still be inside the width, which is rounded up.
+  // 9.99 s at 1024 samples per pixel is 468.28 px, so 469 px wide, and the
+  // 0:10 tick is at 468.75: pixel 468, the last one.
+  it('draws a tick just past the duration when its pixel is inside the width', () => {
+    expect(labelPixels({ samplesPerPixel: 1024 }, 9990).get('0:10')).toBe(468);
+  });
+});
+
+// #934: a width that is not finite never ends `pix < widthX`, and
+// `useVisibleChunkIndices` then counts chunks without end. The count makes a
+// loop that does not end fail here instead of hanging the run.
+describe('SmartScale with a width that is not finite', () => {
+  function countedFloor(): () => void {
+    const floor = Math.floor;
+    let calls = 0;
+    const spy = vi.spyOn(Math, 'floor').mockImplementation((n: number) => {
+      calls += 1;
+      if (calls > 200_000) throw new Error('the tick loop did not end');
+      return floor(n);
+    });
+    return () => spy.mockRestore();
+  }
+
+  function mount(info: Partial<WaveformViewInfo>, durationMs: number, beats: boolean) {
+    const labels: string[] = [];
+    const scale = (
+      <SmartScale
+        durationMs={durationMs}
+        renderTick={(label) => {
+          labels.push(label);
+          return null;
+        }}
+      />
+    );
+    const { container } = render(
+      <ThemeProvider theme={defaultTheme}>
+        <WaveformViewInfoContext value={{ ...baseInfo, ...info }}>
+          {beats ? (
+            <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]} snapTo="beat">
+              {scale}
+            </BeatsAndBarsProvider>
+          ) : (
+            scale
+          )}
+        </WaveformViewInfoContext>
+      </ThemeProvider>
+    );
+    return { labels, canvases: container.querySelectorAll('canvas').length };
+  }
+
+  it.each([
+    ['an endless duration', {}, Infinity, false],
+    ['an endless duration in beats', {}, Infinity, true],
+    ['an endless sample rate', { sampleRate: Infinity }, 10000, false],
+    ['a zoom of 0', { samplesPerPixel: 0 }, 10000, false],
+    ['a zoom of 0 in beats', { samplesPerPixel: 0 }, 10000, true],
+  ])('draws nothing, and returns, for %s', (_name, info, durationMs, beats) => {
+    const restore = countedFloor();
+    try {
+      expect(mount(info, durationMs, beats)).toEqual({ labels: [], canvases: 0 });
+    } finally {
+      restore();
+    }
+  });
+
+  // A finite width of a pixel with a pixel that never advances: the loop ends
+  // one step past the duration, where no tick is drawn any more.
+  it.each([
+    ['a zoom of 1e300', { samplesPerPixel: 1e300 }, 10000, false],
+    ['a sample rate of 1e-9', { sampleRate: 1e-9 }, 10000, false],
+    ['a zoom of 1e12 over an hour', { samplesPerPixel: 1e12 }, 3_600_000, false],
+    ['a zoom of 1e300 in beats', { samplesPerPixel: 1e300 }, 10000, true],
+    ['a sample rate of 1e-9 in beats', { sampleRate: 1e-9 }, 10000, true],
+  ])('returns for %s', (_name, info, durationMs, beats) => {
+    const restore = countedFloor();
+    try {
+      expect(mount(info, durationMs, beats).canvases).toBeLessThanOrEqual(1);
+    } finally {
+      restore();
+    }
   });
 });

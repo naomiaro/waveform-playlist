@@ -2,6 +2,7 @@ import React, {
   createContext,
   useCallback,
   use,
+  useId,
   useMemo,
   useSyncExternalStore,
   type ReactNode,
@@ -228,6 +229,10 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
   mono,
 }) => {
   const { getLookAhead, getOutputLatency } = useEngineRefs();
+  // `Clip` registers its draggables under the clip id. A generated id is one
+  // no clip of the track can have (a literal took over the draggables of a
+  // real clip with the same id).
+  const previewClipId = useId();
   // The one place that follows the take frame by frame (#695).
   // Called as methods (not destructured), so a source written as a class works.
   const source = recordingState.progress;
@@ -257,7 +262,7 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
 
   return (
     <Clip
-      clipId="recording-preview"
+      clipId={previewClipId}
       trackIndex={trackIndex}
       clipIndex={clipIndex}
       trackName="Recording..."

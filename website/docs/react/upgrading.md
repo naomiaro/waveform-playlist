@@ -553,7 +553,7 @@ If the value is only needed inside an event handler or a callback, do not subscr
 
 ```tsx
 const { currentTimeRef } = usePlaybackRefs();
-const addMarker = () => createMarkerAt(currentTimeRef.current ?? 0);
+const addMarker = () => createMarkerAt(currentTimeRef.current);
 ```
 
 **Also find (a search for `currentTime` misses it):** every component that called `usePlaybackAnimation()` and read `currentTimeRef.current` (or `visualTimeRef.current`) while rendering, or in an effect without a dependency array, to show the position while stopped. It used to be re-rendered by `usePlaybackAnimation()` on every seek; with the ref from `usePlaybackRefs()` it is not, so its display would stay at the old position after a seek, a pause-and-seek or a selection change. Search for `currentTimeRef.current` and `visualTimeRef.current` and check each use that is not inside an event handler or a frame callback.
@@ -1348,7 +1348,7 @@ function MyPlayhead({
 // After
 function MyPlayhead({ isPlaying, visualTimeRef, samplesPerPixel, sampleRate }) {
   // …in an animation frame while isPlaying, and after each render while not:
-  const x = ((visualTimeRef.current ?? 0) * sampleRate) / samplesPerPixel;
+  const x = (visualTimeRef.current * sampleRate) / samplesPerPixel;
 }
 ```
 
@@ -4425,7 +4425,7 @@ const { splitClipAtPlayhead } = useClipSplitting();
 
 `useClipSplitting().splitClipAt` was `(trackIndex, clipIndex, splitTime)` in the last release and is now `(trackId, clipId, splitTime)`. A track id or a clip id that is not in the arrangement, and a clip still loading, return `false` and change nothing. `splitClipAtPlayhead()` picks the loaded clip under the playhead on the selected track, as before.
 
-The clip drags find their clip by id too. The drag data of a clip keeps its shape (`clipId`, `trackIndex`, `clipIndex`, and `boundary` for a trim handle), but `useClipDragHandlers` and `ClipCollisionModifier` look the clip up by `clipId` among the loaded clips of its track, and `clipIndex` is not read: it is a position in the drawn row, which can hold placeholders that are not loaded clips. Code that builds its own drag source for these handlers must put the clip's `clipId` in the data.
+The clip drags find their clip by id too. The drag data of a clip keeps its shape (`clipId`, `trackIndex`, `clipIndex`, and `boundary` for a trim handle) and gains `trackId`, the id of the clip's track, when the `Clip` was given one (every clip `<WaveformTracks>` draws). `useClipDragHandlers` and `ClipCollisionModifier` look the clip up by `clipId` among the loaded clips of its track, and `clipIndex` is not read: it is a position in the drawn row, which can hold placeholders that are not loaded clips. `useClipDragHandlers`, `ClipCollisionModifier`, the track selection of `ClipInteractionProvider` and the watch that cancels a drag when the arrangement changes what is dragged find the track by `trackId` when the data has one, and by `trackIndex` only when it has none. Code that builds its own drag source for these handlers must put the clip's `clipId` in the data, and should put its `trackId` there too.
 
 **Find:** `splitClipAt(` with a number as its first argument. TypeScript reports each one (`Argument of type 'number' is not assignable to parameter of type 'string'`); in plain JavaScript the call returns `false`.
 
@@ -4449,7 +4449,7 @@ splitClipAt(track.id, track.clips[clipIndex].id, splitTime);
 
 **Package:** `@waveform-playlist/ui-components` (major; the clips `@waveform-playlist/browser` draws use it).
 
-The three draggables of a clip had ids built from positions: `clip-<trackIndex>-<clipIndex>` for the move, `clip-boundary-left-<trackIndex>-<clipIndex>` and `clip-boundary-right-<trackIndex>-<clipIndex>` for the trim handles. A clip with a `trackId` (every clip the library draws) now has ids built from identity: `clip/<trackId>/<clipId>`, `clip-boundary-left/<trackId>/<clipId>` and `clip-boundary-right/<trackId>/<clipId>`, each part `encodeURIComponent`-encoded. A position changes when a clip arrives earlier in the row (a placeholder that finishes loading) or a track is reordered; an id built from it then named another clip while a drag was under way. A `Clip` drawn on its own without a `trackId` keeps the positional ids. The drag data (`clipId`, `trackIndex`, `clipIndex`, `startSample`, `durationSamples`, and `boundary` on a handle) is unchanged, and the handlers read the data, not the id.
+The three draggables of a clip had ids built from positions: `clip-<trackIndex>-<clipIndex>` for the move, `clip-boundary-left-<trackIndex>-<clipIndex>` and `clip-boundary-right-<trackIndex>-<clipIndex>` for the trim handles. A clip with a `trackId` (every clip the library draws) now has ids built from identity: `clip/<trackId>/<clipId>`, `clip-boundary-left/<trackId>/<clipId>` and `clip-boundary-right/<trackId>/<clipId>`, each part `encodeURIComponent`-encoded. A position changes when a clip arrives earlier in the row (a placeholder that finishes loading) or a track is reordered; an id built from it then named another clip while a drag was under way. A `Clip` drawn on its own without a `trackId` keeps the positional ids. The drag data keeps its fields (`clipId`, `trackIndex`, `clipIndex`, `startSample`, `durationSamples`, and `boundary` on a handle) and gains `trackId` (see [above](#splitclipat-takes-a-track-id-and-a-clip-id-the-clip-drags-find-clips-by-id)), and the handlers read the data, not the id.
 
 **Find:** `clip-boundary-left-`, `clip-boundary-right-`, `` `clip-${`` (or `'clip-' +`) in your own drag handlers, collision detectors, sensors or test selectors.
 
@@ -4561,7 +4561,7 @@ function VolumeSlider({ trackId, volume }: { trackId: string; volume: number }) 
 
 In a track's panel, the same with `useTrack()`: `setVolume(parseFloat(e.target.value), { gesture: gesture.id })`. A slider drawn in a `.map()` over the tracks becomes a component of its own, as above, so that each has its own gesture.
 
-A slider component that is not an `<input>` (Radix's `Slider`, for one) has no `change` event for `attach()`: pass `{ gesture: gesture.id }` from its value callback and call `gesture.end()` where a drag or a key press ends, in its `onPointerUp`, `onKeyUp` and `onBlur`. The [Flexible API example](/examples/flexible-api) does this.
+A slider component that is not an `<input>` (Radix's `Slider`, for one) has no `change` event for `attach()`: pass `{ gesture: gesture.id }` from its value callback and call `gesture.end()` where a drag or a key press ends, in its `onPointerUp`, `onPointerCancel`, `onKeyUp` and `onBlur`. The [Flexible API example](/examples/flexible-api) does this.
 
 ## Mixer changes made from code are undo steps; pass `{ undoable: false }` for automation
 

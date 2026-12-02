@@ -108,10 +108,10 @@ const AnimatedTimeDisplayComponent: React.FC<AnimatedTimeDisplayProps> = ({ dura
       if (timeRef.current) {
         let time: number;
         if (isPlaying) {
-          const elapsed = getContext().currentTime - (playbackStartTimeRef.current ?? 0);
-          time = (audioStartPositionRef.current ?? 0) + elapsed;
+          const elapsed = getContext().currentTime - playbackStartTimeRef.current;
+          time = audioStartPositionRef.current + elapsed;
         } else {
-          time = currentTimeRef.current ?? 0;
+          time = currentTimeRef.current;
         }
         timeRef.current.textContent = formatTime(time, format);
       }
@@ -268,6 +268,7 @@ const CustomTrackControls: React.FC = () => {
           value={[volume * 100]}
           onValueChange={([v]) => setVolume(v / 100, { gesture: gesture.id })}
           onPointerUp={() => gesture.end()}
+          onPointerCancel={() => gesture.end()}
           onKeyUp={() => gesture.end()}
           onBlur={() => gesture.end()}
           min={0}
@@ -357,8 +358,8 @@ const FlexibleApiContent: React.FC = () => {
   // Navigation handlers using seekTo
   const handleRewind = () => seekTo(0);
   const handleFastForward = () => seekTo(duration);
-  const handleSkipBackward = () => seekTo((currentTimeRef.current ?? 0) - 5);
-  const handleSkipForward = () => seekTo((currentTimeRef.current ?? 0) + 5);
+  const handleSkipBackward = () => seekTo(currentTimeRef.current - 5);
+  const handleSkipForward = () => seekTo(currentTimeRef.current + 5);
 
   // Play handler that respects selection
   const handlePlay = async () => {
@@ -368,7 +369,7 @@ const FlexibleApiContent: React.FC = () => {
       await play(selectionStart, selectionDuration);
     } else {
       // Play from current position to the end
-      await play(currentTimeRef.current ?? 0);
+      await play(currentTimeRef.current);
     }
   };
 

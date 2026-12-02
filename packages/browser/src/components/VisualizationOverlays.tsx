@@ -89,7 +89,7 @@ const CustomPlayhead: React.FC<{
 
   // Use visualTimeRef so the initial position matches the audible output
   // (the default playhead and the progress fill are drawn from it too).
-  const visualTime = visualTimeRef.current ?? currentTimeRef.current ?? 0;
+  const visualTime = visualTimeRef.current;
 
   return renderPlayhead({
     position: (visualTime * sampleRate) / samplesPerPixel,

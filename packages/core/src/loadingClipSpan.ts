@@ -16,9 +16,12 @@ export interface LoadingClipSpan {
   endSample: number | null;
 }
 
-/** undefined (not given) or a finite number of seconds >= 0 */
-function isTime(value: number | undefined): boolean {
-  return value === undefined || (Number.isFinite(value) && value >= 0);
+/**
+ * Not given, or a finite number of seconds >= 0. `null` (plain JavaScript,
+ * JSON) is not given, as the engine reads it when it makes the loaded clip.
+ */
+function isTime(value: number | null | undefined): boolean {
+  return value == null || (Number.isFinite(value) && value >= 0);
 }
 
 /** The length in seconds the peaks cover, or undefined when they are missing or not usable. */

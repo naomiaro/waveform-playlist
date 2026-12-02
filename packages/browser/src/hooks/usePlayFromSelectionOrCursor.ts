@@ -36,7 +36,7 @@ export function usePlayFromSelectionOrCursor(): () => Promise<void> {
 
   return useCallback(async () => {
     const { selectionStart: start, selectionEnd: end, isLoopEnabled: looping } = latest.current;
-    const cursor = currentTimeRef.current ?? 0;
+    const cursor = currentTimeRef.current;
     if (end > start && !looping) {
       // Paused part-way through the selection: carry on from the cursor.
       const from = cursor > start && cursor < end ? cursor : start;
