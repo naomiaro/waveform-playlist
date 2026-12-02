@@ -63,6 +63,50 @@ test('changes only the install lines of a multi-line block', () => {
   );
 });
 
+test('tags the lines an install command is continued on with a backslash', () => {
+  assert.equal(
+    tagInstallCommands(
+      'npm install @waveform-playlist/browser \\\n  @waveform-playlist/core \\\n  tone @dawcore/midi\nnpx @dawcore/components'
+    ),
+    'npm install @waveform-playlist/browser@next \\\n  @waveform-playlist/core@next \\\n  tone @dawcore/midi@next\nnpx @dawcore/components'
+  );
+});
+
+test('leaves the continuation of a line that is not an install command', () => {
+  const lines = 'echo @dawcore/transport \\\n  @dawcore/midi';
+  assert.equal(tagInstallCommands(lines), lines);
+});
+
+test('leaves the value of a --filter option', () => {
+  assert.equal(
+    tagInstallCommands('pnpm add --filter @waveform-playlist/browser @dawcore/midi'),
+    'pnpm add --filter @waveform-playlist/browser @dawcore/midi@next'
+  );
+  assert.equal(
+    tagInstallCommands('pnpm add --filter=@waveform-playlist/browser @dawcore/midi'),
+    'pnpm add --filter=@waveform-playlist/browser @dawcore/midi@next'
+  );
+  assert.equal(
+    tagInstallCommands('pnpm add -F @waveform-playlist/browser @dawcore/midi'),
+    'pnpm add -F @waveform-playlist/browser @dawcore/midi@next'
+  );
+});
+
+test('leaves a name inside a URL or after a #', () => {
+  const lines = [
+    'npm install https://www.npmjs.com/package/@waveform-playlist/browser',
+    'npm install naomiaro/waveform-playlist#@dawcore/components',
+  ].join('\n');
+  assert.equal(tagInstallCommands(lines), lines);
+});
+
+test('tags the target of an npm alias', () => {
+  assert.equal(
+    tagInstallCommands('npm install wp@npm:@waveform-playlist/browser'),
+    'npm install wp@npm:@waveform-playlist/browser@next'
+  );
+});
+
 test('the plugin rewrites code and inline code, not prose', () => {
   const tree = {
     type: 'root',
