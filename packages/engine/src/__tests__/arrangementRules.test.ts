@@ -580,7 +580,7 @@ describe('the selected track', () => {
 
   it('is cleared when an undo takes its track away (undo of an addTrack)', () => {
     const { engine, states } = setupEngine();
-    engine.addTrack(track('C', []));
+    engine.addTrack(track('C', []), { undoable: true });
     engine.selectTrack('C');
     states.length = 0;
     engine.undo();

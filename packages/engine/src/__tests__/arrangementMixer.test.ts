@@ -328,7 +328,7 @@ describe('the current Map holds the current tracks', () => {
 
   it('a redo state keeps its tracks’ entries', () => {
     const { arrangement } = setup();
-    arrangement.addTrack(track('C', [], { pan: 0.5 }));
+    arrangement.addTrack(track('C', [], { pan: 0.5 }), { undoable: true });
     arrangement.setTrackPan('C', -1);
     // Rule (#843): the pan change is a step of its own, so two undos (the
     // pan, then the add) leave C to the redo stack; before, one.
@@ -515,7 +515,7 @@ describe('the engine’s projection: tracks with the current mix', () => {
 
       it('undo of addTrack: setTracks without the track', () => {
         const { adapter, engine } = setupEngine({ incremental });
-        engine.addTrack(track('C', []));
+        engine.addTrack(track('C', []), { undoable: true });
         adapter.reset();
         engine.undo();
         expect(adapter.calls.map((c) => c.method)).toEqual(['setTracks']);

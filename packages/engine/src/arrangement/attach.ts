@@ -25,6 +25,10 @@
  *
  * v3 (#848): `addTrack(track, { index })` puts the track at a place in the order.
  *
+ * v4 (#994): `addTrack` is no undo step unless `{ undoable: true }`, and
+ * `addClip(trackId, clip, options)` is new: what the page or the app adds is
+ * written into every saved state.
+ *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument
  * works with either copy.
@@ -33,10 +37,10 @@
 import type { Arrangement } from './types';
 
 export const ARRANGEMENT_ATTACH_DECODE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/attach-decode/v3'
+  '@waveform-playlist/engine/arrangement/attach-decode/v4'
 );
 export const ARRANGEMENT_ATTACH_TIME_BASE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/time-base/v3'
+  '@waveform-playlist/engine/arrangement/time-base/v4'
 );
 
 /** How the arrangement converts time. The engine provides it from its adapter and tempo. */

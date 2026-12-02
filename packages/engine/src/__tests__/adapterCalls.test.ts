@@ -289,7 +289,7 @@ describe.each([
       const { adapter, engine } = setup({ incremental });
       engine.beginTransaction();
       engine.removeTrack('A');
-      engine.addTrack(track('D', [clip('d1', 0)]));
+      engine.addTrack(track('D', [clip('d1', 0)]), { undoable: true });
       engine.commitTransaction();
       adapter.reset();
       engine.undo();
@@ -299,7 +299,7 @@ describe.each([
     it('of an addTrack: setTracks each way (the number of tracks changes)', () => {
       const { adapter, engine, states } = setup({ incremental });
       const C = { id: 'C', clips: ['c1'] };
-      engine.addTrack(track('C', [clip('c1', 0)]));
+      engine.addTrack(track('C', [clip('c1', 0)]), { undoable: true });
       adapter.reset();
       states.length = 0;
 
@@ -335,7 +335,7 @@ describe.each([
     // a restore takes that track away. (Before: it stayed.)
     it('undo of an addTrack clears the selected track id when it was that track', () => {
       const { engine } = setup({ incremental });
-      engine.addTrack(track('C', [clip('c1', 0)]));
+      engine.addTrack(track('C', [clip('c1', 0)]), { undoable: true });
       engine.selectTrack('C');
       engine.undo();
       expect(engine.getState().tracks.map((t) => t.id)).toEqual(['A', 'B']);

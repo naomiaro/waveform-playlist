@@ -7,7 +7,7 @@
  */
 
 import type { ArrangementTrack } from '@waveform-playlist/core';
-import { decidePanLaws, sameMixerValues, setMixerValues, withoutEntry } from './mixer';
+import { decidePanLaws, sameMixerValues, seedMixer, setMixerValues, withoutEntry } from './mixer';
 import type { Mixer, TrackMixerValues } from './mixer';
 
 export type Tracks = readonly ArrangementTrack[];
@@ -384,6 +384,93 @@ export function stateWithDecidedPanLaws(): (state: SavedState) => SavedState {
       byTracks.set(state.tracks, mixer);
     }
     const next = mixer === state.mixer ? state : { ...state, mixer };
+    states.set(state, next);
+    return next;
+  };
+}
+
+/**
+ * A function that puts a track that is not an undo step into a saved state
+ * (#994: what the page or the app adds). The track goes after the nearest
+ * track of `before` (the ids before it in the current order, nearest last)
+ * that the state holds, first when it holds none (D6), and its mixer entry is
+ * seeded from its own fields. The one `track` object goes into every state.
+ * A state that already holds a track of that id is the same object (the
+ * caller takes an older track of that id out first, D4); states that shared
+ * a tracks array, or a Map, go on sharing one.
+ */
+export function stateWithTrack(
+  track: SavedTrack,
+  before: readonly string[]
+): (state: SavedState) => SavedState {
+  const arrays = new Map<Tracks, Tracks>();
+  const mixers = new Map<Mixer, Mixer>();
+  const states = new Map<SavedState, SavedState>();
+  const withTrack = (tracks: Tracks): Tracks => {
+    const known = arrays.get(tracks);
+    if (known) return known;
+    let at = 0;
+    for (let i = before.length - 1; i >= 0; i--) {
+      const found = tracks.findIndex((t) => t.id === before[i]);
+      if (found !== -1) {
+        at = found + 1;
+        break;
+      }
+    }
+    const next = [...tracks.slice(0, at), track, ...tracks.slice(at)];
+    arrays.set(tracks, next);
+    return next;
+  };
+  const withEntry = (mixer: Mixer): Mixer => {
+    const known = mixers.get(mixer);
+    if (known) return known;
+    const next = seedMixer(mixer, [track]);
+    mixers.set(mixer, next);
+    return next;
+  };
+  return (state) => {
+    const known = states.get(state);
+    if (known) return known;
+    const next = state.tracks.some((t) => t.id === track.id)
+      ? state
+      : { tracks: withTrack(state.tracks), mixer: withEntry(state.mixer) };
+    states.set(state, next);
+    return next;
+  };
+}
+
+/**
+ * A function that puts a clip that is not an undo step into a saved state
+ * (#994), at the end of the clips of its track: only where the state holds
+ * the track and `fits` accepts the track's clips with it (D5: an added clip
+ * that would overlap a clip of an older state is left out of that state).
+ * The one `clip` object goes into every state. Memoized per track object, so
+ * states that shared a track go on sharing one.
+ */
+export function stateWithClip(
+  trackId: string,
+  clip: SavedTrack['clips'][number],
+  fits: (track: SavedTrack) => boolean
+): (state: SavedState) => SavedState {
+  const tracks = new Map<SavedTrack, SavedTrack>();
+  const states = new Map<SavedState, SavedState>();
+  const withClip = (track: SavedTrack): SavedTrack => {
+    const known = tracks.get(track);
+    if (known) return known;
+    const candidate = { ...track, clips: [...track.clips, clip] };
+    const next = track.clips.some((c) => c.id === clip.id) || !fits(candidate) ? track : candidate;
+    tracks.set(track, next);
+    return next;
+  };
+  return (state) => {
+    const known = states.get(state);
+    if (known) return known;
+    const track = state.tracks.find((t) => t.id === trackId);
+    const replaced = track && withClip(track);
+    const next =
+      !track || replaced === track
+        ? state
+        : { tracks: state.tracks.map((t) => (t === track ? replaced! : t)), mixer: state.mixer };
     states.set(state, next);
     return next;
   };

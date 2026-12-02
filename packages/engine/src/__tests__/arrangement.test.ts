@@ -114,7 +114,7 @@ describe('Arrangement: tracks', () => {
   it('addTrack appends, gives ticks, is an undo step, announces "add"', () => {
     const { arrangement, changes, ids } = setup();
     const before = arrangement.getTracks();
-    arrangement.addTrack(track('C', [clip('c1', 48000)]));
+    arrangement.addTrack(track('C', [clip('c1', 48000)]), { undoable: true });
 
     expect(ids()).toEqual(['A', 'B', 'C']);
     expect(arrangement.getTracks()).not.toBe(before);
@@ -127,8 +127,8 @@ describe('Arrangement: tracks', () => {
   // #848: a <daw-track> inserted between two others enters at its place.
   it('addTrack with an index puts the track there, one undo step', () => {
     const { arrangement, changes, ids } = setup();
-    arrangement.addTrack(track('C', [clip('c1', 0)]));
-    arrangement.addTrack(track('D', [clip('d1', 0)]), { index: 1 });
+    arrangement.addTrack(track('C', [clip('c1', 0)]), { undoable: true });
+    arrangement.addTrack(track('D', [clip('d1', 0)]), { index: 1, undoable: true });
     expect(ids()).toEqual(['A', 'D', 'B', 'C']);
     expect(changes[changes.length - 1]).toEqual({ type: 'add', trackId: 'D' });
     arrangement.undo();
@@ -443,7 +443,7 @@ describe('Arrangement: history', () => {
   it.each([
     ['a trim', (a: Arrangement) => a.trimClip('A', 'a1', 'right', -1000)],
     ['a split', (a: Arrangement) => a.splitClip('A', 'a1', 24000)],
-    ['an addTrack', (a: Arrangement) => void a.addTrack(track('C', []))],
+    ['an addTrack', (a: Arrangement) => void a.addTrack(track('C', []), { undoable: true })],
     ['a removeTrack', (a: Arrangement) => a.removeTrack('A')],
     ['a reorderTrack', (a: Arrangement) => a.reorderTrack('A', 1)],
     ['an updateTrack', (a: Arrangement) => void a.updateTrack('A', track('A', [clip('a3', 0)]))],

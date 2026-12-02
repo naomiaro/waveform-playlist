@@ -4,8 +4,10 @@
 
 import type {
   ArrangementTrack,
+  AudioClip,
   ClipSource,
   DecidedPanLaw,
+  LoadingClip,
   ValueSource,
 } from '@waveform-playlist/core';
 import type { LoadSource } from './loadSource';
@@ -46,6 +48,28 @@ export interface AddTrackOptions {
    * number, then held between 0 and the number of tracks). Left out: at the end.
    */
   index?: number;
+  /**
+   * `true`: the add is one undo step (a user's edit: a dropped file, a "new
+   * track" button). Left out: no step (#994): content the page or the app
+   * puts in, written into every undo and redo state as well, so that no
+   * undo, redo or abort takes it out. In an older state the track goes after
+   * the nearest track before it that the state holds (first when none); an
+   * older state that holds another track of its id loses that track first.
+   */
+  undoable?: boolean;
+}
+
+/** Options of `addClip`. */
+export interface AddClipOptions {
+  /**
+   * `true`: the add is one undo step (a user's edit). Left out: no step
+   * (#994): the clip is written into every undo and redo state that holds
+   * its track, except one where it would overlap a clip of the track (an
+   * undo of the edit that made room for it takes it out, a redo brings it
+   * back). An older state that holds another clip of its id in the track
+   * loses that clip first.
+   */
+  undoable?: boolean;
 }
 
 /** How a mixer setter's change goes into the undo history. */
@@ -157,8 +181,18 @@ export interface Arrangement {
   setTracks(tracks: readonly ArrangementTrack[]): void;
 
   // tracks
-  /** Add a track: an undo step. Throws for an `index` that is not a finite number. */
+  /**
+   * Add a track. Not an undo step unless `{ undoable: true }` (see
+   * `AddTrackOptions`). Throws for an `index` that is not a finite number.
+   */
   addTrack(track: ArrangementTrack, options?: AddTrackOptions): void;
+  /**
+   * Add a clip at the end of a track's clips. Not an undo step unless
+   * `{ undoable: true }` (see `AddClipOptions`). Changes nothing for an id no
+   * track has; throws, changing nothing, for a clip of the other kind, a
+   * clip id the track holds, or a clip that overlaps one of the track's.
+   */
+  addClip(trackId: string, clip: AudioClip | LoadingClip, options?: AddClipOptions): void;
   removeTrack(trackId: string, options?: RemoveTrackOptions): void;
   /**
    * Remove a clip from a track: an undo step. With `undoable: false` there is
