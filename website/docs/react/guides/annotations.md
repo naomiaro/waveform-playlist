@@ -164,7 +164,7 @@ function AddAtCursorButton() {
       type="button"
       disabled={!annotationStore}
       onClick={() => {
-        const start = currentTimeRef.current ?? 0;
+        const start = currentTimeRef.current;
         annotationStore?.update((current) => [
           ...current,
           { id: crypto.randomUUID(), start, end: start + 2, lines: [''] },

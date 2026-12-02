@@ -553,7 +553,7 @@ If the value is only needed inside an event handler or a callback, do not subscr
 
 ```tsx
 const { currentTimeRef } = usePlaybackRefs();
-const addMarker = () => createMarkerAt(currentTimeRef.current ?? 0);
+const addMarker = () => createMarkerAt(currentTimeRef.current);
 ```
 
 **Also find (a search for `currentTime` misses it):** every component that called `usePlaybackAnimation()` and read `currentTimeRef.current` (or `visualTimeRef.current`) while rendering, or in an effect without a dependency array, to show the position while stopped. It used to be re-rendered by `usePlaybackAnimation()` on every seek; with the ref from `usePlaybackRefs()` it is not, so its display would stay at the old position after a seek, a pause-and-seek or a selection change. Search for `currentTimeRef.current` and `visualTimeRef.current` and check each use that is not inside an event handler or a frame callback.
@@ -1348,7 +1348,7 @@ function MyPlayhead({
 // After
 function MyPlayhead({ isPlaying, visualTimeRef, samplesPerPixel, sampleRate }) {
   // …in an animation frame while isPlaying, and after each render while not:
-  const x = ((visualTimeRef.current ?? 0) * sampleRate) / samplesPerPixel;
+  const x = (visualTimeRef.current * sampleRate) / samplesPerPixel;
 }
 ```
 
