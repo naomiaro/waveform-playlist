@@ -6,10 +6,10 @@
  *
  * happy-dom 21 upgrades a connected element inside `define()`, as a browser
  * does (its `customElements.upgrade()` is a no-op), so importing the editor
- * partway through the file is the late definition. It runs connectedCallback
- * children-first, where a browser runs the parent first: the editor's
- * connect-time lookup always meets connected children here (the browser
- * order is e2e/dawcore-editor-defined-late.spec.ts).
+ * partway through the file is the late definition. Here the children have
+ * connected and upgraded before the editor does, so its connect-time lookup
+ * meets all of them; other orders (innerHTML, a browser's parent-first
+ * connect) are e2e/dawcore-editor-defined-late.spec.ts.
  *
  * - Calls into the plain element behave as with no editor (#981): no
  *   TypeError from a method the plain element does not have.

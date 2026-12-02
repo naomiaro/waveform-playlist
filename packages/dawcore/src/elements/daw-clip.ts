@@ -225,9 +225,10 @@ export class DawClipElement extends LitElement {
     // defines daw-clip first, and an editor registers the tracks already
     // inside it when it connects (#981); a clip the track took at entry
     // returns early in _onClipConnected.
-    // _onClipConnected adds the clip to the descriptor of a track that has not
-    // entered the arrangement yet, and appends it to an entered track as a
-    // loading clip (a loaded one for MIDI) (#848).
+    // A track that has not entered reads its upgraded <daw-clip> children
+    // when it enters; _onClipConnected appends the clip to an entered track
+    // as a loading clip (a loaded one for MIDI) (#848), also one that was
+    // not defined yet when its track entered (#981).
     setTimeout(() => {
       this.dispatchEvent(
         new CustomEvent('daw-clip-connected', {

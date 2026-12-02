@@ -74,8 +74,18 @@ export interface DetachableElement {
 }
 
 /**
+ * A `<daw-clip>` element that is upgraded (it has its `clipId`). One that is
+ * not defined yet is a plain element: it is read when it upgrades, from its
+ * own `daw-clip-connected` event, never before (#981; read earlier, its
+ * track's entry took it for a MIDI clip with no source).
+ */
+export function isUpgradedClip(el: Element): boolean {
+  return typeof (el as Partial<{ clipId: unknown }>).clipId === 'string';
+}
+
+/**
  * Set or clear the `detached` state on every registered track element and
- * its clip elements.
+ * its upgraded clip elements.
  */
 export function refreshLinkStates(
   host: ElementLinkHost,
@@ -84,6 +94,7 @@ export function refreshLinkStates(
   for (const [trackId, trackEl] of trackEls) {
     trackEl._setDetached(host._trackLinkState(trackId) === 'detached');
     for (const clipEl of trackEl.querySelectorAll('daw-clip')) {
+      if (!isUpgradedClip(clipEl)) continue;
       const clip = clipEl as unknown as Element & DetachableElement & { clipId: string };
       clip._setDetached(host._clipLinkState(trackId, clip.clipId) === 'detached');
     }

@@ -12,10 +12,15 @@
  * - Set with innerHTML into the page, everything defined: Chromium connects
  *   the editor before its children are upgraded, so the lookup must skip
  *   them (they announce themselves when they upgrade).
+ * - <daw-clip> defined after its track entered: the entry skips the plain
+ *   clip elements, and each clip enters from its own event once defined,
+ *   with no daw-clip-error.
  *
  * Why a browser run as well: the real module loading, the package entry's
- * definition order, and a browser's parent-first connectedCallback order
- * (happy-dom runs the children first).
+ * definition order, a browser's parent-first connectedCallback order (happy-dom
+ * runs the children first when a built tree is appended), and the attributes
+ * an upgraded element reads (happy-dom calls no attributeChangedCallback at an
+ * upgrade).
  *
  * Runs against the dawcore-native Vite example (started by
  * `playwright.config.ts`, port 5273 by default; see dawcore-spectrogram.spec.ts):
@@ -33,6 +38,7 @@ interface EditorProbe extends HTMLElement {
 interface Premise {
   editorPlainAfterChildren: boolean;
   tracksDefinedFirst?: boolean;
+  trackEnteredBeforeClips?: boolean;
 }
 
 async function openFixture(page: Page, query: string): Promise<Premise> {
@@ -45,7 +51,8 @@ async function openFixture(page: Page, query: string): Promise<Premise> {
   return page.evaluate(() => (window as unknown as { __late: Premise }).__late);
 }
 
-/** The page's track, its two clips and its annotation lane, loaded; then once more a task later. */
+/** The page's track, its two clips and its annotation lane, loaded, with no
+ *  daw-clip-error; then once more a task later. */
 async function expectEverythingOnce(page: Page): Promise<void> {
   const read = () =>
     page.evaluate(() => {
@@ -58,9 +65,18 @@ async function expectEverythingOnce(page: Page): Promise<void> {
         rows: editor.shadowRoot?.querySelectorAll('.track-row').length ?? 0,
         lanes: editor.shadowRoot?.querySelectorAll('.annotation-lane').length ?? 0,
         boxes: editor.shadowRoot?.querySelectorAll('.annotation-box').length ?? 0,
+        clipErrors: (window as unknown as { __clipErrors: string[] }).__clipErrors,
       };
     });
-  const expected = { engineTracks: 1, clips: 2, loading: false, rows: 1, lanes: 1, boxes: 1 };
+  const expected = {
+    engineTracks: 1,
+    clips: 2,
+    loading: false,
+    rows: 1,
+    lanes: 1,
+    boxes: 1,
+    clipErrors: [],
+  };
   await expect(async () => expect(await read()).toEqual(expected)).toPass({ timeout: 30000 });
   // Every connected event has arrived long before the audio decoded; read
   // again after another task to see that none added anything twice.
@@ -84,6 +100,20 @@ test.describe('dawcore: the editor finds its children on connect (#981)', () => 
     const premise = await openFixture(page, '?together');
     expect(premise.tracksDefinedFirst).toBe(true);
     await expectEverythingOnce(page);
+  });
+
+  test('clips defined after their track entered enter once, with no daw-clip-error', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => {
+      if (message.text().includes('arrangement subscriber')) errors.push(message.text());
+    });
+    const premise = await openFixture(page, '?clip-late');
+    expect(premise.trackEnteredBeforeClips).toBe(true);
+    await expectEverythingOnce(page);
+    expect(errors).toEqual([]);
   });
 
   test('markup set with innerHTML registers its children once, without errors', async ({

@@ -9,7 +9,8 @@
     The module defines the data elements first, lets their connected events go
     out while <daw-editor> is a plain element, and only then defines the
     editor (a page whose editor script loads later, #981). With ?together it
-    loads the package entry alone, the common load (see the module).
+    loads the package entry alone, the common load; with ?clip-late it
+    defines <daw-clip> after the track entered (see the module).
   -->
   <script type="module" src="./editor-defined-late-fixture.js"></script>
 </head>

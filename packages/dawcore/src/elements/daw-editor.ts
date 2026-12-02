@@ -124,6 +124,7 @@ import { abortError, isAbortError, PlaySignals, reasonOf } from '../interactions
 import {
   refreshLinkStates,
   detachedWarning,
+  isUpgradedClip,
   type ClipLinkValues,
   type LinkState,
   type TrackLinkValues,
@@ -745,12 +746,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * The editor never disposes or clears an arrangement it was handed.
    * Throws a `TypeError` for a value that is not an arrangement.
    *
-   * A Lit property with no accessor of Lit's own (#981): a value set while
-   * the editor was not defined yet is replayed through the setter at the
-   * first update, as `selectedTrackId` is; a plain accessor stayed shadowed
-   * by that own property.
+   * A value set while the editor was not defined yet is an own property of
+   * the plain element; `connectedCallback` sends it through this setter
+   * (`_replayPresetArrangement`, #981).
    */
-  @property({ attribute: false, noAccessor: true })
   get arrangement(): Arrangement {
     return this._arrangement;
   }
@@ -2097,6 +2096,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   connectedCallback() {
     super.connectedCallback();
     if (this._connection.signal.aborted) this._connection = new AbortController();
+    this._replayPresetArrangement();
     // Follow the arrangement played again (a disconnect let it go, #848),
     // and show what changed meanwhile (an Undo made while out of the page).
     this._follow(this._arrangement);
@@ -2227,6 +2227,26 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // The children already here, once those the page removed are gone (#981).
     this._registerPresentChildren();
     if (this._externalAdapter && !this._engine) this._buildEngineReporting();
+  }
+  /**
+   * An `arrangement` set while the editor was not defined yet is an own
+   * property that hides the accessor: it goes through the setter here, at
+   * the upgrade's connect (#981). A value the setter refuses is reported as
+   * the browser reports an exception thrown during an upgrade, and the
+   * editor plays its own arrangement (maintainer's choice, #989): a throw
+   * here would stop the connect, and one in Lit's first update (where Lit
+   * replays its own properties) would stop every update after it.
+   */
+  private _replayPresetArrangement(): void {
+    if (!Object.prototype.hasOwnProperty.call(this, 'arrangement')) return;
+    const value = (this as Record<string, unknown>)['arrangement'];
+    delete (this as Record<string, unknown>)['arrangement'];
+    try {
+      this.arrangement = value as Arrangement | null;
+    } catch (error) {
+      if (typeof reportError === 'function') reportError(error);
+      else console.error(error);
+    }
   }
   disconnectedCallback() {
     super.disconnectedCallback();
@@ -3318,7 +3338,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         midiProgram: null,
       });
     } else {
-      for (const clipEl of clipEls) clips.push(this._readClipDescriptor(clipEl));
+      // A <daw-clip> not defined yet enters from its own event when it
+      // upgrades (#981); its plain element has none of the clip's values.
+      for (const clipEl of clipEls) {
+        if (isUpgradedClip(clipEl)) clips.push(this._readClipDescriptor(clipEl));
+      }
     }
     return {
       name: storedTrackName(trackEl.name),
