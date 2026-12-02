@@ -36,7 +36,7 @@ interface WebAudioProviderProps {
   /** Draw and analyse every track as one channel. A provider option, not a
    *  view option: the provider computes the peaks with it. */
   mono?: boolean;                         // Default: false
-  samplesPerPixel?: number;               // Default: 1024. Initial value: zoomIn()/zoomOut() change it; a later prop change is not followed
+  samplesPerPixel?: number;               // Default: 1024. Initial value: zoomIn()/zoomOut() change it; a later prop change is not followed. Not a finite number above 0: 1024 with one warning
   zoomLevels?: number[];
   automaticScroll?: boolean;              // Default: false. Initial value: setAutomaticScroll() changes it; a later prop change is not followed. While on, a drag during playback is one seek to the press, no range
   theme?: Partial<WaveformTheme>; // merged over defaultTheme: { ...defaultTheme, ...theme }
@@ -64,7 +64,8 @@ interface WebAudioProviderProps {
    *  that fails to load (read useArrangementSources) and NOT for a track the
    *  arrangement refuses (that throws at the call). Read when called. */
   onError?: (err: Error) => void;
-  /** SoundFont cache for sample-based MIDI playback */
+  /** SoundFont cache for sample-based MIDI playback. Every adapter is given it when it is built
+   *  (one from `createAdapter` through its `setSoundFontCache` method, if it has one) and when it changes. */
   soundFontCache?: SoundFontCache;
   /** Disable end-of-timeline auto-stop — roll until explicit stop (DAW style). The multitrack
    *  view then draws the timeline as wide as its container, as `<WaveformViewOptions fillViewport>`
@@ -128,7 +129,7 @@ interface MediaElementProviderProps {
   track: MediaElementTrackConfig;
   children: ReactNode;
   audioContext?: AudioContext;            // Enables Web Audio routing (fades, effects)
-  samplesPerPixel?: number;              // Default: 1024. Followed: a new value redraws the waveform at it (no zoom control here); no finer than the waveform data's scale
+  samplesPerPixel?: number;              // Default: 1024. Followed: a new value redraws the waveform at it (no zoom control here); no finer than the waveform data's scale. Not a finite number above 0: drawn as 1024 with one warning
   playbackRate?: number; // Default: 1. Not clamped by the provider (setPlaybackRate clamps to 0.5–2.0)
   preservesPitch?: boolean;              // Default: true (set false for external pitch processor)
   automaticScroll?: boolean;             // Default: false. Initial value: setAutomaticScroll() changes it; a later prop change is not followed. While on, a drag during playback is one seek to the press, no range
@@ -1566,7 +1567,7 @@ interface UseClipDragHandlersOptions {
 }
 ```
 
-Reads the provider's arrangement (`useArrangement()`) and zoom level (`useZoom().samplesPerPixel`): throws outside `WebAudioProvider` and under `MediaElementProvider` (#812 removed the options `tracks` and `engineRef`, #828 `samplesPerPixel`). A move is one `arrangement.moveClip()` on drop and a trim one `arrangement.trimClip()` on release: each is one undo step, and neither opens a transaction. A move, trim or split made while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. While a trim handle is dragged, each move is constrained by `arrangement.constrainTrimDelta` and drawn as a preview of the dragged clip only (the preview is internal: no exported hook or context reads it); the tracks do not change until the release. Escape (`event.canceled`) clears the preview and changes nothing. From `onDragStart` of a clip to its `onDragEnd` (or the unmount of the component that holds the handlers) `useEditorControls().undo()` / `redo()` do nothing (#848); a setup that calls `onDragStart` must also call `onDragEnd`, or undo stays off until that component unmounts. A move or a trim commits the clip and track picked up at drag start, by their ids (also if the row moves or other clips change position during the drag); a move whose clip is no longer among the track's loaded clips at the drop is dropped with a console warning; `clipIndex` of the drag data is not read. The draggable ids are `clip/<trackId>/<clipId>`, `clip-boundary-left/<trackId>/<clipId>` and `clip-boundary-right/<trackId>/<clipId>` (each part `encodeURIComponent`-encoded). A clip still loading has no handles. Collision detection is handled separately by `ClipCollisionModifier` (passed to DragDropProvider's `modifiers` prop; give it the arrangement's tracks, `() => arrangement.getTracks()`, so a move stops at a clip still loading as the drop does). Within one provider mount (the arrangement and the provider's trim preview do not change then) `onDragStart` keeps its identity, `onDragMove` changes with `samplesPerPixel` or the sample rate and `onDragEnd` with `samplesPerPixel`.
+Reads the provider's arrangement (`useArrangement()`) and zoom level (`useZoom().samplesPerPixel`): throws outside `WebAudioProvider` and under `MediaElementProvider` (#812 removed the options `tracks` and `engineRef`, #828 `samplesPerPixel`). A move is one `arrangement.moveClip()` on drop and a trim one `arrangement.trimClip()` on release: each is one undo step, and neither opens a transaction. A move, trim or split made while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. While a trim handle is dragged, each move is constrained by `arrangement.constrainTrimDelta` and drawn as a preview of the dragged clip only (the preview is internal: no exported hook or context reads it); the tracks do not change until the release. Escape (`event.canceled`) clears the preview and changes nothing. From `onDragStart` of a clip to its `onDragEnd` (or the unmount of the component that holds the handlers) `useEditorControls().undo()` / `redo()` do nothing (#848); a setup that calls `onDragStart` must also call `onDragEnd`, or undo stays off until that component unmounts. A move or a trim commits the clip and track picked up at drag start, by their ids (also if the row moves or other clips change position during the drag); a move whose clip is no longer among the track's loaded clips at the drop is dropped with a console warning; `clipIndex` of the drag data is not read. The drag data carries `trackId`, the id of the clip's track, for every clip `<WaveformTracks>` draws: the hook, `ClipCollisionModifier` and the track selection of `ClipInteractionProvider` find the track by it, and by `trackIndex` only for data that has none. The draggable ids are `clip/<trackId>/<clipId>`, `clip-boundary-left/<trackId>/<clipId>` and `clip-boundary-right/<trackId>/<clipId>` (each part `encodeURIComponent`-encoded). A clip still loading has no handles. Collision detection is handled separately by `ClipCollisionModifier` (passed to DragDropProvider's `modifiers` prop; give it the arrangement's tracks, `() => arrangement.getTracks()`, so a move stops at a clip still loading as the drop does). Within one provider mount (the arrangement and the provider's trim preview do not change then) `onDragStart` keeps its identity, `onDragMove` changes with `samplesPerPixel` or the sample rate and `onDragEnd` with `samplesPerPixel`.
 
 ### useDragSensors
 

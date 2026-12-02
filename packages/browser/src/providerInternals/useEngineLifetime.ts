@@ -26,6 +26,7 @@ import type {
   TrackEffectsFunction,
 } from '@waveform-playlist/playout';
 import { resolvePlayoutAdapter } from '../playout/resolvePlayoutAdapter';
+import { syncSoundFontCacheToAdapter } from '../soundFontSync';
 
 /** The rate the provider assumes until its first adapter says otherwise. */
 const PROVISIONAL_SAMPLE_RATE = 48000;
@@ -132,11 +133,14 @@ async function buildEngine(ctx: BuildContext, run: BuildRun): Promise<void> {
     const options = ctx.latest.current;
     // A new adapter needs its AudioContext resumed on the first play.
     ctx.audioInitializedRef.current = false;
+    // The cache the default adapter was created with; a custom adapter is
+    // created by its factory, with none of the provider's.
+    let createdWith: SoundFontCache | undefined;
     const adapter = await resolvePlayoutAdapter({
       createAdapter: options.createAdapter,
       effects: ctx.effects,
       trackEffects: options.resolveTrackEffects,
-      soundFontCache: options.soundFontCacheRef.current,
+      soundFontCache: () => (createdWith = options.soundFontCacheRef.current),
       sampleRate: options.sampleRateProp,
     });
     if (run.cancelled) {
@@ -146,6 +150,17 @@ async function buildEngine(ctx: BuildContext, run: BuildRun): Promise<void> {
     }
     ctx.setSampleRate(adapter.audioContext.sampleRate);
     ctx.adapterRef.current = adapter;
+    // The cache the provider holds NOW, read with the adapter in the ref: a
+    // cache that changed while the adapter was being made was told to no one
+    // (the provider's effect found no adapter, or the old one), and a later
+    // change finds this adapter in the ref. One write per adapter: the
+    // default adapter is not told again of the cache it was created with,
+    // and without a cache a custom adapter is told nothing (its factory may
+    // have given it one of its own). A `setSoundFontCache` that throws fails
+    // the build like any step below: the adapter is in the ref, so
+    // `reportBuildFailure` disposes it.
+    const soundFontCache = options.soundFontCacheRef.current;
+    if (soundFontCache !== createdWith) syncSoundFontCacheToAdapter(adapter, soundFontCache);
     engine = new EditorEngine({
       adapter,
       arrangement: ctx.arrangement,

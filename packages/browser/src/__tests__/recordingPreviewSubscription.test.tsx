@@ -27,8 +27,11 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
   return {
     ...actual,
     Clip: (props: React.ComponentProps<typeof actual.Clip>) => {
-      counts.clip[props.clipId] = (counts.clip[props.clipId] ?? 0) + 1;
-      counts.clipDuration[props.clipId] = props.durationSamples;
+      // The preview's clip id is generated (`useId()`): counted under a name
+      // of this test's, found by the header text only the preview has.
+      const name = props.trackName === 'Recording...' ? 'recording-preview' : props.clipId;
+      counts.clip[name] = (counts.clip[name] ?? 0) + 1;
+      counts.clipDuration[name] = props.durationSamples;
       return createElement(actual.Clip, props);
     },
     SmartChannel: (props: React.ComponentProps<typeof actual.SmartChannel>) => {

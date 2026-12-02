@@ -86,7 +86,7 @@ export const SkipBackwardButton: React.FC<{ skipAmount?: number; className?: str
 }) => {
   const { currentTimeRef } = usePlaybackRefs();
   const { seekTo } = usePlaybackControls();
-  const handleClick = () => seekTo((currentTimeRef.current ?? 0) - skipAmount);
+  const handleClick = () => seekTo(currentTimeRef.current - skipAmount);
 
   return (
     <BaseControlButton onClick={handleClick} className={className}>
@@ -101,7 +101,7 @@ export const SkipForwardButton: React.FC<{ skipAmount?: number; className?: stri
 }) => {
   const { currentTimeRef } = usePlaybackRefs();
   const { seekTo } = usePlaybackControls();
-  const handleClick = () => seekTo((currentTimeRef.current ?? 0) + skipAmount);
+  const handleClick = () => seekTo(currentTimeRef.current + skipAmount);
 
   return (
     <BaseControlButton onClick={handleClick} className={className}>

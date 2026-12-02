@@ -174,8 +174,7 @@ function sameClipPeaks(a: ClipPeaks, clip: AudioClip, trackName: string, peaks: 
     a.midiNotes === clip.midiNotes &&
     a.sampleRate === clip.sampleRate &&
     a.offsetSamples === clip.offsetSamples &&
-    a.gain === clip.gain &&
-    !a.isPlaceholder
+    a.gain === clip.gain
   );
 }
 

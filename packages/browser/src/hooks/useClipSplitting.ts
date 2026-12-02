@@ -102,7 +102,7 @@ export const useClipSplitting = (): UseClipSplittingResult => {
     }
 
     // Use ref for real-time position during playback (state updates are throttled)
-    const currentTime = currentTimeRef.current ?? 0;
+    const currentTime = currentTimeRef.current;
 
     // Find clip at current time on the selected track
     for (const clip of loadedClipsOf(track)) {

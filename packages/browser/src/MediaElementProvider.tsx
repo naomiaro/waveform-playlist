@@ -18,6 +18,7 @@ import type WaveformData from 'waveform-data';
 import type { FadeConfig, PeakData } from '@waveform-playlist/core';
 import type { ClipPeaks, TrackClipPeaks } from './WebAudioProvider';
 import { useAnimationFrameLoop } from './hooks/useAnimationFrameLoop';
+import { drawnSamplesPerPixel } from './utils/samplesPerPixelProp';
 import { followAnnotations } from './providerInternals/followAnnotations';
 import {
   useAnnotationState,
@@ -98,7 +99,8 @@ export interface MediaElementProviderProps {
    *  pointer hovering over the timeline, else a selected range on screen that
    *  does not fill the view, else the cursor on screen, else the centre. A value
    *  finer than the waveform data (its `scale`) is drawn at the data's own
-   *  resolution, which `useZoom().samplesPerPixel` reports. There is
+   *  resolution, which `useZoom().samplesPerPixel` reports. A value that is
+   *  not a finite number above 0 is drawn as 1024, with a warning. There is
    *  no zoom control under this provider, so the prop is the only place the
    *  level is set. */
   samplesPerPixel?: number;
@@ -191,7 +193,7 @@ function dataSamplesPerPixel(data: WaveformDataObject): number {
 
 export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   track,
-  samplesPerPixel: samplesPerPixelProp = 1024,
+  samplesPerPixel: samplesPerPixelProp,
   playbackRate: initialPlaybackRate = 1,
   preservesPitch = true,
   automaticScroll = false,
@@ -268,6 +270,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   });
   const {
     scrollContainerRef,
+    containerDocument,
     setScrollContainer,
     isAutomaticScroll,
     isAutomaticScrollRef,
@@ -293,7 +296,11 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   const currentTimeRef = useRef<number>(0);
   // The zoom level follows the prop (#828), no finer than the waveform data:
   // peaks cannot be drawn below the data's own samples per pixel.
-  const samplesPerPixel = Math.max(samplesPerPixelProp, dataSamplesPerPixel(track.waveformData));
+  // A value that cannot be drawn at is the default, with one warning.
+  const samplesPerPixel = Math.max(
+    drawnSamplesPerPixel(samplesPerPixelProp, 'MediaElementProvider'),
+    dataSamplesPerPixel(track.waveformData)
+  );
   const { startAnimationFrameLoop, stopAnimationFrameLoop } = useAnimationFrameLoop();
 
   // What the play that is running (or queued) is, in the WebAudio provider's
@@ -329,6 +336,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   );
   const samplesPerPixelRef = useZoomAnchor({
     scrollContainerRef,
+    containerDocument,
     samplesPerPixel,
     sampleRate,
     getTimes: getZoomAnchorTimes,

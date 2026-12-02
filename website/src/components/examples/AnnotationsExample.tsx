@@ -290,7 +290,7 @@ const AnnotationsAppContent: React.FC<AnnotationsAppContentProps> = ({
   const addAnnotationAtPlayhead = useCallback(() => {
     if (duration <= 0) return;
     annotationStore?.update((annotations) => {
-      const gap = findNextAvailableGap(annotations, currentTimeRef.current ?? 0);
+      const gap = findNextAvailableGap(annotations, currentTimeRef.current);
 
       if (!gap) {
         console.warn('Cannot create annotation: no available space found');

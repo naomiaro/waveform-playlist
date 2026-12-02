@@ -123,7 +123,9 @@ export interface ClipProps {
    *  from the track id and `clipId` (`clip/<trackId>/<clipId>`,
    *  `clip-boundary-left/…`, `clip-boundary-right/…`, each id URI-encoded)
    *  and stay with the clip when its row position changes; without it they
-   *  are built from `trackIndex` and `clipIndex`. */
+   *  are built from `trackIndex` and `clipIndex`. The id is also in the drag
+   *  data of the three draggables (`trackId`), where browser's drag handlers
+   *  find the track by it; without it they go by `trackIndex`. */
   trackId?: string;
   // Fade configuration
   fadeIn?: Fade; // Fade in effect
@@ -191,7 +193,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
     isDragSource,
   } = useDraggable({
     id: ids.move,
-    data: { clipId, trackIndex, clipIndex, startSample, durationSamples },
+    data: { clipId, trackId, trackIndex, clipIndex, startSample, durationSamples },
     disabled: !enableDrag,
     plugins: CLIP_MOVE_PLUGINS,
   });
@@ -199,7 +201,15 @@ export const Clip: FunctionComponent<ClipProps> = ({
   // Left boundary draggable (for trimming start)
   const { ref: leftBoundaryRef, isDragSource: isLeftBoundaryDragging } = useDraggable({
     id: ids.left,
-    data: { clipId, trackIndex, clipIndex, boundary: 'left', startSample, durationSamples },
+    data: {
+      clipId,
+      trackId,
+      trackIndex,
+      clipIndex,
+      boundary: 'left',
+      startSample,
+      durationSamples,
+    },
     disabled: !enableDrag,
     plugins: TRIM_HANDLE_PLUGINS,
   });
@@ -207,7 +217,15 @@ export const Clip: FunctionComponent<ClipProps> = ({
   // Right boundary draggable (for trimming end)
   const { ref: rightBoundaryRef, isDragSource: isRightBoundaryDragging } = useDraggable({
     id: ids.right,
-    data: { clipId, trackIndex, clipIndex, boundary: 'right', startSample, durationSamples },
+    data: {
+      clipId,
+      trackId,
+      trackIndex,
+      clipIndex,
+      boundary: 'right',
+      startSample,
+      durationSamples,
+    },
     disabled: !enableDrag,
     plugins: TRIM_HANDLE_PLUGINS,
   });

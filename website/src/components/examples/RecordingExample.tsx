@@ -337,7 +337,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
       const duration = selectionEnd - selectionStart;
       await play(selectionStart, duration);
     } else {
-      await play(currentTimeRef.current ?? 0);
+      await play(currentTimeRef.current);
     }
   }, [selectionStart, selectionEnd, isLoopEnabled, play, currentTimeRef]);
 

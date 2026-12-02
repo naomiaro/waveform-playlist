@@ -305,7 +305,7 @@ function SaveLoadState() {
 
   const saveState = () => {
     const state = {
-      cursorPosition: currentTimeRef.current ?? 0,
+      cursorPosition: currentTimeRef.current,
       // Saved by track id: a position is not an identity.
       mixer: tracks.map((track, i) => ({ id: track.id, ...trackStates[i] })),
     };
@@ -369,7 +369,7 @@ function ExternalTransport() {
       pause,
       stop,
       seekTo,
-      getPosition: () => currentTimeRef.current ?? 0,
+      getPosition: () => currentTimeRef.current,
       isPlaying: () => isPlaying,
     };
 

@@ -101,7 +101,7 @@ interface FadeConfig {
 **Type:** `number`
 **Default:** `1024`
 
-Zoom level for waveform rendering. The provider follows it: a new value redraws the waveform at it, and the player is not rebuilt. There is no zoom control under this provider (`canZoomIn` and `canZoomOut` are always `false`), so this prop is the only place the level is set.
+Zoom level for waveform rendering. The provider follows it: a new value redraws the waveform at it, and the player is not rebuilt. There is no zoom control under this provider (`canZoomIn` and `canZoomOut` are always `false`), so this prop is the only place the level is set. A value that is not a finite number above 0 (`0`, a negative number, `NaN`, `Infinity`, text) is drawn as `1024`, with one console warning.
 
 On a change the view keeps one point in place, as far as the scroll range allows: the time under a mouse or pen hovering over the timeline (the tracks or the ruler); without one, a selected range that is on screen and does not fill the view (its centre, or the centre of its visible part); else the cursor, when it is on screen; else the centre of the view. A value finer than the waveform data (below its `scale`, the samples per pixel the `.dat` file was made at) is drawn at the data's own resolution, and `useZoom().samplesPerPixel` reports that value.
 

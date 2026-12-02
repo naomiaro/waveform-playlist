@@ -20,6 +20,7 @@ import type { DragStartEvent } from '@dnd-kit/abstract';
 import { isLoadingClip } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import { useArrangement } from '../contexts/providerContexts';
+import { trackOfDragData } from '../utils/clipDragData';
 
 /** What a drag holds of the arrangement when it starts. */
 export type DragSnapshot =
@@ -51,8 +52,8 @@ export function dragSnapshot(
     if (!data.trackId) return null;
     return { kind: 'track', trackId: data.trackId, order: tracks.map((t) => t.id) };
   }
-  if (data.trackIndex === undefined || !data.clipId) return null;
-  const track = tracks[data.trackIndex];
+  if (!data.clipId) return null;
+  const track = trackOfDragData(tracks, data);
   const clip = track?.clips.find((c) => c.id === data.clipId);
   if (!track || !clip || isLoadingClip(clip)) return null;
   return {

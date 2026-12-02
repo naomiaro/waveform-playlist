@@ -21,6 +21,7 @@ import { useDragDropManager } from '@dnd-kit/react';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { WaveformEditor } from '../components/Waveform';
 import { renderWithArrangement } from './helpers/arrangementProvider';
+import { useSelectedTrackId } from '../contexts/providerContexts';
 import { clip, fakeBuffer, fakeLoads, flush, loading, track, RATE } from './helpers/engineHarness';
 import { dragChanged, dragSnapshot } from '../providerInternals/DragWatch';
 import { createArrangement } from '@waveform-playlist/engine';
@@ -202,5 +203,68 @@ describe('dragChanged (#848)', () => {
     expect(dragChanged(arrangement, snapshot)).toBe(false);
     arrangement.moveClip('A', 'c', 100);
     expect(dragChanged(arrangement, snapshot)).toBe(true);
+  });
+});
+
+// #934: the clip a drag is watched for is the one its `trackId` names, as the
+// handlers find it. `trackIndex` is the row the clip was drawn in.
+describe("dragSnapshot finds the clip's track by the id in the data", () => {
+  // Two tracks with a clip `x` each: upper's at 0 s, lower's at 3 s. Drawn as
+  // [upper, lower], reordered to [lower, upper].
+  const reordered = () => {
+    const arrangement = createArrangement({
+      tracks: [track('upper', [clip('x', 0, 1)]), track('lower', [clip('x', 3, 1)])],
+    });
+    arrangement.reorderTrack('upper', 1);
+    expect(arrangement.getTracks().map((t) => t.id)).toEqual(['lower', 'upper']);
+    return arrangement;
+  };
+
+  it('a row index that is out of date still watches the clip of the named track', () => {
+    const data = { clipId: 'x', trackId: 'upper', trackIndex: 0 };
+    expect(dragSnapshot(reordered(), data)).toMatchObject({
+      kind: 'clip',
+      trackId: 'upper',
+      startSample: 0,
+    });
+  });
+
+  it('a trackId that names no track watches nothing, whatever the row', () => {
+    expect(dragSnapshot(reordered(), { clipId: 'x', trackId: 'gone', trackIndex: 0 })).toBeNull();
+  });
+
+  it('data without a trackId goes by the row', () => {
+    expect(dragSnapshot(reordered(), { clipId: 'x', trackIndex: 0 })).toMatchObject({
+      trackId: 'lower',
+      startSample: 3 * RATE,
+    });
+  });
+});
+
+// The track a clip drag selects is the same one.
+describe('a clip drag selects the track its data names (#934)', () => {
+  let selected: string | null = null;
+  const Selected: React.FC = () => {
+    selected = useSelectedTrackId().selectedTrackId;
+    return null;
+  };
+
+  it('with a row index that is out of date', async () => {
+    renderWithArrangement([track('lower', [clip('x', 3, 1)]), track('upper', [clip('x', 0, 1)])], {
+      children: (
+        <ClipInteractionProvider>
+          <Probe />
+          <Selected />
+          <WaveformEditor />
+        </ClipInteractionProvider>
+      ),
+    });
+    await act(flush);
+    const draggable = manager!.registry.draggables.get('clip/upper/x')!;
+    expect(draggable.data).toMatchObject({ trackId: 'upper', trackIndex: 1 });
+    // As it is when the rows were reordered after the clip was drawn.
+    draggable.data = { ...draggable.data, trackIndex: 0 };
+    await startDrag('clip/upper/x');
+    expect(selected).toBe('upper');
   });
 });

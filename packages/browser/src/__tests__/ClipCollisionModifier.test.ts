@@ -412,4 +412,53 @@ describe('ClipCollisionModifier', () => {
       expect(result.y).toBe(0);
     });
   });
+
+  // #934: clip ids are unique per track only, and `trackIndex` is the row the
+  // clip was drawn in. With a `trackId` in the data the track is found by it,
+  // as `useClipDragHandlers` finds it: the two must name the same clip, or the
+  // handler moves one clip by a transform bounded by another's neighbours.
+  describe("the track is the one the data's trackId names", () => {
+    const upperClip = makeClip({ id: 'x', startSample: 0 });
+    const lowerClip = makeClip({ id: 'x', startSample: 3 * 44100 });
+    const upper = { ...makeTrack([upperClip]), id: 'upper' } as ClipTrack;
+    const lower = { ...makeTrack([lowerClip]), id: 'lower' } as ClipTrack;
+
+    it('a row index that is out of date does not hand the drag to another track', () => {
+      mockedConstrainClipDrag.mockImplementation((_clip, delta) => delta);
+      // Drawn as [upper, lower], now [lower, upper]: the data still says row 0.
+      const modifier = createModifier({ tracks: [lower, upper], samplesPerPixel: 1000 });
+      modifier.apply(
+        makeOperation({
+          transform: { x: 10, y: 0 },
+          sourceData: { clipId: 'x', trackId: 'upper', trackIndex: 0, clipIndex: 0 },
+        })
+      );
+      expect(mockedConstrainClipDrag).toHaveBeenCalledTimes(1);
+      expect(mockedConstrainClipDrag.mock.calls[0][0]).toBe(upperClip);
+    });
+
+    it('a trackId that names no track leaves the transform alone, whatever the row', () => {
+      const modifier = createModifier({ tracks: [lower, upper], samplesPerPixel: 1000 });
+      const result = modifier.apply(
+        makeOperation({
+          transform: { x: 10, y: 4 },
+          sourceData: { clipId: 'x', trackId: 'gone', trackIndex: 0, clipIndex: 0 },
+        })
+      );
+      expect(result).toEqual({ x: 10, y: 4 });
+      expect(mockedConstrainClipDrag).not.toHaveBeenCalled();
+    });
+
+    it('data without a trackId goes by the row', () => {
+      mockedConstrainClipDrag.mockImplementation((_clip, delta) => delta);
+      const modifier = createModifier({ tracks: [lower, upper], samplesPerPixel: 1000 });
+      modifier.apply(
+        makeOperation({
+          transform: { x: 10, y: 0 },
+          sourceData: { clipId: 'x', trackIndex: 0, clipIndex: 0 },
+        })
+      );
+      expect(mockedConstrainClipDrag.mock.calls[0][0]).toBe(lowerClip);
+    });
+  });
 });
