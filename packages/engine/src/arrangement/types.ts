@@ -54,7 +54,9 @@ export interface AddTrackOptions {
    * puts in, written into every undo and redo state as well, so that no
    * undo, redo or abort takes it out. In an older state the track goes after
    * the nearest track before it that the state holds (first when none); an
-   * older state that holds another track of its id loses that track first.
+   * older state that holds another track of its id loses that track first,
+   * also a track the app renamed away from that id: an undo back past the
+   * rename then has neither track (maintainer's choice, #995).
    */
   undoable?: boolean;
 }

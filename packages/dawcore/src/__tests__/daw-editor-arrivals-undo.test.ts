@@ -196,3 +196,93 @@ describe('daw-editor: the page removes for good, the editor as an edit (#994)', 
     expect(editor._arrangement.canUndo).toBe(false);
   });
 });
+
+describe('the removal mark and a disconnect (review of #995)', () => {
+  it('editor.removeTrack() then the editor is moved in the same task: still one undo step', async () => {
+    const editor = await mount(makeFakeAdapter(), MIDI_TRACK);
+    const parent = editor.parentElement;
+    editor.removeTrack(editor.querySelector('daw-track').trackId);
+    // A disconnect in the same task drops the observer's records: the
+    // reconnect sweep removes the track, and must keep it the user's edit.
+    editor.remove();
+    parent.appendChild(editor);
+    await tick(3);
+    expect(names(editor)).toEqual([]);
+    expect(editor._arrangement.canUndo).toBe(true);
+  });
+
+  it('editor.removeClip() then the editor is moved in the same task: still one undo step', async () => {
+    stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
+    const editor = await mount(makeFakeAdapter(), TWO_CLIPS);
+    await settle(editor);
+    const parent = editor.parentElement;
+    const trackId = editor._arrangement.getTracks()[0].id;
+    editor.removeClip(trackId, editor.querySelectorAll('daw-clip')[1].clipId);
+    editor.remove();
+    parent.appendChild(editor);
+    await tick(3);
+    expect(clipCount(editor)).toBe(1);
+    expect(editor._arrangement.canUndo).toBe(true);
+  });
+
+  it('an element editor.removeTrack() removed, put back by the page, then removed by the page: no step', async () => {
+    const editor = await mount(makeFakeAdapter(), MIDI_TRACK);
+    const trackEl = editor.querySelector('daw-track');
+    editor.removeTrack(trackEl.trackId);
+    await tick(3);
+    editor._arrangement.clearHistory();
+    editor.appendChild(trackEl);
+    await tick(5);
+    expect(names(editor)).toEqual(['Keys']);
+    trackEl.remove();
+    await tick(3);
+    expect(names(editor)).toEqual([]);
+    expect(editor._arrangement.canUndo).toBe(false);
+  });
+
+  it('editor.removeTrack() on a detached editor is one undo step', async () => {
+    const editor = await mount(makeFakeAdapter(), MIDI_TRACK);
+    const trackId = editor.querySelector('daw-track').trackId;
+    editor.remove();
+    editor.removeTrack(trackId);
+    expect(names(editor)).toEqual([]);
+    expect(editor._arrangement.canUndo).toBe(true);
+  });
+
+  it('a <daw-clip> the page removed while the editor was detached is gone with no step', async () => {
+    stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
+    const editor = await mount(makeFakeAdapter(), TWO_CLIPS);
+    await settle(editor);
+    const parent = editor.parentElement;
+    editor.remove();
+    editor.querySelectorAll('daw-clip')[1].remove();
+    parent.appendChild(editor);
+    await tick(3);
+    expect(clipCount(editor)).toBe(1);
+    expect(editor._arrangement.canUndo).toBe(false);
+  });
+
+  it('a drop whose only file fails, with a <daw-clip> the page appended meanwhile, leaves no step', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok', '/c.wav': 'ok' });
+    const fake = makeFakeAdapter();
+    const held = fake.holdDecode('bad.wav');
+    const editor = await mount(fake, TWO_CLIPS);
+    await settle(editor);
+    const loading = editor.loadFiles([makeAudioFile('bad.wav')]);
+    for (let i = 0; i < 50 && editor._arrangement.getTracks().length < 2; i++) await tick();
+    expect(editor._arrangement.canUndo).toBe(true);
+    const clipEl = document.createElement('daw-clip');
+    clipEl.setAttribute('src', '/c.wav');
+    clipEl.setAttribute('start', '5');
+    clipEl.setAttribute('duration', '1');
+    editor.querySelector('daw-track').appendChild(clipEl);
+    await tick(10);
+    held.reject(new Error('cannot decode'));
+    await loading;
+    await settle(editor);
+    expect(names(editor)).toEqual(['A']);
+    expect(clipCount(editor)).toBe(3);
+    expect(editor._arrangement.canUndo).toBe(false);
+  });
+});

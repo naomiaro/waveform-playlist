@@ -1801,7 +1801,8 @@ interface AddTrackOptions {
   undoable?: boolean;             // true: one undo step (a user's edit: a dropped file, a "new track" button). Left out: no step; the track is written into
                                   // every undo and redo state and an open transaction's base (no undo, redo or abort takes it out; redo is kept). In an older
                                   // state it goes after the nearest track before it that the state holds (first when none); a state holding another track of
-                                  // its id loses that track first, and a step that then changes nothing is dropped
+                                  // its id loses that track first (also one renamed away from the id: an undo past the rename then has
+                                  // neither), and a step that then changes nothing is dropped
 }
 
 interface AddClipOptions {

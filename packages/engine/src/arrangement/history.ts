@@ -395,16 +395,19 @@ export function stateWithDecidedPanLaws(): (state: SavedState) => SavedState {
  * track of `before` (the ids before it in the current order, nearest last)
  * that the state holds, first when it holds none (D6), and its mixer entry is
  * seeded from its own fields. The one `track` object goes into every state.
- * A state that already holds a track of that id is the same object (the
- * caller takes an older track of that id out first, D4); states that shared
- * a tracks array, or a Map, go on sharing one.
+ * The caller takes an older track of that id out first (D4). States that
+ * shared a tracks array, or a Map, go on sharing one; `current` gives the
+ * arrays and the Map the current state had before and has after the add, so
+ * that a saved state that shared them shares the new ones (the history
+ * compares by identity, review of #995).
  */
 export function stateWithTrack(
   track: SavedTrack,
-  before: readonly string[]
+  before: readonly string[],
+  current?: { tracks: readonly [Tracks, Tracks]; mixer: readonly [Mixer, Mixer] }
 ): (state: SavedState) => SavedState {
-  const arrays = new Map<Tracks, Tracks>();
-  const mixers = new Map<Mixer, Mixer>();
+  const arrays = new Map<Tracks, Tracks>(current ? [current.tracks] : []);
+  const mixers = new Map<Mixer, Mixer>(current ? [current.mixer] : []);
   const states = new Map<SavedState, SavedState>();
   const withTrack = (tracks: Tracks): Tracks => {
     const known = arrays.get(tracks);
@@ -431,9 +434,7 @@ export function stateWithTrack(
   return (state) => {
     const known = states.get(state);
     if (known) return known;
-    const next = state.tracks.some((t) => t.id === track.id)
-      ? state
-      : { tracks: withTrack(state.tracks), mixer: withEntry(state.mixer) };
+    const next = { tracks: withTrack(state.tracks), mixer: withEntry(state.mixer) };
     states.set(state, next);
     return next;
   };
@@ -445,20 +446,29 @@ export function stateWithTrack(
  * the track and `fits` accepts the track's clips with it (D5: an added clip
  * that would overlap a clip of an older state is left out of that state).
  * The one `clip` object goes into every state. Memoized per track object, so
- * states that shared a track go on sharing one.
+ * states that shared a track (or a tracks array) go on sharing one;
+ * `current` is the current track and tracks array before and after the add,
+ * so that a saved state that held the same objects gets the current ones (the
+ * history compares by identity, review of #995). The caller takes an older
+ * clip of that id out first (D4).
  */
 export function stateWithClip(
   trackId: string,
   clip: SavedTrack['clips'][number],
-  fits: (track: SavedTrack) => boolean
+  fits: (track: SavedTrack) => boolean,
+  current?: {
+    track: readonly [SavedTrack, SavedTrack];
+    tracks: readonly [Tracks, Tracks];
+  }
 ): (state: SavedState) => SavedState {
-  const tracks = new Map<SavedTrack, SavedTrack>();
+  const tracks = new Map<SavedTrack, SavedTrack>(current ? [current.track] : []);
+  const arrays = new Map<Tracks, Tracks>(current ? [current.tracks] : []);
   const states = new Map<SavedState, SavedState>();
   const withClip = (track: SavedTrack): SavedTrack => {
     const known = tracks.get(track);
     if (known) return known;
     const candidate = { ...track, clips: [...track.clips, clip] };
-    const next = track.clips.some((c) => c.id === clip.id) || !fits(candidate) ? track : candidate;
+    const next = fits(candidate) ? candidate : track;
     tracks.set(track, next);
     return next;
   };
@@ -467,10 +477,15 @@ export function stateWithClip(
     if (known) return known;
     const track = state.tracks.find((t) => t.id === trackId);
     const replaced = track && withClip(track);
-    const next =
-      !track || replaced === track
-        ? state
-        : { tracks: state.tracks.map((t) => (t === track ? replaced! : t)), mixer: state.mixer };
+    let next = state;
+    if (track && replaced !== track) {
+      let array = arrays.get(state.tracks);
+      if (!array) {
+        array = state.tracks.map((t) => (t === track ? replaced! : t));
+        arrays.set(state.tracks, array);
+      }
+      next = { tracks: array, mixer: state.mixer };
+    }
     states.set(state, next);
     return next;
   };

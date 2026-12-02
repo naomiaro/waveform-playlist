@@ -304,3 +304,104 @@ describe('addClip (#994)', () => {
     expect(clipIds('B')).toEqual(['b1']);
   });
 });
+
+describe('saved states share the current objects (review of #995)', () => {
+  it('a gesture that returns to where it began after a no-step addClip leaves no step', () => {
+    const { arrangement } = setup();
+    arrangement.setTrackVolume('A', 0.5, { gesture: 'g' });
+    arrangement.addClip('A', clip('a3', 5 * SECOND));
+    arrangement.setTrackVolume('A', 1, { gesture: 'g' });
+    expect(arrangement.canUndo).toBe(false);
+  });
+
+  it('an undoable: false write after a no-step addClip leaves no Redo that changes nothing', () => {
+    const { arrangement } = setup();
+    arrangement.setTrackVolume('A', 0.5);
+    arrangement.undo();
+    arrangement.addClip('A', clip('a3', 5 * SECOND));
+    arrangement.setTrackVolume('A', 0.5, { undoable: false });
+    expect(arrangement.canRedo).toBe(false);
+  });
+
+  it.each([
+    ['addClip', (a: Arrangement) => a.addClip('A', clip('a3', 5 * SECOND))],
+    ['addTrack', (a: Arrangement) => a.addTrack(track('C', [clip('c1', 0)]))],
+  ])('an Undo of a mix-only step after a no-step %s is a mix change', (_, add) => {
+    const { arrangement, changes } = setup();
+    arrangement.setTrackVolume('A', 0.5);
+    add(arrangement);
+    const version = arrangement.tracksVersion;
+    changes.length = 0;
+    arrangement.undo();
+    expect(changes.map((c) => c.type)).toEqual(['restoreMix']);
+    expect(arrangement.tracksVersion).toBe(version);
+  });
+
+  it('a saved state that held the current track gets the same track object', () => {
+    const { arrangement } = setup();
+    arrangement.addClip('B', clip('b2', 2 * SECOND), { undoable: true });
+    arrangement.addClip('A', clip('a3', 5 * SECOND));
+    const a = arrangement.getTracks().find((t) => t.id === 'A');
+    arrangement.undo();
+    expect(arrangement.getTracks().find((t) => t.id === 'A')).toBe(a);
+  });
+});
+
+describe('the purges of D4 reach a transaction and a gesture (review of #995)', () => {
+  const starts = (arrangement: Arrangement, trackId: string) =>
+    arrangement
+      .getTracks()
+      .find((t) => t.id === trackId)
+      ?.clips.map((c) => `${c.id}@${'startSample' in c ? c.startSample / SECOND : '?'}`);
+
+  it('addTrack inside a transaction whose base holds the id: an abort keeps the new track', () => {
+    const { arrangement } = setup();
+    arrangement.beginTransaction();
+    arrangement.removeTrack('B');
+    arrangement.addTrack(track('B', [clip('n1', 5 * SECOND)]));
+    arrangement.abortTransaction();
+    expect(starts(arrangement, 'B')).toEqual(['n1@5']);
+  });
+
+  it('addClip inside a transaction whose base holds the clip id: an abort keeps the new clip', () => {
+    const { arrangement } = setup();
+    arrangement.beginTransaction();
+    arrangement.removeClip('A', 'a1');
+    arrangement.addClip('A', clip('a1', 5 * SECOND));
+    arrangement.abortTransaction();
+    expect(starts(arrangement, 'A')).toEqual(['a2@2', 'a1@5']);
+  });
+
+  it('addTrack during a gesture that then returns: no Undo brings the old track back', () => {
+    const { arrangement } = setup();
+    arrangement.removeTrack('B');
+    arrangement.setTrackVolume('A', 0.5, { gesture: 'g' });
+    arrangement.addTrack(track('B', [clip('n1', 5 * SECOND)]));
+    arrangement.setTrackVolume('A', 1, { gesture: 'g' });
+    while (arrangement.canUndo) {
+      arrangement.undo();
+      expect(starts(arrangement, 'B')).toEqual(['n1@5']);
+    }
+  });
+
+  it('addClip during a gesture that then returns: no Undo brings the old clip back', () => {
+    const { arrangement } = setup();
+    arrangement.removeClip('A', 'a1');
+    arrangement.setTrackVolume('A', 0.5, { gesture: 'g' });
+    arrangement.addClip('A', clip('a1', 5 * SECOND));
+    arrangement.setTrackVolume('A', 1, { gesture: 'g' });
+    while (arrangement.canUndo) {
+      arrangement.undo();
+      expect(starts(arrangement, 'A')).toEqual(['a2@2', 'a1@5']);
+    }
+  });
+
+  it('addClip refuses a clip of the other kind', () => {
+    const arrangement = new Arrangement({ timeBase: timeBase() });
+    arrangement.setTracks([{ ...track('M', []), kind: 'midi' }]);
+    expect(() => arrangement.addClip('M', clip('x', 0))).toThrow(
+      /is a midi track but its clip "x" is an audio clip/
+    );
+    expect(arrangement.getTracks()[0].clips).toEqual([]);
+  });
+});

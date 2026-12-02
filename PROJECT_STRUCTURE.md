@@ -151,7 +151,7 @@ const clip = createClipFromSeconds({
   - `operations/viewportOperations.ts` — Bounds, chunks, scroll threshold
   - `operations/timelineOperations.ts` — Duration, zoom, seek
   - `arrangement/index.ts` — `createArrangement()` and the public arrangement types
-  - `arrangement/types.ts` — `Arrangement` (tracks, mix, history, the take's mute (`recordingTrackIds`), `sources`, `retry`), `ClipBounds`, `RemoveTrackOptions`, `MixerChangeOptions`, `CreateArrangementOptions` (`tracks`, `undoLimit`, `loadSource`)
+  - `arrangement/types.ts` — `Arrangement` (tracks, mix, history, the take's mute (`recordingTrackIds`), `sources`, `retry`), `ClipBounds`, `AddTrackOptions`, `AddClipOptions`, `RemoveTrackOptions`, `RemoveClipOptions`, `MixerChangeOptions`, `CreateArrangementOptions` (`tracks`, `undoLimit`, `loadSource`)
   - `arrangement/Arrangement.ts` — `ArrangementImpl` (internal): tracks (loaded and loading clips), mix, history, transactions, ordered delivery of changes
   - `arrangement/sources.ts` — `ArrangementSources`: which sources the states name, the one source loader, the switch of a loading clip to a loaded one, `ArrangementSourcesValue`
   - `arrangement/loadSource.ts` — `LoadSource`, `defaultLoadSource` (fetch or read, then decode)

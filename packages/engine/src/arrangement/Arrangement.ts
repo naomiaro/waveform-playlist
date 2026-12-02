@@ -484,9 +484,17 @@ export class ArrangementImpl implements Arrangement {
     }
     const enriched = this._ingest(track);
     const before = this._tracks.slice(0, index).map((t) => t.id);
+    const was = this._currentState();
     this._tracks = [...this._tracks.slice(0, index), enriched, ...this._tracks.slice(index)];
     this._mixer = seedMixer(this._mixer, [enriched]);
-    if (!undoable) this._writeIntoSavedStates(stateWithTrack(enriched, before));
+    if (!undoable) {
+      // A saved state that shared the current array or Map gets the new one.
+      const current = {
+        tracks: [was.tracks, this._tracks] as const,
+        mixer: [was.mixer, this._mixer] as const,
+      };
+      this._writeIntoSavedStates(stateWithTrack(enriched, before, current));
+    }
     this._tracksVersion++;
     this._emit({ type: 'add', trackId: track.id });
   }
@@ -516,8 +524,15 @@ export class ArrangementImpl implements Arrangement {
     const now = this._tracks.find((t) => t.id === trackId) ?? current;
     const enriched = this._ingest({ ...now, clips: [...now.clips, clip] }, new Set(now.clips));
     const added = enriched.clips[enriched.clips.length - 1];
+    const was = this._tracks;
     this._tracks = this._tracks.map((t) => (t.id === trackId ? enriched : t));
-    this._writeIntoSavedStates(stateWithClip(trackId, added, clipFits));
+    // A saved state that held the same track (or array) gets the current one.
+    this._writeIntoSavedStates(
+      stateWithClip(trackId, added, clipFits, {
+        track: [now, enriched],
+        tracks: [was, this._tracks],
+      })
+    );
     this._tracksVersion++;
     this._emit({ type: 'update', trackId, previous: current });
   }

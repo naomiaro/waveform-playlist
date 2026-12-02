@@ -6,7 +6,7 @@ What the page or the app adds is not an undo step (#994). `arrangement.addTrack(
 
 New: `arrangement.addClip(trackId, clip, options?)` adds a clip at the end of a track's clips, checked as `updateTrack` checks a track (kind, clip id, overlap; an unknown track changes nothing). No undo step unless `{ undoable: true }`: the clip is written into every saved state that holds its track, except one where it would overlap a clip of the track (an Undo of the edit that made room takes it out, a Redo brings it back). New type `AddClipOptions`; `AddTrackOptions` has `undoable`.
 
-`removeTrack` and `removeClip` are unchanged: one undo step, or none with `{ undoable: false }`.
+`removeTrack` and `removeClip` are unchanged: one undo step; the arrangement's take `{ undoable: false }` (no step, gone for good), `engine.removeTrack` takes no options.
 
 The arrangement's attach keys move to `/v4`: an engine and an arrangement from copies of this package on either side of this change refuse each other.
 

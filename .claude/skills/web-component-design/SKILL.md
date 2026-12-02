@@ -108,7 +108,7 @@ For each state an element can be in (pending, live, detached, the container swap
 - **One AbortController per lifetime** (a connection, a gesture, a target, the resource the container currently plays), every listener of it registered with `{ signal }`, one `abort()` where the lifetime ends. A reconnect makes a new controller: an aborted signal cannot be reused. Keep `capture`/`passive` in the options.
 - **Per resource, not per container:** key the controller by the thing that can be swapped out, so a swap ends only the waits of the one leaving.
 - **Reject with `signal.reason` as it is** (as `fetch()` does), and never tell success from failure by truthiness: `abort('')`, `abort(0)`, `abort(null)` are reasons. Use a marker for success.
-- A signal already aborted rejects at once and changes nothing; combine a caller's signal with your own with `AbortSignal.any`. Say what an aborted call leaves behind (here: nothing, no undo step; a Redo list its arrival cleared stays cleared).
+- A signal already aborted rejects at once and changes nothing; combine a caller's signal with your own with `AbortSignal.any`. Say what an aborted call leaves behind (here: nothing, no undo step; a Redo list an undoable call cleared stays cleared; since #994 an add from the page's script makes no step and clears nothing).
 
 ## Testing elements
 

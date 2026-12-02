@@ -93,6 +93,8 @@ const tracks = await loadMidiTracks(file, {
   sampleRate: audioContext.sampleRate,
   signal: controller.signal,
 });
+// The app's content: no undo step. For a file the user dropped, pass
+// { undoable: true } inside beginTransaction() / commitTransaction().
 tracks.forEach((track) => arrangement.addTrack(track));
 ```
 

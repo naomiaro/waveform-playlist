@@ -161,7 +161,9 @@ export interface EditorCallOptions {
   /**
    * Whether the call is one undo step (#994). `addTrack` and `addClip`:
    * left out, no step (what the page's script adds is its content, like
-   * markup); `true` for a user's own edit (an "Add track" button).
+   * markup); `true` for a user's own edit (an "Add track" button). An
+   * `addClip` on a track still waiting to enter joins what the track enters
+   * with: it has no step of its own either way.
    * `loadFiles`: left out, one step for all its files (a user's drop or
    * pick); `false` for content the page loads itself.
    */

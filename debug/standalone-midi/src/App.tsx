@@ -169,8 +169,8 @@ const MIDI_SRC = '/media/midi/RedHotChiliPeppers-Otherside.mid';
 type MidiLoad = { status: 'loading' } | { status: 'loaded' } | { status: 'failed'; message: string };
 
 /**
- * Loads the .mid file into `arrangement`, clears the undo history (the first
- * load is not an undo step) and only then says 'loaded'. The page renders the
+ * Loads the .mid file into `arrangement` (the app's content, not an undo
+ * step: #994) and only then says 'loaded'. The page renders the
  * provider after that, so "ready" means the MIDI is in.
  */
 function useMidiLoad(arrangement: ReturnType<typeof useCreateArrangement>): MidiLoad {
