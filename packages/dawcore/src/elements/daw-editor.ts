@@ -879,14 +879,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   private _entryGroups = new Map<string, object>();
   /**
-   * Elements the editor's `removeTrack()` / `removeClip()` took out of the
+   * `<daw-track>` elements the editor's `removeTrack()` took out of the
    * page while connected: their removal is the user's edit, one undo step.
    * The page's own removal of an element is not (#994). Read once, by the
    * observer or by the reconnect sweep, so a later page removal of the same
    * element is the page's (review of #995).
    */
   private _editRemovals = new WeakSet<Element>();
-  /** The same for a `<daw-clip>`, by id: the reconnect sweep has no element. */
+  /** The same for a `<daw-clip>` `removeClip()` took out, by its id (unique per element). */
   private _editRemovedClipIds = new Set<string>();
   private _entryFlushScheduled = false;
   /**
@@ -2933,10 +2933,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._takeClip(trackId, clipId, peaksSrc);
     return true;
   }
-  /** Whether the editor's `removeClip()` removed this element (read once). */
+  /**
+   * Whether the editor's `removeClip()` removed this element (read once). By
+   * id: a `<daw-clip>`'s id is its own `randomUUID()`, and the reconnect sweep
+   * has only ids (an element mark it could not read outlived it: review of
+   * #995, round 3).
+   */
   private _takeClipEditRemoval(clipEl: DawClipElement): boolean {
-    const byId = this._editRemovedClipIds.delete(clipEl.clipId);
-    return this._editRemovals.delete(clipEl) || byId;
+    return this._editRemovedClipIds.delete(clipEl.clipId);
   }
   /**
    * A `<daw-clip>` left the page. Its clip goes: for good, with no undo step,
@@ -4713,10 +4717,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       : undefined;
     if (clipEl) {
       // The user's edit: one undo step, also through the observer (#994).
-      if (this.isConnected) {
-        this._editRemovals.add(clipEl);
-        this._editRemovedClipIds.add(clipId);
-      }
+      if (this.isConnected) this._editRemovedClipIds.add(clipId);
       clipEl.remove();
       // Detached, the MutationObserver is off: remove the clip here.
       if (!this.isConnected && this._isEntered(trackId)) this._removeClipFromTrack(trackId, clipId);
@@ -5321,7 +5322,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const moved = els.filter((el) => movedIds.has(el.trackId) && this._isEntered(el.trackId));
     if (moved.length === 0) return;
     const arrangement = this._arrangement;
-    arrangement.beginTransaction();
+    // Joined, not replaced, when the app has a transaction open (review of #995).
+    const own = arrangement.inTransaction !== true;
+    if (own) arrangement.beginTransaction();
     try {
       for (const el of moved) {
         const others = arrangement
@@ -5332,7 +5335,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         arrangement.reorderTrack(el.trackId, entryIndex(els, el.trackId, others));
       }
     } finally {
-      arrangement.commitTransaction();
+      if (own) arrangement.commitTransaction();
     }
   }
 

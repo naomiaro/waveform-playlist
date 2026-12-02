@@ -371,3 +371,71 @@ describe('review of #995, round 2', () => {
     expect(editor._arrangement.canUndo).toBe(false);
   });
 });
+
+describe('review of #995, round 3', () => {
+  const TWO_TRACKS =
+    '<daw-track name="A"><daw-clip src="/a.wav" duration="1"></daw-clip></daw-track>' +
+    '<daw-track name="B"><daw-clip src="/b.wav" start="3" duration="1"></daw-clip></daw-track>';
+
+  it('removeClip() and a same-task move of the editor: no mark is left for a later page removal', async () => {
+    stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
+    const editor = await mount(makeFakeAdapter(), TWO_CLIPS);
+    await settle(editor);
+    const parent = editor.parentElement;
+    const trackEl = editor.querySelector('daw-track');
+    const clipEl = editor.querySelectorAll('daw-clip')[1];
+    editor.removeClip(editor._arrangement.getTracks()[0].id, clipEl.clipId);
+    editor.remove();
+    parent.appendChild(editor);
+    editor.adapter = makeFakeAdapter().adapter;
+    await tick(3);
+    expect(editor._arrangement.canUndo).toBe(true); // the sweep kept it the user's
+    trackEl.appendChild(clipEl);
+    await settle(editor);
+    expect(clipCount(editor)).toBe(2);
+    editor._arrangement.clearHistory();
+    clipEl.remove();
+    await tick(3);
+    expect(clipCount(editor)).toBe(1);
+    expect(editor._arrangement.canUndo).toBe(false);
+  });
+
+  it('a page move of a <daw-clip> while the app has a transaction open joins it', async () => {
+    stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
+    const editor = await mount(makeFakeAdapter(), TWO_TRACKS);
+    await settle(editor);
+    const a = editor._arrangement;
+    const [trackA, trackB] = a.getTracks();
+    a.beginTransaction();
+    a.setTrackVolume(trackA.id, 0.5);
+    const clipEl = editor.querySelectorAll('daw-clip')[0];
+    editor.querySelectorAll('daw-track')[1].appendChild(clipEl);
+    await tick(3);
+    expect(a.inTransaction).toBe(true);
+    a.commitTransaction();
+    expect(a.getTracks()[1].clips.map((c: { id: string }) => c.id)).toContain(clipEl.clipId);
+    a.undo();
+    expect(a.getMixer().get(trackA.id).volume).toBe(1);
+    expect(a.getTracks()[0].clips.map((c: { id: string }) => c.id)).toEqual([clipEl.clipId]);
+    expect(a.getTracks().find((t: { id: string }) => t.id === trackB.id).clips).toHaveLength(1);
+    expect(a.canUndo).toBe(false);
+  });
+
+  it('a page move of a <daw-track> while the app has a transaction open joins it', async () => {
+    const editor = await mount(makeFakeAdapter(), MIDI_TRACK + MIDI_TRACK.replace('Keys', 'Bass'));
+    const a = editor._arrangement;
+    const keys = a.getTracks()[0].id;
+    a.beginTransaction();
+    a.setTrackVolume(keys, 0.5);
+    const [first, second] = editor.querySelectorAll('daw-track');
+    editor.insertBefore(second, first);
+    await tick(3);
+    expect(a.inTransaction).toBe(true);
+    a.commitTransaction();
+    expect(names(editor)).toEqual(['Bass', 'Keys']);
+    a.undo();
+    expect(names(editor)).toEqual(['Keys', 'Bass']);
+    expect(a.getMixer().get(keys).volume).toBe(1);
+    expect(a.canUndo).toBe(false);
+  });
+});

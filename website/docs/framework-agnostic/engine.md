@@ -1228,6 +1228,7 @@ interface Arrangement {
   beginTransaction(): void;
   commitTransaction(): void;
   abortTransaction(): void;
+  readonly inTransaction: boolean; // a transaction is open: join it rather than open one
 
   // loading
   readonly sources: ValueSource<ArrangementSourcesValue>;

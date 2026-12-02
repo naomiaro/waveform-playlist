@@ -22,10 +22,10 @@ export function trackHoldingClip(
 }
 
 /**
- * Move a clip from one track to another: one undo step (a transaction).
- * Returns the error that refused it (a clip of the other kind, or one that
- * would overlap a clip of the track it moves to: #859) and changes nothing
- * then.
+ * Move a clip from one track to another: one undo step (a transaction, or
+ * part of the app's when one is open: review of #995). Returns the error that
+ * refused it (a clip of the other kind, or one that would overlap a clip of
+ * the track it moves to: #859) and changes nothing then.
  */
 export function moveClipToTrack(
   arrangement: Arrangement,
@@ -41,17 +41,22 @@ export function moveClipToTrack(
   const isMidi = 'midiNotes' in clip && clip.midiNotes != null;
   const kindError = clipKindError(to.name || 'Untitled', toKind, isMidi, clip.name || clipId);
   if (kindError) return kindError;
-  arrangement.beginTransaction();
+  // Joined, not replaced, when the app has a transaction open.
+  const own = arrangement.inTransaction !== true;
+  if (own) arrangement.beginTransaction();
   try {
+    // The add first: it is the one that can be refused (an overlap), and then
+    // nothing has changed, also inside the app's transaction, which must not
+    // be aborted. A clip id on two tracks for a moment is allowed.
+    arrangement.updateTrack(toTrackId, (t) => ({ ...t, clips: [...t.clips, clip] }));
     arrangement.updateTrack(fromTrackId, (t) => ({
       ...t,
       clips: t.clips.filter((c) => c.id !== clipId),
     }));
-    arrangement.updateTrack(toTrackId, (t) => ({ ...t, clips: [...t.clips, clip] }));
   } catch (err) {
-    arrangement.abortTransaction();
+    if (own) arrangement.abortTransaction();
     return err instanceof Error ? err : new Error(String(err));
   }
-  arrangement.commitTransaction();
+  if (own) arrangement.commitTransaction();
   return null;
 }
