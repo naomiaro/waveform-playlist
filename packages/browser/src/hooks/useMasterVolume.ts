@@ -3,7 +3,7 @@ import type { EditorEngine } from '@waveform-playlist/engine';
 
 export interface UseMasterVolumeProps {
   engineRef: RefObject<EditorEngine | null>;
-  initialVolume?: number; // 0-1.0 (linear gain, consistent with Web Audio API)
+  initialVolume?: number; // linear gain, 0 or more (as a Web Audio GainNode)
 }
 
 export interface MasterVolumeControls {
@@ -30,7 +30,8 @@ export function useMasterVolume({
 
   const setMasterVolume = useCallback(
     (volume: number) => {
-      if (typeof volume !== 'number' || !Number.isFinite(volume)) {
+      // Number.isFinite does not convert: a string or null is refused too.
+      if (!Number.isFinite(volume)) {
         throw new TypeError(
           `[waveform-playlist] setMasterVolume: volume must be a finite number >= 0, got ${String(volume)}`
         );

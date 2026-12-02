@@ -99,7 +99,8 @@ export function duplicateTrackId(trackId: string): Error {
 }
 
 export function assertFiniteNumber(value: number, label: string, requirement: string): void {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
+  // Number.isFinite does not convert, so a string, null or undefined is refused too.
+  if (!Number.isFinite(value)) {
     throw new TypeError(
       `[waveform-playlist] ${label} must be ${requirement}, got ${String(value)}`
     );
@@ -120,7 +121,7 @@ function assertNonNegative(value: number, label: string): void {
   }
 }
 
-/** A clip fade object must be a non-null object with a finite duration >= 0. */
+/** A clip fade, when given, must be an object with a finite duration >= 0. */
 export function assertValidFade(fade: unknown, label: string): void {
   if (typeof fade !== 'object' || fade === null) {
     throw new TypeError(
@@ -130,7 +131,7 @@ export function assertValidFade(fade: unknown, label: string): void {
   assertNonNegative((fade as { duration: number }).duration, `${label}.duration`);
 }
 
-/** Track volume must be a finite number >= 0 (0.0 to 1.0+). */
+/** Volume is linear gain: a finite number >= 0 (above 1 boosts). */
 export function assertValidVolume(volume: number, context: string): void {
   assertNonNegative(volume, `${context}: volume`);
 }
@@ -145,7 +146,13 @@ export function assertValidPan(pan: number, context: string): void {
   }
 }
 
-function assertValidLoadedClipNumbers(trackId: string, clip: AudioClip): void {
+/**
+ * A loaded clip's numbers must be ones that can be played (#985). An optional
+ * field that is undefined or null is not given: the arrangement fills in gain,
+ * sourceDurationSamples and startTick when the clip enters, and a fade that is
+ * not given is no fade.
+ */
+export function assertValidLoadedClipNumbers(trackId: string, clip: AudioClip): void {
   const prefix = `Track "${trackId}", clip "${clip.id}"`;
   assertNonNegative(clip.startSample, `${prefix}: startSample`);
   assertNonNegative(clip.offsetSamples, `${prefix}: offsetSamples`);
@@ -155,36 +162,24 @@ function assertValidLoadedClipNumbers(trackId: string, clip: AudioClip): void {
       `[waveform-playlist] ${prefix}: durationSamples must be >= 1, got ${String(clip.durationSamples)}`
     );
   }
-  // A missing gain or sourceDurationSamples is filled in when the clip enters
-  // (the arrangement's _ingest); a value that is there must be playable.
-  if (clip.gain !== undefined) assertNonNegative(clip.gain, `${prefix}: gain`);
   assertPositiveFinite(clip.sampleRate, `${prefix}: sampleRate`);
-  if (clip.sourceDurationSamples !== undefined) {
+  if (clip.gain != null) assertNonNegative(clip.gain, `${prefix}: gain`);
+  if (clip.sourceDurationSamples != null) {
     assertNonNegative(clip.sourceDurationSamples, `${prefix}: sourceDurationSamples`);
   }
-  if (clip.startTick !== undefined) {
-    assertNonNegative(clip.startTick, `${prefix}: startTick`);
-  }
-  if (clip.fadeIn !== undefined) {
-    assertValidFade(clip.fadeIn, `${prefix}: fadeIn`);
-  }
-  if (clip.fadeOut !== undefined) {
-    assertValidFade(clip.fadeOut, `${prefix}: fadeOut`);
-  }
+  if (clip.startTick != null) assertNonNegative(clip.startTick, `${prefix}: startTick`);
+  if (clip.fadeIn != null) assertValidFade(clip.fadeIn, `${prefix}: fadeIn`);
+  if (clip.fadeOut != null) assertValidFade(clip.fadeOut, `${prefix}: fadeOut`);
 }
 
 /**
- * Every entering track's mixer numbers (when present) and every loaded clip's
- * numeric fields must be finite and within playable bounds (#985). Loading
- * clips are validated by `resolveLoadingClip` when their audio arrives.
+ * A track's mixer numbers (when given; undefined or null takes the default)
+ * and its loaded clips' numbers must be ones that can be played (#985).
+ * Loading clips are checked by `resolveLoadingClip` when their audio arrives.
  */
 export function assertValidTrackNumbers(track: ArrangementTrack): void {
-  if (track.volume !== undefined) {
-    assertValidVolume(track.volume, `Track "${track.id}"`);
-  }
-  if (track.pan !== undefined) {
-    assertValidPan(track.pan, `Track "${track.id}"`);
-  }
+  if (track.volume != null) assertValidVolume(track.volume, `Track "${track.id}"`);
+  if (track.pan != null) assertValidPan(track.pan, `Track "${track.id}"`);
   for (const clip of track.clips) {
     if (isLoadingClip(clip)) continue;
     assertValidLoadedClipNumbers(track.id, clip);

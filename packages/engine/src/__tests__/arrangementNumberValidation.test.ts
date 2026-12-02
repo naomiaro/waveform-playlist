@@ -160,8 +160,8 @@ describe('arrangement track/clip mutations reject invalid loaded-clip and enteri
     ['durationSamples NaN', { durationSamples: NaN }, TypeError],
     ['durationSamples 0', { durationSamples: 0 }, RangeError],
     ['durationSamples negative', { durationSamples: -5 }, RangeError],
+    ['durationSamples between 0 and 1', { durationSamples: 0.5 }, RangeError],
     ['gain NaN', { gain: NaN }, TypeError],
-    ['gain null', { gain: null as unknown as number }, TypeError],
     ['gain Infinity', { gain: Infinity }, TypeError],
     ['gain negative', { gain: -0.5 }, RangeError],
     ['sampleRate 0', { sampleRate: 0 }, RangeError],
@@ -170,14 +170,12 @@ describe('arrangement track/clip mutations reject invalid loaded-clip and enteri
     ['sourceDurationSamples negative', { sourceDurationSamples: -1 }, RangeError],
     ['startTick NaN', { startTick: NaN }, TypeError],
     ['startTick negative', { startTick: -1 }, RangeError],
-    ['fadeIn null', { fadeIn: null as unknown as AudioClip['fadeIn'] }, TypeError],
     ['fadeIn non-object', { fadeIn: 42 as unknown as AudioClip['fadeIn'] }, TypeError],
     ['fadeIn missing duration', { fadeIn: {} as unknown as AudioClip['fadeIn'] }, TypeError],
     ['fadeIn string duration', { fadeIn: { duration: '1' as unknown as number } }, TypeError],
     ['fadeIn NaN', { fadeIn: { duration: NaN } }, TypeError],
     ['fadeIn Infinity', { fadeIn: { duration: Infinity } }, TypeError],
     ['fadeIn negative', { fadeIn: { duration: -0.5 } }, RangeError],
-    ['fadeOut null', { fadeOut: null as unknown as AudioClip['fadeOut'] }, TypeError],
     ['fadeOut non-object', { fadeOut: 'fast' as unknown as AudioClip['fadeOut'] }, TypeError],
     ['fadeOut NaN', { fadeOut: { duration: NaN } }, TypeError],
     ['fadeOut -Infinity', { fadeOut: { duration: -Infinity } }, TypeError],
@@ -192,12 +190,15 @@ describe('arrangement track/clip mutations reject invalid loaded-clip and enteri
       arrangement.subscribe(subscriber);
       const before = snapshot(arrangement);
 
-      expect(() =>
-        arrangement.updateTrack('A', (t) => ({
-          ...t,
-          clips: [makeClip('c1', overrides)],
-        }))
-      ).toThrow(ErrorClass);
+      let error: unknown;
+      try {
+        arrangement.updateTrack('A', (t) => ({ ...t, clips: [makeClip('c1', overrides)] }));
+      } catch (e) {
+        error = e;
+      }
+      expect(error).toBeInstanceOf(ErrorClass);
+      // Our own message, not a property read that failed on the way.
+      expect((error as Error).message).toMatch(/^\[waveform-playlist\] Track "A", clip "c1": /);
 
       expect(snapshot(arrangement)).toEqual(before);
       expect(arrangement.getTracks()).toBe(before.tracks);
@@ -410,13 +411,11 @@ describe('arrangement track/clip mutations reject invalid loaded-clip and enteri
     const badCases: Array<[string, Partial<LoadingClip>, string]> = [
       ['gain NaN', { gain: NaN }, 'gain'],
       ['gain negative', { gain: -1 }, 'gain'],
-      ['fadeIn null', { fadeIn: null as unknown as LoadingClip['fadeIn'] }, 'fadeIn'],
       ['fadeIn non-object', { fadeIn: 5 as unknown as LoadingClip['fadeIn'] }, 'fadeIn'],
       ['fadeIn missing duration', { fadeIn: {} as unknown as LoadingClip['fadeIn'] }, 'fadeIn'],
       ['fadeIn NaN', { fadeIn: { duration: NaN } }, 'fadeIn'],
       ['fadeIn Infinity', { fadeIn: { duration: Infinity } }, 'fadeIn'],
       ['fadeIn negative', { fadeIn: { duration: -0.2 } }, 'fadeIn'],
-      ['fadeOut null', { fadeOut: null as unknown as LoadingClip['fadeOut'] }, 'fadeOut'],
       ['fadeOut string', { fadeOut: { duration: '1' as unknown as number } }, 'fadeOut'],
       ['fadeOut negative', { fadeOut: { duration: -1 } }, 'fadeOut'],
     ];
@@ -455,6 +454,9 @@ describe('EditorEngine ppqn validation (#985)', () => {
         sampleRate: SAMPLE_RATE,
       });
       expect(engine.getState().ppqn).toBe(480);
+      expect(console.warn).toHaveBeenCalledWith(
+        `[waveform-playlist/engine] EditorEngine: adapter ppqn ${badPpqn} is not a whole number of 1 or more; ignoring it, using 480`
+      );
       engine.dispose();
     }
   );
@@ -464,9 +466,23 @@ describe('EditorEngine ppqn validation (#985)', () => {
     (badPpqn) => {
       const engine = new EditorEngine({ ppqn: badPpqn, sampleRate: SAMPLE_RATE });
       expect(engine.getState().ppqn).toBe(960);
+      expect(console.warn).toHaveBeenCalledWith(
+        `[waveform-playlist/engine] EditorEngine: ppqn ${badPpqn} is not a whole number of 1 or more; ignoring it, using 960`
+      );
       engine.dispose();
     }
   );
+
+  it('a ppqn that is not given (undefined or null) is passed over without a warning', () => {
+    const engine = new EditorEngine({
+      adapter: adapterWithPpqn(null as unknown as number),
+      ppqn: null as unknown as number,
+      sampleRate: SAMPLE_RATE,
+    });
+    expect(engine.getState().ppqn).toBe(960);
+    expect(console.warn).not.toHaveBeenCalled();
+    engine.dispose();
+  });
 
   it('prefers valid adapter.ppqn over options.ppqn', () => {
     const engine = new EditorEngine({
@@ -545,4 +561,130 @@ describe('EditorEngine constructor sampleRate/bpm and setMasterVolume validation
     expect(setMasterVolume).toHaveBeenLastCalledWith(1.5);
     engine.dispose();
   });
+});
+
+describe('null is a value that was not given (#985)', () => {
+  it('a track and a loaded clip with null fields enter with the defaults', () => {
+    const clip = makeClip('c1', {
+      gain: null as unknown as number,
+      sourceDurationSamples: null as unknown as number,
+      startTick: null as unknown as number,
+      fadeIn: null as unknown as AudioClip['fadeIn'],
+      fadeOut: null as unknown as AudioClip['fadeOut'],
+    });
+    const track = makeTrack('A', [clip], {
+      volume: null as unknown as number,
+      pan: null as unknown as number,
+    });
+    const arrangement = createArrangement({ tracks: [track] });
+    expect(arrangement.getMixer().get('A')).toMatchObject({ volume: 1, pan: 0 });
+    const entered = arrangement.getTracks()[0].clips[0] as AudioClip;
+    expect(entered.gain).toBe(1);
+    expect(entered.sourceDurationSamples).toBe(48000);
+    expect(entered.fadeIn).toBeUndefined();
+    expect(entered.fadeOut).toBeUndefined();
+  });
+
+  it('with an engine, a null startTick is worked out from the start', () => {
+    const arrangement = createArrangement();
+    const engine = new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, bpm: 120, ppqn: 960 });
+    arrangement.setTracks([
+      makeTrack('A', [makeClip('c1', { startSample: 24000, startTick: null as unknown as number })]),
+    ]);
+    // 0.5 s at 120 bpm is one beat: 960 ticks.
+    expect((arrangement.getTracks()[0].clips[0] as AudioClip).startTick).toBe(960);
+    engine.dispose();
+  });
+
+  it('a loading clip with a null gain or fade loads with the defaults', () => {
+    const buf = { sampleRate: SAMPLE_RATE, length: 48000, duration: 1, numberOfChannels: 1 };
+    const res = resolveLoadingClip(
+      {
+        id: 'l1',
+        src: '/a.wav',
+        gain: null as unknown as number,
+        fadeIn: null as unknown as LoadingClip['fadeIn'],
+        fadeOut: null as unknown as LoadingClip['fadeOut'],
+      },
+      buf as AudioBuffer
+    );
+    expect('clip' in res && res.clip).toMatchObject({ gain: 1, fadeIn: undefined, fadeOut: undefined });
+  });
+
+  it('EditorEngine takes the defaults for a null sampleRate or bpm', () => {
+    const engine = new EditorEngine({
+      sampleRate: null as unknown as number,
+      bpm: null as unknown as number,
+    });
+    expect(engine.getState()).toMatchObject({ sampleRate: 48000 });
+    engine.dispose();
+  });
+});
+
+describe('a refused call changes nothing, also with history and an open transaction (#985)', () => {
+  it('setTracks', () => {
+    const arrangement = createArrangement({ tracks: [makeTrack('A')] });
+    arrangement.setTrackVolume('A', 0.5);
+    arrangement.beginTransaction();
+    arrangement.setTrackVolume('A', 0.25);
+    const before = { ...snapshot(arrangement), inTransaction: arrangement.inTransaction };
+
+    expect(() =>
+      arrangement.setTracks([makeTrack('B', [makeClip('c1', { startSample: -1 })])])
+    ).toThrow(RangeError);
+
+    expect({ ...snapshot(arrangement), inTransaction: arrangement.inTransaction }).toEqual(before);
+    arrangement.commitTransaction();
+    arrangement.undo();
+    expect(arrangement.getMixer().get('A')?.volume).toBe(0.5);
+  });
+
+  it('addTrack as an undo step', () => {
+    const arrangement = createArrangement({ tracks: [makeTrack('A')] });
+    const before = snapshot(arrangement);
+    expect(() =>
+      arrangement.addTrack(makeTrack('B', [makeClip('c1', { gain: -1 })]), { undoable: true })
+    ).toThrow(RangeError);
+    expect(snapshot(arrangement)).toEqual(before);
+  });
+
+  it('addClip to an id no track has: an invalid clip throws, a valid one does nothing', () => {
+    const arrangement = createArrangement({ tracks: [makeTrack('A')] });
+    const before = snapshot(arrangement);
+    expect(() => arrangement.addClip('missing', makeClip('c2', { gain: NaN }))).toThrow(TypeError);
+    arrangement.addClip('missing', makeClip('c2'));
+    expect(snapshot(arrangement)).toEqual(before);
+  });
+});
+
+describe('the filled-in source length (#985)', () => {
+  const bare = (over: Partial<AudioClip>): AudioClip =>
+    ({
+      id: 'c1',
+      startSample: 0,
+      durationSamples: 48000,
+      offsetSamples: 0,
+      sampleRate: SAMPLE_RATE,
+      ...over,
+    }) as AudioClip;
+  const sourceOf = (clip: AudioClip) =>
+    (createArrangement({ tracks: [makeTrack('A', [clip])] }).getTracks()[0].clips[0] as AudioClip)
+      .sourceDurationSamples;
+
+  it('rounds a waveform duration up to a whole sample, as createClip() does', () => {
+    const waveformData = { duration: 1.00001, sample_rate: SAMPLE_RATE } as AudioClip['waveformData'];
+    expect(sourceOf(bare({ waveformData }))).toBe(Math.ceil(1.00001 * SAMPLE_RATE));
+  });
+
+  it('without audio or peaks, counts the offset as well as the duration', () => {
+    expect(sourceOf(bare({ offsetSamples: 1000 }))).toBe(49000);
+  });
+});
+
+it('the shortest clip is at least one sample, so a trim at a very low rate is clamped, not refused (#985)', () => {
+  // At 5 Hz a tenth of a second is half a sample.
+  const clip = makeClip('c1', { sampleRate: 5, durationSamples: 3, sourceDurationSamples: 10 });
+  const arrangement = createArrangement({ tracks: [makeTrack('A', [clip])] });
+  arrangement.trimClip('A', 'c1', 'right', -3);
+  expect((arrangement.getTracks()[0].clips[0] as AudioClip).durationSamples).toBe(1);
 });

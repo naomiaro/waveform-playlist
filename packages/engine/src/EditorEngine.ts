@@ -66,10 +66,11 @@ export class EditorEngine {
   readonly undoLimit: number;
 
   constructor(options: EditorEngineOptions = {}) {
-    if (options.sampleRate !== undefined) {
+    // undefined or null is not given: the default applies.
+    if (options.sampleRate != null) {
       assertPositiveFinite(options.sampleRate, 'EditorEngine: sampleRate');
     }
-    if (options.bpm !== undefined) {
+    if (options.bpm != null) {
       assertPositiveFinite(options.bpm, 'EditorEngine: bpm');
     }
     this._sampleRate = options.sampleRate ?? DEFAULT_SAMPLE_RATE;
@@ -105,22 +106,23 @@ export class EditorEngine {
     this._zoomIndex = zoomIndex;
     this._bpm = options.bpm ?? 120;
     // Adapter is the source of truth for PPQN when it supplies a whole number >= 1;
-    // otherwise fall back to options.ppqn (when valid) or 960 (#985).
+    // otherwise fall back to options.ppqn (when valid) or 960 (#985). A value
+    // that is not given (undefined or null) is passed over without a warning.
     const adapterPpqn = options.adapter?.ppqn;
-    const validAdapterPpqn = validPpqn(adapterPpqn);
-    if (adapterPpqn !== undefined && validAdapterPpqn === undefined) {
-      console.warn(
-        `[waveform-playlist/engine] EditorEngine: adapter ppqn ${String(adapterPpqn)} is not a whole number of 1 or more; ignoring it`
-      );
-    }
     const optionPpqn = options.ppqn;
+    const validAdapterPpqn = validPpqn(adapterPpqn);
     const validOptionPpqn = validPpqn(optionPpqn);
-    if (optionPpqn !== undefined && validOptionPpqn === undefined) {
+    this._ppqn = validAdapterPpqn ?? validOptionPpqn ?? DEFAULT_PPQN;
+    if (adapterPpqn != null && validAdapterPpqn === undefined) {
       console.warn(
-        `[waveform-playlist/engine] EditorEngine: ppqn ${String(optionPpqn)} is not a whole number of 1 or more; ignoring it`
+        `[waveform-playlist/engine] EditorEngine: adapter ppqn ${String(adapterPpqn)} is not a whole number of 1 or more; ignoring it, using ${this._ppqn}`
       );
     }
-    this._ppqn = validAdapterPpqn ?? validOptionPpqn ?? DEFAULT_PPQN;
+    if (optionPpqn != null && validOptionPpqn === undefined) {
+      console.warn(
+        `[waveform-playlist/engine] EditorEngine: ppqn ${String(optionPpqn)} is not a whole number of 1 or more; ignoring it, using ${this._ppqn}`
+      );
+    }
 
     const timeBase = {
       sampleRate: this._sampleRate,

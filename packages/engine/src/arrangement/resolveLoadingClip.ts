@@ -47,9 +47,10 @@ function givenDuration(loading: LoadingClip): number | undefined {
   return loading.duration ?? undefined;
 }
 
+/** What is wrong with a fade; undefined or null is no fade. */
 function fadeProblem(fade: unknown, name: 'fadeIn' | 'fadeOut'): string | null {
-  if (fade === undefined) return null;
-  if (typeof fade !== 'object' || fade === null) {
+  if (fade == null) return null;
+  if (typeof fade !== 'object') {
     return `${name} must be an object with a finite duration >= 0, got ${String(fade)}`;
   }
   const duration = (fade as { duration?: unknown }).duration;
@@ -71,7 +72,7 @@ function fieldProblem(loading: LoadingClip): string | null {
   if (duration !== undefined && !(Number.isFinite(duration) && duration > 0)) {
     return `duration must be a positive, finite number of seconds, got ${String(duration)}`;
   }
-  if (loading.gain !== undefined && !isNonNegative(loading.gain)) {
+  if (loading.gain != null && !isNonNegative(loading.gain)) {
     return `gain must be a finite number >= 0, got ${String(loading.gain)}`;
   }
   const fadeInErr = fadeProblem(loading.fadeIn, 'fadeIn');
@@ -126,11 +127,12 @@ function convert(
       startSample,
       offsetSamples,
       durationSamples: fitted.samples,
-      gain: loading.gain,
+      // null (plain JavaScript, JSON) is not given: createClip's defaults apply.
+      gain: loading.gain ?? undefined,
       name: loading.name,
       color: loading.color,
-      fadeIn: loading.fadeIn,
-      fadeOut: loading.fadeOut,
+      fadeIn: loading.fadeIn ?? undefined,
+      fadeOut: loading.fadeOut ?? undefined,
       waveformData: loading.waveformData,
       src: loading.src,
     }),
