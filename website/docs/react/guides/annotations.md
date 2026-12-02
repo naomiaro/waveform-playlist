@@ -131,7 +131,7 @@ function AnnotationCount({ store }: { store: AnnotationStore }) {
 }
 ```
 
-The list is the same array until the annotations change. Never write to it: it is typed `readonly AnnotationData[]`, and in a development build the array, each annotation and each annotation's `lines` are frozen. A development build here is one where `process.env.NODE_ENV` is set and is not `'production'` (what a bundler's dev server gives); a page that loads the module with no bundler and no `process` freezes nothing. On a frozen list `annotations.sort(…)` or `.push(…)` throws a `TypeError` in any code, and an assignment (`annotation.end = 4`) throws in strict code, which includes every module (in sloppy-mode script it is silently ignored). In a production build nothing is frozen, and such a write changes the list every reader shares. Copy first: `[...annotations].sort((a, b) => a.start - b.start)`.
+The list is the same array until the annotations change. Never write to it: it is typed `readonly AnnotationData[]`, and in a development build the array, each annotation and each annotation's `lines` are frozen. A development build here is one where `process.env.NODE_ENV` is anything but `'production'`, unset included (what a bundler's dev server gives); a page that loads the module with no bundler and no `process` freezes nothing. On a frozen list `annotations.sort(…)` or `.push(…)` throws a `TypeError` in any code, and an assignment (`annotation.end = 4`) throws in strict code, which includes every module (in sloppy-mode script it is silently ignored). In a production build nothing is frozen, and such a write changes the list every reader shares. Copy first: `[...annotations].sort((a, b) => a.start - b.start)`.
 
 ### Changing It
 

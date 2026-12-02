@@ -7,7 +7,7 @@ description: Use when measuring or checking behaviour in a real browser outside 
 
 For specs in `e2e/` and the rules for dev servers during a test run see the skill `e2e-playwright`. The port 3000 check in root `CLAUDE.md` applies before any server is started.
 
-**The `probes/…` scripts named in this skill and in the package notes are not in the repository.** They are local files of the sessions that wrote them (November 2026), kept outside the checkout, and several predate later renames, so they do not all run against the current code. A name here records what was run and how; to repeat a measurement, write the probe again from the description.
+**The `probes/…` scripts named in the skills and the package notes are not in the repository.** They are local files on the maintainer's machine (seen there 2026-12-02; nothing in the repository records them), and several predate later renames, so they do not all run against the current code. A name here records what was run and how; to repeat a measurement, write the probe again from the description.
 
 ## MCP browsers and ad-hoc scripts
 
