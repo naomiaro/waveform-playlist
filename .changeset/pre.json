@@ -78,6 +78,7 @@
     "effects-shared-audio-context",
     "engine-disposed-on-unmount",
     "engine-split-left-id-keep-adapter",
+    "engine-validate-numbers",
     "escape-cancels-drag-core",
     "escape-cancels-drag-dawcore",
     "exact-device-pixel-ratio",
