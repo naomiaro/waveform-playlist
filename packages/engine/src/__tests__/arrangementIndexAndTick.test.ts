@@ -146,6 +146,22 @@ describe('setTempo takes an atTick that is a tick', () => {
     engine.dispose();
   });
 
+  it('on a disposed engine a bad atTick still throws, as a bad volume does; a good one does nothing', () => {
+    const { engine, onState, tempoCalls } = setup();
+    engine.setTracks([track('A')] as never);
+    onState.mockClear();
+    engine.dispose();
+    // The number checks of #985 come before everything else, a disposed engine included.
+    expect(() => engine.setMasterVolume(NaN)).toThrow(TypeError);
+    expect(() => engine.setTrackVolume('A', NaN)).toThrow(TypeError);
+    expect(() => engine.setTempo(100, NaN)).toThrow(TypeError);
+    expect(() => engine.setTempo(100, -1)).toThrow(RangeError);
+    engine.setTempo(100, 960);
+    engine.setTempo(100);
+    expect(tempoCalls()).toEqual([]);
+    expect(engine.getState().bpm).toBe(120);
+  });
+
   it('an invalid bpm still warns and returns before the tick is looked at', () => {
     const { engine, tempoCalls } = setup();
     expect(() => engine.setTempo(NaN, NaN)).not.toThrow();
