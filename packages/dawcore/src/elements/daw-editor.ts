@@ -4126,10 +4126,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
   }
   private _disposeEngine() {
-    if (this._engine) {
-      this._engine.dispose();
-      this._engine = null;
-    }
+    const engine = this._engine;
+    if (!engine) return;
+    // Let go of it whatever dispose() does: an engine that threw half-way is
+    // disposed all the same, and keeping it would stop a later build (#934).
+    // The throw goes on to the caller, which reports it.
+    this._engine = null;
+    engine.dispose();
   }
   // --- File Drop ---
   private _onDragOver = (e: DragEvent) => {
