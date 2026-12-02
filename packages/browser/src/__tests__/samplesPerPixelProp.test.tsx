@@ -144,6 +144,68 @@ describe('WebAudioProvider samplesPerPixel', () => {
   });
 });
 
+// The fallback is the default, as when the prop is left out: it is not
+// fitted to `zoomLevels`. Levels without 1024 fail the build either way,
+// with the same message.
+describe('WebAudioProvider samplesPerPixel with zoomLevels that lack 1024', () => {
+  const LEVELS = [256, 512, 2048];
+  const build = async (value: unknown) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onError = vi.fn();
+    render(
+      <TestProvider
+        samplesPerPixel={value as number}
+        zoomLevels={LEVELS}
+        onError={onError}
+        createAdapter={() => recordingAdapter()}
+      >
+        <ZoomProbe />
+        <ReadyProbe />
+      </TestProvider>
+    );
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+    return { message: String(onError.mock.calls[0][0]), warnings: propWarnings(warn) };
+  };
+
+  it('an invalid value fails the build as a prop that is left out does', async () => {
+    const invalid = await build(0);
+    expect(invalid.message).toMatch(/samplesPerPixel 1024 is not in zoomLevels \[256, 512, 2048\]/);
+    expect(invalid.warnings).toHaveLength(1);
+    expect(zoom!.samplesPerPixel).toBe(1024);
+    expect(isReady).toBe(false);
+    await act(async () => {
+      cleanup();
+    });
+    vi.restoreAllMocks();
+    const omitted = await build(undefined);
+    expect(omitted.message).toBe(invalid.message);
+    expect(omitted.warnings).toEqual([]);
+  });
+});
+
+// The prop is the level the provider STARTS at: it is read once. A later
+// value, valid or not, changes nothing and says nothing.
+describe('WebAudioProvider reads samplesPerPixel once', () => {
+  it('a re-render with an invalid value keeps the zoom and does not warn', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const createAdapter = () => recordingAdapter();
+    const ui = (value: number) => (
+      <TestProvider samplesPerPixel={value} createAdapter={createAdapter}>
+        <ZoomProbe />
+        <ReadyProbe />
+      </TestProvider>
+    );
+    const view = render(ui(2048));
+    await waitFor(() => expect(isReady).toBe(true));
+    view.rerender(ui(NaN));
+    view.rerender(ui(0));
+    await act(async () => {});
+    expect(zoom!.samplesPerPixel).toBe(2048);
+    expect(propWarnings(warn)).toEqual([]);
+  });
+});
+
 describe('MediaElementProvider samplesPerPixel', () => {
   const ui = (value: unknown) => (
     <MediaElementProvider track={TRACK} samplesPerPixel={value as number}>
