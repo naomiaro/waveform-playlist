@@ -343,6 +343,77 @@ describe('SpectrogramSettingsModal: Apply changes only what was edited (#814)', 
     expect(onApply).not.toHaveBeenCalled();
   });
 
+  // Tracker #934: over a config without the field, the form shows the default,
+  // and a field set back to what the form showed is no edit either.
+  it('a checkbox toggled away and back over a config without the field is no edit', () => {
+    const { onApply, onClose } = renderModal({ config: {} });
+    const labels = screen.getByRole('checkbox') as HTMLInputElement;
+    expect(labels.checked).toBe(false);
+    fireEvent.click(labels);
+    fireEvent.click(labels);
+    apply();
+    expect(onApply).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('an FFT size changed and set back over an empty config is no edit (the hop size follows)', () => {
+    const { onApply, selects } = renderModal({ config: {} });
+    fireEvent.change(selects()[0], { target: { value: '4096' } });
+    fireEvent.change(selects()[0], { target: { value: '2048' } });
+    apply();
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it('an FFT size changed and set back over a config with no hop size is no edit', () => {
+    const { onApply, selects } = renderModal({ config: { fftSize: 4096 } });
+    fireEvent.change(selects()[0], { target: { value: '1024' } });
+    fireEvent.change(selects()[0], { target: { value: '4096' } });
+    apply();
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it('a Max Frequency typed back to the half sample rate it showed is no edit', () => {
+    const { onApply } = renderModal({ config: {}, sampleRate: 48000 });
+    fireEvent.change(maxFrequency(), { target: { value: '20000' } });
+    fireEvent.change(maxFrequency(), { target: { value: '24000' } });
+    apply();
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it('an emptied Max Frequency over a config that has none is no edit', () => {
+    const { onApply } = renderModal({ config: {}, sampleRate: 48000 });
+    fireEvent.change(maxFrequency(), { target: { value: '' } });
+    expect(maxFrequency().value).toBe('');
+    apply();
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it('a field set back to the default it showed is not written with another edit', () => {
+    const { onApply, selects, numbers } = renderModal({ config: { alpha: 0.6 } });
+    const labels = screen.getByRole('checkbox') as HTMLInputElement;
+    fireEvent.click(labels);
+    fireEvent.click(labels);
+    fireEvent.change(selects()[3], { target: { value: 'blackman' } });
+    fireEvent.change(selects()[3], { target: { value: 'hann' } }); // the default it showed
+    fireEvent.change(numbers()[3], { target: { value: '35' } }); // gain
+    apply();
+    expect(onApply.mock.lastCall?.[0]).toEqual({ alpha: 0.6, gainDb: 35 });
+  });
+
+  it('a default picked over a config that has another value is an edit', () => {
+    const { onApply, selects } = renderModal({ config: { windowFunction: 'hamming' } });
+    fireEvent.change(selects()[3], { target: { value: 'hann' } }); // the default
+    apply();
+    expect(onApply.mock.lastCall?.[0]).toEqual({ windowFunction: 'hann' });
+  });
+
+  it('an FFT size picked over an empty config is written with its hop size', () => {
+    const { onApply, selects } = renderModal({ config: {} });
+    fireEvent.change(selects()[0], { target: { value: '4096' } });
+    apply();
+    expect(onApply.mock.lastCall?.[0]).toEqual({ fftSize: 4096, hopSize: 1024 });
+  });
+
   it('offers no custom option for a named colour map', () => {
     const { selects } = renderModal({ colorMap: 'magma' });
     const texts = Array.from(selects()[5].options, (o) => o.textContent);

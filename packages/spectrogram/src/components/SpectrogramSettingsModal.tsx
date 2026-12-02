@@ -143,7 +143,8 @@ type SettingsFormProps = Omit<SpectrogramSettingsModalProps, 'open'>;
  *
  * The draft holds only the fields the user changed (#814). A field shows its
  * edit, else the config's value, else the default; Apply sends the config it
- * was given with the edits on top, so a field the form does not show
+ * was given with the edits that differ from what the form showed on top, so
+ * a field the form does not show
  * (`alpha`, `labelsColor`, `labelsBackground`) and a field left at its default
  * (`maxFrequency`: half the sample rate) are not written.
  */
@@ -178,15 +179,29 @@ const SettingsForm: React.FC<SettingsFormProps> = ({
   const isCustomColorMap = typeof colorMap !== 'string';
   const colorMapValue = editedColorMap ?? (isCustomColorMap ? CUSTOM_COLOR_MAP : colorMap);
 
+  /** What the form showed for a field before any edit: the config's value, else the default. */
+  const untouched = (key: keyof SpectrogramConfig): unknown => {
+    if (config[key] !== undefined) return config[key];
+    if (key === 'maxFrequency') return nyquist;
+    if (key === 'hopSize') {
+      return Math.floor((config.fftSize ?? SPECTROGRAM_DEFAULTS.fftSize) / 4);
+    }
+    return (SPECTROGRAM_DEFAULTS as Partial<Record<keyof SpectrogramConfig, unknown>>)[key];
+  };
+
   const handleApply = () => {
-    // A field set back to the value it had is no change. With none, Apply
-    // only closes: an onApply would be an undo step that changes nothing.
-    const configChanged = (Object.keys(edits) as Array<keyof SpectrogramConfig>).some(
-      (key) => edits[key] !== config[key]
-    );
+    // A field set back to the value it had, or to the default the form showed
+    // for a field the config does not have, is no change and is not written.
+    // With none, Apply only closes: an onApply would be an undo step that
+    // changes nothing.
+    const changes = Object.fromEntries(
+      (Object.keys(edits) as Array<keyof SpectrogramConfig>)
+        .filter((key) => edits[key] !== config[key] && edits[key] !== untouched(key))
+        .map((key) => [key, edits[key]])
+    ) as SpectrogramConfig;
     const colorMapChanged = editedColorMap !== undefined && editedColorMap !== colorMap;
-    if (configChanged || colorMapChanged) {
-      onApply({ ...config, ...edits }, editedColorMap ?? colorMap);
+    if (Object.keys(changes).length > 0 || colorMapChanged) {
+      onApply({ ...config, ...changes }, editedColorMap ?? colorMap);
     }
     onClose();
   };
