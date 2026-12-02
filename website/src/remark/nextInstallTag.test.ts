@@ -99,6 +99,69 @@ test('leaves the value of a --filter option', () => {
   );
 });
 
+// Each option is in the package manager's own help: `pnpm help add` (8.15),
+// `npm install --help` and `npm help 7 config` (11.19), `bun add --help`,
+// and yarn's CLI page for `--cwd`.
+const VALUE_OPTIONS = [
+  ['pnpm add', '--filter'],
+  ['pnpm add', '-F'],
+  ['pnpm add', '--filter-prod'],
+  ['pnpm add', '-C'],
+  ['pnpm add', '--dir'],
+  ['npm install', '-w'],
+  ['npm install', '--workspace'],
+  ['npm install', '--prefix'],
+  ['yarn add', '--cwd'],
+  ['bun add', '--cwd'],
+  ['bun add', '--filter'],
+  ['bun add', '-F'],
+] as const;
+
+for (const [command, option] of VALUE_OPTIONS) {
+  test(`leaves the value of ${command} ${option}, in each way of writing it`, () => {
+    const forms = [
+      `${option} @waveform-playlist/browser`,
+      `${option} "@waveform-playlist/browser"`,
+      `${option} '@waveform-playlist/browser'`,
+      `${option}=@waveform-playlist/browser`,
+      `${option}="@waveform-playlist/browser"`,
+      `${option} \\\n  @waveform-playlist/browser`,
+      `${option}\\\n  @waveform-playlist/browser`,
+    ];
+    for (const form of forms) {
+      assert.equal(
+        tagInstallCommands(`${command} ${form} @dawcore/midi`),
+        `${command} ${form} @dawcore/midi@next`
+      );
+      assert.equal(
+        tagInstallCommands(`${command} @dawcore/midi ${form}`),
+        `${command} @dawcore/midi@next ${form}`
+      );
+    }
+  });
+}
+
+test('an option takes a value only in the package manager that defines it', () => {
+  // pnpm's -w is --workspace-root, a switch: what follows is a package.
+  assert.equal(tagInstallCommands('pnpm add -w @dawcore/midi'), 'pnpm add -w @dawcore/midi@next');
+  assert.equal(
+    tagInstallCommands('pnpm add -w \\\n  @dawcore/midi'),
+    'pnpm add -w \\\n  @dawcore/midi@next'
+  );
+  // An option that only starts like one with a value is not that option.
+  assert.equal(
+    tagInstallCommands('npm install --workspaces @dawcore/midi'),
+    'npm install --workspaces @dawcore/midi@next'
+  );
+});
+
+test('a quoted package is tagged inside its quotes', () => {
+  assert.equal(
+    tagInstallCommands('npm install "@dawcore/midi"'),
+    'npm install "@dawcore/midi@next"'
+  );
+});
+
 test('leaves a name inside a URL or after a #', () => {
   const lines = [
     'npm install https://www.npmjs.com/package/@waveform-playlist/browser',
