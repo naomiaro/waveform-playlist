@@ -32,7 +32,7 @@ Both end in ONE call on the provider's arrangement (`useArrangement()`), made on
 
 **Undo is inert during a clip drag.** `onDragStart` of a clip source marks the provider's drag guard (`providerInternals/dragGuard.ts`, read through the internal `DragGuardContext` with `useDragGuardOptional()`), and `onDragEnd` ends the mark, as does an effect cleanup when the hook's component unmounts mid-drag (no dragend comes then). `useArrangementEditing`'s `undo` / `redo` return while the guard is active. The guard is a counter, not React state: nothing re-renders when a drag starts, and `canUndo` / `canRedo` do not change. Escape needs nothing here: dnd-kit's pointer sensor cancels the drag and calls `preventDefault()` on the key (bound on the event target and `document.body`, before `useKeyboardShortcuts`' `window` listener), and core's `handleKeyboardEvent` skips an Escape whose default was prevented, so Stop and the annotation deselect do not also run. `arrangement.undo()` called directly is not guarded; an outside change that touches what is dragged cancels the drag instead: `providerInternals/DragWatch.tsx`, a render-less child of `ClipInteractionProvider`'s `DragDropProvider`, snapshots the dragged clip's bounds, or the track order for a reorder, at `dragstart` through `useDragDropMonitor`, and calls `manager.actions.stop({ canceled: true })` when the arrangement no longer matches; a mix change, another clip loading or an edit elsewhere let the drag go on. Tests: `undoDuringDrag.test.tsx`, `dragGuard.test.ts`, `e2e/drag-undo-escape.spec.ts`.
 
-## Stable Drag Handlers and Modifiers (#694)
+## Stable Drag Handlers and Modifiers
 
 Anything keyed on `tracks` is rebuilt by every clip operation, also one that lands mid-drag (an undo, a recording, audio arriving for a clip), and a rebuilt handler or modifiers array is handed to `DragDropProvider` anew. Three things are therefore read when they are needed, not captured:
 
@@ -43,7 +43,7 @@ Anything keyed on `tracks` is rebuilt by every clip operation, also one that lan
 
 `useKeyboardShortcuts` likewise keeps the latest `shortcuts` in a ref and subscribes to `keydown` once per `enabled` value; callers build the array inline. Guarded by `stableDragHandlers.test.tsx`, which mocks `@dnd-kit/react`'s `DragDropProvider` to capture the props it is given.
 
-## Clip Interaction Options Have One Source (#690)
+## Clip Interaction Options Have One Source
 
 Whether clips can be dragged and trimmed (`enabled`) and whether their trim handles are widened for touch (`touchOptimized`) come from ONE place: `ClipInteractionContext` (`contexts/ClipInteractionContext.tsx`), read by `ClipView` for what a clip does, and by `ClipInteractionProvider` only to inherit `touchOptimized` (below). `ClipInteractionOptions` (exported) is the only component that provides it; `ClipInteractionProvider` renders `<ClipInteractionOptions enabled touchOptimized={…}>` around its `DragDropProvider`. The view's compositions and parts take neither as a prop, and neither is threaded through `TrackRows` / `TrackRow`.
 

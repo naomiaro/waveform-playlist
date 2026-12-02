@@ -2,7 +2,7 @@
 
 Notes of Browser Package (`@waveform-playlist/browser`). Read before changing the track control pieces, the controls column or the track-reorder drag.
 
-## Track Controls Are Pieces Bound to a Track (#687)
+## Track Controls Are Pieces Bound to a Track
 
 The children of `<WaveformTrackControls>` are the panel of ONE track: a template the part renders once per track, inside that track's context. There is no `renderTrackControls`, `onRemoveTrack`, `trackReordering` or `SortableTrackControls` (the upgrade guide has the table). Files: `components/TrackControlsColumn.tsx` (part and slot), `components/trackContext.ts` (`useTrack()`, the three contexts), `components/TrackControlPieces.tsx`, `components/DefaultTrackControls.tsx`, `hooks/useTrackReorderHandle.ts`, `utils/stableTemplate.ts`.
 
@@ -26,7 +26,7 @@ The children of `<WaveformTrackControls>` are the panel of ONE track: a template
 
 Tests: `trackControlParts.test.tsx` (exports, the template, `useTrack()` fields and identities, the pieces, clicks, the grip, the menu, the removed props, the MediaElement provider), `mixerStateByTrackId.test.tsx` (id setters, the index warning, an unknown id, removal), `arrangementView.test.tsx` (`trackStates` identity and entries), `recordingTakeMute.test.tsx` (`isRecording`, the disabled mute button), `stableTemplate.test.tsx`, `trackReorderHandleFeedbackPlugins.test.tsx`, `stableDragHandlers.test.tsx`, `e2e/track-controls.spec.ts`, `e2e/track-reorder.spec.ts`.
 
-## Track Reordering (#612)
+## Track Reordering
 
 `useEditorControls().reorderTrack(trackId, toIndex)` calls `arrangement.reorderTrack()` (`useArrangementEditing`): an undo step of the arrangement, with or without an engine attached, and no engine is built for it. The view follows through `useArrangementTracks`; there is no reorder-specific plumbing.
 

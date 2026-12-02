@@ -2,7 +2,7 @@
 
 Notes of Browser Package (`@waveform-playlist/browser`). Read before changing the annotation list, the annotation boxes, their edge drag or the annotation options.
 
-## One Annotation List and One Row of Boxes for Both Players (#744)
+## One Annotation List and One Row of Boxes for Both Players
 
 - There is one component of each for both providers: `AnnotationList` and `WaveformAnnotationBoxes`, which hands values to the internal `AnnotationBoxes` row. Neither knows which provider it is under: they read shared hooks only. Change annotation list or box behaviour there, once.
 - `MediaElementWaveform` and `MediaElementWaveformRoot` must not call `useActiveAnnotation()` (it changes at every annotation boundary) or `useAnnotations()`. `WaveformAnnotationBoxes` is the one part of a view that does (annotations, active annotation, the boundary-drag handlers and their `DragDropProvider`); the list does too, outside the root.
@@ -11,7 +11,7 @@ Notes of Browser Package (`@waveform-playlist/browser`). Read before changing th
 - `useAnnotationDragHandlers` only turns pointer movement into a time and an edge; the boundary rules (linked endpoints, a neighbour as a hard stop, minimum duration) are core's `updateAnnotationBoundaries`, shared with dawcore. Do not reintroduce a local copy. With link endpoints on, a neighbour's edge within 10 ms is set to the dragged edge exactly.
 - `useAnnotationDragHandlers` defaults `sampleRate` to 48000; every caller must pass the real rate (without it a boundary on a 44100 Hz file moves about 8% less than the pointer; `e2e/media-element-annotations.spec.ts`).
 
-## The Annotation Store Is the One Owner (#867)
+## The Annotation Store Is the One Owner
 
 The annotations have one owner: an `AnnotationStore` (core, `annotations/store.ts`) that the app makes (`useCreateAnnotationStore`, or core's `createAnnotationStore`) and passes as either provider's `annotationStore`. Every write is `set` / `update`, applied to the store's list at the moment of the call; nothing in the library keeps a copy it builds a whole array from (two writes in one tick would lose one).
 
@@ -49,7 +49,7 @@ Both providers create one `annotationPreview` (`ValueSourceHandle<AnnotationData
 - The release writes only the touched bounds onto the store's current list, so a change made elsewhere during the drag (a text edit, an added annotation) survives. A change to the `start` or `end` of an annotation the drag has touched (a keyboard nudge on it) is overwritten by the drag's bounds; one to an untouched neighbour stops the edge, or is carried by it, from where it is then, on the next move.
 - The box part wires the drag under both providers and always uses the preview. A consumer calls the hook only for a row of boxes of their own.
 
-## Annotation Parts Own Their Options; the Options Are Provider State (#686)
+## Annotation Parts Own Their Options; the Options Are Provider State
 
 Two components, the same under both providers: `WaveformAnnotationBoxes` (`components/WaveformAnnotationBoxes.tsx`; a part of either root; `getLabel`, `height`) and `AnnotationList` (`components/AnnotationList.tsx`; anywhere under a provider; `height`, `actions`, `scrollActivePosition` with `'none'`, `scrollActiveContainer`, a function child). `Waveform`, `WaveformEditor` and `MediaElementWaveform` take `className` only and hand the root module-level `<WaveformAnnotationBoxes />` and `<AnnotationList />` elements. The compositions have no annotation props, and there is no `onAnnotationUpdate`, `useAnnotationEditing()` or `annotationList.controls`; the upgrade guide has the table of what was removed.
 

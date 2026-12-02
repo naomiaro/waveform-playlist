@@ -95,7 +95,7 @@ Resolves its parent via `closest('daw-editor')`. Placing it as a sibling (e.g. i
 
 `closest(selector)` does NOT cross shadow boundaries. Elements rendered inside `<daw-editor>`'s shadow root (e.g. `<daw-spectrogram>`, `<daw-waveform>`, `<daw-piano-roll>`) cannot find the editor via `this.closest('daw-editor')` — it returns `null`. Use `(this.getRootNode() as ShadowRoot).host`, optionally falling back to `host.closest('daw-editor')` for deeper shadow nesting. `<daw-spectrogram>._findHostEditor()` is the reference implementation. Light-DOM children of `<daw-editor>` (like `<daw-keyboard-shortcuts>`) CAN use `closest('daw-editor')` since they're not inside a shadow root.
 
-## Canvas Sizes: The Exact Pixel Ratio, Rounded (#998)
+## Canvas Sizes: The Exact Pixel Ratio, Rounded
 
 The canvas elements (`<daw-waveform>`, `<daw-ruler>`, `<daw-grid>`, `<daw-piano-roll>`, `<daw-spectrogram>`) draw at `devicePixelRatio` as it is (1.25 at a 125 % display scale), and size each canvas with `canvasPixels(cssSize, ratio)` (`utils/canvas-pixels.ts`, `Math.round`): a canvas size is a whole number, and a fraction written to `width` is truncated (a 101 px height at 1.5 is 151.5; the last 1 px chunk of a clip is 1.5). A drawing takes its CSS width from the layout (`Math.min(length - chunkLeft, MAX_CANVAS_WIDTH)`), never `canvas.width / ratio`, which is up to half a device pixel off after rounding, and is scaled with `scaleToCanvas(ctx, canvas, cssWidth, cssHeight)` (bitmap over CSS size, per axis), never `ctx.scale(ratio)`, which leaves the last column or row of a rounded-up canvas half drawn.
 

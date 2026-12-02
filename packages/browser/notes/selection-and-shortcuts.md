@@ -2,7 +2,7 @@
 
 Notes of Browser Package (`@waveform-playlist/browser`). Read before changing the selection drag, `useSelectionDrag`, or a keyboard shortcut.
 
-## Shortcuts Yield to the Focused Control (#710)
+## Shortcuts Yield to the Focused Control
 
 `handleKeyboardEvent` (core) skips a shortcut when `keyBelongsToFocusedControl(event)`: every `<input>` type, `textarea`, `select` and contenteditable keep every key; `Escape` belongs to an open modal `<dialog>` or `aria-modal` container, on the composed path OR anywhere in the document (clicking the dialog's padding leaves focus on `<body>`); `Space`/`Enter` belong to a focused native `<button>` (not when `disabled`) or `<summary>`, and `Enter` alone to an `<a href>` (a link does not use Space). A hidden `aria-modal` container is ignored. Note every `<input>` type blocks ALL shortcuts, including undo and split, while focused.
 

@@ -2,7 +2,7 @@
 
 Notes of Browser Package (`@waveform-playlist/browser`). Read before changing `WebAudioProvider.tsx`, `MediaElementProvider.tsx` or `providerInternals/`, or moving a hook between the two providers.
 
-## Provider Internals Exist Once (#769)
+## Provider Internals Exist Once
 
 `src/providerInternals/` holds what `WebAudioProvider` and `MediaElementProvider` share (first list) and the hooks `WebAudioProvider` is made of (second list). Nothing in it is exported from the package except two types, `FrameData` and `AnnotationListProp`. Change the behaviour there, once:
 
@@ -49,7 +49,7 @@ Tests: `providerInternals.test.tsx` (each piece alone), `mediaElementSharedLoop.
 
 A callback that throws inside `runFrameCallbacks` stops the whole loop, under both providers.
 
-## One Set of Context Objects for Both Providers (#688, part 2)
+## One Set of Context Objects for Both Providers
 
 `src/contexts/providerContexts.ts` holds every context object, its value type and its hook. `WebAudioProvider` and `MediaElementProvider` render the SAME context objects for what they share, so a component written against `useIsPlaying()` or `usePlaybackControls()` works under either. `useMediaElementAnimation()`, `useMediaElementState()`, `useMediaElementControls()`, `useMediaElementData()`, `usePlaylistControls()` and `usePlaylistAnnotations()` do not exist, and are not aliased (a missing export fails at import, a slimmed hook hands out `undefined`).
 

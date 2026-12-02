@@ -2,7 +2,7 @@
 
 Notes of Browser Package (`@waveform-playlist/browser`). Read before adding a field to a context, reading a context in a component, changing a hook in `contexts/providerContexts.ts`, or changing a memo boundary in the visualization.
 
-## Memo Boundaries in the Visualization (#693)
+## Memo Boundaries in the Visualization
 
 `WaveformRoot` is the shell (`Waveform` / `WaveformEditor`, or the consumer, compose it with its parts, see "The View Is a Root With Parts"): sizes, the shared vertical layout, the selection-drag pointer handlers and `WaveformViewInfoContext` (the last two through `useWaveformFrame`, shared with `MediaElementWaveformRoot`). It does not subscribe to the selection, the resting cursor position, the active annotation (the sections below) or the selected track (the tracks part and the controls part read that), so it renders when playback starts or stops, on its own state (a drag in progress, the settings modal, the measured container width), on timeline, zoom, view, theme and spectrogram-integration changes, on a reorder drag-over, on a recording layout step, and whenever the component that composes it renders. What it renders is split so that this is cheap:
 
@@ -19,7 +19,7 @@ Rules when changing these files:
 
 `visualizationMemoBoundaries.test.tsx` counts renders with wrappers around the real `Clip`, `SmartChannel`, `Track`, `Controls` and `SmartScale`. `SmartChannel` is the proxy for `ChannelWithProgress` renders including context-triggered ones.
 
-## Selection Has Its Own Context (#733)
+## Selection Has Its Own Context
 
 `selectionStart` / `selectionEnd` live in `SelectionContext` (`useSelection()`). They are the only state that changes on every pointer move of a selection drag; in a value with other fields they would re-render every reader of that value per move.
 
@@ -31,7 +31,7 @@ Rules when changing these files:
 
 Guarded by `contextValueStability.test.tsx` (identities and render counts) and the drag-direction tests in `e2e/multi-clip.spec.ts`.
 
-## Resting Cursor Position and Active Annotation Have Their Own Contexts (#740)
+## Resting Cursor Position and Active Annotation Have Their Own Contexts
 
 `currentTime` lives in `CurrentTimeContext` (`useCurrentTime()`). `activeAnnotationId` lives in `ActiveAnnotationContext` (`useActiveAnnotation()`).
 
@@ -42,7 +42,7 @@ Guarded by `contextValueStability.test.tsx` (identities and render counts) and t
 - Both annotation renderers memoize their items, so an active-annotation change renders the item that stops being active and the one that becomes active, not all of them: `AnnotationBoxItem` in `components/AnnotationBoxes.tsx`, and `AnnotationListItem` inside `AnnotationText` (annotations package). The functions and objects handed to an item must keep their identity when only the active annotation changes: the box click handler is `usePlaybackControls().playAnnotation`, the list's edit and control handlers are `useCallback`s that read the list through a ref (`annotationsRef` in `AnnotationText`), and `AnnotationList` memoizes the `annotationListConfig` it passes (`AnnotationText` also reads it through a ref, so a new one renders no row). Tests: `annotationBoxesMemo.test.tsx`, `playlistAnnotationListMemo.test.tsx`, `mediaElementAnnotationsMemo.test.tsx` (browser), `annotationTextItems.test.tsx` (annotations).
 - `MediaElementProvider` renders the same `CurrentTimeContext` and `ActiveAnnotationContext` (see "One Set of Context Objects for Both Providers").
 
-## Contexts Are Grouped by Change Rate (#768)
+## Contexts Are Grouped by Change Rate
 
 A context subscription is to the whole value, so the providers publish small values, each holding fields that change together. `contexts/providerContexts.ts` creates 27 contexts (the `slot<…>()` calls): 12 that both providers serve, one of them the internal `SelectedRowContext`; 13 that only `WebAudioProvider` serves, among them `ArrangementContext` (read with the public `useArrangement()`) and the internal `TrimPreviewContext`, `TrimPreviewPeaksContext`, `RecordingTrackContext` and `DragGuardContext`; 2 that only `MediaElementProvider` serves. So `WebAudioProvider` publishes 25 values and `MediaElementProvider` 14. `usePlaylistData()`, `usePlaylistState()`, `usePlaybackAnimation()` and `usePlaylistDataOptional()` do not exist.
 

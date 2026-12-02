@@ -314,7 +314,7 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 - **"Measured" in a doc means a test in the repository.** A number from a throwaway test is written as that, and a number "by arithmetic" is run too.
 - **"Read, not run" plus the word "now" needs the same run on `dev`:** the behaviour may be on `dev` too. To compare a browser behaviour across branches without a build: the dawcore Vite examples alias engine, core, transport and dawcore to source, so `git checkout dev -- packages/<pkg>/src` under the running example server, measure, `git restore --source=HEAD --staged --worktree -- packages`. For the Docusaurus site stop the server first.
 - **One rule for "is this a MIDI clip": `midiNotes != null`, core's `clipKind`.** With `!== undefined` a plain-JS audio clip with `midiNotes: null` is drawn as a piano roll while the engine accepts it as audio.
-- **Per-track things that are not plain data go through a provider prop keyed by track id, never onto the track object.** A track is plain data the arrangement holds, copies and puts in undo steps; a function on it is not. Details: `packages/browser/notes/playback-and-engine.md`, "Per-Track Things That Are Not Plain Data Go Through a Provider Prop (#752)".
+- **Per-track things that are not plain data go through a provider prop keyed by track id, never onto the track object.** A track is plain data the arrangement holds, copies and puts in undo steps; a function on it is not. Details: `packages/browser/notes/playback-and-engine.md`, "Per-Track Things That Are Not Plain Data Go Through a Provider Prop".
 
 #### CI
 

@@ -2,7 +2,7 @@
 
 Notes of Browser Package (`@waveform-playlist/browser`). Read before changing `<Waveform />`, `<WaveformEditor />`, `<MediaElementWaveform />`, any `Waveform*` part, the playhead, progress overlay or selection highlight, or a view option.
 
-## One Playhead, One Progress Overlay, One Selection Highlight (#688, part 3)
+## One Playhead, One Progress Overlay, One Selection Highlight
 
 `AnimatedPlayhead`, `ChannelWithProgress` (with its inner `ClipProgress`), and `WaveformSelection` and `WaveformPlayhead` (with its `CustomPlayhead` wrapper) from `components/VisualizationOverlays.tsx` read shared hooks only, and both views render them. Change playhead, progress or selection-highlight behaviour in the shared component, once; there is no MediaElement twin. `VisualizationOverlays.tsx` also holds the multitrack-only overlays (annotation boxes, loop region); it imports no provider and no engine (the context file, `AnimatedPlayhead`, `AnnotationBoxes`, `useAnnotationsWithPreview`, ui-components), so the MediaElement view importing it pulls in neither.
 
@@ -15,7 +15,7 @@ Notes of Browser Package (`@waveform-playlist/browser`). Read before changing `<
 
 Tests: `onePlayheadOneProgress.test.tsx` (props under both providers, the hidden resting playhead, two visualizations), `progressOverlay.test.tsx` (widths, colours, the frame callback), `mediaElementShellQuiet.test.tsx`, and ui-components' `PlayheadWithMarker.test.tsx`. Not covered by a test: at rest `visualTimeRef` and `currentTimeRef` hold the same value under both providers (`setCurrentTimeRefs` writes them together), so no test can tell "rest position from the raw ref only" in `AnimatedPlayhead` and `CustomPlayhead`, or the rest effect of `AnimatedPlayhead` also running while playing, from the code as it is.
 
-## The View Is a Root With Parts (#685, step 1)
+## The View Is a Root With Parts
 
 The view is `<WaveformRoot>` with one part per thing that is drawn, each option on the part it configures. The parts are exported (see "The Parts Are Public").
 
@@ -40,7 +40,7 @@ The view is `<WaveformRoot>` with one part per thing that is drawn, each option 
 
 Tests: `waveformPartsSorting.test.tsx` (the sort and the scan), `playlistVisualizationParts.test.tsx` (each prop reaches its part, except `recordingState`, which `recordingPreviewSubscription.test.tsx` covers; widths; the drag-source mark; `renderPlayhead` not called for a track selection or a reorder preview; the loading state, the kind of a MIDI row and panel, the timescale gap), `waveformPartsQuietShell.test.tsx` (the root renders alone on a press and not at all on a track selection; a parent's re-render with the same props renders the root and the tracks part and no memoized part or row; an engine rebuild renders the root and neither the tracks part nor the track controls; two `AudioPosition`s). `staticEngineImports.test.ts` lists the view's files. Not covered: `animateTrackLayout` (a CSS transition on the rows and control slots, which jsdom cannot see).
 
-## Two Roots Over One Frame and the Same Parts (#685, step 2)
+## Two Roots Over One Frame and the Same Parts
 
 The MediaElement view is `<MediaElementWaveformRoot>` with `WaveformTimescale`, `WaveformTracks` (with the `WaveformFades` marker when fades are drawn), `WaveformAnnotationBoxes`, `WaveformSelection` and `WaveformPlayhead`. The root is exported.
 
@@ -56,7 +56,7 @@ The MediaElement view is `<MediaElementWaveformRoot>` with `WaveformTimescale`, 
 
 Tests: `mediaElementViewParts.test.tsx` (markup, fades, the controls column and the failure case; the root rendering alone; the nearest provider's row; `renderPlayhead` is tested for a press and its release only, the box label function `getLabel` also for the player becoming ready and for play, pause and stop), `mediaElementProviderProps.test.tsx` (the box part gets `getLabel` only, and the options come from the provider), `mediaElementShellQuiet.test.tsx`, `e2e/media-element-view.spec.ts`, and the multitrack files of the section above. Not covered: `dragSourceTrackId` missing from the rows value's dependencies changes nothing a test can see (a reorder preview always gives a new `trackLayout` in the same render, which is a dependency too).
 
-## The Parts Are Public (#685, step 3)
+## The Parts Are Public
 
 The roots and the parts are exported under the names they have in the source, and the consumer composes them. `Waveform`, `WaveformEditor` (clip headers and fades) and `MediaElementWaveform` are ready-made compositions that take `className` only. `PlaylistVisualization` and `MediaElementPlaylist` are gone; the upgrade guide has the removed-to-replacement table.
 
@@ -78,7 +78,7 @@ The roots and the parts are exported under the names they have in the source, an
 
 Tests: `waveformPublicParts.test.tsx` (the exports; the three compositions; a part drawn by being rendered; the width; the strip values handed to the drawing primitives; the recording session; every warning; a parent render not rendering the tracks), `testCompositions.tsx` (compositions with the old prop names for the older test files: `ComposedWaveform`, `ComposedMediaElementWaveform`), `mediaElementViewParts.test.tsx` (fades by value: no new clip, no new player), `multitrackDragDuringPlayback.test.tsx` (the click while stopped moves the cursor to the release).
 
-## View Options Have One Home (#689)
+## View Options Have One Home
 
 `waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth` and `fillViewport` are props of `<WaveformViewOptions>` (`components/WaveformViewOptions.tsx`), not of the providers, the roots or the parts. `useAudioSettings()` is `{ sampleRate, mono, indefinitePlayback }`. The upgrade guide has the table of what was removed.
 

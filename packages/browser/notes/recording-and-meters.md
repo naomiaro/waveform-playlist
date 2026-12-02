@@ -15,7 +15,7 @@ Both paths must respect `mono` flag consistently. Live preview slices to first c
 
 **`durationSamples` must be zoom-independent:** Use `duration * sampleRate`, not peaks-derived calculations that depend on `samplesPerPixel` (which changes on zoom).
 
-## 60 Hz Values Are Sources, Not State (#695)
+## 60 Hz Values Are Sources, Not State
 
 Meter levels and recording progress change about 60 times a second. They are published through core's `ValueSource` (`subscribe` + `getSnapshot`) and never put in React state by the library:
 

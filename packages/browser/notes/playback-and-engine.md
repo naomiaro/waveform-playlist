@@ -62,7 +62,7 @@ const selectTrack = useCallback((index: number) => {
 
 **The engine is built on mount, not for a track change.** `useEngineLifetime` builds an `EditorEngine` and its adapter on the provider's arrangement when the provider mounts, also for an arrangement with no tracks, and builds another only when `effects` changes identity or `zoomLevels` changes content. Adding, removing or replacing tracks builds nothing: the engine follows the arrangement (`engineLifetime.test.tsx`, "`addTrack`, `removeTrack` and `setTracks([])` on the arrangement build nothing (#798)"). So a first take recorded into an empty timeline never waits for an engine build (an overdub `play()` that lost a race against a build would do nothing: a frozen recording playhead). Module loading is lazy (dynamic import): `resolvePlayoutAdapter` is awaited inside the build.
 
-## The Engine Is Disposed on Unmount (#811)
+## The Engine Is Disposed on Unmount
 
 One effect builds the engine and its cleanup disposes it: the build effect of `providerInternals/useEngineLifetime.ts`. Its cleanup marks the run cancelled, stops the animation loop and calls `disposeEngineKeepingPlayback()`, which disposes the engine and nulls `engineRef` and `adapterRef`. Nothing else in the provider builds or disposes an engine.
 
@@ -77,7 +77,7 @@ An effect that owns a resource returns its cleanup on every path. React replaces
 - **The decode context is attached by the provider, once per mount** (`useDecodeContext` in the same file: `attachDecodeContext(arrangement, getDecodeContext)` in an effect, detached in its cleanup, which aborts the loads in flight). The getter returns the current adapter's `audioContext`; while there is no adapter it waits for the next engine's. Each engine is constructed with `attachDecodeContext: false`. Nothing is fetched before the first adapter exists.
 - Tests: `engineLifetime.test.tsx` (the hook: what builds and what does not, failed and superseded builds, the decode context, StrictMode, `<Activity>`, the sample rate) and `engineDisposedOnUnmount.test.tsx` (the provider: unmount after the initial build, after track edits, with a build in flight, after a failed build, StrictMode, an `<Activity>` reveal, playback across an unmount and a hide, no double dispose).
 
-## Engine Rebuilds vs Playback (#675)
+## Engine Rebuilds vs Playback
 
 A rebuild (a new `effects` function, other zoom levels, a remount or an `<Activity>` reveal) disposes the engine, then creates the new adapter ASYNCHRONOUSLY (`await resolvePlayoutAdapter` — a dynamic import on the Tone path). Six rules keep playback correct across that window; breaking any of them brings back "Play is disabled, nothing plays, time frozen at 0". `pendingResumeRef`, `engineBuildInFlightRef`, `engineEpoch` and `disposeEngineKeepingPlayback()` live in `providerInternals/useEngineLifetime.ts`; the provider's `play`, `pause`, `stop`, `setSelection` and resume effect read and write them. A `play()` before the first ready of a mount is refused before any of this and queues nothing (see "Playlist Loading Detection").
 
@@ -164,7 +164,7 @@ A build gives its new adapter the cache in the ref, once, and reads the ref late
 
 Explicit ends (selection playback via `playbackEndTimeRef`, annotation boundaries) stop regardless of all of the above. Tests: `animationLoopEndOfAudio.test.tsx`, `recordingTakeMute.test.tsx`.
 
-## Per-Track Things That Are Not Plain Data Go Through a Provider Prop (#752)
+## Per-Track Things That Are Not Plain Data Go Through a Provider Prop
 
 The provider does not compare `tracks` arrays and has no incremental or full-rebuild path. A track added to the arrangement reaches the adapter through the engine's subscription to the arrangement, and no engine is built for it (see "The Engine Is Disposed on Unmount").
 

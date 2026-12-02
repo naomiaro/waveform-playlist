@@ -24,7 +24,7 @@ Read before adding or changing an element, its attributes or properties, the tra
 - Spectrogram
 - `<daw-keyboard-shortcuts>` Must Be Inside `<daw-editor>`
 - Elements Inside `<daw-editor>`'s Shadow DOM Use `getRootNode().host`, Not `closest()`
-- Canvas Sizes: The Exact Pixel Ratio, Rounded (#998); the ratio followed; whole-pixel incremental redraw
+- Canvas Sizes: The Exact Pixel Ratio, Rounded; the ratio followed; whole-pixel incremental redraw
 
 ### Recording: `notes/recording.md`
 
@@ -40,7 +40,7 @@ Read before changing recording, the stop handshake, pause / resume or the record
 
 Read before changing the effects chain, WAM or Faust hosting from the editor.
 
-- Effects Chain (core, #417)
+- Effects Chain (core)
 
 ### Pointer interactions: `notes/interactions.md`
 

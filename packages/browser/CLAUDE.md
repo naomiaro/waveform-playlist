@@ -27,23 +27,23 @@ Read before touching peak generation, the peak worker, `waveformDataLoader.ts`, 
 
 Read before adding a field to a context, reading a context in a component, changing a hook in `contexts/providerContexts.ts`, or changing a memo boundary in the visualization.
 
-- Memo Boundaries in the Visualization (#693)
-- Selection Has Its Own Context (#733)
-- Resting Cursor Position and Active Annotation Have Their Own Contexts (#740)
-- Contexts Are Grouped by Change Rate (#768)
+- Memo Boundaries in the Visualization
+- Selection Has Its Own Context
+- Resting Cursor Position and Active Annotation Have Their Own Contexts
+- Contexts Are Grouped by Change Rate
 
 ### Provider internals and the shared context objects: `notes/provider-internals.md`
 
 Read before changing `WebAudioProvider.tsx`, `MediaElementProvider.tsx` or `providerInternals/` (the list of its files, with the hooks `WebAudioProvider` is made of, is in the first section), or moving a hook between the two providers.
 
-- Provider Internals Exist Once (#769)
-- One Set of Context Objects for Both Providers (#688, part 2)
+- Provider Internals Exist Once
+- One Set of Context Objects for Both Providers
 
 ### The MediaElement provider: `notes/media-element.md`
 
 Read before changing playback, progress or time under `MediaElementProvider`.
 
-- MediaElement Playback Follows the WebAudio Rules (#688, part 1)
+- MediaElement Playback Follows the WebAudio Rules
 - MediaElement Progress Overlay
 - MediaElement currentTime vs currentTimeRef
 
@@ -51,11 +51,11 @@ Read before changing playback, progress or time under `MediaElementProvider`.
 
 Read before changing `<Waveform />`, `<WaveformEditor />`, `<MediaElementWaveform />`, any `Waveform*` part, the playhead, progress overlay or selection highlight, or a view option.
 
-- One Playhead, One Progress Overlay, One Selection Highlight (#688, part 3)
-- The View Is a Root With Parts (#685, step 1)
-- Two Roots Over One Frame and the Same Parts (#685, step 2)
-- The Parts Are Public (#685, step 3)
-- View Options Have One Home (#689)
+- One Playhead, One Progress Overlay, One Selection Highlight
+- The View Is a Root With Parts
+- Two Roots Over One Frame and the Same Parts
+- The Parts Are Public
+- View Options Have One Home
 - Progress Overlay Width Invariant
 - Controls Offset Removed
 
@@ -63,17 +63,17 @@ Read before changing `<Waveform />`, `<WaveformEditor />`, `<MediaElementWavefor
 
 Read before changing the track control pieces, the controls column or the track-reorder drag.
 
-- Track Controls Are Pieces Bound to a Track (#687)
-- Track Reordering (#612)
+- Track Controls Are Pieces Bound to a Track
+- Track Reordering
 
 ### Annotations in the view: `notes/annotations.md`
 
 Read before changing the annotation list, the annotation boxes, their edge drag, the annotation options or anything that writes the annotations.
 
-- One Annotation List and One Row of Boxes for Both Players (#744)
-- The Annotation Store Is the One Owner (#867)
+- One Annotation List and One Row of Boxes for Both Players
+- The Annotation Store Is the One Owner
 - Annotation Edge Drag: Preview Source, One Write per Drag
-- Annotation Parts Own Their Options; the Options Are Provider State (#686)
+- Annotation Parts Own Their Options; the Options Are Provider State
 
 ### Playback, the engine's lifetime and loading: `notes/playback-and-engine.md`
 
@@ -83,14 +83,14 @@ Read before changing how the provider builds, rebuilds or disposes the engine, h
 - Playlist Loading Detection
 - Refs for Dynamic Audio Callbacks
 - Smooth Playback Animation Pattern
-- The Engine Is Disposed on Unmount (#811)
-- Engine Rebuilds vs Playback (#675)
+- The Engine Is Disposed on Unmount
+- Engine Rebuilds vs Playback
 - Playhead outputLatency Compensation
 - Engine State Subscription Pattern
 - SoundFont Late-Load Wiring
 - Error Handling in Playback Callbacks
 - End-of-Timeline Semantics (indefinitePlayback, fillViewport, setRecordingActive)
-- Per-Track Things That Are Not Plain Data Go Through a Provider Prop (#752)
+- Per-Track Things That Are Not Plain Data Go Through a Provider Prop
 - Rewind / Seek Without Playback
 - Stop Before Clear
 - `handleStop` During Recording: Use `pause()` Not `stop()`
@@ -100,7 +100,7 @@ Read before changing how the provider builds, rebuilds or disposes the engine, h
 Read before changing the recording preview, a meter or any value that changes every frame.
 
 - Recording Preview Rendering Path
-- 60 Hz Values Are Sources, Not State (#695)
+- 60 Hz Values Are Sources, Not State
 - Output Metering (useOutputMeter)
 - Output Meter Clearing (isPlaying Prop)
 
@@ -109,8 +109,8 @@ Read before changing the recording preview, a meter or any value that changes ev
 Read before changing `useClipDragHandlers`, `ClipInteractionProvider`, a dnd-kit handler or modifier, or snap-to-grid.
 
 - Trim/Move Asymmetry in useClipDragHandlers
-- Stable Drag Handlers and Modifiers (#694)
-- Clip Interaction Options Have One Source (#690)
+- Stable Drag Handlers and Modifiers
+- Clip Interaction Options Have One Source
 - @dnd-kit/react v0.5.0 Event API Quirks: in the project skill `dnd-kit`
 - SnapToGridModifier (Beats & Bars)
 - Snap-to-Grid: Absolute Position, Not Delta
@@ -119,7 +119,7 @@ Read before changing `useClipDragHandlers`, `ClipInteractionProvider`, a dnd-kit
 
 Read before changing the selection drag, `useSelectionDrag`, or a keyboard shortcut.
 
-- Shortcuts Yield to the Focused Control (#710)
+- Shortcuts Yield to the Focused Control
 - Selection Drag Is Followed on the Window
 - The Selection Drag Commits on Release During Playback
 

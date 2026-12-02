@@ -2,7 +2,7 @@
 
 Notes of Browser Package (`@waveform-playlist/browser`). Read before changing playback, progress or time under `MediaElementProvider`.
 
-## MediaElement Playback Follows the WebAudio Rules (#688, part 1)
+## MediaElement Playback Follows the WebAudio Rules
 
 `MediaElementProvider` behaves as `WebAudioProvider` does, so that one control can serve both (maintainer, 2026-11-11). Both providers publish the same context objects ("One Set of Context Objects for Both Providers").
 
