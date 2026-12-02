@@ -2785,7 +2785,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // its own deferred connect), or a reconnect from a DOM move (custom
     // elements fire disconnectedCallback+connectedCallback on insertBefore).
     if (this._extras.get(trackId)?.peaksSrc.has(clipEl.clipId)) return;
+    // Not defined yet when its track entered (#981): part of the page's
+    // load, so it gets the page tracks' rule. Entering an empty history it
+    // makes no undo step; after an edit it is one, like any append
+    // (maintainer's choice, #989).
+    const arrangement = this._arrangementOf(trackId);
+    const atLoad =
+      this._clipsPlainAtEntry.has(clipEl) && !arrangement.canUndo && !arrangement.canRedo;
+    this._clipsPlainAtEntry.delete(clipEl);
     this._loadAndAppendClip(trackId, this._readClipDescriptor(clipEl));
+    if (atLoad) arrangement.clearHistory();
   };
   /**
    * A `<daw-clip>` now under `trackId` whose clip another track holds: the
@@ -3314,6 +3323,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     next.delete(clipId);
     this._extras = new Map(this._extras).set(trackId, { ...extras, peaksSrc: next });
   }
+  /**
+   * `<daw-clip>` elements that were not defined yet when their track was
+   * read (#981): when one arrives from its own event, it gets the page
+   * tracks' history rule (`_onClipConnected`). Used once.
+   */
+  private _clipsPlainAtEntry = new WeakSet<Element>();
   private _readTrackDescriptor(trackEl: DawTrackElement): StoredTrackDescriptor {
     const clipEls = trackEl.querySelectorAll('daw-clip') as NodeListOf<DawClipElement>;
     const clips: ClipDescriptor[] = [];
@@ -3342,6 +3357,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       // upgrades (#981); its plain element has none of the clip's values.
       for (const clipEl of clipEls) {
         if (isUpgradedClip(clipEl)) clips.push(this._readClipDescriptor(clipEl));
+        else this._clipsPlainAtEntry.add(clipEl);
       }
     }
     return {

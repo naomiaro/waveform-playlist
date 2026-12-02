@@ -14,7 +14,7 @@
  *   them (they announce themselves when they upgrade).
  * - <daw-clip> defined after its track entered: the entry skips the plain
  *   clip elements, and each clip enters from its own event once defined,
- *   with no daw-clip-error.
+ *   with no daw-clip-error and no undo step.
  *
  * Why a browser run as well: the real module loading, the package entry's
  * definition order, a browser's parent-first connectedCallback order (happy-dom
@@ -114,6 +114,11 @@ test.describe('dawcore: the editor finds its children on connect (#981)', () => 
     expect(premise.trackEnteredBeforeClips).toBe(true);
     await expectEverythingOnce(page);
     expect(errors).toEqual([]);
+    // Part of the page's load: no undo step (maintainer's choice, #989).
+    const canUndo = await page.evaluate(
+      () => (document.getElementById('editor') as unknown as { canUndo: boolean }).canUndo
+    );
+    expect(canUndo).toBe(false);
   });
 
   test('markup set with innerHTML registers its children once, without errors', async ({

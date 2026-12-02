@@ -7,8 +7,10 @@
  * connected event when it upgrades.
  *
  * Only the entry is tested here: happy-dom does not call
- * attributeChangedCallback at an upgrade (notes/testing.md), so the clip it
- * upgrades has none of its attributes. The whole path, the clip entering
+ * attributeChangedCallback at an upgrade (notes/testing.md), so the
+ * properties of the clip it upgrades never get its attributes' values. The
+ * undo rule of a late clip is daw-clip-defined-late-undo.test.ts; the whole
+ * path with sources, the clip entering
  * once it is defined, is e2e/dawcore-editor-defined-late.spec.ts.
  *
  * A file of its own: <daw-clip> must stay undefined (skill unit-testing).
