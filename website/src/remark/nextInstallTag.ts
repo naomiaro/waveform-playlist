@@ -47,8 +47,9 @@ const VALUE_OPTIONS: Record<Manager, ReadonlySet<string>> = {
 // A package of ours that names no version or tag yet. The lookahead keeps
 // `@waveform-playlist/browser@16` and subpaths like `@waveform-playlist/browser/tone`;
 // the lookbehind keeps a name that is part of something else: a URL's path,
-// a `#ref`.
-const OWN_PACKAGE = /(?<![/#])(@(?:waveform-playlist|dawcore)\/[a-z0-9][a-z0-9-]*)(?![\w@/-])/g;
+// a `#ref`, the value of an assignment (`NAME=@dawcore/x`, a quoted
+// `"--opt=@dawcore/x"`).
+const OWN_PACKAGE = /(?<![/#=])(@(?:waveform-playlist|dawcore)\/[a-z0-9][a-z0-9-]*)(?![\w@/-])/g;
 
 // A line that goes on at the next one (the `\r` of a Windows line ending
 // stays on the line after the split at `\n`).

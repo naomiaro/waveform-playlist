@@ -204,6 +204,34 @@ test('a second command starts where its manager is glued to what separates the t
     tagInstallCommands(`npm install @dawcore/x && /usr/bin/${second}`),
     `npm install @dawcore/x@next && /usr/bin/${tagged}`
   );
+  assert.equal(
+    tagInstallCommands(`npm install @dawcore/x |${second}`),
+    `npm install @dawcore/x@next |${tagged}`
+  );
+});
+
+test('a second command starts at each verb of its manager', () => {
+  // The verbs of INSTALL_COMMAND, which the word reader repeats.
+  for (const verb of ['add', 'install', 'i']) {
+    assert.equal(
+      tagInstallCommands(
+        `npm install @dawcore/a && pnpm ${verb} --filter @waveform-playlist/browser @dawcore/b`
+      ),
+      `npm install @dawcore/a@next && pnpm ${verb} --filter @waveform-playlist/browser @dawcore/b@next`
+    );
+    assert.equal(
+      tagInstallCommands(
+        `pnpm add @dawcore/a && npm ${verb} -w @waveform-playlist/core @dawcore/b`
+      ),
+      `pnpm add @dawcore/a@next && npm ${verb} -w @waveform-playlist/core @dawcore/b@next`
+    );
+  }
+  for (const manager of ['yarn', 'bun']) {
+    assert.equal(
+      tagInstallCommands(`npm install @dawcore/a && ${manager} add --cwd @dawcore/dir @dawcore/b`),
+      `npm install @dawcore/a@next && ${manager} add --cwd @dawcore/dir @dawcore/b@next`
+    );
+  }
 });
 
 test('a value named like a package manager is a value', () => {
@@ -268,6 +296,17 @@ test('leaves the value of an option it does not know, written with =', () => {
       `npm install --some-option=${value} @dawcore/midi@next`
     );
   }
+});
+
+test('leaves a name that is the value of an assignment', () => {
+  assert.equal(
+    tagInstallCommands('npm install @dawcore/y NAME=@dawcore/x'),
+    'npm install @dawcore/y@next NAME=@dawcore/x'
+  );
+  assert.equal(
+    tagInstallCommands('npm install "--opt=@dawcore/x" @dawcore/y'),
+    'npm install "--opt=@dawcore/x" @dawcore/y@next'
+  );
 });
 
 test('a quoted package is tagged inside its quotes', () => {
