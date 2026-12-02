@@ -2,7 +2,7 @@
 
 **Purpose:** In-browser Faust DSP → WAM 2.0 compilation (`compileFaustToWam`). Consumed by `@dawcore/components` as an optional peer dep via dynamic import (the `@dawcore/midi` pattern) — non-Faust users pay zero bundle cost. Instantiation of the compiled class goes through `@dawcore/wam`'s `createWamInstanceFromFactory` — this package never duplicates the validate/wrap logic.
 
-**Epic:** #414 (Faust DSP integration). Static mode (pre-compiled bundles via `addWamPlugin(url)`) was #429; this package is dynamic mode (#430).
+**Two modes:** static (pre-compiled bundles loaded with `addWamPlugin(url)`, no use of this package) and dynamic (this package).
 
 **Build/test:** tsup (CJS+ESM+DTS). Tests: `cd packages/dawcore-faust && npx vitest run`. Scaffold mirrors `packages/dawcore-wam`.
 
@@ -15,7 +15,7 @@
 - **Structural public types** — `FaustWamFactory`/`CompiledFaustWam` are structural so the alpha-versioned upstream typings (`@webaudiomodules/api` via faust2wam's d.ts) never leak into this package's surface. `@webaudiomodules/api` is a devDep for typecheck only.
 - Test-only helpers (`_resetFaustCompilerCacheForTests`) are exported from their module but **not** from `src/index.ts` — tests deep-import from `../src/compiler`.
 
-## Minification (#658)
+## Minification
 
 - **faustwasm builds its worklet processor from `Class.toString()` + `Class.name`** (`FaustMonoDspGenerator.createNode`, also poly/FFT). Identifier mangling (default `vite build` on Vite 7 AND 8, esbuild, terser) breaks the cross-references in that text → the worklet module throws `ReferenceError` on load, `addModule()` STILL RESOLVES (Chrome resolves even when the module throws at top level), `registerProcessor` never runs, and the only visible error is `InvalidStateError … is not defined in AudioWorkletGlobalScope` from `new AudioWorkletNode`. `keepNames` does not fix it. Present through faustwasm 0.20.1.
 - **`compileFaustToWam` returns a WRAPPED factory** (`withMinificationHint`): a plain `{ createInstance }` object delegating to the generated class as a method call (its static `createInstance` needs `this`), rethrowing that one error with the cause + bundler fix (`cause` set by assignment — repo `lib` is ES2020) and passing every other failure through untouched. The match is on CHROMIUM's message text (`is not defined in AudioWorkletGlobalScope`) — Firefox/Safari wording is unverified, so there the opaque original may pass through; the rethrown error is a plain `Error` (name no longer `InvalidStateError`), original on `.cause`. So `compiled.factory` is NOT the generated class — never reach for other statics on it.
@@ -27,7 +27,7 @@
 
 - `import generate from '@shren/faust2wam'` — default export: `generate(code, name?, argv?, polyOrFFT?) → Promise<typeof WebAudioModule>`. The returned class extends the SDK's `WebAudioModule`, so it has a static `createInstance(groupId, audioContext, initialState?)` — factory-shaped, exactly what `createWamInstanceFromFactory` consumes.
 - The compile name becomes the descriptor name (and therefore dawcore's chain label) **unless the DSP has a `declare name`**, which wins.
-- `generate` calls `instantiateFaustModule()` per invocation — each compile re-instantiates libfaust. Slow path, acceptable for v1 (no compile caching by design).
+- `generate` calls `instantiateFaustModule()` per invocation — each compile re-instantiates libfaust. Slow path; no compile caching by design.
 - Per-channel semantics: `process = filter, filter;` is stereo; a single `process = filter;` is mono and the generated node has 1 input channel — dawcore track chains are stereo, so demos/doc examples must use the stereo form.
 
 ## dawcore integration (lives in packages/dawcore, documented here for discoverability)
@@ -35,12 +35,12 @@
 - `addFaustEffect(dspCode, { name? })` on `<daw-editor>`/`<daw-track>` → `EffectsManager._addFaustToChain`: validate → compile (BEFORE any chain work, so errors leave the chain untouched) → `ensureWamHost` → `createWamInstanceFromFactory` → shared `_insertWamPlugin` (same helper as `addWamPlugin`).
 - Chain entries are `kind: 'wam'` with `source: { faust: dspCode }` and **no url**. Serialized form: `{ kind: 'wam', faustDsp, faustName?, bypassed, state? }` — restore and offline export **recompile** via this package. Failed recompiles become bypassed placeholders that round-trip the saved DSP + state.
 
-## Scope and licences (#677)
+## Scope and licences
 
 **This package is for LIVE compilation only** (DSP source supplied at runtime). For effects known at build time the documented answer is to precompile — `website/docs/faust-effects.md`, demos in `examples/faust-precompiled/` — and not install this package at all. Say so wherever `addFaustEffect` is documented.
 
-**Licences, from the packages' own metadata (checked 2026-11-10):** `@shren/faust2wam` LGPL-3.0; `@grame/faustwasm` LGPL (COPYING.txt: 2.1-or-later; package.json LGPL-3.0 at 0.15.7); **`@shren/faust-ui` / `@grame/faust-ui` GPL-3.0-or-later** (the GRAME repo has an explicit GPL-3.0 LICENSE file — deliberate, not an oversight; GRAME's `faust-web-component` depends on it too). faust2wam's browser bundle, which this package loads, INLINES faust-ui. So live compilation ships LGPL + GPL-3 code to the browser; this package's own tarball contains none of it and stays MIT. Do not describe any of these as MIT (the old `website/static/faust-wams/LICENSES.md` did).
+**Licences, from the packages' own metadata:** `@shren/faust2wam` LGPL-3.0; `@grame/faustwasm` LGPL (COPYING.txt: 2.1-or-later; package.json LGPL-3.0 at 0.15.7); **`@shren/faust-ui` / `@grame/faust-ui` GPL-3.0-or-later** (the GRAME repo has an explicit GPL-3.0 LICENSE file — deliberate, not an oversight; GRAME's `faust-web-component` depends on it too). faust2wam's browser bundle, which this package loads, INLINES faust-ui. So live compilation ships LGPL + GPL-3 code to the browser; this package's own tarball contains none of it and stays MIT. Do not describe any of these as MIT.
 
 **Precompiled output:** `faust2wasm` (faustwasm CLI) writes the effect + the faustwasm runtime only; `faust2wam` also vendors `faust-ui/` + `gui.js`. `examples/faust-precompiled/compile.mjs` `stripFaustUi()` removes them and the `createGui()` override from the generated `index.js`, and throws if the template no longer matches. The repo's fixtures in `website/static/faust-wams/` are built that way — never commit a `faust-ui/` folder. The LGPL texts for what remains live in `website/static/faust-wams/licenses/` (faustwasm's own `COPYING.txt`, plus LGPL-3.0 and GPL-3.0 from gnu.org — fetched, never typed from memory) and `LICENSES.md` points at them and at the upstream source; keep that folder when regenerating (`--fixtures` only rewrites the three plugin folders) and update the version numbers in `LICENSES.md` if the compilers are bumped. Regenerate with `node examples/faust-precompiled/compile.mjs --fixtures` (compile from a temp copy that keeps the `.dsp` FILE NAME: the compiler records it in `dsp-meta.json`).
 
-**The precompiled runtime has the same minification hazard as live compilation** — it builds the processor from class source text at load time. The rule is "serve the compiled folder as static files and import it by URL with `/* webpackIgnore: true */ /* @vite-ignore */`"; `examples/faust-precompiled/vite-plugin.mjs` does this for the demos (dev middleware + copy on build). Verified: both demo pages built with `minify: 'esbuild'` load both routes and render the expected levels.
+**The precompiled runtime has the same minification hazard as live compilation** — it builds the processor from class source text at load time. The rule is "serve the compiled folder as static files and import it by URL with `/* webpackIgnore: true */ /* @vite-ignore */`"; `examples/faust-precompiled/vite-plugin.mjs` does this for the demos (dev middleware + copy on build). Both demo pages built with `minify: 'esbuild'` load both routes this way.
