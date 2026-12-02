@@ -176,6 +176,36 @@ test('a line with two package managers reads each command with its own options',
   );
 });
 
+test('a package manager installed as a package does not start a command', () => {
+  for (const name of ['pnpm', 'yarn']) {
+    assert.equal(
+      tagInstallCommands(`npm install ${name} -w @waveform-playlist/core @dawcore/x`),
+      `npm install ${name} -w @waveform-playlist/core @dawcore/x@next`
+    );
+  }
+});
+
+test('a second command starts where its manager is glued to what separates the two', () => {
+  const second = 'pnpm add --filter @waveform-playlist/browser @dawcore/y';
+  const tagged = 'pnpm add --filter @waveform-playlist/browser @dawcore/y@next';
+  assert.equal(
+    tagInstallCommands(`npm install @dawcore/x;${second}`),
+    `npm install @dawcore/x@next;${tagged}`
+  );
+  assert.equal(
+    tagInstallCommands(`npm install @dawcore/x &&${second}`),
+    `npm install @dawcore/x@next &&${tagged}`
+  );
+  assert.equal(
+    tagInstallCommands(`npm install @dawcore/x && (${second})`),
+    `npm install @dawcore/x@next && (${tagged})`
+  );
+  assert.equal(
+    tagInstallCommands(`npm install @dawcore/x && /usr/bin/${second}`),
+    `npm install @dawcore/x@next && /usr/bin/${tagged}`
+  );
+});
+
 test('a value named like a package manager is a value', () => {
   assert.equal(
     tagInstallCommands('yarn add --cwd npm -w @dawcore/midi'),
@@ -193,6 +223,13 @@ test('a continuation line that holds another manager command starts with the man
       'pnpm add @dawcore/midi \\\n  --filter @waveform-playlist/browser && npm install -w @waveform-playlist/core @dawcore/transport'
     ),
     'pnpm add @dawcore/midi@next \\\n  --filter @waveform-playlist/browser && npm install -w @waveform-playlist/core @dawcore/transport@next'
+  );
+  // A package that stands before the second command on the continued line is still tagged.
+  assert.equal(
+    tagInstallCommands(
+      'npm install @dawcore/a \\\n  @dawcore/b && pnpm add --filter @waveform-playlist/browser @dawcore/c'
+    ),
+    'npm install @dawcore/a@next \\\n  @dawcore/b@next && pnpm add --filter @waveform-playlist/browser @dawcore/c@next'
   );
   // The manager the line ends with is the one the next line continues.
   assert.equal(
@@ -225,10 +262,12 @@ test('leaves what comes before the install command on its line', () => {
 });
 
 test('leaves the value of an option it does not know, written with =', () => {
-  assert.equal(
-    tagInstallCommands('npm install --some-option=@dawcore/x @dawcore/midi'),
-    'npm install --some-option=@dawcore/x @dawcore/midi@next'
-  );
+  for (const value of ['@dawcore/x', '"@dawcore/x"', "'@dawcore/x'"]) {
+    assert.equal(
+      tagInstallCommands(`npm install --some-option=${value} @dawcore/midi`),
+      `npm install --some-option=${value} @dawcore/midi@next`
+    );
+  }
 });
 
 test('a quoted package is tagged inside its quotes', () => {
