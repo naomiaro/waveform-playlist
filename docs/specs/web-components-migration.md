@@ -1248,10 +1248,12 @@ interface MidiLoadOptions {
   startTime?: number;
   /** Cancels the fetch, the parse and the addTrack waits; the tracks added are taken out (no undo step) */
   signal?: AbortSignal;
+  /** Left out: the call is one undo step for all its tracks. false: no step, for content the page loads itself (#994) */
+  undoable?: boolean;
 }
 
 interface MidiLoadResult {
-  trackIds: string[];                   // IDs of created <daw-track> elements
+  trackIds: string[];                   // IDs of the tracks added (no <daw-track> element is created, #848)
   bpm: number;                          // Tempo from MIDI header (or 120)
   timeSignature: [number, number];      // e.g., [4, 4]
   duration: number;                     // Total duration in seconds
@@ -1533,7 +1535,7 @@ An element is linked to the arrangement by id (`trackEl.trackId`, `clipEl.clipId
 |---|---|---|---|
 | **pending** | Outside an editor, or registered and not entered yet (waiting for `editor.adapter`) | The declaration | Changes the declaration: it is the value the track enters with |
 | **live** | The arrangement played holds the id | The arrangement (`name`, `volume`, `pan`, `muted`, `soloed`, `kind`; `start`, `duration`, `offset`, `gain`, `name`, the MIDI fields) | A request to the arrangement, synchronous, one undo step (mix changes in one synchronous run are one step); the attribute keeps what the page wrote |
-| **detached** | The editor took it and the arrangement no longer holds its id (an Undo of its arrival, a removal made through the arrangement, a refusal), or a handed-in arrangement is set | The declaration | Changes nothing in the arrangement and logs a warning; an attribute change still updates the declaration. The element carries `:state(detached)`; a Redo of its arrival makes it live again (for a handed-in arrangement: `editor.arrangement = null`) |
+| **detached** | The editor took it and the arrangement no longer holds its id (a removal made through the arrangement, or a Redo of one; a refusal), or a handed-in arrangement is set. An Undo never takes out a page element's arrival: what the page adds is not an undo step (#994) | The declaration | Changes nothing in the arrangement and logs a warning; an attribute change still updates the declaration. The element carries `:state(detached)`; an Undo of the removal makes it live again (for a handed-in arrangement: `editor.arrangement = null`) |
 
 `src`, `render-mode`, `spectrogramConfig`, fades and `color` are declaration-only: the arrangement has no field for them (`editor.updateTrack()` changes what is drawn; read it from `editor.tracks`). `kind` is live and cannot change after entry: a later change warns, and the attribute keeps what the page wrote. A `<daw-clip>` is linked to its clip by id wherever it sits, so after an Undo of a move it can sit in another track's element and still be live.
 
@@ -1545,22 +1547,24 @@ Number attributes (#980): the attribute keeps the page's text whatever it holds.
 
 | The page… | Result | Undo / Redo |
 |---|---|---|
-| appends a `<daw-track>` | It enters the arrangement at the next flush, in DOM position, its `<daw-clip>` children read then | One undo step (except at page load: tracks entering an empty history make none) |
-| defines `<daw-editor>` in a later task than its children connected (#981) | The editor registers the `<daw-track>` and `<daw-annotation-track>` elements already inside it when it connects, as if each had just been appended | As at page load |
-| defines `<daw-clip>` after its track entered (#981) | The track's entry skipped the plain element; the clip enters when it is defined | One step, as for an appended `<daw-clip>` (whether a page's arrivals are undo steps at all: #994) |
-| appends a `<daw-clip>` to a live track | A loading clip (a loaded one for MIDI) enters the track; one that would overlap a clip of the track is refused (`daw-clip-error`, #859) | One step (none when refused) |
-| appends a `<daw-clip>` to a pending track | Read when the track enters | Part of the track's entry |
-| appends a `<daw-clip>` to a detached track | Never enters, also after a Redo; warns; `:state(detached)` | None |
+| appends a `<daw-track>` | It enters the arrangement at the next flush, in DOM position, its `<daw-clip>` children read then | None, at page load or later (#994): no Undo takes it out, and the Redo steps are kept |
+| defines `<daw-editor>` in a later task than its children connected (#981) | The editor registers the `<daw-track>` and `<daw-annotation-track>` elements already inside it when it connects, as if each had just been appended | None, as for an appended `<daw-track>` |
+| defines `<daw-clip>` after its track entered (#981) | The track's entry skipped the plain element; the clip enters when it is defined | None, as for an appended `<daw-clip>` (#994) |
+| appends a `<daw-clip>` to a live track | A loading clip (a loaded one for MIDI) enters the track; one that would overlap a clip of the track is refused (`daw-clip-error`, #859) | None (#994): the clip is written into every undo and redo state that holds the track, except one where it would overlap a clip of the track (an Undo of the edit that made room takes it out, a Redo brings it back) |
+| appends a `<daw-clip>` to a pending track | Read when the track enters | None: part of the track's entry |
+| appends a `<daw-clip>` to a detached track | Never enters, also when an Undo or a Redo brings the track back; warns; `:state(detached)` | None |
 | moves a `<daw-track>` (`insertBefore`, `moveBefore()`) | A reorder request: placed after the track of the `<daw-track>` before it | One step per observer batch; an Undo moves no element |
 | moves a `<daw-clip>` into another live track | Its clip moves there as it is (times, audio) | One step; an Undo moves no element: the element stays, linked by id |
 | moves a `<daw-clip>` into a track of the other kind, or where it would overlap a clip of that track (#859) | Refused: nothing changes, `daw-clip-error`, a warning; the element stays where the page put it | None |
-| moves a `<daw-clip>` into a pending track | The clip moves when the track enters, as it is (times, audio); one of the other kind, or one that would overlap a clip of the track (#859), stays where it is, with `daw-clip-error` | Part of the track's arrival step (none at page load, when the arrival makes none) |
-| moves a `<daw-clip>` into a detached track | Refused: the clip stays in its track, `daw-clip-error`, a warning; the element shows `:state(detached)` and, once a Redo brings the track back, is live, linked to its clip by id | None |
-| removes a `<daw-clip>` | Its clip leaves the track that holds it | One step |
-| removes a `<daw-track>` | The track leaves, with every clip its children declared (also a clip another track holds, whose element sat inside it) | One step for the whole removal |
-| removes an element whose clip or track the arrangement does not hold (an Undo, a removal made through the arrangement, a refusal) | Gone for good: taken out of the undo and redo states too, so no Redo brings it back (and no Redo is lost) | None |
-| removes an element while a handed-in arrangement is set | An ordinary undo step in the editor's own arrangement, also when the handed-in one holds the same id (it keeps its track; #966). The editor's `removeTrack()` / `removeClip()` meanwhile act on the handed-in arrangement alone and refuse, with a warning, an id `editor.tracks` does not list (`removeTrack()` still removes for good a track added through the editor that this arrangement's Undo took out, and refuses one of another arrangement) | One step there |
+| moves a `<daw-clip>` into a pending track | The clip moves when the track enters, as it is (times, audio); one of the other kind, or one that would overlap a clip of the track (#859), stays where it is, with `daw-clip-error` | The track arrives with no step; the move (out of the other track, into this one) is one step, so no Undo shows the clip in both tracks |
+| moves a `<daw-clip>` into a detached track | Refused: the clip stays in its track, `daw-clip-error`, a warning; the element shows `:state(detached)` and, once an Undo or a Redo brings the track back, is live, linked to its clip by id | None |
+| removes a `<daw-clip>` | Its clip leaves the track that holds it, for good | None (#994): taken out of the undo and redo states too, so no Undo or Redo brings it back. `editor.removeClip()` removes the element as one step |
+| removes a `<daw-track>` | The track leaves, for good, with every clip its children declared (also a clip another track holds, whose element sat inside it) | None (#994): taken out of the undo and redo states too. `editor.removeTrack()` and `<daw-remove-track-button>` remove the element as one step |
+| removes an element whose clip or track the arrangement does not hold (a removal made through the arrangement, a refusal) | Gone for good: taken out of the undo and redo states too, so no Redo brings it back (and no Redo is lost) | None |
+| removes an element while a handed-in arrangement is set | Gone for good from the editor's own arrangement, also when the handed-in one holds the same id (it keeps its track; #966). The editor's `removeTrack()` / `removeClip()` meanwhile act on the handed-in arrangement alone and refuse, with a warning, an id `editor.tracks` does not list (`removeTrack()` still removes for good a track with no element, from a drop, `loadFiles()` or `loadMidi()`, that this arrangement's Undo took out, and refuses one of another arrangement) | None there (#994) |
 | moves the elements with `moveBefore()` | As the moves above; `connectedMoveCallback` keeps the elements' state and announces their new place | As above |
+| calls `editor.addTrack()` / `editor.addClip()` | The track or clip enters the arrangement played; no element is created | None, as for an appended element (#994); with `{ undoable: true }` (a user's "Add track" button) one step (for `addClip()`, on a track that has entered) |
+| calls `loadFiles()` / `loadMidi()`, or the user drops files on the editor | The call's tracks (no element) are queued together and enter together; the files load side by side | One step for all the call's tracks, or none with `{ undoable: false }` (content the page loads itself); a file that cannot be loaded, and an aborted call's tracks, are removed for good with no step |
 
 The editor reads its children again when it is put back in the page (a `<daw-track>` or `<daw-clip>` removed meanwhile goes as the observer would have done) and shows the link states then.
 
@@ -1620,7 +1624,7 @@ A `<daw-track>`'s `slot="controls"` content is its row in the controls column wh
 | The page removes the last one, or its `slot` attribute | The row goes back to the strip |
 | The track waits to enter (no adapter yet) | No row; the `<daw-track>` is in the editor's hidden slot and its content is not drawn until the track enters, then it is the row |
 | A `<daw-track>` whose content is drawn on the page, moved with `moveBefore()` into an editor where it waits | Not drawn and not hit at its old place (e2e: dawcore-controls-slot-moves.spec.ts) |
-| The `<daw-track>` is detached (an Undo of its arrival) | No row; the `<daw-track>` is in the editor's hidden slot, its content not drawn |
+| The `<daw-track>` is detached (a removal made through the arrangement) | No row; the `<daw-track>` is in the editor's hidden slot, its content not drawn |
 | A handed-in arrangement holds the track's id | The row is the strip; the `<daw-track>` is in the editor's hidden slot, its content not drawn |
 | The `<daw-track>` with content is not a direct child of the editor (inside a page element in it) | The strip; the wrapper, and so the content, is drawn below the rows; the editor warns once |
 | The `<daw-track>` is in no editor | The content is drawn where the element sits; the controls in it draw the declaration, disabled |
@@ -1681,7 +1685,7 @@ Removal works via `element.remove()` — the editor's MutationObserver detects d
 
 Changing `src` on an already-loaded `<daw-clip>` is **not** supported via `daw-clip-update` — remove and re-add the clip instead.
 
-A track's `<daw-clip>` children are read when the track enters the arrangement (#848); their own deferred `daw-clip-connected` events after that are skipped. A `<daw-clip>` appended to a track that has entered goes in as a loading clip, one undo step. A live property set (or attribute change) on a clip is a request to the arrangement; the editor does not act on `daw-clip-update`.
+A track's `<daw-clip>` children are read when the track enters the arrangement (#848); their own deferred `daw-clip-connected` events after that are skipped. A `<daw-clip>` appended to a track that has entered goes in as a loading clip, with no undo step (#994). A live property set (or attribute change) on a clip is a request to the arrangement; the editor does not act on `daw-clip-update`.
 
 ### Imperative Editor API
 
@@ -1980,16 +1984,17 @@ Clip drag, boundary trim, and waveform scrubbing remain mouse-only. Keyboard alt
 
 ### Scope
 
-Edits to the track/clip document model and to the mix are undoable:
+Edits to the track/clip document model and to the mix are undoable when the user makes them; what the page adds or removes is not (#994, maintainer, 2026-12-01):
 
-| Undoable                       | Not Undoable                              |
-| ------------------------------ | ----------------------------------------- |
-| Clip move (drop)               | Selection changes                         |
-| Clip trim                      | Zoom                                      |
-| Clip split                     | Loop region                               |
-| Add/remove track               | Playback transport (play/pause/stop/seek) |
-| Add/remove clip                | A take's mute on its track                |
-| Volume, pan, mute, solo (#843) |                                           |
+| Undoable                                                                                                                                      | Not Undoable                                                                                                                                       |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Clip move (drop)                                                                                                                              | Selection changes                                                                                                                                  |
+| Clip trim                                                                                                                                     | Zoom                                                                                                                                               |
+| Clip split                                                                                                                                    | Loop region                                                                                                                                        |
+| A user's add: a file drop, `loadFiles()`, `loadMidi()` (one step per call, #994); `editor.addTrack()` / `addClip()` with `{ undoable: true }` | Playback transport (play/pause/stop/seek)                                                                                                          |
+| `editor.removeTrack()` / `removeClip()`, `<daw-remove-track-button>`                                                                          | A take's mute on its track                                                                                                                         |
+| Volume, pan, mute, solo (#843)                                                                                                                | What the page adds: `<daw-track>`, `<daw-clip>`, `editor.addTrack()` / `addClip()`, `loadFiles()` / `loadMidi()` with `{ undoable: false }` (#994) |
+| A page move of a `<daw-track>` or `<daw-clip>`                                                                                                | What the page removes: a `<daw-track>` or `<daw-clip>` element (gone for good, #994)                                                               |
 
 A mixer move is one step per gesture: one slider drag or key press on a `<daw-volume-slider>` / `<daw-pan-slider>` (in the strip or on the page), one Mute or Solo click, one `<daw-track>` attribute update, one `editor.updateTrack()` call (engine calls with one `{ gesture }` id are one step; `{ undoable: false }` is none). A take mutes the track it records onto without a step and without changing its stored mute (this is not the `record-armed` record-arm described above). Selection and zoom are navigation, not edits.
 
@@ -1999,7 +2004,7 @@ Each undo step stores a frozen copy of `tracks[]` and the mix (by track id) befo
 
 The stack has a fixed default limit of **100 steps**, set with the `undoLimit` option of `createArrangement()` (read back as `arrangement.undoLimit` or `engine.undoLimit`; `editor.undoLimit` is not implemented, #466). When the limit is reached, the oldest entry is dropped.
 
-Any new structural edit clears the redo stack (standard behavior — you can't redo after making a new change). `clearHistory()` is called automatically when tracks are fully replaced via `setTracks()`, since old snapshots reference a different track set. `<daw-editor>` no longer calls `setTracks()` when a track loads (#848): loading never clears the history; the page's own `<daw-track>` elements that enter while it is empty are not steps.
+Any new structural edit clears the redo stack (standard behavior — you can't redo after making a new change). `clearHistory()` is called automatically when tracks are fully replaced via `setTracks()`, since old snapshots reference a different track set. `<daw-editor>` no longer calls `setTracks()` when a track loads (#848): loading never clears the history. Since #994 it does not clear it after the page's tracks enter either: what the page adds is no step (the arrangement writes it into every undo and redo state, so the Redo steps are kept).
 
 ### Transactions
 

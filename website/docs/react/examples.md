@@ -248,8 +248,9 @@ function FileUploader() {
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    // The arrangement reads the File itself; the track is named after it
-    if (file) arrangement.addTrack(audioTrack({ src: file }));
+    // The arrangement reads the File itself; the track is named after it.
+    // The user's pick: one undo step (an add without the option is none)
+    if (file) arrangement.addTrack(audioTrack({ src: file }), { undoable: true });
   };
 
   return (

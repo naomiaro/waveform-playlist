@@ -577,7 +577,8 @@ function AddFileButton() {
       accept="audio/*"
       onChange={(e) => {
         const file = e.target.files?.[0];
-        if (file) arrangement.addTrack(audioTrack({ src: file }));
+        // The user's pick: one undo step (an add without the option is none)
+        if (file) arrangement.addTrack(audioTrack({ src: file }), { undoable: true });
       }}
     />
   );

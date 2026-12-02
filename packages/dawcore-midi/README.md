@@ -101,7 +101,7 @@ interface LoadMidiTracksOptions {
 }
 ```
 
-- Types: `ParsedMidi`, `ParsedMidiTrack`, `ParseMidiOptions`, `LoadMidiTracksOptions`, `MidiLoadOptions`, `MidiLoadResult`
+- Types: `ParsedMidi`, `ParsedMidiTrack`, `ParseMidiOptions`, `LoadMidiTracksOptions`, `MidiLoadOptions`, `MidiLoadResult`. The last two are `editor.loadMidi()`'s (`@dawcore/components`): `MidiLoadOptions` is `{ startTime?, signal?, undoable? }` (`undoable: false` adds the tracks with no undo step, for content the page loads itself; left out, the call is one undo step), and `MidiLoadResult.trackIds` holds the ids of the tracks added (no `<daw-track>` element is created)
 
 A URL that does not answer with an OK status rejects with `Failed to fetch MIDI file <url>: <status>`, with the status text after the code when there is one (`Failed to fetch MIDI file /missing.mid: 404 Not Found`); data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
 

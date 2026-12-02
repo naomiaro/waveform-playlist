@@ -62,8 +62,9 @@ What the provider plays and draws. The arrangement owns the tracks and their cli
 ```tsx
 const arrangement = useCreateArrangement(() => [audioTrack({ src: '/audio/track.mp3', name: 'Track' })]);
 
-// From a handler: the provider and the engine follow
-const addFile = (file: File) => arrangement.addTrack(audioTrack({ src: file }));
+// From a handler: the provider and the engine follow. A file the user picks is their edit: one undo step
+// (an add without { undoable: true } is none, so content your app loads stays through every Undo)
+const addFile = (file: File) => arrangement.addTrack(audioTrack({ src: file }), { undoable: true });
 
 <WebAudioProvider arrangement={arrangement}>
 ```

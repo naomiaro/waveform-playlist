@@ -6,7 +6,7 @@ Framework-agnostic MIDI: the pure `parseMidiFile`/`parseMidiUrl` functions, `loa
 
 **Consumers:**
 
-- `@dawcore/components` — optional peer dep; `editor.loadMidi()` dynamic-imports this package and builds its tracks from `parseMidiFile`/`parseMidiUrl` itself (descriptors through `host._addTrack`, one undo step per call, #994), not through `loadMidiTracks`.
+- `@dawcore/components` — optional peer dep; `editor.loadMidi()` dynamic-imports this package and builds its tracks from `parseMidiFile`/`parseMidiUrl` itself (descriptors through `host._addTrack`, one undo step per call, #994, or none with `MidiLoadOptions.undoable: false`), not through `loadMidiTracks`.
 - React apps — `loadMidiTracks`, then `arrangement.addTrack(track)` for each track (the website's MIDI example, `debug/standalone-midi`).
 
 **Until #807 there was a second package, `@waveform-playlist/midi`:** it re-exported this package's parser and defined `loadMidiTracks`. After its React hook `useMidiTracks` was removed (#812) it had no React code left, so `loadMidiTracks` and its test moved here and the package was removed from the workspace. Its last versions stay on npm (`13.0.4` on `latest`, `14.0.0-next.8` on `next`); marking it deprecated is a release step.

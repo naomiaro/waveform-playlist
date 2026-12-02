@@ -164,7 +164,8 @@ engine.setTracks(tracks: readonly ClipTrack[]): void;
 
 // Add a track: at the end, or at `index` in the order (cut to a whole number,
 // held between 0 and the number of tracks; an index that is not a finite
-// number throws a TypeError and changes nothing)
+// number throws a TypeError and changes nothing). Not an undo step unless
+// `undoable: true` (see "What you add is not an undo step" below)
 engine.addTrack(track: ClipTrack, options?: AddTrackOptions): void;
 
 // Remove by ID (no-op if not found)
@@ -185,7 +186,8 @@ engine.selectTrack(trackId: string | null): void;
 
 - a track whose clips do not match its `kind`;
 - a track ID that another track has;
-- two clips with the same ID on one track (the same clip ID on two different tracks is accepted).
+- two clips with the same ID on one track (the same clip ID on two different tracks is accepted);
+- clips on one track that overlap (clips that touch are accepted; `findClipOverlap(clips)` names the first two that overlap).
 
 A track's `volume`, `muted`, `soloed`, `pan` and `panLaw` fields are the mix it enters with (a track without a `panLaw` takes the law of the first decoded audio it holds, and keeps it). They are read when its ID has no mixer entry yet. `setTracks()` keeps the mix of an ID that is in the tracks it replaces; `updateTrack(id, track)` keeps the track's mix, also when the new track has another ID. In those cases the fields are not read. `addTrack()` reads them, also for the ID of a track removed earlier. Use the [volume methods](#volume) to change the mix.
 
@@ -194,6 +196,20 @@ The mix holds an entry for each current track; each undo and redo step keeps the
 `updateTrack(id, track)` calls the adapter only when the track plays differently from before. A track whose loaded clips are the same objects in the same order and whose own fields are unchanged, apart from the view fields (`TRACK_VIEW_FIELDS`: name, colour, height, render mode, spectrogram config and colour map), is not sent; the undo step and the `statechange` are the same either way. Clips are compared by identity: a clip object this track already holds (one taken from this track in `getState().tracks` or `arrangement.getTracks()`) is kept as it is, and any other clip object, also one held by another track, is copied and counts as changed.
 
 `updateTrack(id, track)` may give the track an ID no other track has. The track keeps its mix, and the adapter receives every track through `setTracks`.
+
+#### What you add is not an undo step
+
+`addTrack()` makes no undo step unless you pass `{ undoable: true }`. A track your app loads is part of its content, like a project a DAW opens: no undo, redo or aborted transaction takes it out. The track is written into every undo and redo state, and into the base of an open transaction, and the redo steps are kept. In an older state it goes after the nearest track before it (in the current order) that the state holds, or first when the state holds none of them, with its own mix. An older state that holds another track of the same ID (one the user removed) loses that track first, and a step that then changes nothing is dropped.
+
+Pass `{ undoable: true }` when the add is the user's own edit, such as a dropped file or a "new track" button: it is then one undo step. For several tracks of one gesture (one drop of three files), make them one step with a transaction:
+
+```typescript
+engine.beginTransaction();
+for (const track of droppedTracks) engine.addTrack(track, { undoable: true });
+engine.commitTransaction();
+```
+
+`removeTrack()` is an undo step either way.
 
 `selectedTrackId` becomes `null` when its track goes away: by `removeTrack()`, by an undo, a redo or an aborted transaction that takes the track away, or when `updateTrack()` gives the track a new ID. `setTracks()` leaves it alone, also when the new tracks do not include it: a host may empty the tracks and add them again.
 
@@ -323,7 +339,7 @@ engine.commitTransaction(): void;
 engine.abortTransaction(): void; // put the tracks and the mix back as they were at beginTransaction()
 ```
 
-- Undo steps are made by `addTrack()`, `removeTrack()`, `updateTrack(id, track)`, `reorderTrack()`, `moveClip()`, `trimClip()`, `splitClip()`, `setTrackVolume()`, `setTrackMute()`, `setTrackSolo()`, `setTrackPan()` and `setTrackPanLaw()`. `setTracks()` clears the history. `setTrackRecording()`, `setTempo()`, the master volume, selection, loop and zoom are not undo steps.
+- Undo steps are made by `addTrack(track, { undoable: true })`, `removeTrack()`, `updateTrack(id, track)`, `reorderTrack()`, `moveClip()`, `trimClip()`, `splitClip()`, `setTrackVolume()`, `setTrackMute()`, `setTrackSolo()`, `setTrackPan()` and `setTrackPanLaw()`. `setTracks()` clears the history. `addTrack()` without `{ undoable: true }`, `setTrackRecording()`, `setTempo()`, the master volume, selection, loop and zoom are not undo steps ([What you add is not an undo step](#what-you-add-is-not-an-undo-step)).
 - Undo, redo and an aborted transaction restore the tracks, the clips and the mix of the state they return to. Undoing a `removeTrack()` brings the track back with the mix it had; undoing an `updateTrack()` that gave a track a new ID brings back the old ID with the mix it had then. An undoable mixer change made inside a transaction is part of it, and an abort takes it back; one made with `{ undoable: false }` is written into the transaction's base as well, so an abort keeps it. An undo that changes only the mix increments `mixerVersion`, not `tracksVersion`.
 - `undo()` and `redo()` called while a transaction is open abort the transaction first.
 - `commitTransaction()` adds one undo step and emits `statechange` when the transaction changed something. When the tracks and the mix are back where the transaction began (the same track objects in the same order and the same mixer values; for example a track added during the transaction and then taken out with the arrangement's `removeTrack(id, { undoable: false })`. A clip moved away and back is not that: the clip is a new object), it adds no step and emits nothing. `clearHistory()` emits `statechange` when there was history. So `canUndo` and `canRedo` in the state are current.
@@ -424,9 +440,13 @@ Make track changes from an event handler (or a listener of `arrangement.sources`
 
 The arrangement has the engine's track, clip, mixer, recording and history methods: `setTracks`, `addTrack`, `removeTrack`, `updateTrack`, `reorderTrack`, `moveClip`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`, `setTrackVolume`, `setTrackMute`, `setTrackSolo`, `setTrackPan`, `setTrackPanLaw` (each with the same `options`), `setTrackRecording`, `undo`, `redo`, `clearHistory`, `beginTransaction`, `commitTransaction` and `abortTransaction`. The engine's methods call them, so a change made through either reaches the adapter and emits `statechange`.
 
-Besides [loading audio](#loading-audio), three things are on the arrangement only:
+Besides [loading audio](#loading-audio), four things are on the arrangement only:
 
 ```typescript
+// Add a clip at the end of a track's clips: not an undo step unless { undoable: true }
+arrangement.addClip(trackId, clip);
+arrangement.addClip(trackId, clip, { undoable: true });
+
 // Remove a track for good: no undo step, and no undo or redo brings it back
 arrangement.removeTrack(trackId, { undoable: false });
 
@@ -438,11 +458,13 @@ arrangement.removeClip(trackId, clipId, { undoable: false });
 arrangement.updateTrack(trackId, (track) => ({ ...track, name: 'Bass' }));
 ```
 
+`addClip()` checks the track with the clip added as `updateTrack()` checks a track: a clip of the other kind, a clip ID the track already holds, or a clip that overlaps one of the track's throws an `Error` and changes nothing. For an ID no track has it changes nothing. Without `{ undoable: true }` it is added like a track that is [not an undo step](#what-you-add-is-not-an-undo-step): the clip is written into every undo and redo state that holds the track, except a state where it would overlap one of that track's clips there (an undo of the edit that made room for it takes it out, and a redo brings it back), and an older clip of the same ID in that track is taken out of the saved states first. With `{ undoable: true }` it is one undo step. The engine has no `addClip()`.
+
 `updateTrack()`, given a track or a function, keeps each clip object the track already holds and copies every other clip. The clips you did not replace are therefore the same objects afterwards.
 
 `removeTrack(trackId, { undoable: false })` is for a track that should never have been there, such as a dropped file that could not be decoded. The track is taken out of the current tracks and out of every undo and redo state, and an undo step that no longer changes anything is dropped. Its mixer values go with it.
 
-`removeClip(trackId, clipId, { undoable: false })` does the same for one clip, in every state that holds its track. A track that, without the clip, is the track as an earlier state holds it becomes that object, so the step that only added the clip is dropped too and no undo or redo is left that changes nothing. `<daw-editor>` uses it for a `<daw-clip>` the page removes while the arrangement does not hold its clip (an Undo took the clip or its track away). Without the option, `removeClip` is an undo step; nothing happens when the current tracks do not hold the clip.
+`removeClip(trackId, clipId, { undoable: false })` does the same for one clip, in every state that holds its track. A track that, without the clip, is the track as an earlier state holds it becomes that object, so the step that only added the clip is dropped too and no undo or redo is left that changes nothing. `<daw-editor>` uses it for a `<daw-clip>` the page removes: what the page removes is gone for good. Without the option, `removeClip` is an undo step; nothing happens when the current tracks do not hold the clip.
 
 The arrangement's `moveClip()` and `trimClip()` have no `skipAdapter` argument; that one is the engine's.
 
@@ -644,7 +666,7 @@ A different tempo is not converted. A tick is the musical position, so an engine
 
 The new engine sends the tracks it finds to its adapter once, in its constructor, with their mix. If that call throws, the constructor throws and the engine is no longer attached to the arrangement. After `dispose()`, the engine's track, clip, mixer, recording and history methods still change the arrangement, but call no adapter and emit no `statechange`, and `setTempo()` does nothing. Selection, loop, zoom, the playback position and the master volume belong to the engine and start from their defaults in the new one.
 
-An arrangement plays through one engine at a time. Building a second engine on an arrangement whose first engine has not been disposed logs a console warning. Two engines alive on one arrangement is unsupported, in particular with different `ppqn`: the second engine's time base replaces the first's, so ticks the first engine gives later are computed with the second engine's. The `arrangement` option accepts only an object made by `createArrangement()`; anything else throws. `isArrangement(value)` (exported) tells whether a value is one, the way the engine checks it. The engine recognises an arrangement by a versioned `Symbol.for` key, not by `instanceof`, so one made by another installed copy of `@waveform-playlist/engine` (an app and a library that pin different versions) is accepted when both copies use the same key version. The keys are `@waveform-playlist/engine/arrangement/time-base/v3` and `@waveform-playlist/engine/arrangement/attach-decode/v3` (v1 until the mixer became undoable, v2 until `addTrack` took an `index`): an engine and an arrangement from copies on either side of such a change refuse each other.
+An arrangement plays through one engine at a time. Building a second engine on an arrangement whose first engine has not been disposed logs a console warning. Two engines alive on one arrangement is unsupported, in particular with different `ppqn`: the second engine's time base replaces the first's, so ticks the first engine gives later are computed with the second engine's. The `arrangement` option accepts only an object made by `createArrangement()`; anything else throws. `isArrangement(value)` (exported) tells whether a value is one, the way the engine checks it. The engine recognises an arrangement by a versioned `Symbol.for` key, not by `instanceof`, so one made by another installed copy of `@waveform-playlist/engine` (an app and a library that pin different versions) is accepted when both copies use the same key version. The keys are `@waveform-playlist/engine/arrangement/time-base/v4` and `@waveform-playlist/engine/arrangement/attach-decode/v4` (v1 until the mixer became undoable, v2 until `addTrack` took an `index`, v3 until `addTrack` became no undo step by default and `addClip` was added): an engine and an arrangement from copies on either side of such a change refuse each other.
 
 ## Implementing a PlayoutAdapter
 
@@ -970,6 +992,7 @@ import type {
   Arrangement,
   CreateArrangementOptions,
   AddTrackOptions,
+  AddClipOptions,
   RemoveTrackOptions,
   RemoveClipOptions,
   EngineDisposeOptions,
@@ -1079,6 +1102,11 @@ interface ArrangementSourcesValue {
 
 interface AddTrackOptions {
   index?: number;     // where the track enters (cut to a whole number, held between 0 and the number of tracks); left out: the end
+  undoable?: boolean; // true: one undo step. Left out: no step; the track is written into every saved state
+}
+
+interface AddClipOptions {
+  undoable?: boolean; // true: one undo step. Left out: no step; the clip is written into every saved state where it fits
 }
 
 interface RemoveTrackOptions {
@@ -1159,6 +1187,7 @@ interface Arrangement {
 
   // tracks
   addTrack(track: ArrangementTrack, options?: AddTrackOptions): void;
+  addClip(trackId: string, clip: AudioClip | LoadingClip, options?: AddClipOptions): void;
   removeTrack(trackId: string, options?: RemoveTrackOptions): void;
   removeClip(trackId: string, clipId: string, options?: RemoveClipOptions): void;
   updateTrack(
