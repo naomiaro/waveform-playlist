@@ -58,6 +58,7 @@
     "dawcore-arrangement-loading",
     "dawcore-controls-slot",
     "dawcore-editor-defined-late",
+    "dawcore-engine-free-track-redraw",
     "dawcore-follows-pixel-ratio",
     "dawcore-handed-in-arrangement",
     "dawcore-key-binding-from-core",
