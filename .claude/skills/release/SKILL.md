@@ -107,12 +107,12 @@ pnpm publish --filter @waveform-playlist/NEW-PACKAGE --no-git-checks --access pu
 
    ```bash
    git fetch origin
-   RELEASE=<sha of the chore(release) commit on dev>
+   RELEASE=<full sha of the chore(release) commit on dev>
    git merge-base --is-ancestor origin/main "$RELEASE" && git push origin "$RELEASE:refs/heads/main"
    ```
 
    The push is a fast-forward and is refused when it would not be; never force it. When the ancestor check fails, a fix was committed on `main` and not merged back: merge `main` into `dev` first with a real merge commit, never a squash, which leaves the check failing: a branch made from `dev`, `git merge origin/main` on it, and a PR of that branch merged with `gh pr merge --merge` (a PR whose head is `main` itself resolves a conflict by committing to `main`), or a merge pushed to `dev` as `959f4e92` was. A fix released from `main` has bumped versions there, so expect that merge to conflict in `package.json` files (not tried).
-4. Tag and release that commit: `gh release create v<release number> --target "$RELEASE" …`.
+4. Tag and release that commit: `gh release create v<release number> --target "$RELEASE" …`. `--target` takes a branch or a full commit SHA (`gh release create --help`), so `$RELEASE` is the 40-character one.
 
 After the fast-forward `main`'s files are exactly the release commit's (`dev`'s too, unless `dev` has moved on). What `main` carried of its own is gone with it, as intended: on 2026-11-23 that was five redirect pages under `website/static/docs` and `website/static/examples`, for pages only the next docs had.
 
@@ -130,7 +130,7 @@ The link between the branches is the merge commit `959f4e92` on `dev` (`git merg
 ## The commit, the tag and the GitHub release
 
 - **A full release is THREE artifacts** — easy to do partially: (1) npm publish (`pnpm --filter <pkg> publish --no-git-checks`), (2) the `chore(release): pkg@x.y.z` commit on `dev`, which `main` is then moved to ("From dev to main"), (3) the GitHub release on the tag `v<release number>` (`gh release create`). "Bump and publish" naturally stops after (1)+(2) — the GitHub release is a separate step, easy to forget. Preview the tarball first with `pnpm --filter <pkg> publish --no-git-checks --dry-run` (shows files/version/tag/access before the irreversible publish); verify the publish landed with `curl -s https://registry.npmjs.org/@scope%2fname` (npm view caches 404s).
-- **Release tags are `v<release number>`, not `pkg@version`** ("The release number" above; until 2026-11-23 they were feature names such as `optional-playout-engines`). `gh release create v<release number> --title "v<release number> — <what it is about>" --target <release commit's sha> --notes-file <path>` creates the tag + release; the release commit is `chore(release): pkg@x.y.z, …`, made on `dev`; `main` is moved to it first ("From dev to main"). Bumping workspace package versions does NOT change `pnpm-lock.yaml`.
+- **Release tags are `v<release number>`, not `pkg@version`** ("The release number" above; until 2026-11-23 they were feature names such as `optional-playout-engines`). `gh release create v<release number> --title "v<release number> — <what it is about>" --target <release commit's full sha> --notes-file <path>` creates the tag + release; the release commit is `chore(release): pkg@x.y.z, …`, made on `dev`; `main` is moved to it first ("From dev to main"). Bumping workspace package versions does NOT change `pnpm-lock.yaml`.
 - **GitHub Release Notes:** use `gh release create --notes-file <path>` (or `gh release edit --notes-file <path>`), NOT `--notes "$(cat <<'EOF')"`. Shell escapes in HEREDOCs mangle inline backticks and quotes inside code spans, leaving visible `\"` and `` \` `` in the rendered release body.
 - **`npm version <v> --no-git-tag-version` may normalize unicode escapes** in package.json (e.g. `\u2014` becomes a literal `—`) — an extra diff line beyond `version`; harmless, commit it.
 - **`@dawcore/components` has no published dependents** — only `website` (`workspace:*`, unpublished) depends on it, so bumping it is a SINGLE-package release, not a workspace-pin republish cascade. Verify republish scope with `grep -rl '"@dawcore/components"' packages/*/package.json` before assuming the cascade.

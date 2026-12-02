@@ -7,6 +7,8 @@ description: Use when checking that new or changed tests can fail - breaking a g
 
 Every new regression test is seen to fail with the line it guards broken, before the first review.
 
+The `probes/mutate….py` scripts named below are not in the repository (skill `browser-probes`, the note at its top): the bullets describe what such a script does.
+
 ## Running mutants
 
 - **Mutation checks in bulk:** a small script that copies the file, applies one `perl -0pi -e 's/…/…/'`, refuses to continue when the file did not change (a mutation that silently did not apply looks like a test that caught nothing), runs the one test file, prints the failing test names and restores the file. 33 mutations were run this way on #756; two showed an assertion gap (a flag that was never cleared, and a state value not tied to `isRecording`). Check `git status --short` for leftovers afterwards.
