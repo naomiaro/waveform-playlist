@@ -49,6 +49,7 @@ import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { sonnetNotes as defaultNotes } from './sonnetAnnotations';
 import { SourceLoadError } from './SourceLoadError';
 import { FailedDropsAlert, useFailedDrops } from './FailedDrops';
+import { addUserTracks } from './addUserTracks';
 
 const SONNET_SRC = sitePath('/media/audio/sonnet.mp3');
 
@@ -346,7 +347,7 @@ const AnnotationsAppContent: React.FC<AnnotationsAppContentProps> = ({
   const handleFiles = useCallback(
     (files: File[]) => {
       const audioFiles = files.filter((f) => f.type.startsWith('audio/'));
-      audioFiles.forEach((file) => arrangement.addTrack(audioTrack({ src: file })));
+      addUserTracks(arrangement, audioFiles.map((file) => audioTrack({ src: file })));
     },
     [arrangement]
   );

@@ -67,7 +67,9 @@ describe('daw-editor: the arrangement and the engine', () => {
   it('after a disconnect editor.adapter is null and a fresh adapter builds a new engine on the same arrangement', async () => {
     const first = makeFakeAdapter();
     const editor = (await mountEditor({ adapter: first.adapter })) as any;
-    editor._arrangement.addTrack(midiTrack('keys'));
+    // #994: an app's arrangement.addTrack() is no longer an undo step, so the
+    // add asks for one: the history the new engine must find.
+    editor._arrangement.addTrack(midiTrack('keys'), { undoable: true });
     const firstEngine = editor.engine;
     editor.remove();
     expect(editor.adapter).toBeNull();

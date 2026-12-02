@@ -90,9 +90,8 @@
       name: 'C Major Scale',
       midi: { notes },
     });
-    // A track an editor method adds is an undo step. This one is the page's
-    // starting content, so Undo right after load should not remove it.
-    editor.engine.clearHistory();
+    // What the page adds, addTrack() included, is not an undo step (#994):
+    // Undo right after load removes nothing.
   </script>
 </body>
 </html>

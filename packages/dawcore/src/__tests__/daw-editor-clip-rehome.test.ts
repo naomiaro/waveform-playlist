@@ -226,7 +226,7 @@ describe('<daw-editor>: a <daw-clip> moved to another <daw-track>', () => {
     expect(clip.parentElement).toBe(a);
   });
 
-  it("removing a <daw-track> holding the element of another track's clip removes both, one undo step", async () => {
+  it("removing a <daw-track> holding the element of another track's clip removes both for good, no undo step", async () => {
     const { ed, a, b, clip } = await twoTracks();
     b.appendChild(clip);
     await tick(3);
@@ -236,26 +236,33 @@ describe('<daw-editor>: a <daw-clip> moved to another <daw-track>', () => {
     await tick(3);
     expect(ids(ed, a.trackId)).not.toContain(clip.clipId);
     expect(ed.arrangement.getTracks().some((t: { id: string }) => t.id === b.trackId)).toBe(false);
-    ed.undo(); // one step brings back the track and the clip
-    expect(ids(ed, a.trackId)).toContain(clip.clipId);
-    expect(ed.arrangement.getTracks().some((t: { id: string }) => t.id === b.trackId)).toBe(true);
+    // Rule (#994): the page's removal was one undo step, and an Undo brought
+    // back the track and the clip. Now it is no step and gone for good: no
+    // Undo or Redo brings either back.
+    ed.undo();
+    expect(ids(ed, a.trackId)).not.toContain(clip.clipId);
+    expect(ed.arrangement.getTracks().some((t: { id: string }) => t.id === b.trackId)).toBe(false);
+    ed.redo();
+    expect(ids(ed, a.trackId)).not.toContain(clip.clipId);
+    expect(ed.arrangement.getTracks().some((t: { id: string }) => t.id === b.trackId)).toBe(false);
   });
 
-  it('removing two <daw-track>s in one go stays two undo steps', async () => {
+  it('removing two <daw-track>s in one go: both gone for good, no undo step', async () => {
     const { ed, a, b } = await twoTracks();
     ed.arrangement.setTrackVolume(a.trackId, 0.5); // a step before, to undo to
     a.remove();
     b.remove();
     await tick(3);
     expect(ed.arrangement.getTracks()).toHaveLength(0);
+    // Rule (#994): each removal was its own undo step (an Undo brought one
+    // track back); now the page's removals are no step and gone for good.
     ed.undo();
-    expect(ed.arrangement.getTracks()).toHaveLength(1);
+    expect(ed.arrangement.getTracks()).toHaveLength(0);
   });
 
   describe("into a track the arrangement does not hold (the maintainer's choice c)", () => {
     it('a track appended, then a clip moved into it, in one task: the clip moves when the track enters', async () => {
       const { ed, a, clip } = await twoTracks();
-      ed.arrangement.setTrackVolume(a.trackId, 0.5); // an edit first: the arrival is a step
       const before = clipsOf(ed, a.trackId).find((c: { id: string }) => c.id === clip.clipId);
       const late: El = document.createElement('daw-track');
       late.setAttribute('name', 'Late');
@@ -266,10 +273,15 @@ describe('<daw-editor>: a <daw-clip> moved to another <daw-track>', () => {
       expect(ids(ed, late.trackId)).toEqual([clip.clipId]);
       const after = clipsOf(ed, late.trackId)[0];
       expect(after.startSample).toBe(before.startSample); // as it is
-      ed.undo(); // one step: the arrival and the move
+      // Rule (#994): the arrival and the move were one step (after an edit
+      // first, so that the arrival was a step), and the Undo took Late out.
+      // Now the track arrives with no step and the move is one step: the Undo
+      // moves the clip back and Late stays, empty.
+      ed.undo();
       expect(ids(ed, a.trackId)).toContain(clip.clipId);
+      expect(ids(ed, late.trackId)).toEqual([]);
       expect(ed.arrangement.getTracks().some((t: { id: string }) => t.id === late.trackId)).toBe(
-        false
+        true
       );
     });
 
@@ -330,14 +342,17 @@ describe('<daw-editor>: a <daw-clip> moved to another <daw-track>', () => {
       expect(errors).toHaveLength(1);
     });
 
-    it('into a detached track: refused, the clip stays; after a Redo the element is live, linked by id', async () => {
+    it('into a detached track: refused, the clip stays; once an Undo brings the track back the element is live, linked by id', async () => {
       const { ed, a, clip } = await twoTracks();
-      ed.arrangement.setTrackVolume(a.trackId, 0.5); // an edit first: the arrival is a step
       const late: El = document.createElement('daw-track');
       late.setAttribute('name', 'Late');
       ed.appendChild(late);
       await tick(4);
-      ed.undo(); // the arrival of Late: detached
+      // #994: a page track's arrival is no longer an undo step (this test
+      // undid it to detach Late, and a Redo made it live again), so the app's
+      // removal through the arrangement (one step) detaches it, and an Undo
+      // of that removal makes it live again.
+      ed.arrangement.removeTrack(late.trackId);
       expect(ed._trackLinkState(late.trackId)).toBe('detached');
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const errors: unknown[] = [];
@@ -351,7 +366,7 @@ describe('<daw-editor>: a <daw-clip> moved to another <daw-track>', () => {
       clip.connectedMoveCallback(); // announced again: not refused a second time
       await tick(3);
       expect(errors).toHaveLength(1);
-      ed.redo();
+      ed.undo();
       await tick(3);
       expect(ids(ed, a.trackId)).toContain(clip.clipId);
       expect(ids(ed, late.trackId)).toEqual([]);

@@ -36,6 +36,7 @@ import { FileDropZone } from '../FileDropZone';
 import { SourceLoadError } from './SourceLoadError';
 import { LoadingBadge, LoadingBadgeFrame } from './LoadingBadge';
 import { FailedDropsAlert, useFailedDrops } from './FailedDrops';
+import { addUserTracks } from './addUserTracks';
 
 const Container = styled.div`
   max-width: 1400px;
@@ -121,13 +122,12 @@ export function MirSpectrogramExample() {
   // One track per file, named after the file without its extension
   const handleFiles = useCallback(
     (files: File[]) => {
-      files
-        .filter((f) => f.type.startsWith('audio/'))
-        .forEach((file) =>
-          arrangement.addTrack(
-            audioTrack({ src: file, spectrogramConfig: DEFAULT_SPECTROGRAM_CONFIG })
-          )
-        );
+      addUserTracks(
+        arrangement,
+        files
+          .filter((f) => f.type.startsWith('audio/'))
+          .map((file) => audioTrack({ src: file, spectrogramConfig: DEFAULT_SPECTROGRAM_CONFIG }))
+      );
     },
     [arrangement]
   );

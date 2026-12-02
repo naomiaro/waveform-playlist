@@ -187,8 +187,8 @@ function useMidiLoad(arrangement: ReturnType<typeof useCreateArrangement>): Midi
     })
       .then((tracks) => {
         if (controller.signal.aborted) return;
+        // What the app adds is not an undo step (#994).
         tracks.forEach((track) => arrangement.addTrack(track));
-        arrangement.clearHistory();
         addedRef.current = true;
         setState({ status: 'loaded' });
       })

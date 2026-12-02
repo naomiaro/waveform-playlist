@@ -4,6 +4,9 @@
  * cannot be an attribute, so a dropped track has no `<daw-track>` element).
  * The arrangement reads and decodes it. A file that cannot be loaded is
  * removed again without an undo step: it was never a declaration.
+ *
+ * The files of one call (one drop) are one undo step together (#994): they
+ * are queued at once, enter together and load side by side.
  */
 
 import type { DawFilesLoadErrorDetail, LoadFilesResult } from '../events';
@@ -13,8 +16,11 @@ import type { Arrangement } from '@waveform-playlist/engine';
 
 export interface FileLoaderHost {
   readonly isConnected: boolean;
-  /** Add the file as a track; resolves with its id once it has entered. */
-  _addDroppedFile(file: File): Promise<string>;
+  /**
+   * Add the file as a track; resolves with its id once it has entered. The
+   * files of one `group` enter as one undo step.
+   */
+  _addDroppedFile(file: File, group?: object): Promise<string>;
   /** Resolves when the track has loaded or the editor was disconnected; rejects when its audio failed. */
   _whenTrackLoaded(trackId: string): Promise<void>;
   /** Take a track out for good: no undo step, and no undo brings it back. */
@@ -27,9 +33,9 @@ export interface FileLoaderHost {
 }
 
 /**
- * `options.signal` (#848, D5): an abort rejects with its reason; the files
- * not started are skipped, and every track this call added is removed for
- * good (no undo step). A signal already aborted rejects at once.
+ * `options.signal` (#848, D5): an abort rejects with its reason, and every
+ * track this call added is removed for good (no undo step), also one that
+ * enters after the abort. A signal already aborted rejects at once.
  */
 export async function loadFiles(
   host: FileLoaderHost,
@@ -64,17 +70,11 @@ export async function loadFiles(
     }
   };
 
+  // Every file is queued first, in drop order (the order of the tracks), so
+  // that they enter together as one undo step (#994).
+  const group = {};
+  const queued: Array<{ file: File; adding: Promise<string>; loading: Promise<void> }> = [];
   for (const file of fileArray) {
-    // A disconnect ends the call: the file loading then is kept (it loads
-    // after a reparent); the ones not started are not added (#917).
-    if (!host.isConnected) {
-      dispatchLoadError(file, new Error('<daw-editor> was disconnected'));
-      continue;
-    }
-    if (played.aborted) {
-      dispatchLoadError(file, reasonOf(played));
-      continue;
-    }
     // file.type can be '' for valid audio (.opus on some browsers) — only
     // reject explicitly non-audio MIME types.
     if (file.type && !file.type.startsWith('audio/')) {
@@ -83,10 +83,27 @@ export async function loadFiles(
       dispatchLoadError(file, error);
       continue;
     }
+    // A disconnected editor or a swap adds nothing (#917).
+    if (!host.isConnected) {
+      dispatchLoadError(file, new Error('<daw-editor> was disconnected'));
+      continue;
+    }
+    if (played.aborted) {
+      dispatchLoadError(file, reasonOf(played));
+      continue;
+    }
+    const adding = host._addDroppedFile(file, group);
+    // The wait for its audio starts when the track enters, not when the loop
+    // below reaches it: a swap in between must end every wait of the call,
+    // and a wait started after it would watch the new arrangement (#994).
+    const loading = adding.then((id) => host._whenTrackLoaded(id));
+    loading.catch(() => {}); // read below, in order
+    queued.push({ file, adding, loading });
+  }
+
+  for (const [at, { file, adding, loading }] of queued.entries()) {
     let trackId: string | null = null;
     try {
-      // Sequential on purpose: preserves drop order as track order.
-      const adding = host._addDroppedFile(file);
       trackId = await untilAborted(adding, signal).catch((err: unknown) => {
         // Aborted while it entered: it is taken out once it has.
         if (signal?.aborted)
@@ -96,13 +113,20 @@ export async function loadFiles(
           );
         throw err;
       });
-      await untilAborted(host._whenTrackLoaded(trackId), signal);
+      await untilAborted(loading, signal);
       loaded.push(trackId);
     } catch (err) {
       if (signal?.aborted) {
         // The caller's abort: everything this call added goes, and it rejects.
         for (const id of [...loaded, ...(trackId !== null ? [trackId] : [])])
           host._discardTrack(id, target);
+        // The files after this one were queued with it: each goes once it has entered.
+        for (const later of queued.slice(at + 1)) {
+          void later.adding.then(
+            (id) => host._discardTrack(id, target),
+            () => {}
+          );
+        }
         throw reasonOf(signal);
       }
       console.warn('[dawcore] Failed to load file: ' + file.name + ' — ' + String(err));

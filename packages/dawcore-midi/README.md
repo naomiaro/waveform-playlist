@@ -57,8 +57,8 @@ function MidiPlaylist() {
     })
       .then((tracks) => {
         if (arrangement.getTracks().length === 0) {
+          // What the app adds is not an undo step
           tracks.forEach((track) => arrangement.addTrack(track));
-          arrangement.clearHistory(); // the first load is not an undo step
         }
         setLoaded(true);
       })

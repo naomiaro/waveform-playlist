@@ -129,7 +129,10 @@ describe('<daw-editor> draws the arrangement mix (#843)', () => {
     const b = await addBaseTrack(editor, midiTrackConfig('B', 0.6));
     const bId: string = b.trackId;
 
-    b.remove(); // the MutationObserver removes the track from the engine
+    // #994: the page's removal of a <daw-track> is no longer an undo step;
+    // editor.removeTrack() removes the element and is one (the
+    // MutationObserver removes the track from the engine).
+    editor.removeTrack(bId);
     await vi.waitFor(() => expect(editor._extras.has(bId)).toBe(false));
     editor.engine.undo(); // the removal
 
