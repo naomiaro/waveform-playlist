@@ -182,4 +182,43 @@ describe('Arrangement.removeClip', () => {
     a.redo(); // the first redo changes something: y comes
     expect(clipIds(a, 'B')).toEqual(['y']);
   });
+
+  it('undoable: false drops a step whose other track equals the current one in another object', () => {
+    // Found by a random-sequence probe (#934). A purge inside a transaction
+    // strips B in the base and in the redo step, with the renamed B of the
+    // current state between them: two equal tracks, two objects. After the
+    // abort the redo step differs from the current state only in A's clip.
+    const a = createArrangement({
+      tracks: [track('A', [clip('a1', 0)]), track('B', [clip('b1', 0)])],
+    });
+    a.moveClip('A', 'a1', 1000);
+    a.undo(); // the move is a redo step
+    a.beginTransaction();
+    a.updateTrack('B', (t) => ({ ...t, name: 'renamed' }));
+    a.removeClip('B', 'b1', { undoable: false });
+    a.abortTransaction();
+    expect(a.canRedo).toBe(true);
+
+    a.removeClip('A', 'a1', { undoable: false });
+
+    // The redo step held nothing but the moved clip: a redo would do nothing.
+    expect(a.canRedo).toBe(false);
+    expect(a.canUndo).toBe(false);
+  });
+
+  it('undoable: false that drops no step announces nothing, also with equal tracks in two objects', () => {
+    const a = createArrangement({ tracks: [track('A', [clip('a1', 0)])] });
+    a.updateTrack('A', (t) => ({ ...t, name: 'renamed' }));
+    a.updateTrack('A', (t) => ({ ...t, name: 'A' })); // equal to the first state, another object
+    const listener = vi.fn();
+    changesOf(a).onChange(listener);
+
+    a.removeClip('A', 'nope', { undoable: false });
+
+    expect(listener).not.toHaveBeenCalled();
+    a.undo();
+    a.undo();
+    expect(a.getTracks()[0].name).toBe('A');
+    expect(a.canUndo).toBe(false);
+  });
 });
