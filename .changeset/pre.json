@@ -113,6 +113,7 @@
     "one-owner-per-export",
     "one-pixel-ratio-per-provider",
     "one-playhead-and-progress-overlay",
+    "one-take-at-a-time",
     "peer-floors-admit-prereleases",
     "play-during-engine-rebuild",
     "playback-rate-select",
