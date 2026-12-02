@@ -549,8 +549,8 @@ describe('useMicrophoneAccess', () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
       });
 
-    /** Mount with the first read held, then a `devicechange` whose read is held too. */
-    async function mountWithTwoReads() {
+    /** Mount with the first read held, then `devicechange`s whose reads are held too. */
+    async function mountWithReads(count: number) {
       const reads: Array<{
         resolve: (list: MediaDeviceInfo[]) => void;
         reject: (error: Error) => void;
@@ -569,13 +569,82 @@ describe('useMicrophoneAccess', () => {
       const onDeviceChange = mediaDevices.addEventListener.mock.calls.find(
         ([type]) => type === 'devicechange'
       )?.[1] as () => void;
-      // Not returned to act(): a promise would make this an async act left unawaited.
+      for (let made = 1; made < count; made++) {
+        // Not returned to act(): a promise would make this an async act left unawaited.
+        act(() => {
+          onDeviceChange();
+        });
+      }
+      expect(reads).toHaveLength(count);
+      return { result, reads, onDeviceChange };
+    }
+    const mountWithTwoReads = () => mountWithReads(2);
+
+    // A good list is not thrown away because a newer read failed: the list
+    // shown is the one of the newest read that succeeded, and the error is
+    // the newest read's alone, whatever order the three answer in.
+    const orders = [
+      [0, 1, 2],
+      [0, 2, 1],
+      [1, 0, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+      [2, 1, 0],
+    ];
+    for (const failing of [0, 1, 2]) {
+      for (const order of orders) {
+        it(`three reads, read ${failing} fails, answers in the order ${order.join('')}`, async () => {
+          const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+          const { result, reads } = await mountWithReads(3);
+          for (const read of order) {
+            await settle(() =>
+              read === failing
+                ? reads[read].reject(new Error(`failed-${read}`))
+                : reads[read].resolve([input(`mic-${read}`)])
+            );
+          }
+          const newestGood = failing === 2 ? 1 : 2;
+          expect(result.current.devices.map((d) => d.deviceId)).toEqual([`mic-${newestGood}`]);
+          expect(result.current.error?.message).toBe(failing === 2 ? 'failed-2' : undefined);
+          warn.mockRestore();
+        });
+      }
+    }
+
+    it('a read that succeeds after the one that failed clears its error', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result, reads, onDeviceChange } = await mountWithReads(1);
+      await settle(() => reads[0].reject(new Error('NotReadableError')));
+      expect(result.current.error?.message).toBe('NotReadableError');
+
       act(() => {
         onDeviceChange();
       });
-      expect(reads).toHaveLength(2);
-      return { result, reads };
-    }
+      await settle(() => reads[1].resolve([input('mic')]));
+      expect(result.current.devices.map((d) => d.deviceId)).toEqual(['mic']);
+      expect(result.current.error).toBeNull();
+      warn.mockRestore();
+    });
+
+    it('a read that succeeds leaves an error that is not a device list error', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result, reads, onDeviceChange } = await mountWithReads(1);
+      // The mount's read fails; the refused request then replaces its error.
+      await settle(() => reads[0].reject(new Error('NotReadableError')));
+      getUserMediaMock.mockRejectedValueOnce(new Error('NotAllowedError'));
+      await act(async () => {
+        await result.current.requestAccess();
+      });
+      expect(result.current.error?.message).toBe('NotAllowedError');
+
+      act(() => {
+        onDeviceChange();
+      });
+      await settle(() => reads[1].resolve([input('mic'), input('second-mic')]));
+      expect(result.current.devices).toHaveLength(2);
+      expect(result.current.error?.message).toBe('NotAllowedError');
+      warn.mockRestore();
+    });
 
     it('the list read first that arrives last does not replace the newer one', async () => {
       const { result, reads } = await mountWithTwoReads();

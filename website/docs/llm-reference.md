@@ -2336,6 +2336,9 @@ interface UseMicrophoneAccessReturn {
    *  latency 0; `audioConstraints` overrides them. Opens nothing by itself. */
   requestAccess: (deviceId?: string, audioConstraints?: MediaTrackConstraints) => Promise<void>;
   stopStream: () => void;
+  /** A refused or failed request, a microphone that went away, or a device
+   *  list that could not be read. requestAccess() clears it when it starts;
+   *  a device list read after the failed one clears that failure only. */
   error: Error | null;
 }
 ```

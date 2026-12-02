@@ -34,25 +34,39 @@ export function useMicrophoneAccess(): UseMicrophoneAccessReturn {
   // runs (a child's effect, any layout effect) belongs to this mount.
   const mountEpochRef = useRef(0);
 
-  // Counts the device-list reads, so that a read knows whether it is the last one made.
+  // Counts the device-list reads: a read knows whether it is the newest one made.
   const enumerationRef = useRef(0);
+  // The read whose list is shown: a list from a read made before it is older news.
+  const shownReadRef = useRef(0);
+  // The error a failed read set, so that a later read clears that one only
+  // (`error` also holds a refused request and a microphone that went away).
+  const enumerationErrorRef = useRef<Error | null>(null);
 
   // Enumerate audio input devices — delegates to the framework-agnostic core
   // helper (redaction-aware fallback labels, SSR/insecure-context safe).
-  // Two reads can be in flight (the mount's or a `devicechange`'s, and the one
-  // after a grant) and answer in either order: only the read made last sets
-  // the list, or the error.
+  // Several reads can be in flight (the mount's, a `devicechange`'s, the one
+  // after a grant) and answer in any order. Newer information wins: a list is
+  // shown unless a list read after it is shown already, so a good list is not
+  // thrown away because a newer read failed; the error is the newest read's
+  // alone, and the newest read clears it when it succeeds.
   const enumerateDevices = useCallback(async () => {
     const read = ++enumerationRef.current;
     try {
       const { devices: audioInputs, hasLabels: labelled } = await enumerateMicrophones();
-      if (read !== enumerationRef.current) return;
+      if (read < shownReadRef.current) return;
+      shownReadRef.current = read;
       setDevices(audioInputs);
       setHasLabels(labelled);
+      if (read !== enumerationRef.current) return;
+      const cleared = enumerationErrorRef.current;
+      enumerationErrorRef.current = null;
+      if (cleared) setError((current) => (current === cleared ? null : current));
     } catch (err) {
       console.warn('[waveform-playlist] Failed to enumerate devices:', String(err));
       if (read !== enumerationRef.current) return;
-      setError(err instanceof Error ? err : new Error('Failed to enumerate devices'));
+      const failure = err instanceof Error ? err : new Error('Failed to enumerate devices');
+      enumerationErrorRef.current = failure;
+      setError(failure);
     }
   }, []);
 
