@@ -5515,3 +5515,24 @@ TypeScript reports a leftover prop, and a leftover option in an object literal w
 - `<ExportWavButton applyEffects={false} />` with no effects function given now exports the clip fades, which it left out before. To export without fades, remove them from the clips first; there is no option for it.
 
 `ExportWavButton`'s `isExporting` and `progress` stay inside the button. To show them elsewhere, call `useExportWav()` and draw your own button ([`useExportWav`](./api/hooks.md#useexportwav)).
+
+## The mixer setters throw for a volume or pan that cannot be played
+
+**Packages:** `@waveform-playlist/browser` (`WebAudioProvider`), `@waveform-playlist/engine`.
+
+`setTrackVolume`, `setTrackPan` and `setMasterVolume` from `useMixer()`, and `setVolume` and `setPan` from `useTrack()`, used to store any number: `NaN` or a negative volume reached the mix and the audio. Now a volume must be a finite number of 0 or more (above 1 boosts) and a pan a finite number from -1 to 1. Any other value throws before anything changes: a `TypeError` for a non-number, `NaN` or an infinite value, a `RangeError` for a number out of range. The throw reaches the code that called the setter, as an exception in your event handler. The built-in controls only send values inside these ranges.
+
+The tracks of an arrangement are checked the same way when they enter (`useCreateArrangement`, and `setTracks`, `addTrack`, `addClip` and `updateTrack` on the arrangement): a track's `volume` and `pan`, and a loaded clip's `startSample`, `offsetSamples`, `durationSamples`, `gain`, `sampleRate`, `sourceDurationSamples`, `startTick` and fades. A clip made with `createClip()` or `audioTrack()` passes. A loaded clip built by hand without `gain` or `sourceDurationSamples` is accepted and given the values `createClip()` would give.
+
+**Find:** `setTrackVolume(`, `setTrackPan(`, `setMasterVolume(`, `setVolume(` and `setPan(` called with a value your code computes (from text, a division, a control of your own), and hand-written clip objects (`as AudioClip`).
+
+**Replace with:** a check before the call:
+
+```tsx
+// Before
+setTrackVolume(trackId, Number(input.value) / 100);
+
+// After
+const volume = Number(input.value) / 100;
+if (Number.isFinite(volume) && volume >= 0) setTrackVolume(trackId, volume);
+```

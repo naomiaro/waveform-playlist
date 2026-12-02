@@ -327,15 +327,18 @@ describe('arrangement track/clip mutations reject invalid loaded-clip and enteri
       expect(entered(arrangement)).toMatchObject({ gain: 1, sourceDurationSamples: 48000 });
     });
 
-    it.each([false, true])('through addClip (undoable: %s), also after an undo and a redo', (undoable) => {
-      const arrangement = createArrangement({ tracks: [makeTrack('A')] });
-      arrangement.addClip('A', partialClip({ id: 'c2', startSample: 96000 }), { undoable });
-      expect(entered(arrangement, 'c2')).toMatchObject({ gain: 1, sourceDurationSamples: 48000 });
-      if (!undoable) return;
-      arrangement.undo();
-      arrangement.redo();
-      expect(entered(arrangement, 'c2')).toMatchObject({ gain: 1, sourceDurationSamples: 48000 });
-    });
+    it.each([false, true])(
+      'through addClip (undoable: %s), also after an undo and a redo',
+      (undoable) => {
+        const arrangement = createArrangement({ tracks: [makeTrack('A')] });
+        arrangement.addClip('A', partialClip({ id: 'c2', startSample: 96000 }), { undoable });
+        expect(entered(arrangement, 'c2')).toMatchObject({ gain: 1, sourceDurationSamples: 48000 });
+        if (!undoable) return;
+        arrangement.undo();
+        arrangement.redo();
+        expect(entered(arrangement, 'c2')).toMatchObject({ gain: 1, sourceDurationSamples: 48000 });
+      }
+    );
   });
 
   it.each([

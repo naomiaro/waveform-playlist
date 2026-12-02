@@ -80,13 +80,13 @@ const engine = new EditorEngine(options?: EditorEngineOptions);
 |--------|------|---------|-------------|
 | `adapter` | `PlayoutAdapter` | `null` | Audio playback backend |
 | `arrangement` | `Arrangement` | a new, empty one | The arrangement to play, from `createArrangement()`. See [The Arrangement](#the-arrangement) |
-| `sampleRate` | `number` | `48000` | Audio sample rate (use `AudioContext.sampleRate` for hardware rate) |
+| `sampleRate` | `number` | `48000` | Audio sample rate (use `AudioContext.sampleRate` for hardware rate). Throws for a value that is not a positive finite number |
 | `samplesPerPixel` | `number` | `1024` | Initial zoom level. Must be one of `zoomLevels`, or the constructor throws |
 | `zoomLevels` | `number[]` | `[256, 512, 1024, 2048, 4096, 8192]` | Available zoom steps (samples per pixel) |
 | `undoLimit` | `number` | `100` | Maximum number of undo steps. Only when the engine makes its own arrangement; with `arrangement` it is ignored, with a console warning |
 | `attachDecodeContext` | `boolean` | `true` | With an adapter, the engine gives its arrangement `adapter.audioContext` to decode audio with and takes it away in `dispose()`. `false`: the host attaches a context itself. See [Loading Audio](#loading-audio) |
-| `bpm` | `number` | `120` | Initial tempo |
-| `ppqn` | `number` | `960` | Pulses per quarter note without an adapter. With an adapter, `adapter.ppqn` is used |
+| `bpm` | `number` | `120` | Initial tempo. Throws for a value that is not a positive finite number |
+| `ppqn` | `number` | `960` | Pulses per quarter note without an adapter. With an adapter, `adapter.ppqn` is used. Either one that is not a whole number of 1 or more is ignored with a console warning: the next valid one is used, else `960` |
 
 ### State Snapshot
 
@@ -297,10 +297,12 @@ engine.setZoomLevel(samplesPerPixel: number): void;
 ### Volume
 
 ```typescript
-// Master output volume (0.0–1.0)
+// Master output volume: linear gain, finite and 0 or more (above 1 boosts)
 engine.setMasterVolume(volume: number): void;
 
-// Per-track mix: each call is an undo step (see Undo & Redo)
+// Per-track mix: each call is an undo step (see Undo & Redo).
+// volume: finite, 0 or more. pan: finite, -1 to 1. A non-number or a non-finite value
+// throws a TypeError, one out of range a RangeError, before anything changes.
 engine.setTrackVolume(trackId: string, volume: number, options?: MixerChangeOptions): void;
 engine.setTrackMute(trackId: string, muted: boolean, options?: MixerChangeOptions): void;
 engine.setTrackSolo(trackId: string, soloed: boolean, options?: MixerChangeOptions): void;

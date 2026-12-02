@@ -590,7 +590,7 @@ Slider for overall output volume.
 <MasterVolumeControl />
 ```
 
-The master volume is a number from 0 (silent) to 1 (full): that is what `useMixer().masterVolume` holds and what the control passes to `setMasterVolume`. The `<input type="range">` it draws runs from 0 to 100, and the control divides by 100.
+The control sets the master volume from 0 (silent) to 1 (full), and that is what it passes to `setMasterVolume` and shows from `useMixer().masterVolume`. `setMasterVolume` itself takes any finite number of 0 or more (above 1 boosts); anything else throws. The `<input type="range">` it draws runs from 0 to 100, and the control divides by 100.
 
 ### Track volume
 

@@ -271,7 +271,9 @@ export interface EditorControlsContextValue {
   // to that track.
   setTrackMute: (trackId: string, muted: boolean, options?: MixerChangeOptions) => void;
   setTrackSolo: (trackId: string, soloed: boolean, options?: MixerChangeOptions) => void;
+  /** Finite and 0 or more (above 1 boosts). A non-number or a non-finite value throws a TypeError, a negative one a RangeError, before anything changes. */
   setTrackVolume: (trackId: string, volume: number, options?: MixerChangeOptions) => void;
+  /** Finite, from -1 to 1. A non-number or a non-finite value throws a TypeError, one outside the range a RangeError, before anything changes. */
   setTrackPan: (trackId: string, pan: number, options?: MixerChangeOptions) => void;
   /**
    * Set a track's pan law (#684): `'mono'` (equal power, −3 dB per side at
@@ -299,6 +301,7 @@ export interface EditorControlsContextValue {
   zoomOut: () => void;
 
   // Master volume
+  /** Finite and 0 or more (above 1 boosts). A non-number or a non-finite value throws a TypeError, a negative one a RangeError, before anything changes. */
   setMasterVolume: (volume: number) => void;
 
   // Loop controls

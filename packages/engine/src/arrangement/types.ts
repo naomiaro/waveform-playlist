@@ -236,9 +236,11 @@ export interface Arrangement {
   // that is no step. An undo, a redo or an abort brings back the mix of the
   // state it returns to. A value that does not change, or a track that is
   // not in the current tracks, changes nothing)
+  /** Finite and 0 or more (above 1 boosts). A non-number or a non-finite value throws a TypeError, a negative one a RangeError, before anything changes. */
   setTrackVolume(trackId: string, volume: number, options?: MixerChangeOptions): void;
   setTrackMute(trackId: string, muted: boolean, options?: MixerChangeOptions): void;
   setTrackSolo(trackId: string, soloed: boolean, options?: MixerChangeOptions): void;
+  /** Finite, from -1 to 1. A non-number or a non-finite value throws a TypeError, one outside the range a RangeError, before anything changes. */
   setTrackPan(trackId: string, pan: number, options?: MixerChangeOptions): void;
   /**
    * Set a track's pan law (#684): `'mono'` or `'stereo'`. Any other value,
