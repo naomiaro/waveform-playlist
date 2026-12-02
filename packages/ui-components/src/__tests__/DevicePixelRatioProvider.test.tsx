@@ -81,14 +81,17 @@ describe('DevicePixelRatioProvider', () => {
     expect(live?.query).toContain('2dppx');
   });
 
-  it('rounds a fractional ratio up, as before', () => {
-    setDevicePixelRatio(1.5);
+  // #998: until then the provider rounded the ratio up (1.25 and 1.5 gave 2),
+  // which drew 2.56 (1.25) and 1.78 (1.5) times the device pixels a canvas needs,
+  // and the hook without a provider gave the exact ratio.
+  it('gives a fractional ratio as it is, like the hook without a provider', () => {
+    setDevicePixelRatio(1.25);
     render(
       <DevicePixelRatioProvider>
         <Probe />
       </DevicePixelRatioProvider>
     );
-    expect(seen).toBe(2);
+    expect(seen).toBe(1.25);
   });
 
   it('without a provider, the hook returns the live ratio, not one captured at import', () => {

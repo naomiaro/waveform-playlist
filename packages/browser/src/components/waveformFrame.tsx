@@ -132,8 +132,8 @@ export interface WaveformFrameOptions {
 
 /**
  * The scrolling frame with the parts in their places, the two layout values
- * and the selection drag. Returns two sibling elements in a fragment; the root
- * wraps them in its `DevicePixelRatioProvider`.
+ * and the selection drag. Returns two sibling elements in a fragment. The
+ * device pixel ratio comes from the provider's `DevicePixelRatioProvider`.
  *
  * It makes the calling root render on its own state (a drag in progress) and
  * on play and stop (the drag reads `isPlaying`), on a zoom and on a change of

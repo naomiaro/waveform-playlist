@@ -45,6 +45,7 @@ import {
   useZoom,
   useTimeline,
 } from '@waveform-playlist/browser';
+import { useDevicePixelRatio } from '@waveform-playlist/ui-components';
 
 export interface SpectrogramProviderProps {
   config?: SpectrogramConfig;
@@ -67,6 +68,9 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   const { samplesPerPixel } = useZoom();
   const { tracks } = useTimeline();
   const { scrollContainerRef } = usePlaybackControls();
+  // The ratio the view's canvases are sized for: the app provider's
+  // DevicePixelRatioProvider, which this provider sits under (#998).
+  const devicePixelRatio = useDevicePixelRatio();
   // The owner of each track's render mode, spectrogram config and colour map
   // (#814): the setters below change the track, and everything here reads it.
   const arrangement = useArrangement();
@@ -92,6 +96,11 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   const spectrogramWorkerRef = useRef<SpectrogramWorkerApi | null>(null);
   const spectrogramGenerationRef = useRef(0);
   const prevCanvasVersionRef = useRef(0);
+  const prevDevicePixelRatioRef = useRef(devicePixelRatio);
+  // The clips the latest pass set out to draw and has not finished. A newer
+  // pass replaces it (a new look, a canvas registered, a new ratio) and draws
+  // these too, or what the replaced pass was asked to draw is lost.
+  const unfinishedClipIdsRef = useRef<ReadonlySet<string>>(new Set());
   const backgroundRenderAbortRef = useRef<{ aborted: boolean } | null>(null);
   // One key per AudioBuffer: clips that share a buffer share its registration.
   const [audioKeyOf] = useState(createAudioKeyOf);
@@ -168,8 +177,15 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
 
     const canvasVersionChanged = spectrogramCanvasVersion !== prevCanvasVersionRef.current;
     prevCanvasVersionRef.current = spectrogramCanvasVersion;
+    // A new ratio: the view resized its canvases, and the worker resizes the
+    // transferred bitmaps from the ratio it is sent, so every one is drawn again.
+    const ratioChanged = devicePixelRatio !== prevDevicePixelRatioRef.current;
+    prevDevicePixelRatioRef.current = devicePixelRatio;
 
-    if (!configChanged && !canvasVersionChanged) return;
+    // Nothing new to draw: the pass in flight, if any, goes on. A render that
+    // changes nothing here (a mixer move gives new tracks) must not restart it.
+    if (!configChanged && !canvasVersionChanged && !ratioChanged) return;
+    const unfinishedClipIds = unfinishedClipIdsRef.current;
 
     if (configChanged) {
       prevSpectrogramConfigRef.current = currentKeys;
@@ -186,7 +202,8 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     // Tell the worker to abort any in-flight FFT from previous generations
     workerApi.abortGeneration(generation);
 
-    // Every clip of a track whose look changed or whose canvases registered.
+    // Every clip of a track whose look changed or whose canvases registered
+    // (or, at a new ratio, have canvases).
     // A clip whose FFT the worker already has costs a cache hit, not an FFT.
     const clipsToRender: Array<{
       clipId: string;
@@ -209,9 +226,10 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       const trackConfigChanged =
         configChanged && currentKeys.get(track.id) !== prevKeys.get(track.id);
       const hasRegisteredCanvases =
-        canvasVersionChanged &&
+        (canvasVersionChanged || ratioChanged) &&
         track.clips.some((clip) => spectrogramCanvasRegistryRef.current.has(clip.id));
-      if (!trackConfigChanged && !hasRegisteredCanvases) return;
+      const leftUnfinished = track.clips.some((clip) => unfinishedClipIds.has(clip.id));
+      if (!trackConfigChanged && !hasRegisteredCanvases && !leftUnfinished) return;
 
       const cfg = track.spectrogramConfig ?? spectrogramConfig ?? {};
       const cm = track.spectrogramColorMap ?? spectrogramColorMap ?? 'viridis';
@@ -243,6 +261,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       }
     });
 
+    unfinishedClipIdsRef.current = new Set(clipsToRender.map((item) => item.clipId));
     if (clipsToRender.length === 0) return;
 
     // Three-tier chunk classification:
@@ -302,7 +321,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
           canvasWidths,
           globalPixelOffsets,
           canvasHeight,
-          devicePixelRatio: typeof window !== 'undefined' ? window.devicePixelRatio : 1,
+          devicePixelRatio,
           samplesPerPixel,
           colorLUT,
           frequencyScale: item.config.frequencyScale ?? 'mel',
@@ -552,6 +571,12 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
             `[waveform-playlist] Spectrogram worker error for clip ${item.clipId}: ${err instanceof Error ? err.message : String(err)}`
           );
         }
+        // Done (or failed with a warning): a newer pass need not draw it again.
+        if (spectrogramGenerationRef.current === generation) {
+          unfinishedClipIdsRef.current = new Set(
+            [...unfinishedClipIdsRef.current].filter((id) => id !== item.clipId)
+          );
+        }
       }
     };
 
@@ -567,6 +592,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     spectrogramColorMap,
     samplesPerPixel,
     spectrogramCanvasVersion,
+    devicePixelRatio,
     scrollContainerRef,
     audioKeyOf,
     ensureWorkerPool,

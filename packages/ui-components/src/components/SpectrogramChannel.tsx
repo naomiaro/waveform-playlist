@@ -3,6 +3,7 @@ import styled from 'styled-components';
 import { useVisibleChunkIndices } from '../contexts/ScrollViewport';
 import { useClipViewportOrigin } from '../contexts/ClipViewportOrigin';
 import { useChunkedCanvasRefs } from '../hooks/useChunkedCanvasRefs';
+import { canvasPixels } from '../utils/canvasPixels';
 import {
   MAX_CANVAS_WIDTH,
   buildSpectrogramCanvasId,
@@ -240,8 +241,8 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
         key={`${generation}-${length}-${waveHeight}-${offsetSamples ?? ''}-${durationSamples ?? ''}-${i}`}
         $cssWidth={currentWidth}
         $left={chunkLeft}
-        width={currentWidth * devicePixelRatio}
-        height={waveHeight * devicePixelRatio}
+        width={canvasPixels(currentWidth, devicePixelRatio)}
+        height={canvasPixels(waveHeight, devicePixelRatio)}
         $waveHeight={waveHeight}
         data-index={i}
         ref={canvasRef}

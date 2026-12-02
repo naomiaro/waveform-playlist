@@ -15,7 +15,7 @@ import type {
 } from '@waveform-playlist/playout';
 import type { Arrangement, EditorEngine, PlayoutAdapter } from '@waveform-playlist/engine';
 import { type Fade, type MidiNoteData } from '@waveform-playlist/core';
-import { type WaveformTheme } from '@waveform-playlist/ui-components';
+import { DevicePixelRatioProvider, type WaveformTheme } from '@waveform-playlist/ui-components';
 import { syncSoundFontCacheToAdapter } from './soundFontSync';
 import type { TrackDragPreview } from './utils/trackOrderPreview';
 import type { PanLaw, PeakData } from '@waveform-playlist/core';
@@ -1485,67 +1485,71 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // `usePlaybackRate()` must not reach a MediaElement provider further out.
   return (
     <ThemeProvider theme={mergedTheme}>
-      <PlaybackRateContext value={BLOCKED}>
-        <MediaElementTrackContext value={BLOCKED}>
-          <ArrangementContext value={arrangement}>
-            <PlaybackRefsContext value={refsValue}>
-              <EngineRefsContext value={engineRefsValue}>
-                <DragGuardContext value={dragGuard}>
-                  <TrimPreviewContext value={trimPreview}>
-                    <TrimPreviewPeaksContext value={trimPreviewPeaks}>
-                      <PlaybackControlsContext value={controlsValue}>
-                        <EditorControlsContext value={editorControlsValue}>
-                          <AudioSettingsContext value={viewValue}>
-                            <DisplaySettingsContext value={settingsValue}>
-                              <ZoomContext value={zoomValue}>
-                                <UndoRedoContext value={undoRedoValue}>
-                                  <SelectedTrackIdContext value={selectedTrackIdValue}>
-                                    <SelectedRowContext value={selectedTrackIdValue}>
-                                      <LoopContext value={loopValue}>
-                                        <AnnotationOptionsContext value={annotationOptionsValue}>
-                                          <AnnotationsContext value={annotationsValue}>
-                                            <IsPlayingContext value={isPlayingValue}>
-                                              <ActiveAnnotationContext
-                                                value={activeAnnotationValue}
-                                              >
-                                                <CurrentTimeContext value={currentTimeValue}>
-                                                  <SelectionContext value={selectionValue}>
-                                                    <TrackReorderPreviewContext
-                                                      value={reorderPreviewValue}
-                                                    >
-                                                      <MixerContext value={mixerValue}>
-                                                        <TimelineContext value={timelineValue}>
-                                                          <RecordingTrackContext
-                                                            value={editing.recordingTrack}
-                                                          >
-                                                            {children}
-                                                          </RecordingTrackContext>
-                                                        </TimelineContext>
-                                                      </MixerContext>
-                                                    </TrackReorderPreviewContext>
-                                                  </SelectionContext>
-                                                </CurrentTimeContext>
-                                              </ActiveAnnotationContext>
-                                            </IsPlayingContext>
-                                          </AnnotationsContext>
-                                        </AnnotationOptionsContext>
-                                      </LoopContext>
-                                    </SelectedRowContext>
-                                  </SelectedTrackIdContext>
-                                </UndoRedoContext>
-                              </ZoomContext>
-                            </DisplaySettingsContext>
-                          </AudioSettingsContext>
-                        </EditorControlsContext>
-                      </PlaybackControlsContext>
-                    </TrimPreviewPeaksContext>
-                  </TrimPreviewContext>
-                </DragGuardContext>
-              </EngineRefsContext>
-            </PlaybackRefsContext>
-          </ArrangementContext>
-        </MediaElementTrackContext>
-      </PlaybackRateContext>
+      {/* One device pixel ratio for the whole app under this provider: the view
+          and SpectrogramProvider read it, and follow its changes (#998). */}
+      <DevicePixelRatioProvider>
+        <PlaybackRateContext value={BLOCKED}>
+          <MediaElementTrackContext value={BLOCKED}>
+            <ArrangementContext value={arrangement}>
+              <PlaybackRefsContext value={refsValue}>
+                <EngineRefsContext value={engineRefsValue}>
+                  <DragGuardContext value={dragGuard}>
+                    <TrimPreviewContext value={trimPreview}>
+                      <TrimPreviewPeaksContext value={trimPreviewPeaks}>
+                        <PlaybackControlsContext value={controlsValue}>
+                          <EditorControlsContext value={editorControlsValue}>
+                            <AudioSettingsContext value={viewValue}>
+                              <DisplaySettingsContext value={settingsValue}>
+                                <ZoomContext value={zoomValue}>
+                                  <UndoRedoContext value={undoRedoValue}>
+                                    <SelectedTrackIdContext value={selectedTrackIdValue}>
+                                      <SelectedRowContext value={selectedTrackIdValue}>
+                                        <LoopContext value={loopValue}>
+                                          <AnnotationOptionsContext value={annotationOptionsValue}>
+                                            <AnnotationsContext value={annotationsValue}>
+                                              <IsPlayingContext value={isPlayingValue}>
+                                                <ActiveAnnotationContext
+                                                  value={activeAnnotationValue}
+                                                >
+                                                  <CurrentTimeContext value={currentTimeValue}>
+                                                    <SelectionContext value={selectionValue}>
+                                                      <TrackReorderPreviewContext
+                                                        value={reorderPreviewValue}
+                                                      >
+                                                        <MixerContext value={mixerValue}>
+                                                          <TimelineContext value={timelineValue}>
+                                                            <RecordingTrackContext
+                                                              value={editing.recordingTrack}
+                                                            >
+                                                              {children}
+                                                            </RecordingTrackContext>
+                                                          </TimelineContext>
+                                                        </MixerContext>
+                                                      </TrackReorderPreviewContext>
+                                                    </SelectionContext>
+                                                  </CurrentTimeContext>
+                                                </ActiveAnnotationContext>
+                                              </IsPlayingContext>
+                                            </AnnotationsContext>
+                                          </AnnotationOptionsContext>
+                                        </LoopContext>
+                                      </SelectedRowContext>
+                                    </SelectedTrackIdContext>
+                                  </UndoRedoContext>
+                                </ZoomContext>
+                              </DisplaySettingsContext>
+                            </AudioSettingsContext>
+                          </EditorControlsContext>
+                        </PlaybackControlsContext>
+                      </TrimPreviewPeaksContext>
+                    </TrimPreviewContext>
+                  </DragGuardContext>
+                </EngineRefsContext>
+              </PlaybackRefsContext>
+            </ArrangementContext>
+          </MediaElementTrackContext>
+        </PlaybackRateContext>
+      </DevicePixelRatioProvider>
     </ThemeProvider>
   );
 };

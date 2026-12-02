@@ -381,6 +381,10 @@ describe('DawPlayerElement — waveform', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
       clearRect: vi.fn(),
       resetTransform: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      clip: vi.fn(),
+      rect: vi.fn(),
       scale: vi.fn(),
       fillRect: vi.fn(),
       fillStyle: '',

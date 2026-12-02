@@ -3,6 +3,8 @@ import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
 import type { MidiNoteData } from '@waveform-playlist/core';
 import { getVisibleChunkIndices } from '../utils/viewport';
+import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
+import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 import { ATTRIBUTE_TEXT, POSITIVE, drawnNumber } from '../utils/html-numbers';
 import type { DrawnNumberSpec } from '../utils/html-numbers';
 
@@ -35,6 +37,8 @@ const LAYOUT_PROPS = new Set([
 
 @customElement('daw-piano-roll')
 export class DawPianoRollElement extends LitElement {
+  /** The device pixel ratio, followed: a change re-renders the canvases (#998). */
+  private _dpr = new DevicePixelRatioController(this);
   @property({ attribute: false }) midiNotes: MidiNoteData[] = [];
   @property({ type: Number, attribute: false }) length = 0;
   @property({ type: Number, attribute: false }) waveHeight = 128;
@@ -144,14 +148,13 @@ export class DawPianoRollElement extends LitElement {
     const noteRange = maxMidi - minMidi + 1;
     const noteHeight = Math.max(2, this.waveHeight / noteRange);
     const pixelsPerSecond = this.sampleRate / this.samplesPerPixel;
-    const dpr = typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1;
     const color = this._getNoteColor();
 
     for (const canvas of canvases) {
       // Read data-index (matching daw-waveform pattern)
       const chunkIdx = Number((canvas as HTMLCanvasElement).dataset.index);
       const chunkPixelStart = chunkIdx * MAX_CANVAS_WIDTH;
-      const canvasWidth = (canvas as HTMLCanvasElement).width / dpr;
+      const canvasWidth = Math.min(this.length - chunkPixelStart, MAX_CANVAS_WIDTH);
 
       const ctx = (canvas as HTMLCanvasElement).getContext('2d');
       if (!ctx) continue;
@@ -164,7 +167,7 @@ export class DawPianoRollElement extends LitElement {
         (canvas as HTMLCanvasElement).height
       );
       ctx.imageSmoothingEnabled = false;
-      ctx.scale(dpr, dpr);
+      scaleToCanvas(ctx, canvas as HTMLCanvasElement, canvasWidth, this.waveHeight);
 
       const chunkStartTime = (chunkPixelStart * this.samplesPerPixel) / this.sampleRate;
       const chunkEndTime =
@@ -208,7 +211,7 @@ export class DawPianoRollElement extends LitElement {
   render() {
     if (this.length <= 0)
       return html`<div class="container" style="width: 0; height: ${this.waveHeight}px;"></div>`;
-    const dpr = typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1;
+    const dpr = this._dpr.value;
     const visibleIndices = getVisibleChunkIndices(
       this.length,
       MAX_CANVAS_WIDTH,
@@ -227,8 +230,8 @@ export class DawPianoRollElement extends LitElement {
           // Use data-index (not data-chunk-idx) to match daw-waveform pattern
           return html`<canvas
             data-index=${i}
-            width=${chunkWidth * dpr}
-            height=${this.waveHeight * dpr}
+            width=${canvasPixels(chunkWidth, dpr)}
+            height=${canvasPixels(this.waveHeight, dpr)}
             style="left: ${chunkLeft}px; width: ${chunkWidth}px; height: ${this.waveHeight}px;"
           ></canvas>`;
         })}
