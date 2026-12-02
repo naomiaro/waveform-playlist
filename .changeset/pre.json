@@ -22,7 +22,8 @@
     "@waveform-playlist/ui-components": "14.0.1",
     "@waveform-playlist/webaudio-peaks": "12.0.3",
     "@waveform-playlist/worklets": "13.0.0",
-    "website": "0.0.0"
+    "website": "0.0.0",
+    "@waveform-playlist/debug-standalone-midi": "0.0.0"
   },
   "changesets": [
     "annotation-drag-preview",
