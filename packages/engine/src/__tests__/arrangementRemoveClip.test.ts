@@ -246,6 +246,24 @@ describe("a clip only an open gesture's saved history holds (#934)", () => {
     expect(clipIds(a, 'B')).toEqual(['b1']);
   });
 
+  it('a clip only the undo step the limit dropped for the gesture holds: the gesture ends', () => {
+    const a = createArrangement({
+      tracks: [track('A', [clip('a1', 0), clip('a2', 2 * RATE)])],
+      undoLimit: 1,
+    });
+    a.removeClip('A', 'a2');
+    // The gesture's push drops the one step the limit allows, and keeps it to put back.
+    a.setTrackVolume('A', 0.5, { gesture: 'g' });
+    a.removeClip('A', 'a2', { undoable: false });
+    a.setTrackVolume('A', 1, { gesture: 'g' });
+    const seen = [clipIds(a, 'A')];
+    while (a.canUndo) {
+      a.undo();
+      seen.push(clipIds(a, 'A'));
+    }
+    expect(seen.every((ids) => ids.join() === 'a1')).toBe(true);
+  });
+
   it('control: a clip id nothing holds leaves the gesture open', () => {
     const a = twoTracks();
     a.addClip('B', clip('c4', 2 * RATE), { undoable: true });

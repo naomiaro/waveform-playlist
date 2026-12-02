@@ -259,6 +259,34 @@ describe('gesture', () => {
     expect(volumeOf(arrangement)).toBe(1);
   });
 
+  it('a purge of an id nothing holds does not end a gesture that has history before it', () => {
+    const { arrangement, changes } = setup();
+    arrangement.setTrackVolume('B', 0.3); // a step of its own, which the gesture keeps
+    arrangement.setTrackVolume('A', 0.5, { gesture: 'g' });
+    changes.length = 0;
+    arrangement.removeTrack('nope', { undoable: false });
+    expect(changes).toEqual([]);
+    arrangement.setTrackVolume('A', 0.4, { gesture: 'g' });
+    expect(undoAll(arrangement)).toBe(2);
+  });
+
+  it('a purge of a track only the undo step the limit dropped for the gesture holds ends it', () => {
+    const arrangement = new Arrangement({ timeBase: timeBase(), undoLimit: 1 });
+    arrangement.setTracks(fixture());
+    arrangement.removeTrack('B');
+    // The gesture's push drops the one step the limit allows, and keeps it to put back.
+    arrangement.setTrackVolume('A', 0.5, { gesture: 'g' });
+    arrangement.removeTrack('B', { undoable: false });
+    // Back where the gesture began: a gesture still open would put the step with B back.
+    arrangement.setTrackVolume('A', 1, { gesture: 'g' });
+    const seen = [arrangement.getTracks().map((t) => t.id)];
+    while (arrangement.canUndo) {
+      arrangement.undo();
+      seen.push(arrangement.getTracks().map((t) => t.id));
+    }
+    expect(seen.every((ids) => ids.join() === 'A')).toBe(true);
+  });
+
   it("a purge of a track only the gesture's saved history holds ends the gesture", () => {
     const { arrangement } = setup();
     arrangement.addTrack(track('C', []), { undoable: true });
