@@ -150,16 +150,18 @@ describe('scheduleClipFades', () => {
       scheduleClipFades(param, {
         startTime: 5,
         clipDuration: 4,
-        gain: 1,
+        gain: 0.5,
         elapsed: 0.25,
         fadeIn: { duration: 1, type: 'sCurve' },
       });
       const [curve] = curves(calls);
       expect(curve.time).toBe(5);
       expect(curve.duration).toBeCloseTo(0.75, 9);
-      // A quarter of the way through an sCurve the gain is about 0.146, not 0.25.
-      expect(curve.values[0]).toBeCloseTo(0.1464, 3);
-      expect(curve.values[curve.values.length - 1]).toBeGreaterThan(0.99);
+      // A quarter of the way through an sCurve: about 0.146 of the gain, not 0.25 of it.
+      expect(curve.values[0]).toBeCloseTo(0.5 * 0.1464, 3);
+      const last = curve.values[curve.values.length - 1];
+      expect(last).toBeGreaterThan(0.495);
+      expect(last).toBeLessThanOrEqual(0.5);
     });
 
     it('continues an exponential fade-in on the same exponential', () => {
