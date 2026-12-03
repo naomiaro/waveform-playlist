@@ -95,7 +95,7 @@ Waveform-playlist is a multitrack Web Audio editor and player with HTML canvas w
 
 **Root README.md lists every demo:** Whenever an example page or a new `examples/*` app is added, update the root README.md's examples section (run commands + per-page lists) in the same PR. The README is the front door — a demo that isn't listed there doesn't exist for most visitors.
 
-**A new website example page touches seven places:** the component (`website/src/components/examples/`), the page (`website/src/pages/examples/`, `createLazyExample`), the card in `pages/examples/index.tsx`, the root README table, `ROUTES` in `e2e/global-setup.ts`, a spec in `e2e/`, and the 1200x630 social image. A MediaElement demo also needs peaks: `audiowaveform -i x.mp3 -o x.dat -z 256 -b 8` (the sample rate in the file is the source's, e.g. 44100 for an mp3).
+**A new website example page touches seven places:** the component (`website/src/components/examples/`), the page (`website/src/pages/examples/`, `createLazyExample`), the card in `pages/examples/index.tsx`, the root README table, the route in `react`'s list in `e2e/areas.ts` (and in each feature area whose tests open the page), a spec in `e2e/` with its area tags, and the 1200x630 social image. A MediaElement demo also needs peaks: `audiowaveform -i x.mp3 -o x.dat -z 256 -b 8` (the sample rate in the file is the source's, e.g. 44100 for an mp3).
 
 **Avoid Duplicating Code in Example Pages:** Example pages (`website/src/pages/examples/`) should link to guide docs for code walkthroughs, not inline full code blocks. Duplication creates maintenance burden when APIs change.
 
@@ -372,7 +372,7 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 
 ### E2E Testing with Playwright
 
-`pnpm test` runs the whole Playwright suite (Chromium only, `e2e/`, not part of CI) and should be all green: a red run is a signal, not a flake, until failure rates on the branch and on `dev` say otherwise. Load the project skill `e2e-playwright` before writing, running or debugging a spec, and `browser-probes` before measuring a page from a script or an MCP browser. Three rules apply before either is loaded:
+`pnpm test` runs the whole Playwright suite (Chromium only, `e2e/`, not part of CI) and should be all green: a red run is a signal, not a flake, until failure rates on the branch and on `dev` say otherwise. `E2E_AREA=<area> pnpm test` runs one area (the names are the GitHub area labels: `webcomponents`, `media-element`, `annotations`, …) with only the servers it needs; the skill has the table of paths to areas and says which commits may use a partial run. The last run before a merge is the full suite. Load the project skill `e2e-playwright` before writing, running or debugging a spec, and `browser-probes` before measuring a page from a script or an MCP browser. Three rules apply before either is loaded:
 
 - **Check port 3000 before `pnpm build`, `pnpm test` and `git checkout`,** as a command of its own: `lsof -nP -iTCP:3000 -sTCP:LISTEN`. The maintainer often has a Docusaurus server running in this checkout; a build or a branch switch breaks it, and the Playwright config reuses whatever listens there. If something is there and you did not start it, do not kill it and do not build: `cd website && pnpm exec docusaurus start --port 3077 --no-open`, then `PORT=3077 pnpm test`.
 - **With a server of my own running, every Playwright command gets `PORT=3077`.** Without it the config starts a second server on 3000 and crashes the first (shared rspack cache).
