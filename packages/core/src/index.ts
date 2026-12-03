@@ -28,6 +28,7 @@ export * from './valueSource';
 export * from './sourceLoader';
 export * from './audioTrack';
 export * from './loadingClipSpan';
+export * from './clipTime';
 export { createMixerGesture } from './mixerGesture';
 export type { MixerGesture } from './mixerGesture';
 export * from './effects/registry';

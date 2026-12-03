@@ -1,0 +1,156 @@
+import { describe, it, expect } from 'vitest';
+import {
+  CLIP_TIME_UNITS_PER_SECOND,
+  clipEndUnits,
+  clipSourceSamples,
+  clipTimeSeconds,
+  clipTimeUnits,
+  clipTimelineSamples,
+} from '../clipTime';
+
+const COMMON_RATES = [8000, 11025, 22050, 32000, 44100, 48000, 88200, 96000, 192000];
+
+interface Times {
+  start: number;
+  duration: number;
+  offset: number;
+}
+
+/** A seeded generator, so a failure can be repeated. */
+function generator(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 2 ** 32;
+  };
+}
+
+/** Random splits, boundary trims and moves of one clip, each computed in units. */
+function editedTrack(random: () => number, enter: (t: number) => number, steps: number): Times[] {
+  const seconds = clipTimeSeconds;
+  const units = clipTimeUnits;
+  let clips: Times[] = [
+    {
+      start: enter(random() * 3000),
+      duration: enter(60 + random() * 3000),
+      offset: enter(random() * 5),
+    },
+  ];
+  for (let step = 0; step < steps; step++) {
+    const choice = random();
+    if (choice < 0.5) {
+      const index = Math.floor(random() * clips.length);
+      const clip = clips[index];
+      if (clip.duration < 0.5) continue;
+      const start = units(clip.start);
+      const duration = units(clip.duration);
+      const at = units(enter(clip.start + clip.duration * (0.1 + 0.8 * random())));
+      if (at <= start || at >= start + duration) continue;
+      clips.splice(
+        index,
+        1,
+        { start: clip.start, duration: seconds(at - start), offset: clip.offset },
+        {
+          start: seconds(at),
+          duration: seconds(start + duration - at),
+          offset: seconds(units(clip.offset) + at - start),
+        }
+      );
+    } else if (choice < 0.8 && clips.length > 1) {
+      const index = Math.floor(random() * (clips.length - 1));
+      const left = clips[index];
+      const right = clips[index + 1];
+      const room = Math.min(left.duration, right.duration) * 0.4;
+      const delta = units(enter((random() - 0.5) * 2 * room));
+      clips[index] = { ...left, duration: seconds(units(left.duration) + delta) };
+      clips[index + 1] = {
+        start: seconds(units(right.start) + delta),
+        duration: seconds(units(right.duration) - delta),
+        offset: seconds(units(right.offset) + delta),
+      };
+    } else {
+      const delta = units(enter(random() * 100));
+      clips = clips.map((clip) => ({ ...clip, start: seconds(units(clip.start) + delta) }));
+    }
+  }
+  return clips;
+}
+
+describe('clip times on one grid', () => {
+  it('every common sample rate divides the grid', () => {
+    for (const rate of COMMON_RATES) {
+      expect(CLIP_TIME_UNITS_PER_SECOND % rate).toBe(0);
+    }
+  });
+
+  it('adds 0.1 and 0.2 to exactly 0.3, which doubles do not', () => {
+    expect(0.1 + 0.2 === 0.3).toBe(false);
+    expect(clipTimeUnits(0.1) + clipTimeUnits(0.2)).toBe(clipTimeUnits(0.3));
+  });
+
+  it("a clip's end is its start's units plus its duration's units", () => {
+    expect(clipEndUnits({ start: 0.1, duration: 0.2 })).toBe(clipTimeUnits(0.3));
+  });
+
+  it('units come back from seconds unchanged', () => {
+    for (const units of [1, 2 ** 40, 2 ** 52]) {
+      expect(clipTimeUnits(clipTimeSeconds(units))).toBe(units);
+    }
+  });
+
+  it('a time that is a whole sample comes back as that sample', () => {
+    for (const rate of COMMON_RATES) {
+      for (const sample of [0, 1, 12345, 480000001]) {
+        const span = clipTimelineSamples({ start: sample / rate, duration: 1 }, rate);
+        expect(span.startSample).toBe(sample);
+        expect(span.durationSamples).toBe(rate);
+      }
+    }
+  });
+
+  it("derives the samples of a source from the clip's offset and duration", () => {
+    expect(clipSourceSamples({ offset: 0.5, duration: 1 }, 48000)).toEqual({
+      offsetSamples: 24000,
+      durationSamples: 48000,
+    });
+    expect(clipSourceSamples({ offset: 0.5, duration: 1 }, 44100)).toEqual({
+      offsetSamples: 22050,
+      durationSamples: 44100,
+    });
+  });
+
+  it('rounds each end and subtracts, so a length is the rounded end minus the rounded start', () => {
+    // 1/3 s and 2/3 s at 44100: 14700 and 29400; from 0.1 s the ends are rounded apart.
+    const span = clipTimelineSamples({ start: 0.1000113, duration: 0.3333333 }, 44100);
+    const end = Math.round((0.1000113 + 0.3333333) * 44100);
+    expect(span.startSample + span.durationSamples).toBe(end);
+  });
+
+  it('clips that touch stay touching through random edits, at every rate', () => {
+    const entries: Array<[string, (t: number) => number]> = [
+      ['whole samples at 48000', (t) => Math.round(t * 48000) / 48000],
+      ['whole samples at 44100', (t) => Math.round(t * 44100) / 44100],
+      ['whole samples at 47999', (t) => Math.round(t * 47999) / 47999],
+      ['any double', (t) => t],
+    ];
+    for (const [label, enter] of entries) {
+      const random = generator(987654321);
+      let boundaries = 0;
+      for (let track = 0; track < 500; track++) {
+        const clips = editedTrack(random, enter, 60);
+        for (let index = 0; index + 1 < clips.length; index++) {
+          const left = clips[index];
+          const right = clips[index + 1];
+          boundaries++;
+          expect(clipEndUnits(left), label).toBe(clipTimeUnits(right.start));
+          for (const rate of [44100, 48000, 96000, 47999]) {
+            const a = clipTimelineSamples(left, rate);
+            const b = clipTimelineSamples(right, rate);
+            expect(a.startSample + a.durationSamples, `${label} at ${rate}`).toBe(b.startSample);
+          }
+        }
+      }
+      expect(boundaries).toBeGreaterThan(5000);
+    }
+  });
+});
