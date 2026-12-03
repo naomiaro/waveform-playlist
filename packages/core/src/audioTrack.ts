@@ -2,6 +2,7 @@ import type { Fade } from './types';
 import type { PanLaw } from './panLaw';
 import type { RenderMode, SpectrogramConfig, ColorMapValue } from './types/spectrogram';
 import { createClipFromSeconds, createTrack } from './types/clip';
+import { CLIP_TIME_UNITS_PER_SECOND, clipTimeSeconds, clipTimeUnits } from './clipTime';
 import type {
   AudioClip,
   ClipSource,
@@ -88,33 +89,34 @@ function defaultName(src: ClipSource | undefined): string {
   return decodeName(base) || 'Untitled';
 }
 
+/** How far past the end of the audio a duration may run without a warning: one sample at 44100 Hz. */
+const SOURCE_END_TOLERANCE_UNITS = CLIP_TIME_UNITS_PER_SECOND / 44100;
+
 /**
  * Duration in seconds to build the clip with. An offset at or past the end of
  * the audio throws; a duration that runs past the end is cut to it, with a
- * warning. Compared in samples, with a tolerance of one sample.
+ * warning when it is more than a sample past. Compared on the clip-time grid.
  */
 function fitToAudio(
   name: string,
   offset: number,
   duration: number | undefined,
-  sampleRate: number,
-  sourceSamples: number
+  sourceDuration: number
 ): number {
-  const offsetSamples = Math.round(offset * sampleRate);
-  if (offsetSamples >= sourceSamples) {
+  const offsetUnits = clipTimeUnits(offset);
+  const sourceUnits = clipTimeUnits(sourceDuration);
+  if (offsetUnits >= sourceUnits) {
     throw new Error('audioTrack: offset is past the end of the audio');
   }
-  const remaining = sourceSamples - offsetSamples;
-  if (duration === undefined) return remaining / sampleRate;
-  const wanted = Math.round(duration * sampleRate);
-  if (offsetSamples + wanted > sourceSamples + 1) {
+  const remaining = sourceUnits - offsetUnits;
+  if (duration === undefined) return clipTimeSeconds(remaining);
+  const wanted = clipTimeUnits(duration);
+  if (wanted > remaining + SOURCE_END_TOLERANCE_UNITS) {
     console.warn(
       `[waveform-playlist] audioTrack: offset + duration of "${name}" runs past the end of the audio; the clip is cut to the end.`
     );
   }
-  // Not rounded here: createClipFromSeconds takes the rounded end minus the
-  // rounded start (#859) and keeps the clip inside its source.
-  return wanted > remaining ? remaining / sampleRate : duration;
+  return wanted > remaining ? clipTimeSeconds(remaining) : duration;
 }
 
 function buildLoadingClip(
@@ -145,16 +147,12 @@ function buildClip(options: AudioTrackOptions, name: string): AudioClip | Loadin
   if (!audioBuffer && !waveformData) {
     throw new Error('audioTrack: give src, audioBuffer or waveformData');
   }
-  // The length of the audio in samples: the buffer's own length, or the
-  // waveform data's duration rounded up, as createClipFromSeconds rounds it.
-  const sampleRate = audioBuffer?.sampleRate ?? waveformData?.sample_rate ?? 0;
-  const sourceSamples =
-    audioBuffer?.length ?? Math.ceil((waveformData?.duration ?? 0) * sampleRate);
-  const clipSeconds = fitToAudio(name, offset, duration, sampleRate, sourceSamples);
+  const sourceDuration = audioBuffer?.duration ?? waveformData?.duration ?? 0;
+  const clipSeconds = fitToAudio(name, offset, duration, sourceDuration);
   const clip = createClipFromSeconds({
     audioBuffer,
     waveformData,
-    startTime: start,
+    start,
     offset,
     duration: clipSeconds,
     name,

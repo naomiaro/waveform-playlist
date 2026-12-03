@@ -8,12 +8,12 @@
  */
 
 import type { LoadingClip, WaveformDataObject } from './types/clip';
-import { durationSamplesFromSeconds } from './utils/conversions';
+import { clipTimeSeconds, clipTimeUnits } from './clipTime';
 
-/** A loading clip's place in samples. `endSample` is null when its length is not known yet. */
+/** A loading clip's place on the timeline, in seconds. `end` is null when its length is not known yet. */
 export interface LoadingClipSpan {
-  startSample: number;
-  endSample: number | null;
+  start: number;
+  end: number | null;
 }
 
 /**
@@ -36,21 +36,18 @@ function peaksSeconds(data: WaveformDataObject | undefined): number | undefined 
 }
 
 /**
- * The span of `clip` in samples at `sampleRate` (the rate its audio will be
- * decoded at), or null when its start or the rate is not usable. Both ends
- * are rounded from their own time, as every clip built from seconds is
- * (`durationSamplesFromSeconds`), so clips that touch in seconds touch in
- * samples. When the length cannot be told (no duration and no usable peaks,
- * or a duration, offset or peaks that leave no usable length) `endSample` is
- * null: the clip still holds its start.
+ * The span of `clip` in seconds, or null when its start is not usable. The
+ * end is the start's units plus the length's units (the clip-time grid), so
+ * clips that touch stay touching. When the length cannot be told (no
+ * duration and no usable peaks, or a duration, offset or peaks that leave no
+ * usable length) `end` is null: the clip still holds its start.
  */
-export function loadingClipSpan(clip: LoadingClip, sampleRate: number): LoadingClipSpan | null {
-  if (!(Number.isFinite(sampleRate) && sampleRate > 0)) return null;
+export function loadingClipSpan(clip: LoadingClip): LoadingClipSpan | null {
   if (!isTime(clip.start)) return null;
   const start = clip.start ?? 0;
-  const startSample = Math.round(start * sampleRate);
-  if (!Number.isSafeInteger(startSample)) return null;
-  const unknown: LoadingClipSpan = { startSample, endSample: null };
+  const startUnits = clipTimeUnits(start);
+  if (!Number.isSafeInteger(startUnits)) return null;
+  const unknown: LoadingClipSpan = { start, end: null };
 
   // A null duration is "not given": plain JavaScript or JSON input can carry one.
   const duration = (clip.duration as number | null | undefined) ?? undefined;
@@ -63,7 +60,8 @@ export function loadingClipSpan(clip: LoadingClip, sampleRate: number): LoadingC
     duration === undefined ? rest : rest === undefined ? duration : Math.min(duration, rest);
   if (seconds === undefined) return unknown;
 
-  const endSample = startSample + durationSamplesFromSeconds(start, seconds, sampleRate);
-  if (!Number.isSafeInteger(endSample) || endSample - startSample < 1) return unknown;
-  return { startSample, endSample };
+  const lengthUnits = clipTimeUnits(seconds);
+  const endUnits = startUnits + lengthUnits;
+  if (!Number.isSafeInteger(endUnits) || lengthUnits < 1) return unknown;
+  return { start, end: clipTimeSeconds(endUnits) };
 }

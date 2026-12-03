@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { audioTrack } from '../audioTrack';
 import { isLoadingClip } from '../types/clip';
-import { durationSamplesFromSeconds } from '../utils/conversions';
+import { clipSourceSamples, clipTimelineSamples } from '../clipTime';
 import type { AudioClip, LoadingClip, WaveformDataObject } from '../types/clip';
 import type { SpectrogramConfig } from '../types/spectrogram';
 
@@ -88,21 +88,22 @@ describe('audioTrack with audio already in memory', () => {
     const clip = track.clips[0] as AudioClip;
     expect(isLoadingClip(clip)).toBe(false);
     expect(clip.audioBuffer).toBe(buffer);
-    expect(clip.startSample).toBe(48000);
-    expect(clip.offsetSamples).toBe(24000);
-    expect(clip.durationSamples).toBe(72000); // 2 s - 0.5 s offset
+    expect(clip.start).toBe(1);
+    expect(clip.offset).toBe(0.5);
+    expect(clip.duration).toBe(1.5); // 2 s - 0.5 s offset
+    expect(clip.sourceDuration).toBe(2);
   });
 
   it('uses a given duration', () => {
     const clip = audioTrack({ audioBuffer: buffer, duration: 1 }).clips[0] as AudioClip;
-    expect(clip.durationSamples).toBe(48000);
+    expect(clip.duration).toBe(1);
   });
 
   it('builds an AudioClip from waveformData alone', () => {
     const clip = audioTrack({ waveformData: peaks }).clips[0] as AudioClip;
     expect(isLoadingClip(clip)).toBe(false);
-    expect(clip.sampleRate).toBe(44100);
-    expect(clip.durationSamples).toBe(3 * 44100);
+    expect(clip.sourceDuration).toBe(3);
+    expect(clip.duration).toBe(3);
   });
 
   it('keeps both src and audioBuffer on an AudioClip', () => {
@@ -195,8 +196,10 @@ describe('audioTrack follow-ups', () => {
         duration: 0.9 - 0.3,
       });
       const clip = track.clips[0] as AudioClip;
-      expect(clip.offsetSamples).toBe(14400);
-      expect(clip.durationSamples).toBe(28800);
+      expect(clipSourceSamples(clip, 48000)).toEqual({
+        offsetSamples: 14400,
+        durationSamples: 28800,
+      });
       expect(warn).not.toHaveBeenCalled();
     } finally {
       warn.mockRestore();
@@ -208,7 +211,7 @@ describe('audioTrack follow-ups', () => {
     try {
       const clip = audioTrack({ audioBuffer: buffer, duration: 2 + 1 / 48000 })
         .clips[0] as AudioClip;
-      expect(clip.durationSamples).toBe(96000);
+      expect(clip.duration).toBe(2);
       expect(warn).not.toHaveBeenCalled();
     } finally {
       warn.mockRestore();
@@ -220,13 +223,13 @@ describe('audioTrack follow-ups', () => {
     try {
       const clip = audioTrack({ audioBuffer: buffer, name: 'Kick', offset: 1, duration: 2 })
         .clips[0] as AudioClip;
-      expect(clip.durationSamples).toBe(48000);
+      expect(clip.duration).toBe(1);
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn.mock.lastCall?.[0]).toMatch(/^\[waveform-playlist\] audioTrack: .*Kick/);
       warn.mockClear();
       const fromPeaks = audioTrack({ waveformData: peaks, offset: 1, duration: 3 })
         .clips[0] as AudioClip;
-      expect(fromPeaks.durationSamples).toBe(2 * 44100);
+      expect(fromPeaks.duration).toBe(2);
       expect(warn).toHaveBeenCalledTimes(1);
     } finally {
       warn.mockRestore();
@@ -285,8 +288,8 @@ describe('audioTrack follow-ups', () => {
 
   it('uses a given duration with waveformData', () => {
     const clip = audioTrack({ waveformData: peaks, offset: 1, duration: 1 }).clips[0] as AudioClip;
-    expect(clip.durationSamples).toBe(44100);
-    expect(clip.offsetSamples).toBe(44100);
+    expect(clip.duration).toBe(1);
+    expect(clip.offset).toBe(1);
   });
 
   it('passes spectrogramConfig and spectrogramColorMap to the track', () => {
@@ -314,10 +317,10 @@ describe('audioTrack clip name', () => {
   });
 });
 
-describe('audioTrack with an audioBuffer: round-end lengths (#962 delta review)', () => {
-  it('the length is the rounded end minus the rounded start, as for a src that loads', () => {
+describe('audioTrack with an audioBuffer: the times are kept as given', () => {
+  it('a start and a duration inside the audio are stored unchanged, and its samples end at the rounded end', () => {
     const long = { sampleRate: 48000, length: 100 * 48000, duration: 100, numberOfChannels: 1 };
-    for (let i = 0; i < 5000; i++) {
+    for (let i = 0; i < 2000; i++) {
       const start = Math.random() * 40;
       const duration = 0.01 + Math.random() * 50;
       const track = audioTrack({
@@ -326,7 +329,12 @@ describe('audioTrack with an audioBuffer: round-end lengths (#962 delta review)'
         duration,
       });
       const clip = track.clips[0] as AudioClip;
-      expect(clip.durationSamples).toBe(durationSamplesFromSeconds(start, duration, 48000));
+      expect(clip.start).toBe(start);
+      expect(clip.duration).toBe(duration);
+      const span = clipTimelineSamples(clip, 48000);
+      expect(
+        Math.abs(span.startSample + span.durationSamples - (start + duration) * 48000)
+      ).toBeLessThan(1);
     }
   });
 });

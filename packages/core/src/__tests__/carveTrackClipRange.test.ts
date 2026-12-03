@@ -1,17 +1,16 @@
 import { describe, it, expect } from 'vitest';
 import { carveTrackClipRange } from '../utils/carveClipRange';
+import { clipTimeUnits } from '../clipTime';
 import type { AudioClip, LoadingClip } from '../types/clip';
 
-const RATE = 10;
-
-function loaded(id: string, startSample: number, durationSamples: number): AudioClip {
+function loaded(id: string, start: number, duration: number): AudioClip {
   return {
     id,
-    startSample,
-    durationSamples,
-    offsetSamples: 0,
-    sampleRate: RATE,
-    sourceDurationSamples: 1000,
+    audioBuffer: {} as AudioBuffer,
+    start,
+    duration,
+    offset: 0,
+    sourceDuration: 100,
     gain: 1,
   } as AudioClip;
 }
@@ -20,15 +19,15 @@ function loading(fields: Partial<LoadingClip> & { id: string }): LoadingClip {
   return { src: `${fields.id}.mp3`, ...fields };
 }
 
-// The range is samples 20..40 at 10 Hz: 2 s to 4 s.
-const carve = (clips: (AudioClip | LoadingClip)[]) => carveTrackClipRange(clips, 20, 40, RATE);
+// The range is 2 s to 4 s.
+const carve = (clips: (AudioClip | LoadingClip)[]) => carveTrackClipRange(clips, 2, 4);
 
-describe('carveTrackClipRange: loading clips are carved in seconds (#859)', () => {
+describe('carveTrackClipRange: loading clips are carved beside loaded ones (#859)', () => {
   it('keeps the order of the clips and carves the loaded ones as carveClipRange does', () => {
-    const a = loaded('a', 0, 30);
+    const a = loaded('a', 0, 3);
     const b = loading({ id: 'b', start: 5, duration: 1 });
     const result = carve([b, a]);
-    expect(result).toEqual([b, { ...a, durationSamples: 20 }]);
+    expect(result).toEqual([b, { ...a, duration: 2 }]);
     expect(result[0]).toBe(b);
   });
 
@@ -59,7 +58,13 @@ describe('carveTrackClipRange: loading clips are carved in seconds (#859)', () =
   it('a loading clip over the whole range is split, the tail with a new id', () => {
     expect(carve([loading({ id: 's', start: 1, duration: 4 })])).toEqual([
       loading({ id: 's', start: 1, duration: 1 }),
-      loading({ id: 's-carve-40', src: 's.mp3', start: 4, duration: 1, offset: 3 }),
+      loading({
+        id: `s-carve-${clipTimeUnits(4)}`,
+        src: 's.mp3',
+        start: 4,
+        duration: 1,
+        offset: 3,
+      }),
     ]);
   });
 
@@ -81,14 +86,12 @@ describe('carveTrackClipRange: loading clips are carved in seconds (#859)', () =
   // starts: when that is at or before the end of the range it lies under the
   // take and is removed.
   it('a clip of unknown length in the range is removed when a clip starts at its end', () => {
-    expect(carve([loading({ id: 'u', start: 3 }), loaded('b', 40, 10)])).toEqual([
-      loaded('b', 40, 10),
-    ]);
+    expect(carve([loading({ id: 'u', start: 3 }), loaded('b', 4, 1)])).toEqual([loaded('b', 4, 1)]);
   });
 
   it('… also when the next clip starts at its end only after the carve', () => {
-    // b covers the end of the range: its tail starts at 40.
-    const result = carve([loading({ id: 'u', start: 3 }), loaded('b', 30, 30)]);
+    // b covers the end of the range: its tail starts at 4 s.
+    const result = carve([loading({ id: 'u', start: 3 }), loaded('b', 3, 3)]);
     expect(result.map((c) => c.id)).toEqual(['b']);
   });
 
@@ -100,16 +103,16 @@ describe('carveTrackClipRange: loading clips are carved in seconds (#859)', () =
   it('… and when a clip that lies wholly under the take starts after it (#962 delta review)', () => {
     // Before the take u's audio would end where c starts (3.2 s): all of it
     // under the take. Counted after the carve, c was gone and u was moved.
-    expect(carve([loading({ id: 'u', start: 3 }), loaded('c', 32, 4)])).toEqual([]);
+    expect(carve([loading({ id: 'u', start: 3 }), loaded('c', 3.2, 0.4)])).toEqual([]);
     expect(
       carve([loading({ id: 'u', start: 3 }), loading({ id: 'k', start: 3.5, duration: 0.3 })])
     ).toEqual([]);
   });
 
   it('… but moved to the end of the range when the next clip starts after it', () => {
-    expect(carve([loading({ id: 'u', start: 3 }), loaded('b', 50, 10)])).toEqual([
+    expect(carve([loading({ id: 'u', start: 3 }), loaded('b', 5, 1)])).toEqual([
       loading({ id: 'u', start: 4, offset: 1 }),
-      loaded('b', 50, 10),
+      loaded('b', 5, 1),
     ]);
   });
 
@@ -125,6 +128,6 @@ describe('carveTrackClipRange: loading clips are carved in seconds (#859)', () =
 
   it('an empty range changes nothing', () => {
     const b = loading({ id: 'b', start: 2.5, duration: 1 });
-    expect(carveTrackClipRange([b], 40, 40, RATE)).toEqual([b]);
+    expect(carveTrackClipRange([b], 4, 4)).toEqual([b]);
   });
 });

@@ -12,7 +12,6 @@
 import { Fade } from './index';
 import type { RenderMode, SpectrogramConfig, ColorMapValue } from './spectrogram';
 import type { PanLaw } from '../panLaw';
-import { durationSamplesFromSeconds } from '../utils/conversions';
 
 /**
  * WaveformData object from waveform-data.js library.
@@ -48,9 +47,11 @@ export interface WaveformDataObject {
 /**
  * Represents a single audio clip on the timeline
  *
- * IMPORTANT: All positions/durations are stored as SAMPLE COUNTS (integers)
- * to avoid floating-point precision errors. Convert to seconds only when
- * needed for playback using: seconds = samples / sampleRate
+ * Its times are SECONDS, and they do not depend on a sample rate: `start` is
+ * a place on the timeline, `offset` and `duration` are places in the clip's
+ * audio. Compare them on the clip-time grid (`clipTimeUnits`, `clipEndUnits`)
+ * and derive sample counts where a rate is known (`clipTimelineSamples`,
+ * `clipSourceSamples`), never by dividing or multiplying by a rate yourself.
  *
  * Clips can be created with just waveformData (for instant visual rendering)
  * and have audioBuffer added later when audio finishes loading.
@@ -66,35 +67,31 @@ export interface AudioClip {
    */
   audioBuffer?: AudioBuffer;
 
-  /** Position on timeline where this clip starts (in samples at timeline sampleRate) */
-  startSample: number;
+  /**
+   * Position on the timeline where this clip starts, in seconds. A cached
+   * projection of `startTick` when that is present.
+   */
+  start: number;
 
   /**
    * Position on timeline in ticks (authoritative when present).
-   * When set, startSample is a derived cache recomputed from startTick via TempoMap.
-   * Optional for backwards compatibility — engine enriches clips without startTick on ingestion.
+   * When set, `start` is recomputed from it after a tempo change.
+   * Optional: the engine gives a clip without one a tick when it enters.
    */
   startTick?: number;
 
-  /** Duration of this clip (in samples) - how much of the audio buffer to play */
-  durationSamples: number;
+  /** How much of the audio plays, in seconds */
+  duration: number;
 
-  /** Offset into the audio buffer where playback starts (in samples) - the "trim start" point */
-  offsetSamples: number;
-
-  /**
-   * Sample rate for this clip's audio.
-   * Required when audioBuffer is not provided (for peaks-first rendering).
-   * When audioBuffer is present, this should match audioBuffer.sampleRate.
-   */
-  sampleRate: number;
+  /** Where in the audio playing starts, in seconds: the "trim start" point */
+  offset: number;
 
   /**
-   * Total duration of the source audio in samples.
-   * Required when audioBuffer is not provided (for trim bounds calculation).
-   * When audioBuffer is present, this should equal audioBuffer.length.
+   * Length of the whole source audio, in seconds (the bound of a trim).
+   * With an `audioBuffer` it is the buffer's duration; an arrangement fills
+   * a missing one from the buffer or the peaks.
    */
-  sourceDurationSamples: number;
+  sourceDuration: number;
 
   /** Optional fade in effect */
   fadeIn?: Fade;
@@ -197,9 +194,14 @@ export type ArrangementTrack = Omit<ClipTrack, 'clips'> & {
   clips: (AudioClip | LoadingClip)[];
 };
 
-/** True for a clip whose audio is not loaded yet (it has no `sampleRate`). */
+/**
+ * True for a clip whose audio is still to be loaded: it names a `src` and
+ * has neither an `audioBuffer` nor `midiNotes`. A clip with peaks, no audio
+ * and no `src` is a loaded clip without audio.
+ */
 export function isLoadingClip(clip: AudioClip | LoadingClip): clip is LoadingClip {
-  return !('sampleRate' in clip) || clip.sampleRate == null;
+  const held = clip as Partial<AudioClip>;
+  return clip.src != null && held.audioBuffer == null && held.midiNotes == null;
 }
 
 /** What a track holds: audio clips or MIDI clips. A track never holds both. */
@@ -262,88 +264,32 @@ export interface ClipTrack {
 }
 
 /**
- * Represents the entire timeline/project
- */
-export interface Timeline {
-  /** All tracks in the timeline */
-  tracks: ClipTrack[];
-
-  /** Total timeline duration in seconds */
-  duration: number;
-
-  /** Sample rate for all audio (typically 44100 or 48000) */
-  sampleRate: number;
-
-  /** Optional project name */
-  name?: string;
-
-  /** Optional tempo (BPM) for grid snapping */
-  tempo?: number;
-
-  /** Optional time signature for grid snapping */
-  timeSignature?: {
-    numerator: number;
-    denominator: number;
-  };
-}
-
-/**
- * Options for creating a new audio clip (using sample counts)
+ * Options for creating a new audio clip.
  *
- * Either audioBuffer OR (sampleRate + sourceDurationSamples + waveformData) must be provided.
- * Providing waveformData without audioBuffer enables peaks-first rendering.
- */
-export interface CreateClipOptions {
-  /** Audio buffer - optional for peaks-first rendering */
-  audioBuffer?: AudioBuffer;
-  startSample: number; // Position on timeline (in samples)
-  startTick?: number; // Timeline position in ticks (optional)
-  durationSamples?: number; // Defaults to full buffer/source duration (in samples)
-  offsetSamples?: number; // Defaults to 0
-  gain?: number; // Defaults to 1.0
-  name?: string;
-  color?: string;
-  fadeIn?: Fade;
-  fadeOut?: Fade;
-  /** Pre-computed waveform data from waveform-data.js (e.g., from BBC audiowaveform) */
-  waveformData?: WaveformDataObject;
-  /** Sample rate - required if audioBuffer not provided */
-  sampleRate?: number;
-  /** Total source audio duration in samples - required if audioBuffer not provided */
-  sourceDurationSamples?: number;
-  /** MIDI note data — passed through to the created AudioClip */
-  midiNotes?: MidiNoteData[];
-  /** MIDI channel (0-indexed). Channel 9 = GM percussion. */
-  midiChannel?: number;
-  /** MIDI program number (0-127). GM instrument for SoundFont playback. */
-  midiProgram?: number;
-  /** The source this clip was loaded from — passed through to the created AudioClip */
-  src?: ClipSource;
-}
-
-/**
- * Options for creating a new audio clip (using seconds for convenience)
- *
- * Either audioBuffer OR (sampleRate + sourceDuration + waveformData) must be provided.
- * Providing waveformData without audioBuffer enables peaks-first rendering.
+ * Either `audioBuffer`, or `sourceDuration`, or `waveformData` must be
+ * provided: one of them says how long the source is. `waveformData` without
+ * `audioBuffer` draws the peaks before the audio is there.
  */
 export interface CreateClipOptionsSeconds {
   /** Audio buffer - optional for peaks-first rendering */
   audioBuffer?: AudioBuffer;
-  startTime: number; // Position on timeline (in seconds)
-  startTick?: number; // Timeline position in ticks (optional)
-  duration?: number; // Defaults to full buffer/source duration (in seconds)
-  offset?: number; // Defaults to 0 (in seconds)
-  gain?: number; // Defaults to 1.0
+  /** Position on the timeline, in seconds */
+  start: number;
+  /** Timeline position in ticks (optional) */
+  startTick?: number;
+  /** Defaults to the whole source, in seconds */
+  duration?: number;
+  /** Defaults to 0, in seconds */
+  offset?: number;
+  /** Defaults to 1.0 */
+  gain?: number;
   name?: string;
   color?: string;
   fadeIn?: Fade;
   fadeOut?: Fade;
   /** Pre-computed waveform data from waveform-data.js (e.g., from BBC audiowaveform) */
   waveformData?: WaveformDataObject;
-  /** Sample rate - required if audioBuffer not provided */
-  sampleRate?: number;
-  /** Total source audio duration in seconds - required if audioBuffer not provided */
+  /** Length of the source in seconds - required if neither audioBuffer nor waveformData is given */
   sourceDuration?: number;
   /** MIDI note data — passed through to the created AudioClip */
   midiNotes?: MidiNoteData[];
@@ -351,43 +297,27 @@ export interface CreateClipOptionsSeconds {
   midiChannel?: number;
   /** MIDI program number (0-127). GM instrument for SoundFont playback. */
   midiProgram?: number;
-  /** The source this clip was loaded from — passed through to the created AudioClip */
+  /** The source the audio came from, when it is known */
   src?: ClipSource;
 }
 
 /**
- * Options for creating a new audio clip from tick position.
- * startTick is authoritative; startSample is derived.
+ * Options for creating a new audio clip from a tick position.
+ * `startTick` is authoritative; `start` is derived from it.
  *
  * Provide either:
  * - ticksToSeconds callback (for variable-tempo / multi-tempo), or
  * - bpm + ppqn (for single-tempo convenience)
  */
-export interface CreateClipOptionsTicks {
+export interface CreateClipOptionsTicks extends Omit<CreateClipOptionsSeconds, 'start'> {
   startTick: number;
   ticksToSeconds?: (tick: number) => number;
   bpm?: number;
   ppqn?: number;
-  audioBuffer?: AudioBuffer;
-  durationSamples?: number;
-  offsetSamples?: number;
-  gain?: number;
-  name?: string;
-  color?: string;
-  fadeIn?: Fade;
-  fadeOut?: Fade;
-  waveformData?: WaveformDataObject;
-  sampleRate?: number;
-  sourceDurationSamples?: number;
-  midiNotes?: MidiNoteData[];
-  midiChannel?: number;
-  midiProgram?: number;
-  /** The source this clip was loaded from — passed through to the created AudioClip */
-  src?: ClipSource;
 }
 
 export function createClipFromTicks(options: CreateClipOptionsTicks): AudioClip {
-  const { startTick, ticksToSeconds, bpm, ppqn } = options;
+  const { startTick, ticksToSeconds, bpm, ppqn, ...rest } = options;
 
   if (startTick < 0) {
     throw new Error('createClipFromTicks: startTick must be non-negative');
@@ -404,33 +334,7 @@ export function createClipFromTicks(options: CreateClipOptionsTicks): AudioClip 
     );
   }
 
-  const sampleRate =
-    options.audioBuffer?.sampleRate ?? options.sampleRate ?? options.waveformData?.sample_rate;
-  if (sampleRate === undefined) {
-    throw new Error('createClipFromTicks: sampleRate is required when audioBuffer is not provided');
-  }
-
-  const startSample = Math.round(toSeconds(startTick) * sampleRate);
-
-  return createClip({
-    audioBuffer: options.audioBuffer,
-    startSample,
-    startTick,
-    durationSamples: options.durationSamples,
-    offsetSamples: options.offsetSamples,
-    gain: options.gain,
-    name: options.name,
-    color: options.color,
-    fadeIn: options.fadeIn,
-    fadeOut: options.fadeOut,
-    waveformData: options.waveformData,
-    sampleRate: options.sampleRate,
-    sourceDurationSamples: options.sourceDurationSamples,
-    midiNotes: options.midiNotes,
-    midiChannel: options.midiChannel,
-    midiProgram: options.midiProgram,
-    src: options.src,
-  });
+  return createClipFromSeconds({ ...rest, start: toSeconds(startTick), startTick });
 }
 
 /**
@@ -452,18 +356,17 @@ export interface CreateTrackOptions {
 }
 
 /**
- * Creates a new AudioClip with sensible defaults (using sample counts)
+ * Creates a new AudioClip. Times are seconds and are kept as given.
  *
- * For peaks-first rendering (no audioBuffer), sampleRate and sourceDurationSamples can be:
- * - Provided explicitly via options
- * - Derived from waveformData (sample_rate and duration properties)
+ * Without an `audioBuffer` (peaks first, MIDI) the length of the source comes
+ * from `sourceDuration`, else from `waveformData.duration`.
  */
-export function createClip(options: CreateClipOptions): AudioClip {
+export function createClipFromSeconds(options: CreateClipOptionsSeconds): AudioClip {
   const {
     audioBuffer,
-    startSample,
+    start,
     startTick,
-    offsetSamples = 0,
+    offset = 0,
     gain = 1.0,
     name,
     color,
@@ -476,23 +379,11 @@ export function createClip(options: CreateClipOptions): AudioClip {
     src,
   } = options;
 
-  // Determine sample rate: audioBuffer > explicit option > waveformData
-  const sampleRate = audioBuffer?.sampleRate ?? options.sampleRate ?? waveformData?.sample_rate;
-
-  // Determine source duration: audioBuffer > explicit option > waveformData (converted to samples)
-  const sourceDurationSamples =
-    audioBuffer?.length ??
-    options.sourceDurationSamples ??
-    (waveformData && sampleRate ? Math.ceil(waveformData.duration * sampleRate) : undefined);
-
-  if (sampleRate === undefined) {
+  // The source's length: audioBuffer > explicit option > waveformData
+  const sourceDuration = audioBuffer?.duration ?? options.sourceDuration ?? waveformData?.duration;
+  if (sourceDuration === undefined) {
     throw new Error(
-      'createClip: sampleRate is required when audioBuffer is not provided (can use waveformData.sample_rate)'
-    );
-  }
-  if (sourceDurationSamples === undefined) {
-    throw new Error(
-      'createClip: sourceDurationSamples is required when audioBuffer is not provided (can use waveformData.duration)'
+      'createClipFromSeconds: sourceDuration is required when audioBuffer is not provided (can use waveformData.duration)'
     );
   }
 
@@ -508,18 +399,15 @@ export function createClip(options: CreateClipOptions): AudioClip {
     );
   }
 
-  // Default duration to full source duration
-  const durationSamples = options.durationSamples ?? sourceDurationSamples;
-
   return {
     id: generateId(),
     audioBuffer,
-    startSample,
+    start,
     startTick,
-    durationSamples,
-    offsetSamples,
-    sampleRate,
-    sourceDurationSamples,
+    // Default: the whole source
+    duration: options.duration ?? sourceDuration,
+    offset,
+    sourceDuration,
     gain,
     name,
     color,
@@ -531,89 +419,6 @@ export function createClip(options: CreateClipOptions): AudioClip {
     midiProgram,
     ...(src !== undefined ? { src } : {}),
   };
-}
-
-/**
- * Creates a new AudioClip from time-based values (convenience function)
- * Converts seconds to samples using the audioBuffer's sampleRate or explicit sampleRate
- *
- * For peaks-first rendering (no audioBuffer), sampleRate and sourceDuration can be:
- * - Provided explicitly via options
- * - Derived from waveformData (sample_rate and duration properties)
- */
-export function createClipFromSeconds(options: CreateClipOptionsSeconds): AudioClip {
-  const {
-    audioBuffer,
-    startTime,
-    offset = 0,
-    gain = 1.0,
-    name,
-    color,
-    fadeIn,
-    fadeOut,
-    waveformData,
-    midiNotes,
-    midiChannel,
-    midiProgram,
-    src,
-  } = options;
-
-  // Determine sample rate: audioBuffer > explicit option > waveformData
-  const sampleRate = audioBuffer?.sampleRate ?? options.sampleRate ?? waveformData?.sample_rate;
-  if (sampleRate === undefined) {
-    throw new Error(
-      'createClipFromSeconds: sampleRate is required when audioBuffer is not provided (can use waveformData.sample_rate)'
-    );
-  }
-
-  // Determine source duration: audioBuffer > explicit option > waveformData
-  const sourceDuration = audioBuffer?.duration ?? options.sourceDuration ?? waveformData?.duration;
-  if (sourceDuration === undefined) {
-    throw new Error(
-      'createClipFromSeconds: sourceDuration is required when audioBuffer is not provided (can use waveformData.duration)'
-    );
-  }
-
-  // Note: audioBuffer and waveformData may have different sample rates (e.g., Opus at 48000
-  // decoded on 44100 hardware). This is expected — callers fall back to worker to recompute peaks.
-
-  // Default clip duration to full source duration
-  const duration = options.duration ?? sourceDuration;
-
-  const offsetSamples = Math.round(offset * sampleRate);
-  // What createClip will hold as the source's length: the buffer's own
-  // length first (ceil of its float duration can be one more).
-  const sourceSamples = audioBuffer?.length ?? Math.ceil(sourceDuration * sampleRate);
-  // The rounded end minus the rounded start (#859): clips that touch in
-  // seconds touch in samples. That can be one sample longer than the
-  // duration rounded by itself; where the old length fitted in the source,
-  // the new one is kept inside it, and a length that already ran past the
-  // source (or an offset past its end) is left as it was, within a sample.
-  const alone = Math.round(duration * sampleRate);
-  const rest = sourceSamples - offsetSamples;
-  const durationSamples = Math.min(
-    durationSamplesFromSeconds(startTime, duration, sampleRate),
-    Math.max(rest, alone)
-  );
-  return createClip({
-    audioBuffer,
-    startSample: Math.round(startTime * sampleRate),
-    startTick: options.startTick,
-    durationSamples,
-    offsetSamples,
-    sampleRate,
-    sourceDurationSamples: Math.ceil(sourceDuration * sampleRate),
-    gain,
-    name,
-    color,
-    fadeIn,
-    fadeOut,
-    waveformData,
-    midiNotes,
-    midiChannel,
-    midiProgram,
-    src,
-  });
 }
 
 /**
@@ -651,38 +456,6 @@ export function createTrack(options: CreateTrackOptions): ClipTrack {
 }
 
 /**
- * Creates a new Timeline with sensible defaults
- */
-export function createTimeline(
-  tracks: ClipTrack[],
-  sampleRate: number = 44100,
-  options?: {
-    name?: string;
-    tempo?: number;
-    timeSignature?: { numerator: number; denominator: number };
-  }
-): Timeline {
-  // Calculate total duration from all clips across all tracks (in seconds)
-  const durationSamples = tracks.reduce((maxSamples, track) => {
-    const trackSamples = track.clips.reduce((max, clip) => {
-      return Math.max(max, clip.startSample + clip.durationSamples);
-    }, 0);
-    return Math.max(maxSamples, trackSamples);
-  }, 0);
-
-  const duration = durationSamples / sampleRate;
-
-  return {
-    tracks,
-    duration,
-    sampleRate,
-    name: options?.name,
-    tempo: options?.tempo,
-    timeSignature: options?.timeSignature,
-  };
-}
-
-/**
  * Generates a unique ID for clips and tracks
  */
 function generateId(): string {
@@ -707,79 +480,4 @@ export interface MidiNoteData {
   velocity: number;
   /** MIDI channel (0-indexed). Channel 9 = GM percussion. Enables per-note routing in flattened tracks. */
   channel?: number;
-}
-
-/**
- * Utility: Get all clips within a sample range
- */
-export function getClipsInRange(
-  track: ClipTrack,
-  startSample: number,
-  endSample: number
-): AudioClip[] {
-  return track.clips.filter((clip) => {
-    const clipEnd = clip.startSample + clip.durationSamples;
-    // Clip overlaps with range if:
-    // - Clip starts before range ends AND
-    // - Clip ends after range starts
-    return clip.startSample < endSample && clipEnd > startSample;
-  });
-}
-
-/**
- * Utility: Get all clips at a specific sample position
- */
-export function getClipsAtSample(track: ClipTrack, sample: number): AudioClip[] {
-  return track.clips.filter((clip) => {
-    const clipEnd = clip.startSample + clip.durationSamples;
-    return sample >= clip.startSample && sample < clipEnd;
-  });
-}
-
-/**
- * Utility: Check if two clips overlap
- */
-export function clipsOverlap(clip1: AudioClip, clip2: AudioClip): boolean {
-  const clip1End = clip1.startSample + clip1.durationSamples;
-  const clip2End = clip2.startSample + clip2.durationSamples;
-
-  return clip1.startSample < clip2End && clip1End > clip2.startSample;
-}
-
-/**
- * Utility: Sort clips by startSample
- */
-export function sortClipsByTime(clips: AudioClip[]): AudioClip[] {
-  return [...clips].sort((a, b) => a.startSample - b.startSample);
-}
-
-/**
- * Utility: Find gaps between clips (silent regions)
- */
-export interface Gap {
-  startSample: number;
-  endSample: number;
-  durationSamples: number;
-}
-
-export function findGaps(track: ClipTrack): Gap[] {
-  if (track.clips.length === 0) return [];
-
-  const sorted = sortClipsByTime(track.clips);
-  const gaps: Gap[] = [];
-
-  for (let i = 0; i < sorted.length - 1; i++) {
-    const currentClipEnd = sorted[i].startSample + sorted[i].durationSamples;
-    const nextClipStart = sorted[i + 1].startSample;
-
-    if (nextClipStart > currentClipEnd) {
-      gaps.push({
-        startSample: currentClipEnd,
-        endSample: nextClipStart,
-        durationSamples: nextClipStart - currentClipEnd,
-      });
-    }
-  }
-
-  return gaps;
 }
