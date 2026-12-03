@@ -1200,7 +1200,7 @@ editor.addEventListener('daw-effect-bypass', (e) => {
 
 ### Offline Rendering / WAV Export
 
-`editor.exportAudio()` renders offline through all effect chains (per-track + master), producing identical output to real-time playback:
+`editor.exportAudio()` renders offline through all effect chains (per-track + master) and the clips' fades, as real-time playback on the native adapter plays them (the Tone adapter schedules fades with its own code, which differs for fades longer than the clip and for a start inside a non-linear fade):
 
 ```typescript
 interface ExportOptions {
@@ -1613,7 +1613,7 @@ An element is linked to the arrangement by id (`trackEl.trackId`, `clipEl.clipId
 | **live** | The arrangement played holds the id | The arrangement (`name`, `volume`, `pan`, `muted`, `soloed`, `kind`; `start`, `duration`, `offset`, `gain`, `name`, the MIDI fields) | A request to the arrangement, synchronous, one undo step (mix changes in one synchronous run are one step); the attribute keeps what the page wrote |
 | **detached** | The editor took it and the arrangement no longer holds its id (a removal made through the arrangement, or a Redo of one; a refusal; for a `<daw-clip>`, an Undo back to a state where its clip would overlap another clip of the track, which a Redo undoes: #994, D5), or a handed-in arrangement is set. An Undo never takes out a page element's arrival: what the page adds is not an undo step (#994) | The declaration | Changes nothing in the arrangement and logs a warning; an attribute change still updates the declaration. The element carries `:state(detached)`; an Undo of the removal makes it live again (for a handed-in arrangement: `editor.arrangement = null`) |
 
-`src`, `render-mode`, `spectrogramConfig`, fades and `color` are declaration-only: the arrangement has no field for them (`editor.updateTrack()` changes what is drawn; read it from `editor.tracks`). `kind` is live and cannot change after entry: a later change warns, and the attribute keeps what the page wrote. A `<daw-clip>` is linked to its clip by id wherever it sits, so after an Undo of a move it can sit in another track's element and still be live.
+`src`, `render-mode`, `spectrogramConfig`, fades and `color` are declaration-only: the arrangement has no field for them, or, for fades, the element's values are not carried into the clip's `fadeIn` / `fadeOut` yet (#489) (`editor.updateTrack()` changes what is drawn; read it from `editor.tracks`). `kind` is live and cannot change after entry: a later change warns, and the attribute keeps what the page wrote. A `<daw-clip>` is linked to its clip by id wherever it sits, so after an Undo of a move it can sit in another track's element and still be live.
 
 No element writes an attribute of its own (#976): a reflected property's default is not written onto the markup (Lit's `useDefault`), so removing the attribute goes back to it; a refused value (`kind="MIDI"`, `start="abc"`, `start-tick="abc"`) keeps the page's text (`<daw-annotation>` reflects nothing since #983: its attributes are the declaration, a set from code writes none, and a property set before the upgrade wins over the attribute); `<daw-annotation-track>` and `<daw-annotation>` hide their text with a shadow root that has no slot, not with a `style`. `<daw-editor time-format>` is the starting format only: `editor.timeFormat` (a pick in `<daw-time-format>` too) never writes it.
 
@@ -1756,7 +1756,7 @@ Removal works via `element.remove()` — the editor's MutationObserver detects d
 `<daw-clip>` dispatches `daw-clip-connected` (deferred via `setTimeout(0)` after a connect or a `moveBefore()` move) and `daw-clip-update` (when one of its properties changes after the initial render). The editor's MutationObserver detects clip removals on the `<daw-track>` subtree.
 
 - Appending a `<daw-clip>` to a `<daw-track>` that has entered adds a loading clip to that track (a loaded one for MIDI), with no undo step (#994).
-- Changing `start`, `offset`, `duration`, `gain`, `name` or a MIDI field of a live `<daw-clip>`, as an attribute or a property, is a request to the arrangement made by the element's setter: one undo step. `daw-clip-update` follows as a notification; the editor does not act on it. `fade-in`, `fade-out`, `fade-type` and `color` are declaration-only (fades are not applied yet, #489).
+- Changing `start`, `offset`, `duration`, `gain`, `name` or a MIDI field of a live `<daw-clip>`, as an attribute or a property, is a request to the arrangement made by the element's setter: one undo step. `daw-clip-update` follows as a notification; the editor does not act on it. `fade-in`, `fade-out`, `fade-type` and `color` are declaration-only (the declared fades are not carried into the arrangement yet, #489).
 - Removing a `<daw-clip>` from the DOM removes its clip for good (no undo step, #994) and cleans up per-clip caches.
 
 Changing `src` on a `<daw-clip>` that has entered is **not** supported: remove and re-add the clip instead.
@@ -2396,7 +2396,7 @@ Create `@dawcore/components` package with core elements:
 
 - [x] `<daw-editor>` — engine lifecycle, track management (adapter-pluggable, #378)
 - [x] `<daw-track>` — track declaration via attributes
-- [x] `<daw-clip>` — clip element with src/peaks-src, positioning (fades captured but not yet applied — #489)
+- [x] `<daw-clip>` — clip element with src/peaks-src, positioning (fades captured but not yet carried into the arrangement — #489)
 - [x] Resource dedup — audio once per source by the arrangement, peaks by the editor's `peaks-src` cache
 - [x] `<daw-waveform>` — chunked canvas waveform rendering with virtual scrolling
 - [x] `<daw-playhead>` — animated playhead

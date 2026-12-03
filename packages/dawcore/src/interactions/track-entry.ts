@@ -138,8 +138,8 @@ export function buildMidiClip(clipDesc: ClipDescriptor, sampleRate: number): Aud
 /**
  * The loading clip of an audio clip descriptor (its `clipId` must be set):
  * the source, the times in seconds and the gain. A duration of 0 means the
- * whole source from the offset. Fades are not carried: the load path never
- * applied `<daw-clip>` fades (engine-side fades are #489).
+ * whole source from the offset. Fades are not carried into the arrangement
+ * (#489).
  */
 export function buildLoadingClip(clipDesc: ClipDescriptor & { clipId: string }): LoadingClip {
   return {

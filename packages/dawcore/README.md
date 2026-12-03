@@ -335,7 +335,7 @@ The GUI is created lazily on first open and only destroyed (`destroyGui`) when t
 
 ### Offline Export
 
-`editor.exportAudio(options?)` renders the whole session — clips with their gain and fades, volume/pan, mute/solo, master volume, per-track and master effect chains — on an `OfflineAudioContext` and resolves to an `AudioBuffer` (encode it to WAV/FLAC however you like):
+`editor.exportAudio(options?)` renders the whole session — clips with their gain and fades, volume/pan, mute/solo, master volume, per-track and master effect chains — on an `OfflineAudioContext` and resolves to an `AudioBuffer` (encode it to WAV/FLAC however you like). The fades are those of the arrangement's clips (`fadeIn` / `fadeOut` set through `editor.arrangement`); the `<daw-clip>` `fade-in` / `fade-out` / `fade-type` attributes are not carried into the arrangement yet.
 
 ```javascript
 const buffer = await editor.exportAudio();

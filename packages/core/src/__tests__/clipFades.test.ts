@@ -254,4 +254,255 @@ describe('scheduleClipFades', () => {
     });
     expect(calls).toEqual([{ kind: 'set', value: 0, time: 1 }]);
   });
+
+  it('a start at the very end of the fade-in holds the gain', () => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, {
+      startTime: 5,
+      clipDuration: 4,
+      gain: 0.8,
+      elapsed: 1,
+      fadeIn: { duration: 1, type: 'sCurve' },
+    });
+    expect(calls).toEqual([{ kind: 'set', value: 0.8, time: 5 }]);
+  });
+
+  it('a start at or after the clip end, with a fade-out, is silent', () => {
+    for (const elapsed of [4, 4.5]) {
+      const { param, calls } = recordingParam();
+      scheduleClipFades(param, {
+        startTime: 5,
+        clipDuration: 4,
+        gain: 0.8,
+        elapsed,
+        fadeOut: { duration: 1, type: 'sCurve' },
+      });
+      expect(calls).toEqual([{ kind: 'set', value: 0, time: 5 }]);
+    }
+  });
+
+  it('a negative elapsed is a start at the clip start', () => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, {
+      startTime: 5,
+      clipDuration: 4,
+      gain: 1,
+      elapsed: -0.5,
+      fadeIn: { duration: 1 },
+    });
+    expect(calls).toEqual([
+      { kind: 'set', value: 0, time: 5 },
+      { kind: 'linear', value: 1, time: 6 },
+    ]);
+  });
+
+  it.each([NaN, -1, Infinity, '1' as unknown as number])(
+    'a fade whose duration is %s is no fade',
+    (duration) => {
+      const { param, calls } = recordingParam();
+      scheduleClipFades(param, {
+        startTime: 1,
+        clipDuration: 4,
+        gain: 0.5,
+        fadeIn: { duration, type: 'sCurve' },
+        fadeOut: { duration },
+      });
+      expect(calls).toEqual([{ kind: 'set', value: 0.5, time: 1 }]);
+    }
+  );
+
+  it('a fade-in of infinite length is no fade, and the fade-out still plays', () => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, {
+      startTime: 1,
+      clipDuration: 4,
+      gain: 0.5,
+      fadeIn: { duration: Infinity },
+      fadeOut: { duration: 1 },
+    });
+    expect(calls).toEqual([
+      { kind: 'set', value: 0.5, time: 1 },
+      { kind: 'set', value: 0.5, time: 4 },
+      { kind: 'linear', value: 0, time: 5 },
+    ]);
+  });
+
+  it.each([0, -2])(
+    'a clip of length %s has no room for fades: the gain is held',
+    (clipDuration) => {
+      const { param, calls } = recordingParam();
+      scheduleClipFades(param, {
+        startTime: 1,
+        clipDuration,
+        gain: 0.5,
+        fadeIn: { duration: 1, type: 'sCurve' },
+        fadeOut: { duration: 1 },
+      });
+      expect(calls).toEqual([{ kind: 'set', value: 0.5, time: 1 }]);
+    }
+  );
+
+  it('times that are not finite numbers never reach the param', () => {
+    const fades = { fadeIn: { duration: 1, type: 'sCurve' as const }, fadeOut: { duration: 1 } };
+    for (const bad of [NaN, Infinity]) {
+      const a = recordingParam();
+      scheduleClipFades(a.param, { startTime: 1, clipDuration: bad, gain: 0.5, ...fades });
+      expect(a.calls).toEqual([{ kind: 'set', value: 0.5, time: 1 }]);
+
+      const b = recordingParam();
+      scheduleClipFades(b.param, {
+        startTime: 1,
+        clipDuration: 4,
+        gain: 0.5,
+        elapsed: bad,
+        ...fades,
+      });
+      for (const call of b.calls) expect(Number.isFinite(call.time)).toBe(true);
+
+      const c = recordingParam();
+      scheduleClipFades(c.param, { startTime: bad, clipDuration: 4, gain: 0.5, ...fades });
+      expect(c.calls).toEqual([]);
+    }
+  });
+
+  it('an exponential fade of a clip quieter than the ramp floor is a line, not a rise to the floor', () => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, {
+      startTime: 0,
+      clipDuration: 4,
+      gain: 0.0005,
+      fadeIn: { duration: 1, type: 'exponential' },
+      fadeOut: { duration: 1, type: 'exponential' },
+    });
+    expect(calls).toEqual([
+      { kind: 'set', value: 0, time: 0 },
+      { kind: 'linear', value: 0.0005, time: 1 },
+      { kind: 'set', value: 0.0005, time: 3 },
+      { kind: 'linear', value: 0, time: 4 },
+    ]);
+  });
+
+  describe('a start time already past (`now`)', () => {
+    it('starts the envelope now, as the source does, with the same part of the clip', () => {
+      const { param, calls } = recordingParam();
+      scheduleClipFades(param, {
+        startTime: 5,
+        now: 5.002,
+        clipDuration: 2,
+        gain: 1,
+        fadeIn: { duration: 1, type: 'sCurve' },
+        fadeOut: { duration: 1 },
+      });
+      const [curve] = curves(calls);
+      expect(curve.time).toBe(5.002);
+      expect(curve.duration).toBe(1);
+      // The fade-out follows the moved curve; at 6 it would be inside it.
+      expect(calls[1]).toEqual({ kind: 'set', value: 1, time: 5.002 + 1 });
+    });
+
+    it('changes nothing when the start is still ahead', () => {
+      const { param, calls } = recordingParam();
+      scheduleClipFades(param, { startTime: 5, now: 4.9, clipDuration: 2, gain: 0.5 });
+      expect(calls).toEqual([{ kind: 'set', value: 0.5, time: 5 }]);
+    });
+  });
+
+  // A fade-in's end and the fade-out's start are one time. Computed by two
+  // sums they differ by a rounding step for some inputs, and a browser
+  // refuses an event inside a value curve (and a set before a ramp's end
+  // flattens the ramp).
+  describe('fades that touch never overlap, whatever the numbers', () => {
+    /** Throws as a browser's AudioParam does, and for an event before the one before it. */
+    function strictParam() {
+      let last = -Infinity;
+      let curveEnd = -Infinity;
+      const at = (time: number, what: string) => {
+        if (!Number.isFinite(time)) throw new Error(`${what}: time ${time}`);
+        if (time < curveEnd) throw new Error(`${what} at ${time} is inside a curve to ${curveEnd}`);
+        if (time < last) throw new Error(`${what} at ${time} is before an event at ${last}`);
+        last = time;
+      };
+      const param = {
+        value: 1,
+        setValueAtTime: (_v: number, time: number) => at(time, 'set'),
+        linearRampToValueAtTime: (_v: number, time: number) => at(time, 'linear ramp'),
+        exponentialRampToValueAtTime: (value: number, time: number) => {
+          if (!(value > 0)) throw new Error(`exponential ramp to ${value}`);
+          at(time, 'exponential ramp');
+        },
+        setValueCurveAtTime: (values: Float32Array, time: number, duration: number) => {
+          if (values.length < 2) throw new Error('a curve of fewer than 2 points');
+          if (!(duration > 0)) throw new Error(`a curve of duration ${duration}`);
+          at(time, 'curve');
+          curveEnd = time + duration;
+          last = curveEnd;
+        },
+      };
+      return param as unknown as AudioParam;
+    }
+
+    it('two inputs that failed', () => {
+      expect(() =>
+        scheduleClipFades(strictParam(), {
+          startTime: 0,
+          clipDuration: 2,
+          gain: 2,
+          elapsed: 0.22507936507936507,
+          fadeIn: { duration: 1.0084649357013404, type: 'logarithmic' },
+          fadeOut: { duration: 0.9915350642986596, type: 'linear' },
+        })
+      ).not.toThrow();
+      expect(() =>
+        scheduleClipFades(strictParam(), {
+          startTime: 22.723329134706137,
+          clipDuration: 3.577,
+          gain: 1,
+          elapsed: 2.5346455248526083,
+          fadeIn: { duration: 3.57, type: 'sCurve' },
+          fadeOut: { duration: 0.007, type: 'sCurve' },
+        })
+      ).not.toThrow();
+    });
+
+    it('20000 random schedules', () => {
+      // mulberry32: the same sequence on every run.
+      let seed = 1049;
+      const random = () => {
+        seed = (seed + 0x6d2b79f5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+      const types = ['linear', 'sCurve', 'logarithmic', 'exponential'] as const;
+      const failures: string[] = [];
+      for (let i = 0; i < 20000; i++) {
+        const clipDuration = 0.01 + random() * 6;
+        const fadeIn = random() * clipDuration;
+        // A third touch exactly, a third are longer than the clip, a third leave a gap.
+        const kind = i % 3;
+        const fadeOut =
+          kind === 0
+            ? clipDuration - fadeIn
+            : kind === 1
+              ? clipDuration * (0.5 + random())
+              : random() * (clipDuration - fadeIn);
+        const startTime = random() * 30;
+        const schedule = {
+          startTime,
+          clipDuration,
+          gain: random() < 0.1 ? 0.0004 : 0.05 + random() * 2,
+          elapsed: random() < 0.2 ? 0 : random() * clipDuration * 1.1,
+          now: random() < 0.3 ? startTime + random() * 0.01 : undefined,
+          fadeIn: { duration: fadeIn, type: types[Math.floor(random() * 4)] },
+          fadeOut: { duration: fadeOut, type: types[Math.floor(random() * 4)] },
+        };
+        try {
+          scheduleClipFades(strictParam(), schedule);
+        } catch (err) {
+          failures.push(`${i}: ${String(err)} ${JSON.stringify(schedule)}`);
+        }
+      }
+      expect(failures).toEqual([]);
+    });
+  });
 });

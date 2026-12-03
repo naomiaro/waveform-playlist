@@ -70,6 +70,7 @@ function createMockGainNode() {
       exponentialRampToValueAtTime: vi.fn(),
       setValueCurveAtTime: vi.fn(),
       setValueAtTime: vi.fn(),
+      cancelScheduledValues: vi.fn(),
     },
     connect: vi.fn(),
     disconnect: vi.fn(),
@@ -577,5 +578,136 @@ describe('ClipPlayer fades', () => {
     expect(gain.linearRampToValueAtTime.mock.calls).toEqual([[0, 2]]);
     expect(gain.setValueAtTime.mock.calls).toContainEqual([1, 1.5]);
     expect(gain.setValueAtTime.mock.calls).not.toContainEqual([1, 0.5]);
+  });
+
+  it('a jump into a clip the loop end cuts short keeps the fade-out at the clip end', () => {
+    const { player, gainParam } = setup(
+      makeClip({ durationSamples: 96000, fadeOut: { duration: 0.5 } })
+    );
+    player.setLoopSamples(true, 0 as Sample, 48000 as Sample);
+    player.onPositionJump(960 as Tick); // 0.5s; the source plays 0.5s..1s of the 2s clip
+
+    expect(gainParam().linearRampToValueAtTime.mock.calls).toEqual([[0, 2]]);
+  });
+
+  // Fade lengths and the elapsed part are TIMELINE samples; the clip's
+  // lengths are BUFFER samples. Only two different rates can tell them apart.
+  describe('a 48 kHz buffer on a 44.1 kHz timeline', () => {
+    function setup441(clip: Partial<AudioClip>) {
+      const ctx = createMockAudioContext(44100);
+      const tempoMap = new TempoMap(960, 120);
+      const sampleTimeline = new SampleTimeline(44100);
+      sampleTimeline.setTempoMap(tempoMap);
+      const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+      const full = makeClip({
+        sampleRate: 48000,
+        startSample: 0,
+        durationSamples: 96000, // 2s of 48 kHz audio
+        ...clip,
+      });
+      player.setTracks([makeTrack([full])], new Map([['track-1', createMockTrackNode('t')]]));
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const gainParam = () => (ctx.createGain as any).mock.results[0].value.gain;
+      return { player, gainParam };
+    }
+
+    it('a jump into an sCurve fade-in plays the rest of that curve, in seconds', () => {
+      const { player, gainParam } = setup441({ fadeIn: { duration: 1, type: 'sCurve' } });
+      player.onPositionJump(480 as Tick); // 0.25s
+
+      const gain = gainParam();
+      expect(gain.linearRampToValueAtTime).not.toHaveBeenCalled();
+      const [curve, time, duration] = gain.setValueCurveAtTime.mock.calls[0];
+      expect(time).toBeCloseTo(0.25, 9);
+      expect(duration).toBeCloseTo(0.75, 4);
+      expect(curve[0]).toBeCloseTo(0.1464, 3);
+    });
+
+    it('a jump before a logarithmic fade-out keeps it at the end of the 2s clip', () => {
+      const { player, gainParam } = setup441({ fadeOut: { duration: 0.5, type: 'logarithmic' } });
+      player.onPositionJump(960 as Tick); // 0.5s
+
+      const [curve, time, duration] = gainParam().setValueCurveAtTime.mock.calls[0];
+      expect(time).toBeCloseTo(1.5, 4);
+      expect(duration).toBeCloseTo(0.5, 9);
+      expect(curve[0]).toBeCloseTo(1, 3);
+    });
+
+    it('from the clip start: fades in seconds, the fade-out at the end of the 2s clip', () => {
+      const { player, gainParam } = setup441({
+        fadeIn: { duration: 0.5 },
+        fadeOut: { duration: 0.5 },
+      });
+      player.consume(player.generate(0 as Tick, 960 as Tick)[0]);
+
+      const gain = gainParam();
+      expect(gain.linearRampToValueAtTime.mock.calls[0][1]).toBeCloseTo(0.5, 9);
+      expect(gain.linearRampToValueAtTime.mock.calls[1][1]).toBeCloseTo(2, 9);
+    });
+  });
+
+  it('an event with an elapsed part and no clip length: the clip is the elapsed part plus the source', () => {
+    const clip = makeClip({ durationSamples: 96000 });
+    const { player, gainParam } = setup(clip);
+    player.consume({
+      trackId: 'track-1',
+      clipId: clip.id,
+      audioBuffer: clip.audioBuffer as AudioBuffer,
+      tick: 1920 as Tick, // 1s
+      startSample: 48000 as Sample,
+      offsetSamples: 48000 as Sample,
+      durationSamples: 48000 as Sample, // 1s remains
+      gain: 1,
+      fadeInDurationSamples: 0 as Sample,
+      fadeOutDurationSamples: 24000 as Sample, // 0.5s
+      clipElapsedSamples: 48000 as Sample,
+    });
+
+    // A 2s clip: the fade-out runs from 1.5s to 2s of it, 0.5s after this start.
+    expect(gainParam().linearRampToValueAtTime.mock.calls).toEqual([[0, 2]]);
+    expect(gainParam().setValueAtTime.mock.calls).toContainEqual([1, 1.5]);
+  });
+
+  it('a start already past begins the envelope at the current time, where the source starts', () => {
+    const clip = makeClip({ durationSamples: 96000, fadeIn: { duration: 1, type: 'sCurve' } });
+    const ctx = createMockAudioContext();
+    (ctx as { currentTime: number }).currentTime = 0.2502;
+    const tempoMap = new TempoMap(960, 120);
+    const sampleTimeline = new SampleTimeline(48000);
+    sampleTimeline.setTempoMap(tempoMap);
+    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
+    player.onPositionJump(480 as Tick); // 0.25s, 0.2 ms ago
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const gain = (ctx.createGain as any).mock.results[0].value.gain;
+    expect(gain.setValueCurveAtTime.mock.calls[0][1]).toBe(0.2502);
+  });
+
+  it('a fade the browser refuses does not stop the clip: it plays at its gain, with a warning', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const clip = makeClip({ gain: 0.7, fadeIn: { duration: 0.5, type: 'sCurve' } });
+    const ctx = createMockAudioContext();
+    const gainNode = createMockGainNode();
+    gainNode.gain.setValueCurveAtTime.mockImplementation(() => {
+      throw new DOMException('overlaps', 'NotSupportedError');
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (ctx.createGain as any).mockReturnValue(gainNode);
+    const tempoMap = new TempoMap(960, 120);
+    const sampleTimeline = new SampleTimeline(48000);
+    sampleTimeline.setTempoMap(tempoMap);
+    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
+
+    expect(() => player.consume(player.generate(0 as Tick, 960 as Tick)[0])).not.toThrow();
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const source = (ctx.createBufferSource as any).mock.results[0].value;
+    expect(source.start).toHaveBeenCalled();
+    expect(gainNode.gain.cancelScheduledValues).toHaveBeenCalledWith(0);
+    expect(gainNode.gain.value).toBe(0.7);
+    expect(warn.mock.calls[0][0]).toMatch(/could not schedule the fades of clipId "clip-1"/);
+    warn.mockRestore();
   });
 });

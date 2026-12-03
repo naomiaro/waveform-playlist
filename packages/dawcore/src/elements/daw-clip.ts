@@ -68,8 +68,8 @@ export class DawClipElement extends LitElement {
   }
   @property() color = '';
   /** Fade-in length in seconds, 0 or more; read as `start` is (a typo is
-   *  ignored with a warning: once fades play, #489, a fallback to 0 would
-   *  remove the fade). Declaration only. */
+   *  ignored with a warning: once the attributes are carried into the
+   *  arrangement, #489, a fallback to 0 would remove the fade). Declaration only. */
   @property({ attribute: 'fade-in', noAccessor: true, converter: ATTRIBUTE_TEXT })
   get fadeIn(): number {
     return this._fadeIn;

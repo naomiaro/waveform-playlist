@@ -4774,8 +4774,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * fields (`midiNotes`, `midiChannel`, `midiProgram`): one undo
    * step on the arrangement (#848; a clip still loading changes its loading
    * clip). A `<daw-clip>`'s properties show the change, its attributes do
-   * not. Fades are a `<daw-clip>` declaration only (engine-side fades are
-   * #489): `fadeIn` / `fadeOut` / `fadeType` here change nothing.
+   * not. Fades are a `<daw-clip>` declaration only (they are not carried
+   * into the arrangement, #489): `fadeIn` / `fadeOut` / `fadeType` here
+   * change nothing.
    *
    * Re-decoding (changing `src`) is not supported via this method — remove and
    * re-add the clip instead.
