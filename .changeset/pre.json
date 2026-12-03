@@ -80,6 +80,7 @@
     "effect-prepare-hook",
     "effects-chain-rewire",
     "effects-shared-audio-context",
+    "empty-grid-height-source",
     "engine-disposed-on-unmount",
     "engine-split-left-id-keep-adapter",
     "engine-validate-numbers",
