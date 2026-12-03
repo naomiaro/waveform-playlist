@@ -70,7 +70,7 @@ A clip held sample counts and the sample rate they were counted at. A clip built
 **Find:** each name as a whole word, in TypeScript and JavaScript, in tests, and in saved projects (JSON):
 
 ```bash
-grep -rnwE 'startSample|durationSamples|offsetSamples|sourceDurationSamples|deltaSamples|atSample|createClip|startTime|clipStartTime|clipEndTime|clipOffsetTime|clipDurationTime|minDurationSamples' src
+grep -rnwE 'startSample|durationSamples|offsetSamples|sourceDurationSamples|deltaSamples|atSample|createClip|startTime|clipStartTime|clipEndTime|clipOffsetTime|clipDurationTime|minDurationSamples|createTimeline|Timeline|fadeInDurationSamples|fadeOutDurationSamples' src
 ```
 
 The pattern also finds four names that stay: `startSample` and `durationSamples` on the view's records (`ClipPeaks`, the `Clip` component's props, the drag data, `recordingState.startSample`), which are samples of the view and are described below; `startTime` as the parameter of `play(startTime?)`; and `startTime` in the options of `<daw-editor>`'s `loadMidi()` and `exportAudio()`.
@@ -93,6 +93,8 @@ The pattern also finds four names that stay: `startSample` and `durationSamples`
 | `engine.getClipBounds()` → `{ startSample, durationSamples, offsetSamples, sourceDurationSamples }` | `{ start, duration, offset, sourceDuration }`, seconds |
 | `constrainClipDrag(clip, deltaSamples, …)`, `constrainBoundaryTrim(clip, deltaSamples, boundary, sortedClips, clipIndex, minDurationSamples)`, `canSplitAt(clip, sample, minDurationSamples)`, `splitClip(clip, splitSample)` (engine's pure operations) | the same functions in seconds; the minimum is `MIN_CLIP_DURATION_SECONDS` (0.1) from `@waveform-playlist/core` |
 | `carveClipRange(clips, rangeStart, rangeEnd)` with a range in samples | the range in seconds |
+| `createTimeline(tracks, sampleRate)` and the type `Timeline` (core) | removed: no package read them. A timeline's length is the latest clip end, `Math.max(...clips.map((c) => c.start + c.duration))`; under the provider it is `useTimeline().duration` |
+| `@dawcore/transport`'s `ClipEvent`: `startSample`, `offsetSamples`, `durationSamples`, `fadeInDurationSamples`, `fadeOutDurationSamples` | `start`, `offset`, `duration`, `fadeInDuration`, `fadeOutDuration`, seconds |
 | `<daw-editor>` events `daw-clip-move` and `daw-clip-trim`: `detail.deltaSamples` | `detail.delta`, seconds |
 | `<daw-editor>` event `daw-recording-complete`: `detail.startSample`, `detail.durationSamples`, `detail.offsetSamples` | `detail.start`, `detail.duration`, `detail.offset`, seconds |
 | `editor.startRecording(stream, { startSample })` (dawcore's `RecordingOptions`) | `{ start }`, seconds |
