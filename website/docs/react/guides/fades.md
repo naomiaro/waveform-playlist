@@ -142,6 +142,8 @@ interface Fade {
 
 **For fade out:** The fade ends at the end of the clip, starting `duration` seconds before the clip ends.
 
+Playback that starts inside a fade (a seek, a loop) continues it from where it had got to, on the same curve. A fade-in and a fade-out that together are longer than the clip are both shortened in proportion, so they meet and do not overlap. Playback and export place the fades by the same code.
+
 ## Fade Type Comparison
 
 | Type | Fade In | Fade Out | Use Case |

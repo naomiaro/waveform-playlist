@@ -1,4 +1,4 @@
-import { scheduleClipFades } from '@waveform-playlist/core';
+import { scheduleLiveClipFades } from '@waveform-playlist/core';
 import type { PlayoutTrack, AudioClip, FadeType } from '@waveform-playlist/core';
 import type { Tick, Sample, SchedulerEvent, SchedulerListener } from '../types';
 import type { SampleTimeline } from '../timeline/sample-timeline';
@@ -220,7 +220,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     gainNode.gain.value = event.gain;
 
     // The fades (AudioParam scheduling uses AudioContext time), by the same
-    // function dawcore's offline export uses. Fade durations and the elapsed
+    // function every other player and export uses. Fade durations and the elapsed
     // part are packed as TIMELINE samples (see generate() and
     // onPositionJump()). The fades are placed against the WHOLE clip, so a
     // source that starts mid-clip continues them, and one cut at the loop
@@ -229,10 +229,14 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     // and envelope alike.
     const timelineRate = this._sampleTimeline.sampleRate;
     const elapsedSeconds = (event.clipElapsedSamples ?? 0) / timelineRate;
-    const scheduleFades = (): void =>
-      scheduleClipFades(gainNode.gain, {
+    // A schedule the browser refuses is tried once more, and a clip whose
+    // fades cannot be scheduled plays at its gain without them, so one clip
+    // cannot stop `play()` or the rest of a pass (`scheduleLiveClipFades`).
+    scheduleLiveClipFades(
+      gainNode.gain,
+      this._audioContext,
+      {
         startTime: when,
-        now: this._audioContext.currentTime,
         clipDuration:
           event.clipDurationSamples !== undefined
             ? event.clipDurationSamples / bufferRate
@@ -241,32 +245,9 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
         elapsed: elapsedSeconds,
         fadeIn: { duration: event.fadeInDurationSamples / timelineRate, type: event.fadeInType },
         fadeOut: { duration: event.fadeOutDurationSamples / timelineRate, type: event.fadeOutType },
-      });
-    try {
-      scheduleFades();
-    } catch {
-      // In Chromium `currentTime` advances within one task (run: Chromium
-      // 158, a live context, 0.24 to 0.32 across an 80 ms loop; by the spec
-      // it holds still). So the browser can clamp a late value curve to a
-      // later time than the `now` read above, into the event after it, and
-      // refuse that event (read, not run). Once more, from a clean param
-      // and a fresh `currentTime`.
-      gainNode.gain.cancelScheduledValues(0);
-      try {
-        scheduleFades();
-      } catch (err) {
-        // A fade the browser refuses must not stop the clip, or the clips
-        // after it in the same pass: it plays at its gain, without fades.
-        console.warn(
-          '[waveform-playlist] ClipPlayer.consume: could not schedule the fades of clipId "' +
-            event.clipId +
-            '" — it plays without them: ' +
-            String(err)
-        );
-        // With nothing scheduled the param is at its value, the clip's gain.
-        gainNode.gain.cancelScheduledValues(0);
-      }
-    }
+      },
+      'clipId "' + event.clipId + '"'
+    );
 
     source.connect(gainNode);
     gainNode.connect(trackNode.input);

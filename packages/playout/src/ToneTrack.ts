@@ -10,8 +10,7 @@ import {
 import {
   Track,
   gainToDb,
-  applyFadeIn,
-  applyFadeOut,
+  scheduleLiveClipFades,
   createPanStage,
   type DecidedPanLaw,
   type Fade,
@@ -411,13 +410,13 @@ export class ToneTrack {
           );
           // Schedule the clip's fade envelope for this play cycle — without
           // it the clip plays at flat gain until the next play().
-          this.scheduleFades(scheduled, audioContextTime, clipInfo.offset + Math.max(0, elapsed));
+          this.scheduleFades(scheduled, audioContextTime, Math.max(0, elapsed));
         } else if (absClipStart >= transportOffset) {
           // Clip starts later this cycle: its schedule callback will create
           // the source, but fades were prepared at play() — before this clip
           // existed. Schedule them now at the clip's future start time.
           const delay = absClipStart - transportOffset;
-          this.scheduleFades(scheduled, audioContextTime + delay, clipInfo.offset);
+          this.scheduleFades(scheduled, audioContextTime + delay);
         }
       }
     }
@@ -457,83 +456,28 @@ export class ToneTrack {
   }
 
   /**
-   * Schedule fade envelopes for a clip at the given AudioContext time.
-   * Uses native GainNode.gain (AudioParam) directly — no _param workaround needed.
+   * Schedule a clip's fade envelope for one start of its source, with core's
+   * scheduler (the one the native player and the exports use), on the native
+   * `GainNode.gain` of the clip's fade node.
+   *
+   * @param startTime - AudioContext time at which the source starts.
+   * @param elapsed - Seconds of the clip already past at that start.
    */
-  private scheduleFades(
-    scheduled: ScheduledClip,
-    clipStartTime: number,
-    clipOffset: number = 0
-  ): void {
+  private scheduleFades(scheduled: ScheduledClip, startTime: number, elapsed: number = 0): void {
     const { clipInfo, fadeGainNode } = scheduled;
-    const audioParam = fadeGainNode.gain;
-
-    // Cancel any previous automation
-    audioParam.cancelScheduledValues(0);
-
-    // Calculate how much of the clip we're skipping (for seeking)
-    const skipTime = clipOffset - clipInfo.offset;
-
-    // Apply fade in if it exists and we haven't skipped past it
-    if (clipInfo.fadeIn && skipTime < clipInfo.fadeIn.duration) {
-      const fadeInDuration = clipInfo.fadeIn.duration;
-
-      if (skipTime <= 0) {
-        applyFadeIn(
-          audioParam,
-          clipStartTime,
-          fadeInDuration,
-          clipInfo.fadeIn.type || 'linear',
-          0,
-          clipInfo.gain
-        );
-      } else {
-        const remainingFadeDuration = fadeInDuration - skipTime;
-        const fadeProgress = skipTime / fadeInDuration;
-        const startValue = clipInfo.gain * fadeProgress;
-        applyFadeIn(
-          audioParam,
-          clipStartTime,
-          remainingFadeDuration,
-          clipInfo.fadeIn.type || 'linear',
-          startValue,
-          clipInfo.gain
-        );
-      }
-    } else {
-      audioParam.setValueAtTime(clipInfo.gain, clipStartTime);
-    }
-
-    // Apply fade out if it exists
-    if (clipInfo.fadeOut) {
-      const fadeOutStart = clipInfo.duration - clipInfo.fadeOut.duration;
-      const fadeOutStartInClip = fadeOutStart - skipTime;
-
-      if (fadeOutStartInClip > 0) {
-        const absoluteFadeOutStart = clipStartTime + fadeOutStartInClip;
-        applyFadeOut(
-          audioParam,
-          absoluteFadeOutStart,
-          clipInfo.fadeOut.duration,
-          clipInfo.fadeOut.type || 'linear',
-          clipInfo.gain,
-          0
-        );
-      } else if (fadeOutStartInClip > -clipInfo.fadeOut.duration) {
-        const elapsedFadeOut = -fadeOutStartInClip;
-        const remainingFadeDuration = clipInfo.fadeOut.duration - elapsedFadeOut;
-        const fadeProgress = elapsedFadeOut / clipInfo.fadeOut.duration;
-        const startValue = clipInfo.gain * (1 - fadeProgress);
-        applyFadeOut(
-          audioParam,
-          clipStartTime,
-          remainingFadeDuration,
-          clipInfo.fadeOut.type || 'linear',
-          startValue,
-          0
-        );
-      }
-    }
+    scheduleLiveClipFades(
+      fadeGainNode.gain,
+      getContext(),
+      {
+        startTime,
+        clipDuration: clipInfo.duration,
+        gain: clipInfo.gain,
+        elapsed,
+        fadeIn: clipInfo.fadeIn,
+        fadeOut: clipInfo.fadeOut,
+      },
+      'a clip of track "' + this.id + '"'
+    );
   }
 
   /**
@@ -549,12 +493,11 @@ export class ToneTrack {
 
       if (transportOffset >= absClipStart) {
         // Mid-clip: playing now
-        const clipOffset = transportOffset - absClipStart + scheduled.clipInfo.offset;
-        this.scheduleFades(scheduled, when, clipOffset);
+        this.scheduleFades(scheduled, when, transportOffset - absClipStart);
       } else {
         // Clip starts later
         const delay = absClipStart - transportOffset;
-        this.scheduleFades(scheduled, when + delay, scheduled.clipInfo.offset);
+        this.scheduleFades(scheduled, when + delay);
       }
     });
   }

@@ -4,7 +4,16 @@ export * from './utils';
 export * from './clipTimeHelpers';
 export * from './trackKind';
 export * from './spectrogramCanvasId';
-export * from './fades';
+// Named, not `export *`: `fades.ts` also holds what `clipFades.ts` shares with it.
+export {
+  linearCurve,
+  exponentialCurve,
+  sCurveCurve,
+  logarithmicCurve,
+  generateCurve,
+  applyFadeIn,
+  applyFadeOut,
+} from './fades';
 export * from './clipFades';
 export * from './keyboard';
 export * from './probeRangeSupport';

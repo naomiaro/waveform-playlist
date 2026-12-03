@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { scheduleClipFades } from '../clipFades';
+import { describe, it, expect, vi } from 'vitest';
+import { scheduleClipFades, scheduleLiveClipFades } from '../clipFades';
 import { generateCurve } from '../fades';
 
 type Call =
@@ -157,6 +157,10 @@ describe('scheduleClipFades', () => {
       const [curve] = curves(calls);
       expect(curve.time).toBe(5);
       expect(curve.duration).toBeCloseTo(0.75, 9);
+      // The rest starts on the curve's point at or before the start: point
+      // 2499 of 10000 (0.25 × 9999 = 2499.75), so 7501 points remain.
+      expect(curve.values).toHaveLength(7501);
+      expect(curve.values[0]).toBe(Math.fround(generateCurve('sCurve', 10000, true)[2499] * 0.5));
       // A quarter of the way through an sCurve: about 0.146 of the gain, not 0.25 of it.
       expect(curve.values[0]).toBeCloseTo(0.5 * 0.1464, 3);
       const last = curve.values[curve.values.length - 1];
@@ -345,9 +349,11 @@ describe('scheduleClipFades', () => {
   it('times that are not finite numbers never reach the param', () => {
     const fades = { fadeIn: { duration: 1, type: 'sCurve' as const }, fadeOut: { duration: 1 } };
     for (const bad of [NaN, Infinity]) {
-      const a = recordingParam();
-      scheduleClipFades(a.param, { startTime: 1, clipDuration: bad, gain: 0.5, ...fades });
-      expect(a.calls).toEqual([{ kind: 'set', value: 0.5, time: 1 }]);
+      if (Number.isNaN(bad)) {
+        const a = recordingParam();
+        scheduleClipFades(a.param, { startTime: 1, clipDuration: bad, gain: 0.5, ...fades });
+        expect(a.calls).toEqual([{ kind: 'set', value: 0.5, time: 1 }]);
+      }
 
       const b = recordingParam();
       scheduleClipFades(b.param, {
@@ -554,4 +560,162 @@ describe('scheduleClipFades', () => {
       expect(failures).toEqual([]);
     });
   });
+});
+
+describe('a clip with no end (`clipDuration: Infinity`, a stream)', () => {
+  it('plays its fade-in and has no fade-out', () => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, {
+      startTime: 2,
+      clipDuration: Infinity,
+      gain: 1,
+      fadeIn: { duration: 0.5 },
+      fadeOut: { duration: 1, type: 'sCurve' },
+    });
+    expect(calls).toEqual([
+      { kind: 'set', value: 0, time: 2 },
+      { kind: 'linear', value: 1, time: 2.5 },
+    ]);
+  });
+
+  it('continues the fade-in from a start part-way in, and holds the gain after it', () => {
+    const a = recordingParam();
+    scheduleClipFades(a.param, {
+      startTime: 2,
+      clipDuration: Infinity,
+      gain: 1,
+      elapsed: 0.25,
+      fadeIn: { duration: 0.5 },
+    });
+    expect(a.calls).toEqual([
+      { kind: 'set', value: 0.5, time: 2 },
+      { kind: 'linear', value: 1, time: 2.25 },
+    ]);
+
+    const b = recordingParam();
+    scheduleClipFades(b.param, {
+      startTime: 2,
+      clipDuration: Infinity,
+      gain: 1,
+      elapsed: 30,
+      fadeIn: { duration: 0.5 },
+      fadeOut: { duration: 1 },
+    });
+    expect(b.calls).toEqual([{ kind: 'set', value: 1, time: 2 }]);
+  });
+
+  it('a clip of length -Infinity holds the gain', () => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, {
+      startTime: 1,
+      clipDuration: -Infinity,
+      gain: 0.5,
+      fadeIn: { duration: 1 },
+    });
+    expect(calls).toEqual([{ kind: 'set', value: 0.5, time: 1 }]);
+  });
+});
+
+describe('scheduleLiveClipFades', () => {
+  /** A param of a live context: records, and can refuse a value curve. */
+  function liveParam() {
+    const param = {
+      value: 0.3,
+      cancelScheduledValues: vi.fn(),
+      setValueAtTime: vi.fn(),
+      linearRampToValueAtTime: vi.fn(),
+      exponentialRampToValueAtTime: vi.fn(),
+      setValueCurveAtTime: vi.fn(),
+    };
+    return param;
+  }
+  const clip = {
+    startTime: 5,
+    clipDuration: 4,
+    gain: 0.7,
+    fadeIn: { duration: 1, type: 'sCurve' as const },
+  };
+
+  it('clears the param, then schedules the fades against the context clock', () => {
+    const param = liveParam();
+    scheduleLiveClipFades(param as unknown as AudioParam, { currentTime: 1 }, clip, 'clip "a"');
+    expect(param.cancelScheduledValues.mock.calls).toEqual([[0]]);
+    expect(param.cancelScheduledValues.mock.invocationCallOrder[0]).toBeLessThan(
+      param.setValueCurveAtTime.mock.invocationCallOrder[0]
+    );
+    expect(param.setValueCurveAtTime.mock.calls[0].slice(1)).toEqual([5, 1]);
+  });
+
+  it('a start time already past starts now', () => {
+    const param = liveParam();
+    scheduleLiveClipFades(param as unknown as AudioParam, { currentTime: 5.25 }, clip, 'clip "a"');
+    expect(param.setValueCurveAtTime.mock.calls[0].slice(1)).toEqual([5.25, 1]);
+  });
+
+  it('a schedule the browser refuses once is made again from a clean param, with the clock read again', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const param = liveParam();
+    const context = { currentTime: 5.001 };
+    param.setValueCurveAtTime.mockImplementationOnce(() => {
+      context.currentTime = 5.004;
+      throw new DOMException('overlaps', 'NotSupportedError');
+    });
+    scheduleLiveClipFades(param as unknown as AudioParam, context, clip, 'clip "a"');
+    expect(param.setValueCurveAtTime.mock.calls.map((call) => call[1])).toEqual([5.001, 5.004]);
+    expect(param.cancelScheduledValues.mock.calls).toEqual([[0], [0]]);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('a schedule refused twice leaves the clip at its gain, with a warning that names it', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const param = liveParam();
+    param.setValueCurveAtTime.mockImplementation(() => {
+      throw new DOMException('overlaps', 'NotSupportedError');
+    });
+    expect(() =>
+      scheduleLiveClipFades(param as unknown as AudioParam, { currentTime: 1 }, clip, 'clip "a"')
+    ).not.toThrow();
+    expect(param.setValueCurveAtTime).toHaveBeenCalledTimes(2);
+    // Cleared before each try, and after the last one.
+    expect(param.cancelScheduledValues.mock.calls).toEqual([[0], [0], [0]]);
+    expect(param.value).toBe(0.7);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toMatch(/could not schedule the fades of clip "a"/);
+    warn.mockRestore();
+  });
+
+  it.each([NaN, Infinity])(
+    'a gain of %s does not throw: nothing is set, with a warning',
+    (gain) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const param = liveParam();
+      // As a browser does for a value that is not finite.
+      param.setValueAtTime.mockImplementation((value: number) => {
+        if (!Number.isFinite(value)) throw new TypeError('non-finite');
+      });
+      param.setValueCurveAtTime.mockImplementation((values: Float32Array) => {
+        if (!values.every(Number.isFinite)) throw new TypeError('non-finite');
+      });
+      let stored = 0.3;
+      Object.defineProperty(param, 'value', {
+        get: () => stored,
+        set: (value: number) => {
+          if (!Number.isFinite(value)) throw new TypeError('non-finite');
+          stored = value;
+        },
+      });
+      expect(() =>
+        scheduleLiveClipFades(
+          param as unknown as AudioParam,
+          { currentTime: 1 },
+          { ...clip, gain },
+          'clip "a"'
+        )
+      ).not.toThrow();
+      expect(stored).toBe(0.3);
+      expect(warn).toHaveBeenCalledTimes(1);
+      warn.mockRestore();
+    }
+  );
 });

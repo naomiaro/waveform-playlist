@@ -1,5 +1,5 @@
 import type { WaveformDataObject, FadeConfig } from '@waveform-playlist/core';
-import { applyFadeIn, applyFadeOut, generateCurve } from '@waveform-playlist/core';
+import { scheduleLiveClipFades } from '@waveform-playlist/core';
 
 /**
  * Extended HTMLAudioElement with vendor-prefixed preservesPitch properties.
@@ -223,68 +223,33 @@ export class MediaElementTrack {
   };
 
   /**
-   * Schedule fade automation on the fade GainNode.
-   * Called at the start of each play() — fades are relative to the playback offset.
+   * Schedule the fades on the fade GainNode, with core's clip envelope (the
+   * one every player and export uses): the media is one clip of gain 1,
+   * started `offset` seconds in. Called at the start of each play().
    */
   private _scheduleFades(offset: number): void {
     if (!this._fadeGain || !this._audioContext) return;
 
-    const fadeGain = this._fadeGain.gain;
-    const now = this._audioContext.currentTime;
-    const totalDuration = this.duration;
-
-    // Reset fade gain
-    fadeGain.cancelScheduledValues(0);
-    fadeGain.setValueAtTime(1, now);
-
-    // Fade in
-    if (this._fadeIn && this._fadeIn.duration > 0) {
-      const fadeInEnd = this._fadeIn.duration;
-      if (offset < fadeInEnd) {
-        const remainingFade = fadeInEnd - offset;
-        const fadeType = this._fadeIn.type ?? 'linear';
-        if (offset === 0) {
-          // Full fade from beginning
-          applyFadeIn(fadeGain, now, remainingFade, fadeType, 0, 1);
-        } else {
-          // Partial fade — slice the original curve to preserve shape
-          const curve = generateCurve(fadeType, 1000, true);
-          const startIndex = Math.round((offset / this._fadeIn.duration) * (curve.length - 1));
-          const sliced = curve.slice(startIndex);
-          fadeGain.setValueAtTime(sliced[0], now);
-          fadeGain.setValueCurveAtTime(sliced, now, remainingFade);
-        }
-      }
-    }
-
-    // Fade out
-    if (this._fadeOut && this._fadeOut.duration > 0) {
-      const fadeOutStart = totalDuration - this._fadeOut.duration;
-      if (offset < totalDuration && fadeOutStart < totalDuration) {
-        if (offset > fadeOutStart) {
-          // Already past the fade-out start — slice original curve to preserve shape
-          const elapsed = offset - fadeOutStart;
-          const fadeType = this._fadeOut.type ?? 'linear';
-          const curve = generateCurve(fadeType, 1000, false);
-          const startIndex = Math.round((elapsed / this._fadeOut.duration) * (curve.length - 1));
-          const sliced = curve.slice(startIndex);
-          const remainingDuration = this._fadeOut.duration - elapsed;
-          fadeGain.setValueAtTime(sliced[0], now);
-          fadeGain.setValueCurveAtTime(sliced, now, remainingDuration);
-        } else {
-          // Schedule full fade-out at the right time
-          const delayUntilFadeOut = fadeOutStart - offset;
-          applyFadeOut(
-            fadeGain,
-            now + delayUntilFadeOut,
-            this._fadeOut.duration,
-            this._fadeOut.type ?? 'linear',
-            1,
-            0
-          );
-        }
-      }
-    }
+    // A length that is not known (0 here: no metadata yet and no peaks) is,
+    // like a stream's, no end to place a fade-out against: the fade-in plays.
+    const length = this.duration || Infinity;
+    scheduleLiveClipFades(
+      this._fadeGain.gain,
+      this._audioContext,
+      {
+        startTime: this._audioContext.currentTime,
+        clipDuration: length,
+        gain: 1,
+        // Media that is at its end is played from the start again by the
+        // browser (the HTML `play()` steps; run by hand on an `<audio>`
+        // element in Chromium 158), so its envelope is that of a play from
+        // the start; as a clip already over it would be silent throughout.
+        elapsed: offset < length ? offset : 0,
+        fadeIn: this._fadeIn,
+        fadeOut: this._fadeOut,
+      },
+      'media element track "' + this._name + '"'
+    );
   }
 
   /**

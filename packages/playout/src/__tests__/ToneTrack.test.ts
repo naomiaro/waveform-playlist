@@ -9,7 +9,14 @@ const mockTransport = {
 };
 
 const mockGainNode = {
-  gain: { value: 1, cancelScheduledValues: vi.fn(), setValueAtTime: vi.fn() },
+  gain: {
+    value: 1,
+    cancelScheduledValues: vi.fn(),
+    setValueAtTime: vi.fn(),
+    linearRampToValueAtTime: vi.fn(),
+    exponentialRampToValueAtTime: vi.fn(),
+    setValueCurveAtTime: vi.fn(),
+  },
   connect: vi.fn(),
   disconnect: vi.fn(),
 };
@@ -85,18 +92,16 @@ vi.mock('tone', () => ({
   ToneAudioNode: class {},
 }));
 
-// ToneTrack imports the pure fade appliers from core directly; keep the rest
-// of core real (gainToDb, types) via importOriginal.
+// Core stays real (gainToDb, types, and the fade scheduler, whose calls on
+// the mock gain param the fade tests read) but for the pan stage.
 vi.mock('@waveform-playlist/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@waveform-playlist/core')>()),
-  applyFadeIn: vi.fn(),
-  applyFadeOut: vi.fn(),
   createPanStage: vi.fn(() => mockPanStage),
 }));
 
 import { ToneTrack } from '../ToneTrack';
 import type { ClipInfo } from '../ToneTrack';
-import { applyFadeIn, createPanStage } from '@waveform-playlist/core'; // mocked above
+import { createPanStage } from '@waveform-playlist/core'; // mocked above
 import { Gain, Volume } from 'tone'; // mocked above
 import type { Track } from '@waveform-playlist/core';
 
@@ -662,8 +667,10 @@ describe('ToneTrack', () => {
     });
   });
 
-  describe('mid-playback fades', () => {
-    it('schedules fade envelopes for a clip added during playback', () => {
+  describe("fades (core's scheduleLiveClipFades on the clip's gain param)", () => {
+    const param = mockGainNode.gain;
+
+    it('schedules the rest of the fade-in for a clip added during playback', () => {
       const track = new ToneTrack({ clips: [], track: makeTrack() });
       mockTransport.state = 'started';
       mockTransport.seconds = 1.0;
@@ -676,9 +683,97 @@ describe('ToneTrack', () => {
         }),
       ]);
 
-      // The new clip is started mid-clip inside its fade-in window — without
-      // scheduling the envelope it plays at full gain until the next play().
-      expect(applyFadeIn).toHaveBeenCalled();
+      // The new clip is started mid-clip inside its fade-in window (0.9 s
+      // in: the transport position less the look-ahead) — without the
+      // envelope it plays at full gain until the next play().
+      const [value, time] = param.setValueAtTime.mock.lastCall!;
+      expect(value).toBeCloseTo(0.9, 9);
+      expect(time).toBe(0);
+      const [end, endTime] = param.linearRampToValueAtTime.mock.lastCall!;
+      expect(end).toBe(1);
+      expect(endTime).toBeCloseTo(0.1, 9);
+    });
+
+    it('a start inside a non-linear fade-in continues the same curve (#1058)', () => {
+      const track = new ToneTrack({
+        clips: [makeClipInfo({ duration: 4, gain: 0.5, fadeIn: { duration: 2, type: 'sCurve' } })],
+        track: makeTrack(),
+      });
+
+      // A quarter of the way into the fade.
+      track.prepareFades(10, 0.5);
+
+      expect(param.setValueCurveAtTime).toHaveBeenCalledTimes(1);
+      const [values, time, duration] = param.setValueCurveAtTime.mock.calls[0];
+      expect(time).toBe(10);
+      expect(duration).toBe(1.5);
+      // The sCurve's level a quarter in is about 0.146 of the gain; a line
+      // would be 0.25.
+      expect(values[0] / 0.5).toBeCloseTo(0.1464, 3);
+      expect(values[values.length - 1]).toBeCloseTo(0.5, 6);
+    });
+
+    it('a start inside a fade-out continues it', () => {
+      const track = new ToneTrack({
+        clips: [makeClipInfo({ duration: 4, fadeOut: { duration: 2, type: 'linear' } })],
+        track: makeTrack(),
+      });
+
+      track.prepareFades(10, 3.5);
+
+      expect(param.setValueAtTime.mock.lastCall).toEqual([0.25, 10]);
+      expect(param.linearRampToValueAtTime.mock.calls).toEqual([[0, 10.5]]);
+    });
+
+    it('fades that together are longer than the clip are shortened, and do not overlap (#1058)', () => {
+      const track = new ToneTrack({
+        clips: [
+          makeClipInfo({
+            duration: 1,
+            fadeIn: { duration: 1.5, type: 'sCurve' },
+            fadeOut: { duration: 0.5, type: 'logarithmic' },
+          }),
+        ],
+        track: makeTrack(),
+      });
+
+      track.prepareFades(10, 0);
+
+      const curves = param.setValueCurveAtTime.mock.calls.map(([, time, duration]) => [
+        time,
+        duration,
+      ]);
+      expect(curves).toEqual([
+        [10, 0.75],
+        [10.75, 0.25],
+      ]);
+    });
+
+    it('a clip that starts later gets its whole envelope at its own start', () => {
+      const track = new ToneTrack({
+        clips: [makeClipInfo({ startTime: 3, duration: 2, fadeIn: { duration: 1 } })],
+        track: makeTrack(),
+      });
+
+      track.prepareFades(10, 1);
+
+      expect(param.setValueAtTime.mock.lastCall).toEqual([0, 12]);
+      expect(param.linearRampToValueAtTime.mock.calls).toEqual([[1, 13]]);
+    });
+
+    it('clears the earlier envelope first, and skips a clip that has already ended', () => {
+      const track = new ToneTrack({
+        clips: [makeClipInfo({ duration: 1, fadeIn: { duration: 0.5 } })],
+        track: makeTrack(),
+      });
+
+      track.prepareFades(10, 5);
+      expect(param.cancelScheduledValues).not.toHaveBeenCalled();
+
+      track.prepareFades(10, 0);
+      expect(param.cancelScheduledValues.mock.invocationCallOrder[0]).toBeLessThan(
+        param.linearRampToValueAtTime.mock.invocationCallOrder[0]
+      );
     });
   });
 });

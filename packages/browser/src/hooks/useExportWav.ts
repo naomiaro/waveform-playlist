@@ -4,12 +4,10 @@ import {
   trackChannelCount,
   trackPanLaw,
   createPanStage,
-  applyFadeIn,
-  applyFadeOut,
+  scheduleClipFades,
   isDecidedPanLaw,
   type ClipTrack,
   type DecidedPanLaw,
-  type FadeType,
   type PanLaw,
 } from '@waveform-playlist/core';
 import { getGlobalAudioContext } from '@waveform-playlist/playout';
@@ -413,9 +411,16 @@ async function renderOffline(
             player.connect(fadeGain);
             fadeGain.connect(trackInput);
 
-            // Apply fade automation on the native AudioParam. `Gain.input` is
-            // the native GainNode (public Tone API) — no private field needed.
-            applyClipFades(fadeGain.input.gain, clipGain, startTime, clipDuration, fadeIn, fadeOut);
+            // The fade envelope, by the function playback uses, on the native
+            // AudioParam. `Gain.input` is the native GainNode (public Tone
+            // API) — no private field needed.
+            scheduleClipFades(fadeGain.input.gain, {
+              startTime,
+              clipDuration,
+              gain: clipGain,
+              fadeIn,
+              fadeOut,
+            });
 
             player.start(startTime, offset, clipDuration);
           }
@@ -447,40 +452,6 @@ async function renderOffline(
         );
       }
     }
-  }
-}
-
-/**
- * Apply fade in/out automation to a clip's gain AudioParam.
- * Delegates to core's applyFadeIn/applyFadeOut for consistent curves
- * between live playback and offline export.
- */
-function applyClipFades(
-  gainParam: AudioParam,
-  clipGain: number,
-  startTime: number,
-  clipDuration: number,
-  fadeIn: { duration: number; type?: FadeType } | undefined,
-  fadeOut: { duration: number; type?: FadeType } | undefined
-): void {
-  // Set initial gain (0 if fade in, clipGain otherwise)
-  if (fadeIn) {
-    gainParam.setValueAtTime(0, startTime);
-  } else {
-    gainParam.setValueAtTime(clipGain, startTime);
-  }
-
-  if (fadeIn) {
-    applyFadeIn(gainParam, startTime, fadeIn.duration, fadeIn.type || 'linear', 0, clipGain);
-  }
-
-  if (fadeOut) {
-    const fadeOutStart = startTime + clipDuration - fadeOut.duration;
-    // Ensure we're at clipGain before fade out starts
-    if (!fadeIn || fadeIn.duration < clipDuration - fadeOut.duration) {
-      gainParam.setValueAtTime(clipGain, fadeOutStart);
-    }
-    applyFadeOut(gainParam, fadeOutStart, fadeOut.duration, fadeOut.type || 'linear', clipGain, 0);
   }
 }
 

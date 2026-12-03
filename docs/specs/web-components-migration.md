@@ -1200,7 +1200,7 @@ editor.addEventListener('daw-effect-bypass', (e) => {
 
 ### Offline Rendering / WAV Export
 
-`editor.exportAudio()` renders offline through all effect chains (per-track + master) and the clips' fades, as real-time playback on the native adapter plays them (the Tone adapter schedules fades with its own code, which differs for fades longer than the clip and for a start inside a non-linear fade):
+`editor.exportAudio()` renders offline through all effect chains (per-track + master) and the clips' fades, by the function both adapters play them with (core's `scheduleClipFades`):
 
 ```typescript
 interface ExportOptions {
