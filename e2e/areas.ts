@@ -78,7 +78,15 @@ export const AREAS: Readonly<Record<string, Area>> = {
   // Features
   accessibility: {
     servers: ['website', 'dawcore-native'],
-    routes: ['/examples/annotations', '/examples/mir-spectrogram', '/examples/multi-clip'],
+    routes: [
+      '/examples/annotations',
+      '/examples/flexible-api',
+      '/examples/mir-spectrogram',
+      '/examples/mobile-multi-clip',
+      '/examples/multi-clip',
+      '/examples/stem-tracks',
+      '/examples/waveform-data',
+    ],
   },
   annotations: {
     servers: ['website', 'dawcore-native'],
