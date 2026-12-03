@@ -458,6 +458,24 @@ describe('the empty beats grid (#1054)', () => {
     editor.remove();
   });
 
+  it('is drawn again from the height measured at the attach', async () => {
+    // Hold the frame of the attach back, and run it by hand.
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
+      frames.push(callback)
+    );
+    const editor = await makeEditor(0, { 'scale-mode': 'beats' });
+    setAreaHeight(editor, 400);
+    await addAnnotationTracks(editor, ['']);
+    expect(gridHeight(editor)).toBe(400 - 32);
+    // The layout moves on with no render; the attach measures it and renders.
+    setAreaHeight(editor, 300);
+    frames.splice(0).forEach((frame) => frame(0));
+    await editor.updateComplete;
+    expect(gridHeight(editor)).toBe(300 - 32);
+    editor.remove();
+  });
+
   it('reads the area itself again after a disconnect, until it is measured again', async () => {
     vi.stubGlobal('ResizeObserver', FakeResizeObserver);
     const editor = await makeEditor(0, { 'scale-mode': 'beats' });
