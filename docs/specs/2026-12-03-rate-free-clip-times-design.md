@@ -109,7 +109,7 @@ The names are the ones `LoadingClip`, `audioTrack()` and `<daw-clip>` already us
 
 A rate is read where the audio is: `audioBuffer.sampleRate`, or `waveformData.sample_rate` for a clip that has peaks and no buffer. This answers #1059's question "is `clip.sampleRate` ever different from the buffer's": the field is gone.
 
-`isLoadingClip(clip)` today tests for `sampleRate`, which is gone. **Open, question 1 at the end.** Recommended: a clip is loading when it has a `src` and neither an `audioBuffer` nor `midiNotes`. A clip with peaks, no audio and no `src` is a loaded clip without audio, and `_ingest` still fills its `sourceDuration` from the peaks, as it fills `sourceDurationSamples` today.
+`isLoadingClip(clip)` today tests for `sampleRate`, which is gone. New test (decided, 2026-12-03): a clip is loading when it has a `src` and neither an `audioBuffer` nor `midiNotes`. So a clip with `src`, peaks and no audio is now a loading clip and its audio is fetched; today it counts as loaded and is never fetched (#913, "Taken over from #836"). A clip with peaks, no audio and no `src` is a loaded clip without audio, and `_ingest` still fills its `sourceDuration` from the peaks, as it fills `sourceDurationSamples` today.
 
 A clip in the old shape gets no guard (the maintainer's decision of 2026-11-12, skill `design-proposals`: removed names do not throw). With an `audioBuffer` or `midiNotes` it is a loaded clip without the required `start` and `duration`, which the existing number check refuses with a `TypeError`. The upgrade guide says what a leftover field does.
 
@@ -183,7 +183,7 @@ Unchanged in meaning. After a tempo change `start` is the tempo map's seconds at
 Two things about ticks are as they are today and are not changed here (read):
 
 - **The native player places a clip by its tick; the export, the Tone adapter and the views place it by `start`.** After an edit the tick is the rounded tick at `start`, so the two can differ by up to half a tick (about 0.26 ms at 120 bpm and 960 ppqn) until the next tempo change. The #1059 regression test puts its clip on a whole tick, so it compares exactly.
-- **A tempo change moves starts and keeps lengths**, so clips that touched can overlap afterwards, by a lot when the tempo rises. `recomputeStartSamples` makes no check. This is reported to the maintainer with the design; it is not part of #913.
+- **A tempo change moves starts and keeps lengths**, so clips that touched can overlap afterwards, by a lot when the tempo rises. `recomputeStartSamples` makes no check. Both are in #1062; neither is part of #913.
 
 ### 8. MIDI
 
@@ -228,7 +228,7 @@ The view converts once, where it calls the engine: a drag's sample delta divided
 | The shortest clip | one sample of some rate | one unit to exist; 0.1 s after a trim or split |
 | A punch-in's tail clip id `…-carve-<sample>` | a sample count | the unit count of the same time |
 | A clip object in the old shape, in plain JavaScript | – | no guard; with audio or notes it is refused by the number check (`start` missing); see "The fields" |
-| A clip with `src`, peaks and no audio | a loaded clip; its `src` is never fetched | **open, question 1**: recommended, its audio is fetched |
+| A clip with `src`, peaks and no audio | a loaded clip; its `src` is never fetched | a loading clip: its audio is fetched and its peaks are drawn meanwhile (decided) |
 | `null` for an optional number | not given | not given (unchanged) |
 | Peaks and spectrograms of a clip whose buffer rate is not the view's | indexed with the view's zoom, so drawn at the wrong width | unchanged; it belongs to #963 and is added to its body |
 
@@ -265,6 +265,8 @@ Every merge to `dev` publishes `@next`, and no half of this is a finished state,
 - Whether `ClipEvent` in transport keeps a derived sample field for its own scheduling.
 - The exact wording of warnings and errors, following the ones beside them.
 
-## Open question
+## Direction after this part (maintainer, 2026-12-03)
 
-1. **What makes a clip a loading clip, now that `sampleRate` is gone?** Today a clip with `src`, peaks and no audio is a loaded clip whose `src` is never fetched (#913, "Taken over from #836"). Recommended: `src` without audio or notes means loading, so that clip's audio is fetched. This is the item of part 2 that makes "drop the buffers, hand the tracks back" work, taken into part 1 because the test has to change anyway. The other choice keeps today's behaviour with a marker of its own (a clip is loaded when it has `sourceDuration`).
+Scheduling moves towards ppqn for most clips, with seconds as an option, a fallback or a clip type of its own. A clip scheduled in ppqn needs a change of playback rate (a stretch; Signalsmith's was named), and a seconds timebase could allow overlaps. That work and the two tick items under "Ticks" are #1062.
+
+This part does not add a timebase field. It leaves the two times a later timebase would choose between already apart on the clip: `startTick` for the musical place, `start` for the place in seconds, and `offset` / `duration` as times in the source, which is the one unit a stretch needs them in.
