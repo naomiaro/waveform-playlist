@@ -705,9 +705,39 @@ describe('ClipPlayer fades', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const source = (ctx.createBufferSource as any).mock.results[0].value;
     expect(source.start).toHaveBeenCalled();
-    expect(gainNode.gain.cancelScheduledValues).toHaveBeenCalledWith(0);
+    // Tried twice, the param cleared after each refusal.
+    expect(gainNode.gain.setValueCurveAtTime).toHaveBeenCalledTimes(2);
+    expect(gainNode.gain.cancelScheduledValues.mock.calls).toEqual([[0], [0]]);
     expect(gainNode.gain.value).toBe(0.7);
     expect(warn.mock.calls[0][0]).toMatch(/could not schedule the fades of clipId "clip-1"/);
+    warn.mockRestore();
+  });
+
+  it('a fade refused once is scheduled again from a clean param, with the current time read again', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const clip = makeClip({ durationSamples: 96000, fadeIn: { duration: 0.5, type: 'sCurve' } });
+    const ctx = createMockAudioContext();
+    (ctx as { currentTime: number }).currentTime = 0.001;
+    const gainNode = createMockGainNode();
+    gainNode.gain.setValueCurveAtTime.mockImplementationOnce(() => {
+      // The context's clock has moved on by the time the browser refuses.
+      (ctx as { currentTime: number }).currentTime = 0.004;
+      throw new DOMException('overlaps', 'NotSupportedError');
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (ctx.createGain as any).mockReturnValue(gainNode);
+    const tempoMap = new TempoMap(960, 120);
+    const sampleTimeline = new SampleTimeline(48000);
+    sampleTimeline.setTempoMap(tempoMap);
+    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
+
+    player.consume(player.generate(0 as Tick, 960 as Tick)[0]);
+
+    const curveTimes = gainNode.gain.setValueCurveAtTime.mock.calls.map((call) => call[1]);
+    expect(curveTimes).toEqual([0.001, 0.004]);
+    expect(gainNode.gain.cancelScheduledValues.mock.calls).toEqual([[0]]);
+    expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });
 });

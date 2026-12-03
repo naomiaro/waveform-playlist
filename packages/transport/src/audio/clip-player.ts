@@ -229,7 +229,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     // and envelope alike.
     const timelineRate = this._sampleTimeline.sampleRate;
     const elapsedSeconds = (event.clipElapsedSamples ?? 0) / timelineRate;
-    try {
+    const scheduleFades = (): void =>
       scheduleClipFades(gainNode.gain, {
         startTime: when,
         now: this._audioContext.currentTime,
@@ -242,17 +242,29 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
         fadeIn: { duration: event.fadeInDurationSamples / timelineRate, type: event.fadeInType },
         fadeOut: { duration: event.fadeOutDurationSamples / timelineRate, type: event.fadeOutType },
       });
-    } catch (err) {
-      // A fade the browser refuses must not stop the clip, or the clips
-      // after it in the same pass: it plays at its gain, without fades.
-      console.warn(
-        '[waveform-playlist] ClipPlayer.consume: could not schedule the fades of clipId "' +
-          event.clipId +
-          '" — it plays without them: ' +
-          String(err)
-      );
-      // With nothing scheduled the param is at its value, the clip's gain.
+    try {
+      scheduleFades();
+    } catch {
+      // `currentTime` can move on between the read above and the browser's
+      // own read (a render quantum ends in between); for a late start the
+      // browser then puts a value curve a quantum later than planned, into
+      // the event after it, and refuses that event. Once more, from a clean
+      // param and a fresh `currentTime`.
       gainNode.gain.cancelScheduledValues(0);
+      try {
+        scheduleFades();
+      } catch (err) {
+        // A fade the browser refuses must not stop the clip, or the clips
+        // after it in the same pass: it plays at its gain, without fades.
+        console.warn(
+          '[waveform-playlist] ClipPlayer.consume: could not schedule the fades of clipId "' +
+            event.clipId +
+            '" — it plays without them: ' +
+            String(err)
+        );
+        // With nothing scheduled the param is at its value, the clip's gain.
+        gainNode.gain.cancelScheduledValues(0);
+      }
     }
 
     source.connect(gainNode);

@@ -104,10 +104,11 @@ function scheduleFade(
  * Schedule a clip's fades on its gain param for one start of its source.
  *
  * Fades that together are longer than the clip are shortened in proportion.
- * A fade whose duration is not a finite number above 0 is no fade, and a
- * schedule whose times are not finite numbers schedules nothing. The param
- * is expected to have nothing scheduled at or after `startTime` (a fresh
- * gain node, or one whose automation was cancelled).
+ * A fade whose duration is not a finite number above 0 is no fade. A
+ * `startTime` that is not finite schedules nothing; a `clipDuration` or
+ * `elapsed` that is not finite sets the gain at the start, with no fades.
+ * The param is expected to have nothing scheduled at or after `startTime`
+ * (a fresh gain node, or one whose automation was cancelled).
  */
 export function scheduleClipFades(param: AudioParam, schedule: ClipFadeSchedule): void {
   const { clipDuration, gain } = schedule;

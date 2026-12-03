@@ -382,6 +382,55 @@ describe('scheduleClipFades', () => {
     ]);
   });
 
+  it('a start inside the fade-in of fades that touch: the fade-out starts where the fade-in ends', () => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, {
+      startTime: 5,
+      clipDuration: 2,
+      gain: 1,
+      elapsed: 0.25,
+      fadeIn: { duration: 1 },
+      fadeOut: { duration: 1 },
+    });
+    expect(calls).toEqual([
+      { kind: 'set', value: 0.25, time: 5 },
+      { kind: 'linear', value: 1, time: 5.75 },
+      { kind: 'set', value: 1, time: 5.75 },
+      { kind: 'linear', value: 0, time: 6.75 },
+    ]);
+  });
+
+  it('a clip exactly at the ramp floor: its exponential fade is a line from 0', () => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, {
+      startTime: 0,
+      clipDuration: 4,
+      gain: 0.001,
+      fadeIn: { duration: 1, type: 'exponential' },
+    });
+    expect(calls).toEqual([
+      { kind: 'set', value: 0, time: 0 },
+      { kind: 'linear', value: 0.001, time: 1 },
+    ]);
+  });
+
+  it('a negative fade length is no fade: it does not count against the other fade', () => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, {
+      startTime: 0,
+      clipDuration: 2.5,
+      gain: 1,
+      fadeIn: { duration: -1 },
+      fadeOut: { duration: 3 },
+    });
+    // The 3s fade-out is longer than the 2.5s clip and is shortened to it.
+    expect(calls).toEqual([
+      { kind: 'set', value: 1, time: 0 },
+      { kind: 'set', value: 1, time: 0 },
+      { kind: 'linear', value: 0, time: 2.5 },
+    ]);
+  });
+
   describe('a start time already past (`now`)', () => {
     it('starts the envelope now, as the source does, with the same part of the clip', () => {
       const { param, calls } = recordingParam();
