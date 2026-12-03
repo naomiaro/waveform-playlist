@@ -169,6 +169,9 @@ export function assertValidLoadedClipNumbers(trackId: string, clip: AudioClip): 
   ) {
     throw new RangeError(`[waveform-playlist] ${prefix}: start or offset is too large`);
   }
+  if (!Number.isSafeInteger(clipEndUnits(clip))) {
+    throw new RangeError(`[waveform-playlist] ${prefix}: duration is too large`);
+  }
   if (clipDurationUnits(clip) < 1) {
     throw new RangeError(
       `[waveform-playlist] ${prefix}: duration is too short, got ${String(clip.duration)}`

@@ -751,6 +751,36 @@ describe('a loaded clip holds at least one unit of the clip-time grid, within th
     expect(arrangement.getTracks()).toEqual([]);
   });
 
+  it('accepts a clip exactly one unit long', () => {
+    const arrangement = createArrangement();
+    arrangement.setTracks([makeTrack('t1', [makeClip('c1', { duration: 1 / 282_240_000 })])]);
+    expect(arrangement.getTracks()[0].clips).toHaveLength(1);
+  });
+
+  it('refuses an end past the last whole unit', () => {
+    const arrangement = createArrangement();
+    for (const duration of [3.2e7, 1e300]) {
+      expect(() =>
+        arrangement.setTracks([
+          makeTrack('t1', [makeClip('c1', { duration, sourceDuration: duration })]),
+        ])
+      ).toThrow(new RangeError('[waveform-playlist] Track "t1", clip "c1": duration is too large'));
+    }
+  });
+
+  it('a loading clip whose audio leaves it no unit of length on the grid is removed, not made', () => {
+    const U = 282_240_000;
+    const buffer = { sampleRate: 96000, length: 1, duration: 1 / 96000 } as AudioBuffer;
+    const loading = {
+      id: 'L',
+      src: 'l.opus',
+      start: 0.5 / U,
+      offset: 1 / 96000 - 1 / U,
+      duration: 1e9,
+    } as LoadingClip;
+    expect(resolveLoadingClip(loading, buffer)).not.toHaveProperty('clip');
+  });
+
   it('refuses a start or an offset past the last whole unit, as a loading clip is', () => {
     const arrangement = createArrangement();
     for (const overrides of [{ start: 4e7 }, { offset: 4e7, sourceDuration: 5e7 }]) {

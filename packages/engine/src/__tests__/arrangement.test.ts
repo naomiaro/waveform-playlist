@@ -681,6 +681,20 @@ describe('Arrangement: recomputeStarts', () => {
     expect(arrangement.getTracks()[0]).toBe(track);
     expect(arrangement.getTracks()[0].clips[0]).toBe(track.clips[0]);
   });
+
+  it('replaces a clip whose start is one grid unit from its tick', () => {
+    const base = timeBase();
+    const arrangement = new Arrangement({ timeBase: base });
+    const right = base.ticksToSeconds(960);
+    const off = clipTimeSeconds(clipTimeUnits(right) + 1);
+    arrangement.setTracks([
+      { ...fixture()[0], clips: [{ ...clip('a1', 0), startTick: 960, start: off }] },
+    ]);
+
+    arrangement.recomputeStarts();
+
+    expect(loaded(arrangement)[0].clips[0].start).toBe(right);
+  });
 });
 
 describe('Arrangement: onChange', () => {

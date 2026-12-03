@@ -12,6 +12,7 @@
 
 import {
   CLIP_TIME_UNITS_PER_SECOND,
+  clipDurationUnits,
   clipEndUnits,
   clipSourceSamples,
   clipTimeSeconds,
@@ -134,6 +135,8 @@ function convert(
   const fitted = fitDuration(loading, offset, buffer.duration, rate);
   if (fitted === NOTHING_LEFT) return NOTHING_LEFT;
   if ('problem' in fitted) return fitted.problem;
+  // Cut to the end of the audio, less than a unit can be left: no clip.
+  if (clipDurationUnits({ start, duration: fitted.seconds }) < 1) return NOTHING_LEFT;
   return {
     ...createClipFromSeconds({
       audioBuffer: buffer,

@@ -71,4 +71,27 @@ describe('a clip dropped against its neighbour touches it (#913)', () => {
     expect(moveDeltaSeconds(10, 1000, 48000)).toBe(10000 / 48000);
     expect(moveDeltaSeconds(-3, 256, 44100)).toBe(-768 / 44100);
   });
+
+  it('a transform a modifier computed from a sample count is that sample, a hair under or over', () => {
+    const random = generator(7);
+    let under = 0;
+    let over = 0;
+    for (const samplesPerPixel of [80, 333, 1000, 1024]) {
+      for (let i = 0; i < 2000; i++) {
+        const samples = Math.floor((random() - 0.5) * 2e6);
+        const x = samples / samplesPerPixel;
+        if (x * samplesPerPixel < samples) under++;
+        if (x * samplesPerPixel > samples) over++;
+        expect(moveDeltaSeconds(x, samplesPerPixel, 44100)).toBe(samples / 44100);
+      }
+    }
+    expect(under).toBeGreaterThan(0);
+    expect(over).toBeGreaterThan(0);
+  });
+
+  it('a transform between two samples moves by the whole sample past it, away from where the drag began', () => {
+    // 10.3 px at 1 sample per pixel: 11 samples; to the left, -11.
+    expect(moveDeltaSeconds(10.3, 1, 48000)).toBe(11 / 48000);
+    expect(moveDeltaSeconds(-10.3, 1, 48000)).toBe(-11 / 48000);
+  });
 });

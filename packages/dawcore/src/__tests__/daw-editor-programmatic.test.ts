@@ -479,7 +479,10 @@ describe('Phase 1 regression fixes', () => {
       id: 't1',
       clips: [{ id: 'c1', start: 0, duration: 2, offset: 0, sourceDuration: 2, gain: 1 }],
     });
-    editor._peakPipeline.reextractPeaks = vi.fn().mockReturnValue(new Map());
+    editor._peakPipeline.reextractPeaks = vi
+      .fn()
+      .mockReturnValue(new Map([['c1', { data: [new Int16Array(0)], length: 0, bits: 16 }]]));
+    editor._peakPipeline.generatePeaks = vi.fn().mockReturnValue(new Promise(() => {}));
     editor._applyClipUpdate('t1', 'c1', {
       start: 0,
       duration: 1,
@@ -489,6 +492,9 @@ describe('Phase 1 regression fixes', () => {
       tagName: 'DAW-CLIP',
     } as any);
     expect(editor._clipOffsets.get('c1')).toEqual({ offsetSamples: 22050, durationSamples: 44100 });
+    // Cached before the clip is replaced, so the peak sync finds the range
+    // current and does not generate the same peaks again.
+    expect(editor._peakPipeline.generatePeaks).not.toHaveBeenCalled();
     editor.remove();
   });
 
