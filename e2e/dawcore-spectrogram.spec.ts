@@ -8,9 +8,12 @@
  */
 import { test, expect } from '@playwright/test';
 
+// Area tags (e2e/areas.ts), named here where the line would not fit.
+const WEBCOMPONENTS_SPECTROGRAM = { tag: ['@webcomponents', '@spectrogram'] };
+
 const BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 
-test.describe('dawcore spectrogram render-mode', () => {
+test.describe('dawcore spectrogram render-mode', WEBCOMPONENTS_SPECTROGRAM, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`${BASE}/spectrogram.html`);
   });

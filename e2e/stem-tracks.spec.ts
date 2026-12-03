@@ -11,7 +11,7 @@ import { test, expect } from '@playwright/test';
  * - Master volume
  */
 
-test.describe('Stem Tracks Example', () => {
+test.describe('Stem Tracks Example', { tag: '@react' }, () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/stem-tracks`);
     // Wait for Docusaurus to hydrate
@@ -386,7 +386,7 @@ test.describe('Stem Tracks Example', () => {
     });
   });
 
-  test.describe('Keyboard Shortcuts', () => {
+  test.describe('Keyboard Shortcuts', { tag: '@accessibility' }, () => {
     test('Space toggles play/pause', async ({ page }) => {
       const timeDisplay = page.getByText(/^\d{2}:\d{2}:\d{2}\.\d{3}$/);
 
@@ -462,7 +462,7 @@ test.describe('Stem Tracks Example', () => {
  * start, so the track controls work while a track's audio loads (#812), and
  * what was set before the audio arrived is still set after it.
  */
-test.describe('Stem Tracks Example — track controls while loading', () => {
+test.describe('Stem Tracks Example — track controls while loading', { tag: '@react' }, () => {
   test('mute, solo, volume and pan work while the audio loads, and a mute set then stays', async ({
     page,
     baseURL,
@@ -520,7 +520,7 @@ test.describe('Stem Tracks Example — track controls while loading', () => {
 
 // #858: a layout change that moves the editor during a drag leaves the dragged
 // element behind, so the page's loading text takes no layout space.
-test.describe('Stem Tracks Example — while a file is loading', () => {
+test.describe('Stem Tracks Example — while a file is loading', { tag: '@react' }, () => {
   test('the editor does not move on the page when loading ends', async ({ page, baseURL }) => {
     // Hold one audio request until the page is measured.
     let release: () => void = () => {};

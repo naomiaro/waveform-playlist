@@ -91,7 +91,7 @@ async function splitCleanGuitar(page: Page, xOffset = 300) {
   await page.keyboard.press('s');
 }
 
-test.describe('MIDI Clip Splitting Example', () => {
+test.describe('MIDI Clip Splitting Example', { tag: ['@react', '@midi'] }, () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/midi-split`);
     await page.waitForSelector('h1:has-text("MIDI Clip Splitting")', { timeout: 30000 });

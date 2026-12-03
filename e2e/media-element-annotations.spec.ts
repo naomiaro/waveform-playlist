@@ -1,11 +1,14 @@
 import { test, expect } from '@playwright/test';
 
+// Area tags (e2e/areas.ts), named here where the line would not fit.
+const REACT_MEDIA_ELEMENT_ANNOTATIONS = { tag: ['@react', '@media-element', '@annotations'] };
+
 /**
  * Media Element Annotations example: MediaElementProvider (streamed
  * audio, pre-computed peaks) with annotation boxes and the annotation list.
  */
 
-test.describe('Media Element Annotations Example', () => {
+test.describe('Media Element Annotations Example', REACT_MEDIA_ELEMENT_ANNOTATIONS, () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/media-element-annotations`);
     await page.waitForSelector('h1:has-text("Media Element Annotations")', { timeout: 30000 });

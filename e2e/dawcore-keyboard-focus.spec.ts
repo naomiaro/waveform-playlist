@@ -11,6 +11,9 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 
+// Area tags (e2e/areas.ts), named here where the line would not fit.
+const TAGS = { tag: ['@webcomponents', '@accessibility'] };
+
 const BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 
 const isPlaying = (page: Page) =>
@@ -18,7 +21,7 @@ const isPlaying = (page: Page) =>
     () => (document.querySelector('daw-editor') as unknown as { isPlaying: boolean }).isPlaying
   );
 
-test.describe('dawcore shortcuts and focused shadow-DOM controls', () => {
+test.describe('dawcore shortcuts and focused shadow-DOM controls', TAGS, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`${BASE}/multiclip.html`);
     await page.waitForFunction(

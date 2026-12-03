@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
 
+// Area tags (e2e/areas.ts), named here where the line would not fit.
+const ACCESSIBILITY = { tag: '@accessibility' };
+
 /**
  * Mobile Multi-Clip Example Tests
  *
@@ -10,7 +13,7 @@ import { test, expect } from '@playwright/test';
  * - Mobile-specific UI elements and instructions
  */
 
-test.describe('Mobile Multi-Clip Example', () => {
+test.describe('Mobile Multi-Clip Example', { tag: '@react' }, () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/mobile-multi-clip`);
     await page.waitForSelector('h1:has-text("Mobile Multi-Clip")', { timeout: 30000 });
@@ -179,17 +182,21 @@ test.describe('Mobile Multi-Clip Example', () => {
       }).toPass({ timeout: 5000 });
     });
 
-    test('draggable elements have proper ARIA attributes for touch', async ({ page }) => {
-      const header = page.locator('[data-clip-id]:not([data-boundary-edge])').first();
-      const boundary = page.locator('[data-boundary-edge="left"]').first();
+    test(
+      'draggable elements have proper ARIA attributes for touch',
+      ACCESSIBILITY,
+      async ({ page }) => {
+        const header = page.locator('[data-clip-id]:not([data-boundary-edge])').first();
+        const boundary = page.locator('[data-boundary-edge="left"]').first();
 
-      // @dnd-kit sets these attributes which enable assistive technology support
-      // and indicate the element is interactive (important for touch)
-      await expect(header).toHaveAttribute('role', 'button');
-      await expect(header).toHaveAttribute('tabindex', '0');
-      await expect(boundary).toHaveAttribute('role', 'button');
-      await expect(boundary).toHaveAttribute('tabindex', '0');
-    });
+        // @dnd-kit sets these attributes which enable assistive technology support
+        // and indicate the element is interactive (important for touch)
+        await expect(header).toHaveAttribute('role', 'button');
+        await expect(header).toHaveAttribute('tabindex', '0');
+        await expect(boundary).toHaveAttribute('role', 'button');
+        await expect(boundary).toHaveAttribute('tabindex', '0');
+      }
+    );
   });
 
   test.describe('Mobile Viewport', () => {
@@ -242,7 +249,10 @@ test.describe('Mobile Multi-Clip Example', () => {
       // Perform drag operation (move right by 50px)
       await header.hover();
       await page.mouse.down();
-      await page.mouse.move(initialBox!.x + initialBox!.width / 2 + 50, initialBox!.y + initialBox!.height / 2);
+      await page.mouse.move(
+        initialBox!.x + initialBox!.width / 2 + 50,
+        initialBox!.y + initialBox!.height / 2
+      );
       await page.mouse.up();
 
       // Check that clip position changed
@@ -288,7 +298,9 @@ test.describe('Mobile Multi-Clip Example', () => {
       await boundary.hover();
       await page.mouse.down();
       // Move left by 50 pixels
-      await page.mouse.move(initialBox!.x - 50, initialBox!.y + initialBox!.height / 2, { steps: 5 });
+      await page.mouse.move(initialBox!.x - 50, initialBox!.y + initialBox!.height / 2, {
+        steps: 5,
+      });
       await page.mouse.up();
 
       // Wait a moment for state to update
@@ -308,37 +320,40 @@ test.describe('Mobile Multi-Clip Example', () => {
 // #858 and the loading badge: the page's one loading text is in a status
 // region that exists before the editor does (the peaks load first), and the
 // same region stays mounted, empty, once loading has ended.
-test.describe('Mobile Multi-Clip Example — while the peaks load', () => {
-  test('the loading status region exists before the editor and stays when loading ends', async ({
-    page,
-    baseURL,
-  }) => {
-    let release: () => void = () => {};
-    const released = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let held = 0;
-    await page.route('**/media/audio/AlbertKader_Ubiquitous/*.dat', async (route) => {
-      held++;
-      await released;
-      await route.continue().catch(() => {});
-    });
+test.describe('Mobile Multi-Clip Example — while the peaks load', { tag: '@react' }, () => {
+  test(
+    'the loading status region exists before the editor and stays when loading ends',
+    ACCESSIBILITY,
+    async ({ page, baseURL }) => {
+      let release: () => void = () => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let held = 0;
+      await page.route('**/media/audio/AlbertKader_Ubiquitous/*.dat', async (route) => {
+        held++;
+        await released;
+        await route.continue().catch(() => {});
+      });
 
-    await page.goto(`${baseURL}/examples/mobile-multi-clip`);
-    await page.waitForSelector('h1:has-text("Mobile Multi-Clip")', { timeout: 30000 });
-    await expect.poll(() => held).toBe(3);
+      await page.goto(`${baseURL}/examples/mobile-multi-clip`);
+      await page.waitForSelector('h1:has-text("Mobile Multi-Clip")', { timeout: 30000 });
+      await expect.poll(() => held).toBe(3);
 
-    // The peaks are held: no editor yet, and the one loading text is shown.
-    const status = page.getByRole('status').filter({ hasText: '(Loading: 0/3 files)' });
-    await expect(status).toHaveCount(1);
-    await expect(page.locator('[data-waveform-state]')).toHaveCount(0);
-    await expect(page.getByText(/Loading:/)).toHaveCount(1);
-    const region = await status.elementHandle();
+      // The peaks are held: no editor yet, and the one loading text is shown.
+      const status = page.getByRole('status').filter({ hasText: '(Loading: 0/3 files)' });
+      await expect(status).toHaveCount(1);
+      await expect(page.locator('[data-waveform-state]')).toHaveCount(0);
+      await expect(page.getByText(/Loading:/)).toHaveCount(1);
+      const region = await status.elementHandle();
 
-    release();
-    await expect(page.locator('[data-waveform-state="ready"]')).toHaveCount(1, { timeout: 30000 });
-    // The same region, still mounted, now empty.
-    expect(await region!.evaluate((el) => el.isConnected)).toBe(true);
-    await expect.poll(() => region!.evaluate((el) => el.textContent)).toBe('');
-  });
+      release();
+      await expect(page.locator('[data-waveform-state="ready"]')).toHaveCount(1, {
+        timeout: 30000,
+      });
+      // The same region, still mounted, now empty.
+      expect(await region!.evaluate((el) => el.isConnected)).toBe(true);
+      await expect.poll(() => region!.evaluate((el) => el.textContent)).toBe('');
+    }
+  );
 });

@@ -28,7 +28,7 @@ async function expectOnlySelected(page: Page, index: number) {
   await expect(page.locator('[data-track-row][data-selected="true"]')).toHaveCount(1);
 }
 
-test.describe('Selecting a track by pressing on its row', () => {
+test.describe('Selecting a track by pressing on its row', { tag: '@react' }, () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/mir-spectrogram`);
     await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });

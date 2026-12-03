@@ -1,6 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'fs';
 
+// Area tags (e2e/areas.ts), named here where the line would not fit.
+const EXPORT = { tag: '@export' };
+const REACT_EFFECTS = { tag: ['@react', '@effects'] };
+
 /**
  * A custom effect registered with registerEffect() (an AudioWorkletNode, see
  * website/src/components/examples/demoTremoloEffect.ts) in the React effects
@@ -132,7 +136,7 @@ async function exportMix(page: Page): Promise<Buffer> {
   return readFileSync(await download.path());
 }
 
-test.describe('Custom effects (registerEffect) in the React hooks', () => {
+test.describe('Custom effects (registerEffect) in the React hooks', REACT_EFFECTS, () => {
   test.setTimeout(180_000);
 
   test.beforeEach(async ({ page, baseURL }) => {
@@ -267,36 +271,38 @@ test.describe('Custom effects (registerEffect) in the React hooks', () => {
     expect(errors).toEqual([]);
   });
 
-  test('WAV export renders the effect, on the master chain and on a track; a bypassed one is left out', async ({
-    page,
-  }) => {
-    const dry = await exportMix(page);
+  test(
+    'WAV export renders the effect, on the master chain and on a track; a bypassed one is left out',
+    EXPORT,
+    async ({ page }) => {
+      const dry = await exportMix(page);
 
-    // Master chain.
-    const master = page.getByRole('group', { name: 'Master chain' });
-    await master.getByLabel('Effect to add').selectOption({ label: TREMOLO });
-    await master.getByRole('button', { name: 'Add', exact: true }).click();
-    const masterEntry = master.getByRole('group', { name: TREMOLO });
-    await expect(masterEntry).toBeVisible();
+      // Master chain.
+      const master = page.getByRole('group', { name: 'Master chain' });
+      await master.getByLabel('Effect to add').selectOption({ label: TREMOLO });
+      await master.getByRole('button', { name: 'Add', exact: true }).click();
+      const masterEntry = master.getByRole('group', { name: TREMOLO });
+      await expect(masterEntry).toBeVisible();
 
-    const withMaster = await exportMix(page);
-    expect(differenceRms(withMaster, dry)).toBeGreaterThan(0.05);
+      const withMaster = await exportMix(page);
+      expect(differenceRms(withMaster, dry)).toBeGreaterThan(0.05);
 
-    await masterEntry.getByRole('button', { name: 'On', exact: true }).click();
-    const bypassed = await exportMix(page);
-    expect(differenceRms(bypassed, dry)).toBeLessThan(0.0001);
+      await masterEntry.getByRole('button', { name: 'On', exact: true }).click();
+      const bypassed = await exportMix(page);
+      expect(differenceRms(bypassed, dry)).toBeLessThan(0.0001);
 
-    await masterEntry.getByRole('button', { name: 'Remove' }).click();
+      await masterEntry.getByRole('button', { name: 'Remove' }).click();
 
-    // One track's chain: a smaller change to the mix than the master's, but
-    // well above the noise floor measured between two dry exports.
-    const track = await trackRack(page);
-    await track.getByLabel('Effect to add').selectOption({ label: TREMOLO });
-    await track.getByRole('button', { name: 'Add', exact: true }).click();
-    await expect(track.getByRole('group', { name: TREMOLO })).toBeVisible();
+      // One track's chain: a smaller change to the mix than the master's, but
+      // well above the noise floor measured between two dry exports.
+      const track = await trackRack(page);
+      await track.getByLabel('Effect to add').selectOption({ label: TREMOLO });
+      await track.getByRole('button', { name: 'Add', exact: true }).click();
+      await expect(track.getByRole('group', { name: TREMOLO })).toBeVisible();
 
-    const withTrack = await exportMix(page);
-    expect(differenceRms(withTrack, dry)).toBeGreaterThan(0.005);
-    expect(differenceRms(withTrack, withMaster)).toBeGreaterThan(0.005);
-  });
+      const withTrack = await exportMix(page);
+      expect(differenceRms(withTrack, dry)).toBeGreaterThan(0.005);
+      expect(differenceRms(withTrack, withMaster)).toBeGreaterThan(0.005);
+    }
+  );
 });

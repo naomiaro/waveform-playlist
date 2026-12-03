@@ -11,7 +11,7 @@ import { test, expect } from '@playwright/test';
 // Tracks in website/static/media/midi/RedHotChiliPeppers-Otherside.mid
 const TRACK_COUNT = 13;
 
-test.describe('MIDI Example', () => {
+test.describe('MIDI Example', { tag: ['@react', '@midi'] }, () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/midi`);
     // Wait for Docusaurus to hydrate

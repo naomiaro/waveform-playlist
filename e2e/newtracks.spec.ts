@@ -88,7 +88,7 @@ async function expectTimeAdvancing(page: Page) {
   }).toPass({ timeout: 10000 });
 }
 
-test.describe('New Tracks Example (drop page)', () => {
+test.describe('New Tracks Example (drop page)', { tag: '@react' }, () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await tapOutput(page);
     await page.goto(`${baseURL}/examples/newtracks`);

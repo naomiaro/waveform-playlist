@@ -10,7 +10,7 @@ import { test, expect } from '@playwright/test';
  * - Annotation playback and selection
  */
 
-test.describe('Mobile Annotations Example', () => {
+test.describe('Mobile Annotations Example', { tag: ['@react', '@annotations'] }, () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/mobile-annotations`);
     await page.waitForSelector('h1:has-text("Mobile Annotations")', { timeout: 30000 });
@@ -68,7 +68,9 @@ test.describe('Mobile Annotations Example', () => {
       await page.waitForTimeout(500);
 
       // Check for annotation box container
-      const annotationArea = page.locator('[class*="AnnotationBox"], [class*="annotation"]').first();
+      const annotationArea = page
+        .locator('[class*="AnnotationBox"], [class*="annotation"]')
+        .first();
       // Even if specific class isn't found, waveform should have loaded
       const waveform = page.locator('canvas').first();
       await expect(waveform).toBeVisible();

@@ -1,5 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 
+// Area tags (e2e/areas.ts), named here where the line would not fit.
+const TAGS = { tag: ['@react', '@peaks'] };
+
 /**
  * BBC Waveform Data example tests
  *
@@ -61,7 +64,7 @@ async function expectFourRowsOfFour(page: Page) {
 
 // #812: the tracks are added when every peaks request has settled, and the
 // playlist is ready once their audio has decoded.
-test.describe('BBC Waveform Data Example — peaks that arrive late or not at all', () => {
+test.describe('BBC Waveform Data Example — peaks that arrive late or not at all', TAGS, () => {
   test('with every peaks file delayed the page ends with 4 rows of 4', async ({
     page,
     baseURL,
@@ -129,7 +132,7 @@ test.describe('BBC Waveform Data Example — peaks that arrive late or not at al
   });
 });
 
-test.describe('BBC Waveform Data Example', () => {
+test.describe('BBC Waveform Data Example', { tag: ['@react', '@peaks'] }, () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/waveform-data`);
     // Wait for page to load
@@ -353,7 +356,9 @@ test.describe('BBC Waveform Data Example', () => {
 
     test('displays CLI examples', async ({ page }) => {
       await expect(page.getByText('brew install audiowaveform')).toBeVisible();
-      await expect(page.getByText('audiowaveform -i audio.mp3 -o peaks.dat -z 256 -b 8')).toBeVisible();
+      await expect(
+        page.getByText('audiowaveform -i audio.mp3 -o peaks.dat -z 256 -b 8')
+      ).toBeVisible();
     });
 
     test('generating peaks section exists', async ({ page }) => {
@@ -366,7 +371,7 @@ test.describe('BBC Waveform Data Example', () => {
     });
   });
 
-  test.describe('Keyboard Shortcuts', () => {
+  test.describe('Keyboard Shortcuts', { tag: '@accessibility' }, () => {
     test('Space toggles play/pause', async ({ page }) => {
       const timeDisplay = page.getByText(/^\d{2}:\d{2}:\d{2}\.\d{3}$/);
 

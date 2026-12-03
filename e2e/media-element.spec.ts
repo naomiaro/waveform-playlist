@@ -33,7 +33,7 @@ async function playbackSpeed(page: import('@playwright/test').Page): Promise<num
  * "Rendered more hooks" errors.
  */
 
-test.describe('Media Element Example', () => {
+test.describe('Media Element Example', { tag: ['@react', '@media-element'] }, () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/media-element`);
     await page.waitForSelector('h1:has-text("Media Element")', { timeout: 30000 });

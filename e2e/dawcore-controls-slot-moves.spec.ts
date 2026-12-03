@@ -183,7 +183,7 @@ async function addSecondEditor(page: Page, inner: string, adapter = true, waveHe
   );
 }
 
-test.describe('dawcore: custom-row moves (#484)', () => {
+test.describe('dawcore: custom-row moves (#484)', { tag: '@webcomponents' }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(PAGE);
     await waitForRows(page, TRACK_COUNT);

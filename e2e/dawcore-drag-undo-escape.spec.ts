@@ -79,7 +79,7 @@ async function pressHeader(page: Page) {
 const moveTo = (page: Page, x: number, y: number, dx: number) =>
   page.mouse.move(x + dx, y, { steps: 8 });
 
-test.describe('dawcore: undo and Escape during a drag (#848)', () => {
+test.describe('dawcore: undo and Escape during a drag (#848)', { tag: '@webcomponents' }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`${BASE}/multiclip.html`);
     await page.waitForFunction(

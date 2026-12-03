@@ -68,7 +68,7 @@ async function dragDownOneRow(page: Page, grip: Locator, rowIndex: number): Prom
   await page.mouse.move(x, y + dy, { steps: 10 });
 }
 
-test.describe('dawcore: <daw-track-grip> (#484)', () => {
+test.describe('dawcore: <daw-track-grip> (#484)', { tag: '@webcomponents' }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`${BASE}/multiclip.html`);
     await page.waitForFunction(

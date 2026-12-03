@@ -24,7 +24,7 @@ async function expectPlaying(page: Page) {
   }).toPass({ timeout: 10000 });
 }
 
-test.describe('Shortcuts and focused controls', () => {
+test.describe('Shortcuts and focused controls', { tag: ['@react', '@accessibility'] }, () => {
   test('Escape closes the spectrogram settings modal', async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/mir-spectrogram`);
     await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
