@@ -21,7 +21,8 @@ export interface RecordingOptions {
   bits?: 8 | 16;
   /** Fallback channel count when stream doesn't report one via getSettings(). Must be 1 or 2. */
   channelCount?: 1 | 2;
-  startSample?: number;
+  /** Where the take starts on the timeline, in seconds. Default: the playhead. */
+  start?: number;
   /** Start playback during recording so user hears existing tracks. */
   overdub?: boolean;
   /**
@@ -48,7 +49,8 @@ export interface RecordingSession {
   readonly chunks: Float32Array[][];
   totalSamples: number;
   readonly peaks: (Int8Array | Int16Array)[];
-  readonly startSample: number;
+  /** Where the take starts on the timeline, in seconds. */
+  readonly start: number;
   readonly channelCount: number;
   /** Sample rate of the AudioContext the worklet captured at. The finalized
    * AudioBuffer must be labeled with THIS rate — the host's sticky
@@ -101,9 +103,9 @@ export interface RecordingHost extends ReactiveControllerHost {
   _addRecordedClip?(
     trackId: string,
     buf: AudioBuffer,
-    startSample: number,
-    durSamples: number,
-    offsetSamples?: number,
+    start: number,
+    duration: number,
+    offset?: number,
     clipName?: string
   ): void;
   /** Structural view of the editor's engine for the take's mute (#843):
@@ -320,8 +322,9 @@ export class RecordingController implements ReactiveController {
       }
       const channelCount = detectedChannelCount ?? options.channelCount ?? 1;
 
-      const startSample =
-        options.startSample ?? Math.floor(this._host.currentTime * this._host.effectiveSampleRate);
+      // The playhead, on a whole sample of the editor's rate (as the preview is drawn).
+      const rate = this._host.effectiveSampleRate;
+      const start = options.start ?? Math.floor(this._host.currentTime * rate) / rate;
 
       // Compute latency offset once at start (doesn't change during session).
       // An explicit latencyOffset option (seconds) replaces the outputLatency
@@ -368,7 +371,7 @@ export class RecordingController implements ReactiveController {
         peaks: Array.from({ length: channelCount }, () =>
           bits === 8 ? new Int8Array(0) : new Int16Array(0)
         ),
-        startSample,
+        start,
         channelCount,
         captureSampleRate: rawCtx.sampleRate,
         bits,
@@ -620,9 +623,9 @@ export class RecordingController implements ReactiveController {
       detail: {
         trackId: id,
         audioBuffer,
-        startSample: session.startSample,
-        durationSamples: effectiveDuration,
-        offsetSamples: latencyOffsetSamples,
+        start: session.start,
+        duration: effectiveDuration / audioBuffer.sampleRate,
+        offset: latencyOffsetSamples / audioBuffer.sampleRate,
       },
     });
     const notPrevented = this._host.dispatchEvent(event);
@@ -636,9 +639,9 @@ export class RecordingController implements ReactiveController {
       this._createClipFromRecording(
         id,
         audioBuffer,
-        session.startSample,
-        effectiveDuration,
-        latencyOffsetSamples,
+        session.start,
+        effectiveDuration / audioBuffer.sampleRate,
+        latencyOffsetSamples / audioBuffer.sampleRate,
         session.clipName
       );
     }
@@ -764,20 +767,13 @@ export class RecordingController implements ReactiveController {
   private _createClipFromRecording(
     trackId: string,
     audioBuffer: AudioBuffer,
-    startSample: number,
-    durationSamples: number,
-    offsetSamples = 0,
+    start: number,
+    duration: number,
+    offset = 0,
     clipName?: string
   ) {
     if (typeof this._host._addRecordedClip === 'function') {
-      this._host._addRecordedClip(
-        trackId,
-        audioBuffer,
-        startSample,
-        durationSamples,
-        offsetSamples,
-        clipName
-      );
+      this._host._addRecordedClip(trackId, audioBuffer, start, duration, offset, clipName);
     } else {
       console.warn(
         '[dawcore] RecordingController: host does not implement _addRecordedClip — clip not created for track "' +

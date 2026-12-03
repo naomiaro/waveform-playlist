@@ -389,7 +389,7 @@ editor.pause(): void                               // Pauses playback Transport 
 editor.stop(): void                                // Stops playback
 editor.togglePlayPause(): void                     // Play or pause; during a take, togglePauseRecording() (what the Space shortcut calls)
 editor.record(): Promise<void>                     // Starts recording on all armed tracks — not implemented (#470)
-editor.startRecording(stream?, options?: RecordingOptions): Promise<void>  // Start a take with the given MediaStream (else editor.recordingStream), on options.trackId or the selected track; options: bits, channelCount, startSample, overdub, latencyOffset, clipName. One take at a time: a call for another track while a take runs warns and starts nothing; simultaneous takes: #471
+editor.startRecording(stream?, options?: RecordingOptions): Promise<void>  // Start a take with the given MediaStream (else editor.recordingStream), on options.trackId or the selected track; options: bits, channelCount, start (seconds), overdub, latencyOffset, clipName. One take at a time: a call for another track while a take runs warns and starts nothing; simultaneous takes: #471
 editor.stopRecording(): Promise<void>              // Stop and finalize recording (awaits worklet's done ack)
 editor.pauseRecording(): void                      // Pause worklet capture only (no Transport effect)
 editor.resumeRecording(): void                     // Resume worklet capture
@@ -463,7 +463,7 @@ editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise
 'daw-pause'; // Playback paused
 'daw-stop'; // Playback stopped
 'daw-recording-start'; // Recording started on a track: detail: {trackId, stream}
-'daw-recording-complete'; // Recording finalized: detail: {trackId, audioBuffer, startSample, durationSamples, offsetSamples} — cancelable; preventDefault() skips automatic clip creation
+'daw-recording-complete'; // Recording finalized: detail: {trackId, audioBuffer, start, duration, offset} (seconds) — cancelable; preventDefault() skips automatic clip creation
 'daw-recording-clip-add'; // The take's clip now exists (skipped when daw-recording-complete was cancelled, when the take's peak generation failed, or when the track was removed meanwhile): detail: {trackId, clipId} — clipId is the engine clip id for updateClip()/removeClip()
 'daw-recording-error'; // Recording failed: detail: {trackId, error}
 'daw-recording-pause'; // Worklet capture paused: detail: {trackId}
@@ -498,8 +498,8 @@ editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise
 'daw-clip-ready'; // Clip finished loading: detail: {trackId, clipId}
 'daw-clip-error'; // Clip failed to load, was refused (the other kind, or it would overlap a clip of its track: #859), or was removed by the arrangement when its audio arrived (nothing of it left after its offset; its <daw-clip> stays): detail: {trackId, clipId, error}
 // Clip edits the user made (notifications, sent after the arrangement changed)
-'daw-clip-move'; // A clip drag was released and moved the clip: detail: {trackId, clipId, deltaSamples} — the delta applied
-'daw-clip-trim'; // A boundary drag was released with a non-zero delta: detail: {trackId, clipId, boundary: 'left' | 'right', deltaSamples}
+'daw-clip-move'; // A clip drag was released and moved the clip: detail: {trackId, clipId, delta} — the delta applied, in seconds
+'daw-clip-trim'; // A boundary drag was released with a non-zero delta: detail: {trackId, clipId, boundary: 'left' | 'right', delta} (seconds)
 'daw-clip-split'; // splitAtPlayhead() split a clip: detail: {trackId, originalClipId, leftClipId, rightClipId}
 // From the data elements (bubbling, composed; the editor listens to all but daw-clip-update)
 'daw-track-connected'; // A <daw-track> connected or was moved: detail: {trackId, element}
@@ -593,7 +593,7 @@ clip.start / duration / offset / gain / name / midiNotes / midiChannel / midiPro
 
 Decoded audio is held by the editor's arrangement (#848), not exposed as properties on the element. There is no way to pass a decoded buffer or peak data through `<daw-clip>` or `addClip`; give pre-computed peaks by URL (`peaks-src`, or `peaksSrc` in `addClip`).
 
-Attributes use seconds for human readability. The element converts to the internal sample-based model (`startSample`, `offsetSamples`, `durationSamples`) automatically.
+Attributes are seconds, and so is the clip the arrangement holds (`start`, `offset`, `duration`): nothing is converted to samples, and a clip means the same at every sample rate.
 
 ```html
 <!-- Single clip shorthand: <daw-track src="..."> expands to one implicit clip -->

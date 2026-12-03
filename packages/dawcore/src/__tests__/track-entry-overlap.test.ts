@@ -3,7 +3,6 @@ import type { AudioClip, LoadingClip } from '@waveform-playlist/core';
 import { buildArrangementTrack } from '../interactions/track-entry';
 import type { DomClipDescriptor, StoredTrackDescriptor } from '../types';
 
-const RATE = 48000;
 const NOTES = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
 const MIX = { volume: 1, pan: 0, muted: false, soloed: false, panLaw: 'auto' as const };
 
@@ -42,8 +41,7 @@ describe('buildArrangementTrack: the overlap check sees where a moved clip is (#
     const built = buildArrangementTrack(
       't',
       descriptor([midiClip('a', 0), midiClip('b', 0.5)]),
-      MIX,
-      RATE
+      MIX
     );
     expect(built.refused.map((r) => r.clipId)).toEqual(['b']);
   });
@@ -53,15 +51,13 @@ describe('buildArrangementTrack: the overlap check sees where a moved clip is (#
     // at 5 s (a move made by the page): `b` at 0.5 s does not overlap it.
     const held = {
       id: 'a',
-      startSample: 5 * RATE,
-      durationSamples: RATE,
-      sampleRate: RATE,
+      start: 5,
+      duration: 1,
     } as AudioClip;
     const built = buildArrangementTrack(
       't',
       descriptor([midiClip('a', 0), midiClip('b', 0.5)]),
       MIX,
-      RATE,
       (id) => (id === 'a' ? held : undefined)
     );
     expect(built.refused).toEqual([]);
@@ -76,7 +72,6 @@ describe('buildArrangementTrack: the overlap check sees where a moved clip is (#
       't',
       descriptor([midiClip('a', 5), midiClip('b', 1)]),
       MIX,
-      RATE,
       (id) => (id === 'a' ? heldAudio : undefined)
     );
     expect(built.refused).toEqual([]);

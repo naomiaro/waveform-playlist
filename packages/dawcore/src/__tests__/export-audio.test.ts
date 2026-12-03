@@ -110,10 +110,9 @@ function makeBuffer(): AudioBuffer {
 function makeClip(overrides: Record<string, unknown> = {}) {
   return {
     id: 'clip-1',
-    startSample: 48000, // 1s
-    durationSamples: 96000, // 2s
-    offsetSamples: 24000, // 0.5s into the file
-    sampleRate: 48000,
+    start: 1,
+    duration: 2,
+    offset: 0.5, // into the file
     gain: 0.5,
     audioBuffer: makeBuffer(),
     ...overrides,
@@ -194,6 +193,29 @@ describe('exportAudioImpl', () => {
     expect(ctx.gains.some((g) => g.gain.value === 0.8)).toBe(true);
   });
 
+  it('a clip whose buffer is at another rate than the export starts where the clip says (#1059)', async () => {
+    // A 48 kHz buffer in an export at 44.1 kHz, four seconds in.
+    const host = makeHost({
+      effectiveSampleRate: 44100,
+      tracks: [
+        {
+          id: 'track-1',
+          volume: 1,
+          pan: 0,
+          muted: false,
+          soloed: false,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          clips: [makeClip({ start: 4, offset: 0.5, duration: 1 }) as any],
+        },
+      ],
+      duration: 6,
+    });
+
+    await exportAudioImpl(host);
+
+    expect(offlineInstances[0].sources[0].start).toHaveBeenCalledWith(4, 0.5, 1);
+  });
+
   it('clips the render window: startTime mid-clip shifts offset, pre-window clips are skipped', async () => {
     const host = makeHost({
       tracks: [
@@ -207,7 +229,7 @@ describe('exportAudioImpl', () => {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             makeClip() as any, // 1s..3s
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            makeClip({ id: 'clip-2', startSample: 0, durationSamples: 48000 }) as any, // 0..1s
+            makeClip({ id: 'clip-2', start: 0, duration: 1 }) as any, // 0..1s
           ],
         },
       ],

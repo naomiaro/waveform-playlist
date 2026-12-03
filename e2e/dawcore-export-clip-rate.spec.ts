@@ -18,9 +18,6 @@ interface Starts {
 }
 
 test.describe('dawcore: a clip at another sample rate', { tag: ['@webcomponents'] }, () => {
-  // Task 5 of the plan fixes the export and removes this mark.
-  test.fail();
-
   test('the export and the native player start it at the same time', async ({ page }) => {
     await page.route('**/blank-probe.html', (route) =>
       route.fulfill({
@@ -62,11 +59,10 @@ test.describe('dawcore: a clip at another sample rate', { tag: ['@webcomponents'
       const clip = {
         id: 'clip',
         audioBuffer,
-        startSample: START_SECONDS * CONTEXT_RATE,
-        durationSamples: BUFFER_RATE,
-        offsetSamples: 0,
-        sampleRate: BUFFER_RATE,
-        sourceDurationSamples: BUFFER_RATE,
+        start: START_SECONDS,
+        duration: 1,
+        offset: 0,
+        sourceDuration: 1,
         gain: 1,
       };
       const track = {

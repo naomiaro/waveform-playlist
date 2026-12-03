@@ -12,8 +12,9 @@ import {
   tick,
 } from './helpers/editor-harness';
 import { createArrangement } from '@waveform-playlist/engine';
-import { createClip, createTrack } from '@waveform-playlist/core';
+import { createTrack } from '@waveform-playlist/core';
 import { moveClipToTrack } from '../interactions/clip-rehome';
+import { sampleClip } from './helpers/samples';
 
 beforeAll(async () => {
   await import('../elements/daw-editor');
@@ -355,7 +356,7 @@ describe('a developer message names a nameless track "Untitled"', () => {
   });
 
   it('a <daw-clip> moved into a nameless track of the other kind (clip-rehome)', () => {
-    const audio = createClip({
+    const audio = sampleClip({
       startSample: 0,
       durationSamples: 48000,
       sampleRate: 48000,

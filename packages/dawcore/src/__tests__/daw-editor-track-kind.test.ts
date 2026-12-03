@@ -280,7 +280,7 @@ describe('<daw-editor> one kind of clip per track (#756)', () => {
 
     expect(clipErrors).toEqual([]);
     const after = played(editor, trackId).clips[0];
-    expect(after.startSample).toBe(48000);
+    expect(after.start).toBe(1);
     expect(after.audioBuffer).toBe(buffer);
     expect(after.midiNotes).toBeUndefined();
   });

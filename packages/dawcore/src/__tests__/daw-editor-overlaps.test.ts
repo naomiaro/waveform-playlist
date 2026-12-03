@@ -4,6 +4,8 @@
 // daw-clip-error, as a clip of the wrong kind is (#756); the track stays.
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
 import { restoreFetch } from './helpers/editor-harness';
+import { clipEndUnits, clipTimeUnits } from '@waveform-playlist/core';
+import { toSamples } from './helpers/samples';
 
 beforeAll(async () => {
   await import('../elements/daw-editor');
@@ -102,7 +104,7 @@ const startsOf = (editor: any, trackId: string) =>
   editor._arrangement
     .getTracks()
     .find((t: any) => t.id === trackId)
-    .clips.map((c: any) => c.startSample ?? Math.round(c.start * 48000));
+    .clips.map((c: any) => toSamples(c.start ?? 0, 48000));
 
 describe('clips that would overlap are refused (#859)', () => {
   it('a declared clip that overlaps an earlier one is refused; the track enters with the rest', async () => {
@@ -128,7 +130,7 @@ describe('clips that would overlap are refused (#859)', () => {
     expect(await settled(editor, track.trackId)).toBe('ready');
     expect(clipErrors).toEqual([]);
     const [a, b] = editor._arrangement.getTracks()[0].clips;
-    expect(a.startSample + a.durationSamples).toBe(b.startSample);
+    expect(clipEndUnits(a)).toBe(clipTimeUnits(b.start));
   });
 
   it('addClip where the clip would overlap rejects and adds nothing', async () => {

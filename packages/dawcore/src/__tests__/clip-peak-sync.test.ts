@@ -15,10 +15,11 @@ function makeClip(
 ) {
   return {
     id,
-    offsetSamples,
-    durationSamples,
-    startSample: 0,
-    sourceDurationSamples: 96000,
+    // The counts are at 48000, the rate of the test buffer.
+    offset: offsetSamples / 48000,
+    duration: durationSamples / 48000,
+    start: 0,
+    sourceDuration: 2,
     audioBuffer,
   } as unknown as import('@waveform-playlist/core').AudioClip;
 }
@@ -104,6 +105,21 @@ describe('syncPeaksForChangedClips', () => {
       syncPeaksForChangedClips(host, [track]);
 
       expect(host._peakPipeline.generatePeaks).toHaveBeenCalledWith(buf, 1024, false, 5000, 40000);
+    });
+
+    it("compares the cached part in the buffer's own samples, whatever the editor's rate", () => {
+      // One second of a 44100 Hz buffer is 44100 of its samples.
+      const buf = { length: 88200, duration: 2, sampleRate: 44100 } as unknown as AudioBuffer;
+      const clip = makeClip('clip-1', 0, 48000, buf);
+      const track = makeTrack('track-1', [clip]);
+      const host = createMockHost({
+        _peaksData: new Map([['clip-1', makePeakData()]]),
+        _clipOffsets: new Map([['clip-1', { offsetSamples: 0, durationSamples: 44100 }]]),
+      });
+
+      syncPeaksForChangedClips(host, [track]);
+
+      expect(host._peakPipeline.generatePeaks).not.toHaveBeenCalled();
     });
 
     it('regenerates peaks when durationSamples changes', () => {

@@ -80,9 +80,12 @@ export interface DawRecordingStartDetail {
 export interface DawRecordingCompleteDetail {
   trackId: string;
   audioBuffer: AudioBuffer;
-  startSample: number;
-  durationSamples: number;
-  offsetSamples: number;
+  /** Where the take starts on the timeline, in seconds. */
+  start: number;
+  /** How much of `audioBuffer` is the take, in seconds. */
+  duration: number;
+  /** Where in `audioBuffer` the take starts (the latency skipped), in seconds. */
+  offset: number;
 }
 
 /** Follows `daw-recording-complete` once the take's clip is in the engine.
@@ -134,18 +137,17 @@ export interface DawClipErrorDetail {
 export interface DawClipMoveDetail {
   readonly trackId: string;
   readonly clipId: string;
-  /** Requested cumulative delta. May exceed actual applied movement due to
-   *  collision constraints. Query engine state for actual clip positions. */
-  readonly deltaSamples: number;
+  /** The move that was applied, in seconds. */
+  readonly delta: number;
 }
 
 export interface DawClipTrimDetail {
   readonly trackId: string;
   readonly clipId: string;
   readonly boundary: 'left' | 'right';
-  /** Constrained cumulative delta applied by the engine. Already clamped
-   *  by collision and boundary constraints during drag. */
-  readonly deltaSamples: number;
+  /** Constrained cumulative delta applied by the engine, in seconds. Already
+   *  clamped by collision and boundary constraints during drag. */
+  readonly delta: number;
 }
 
 export interface DawClipSplitDetail {

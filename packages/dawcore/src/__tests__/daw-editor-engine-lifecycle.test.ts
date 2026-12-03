@@ -1,7 +1,7 @@
 // #848 PR 2: the editor owns an arrangement from construction and builds its
 // engine as soon as it is connected with an adapter.
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
-import { createClip, createTrack } from '@waveform-playlist/core';
+import { createTrack } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import {
   makeFakeAdapter,
@@ -12,6 +12,7 @@ import {
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
+import { sampleClip } from './helpers/samples';
 
 beforeAll(async () => {
   await import('../index');
@@ -24,7 +25,7 @@ afterEach(() => {
 });
 
 function midiTrack(id: string) {
-  const clip = createClip({
+  const clip = sampleClip({
     startSample: 0,
     durationSamples: 48000,
     offsetSamples: 0,

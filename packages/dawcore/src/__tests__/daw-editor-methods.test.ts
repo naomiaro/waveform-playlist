@@ -66,7 +66,7 @@ describe('<daw-editor> methods call the arrangement (#848)', () => {
     const clipId = await editor.addClip(id, { src: '/a.wav', start: 1 });
     expect(editor.querySelectorAll('daw-clip')).toHaveLength(0);
     const clip = trackOf(editor, id)?.clips.find((c) => c.id === clipId);
-    expect(clip && 'startSample' in clip ? clip.startSample : null).toBe(48000);
+    expect(clip?.start).toBe(1);
   });
 
   it('updateTrack on an element-backed track changes trackEl.volume and not its attribute', async () => {

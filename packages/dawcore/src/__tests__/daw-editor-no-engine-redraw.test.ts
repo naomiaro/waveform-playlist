@@ -5,9 +5,10 @@
  */
 import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 import { createArrangement, type Arrangement } from '@waveform-playlist/engine';
-import { createClip, createTrack } from '@waveform-playlist/core';
+import { createTrack } from '@waveform-playlist/core';
 import { mountEditor } from './helpers/editor-harness';
 import type { DawEditorElement } from '../elements/daw-editor';
+import { sampleClip } from './helpers/samples';
 
 const SAMPLE_RATE = 48000;
 const TRACK_IDS = ['one', 'two', 'three'];
@@ -28,7 +29,7 @@ function midiArrangement(): Arrangement {
         kind: 'midi',
         clips: [
           {
-            ...createClip({
+            ...sampleClip({
               startSample: 0,
               durationSamples: SAMPLE_RATE,
               offsetSamples: 0,
@@ -79,7 +80,7 @@ describe('<daw-editor> with no engine follows its arrangement (#973)', () => {
     const { editor, arrangement } = await mountWithoutEngine();
     expect(editor.duration).toBe(1);
 
-    arrangement.moveClip('one', 'clip-one', 4 * SAMPLE_RATE);
+    arrangement.moveClip('one', 'clip-one', 4);
     await editor.updateComplete;
 
     expect(editor.duration).toBe(5);
@@ -89,7 +90,7 @@ describe('<daw-editor> with no engine follows its arrangement (#973)', () => {
     const { editor, arrangement } = await mountWithoutEngine();
     editor.remove();
 
-    arrangement.moveClip('one', 'clip-one', 4 * SAMPLE_RATE);
+    arrangement.moveClip('one', 'clip-one', 4);
     document.body.appendChild(editor);
     await editor.updateComplete;
 

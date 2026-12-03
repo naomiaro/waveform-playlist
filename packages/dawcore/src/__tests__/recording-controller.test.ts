@@ -248,7 +248,7 @@ describe('RecordingController', () => {
 
   // #848: the editor's rate is its adapter context's, so the controller has
   // nothing to resolve (resolveAudioContextSampleRate is gone).
-  it('computes startSample using the editor effectiveSampleRate', async () => {
+  it('starts the take on a whole sample of the editor effectiveSampleRate, in seconds', async () => {
     host.audioContext.sampleRate = 44100;
     host.currentTime = 2.0;
     host.effectiveSampleRate = 44100;
@@ -258,7 +258,7 @@ describe('RecordingController', () => {
 
     const session = controller.getSession('track-1');
     // Should use 44100, not the original default 48000
-    expect(session!.startSample).toBe(Math.floor(2.0 * 44100));
+    expect(session!.start).toBe(Math.floor(2.0 * 44100) / 44100);
   });
 
   it('rejects recording on a track that already has a session', async () => {
@@ -434,7 +434,7 @@ describe('RecordingController', () => {
     expect(startEvent!.detail.trackId).toBe('track-1');
   });
 
-  it('computes startSample from currentTime and sampleRate', async () => {
+  it('computes the start from currentTime', async () => {
     host.currentTime = 2.5;
     host.effectiveSampleRate = 48000;
 
@@ -442,18 +442,18 @@ describe('RecordingController', () => {
     await controller.startRecording(createMockStream(), { trackId: 'track-1' });
 
     const session = controller.getSession('track-1');
-    expect(session!.startSample).toBe(Math.floor(2.5 * 48000));
+    expect(session!.start).toBe(2.5);
   });
 
-  it('uses explicit startSample from options', async () => {
+  it('uses an explicit start (seconds) from options', async () => {
     const controller = new RecordingController(host);
     await controller.startRecording(createMockStream(), {
       trackId: 'track-1',
-      startSample: 12345,
+      start: 1.25,
     });
 
     const session = controller.getSession('track-1');
-    expect(session!.startSample).toBe(12345);
+    expect(session!.start).toBe(1.25);
   });
 
   it('detects channel count from stream', async () => {
@@ -480,9 +480,9 @@ describe('RecordingController', () => {
     expect(host._addRecordedClip).toHaveBeenCalledWith(
       'track-1',
       expect.anything(), // audioBuffer
-      expect.any(Number), // startSample
-      expect.any(Number), // durationSamples
-      expect.any(Number), // offsetSamples (latency compensation)
+      expect.any(Number), // start (seconds)
+      expect.any(Number), // duration (seconds)
+      expect.any(Number), // offset (latency compensation, seconds)
       undefined // clipName (none provided)
     );
   });
@@ -919,7 +919,7 @@ describe('RecordingController', () => {
 
   // --- Latency compensation tests ---
 
-  it('passes latency offsetSamples to _addRecordedClip', async () => {
+  it('passes the latency offset to _addRecordedClip, in seconds', async () => {
     // Set up latency: outputLatency=0.01s (no Tone.js lookAhead)
     host.audioContext.outputLatency = 0.01;
     host._addRecordedClip = vi.fn();
@@ -939,8 +939,8 @@ describe('RecordingController', () => {
       'track-1',
       expect.anything(),
       expect.any(Number),
-      47520, // effectiveDuration
-      480, // latencyOffsetSamples
+      47520 / 48000, // the take, in seconds
+      480 / 48000, // the latency skipped, in seconds
       undefined // clipName
     );
   });
@@ -977,7 +977,7 @@ describe('RecordingController', () => {
     warnSpy.mockRestore();
   });
 
-  it('includes offsetSamples in daw-recording-complete event detail', async () => {
+  it('daw-recording-complete carries the take in seconds', async () => {
     host.audioContext.outputLatency = 0.02;
 
     const controller = new RecordingController(host);
@@ -996,11 +996,13 @@ describe('RecordingController', () => {
     const completeEvent = events.find((e) => e.type === 'daw-recording-complete');
     expect(completeEvent).toBeTruthy();
     // offsetSamples = floor(0.02 * 48000) = 960
-    expect(completeEvent!.detail.offsetSamples).toBe(960);
-    expect(completeEvent!.detail.durationSamples).toBe(48000 - 960);
+    expect(completeEvent!.detail.offset).toBe(960 / 48000);
+    expect(completeEvent!.detail.duration).toBe((48000 - 960) / 48000);
+    expect(completeEvent!.detail.start).toBe(0);
+    expect(completeEvent!.detail).not.toHaveProperty('startSample');
   });
 
-  it('zero latency passes offsetSamples=0', async () => {
+  it('zero latency passes an offset of 0', async () => {
     host.audioContext.outputLatency = 0;
     host._addRecordedClip = vi.fn();
 
@@ -1017,7 +1019,7 @@ describe('RecordingController', () => {
       'track-1',
       expect.anything(),
       expect.any(Number),
-      48000, // full duration — no offset
+      1, // full duration — no offset
       0, // zero latency
       undefined // clipName
     );
@@ -1376,7 +1378,7 @@ describe('RecordingController', () => {
     expect(controller.isPaused).toBe(false);
   });
 
-  it('computes startSample from the live currentTime getter (punch-in during playback)', async () => {
+  it('computes the start from the live currentTime getter (punch-in during playback)', async () => {
     // Live playhead is at 10s; the cached private field lags at 0 (it is only
     // written on pause/stop/seek). Punch-in must use the live value.
     host.currentTime = 10.0;
@@ -1386,7 +1388,7 @@ describe('RecordingController', () => {
     await controller.startRecording(createMockStream(), { trackId: 'track-1' });
 
     const session = controller.getSession('track-1');
-    expect(session!.startSample).toBe(Math.floor(10.0 * 48000));
+    expect(session!.start).toBe(10);
   });
 
   it('resumes a suspended AudioContext before recording starts', async () => {
@@ -1473,8 +1475,8 @@ describe('RecordingController', () => {
       'track-1',
       expect.anything(),
       expect.any(Number),
-      47520, // effectiveDuration
-      480, // latencyOffsetSamples (from the override, not outputLatency)
+      47520 / 48000, // the take, in seconds
+      480 / 48000, // the latency skipped (from the override, not outputLatency)
       undefined // clipName
     );
   });

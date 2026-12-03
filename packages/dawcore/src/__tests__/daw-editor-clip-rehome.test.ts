@@ -76,8 +76,8 @@ describe('<daw-editor>: a <daw-clip> moved to another <daw-track>', () => {
     expect(ids(ed, a.trackId)).not.toContain(clip.clipId);
     expect(ids(ed, b.trackId)).toEqual([clip.clipId]);
     const after = clipsOf(ed, b.trackId)[0];
-    expect(after.startSample).toBe(before.startSample);
-    expect(after.durationSamples).toBe(before.durationSamples);
+    expect(after.start).toBe(before.start);
+    expect(after.duration).toBe(before.duration);
     expect(ed._clipLinkState(b.trackId, clip.clipId)).toBe('live');
   });
 
@@ -182,7 +182,7 @@ describe('<daw-editor>: a <daw-clip> moved to another <daw-track>', () => {
     ed.undo();
     clip.start = 3; // a request to the clip, in track A (a new step: the redo goes)
     const inA = clipsOf(ed, a.trackId).find((c: { id: string }) => c.id === clip.clipId);
-    expect(inA.startSample).toBe(3 * ed.effectiveSampleRate);
+    expect(inA.start).toBe(3);
     clip.remove(); // its removal takes the clip from A, the track that holds it
     await tick(3);
     expect(ids(ed, a.trackId)).not.toContain(clip.clipId);
@@ -272,7 +272,7 @@ describe('<daw-editor>: a <daw-clip> moved to another <daw-track>', () => {
       expect(ids(ed, a.trackId)).not.toContain(clip.clipId);
       expect(ids(ed, late.trackId)).toEqual([clip.clipId]);
       const after = clipsOf(ed, late.trackId)[0];
-      expect(after.startSample).toBe(before.startSample); // as it is
+      expect(after.start).toBe(before.start); // as it is
       // Rule (#994): the arrival and the move were one step (after an edit
       // first, so that the arrival was a step), and the Undo took Late out.
       // Now the track arrives with no step and the move is one step: the Undo

@@ -1,17 +1,12 @@
 /**
  * How a track the page (or an editor method) declared becomes a track of the
  * editor's arrangement (#848): each audio clip a `LoadingClip` that the
- * arrangement loads, each MIDI clip a loaded clip built at the editor's
- * sample rate, a clip of the wrong kind or one that overlaps another refused.
+ * arrangement loads, each MIDI clip a loaded clip with its times in seconds
+ * as declared, a clip of the wrong kind or one that overlaps another refused.
  * Pure functions; the editor
  * calls the arrangement.
  */
-import {
-  createClip,
-  createTrack,
-  durationSamplesFromSeconds,
-  isDecidedPanLaw,
-} from '@waveform-playlist/core';
+import { createClipFromSeconds, createTrack, isDecidedPanLaw } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
   AudioClip,
@@ -102,37 +97,28 @@ export function clipKindError(
 }
 
 /**
- * A MIDI clip from its descriptor, at `sampleRate`. Always a clip: no notes
- * or no declared duration give a 1 s placeholder span, so later notes find it.
+ * A MIDI clip from its descriptor, its times in seconds as declared. Always a
+ * clip: no notes or no declared duration give a 1 s placeholder span, so
+ * later notes find it.
  */
-export function buildMidiClip(clipDesc: ClipDescriptor, sampleRate: number): AudioClip {
+export function buildMidiClip(clipDesc: ClipDescriptor): AudioClip {
   const notes = validMidiNotes(clipDesc.midiNotes ?? []);
   const noteSpanSeconds = notes.length
     ? notes.reduce((max, n) => Math.max(max, n.time + n.duration), 0)
     : 0;
-  const sourceDurationSamples = Math.ceil(
-    Math.max(noteSpanSeconds, clipDesc.duration, 1) * sampleRate
-  );
-  // The rounded end minus the rounded start (#859): clips that touch in
-  // seconds touch in samples.
-  const requestedDurationSamples =
-    clipDesc.duration > 0
-      ? durationSamplesFromSeconds(clipDesc.start, clipDesc.duration, sampleRate)
-      : sourceDurationSamples;
-  const clip = createClip({
-    startSample: Math.round(clipDesc.start * sampleRate),
-    durationSamples: requestedDurationSamples,
-    offsetSamples: Math.round(clipDesc.offset * sampleRate),
-    sampleRate,
-    sourceDurationSamples,
+  const sourceDuration = Math.max(noteSpanSeconds, clipDesc.duration, 1);
+  const clip = createClipFromSeconds({
+    start: clipDesc.start,
+    duration: clipDesc.duration > 0 ? clipDesc.duration : sourceDuration,
+    offset: clipDesc.offset,
+    sourceDuration,
     gain: clipDesc.gain,
     name: clipDesc.name,
     midiNotes: notes,
     midiChannel: clipDesc.midiChannel ?? undefined,
     midiProgram: clipDesc.midiProgram ?? undefined,
   });
-  if (clipDesc.clipId) clip.id = clipDesc.clipId;
-  return clip;
+  return clipDesc.clipId ? { ...clip, id: clipDesc.clipId } : clip;
 }
 
 /**
@@ -213,7 +199,6 @@ export function buildArrangementTrack(
   trackId: string,
   descriptor: StoredTrackDescriptor,
   mix: TrackMixerValues,
-  sampleRate: number,
   /**
    * The clip another track holds under this id, when the page moved its
    * `<daw-clip>` here: the editor takes that clip over as it is, so the
@@ -239,7 +224,7 @@ export function buildArrangementTrack(
       refused.push({ clipId: identified.clipId, error: kindError });
       return identified;
     }
-    const clip = isMidi ? buildMidiClip(identified, sampleRate) : buildLoadingClip(identified);
+    const clip = isMidi ? buildMidiClip(identified) : buildLoadingClip(identified);
     const held = heldOf(identified.clipId);
     if (held && isMidiClip(held) !== (descriptor.kind === 'midi')) {
       // Held by another track and of the other kind: the editor refuses to

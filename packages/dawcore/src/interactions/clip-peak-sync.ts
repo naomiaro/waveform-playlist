@@ -1,3 +1,4 @@
+import { clipSourceSamples } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack, PeakData } from '@waveform-playlist/core';
 import type { PeakPipeline } from '../workers/peakPipeline';
 
@@ -32,21 +33,24 @@ export function syncPeaksForChangedClips(
     for (const clip of track.clips) {
       currentClipIds.add(clip.id);
 
-      // Check if peaks need regeneration: new clip or changed offset/duration
       const cached = host._clipOffsets.get(clip.id);
-      const needsPeaks =
-        !host._peaksData.has(clip.id) ||
-        !cached ||
-        cached.offsetSamples !== clip.offsetSamples ||
-        cached.durationSamples !== clip.durationSamples;
-
-      if (!needsPeaks) continue;
-
+      const hasPeaks = host._peaksData.has(clip.id) && cached !== undefined;
       const audioBuffer =
         clip.audioBuffer ??
         host._clipBuffers.get(clip.id) ??
         findAudioBufferForClip(host, clip, track);
-      if (!audioBuffer) {
+      // The part of the buffer the clip plays, in the buffer's own samples:
+      // peaks need regeneration for a new clip or a changed part.
+      const inSource = audioBuffer ? clipSourceSamples(clip, audioBuffer.sampleRate) : null;
+      if (
+        hasPeaks &&
+        (!inSource ||
+          (cached.offsetSamples === inSource.offsetSamples &&
+            cached.durationSamples === inSource.durationSamples))
+      ) {
+        continue;
+      }
+      if (!audioBuffer || !inSource) {
         console.warn(
           '[dawcore] syncPeaksForChangedClips: no AudioBuffer for clip ' +
             clip.id +
@@ -57,10 +61,7 @@ export function syncPeaksForChangedClips(
 
       // Update cached state
       host._clipBuffers = new Map(host._clipBuffers).set(clip.id, audioBuffer);
-      host._clipOffsets = new Map(host._clipOffsets).set(clip.id, {
-        offsetSamples: clip.offsetSamples,
-        durationSamples: clip.durationSamples,
-      });
+      host._clipOffsets = new Map(host._clipOffsets).set(clip.id, inSource);
 
       // Generate peaks asynchronously
       host._peakPipeline
@@ -68,8 +69,8 @@ export function syncPeaksForChangedClips(
           audioBuffer,
           host.renderSamplesPerPixel,
           host.mono,
-          clip.offsetSamples,
-          clip.durationSamples
+          inSource.offsetSamples,
+          inSource.durationSamples
         )
         .then((peakData) => {
           host._peaksData = new Map(host._peaksData).set(clip.id, peakData);

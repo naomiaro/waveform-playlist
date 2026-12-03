@@ -22,11 +22,11 @@ export interface ExportOptions {
   channels?: 1 | 2;
 }
 
+/** A clip's times are seconds: one place, whatever rate its buffer or the export is at. */
 interface ExportClip {
-  startSample: number;
-  durationSamples: number;
-  offsetSamples: number;
-  sampleRate: number;
+  start: number;
+  duration: number;
+  offset: number;
   gain?: number;
   fadeIn?: Fade | null;
   fadeOut?: Fade | null;
@@ -160,13 +160,12 @@ function scheduleClip(
   windowDuration: number,
   destination: AudioNode
 ): void {
-  if (!clip.audioBuffer || clip.durationSamples <= 0) {
+  if (!clip.audioBuffer || !(clip.duration > 0)) {
     return;
   }
-  const clipRate = clip.sampleRate;
-  const clipStart = clip.startSample / clipRate;
-  const clipDuration = clip.durationSamples / clipRate;
-  let offset = clip.offsetSamples / clipRate;
+  const clipStart = clip.start;
+  const clipDuration = clip.duration;
+  let offset = clip.offset;
 
   let when = clipStart - windowStart;
   let remaining = clipDuration;

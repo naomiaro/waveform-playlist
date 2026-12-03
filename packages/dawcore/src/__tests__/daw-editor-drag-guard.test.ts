@@ -31,10 +31,10 @@ function makeEngine() {
     updateTrack: vi.fn(),
     constrainTrimDelta: vi.fn((_t: string, _c: string, _b: string, d: number) => d),
     getClipBounds: vi.fn(() => ({
-      offsetSamples: 0,
-      durationSamples: 48000,
-      startSample: 0,
-      sourceDurationSamples: 96000,
+      offset: 0,
+      duration: 1,
+      start: 0,
+      sourceDuration: 2,
     })),
     stop: vi.fn(),
     play: vi.fn(),
@@ -45,7 +45,7 @@ function makeEngine() {
       tracks: [
         {
           id: 't1',
-          clips: [{ id: 'c1', startSample: 0, durationSamples: 48000, offsetSamples: 0 }],
+          clips: [{ id: 'c1', start: 0, duration: 1, offset: 0 }],
         },
       ],
     })),
@@ -95,11 +95,10 @@ async function setupEditor(withShortcuts = false): Promise<TestEditor> {
     clips: [
       {
         id: 'c1',
-        startSample: 0,
-        durationSamples: 48000,
-        offsetSamples: 0,
-        sampleRate: 48000,
-        sourceDurationSamples: 96000,
+        start: 0,
+        duration: 1,
+        offset: 0,
+        sourceDuration: 2,
         gain: 1,
       },
     ],
