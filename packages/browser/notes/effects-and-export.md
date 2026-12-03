@@ -53,4 +53,4 @@ Notes of Browser Package (`@waveform-playlist/browser`). Read before touching `e
 
 **Output channels:** two when any audible track has the stereo law (`renderPanLaw`) or a stereo clip (`trackChannelCount`), else one. Not hardcoded to 2.
 
-**Fade types:** All 4 types (linear, exponential, logarithmic, sCurve) are applied with `applyClipFades()` on the native `AudioParam` of the clip's Tone `Gain`, reached through public API: `fadeGain.input.gain` (not the private `_param`; see playout's CLAUDE.md).
+**Fade types:** All 4 types (linear, exponential, logarithmic, sCurve) are scheduled with core's `scheduleClipFades()` (the function every player and dawcore's export use, so the export places a fade as playback does) on the native `AudioParam` of the clip's Tone `Gain`, reached through public API: `fadeGain.input.gain` (not the private `_param`; see playout's CLAUDE.md).

@@ -15,7 +15,7 @@ const built = vi.hoisted(() => ({
 
 vi.mock('tone', () => {
   class Node {
-    // A clip with audio gets its gain scheduled (`applyClipFades`).
+    // A clip with audio gets its gain scheduled (`scheduleClipFades`).
     input = { gain: { setValueAtTime() {} } };
     connect() {
       return this;

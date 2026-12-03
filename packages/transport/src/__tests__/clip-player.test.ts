@@ -705,9 +705,9 @@ describe('ClipPlayer fades', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const source = (ctx.createBufferSource as any).mock.results[0].value;
     expect(source.start).toHaveBeenCalled();
-    // Tried twice, the param cleared after each refusal.
+    // Tried twice, the param cleared before each try and after the last.
     expect(gainNode.gain.setValueCurveAtTime).toHaveBeenCalledTimes(2);
-    expect(gainNode.gain.cancelScheduledValues.mock.calls).toEqual([[0], [0]]);
+    expect(gainNode.gain.cancelScheduledValues.mock.calls).toEqual([[0], [0], [0]]);
     expect(gainNode.gain.value).toBe(0.7);
     expect(warn.mock.calls[0][0]).toMatch(/could not schedule the fades of clipId "clip-1"/);
     warn.mockRestore();
@@ -736,7 +736,8 @@ describe('ClipPlayer fades', () => {
 
     const curveTimes = gainNode.gain.setValueCurveAtTime.mock.calls.map((call) => call[1]);
     expect(curveTimes).toEqual([0.001, 0.004]);
-    expect(gainNode.gain.cancelScheduledValues.mock.calls).toEqual([[0]]);
+    // Cleared before each of the two tries.
+    expect(gainNode.gain.cancelScheduledValues.mock.calls).toEqual([[0], [0]]);
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });

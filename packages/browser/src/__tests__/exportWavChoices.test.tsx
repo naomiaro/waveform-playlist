@@ -234,7 +234,32 @@ describe('fades and effect chains', () => {
         autoDownload: false,
       });
     });
-    expect(built.fadeCalls).toEqual(['set 0 @ 0', 'set 0 @ 0', 'ramp 1 @ 0.5']);
+    expect(built.fadeCalls).toEqual(['set 0 @ 0', 'ramp 1 @ 0.5']);
+  });
+
+  // The envelope is core's `scheduleClipFades`, as in playback (#1058).
+  it('fades that together are longer than the clip are shortened in proportion', async () => {
+    const { result } = renderHook(() => useExportWav());
+    await act(async () => {
+      await result.current.exportWav(
+        [track('A', {}, { fadeIn: { duration: 1.5 }, fadeOut: { duration: 0.5 } })],
+        [state()],
+        { autoDownload: false }
+      );
+    });
+    expect(built.fadeCalls).toEqual(['set 0 @ 0', 'ramp 1 @ 0.75', 'set 1 @ 0.75', 'ramp 0 @ 1']);
+  });
+
+  it('a fade-in of no length does not silence the clip', async () => {
+    const { result } = renderHook(() => useExportWav());
+    await act(async () => {
+      await result.current.exportWav(
+        [track('A', {}, { gain: 0.5, fadeIn: { duration: 0 } })],
+        [state()],
+        { autoDownload: false }
+      );
+    });
+    expect(built.fadeCalls).toEqual(['set 0.5 @ 0']);
   });
 
   it('the master and track chains are inserted when their functions are given', async () => {

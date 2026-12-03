@@ -75,11 +75,9 @@ interface OfflineChain {
  * wam-studio cloneInto pattern). All offline plugin instances are destroyed
  * after rendering, success or failure.
  *
- * Clip fades are rendered by the function the native ClipPlayer plays them
- * with (core's `scheduleClipFades`), so the export and native playback place
- * them by the same code. Under the Tone adapter playback uses playout's
- * `ToneTrack.scheduleFades`, which differs for fades longer than the clip
- * and for a start inside a non-linear fade.
+ * Clip fades are rendered by the function both adapters play them with
+ * (core's `scheduleClipFades`), so the export and playback place them by the
+ * same code.
  */
 export async function exportAudioImpl(
   host: ExportAudioHost,

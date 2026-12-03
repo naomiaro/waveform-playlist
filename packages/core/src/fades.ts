@@ -85,6 +85,64 @@ export function generateCurve(type: FadeType, length: number, fadeIn: boolean): 
   }
 }
 
+/** Points in a value curve (`logarithmic`, `sCurve`). */
+const CURVE_POINTS = 10000;
+/** The floor of an exponential ramp, which cannot reach 0. */
+export const EXPONENTIAL_FLOOR = 0.001;
+
+/**
+ * Schedule a fade, or the rest of one, on an AudioParam. The one place a
+ * fade's events are written: `applyFadeIn`, `applyFadeOut` and
+ * `scheduleClipFades` all end here. Not exported from the package.
+ *
+ * @param fadeIn - Which way the curve bends (a fade-in's shape or a fade-out's).
+ * @param time - When this part starts (AudioContext time).
+ * @param remaining - Seconds from `time` to the fade's end.
+ * @param from - The WHOLE fade's first value.
+ * @param to - The whole fade's last value.
+ * @param progress - How much of the whole fade is already past at `time`,
+ *   0 (all of it is scheduled) to 1. The part scheduled is the rest of the
+ *   same curve, not a new one between the value reached and `to`.
+ * @returns The time the fade ends: the one sum every event of it uses, so
+ *   what is scheduled next can be placed at or after it exactly.
+ */
+export function scheduleFadePart(
+  param: AudioParam,
+  fadeIn: boolean,
+  type: FadeType,
+  time: number,
+  remaining: number,
+  from: number,
+  to: number,
+  progress: number = 0
+): number {
+  const end = time + remaining;
+  if (type === 'linear') {
+    param.setValueAtTime(from + (to - from) * progress, time);
+    param.linearRampToValueAtTime(to, end);
+  } else if (type === 'exponential') {
+    // The ramp runs between the floored ends; its value part-way is on the
+    // same exponential.
+    const start = Math.max(from, EXPONENTIAL_FLOOR);
+    const finish = Math.max(to, EXPONENTIAL_FLOOR);
+    param.setValueAtTime(progress > 0 ? start * Math.pow(finish / start, progress) : start, time);
+    param.exponentialRampToValueAtTime(finish, end);
+  } else {
+    // A value curve: the unit curve's points from `progress` on, scaled.
+    const unit = generateCurve(type, CURVE_POINTS, fadeIn);
+    const first =
+      progress > 0 ? Math.min(Math.floor(progress * (CURVE_POINTS - 1)), CURVE_POINTS - 2) : 0;
+    const low = fadeIn ? from : to;
+    const range = fadeIn ? to - from : from - to;
+    const values = new Float32Array(CURVE_POINTS - first);
+    for (let i = 0; i < values.length; i++) {
+      values[i] = low + unit[first + i] * range;
+    }
+    param.setValueCurveAtTime(values, time, remaining);
+  }
+  return end;
+}
+
 /**
  * Apply a fade in to an AudioParam
  *
@@ -104,22 +162,7 @@ export function applyFadeIn(
   endValue: number = 1
 ): void {
   if (duration <= 0) return;
-
-  if (type === 'linear') {
-    param.setValueAtTime(startValue, startTime);
-    param.linearRampToValueAtTime(endValue, startTime + duration);
-  } else if (type === 'exponential') {
-    param.setValueAtTime(Math.max(startValue, 0.001), startTime);
-    param.exponentialRampToValueAtTime(Math.max(endValue, 0.001), startTime + duration);
-  } else {
-    const curve = generateCurve(type, 10000, true);
-    const scaledCurve = new Float32Array(curve.length);
-    const range = endValue - startValue;
-    for (let i = 0; i < curve.length; i++) {
-      scaledCurve[i] = startValue + curve[i] * range;
-    }
-    param.setValueCurveAtTime(scaledCurve, startTime, duration);
-  }
+  scheduleFadePart(param, true, type, startTime, duration, startValue, endValue);
 }
 
 /**
@@ -141,20 +184,5 @@ export function applyFadeOut(
   endValue: number = 0
 ): void {
   if (duration <= 0) return;
-
-  if (type === 'linear') {
-    param.setValueAtTime(startValue, startTime);
-    param.linearRampToValueAtTime(endValue, startTime + duration);
-  } else if (type === 'exponential') {
-    param.setValueAtTime(Math.max(startValue, 0.001), startTime);
-    param.exponentialRampToValueAtTime(Math.max(endValue, 0.001), startTime + duration);
-  } else {
-    const curve = generateCurve(type, 10000, false);
-    const scaledCurve = new Float32Array(curve.length);
-    const range = startValue - endValue;
-    for (let i = 0; i < curve.length; i++) {
-      scaledCurve[i] = endValue + curve[i] * range;
-    }
-    param.setValueCurveAtTime(scaledCurve, startTime, duration);
-  }
+  scheduleFadePart(param, false, type, startTime, duration, startValue, endValue);
 }

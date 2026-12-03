@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
+  applyFadeIn,
+  applyFadeOut,
   linearCurve,
   exponentialCurve,
   sCurveCurve,
@@ -247,5 +249,67 @@ describe('generateCurve', () => {
     expect(fadeIn[99]).toBeCloseTo(1, 5);
     expect(fadeOut[0]).toBeCloseTo(1, 5);
     expect(fadeOut[99]).toBeCloseTo(0, 5);
+  });
+});
+
+describe('applyFadeIn / applyFadeOut', () => {
+  function mockParam() {
+    return {
+      setValueAtTime: vi.fn(),
+      linearRampToValueAtTime: vi.fn(),
+      exponentialRampToValueAtTime: vi.fn(),
+      setValueCurveAtTime: vi.fn(),
+    };
+  }
+  const asParam = (param: ReturnType<typeof mockParam>) => param as unknown as AudioParam;
+
+  it('linear: a set at the start and a ramp to the end, between the given values', () => {
+    const fadeIn = mockParam();
+    applyFadeIn(asParam(fadeIn), 2, 0.5, 'linear', 0.25, 0.75);
+    expect(fadeIn.setValueAtTime.mock.calls).toEqual([[0.25, 2]]);
+    expect(fadeIn.linearRampToValueAtTime.mock.calls).toEqual([[0.75, 2.5]]);
+
+    const fadeOut = mockParam();
+    applyFadeOut(asParam(fadeOut), 2, 0.5);
+    expect(fadeOut.setValueAtTime.mock.calls).toEqual([[1, 2]]);
+    expect(fadeOut.linearRampToValueAtTime.mock.calls).toEqual([[0, 2.5]]);
+  });
+
+  it('exponential: both ends are held at the ramp floor or above', () => {
+    const fadeIn = mockParam();
+    applyFadeIn(asParam(fadeIn), 0, 1, 'exponential');
+    expect(fadeIn.setValueAtTime.mock.calls).toEqual([[0.001, 0]]);
+    expect(fadeIn.exponentialRampToValueAtTime.mock.calls).toEqual([[1, 1]]);
+
+    const fadeOut = mockParam();
+    applyFadeOut(asParam(fadeOut), 0, 1, 'exponential', 0.5, 0);
+    expect(fadeOut.setValueAtTime.mock.calls).toEqual([[0.5, 0]]);
+    expect(fadeOut.exponentialRampToValueAtTime.mock.calls).toEqual([[0.001, 1]]);
+  });
+
+  it('a value curve: the unit curve scaled between the given values', () => {
+    const fadeIn = mockParam();
+    applyFadeIn(asParam(fadeIn), 3, 2, 'sCurve', 0.2, 0.8);
+    const [rise, riseTime, riseLength] = fadeIn.setValueCurveAtTime.mock.calls[0];
+    expect([riseTime, riseLength]).toEqual([3, 2]);
+    expect(rise).toHaveLength(10000);
+    expect(rise[0]).toBeCloseTo(0.2, 6);
+    expect(rise[9999]).toBeCloseTo(0.8, 6);
+
+    const fadeOut = mockParam();
+    applyFadeOut(asParam(fadeOut), 3, 2, 'logarithmic', 0.8, 0.2);
+    const [fall] = fadeOut.setValueCurveAtTime.mock.calls[0];
+    const unit = generateCurve('logarithmic', 10000, false);
+    expect(fall[0]).toBeCloseTo(0.2 + unit[0] * 0.6, 6);
+    expect(fall[5000]).toBeCloseTo(0.2 + unit[5000] * 0.6, 6);
+    expect(fall[9999]).toBeCloseTo(0.2 + unit[9999] * 0.6, 6);
+  });
+
+  it('a fade of no length schedules nothing', () => {
+    const param = mockParam();
+    applyFadeIn(asParam(param), 0, 0, 'sCurve');
+    applyFadeOut(asParam(param), 0, -1);
+    expect(param.setValueAtTime).not.toHaveBeenCalled();
+    expect(param.setValueCurveAtTime).not.toHaveBeenCalled();
   });
 });
