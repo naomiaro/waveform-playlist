@@ -109,7 +109,15 @@ function carveLoadingClip(clip: LoadingClip, rangeStart: number, rangeEnd: numbe
   const result: LoadingClip[] = [];
   const keepHead = start < from;
   const keepTail = end === null || end > to;
-  if (keepHead) result.push({ ...clip, duration: clipTimeSeconds(from - start) });
+  // The start goes on the grid with the length: a length in units after a
+  // start between two units can end a unit off.
+  if (keepHead) {
+    result.push({
+      ...clip,
+      start: clipTimeSeconds(start),
+      duration: clipTimeSeconds(from - start),
+    });
+  }
   if (keepTail) {
     const carved = to - start;
     // A duration that was given shrinks; one that came from peaks stays the rest of the file.

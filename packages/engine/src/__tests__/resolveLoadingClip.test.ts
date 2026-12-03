@@ -6,8 +6,15 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { LoadingClip, WaveformDataObject } from '@waveform-playlist/core';
-import { isLoadingClip } from '@waveform-playlist/core';
-import { resolveLoadingClip } from '../arrangement/resolveLoadingClip';
+import {
+  CLIP_TIME_UNITS_PER_SECOND,
+  clipDurationUnits,
+  clipEndUnits,
+  clipTimeSeconds,
+  clipTimeUnits,
+  isLoadingClip,
+} from '@waveform-playlist/core';
+import { fitArrivedClip, resolveLoadingClip } from '../arrangement/resolveLoadingClip';
 
 const fakeBuffer = (sampleRate: number, length: number): AudioBuffer =>
   ({ sampleRate, length, duration: length / sampleRate, numberOfChannels: 1 }) as AudioBuffer;
@@ -202,5 +209,37 @@ describe('resolveLoadingClip: nothing of the audio is left (#859)', () => {
     expect(resolveLoadingClip(loading, TEN_SECONDS())).toEqual({
       removed: 'clip "c": its offset is at or past the end of its audio',
     });
+  });
+});
+
+describe('an arrived clip cut at its neighbour ends exactly there (#913)', () => {
+  const U = CLIP_TIME_UNITS_PER_SECOND;
+  const arrived = (start: number) => {
+    const loading: LoadingClip = { id: 'L', src: 'x', start };
+    return { loading, clip: clipOf(resolveLoadingClip(loading, fakeBuffer(48000, 96000))) };
+  };
+
+  it('a start between two grid units: the cut clip does not reach one unit into the neighbour', () => {
+    const warn = warnSpy();
+    const { loading, clip } = arrived(98.5 / U);
+    const next = { id: 'n', start: clipTimeSeconds(clipTimeUnits(clip.start) + U), duration: 1 };
+    const cut = clipOf(fitArrivedClip(loading, clip, [next]));
+    expect(clipEndUnits(cut)).toBe(clipTimeUnits(next.start));
+    warn.mockRestore();
+  });
+
+  it('a neighbour one unit after a start on a half unit: the cut clip is one unit long', () => {
+    const warn = warnSpy();
+    const { loading, clip } = arrived(0.5 / U);
+    const next = { id: 'n', start: clipTimeSeconds(clipTimeUnits(clip.start) + 1), duration: 1 };
+    const cut = clipOf(fitArrivedClip(loading, clip, [next]));
+    expect(clipDurationUnits(cut)).toBe(1);
+    expect(clipEndUnits(cut)).toBe(clipTimeUnits(next.start));
+    warn.mockRestore();
+  });
+
+  it('an end past what the grid holds is not usable, as for a loaded clip', () => {
+    const result = resolveLoadingClip({ id: 'L', src: 'x', start: 31913262 }, TEN_SECONDS());
+    expect(reasonOf(result)).toContain('duration is too large');
   });
 });

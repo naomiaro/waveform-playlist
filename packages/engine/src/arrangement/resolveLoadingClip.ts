@@ -137,6 +137,9 @@ function convert(
   if ('problem' in fitted) return fitted.problem;
   // Cut to the end of the audio, less than a unit can be left: no clip.
   if (clipDurationUnits({ start, duration: fitted.seconds }) < 1) return NOTHING_LEFT;
+  if (!Number.isSafeInteger(clipEndUnits({ start, duration: fitted.seconds }))) {
+    return 'duration is too large';
+  }
   return {
     ...createClipFromSeconds({
       audioBuffer: buffer,
@@ -211,7 +214,13 @@ export function fitArrivedClip(
   cuts.set(clip, byEnd);
   const known = byEnd.get(nextStart);
   if (known) return { clip: known };
-  const cut: AudioClip = { ...clip, duration: clipTimeSeconds(nextStart - start) };
+  // The start goes on the grid with the length, as an edit writes them: a
+  // length in units after a start between two units can end a unit off.
+  const cut: AudioClip = {
+    ...clip,
+    start: clipTimeSeconds(start),
+    duration: clipTimeSeconds(nextStart - start),
+  };
   byEnd.set(nextStart, cut);
   return { clip: cut };
 }

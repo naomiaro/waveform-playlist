@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { carveTrackClipRange } from '../utils/carveClipRange';
 import { clipTimeUnits } from '../clipTime';
+import { loadingClipSpan } from '../loadingClipSpan';
 import type { AudioClip, LoadingClip } from '../types/clip';
 
 function loaded(id: string, start: number, duration: number): AudioClip {
@@ -129,5 +130,15 @@ describe('carveTrackClipRange: loading clips are carved beside loaded ones (#859
   it('an empty range changes nothing', () => {
     const b = loading({ id: 'b', start: 2.5, duration: 1 });
     expect(carveTrackClipRange([b], 4, 4)).toEqual([b]);
+  });
+});
+
+describe('the head kept of a carved loading clip ends where the range starts (#913)', () => {
+  it('also when its start is between two grid units', () => {
+    const clip: LoadingClip = { id: 'L', src: 'x', start: 6850.1324616372585, duration: 10 };
+    const rangeStart = 6851.675623162417;
+    const [head] = carveTrackClipRange([clip], rangeStart, rangeStart + 1) as LoadingClip[];
+    const span = loadingClipSpan(head)!;
+    expect(clipTimeUnits(span.end!)).toBe(clipTimeUnits(rangeStart));
   });
 });
