@@ -37,9 +37,7 @@ Every test carries exactly one **surface** tag, which says which server it needs
 | `@react`         | `react`         | Docusaurus                  |
 | `@webcomponents` | `webcomponents` | dawcore-native Vite example |
 
-and any number of **feature** tags, each a label name: `@annotations`, `@recording`, `@spectrogram`, `@midi`, `@effects`, `@export`, `@peaks`, `@accessibility` (keyboard and focus specs).
-
-**One tag has no label (my call): `@media-element`.** It is the case the issue was filed for, and the `playout` label cannot stand for it: `playout` covers all three backends, so it reaches every page.
+and any number of **feature** tags, each a label name: `@annotations`, `@recording`, `@spectrogram`, `@midi`, `@effects`, `@export`, `@peaks`, `@accessibility` (keyboard and focus specs), `@media-element` (the label was added for this, 2026-12-02: `MediaElementProvider` and `packages/media-element-playout`).
 
 Labels with no area, on purpose: `engine` and `playout` reach every page (run the full suite); `examples`, `website`, `i18n`, `testing`, `infrastructure` are not parts of the suite. There is no `@mobile`: the mobile specs are `@react` (plus `@annotations` for the annotations one).
 
