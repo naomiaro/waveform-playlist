@@ -10,6 +10,7 @@ Native Web Audio transport for the dawcore family — multi-track scheduling, lo
 - **Built-in metronome** — Beat-grid click scheduling with accent on beat 1. Default synthesized click sounds out of the box.
 - **Count-in (pre-roll)** — Configurable bars of click sounds before playback begins. Beat-by-beat events for UI countdown.
 - **Per-track signal chain** — clip sources → effects insert (pre-fader) → GainNode (volume) → pan stage (a gain matrix, not a `StereoPannerNode` — see [Panning](#panning)) → GainNode (mute) → master output.
+- **Clip fades** — a clip's `fadeIn` / `fadeOut` (`{ duration, type? }`, seconds) play with their curve: `linear`, `logarithmic`, `sCurve` or `exponential`. A seek or loop wrap into a fade continues it, and a clip cut at the loop end does not fade out there.
 - **Effects plugin hook** — `connectTrackEffects(trackId, input, output)` (pre-fader track insert) and `connectMasterOutput(node)` insert any `AudioNode` chain (Tone.js effects, WAM plugins, native nodes) per-track or on the master bus.
 - **Type-safe coordinates** — Branded `Tick` and `Sample` types prevent accidentally passing seconds where ticks or samples are expected. Zero runtime cost.
 - **PlayoutAdapter bridge** — `NativePlayoutAdapter` implements the `PlayoutAdapter` interface from `@waveform-playlist/engine`.

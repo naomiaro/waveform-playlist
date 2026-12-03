@@ -151,6 +151,8 @@ Mute uses a separate GainNode (0/1) so volume and mute are independent. The cons
 
 Implements `SchedulerListener<ClipEvent>`. `generate(fromTick, toTick)` uses `clip.startTick` when available for tick-space matching; falls back to `SampleTimeline.samplesToTicks(clip.startSample)`. Only schedules when the clip START tick falls within the window. Loop clamping in integer samples (`_loopEndSamples`). Has two loop setters: `setLoop(startTick, endTick)` converts via SampleTimeline, `setLoopSamples(startSample, endSample)` stores directly. `consume()` converts `event.tick` → seconds → audio time, then samples → seconds for `source.start(when, offset, duration)`. `onPositionJump(newTick)` uses `clip.startTick` for start comparison (ticks) and `clip.startSample + clip.durationSamples` for end comparison (samples), stops all active sources, and creates mid-clip sources for clips spanning the new position.
 
+**Fades:** `consume()` schedules them with core's `scheduleClipFades` (the function dawcore's offline export uses), on the per-source gain node. A fade belongs to the clip, not to the source: the event carries the fade types, how far into the clip the source starts (`clipElapsedSamples`, timeline samples) and the clip's whole length (`clipDurationSamples`, buffer samples), so a start mid-clip continues a fade and a source cut at the loop end does not fade out there. All four are optional on `ClipEvent` (linear, 0, and `durationSamples` after the elapsed part).
+
 **Skips:** Clips with `durationSamples === 0` or missing `audioBuffer` (peaks-first rendering).
 
 **Per-track updates:** `updateTrack(trackId, track)` silences only that track's active sources, letting the next scheduler tick re-generate.
