@@ -13,7 +13,7 @@ import type { DawEvent } from '../events';
  *
  * Subscribes to bubbled `daw-timeupdate` / `daw-time-format-change` events at
  * the document level and filters by its transport target — works with any
- * target that dispatches them (<daw-editor> today, <daw-player> later) and
+ * target that dispatches them (<daw-editor>, <daw-player>) and
  * tolerates targets that upgrade after this element connects.
  *
  * Accessibility (spec): role="status", aria-live="off" — not announced every
