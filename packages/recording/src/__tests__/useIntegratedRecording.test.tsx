@@ -268,6 +268,30 @@ describe('useIntegratedRecording', () => {
     expect(result.current.isRecording).toBe(true);
   });
 
+  it('a take with latency skipped keeps its whole buffer as its source (#913)', async () => {
+    const arrangement = arrangementOf([makeTrack('track-1', [])]);
+    const rendered = renderHook(() =>
+      useIntegratedRecording(arrangement, 'track-1', { latencyOffset: 256 / 48000 })
+    );
+    await act(async () => {
+      await rendered.result.current.requestMicAccess();
+    });
+    await act(async () => {
+      await rendered.result.current.startRecording();
+    });
+
+    act(() => pushSamples(1024));
+    await act(async () => {
+      await rendered.result.current.stopRecording();
+    });
+
+    const [take] = clipsOf(arrangement, 'track-1') as AudioClip[];
+    // Seconds of the take's own buffer: 256 samples skipped, 768 played, 1024 held.
+    expect(take.offset).toBe(256 / 48000);
+    expect(take.duration).toBe(768 / 48000);
+    expect(take.sourceDuration).toBe(1024 / 48000);
+  });
+
   it('punch-in: recorded clip lands at the playhead and replaces overlapped content (#579)', async () => {
     const existingClip: AudioClip = {
       id: 'existing',

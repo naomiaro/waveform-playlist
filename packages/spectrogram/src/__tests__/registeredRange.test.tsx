@@ -191,6 +191,34 @@ describe('SpectrogramProvider renders the range a canvas registered with (#812)'
     expect(fake.computeFFT).toEqual([{ offsetSamples: 44100, durationSamples: 66150 }]);
   });
 
+  it("a clip's place among the chunk tiers is counted at the view's rate, not its buffer's", async () => {
+    const track = makeTrack({});
+    const audioBuffer = {
+      numberOfChannels: 1,
+      sampleRate: 44100,
+      getChannelData: () => new Float32Array(44100 * 4),
+    } as unknown as AudioBuffer;
+    // 10 s at the view's 48000 and 100 samples per pixel: the clip is at 4800 px,
+    // so its one chunk (4800 to 5280) is in a viewport of 5000 to 5040. Counted at
+    // the buffer's 44100 it would be at 4410 to 4890, outside viewport and buffer.
+    const clip = { ...track.clips[0], audioBuffer, start: 10 } as AudioClip;
+    fake.scrollContainerRef = {
+      current: { scrollLeft: 5000, clientWidth: 40 },
+    } as unknown as typeof fake.scrollContainerRef;
+    try {
+      await mount({ ...track, clips: [clip] });
+      resetCalls();
+
+      fake.integration!.registerSpectrogramCanvas(registration());
+      // One turn of the render effect and its first phase: the viewport's chunks.
+      await act(async () => {});
+
+      expect(fake.renderChunks).toEqual([{ canvasIds: ['c1-ch0-chunk0'] }]);
+    } finally {
+      fake.scrollContainerRef = { current: null };
+    }
+  });
+
   it('a registration without geometry is rendered from the committed track', async () => {
     await mount(makeTrack({}));
     resetCalls();
