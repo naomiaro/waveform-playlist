@@ -289,10 +289,12 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 - **Keep `examples/*.html` and `debug/` out of a repo-wide attribute grep** (hundreds of page-level ids); scan `packages` and `website/src`.
 - **Removing a field of a hook's value: search the destructurings, and search `website/src`, `examples/` and `debug/` as well as the packages.** A grep for `\.field` misses `const { field } = useHook()`, and nothing typechecks `website/src`: only an e2e run finds a reader there. Grep the field name next to the hook's name in every directory that imports the package, and ask what each reader used the value FOR before writing "no replacement" in the upgrade guide.
 - **After removing an event or method, grep the tests for it.** A test that still dispatches a removed event passes for nothing.
+- **After a change of unit, grep the calls that pass a literal number,** in the READMEs, the guides and the examples as well as the tests: `grep -rnE '(moveClip|trimClip|splitClip)\([^)]*[0-9]{3,}'`. A renamed parameter is found by its name; `moveClip(id, clip, 48000)` in a quick-start has no name to find.
 - **After a rename codemod, sweep every tracked text file, `.json` included, for the old names,** and exclude only history (`CHANGELOG.md`, `TODO.md`, the blog).
 
 #### Scripted edits
 
+- **A codemod over object-literal fields also matches type annotations and view types.** A rule that turns `startSample: 48000` into seconds rewrites `startSample: number` in an interface and the literals of a type that keeps the old name (`ClipPeaks`, `WaveformRecordingState`). Run `tsc` on each file set straight after the codemod and read every error before the next step.
 - **Scripted edits assert their match count.** `perl -0pi` or python with the number of replacements checked, and the replaced text printed when the anchor is a guess: a cut that ends at the wrong marker duplicates or removes code.
 - **An `import` line can also be text.** Storybook descriptions hold code blocks in template strings (`Waveform.stories.tsx`), and a replace with count 1 can hit that copy and leave the real imports alone. Print the matched line number and check it is code.
 - **A script that rewrites an import list drops a comment inside it** (`// PlayButton, PauseButton, StopButton omitted …` becomes three names). After a codemod over imports, diff for removed `//` lines.
