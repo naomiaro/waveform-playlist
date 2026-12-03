@@ -112,6 +112,7 @@
     "mixer-undo-dawcore",
     "mixer-undo-engine",
     "native-biquad-filter-types",
+    "native-clip-fades",
     "one-owner-per-export",
     "one-pixel-ratio-per-provider",
     "one-playhead-and-progress-overlay",
