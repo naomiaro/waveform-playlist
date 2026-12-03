@@ -123,7 +123,7 @@ export function clipTimeUnits(seconds: number): number; // Math.round(seconds * 
 ```
 
 - Every comparison of clip times is made in units: the overlap check, move and trim bounds, the minimum length, the cut of an arriving clip, a carve.
-- A clip's end is `clipTimeUnits(start) + clipTimeUnits(duration)`. Not `clipTimeUnits(start + duration)`: the sum of two doubles is where the error enters. Run: `0.1 + 0.2 === 0.3` is false; in units the two sides are equal.
+- A clip's end is `clipTimeUnits(start + duration)` (`clipEndUnits`), and its length in units is the end minus the start's unit (`clipDurationUnits`). Changed during implementation from `clipTimeUnits(start) + clipTimeUnits(duration)`: run, 1.000015 s + 2.000015 s lands one unit past 3.00003 s when each part is rounded by itself, so clips an app laid end to end in decimal seconds were refused as an overlap. The error of the double sum is far below half a unit, and an edit stores grid values, whose sums are exact. Run: `0.1 + 0.2 === 0.3` is false; in units the two sides are equal.
 - An edit computes in units and stores `units / UNITS`. A value the caller gave is stored as given.
 - Two times less than one unit apart (3.5 ns) are the same time.
 - Every common sample rate divides the constant (8000 up to 192000, and the 44100 family), so a time that is a whole sample at such a rate is a whole unit. Run: such times come back as the same sample.

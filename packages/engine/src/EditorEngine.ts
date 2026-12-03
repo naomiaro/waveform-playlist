@@ -125,7 +125,6 @@ export class EditorEngine {
     }
 
     const timeBase = {
-      sampleRate: this._sampleRate,
       ppqn: this._ppqn,
       secondsToTicks: (seconds: number) => this._secondsToTicks(seconds),
       ticksToSeconds: (tick: number) => this._ticksToSeconds(tick),
@@ -299,9 +298,9 @@ export class EditorEngine {
     trackId: string,
     clipId: string,
     boundary: 'left' | 'right',
-    deltaSamples: number
+    delta: number
   ): number {
-    return this._arrangement.constrainTrimDelta(trackId, clipId, boundary, deltaSamples);
+    return this._arrangement.constrainTrimDelta(trackId, clipId, boundary, delta);
   }
 
   // ---------------------------------------------------------------------------
@@ -309,32 +308,32 @@ export class EditorEngine {
   // ---------------------------------------------------------------------------
 
   /**
-   * Move a clip by deltaSamples. Returns the constrained delta actually applied (0 if no-op).
+   * Move a clip by `delta` seconds. Returns the constrained delta actually applied (0 if no-op).
    * With `skipAdapter` the change is not sent to the adapter (a drag sends the track once, on drop).
    */
-  moveClip(trackId: string, clipId: string, deltaSamples: number, skipAdapter = false): number {
+  moveClip(trackId: string, clipId: string, delta: number, skipAdapter = false): number {
     const mark = this._adapterSync.markSkip(skipAdapter);
     try {
-      return this._arrangement.moveClip(trackId, clipId, deltaSamples);
+      return this._arrangement.moveClip(trackId, clipId, delta);
     } finally {
       this._adapterSync.unmarkIfUnchanged(mark);
     }
   }
 
-  splitClip(trackId: string, clipId: string, atSample: number): void {
-    this._arrangement.splitClip(trackId, clipId, atSample);
+  splitClip(trackId: string, clipId: string, at: number): void {
+    this._arrangement.splitClip(trackId, clipId, at);
   }
 
   trimClip(
     trackId: string,
     clipId: string,
     boundary: 'left' | 'right',
-    deltaSamples: number,
+    delta: number,
     skipAdapter = false
   ): void {
     const mark = this._adapterSync.markSkip(skipAdapter);
     try {
-      this._arrangement.trimClip(trackId, clipId, boundary, deltaSamples);
+      this._arrangement.trimClip(trackId, clipId, boundary, delta);
     } finally {
       this._adapterSync.unmarkIfUnchanged(mark);
     }
@@ -451,7 +450,7 @@ export class EditorEngine {
     this._bpm = bpm;
     // The arrangement announces the recompute; the engine's listener sends
     // every track to the adapter and emits statechange.
-    this._arrangement.recomputeStartSamples();
+    this._arrangement.recomputeStarts();
   }
 
   getCurrentTime(): number {

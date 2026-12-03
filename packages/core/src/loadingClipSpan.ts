@@ -37,8 +37,8 @@ function peaksSeconds(data: WaveformDataObject | undefined): number | undefined 
 
 /**
  * The span of `clip` in seconds, or null when its start is not usable. The
- * end is the start's units plus the length's units (the clip-time grid), so
- * clips that touch stay touching. When the length cannot be told (no
+ * end is the grid unit of start + length, as a loaded clip's is, so clips
+ * that touch stay touching. When the length cannot be told (no
  * duration and no usable peaks, or a duration, offset or peaks that leave no
  * usable length) `end` is null: the clip still holds its start.
  */
@@ -60,8 +60,8 @@ export function loadingClipSpan(clip: LoadingClip): LoadingClipSpan | null {
     duration === undefined ? rest : rest === undefined ? duration : Math.min(duration, rest);
   if (seconds === undefined) return unknown;
 
-  const lengthUnits = clipTimeUnits(seconds);
-  const endUnits = startUnits + lengthUnits;
-  if (!Number.isSafeInteger(endUnits) || lengthUnits < 1) return unknown;
+  // The end as a loaded clip's is counted (`clipEndUnits`): the unit of start + length.
+  const endUnits = clipTimeUnits(start + seconds);
+  if (!Number.isSafeInteger(endUnits) || endUnits - startUnits < 1) return unknown;
   return { start, end: clipTimeSeconds(endUnits) };
 }

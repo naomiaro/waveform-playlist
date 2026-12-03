@@ -1,22 +1,41 @@
 import { describe, it, expect } from 'vitest';
+import { clipTimeSeconds } from '@waveform-playlist/core';
 import type { AudioClip, LoadingClip } from '@waveform-playlist/core';
 import {
-  constrainClipDrag,
-  constrainBoundaryTrim,
+  constrainClipDrag as dragSeconds,
+  constrainBoundaryTrim as trimSeconds,
   trackClipSpans,
 } from '../operations/clipOperations';
+import { sampleClip, toSamples } from './helpers/samples';
 
+// The cases count in whole samples at RATE; the functions take seconds.
 const RATE = 48000;
+const at = (samples: number) => samples / RATE;
+const constrainClipDrag = (
+  clip: Parameters<typeof dragSeconds>[0],
+  delta: number,
+  sorted: Parameters<typeof dragSeconds>[2],
+  index: number
+) => toSamples(dragSeconds(clip, at(delta), sorted, index), RATE);
+const constrainBoundaryTrim = (
+  clip: Parameters<typeof trimSeconds>[0],
+  delta: number,
+  boundary: 'left' | 'right',
+  sorted: Parameters<typeof trimSeconds>[3],
+  index: number,
+  minDuration: number
+) => toSamples(trimSeconds(clip, at(delta), boundary, sorted, index, at(minDuration)), RATE);
 
 function clip(id: string, startSample: number, durationSamples: number): AudioClip {
   return {
+    ...sampleClip({
+      startSample,
+      durationSamples,
+      offsetSamples: 0,
+      sampleRate: RATE,
+      sourceDurationSamples: 10 * RATE,
+    }),
     id,
-    startSample,
-    durationSamples,
-    offsetSamples: 0,
-    sampleRate: RATE,
-    sourceDurationSamples: 10 * RATE,
-    gain: 1,
   };
 }
 
@@ -79,29 +98,29 @@ describe('trackClipSpans: what a move or a trim collides with (#859)', () => {
   const unusable: LoadingClip = { id: 'd', src: 'd.mp3', start: -1, duration: 1 };
 
   it('loaded clips are themselves; loading clips are their spans, in time order', () => {
-    const spans = trackClipSpans([unknownLength, withDuration, unusable, loaded], RATE);
+    const spans = trackClipSpans([unknownLength, withDuration, unusable, loaded]);
     expect(spans[0]).toBe(loaded);
-    expect(spans.map((s) => [s.id, s.startSample, s.durationSamples])).toEqual([
-      ['a', 0, 48000],
-      ['b', 72000, 48000],
-      // Only its start is known: it holds that one sample.
-      ['c', 144000, 1],
+    expect(spans.map((s) => [s.id, s.start, s.duration])).toEqual([
+      ['a', 0, 1],
+      ['b', 1.5, 1],
+      // Only its start is known: it holds that one unit of the clip-time grid.
+      ['c', 3, clipTimeSeconds(1)],
     ]);
   });
 
   it('a move of a loaded clip stops at a loading clip of known length', () => {
-    const spans = trackClipSpans([loaded, withDuration], RATE);
+    const spans = trackClipSpans([loaded, withDuration]);
     expect(constrainClipDrag(loaded, 40960, spans, spans.indexOf(loaded))).toBe(24000);
   });
 
   it('a trim stops at the start of a clip of unknown length', () => {
-    const spans = trackClipSpans([loaded, unknownLength], RATE);
+    const spans = trackClipSpans([loaded, unknownLength]);
     expect(constrainBoundaryTrim(loaded, 10 * RATE, 'right', spans, 0, 4800)).toBe(96000);
   });
 
-  it('the same clips array at the same rate gives the same array', () => {
+  it('the same clips array gives the same array; a copy of it gives another', () => {
     const clips = [loaded, withDuration];
-    expect(trackClipSpans(clips, RATE)).toBe(trackClipSpans(clips, RATE));
-    expect(trackClipSpans(clips, 44100)).not.toBe(trackClipSpans(clips, RATE));
+    expect(trackClipSpans(clips)).toBe(trackClipSpans(clips));
+    expect(trackClipSpans([...clips])).not.toBe(trackClipSpans(clips));
   });
 });

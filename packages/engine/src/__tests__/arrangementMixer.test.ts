@@ -5,7 +5,7 @@
  * abort restore both (#843; arrangementMixerHistory.test.ts).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createClip, createTrack } from '@waveform-playlist/core';
+import { createTrack } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { ArrangementImpl as Arrangement } from '../arrangement/Arrangement';
 import type { ArrangementChange } from '../arrangement/Arrangement';
@@ -13,12 +13,12 @@ import { withMixerValues } from '../arrangement/mixer';
 import { EditorEngine } from '../EditorEngine';
 import type { EngineState } from '../types';
 import { recordingAdapter } from './helpers/recordingAdapter';
+import { sampleClip, toSamples } from './helpers/samples';
 
 const SAMPLE_RATE = 48000;
 
 function timeBase() {
   return {
-    sampleRate: SAMPLE_RATE,
     ppqn: 960,
     secondsToTicks: (seconds: number) => Math.round(seconds * 1920),
     ticksToSeconds: (tick: number) => tick / 1920,
@@ -27,7 +27,7 @@ function timeBase() {
 
 function clip(id: string, startSample: number): AudioClip {
   return {
-    ...createClip({
+    ...sampleClip({
       startSample,
       durationSamples: 48000,
       offsetSamples: 0,
@@ -207,7 +207,7 @@ describe('setters', () => {
   it('getMixer() is the same Map until a value changes', () => {
     const { arrangement } = setup();
     const mixer = arrangement.getMixer();
-    arrangement.moveClip('A', 'a1', 1000);
+    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     arrangement.reorderTrack('A', 1);
     arrangement.undo();
     arrangement.updateTrack('A', track('A', []));
@@ -218,7 +218,7 @@ describe('setters', () => {
 describe('undo restores the tracks and the mix of the state it returns to', () => {
   it('a volume change after a move is a step of its own: the first undo takes it back, the second the move', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', 1000);
+    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     const moved = arrangement.getTracks();
     arrangement.setTrackVolume('A', 0.2);
     const mixer = arrangement.getMixer();
@@ -259,7 +259,7 @@ describe('undo restores the tracks and the mix of the state it returns to', () =
   it('abortTransaction takes back a mixer change made during the transaction', () => {
     const { arrangement } = setup();
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a1', 1000);
+    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     arrangement.setTrackVolume('A', 0.2);
     arrangement.abortTransaction();
     // Rule (#843): the base holds the mix; before, 0.2 (the change survived the abort).
@@ -268,7 +268,7 @@ describe('undo restores the tracks and the mix of the state it returns to', () =
 
   it('a mixer change is an undo step and clears redo', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', 1000);
+    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     arrangement.undo();
     arrangement.setTrackVolume('A', 0.2);
     // Rule (#843): a setter call is an undo step like any other edit; before,
@@ -300,7 +300,7 @@ describe('the current Map holds the current tracks', () => {
 
   it('clearHistory keeps the Map when there is nothing to drop', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', 1000);
+    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     const mixer = arrangement.getMixer();
     arrangement.clearHistory();
     expect(arrangement.getMixer()).toBe(mixer);
@@ -368,7 +368,7 @@ describe('the engine’s projection: tracks with the current mix', () => {
     expect(second[1]).toBe(first[1]); // B: neither its structure nor its mix changed
     expect(first[0].pan).toBe(-0.25); // an earlier state is never written to
 
-    engine.moveClip('B', 'b1', 1000);
+    engine.moveClip('B', 'b1', 1000 / SAMPLE_RATE);
     const third = engine.getState().tracks;
     expect(third).not.toBe(second);
     expect(third[0]).toBe(second[0]); // A unchanged since
@@ -417,9 +417,9 @@ describe('the engine’s projection: tracks with the current mix', () => {
         const { adapter, engine } = setupEngine({ incremental });
         engine.setTrackVolume('A', 0.4);
         adapter.reset();
-        engine.moveClip('A', 'a1', 1000);
+        engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
         expect(firstTrackOf(adapter.rawCalls[0]).volume).toBe(0.4);
-        expect(firstTrackOf(adapter.rawCalls[0]).clips[0].startSample).toBe(1000);
+        expect(toSamples(firstTrackOf(adapter.rawCalls[0]).clips[0].start, SAMPLE_RATE)).toBe(1000);
       });
 
       it('updateTrack(id, track) sends the current mix, not the fields of the track it was given', () => {
@@ -484,13 +484,13 @@ describe('the engine’s projection: tracks with the current mix', () => {
         // with no transaction, and the undo of the move sent volume 0.4 (in
         // the state too) and called no mixer setter.
         engine.beginTransaction();
-        engine.moveClip('A', 'a1', 1000);
+        engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
         engine.setTrackVolume('A', 0.4);
         engine.commitTransaction();
         adapter.reset();
         engine.undo();
         const sent = firstTrackOf(adapter.rawCalls[0]);
-        expect(sent.clips[0].startSample).toBe(0);
+        expect(toSamples(sent.clips[0].start, SAMPLE_RATE)).toBe(0);
         // The step holds the mix from before. A track call does not carry
         // the mix to every adapter, so the setter follows.
         expect(sent.volume).toBe(0.8);
@@ -528,7 +528,7 @@ describe('the engine’s projection: tracks with the current mix', () => {
         // step only inside a transaction (before #843: two calls, no
         // transaction).
         engine.beginTransaction();
-        engine.moveClip('A', 'a1', 1000);
+        engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
         engine.setTrackVolume('B', 0.4);
         engine.commitTransaction();
         adapter.reset();

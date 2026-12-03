@@ -3,7 +3,7 @@
  * engine following the arrangement by subscription (#812).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createClip, createTrack } from '@waveform-playlist/core';
+import { createTrack } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { ArrangementImpl as Arrangement } from '../arrangement/Arrangement';
 import type { ArrangementChange } from '../arrangement/Arrangement';
@@ -11,12 +11,12 @@ import { EditorEngine } from '../EditorEngine';
 import type { EngineState } from '../types';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import { loaded } from './helpers/loadedTracks';
+import { sampleClip, toSamples } from './helpers/samples';
 
 const SAMPLE_RATE = 48000;
 
 function timeBase() {
   return {
-    sampleRate: SAMPLE_RATE,
     ppqn: 960,
     secondsToTicks: (seconds: number) => Math.round(seconds * 1920),
     ticksToSeconds: (tick: number) => tick / 1920,
@@ -25,7 +25,7 @@ function timeBase() {
 
 function clip(id: string, startSample: number): AudioClip {
   return {
-    ...createClip({
+    ...sampleClip({
       startSample,
       durationSamples: 48000,
       offsetSamples: 0,
@@ -50,9 +50,12 @@ function setup() {
   const changes: ArrangementChange[] = [];
   arrangement.onChange((change) => changes.push(change));
   const startOf = (trackId: string, clipId: string) =>
-    loaded(arrangement)
-      .find((t) => t.id === trackId)
-      ?.clips.find((c) => c.id === clipId)?.startSample;
+    toSamples(
+      loaded(arrangement)
+        .find((t) => t.id === trackId)
+        ?.clips.find((c) => c.id === clipId)?.start,
+      SAMPLE_RATE
+    );
   return { arrangement, changes, startOf };
 }
 
@@ -90,7 +93,7 @@ describe('every history change is announced', () => {
   it('commitTransaction with a change announces "history"', () => {
     const { arrangement, changes } = setup();
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a1', 1000);
+    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     changes.length = 0;
     arrangement.commitTransaction();
     expect(changes).toEqual([{ type: 'history' }]);
@@ -109,12 +112,12 @@ describe('every history change is announced', () => {
     arrangement.clearHistory();
     expect(changes).toEqual([]);
 
-    arrangement.moveClip('A', 'a1', 1000);
+    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     changes.length = 0;
     arrangement.clearHistory();
     expect(changes).toEqual([{ type: 'history' }]);
 
-    arrangement.moveClip('A', 'a1', 1000);
+    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     arrangement.undo();
     changes.length = 0;
     arrangement.clearHistory(); // redo only
@@ -123,7 +126,7 @@ describe('every history change is announced', () => {
 
   it('a "history" change does not bump either version', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', 1000);
+    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     const { tracksVersion, mixerVersion } = arrangement;
     arrangement.clearHistory();
     expect(arrangement.tracksVersion).toBe(tracksVersion);
@@ -133,7 +136,7 @@ describe('every history change is announced', () => {
   it('the engine emits statechange with fresh canUndo / canRedo for both', () => {
     const { adapter, engine, states } = setupEngine();
     engine.beginTransaction();
-    engine.moveClip('A', 'a1', 1000, true);
+    engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE, true);
     states.length = 0;
 
     engine.commitTransaction();
@@ -173,9 +176,9 @@ describe('updateTrack with an unknown id', () => {
 describe('undo and redo with a transaction open abort it first', () => {
   it('undo: the transaction’s changes are dropped, then the step before it is undone', () => {
     const { arrangement, changes, startOf } = setup();
-    arrangement.moveClip('A', 'a1', 1000);
+    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a1', 100);
+    arrangement.moveClip('A', 'a1', 100 / SAMPLE_RATE);
     changes.length = 0;
 
     arrangement.undo();
@@ -193,7 +196,7 @@ describe('undo and redo with a transaction open abort it first', () => {
   it('undo with nothing to undo still aborts the transaction', () => {
     const { arrangement, startOf } = setup();
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a1', 100);
+    arrangement.moveClip('A', 'a1', 100 / SAMPLE_RATE);
     arrangement.undo();
     expect(startOf('A', 'a1')).toBe(0);
     expect(arrangement.canUndo).toBe(false);
@@ -202,10 +205,10 @@ describe('undo and redo with a transaction open abort it first', () => {
 
   it('redo: the transaction’s changes are dropped, then the step is redone', () => {
     const { arrangement, startOf } = setup();
-    arrangement.moveClip('A', 'a1', 1000);
+    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     arrangement.undo();
     arrangement.beginTransaction();
-    arrangement.moveClip('B', 'b1', 500);
+    arrangement.moveClip('B', 'b1', 500 / SAMPLE_RATE);
 
     arrangement.redo();
 
@@ -220,7 +223,7 @@ describe('undo and redo with a transaction open abort it first', () => {
 
   it('an unchanged open transaction is closed without a restore', () => {
     const { arrangement, changes } = setup();
-    arrangement.moveClip('A', 'a1', 1000);
+    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     arrangement.beginTransaction();
     changes.length = 0;
     arrangement.undo();
@@ -231,9 +234,9 @@ describe('undo and redo with a transaction open abort it first', () => {
 describe('setTracks with a transaction open', () => {
   it('ends the transaction and clears the history', () => {
     const { arrangement, changes } = setup();
-    arrangement.moveClip('A', 'a1', 1000);
+    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a1', 100);
+    arrangement.moveClip('A', 'a1', 100 / SAMPLE_RATE);
     changes.length = 0;
 
     arrangement.setTracks([track('C', [clip('c1', 0)])]);
@@ -242,7 +245,7 @@ describe('setTracks with a transaction open', () => {
     expect(arrangement.getTracks().map((t) => t.id)).toEqual(['C']);
     expect(arrangement.canUndo).toBe(false);
     // No transaction is left: an edit is an undo step again, and abort has nothing to abort.
-    arrangement.moveClip('C', 'c1', 100);
+    arrangement.moveClip('C', 'c1', 100 / SAMPLE_RATE);
     expect(arrangement.canUndo).toBe(true);
     arrangement.abortTransaction();
     expect(console.warn).toHaveBeenCalledTimes(1);
@@ -290,7 +293,7 @@ describe('ids are unique', () => {
     '%s throws and leaves tracks, history, mixer and subscribers untouched',
     (_, run, message) => {
       const { arrangement, changes } = setup();
-      arrangement.moveClip('A', 'a1', 1000);
+      arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
       arrangement.setTrackVolume('A', 0.5);
       changes.length = 0;
       const before = snapshotOf(arrangement);
@@ -368,7 +371,7 @@ describe('delivery is ordered', () => {
     });
     arrangement.onChange((change) => second.push(change.type));
 
-    arrangement.moveClip('A', 'a1', 1000);
+    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
 
     expect(first.map((entry) => entry.split('@')[0])).toEqual(['update', 'reorder']);
     expect(second).toEqual(['update', 'reorder']);
@@ -386,7 +389,7 @@ describe('delivery is ordered', () => {
         arrangement.reorderTrack('A', 1);
       }
     });
-    arrangement.moveClip('A', 'a1', 1000);
+    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     expect(seen).toEqual([
       ['update', 2, 0],
       ['mixer', 2, 1],
@@ -437,7 +440,7 @@ describe('delivery is ordered', () => {
     });
     const later: number[] = [];
     engine.on('statechange', (state) => later.push(state.tracksVersion));
-    engine.moveClip('A', 'a1', 1000);
+    engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     expect(later).toEqual([start + 1, start + 2]);
   });
 });
@@ -464,13 +467,13 @@ describe('the engine follows the arrangement by subscription', () => {
       if (!reentered) {
         reentered = true;
         // Delivered after this notification; the flag must still apply to it.
-        engine.moveClip('B', 'b1', 500, true);
+        engine.moveClip('B', 'b1', 500 / SAMPLE_RATE, true);
       }
     });
-    engine.moveClip('A', 'a1', 1000);
+    engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     expect(adapter.calls.map((c) => [c.method, c.args[0]])).toEqual([['updateTrack', 'A']]);
     // And the change after a skipped one is forwarded again.
-    engine.moveClip('B', 'b1', 500);
+    engine.moveClip('B', 'b1', 500 / SAMPLE_RATE);
     expect(adapter.calls.map((c) => [c.method, c.args[0]])).toEqual([
       ['updateTrack', 'A'],
       ['updateTrack', 'B'],
@@ -479,9 +482,9 @@ describe('the engine follows the arrangement by subscription', () => {
 
   it('skipAdapter on a trim that changes nothing leaves no mark behind', () => {
     const { adapter, engine } = setupEngine();
-    engine.trimClip('A', 'a1', 'right', 0, true);
-    engine.moveClip('A', 'a1', 0, true);
-    engine.moveClip('A', 'a1', 1000);
+    engine.trimClip('A', 'a1', 'right', 0 / SAMPLE_RATE, true);
+    engine.moveClip('A', 'a1', 0 / SAMPLE_RATE, true);
+    engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     expect(adapter.calls.map((c) => c.method)).toEqual(['updateTrack']);
   });
 
@@ -491,7 +494,7 @@ describe('the engine follows the arrangement by subscription', () => {
     adapter.reset();
     expect(() => {
       engine.setTracks(fixture());
-      engine.moveClip('A', 'a1', 1000);
+      engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
       engine.setTrackVolume('A', 0.5);
       engine.setTrackVolume('not-a-track', 0.5);
       engine.updateTrack('A');
@@ -505,9 +508,9 @@ describe('the engine follows the arrangement by subscription', () => {
     const steps: Array<() => void> = [
       () => engine.addTrack(track('C', [])),
       () => engine.updateTrack('C', track('C', [clip('c1', 0)])),
-      () => void engine.moveClip('A', 'a1', 1000),
-      () => engine.trimClip('A', 'a1', 'right', -1000),
-      () => engine.splitClip('A', 'a2', 120000),
+      () => void engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE),
+      () => engine.trimClip('A', 'a1', 'right', -1000 / SAMPLE_RATE),
+      () => engine.splitClip('A', 'a2', 120000 / SAMPLE_RATE),
       () => engine.reorderTrack('A', 2),
       () => engine.setTrackVolume('A', 0.5),
       () => engine.removeTrack('B'),
@@ -531,7 +534,7 @@ describe('what a subscriber is told', () => {
     arrangement.subscribe((change) => seen.push(change));
 
     arrangement.addTrack(track('B', []));
-    arrangement.moveClip('A', 'a1', 1000);
+    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     arrangement.setTrackVolume('A', 0.5);
     arrangement.removeTrack('B');
     arrangement.undo();
@@ -600,7 +603,7 @@ describe('the selected track', () => {
   it('is kept when a restore keeps its track', () => {
     const { engine } = setupEngine();
     engine.selectTrack('A');
-    engine.moveClip('A', 'a1', 1000);
+    engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     engine.undo();
     expect(engine.getState().selectedTrackId).toBe('A');
   });

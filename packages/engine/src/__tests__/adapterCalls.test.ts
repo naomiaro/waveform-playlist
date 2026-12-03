@@ -6,7 +6,7 @@
  * when a rule of the arrangement changes it, with a comment naming the rule.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createClip, createTrack } from '@waveform-playlist/core';
+import { createTrack } from '@waveform-playlist/core';
 import type { ClipTrack } from '@waveform-playlist/core';
 import { EditorEngine } from '../EditorEngine';
 import type { EngineState } from '../types';
@@ -17,12 +17,13 @@ import type {
   RecordingAdapterOptions,
   TrackSummary,
 } from './helpers/recordingAdapter';
+import { sampleClip, toSamples } from './helpers/samples';
 
 const SAMPLE_RATE = 48000;
 
 function clip(id: string, startSample: number) {
   return {
-    ...createClip({
+    ...sampleClip({
       startSample,
       durationSamples: 48000,
       offsetSamples: 0,
@@ -68,7 +69,7 @@ function setup(options: RecordingAdapterOptions = {}) {
       .tracks.find((t) => t.id === trackId)
       ?.clips.find((c) => c.id === clipId);
     if (!found) throw new Error(`no clip ${clipId} on ${trackId}`);
-    return found.startSample;
+    return toSamples(found.start, SAMPLE_RATE);
   };
   const summaries = (): TrackSummary[] =>
     engine.getState().tracks.map((t) => ({ id: t.id, clips: t.clips.map((c) => c.id) }));
@@ -174,14 +175,16 @@ describe.each([
   describe('clip operations', () => {
     it('moveClip: the clip’s track, one emission', () => {
       const { adapter, engine, states } = setup({ incremental });
-      expect(engine.moveClip('A', 'a1', 1000)).toBe(1000);
+      expect(toSamples(engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE), SAMPLE_RATE)).toBe(1000);
       expect(adapter.calls).toEqual(oneTrack(A, [A, B]));
       expect(states).toHaveLength(1);
     });
 
     it('moveClip with skipAdapter: no adapter call, one emission', () => {
       const { adapter, engine, states, startOf } = setup({ incremental });
-      expect(engine.moveClip('A', 'a1', 1000, true)).toBe(1000);
+      expect(toSamples(engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE, true), SAMPLE_RATE)).toBe(
+        1000
+      );
       expect(adapter.calls).toEqual([]);
       expect(states).toHaveLength(1);
       expect(startOf('A', 'a1')).toBe(1000);
@@ -189,7 +192,7 @@ describe.each([
 
     it('trimClip on the left edge: the clip’s track, one emission', () => {
       const { adapter, engine, states, startOf } = setup({ incremental });
-      engine.trimClip('A', 'a2', 'left', 1000);
+      engine.trimClip('A', 'a2', 'left', 1000 / SAMPLE_RATE);
       expect(adapter.calls).toEqual(oneTrack(A, [A, B]));
       expect(states).toHaveLength(1);
       expect(startOf('A', 'a2')).toBe(97000);
@@ -197,23 +200,23 @@ describe.each([
 
     it('trimClip on the right edge: the clip’s track, one emission', () => {
       const { adapter, engine, states } = setup({ incremental });
-      engine.trimClip('A', 'a1', 'right', -1000);
+      engine.trimClip('A', 'a1', 'right', -1000 / SAMPLE_RATE);
       expect(adapter.calls).toEqual(oneTrack(A, [A, B]));
       expect(states).toHaveLength(1);
-      expect(states[0].tracks[0].clips[0].durationSamples).toBe(47000);
+      expect(toSamples(states[0].tracks[0].clips[0].duration, SAMPLE_RATE)).toBe(47000);
     });
 
     it('trimClip with skipAdapter: no adapter call, one emission', () => {
       const { adapter, engine, states } = setup({ incremental });
-      engine.trimClip('A', 'a1', 'right', -1000, true);
+      engine.trimClip('A', 'a1', 'right', -1000 / SAMPLE_RATE, true);
       expect(adapter.calls).toEqual([]);
       expect(states).toHaveLength(1);
-      expect(states[0].tracks[0].clips[0].durationSamples).toBe(47000);
+      expect(toSamples(states[0].tracks[0].clips[0].duration, SAMPLE_RATE)).toBe(47000);
     });
 
     it('splitClip: the clip’s track with both halves, one emission', () => {
       const { adapter, engine, states, summaries } = setup({ incremental });
-      engine.splitClip('A', 'a1', 24000);
+      engine.splitClip('A', 'a1', 24000 / SAMPLE_RATE);
       const after = summaries();
       expect(after[0].clips).toHaveLength(3);
       expect(after[0].clips[2]).toBe('a2');
@@ -227,9 +230,12 @@ describe.each([
     // did not touch is the same object before and after and is NOT sent. Only
     // the tracks that differ are. (Before: every track, one by one.)
     it.each([
-      ['a move', (engine: EditorEngine) => void engine.moveClip('A', 'a1', 1000)],
-      ['a trim', (engine: EditorEngine) => engine.trimClip('A', 'a1', 'right', -1000)],
-      ['a split', (engine: EditorEngine) => engine.splitClip('A', 'a1', 24000)],
+      ['a move', (engine: EditorEngine) => void engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE)],
+      [
+        'a trim',
+        (engine: EditorEngine) => engine.trimClip('A', 'a1', 'right', -1000 / SAMPLE_RATE),
+      ],
+      ['a split', (engine: EditorEngine) => engine.splitClip('A', 'a1', 24000 / SAMPLE_RATE)],
       [
         'an updateTrack',
         (engine: EditorEngine) => engine.updateTrack('A', track('A', [clip('a3', 0)])),
@@ -276,8 +282,8 @@ describe.each([
     it('of edits on two tracks in one transaction: both tracks are sent, in track order', () => {
       const { adapter, engine } = setup({ incremental });
       engine.beginTransaction();
-      engine.moveClip('B', 'b1', 1000);
-      engine.moveClip('A', 'a1', 1000);
+      engine.moveClip('B', 'b1', 1000 / SAMPLE_RATE);
+      engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
       engine.commitTransaction();
       adapter.reset();
       engine.undo();
@@ -355,9 +361,9 @@ describe.each([
     it('a move drag (begin, three moves with skipAdapter, updateTrack(id), commit): one adapter call, on drop', () => {
       const { adapter, engine, states, startOf } = setup({ incremental });
       engine.beginTransaction();
-      engine.moveClip('A', 'a1', 100, true);
-      engine.moveClip('A', 'a1', 100, true);
-      engine.moveClip('A', 'a1', 100, true);
+      engine.moveClip('A', 'a1', 100 / SAMPLE_RATE, true);
+      engine.moveClip('A', 'a1', 100 / SAMPLE_RATE, true);
+      engine.moveClip('A', 'a1', 100 / SAMPLE_RATE, true);
       expect(adapter.calls).toEqual([]);
       expect(engine.canUndo).toBe(false);
 
@@ -383,9 +389,9 @@ describe.each([
     it('the same drag aborted: the dragged track is sent back, one more emission, no undo step', () => {
       const { adapter, engine, states, startOf } = setup({ incremental });
       engine.beginTransaction();
-      engine.moveClip('A', 'a1', 100, true);
-      engine.moveClip('A', 'a1', 100, true);
-      engine.moveClip('A', 'a1', 100, true);
+      engine.moveClip('A', 'a1', 100 / SAMPLE_RATE, true);
+      engine.moveClip('A', 'a1', 100 / SAMPLE_RATE, true);
+      engine.moveClip('A', 'a1', 100 / SAMPLE_RATE, true);
       engine.abortTransaction();
 
       expect(adapter.calls).toEqual(oneTrack(A, [A, B]));
@@ -416,7 +422,7 @@ describe.each([
     it('commitTransaction with a change emits one statechange and calls no adapter', () => {
       const { adapter, engine, states } = setup({ incremental });
       engine.beginTransaction();
-      engine.moveClip('A', 'a1', 100, true);
+      engine.moveClip('A', 'a1', 100 / SAMPLE_RATE, true);
       states.length = 0;
       engine.commitTransaction();
       expect(states).toHaveLength(1);
@@ -428,9 +434,9 @@ describe.each([
     // act. (Before: the undo acted and the transaction stayed open.)
     it('undo while a transaction is open: the transaction is aborted, then the undo acts', () => {
       const { adapter, engine, states, startOf } = setup({ incremental });
-      engine.moveClip('A', 'a1', 1000);
+      engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
       engine.beginTransaction();
-      engine.moveClip('A', 'a1', 100, true);
+      engine.moveClip('A', 'a1', 100 / SAMPLE_RATE, true);
       adapter.reset();
       states.length = 0;
 
@@ -513,7 +519,7 @@ describe.each([
     it('an undo of a move and a mix change together: the track call, then the setter', () => {
       const { adapter, engine } = setup({ incremental });
       engine.beginTransaction();
-      engine.moveClip('A', 'a1', 1000);
+      engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
       engine.setTrackMute('B', true);
       engine.commitTransaction();
       adapter.reset();
@@ -563,7 +569,7 @@ describe.each([
         expect(states[0].bpm).toBe(60);
         expect(states[0].tracksVersion).toBe(before + 1);
         // a2 was at 2 s = 4 beats at 120 bpm; at 60 bpm that is 4 s.
-        expect(states[0].tracks[0].clips[1].startSample).toBe(192000);
+        expect(toSamples(states[0].tracks[0].clips[1].start, SAMPLE_RATE)).toBe(192000);
       }
     );
   });
@@ -575,8 +581,8 @@ describe('what the adapter is handed, and when', () => {
 
   it('a move sends the track with the clip already moved', () => {
     const { adapter, engine } = setup();
-    engine.moveClip('A', 'a1', 1000);
-    expect(sentTrack(adapter.rawCalls[0]).clips[0].startSample).toBe(1000);
+    engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    expect(toSamples(sentTrack(adapter.rawCalls[0]).clips[0].start, SAMPLE_RATE)).toBe(1000);
   });
 
   // Rule (#812, immutability): nothing is written into a track after it was
@@ -589,11 +595,11 @@ describe('what the adapter is handed, and when', () => {
   // (Before: the adapter was given the stored track object itself.)
   it('an undo sends the restored track, and it is the stored object', () => {
     const { adapter, engine } = setup();
-    engine.moveClip('A', 'a1', 1000);
+    engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     adapter.reset();
     engine.undo();
     const sent = sentTrack(adapter.rawCalls[0]);
-    expect(sent.clips[0].startSample).toBe(0);
+    expect(toSamples(sent.clips[0].start, SAMPLE_RATE)).toBe(0);
     expect(sent.clips).toBe(engine.getState().tracks[0].clips);
     expect(sent).toEqual(withoutViewFields(engine.getState().tracks[0]));
   });
@@ -642,9 +648,12 @@ describe('what the adapter is handed, and when', () => {
   });
 
   it.each([
-    ['moveClip', (engine: EditorEngine) => void engine.moveClip('A', 'a1', 1000)],
-    ['trimClip', (engine: EditorEngine) => engine.trimClip('A', 'a1', 'right', -1000)],
-    ['splitClip', (engine: EditorEngine) => engine.splitClip('A', 'a1', 24000)],
+    ['moveClip', (engine: EditorEngine) => void engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE)],
+    [
+      'trimClip',
+      (engine: EditorEngine) => engine.trimClip('A', 'a1', 'right', -1000 / SAMPLE_RATE),
+    ],
+    ['splitClip', (engine: EditorEngine) => engine.splitClip('A', 'a1', 24000 / SAMPLE_RATE)],
     ['addTrack', (engine: EditorEngine) => engine.addTrack(track('C', []))],
     ['removeTrack', (engine: EditorEngine) => engine.removeTrack('A')],
     ['updateTrack', (engine: EditorEngine) => engine.updateTrack('A', track('A', []))],
@@ -653,7 +662,7 @@ describe('what the adapter is handed, and when', () => {
     ['undo', (engine: EditorEngine) => engine.undo()],
   ])('%s: the adapter is called before statechange is emitted', (_, run) => {
     const { adapter, engine } = setup();
-    engine.moveClip('A', 'a2', 1000); // something for the undo case to undo
+    engine.moveClip('A', 'a2', 1000 / SAMPLE_RATE); // something for the undo case to undo
     adapter.reset();
     const callsAtEmission: number[] = [];
     engine.on('statechange', () => callsAtEmission.push(adapter.calls.length));
@@ -677,7 +686,7 @@ describe('a statechange listener that calls back into the engine', () => {
       }
     });
 
-    engine.moveClip('A', 'a1', 1000);
+    engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
 
     expect(seen).toEqual([start + 1, start + 2]);
     expect(summaries()).toEqual([B, A]);
@@ -699,7 +708,7 @@ describe('a statechange listener that calls back into the engine', () => {
     const later: number[] = [];
     engine.on('statechange', (state) => later.push(state.tracksVersion));
 
-    engine.moveClip('A', 'a1', 1000);
+    engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
 
     expect(later).toEqual([start + 1, start + 2]);
   });

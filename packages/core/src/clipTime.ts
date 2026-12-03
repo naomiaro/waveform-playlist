@@ -5,13 +5,16 @@
  * the timeline and its `offset` and `duration` are places in its audio, all
  * in seconds, which mean the same on every machine. Doubles in seconds
  * cannot be compared exactly (`0.1 + 0.2 !== 0.3`), so every comparison of
- * clip times is made in units of this grid, and a clip's end is the units of
- * its start plus the units of its duration, never the units of their sum.
+ * clip times is made in whole units of this grid. A clip's end is the unit
+ * of `start + duration` (`clipEndUnits`), which is the unit of the next
+ * clip's start when an app computed that start as the same sum. An edit
+ * computes in units and stores `clipTimeSeconds(units)`, so an edited clip's
+ * times are grid values, and sums of grid values are exact.
  *
  * The grid is 282,240,000 units per second (2^10 · 3^2 · 5^4 · 7^2): every
  * common sample rate divides it, so a time that is a whole sample at such a
- * rate is a whole unit, and it comes back as the same sample. It is exact up
- * to 2^53 units, about 8,865 hours.
+ * rate is a whole unit, and it comes back as the same sample. Units are
+ * whole numbers in doubles: exact for sessions of a thousand hours and more.
  */
 
 /** Units of the clip-time grid in one second. */
@@ -30,9 +33,14 @@ export function clipTimeSeconds(units: number): number {
   return units / CLIP_TIME_UNITS_PER_SECOND;
 }
 
-/** Where a clip ends on the timeline, in units. */
+/** Where a clip ends on the timeline, in units: the unit of `start + duration`. */
 export function clipEndUnits(clip: { start: number; duration: number }): number {
-  return clipTimeUnits(clip.start) + clipTimeUnits(clip.duration);
+  return clipTimeUnits(clip.start + clip.duration);
+}
+
+/** How long a clip is, in units: from the unit of its start to the unit of its end. */
+export function clipDurationUnits(clip: { start: number; duration: number }): number {
+  return clipEndUnits(clip) - clipTimeUnits(clip.start);
 }
 
 /** Units as a sample count at `rate`. Dividing by units-per-sample keeps the numbers exact. */
@@ -64,6 +72,6 @@ export function clipSourceSamples(
   rate: number
 ): { offsetSamples: number; durationSamples: number } {
   const offsetSamples = unitsToSamples(clipTimeUnits(clip.offset), rate);
-  const endSample = unitsToSamples(clipTimeUnits(clip.offset) + clipTimeUnits(clip.duration), rate);
+  const endSample = unitsToSamples(clipTimeUnits(clip.offset + clip.duration), rate);
   return { offsetSamples, durationSamples: endSample - offsetSamples };
 }

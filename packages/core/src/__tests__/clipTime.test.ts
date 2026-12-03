@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   CLIP_TIME_UNITS_PER_SECOND,
+  clipDurationUnits,
   clipEndUnits,
   clipSourceSamples,
   clipTimeSeconds,
@@ -43,13 +44,13 @@ function editedTrack(random: () => number, enter: (t: number) => number, steps: 
       const clip = clips[index];
       if (clip.duration < 0.5) continue;
       const start = units(clip.start);
-      const duration = units(clip.duration);
+      const duration = clipDurationUnits(clip);
       const at = units(enter(clip.start + clip.duration * (0.1 + 0.8 * random())));
       if (at <= start || at >= start + duration) continue;
       clips.splice(
         index,
         1,
-        { start: clip.start, duration: seconds(at - start), offset: clip.offset },
+        { start: seconds(start), duration: seconds(at - start), offset: clip.offset },
         {
           start: seconds(at),
           duration: seconds(start + duration - at),
@@ -62,15 +63,23 @@ function editedTrack(random: () => number, enter: (t: number) => number, steps: 
       const right = clips[index + 1];
       const room = Math.min(left.duration, right.duration) * 0.4;
       const delta = units(enter((random() - 0.5) * 2 * room));
-      clips[index] = { ...left, duration: seconds(units(left.duration) + delta) };
+      clips[index] = {
+        ...left,
+        start: seconds(units(left.start)),
+        duration: seconds(clipDurationUnits(left) + delta),
+      };
       clips[index + 1] = {
         start: seconds(units(right.start) + delta),
-        duration: seconds(units(right.duration) - delta),
+        duration: seconds(clipDurationUnits(right) - delta),
         offset: seconds(units(right.offset) + delta),
       };
     } else {
       const delta = units(enter(random() * 100));
-      clips = clips.map((clip) => ({ ...clip, start: seconds(units(clip.start) + delta) }));
+      clips = clips.map((clip) => ({
+        ...clip,
+        start: seconds(units(clip.start) + delta),
+        duration: seconds(clipDurationUnits(clip)),
+      }));
     }
   }
   return clips;
@@ -88,8 +97,24 @@ describe('clip times on one grid', () => {
     expect(clipTimeUnits(0.1) + clipTimeUnits(0.2)).toBe(clipTimeUnits(0.3));
   });
 
-  it("a clip's end is its start's units plus its duration's units", () => {
+  it("a clip's end is the unit of start + duration", () => {
     expect(clipEndUnits({ start: 0.1, duration: 0.2 })).toBe(clipTimeUnits(0.3));
+    expect(clipDurationUnits({ start: 0.1, duration: 0.2 })).toBe(clipTimeUnits(0.2));
+  });
+
+  it('clips an app laid end to end in decimal seconds touch, where the units of the parts would overlap', () => {
+    // 1.000015 and 2.000015 each round up to a unit; 3.00003 rounds down.
+    expect(clipTimeUnits(1.000015) + clipTimeUnits(2.000015)).toBe(clipTimeUnits(3.00003) + 1);
+    expect(clipEndUnits({ start: 1.000015, duration: 2.000015 })).toBe(clipTimeUnits(3.00003));
+    const random = generator(42);
+    for (let i = 0; i < 20000; i++) {
+      const start = Math.round(random() * 3600e6) / 1e6;
+      const duration = Math.round((0.001 + random() * 600) * 1e6) / 1e6;
+      expect(clipEndUnits({ start, duration })).toBe(clipTimeUnits(start + duration));
+      // The next start typed as its own decimal, not computed as the sum.
+      const typed = Number((start + duration).toFixed(6));
+      expect(clipEndUnits({ start, duration })).toBe(clipTimeUnits(typed));
+    }
   });
 
   it('units come back from seconds unchanged', () => {

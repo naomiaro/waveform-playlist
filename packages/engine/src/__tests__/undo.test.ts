@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { EditorEngine } from '../EditorEngine';
-import { createClip, createTrack } from '@waveform-playlist/core';
+import { createTrack } from '@waveform-playlist/core';
+import { sampleClip, toSamples } from './helpers/samples';
 
 function makeClip(startSample: number, durationSamples: number) {
-  return createClip({
+  return sampleClip({
     startSample,
     durationSamples,
     offsetSamples: 0,
@@ -39,14 +40,16 @@ describe('EditorEngine — Undo/Redo', () => {
 
       const trackId = engine.getState().tracks[0].id;
       const clipId = engine.getState().tracks[0].clips[0].id;
-      const originalStart = engine.getState().tracks[0].clips[0].startSample;
+      const originalStart = toSamples(engine.getState().tracks[0].clips[0].start, 48000);
 
-      engine.moveClip(trackId, clipId, 10000);
-      expect(engine.getState().tracks[0].clips[0].startSample).toBe(originalStart + 10000);
+      engine.moveClip(trackId, clipId, 10000 / 48000);
+      expect(toSamples(engine.getState().tracks[0].clips[0].start, 48000)).toBe(
+        originalStart + 10000
+      );
       expect(engine.canUndo).toBe(true);
 
       engine.undo();
-      expect(engine.getState().tracks[0].clips[0].startSample).toBe(originalStart);
+      expect(toSamples(engine.getState().tracks[0].clips[0].start, 48000)).toBe(originalStart);
       expect(engine.canUndo).toBe(false);
     });
 
@@ -58,14 +61,14 @@ describe('EditorEngine — Undo/Redo', () => {
       const trackId = engine.getState().tracks[0].id;
       const clipId = engine.getState().tracks[0].clips[0].id;
 
-      engine.moveClip(trackId, clipId, 10000);
-      const movedStart = engine.getState().tracks[0].clips[0].startSample;
+      engine.moveClip(trackId, clipId, 10000 / 48000);
+      const movedStart = toSamples(engine.getState().tracks[0].clips[0].start, 48000);
 
       engine.undo();
       expect(engine.canRedo).toBe(true);
 
       engine.redo();
-      expect(engine.getState().tracks[0].clips[0].startSample).toBe(movedStart);
+      expect(toSamples(engine.getState().tracks[0].clips[0].start, 48000)).toBe(movedStart);
       expect(engine.canRedo).toBe(false);
     });
 
@@ -77,11 +80,11 @@ describe('EditorEngine — Undo/Redo', () => {
       const trackId = engine.getState().tracks[0].id;
       const clipId = engine.getState().tracks[0].clips[0].id;
 
-      engine.moveClip(trackId, clipId, 10000);
+      engine.moveClip(trackId, clipId, 10000 / 48000);
       engine.undo();
       expect(engine.canRedo).toBe(true);
 
-      engine.moveClip(trackId, clipId, 5000);
+      engine.moveClip(trackId, clipId, 5000 / 48000);
       expect(engine.canRedo).toBe(false);
     });
   });
@@ -94,12 +97,14 @@ describe('EditorEngine — Undo/Redo', () => {
 
       const trackId = engine.getState().tracks[0].id;
       const clipId = engine.getState().tracks[0].clips[0].id;
-      const originalDuration = engine.getState().tracks[0].clips[0].durationSamples;
+      const originalDuration = toSamples(engine.getState().tracks[0].clips[0].duration, 48000);
 
-      engine.trimClip(trackId, clipId, 'right', -10000);
+      engine.trimClip(trackId, clipId, 'right', -10000 / 48000);
 
       engine.undo();
-      expect(engine.getState().tracks[0].clips[0].durationSamples).toBe(originalDuration);
+      expect(toSamples(engine.getState().tracks[0].clips[0].duration, 48000)).toBe(
+        originalDuration
+      );
     });
 
     it('splitClip is undoable', () => {
@@ -112,7 +117,7 @@ describe('EditorEngine — Undo/Redo', () => {
 
       expect(engine.getState().tracks[0].clips).toHaveLength(1);
 
-      engine.splitClip(trackId, clipId, 24000);
+      engine.splitClip(trackId, clipId, 24000 / 48000);
       expect(engine.getState().tracks[0].clips).toHaveLength(2);
 
       engine.undo();
@@ -148,10 +153,10 @@ describe('EditorEngine — Undo/Redo', () => {
       const clipId = engine.getState().tracks[0].clips[0].id;
 
       // 4 moves but limit is 3
-      engine.moveClip(trackId, clipId, 1000);
-      engine.moveClip(trackId, clipId, 1000);
-      engine.moveClip(trackId, clipId, 1000);
-      engine.moveClip(trackId, clipId, 1000);
+      engine.moveClip(trackId, clipId, 1000 / 48000);
+      engine.moveClip(trackId, clipId, 1000 / 48000);
+      engine.moveClip(trackId, clipId, 1000 / 48000);
+      engine.moveClip(trackId, clipId, 1000 / 48000);
 
       // Can undo 3 times, not 4
       engine.undo();
@@ -170,8 +175,8 @@ describe('EditorEngine — Undo/Redo', () => {
       const trackId = engine.getState().tracks[0].id;
       const clipId = engine.getState().tracks[0].clips[0].id;
 
-      engine.moveClip(trackId, clipId, 1000);
-      engine.moveClip(trackId, clipId, 1000);
+      engine.moveClip(trackId, clipId, 1000 / 48000);
+      engine.moveClip(trackId, clipId, 1000 / 48000);
       engine.undo();
 
       expect(engine.canUndo).toBe(true);
@@ -190,7 +195,7 @@ describe('EditorEngine — Undo/Redo', () => {
       const trackId = engine.getState().tracks[0].id;
       const clipId = engine.getState().tracks[0].clips[0].id;
 
-      engine.moveClip(trackId, clipId, 1000);
+      engine.moveClip(trackId, clipId, 1000 / 48000);
       expect(engine.canUndo).toBe(true);
 
       engine.setTracks([makeTrack([makeClip(0, 24000)])]);
@@ -208,14 +213,14 @@ describe('EditorEngine — Undo/Redo', () => {
       const clipId = engine.getState().tracks[0].clips[0].id;
 
       engine.beginTransaction();
-      engine.moveClip(trackId, clipId, 1000);
-      engine.moveClip(trackId, clipId, 2000);
-      engine.moveClip(trackId, clipId, 3000);
+      engine.moveClip(trackId, clipId, 1000 / 48000);
+      engine.moveClip(trackId, clipId, 2000 / 48000);
+      engine.moveClip(trackId, clipId, 3000 / 48000);
       engine.commitTransaction();
 
       // One undo step undoes all three moves
       engine.undo();
-      expect(engine.getState().tracks[0].clips[0].startSample).toBe(0);
+      expect(toSamples(engine.getState().tracks[0].clips[0].start, 48000)).toBe(0);
     });
 
     it('abortTransaction restores pre-transaction state', () => {
@@ -227,11 +232,11 @@ describe('EditorEngine — Undo/Redo', () => {
       const clipId = engine.getState().tracks[0].clips[0].id;
 
       engine.beginTransaction();
-      engine.moveClip(trackId, clipId, 5000);
-      engine.moveClip(trackId, clipId, 5000);
+      engine.moveClip(trackId, clipId, 5000 / 48000);
+      engine.moveClip(trackId, clipId, 5000 / 48000);
 
       engine.abortTransaction();
-      expect(engine.getState().tracks[0].clips[0].startSample).toBe(0);
+      expect(toSamples(engine.getState().tracks[0].clips[0].start, 48000)).toBe(0);
       // Abort does not add to undo stack
       expect(engine.canUndo).toBe(false);
     });
@@ -245,8 +250,8 @@ describe('EditorEngine — Undo/Redo', () => {
       const clipId = engine.getState().tracks[0].clips[0].id;
 
       engine.beginTransaction();
-      engine.moveClip(trackId, clipId, 1000);
-      engine.moveClip(trackId, clipId, 1000);
+      engine.moveClip(trackId, clipId, 1000 / 48000);
+      engine.moveClip(trackId, clipId, 1000 / 48000);
       engine.commitTransaction();
 
       // Only one undo step, not two
@@ -373,7 +378,7 @@ describe('EditorEngine — Undo/Redo', () => {
 
       const trackId = engine.getState().tracks[0].id;
       const clipId = engine.getState().tracks[0].clips[0].id;
-      engine.moveClip(trackId, clipId, 1000);
+      engine.moveClip(trackId, clipId, 1000 / 48000);
 
       const states: { canUndo: boolean; canRedo: boolean }[] = [];
       engine.on('statechange', (state) => {

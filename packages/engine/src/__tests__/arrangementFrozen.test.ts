@@ -5,19 +5,19 @@
  * made instead of corrupting the undo history (#812).
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createClip, createTrack } from '@waveform-playlist/core';
+import { createTrack } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { ArrangementImpl as Arrangement } from '../arrangement/Arrangement';
 import { EditorEngine } from '../EditorEngine';
 import type { EngineState } from '../types';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import { loaded } from './helpers/loadedTracks';
+import { sampleClip } from './helpers/samples';
 
 const SAMPLE_RATE = 48000;
 
 function timeBase() {
   return {
-    sampleRate: SAMPLE_RATE,
     ppqn: 960,
     secondsToTicks: (seconds: number) => Math.round(seconds * 1920),
     ticksToSeconds: (tick: number) => tick / 1920,
@@ -26,7 +26,7 @@ function timeBase() {
 
 function clip(id: string, startSample: number): AudioClip {
   return {
-    ...createClip({
+    ...sampleClip({
       startSample,
       durationSamples: 48000,
       offsetSamples: 0,
@@ -74,7 +74,7 @@ describe('outside production builds', () => {
     }).toThrow(TypeError);
     expect(() => tracks[0].clips.push(clip('late', 0))).toThrow(TypeError);
     expect(() => {
-      tracks[0].clips[0].startSample = 7;
+      tracks[0].clips[0].start = 7;
     }).toThrow(TypeError);
     expect(arrangement.getTracks()[0].name).toBe('A');
   });
@@ -85,13 +85,13 @@ describe('outside production builds', () => {
       () => arrangement.setTracks(fixture()),
       () => void arrangement.addTrack(track('C', [clip('c1', 0)])),
       () => void arrangement.updateTrack('C', track('C', [clip('c2', 0)])),
-      () => void arrangement.moveClip('A', 'a1', 1000),
-      () => arrangement.trimClip('A', 'a1', 'right', -1000),
-      () => arrangement.splitClip('A', 'a2', 120000),
+      () => void arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE),
+      () => arrangement.trimClip('A', 'a1', 'right', -1000 / SAMPLE_RATE),
+      () => arrangement.splitClip('A', 'a2', 120000 / SAMPLE_RATE),
       () => arrangement.reorderTrack('A', 2),
       () => arrangement.removeTrack('B'),
       () => arrangement.setTrackVolume('A', 0.5),
-      () => arrangement.recomputeStartSamples(),
+      () => arrangement.recomputeStarts(),
       () => arrangement.undo(),
       () => arrangement.redo(),
     ];
@@ -138,7 +138,7 @@ describe('outside production builds', () => {
     const engine = new EditorEngine({ adapter, sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     engine.setTrackPan('A', 0.5);
-    engine.moveClip('A', 'a1', 1000);
+    engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     engine.addTrack(track('C', []));
     const sets = adapter.rawCalls[0].args[0] as ClipTrack[];
     const updated = adapter.rawCalls.find((c) => c.method === 'updateTrack')?.args[1] as ClipTrack;
@@ -163,7 +163,7 @@ describe('outside production builds, at the moment the adapter is called', () =>
     engine.setTrackVolume('A', 0.4);
     // No listener and no getState() in between: nothing else has frozen it.
     engine.updateTrack('A');
-    engine.moveClip('A', 'a1', 1000);
+    engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     expect(frozenAtCall).toEqual([true, true]);
   });
 });
@@ -174,7 +174,7 @@ describe('in a production build', () => {
     const engine = new EditorEngine({ sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     engine.setTrackVolume('A', 0.4);
-    engine.moveClip('A', 'a1', 1000);
+    engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     expectFrozen(engine.getState().tracks, false);
   });
 });

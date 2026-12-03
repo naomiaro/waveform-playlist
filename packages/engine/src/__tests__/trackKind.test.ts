@@ -6,11 +6,10 @@ import type { PlayoutAdapter } from '../types';
 function audioClip(id: string): AudioClip {
   return {
     id,
-    startSample: 0,
-    durationSamples: 44100,
-    offsetSamples: 0,
-    sampleRate: 44100,
-    sourceDurationSamples: 441000,
+    start: 0,
+    duration: 1,
+    offset: 0,
+    sourceDuration: 10,
     gain: 1,
   };
 }
@@ -104,7 +103,7 @@ describe('a track holds one kind of clip (#756)', () => {
     engine.addTrack(makeTrack('e2', 'audio', []));
     engine.updateTrack('m', {
       ...midi,
-      clips: [midiClip('c2'), { ...midiClip('c3'), startSample: 44100 }],
+      clips: [midiClip('c2'), { ...midiClip('c3'), start: 1 }],
     });
 
     expect(adapter.setTracks).toHaveBeenCalledTimes(1);

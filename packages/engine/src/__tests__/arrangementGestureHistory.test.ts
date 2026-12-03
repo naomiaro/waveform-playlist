@@ -7,17 +7,17 @@
  * gesture's equal to it does not split the drag (review #909).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createClip, createTrack, isLoadingClip } from '@waveform-playlist/core';
+import { createTrack, isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, ClipSource, LoadingClip } from '@waveform-playlist/core';
 import { attachDecodeContext, createArrangement } from '../index';
 import type { LoadSource } from '../index';
 import { ArrangementImpl as Arrangement } from '../arrangement/Arrangement';
+import { sampleClip } from './helpers/samples';
 
 const RATE = 48000;
 
 function timeBase() {
   return {
-    sampleRate: RATE,
     ppqn: 960,
     secondsToTicks: (seconds: number) => Math.round(seconds * 1920),
     ticksToSeconds: (tick: number) => tick / 1920,
@@ -26,7 +26,7 @@ function timeBase() {
 
 function clip(id: string, startSample: number): AudioClip {
   return {
-    ...createClip({
+    ...sampleClip({
       startSample,
       durationSamples: RATE,
       offsetSamples: 0,

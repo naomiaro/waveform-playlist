@@ -63,14 +63,18 @@ export function carveClipRange(
     const keepTail = clipEnd > to;
 
     if (keepHead) {
-      result.push({ ...clip, duration: clipTimeSeconds(from - clipStart) });
+      result.push({
+        ...clip,
+        start: clipTimeSeconds(clipStart),
+        duration: clipTimeSeconds(from - clipStart),
+      });
     }
 
     if (keepTail) {
       const tail: AudioClip = {
         ...clip,
         id: keepHead ? tailId(clip.id, to) : clip.id,
-        start: rangeEnd,
+        start: clipTimeSeconds(to),
         duration: clipTimeSeconds(clipEnd - to),
         offset: clipTimeSeconds(clipTimeUnits(clip.offset) + to - clipStart),
       };

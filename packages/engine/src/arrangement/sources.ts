@@ -210,9 +210,9 @@ export class ArrangementSources {
    * current tracks: one that only an undo or redo state holds is not
    * something the app can see or mend.
    *
-   * @param tickAt the tick of a sample position (undefined without an engine)
+   * @param tickAt the tick of a time in seconds (undefined without an engine)
    */
-  beginPass(tickAt: (startSample: number) => number | undefined): {
+  beginPass(tickAt: (start: number) => number | undefined): {
     current(tracks: Tracks): Tracks;
     stored(tracks: Tracks): Tracks;
     /**
@@ -291,13 +291,13 @@ export class ArrangementSources {
   private _resolve(
     clip: LoadingClip,
     buffer: AudioBuffer,
-    tickAt: (startSample: number) => number | undefined
+    tickAt: (start: number) => number | undefined
   ): ResolvedLoadingClip {
     const memo = this._resolved.get(clip);
     if (memo && memo.buffer === buffer) return memo.result;
     let result = resolveLoadingClip(clip, buffer);
     if ('clip' in result) {
-      result = { clip: { ...result.clip, startTick: tickAt(result.clip.startSample) } };
+      result = { clip: { ...result.clip, startTick: tickAt(result.clip.start) } };
     }
     this._resolved.set(clip, { buffer, result });
     return result;
@@ -363,14 +363,13 @@ function fitArrivals(
   const arrived = after
     .map((_, i) => i)
     .filter((i) => isLoadingClip(before[i]) && !isLoadingClip(after[i]))
-    .sort((i, j) => (after[i] as AudioClip).startSample - (after[j] as AudioClip).startSample);
+    .sort((i, j) => (after[i] as AudioClip).start - (after[j] as AudioClip).start);
   if (arrived.length === 0) return after;
   const result = [...after];
   for (const i of arrived) {
     const clip = result[i] as AudioClip;
     const others = trackClipSpans(
-      result.filter((c, j) => j !== i && !(isLoadingClip(c) && removed.has(c))),
-      clip.sampleRate
+      result.filter((c, j) => j !== i && !(isLoadingClip(c) && removed.has(c)))
     );
     const loading = before[i] as LoadingClip;
     const fit = fitArrivedClip(loading, clip, others);

@@ -4,19 +4,20 @@
  * every undo step, and left out of what an engine plays and reports.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createClip, createTrack, isLoadingClip } from '@waveform-playlist/core';
+import { createTrack, isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, ClipTrack, LoadingClip } from '@waveform-playlist/core';
 import { EditorEngine, createArrangement } from '../index';
 import type { Arrangement } from '../index';
 import { isDevelopmentBuild } from '../arrangement/devFreeze';
 import { recordingAdapter } from './helpers/recordingAdapter';
+import { sampleClip, toSamples } from './helpers/samples';
 
 const SAMPLE_RATE = 48000;
 const SECOND = SAMPLE_RATE;
 
 function clip(id: string, startSample: number): AudioClip {
   return {
-    ...createClip({
+    ...sampleClip({
       startSample,
       durationSamples: SECOND,
       offsetSamples: 0,
@@ -97,10 +98,12 @@ describe('a loading clip enters the arrangement', () => {
 
     engine.setTempo(60);
     // The loaded clip was moved by the recompute ...
-    expect((clipsOf(arrangement, 'A')[0] as AudioClip).startSample).toBe(2 * SECOND);
+    expect(toSamples((clipsOf(arrangement, 'A')[0] as AudioClip).start, SAMPLE_RATE)).toBe(
+      2 * SECOND
+    );
     // ... the loading clip was not given a sample position.
     expect(heldLoading(arrangement)).toBe(before);
-    expect('startSample' in heldLoading(arrangement)).toBe(false);
+    expect(isLoadingClip(heldLoading(arrangement))).toBe(true);
     engine.dispose();
   });
 
@@ -142,14 +145,16 @@ describe('a loading clip survives every operation on its track', () => {
     const arrangement = createArrangement({ tracks: fixture() });
     const held = heldLoading(arrangement);
 
-    expect(arrangement.moveClip('A', 'a2', SECOND)).toBe(SECOND);
-    arrangement.trimClip('A', 'a2', 'right', -SECOND / 2);
+    expect(toSamples(arrangement.moveClip('A', 'a2', SECOND / SAMPLE_RATE), SAMPLE_RATE)).toBe(
+      SECOND
+    );
+    arrangement.trimClip('A', 'a2', 'right', -SECOND / 2 / SAMPLE_RATE);
     arrangement.reorderTrack('A', 1);
     arrangement.setTrackVolume('A', 0.5);
     expect(heldLoading(arrangement)).toBe(held);
     expect(clipIds(arrangement, 'A')).toEqual(['a1', 'L', 'a2']);
 
-    arrangement.splitClip('A', 'a1', SECOND / 2);
+    arrangement.splitClip('A', 'a1', SECOND / 2 / SAMPLE_RATE);
     expect(heldLoading(arrangement)).toBe(held);
     const ids = clipIds(arrangement, 'A');
     // The two halves stand where a1 stood; the loading clip is still after them.
@@ -183,9 +188,9 @@ describe('a loading clip cannot be edited', () => {
     const tracks = arrangement.getTracks();
     const version = arrangement.tracksVersion;
 
-    expect(arrangement.moveClip('A', 'L', SECOND)).toBe(0);
-    arrangement.trimClip('A', 'L', 'right', -1000);
-    arrangement.splitClip('A', 'L', SECOND + 1000);
+    expect(toSamples(arrangement.moveClip('A', 'L', SECOND / SAMPLE_RATE), SAMPLE_RATE)).toBe(0);
+    arrangement.trimClip('A', 'L', 'right', -1000 / SAMPLE_RATE);
+    arrangement.splitClip('A', 'L', (SECOND + 1000) / SAMPLE_RATE);
 
     expect(arrangement.getTracks()).toBe(tracks);
     expect(arrangement.tracksVersion).toBe(version);
@@ -200,15 +205,22 @@ describe('a loading clip cannot be edited', () => {
   it('getClipBounds is null and constrainTrimDelta is 0, as for a clip that is not there', () => {
     const arrangement = createArrangement({ tracks: fixture() });
     expect(arrangement.getClipBounds('A', 'L')).toBeNull();
-    expect(arrangement.constrainTrimDelta('A', 'L', 'right', -1000)).toBe(0);
+    expect(
+      toSamples(arrangement.constrainTrimDelta('A', 'L', 'right', -1000 / SAMPLE_RATE), SAMPLE_RATE)
+    ).toBe(0);
     // The control: a loaded clip on the same track has both.
     expect(arrangement.getClipBounds('A', 'a2')).toEqual({
-      offsetSamples: 0,
-      durationSamples: SECOND,
-      startSample: 3 * SECOND,
-      sourceDurationSamples: 4 * SECOND,
+      offset: 0,
+      duration: 1,
+      start: 3,
+      sourceDuration: 4,
     });
-    expect(arrangement.constrainTrimDelta('A', 'a2', 'right', -1000)).toBe(-1000);
+    expect(
+      toSamples(
+        arrangement.constrainTrimDelta('A', 'a2', 'right', -1000 / SAMPLE_RATE),
+        SAMPLE_RATE
+      )
+    ).toBe(-1000);
   });
 
   it('through the engine too', () => {
@@ -217,11 +229,13 @@ describe('a loading clip cannot be edited', () => {
     const events = vi.fn();
     engine.on('statechange', events);
 
-    expect(engine.moveClip('A', 'L', SECOND)).toBe(0);
-    engine.trimClip('A', 'L', 'right', -1000);
-    engine.splitClip('A', 'L', SECOND + 1000);
+    expect(toSamples(engine.moveClip('A', 'L', SECOND / SAMPLE_RATE), SAMPLE_RATE)).toBe(0);
+    engine.trimClip('A', 'L', 'right', -1000 / SAMPLE_RATE);
+    engine.splitClip('A', 'L', (SECOND + 1000) / SAMPLE_RATE);
     expect(engine.getClipBounds('A', 'L')).toBeNull();
-    expect(engine.constrainTrimDelta('A', 'L', 'right', -1000)).toBe(0);
+    expect(
+      toSamples(engine.constrainTrimDelta('A', 'L', 'right', -1000 / SAMPLE_RATE), SAMPLE_RATE)
+    ).toBe(0);
     expect(events).not.toHaveBeenCalled();
     engine.dispose();
   });
@@ -233,25 +247,49 @@ describe('a loading clip of known length is a neighbour (#859)', () => {
   // or released before then, the two overlapped once it did.
   it('a move stops at a loading clip', () => {
     const arrangement = createArrangement({ tracks: fixture() });
-    expect(arrangement.moveClip('A', 'a1', SECOND)).toBe(0);
+    expect(toSamples(arrangement.moveClip('A', 'a1', SECOND / SAMPLE_RATE), SAMPLE_RATE)).toBe(0);
     // a2 (3 s) moves left as far as the loading clip's end, 2 s.
-    expect(arrangement.moveClip('A', 'a2', -5 * SECOND)).toBe(-SECOND);
+    expect(
+      toSamples(arrangement.moveClip('A', 'a2', (-5 * SECOND) / SAMPLE_RATE), SAMPLE_RATE)
+    ).toBe(-SECOND);
   });
 
   it('a trim stops at a loading clip', () => {
     const arrangement = createArrangement({ tracks: fixture() });
-    expect(arrangement.constrainTrimDelta('A', 'a1', 'right', SECOND)).toBe(0);
-    expect(arrangement.constrainTrimDelta('A', 'a2', 'left', -5 * SECOND)).toBe(0);
+    expect(
+      toSamples(
+        arrangement.constrainTrimDelta('A', 'a1', 'right', SECOND / SAMPLE_RATE),
+        SAMPLE_RATE
+      )
+    ).toBe(0);
+    expect(
+      toSamples(
+        arrangement.constrainTrimDelta('A', 'a2', 'left', (-5 * SECOND) / SAMPLE_RATE),
+        SAMPLE_RATE
+      )
+    ).toBe(0);
     // a2's source starts at its offset 0: give it room to the left first.
-    arrangement.trimClip('A', 'a2', 'left', SECOND / 2);
-    expect(arrangement.constrainTrimDelta('A', 'a2', 'left', -5 * SECOND)).toBe(-SECOND / 2);
+    arrangement.trimClip('A', 'a2', 'left', SECOND / 2 / SAMPLE_RATE);
+    expect(
+      toSamples(
+        arrangement.constrainTrimDelta('A', 'a2', 'left', (-5 * SECOND) / SAMPLE_RATE),
+        SAMPLE_RATE
+      )
+    ).toBe(-SECOND / 2);
   });
 
   it('a clip of unknown length holds its start: a move stops there', () => {
     const unknown: LoadingClip = { id: 'U', src: '/media/U.opus', start: 2 };
     const arrangement = createArrangement({ tracks: [track('A', [clip('a1', 0), unknown])] });
-    expect(arrangement.moveClip('A', 'a1', 5 * SECOND)).toBe(SECOND);
-    expect(arrangement.constrainTrimDelta('A', 'a1', 'right', 5 * SECOND)).toBe(0);
+    expect(
+      toSamples(arrangement.moveClip('A', 'a1', (5 * SECOND) / SAMPLE_RATE), SAMPLE_RATE)
+    ).toBe(SECOND);
+    expect(
+      toSamples(
+        arrangement.constrainTrimDelta('A', 'a1', 'right', (5 * SECOND) / SAMPLE_RATE),
+        SAMPLE_RATE
+      )
+    ).toBe(0);
   });
 });
 
@@ -293,15 +331,17 @@ describe('a loading clip and the kind of its track', () => {
     expect(arrangement.sources.getSnapshot().sources.size).toBe(0);
   });
 
-  it('a loading clip is an audio clip whatever else it carries: one with midiNotes (plain JavaScript) is refused on a MIDI track', () => {
+  it('a clip that names a src and carries midiNotes is a MIDI clip, not a loading clip: without times it is refused', () => {
     const odd = { ...loading('L'), midiNotes: [] } as unknown as LoadingClip;
+    expect(isLoadingClip(odd)).toBe(false);
     const arrangement = createArrangement();
     expect(() => arrangement.setTracks([midiTrack('M', [midiClip('m1'), odd])])).toThrow(
-      /Track "M" is an? midi track but its clip "L" is an audio clip/
+      /Track "M", clip "L": offset must be a finite number >= 0, got undefined/
     );
-    // On an audio track it is what any loading clip is.
-    arrangement.setTracks([track('A', [odd])]);
-    expect(arrangement.getTracks()[0].clips).toHaveLength(1);
+    // On an audio track it is refused for its kind.
+    expect(() => arrangement.setTracks([track('A', [odd])])).toThrow(
+      /Track "A" is an? audio track but its clip "L" is a midi clip/
+    );
   });
 
   it('a track that is given the kind midi while it holds a loading clip is refused', () => {
@@ -337,13 +377,13 @@ describe('what an engine plays and reports leaves loading clips out', () => {
 
       arrangement.addTrack(track('C', [loading('L2'), clip('c1', 0)]));
       arrangement.updateTrack('B', track('B', [clip('b1', 0), loading('L3', 2)]));
-      arrangement.moveClip('A', 'a2', SECOND);
+      arrangement.moveClip('A', 'a2', SECOND / SAMPLE_RATE);
       arrangement.reorderTrack('C', 0);
       arrangement.removeTrack('B');
       arrangement.undo();
       arrangement.redo();
       arrangement.beginTransaction();
-      arrangement.splitClip('A', 'a1', SECOND / 2);
+      arrangement.splitClip('A', 'a1', SECOND / 2 / SAMPLE_RATE);
       arrangement.abortTransaction();
       engine.setTempo(90);
       engine.updateTrack('A');
@@ -386,9 +426,9 @@ describe('what an engine plays and reports leaves loading clips out', () => {
     const engine = new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE });
 
     const first = engine.getState().tracks[0];
-    arrangement.moveClip('B', 'b1', SECOND);
+    arrangement.moveClip('B', 'b1', SECOND / SAMPLE_RATE);
     expect(engine.getState().tracks[0]).toBe(first);
-    arrangement.moveClip('A', 'a2', SECOND);
+    arrangement.moveClip('A', 'a2', SECOND / SAMPLE_RATE);
     expect(engine.getState().tracks[0]).not.toBe(first);
     engine.dispose();
   });
@@ -515,7 +555,7 @@ describe('a change to loading clips only is not sent to the adapter', () => {
     const a = arrangement.getTracks()[0];
     arrangement.updateTrack('A', {
       ...a,
-      clips: [{ ...ofB, id: 'x', startSample: ofB.startSample + 2 * SECOND }, ofB],
+      clips: [{ ...ofB, id: 'x', start: ofB.start + 2 }, ofB],
     });
     const stored = arrangement.getTracks()[0].clips;
     expect(stored[1]).toEqual(ofB);
@@ -567,13 +607,13 @@ describe('a change to loading clips only is not sent to the adapter', () => {
   it('the next change to a loaded clip sends the track as it is then', () => {
     const { adapter, arrangement, engine } = setup(true);
     addLoading(arrangement, 'N');
-    arrangement.moveClip('A', 'a2', SECOND);
+    arrangement.moveClip('A', 'a2', SECOND / SAMPLE_RATE);
 
     expect(adapter.calls).toEqual([
       { method: 'updateTrack', args: ['A', { id: 'A', clips: ['a1', 'a2'] }] },
     ]);
     const sent = adapter.rawCalls[0].args[1] as ClipTrack;
-    expect(sent.clips[1].startSample).toBe(4 * SECOND);
+    expect(toSamples(sent.clips[1].start, SAMPLE_RATE)).toBe(4 * SECOND);
     engine.dispose();
   });
 
@@ -581,7 +621,7 @@ describe('a change to loading clips only is not sent to the adapter', () => {
     const { adapter, arrangement, engine } = setup(true);
     arrangement.beginTransaction();
     addLoading(arrangement, 'N');
-    arrangement.moveClip('B', 'b1', SECOND);
+    arrangement.moveClip('B', 'b1', SECOND / SAMPLE_RATE);
     arrangement.commitTransaction();
     adapter.reset();
 

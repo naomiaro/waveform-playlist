@@ -5,17 +5,18 @@
  * without that method).
  */
 import { describe, it, expect, vi } from 'vitest';
-import { createClip, createTrack } from '@waveform-playlist/core';
+import { createTrack } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, PlayoutTrack } from '@waveform-playlist/core';
 import { EditorEngine, createArrangement } from '../index';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import type { RecordingAdapterOptions } from './helpers/recordingAdapter';
+import { sampleClip } from './helpers/samples';
 
 const RATE = 48000;
 
 function audio(id: string, channels: number, startSample = 0): AudioClip {
   return {
-    ...createClip({
+    ...sampleClip({
       audioBuffer: {
         sampleRate: RATE,
         length: 4 * RATE,

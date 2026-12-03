@@ -4,7 +4,7 @@
  * every state it can return to (#812, part 4).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createClip, createTrack, isLoadingClip } from '@waveform-playlist/core';
+import { createTrack, isLoadingClip } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
   AudioClip,
@@ -15,6 +15,7 @@ import type {
 import { EditorEngine, attachDecodeContext, createArrangement } from '../index';
 import type { Arrangement, ArrangementSourcesValue, LoadSource } from '../index';
 import { recordingAdapter } from './helpers/recordingAdapter';
+import { sampleClip, toSamples } from './helpers/samples';
 
 const counts = vi.hoisted(() => ({ setWanted: 0, provide: 0 }));
 vi.mock('@waveform-playlist/core', async (importOriginal) => {
@@ -52,7 +53,7 @@ const fakeBuffer = (seconds = 4, sampleRate = RATE): AudioBuffer =>
 
 function clip(id: string, startSample: number, extra: Partial<AudioClip> = {}): AudioClip {
   return {
-    ...createClip({
+    ...sampleClip({
       startSample,
       durationSamples: SECOND,
       offsetSamples: 0,
@@ -322,7 +323,7 @@ describe('which sources are loaded', () => {
     expect(clipsOf(arrangement, 'A')).toEqual([]);
     expect(loads.calls[0].signal.aborted).toBe(false);
 
-    arrangement.moveClip('B', 'b1', SECOND);
+    arrangement.moveClip('B', 'b1', SECOND / RATE);
     arrangement.clearHistory();
     expect(loads.calls[0].signal.aborted).toBe(true);
     expect(loads.calls).toHaveLength(1);
@@ -349,9 +350,9 @@ describe('which sources are loaded', () => {
     arrangement.setTrackMute('B', true);
     arrangement.setTrackSolo('A', true);
     arrangement.setTrackPan('B', -1);
-    arrangement.moveClip('A', 'a1', SECOND);
-    arrangement.trimClip('A', 'a1', 'right', -1000);
-    arrangement.splitClip('B', 'b1', SECOND / 2);
+    arrangement.moveClip('A', 'a1', SECOND / RATE);
+    arrangement.trimClip('A', 'a1', 'right', -1000 / RATE);
+    arrangement.splitClip('B', 'b1', SECOND / 2 / RATE);
     arrangement.reorderTrack('A', 1);
     arrangement.undo();
     arrangement.redo();
@@ -376,7 +377,7 @@ describe('a clip that already carries its audio', () => {
     const added = clipOf(arrangement, 'B', 'L');
     expect(isLoaded(added)).toBe(true);
     expect((added as AudioClip).audioBuffer).toBe(buffer);
-    expect((added as AudioClip).startSample).toBe(SECOND);
+    expect(toSamples((added as AudioClip).start, RATE)).toBe(SECOND);
     // One notification, for the addTrack; the clip was loaded when it was sent.
     expect(told).toHaveBeenCalledTimes(1);
     await flush();
@@ -411,15 +412,29 @@ describe('a clip that already carries its audio', () => {
     expect(arrangement.tracksVersion).toBe(version + 1);
   });
 
-  it('a loaded clip with a source and no audio (peaks first) is not fetched by the arrangement', async () => {
-    const { arrangement, loads } = await setup([track('A', [clip('a1', 0, { src: 'a.opus' })])]);
+  it('a clip with a source and no audio is a loading clip, also with its times and peaks: its audio is fetched', async () => {
+    const peaks = { sample_rate: RATE, duration: 4 } as AudioClip['waveformData'];
+    const { arrangement, loads } = await setup([
+      track('A', [clip('a1', 0, { src: 'a.opus', waveformData: peaks })]),
+    ]);
+    expect(loads.calls.map((call) => call.src)).toEqual(['a.opus']);
+    expect(statusOf(arrangement, 'a.opus')).toBe('pending');
+    expect(isLoaded(clipOf(arrangement, 'A', 'a1'))).toBe(false);
+  });
+
+  it('a clip with peaks, no audio and no source is a loaded clip: nothing is fetched', async () => {
+    const peaks = { sample_rate: RATE, duration: 4 } as AudioClip['waveformData'];
+    const { arrangement, loads } = await setup([
+      track('A', [clip('a1', 0, { waveformData: peaks })]),
+    ]);
     expect(loads.calls).toEqual([]);
     expect(arrangement.sources.getSnapshot().sources.size).toBe(0);
+    expect(isLoaded(clipOf(arrangement, 'A', 'a1'))).toBe(true);
   });
 });
 
 describe('the switch: audio arrives', () => {
-  it('replaces the loading clip in the current tracks: same id, samples at the buffer rate, one notification, no undo step', async () => {
+  it('replaces the loading clip in the current tracks: same id, its times in seconds as given, one notification, no undo step', async () => {
     const { arrangement, loads } = await setup([
       track('A', [loading('L', 'a.opus', 1.5, { duration: 2, offset: 0.5, name: 'Kick' })]),
       track('B', [clip('b1', 0)]),
@@ -439,11 +454,12 @@ describe('the switch: audio arrives', () => {
       id: 'L',
       name: 'Kick',
       src: 'a.opus',
-      sampleRate: 44100,
-      startSample: 66150,
-      offsetSamples: 22050,
-      durationSamples: 88200,
+      start: 1.5,
+      offset: 0.5,
+      duration: 2,
+      sourceDuration: 10,
     });
+    expect('sampleRate' in loaded).toBe(false);
     expect(loaded.audioBuffer).toBe(buffer);
     expect(told).toHaveBeenCalledTimes(1);
     expect(arrangement.tracksVersion).toBe(version + 1);
@@ -503,8 +519,8 @@ describe('the switch reaches every state the arrangement can return to', () => {
       track('A', [loading('L', 'a.opus'), clip('a1', 2 * SECOND)]),
       track('B', [clip('b1', 0)]),
     ]);
-    arrangement.moveClip('B', 'b1', SECOND); // step 1: A is shared with the current state
-    arrangement.moveClip('B', 'b1', SECOND); // step 2
+    arrangement.moveClip('B', 'b1', SECOND / RATE); // step 1: A is shared with the current state
+    arrangement.moveClip('B', 'b1', SECOND / RATE); // step 2
     arrangement.undo(); // one undo state, one redo state, the current one: A in all three
 
     loads.calls[0].resolve(fakeBuffer());
@@ -527,14 +543,14 @@ describe('the switch reaches every state the arrangement can return to', () => {
       track('A', [loading('L', 'a.opus'), clip('a1', 2 * SECOND)]),
     ]);
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a1', SECOND);
+    arrangement.moveClip('A', 'a1', SECOND / RATE);
     loads.calls[0].resolve(fakeBuffer());
     await flush();
     expect(isLoaded(clipOf(arrangement, 'A', 'L'))).toBe(true);
 
     arrangement.abortTransaction();
     expect(isLoaded(clipOf(arrangement, 'A', 'L'))).toBe(true);
-    expect((clipOf(arrangement, 'A', 'a1') as AudioClip).startSample).toBe(2 * SECOND);
+    expect(toSamples((clipOf(arrangement, 'A', 'a1') as AudioClip).start, RATE)).toBe(2 * SECOND);
     expect(arrangement.canUndo).toBe(false);
   });
 
@@ -544,7 +560,7 @@ describe('the switch reaches every state the arrangement can return to', () => {
       track('B', [loading('L', 'b.opus')]),
     ]);
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a1', SECOND);
+    arrangement.moveClip('A', 'a1', SECOND / RATE);
     loads.calls[0].resolve(fakeBuffer());
     await flush();
     arrangement.commitTransaction();
@@ -552,7 +568,7 @@ describe('the switch reaches every state the arrangement can return to', () => {
     expect(isLoaded(b.clips[0])).toBe(true);
 
     arrangement.undo();
-    expect((clipOf(arrangement, 'A', 'a1') as AudioClip).startSample).toBe(2 * SECOND);
+    expect(toSamples((clipOf(arrangement, 'A', 'a1') as AudioClip).start, RATE)).toBe(2 * SECOND);
     expect(arrangement.getTracks()[1]).toBe(b);
   });
 
@@ -560,14 +576,14 @@ describe('the switch reaches every state the arrangement can return to', () => {
     const { arrangement, loads } = await setup([
       track('A', [loading('L', 'a.opus'), clip('a1', 2 * SECOND)]),
     ]);
-    arrangement.moveClip('A', 'a1', SECOND);
+    arrangement.moveClip('A', 'a1', SECOND / RATE);
     loads.calls[0].resolve(fakeBuffer());
     await flush();
 
     const loadedNow = clipOf(arrangement, 'A', 'L');
     arrangement.undo();
     expect(isLoaded(clipOf(arrangement, 'A', 'L'))).toBe(true);
-    expect((clipOf(arrangement, 'A', 'a1') as AudioClip).startSample).toBe(2 * SECOND);
+    expect(toSamples((clipOf(arrangement, 'A', 'a1') as AudioClip).start, RATE)).toBe(2 * SECOND);
     // Two track objects held the same loading clip: they hold the same loaded clip.
     expect(clipOf(arrangement, 'A', 'L')).toBe(loadedNow);
   });
@@ -631,16 +647,16 @@ describe('the switch reaches every state the arrangement can return to', () => {
     loads.calls[0].resolve(fakeBuffer());
     await flush();
 
-    expect((clipOf(arrangement, 'A', 'L') as AudioClip).startSample).toBe(2 * SECOND);
+    expect(toSamples((clipOf(arrangement, 'A', 'L') as AudioClip).start, RATE)).toBe(2 * SECOND);
     arrangement.undo();
-    expect((clipOf(arrangement, 'A', 'L') as AudioClip).startSample).toBe(1 * SECOND);
+    expect(toSamples((clipOf(arrangement, 'A', 'L') as AudioClip).start, RATE)).toBe(1 * SECOND);
   });
 
   it('a patched state is frozen like any other', async () => {
     const { arrangement, loads } = await setup([
       track('A', [loading('L', 'a.opus'), clip('a1', 2 * SECOND)]),
     ]);
-    arrangement.moveClip('A', 'a1', SECOND);
+    arrangement.moveClip('A', 'a1', SECOND / RATE);
     loads.calls[0].resolve(fakeBuffer());
     await flush();
     arrangement.undo();
@@ -659,7 +675,7 @@ describe('a clip that cannot be made, and a source that fails', () => {
     const { arrangement, loads } = await setup([
       track('A', [loading('L', 'a.opus', 0, { duration: -1 }), clip('a1', 2 * SECOND)]),
     ]);
-    arrangement.moveClip('A', 'a1', SECOND);
+    arrangement.moveClip('A', 'a1', SECOND / RATE);
     const held = clipOf(arrangement, 'A', 'L');
     const told = vi.fn();
     arrangement.subscribe(told);
@@ -677,7 +693,7 @@ describe('a clip that cannot be made, and a source that fails', () => {
     expect(arrangement.sources.getSnapshot()).toMatchObject({ failedCount: 1, pendingCount: 0 });
     // An edit that changes no status leaves the value, and its error, as they are.
     const value = arrangement.sources.getSnapshot();
-    arrangement.moveClip('A', 'a1', 1000);
+    arrangement.moveClip('A', 'a1', 1000 / RATE);
     expect(arrangement.sources.getSnapshot()).toBe(value);
     arrangement.undo();
     arrangement.undo();
@@ -961,7 +977,7 @@ describe('found by the review of part 4', () => {
     // What the adapter holds is not known now: the next track change sends every track.
     adapter.updateTrack = updateTrack;
     adapter.reset();
-    arrangement.moveClip('B', 'b1', SECOND);
+    arrangement.moveClip('B', 'b1', SECOND / RATE);
     expect(adapter.calls.map((call) => call.method)).toEqual(['setTracks']);
     engine.dispose();
   });
@@ -987,7 +1003,7 @@ describe('found by the review of part 4', () => {
     arrangement.beginTransaction();
     arrangement.removeClip('T', 'L');
     // The track now differs from the base's by more than L: the purge changes the base alone.
-    arrangement.moveClip('T', 't1', SECOND);
+    arrangement.moveClip('T', 't1', SECOND / RATE);
     expect(loads.calls[0].signal.aborted).toBe(false);
 
     arrangement.removeClip('T', 'L', { undoable: false });
@@ -1031,7 +1047,7 @@ describe('`sources` is the same object until a status changes', () => {
     const told = vi.fn();
     arrangement.sources.subscribe(told);
 
-    arrangement.moveClip('A', 'a1', SECOND);
+    arrangement.moveClip('A', 'a1', SECOND / RATE);
     arrangement.setTrackVolume('A', 0.2);
     arrangement.undo();
     expect(arrangement.sources.getSnapshot()).toBe(first);
@@ -1118,7 +1134,7 @@ describe('an engine playing the arrangement', () => {
   it('also while a transaction is open', async () => {
     const { loads, arrangement, adapter, engine } = await engineSetup(true);
     arrangement.beginTransaction();
-    engine.moveClip('A', 'a1', SECOND, true);
+    engine.moveClip('A', 'a1', SECOND / RATE, true);
     adapter.reset();
 
     loads.of('a.opus')[0].resolve(fakeBuffer());
@@ -1160,7 +1176,7 @@ describe('an engine playing the arrangement', () => {
 describe('what the page or the app adds is no undo step (#994)', () => {
   it('an added loading clip is fetched once, and an Undo of an earlier edit keeps it wanted', async () => {
     const { arrangement, loads } = await setup([track('A', [clip('a1', 0)])]);
-    arrangement.moveClip('A', 'a1', SECOND);
+    arrangement.moveClip('A', 'a1', SECOND / RATE);
     arrangement.addClip('A', loading('L', 'late.opus', 4));
     await flush();
     expect(loads.of('late.opus')).toHaveLength(1);
@@ -1182,7 +1198,7 @@ describe('what the page or the app adds is no undo step (#994)', () => {
     const adapter = recordingAdapter();
     const engine = new EditorEngine({ adapter, sampleRate: RATE });
     engine.setTracks([track('A', [clip('a1', 0)])] as ClipTrack[]);
-    engine.moveClip('A', 'a1', SECOND);
+    engine.moveClip('A', 'a1', SECOND / RATE);
     adapter.reset();
     engine.addTrack(track('B', [clip('b1', 0)]) as ClipTrack);
     expect(adapter.calls.map((c) => c.method)).toEqual(['addTrack']);
