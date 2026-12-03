@@ -18,12 +18,20 @@ export class ViewportController implements ReactiveController {
   visibleStart = -Infinity;
   visibleEnd = Infinity;
   containerWidth = 0;
-  /** The scroll container's height at the last attach or resize. Nothing here
-   *  uses it; a change asks the host to render while `rendersOnHeightChange`
-   *  says the host draws something from it (#975). */
-  containerHeight = 0;
-  /** Whether the host currently draws from the container's height (the editor:
-   *  the empty beats grid). False by default: only width changes render. */
+  /** The scroll container's height at the last attach or resize; null while
+   *  no container is attached (before the first attach, and after a
+   *  disconnect). Nothing here uses it; a change asks the host to render while
+   *  `rendersOnHeightChange` says the host draws something from it. While this
+   *  is a number, a host that draws from the height reads THIS value, never the
+   *  container's `clientHeight`: a render between a layout change and the
+   *  observer's callback would draw from a height the observer's comparison
+   *  never held, so a container back at its reported height is no change and
+   *  nothing asks for the render that would replace the drawing. While it is
+   *  null nothing compares, and the attach that ends that state measures and
+   *  asks for a render, so the host may read the container itself. */
+  containerHeight: number | null = null;
+  /** Whether the host currently draws from `containerHeight` (the editor: the
+   *  empty beats grid). False by default: only width changes render. */
   rendersOnHeightChange: () => boolean = () => false;
 
   constructor(host: ReactiveControllerHost & HTMLElement) {
@@ -59,6 +67,7 @@ export class ViewportController implements ReactiveController {
     this._resizeObserver?.disconnect();
     this._resizeObserver = null;
     this._scrollContainer = null;
+    this.containerHeight = null;
   }
 
   private _attachScrollContainer(container: HTMLElement) {

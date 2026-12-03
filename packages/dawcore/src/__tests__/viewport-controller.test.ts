@@ -114,6 +114,20 @@ describe('ViewportController: resizes of the scroll container (#975)', () => {
     expect(controller.containerHeight).toBe(200);
   });
 
+  it('holds no height before the attach and after a disconnect', async () => {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    const host = makeHost();
+    setSize(scrollArea(host), 800, 300);
+    const controller = new ViewportController(host);
+    controller.scrollSelector = '.scroll-area';
+    expect(controller.containerHeight).toBeNull();
+    controller.hostConnected();
+    await nextFrame();
+    expect(controller.containerHeight).toBe(300);
+    controller.hostDisconnected();
+    expect(controller.containerHeight).toBeNull();
+  });
+
   it('asks for no render on a height change by default (a host that sets no predicate)', async () => {
     vi.stubGlobal('ResizeObserver', FakeResizeObserver);
     const host = makeHost();

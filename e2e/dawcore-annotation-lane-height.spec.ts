@@ -187,6 +187,50 @@ test.describe('dawcore annotation lane height', { tag: ['@webcomponents', '@anno
     await expect.poll(overflow).toEqual({ rows: 0, lane: 32, overflow: 0 });
   });
 
+  test('a lane that grows and shrinks before the next frame leaves no overflow', async ({
+    page,
+  }) => {
+    await page.evaluate(() => {
+      document.querySelectorAll('daw-track').forEach((track) => track.remove());
+    });
+    const state = () =>
+      page.evaluate(() => {
+        const root = document.getElementById('editor')!.shadowRoot!;
+        const area = root.querySelector('.scroll-area')!;
+        return {
+          rows: root.querySelectorAll('.track-row').length,
+          lane: Math.round(root.querySelector('.annotation-lane')!.getBoundingClientRect().height),
+          overflow: area.scrollHeight - area.clientHeight,
+        };
+      });
+    await expect.poll(state).toEqual({ rows: 0, lane: 32, overflow: 0 });
+    // Both changes in one task, each rendered and laid out, with no frame in
+    // between: no ResizeObserver callback runs between the two renders, so the
+    // editor never hears of the 300 px area the second render was drawn in.
+    await page.evaluate(async () => {
+      const editor = document.getElementById('editor') as HTMLElement & {
+        updateComplete: Promise<boolean>;
+      };
+      const track = document.querySelector('daw-annotation-track') as HTMLElement & {
+        updateComplete: Promise<boolean>;
+      };
+      const area = editor.shadowRoot!.querySelector('.scroll-area')!;
+      for (const height of ['300', '32']) {
+        track.setAttribute('height', height);
+        await track.updateComplete;
+        await editor.updateComplete;
+        void area.clientHeight;
+      }
+    });
+    await expect.poll(state).toEqual({ rows: 0, lane: 32, overflow: 0 });
+    // The overflowing state is stable once reached: look again after the
+    // frames in which a late render would have run.
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    );
+    expect(await state()).toEqual({ rows: 0, lane: 32, overflow: 0 });
+  });
+
   test('a name changed after load shows in the controls-column row', async ({ page }) => {
     await page.evaluate(() =>
       document.querySelector('daw-annotation-track')!.setAttribute('name', 'Renamed')
