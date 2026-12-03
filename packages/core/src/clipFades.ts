@@ -48,7 +48,8 @@ function fadeSeconds(fade: Fade | null | undefined): number {
  * Schedule one fade of a clip, or the rest of it, starting at `time`.
  *
  * @param fadeDuration - The whole fade's length in seconds.
- * @param past - Seconds of the fade already past at `time`, 0 for a whole fade.
+ * @param past - Seconds of the fade already past at `time`: 0 for a whole
+ *   fade, and less than `fadeDuration`.
  * @returns The time the fade ends (see `scheduleFadePart`).
  */
 function scheduleFade(
@@ -63,16 +64,15 @@ function scheduleFade(
   // An exponential ramp cannot go below its floor: a clip quieter than that
   // would be raised to it, so its fades are lines.
   const type = fadeType === 'exponential' && gain <= EXPONENTIAL_FLOOR ? 'linear' : fadeType;
-  const elapsed = Math.max(0, past);
   return scheduleFadePart(
     param,
     fadeIn,
     type,
     time,
-    fadeDuration - elapsed,
+    fadeDuration - past,
     fadeIn ? 0 : gain,
     fadeIn ? gain : 0,
-    elapsed / fadeDuration
+    past / fadeDuration
   );
 }
 
@@ -81,9 +81,10 @@ function scheduleFade(
  *
  * Fades that together are longer than the clip are shortened in proportion.
  * A fade whose duration is not a finite number above 0 is no fade. A
- * `startTime` that is not finite schedules nothing; an `elapsed` that is not
- * finite, or a `clipDuration` that is `NaN` or `-Infinity`, sets the gain at
- * the start, with no fades. A `clipDuration` of `Infinity` is a clip with no
+ * `startTime` that is not finite schedules nothing; an `elapsed` that is
+ * `NaN` or `Infinity` (a negative one, `-Infinity` included, counts as 0), or
+ * a `clipDuration` that is `NaN` or `-Infinity`, sets the gain at the start,
+ * with no fades. A `clipDuration` of `Infinity` is a clip with no
  * end (a stream in a media element): its fade-in plays, it has no fade-out.
  * The param is expected to have nothing scheduled at or after `startTime`
  * (a fresh gain node, or one whose automation was cancelled).
@@ -152,10 +153,12 @@ export function scheduleClipFades(param: AudioParam, schedule: ClipFadeSchedule)
  * - What is scheduled on the param is cancelled first.
  * - `now` is the context's `currentTime`: a start already past starts now.
  * - A schedule the browser refuses is made once more from a clean param with
- *   the clock read again (in Chromium `currentTime` advances within one task,
- *   so a late value curve can be clamped past the `now` that was read, into
- *   the event after it). Refused twice, the clip stays at its gain without
- *   fades, with a warning: one clip's fades never stop the player.
+ *   the clock read again (in Chromium `currentTime` advances within one
+ *   task, which was run; so a late value curve could be clamped past the
+ *   `now` that was read, into the event after it, which was read, not run).
+ *   Refused twice, the clip stays at its gain without fades, with a warning:
+ *   one clip's fades never stop the player. (A gain that is not a finite
+ *   number is refused too, and is not written to the param.)
  *
  * @param clipLabel - Names the clip in the warning, e.g. `clipId "a"`.
  */
@@ -182,7 +185,7 @@ export function scheduleLiveClipFades(
           String(err)
       );
       param.cancelScheduledValues(0);
-      param.value = schedule.gain;
+      if (Number.isFinite(schedule.gain)) param.value = schedule.gain;
     }
   }
 }

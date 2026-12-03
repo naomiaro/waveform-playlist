@@ -146,6 +146,28 @@ describe('MediaElementTrack fades', () => {
     expect(param.linearRampToValueAtTime.mock.calls).toEqual([[1, 102]]);
   });
 
+  // The browser plays media that is at its end from the start again, so
+  // the envelope is that of a play from the start.
+  it.each([10, 10.5])(
+    'a play from %s s of 10 s media: the envelope of a play from the start',
+    (offset) => {
+      const { track, param } = setup({
+        duration: 10,
+        fadeIn: { duration: 2 },
+        fadeOut: { duration: 1 },
+      });
+      track.play(offset);
+      expect(param.setValueAtTime.mock.calls).toEqual([
+        [0, 100],
+        [1, 109],
+      ]);
+      expect(param.linearRampToValueAtTime.mock.calls).toEqual([
+        [1, 102],
+        [0, 110],
+      ]);
+    }
+  );
+
   it('no fades: the gain is held at 1', () => {
     const { track, param } = setup({ duration: 10 });
     track.play(3);

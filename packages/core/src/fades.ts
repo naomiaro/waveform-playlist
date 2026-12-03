@@ -101,8 +101,8 @@ export const EXPONENTIAL_FLOOR = 0.001;
  * @param from - The WHOLE fade's first value.
  * @param to - The whole fade's last value.
  * @param progress - How much of the whole fade is already past at `time`,
- *   0 (all of it is scheduled) to 1. The part scheduled is the rest of the
- *   same curve, not a new one between the value reached and `to`.
+ *   from 0 (all of it is scheduled) to below 1. The part scheduled is the
+ *   rest of the same curve, not a new one between the value reached and `to`.
  * @returns The time the fade ends: the one sum every event of it uses, so
  *   what is scheduled next can be placed at or after it exactly.
  */
@@ -125,13 +125,13 @@ export function scheduleFadePart(
     // same exponential.
     const start = Math.max(from, EXPONENTIAL_FLOOR);
     const finish = Math.max(to, EXPONENTIAL_FLOOR);
-    param.setValueAtTime(progress > 0 ? start * Math.pow(finish / start, progress) : start, time);
+    param.setValueAtTime(start * Math.pow(finish / start, progress), time);
     param.exponentialRampToValueAtTime(finish, end);
   } else {
     // A value curve: the unit curve's points from `progress` on, scaled.
     const unit = generateCurve(type, CURVE_POINTS, fadeIn);
-    const first =
-      progress > 0 ? Math.min(Math.floor(progress * (CURVE_POINTS - 1)), CURVE_POINTS - 2) : 0;
+    // Below 1, `progress` leaves at least the curve's last two points.
+    const first = Math.floor(progress * (CURVE_POINTS - 1));
     const low = fadeIn ? from : to;
     const range = fadeIn ? to - from : from - to;
     const values = new Float32Array(CURVE_POINTS - first);

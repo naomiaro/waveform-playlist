@@ -157,6 +157,10 @@ describe('scheduleClipFades', () => {
       const [curve] = curves(calls);
       expect(curve.time).toBe(5);
       expect(curve.duration).toBeCloseTo(0.75, 9);
+      // The rest starts on the curve's point at or before the start: point
+      // 2499 of 10000 (0.25 × 9999 = 2499.75), so 7501 points remain.
+      expect(curve.values).toHaveLength(7501);
+      expect(curve.values[0]).toBe(Math.fround(generateCurve('sCurve', 10000, true)[2499] * 0.5));
       // A quarter of the way through an sCurve: about 0.146 of the gain, not 0.25 of it.
       expect(curve.values[0]).toBeCloseTo(0.5 * 0.1464, 3);
       const last = curve.values[curve.values.length - 1];
@@ -680,4 +684,38 @@ describe('scheduleLiveClipFades', () => {
     expect(warn.mock.calls[0][0]).toMatch(/could not schedule the fades of clip "a"/);
     warn.mockRestore();
   });
+
+  it.each([NaN, Infinity])(
+    'a gain of %s does not throw: nothing is set, with a warning',
+    (gain) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const param = liveParam();
+      // As a browser does for a value that is not finite.
+      param.setValueAtTime.mockImplementation((value: number) => {
+        if (!Number.isFinite(value)) throw new TypeError('non-finite');
+      });
+      param.setValueCurveAtTime.mockImplementation((values: Float32Array) => {
+        if (!values.every(Number.isFinite)) throw new TypeError('non-finite');
+      });
+      let stored = 0.3;
+      Object.defineProperty(param, 'value', {
+        get: () => stored,
+        set: (value: number) => {
+          if (!Number.isFinite(value)) throw new TypeError('non-finite');
+          stored = value;
+        },
+      });
+      expect(() =>
+        scheduleLiveClipFades(
+          param as unknown as AudioParam,
+          { currentTime: 1 },
+          { ...clip, gain },
+          'clip "a"'
+        )
+      ).not.toThrow();
+      expect(stored).toBe(0.3);
+      expect(warn).toHaveBeenCalledTimes(1);
+      warn.mockRestore();
+    }
+  );
 });

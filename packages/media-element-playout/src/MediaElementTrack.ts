@@ -230,16 +230,20 @@ export class MediaElementTrack {
   private _scheduleFades(offset: number): void {
     if (!this._fadeGain || !this._audioContext) return;
 
+    // A length that is not known (0 here: no metadata yet and no peaks) is,
+    // like a stream's, no end to place a fade-out against: the fade-in plays.
+    const length = this.duration || Infinity;
     scheduleLiveClipFades(
       this._fadeGain.gain,
       this._audioContext,
       {
         startTime: this._audioContext.currentTime,
-        // A length that is not known yet (0 here) is, like a stream's, no
-        // end to place a fade-out against: the fade-in plays.
-        clipDuration: this.duration || Infinity,
+        clipDuration: length,
         gain: 1,
-        elapsed: offset,
+        // Media that is at its end is played from the start again by the
+        // browser (run in Chromium), so its envelope is that of a play from
+        // the start; as a clip already over it would be silent throughout.
+        elapsed: offset < length ? offset : 0,
         fadeIn: this._fadeIn,
         fadeOut: this._fadeOut,
       },
