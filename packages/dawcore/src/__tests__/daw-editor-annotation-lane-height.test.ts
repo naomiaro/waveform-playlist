@@ -401,3 +401,57 @@ describe('<daw-annotation-track> attributes changed after it connected reach the
     editor.remove();
   });
 });
+
+describe('the empty beats grid (#1054)', () => {
+  let resized: (() => void) | null = null;
+
+  class FakeResizeObserver {
+    constructor(callback: () => void) {
+      resized = callback;
+    }
+    observe() {}
+    disconnect() {}
+  }
+
+  function setAreaHeight(editor: DawEditorElement, height: number): void {
+    const area = editor.shadowRoot!.querySelector('.scroll-area')!;
+    Object.defineProperty(area, 'clientHeight', { configurable: true, value: height });
+  }
+
+  const gridHeight = (editor: DawEditorElement) =>
+    (editor.shadowRoot!.querySelector('daw-grid') as HTMLElement & { height: number }).height;
+
+  it('is sized from the height the resize observer reported, not from a layout read at render', async () => {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    const editor = await makeEditor(0, { 'scale-mode': 'beats' });
+    const [track] = await addAnnotationTracks(editor, ['']);
+    // The viewport controller attaches to the scroll area on the next frame.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    setAreaHeight(editor, 200);
+    resized!();
+    await editor.updateComplete;
+    expect(gridHeight(editor)).toBe(200 - 32);
+
+    // The area has a new height in layout and the observer has not reported it
+    // yet (it reports once per frame): a render in between draws from the
+    // reported height, so the report that follows finds a real change.
+    setAreaHeight(editor, 300);
+    track.setAttribute('height', '40');
+    await settle(editor, track);
+    expect(gridHeight(editor)).toBe(200 - 40);
+
+    resized!();
+    await editor.updateComplete;
+    expect(gridHeight(editor)).toBe(300 - 40);
+    editor.remove();
+  });
+
+  it('is 200 px less the lanes before the scroll area has been measured', async () => {
+    // The controller measures on the next frame: hold that frame back.
+    vi.stubGlobal('requestAnimationFrame', vi.fn());
+    const editor = await makeEditor(0, { 'scale-mode': 'beats' });
+    await addAnnotationTracks(editor, ['']);
+    expect(gridHeight(editor)).toBe(200 - 32);
+    editor.remove();
+  });
+});

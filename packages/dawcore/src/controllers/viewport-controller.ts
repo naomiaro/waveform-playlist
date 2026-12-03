@@ -18,12 +18,16 @@ export class ViewportController implements ReactiveController {
   visibleStart = -Infinity;
   visibleEnd = Infinity;
   containerWidth = 0;
-  /** The scroll container's height at the last attach or resize. Nothing here
-   *  uses it; a change asks the host to render while `rendersOnHeightChange`
-   *  says the host draws something from it (#975). */
-  containerHeight = 0;
-  /** Whether the host currently draws from the container's height (the editor:
-   *  the empty beats grid). False by default: only width changes render. */
+  /** The scroll container's height at the last attach or resize; null until
+   *  the first attach. Nothing here uses it; a change asks the host to render
+   *  while `rendersOnHeightChange` says the host draws something from it. A
+   *  host that draws from the height reads THIS value, never the container's
+   *  `clientHeight`: a render between a layout change and the observer's
+   *  callback would draw from a height the callback then compares with itself,
+   *  finds unchanged, and never asks to replace. */
+  containerHeight: number | null = null;
+  /** Whether the host currently draws from `containerHeight` (the editor: the
+   *  empty beats grid). False by default: only width changes render. */
   rendersOnHeightChange: () => boolean = () => false;
 
   constructor(host: ReactiveControllerHost & HTMLElement) {
