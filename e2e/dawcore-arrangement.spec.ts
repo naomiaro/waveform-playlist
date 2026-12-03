@@ -18,10 +18,11 @@ const TRACK_COUNT = 7;
 const SPP = 1024; // samples-per-pixel of multiclip.html
 const TRACK = 'HiHat'; // one clip, room to its right
 
+/** A clip as the arrangement holds it: its times are seconds. */
 interface Clip {
   id: string;
-  startSample?: number;
-  durationSamples?: number;
+  start?: number;
+  duration?: number;
 }
 interface Arrangement {
   getTracks(): ReadonlyArray<{ id: string; name?: string; clips: readonly Clip[] }>;
@@ -31,6 +32,7 @@ interface Arrangement {
 }
 interface Editor extends HTMLElement {
   arrangement: Arrangement | null;
+  effectiveSampleRate: number;
   tracks: Array<{ name: string }>;
   engine: { getState(): { isPlaying: boolean } } | null;
 }
@@ -40,11 +42,12 @@ const arrangementClip = (page: Page, name = TRACK) =>
   page.evaluate((trackName) => {
     const editor = document.querySelector('daw-editor') as unknown as Editor;
     const clip = editor.arrangement!.getTracks().find((t) => t.name === trackName)?.clips[0];
-    return clip ? { ...clip } : null;
+    if (!clip) return null;
+    // In samples of the editor's view, the unit its pixels are counted in.
+    return { ...clip, startSample: Math.round((clip.start ?? 0) * editor.effectiveSampleRate) };
   }, name);
 
-const startPx = async (page: Page) =>
-  Math.round(((await arrangementClip(page))!.startSample ?? 0) / SPP);
+const startPx = async (page: Page) => Math.round((await arrangementClip(page))!.startSample / SPP);
 
 async function pressAt(page: Page, selector: string) {
   const el = page.locator(selector).first();
@@ -420,13 +423,12 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
           moveClip(t: string, c: string, d: number): number;
         };
         const kickId = (kick as unknown as { trackId: string }).trackId;
-        const rate = (editor as unknown as { effectiveSampleRate: number }).effectiveSampleRate;
-        arr.moveClip(kickId, clip.clipId, rate);
+        arr.moveClip(kickId, clip.clipId, 1);
         const liveStart =
-          (arr
+          arr
             .getTracks()
             .find((t) => t.id === kickId)!
-            .clips.find((c) => c.id === clip.clipId)!.startSample ?? 0) / rate;
+            .clips.find((c) => c.id === clip.clipId)!.start ?? 0;
         const before = editor.arrangement!.getTracks();
         const canUndo = editor.canUndo;
         let errors = 0;
@@ -480,7 +482,7 @@ test.describe('React: an outside change cancels a drag (#848 PR 3)', { tag: '@re
       const a = (window as unknown as { __arrangement: Arrangement }).__arrangement;
       for (const t of a.getTracks()) {
         const c = t.clips.find((x) => x.id === id);
-        if (c) return c.startSample ?? null;
+        if (c) return c.start ?? null;
       }
       return null;
     }, clipId);

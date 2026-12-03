@@ -289,8 +289,7 @@
       const t = editor.engine.getState().tracks.find((tr) => tr.id === id);
       const clip = t?.clips[t.clips.length - 1];
       if (!clip) return addLog('no clip', 'err');
-      const sr = clip.sampleRate ?? 48000;
-      const newStart = clip.startSample / sr + 1;
+      const newStart = clip.start + 1;
       editor.updateClip(id, clip.id, { start: newStart });
       addLog(
         'updateClip(' + id.slice(0, 8) + ', ' + clip.id.slice(0, 8) + ', {start: ' + newStart.toFixed(2) + '})',

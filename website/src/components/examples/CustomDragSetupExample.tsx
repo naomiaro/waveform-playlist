@@ -16,6 +16,7 @@ import {
   useDragSensors,
   useEditorControls,
   useZoom,
+  useAudioSettings,
   useTimeline,
   useArrangement,
   useCreateArrangement,
@@ -106,6 +107,7 @@ interface ClipDragSetupProps {
  */
 function ClipDragSetup({ touchOptimized, children }: ClipDragSetupProps) {
   const { samplesPerPixel } = useZoom();
+  const { sampleRate } = useAudioSettings();
   // The arrangement's tracks with their loaded clips, in the order of the
   // rows: which track a drag starts on (the handlers read the arrangement
   // themselves)
@@ -141,9 +143,9 @@ function ClipDragSetup({ touchOptimized, children }: ClipDragSetupProps) {
   const modifiers = useMemo(
     () => [
       RestrictToHorizontalAxis,
-      ClipCollisionModifier.configure({ tracks: getTracks, samplesPerPixel }),
+      ClipCollisionModifier.configure({ tracks: getTracks, samplesPerPixel, sampleRate }),
     ],
-    [getTracks, samplesPerPixel]
+    [getTracks, samplesPerPixel, sampleRate]
   );
 
   return (

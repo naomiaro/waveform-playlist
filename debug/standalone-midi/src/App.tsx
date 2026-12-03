@@ -19,7 +19,7 @@ import {
 } from '@waveform-playlist/browser';
 import type { WaveformTheme } from '@waveform-playlist/ui-components';
 import { loadMidiTracks } from '@dawcore/midi';
-import { SoundFontCache, getGlobalAudioContext } from '@waveform-playlist/playout';
+import { SoundFontCache } from '@waveform-playlist/playout';
 
 const darkThemeOverrides: Partial<WaveformTheme> = {
   waveformDrawMode: 'inverted',
@@ -181,10 +181,7 @@ function useMidiLoad(arrangement: ReturnType<typeof useCreateArrangement>): Midi
   React.useEffect(() => {
     if (addedRef.current) return undefined;
     const controller = new AbortController();
-    loadMidiTracks(MIDI_SRC, {
-      sampleRate: getGlobalAudioContext().sampleRate,
-      signal: controller.signal,
-    })
+    loadMidiTracks(MIDI_SRC, { signal: controller.signal })
       .then((tracks) => {
         if (controller.signal.aborted) return;
         // What the app adds is not an undo step (#994).

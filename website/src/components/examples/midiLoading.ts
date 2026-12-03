@@ -6,7 +6,7 @@
 import React from 'react';
 import type { Arrangement } from '@waveform-playlist/engine';
 import { loadMidiTracks } from '@dawcore/midi';
-import { SoundFontCache, getGlobalAudioContext } from '@waveform-playlist/playout';
+import { SoundFontCache } from '@waveform-playlist/playout';
 
 /**
  * Load a SoundFont file and return a SoundFontCache instance.
@@ -93,10 +93,7 @@ export function useBaseMidi(arrangement: Arrangement, src: string): BaseMidiStat
   React.useEffect(() => {
     if (addedRef.current) return undefined;
     const controller = new AbortController();
-    loadMidiTracks(src, {
-      sampleRate: getGlobalAudioContext().sampleRate,
-      signal: controller.signal,
-    })
+    loadMidiTracks(src, { signal: controller.signal })
       .then((tracks) => {
         if (controller.signal.aborted) return;
         tracks.forEach((track) => arrangement.addTrack(track));
