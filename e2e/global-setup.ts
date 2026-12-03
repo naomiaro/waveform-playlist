@@ -16,7 +16,7 @@ import { selectAreas } from './areas';
  *
  * The routes are those of the areas this run selects (`E2E_AREA`,
  * `e2e/areas.ts`): all of them for a full run, none for a run of the
- * dawcore specs alone, which load the Vite example.
+ * `webcomponents` area alone, whose tests load the Vite example.
  */
 const WARMUP_TIMEOUT_MS = 180_000;
 

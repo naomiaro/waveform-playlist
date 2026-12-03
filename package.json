@@ -14,7 +14,7 @@
     "test": "playwright test",
     "test:ui": "playwright test --ui",
     "test:headed": "playwright test --headed",
-    "test:areas": "node --test \"scripts/e2e/*.test.mjs\" && node scripts/e2e/check-areas.mjs",
+    "test:areas": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"scripts/e2e/*.test.mjs\" && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/e2e/check-areas.mjs",
     "format": "prettier --write \"packages/**/src/**/*.{ts,tsx}\"",
     "format:check": "prettier --check \"packages/**/src/**/*.{ts,tsx}\"",
     "lint": "prettier --check \"packages/**/src/**/*.{ts,tsx}\" && eslint \"packages/**/src/**/*.{ts,tsx}\"",

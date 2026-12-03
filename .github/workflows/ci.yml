@@ -6,7 +6,7 @@ on:
     # a fix to the released version.
     branches: [dev, main]
     # Nothing below is read by the jobs here (package build, lint of
-    # packages/*/src, unit tests), so a pull request that changes only these
+    # packages/*/src, the listing of e2e/, unit tests), so a pull request that changes only these
     # paths starts no run and shows no checks.
     paths-ignore:
       - '**/*.md'
@@ -47,8 +47,8 @@ jobs:
       - name: Lint and check formatting
         run: pnpm lint
 
-      # Every Playwright test carries its area tags (e2e/areas.ts). Lists the
-      # suite only: no browser, no dev server.
+      # Every Playwright test carries its area tags (e2e/areas.ts). Runs the
+      # unit tests of scripts/e2e, then lists the suite: no browser, no dev server.
       - name: Check e2e area tags
         run: pnpm test:areas
 

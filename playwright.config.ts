@@ -4,8 +4,9 @@ import { selectAreas, type ServerName } from './e2e/areas';
 /**
  * Playwright configuration for waveform-playlist E2E tests
  *
- * Tests run against the Docusaurus dev server at localhost:3000
- * Start the server with: cd website && pnpm start
+ * Tests run against the Docusaurus dev server (localhost:3000) and the
+ * dawcore-native Vite example (localhost:5273); both are started here, or
+ * reused when already listening.
  *
  * Environment variables:
  * - BASE_PATH: URL path prefix (default: '/waveform-playlist')
@@ -40,7 +41,7 @@ const webServers: Record<ServerName, WebServer> = {
     stdout: 'pipe',
   },
   'dawcore-native': {
-    // The dawcore specs run against the dawcore-native Vite example, not
+    // The `@webcomponents` tests run against the dawcore-native Vite example, not
     // the Docusaurus site. A dedicated strict port (not Vite's default
     // 5173) so an unrelated dev server is never mistaken for it and Vite
     // cannot silently fall back to another port.
@@ -93,8 +94,8 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
-      // The area filter is on the project, not on the config: a `-g` on the
-      // command line replaces the config's `grep` and is combined with this one.
+      // The area filter. A `-g` on the command line is combined with it
+      // (Playwright 1.65), it does not replace it.
       grep: selection.grep,
     },
   ],

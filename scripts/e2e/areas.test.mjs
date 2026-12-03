@@ -75,12 +75,46 @@ test('an unknown name stops the run and lists the valid ones', () => {
   assert.throws(() => selectAreas('midi,nope'), /Unknown e2e area "nope"/);
 });
 
+test('a name inherited from Object is not an area', () => {
+  for (const name of ['constructor', '__proto__', 'toString']) {
+    assert.throws(() => selectAreas(name), /Unknown e2e area/, name);
+  }
+});
+
+test('only a tag matches: the file name and the titles are in the string Playwright tests', () => {
+  const { grep } = selectAreas('midi');
+  assert.equal(grep.test('chromium midi.spec.ts MIDI Example a midi test'), false);
+  const union = selectAreas('midi,effects').grep;
+  assert.equal(union.test('chromium effects.spec.ts Effects Example x'), false);
+  assert.equal(union.test('x @midi-split'), false);
+  assert.equal(union.test('x @effectsX'), false);
+});
+
+test('a union reads the same in either order', () => {
+  const one = selectAreas('effects,midi');
+  const other = selectAreas('midi,effects');
+  assert.deepEqual(one.routes, other.routes);
+  assert.deepEqual(one.servers, other.servers);
+  assert.deepEqual(one.routes, [
+    '/examples/effects',
+    '/examples/midi',
+    '/examples/midi-split',
+    '/examples/wam-effects',
+  ]);
+});
+
+test('every area name is plain lower-case letters and hyphens (it goes into a RegExp)', () => {
+  for (const name of Object.keys(AREAS)) {
+    assert.match(name, /^[a-z][a-z-]*$/);
+  }
+});
+
 test('the table holds the eleven label names', () => {
   assert.deepEqual(Object.keys(AREAS).sort(), ALL_NAMES);
   assert.deepEqual([...SURFACES], ['react', 'webcomponents']);
 });
 
-test('react lists every example route, sorted, minimal included', () => {
+test('react lists every example route a test opens, sorted, minimal included', () => {
   const routes = AREAS.react.routes;
   assert.equal(routes.length, 20);
   assert.ok(routes.includes('/examples/minimal'));

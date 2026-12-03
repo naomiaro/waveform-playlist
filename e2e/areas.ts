@@ -10,9 +10,10 @@
  *
  * Every test carries exactly one SURFACE tag, which says which dev server it
  * loads its page from, and any number of feature tags.
- * `scripts/e2e/check-areas.mjs` (`pnpm test:areas`, part of CI) fails when a
- * test has no surface tag, two, a tag this table does not hold, or needs a
- * server its area does not list.
+ * `scripts/e2e/check-areas.mjs` (`pnpm test:areas`, part of CI) checks the
+ * tags of the suite and the pages its specs open against this table; its
+ * header lists what it fails on. A new example page goes into `react`'s
+ * routes, and into each feature whose tests open it.
  *
  * Erasable TypeScript only (no `enum`): the scripts in `scripts/e2e/` import
  * this file through Node's type stripping.
