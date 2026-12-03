@@ -110,7 +110,7 @@ interface SchedulerListener<T extends SchedulerEvent> {
 
 ### Generate-Once Scheduling
 
-A clip is only scheduled when its `startSample` falls within the scheduling window `[fromTick, toTick)` (converted to samples internally). Once an `AudioBufferSourceNode` is created, it plays for its full duration — the scheduler doesn't re-generate for it.
+A clip is only scheduled when its start tick falls within the scheduling window `[fromTick, toTick)`. Once an `AudioBufferSourceNode` is created, it plays for its full duration — the scheduler doesn't re-generate for it.
 
 Clips that started in a previous window are already playing. Mid-clip playback (seek, loop, resume) is handled by `onPositionJump()`, which creates new sources at the correct buffer offset.
 
@@ -138,7 +138,7 @@ This conversion happens inside `consume()` — events carry transport time, and 
 
 Audio clips and music events live in different coordinate spaces:
 
-- **SampleTimeline** — Audio clips use absolute sample positions (`startSample`, `durationSamples`), typed as `Sample`. Position does NOT change when tempo changes. Also converts between ticks and samples via TempoMap (`ticksToSamples()` / `samplesToTicks()`).
+- **SampleTimeline** — The loop region and the playhead can be given in samples at the timeline's rate, typed as `Sample`. An audio clip holds seconds (`start`, `duration`, `offset`), which do NOT change when tempo changes. Also converts between ticks and samples via TempoMap (`ticksToSamples()` / `samplesToTicks()`).
 - **TempoMap** — Converts between ticks and seconds. `secondsToTicks()` returns branded `Tick`; `ticksToSeconds()` accepts `Tick`. Supports tempo changes at arbitrary tick positions with cached cumulative seconds for O(log n) lookups.
 - **MeterMap** — Time signature entries at tick positions. Determines beat unit (from denominator) and bar length (from numerator). See Meter Map section below.
 

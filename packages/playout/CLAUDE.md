@@ -12,9 +12,7 @@
 
 **One playout track per track, built from `track.kind`.** `addTrackToPlayout` reads `trackKind(track)`: a MIDI track becomes a `MidiToneTrack` or `SoundFontToneTrack`, an audio track a `ToneTrack`, always under `track.id`. The engine throws on a track whose clips do not match its kind, so the adapter never sees a mixed one; the clip filters in the two builders only drop what cannot play yet (an undecoded clip, an empty note list). Do not add a second playout id per track: mute, solo, volume, pan, removal, the SoundFont swap and the effects lookup each address exactly `track.id`.
 
-**Key mappings:** `ClipTrack.volume` → `Track.gain`, `ClipTrack.pan` → `Track.stereoPan`, sample-based clips → seconds via core helpers.
-
-**Clip time helpers:** `clipStartTime`, `clipEndTime`, `clipOffsetTime`, `clipDurationTime` in `packages/core/src/clipTimeHelpers.ts`. Pure functions: `samples / sampleRate`.
+**Key mappings:** `ClipTrack.volume` → `Track.gain`, `ClipTrack.pan` → `Track.stereoPan`, a clip's `start`, `offset` and `duration` are already seconds and are passed on as they are.
 
 **Testing:** `src/__tests__/TonePlayoutAdapter.test.ts` — mocks `TonePlayout` to avoid AudioContext. `packages/core/src/__tests__/clipTimeHelpers.test.ts`.
 
@@ -224,7 +222,7 @@ AudioBufferSourceNode (native, one-shot, pitch-shifted via playbackRate)
 
 - **`replaceClips` force-reschedules on startTime change** — The diff uses relative `ClipInfo.startTime` values. When `track.startTime` shifts (e.g., moving the first clip), clips with unchanged relative positions would keep stale Transport events at old absolute times, so `newStartTime !== old startTime` skips the diff and reschedules all clips.
 - **`skipAdapter` on `moveClip`/`trimClip`** — Engine's `moveClip(id, clipId, delta, skipAdapter=true)` updates internal state + emits statechange without touching the adapter. A custom drag that writes every pointer move uses it and calls `engine.updateTrack(trackId)` once on release; otherwise `replaceClips` runs every frame, creating ghost audio from stale Transport events. (dawcore and React drags preview instead and call `moveClip` / `trimClip` once on release.)
-- **`engine.getClipBounds(trackId, clipId)`** — Returns `{ offsetSamples, durationSamples, startSample, sourceDurationSamples }` or null. Used by dawcore's trim handler to snapshot clip bounds at drag start for peak re-extraction.
+- **`engine.getClipBounds(trackId, clipId)`** — Returns `{ offset, duration, start, sourceDuration }` (seconds) or null. Used by dawcore's trim handler to snapshot clip bounds at drag start for peak re-extraction.
 
 **`ToneTrack.addClip(clipInfo)` / `removeScheduledClip(index)`:** Granular clip-level methods. `addClip` creates fadeGainNode + Transport.schedule. During playback, new clips that span the current Transport position get a mid-clip source started immediately with lookAhead compensation.
 

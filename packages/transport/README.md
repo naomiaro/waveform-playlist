@@ -37,7 +37,7 @@ transport.setTracks([
   {
     id: 'drums',
     name: 'Drums',
-    clips: [{ id: 'clip-1', audioBuffer: drumBuffer, startSample: 0, durationSamples: 48000, offsetSamples: 0, sampleRate: 48000, sourceDurationSamples: 48000, gain: 1 }],
+    clips: [{ id: 'clip-1', audioBuffer: drumBuffer, start: 0, duration: 1, offset: 0, sourceDuration: 1, gain: 1 }],
     volume: 1,
     pan: 0,
     muted: false,

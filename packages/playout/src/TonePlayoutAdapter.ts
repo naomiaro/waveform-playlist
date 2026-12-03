@@ -1,12 +1,5 @@
 import type { PanLaw, PlayoutTrack, Track } from '@waveform-playlist/core';
-import {
-  clipStartTime,
-  clipEndTime,
-  clipOffsetTime,
-  clipDurationTime,
-  trackPanLaw,
-  trackKind,
-} from '@waveform-playlist/core';
+import { trackPanLaw, trackKind } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import { TonePlayout } from './TonePlayout';
 import type { EffectsFunction } from './TonePlayout';
@@ -115,8 +108,8 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
     const audioClips = playableAudioClips(track);
     if (audioClips.length === 0) return;
 
-    const startTime = Math.min(...audioClips.map(clipStartTime));
-    const endTime = Math.max(...audioClips.map(clipEndTime));
+    const startTime = Math.min(...audioClips.map((clip) => clip.start));
+    const endTime = Math.max(...audioClips.map((clip) => clip.start + clip.duration));
 
     const trackObj: Track = {
       id: track.id,
@@ -133,9 +126,9 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
 
     const clipInfos: ClipInfo[] = audioClips.map((clip) => ({
       buffer: clip.audioBuffer!,
-      startTime: clipStartTime(clip) - startTime,
-      duration: clipDurationTime(clip),
-      offset: clipOffsetTime(clip),
+      startTime: clip.start - startTime,
+      duration: clip.duration,
+      offset: clip.offset,
       fadeIn: clip.fadeIn,
       fadeOut: clip.fadeOut,
       gain: clip.gain,
@@ -153,8 +146,8 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
     const midiClips = track.clips.filter((c) => c.midiNotes && c.midiNotes.length > 0);
     if (midiClips.length === 0) return;
 
-    const startTime = Math.min(...midiClips.map(clipStartTime));
-    const endTime = Math.max(...midiClips.map(clipEndTime));
+    const startTime = Math.min(...midiClips.map((clip) => clip.start));
+    const endTime = Math.max(...midiClips.map((clip) => clip.start + clip.duration));
 
     const trackId = track.id;
 
@@ -175,9 +168,9 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
 
     const midiClipInfos: MidiClipInfo[] = midiClips.map((clip) => ({
       notes: clip.midiNotes!,
-      startTime: clipStartTime(clip) - startTime,
-      duration: clipDurationTime(clip),
-      offset: clipOffsetTime(clip),
+      startTime: clip.start - startTime,
+      duration: clip.duration,
+      offset: clip.offset,
     }));
 
     if (_soundFontCache?.isLoaded) {
@@ -351,12 +344,12 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       // graph (no glitch). A MIDI track is always rebuilt.
       const audioClips = trackKind(track) === 'midi' ? [] : playableAudioClips(track);
       if (audioClips.length > 0) {
-        const startTime = Math.min(...audioClips.map(clipStartTime));
+        const startTime = Math.min(...audioClips.map((clip) => clip.start));
         const clipInfos: ClipInfo[] = audioClips.map((clip) => ({
           buffer: clip.audioBuffer!,
-          startTime: clipStartTime(clip) - startTime,
-          duration: clipDurationTime(clip),
-          offset: clipOffsetTime(clip),
+          startTime: clip.start - startTime,
+          duration: clip.duration,
+          offset: clip.offset,
           fadeIn: clip.fadeIn,
           fadeOut: clip.fadeOut,
           gain: clip.gain,

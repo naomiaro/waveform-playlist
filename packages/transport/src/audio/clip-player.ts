@@ -1,4 +1,4 @@
-import { scheduleLiveClipFades } from '@waveform-playlist/core';
+import { clipEndUnits, clipTimeUnits, scheduleLiveClipFades } from '@waveform-playlist/core';
 import type { PlayoutTrack, AudioClip, FadeType } from '@waveform-playlist/core';
 import type { Tick, Sample, SchedulerEvent, SchedulerListener } from '../types';
 import type { SampleTimeline } from '../timeline/sample-timeline';
@@ -9,36 +9,33 @@ export interface ClipEvent extends SchedulerEvent {
   trackId: string;
   clipId: string;
   audioBuffer: AudioBuffer;
-  /** Clip position on timeline (integer samples, at the TIMELINE sample rate) */
-  startSample: Sample;
-  /** Offset into audioBuffer (integer samples, at the BUFFER's own sample
-   *  rate — they index the buffer, not the timeline) */
-  offsetSamples: Sample;
-  /** Duration to play (integer samples, at the BUFFER's own sample rate) */
-  durationSamples: Sample;
+  /** Where this source starts on the timeline, in seconds. */
+  start: number;
+  /** Where in the audio buffer the source starts, in seconds. */
+  offset: number;
+  /** How long the source plays, in seconds. */
+  duration: number;
   /** Clip gain multiplier */
   gain: number;
-  /** Fade in duration (integer samples, at the TIMELINE sample rate) */
-  fadeInDurationSamples: Sample;
-  /** Fade out duration (integer samples, at the TIMELINE sample rate) */
-  fadeOutDurationSamples: Sample;
+  /** Fade in duration, in seconds. */
+  fadeInDuration: number;
+  /** Fade out duration, in seconds. */
+  fadeOutDuration: number;
   /** The fade-in's curve. Default: 'linear'. */
   fadeInType?: FadeType;
   /** The fade-out's curve. Default: 'linear'. */
   fadeOutType?: FadeType;
   /**
-   * How far into the clip this source starts (integer samples, at the
-   * TIMELINE sample rate): more than 0 for a start mid-clip, which continues
-   * the fades from there. Default: 0.
+   * How far into the clip this source starts, in seconds: more than 0 for a
+   * start mid-clip, which continues the fades from there. Default: 0.
    */
-  clipElapsedSamples?: Sample;
+  clipElapsed?: number;
   /**
-   * The clip's whole length (integer samples, at the BUFFER's own sample
-   * rate), which `durationSamples` is not when the source starts mid-clip
-   * or is cut at the loop end. The fade-out ends at the clip's own end.
-   * Default: `durationSamples` after `clipElapsedSamples`.
+   * The clip's whole length in seconds, which `duration` is not when the
+   * source starts mid-clip or is cut at the loop end. The fade-out ends at
+   * the clip's own end. Default: `duration` after `clipElapsed`.
    */
-  clipDurationSamples?: Sample;
+  clipDuration?: number;
 }
 
 interface TrackClipState {
@@ -96,6 +93,11 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     this._loopEndSamples = endSample;
   }
 
+  /** The loop end on the timeline, in seconds. */
+  private _loopEndSeconds(): number {
+    return this._loopEndSamples / this._sampleTimeline.sampleRate;
+  }
+
   updateTrack(trackId: string, track: PlayoutTrack): void {
     this._tracks.set(trackId, { track, clips: track.clips });
     this._silenceTrack(trackId);
@@ -106,14 +108,14 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
 
     for (const [trackId, state] of this._tracks) {
       for (const clip of state.clips) {
-        if (clip.durationSamples === 0) continue;
+        if (!(clip.duration > 0)) continue;
         if (!clip.audioBuffer) continue;
 
-        // Use startTick when available, fall back to sample-derived tick
+        // Use startTick when available, fall back to the tick of the start
         const clipTick: number =
           clip.startTick !== undefined
             ? clip.startTick
-            : (this._sampleTimeline.samplesToTicks(clip.startSample as Sample) as number);
+            : (this._tempoMap.secondsToTicks(clip.start) as number);
 
         // Only schedule when the clip START falls within this window.
         // Clips that started in a previous window are already playing
@@ -122,35 +124,14 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
         if (clipTick < (fromTick as number)) continue;
         if (clipTick >= (toTick as number)) continue;
 
-        // Two sample-count domains are in play and must not be mixed:
-        // timeline samples (clip.startSample, the loop boundary) and
-        // buffer samples (clip.offsetSamples / durationSamples index the
-        // audio file, which may have a different rate than the timeline).
-        const timelineRate = this._sampleTimeline.sampleRate;
-        const bufferRate = clip.audioBuffer.sampleRate;
-
-        // Fade.duration is SECONDS (the convention shared with the Tone
-        // adapter); pack as timeline samples so consume() recovers the
-        // seconds with one division.
-        const fadeInDurationSamples = clip.fadeIn
-          ? Math.round((clip.fadeIn.duration ?? 0) * timelineRate)
-          : 0;
-        const fadeOutDurationSamples = clip.fadeOut
-          ? Math.round((clip.fadeOut.duration ?? 0) * timelineRate)
-          : 0;
-
-        // Clamp duration at loopEnd so the source stops exactly at the
-        // loop boundary. The clamp lives in timeline samples; the event's
-        // duration stays in buffer samples.
-        let durationSamples = clip.durationSamples;
+        // A clip's times are seconds: the same place on a timeline and in
+        // a buffer of any sample rate, so nothing is converted here.
+        // Clamp the duration at loopEnd so the source stops exactly at the
+        // loop boundary.
+        let duration = clip.duration;
         if (this._loopEnabled) {
-          const durationTimelineSamples = Math.round(
-            (clip.durationSamples / bufferRate) * timelineRate
-          );
-          const allowedTimelineSamples = this._loopEndSamples - clip.startSample;
-          if (durationTimelineSamples > allowedTimelineSamples) {
-            durationSamples = Math.round((allowedTimelineSamples / timelineRate) * bufferRate);
-          }
+          const allowed = this._loopEndSeconds() - clip.start;
+          if (duration > allowed) duration = allowed;
         }
 
         events.push({
@@ -158,15 +139,15 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
           clipId: clip.id,
           audioBuffer: clip.audioBuffer,
           tick: clipTick as Tick,
-          startSample: clip.startSample as Sample,
-          offsetSamples: clip.offsetSamples as Sample,
-          durationSamples: durationSamples as Sample,
+          start: clip.start,
+          offset: clip.offset,
+          duration,
           gain: clip.gain,
-          fadeInDurationSamples: fadeInDurationSamples as Sample,
-          fadeOutDurationSamples: fadeOutDurationSamples as Sample,
+          fadeInDuration: clip.fadeIn?.duration ?? 0,
+          fadeOutDuration: clip.fadeOut?.duration ?? 0,
           fadeInType: clip.fadeIn?.type,
           fadeOutType: clip.fadeOut?.type,
-          clipDurationSamples: clip.durationSamples as Sample,
+          clipDuration: clip.duration,
         });
       }
     }
@@ -187,12 +168,8 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
       return;
     }
 
-    // offsetSamples/durationSamples index the BUFFER, so the buffer's own
-    // rate converts them to seconds; a 48 kHz file on a 44.1 kHz timeline
-    // would otherwise start ~8.8% too deep and play the wrong duration.
-    const bufferRate = event.audioBuffer.sampleRate;
-    const offsetSeconds = event.offsetSamples / bufferRate;
-    const durationSeconds = event.durationSamples / bufferRate;
+    const offsetSeconds = event.offset;
+    const durationSeconds = event.duration;
 
     // Guard against invalid offset
     if (offsetSeconds >= event.audioBuffer.duration) {
@@ -220,15 +197,12 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     gainNode.gain.value = event.gain;
 
     // The fades (AudioParam scheduling uses AudioContext time), by the same
-    // function every other player and export uses. Fade durations and the elapsed
-    // part are packed as TIMELINE samples (see generate() and
-    // onPositionJump()). The fades are placed against the WHOLE clip, so a
+    // function every other player and export uses. The fades are placed against the WHOLE clip, so a
     // source that starts mid-clip continues them, and one cut at the loop
     // end keeps its fade-out at the clip's own end. `now`: a `when` already
     // past (a play or seek lands up to half a tick back) starts now, source
     // and envelope alike.
-    const timelineRate = this._sampleTimeline.sampleRate;
-    const elapsedSeconds = (event.clipElapsedSamples ?? 0) / timelineRate;
+    const elapsedSeconds = event.clipElapsed ?? 0;
     // A schedule the browser refuses is tried once more, and a clip whose
     // fades cannot be scheduled plays at its gain without them, so one clip
     // cannot stop `play()` or the rest of a pass (`scheduleLiveClipFades`).
@@ -237,14 +211,11 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
       this._audioContext,
       {
         startTime: when,
-        clipDuration:
-          event.clipDurationSamples !== undefined
-            ? event.clipDurationSamples / bufferRate
-            : elapsedSeconds + durationSeconds,
+        clipDuration: event.clipDuration ?? elapsedSeconds + durationSeconds,
         gain: event.gain,
         elapsed: elapsedSeconds,
-        fadeIn: { duration: event.fadeInDurationSamples / timelineRate, type: event.fadeInType },
-        fadeOut: { duration: event.fadeOutDurationSamples / timelineRate, type: event.fadeOutType },
+        fadeIn: { duration: event.fadeInDuration, type: event.fadeInType },
+        fadeOut: { duration: event.fadeOutDuration, type: event.fadeOutType },
       },
       'clipId "' + event.clipId + '"'
     );
@@ -273,71 +244,54 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
   onPositionJump(newTick: Tick): void {
     this.silence();
 
-    const newSample = this._sampleTimeline.ticksToSamples(newTick);
+    const now = this._tempoMap.ticksToSeconds(newTick);
+    const nowUnits = clipTimeUnits(now);
 
     // Re-schedule mid-clip sources for clips that span the new position
     for (const [trackId, state] of this._tracks) {
       for (const clip of state.clips) {
-        if (clip.durationSamples === 0) continue;
+        if (!(clip.duration > 0)) continue;
         if (!clip.audioBuffer) continue;
 
         // Start comparison in ticks (strict < to avoid double-scheduling)
         const clipTick: number =
           clip.startTick !== undefined
             ? clip.startTick
-            : (this._sampleTimeline.samplesToTicks(clip.startSample as Sample) as number);
+            : (this._tempoMap.secondsToTicks(clip.start) as number);
 
         if (clipTick >= (newTick as number)) continue; // hasn't started yet
 
-        const timelineRate = this._sampleTimeline.sampleRate;
-        const bufferRate = clip.audioBuffer.sampleRate;
-        const bufToTimeline = (n: number) => Math.round((n / bufferRate) * timelineRate);
-        const timelineToBuf = (n: number) => Math.round((n / timelineRate) * bufferRate);
+        // End comparison on the clip-time grid, as every other comparison
+        // of clip times is: a jump to a clip's end starts nothing.
+        if (clipEndUnits(clip) <= nowUnits) continue; // already finished
 
-        // End comparison on the TIMELINE axis: the clip occupies its
-        // buffer-domain duration scaled to timeline samples.
-        const clipEndSample = clip.startSample + bufToTimeline(clip.durationSamples);
-        if (clipEndSample <= (newSample as number)) continue; // already finished
+        // How far into the clip we are, and how much of it is left.
+        // The tick says the clip has started; a `start` that the tick is
+        // ahead of by a rounding plays from the clip's beginning.
+        const elapsed = Math.max(0, now - clip.start);
+        let remaining = clip.duration - elapsed;
 
-        // How far into the clip we are, on the timeline — converted to
-        // buffer samples before indexing the buffer.
-        const offsetIntoClipSamples = (newSample as number) - clip.startSample;
-        const offsetSamples = clip.offsetSamples + timelineToBuf(offsetIntoClipSamples);
-        let remainingTimelineSamples = clipEndSample - (newSample as number);
-
-        // Clamp at loop boundary (same as generate), in timeline samples
-        if (
-          this._loopEnabled &&
-          (newSample as number) + remainingTimelineSamples > this._loopEndSamples
-        ) {
-          remainingTimelineSamples = this._loopEndSamples - (newSample as number);
+        // Clamp at loop boundary (same as generate)
+        if (this._loopEnabled && now + remaining > this._loopEndSeconds()) {
+          remaining = this._loopEndSeconds() - now;
         }
-        if (remainingTimelineSamples <= 0) continue;
-        const durationSamples = timelineToBuf(remainingTimelineSamples);
-
-        // Fade.duration is seconds; pack as timeline samples (see generate())
-        const fadeInDurationSamples = clip.fadeIn
-          ? Math.round((clip.fadeIn.duration ?? 0) * timelineRate)
-          : 0;
-        const fadeOutDurationSamples = clip.fadeOut
-          ? Math.round((clip.fadeOut.duration ?? 0) * timelineRate)
-          : 0;
+        if (!(remaining > 0)) continue;
 
         this.consume({
           trackId,
           clipId: clip.id,
           audioBuffer: clip.audioBuffer,
           tick: newTick as Tick,
-          startSample: newSample as Sample,
-          offsetSamples: offsetSamples as Sample,
-          durationSamples: durationSamples as Sample,
+          start: now,
+          offset: clip.offset + elapsed,
+          duration: remaining,
           gain: clip.gain,
-          fadeInDurationSamples: fadeInDurationSamples as Sample,
-          fadeOutDurationSamples: fadeOutDurationSamples as Sample,
+          fadeInDuration: clip.fadeIn?.duration ?? 0,
+          fadeOutDuration: clip.fadeOut?.duration ?? 0,
           fadeInType: clip.fadeIn?.type,
           fadeOutType: clip.fadeOut?.type,
-          clipElapsedSamples: offsetIntoClipSamples as Sample,
-          clipDurationSamples: clip.durationSamples as Sample,
+          clipElapsed: elapsed,
+          clipDuration: clip.duration,
         });
       }
     }
