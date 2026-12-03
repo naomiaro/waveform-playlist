@@ -458,6 +458,40 @@ describe('Phase 1 regression fixes', () => {
     editor.remove();
   });
 
+  it("reextractClipPeaks counts the seconds at the buffer's rate, not the editor's", () => {
+    const editor = setupEditor();
+    const fakeBuf = { length: 88200, sampleRate: 44100 } as unknown as AudioBuffer;
+    editor._clipBuffers = new Map([['c1', fakeBuf]]);
+    editor._peakPipeline.reextractPeaks = vi.fn().mockReturnValue(new Map());
+    editor.reextractClipPeaks('c1', 0.5, 1);
+    expect(editor._peakPipeline.reextractPeaks.mock.calls[0][3]).toEqual(
+      new Map([['c1', { offsetSamples: 22050, durationSamples: 44100 }]])
+    );
+    editor.remove();
+  });
+
+  it("_applyClipUpdate caches the clip's range in samples of its buffer", () => {
+    const editor = setupEditor();
+    const fakeBuf = { length: 88200, sampleRate: 44100 } as unknown as AudioBuffer;
+    editor._clipBuffers = new Map([['c1', fakeBuf]]);
+    editor._arrangement.addTrack({
+      ...createTrack({ name: 'T', clips: [] }),
+      id: 't1',
+      clips: [{ id: 'c1', start: 0, duration: 2, offset: 0, sourceDuration: 2, gain: 1 }],
+    });
+    editor._peakPipeline.reextractPeaks = vi.fn().mockReturnValue(new Map());
+    editor._applyClipUpdate('t1', 'c1', {
+      start: 0,
+      duration: 1,
+      offset: 0.5,
+      gain: 1,
+      name: '',
+      tagName: 'DAW-CLIP',
+    } as any);
+    expect(editor._clipOffsets.get('c1')).toEqual({ offsetSamples: 22050, durationSamples: 44100 });
+    editor.remove();
+  });
+
   it('_applyClipUpdate writes complete PeakData (with bits) into _peaksData', () => {
     const editor = setupEditor();
     const fakeBuf = { length: 96000, sampleRate: 48000 } as unknown as AudioBuffer;

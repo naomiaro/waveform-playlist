@@ -749,7 +749,7 @@ interface AudioClip {
 }
 
 createClipFromSeconds(options: {
-  start: number; duration?: number /* default: the whole source from offset */; offset?: number /* default 0 */;
+  start: number; duration?: number /* default: sourceDuration, the whole source, also when offset is above 0 */; offset?: number /* default 0 */;
   audioBuffer?: AudioBuffer; waveformData?: WaveformDataObject; midiNotes?: MidiNoteData[]; src?: ClipSource;
   sourceDuration?: number;  // Required (else it throws) when there is neither an audioBuffer nor waveformData
   startTick?: number; gain?: number; name?: string; color?: string; fadeIn?: Fade; fadeOut?: Fade; /* … */
@@ -853,7 +853,7 @@ audioTrack(options: AudioTrackOptions): ArrangementTrack;
 // None of the three: throws 'audioTrack: give src, audioBuffer or waveformData'.
 // A negative or non-finite start or offset, or a duration that is not positive and finite, throws.
 // With audioBuffer or waveformData, an offset at or past the end of the audio throws; a duration that runs past
-// the end is cut to it, with one console.warn (a tolerance of one sample at 44100 Hz).
+// the end is cut to it; a console.warn when it runs more than one sample at 44100 Hz past the end.
 // src: '' counts as not given.
 ```
 
@@ -1777,7 +1777,7 @@ Framework-agnostic timeline engine. Used internally by the browser package provi
 
 The arrangement (`createArrangement()`) owns the tracks, the mix and the undo history; an `EditorEngine` plays it, and makes its own when the `arrangement` option is left out. Nothing either hands out is a copy: `getState().tracks` and `arrangement.getTracks()` are shared with the undo history and frozen outside production builds. The tracks an adapter receives are copies without the view fields (core's `TRACK_VIEW_FIELDS`, typed `PlayoutTrack`) that share these clips, frozen the same way.
 
-An arrangement's tracks are `ArrangementTrack` (core): a clip is an `AudioClip` or a `LoadingClip` (audio not loaded yet; narrow with `isLoadingClip` before reading `audioBuffer` or relying on `start` / `duration` / `offset` being numbers). The arrangement loads every source its loading clips name, in the current tracks and in every undo and redo state, once a decode context is attached (an engine with an adapter attaches `adapter.audioContext`), and replaces each loading clip with an `AudioClip` of the same id when its audio arrives (seconds to integer samples at the decoded buffer's sample rate; not an undo step; one notification). `getState().tracks`, `getState().duration` and the tracks an adapter receives leave loading clips out. `EditorEngine`'s own `setTracks` / `addTrack` / `updateTrack` take `ClipTrack` (loaded clips only).
+An arrangement's tracks are `ArrangementTrack` (core): a clip is an `AudioClip` or a `LoadingClip` (audio not loaded yet; narrow with `isLoadingClip` before reading `audioBuffer` or relying on `start` / `duration` / `offset` being numbers). The arrangement loads every source its loading clips name, in the current tracks and in every undo and redo state, once a decode context is attached (an engine with an adapter attaches `adapter.audioContext`), and replaces each loading clip with an `AudioClip` of the same id when its audio arrives (its times stay in seconds as given; a duration that runs past the end of the audio is cut to it; not an undo step; one notification). `getState().tracks`, `getState().duration` and the tracks an adapter receives leave loading clips out. `EditorEngine`'s own `setTracks` / `addTrack` / `updateTrack` take `ClipTrack` (loaded clips only).
 
 ```typescript
 import { EditorEngine, createArrangement, attachDecodeContext, defaultLoadSource } from '@waveform-playlist/engine';
@@ -2062,7 +2062,8 @@ interface EngineState {
 import { constrainClipDrag, constrainBoundaryTrim, canSplitAt, splitClip, calculateSplitPoint } from '@waveform-playlist/engine';
 // constrainClipDrag(clip, delta, sortedClips: readonly ClipSpan[], index) and constrainBoundaryTrim(…):
 //   a bound only stops a change towards it; a delta of 0 always changes nothing (#859)
-//   delta, at and minDuration are seconds (MIN_CLIP_DURATION_SECONDS from core is what the arrangement uses)
+//   delta, at and minDuration are seconds (MIN_CLIP_DURATION_SECONDS from core is what the arrangement uses);
+//   calculateSplitPoint(samplePosition, samplesPerPixel) takes and returns samples of the view
 // trackClipSpans(clips: readonly (AudioClip | LoadingClip)[]): ClipSpan[] — what a move or a
 //   trim collides with, sorted: loaded clips as themselves, loading clips as their loadingClipSpan
 //   (one unit of the clip-time grid at the start when the length is unknown); interface ClipSpan { id; start; duration }

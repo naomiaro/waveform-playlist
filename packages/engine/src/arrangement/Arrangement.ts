@@ -35,6 +35,7 @@ import type {
 } from '@waveform-playlist/core';
 import {
   MIN_CLIP_DURATION_SECONDS,
+  clipTimeUnits,
   isDecidedPanLaw,
   isLoadingClip,
   trackKind,
@@ -797,7 +798,9 @@ export class ArrangementImpl implements Arrangement {
         forLoadedClips((clip) => {
           if (clip.startTick === undefined) return clip;
           const start = ticksToSeconds(clip.startTick);
-          return start === clip.start ? clip : { ...clip, start };
+          // The same grid time is the same start: a start an edit stored is a
+          // grid value, which is seldom the double the tick gives.
+          return clipTimeUnits(start) === clipTimeUnits(clip.start) ? clip : { ...clip, start };
         })
       )
     );

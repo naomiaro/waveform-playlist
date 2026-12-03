@@ -144,6 +144,14 @@ describe('clip times on one grid', () => {
     });
   });
 
+  it("a source's length is its rounded end minus its rounded offset, not the duration rounded alone", () => {
+    // 0.4 of a sample in, 0.4 of a sample long: the end (0.8) is sample 1.
+    expect(clipSourceSamples({ offset: 0.4 / 44100, duration: 0.4 / 44100 }, 44100)).toEqual({
+      offsetSamples: 0,
+      durationSamples: 1,
+    });
+  });
+
   it('rounds each end and subtracts, so a length is the rounded end minus the rounded start', () => {
     // 1/3 s and 2/3 s at 44100: 14700 and 29400; from 0.1 s the ends are rounded apart.
     const span = clipTimelineSamples({ start: 0.1000113, duration: 0.3333333 }, 44100);

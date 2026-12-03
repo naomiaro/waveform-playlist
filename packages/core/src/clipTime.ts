@@ -14,7 +14,9 @@
  * The grid is 282,240,000 units per second (2^10 · 3^2 · 5^4 · 7^2): every
  * common sample rate divides it, so a time that is a whole sample at such a
  * rate is a whole unit, and it comes back as the same sample. Units are
- * whole numbers in doubles: exact for sessions of a thousand hours and more.
+ * whole numbers in doubles. A time in seconds is a double too, and those
+ * thin out: from 2^23 s (2,330 hours) on, neighbouring doubles are more than
+ * half a unit apart, and a time there is no longer sure of its unit.
  */
 
 /** Units of the clip-time grid in one second. */

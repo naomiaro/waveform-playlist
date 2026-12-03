@@ -739,3 +739,25 @@ it('an invalid ppqn option names the adapter ppqn the engine uses instead (#985)
   );
   engine.dispose();
 });
+
+describe('a loaded clip holds at least one unit of the clip-time grid, within the grid (#913)', () => {
+  it('refuses a duration that rounds to no unit', () => {
+    const arrangement = createArrangement();
+    expect(() =>
+      arrangement.setTracks([makeTrack('t1', [makeClip('c1', { duration: 1e-10 })])])
+    ).toThrow(
+      new RangeError('[waveform-playlist] Track "t1", clip "c1": duration is too short, got 1e-10')
+    );
+    expect(arrangement.getTracks()).toEqual([]);
+  });
+
+  it('refuses a start or an offset past the last whole unit, as a loading clip is', () => {
+    const arrangement = createArrangement();
+    for (const overrides of [{ start: 4e7 }, { offset: 4e7, sourceDuration: 5e7 }]) {
+      expect(() => arrangement.setTracks([makeTrack('t1', [makeClip('c1', overrides)])])).toThrow(
+        new RangeError('[waveform-playlist] Track "t1", clip "c1": start or offset is too large')
+      );
+    }
+    expect(arrangement.getTracks()).toEqual([]);
+  });
+});

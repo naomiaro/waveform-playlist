@@ -157,6 +157,17 @@ describe('splitClip', () => {
     expect(right.id).not.toBe(left.id);
   });
 
+  it("the halves keep the clip's source length, not its buffer's", () => {
+    // An app can give a clip a source shorter than its buffer; a split changes times only.
+    const audioBuffer = { duration: 10, sampleRate: RATE, length: 10 * RATE } as AudioBuffer;
+    const clip = { ...makeClip({ id: 'c1', startSample: 0, durationSamples: 10000 }), audioBuffer };
+    expect(clip.sourceDuration).toBe(441000 / RATE);
+    const whole = { ...clip, sourceDuration: 8 };
+    const { left, right } = splitClip(whole, 4000);
+    expect(left.sourceDuration).toBe(8);
+    expect(right.sourceDuration).toBe(8);
+  });
+
   it('creates two clips covering original range', () => {
     const clip = makeClip({
       id: 'c1',

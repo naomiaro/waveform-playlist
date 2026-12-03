@@ -250,7 +250,8 @@ describe('RecordingController', () => {
   // nothing to resolve (resolveAudioContextSampleRate is gone).
   it('starts the take on a whole sample of the editor effectiveSampleRate, in seconds', async () => {
     host.audioContext.sampleRate = 44100;
-    host.currentTime = 2.0;
+    // Between two samples: 88200.441 samples in.
+    host.currentTime = 2.00001;
     host.effectiveSampleRate = 44100;
 
     const controller = new RecordingController(host);
@@ -258,7 +259,7 @@ describe('RecordingController', () => {
 
     const session = controller.getSession('track-1');
     // Should use 44100, not the original default 48000
-    expect(session!.start).toBe(Math.floor(2.0 * 44100) / 44100);
+    expect(session!.start).toBe(88200 / 44100);
   });
 
   it('rejects recording on a track that already has a session', async () => {

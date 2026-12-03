@@ -138,7 +138,7 @@ export type ClipSource = string | Blob;
 
 /**
  * A clip whose audio is not loaded yet. Times are in seconds; whatever loads
- * `src` turns it into an `AudioClip` (integer samples).
+ * `src` turns it into an `AudioClip` with the same times.
  */
 export interface LoadingClip {
   /** Unique identifier for this clip */

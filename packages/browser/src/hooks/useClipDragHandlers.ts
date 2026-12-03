@@ -5,6 +5,7 @@ import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
 import { trackClipSpans } from '@waveform-playlist/engine';
 import { calculateBoundaryTrim, trimmedTimes } from '../utils/boundaryTrim';
 import { loadedClipsOf } from '../utils/loadedTracks';
+import { moveDeltaSeconds } from '../utils/moveDelta';
 import { trackOfDragData } from '../utils/clipDragData';
 import {
   useArrangement,
@@ -386,8 +387,8 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       }
 
       // Clip move: transform.x is modifier-constrained, cached as a plain
-      // object in the snapshot. Whole samples of the view, as seconds.
-      const moveDelta = Math.floor(event.operation.transform.x * samplesPerPixel) / sampleRate;
+      // object in the snapshot.
+      const moveDelta = moveDeltaSeconds(event.operation.transform.x, samplesPerPixel, sampleRate);
       const tracks = arrangement.getTracks();
       // The clip and track picked up at drag start, never the clip the drop's
       // data names: the row can have changed under the drag (a clip arriving

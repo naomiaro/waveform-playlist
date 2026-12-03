@@ -9,7 +9,7 @@ import type { DawClipSplitDetail } from '../events';
 /** Narrow engine contract for split operations. */
 export interface SplitEngineContract {
   getState(): { tracks: readonly ClipTrack[] };
-  splitClip(trackId: string, clipId: string, atSample: number): void;
+  splitClip(trackId: string, clipId: string, at: number): void;
 }
 
 /** Host interface for splitAtPlayhead. */

@@ -355,6 +355,18 @@ describe('ClipPlayer', () => {
     expect(events[0].tick).toBe(960);
   });
 
+  it('generate takes the tick of a clip without a startTick from its start', () => {
+    // 0.5 s at 120 bpm and 960 ppqn is tick 960.
+    const clip = { ...makeClip({ startSample: 24000 }), startTick: undefined };
+    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
+
+    expect(player.generate(0 as Tick, 960 as Tick)).toHaveLength(0);
+    const events = player.generate(960 as Tick, 1920 as Tick);
+    expect(events).toHaveLength(1);
+    expect(events[0].tick).toBe(960);
+  });
+
   it('generate uses startTick directly for event.tick', () => {
     const clip = makeClip({ startSample: 24000, startTick: 960, durationSamples: 48000 });
     const track = makeTrack([clip]);

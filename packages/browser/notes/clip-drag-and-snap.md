@@ -79,3 +79,7 @@ Tests: `clipInteractionOptions.test.tsx` (it mocks `useDragSensors` to record th
 **Trim snapping (useClipDragHandlers):** Optional `snapSamplePosition` callback. After `calculateBoundaryTrim`, snaps the boundary's absolute position (left → the start, right → the end), handed to the callback as a sample position at the provider's rate and converted back to seconds. Stored in ref to avoid dependency churn. `lastBoundaryDeltaRef` uses the effective (snapped, then constrained) delta so `arrangement.trimClip()` gets the correct value.
 
 **Draggable data:** `Clip.tsx` includes `startSample` and `durationSamples` (samples of the view, from the clip's record) in all draggable `data` objects (clip move + both boundary handles) so modifiers can compute absolute positions.
+
+## A Drop Reads the Transform With `moveDeltaSeconds`, Never With a Floor
+
+`ClipCollisionModifier` and `SnapToGridModifier` return pixels computed from a time or a sample count. Multiplied back by `samplesPerPixel`, that is a hair under or over the sample it meant (23235.999… for 23236), so `Math.floor` puts a clip dragged against its neighbour one sample short of it. `moveDeltaSeconds` (`utils/moveDelta.ts`) takes a transform within a millionth of a sample as that sample, and passes any other (a neighbour that is not on a sample of the view) as its own time, which the arrangement's `moveClip` puts on the clip-time grid. `clipDropTouchesNeighbour.test.ts` drops against random gaps at six zoom levels and two rates.

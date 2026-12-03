@@ -70,10 +70,16 @@ A clip held sample counts and the sample rate they were counted at. A clip built
 **Find:** each name as a whole word, in TypeScript and JavaScript, in tests, and in saved projects (JSON):
 
 ```bash
-grep -rnwE 'startSample|durationSamples|offsetSamples|sourceDurationSamples|deltaSamples|atSample|createClip|startTime|clipStartTime|clipEndTime|clipOffsetTime|clipDurationTime|minDurationSamples|createTimeline|Timeline|fadeInDurationSamples|fadeOutDurationSamples' src
+grep -rnwE 'startSample|durationSamples|offsetSamples|sourceDurationSamples|deltaSamples|atSample|createClip|startTime|clipStartTime|clipEndTime|clipOffsetTime|clipDurationTime|minDurationSamples|createTimeline|Timeline|fadeInDurationSamples|fadeOutDurationSamples|clipsOverlap|sortClipsByTime|findGaps|getClipsInRange|getClipsAtSample|Gap|CreateClipOptions' src
 ```
 
-The pattern also finds four names that stay: `startSample` and `durationSamples` on the view's records (`ClipPeaks`, the `Clip` component's props, the drag data, `recordingState.startSample`), which are samples of the view and are described below; `startTime` as the parameter of `play(startTime?)`; and `startTime` in the options of `<daw-editor>`'s `loadMidi()` and `exportAudio()`.
+Two things have no name to search for. A clip's `sampleRate` (too many other things are called `sampleRate`): read each `.sampleRate` on a clip. And a call that passes a sample count as a number:
+
+```bash
+grep -rnE '(moveClip|trimClip|splitClip|constrainTrimDelta|carveClipRange|getClipBounds|constrainClipDrag|constrainBoundaryTrim|canSplitAt)\(' src
+```
+
+The pattern also finds names that stay: `startSample`, `durationSamples` and `offsetSamples` on the view's records (`ClipPeaks`, the `Clip` component's props, the drag data, `recordingState.startSample`) and as the results of `clipTimelineSamples` and `clipSourceSamples`, all described below; and `startTime` as the parameter of `play(startTime?)`, in `waveformData.slice({ startTime, endTime })` and in the options of `<daw-editor>`'s `loadMidi()` and `exportAudio()`.
 
 **Replace with:**
 
@@ -93,6 +99,10 @@ The pattern also finds four names that stay: `startSample` and `durationSamples`
 | `engine.getClipBounds()` → `{ startSample, durationSamples, offsetSamples, sourceDurationSamples }` | `{ start, duration, offset, sourceDuration }`, seconds |
 | `constrainClipDrag(clip, deltaSamples, …)`, `constrainBoundaryTrim(clip, deltaSamples, boundary, sortedClips, clipIndex, minDurationSamples)`, `canSplitAt(clip, sample, minDurationSamples)`, `splitClip(clip, splitSample)` (engine's pure operations) | the same functions in seconds; the minimum is `MIN_CLIP_DURATION_SECONDS` (0.1) from `@waveform-playlist/core` |
 | `carveClipRange(clips, rangeStart, rangeEnd)` with a range in samples | the range in seconds |
+| `clipsOverlap(a, b)` (core) | removed: `clipTimeUnits(a.start) < clipEndUnits(b) && clipEndUnits(a) > clipTimeUnits(b.start)`; for a whole track, `findClipOverlap(clips)` from `@waveform-playlist/engine` |
+| `sortClipsByTime(clips)` (core) | removed: `[...clips].sort((a, b) => a.start - b.start)` |
+| `getClipsInRange(track, startSample, endSample)`, `getClipsAtSample(track, sample)`, `findGaps(track)` and the type `Gap` (core) | removed, no replacement: filter `track.clips` on `clip.start` and `clip.start + clip.duration`, compared with `clipTimeUnits` |
+| the type `CreateClipOptions` (core) | removed with `createClip`: `CreateClipOptionsSeconds` |
 | `createTimeline(tracks, sampleRate)` and the type `Timeline` (core) | removed: no package read them. A timeline's length is the latest clip end, `Math.max(...clips.map((c) => c.start + c.duration))`; under the provider it is `useTimeline().duration` |
 | `@dawcore/transport`'s `ClipEvent`: `startSample`, `offsetSamples`, `durationSamples`, `fadeInDurationSamples`, `fadeOutDurationSamples` | `start`, `offset`, `duration`, `fadeInDuration`, `fadeOutDuration`, seconds |
 | `<daw-editor>` events `daw-clip-move` and `daw-clip-trim`: `detail.deltaSamples` | `detail.delta`, seconds |
@@ -136,8 +146,10 @@ const clip = {
 
 TypeScript reports each old field. In plain JavaScript and in saved data:
 
-- **A clip in the old shape is refused.** The arrangement (`createArrangement`, `useCreateArrangement`, `setTracks`, `addTrack`, `addClip`, `updateTrack`) throws a `TypeError` for a loaded clip without a `start` (`… start must be a finite number, got undefined`). The old fields are not read, so nothing is silently placed at 0.
-- **`createClipFromSeconds({ startTime: 4 })` builds a clip without a `start`,** which the arrangement then refuses the same way. A leftover `sampleRate` option of the three factories is ignored.
+- **A loaded clip in the old shape is refused:** one with an `audioBuffer` or `midiNotes`, or without a `src`. The arrangement (`createArrangement`, `useCreateArrangement`, `setTracks`, `addTrack`, `addClip`, `updateTrack`) throws a `TypeError` for a loaded clip without a `start` (`… start must be a finite number >= 0, got undefined`).
+- **An old-shape clip that names a `src` and has no audio is a loading clip, and it loads at 0 with its whole source.** Its sample fields are not read. Convert saved clips before passing them in.
+- **`createClipFromSeconds({ startTime: 4 })` builds a clip without a `start`,** which the arrangement then refuses the same way. A leftover `sampleRate` option of `createClipFromSeconds` and `createClipFromTicks` is ignored; a leftover `createClip` call throws (`createClip is not a function`).
+- **`createClipFromTicks` with the old option names and an `audioBuffer` builds a clip of the whole buffer:** `durationSamples` and `offsetSamples` are not read, so the clip starts at its tick, at offset 0, as long as the buffer. Nothing refuses it.
 - **A clip that names a `src` and has no audio is loaded from it, also when it has peaks.** A clip is still loading when it names a `src` and has neither an `audioBuffer` nor `midiNotes` (`isLoadingClip`; see [clips that name their audio](#useaudiotracks-and-usedynamictracks-are-removed-a-track-names-its-audio-with-audiotrack)): its peaks are drawn at once and its audio is fetched. For peaks that should stay without audio, leave `src` out.
 - **A leftover `deltaSamples`-sized number passed to `moveClip`, `trimClip` or `splitClip` is read as seconds:** `moveClip(t, c, 24000)` asks for a move of 24,000 seconds, which stops at the next clip or moves the clip far to the right. Search every call.
 
@@ -181,7 +193,7 @@ Both round each end from its own time and subtract, so clips that touch in secon
 | --- | --- |
 | `ClipPeaks.startSample`, `ClipPeaks.durationSamples`; `Clip`'s `startSample`, `durationSamples`; a clip draggable's `data.startSample`, `data.durationSamples`; `recordingState.startSample`; the argument and result of `snapSamplePosition` | samples of the view: the provider's rate, `useAudioSettings().sampleRate` |
 | `ClipPeaks.sampleRate` | the rate of the clip's source: its `AudioBuffer`'s, else its own peaks', else the provider's. It was the clip's `sampleRate` |
-| `ClipPeaks.offsetSamples`, and the new `ClipPeaks.sourceSamples` (how much of the source the clip plays) | samples of the source, at `ClipPeaks.sampleRate` |
+| `ClipPeaks.offsetSamples`, and the new, optional `ClipPeaks.sourceSamples` (how much of the source the clip plays) | samples of the source, at `ClipPeaks.sampleRate` |
 
 For a clip whose audio is at the provider's rate (the usual case: `decodeAudioData` resamples to the context) nothing changes. For a buffer at another rate, `durationSamples` was a count of the buffer's samples and is now the clip's length on the view's timeline; the buffer's count is `sourceSamples`.
 
@@ -4449,11 +4461,11 @@ A track whose clips overlap is refused like the tracks above: `createArrangement
 [waveform-playlist] Track "vocals": clip "take-1" overlaps clip "take-2". Clips on a track cannot overlap.
 ```
 
-Clips that touch (one ends on the sample where the next starts) are accepted. A clip still loading counts where its length is known (a `duration`, or `waveformData`), and a clip of unknown length counts at its start: no other clip may start where it starts or cover that point. Before, overlapping clips were accepted, played on top of each other, and a move of 0 pixels next to one could commit a negative start.
+Clips that touch (one ends at the time where the next starts, compared on the clip-time grid) are accepted. A clip still loading counts where its length is known (a `duration`, or `waveformData`), and a clip of unknown length counts at its start: no other clip may start where it starts or cover that point. Before, overlapping clips were accepted, played on top of each other, and a move of 0 pixels next to one could commit a negative start.
 
 Moves and trims stop at a clip still loading, as they stop at a loaded one. When the audio of a clip of unknown length arrives and runs into the next clip, the clip ends where the next one starts, with a warning (`its audio ran into clip "…" and was cut where it starts`). A clip still loading whose `offset` is at or past the end of its audio is removed when the audio arrives, with a warning, and not as an undo step; before, it stayed loading and its source showed as failed (`clip "<id>": offset is at or past the end of the audio`). To tell the user, read the change that removed it: `arrangement.subscribe((change) => change.removedClips?.forEach(({ trackId, clipId }) => …))`. A take does not start on a track that holds a clip still loading; when an Undo during the take brings one back, the take trims, removes or splits it in seconds where its length is known; one of unknown length that starts under the take is removed when the next clip starts at or before the take's end (it starts at the take's end otherwise), and one that starts before the take is kept and cut where the next clip (at the latest, the take) starts when its audio arrives.
 
-A clip built from seconds (`createClipFromSeconds`, `audioTrack` with an `audioBuffer`, a loading clip whose audio arrives) gets the rounded end minus the rounded start as its length (a clip that fitted in its source still does), so clips that touch in seconds touch in samples. Before, the duration was rounded by itself: about one boundary in eight between back-to-back clips overlapped by one sample, which is now refused. A length can differ from before by one sample; `durationSamplesFromSeconds(start, duration, sampleRate)` from `@waveform-playlist/core` computes it the same way for clips you build in samples.
+Clips that touch in seconds touch in samples wherever a sample count is derived (`clipTimelineSamples`, `clipSourceSamples`: each end is rounded from its own time). Before, a duration was rounded by itself, and about one boundary in eight between back-to-back clips overlapped by one sample.
 
 **Find:** tracks your code builds with several clips (`clips: [`); clips placed by a computed start, a file's timestamps or a server's list; two clips on one track that both default to a start of 0.
 

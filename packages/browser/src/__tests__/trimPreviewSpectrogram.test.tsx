@@ -84,8 +84,10 @@ function spectrogramTracks(): ClipTrack[] {
   ];
 }
 
+let initialTracks = spectrogramTracks;
+
 const App: React.FC = () => {
-  const [tracks] = useState(spectrogramTracks);
+  const [tracks] = useState(initialTracks);
   return (
     <TestProvider
       tracks={tracks}
@@ -169,6 +171,32 @@ describe("a trim preview reaches the dragged clip's spectrogram canvases (#812)"
       }
     }
   );
+
+  it("a clip whose buffer is at another rate registers its buffer's samples", async () => {
+    // One second, from 1 s in, of a 44100 Hz buffer on the 48000 Hz view.
+    const audioBuffer = {
+      sampleRate: 44100,
+      length: 88200,
+      duration: 2,
+      numberOfChannels: 1,
+      getChannelData: () => new Float32Array(88200),
+    } as unknown as AudioBuffer;
+    initialTracks = () =>
+      spectrogramTracks().map((track) => ({
+        ...track,
+        clips: track.clips.map((clip) => (clip.id === 'a' ? { ...clip, audioBuffer } : clip)),
+      }));
+    try {
+      await mount();
+      // The fixture's clips start 1 s into their file.
+      expect(rangesOf('a').length).toBeGreaterThan(0);
+      for (const range of rangesOf('a')) {
+        expect(range).toEqual({ offsetSamples: 44100, durationSamples: 44100 });
+      }
+    } finally {
+      initialTracks = spectrogramTracks;
+    }
+  });
 
   it('Escape registers them with the committed geometry again', async () => {
     await mount();

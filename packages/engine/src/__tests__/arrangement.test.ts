@@ -3,7 +3,7 @@
  * announces, with a fake time base and no engine (#812).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTrack } from '@waveform-playlist/core';
+import { clipTimeSeconds, clipTimeUnits, createTrack } from '@waveform-playlist/core';
 import type { ClipTrack } from '@waveform-playlist/core';
 import { ArrangementImpl as Arrangement } from '../arrangement/Arrangement';
 import type { ArrangementChange, ArrangementTimeBase } from '../arrangement/Arrangement';
@@ -656,6 +656,30 @@ describe('Arrangement: recomputeStarts', () => {
     expect(clipOf('A', 'a2')).toBe(a2);
     expect(arrangement.getTracks()[0]).toBe(tracks[0]);
     expect(arrangement.tracksVersion).toBe(2);
+  });
+  it('keeps a clip whose start is the same grid time as its tick, though not the same double', () => {
+    // 97 bpm at 960 ppqn: most ticks give seconds that are not grid values.
+    const ticksPerSecond = (960 * 97) / 60;
+    const base = timeBase(ticksPerSecond);
+    const tick = [960, 1920, 2880, 3840].find(
+      (t) => clipTimeSeconds(clipTimeUnits(base.ticksToSeconds(t))) !== base.ticksToSeconds(t)
+    )!;
+    expect(tick).toBeDefined();
+    const arrangement = new Arrangement({ timeBase: base });
+    // The start as an edit stores it: the grid value of the tick's time.
+    const stored = clipTimeSeconds(clipTimeUnits(base.ticksToSeconds(tick)));
+    arrangement.setTracks([
+      {
+        ...fixture()[0],
+        clips: [{ ...clip('a1', 0), startTick: tick, start: stored }],
+      },
+    ]);
+    const [track] = arrangement.getTracks();
+
+    arrangement.recomputeStarts();
+
+    expect(arrangement.getTracks()[0]).toBe(track);
+    expect(arrangement.getTracks()[0].clips[0]).toBe(track.clips[0]);
   });
 });
 

@@ -511,7 +511,7 @@ const stop = arrangement.sources.subscribe(({ sources, isLoading }) => {
   }
 });
 
-// The tracks: narrow a clip before reading its sample fields
+// The tracks: a loading clip's start, duration and offset may be undefined; narrow with isLoadingClip
 arrangement.subscribe(() => {
   for (const track of arrangement.getTracks()) {
     for (const clip of track.clips) {
@@ -550,7 +550,7 @@ Every loading clip that names the source becomes an `AudioClip`:
 
 - It keeps its `start`, `offset` and `duration` in seconds. Without a `duration` the clip runs from `offset` to the end of the audio, and its `sourceDuration` is the buffer's duration.
 - The clip keeps its `id`, and its `name`, `color`, `gain`, `fadeIn`, `fadeOut`, `waveformData` and `src`.
-- A `duration` that runs past the end of the audio is cut to it, with one console warning.
+- A `duration` that runs past the end of the audio is cut to it, with one console warning when it is more than one sample of the buffer past the end.
 - It gets a `startTick` when an engine is attached; without one, when the next engine attaches.
 
 This happens in the current tracks and in every undo and redo state, so an undo brings back a loaded clip. It is not an undo step. When the current tracks changed, subscribers are told once and `tracksVersion` goes up by one; an engine sends each track that gained a clip to its adapter (`updateTrack`, or `setTracks` for an adapter without it) and emits one `statechange`. When only undo or redo states changed, nobody is told except the subscribers of `sources`.
@@ -801,7 +801,8 @@ if (canSplitAt(clip, at, MIN_CLIP_DURATION_SECONDS)) {
 // do. To check a list first:
 const overlap = findClipOverlap(track.clips); // { first, second } or null
 
-// Snap split point to pixel boundary
+// Snap a split position, in samples of the view, down to a pixel boundary; divide the
+// result by the view's sample rate before passing it to canSplitAt / splitClip
 const snapped = calculateSplitPoint(samplePosition, samplesPerPixel);
 ```
 

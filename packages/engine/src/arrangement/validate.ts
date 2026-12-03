@@ -5,6 +5,7 @@
 
 import {
   assertTrackKind,
+  clipDurationUnits,
   clipEndUnits,
   clipTimeUnits,
   isLoadingClip,
@@ -20,12 +21,9 @@ import { trackClipSpans } from '../operations/clipOperations';
  * has a loading clip on a MIDI track.
  */
 export function assertClipsOfTrackKind(track: ArrangementTrack): void {
-  // Whatever else a loading clip carries (plain JavaScript can give it
-  // `midiNotes`), it is read as an audio clip: that is what it will become.
-  const clips = track.clips.map((clip) =>
-    isLoadingClip(clip) ? { id: clip.id, name: clip.name } : clip
-  );
-  assertTrackKind({ ...track, clips } as ClipTrack);
+  // A loading clip has no `midiNotes` (`isLoadingClip`), so it is read as the
+  // audio clip it will become.
+  assertTrackKind(track as ClipTrack);
 }
 
 /** Readers address a clip by its id within its track, so two clips of one id cannot be told apart. */
@@ -163,6 +161,19 @@ export function assertValidLoadedClipNumbers(trackId: string, clip: AudioClip): 
   assertNonNegative(clip.start, `${prefix}: start`);
   assertNonNegative(clip.offset, `${prefix}: offset`);
   assertPositiveFinite(clip.duration, `${prefix}: duration`);
+  // The grid is where clips are compared: a clip needs a length there, and
+  // its times a whole unit a double can hold.
+  if (
+    !Number.isSafeInteger(clipTimeUnits(clip.start)) ||
+    !Number.isSafeInteger(clipTimeUnits(clip.offset))
+  ) {
+    throw new RangeError(`[waveform-playlist] ${prefix}: start or offset is too large`);
+  }
+  if (clipDurationUnits(clip) < 1) {
+    throw new RangeError(
+      `[waveform-playlist] ${prefix}: duration is too short, got ${String(clip.duration)}`
+    );
+  }
   if (clip.gain != null) assertNonNegative(clip.gain, `${prefix}: gain`);
   if (clip.sourceDuration != null) {
     assertNonNegative(clip.sourceDuration, `${prefix}: sourceDuration`);

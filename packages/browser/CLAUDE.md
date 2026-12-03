@@ -114,6 +114,7 @@ Read before changing `useClipDragHandlers`, `ClipInteractionProvider`, a dnd-kit
 - @dnd-kit/react v0.5.0 Event API Quirks: in the project skill `dnd-kit`
 - SnapToGridModifier (Beats & Bars)
 - Snap-to-Grid: Absolute Position, Not Delta
+- A Drop Reads the Transform With `moveDeltaSeconds`, Never With a Floor
 
 ### Selection drag and keyboard shortcuts: `notes/selection-and-shortcuts.md`
 
