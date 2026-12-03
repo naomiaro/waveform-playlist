@@ -245,11 +245,12 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     try {
       scheduleFades();
     } catch {
-      // `currentTime` can move on between the read above and the browser's
-      // own read (a render quantum ends in between); for a late start the
-      // browser then puts a value curve a quantum later than planned, into
-      // the event after it, and refuses that event. Once more, from a clean
-      // param and a fresh `currentTime`.
+      // In Chromium `currentTime` advances within one task (run: Chromium
+      // 158, a live context, 0.24 to 0.32 across an 80 ms loop; by the spec
+      // it holds still). So the browser can clamp a late value curve to a
+      // later time than the `now` read above, into the event after it, and
+      // refuse that event (read, not run). Once more, from a clean param
+      // and a fresh `currentTime`.
       gainNode.gain.cancelScheduledValues(0);
       try {
         scheduleFades();
