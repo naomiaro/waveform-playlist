@@ -113,6 +113,7 @@
     "mixer-undo-engine",
     "native-biquad-filter-types",
     "native-clip-fades",
+    "one-clip-fade-scheduler",
     "one-owner-per-export",
     "one-pixel-ratio-per-provider",
     "one-playhead-and-progress-overlay",
