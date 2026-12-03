@@ -141,4 +141,39 @@ describe('the head kept of a carved loading clip ends where the range starts (#9
     const span = loadingClipSpan(head)!;
     expect(clipTimeUnits(span.end!)).toBe(clipTimeUnits(rangeStart));
   });
+
+  it('and the tail kept ends where the clip ended, so a clip touching that end still touches', () => {
+    const clip: LoadingClip = {
+      id: 'L',
+      src: 'x',
+      start: 77.44152517989278,
+      duration: 8.845792441628873,
+    };
+    const oldEnd = clipTimeUnits(loadingClipSpan(clip)!.end!);
+    const rangeEnd = 80.45929096778855;
+    const pieces = carveTrackClipRange([clip], 78.09164061257616, rangeEnd) as LoadingClip[];
+    const tail = pieces[pieces.length - 1];
+    expect(clipTimeUnits(tail.start!)).toBe(clipTimeUnits(rangeEnd));
+    expect(clipTimeUnits(loadingClipSpan(tail)!.end!)).toBe(oldEnd);
+  });
+
+  it('for random clips and ranges, head and tail keep both outer ends', () => {
+    let state = 41;
+    const random = () => {
+      state = (state * 1664525 + 1013904223) >>> 0;
+      return state / 2 ** 32;
+    };
+    for (let i = 0; i < 5000; i++) {
+      const start = random() * 7200;
+      const duration = 6 + random() * 10;
+      const clip: LoadingClip = { id: 'L', src: 'x', start, duration };
+      const rangeStart = start + 0.5 + random() * 2;
+      const rangeEnd = rangeStart + 0.5 + random() * 2;
+      const [head, tail] = carveTrackClipRange([clip], rangeStart, rangeEnd) as LoadingClip[];
+      expect(clipTimeUnits(loadingClipSpan(head)!.end!)).toBe(clipTimeUnits(rangeStart));
+      expect(clipTimeUnits(loadingClipSpan(tail)!.end!)).toBe(
+        clipTimeUnits(loadingClipSpan(clip)!.end!)
+      );
+    }
+  });
 });

@@ -125,10 +125,13 @@ function carveLoadingClip(clip: LoadingClip, rangeStart: number, rangeEnd: numbe
     const tail: LoadingClip = {
       ...clip,
       id: keepHead ? tailId(clip.id, to) : clip.id,
-      start: rangeEnd,
+      start: clipTimeSeconds(to),
       offset: clipTimeSeconds(clipTimeUnits(clip.offset ?? 0) + carved),
     };
-    if (duration !== undefined) tail.duration = clipTimeSeconds(clipTimeUnits(duration) - carved);
+    // Up to the end the clip declared, counted as an end is: the unit of start + duration.
+    if (duration !== undefined) {
+      tail.duration = clipTimeSeconds(clipTimeUnits((clip.start ?? 0) + duration) - to);
+    }
     result.push(tail);
   }
   return result;

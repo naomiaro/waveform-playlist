@@ -1,8 +1,9 @@
 /**
  * A loading clip and its decoded audio become an `AudioClip`.
  *
- * The clip keeps its times in seconds as they were given, its id and its
- * display fields. A duration that runs past the end of the audio is cut to
+ * The clip keeps its times in seconds as they were given (one cut where the
+ * next clip starts gets its start and length on the clip-time grid), its id
+ * and its display fields. A duration that runs past the end of the audio is cut to
  * it, with one warning per loading-clip object. A clip that cannot be made
  * (its numbers are not usable) is not left out: the caller gets the reason
  * and keeps the loading clip. One with nothing of its audio left after its
