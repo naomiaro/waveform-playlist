@@ -42,7 +42,13 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => ({
 }));
 
 function mockParam(value = 0) {
-  return { value };
+  return {
+    value,
+    setValueAtTime: vi.fn(),
+    linearRampToValueAtTime: vi.fn(),
+    exponentialRampToValueAtTime: vi.fn(),
+    setValueCurveAtTime: vi.fn(),
+  };
 }
 
 function mockNode(extra: Record<string, unknown> = {}) {
@@ -57,7 +63,7 @@ class MockOfflineContext {
   destination = mockNode();
   renderedBuffer = { duration: 1 } as unknown as AudioBuffer;
   sources: Array<ReturnType<typeof mockNode> & { start: ReturnType<typeof vi.fn> }> = [];
-  gains: Array<ReturnType<typeof mockNode> & { gain: { value: number } }> = [];
+  gains: Array<ReturnType<typeof mockNode> & { gain: ReturnType<typeof mockParam> }> = [];
   startRendering = vi.fn(async () => this.renderedBuffer);
 
   constructor(options: { numberOfChannels: number; length: number; sampleRate: number }) {
@@ -722,5 +728,84 @@ describe('exportAudioImpl — EffectDefinition.prepare (#657)', () => {
     await exportAudioImpl(host);
 
     expect(log).toEqual([]);
+  });
+});
+
+// #1049: the export rendered no clip fades, while playback applies them.
+describe('exportAudioImpl clip fades', () => {
+  function hostWithClip(clip: Record<string, unknown>): ExportAudioHost {
+    return makeHost({
+      tracks: [
+        {
+          id: 'track-1',
+          volume: 1,
+          pan: 0,
+          muted: false,
+          soloed: false,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          clips: [makeClip(clip) as any],
+        },
+      ],
+    });
+  }
+
+  /** The gain node the clip's source is connected to. */
+  function clipGain(ctx: MockOfflineContext) {
+    const target = ctx.sources[0].connect.mock.calls[0][0];
+    const node = ctx.gains.find((g) => g === target);
+    if (!node) throw new Error('the clip source is not connected to a gain node');
+    return node.gain;
+  }
+
+  it('renders a clip fade-in and fade-out, each with its own curve', async () => {
+    // The clip: 1s to 3s on the timeline, gain 0.5.
+    await exportAudioImpl(
+      hostWithClip({
+        fadeIn: { duration: 0.5, type: 'sCurve' },
+        fadeOut: { duration: 0.25 },
+      })
+    );
+
+    const gain = clipGain(offlineInstances[0]);
+    const [curve, time, duration] = gain.setValueCurveAtTime.mock.calls[0];
+    expect(time).toBe(1);
+    expect(duration).toBeCloseTo(0.5, 9);
+    // A quarter of the way through an sCurve: about 0.146 of the gain.
+    expect(curve[Math.floor(curve.length / 4)]).toBeCloseTo(0.5 * 0.1464, 3);
+    expect(gain.setValueAtTime.mock.calls).toContainEqual([0.5, 2.75]);
+    expect(gain.linearRampToValueAtTime.mock.calls).toEqual([[0, 3]]);
+  });
+
+  it('a clip with fades and gain 1 still gets a gain node for them', async () => {
+    await exportAudioImpl(hostWithClip({ gain: 1, fadeIn: { duration: 0.5 } }));
+
+    const gain = clipGain(offlineInstances[0]);
+    expect(gain.setValueAtTime.mock.calls[0]).toEqual([0, 1]);
+    expect(gain.linearRampToValueAtTime.mock.calls).toEqual([[1, 1.5]]);
+  });
+
+  it('a window that starts inside the fade-in continues the fade', async () => {
+    // Window from 1.25s: a quarter of the way through a 1s fade-in.
+    await exportAudioImpl(hostWithClip({ gain: 0.8, fadeIn: { duration: 1 } }), {
+      startTime: 1.25,
+      duration: 1,
+    });
+
+    const gain = clipGain(offlineInstances[0]);
+    const [value, time] = gain.setValueAtTime.mock.calls[0];
+    expect(value).toBeCloseTo(0.2, 9);
+    expect(time).toBe(0);
+    const [rampTo, rampEnd] = gain.linearRampToValueAtTime.mock.calls[0];
+    expect(rampTo).toBe(0.8);
+    expect(rampEnd).toBeCloseTo(0.75, 9);
+  });
+
+  it('a window that ends before the clip does not move the fade-out to the window end', async () => {
+    // Window 0..2s; the clip runs 1s..3s and fades out from 2.5s.
+    await exportAudioImpl(hostWithClip({ gain: 1, fadeOut: { duration: 0.5 } }), { duration: 2 });
+
+    const gain = clipGain(offlineInstances[0]);
+    expect(gain.linearRampToValueAtTime.mock.calls).toEqual([[0, 3]]);
+    expect(gain.setValueAtTime.mock.calls).not.toContainEqual([1, 1.5]);
   });
 });

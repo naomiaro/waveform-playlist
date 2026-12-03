@@ -1,5 +1,5 @@
-import { createPanStage, trackPanLaw } from '@waveform-playlist/core';
-import type { PanLaw } from '@waveform-playlist/core';
+import { createPanStage, scheduleClipFades, trackPanLaw } from '@waveform-playlist/core';
+import type { Fade, PanLaw } from '@waveform-playlist/core';
 import {
   createEffectInstance,
   ensureEffectPrepared,
@@ -28,6 +28,8 @@ interface ExportClip {
   offsetSamples: number;
   sampleRate: number;
   gain?: number;
+  fadeIn?: Fade | null;
+  fadeOut?: Fade | null;
   audioBuffer?: AudioBuffer;
 }
 
@@ -73,7 +75,8 @@ interface OfflineChain {
  * wam-studio cloneInto pattern). All offline plugin instances are destroyed
  * after rendering, success or failure.
  *
- * Offline export omits clip fades. Native ClipPlayer applies them during playback.
+ * Clip fades are rendered by the function the native ClipPlayer plays them
+ * with (core's `scheduleClipFades`), so playback and export cannot differ.
  */
 export async function exportAudioImpl(
   host: ExportAudioHost,
@@ -166,10 +169,13 @@ function scheduleClip(
 
   let when = clipStart - windowStart;
   let remaining = clipDuration;
+  // Seconds of the clip that lie before the window.
+  let elapsed = 0;
   if (when < 0) {
     // Window begins mid-clip: start immediately, further into the file.
-    offset += -when;
-    remaining += when;
+    elapsed = -when;
+    offset += elapsed;
+    remaining -= elapsed;
     when = 0;
   }
   remaining = Math.min(remaining, windowDuration - when);
@@ -180,9 +186,24 @@ function scheduleClip(
   const source = ctx.createBufferSource();
   source.buffer = clip.audioBuffer;
   let out: AudioNode = source;
-  if (clip.gain !== undefined && clip.gain !== 1) {
+  const gain = clip.gain ?? 1;
+  const hasFades = (clip.fadeIn?.duration ?? 0) > 0 || (clip.fadeOut?.duration ?? 0) > 0;
+  if (gain !== 1 || hasFades) {
     const gainNode = ctx.createGain();
-    gainNode.gain.value = clip.gain;
+    gainNode.gain.value = gain;
+    if (hasFades) {
+      // Placed against the whole clip: a window that starts mid-clip
+      // continues the fades, and one that ends early does not move the
+      // fade-out to its own end.
+      scheduleClipFades(gainNode.gain, {
+        startTime: when,
+        clipDuration,
+        gain,
+        elapsed,
+        fadeIn: clip.fadeIn,
+        fadeOut: clip.fadeOut,
+      });
+    }
     out.connect(gainNode);
     out = gainNode;
   }

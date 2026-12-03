@@ -1,0 +1,255 @@
+import { describe, it, expect } from 'vitest';
+import { scheduleClipFades } from '../clipFades';
+import { generateCurve } from '../fades';
+
+type Call =
+  | { kind: 'set'; value: number; time: number }
+  | { kind: 'linear'; value: number; time: number }
+  | { kind: 'exponential'; value: number; time: number }
+  | { kind: 'curve'; values: Float32Array; time: number; duration: number };
+
+/** An AudioParam that records what was scheduled on it, in order. */
+function recordingParam() {
+  const calls: Call[] = [];
+  const param = {
+    value: 1,
+    setValueAtTime: (value: number, time: number) => {
+      calls.push({ kind: 'set', value, time });
+    },
+    linearRampToValueAtTime: (value: number, time: number) => {
+      calls.push({ kind: 'linear', value, time });
+    },
+    exponentialRampToValueAtTime: (value: number, time: number) => {
+      calls.push({ kind: 'exponential', value, time });
+    },
+    setValueCurveAtTime: (values: Float32Array, time: number, duration: number) => {
+      calls.push({ kind: 'curve', values, time, duration });
+    },
+  };
+  return { param: param as unknown as AudioParam, calls };
+}
+
+function curves(calls: Call[]) {
+  return calls.filter((c): c is Extract<Call, { kind: 'curve' }> => c.kind === 'curve');
+}
+
+describe('scheduleClipFades', () => {
+  it('holds the clip gain when the clip has no fades', () => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, { startTime: 3, clipDuration: 2, gain: 0.5 });
+    expect(calls).toEqual([{ kind: 'set', value: 0.5, time: 3 }]);
+  });
+
+  it('treats null fades and fades of no length as no fade', () => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, {
+      startTime: 0,
+      clipDuration: 2,
+      gain: 1,
+      fadeIn: null,
+      fadeOut: { duration: 0, type: 'sCurve' },
+    });
+    expect(calls).toEqual([{ kind: 'set', value: 1, time: 0 }]);
+  });
+
+  it('ramps a linear fade-in from 0 to the clip gain, and a linear fade-out back to 0', () => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, {
+      startTime: 10,
+      clipDuration: 4,
+      gain: 0.8,
+      fadeIn: { duration: 1 },
+      fadeOut: { duration: 0.5, type: 'linear' },
+    });
+    expect(calls).toEqual([
+      { kind: 'set', value: 0, time: 10 },
+      { kind: 'linear', value: 0.8, time: 11 },
+      { kind: 'set', value: 0.8, time: 13.5 },
+      { kind: 'linear', value: 0, time: 14 },
+    ]);
+  });
+
+  it.each(['sCurve', 'logarithmic'] as const)(
+    'plays a %s fade-in as that curve scaled to the clip gain, not as a line',
+    (type) => {
+      const { param, calls } = recordingParam();
+      scheduleClipFades(param, {
+        startTime: 2,
+        clipDuration: 4,
+        gain: 0.5,
+        fadeIn: { duration: 1, type },
+      });
+      const [curve] = curves(calls);
+      expect(curve.time).toBe(2);
+      expect(curve.duration).toBe(1);
+      const unit = generateCurve(type, curve.values.length, true);
+      const quarter = Math.floor(curve.values.length / 4);
+      expect(curve.values[quarter]).toBeCloseTo(unit[quarter] * 0.5, 6);
+      // The point of the curve: a quarter of the way in it is not a quarter of the gain.
+      expect(Math.abs(curve.values[quarter] - 0.125)).toBeGreaterThan(0.03);
+      expect(calls.some((c) => c.kind === 'linear')).toBe(false);
+    }
+  );
+
+  it.each(['sCurve', 'logarithmic'] as const)(
+    'plays a %s fade-out as that curve, ending at the clip end',
+    (type) => {
+      const { param, calls } = recordingParam();
+      scheduleClipFades(param, {
+        startTime: 2,
+        clipDuration: 4,
+        gain: 1,
+        fadeOut: { duration: 1, type },
+      });
+      const [curve] = curves(calls);
+      expect(curve.time).toBe(5);
+      expect(curve.duration).toBe(1);
+      const unit = generateCurve(type, curve.values.length, false);
+      const quarter = Math.floor(curve.values.length / 4);
+      expect(curve.values[quarter]).toBeCloseTo(unit[quarter], 6);
+      expect(curve.values[0]).toBeGreaterThan(0.99);
+      expect(curve.values[curve.values.length - 1]).toBeLessThan(0.01);
+    }
+  );
+
+  it('plays an exponential fade with exponential ramps', () => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, {
+      startTime: 0,
+      clipDuration: 4,
+      gain: 1,
+      fadeIn: { duration: 1, type: 'exponential' },
+      fadeOut: { duration: 1, type: 'exponential' },
+    });
+    expect(calls).toEqual([
+      { kind: 'set', value: 0.001, time: 0 },
+      { kind: 'exponential', value: 1, time: 1 },
+      { kind: 'set', value: 1, time: 3 },
+      { kind: 'exponential', value: 0.001, time: 4 },
+    ]);
+  });
+
+  describe('a start part-way into the clip', () => {
+    it('continues a linear fade-in from where it had got to', () => {
+      const { param, calls } = recordingParam();
+      scheduleClipFades(param, {
+        startTime: 5,
+        clipDuration: 4,
+        gain: 0.8,
+        elapsed: 0.25,
+        fadeIn: { duration: 1 },
+      });
+      expect(calls[0].kind).toBe('set');
+      expect((calls[0] as { value: number }).value).toBeCloseTo(0.2, 9);
+      expect(calls[0].time).toBe(5);
+      expect(calls[1]).toEqual({ kind: 'linear', value: 0.8, time: 5.75 });
+    });
+
+    it('continues an sCurve fade-in with the rest of the same curve', () => {
+      const { param, calls } = recordingParam();
+      scheduleClipFades(param, {
+        startTime: 5,
+        clipDuration: 4,
+        gain: 1,
+        elapsed: 0.25,
+        fadeIn: { duration: 1, type: 'sCurve' },
+      });
+      const [curve] = curves(calls);
+      expect(curve.time).toBe(5);
+      expect(curve.duration).toBeCloseTo(0.75, 9);
+      // A quarter of the way through an sCurve the gain is about 0.146, not 0.25.
+      expect(curve.values[0]).toBeCloseTo(0.1464, 3);
+      expect(curve.values[curve.values.length - 1]).toBeGreaterThan(0.99);
+    });
+
+    it('continues an exponential fade-in on the same exponential', () => {
+      const { param, calls } = recordingParam();
+      scheduleClipFades(param, {
+        startTime: 5,
+        clipDuration: 4,
+        gain: 1,
+        elapsed: 0.5,
+        fadeIn: { duration: 1, type: 'exponential' },
+      });
+      // Half-way from 0.001 to 1 on an exponential is their geometric mean.
+      expect((calls[0] as { value: number }).value).toBeCloseTo(Math.sqrt(0.001), 9);
+      expect(calls[1]).toEqual({ kind: 'exponential', value: 1, time: 5.5 });
+    });
+
+    it('past the fade-in: holds the gain, and the fade-out keeps its place at the clip end', () => {
+      const { param, calls } = recordingParam();
+      scheduleClipFades(param, {
+        startTime: 5,
+        clipDuration: 4,
+        gain: 0.8,
+        elapsed: 2,
+        fadeIn: { duration: 1 },
+        fadeOut: { duration: 0.5 },
+      });
+      expect(calls).toEqual([
+        { kind: 'set', value: 0.8, time: 5 },
+        { kind: 'set', value: 0.8, time: 6.5 },
+        { kind: 'linear', value: 0, time: 7 },
+      ]);
+    });
+
+    it('inside the fade-out: continues it from where it had got to', () => {
+      const { param, calls } = recordingParam();
+      scheduleClipFades(param, {
+        startTime: 5,
+        clipDuration: 4,
+        gain: 0.8,
+        elapsed: 3.75,
+        fadeOut: { duration: 0.5 },
+      });
+      expect(calls).toHaveLength(2);
+      expect(calls[0].kind).toBe('set');
+      expect((calls[0] as { value: number }).value).toBeCloseTo(0.4, 9);
+      expect(calls[0].time).toBe(5);
+      expect(calls[1]).toEqual({ kind: 'linear', value: 0, time: 5.25 });
+    });
+
+    it('inside an sCurve fade-out: the rest of the same curve', () => {
+      const { param, calls } = recordingParam();
+      scheduleClipFades(param, {
+        startTime: 5,
+        clipDuration: 4,
+        gain: 1,
+        elapsed: 3.25,
+        fadeOut: { duration: 1, type: 'sCurve' },
+      });
+      const [curve] = curves(calls);
+      expect(curve.time).toBe(5);
+      expect(curve.duration).toBeCloseTo(0.75, 9);
+      expect(curve.values[0]).toBeCloseTo(1 - 0.1464, 3);
+    });
+  });
+
+  it('shortens fades that together are longer than the clip, in proportion, and they do not overlap', () => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, {
+      startTime: 0.1,
+      clipDuration: 0.3,
+      gain: 1,
+      fadeIn: { duration: 0.7, type: 'sCurve' },
+      fadeOut: { duration: 0.2, type: 'sCurve' },
+    });
+    const [fadeIn, fadeOut] = curves(calls);
+    expect(fadeIn.duration).toBeCloseTo(0.3 * (7 / 9), 9);
+    expect(fadeOut.duration).toBeCloseTo(0.3 * (2 / 9), 9);
+    // A value curve may not overlap another event: the browser throws.
+    expect(fadeOut.time).toBeGreaterThanOrEqual(fadeIn.time + fadeIn.duration);
+  });
+
+  it('a clip of gain 0 stays at 0 whatever its fades', () => {
+    const { param, calls } = recordingParam();
+    scheduleClipFades(param, {
+      startTime: 1,
+      clipDuration: 4,
+      gain: 0,
+      fadeIn: { duration: 1, type: 'exponential' },
+      fadeOut: { duration: 1, type: 'sCurve' },
+    });
+    expect(calls).toEqual([{ kind: 'set', value: 0, time: 1 }]);
+  });
+});

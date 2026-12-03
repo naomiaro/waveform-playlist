@@ -64,7 +64,13 @@ function createMockSource() {
 
 function createMockGainNode() {
   return {
-    gain: { value: 1, linearRampToValueAtTime: vi.fn(), setValueAtTime: vi.fn() },
+    gain: {
+      value: 1,
+      linearRampToValueAtTime: vi.fn(),
+      exponentialRampToValueAtTime: vi.fn(),
+      setValueCurveAtTime: vi.fn(),
+      setValueAtTime: vi.fn(),
+    },
     connect: vi.fn(),
     disconnect: vi.fn(),
   };
@@ -469,5 +475,107 @@ describe('ClipPlayer sample-rate domains', () => {
     const rampCalls = gainNode.gain.linearRampToValueAtTime.mock.calls;
     expect(rampCalls.length).toBeGreaterThan(0);
     expect(rampCalls[0][1]).toBeCloseTo(0.25, 9);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// #1049: a fade has a curve type, and it belongs to the clip. The native
+// player ramped every fade linearly, dropped the fade-in on a start
+// mid-clip, and moved the fade-out to wherever a loop end cut the source.
+// ---------------------------------------------------------------------------
+describe('ClipPlayer fades', () => {
+  function setup(clip: AudioClip) {
+    const ctx = createMockAudioContext();
+    const tempoMap = new TempoMap(960, 120);
+    const sampleTimeline = new SampleTimeline(48000);
+    sampleTimeline.setTempoMap(tempoMap);
+    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const gainParam = () => (ctx.createGain as any).mock.results[0].value.gain;
+    return { player, gainParam };
+  }
+
+  it('plays an sCurve fade-in and a logarithmic fade-out as those curves', () => {
+    const { player, gainParam } = setup(
+      makeClip({
+        durationSamples: 96000, // 2s
+        gain: 0.5,
+        fadeIn: { duration: 0.5, type: 'sCurve' },
+        fadeOut: { duration: 0.25, type: 'logarithmic' },
+      })
+    );
+    player.consume(player.generate(0 as Tick, 960 as Tick)[0]);
+
+    const gain = gainParam();
+    expect(gain.linearRampToValueAtTime).not.toHaveBeenCalled();
+    const [fadeIn, fadeOut] = gain.setValueCurveAtTime.mock.calls;
+    expect(fadeIn[1]).toBe(0);
+    expect(fadeIn[2]).toBeCloseTo(0.5, 9);
+    // A quarter of the way through an sCurve: about 0.146 of the gain, where a line is 0.25.
+    const inCurve: Float32Array = fadeIn[0];
+    expect(inCurve[Math.floor(inCurve.length / 4)]).toBeCloseTo(0.5 * 0.1464, 3);
+    expect(fadeOut[1]).toBeCloseTo(1.75, 9);
+    expect(fadeOut[2]).toBeCloseTo(0.25, 9);
+    // A quarter of the way through a logarithmic fade-out the gain is still about 0.89.
+    const outCurve: Float32Array = fadeOut[0];
+    expect(outCurve[Math.floor(outCurve.length / 4)]).toBeCloseTo(0.5 * 0.891, 2);
+  });
+
+  it('plays an exponential fade with an exponential ramp', () => {
+    const { player, gainParam } = setup(
+      makeClip({ fadeIn: { duration: 0.5, type: 'exponential' } })
+    );
+    player.consume(player.generate(0 as Tick, 960 as Tick)[0]);
+
+    const gain = gainParam();
+    expect(gain.linearRampToValueAtTime).not.toHaveBeenCalled();
+    expect(gain.exponentialRampToValueAtTime).toHaveBeenCalledWith(1, 0.5);
+  });
+
+  it('a start inside the fade-in continues the fade instead of jumping to full gain', () => {
+    const { player, gainParam } = setup(
+      makeClip({ durationSamples: 96000, gain: 0.8, fadeIn: { duration: 1 } })
+    );
+    // 0.25s = 480 ticks at 120 BPM: a quarter of the way through the fade-in.
+    player.onPositionJump(480 as Tick);
+
+    const gain = gainParam();
+    const [value, time] = gain.setValueAtTime.mock.calls[0];
+    expect(value).toBeCloseTo(0.2, 6);
+    expect(time).toBeCloseTo(0.25, 9);
+    const [rampTo, rampEnd] = gain.linearRampToValueAtTime.mock.calls[0];
+    expect(rampTo).toBe(0.8);
+    expect(rampEnd).toBeCloseTo(1, 9);
+  });
+
+  it('a start mid-clip keeps the fade-out at the end of the clip', () => {
+    const { player, gainParam } = setup(
+      makeClip({ durationSamples: 96000, fadeIn: { duration: 0.5 }, fadeOut: { duration: 0.5 } })
+    );
+    player.onPositionJump(1920 as Tick); // 1s into the 2s clip
+
+    const gain = gainParam();
+    expect(gain.setValueAtTime.mock.calls).toEqual([
+      [1, 1],
+      [1, 1.5],
+    ]);
+    expect(gain.linearRampToValueAtTime.mock.calls).toEqual([[0, 2]]);
+  });
+
+  it('a clip cut short by the loop end does not fade out at the loop end', () => {
+    const { player, gainParam } = setup(
+      makeClip({ durationSamples: 96000, fadeOut: { duration: 0.5 } })
+    );
+    // Loop 0..1s; the clip is 2s long and fades out over its last 0.5s.
+    player.setLoopSamples(true, 0 as Sample, 48000 as Sample);
+    player.consume(player.generate(0 as Tick, 960 as Tick)[0]);
+
+    const gain = gainParam();
+    // The fade-out belongs to the clip's own end (1.5s to 2s), which the
+    // loop never reaches; it is not moved to 0.5s..1s.
+    expect(gain.linearRampToValueAtTime.mock.calls).toEqual([[0, 2]]);
+    expect(gain.setValueAtTime.mock.calls).toContainEqual([1, 1.5]);
+    expect(gain.setValueAtTime.mock.calls).not.toContainEqual([1, 0.5]);
   });
 });
