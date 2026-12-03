@@ -41,7 +41,7 @@ waveform-playlist/
 │   └── standalone-multi-clip/  # Vite+React multi-clip debug app
 │
 ├── e2e/                   # Playwright end-to-end tests
-├── scripts/e2e/           # check-areas.mjs (`pnpm test:areas`): the area tags of the Playwright suite against e2e/areas.ts; unit tests run with `node --test`
+├── scripts/e2e/           # check-areas.mjs (`pnpm test:areas`): the area tags of the Playwright suite and the pages its specs open, against e2e/areas.ts; unit tests run with `node --test`
 ├── scripts/release/       # Used by .github/workflows/publish-next.yml: check-version-run.mjs, apply-version-bump.mjs, publish-next.mjs, workspace.mjs (shared)
 ├── scripts/build/         # install-specs.mjs: what the install hints of browser and dawcore name (peer ranges as published; a caret on the version built with for a `>=` floor that admits it on a package under packages/, or for a package not peered on), a tsup and vitest define (`__INSTALL_SPECS__`)
 │
@@ -1603,7 +1603,7 @@ See `website/src/components/examples/` for 20 complete examples covering minimal
 
 **Environment:** `BASE_PATH` (default: `/waveform-playlist`), `PORT` (default: `3000`), `E2E_AREA` (run part of the suite: one or more area names, comma-separated)
 
-**Areas:** every test carries a surface tag (`@react` or `@webcomponents`) and optional feature tags, named after the GitHub area labels. `e2e/areas.ts` maps each area to the dev servers and the routes it needs; `playwright.config.ts` (test filter, servers) and `e2e/global-setup.ts` (route warm-up) read the selection from it, and `scripts/e2e/check-areas.mjs` checks the tags of the listed suite against it.
+**Areas:** every test carries a surface tag (`@react` or `@webcomponents`) and optional feature tags, named after the GitHub area labels. `e2e/areas.ts` maps each area to the dev servers and the routes it needs; `playwright.config.ts` (test filter, servers) and `e2e/global-setup.ts` (route warm-up) read the selection from it, and `scripts/e2e/check-areas.mjs` checks the tags of the listed suite and the pages the specs open against it.
 
 ### Data Attributes
 

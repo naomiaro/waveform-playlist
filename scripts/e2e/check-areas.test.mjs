@@ -6,6 +6,8 @@ import {
   findProblems,
   findSourceProblems,
   flattenSpecs,
+  listSuite,
+  run,
 } from './check-areas.mjs';
 
 const SURFACES = ['react', 'webcomponents'];
@@ -296,4 +298,102 @@ test('describeListFailure falls back to what the command printed when it is not 
     'stdout: hello {',
     'stderr: boom',
   ]);
+});
+
+test('a page name with a digit is read whole, and a page opened twice is reported once', () => {
+  const twice = ' goto(`${baseURL}/examples/web3-demo`); goto(`${baseURL}/examples/web3-demo`)';
+  const more = { ...sources, 'x.spec.ts': sources['x.spec.ts'] + twice };
+  assert.deepEqual(findSourceProblems(tests, more, table), [
+    'e2e/x.spec.ts opens /examples/web3-demo, which the area react does not list in e2e/areas.ts',
+  ]);
+});
+
+test('a surface may list a page no spec names literally (one opened through a variable)', () => {
+  const wide = {
+    ...table,
+    areas: {
+      ...AREAS,
+      react: { servers: ['website'], routes: [...AREAS.react.routes, '/examples/looped'] },
+    },
+  };
+  assert.deepEqual(findSourceProblems(tests, sources, wide), []);
+});
+
+test('an error without a message is printed as it is', () => {
+  const result = checkListing({ report: { errors: [{ value: 'odd' }] }, sources: {}, table });
+  assert.deepEqual(result.lines, [
+    'check-areas: playwright could not list the suite:',
+    '{"value":"odd"}',
+  ]);
+});
+
+// --- the command and the files, handed in ---
+
+test('listSuite does not pass on the variables that change what the listing prints', () => {
+  let seen;
+  const exec = (env) => {
+    seen = env;
+    return JSON.stringify(goodReport);
+  };
+  const listed = listSuite(exec, {
+    PATH: '/bin',
+    E2E_AREA: 'midi',
+    PLAYWRIGHT_JSON_OUTPUT_FILE: '/dev/null',
+    PLAYWRIGHT_JSON_OUTPUT_NAME: 'x.json',
+  });
+  assert.deepEqual(seen, { PATH: '/bin' });
+  assert.deepEqual(listed, { report: goodReport });
+});
+
+test('listSuite reads the errors of a listing that exited non-zero from its stdout', () => {
+  const exec = () => {
+    const err = new Error('Command failed: pnpm exec playwright\nmore');
+    err.stdout = JSON.stringify({
+      errors: [{ message: 'SyntaxError: nope', location: { file: '/r/e2e/a.spec.ts', line: 4 } }],
+    });
+    err.stderr = '';
+    throw err;
+  };
+  assert.deepEqual(listSuite(exec, {}), {
+    failure: [
+      'check-areas: playwright could not list the suite:',
+      '/r/e2e/a.spec.ts:4: SyntaxError: nope',
+    ],
+  });
+});
+
+test('listSuite says so when the command printed something that is not JSON', () => {
+  const listed = listSuite(() => 'hello {', {});
+  assert.equal(listed.failure.length, 3);
+  assert.match(listed.failure[0], /did not print a JSON report/);
+  assert.equal(listed.failure[1], 'stdout: hello {');
+});
+
+test('run: a failed listing exits 1 with its errors', () => {
+  const exec = () => {
+    const err = new Error('Command failed');
+    err.stdout = JSON.stringify({ errors: [{ message: 'boom' }] });
+    throw err;
+  };
+  const result = run({ exec, env: {}, read: () => '', table });
+  assert.deepEqual(result, {
+    code: 1,
+    lines: ['check-areas: playwright could not list the suite:', 'boom'],
+  });
+});
+
+test('run: reads each listed spec once and checks it', () => {
+  const asked = [];
+  const read = (file) => {
+    asked.push(file);
+    return sources[file];
+  };
+  const good = run({ exec: () => JSON.stringify(goodReport), env: {}, read, table });
+  assert.deepEqual(asked, ['x.spec.ts', 'wc.spec.ts']);
+  assert.deepEqual(good, {
+    code: 0,
+    lines: ['check-areas: 3 tests, every one with its surface tag'],
+  });
+  const bad = run({ exec: () => JSON.stringify(goodReport), env: {}, read: () => '', table });
+  assert.equal(bad.code, 1);
 });

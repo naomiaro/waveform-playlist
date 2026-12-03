@@ -13,6 +13,7 @@
  *   - a spec holds a `@react` test and never reads `baseURL`, or a
  *     `@webcomponents` test and never reads `DAWCORE_NATIVE_URL` (a wrong
  *     surface tag; a spec that reads both is not checked for this);
+ *   - the listing fails (its errors are printed) or lists no test;
  *   - a spec opens `${baseURL}/examples/<page>` and `react` does not list
  *     the page, or every test of the spec carries a feature that does not
  *     list it; or a feature lists a page none of its specs opens.
@@ -240,23 +241,22 @@ export function describeListFailure({ stdout = '', stderr = '', message }) {
   ];
 }
 
-/** @returns {{ report: object } | { failure: string[] }} */
-function listSuite() {
+/**
+ * The parsed listing of the whole suite, or what to print when there is none.
+ * @param {(env: Record<string, string | undefined>) => string} exec runs
+ *   `playwright test --list --reporter=json` and returns its stdout; throws
+ *   with `stdout` and `stderr` on the error when the command exits non-zero
+ * @param {Record<string, string | undefined>} callerEnv
+ * @returns {{ report: object } | { failure: string[] }}
+ */
+export function listSuite(exec, callerEnv) {
   // The whole suite, whatever the caller's shell has selected.
   const env = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !ENV_NOT_PASSED_ON.includes(name))
+    Object.entries(callerEnv).filter(([name]) => !ENV_NOT_PASSED_ON.includes(name))
   );
-  const run = (encoding) =>
-    execFileSync('pnpm', ['exec', 'playwright', 'test', '--list', '--reporter=json'], {
-      cwd: REPO_ROOT,
-      env,
-      encoding,
-      maxBuffer: MAX_LIST_BYTES,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
   let stdout = '';
   try {
-    stdout = run('utf8');
+    stdout = exec(env);
     return { report: JSON.parse(stdout) };
   } catch (err) {
     return {
@@ -269,18 +269,39 @@ function listSuite() {
   }
 }
 
-async function main() {
-  const { AREAS, SURFACES, SURFACE_SERVER } = await import('../../e2e/areas.ts');
-  const listed = listSuite();
+/**
+ * The check, with the command and the file reads handed in.
+ * @param {{ exec: (env: object) => string, env: object, read: (file: string) => string, table: object }} input
+ *   `read` takes a spec file as the listing names it (relative to `e2e/`)
+ * @returns {{ code: 0 | 1, lines: string[] }}
+ */
+export function run({ exec, env, read, table }) {
+  const listed = listSuite(exec, env);
   if (listed.failure) {
     return { code: 1, lines: listed.failure };
   }
   const files = [...new Set(flattenSpecs(listed.report).map((test) => test.file))];
-  const sources = Object.fromEntries(
-    files.map((file) => [file, readFileSync(resolve(REPO_ROOT, 'e2e', file), 'utf8')])
-  );
-  const table = { areas: AREAS, surfaces: SURFACES, surfaceServer: SURFACE_SERVER };
+  const sources = Object.fromEntries(files.map((file) => [file, read(file)]));
   return checkListing({ report: listed.report, sources, table });
+}
+
+const execList = (env) =>
+  execFileSync('pnpm', ['exec', 'playwright', 'test', '--list', '--reporter=json'], {
+    cwd: REPO_ROOT,
+    env,
+    encoding: 'utf8',
+    maxBuffer: MAX_LIST_BYTES,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+async function main() {
+  const { AREAS, SURFACES, SURFACE_SERVER } = await import('../../e2e/areas.ts');
+  return run({
+    exec: execList,
+    env: process.env,
+    read: (file) => readFileSync(resolve(REPO_ROOT, 'e2e', file), 'utf8'),
+    table: { areas: AREAS, surfaces: SURFACES, surfaceServer: SURFACE_SERVER },
+  });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
