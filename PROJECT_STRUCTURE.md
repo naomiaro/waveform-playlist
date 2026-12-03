@@ -100,6 +100,7 @@ waveform-playlist/
   - `utils/meterLevels.ts` — `readMeterMessage()` (one meter-worklet message → `MeterLevels`; shared by `useOutputMeter` and `useMicrophoneLevel`)
   - `beatsAndBars.ts` — `PPQN` (192), `ticksPerBeat`, `ticksPerBar`, `ticksToSamples`, `samplesToTicks`, `snapToGrid`, `ticksToBarBeatLabel`
   - `keyboard.ts` — `KeyboardShortcut` type, `handleKeyboardEvent()` (matches event to shortcut array)
+  - `clipFades.ts` — `scheduleClipFades(param, schedule)`, `ClipFadeSchedule`: a clip's fade envelope on its gain `AudioParam` for one start of its source (curve types, a start mid-clip, the fade-out at the clip's own end); the one function the native `ClipPlayer` (transport) and dawcore's offline export both call
   - `spectrogramCanvasId.ts` — the `SpectrogramCanvasRegistration` type (what a spectrogram canvas registers with; declared here once, for ui-components, browser and spectrogram) and `buildSpectrogramCanvasId()`/`parseSpectrogramCanvasId()`: the canonical `${clipId}-ch${channelIndex}-chunk${chunkIndex}` canvas-ID contract, single-sourced here (zero-dependency, already a dependency of every producer/consumer) so `@waveform-playlist/spectrogram`, `@dawcore/spectrogram`, and the `<daw-spectrogram>` element can't drift on the format (#560)
 
 **Important Architectural Decision: Sample-Based Representation**
