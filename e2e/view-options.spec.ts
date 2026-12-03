@@ -1,5 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
 
+// Area tags (e2e/areas.ts), named here where the line would not fit.
+const MEDIA_ELEMENT = { tag: '@media-element' };
+const SPECTROGRAM = { tag: '@spectrogram' };
+
 /**
  * The options that only affect how a view draws are `<WaveformViewOptions>`
  * (#689): row height, bar style, playhead width, the filled layout. These
@@ -20,7 +24,7 @@ async function playheadWidths(page: Page): Promise<number[]> {
     .evaluateAll((lines) => lines.map((line) => Math.round(line.getBoundingClientRect().width)));
 }
 
-test.describe('View options', () => {
+test.describe('View options', { tag: '@react' }, () => {
   test('one row height set above ten players, and each player its own bars', async ({
     page,
     baseURL,
@@ -41,18 +45,22 @@ test.describe('View options', () => {
     }).toPass();
   });
 
-  test('three MediaElement players share one set of options', async ({ page, baseURL }) => {
-    await page.goto(`${baseURL}/examples/media-element`);
-    await expect(page.locator('[data-track-row]')).toHaveCount(3, { timeout: 30000 });
-    await expect(async () => {
-      expect(await rowHeights(page)).toEqual([120, 120, 120]);
-    }).toPass();
-    await expect(async () => {
-      // barWidth 2, barGap 0. Two default playheads: the second player draws
-      // its own, which is not given the width.
-      expect(await playheadWidths(page)).toEqual([2, 2]);
-    }).toPass();
-  });
+  test(
+    'three MediaElement players share one set of options',
+    MEDIA_ELEMENT,
+    async ({ page, baseURL }) => {
+      await page.goto(`${baseURL}/examples/media-element`);
+      await expect(page.locator('[data-track-row]')).toHaveCount(3, { timeout: 30000 });
+      await expect(async () => {
+        expect(await rowHeights(page)).toEqual([120, 120, 120]);
+      }).toPass();
+      await expect(async () => {
+        // barWidth 2, barGap 0. Two default playheads: the second player draws
+        // its own, which is not given the width.
+        expect(await playheadWidths(page)).toEqual([2, 2]);
+      }).toPass();
+    }
+  );
 
   test('a page with no row height is drawn at the default of 80', async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/minimal`);
@@ -87,40 +95,44 @@ test.describe('View options', () => {
     }).toPass();
   });
 
-  test('a spectrogram is rendered at the height of its canvas, also the half-height one', async ({
-    page,
-    baseURL,
-  }) => {
-    await page.goto(`${baseURL}/examples/mir-spectrogram`);
-    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
-    const firstRow = page.locator('[data-track-row]').first();
-    const menuButton = page.getByRole('button', { name: 'Track menu' }).first();
+  test(
+    'a spectrogram is rendered at the height of its canvas, also the half-height one',
+    SPECTROGRAM,
+    async ({ page, baseURL }) => {
+      await page.goto(`${baseURL}/examples/mir-spectrogram`);
+      await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
+      const firstRow = page.locator('[data-track-row]').first();
+      const menuButton = page.getByRole('button', { name: 'Track menu' }).first();
 
-    /** Bitmap and CSS height of the first canvas in the first row (the spectrogram, once on). */
-    const firstCanvas = () =>
-      firstRow.locator('canvas').first().evaluate((canvas: HTMLCanvasElement) => ({
-        bitmap: canvas.height / window.devicePixelRatio,
-        css: Math.round(canvas.getBoundingClientRect().height),
-      }));
+      /** Bitmap and CSS height of the first canvas in the first row (the spectrogram, once on). */
+      const firstCanvas = () =>
+        firstRow
+          .locator('canvas')
+          .first()
+          .evaluate((canvas: HTMLCanvasElement) => ({
+            bitmap: canvas.height / window.devicePixelRatio,
+            css: Math.round(canvas.getBoundingClientRect().height),
+          }));
 
-    // The row is 100 px per channel on this page.
-    await menuButton.click();
-    await page.getByRole('radio', { name: 'Spectrogram', exact: true }).click();
-    await expect(async () => {
-      expect(await firstCanvas()).toEqual({ bitmap: 100, css: 100 });
-    }).toPass({ timeout: 15000 });
+      // The row is 100 px per channel on this page.
+      await menuButton.click();
+      await page.getByRole('radio', { name: 'Spectrogram', exact: true }).click();
+      await expect(async () => {
+        expect(await firstCanvas()).toEqual({ bitmap: 100, css: 100 });
+      }).toPass({ timeout: 15000 });
 
-    // In "both" mode the spectrogram has the upper half of the channel. The
-    // worker used to be told the full row height for a half-height canvas.
-    await menuButton.click();
-    await page.getByRole('radio', { name: 'Both', exact: true }).click();
-    await expect(async () => {
+      // In "both" mode the spectrogram has the upper half of the channel. The
+      // worker used to be told the full row height for a half-height canvas.
+      await menuButton.click();
+      await page.getByRole('radio', { name: 'Both', exact: true }).click();
+      await expect(async () => {
+        expect(await firstCanvas()).toEqual({ bitmap: 50, css: 50 });
+      }).toPass({ timeout: 15000 });
+      // The canvas is 50 px from the moment React draws it; the worker resizes
+      // it when it renders, a moment later. Look again after it has: a retrying
+      // assertion alone passes before the render (it did, with the fix removed).
+      await page.waitForTimeout(3000);
       expect(await firstCanvas()).toEqual({ bitmap: 50, css: 50 });
-    }).toPass({ timeout: 15000 });
-    // The canvas is 50 px from the moment React draws it; the worker resizes
-    // it when it renders, a moment later. Look again after it has: a retrying
-    // assertion alone passes before the render (it did, with the fix removed).
-    await page.waitForTimeout(3000);
-    expect(await firstCanvas()).toEqual({ bitmap: 50, css: 50 });
-  });
+    }
+  );
 });

@@ -93,7 +93,7 @@ function below(top: number) {
   return { gridTop: top, firstTrackRowTop: top, firstControlsRowTop: top };
 }
 
-test.describe('dawcore annotation lane height', () => {
+test.describe('dawcore annotation lane height', { tag: ['@webcomponents', '@annotations'] }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`${BASE}/beats-grid.html`);
     await page.waitForFunction(() => {

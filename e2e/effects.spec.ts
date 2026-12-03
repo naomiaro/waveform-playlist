@@ -102,7 +102,7 @@ async function exportMix(page: Page): Promise<Buffer> {
   return readFileSync(await download.path());
 }
 
-test.describe('Effects Example', () => {
+test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/effects`);
     // Wait for page to load
@@ -292,7 +292,7 @@ test.describe('Effects Example', () => {
     });
   });
 
-  test.describe('Export', () => {
+  test.describe('Export', { tag: '@export' }, () => {
     test('export mode dropdown exists', async ({ page }) => {
       const exportDropdown = page.locator('select:has-text("Full Mix")');
       await expect(exportDropdown).toBeVisible();

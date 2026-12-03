@@ -47,7 +47,7 @@ async function pressUndo(page: Page) {
   await page.keyboard.press('ControlOrMeta+z');
 }
 
-test.describe('dawcore loading through the arrangement (#848)', () => {
+test.describe('dawcore loading through the arrangement (#848)', { tag: '@webcomponents' }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`${BASE}/multiclip.html`);
     // Every page track entered and every source settled.

@@ -63,7 +63,7 @@ const interactiveBox = (page: Page) =>
   page.getByRole('checkbox', { name: 'Clips can be dragged and trimmed' });
 const touchBox = (page: Page) => page.getByRole('checkbox', { name: /Touch-optimized/ });
 
-test.describe('Custom Drag Setup Example', () => {
+test.describe('Custom Drag Setup Example', { tag: '@react' }, () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/custom-drag-setup`);
     await page.waitForSelector('h1:has-text("Custom Drag Setup")', { timeout: 30000 });

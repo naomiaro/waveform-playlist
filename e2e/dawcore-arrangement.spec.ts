@@ -9,6 +9,10 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 
+// Area tags (e2e/areas.ts), named here where the line would not fit.
+const MIDI = { tag: '@midi' };
+const WEBCOMPONENTS = { tag: '@webcomponents' };
+
 const BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 const TRACK_COUNT = 7;
 const SPP = 1024; // samples-per-pixel of multiclip.html
@@ -63,7 +67,7 @@ async function pressHeader(page: Page) {
   return pressAt(page, `daw-editor .clip-header[data-clip-id="${id}"]`);
 }
 
-test.describe('dawcore: the arrangement and the elements (#848 PR 3)', () => {
+test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPONENTS, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`${BASE}/multiclip.html`);
     await page.waitForFunction(
@@ -381,74 +385,76 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', () => {
       .toEqual({ inKick: true, inHiHat: false, canUndo: result.canUndo, errors: [true] });
   });
 
-  test('moveBefore() of an audio <daw-clip> into a MIDI track is refused: nothing changes, the element stays linked to its clip', async ({
-    page,
-  }) => {
-    await page.evaluate(() => {
-      const editor = document.querySelector('daw-editor')!;
-      const midi = document.createElement('daw-track');
-      midi.setAttribute('name', 'Notes');
-      midi.setAttribute('kind', 'midi');
-      editor.appendChild(midi);
-    });
-    await page.waitForFunction(
-      (count) =>
-        (document.querySelector('daw-editor') as unknown as Editor).arrangement!.getTracks()
-          .length === count,
-      TRACK_COUNT + 1
-    );
-    const result = await page.evaluate(async () => {
-      const editor = document.querySelector('daw-editor') as unknown as Editor & {
-        canUndo: boolean;
-      };
-      const kick = editor.querySelector('daw-track[name="Kick"]')!;
-      const notes = editor.querySelector('daw-track[name="Notes"]') as unknown as {
-        moveBefore(n: Node, c: Node | null): void;
-      };
-      const clip = kick.querySelector('daw-clip') as HTMLElement & {
-        clipId: string;
-        start: number;
-      };
-      // Move the clip in the arrangement first, so the live start differs
-      // from the start attribute (the declaration).
-      const arr = editor.arrangement as unknown as Arrangement & {
-        moveClip(t: string, c: string, d: number): number;
-      };
-      const kickId = (kick as unknown as { trackId: string }).trackId;
-      const rate = (editor as unknown as { effectiveSampleRate: number }).effectiveSampleRate;
-      arr.moveClip(kickId, clip.clipId, rate);
-      const liveStart =
-        (arr
-          .getTracks()
-          .find((t) => t.id === kickId)!
-          .clips.find((c) => c.id === clip.clipId)!.startSample ?? 0) / rate;
-      const before = editor.arrangement!.getTracks();
-      const canUndo = editor.canUndo;
-      let errors = 0;
-      editor.addEventListener('daw-clip-error', () => errors++);
-      notes.moveBefore(clip, null);
-      await new Promise((r) => setTimeout(r, 300));
-      return {
-        stays: clip.parentElement === (notes as unknown as Element),
-        linked: !clip.matches(':state(detached)'),
-        readsLive: clip.start === liveStart && clip.start !== Number(clip.getAttribute('start')),
-        sameTracks: editor.arrangement!.getTracks() === before,
-        sameUndo: editor.canUndo === canUndo,
-        errors,
-      };
-    });
-    expect(result).toEqual({
-      stays: true,
-      linked: true,
-      readsLive: true,
-      sameTracks: true,
-      sameUndo: true,
-      errors: 1,
-    });
-  });
+  test(
+    'moveBefore() of an audio <daw-clip> into a MIDI track is refused: nothing changes, the element stays linked to its clip',
+    MIDI,
+    async ({ page }) => {
+      await page.evaluate(() => {
+        const editor = document.querySelector('daw-editor')!;
+        const midi = document.createElement('daw-track');
+        midi.setAttribute('name', 'Notes');
+        midi.setAttribute('kind', 'midi');
+        editor.appendChild(midi);
+      });
+      await page.waitForFunction(
+        (count) =>
+          (document.querySelector('daw-editor') as unknown as Editor).arrangement!.getTracks()
+            .length === count,
+        TRACK_COUNT + 1
+      );
+      const result = await page.evaluate(async () => {
+        const editor = document.querySelector('daw-editor') as unknown as Editor & {
+          canUndo: boolean;
+        };
+        const kick = editor.querySelector('daw-track[name="Kick"]')!;
+        const notes = editor.querySelector('daw-track[name="Notes"]') as unknown as {
+          moveBefore(n: Node, c: Node | null): void;
+        };
+        const clip = kick.querySelector('daw-clip') as HTMLElement & {
+          clipId: string;
+          start: number;
+        };
+        // Move the clip in the arrangement first, so the live start differs
+        // from the start attribute (the declaration).
+        const arr = editor.arrangement as unknown as Arrangement & {
+          moveClip(t: string, c: string, d: number): number;
+        };
+        const kickId = (kick as unknown as { trackId: string }).trackId;
+        const rate = (editor as unknown as { effectiveSampleRate: number }).effectiveSampleRate;
+        arr.moveClip(kickId, clip.clipId, rate);
+        const liveStart =
+          (arr
+            .getTracks()
+            .find((t) => t.id === kickId)!
+            .clips.find((c) => c.id === clip.clipId)!.startSample ?? 0) / rate;
+        const before = editor.arrangement!.getTracks();
+        const canUndo = editor.canUndo;
+        let errors = 0;
+        editor.addEventListener('daw-clip-error', () => errors++);
+        notes.moveBefore(clip, null);
+        await new Promise((r) => setTimeout(r, 300));
+        return {
+          stays: clip.parentElement === (notes as unknown as Element),
+          linked: !clip.matches(':state(detached)'),
+          readsLive: clip.start === liveStart && clip.start !== Number(clip.getAttribute('start')),
+          sameTracks: editor.arrangement!.getTracks() === before,
+          sameUndo: editor.canUndo === canUndo,
+          errors,
+        };
+      });
+      expect(result).toEqual({
+        stays: true,
+        linked: true,
+        readsLive: true,
+        sameTracks: true,
+        sameUndo: true,
+        errors: 1,
+      });
+    }
+  );
 });
 
-test.describe('React: an outside change cancels a drag (#848 PR 3)', () => {
+test.describe('React: an outside change cancels a drag (#848 PR 3)', { tag: '@react' }, () => {
   /** The provider's arrangement, reached through React's fiber tree (test code only). */
   const exposeArrangement = (page: Page) =>
     page.evaluate(() => {

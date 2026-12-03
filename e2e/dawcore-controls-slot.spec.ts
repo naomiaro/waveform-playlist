@@ -30,6 +30,9 @@
  */
 import { test, expect, type Page, type Locator } from '@playwright/test';
 
+// Area tags (e2e/areas.ts), named here where the line would not fit.
+const ACCESSIBILITY = { tag: '@accessibility' };
+
 const BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 const PAGE = `${BASE}/controls-slot.html`;
 const TRACK_COUNT = 4;
@@ -208,7 +211,7 @@ async function addSecondEditor(page: Page, inner: string, adapter = true, waveHe
   );
 }
 
-test.describe('dawcore: custom track-controls rows (#484)', () => {
+test.describe('dawcore: custom track-controls rows (#484)', { tag: '@webcomponents' }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(PAGE);
     await waitForRows(page, TRACK_COUNT);
@@ -289,22 +292,26 @@ test.describe('dawcore: custom track-controls rows (#484)', () => {
     await page.mouse.up();
   });
 
-  test('Tab into a page button in a custom row selects its track (focusin)', async ({ page }) => {
-    const lead = await trackIdOf(page, '#lead');
-    const bass = await trackIdOf(page, '#bass');
-    // From the volume slider before it in Lead's row, with Bass selected meanwhile.
-    await page.evaluate((id) => {
-      (document.querySelector('#lead daw-volume-slider') as HTMLElement).focus();
-      (document.querySelector('#editor') as unknown as Editor).selectedTrackId = id;
-    }, bass);
-    await page.keyboard.press('Tab');
-    await expect.poll(() => page.evaluate(() => document.activeElement?.className)).toBe('fx');
-    expect(
-      await page.evaluate(
-        () => (document.querySelector('#editor') as unknown as Editor).selectedTrackId
-      )
-    ).toBe(lead);
-  });
+  test(
+    'Tab into a page button in a custom row selects its track (focusin)',
+    ACCESSIBILITY,
+    async ({ page }) => {
+      const lead = await trackIdOf(page, '#lead');
+      const bass = await trackIdOf(page, '#bass');
+      // From the volume slider before it in Lead's row, with Bass selected meanwhile.
+      await page.evaluate((id) => {
+        (document.querySelector('#lead daw-volume-slider') as HTMLElement).focus();
+        (document.querySelector('#editor') as unknown as Editor).selectedTrackId = id;
+      }, bass);
+      await page.keyboard.press('Tab');
+      await expect.poll(() => page.evaluate(() => document.activeElement?.className)).toBe('fx');
+      expect(
+        await page.evaluate(
+          () => (document.querySelector('#editor') as unknown as Editor).selectedTrackId
+        )
+      ).toBe(lead);
+    }
+  );
 
   test('the grip in a custom row reorders; another drag shifts the custom row', async ({
     page,
@@ -700,20 +707,22 @@ test.describe('dawcore: custom track-controls rows (#484)', () => {
     }).toPass({ timeout: 5000 });
   });
 
-  test('focus in a custom row goes to <body> when the row goes (a handed-in arrangement holding its id)', async ({
-    page,
-  }) => {
-    await page.evaluate(() => (document.querySelector('#lead .fx') as HTMLElement).focus());
-    expect(await page.evaluate(() => document.activeElement?.className)).toBe('fx');
-    await handIn(page, await trackIdOf(page, '#lead'));
-    const after = await page.evaluate(async () => {
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const r = document.querySelector('#lead .fx')!.getBoundingClientRect();
-      return { active: document.activeElement?.localName, box: { ...r.toJSON() } as Box };
-    });
-    expect(after.active).toBe('body');
-    expect(notDrawn(after.box)).toBe(true);
-  });
+  test(
+    'focus in a custom row goes to <body> when the row goes (a handed-in arrangement holding its id)',
+    ACCESSIBILITY,
+    async ({ page }) => {
+      await page.evaluate(() => (document.querySelector('#lead .fx') as HTMLElement).focus());
+      expect(await page.evaluate(() => document.activeElement?.className)).toBe('fx');
+      await handIn(page, await trackIdOf(page, '#lead'));
+      const after = await page.evaluate(async () => {
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const r = document.querySelector('#lead .fx')!.getBoundingClientRect();
+        return { active: document.activeElement?.localName, box: { ...r.toJSON() } as Box };
+      });
+      expect(after.active).toBe('body');
+      expect(notDrawn(after.box)).toBe(true);
+    }
+  );
 
   test('a nested control acts on the handed-in track holding its id; the own track is untouched', async ({
     page,
@@ -757,7 +766,7 @@ test.describe('dawcore: custom track-controls rows (#484)', () => {
   });
 });
 
-test.describe('dawcore: a custom row is a size container (#484)', () => {
+test.describe('dawcore: a custom row is a size container (#484)', { tag: '@webcomponents' }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(PAGE);
     // Only the page's adapter is needed (WebKit loads no audio tracks here).

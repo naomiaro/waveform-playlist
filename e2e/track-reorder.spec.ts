@@ -11,7 +11,7 @@ function trackNameFromButton(btn: Element): string | null {
   return slot?.querySelector<HTMLElement>('[data-track-name]')?.textContent ?? null;
 }
 
-test.describe('Track Reordering', () => {
+test.describe('Track Reordering', { tag: '@react' }, () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/stem-tracks`);
     await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });

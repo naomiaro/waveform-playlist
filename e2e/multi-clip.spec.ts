@@ -9,7 +9,7 @@ import { test, expect, type Page } from '@playwright/test';
  * - Clip trimming (dragging clip boundaries)
  */
 
-test.describe('Multi-Clip Example', () => {
+test.describe('Multi-Clip Example', { tag: '@react' }, () => {
   test.beforeEach(async ({ page, baseURL }) => {
     // Navigate using full URL to ensure correct path
     await page.goto(`${baseURL}/examples/multi-clip`);
@@ -310,7 +310,7 @@ test.describe('Multi-Clip Example', () => {
     });
   });
 
-  test.describe('Keyboard Shortcuts', () => {
+  test.describe('Keyboard Shortcuts', { tag: '@accessibility' }, () => {
     test('pressing Space toggles play/pause', async ({ page }) => {
       // Verify we start in stopped state (Play button should be visible)
       const playButton = page.getByRole('button', { name: 'Play' });
@@ -1054,7 +1054,7 @@ const rowClipBoxes = (page: Page, index: number) =>
 
 // #812: the arrangement loads each file and the playlist is ready once, when
 // no file is pending. These tests hold requests to act while files load.
-test.describe('Multi-Clip Example — while files are loading', () => {
+test.describe('Multi-Clip Example — while files are loading', { tag: '@react' }, () => {
   test('Play pressed while the first files are still loading does nothing, and plays after ready', async ({
     page,
     baseURL,

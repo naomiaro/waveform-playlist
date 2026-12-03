@@ -28,6 +28,10 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 
+// Area tags (e2e/areas.ts), named here where the line would not fit.
+const ANNOTATIONS = { tag: '@annotations' };
+const WEBCOMPONENTS = { tag: '@webcomponents' };
+
 const BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 
 interface EditorProbe extends HTMLElement {
@@ -84,15 +88,17 @@ async function expectEverythingOnce(page: Page): Promise<void> {
   expect(await read()).toEqual(expected);
 }
 
-test.describe('dawcore: the editor finds its children on connect (#981)', () => {
-  test('an editor defined after its children registers the track and the annotation track', async ({
-    page,
-  }) => {
-    const premise = await openFixture(page, '');
-    // The page's premise: the children announced themselves to a plain editor.
-    expect(premise.editorPlainAfterChildren).toBe(true);
-    await expectEverythingOnce(page);
-  });
+test.describe('dawcore: the editor finds its children on connect (#981)', WEBCOMPONENTS, () => {
+  test(
+    'an editor defined after its children registers the track and the annotation track',
+    ANNOTATIONS,
+    async ({ page }) => {
+      const premise = await openFixture(page, '');
+      // The page's premise: the children announced themselves to a plain editor.
+      expect(premise.editorPlainAfterChildren).toBe(true);
+      await expectEverythingOnce(page);
+    }
+  );
 
   test('the package entry loaded after parsing enters each track and clip once', async ({
     page,

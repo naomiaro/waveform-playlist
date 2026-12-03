@@ -47,6 +47,11 @@ jobs:
       - name: Lint and check formatting
         run: pnpm lint
 
+      # Every Playwright test carries its area tags (e2e/areas.ts). Lists the
+      # suite only: no browser, no dev server.
+      - name: Check e2e area tags
+        run: pnpm test:areas
+
   unit-tests:
     runs-on: ubuntu-latest
     name: Unit Tests

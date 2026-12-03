@@ -39,7 +39,7 @@ const engineMixerValue = (page: Page, trackName: string, control: 'volume' | 'pa
 const canUndo = (page: Page) =>
   page.evaluate(() => (document.querySelector('daw-editor') as unknown as EditorProbe).canUndo);
 
-test.describe('dawcore mixer undo (#843)', () => {
+test.describe('dawcore mixer undo (#843)', { tag: '@webcomponents' }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`${BASE}/multiclip.html`);
     // Every track in and its controls drawn: the page's tracks are not undo

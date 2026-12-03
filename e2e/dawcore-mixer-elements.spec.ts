@@ -13,6 +13,9 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 
+// Area tags (e2e/areas.ts), named here where the line would not fit.
+const ACCESSIBILITY = { tag: '@accessibility' };
+
 const BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 const TRACK_COUNT = 3;
 
@@ -41,7 +44,7 @@ const editorValue = <K extends keyof EditorProbe>(page: Page, key: K) =>
     key
   ) as Promise<EditorProbe[K]>;
 
-test.describe('dawcore control elements on the page', () => {
+test.describe('dawcore control elements on the page', { tag: '@webcomponents' }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`${BASE}/mixer.html`);
     // Every track in and its strip drawn; the page's tracks are no undo step.
@@ -117,7 +120,7 @@ test.describe('dawcore control elements on the page', () => {
     expect(await editorValue(page, 'canUndo')).toBe(false);
   });
 
-  test('a page mute shows aria-pressed and the strip follows', async ({ page }) => {
+  test('a page mute shows aria-pressed and the strip follows', ACCESSIBILITY, async ({ page }) => {
     const mute = mixer(page).getByRole('button', { name: 'Mute, Kick', exact: true });
     const inStrip = strips(page).getByRole('button', { name: 'Mute, Kick', exact: true });
     await expect(mute).toHaveAttribute('aria-pressed', 'false');
@@ -220,25 +223,27 @@ test.describe('dawcore control elements on the page', () => {
     await expect(own).not.toHaveCSS('color', 'rgb(255, 0, 0)');
   });
 
-  test("a click on a slider's word focuses its input, and Space then does not play", async ({
-    page,
-  }) => {
-    // Positive control: Space plays with focus on the page.
-    await page.locator('h1').click();
-    await page.keyboard.press('Space');
-    await expect.poll(() => editorValue(page, 'isPlaying'), { timeout: 10000 }).toBe(true);
-    await page.keyboard.press('Space');
-    await expect.poll(() => editorValue(page, 'isPlaying')).toBe(false);
+  test(
+    "a click on a slider's word focuses its input, and Space then does not play",
+    ACCESSIBILITY,
+    async ({ page }) => {
+      // Positive control: Space plays with focus on the page.
+      await page.locator('h1').click();
+      await page.keyboard.press('Space');
+      await expect.poll(() => editorValue(page, 'isPlaying'), { timeout: 10000 }).toBe(true);
+      await page.keyboard.press('Space');
+      await expect.poll(() => editorValue(page, 'isPlaying')).toBe(false);
 
-    await page.locator('section.mixer daw-volume-slider[for="bass"] [part="label"]').click();
-    const volume = mixer(page).getByRole('slider', { name: 'Volume, Bass', exact: true });
-    await expect(volume).toBeFocused();
-    await page.keyboard.press('Space');
-    await page.waitForTimeout(800);
-    expect(await editorValue(page, 'isPlaying')).toBe(false);
-  });
+      await page.locator('section.mixer daw-volume-slider[for="bass"] [part="label"]').click();
+      const volume = mixer(page).getByRole('slider', { name: 'Volume, Bass', exact: true });
+      await expect(volume).toBeFocused();
+      await page.keyboard.press('Space');
+      await page.waitForTimeout(800);
+      expect(await editorValue(page, 'isPlaying')).toBe(false);
+    }
+  );
 
-  test('element.focus() focuses the inner control', async ({ page }) => {
+  test('element.focus() focuses the inner control', { tag: '@accessibility' }, async ({ page }) => {
     await page.evaluate(() =>
       (document.querySelector('section.mixer daw-pan-slider[for="claps"]') as HTMLElement).focus()
     );

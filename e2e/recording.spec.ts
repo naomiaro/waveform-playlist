@@ -1,5 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 
+// Area tags (e2e/areas.ts), named here where the line would not fit.
+const REACT_RECORDING = { tag: ['@react', '@recording'] };
+
 /**
  * The recording example with a synthetic microphone (#695): the meters and the
  * live preview are drawn from subscriptions, not from React state, so these
@@ -182,7 +185,7 @@ async function openRecordingPage(page: Page, baseURL: string | undefined) {
 // "microphone" is silent.
 test.use({ launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] } });
 
-test.describe('Recording example', () => {
+test.describe('Recording example', { tag: ['@react', '@recording'] }, () => {
   test('opens no microphone on load; Enable Mic opens the default when the browser names no device (#945)', async ({
     page,
     baseURL,
@@ -415,7 +418,7 @@ async function stopTake(page: Page) {
 
 // #812: a take carves the clips it overlaps, which only a loaded clip allows,
 // and the track it records onto is muted through the arrangement meanwhile.
-test.describe('Recording example — the arrangement and a take', () => {
+test.describe('Recording example — the arrangement and a take', REACT_RECORDING, () => {
   test('recording is refused over a clip that is still loading', async ({ page, baseURL }) => {
     await page.addInitScript(holdDecodes);
     await openRecordingPage(page, baseURL);

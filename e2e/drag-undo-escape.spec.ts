@@ -36,7 +36,7 @@ async function glide(
 // The pacing of track-reorder.spec.ts: a pause after the press, 15 moves 60 ms apart.
 const SORTABLE = { steps: 15, pause: 60 };
 
-test.describe('React: undo and Escape during a clip drag (#848)', () => {
+test.describe('React: undo and Escape during a clip drag (#848)', { tag: '@react' }, () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/multi-clip`);
     await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
@@ -124,7 +124,7 @@ test.describe('React: undo and Escape during a clip drag (#848)', () => {
   });
 });
 
-test.describe('React: undo during a track drag (#906)', () => {
+test.describe('React: undo during a track drag (#906)', { tag: '@react' }, () => {
   test('undo during a track-reorder drag does nothing, and the panels stay in DOM order (stem-tracks)', async ({
     page,
     baseURL,

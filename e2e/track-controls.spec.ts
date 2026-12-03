@@ -22,7 +22,7 @@ async function panels(page: Page) {
   );
 }
 
-test.describe('Track controls', () => {
+test.describe('Track controls', { tag: '@react' }, () => {
   test('removing a track leaves the other tracks as they were set', async ({ page, baseURL }) => {
     await ready(page, baseURL, 'mir-spectrogram');
     const main = page.locator('main');

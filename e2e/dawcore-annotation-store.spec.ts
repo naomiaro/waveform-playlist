@@ -162,7 +162,7 @@ async function addTrack(page: Page, id: string, html: string): Promise<void> {
     .toBeGreaterThan(0);
 }
 
-test.describe('dawcore annotation store', () => {
+test.describe('dawcore annotation store', { tag: ['@webcomponents', '@annotations'] }, () => {
   test('an edge drag changes annotations and writes no attribute', async ({ page }) => {
     await openAnnotationsPage(page);
     const before = await sections(page);

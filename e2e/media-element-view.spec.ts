@@ -1,11 +1,14 @@
 import { test, expect } from '@playwright/test';
 
+// Area tags (e2e/areas.ts), named here where the line would not fit.
+const REACT_MEDIA_ELEMENT = { tag: ['@react', '@media-element'] };
+
 /**
  * The MediaElement waveform is drawn by the parts of the multitrack view
  * (#685): its root carries the state attribute, its one track is a row, and
  * fades are the clip's.
  */
-test.describe('MediaElement view: root, row and fades', () => {
+test.describe('MediaElement view: root, row and fades', REACT_MEDIA_ELEMENT, () => {
   test('every player is marked ready and holds one selected audio row with its clip', async ({
     page,
     baseURL,

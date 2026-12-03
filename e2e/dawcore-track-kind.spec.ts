@@ -14,7 +14,7 @@ const NOTES = [
   { midi: 64, name: 'E4', time: 0.5, duration: 0.5, velocity: 0.7 },
 ];
 
-test.describe('dawcore track kinds', () => {
+test.describe('dawcore track kinds', { tag: ['@webcomponents', '@midi'] }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`${BASE}/programmatic.html`);
     await page.waitForSelector('daw-editor');

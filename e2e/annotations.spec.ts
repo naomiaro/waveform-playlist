@@ -12,7 +12,7 @@ import { test, expect, type Page } from '@playwright/test';
  * - JSON import/export
  */
 
-test.describe('Annotations Example', () => {
+test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/annotations`);
     // Wait for page to load
@@ -337,7 +337,7 @@ test.describe('Annotations Example', () => {
     });
   });
 
-  test.describe('Keyboard Shortcuts', () => {
+  test.describe('Keyboard Shortcuts', { tag: '@accessibility' }, () => {
     test('Space toggles play/pause', async ({ page }) => {
       const timeDisplay = page.getByText(/^\d{2}:\d{2}:\d{2}\.\d{3}$/);
 

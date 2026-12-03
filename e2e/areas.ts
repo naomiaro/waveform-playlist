@@ -89,12 +89,15 @@ export const AREAS: Readonly<Record<string, Area>> = {
     ],
   },
   effects: { servers: ['website'], routes: ['/examples/effects', '/examples/wam-effects'] },
-  export: { servers: ['website'], routes: ['/examples/effects'] },
+  export: { servers: ['website'], routes: ['/examples/effects', '/examples/wam-effects'] },
   'media-element': {
     servers: ['website'],
     routes: ['/examples/fades', '/examples/media-element', '/examples/media-element-annotations'],
   },
-  midi: { servers: ['website'], routes: ['/examples/midi', '/examples/midi-split'] },
+  midi: {
+    servers: ['website', 'dawcore-native'],
+    routes: ['/examples/midi', '/examples/midi-split'],
+  },
   peaks: { servers: ['website'], routes: ['/examples/waveform-data'] },
   recording: { servers: ['website'], routes: ['/examples/recording'] },
   spectrogram: {
