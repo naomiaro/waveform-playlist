@@ -327,7 +327,7 @@ When `waveformData` is provided:
 1. The library uses BBC peaks instead of computing from audio
 2. Zoom is supported via `resample()` at different samples-per-pixel
 3. Clip trimming (offset/duration) is handled via `slice()`
-4. All operations use sample-based precision (no floating-point errors)
+4. The slice is cut at the peaks' own sample rate, and scaled to the view when that rate differs from the provider's
 
 ### Waveform Data Format
 

@@ -29,7 +29,6 @@ Load the `.mid` file with `loadMidiTracks`, add its tracks to the arrangement, a
 ```tsx
 import { useEffect, useState } from 'react';
 import { loadMidiTracks } from '@dawcore/midi';
-import { getGlobalAudioContext } from '@waveform-playlist/playout';
 import {
   WebAudioProvider,
   Waveform,
@@ -45,10 +44,7 @@ function MidiPlayer() {
 
   useEffect(() => {
     const controller = new AbortController();
-    loadMidiTracks('/music/song.mid', {
-      sampleRate: getGlobalAudioContext().sampleRate,
-      signal: controller.signal,
-    })
+    loadMidiTracks('/music/song.mid', { signal: controller.signal })
       .then((tracks) => {
         // An effect run again (StrictMode, Fast Refresh) must not add them twice
         if (arrangement.getTracks().length === 0) {
@@ -77,28 +73,25 @@ function MidiPlayer() {
 
 The provider is rendered after the tracks are in because the playlist's [ready](/docs/react/guides/loading-audio#ready) happens once per mount and waits only for audio sources: a provider mounted over the empty arrangement would be ready at once. A dropped `.mid` file later is `loadMidiTracks(file, …)` followed by `arrangement.addTrack(track, { undoable: true })` for each track, inside `beginTransaction()` / `commitTransaction()`: the user's drop is one undo step (an add without `{ undoable: true }` is none).
 
-`sampleRate` is the rate the clips are positioned at: pass the rate of the `AudioContext` the playlist plays on. With the default Tone.js adapter that is `getGlobalAudioContext().sampleRate` from `@waveform-playlist/playout`, as here; with `createAdapter`, the rate of your adapter's context. A fixed number is wrong on hardware that runs at another rate: the provider's [`sampleRate` prop](/docs/react/api/providers/web-audio-provider#samplerate) only requests a rate, and the context can run at another one.
+`loadMidiTracks` takes no sample rate: a clip's times are seconds, which mean the same on every `AudioContext`.
 
 A single `.mid` file typically produces multiple `ClipTrack` objects — one per MIDI track of the file (e.g., Piano, Bass, Drums).
 
 ### loadMidiTracks
 
-`loadMidiTracks` is a plain function: it takes a URL, a `File` or a `Blob` and resolves to `ClipTrack[]` (`kind: 'midi'`, new ids on every call), with no React state. `sampleRate` is required.
+`loadMidiTracks` is a plain function: it takes a URL, a `File` or a `Blob` and resolves to `ClipTrack[]` (`kind: 'midi'`, new ids on every call), with no React state. The options are optional.
 
 ```tsx
 import { loadMidiTracks } from '@dawcore/midi';
 
 const controller = new AbortController();
-const tracks = await loadMidiTracks(file, {
-  sampleRate: audioContext.sampleRate,
-  signal: controller.signal,
-});
+const tracks = await loadMidiTracks(file, { signal: controller.signal });
 // The app's content: no undo step. For a file the user dropped, pass
 // { undoable: true } inside beginTransaction() / commitTransaction().
 tracks.forEach((track) => arrangement.addTrack(track));
 ```
 
-The other options are `flatten` (merge all MIDI tracks of the file into one), `start` (seconds, 0 or more) and `duration` (seconds, above 0), and `name`, which names the track and its clip only when the file yields exactly one track (several tracks keep their own MIDI names). A `sampleRate` that is not a positive finite number, or a `start` or `duration` outside its range, rejects before anything is fetched or read: a `TypeError` for a value that is not a finite number (a numeric string such as `'2'` included), a `RangeError` for a number out of range; `undefined` and `null` are a `start` or `duration` that was not given. An aborted `signal` rejects with the signal's reason. A URL that does not answer with an OK status rejects with `Failed to fetch MIDI file <url>: <status>`, with the status text after the code when there is one (`Failed to fetch MIDI file /missing.mid: 404 Not Found`), and data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
+The other options are `flatten` (merge all MIDI tracks of the file into one), `start` (seconds, 0 or more) and `duration` (seconds, above 0), and `name`, which names the track and its clip only when the file yields exactly one track (several tracks keep their own MIDI names). A `start` or `duration` outside its range rejects before anything is fetched or read: a `TypeError` for a value that is not a finite number (a numeric string such as `'2'` included), a `RangeError` for a number out of range; `undefined` and `null` are a `start` or `duration` that was not given. An aborted `signal` rejects with the signal's reason. A URL that does not answer with an OK status rejects with `Failed to fetch MIDI file <url>: <status>`, with the status text after the code when there is one (`Failed to fetch MIDI file /missing.mid: 404 Not Found`), and data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
 
 ### MIDI Tracks
 
@@ -120,7 +113,6 @@ If you already have note data (e.g., from a custom parser or algorithm), build t
 
 ```tsx
 import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
-import { getGlobalAudioContext } from '@waveform-playlist/playout';
 import { useCreateArrangement } from '@waveform-playlist/browser';
 
 // Built in the initializer, not on every render
@@ -130,10 +122,9 @@ const arrangement = useCreateArrangement(() => [
     kind: 'midi',
     clips: [
       createClipFromSeconds({
-        startTime: 0,
+        start: 0,
         duration: 4,
-        sampleRate: getGlobalAudioContext().sampleRate,
-        sourceDuration: 4,
+        sourceDuration: 4, // Required without an audioBuffer or waveformData
         name: 'Melody',
         midiNotes: [
           { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 },
@@ -150,10 +141,7 @@ const arrangement = useCreateArrangement(() => [
 By default, each MIDI track of the file becomes a separate track. Use `flatten: true` to merge them into one:
 
 ```tsx
-const tracks = await loadMidiTracks('/music/song.mid', {
-  sampleRate: getGlobalAudioContext().sampleRate,
-  flatten: true,
-});
+const tracks = await loadMidiTracks('/music/song.mid', { flatten: true });
 ```
 
 ### SoundFont Playback
@@ -215,7 +203,6 @@ MIDI and audio tracks can be played together: they are tracks of one arrangement
 ```tsx
 import { useEffect, useState } from 'react';
 import { loadMidiTracks } from '@dawcore/midi';
-import { getGlobalAudioContext } from '@waveform-playlist/playout';
 import { useCreateArrangement } from '@waveform-playlist/browser';
 import { audioTrack } from '@waveform-playlist/core';
 
@@ -228,10 +215,7 @@ function useMixedArrangement() {
 
   useEffect(() => {
     const controller = new AbortController();
-    loadMidiTracks('/music/song.mid', {
-      sampleRate: getGlobalAudioContext().sampleRate,
-      signal: controller.signal,
-    })
+    loadMidiTracks('/music/song.mid', { signal: controller.signal })
       .then((tracks) => tracks.forEach((track) => arrangement.addTrack(track)))
       .catch((err: unknown) => {
         // An abort (unmount, StrictMode's first run) is not an error

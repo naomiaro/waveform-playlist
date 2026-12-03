@@ -2096,7 +2096,7 @@ Any new structural edit clears the redo stack (standard behavior — you can't r
 // A split keeps the clip's id on the left half; the right half gets a new id.
 const arrangement = editor.arrangement;
 arrangement.beginTransaction();
-arrangement.splitClip(trackId, clipId, atSample);
+arrangement.splitClip(trackId, clipId, at); // seconds
 arrangement.removeClip(trackId, clipId);
 arrangement.commitTransaction();
 ```

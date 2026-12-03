@@ -25,7 +25,7 @@ import { useMemo } from 'react';
 import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import {
-  useAudioSettings,      // Only for the snap examples (sampleRate)
+  useAudioSettings,      // sampleRate: what a pixel is in seconds
   useZoom,
   useTimeline,  // The loaded tracks, to select the dragged clip's track
   useArrangement, // The arrangement's tracks, for the collision modifier
@@ -48,6 +48,7 @@ function PlaylistWithDrag() {
   const { tracks } = useTimeline();
   const arrangement = useArrangement();
   const { samplesPerPixel } = useZoom();
+  const { sampleRate } = useAudioSettings();
   const { setSelectedTrackId } = useEditorControls();
 
   // Configure drag sensors (pointer activation with 1px distance threshold)
@@ -79,9 +80,10 @@ function PlaylistWithDrag() {
       ClipCollisionModifier.configure({
         tracks: () => arrangement.getTracks(),
         samplesPerPixel,
+        sampleRate,
       }),
     ],
-    [arrangement, samplesPerPixel]
+    [arrangement, samplesPerPixel, sampleRate]
   );
 
   return (
@@ -169,7 +171,11 @@ function PlaylistWithBeatsSnap() {
     }
 
     mods.push(
-      ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel })
+      ClipCollisionModifier.configure({
+        tracks: () => arrangement.getTracks(),
+        samplesPerPixel,
+        sampleRate,
+      })
     );
     return mods;
   }, [snapTo, bpm, timeSignature, arrangement, samplesPerPixel, sampleRate]);
@@ -326,6 +332,7 @@ The tracks, the engine and the zoom level are not options: the hook works on the
 |--------|------|-------------|
 | `tracks` | `readonly ArrangementTrack[] \| (() => readonly ArrangementTrack[])` | The tracks to collide with, or a function returning them (keeps the configured modifier stable while tracks change). Pass the arrangement's, `() => arrangement.getTracks()`: clips still loading are neighbours as they are for `moveClip`. `useTimeline().tracks` (loaded clips only) is accepted too |
 | `samplesPerPixel` | `number` | Current zoom level |
+| `sampleRate` | `number` | The provider's sample rate (`useAudioSettings().sampleRate`). Required: clip times are seconds, and a pixel is `samplesPerPixel / sampleRate` seconds. Without it the modifier leaves the drag unconstrained and warns once |
 
 ### `SnapToGridModifier.configure(options)`
 

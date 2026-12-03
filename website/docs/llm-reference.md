@@ -730,6 +730,48 @@ interface ClipTrack {
   spectrogramColorMap?: ColorMapValue;
 }
 
+// A clip's times are SECONDS. It holds no sample count and no sample rate, so it means the same on a
+// 44.1 kHz and on a 48 kHz machine.
+interface AudioClip {
+  id: string;
+  audioBuffer?: AudioBuffer;
+  start: number;            // Where it starts on the timeline (a cached projection of startTick when that is present)
+  startTick?: number;       // Timeline position in ticks; authoritative when present
+  duration: number;         // How much of its audio plays
+  offset: number;           // Where in its audio playing starts
+  sourceDuration: number;   // Length of the whole source audio (the bound of a trim)
+  gain: number;
+  fadeIn?: Fade; fadeOut?: Fade;
+  name?: string; color?: string;
+  waveformData?: WaveformDataObject;   // Pre-computed peaks
+  midiNotes?: MidiNoteData[];          // Present: a MIDI clip (midiChannel?, midiProgram?)
+  src?: ClipSource;                    // The source the clip was loaded from
+}
+
+createClipFromSeconds(options: {
+  start: number; duration?: number /* default: the whole source from offset */; offset?: number /* default 0 */;
+  audioBuffer?: AudioBuffer; waveformData?: WaveformDataObject; midiNotes?: MidiNoteData[]; src?: ClipSource;
+  sourceDuration?: number;  // Required (else it throws) when there is neither an audioBuffer nor waveformData
+  startTick?: number; gain?: number; name?: string; color?: string; fadeIn?: Fade; fadeOut?: Fade; /* … */
+}): AudioClip;
+createClipFromTicks(options: /* the same without start, plus */ {
+  startTick: number; ticksToSeconds?: (tick: number) => number; bpm?: number; ppqn?: number;
+}): AudioClip;
+
+// Clip times are compared on one grid: whole units, 282,240,000 per second (every common sample rate
+// divides it). Doubles in seconds cannot be compared exactly; units can. An edit computes in units and
+// stores clipTimeSeconds(units), so clips that touch keep touching at every sample rate.
+CLIP_TIME_UNITS_PER_SECOND: 282_240_000;
+MIN_CLIP_DURATION_SECONDS: 0.1;         // The shortest a clip may become through a trim or a split
+clipTimeUnits(seconds): number;         // Math.round(seconds * CLIP_TIME_UNITS_PER_SECOND)
+clipTimeSeconds(units): number;
+clipEndUnits(clip): number;             // The unit of start + duration
+clipDurationUnits(clip): number;        // clipEndUnits(clip) - clipTimeUnits(clip.start)
+// Sample counts are derived where one is needed, at the rate of the thing being indexed:
+clipTimelineSamples(clip, rate): { startSample: number; durationSamples: number };  // On a timeline at a view's or an engine's rate
+clipSourceSamples(clip, rate): { offsetSamples: number; durationSamples: number };  // In the clip's source, at the buffer's or the peaks' rate
+// Each end is rounded from its own time and the length is their difference: clips that touch in seconds touch in samples.
+
 createTrack(options: { name: string; kind?: TrackKind /* default 'audio' */; clips?: AudioClip[]; /* … */ }): ClipTrack;
 clipKind(clip): TrackKind;              // 'midi' when clip.midiNotes != null
 trackKind(track): TrackKind;            // track.kind, or 'audio' when it is missing (plain JS)
@@ -778,25 +820,20 @@ interface LoadingClip {                 // Times in seconds
 
 type ArrangementTrack = Omit<ClipTrack, 'clips'> & { clips: (AudioClip | LoadingClip)[] };
 
-isLoadingClip(clip: AudioClip | LoadingClip): clip is LoadingClip;  // True for a clip with no sampleRate
+isLoadingClip(clip: AudioClip | LoadingClip): clip is LoadingClip;  // True for a clip that names a src and has neither audioBuffer nor midiNotes (also with waveformData)
 
-// Where a loading clip lies, in samples at the rate its audio will be decoded at (#859). Its length
-// comes from `duration`, else from `waveformData` (the rest of the file after `offset`), the shorter
-// of the two when both; endSample is null when neither gives one (or they leave no usable length).
-// Null only for a start or a sample rate that is not usable.
-interface LoadingClipSpan { startSample: number; endSample: number | null }
-loadingClipSpan(clip: LoadingClip, sampleRate: number): LoadingClipSpan | null;
+// Where a loading clip lies on the timeline, in seconds (#859). Its length comes from `duration`, else
+// from `waveformData` (the rest of the file after `offset`), the shorter of the two when both; end is
+// null when neither gives one (or they leave no usable length). Null only for a start that is not usable.
+interface LoadingClipSpan { start: number; end: number | null }
+loadingClipSpan(clip: LoadingClip): LoadingClipSpan | null;
 
-// A clip's length from seconds: the rounded end minus the rounded start, so clips that touch in seconds
-// touch in samples. createClipFromSeconds, audioTrack and the arrival of a loading clip use it.
-durationSamplesFromSeconds(startSeconds, durationSeconds, sampleRate): number;
-
-// Punch-in replace over a track that can hold loading clips: loaded clips as carveClipRange does,
-// loading clips in seconds. Keeps the order of the list.
-carveTrackClipRange(clips, rangeStart, rangeEnd, sampleRate): (AudioClip | LoadingClip)[];
+// Punch-in replace over a track that can hold loading clips (rangeStart, rangeEnd in seconds).
+// Keeps the order of the list.
+carveTrackClipRange(clips, rangeStart, rangeEnd): (AudioClip | LoadingClip)[];
 // Clips on a track cannot overlap: the arrangement refuses a track whose clips do (findClipOverlap, engine).
 
-// AudioClip.src?: ClipSource            // The source the clip was loaded from. createClip, createClipFromSeconds
+// AudioClip.src?: ClipSource            // The source the clip was loaded from. createClipFromSeconds
 //                                       // and createClipFromTicks take `src` and carry it onto the clip.
 
 interface AudioTrackOptions {
@@ -816,7 +853,7 @@ audioTrack(options: AudioTrackOptions): ArrangementTrack;
 // None of the three: throws 'audioTrack: give src, audioBuffer or waveformData'.
 // A negative or non-finite start or offset, or a duration that is not positive and finite, throws.
 // With audioBuffer or waveformData, an offset at or past the end of the audio throws; a duration that runs past
-// the end is cut to it, with one console.warn (compared in samples, one sample of tolerance).
+// the end is cut to it, with one console.warn (a tolerance of one sample at 44100 Hz).
 // src: '' counts as not given.
 ```
 
@@ -838,16 +875,23 @@ interface ClipPeaks {
   clipId: string;
   trackName: string;
   peaks: PeakData;
+  /** Where the clip starts on the timeline, in samples at the provider's rate
+   *  (useAudioSettings().sampleRate): what the pixel math divides by samplesPerPixel.
+   *  The clip itself holds seconds (`start`). */
   startSample: number;
+  /** How long the clip is on the timeline, in samples at the provider's rate. */
   durationSamples: number;
   fadeIn?: Fade;
   fadeOut?: Fade;
   /** MIDI note data — present for clips rendered as piano roll. */
   midiNotes?: MidiNoteData[];
-  /** Source audio sample rate (waveformData rate when mismatched from context). */
+  /** The rate of the clip's source: its AudioBuffer's, else its own pre-computed peaks',
+   *  else the provider's. offsetSamples and sourceSamples are counted at it. */
   sampleRate?: number;
-  /** Offset into the source audio in samples. */
+  /** Where in its source the clip starts playing, in samples at `sampleRate`. */
   offsetSamples?: number;
+  /** How much of its source the clip plays, in samples at `sampleRate`. */
+  sourceSamples?: number;
   /** The clip's linear gain — drawn into the waveform under `<WaveformTracks gainScaled>`. */
   gain?: number;
   /** True for the record of a clip whose audio is still loading (WebAudioProvider, #812):
@@ -1591,6 +1635,7 @@ class ClipCollisionModifier extends Modifier {
   static configure(options: {
     tracks: readonly ArrangementTrack[] | (() => readonly ArrangementTrack[]);
     samplesPerPixel: number;
+    sampleRate: number; // Required: the provider's (useAudioSettings().sampleRate). A pixel is samplesPerPixel / sampleRate seconds
   }): PluginDescriptor;
 }
 ```
@@ -1642,15 +1687,14 @@ A function, not a hook: no React state, no loading flags.
 ```typescript
 function loadMidiTracks(
   src: string | File | Blob, // a URL, or the file itself
-  options: LoadMidiTracksOptions
+  options?: LoadMidiTracksOptions
 ): Promise<ClipTrack[]>;
 
 interface LoadMidiTracksOptions {
-  sampleRate: number; // Required — pass AudioContext.sampleRate. A positive finite number
   flatten?: boolean; // Merge all MIDI tracks of the file into one (default false)
   start?: number; // Clip position in seconds, 0 or more (default 0; null is not given)
   duration?: number; // Clip duration in seconds, above 0 (default: end of the track's last note; null is not given)
-  // A sampleRate, start or duration that is not a finite number rejects with a TypeError (a numeric
+  // A start or duration that is not a finite number rejects with a TypeError (a numeric
   // string included), one out of range with a RangeError, before anything is fetched or read
   name?: string; // Names the track and its clip when the file yields exactly one track; several tracks keep their own MIDI names
   signal?: AbortSignal; // An aborted signal rejects with the signal's reason
@@ -1729,11 +1773,11 @@ Created tracks are MIDI tracks (`kind="midi"`), drawn as piano rolls, with no `<
 
 Framework-agnostic timeline engine. Used internally by the browser package provider.
 
-`setTracks(tracks)`, `addTrack(track)` and `updateTrack(id, track)` throw an `Error` when a track's clips are not all of its `kind` (see `ClipTrack` under Data Types), when a track id is a duplicate, when two clips of one track have the same id, and when clips of one track overlap. The arrangement's `addClip(trackId, clip)` checks the track with the clip added the same way. The check runs before any state changes: no undo step, no adapter call. A `LoadingClip` is an audio clip for this check, so the arrangement refuses a `kind: 'midi'` track that holds one. They, and `addClip`, also refuse numbers that cannot be played (#985): a track's `volume` (finite, 0 or more) or `pan` (finite, -1 to 1), and a loaded clip's `startSample`, `offsetSamples`, `sourceDurationSamples`, `gain` or `startTick` (finite, 0 or more), `durationSamples` (1 or more), `sampleRate` (above 0), or a `fadeIn` or `fadeOut` that is not an object with a finite `duration` of 0 or more: a `TypeError` for a non-number, a non-finite value or a fade that is not an object, a `RangeError` for a number out of range. An optional field (`volume`, `pan`, `gain`, `sourceDurationSamples`, `startTick`, `fadeIn`, `fadeOut`) that is `undefined` or `null` was not given: the default applies, and a `null` fade is no fade. A `null` `startSample`, `offsetSamples` or `durationSamples` throws a `TypeError`; a clip whose `sampleRate` is missing or `null` is a loading clip (`isLoadingClip`): its sample fields (`startSample`, `offsetSamples`, `durationSamples`) are not read, and when its `src` has loaded it is made from `start`, `offset` and `duration` in seconds, which are checked then; one without a `src` never loads (#1007). A loaded clip without `gain` or `sourceDurationSamples` gets a gain of 1 and the source length `createClip()` works out (the buffer's length, else the waveform data's duration), else `offsetSamples + durationSamples`. `addClip` checks a loaded clip's numbers also for a track id no track has.
+`setTracks(tracks)`, `addTrack(track)` and `updateTrack(id, track)` throw an `Error` when a track's clips are not all of its `kind` (see `ClipTrack` under Data Types), when a track id is a duplicate, when two clips of one track have the same id, and when clips of one track overlap. The arrangement's `addClip(trackId, clip)` checks the track with the clip added the same way. The check runs before any state changes: no undo step, no adapter call. A `LoadingClip` is an audio clip for this check, so the arrangement refuses a `kind: 'midi'` track that holds one. They, and `addClip`, also refuse numbers that cannot be played (#985): a track's `volume` (finite, 0 or more) or `pan` (finite, -1 to 1), and a loaded clip's `start`, `offset`, `sourceDuration`, `gain` or `startTick` (finite, 0 or more), `duration` (above 0), or a `fadeIn` or `fadeOut` that is not an object with a finite `duration` of 0 or more: a `TypeError` for a non-number, a non-finite value or a fade that is not an object, a `RangeError` for a number out of range. An optional field (`volume`, `pan`, `gain`, `sourceDuration`, `startTick`, `fadeIn`, `fadeOut`) that is `undefined` or `null` was not given: the default applies, and a `null` fade is no fade. A missing or `null` `start`, `offset` or `duration` throws a `TypeError`; so does a clip in the older shape (sample counts and a `sampleRate`, no `start`), whose old fields are not read. A clip that names a `src` and has neither an `audioBuffer` nor `midiNotes` is a loading clip (`isLoadingClip`), also when it carries `waveformData`: it is loaded from its `src`, and its `start`, `offset` and `duration` are checked when the audio arrives. A loaded clip without `gain` or `sourceDuration` gets a gain of 1 and its source's length (the buffer's duration, else the waveform data's), else `offset + duration`. `addClip` checks a loaded clip's numbers also for a track id no track has.
 
 The arrangement (`createArrangement()`) owns the tracks, the mix and the undo history; an `EditorEngine` plays it, and makes its own when the `arrangement` option is left out. Nothing either hands out is a copy: `getState().tracks` and `arrangement.getTracks()` are shared with the undo history and frozen outside production builds. The tracks an adapter receives are copies without the view fields (core's `TRACK_VIEW_FIELDS`, typed `PlayoutTrack`) that share these clips, frozen the same way.
 
-An arrangement's tracks are `ArrangementTrack` (core): a clip is an `AudioClip` or a `LoadingClip` (audio not loaded yet; narrow with `isLoadingClip` before reading sample fields). The arrangement loads every source its loading clips name, in the current tracks and in every undo and redo state, once a decode context is attached (an engine with an adapter attaches `adapter.audioContext`), and replaces each loading clip with an `AudioClip` of the same id when its audio arrives (seconds to integer samples at the decoded buffer's sample rate; not an undo step; one notification). `getState().tracks`, `getState().duration` and the tracks an adapter receives leave loading clips out. `EditorEngine`'s own `setTracks` / `addTrack` / `updateTrack` take `ClipTrack` (loaded clips only).
+An arrangement's tracks are `ArrangementTrack` (core): a clip is an `AudioClip` or a `LoadingClip` (audio not loaded yet; narrow with `isLoadingClip` before reading `audioBuffer` or relying on `start` / `duration` / `offset` being numbers). The arrangement loads every source its loading clips name, in the current tracks and in every undo and redo state, once a decode context is attached (an engine with an adapter attaches `adapter.audioContext`), and replaces each loading clip with an `AudioClip` of the same id when its audio arrives (seconds to integer samples at the decoded buffer's sample rate; not an undo step; one notification). `getState().tracks`, `getState().duration` and the tracks an adapter receives leave loading clips out. `EditorEngine`'s own `setTracks` / `addTrack` / `updateTrack` take `ClipTrack` (loaded clips only).
 
 ```typescript
 import { EditorEngine, createArrangement, attachDecodeContext, defaultLoadSource } from '@waveform-playlist/engine';
@@ -1859,11 +1903,11 @@ interface TrackMixerValues {
   panLaw: PanLaw;
 }
 
-interface ClipBounds {
-  offsetSamples: number;
-  durationSamples: number;
-  startSample: number;
-  sourceDurationSamples: number;
+interface ClipBounds {       // Seconds
+  offset: number;
+  duration: number;
+  start: number;
+  sourceDuration: number;
 }
 
 interface Arrangement {
@@ -1898,15 +1942,16 @@ interface Arrangement {
   // clips. A clip that is still loading cannot be edited: moveClip/trimClip/splitClip warn and change nothing,
   // getClipBounds is null, constrainTrimDelta is 0; a move or trim of a loaded clip stops at it
   // (its span, or its start when its length is unknown; #859)
-  moveClip(trackId: string, clipId: string, deltaSamples: number): number;  // Returns the delta actually applied
-  trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', deltaSamples: number): void;
-  splitClip(trackId: string, clipId: string, atSample: number): void; // the left half keeps clipId, the right half gets a new id
+  // delta and at are seconds
+  moveClip(trackId: string, clipId: string, delta: number): number;  // Returns the delta actually applied
+  trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): void;
+  splitClip(trackId: string, clipId: string, at: number): void; // the left half keeps clipId, the right half gets a new id
   getClipBounds(trackId: string, clipId: string): ClipBounds | null;
   constrainTrimDelta(
     trackId: string,
     clipId: string,
     boundary: 'left' | 'right',
-    deltaSamples: number
+    delta: number
   ): number;
 
   // mixer (each call is an undo step, or a part of an open transaction; see
@@ -2017,9 +2062,10 @@ interface EngineState {
 import { constrainClipDrag, constrainBoundaryTrim, canSplitAt, splitClip, calculateSplitPoint } from '@waveform-playlist/engine';
 // constrainClipDrag(clip, delta, sortedClips: readonly ClipSpan[], index) and constrainBoundaryTrim(…):
 //   a bound only stops a change towards it; a delta of 0 always changes nothing (#859)
-// trackClipSpans(clips: readonly (AudioClip | LoadingClip)[], sampleRate): ClipSpan[] — what a move or a
+//   delta, at and minDuration are seconds (MIN_CLIP_DURATION_SECONDS from core is what the arrangement uses)
+// trackClipSpans(clips: readonly (AudioClip | LoadingClip)[]): ClipSpan[] — what a move or a
 //   trim collides with, sorted: loaded clips as themselves, loading clips as their loadingClipSpan
-//   (one sample at the start when the length is unknown); interface ClipSpan { id; startSample; durationSamples }
+//   (one unit of the clip-time grid at the start when the length is unknown); interface ClipSpan { id; start; duration }
 // findClipOverlap(clips): { first: string; second: string } | null — the first two clips that overlap;
 //   createArrangement / setTracks / addTrack / updateTrack throw for a track that has one
 import { trackClipSpans, findClipOverlap } from '@waveform-playlist/engine';
@@ -2362,7 +2408,8 @@ interface RecordingOptions {
   bits?: 8 | 16;
   /** Fallback channel count when stream doesn't report one via getSettings(). Must be 1 or 2. */
   channelCount?: 1 | 2;
-  startSample?: number;
+  /** Where the take starts on the timeline, in seconds. Default: the playhead. */
+  start?: number;
   /** Start playback during recording so user hears existing tracks. */
   overdub?: boolean;
   /** Latency to skip at the start of the recording, in seconds.
@@ -2825,7 +2872,7 @@ interface WaveformRecordingState {
   isRecording: boolean;
   /** Which track is being recorded into. */
   trackId: string;
-  /** Where on the timeline the take started. */
+  /** Where on the timeline the take started, in samples at the provider's rate. */
   startSample: number;
   /** The take's elapsed time and per-channel preview peaks, from
    *  useRecording / useIntegratedRecording. Only the preview clip follows
@@ -3388,7 +3435,8 @@ export type { SpectrogramIntegration } from '@waveform-playlist/browser';
 // in @waveform-playlist/core; browser and ui-components do not export it:
 //   { canvasId, canvas, clipId, channelIndex, chunkIndex, widthPx, heightPx,
 //     offsetSamples?, durationSamples? }
-// offsetSamples / durationSamples: the range of the audio the canvas is drawn for (the view
+// offsetSamples / durationSamples: the range of the audio the canvas is drawn for, in samples of
+// the clip's own buffer (ClipPeaks.offsetSamples / sourceSamples at ClipPeaks.sampleRate; the view
 // draws a trim being dragged before the tracks have it); SpectrogramProvider draws a clip for
 // the range its canvases registered with, and for the clip's own when they are omitted.
 // SpectrogramChannel (ui-components) takes them as optional props of the same names (SmartChannel:

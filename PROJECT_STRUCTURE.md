@@ -91,7 +91,8 @@ waveform-playlist/
 - **Dependencies:** None (pure types and math)
 - **Used by:** All other packages
 - **Utilities:**
-  - `clipTimeHelpers.ts` — `clipStartTime`, `clipEndTime`, `clipOffsetTime`, `clipDurationTime`, `clipPixelWidth` (sample-to-seconds/pixel conversions)
+  - `clipTime.ts` — the clip-time grid: `CLIP_TIME_UNITS_PER_SECOND`, `MIN_CLIP_DURATION_SECONDS`, `clipTimeUnits`, `clipTimeSeconds`, `clipEndUnits`, `clipDurationUnits`, and the two derivations of sample counts, `clipTimelineSamples` (a view's or an engine's rate) and `clipSourceSamples` (a buffer's or the peaks' rate)
+  - `clipTimeHelpers.ts` — `trackChannelCount`, `clipPixelWidth` (the pixel width of a clip from its samples of the view)
   - `dBUtils.ts` — `dBToNormalized`, `normalizedToDb`, `gainToNormalized` (dB ↔ 0-1 conversions for VU meters)
   - `valueSource.ts` — `ValueSource<T>` (`subscribe` + `getSnapshot`), `createValueSource()`, `MeterLevels`/`MeterSource`, `RecordingProgress`/`RecordingProgressSource`, `silentMeterLevels()` (values that change ~60 times a second and are kept out of UI state)
   - `annotations/store.ts` — `createAnnotationStore(initial?, { beforeChange? })`, `AnnotationStore`, `AnnotationStoreOptions`: the one owner of the annotations, which both React providers take as `annotationStore` (#867). `set` / `update` apply before they return; every list is validated (finite numeric `start`/`end`, unique ids; a `TypeError` otherwise); `beforeChange(next, current)` accepts, refuses or adjusts each change. `annotations/devFreeze.ts` (not exported) freezes what it holds outside production builds
@@ -103,38 +104,26 @@ waveform-playlist/
   - `clipFades.ts` — `scheduleClipFades(param, schedule)`, `ClipFadeSchedule`: a clip's fade envelope on its gain `AudioParam` for one start of its source (curve types, a start mid-clip, the fade-out at the clip's own end); `scheduleLiveClipFades(param, context, schedule, clipLabel)`: the same for a player on a live context. The offline exports (dawcore's `exportAudio()`, browser's `useExportWav`) call the first; the players (transport's `ClipPlayer`, playout's `ToneTrack`, `MediaElementTrack`) call the second
   - `spectrogramCanvasId.ts` — the `SpectrogramCanvasRegistration` type (what a spectrogram canvas registers with; declared here once, for ui-components, browser and spectrogram) and `buildSpectrogramCanvasId()`/`parseSpectrogramCanvasId()`: the canonical `${clipId}-ch${channelIndex}-chunk${chunkIndex}` canvas-ID contract, single-sourced here (zero-dependency, already a dependency of every producer/consumer) so `@waveform-playlist/spectrogram`, `@dawcore/spectrogram`, and the `<daw-spectrogram>` element can't drift on the format (#560)
 
-**Important Architectural Decision: Sample-Based Representation**
+**Important Architectural Decision: Clip Times Are Seconds, Compared on One Grid**
 
-All clip positions and durations are stored as **integer sample counts** (not floating-point seconds):
+A clip holds **seconds** and no sample rate, so it means the same on every machine:
 
 ```typescript
 interface AudioClip {
   id: string;
-  audioBuffer: AudioBuffer;
-  startSample: number;        // Position on timeline (samples)
-  durationSamples: number;    // Clip duration (samples)
-  offsetSamples: number;      // Trim start position (samples)
+  audioBuffer?: AudioBuffer;
+  start: number;           // Position on the timeline (seconds)
+  startTick?: number;      // Position in ticks (authoritative when present)
+  duration: number;        // How much of the audio plays (seconds)
+  offset: number;          // Where in the audio playing starts (seconds)
+  sourceDuration: number;  // Length of the whole source (seconds)
   // ...
 }
 ```
 
-**Why samples instead of seconds?**
-- ✅ Eliminates floating-point precision errors
-- ✅ Perfect pixel alignment in rendering (no 1-pixel gaps)
-- ✅ Mathematically exact calculations (all integers)
-- ✅ No precision loss when converting between time/samples/pixels
-
-**User-Facing API:**
-Users can still create clips using seconds via `createClipFromSeconds()` helper:
-```typescript
-const clip = createClipFromSeconds({
-  audioBuffer,
-  startTime: 5.0,    // Converted to samples internally
-  duration: 10.0,
-  offset: 2.5,
-});
-// Internally stored as: startSample, durationSamples, offsetSamples
-```
+- Clip times are compared in whole units of one grid (`clipTime.ts`: `clipTimeUnits`, 282,240,000 units per second, which every common sample rate divides). An edit computes in units and stores the result, so clips that touch keep touching.
+- A sample count is derived where one is needed, at the rate of the thing being indexed: `clipTimelineSamples(clip, rate)` for a timeline at a view's or an engine's rate, `clipSourceSamples(clip, rate)` for the clip's own buffer or peaks.
+- Clips are made with `createClipFromSeconds()` or `createClipFromTicks()`.
 
 **Location:** `packages/core/src/types/clip.ts`
 
@@ -585,7 +574,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - **Microphone selection** - Enumerate and switch between input devices, with hot-plug detection; the selected device is the one the open stream reports
   - **Recording-optimized constraints** - Default audio constraints prioritize raw quality and low latency
   - **Overdub recording** - Record over existing audio with latency compensation (`outputLatency + lookAhead`)
-  - **Latency compensation** - Clip `offsetSamples` skips combined output + lookAhead latency
+  - **Latency compensation** - Clip `offset` skips combined output + lookAhead latency
 
 - **Hooks:**
   - `useIntegratedRecording` - Combined recording + track management (mic access, VU meter, clip creation)
@@ -1326,7 +1315,7 @@ Tone-coupled hooks/effects/export (useDynamicEffects, useExportWav, …)
 ```
 User drags clip
     ↓
-useClipDragHandlers → arrangement.moveClip(trackId, clipId, deltaSamples)   (a trim: a view-only preview while dragged, then arrangement.trimClip(trackId, clipId, boundary, delta) on release)
+useClipDragHandlers → arrangement.moveClip(trackId, clipId, delta)   (seconds; a trim: a view-only preview while dragged, then arrangement.trimClip(trackId, clipId, boundary, delta) on release)
     ↓
 Arrangement:
     ├─ Constrains delta (collision detection among loaded clips)

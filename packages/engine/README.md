@@ -7,7 +7,7 @@ Used by `@waveform-playlist/browser` (the React provider) and `@dawcore/componen
 ## Features
 
 - **Clip-based timeline model** — tracks hold multiple clips; move, trim, and split with automatic collision constraints
-- **Sample + tick timeline math** — integer samples for precision, ticks for tempo-independent positioning
+- **Seconds + tick timeline math** — clip times in seconds, compared on one grid so clips that touch stay touching; ticks for tempo-independent positioning
 - **The arrangement** — one object owns the tracks, the mix (volume, mute, solo and pan by track id) and the undo history; it needs no engine and outlives the engine that plays it
 - **Loading audio** — a clip may name its audio (`src`: a URL, `Blob` or `File`) instead of carrying it; the arrangement fetches and decodes each source once, reports where each one is (`arrangement.sources`) and replaces the clip with a loaded one when the audio arrives
 - **Undo/redo** — one history for the tracks, the clips and the mix: a fader move is an undo step, a whole drag is one step (`createMixerGesture()` from `@waveform-playlist/core`), and transactions group a clip drag. What the app adds (`addTrack`, `addClip`) is not a step unless `{ undoable: true }` (a user's drop or "new track" click)
@@ -41,7 +41,7 @@ const track: ClipTrack = {
   clips: [
     createClipFromSeconds({
       audioBuffer, // decoded AudioBuffer
-      startTime: 0,
+      start: 0,
     }),
   ],
   // The mix the track enters with. Afterwards change it with engine.setTrackVolume() etc.
@@ -65,9 +65,9 @@ engine.pause();
 engine.stop(); // returns to the position playback started from
 
 // Clip editing (all undoable, all emit statechange)
-engine.moveClip('track-1', track.clips[0].id, 48000); // shift 1s right (in samples)
-engine.trimClip('track-1', track.clips[0].id, 'left', 24000);
-engine.splitClip('track-1', track.clips[0].id, 96000);
+engine.moveClip('track-1', track.clips[0].id, 1); // shift 1 s right (seconds)
+engine.trimClip('track-1', track.clips[0].id, 'left', 0.5); // 0.5 s off the left
+engine.splitClip('track-1', track.clips[0].id, 2); // at 2 s on the timeline
 
 engine.undo();
 engine.redo();
@@ -85,7 +85,7 @@ import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
 const arrangement = createArrangement({ tracks: [track], undoLimit: 50 });
 
 // No engine is needed to edit
-arrangement.moveClip('track-1', track.clips[0].id, 48000);
+arrangement.moveClip('track-1', track.clips[0].id, 1); // one second
 arrangement.setTrackVolume('track-1', 0.5);
 
 // Read: nothing returned is a copy
@@ -192,7 +192,7 @@ What happens to a loading clip:
 
 Which sources are loaded: every source a loading clip names in the current tracks, in an undo or redo state, in the base of an open transaction, or in a state that an open mixer gesture's first change let go (the redo steps it cleared, or the oldest undo step at the undo limit): a gesture that returns to its start value brings them back, and they are let go when the gesture ends (an undo, a redo, a transaction, another undoable change, `clearHistory()`, `setTracks()`; a mixer change with `undoable: false` or a load arriving can leave it open). So an undo never fetches a source again, and a source is dropped (its load aborted, its audio let go) when no state names it any more; named again later, it is fetched again. A loaded clip that carries both `src` and `audioBuffer` counts too: its buffer is used for that source and nothing is fetched. A loaded clip with `src` and no `audioBuffer` is not fetched and is not in `sources`: it never gets audio from the arrangement.
 
-When a source is loaded, every loading clip that names it becomes an `AudioClip`: seconds become integer samples at the sample rate of the decoded buffer, the clip keeps its `id`, `name`, `color`, `gain`, fades, `waveformData` and `src`, a `duration` that runs past the end of the audio is cut to it (one console warning), and it gets a `startTick` when an engine is attached. This happens in the current tracks and in every undo and redo state, it is not an undo step, and subscribers are told once (`tracksVersion` goes up by one) when the current tracks changed. A clip added later that names a source that is already loaded is a loaded clip by the time the call that added it returns. A clip that comes in carrying `src` and `audioBuffer` for a source other loading clips are waiting for loads those clips inside the same call, with the one notification of that call.
+When a source is loaded, every loading clip that names it becomes an `AudioClip`: its times stay in seconds (without a `duration` it runs to the end of the audio), the clip keeps its `id`, `name`, `color`, `gain`, fades, `waveformData` and `src`, a `duration` that runs past the end of the audio is cut to it (one console warning), and it gets a `startTick` when an engine is attached. This happens in the current tracks and in every undo and redo state, it is not an undo step, and subscribers are told once (`tracksVersion` goes up by one) when the current tracks changed. A clip added later that names a source that is already loaded is a loaded clip by the time the call that added it returns. A clip that comes in carrying `src` and `audioBuffer` for a source other loading clips are waiting for loads those clips inside the same call, with the one notification of that call.
 
 If the adapter throws while an engine applies audio that arrived, there is no caller to fail: the engine logs `[waveform-playlist] The playout adapter failed while loaded audio was applied:` with the error, still emits the `statechange`, and sends the adapter every track at the next track change.
 
@@ -268,7 +268,7 @@ class EditorEngine {
   // Clip editing (undoable)
   moveClip(trackId: string, clipId: string, delta: number, skipAdapter?: boolean): number;
   trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number, skipAdapter?: boolean): void;
-  splitClip(trackId: string, clipId: string, atSample: number): void;
+  splitClip(trackId: string, clipId: string, at: number): void; // seconds
   constrainTrimDelta(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): number;
   getClipBounds(trackId: string, clipId: string): ClipBounds | null;
 
@@ -359,7 +359,7 @@ interface Arrangement {
   // clips (a clip that is still loading cannot be edited)
   moveClip(trackId: string, clipId: string, delta: number): number;
   trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): void;
-  splitClip(trackId: string, clipId: string, atSample: number): void; // the left half keeps clipId
+  splitClip(trackId: string, clipId: string, at: number): void; // seconds; the left half keeps clipId
   getClipBounds(trackId: string, clipId: string): ClipBounds | null;
   constrainTrimDelta(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): number;
 
