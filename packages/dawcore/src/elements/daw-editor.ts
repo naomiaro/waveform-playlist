@@ -167,6 +167,8 @@ import type { DataNumberSpec, DrawnNumberSpec, NumberRule } from '../utils/html-
 
 /** Height of the ruler band — single source for the ruler element and the header row. */
 const RULER_HEIGHT = 30;
+/** The scroll area's height before its first render: its default `min-height`. */
+const UNRENDERED_SCROLL_AREA_HEIGHT = 200;
 
 /**
  * A track registered and not in the arrangement yet (#848): a `<daw-track>`
@@ -1574,14 +1576,19 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** The beats grid's height with no tracks: what is left of the scroll area
    *  below the annotation lanes (the grid starts at `totalLaneHeight`), so the
    *  empty editor does not scroll by the height of its lanes. The area's height
-   *  is the one the viewport controller holds (none during the first render,
-   *  which draws no grid height; the controller measures right after it), and
-   *  the controller asks for a render when that height changes while this grid
-   *  is drawn (`rendersOnHeightChange`), so a lane that shrinks is followed
-   *  once the area has shrunk. Not `clientHeight`: see `containerHeight`. */
+   *  is the one the viewport controller holds, and the controller asks for a
+   *  render when that height changes while this grid is drawn
+   *  (`rendersOnHeightChange`), so a lane that shrinks is followed once the
+   *  area has shrunk. Only while the controller holds none (not attached yet)
+   *  is the area itself read, or 200 before it is rendered: see
+   *  `containerHeight` for why not at any other time. */
   private get _emptyGridHeight(): number {
-    const areaHeight = this._viewport.containerHeight ?? 0;
+    const areaHeight = this._viewport.containerHeight ?? this._unmeasuredScrollAreaHeight;
     return Math.max(0, areaHeight - this._annotations.totalLaneHeight);
+  }
+  private get _unmeasuredScrollAreaHeight(): number {
+    const scrollArea = this.shadowRoot?.querySelector('.scroll-area');
+    return scrollArea?.clientHeight ?? UNRENDERED_SCROLL_AREA_HEIGHT;
   }
   /**
    * The editor owns the selected track (maintainer, 2026-11-29): it stores

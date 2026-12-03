@@ -446,23 +446,36 @@ describe('the empty beats grid (#1054)', () => {
     editor.remove();
   });
 
-  it('is measured after the first render, without waiting for a frame', async () => {
-    // The controller attaches on the next frame: hold that frame back.
+  it('reads the area itself until the controller has measured it', async () => {
+    // The controller attaches and measures on the next frame: hold that frame back.
     vi.stubGlobal('requestAnimationFrame', vi.fn());
-    // happy-dom has no layout: every element reports this height for the test.
-    const owner = [HTMLElement.prototype, Element.prototype].find((proto) =>
-      Object.getOwnPropertyDescriptor(proto, 'clientHeight')
-    )!;
-    const original = Object.getOwnPropertyDescriptor(owner, 'clientHeight')!;
-    Object.defineProperty(owner, 'clientHeight', { configurable: true, get: () => 400 });
-    try {
-      const editor = await makeEditor(0, { 'scale-mode': 'beats' });
-      await addAnnotationTracks(editor, ['']);
-      expect(gridHeight(editor)).toBe(400 - 32);
-      editor.remove();
-    } finally {
-      Object.defineProperty(owner, 'clientHeight', original);
-    }
+    const editor = await makeEditor(0, { 'scale-mode': 'beats' });
+    // The first render has no scroll area to read yet.
+    expect(gridHeight(editor)).toBe(200);
+    setAreaHeight(editor, 400);
+    await addAnnotationTracks(editor, ['']);
+    expect(gridHeight(editor)).toBe(400 - 32);
+    editor.remove();
+  });
+
+  it('reads the area itself again after a disconnect, until it is measured again', async () => {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    const editor = await makeEditor(0, { 'scale-mode': 'beats' });
+    const [track] = await addAnnotationTracks(editor, ['']);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    setAreaHeight(editor, 200);
+    resized!();
+    await editor.updateComplete;
+    expect(gridHeight(editor)).toBe(200 - 32);
+
+    vi.stubGlobal('requestAnimationFrame', vi.fn());
+    editor.remove();
+    document.body.appendChild(editor);
+    setAreaHeight(editor, 500);
+    track.setAttribute('height', '40');
+    await settle(editor, track);
+    expect(gridHeight(editor)).toBe(500 - 40);
+    editor.remove();
   });
 
   it('is drawn from a height reported while no grid was drawn', async () => {
