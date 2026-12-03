@@ -157,6 +157,50 @@ describe('the head kept of a carved loading clip ends where the range starts (#9
     expect(clipTimeUnits(loadingClipSpan(tail)!.end!)).toBe(oldEnd);
   });
 
+  it('a tail whose end came from the peaks does not end past where the clip ended', () => {
+    const waveformData = { sample_rate: 48000, duration: 8.428461279720068 } as never;
+    const shapes: LoadingClip[] = [
+      { id: 'L', src: 'x', start: 436.47893448360264, waveformData },
+      { id: 'L', src: 'x', start: 436.47893448360264, waveformData, duration: null as never },
+      { id: 'L', src: 'x', start: 436.47893448360264, waveformData, duration: 100 },
+    ];
+    for (const clip of shapes) {
+      const oldEnd = clipTimeUnits(loadingClipSpan(clip)!.end!);
+      const pieces = carveTrackClipRange(
+        [clip],
+        438.8263103127938,
+        442.89445836382305
+      ) as LoadingClip[];
+      const tail = pieces[pieces.length - 1];
+      expect(clipTimeUnits(loadingClipSpan(tail)!.end!)).toBe(oldEnd);
+    }
+  });
+
+  it('for random peaks-bounded clips, the tail never ends past the old end', () => {
+    let state = 71;
+    const random = () => {
+      state = (state * 1664525 + 1013904223) >>> 0;
+      return state / 2 ** 32;
+    };
+    for (let i = 0; i < 5000; i++) {
+      const start = random() * 7200;
+      const offset = i % 2 ? random() * 2 : 0;
+      const waveformData = { sample_rate: 48000, duration: offset + 6 + random() * 10 } as never;
+      const clip: LoadingClip = { id: 'L', src: 'x', start, offset, waveformData };
+      const oldEnd = clipTimeUnits(loadingClipSpan(clip)!.end!);
+      const rangeStart = start + 0.5 + random() * 2;
+      const pieces = carveTrackClipRange(
+        [clip],
+        rangeStart,
+        rangeStart + 0.5 + random() * 2
+      ) as LoadingClip[];
+      const end = loadingClipSpan(pieces[pieces.length - 1])!.end;
+      expect(end).not.toBeNull();
+      expect(oldEnd - clipTimeUnits(end!)).toBeGreaterThanOrEqual(0);
+      expect(oldEnd - clipTimeUnits(end!)).toBeLessThanOrEqual(1);
+    }
+  });
+
   it('for random clips and ranges, head and tail keep both outer ends', () => {
     let state = 41;
     const random = () => {

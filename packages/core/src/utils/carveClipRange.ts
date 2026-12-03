@@ -132,9 +132,23 @@ function carveLoadingClip(clip: LoadingClip, rangeStart: number, rangeEnd: numbe
     if (duration !== undefined) {
       tail.duration = clipTimeSeconds(clipTimeUnits((clip.start ?? 0) + duration) - to);
     }
-    result.push(tail);
+    result.push(end === null ? tail : endingBy(tail, end));
   }
   return result;
+}
+
+/**
+ * `tail` with its end at or before `end` (grid units). An end that comes from
+ * the peaks is counted again from the tail's start and offset, which are on
+ * the grid now, and can come out a unit later: the offset then moves a unit
+ * on, which takes that unit off the end.
+ */
+function endingBy(tail: LoadingClip, end: number): LoadingClip {
+  const span = loadingClipSpan(tail);
+  if (!span || span.end === null) return tail;
+  const over = clipTimeUnits(span.end) - end;
+  if (over <= 0) return tail;
+  return { ...tail, offset: clipTimeSeconds(clipTimeUnits(tail.offset ?? 0) + over) };
 }
 
 /** Whether `clip` is a loading clip of unknown length that starts in [from, to) (grid units). */
