@@ -241,7 +241,8 @@ export class MediaElementTrack {
         clipDuration: length,
         gain: 1,
         // Media that is at its end is played from the start again by the
-        // browser (run in Chromium), so its envelope is that of a play from
+        // browser (the HTML `play()` steps; run by hand on an `<audio>`
+        // element in Chromium 158), so its envelope is that of a play from
         // the start; as a clip already over it would be silent throughout.
         elapsed: offset < length ? offset : 0,
         fadeIn: this._fadeIn,
