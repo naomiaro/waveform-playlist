@@ -3,7 +3,8 @@
 // that keeps every load pending until the test settles it, and a hook that
 // gives `useEngineLifetime` the refs the provider will give it.
 import { useLayoutEffect, useRef } from 'react';
-import { createClip, createTrack } from '@waveform-playlist/core';
+import { createTrack } from '@waveform-playlist/core';
+import { sampleClip } from './samples';
 import type { ArrangementTrack, AudioClip, ClipSource, LoadingClip } from '@waveform-playlist/core';
 import type {
   Arrangement,
@@ -20,7 +21,7 @@ export const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0)
 
 export function clip(id: string, startSeconds: number, seconds = 1): AudioClip {
   return {
-    ...createClip({
+    ...sampleClip({
       startSample: startSeconds * RATE,
       durationSamples: seconds * RATE,
       offsetSamples: 0,

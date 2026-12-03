@@ -125,7 +125,7 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
   );
   const recordingTrackId = recordingState?.isRecording ? recordingState.trackId : null;
   // A trim dragged past the end of the timeline: its end, in 10-second steps (#812).
-  const trimPreviewEnd = useTrimPreviewExtent(sampleRate, duration);
+  const trimPreviewEnd = useTrimPreviewExtent(duration);
   const recordingChannelCount = recordingProgress ? (mono ? 1 : recordingLayout.channelCount) : 0;
 
   // State for spectrogram settings modal

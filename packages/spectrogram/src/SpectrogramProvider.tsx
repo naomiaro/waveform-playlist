@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
 import {
   MAX_CANVAS_WIDTH,
+  clipSourceSamples,
+  clipTimelineSamples,
   trackKind,
   type SpectrogramConfig,
   type ColorMapValue,
@@ -64,7 +66,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   // By content: the guide writes `config={{ … }}` inline (#821).
   const spectrogramConfig = useStableByContent(config);
   const spectrogramColorMap = useStableByContent(colorMap);
-  const { mono } = useAudioSettings();
+  const { mono, sampleRate: viewSampleRate } = useAudioSettings();
   const { samplesPerPixel } = useZoom();
   const { tracks } = useTimeline();
   const { scrollContainerRef } = usePlaybackControls();
@@ -238,8 +240,9 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
         if (!clip.audioBuffer) continue;
 
         const monoFlag = mono || clip.audioBuffer.numberOfChannels === 1;
+        // The part of the buffer the clip plays, in the buffer's own samples.
         const { offsetSamples, durationSamples } = resolveClipRange(
-          clip,
+          clipSourceSamples(clip, clip.audioBuffer.sampleRate),
           registeredClipRange(
             spectrogramCanvasRegistryRef.current.get(clip.id),
             canvasRangesRef.current
@@ -254,7 +257,8 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
           sampleRate: clip.audioBuffer.sampleRate,
           offsetSamples,
           durationSamples,
-          clipStartSample: clip.startSample,
+          // Where the clip starts on the view's timeline (samples at the provider's rate).
+          clipStartSample: clipTimelineSamples(clip, viewSampleRate).startSample,
           monoFlag,
           colorMap: cm,
         });
@@ -591,6 +595,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     spectrogramConfig,
     spectrogramColorMap,
     samplesPerPixel,
+    viewSampleRate,
     spectrogramCanvasVersion,
     devicePixelRatio,
     scrollContainerRef,

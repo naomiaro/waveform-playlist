@@ -53,6 +53,7 @@ const Probe: React.FC<ReadyProps> = (props) => {
   });
   const view = useArrangementView(props.arrangement, {
     samplesPerPixel: 1024,
+    sampleRate: lifetime.sampleRate,
     mono: false,
     baseScale: 256,
     placeholderSampleRate: lifetime.isSampleRateKnown ? lifetime.sampleRate : null,

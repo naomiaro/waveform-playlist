@@ -47,11 +47,10 @@ function makeWaveformData(bins: number): WaveformData {
 function makeClip(id: string, overrides: Partial<AudioClip> = {}): AudioClip {
   return {
     id,
-    startSample: 0,
-    durationSamples: SAMPLE_RATE,
-    offsetSamples: 0,
-    sampleRate: SAMPLE_RATE,
-    sourceDurationSamples: SAMPLE_RATE * 2,
+    start: 0,
+    duration: 1,
+    offset: 0,
+    sourceDuration: 2,
     gain: 1,
     waveformData: makeWaveformData(400),
     ...overrides,
@@ -133,7 +132,7 @@ afterEach(async () => {
 
 describe('peaks and duration are derived from tracks (#692)', () => {
   it('has peaks and duration in the very first render', () => {
-    mount([makeTrack('t1', [makeClip('a'), makeClip('b', { startSample: SAMPLE_RATE * 2 })])]);
+    mount([makeTrack('t1', [makeClip('a'), makeClip('b', { start: 2 })])]);
 
     const first = renders[0];
     expect(first.peaksDataArray).toHaveLength(1);
@@ -148,7 +147,7 @@ describe('peaks and duration are derived from tracks (#692)', () => {
     await waitFor(() => expect(latest().isReady).toBe(true));
 
     await act(async () => {
-      arrangement.addTrack(makeTrack('t2', [makeClip('c', { startSample: SAMPLE_RATE * 4 })]));
+      arrangement.addTrack(makeTrack('t2', [makeClip('c', { start: 4 })]));
     });
     await waitFor(() => expect(latest().isReady).toBe(true));
 
@@ -156,9 +155,7 @@ describe('peaks and duration are derived from tracks (#692)', () => {
       expect(data.peaksDataArray).toHaveLength(data.tracks.length);
       const end = Math.max(
         0,
-        ...data.tracks.flatMap((t) =>
-          t.clips.map((c) => (c.startSample + c.durationSamples) / c.sampleRate)
-        )
+        ...data.tracks.flatMap((t) => t.clips.map((c) => c.start + c.duration))
       );
       expect(data.duration).toBe(end);
     }
@@ -166,14 +163,14 @@ describe('peaks and duration are derived from tracks (#692)', () => {
 
   it('keeps the other clips peak arrays when one clip is trimmed', async () => {
     const a = makeClip('a');
-    const b = makeClip('b', { startSample: SAMPLE_RATE * 2 });
+    const b = makeClip('b', { start: 2 });
     const c = makeClip('c');
     const { arrangement } = mount([makeTrack('t1', [a, b]), makeTrack('t2', [c])]);
     await waitFor(() => expect(latest().isReady).toBe(true));
     const before = latest().peaksDataArray;
 
     await act(async () => {
-      arrangement.trimClip('t1', 'a', 'right', SAMPLE_RATE / 2 - a.durationSamples);
+      arrangement.trimClip('t1', 'a', 'right', 0.5 - a.duration);
     });
     await waitFor(() => expect(latest().isReady).toBe(true));
     const after = latest().peaksDataArray;
@@ -224,7 +221,6 @@ describe('peaks and duration are derived from tracks (#692)', () => {
     const audioBuffer = {
       length: SAMPLE_RATE * 2,
       duration: 2,
-      sampleRate: SAMPLE_RATE,
       numberOfChannels: 1,
       getChannelData: () => new Float32Array(SAMPLE_RATE * 2),
     } as unknown as AudioBuffer;

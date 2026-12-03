@@ -61,13 +61,27 @@ export interface ClipPeaks {
   clipId: string;
   trackName: string;
   peaks: PeakData;
+  /**
+   * Where the clip starts on the timeline, in samples at the provider's rate
+   * (`useAudioSettings().sampleRate`): what the pixel math divides by
+   * `samplesPerPixel`. The clip itself holds seconds (`start`).
+   */
   startSample: number;
+  /** How long the clip is on the timeline, in samples at the provider's rate. */
   durationSamples: number;
   fadeIn?: Fade;
   fadeOut?: Fade;
   midiNotes?: MidiNoteData[];
+  /**
+   * The rate of the clip's source: its `AudioBuffer`'s, else its own
+   * pre-computed peaks', else the provider's. `offsetSamples` and
+   * `sourceSamples` are counted at it.
+   */
   sampleRate?: number;
+  /** Where in its source the clip starts playing, in samples at `sampleRate`. */
   offsetSamples?: number;
+  /** How much of its source the clip plays, in samples at `sampleRate`. */
+  sourceSamples?: number;
   /** The clip's linear gain — drawn into the waveform when
    *  `<WaveformTracks gainScaled />` is set. */
   gain?: number;
@@ -508,6 +522,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   const baseScale = useMemo(() => Math.min(...stableZoomLevels), [stableZoomLevels]);
   const view = useArrangementView(arrangement, {
     samplesPerPixel,
+    sampleRate,
     mono,
     baseScale,
     placeholderSampleRate: isSampleRateKnown ? sampleRate : null,

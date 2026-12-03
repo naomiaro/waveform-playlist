@@ -7,11 +7,10 @@ const SPP = 1000;
 
 const a: AudioClip = {
   id: 'a',
-  startSample: 0,
-  durationSamples: RATE,
-  offsetSamples: 0,
-  sampleRate: RATE,
-  sourceDurationSamples: 10 * RATE,
+  start: 0,
+  duration: 1,
+  offset: 0,
+  sourceDuration: 10,
   gain: 1,
 };
 
@@ -20,6 +19,7 @@ function moved(loading: LoadingClip, dx: number): number {
   const modifier = new ClipCollisionModifier({} as never, {
     tracks: () => [track],
     samplesPerPixel: SPP,
+    sampleRate: RATE,
   });
   const operation = {
     transform: { x: dx, y: 0 },

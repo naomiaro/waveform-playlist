@@ -110,11 +110,10 @@ function makeWaveformData(bins: number): WaveformData {
 function makeClip(id: string, overrides: Partial<AudioClip> = {}): AudioClip {
   return {
     id,
-    startSample: 0,
-    durationSamples: SAMPLE_RATE,
-    offsetSamples: 0,
-    sampleRate: SAMPLE_RATE,
-    sourceDurationSamples: SAMPLE_RATE * 2,
+    start: 0,
+    duration: 1,
+    offset: 0,
+    sourceDuration: 2,
     gain: 1,
     waveformData: makeWaveformData(400),
     ...overrides,
@@ -224,7 +223,7 @@ async function mount(initialTracks: ClipTrack[], { annotations = false } = {}) {
 
 function threeTracks() {
   const a = makeClip('a');
-  const b = makeClip('b', { startSample: SAMPLE_RATE * 2 });
+  const b = makeClip('b', { start: 2 });
   const c = makeClip('c');
   const d = makeClip('d');
   return {
@@ -302,7 +301,7 @@ describe('the shell and the channels follow only the groups they draw (#768)', (
 
     // The right edge of b moves in by half a second: its trim release.
     await act(async () => {
-      arrangement.trimClip('t1', 'b', 'right', -SAMPLE_RATE / 2);
+      arrangement.trimClip('t1', 'b', 'right', -0.5);
     });
     await waitFor(() => expect(probe.data.duration).toBeLessThan(before));
 
@@ -437,7 +436,7 @@ describe('visualization memo boundaries (#693)', () => {
     ]);
 
     await act(async () => {
-      arrangement.trimClip('t1', 'a', 'right', -SAMPLE_RATE / 2);
+      arrangement.trimClip('t1', 'a', 'right', -0.5);
     });
     await waitFor(() => expect(probe.data.isReady).toBe(true));
 
@@ -458,9 +457,9 @@ describe('visualization memo boundaries (#693)', () => {
       preview.publish({
         trackId: 't1',
         clipId: 'b',
-        startSample: SAMPLE_RATE * 2,
-        durationSamples: SAMPLE_RATE / 2,
-        offsetSamples: 0,
+        start: 2,
+        duration: SAMPLE_RATE / 2 / SAMPLE_RATE,
+        offset: 0,
       });
     });
 

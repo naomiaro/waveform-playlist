@@ -31,10 +31,9 @@ const TRACKS: ClipTrack[] = [
     clips: [
       {
         id: 'clip-1',
-        startSample: 0,
-        durationSamples: SAMPLE_RATE,
-        offsetSamples: 0,
-        sampleRate: SAMPLE_RATE,
+        start: 0,
+        duration: 1,
+        offset: 0,
       } as AudioClip,
     ],
     muted: false,

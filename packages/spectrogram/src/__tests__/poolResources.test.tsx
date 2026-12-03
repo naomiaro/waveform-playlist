@@ -39,7 +39,7 @@ const fake = vi.hoisted(() => ({
   }>,
   pools: [] as FakePool[],
   scrollContainerRef: { current: null },
-  view: { mono: false },
+  view: { mono: false, sampleRate: 48000 },
   zoom: { samplesPerPixel: 100 },
 }));
 
@@ -114,10 +114,9 @@ function makeBuffer(): AudioBuffer {
 function makeClip(id: string, audioBuffer: AudioBuffer): AudioClip {
   return {
     id,
-    startSample: 0,
-    offsetSamples: 0,
-    durationSamples: SAMPLE_RATE,
-    sampleRate: SAMPLE_RATE,
+    start: 0,
+    offset: 0,
+    duration: 1,
     audioBuffer,
   } as AudioClip;
 }

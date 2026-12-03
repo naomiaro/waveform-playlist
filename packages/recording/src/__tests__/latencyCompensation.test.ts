@@ -84,9 +84,10 @@ async function recordTake(input: TakeInput): Promise<TakeResult> {
   const clips = arrangement.getTracks()[0].clips as AudioClip[];
   const take = clips.find((c) => c.audioBuffer !== undefined);
   return {
-    startSample: take?.startSample ?? -1,
-    offsetSamples: take?.offsetSamples ?? -1,
-    durationSamples: take?.durationSamples ?? 0,
+    // The take's times are seconds; read back as samples of its buffer.
+    startSample: take ? Math.round(take.start * input.sampleRate) : -1,
+    offsetSamples: take ? Math.round(take.offset * input.sampleRate) : -1,
+    durationSamples: take ? Math.round(take.duration * input.sampleRate) : 0,
     discarded: take === undefined,
     error: result.current.error,
   };
@@ -185,11 +186,10 @@ describe('latency compensation', () => {
   it('a take started inside an existing clip lands where it was started', async () => {
     const existing: AudioClip = {
       id: 'existing',
-      startSample: 0,
-      durationSamples: 88200, // ends at 2s, later than the start of the take
-      offsetSamples: 0,
-      sampleRate: 44100,
-      sourceDurationSamples: 88200,
+      start: 0,
+      duration: 2, // ends later than the start of the take
+      offset: 0,
+      sourceDuration: 2,
       gain: 1,
     };
     const result = await recordTake({

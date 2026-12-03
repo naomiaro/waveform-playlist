@@ -92,11 +92,10 @@ function makeWaveformData(bins: number): WaveformData {
 function makeClip(id: string): AudioClip {
   return {
     id,
-    startSample: 0,
-    durationSamples: SAMPLE_RATE,
-    offsetSamples: 0,
-    sampleRate: SAMPLE_RATE,
-    sourceDurationSamples: SAMPLE_RATE * 2,
+    start: 0,
+    duration: 1,
+    offset: 0,
+    sourceDuration: 2,
     gain: 1,
     waveformData: makeWaveformData(400),
   } as AudioClip;

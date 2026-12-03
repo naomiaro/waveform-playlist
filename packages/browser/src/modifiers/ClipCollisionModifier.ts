@@ -20,7 +20,10 @@ interface ClipCollisionOptions {
    * rebuilt on every edit.
    */
   tracks: readonly ArrangementTrack[] | (() => readonly ArrangementTrack[]);
+  /** The zoom: samples of the view per pixel. */
   samplesPerPixel: number;
+  /** The view's sample rate (`useAudioSettings().sampleRate`): a pixel is `samplesPerPixel / sampleRate` seconds. */
+  sampleRate: number;
 }
 
 /**
@@ -38,6 +41,8 @@ export class ClipCollisionModifier extends Modifier<
   DragDropManager<any, any>,
   ClipCollisionOptions
 > {
+  private warnedNoSampleRate = false;
+
   apply(operation: DragOperation): { x: number; y: number } {
     const { transform, source } = operation;
 
@@ -56,7 +61,20 @@ export class ClipCollisionModifier extends Modifier<
     // Boundary trims: zero transform (the trim preview draws the clip)
     if (boundary) return { x: 0, y: 0 };
 
-    const { samplesPerPixel } = this.options;
+    const { samplesPerPixel, sampleRate } = this.options;
+    // No rate, no seconds per pixel: leave the drag alone (the arrangement
+    // constrains the move itself on release) and say so once.
+    if (!(sampleRate > 0)) {
+      if (!this.warnedNoSampleRate) {
+        this.warnedNoSampleRate = true;
+        console.warn(
+          '[waveform-playlist] ClipCollisionModifier needs a `sampleRate` option ' +
+            '(useAudioSettings().sampleRate): clip times are seconds, and a pixel is ' +
+            'samplesPerPixel / sampleRate seconds. The drag is not constrained while it is missing.'
+        );
+      }
+      return transform;
+    }
     const tracks =
       typeof this.options.tracks === 'function' ? this.options.tracks() : this.options.tracks;
     const track = trackOfDragData(tracks, data);
@@ -65,18 +83,18 @@ export class ClipCollisionModifier extends Modifier<
     const clip = track.clips.find((c): c is AudioClip => c.id === clipId && !isLoadingClip(c));
     if (!clip) return transform;
 
-    // Convert pixel delta to samples, constrain as moveClip will (loading
+    // Convert pixel delta to seconds, constrain as moveClip will (loading
     // clips are neighbours too), convert back
-    const deltaSamples = transform.x * samplesPerPixel;
-    const sortedClips = trackClipSpans(track.clips, clip.sampleRate);
+    const secondsPerPixel = samplesPerPixel / sampleRate;
+    const sortedClips = trackClipSpans(track.clips);
     const constrainedDelta = constrainClipDrag(
       clip,
-      deltaSamples,
+      transform.x * secondsPerPixel,
       sortedClips,
       sortedClips.indexOf(clip)
     );
 
-    return { x: constrainedDelta / samplesPerPixel, y: 0 };
+    return { x: constrainedDelta / secondsPerPixel, y: 0 };
   }
 
   static configure = configurator(ClipCollisionModifier);

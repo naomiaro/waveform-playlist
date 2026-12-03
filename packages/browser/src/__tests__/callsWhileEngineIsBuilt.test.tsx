@@ -36,15 +36,12 @@ import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import type { EditorEngine } from '@waveform-playlist/engine';
 import type { EffectsFunction } from '@waveform-playlist/playout';
 
-const SAMPLE_RATE = 48000;
-
 function makeTrack(id: string): ClipTrack {
   const clip = {
     id: `${id}-clip`,
-    startSample: 0,
-    durationSamples: 10 * SAMPLE_RATE,
-    offsetSamples: 0,
-    sampleRate: SAMPLE_RATE,
+    start: 0,
+    duration: 10,
+    offset: 0,
   } as AudioClip;
   return {
     id,

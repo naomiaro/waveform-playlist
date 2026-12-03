@@ -118,18 +118,23 @@ describe('placeholderPeaks', () => {
       const record = placeholderPeaks(clip, 'T', OPTIONS);
       const loaded = await loadedAtContextRate(clip, wd);
       expect(record).not.toBeNull();
-      expect(record!.sampleRate).toBe(CONTEXT_RATE);
-      expect(loaded.sampleRate).toBe(CONTEXT_RATE);
-      expect(record!.startSample).toBe(loaded.startSample);
-      expect(record!.offsetSamples).toBe(loaded.offsetSamples);
-      expect(Math.abs(record!.durationSamples - loaded.durationSamples)).toBeLessThanOrEqual(1);
-      // Drawn as the loaded clip will be: the same peaks, converted through
-      // the ratio of the two rates.
-      const drawn = clipPeaksFor(loaded, 'T', {
+      // The loaded clip's record, derived as the view derives it.
+      const loadedRecord = clipPeaksFor(loaded, 'T', {
         samplesPerPixel: OPTIONS.samplesPerPixel,
+        sampleRate: CONTEXT_RATE,
         mono: false,
         getGeneratedWaveformData: () => undefined,
-      }).clipPeaks.peaks;
+      }).clipPeaks;
+      expect(record!.sampleRate).toBe(CONTEXT_RATE);
+      expect(loadedRecord.sampleRate).toBe(CONTEXT_RATE);
+      expect(record!.startSample).toBe(loadedRecord.startSample);
+      expect(record!.offsetSamples).toBe(loadedRecord.offsetSamples);
+      expect(Math.abs(record!.durationSamples - loadedRecord.durationSamples)).toBeLessThanOrEqual(
+        1
+      );
+      // Drawn as the loaded clip will be: the same peaks, converted through
+      // the ratio of the two rates.
+      const drawn = loadedRecord.peaks;
       expect(record!.peaks.length).toBeGreaterThan(0);
       expect(record!.peaks.length).toBe(drawn.length);
       expect(Array.from(record!.peaks.data[0])).toEqual(Array.from(drawn.data[0]));

@@ -52,7 +52,8 @@ function dispatch(name: 'onDragStart' | 'onDragEnd', event: unknown) {
   act(() => startTransition(() => handler(event as never)));
 }
 
-const startOf = () => (arrangement.getTracks()[0].clips[0] as { startSample: number }).startSample;
+const startOf = () =>
+  Math.round((arrangement.getTracks()[0].clips[0] as { start: number }).start * 48000);
 
 async function mountWithOneStep() {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -68,7 +69,7 @@ async function mountWithOneStep() {
   );
   await waitFor(() => expect(ready).toBe(true));
   act(() => {
-    arrangement.moveClip('A', 'a1', 4800);
+    arrangement.moveClip('A', 'a1', 4800 / 48000);
   });
   expect(startOf()).toBe(4800);
   return view;

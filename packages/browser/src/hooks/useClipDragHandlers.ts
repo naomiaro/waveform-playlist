@@ -1,8 +1,9 @@
 import React from 'react';
 import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstract';
+import { clipEndUnits, clipTimeSeconds, clipTimeUnits } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
 import { trackClipSpans } from '@waveform-playlist/engine';
-import { calculateBoundaryTrim } from '../utils/boundaryTrim';
+import { calculateBoundaryTrim, trimmedTimes } from '../utils/boundaryTrim';
 import { loadedClipsOf } from '../utils/loadedTracks';
 import { trackOfDragData } from '../utils/clipDragData';
 import {
@@ -15,7 +16,8 @@ import {
 import type { TrimPreview } from '../providerInternals/useTrimPreview';
 
 interface UseClipDragHandlersOptions {
-  /** Optional function that snaps a sample position to the nearest grid position.
+  /** Optional function that snaps a sample position (samples at the provider's
+   *  rate, `useAudioSettings().sampleRate`) to the nearest grid position.
    *  Used for boundary trim snapping (move snapping is handled by the SnapToGridModifier). */
   snapSamplePosition?: (samplePosition: number) => number;
 }
@@ -33,7 +35,8 @@ interface ClipDragData {
   clipIndex: number;
 }
 
-type Geometry = Pick<AudioClip, 'startSample' | 'durationSamples' | 'offsetSamples'>;
+/** A clip's times, in seconds. */
+type Geometry = Pick<AudioClip, 'start' | 'duration' | 'offset'>;
 
 /** A boundary trim in progress: which clip, and its bounds when the drag started. */
 interface TrimDrag {
@@ -55,22 +58,11 @@ interface MoveDrag {
  * clip sits in it. `clips` is the array it was computed from.
  */
 function trimOrderFor(track: ArrangementTrack, clip: AudioClip) {
-  const sortedClips = trackClipSpans(track.clips, clip.sampleRate);
+  const sortedClips = trackClipSpans(track.clips);
   return { clips: track.clips, sortedClips, sortedIndex: sortedClips.indexOf(clip) };
 }
 
 type TrimOrder = ReturnType<typeof trimOrderFor>;
-
-/** The geometry of a clip whose `boundary` has moved by `delta` samples. */
-function trimmedGeometry(original: Geometry, boundary: Boundary, delta: number): Geometry {
-  return boundary === 'left'
-    ? {
-        startSample: original.startSample + delta,
-        durationSamples: original.durationSamples - delta,
-        offsetSamples: original.offsetSamples + delta,
-      }
-    : { ...original, durationSamples: original.durationSamples + delta };
-}
 
 interface ProposedTrim {
   drag: TrimDrag;
@@ -83,9 +75,10 @@ interface ProposedTrim {
 }
 
 /**
- * The trim delta, in whole samples, for a pointer `pixelDelta` from where the
- * drag started: constrained by the clip's neighbours and source, then with the
- * moved boundary's absolute position snapped to the grid.
+ * The trim delta, in seconds (a whole number of clip-time units), for a
+ * pointer `pixelDelta` from where the drag started: constrained by the clip's
+ * neighbours and source, then with the moved boundary's absolute position
+ * snapped to the grid. The snap function works in samples of the view.
  */
 function proposedTrimDelta({
   drag,
@@ -107,13 +100,15 @@ function proposedTrimDelta({
     sortedClips: order.sortedClips,
     sortedIndex: order.sortedIndex,
   });
+  // The moved edge, in units of the clip-time grid; snapped as a sample of the view.
+  const snapped = (units: number) =>
+    snap
+      ? clipTimeUnits(snap(Math.round(clipTimeSeconds(units) * sampleRate)) / sampleRate)
+      : units;
   if (boundary === 'left') {
-    const start = snap ? snap(trimmed.startSample) : trimmed.startSample;
-    return Math.floor(start - original.startSample);
+    return clipTimeSeconds(snapped(clipTimeUnits(trimmed.start)) - clipTimeUnits(original.start));
   }
-  const end = trimmed.startSample + trimmed.durationSamples;
-  const snappedEnd = snap ? snap(end) : end;
-  return Math.floor(snappedEnd - original.startSample - original.durationSamples);
+  return clipTimeSeconds(snapped(clipEndUnits(trimmed)) - clipEndUnits(original));
 }
 
 /**
@@ -149,6 +144,7 @@ function proposedTrimDelta({
  * ```tsx
  * const arrangement = useArrangement();
  * const { samplesPerPixel } = useZoom();
+ * const { sampleRate } = useAudioSettings();
  * const { onDragStart, onDragMove, onDragEnd } = useClipDragHandlers();
  * // Memoized, as ClipInteractionProvider does: an array built in the JSX is a
  * // new `modifiers` prop on every render.
@@ -156,9 +152,13 @@ function proposedTrimDelta({
  *   () => [
  *     RestrictToHorizontalAxis,
  *     // The arrangement's tracks: a move stops at a clip still loading (#859).
- *     ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel }),
+ *     ClipCollisionModifier.configure({
+ *       tracks: () => arrangement.getTracks(),
+ *       samplesPerPixel,
+ *       sampleRate,
+ *     }),
  *   ],
- *   [arrangement, samplesPerPixel]
+ *   [arrangement, samplesPerPixel, sampleRate]
  * );
  *
  * return (
@@ -194,7 +194,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
   // The trim in progress, with the clip's bounds at drag start (each move is
   // computed from them, never from the previous move).
   const trimDragRef = React.useRef<TrimDrag | null>(null);
-  // The delta (samples) of the last published preview: what the release sends.
+  // The delta (seconds) of the last published preview: what the release sends.
   const lastBoundaryDeltaRef = React.useRef(0);
   // The pointer's distance (px) from where the trim started, at the last
   // move: a change of the tracks under the drag recomputes the preview from
@@ -257,11 +257,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
         trackId: track.id,
         clipId: clip.id,
         boundary: data.boundary,
-        original: {
-          startSample: clip.startSample,
-          durationSamples: clip.durationSamples,
-          offsetSamples: clip.offsetSamples,
-        },
+        original: { start: clip.start, duration: clip.duration, offset: clip.offset },
       };
       trimOrderRef.current = trimOrderFor(track, clip);
     },
@@ -315,7 +311,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       const next: TrimPreview = {
         trackId: drag.trackId,
         clipId: drag.clipId,
-        ...trimmedGeometry(drag.original, drag.boundary, delta),
+        ...trimmedTimes(drag.original, drag.boundary, delta),
       };
       preview?.publish(next);
     },
@@ -390,8 +386,8 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       }
 
       // Clip move: transform.x is modifier-constrained, cached as a plain
-      // object in the snapshot.
-      const sampleDelta = event.operation.transform.x * samplesPerPixel;
+      // object in the snapshot. Whole samples of the view, as seconds.
+      const moveDelta = Math.floor(event.operation.transform.x * samplesPerPixel) / sampleRate;
       const tracks = arrangement.getTracks();
       // The clip and track picked up at drag start, never the clip the drop's
       // data names: the row can have changed under the drag (a clip arriving
@@ -414,10 +410,10 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
           `[waveform-playlist] The move was dropped: track "${track.id}" has no clip "${clipId}".`
         );
       } else {
-        arrangement.moveClip(track.id, clipId, Math.floor(sampleDelta));
+        arrangement.moveClip(track.id, clipId, moveDelta);
       }
     },
-    [samplesPerPixel, arrangement, preview, commitTrim, endGuard]
+    [samplesPerPixel, sampleRate, arrangement, preview, commitTrim, endGuard]
   );
 
   return {

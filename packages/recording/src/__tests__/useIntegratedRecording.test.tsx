@@ -271,11 +271,10 @@ describe('useIntegratedRecording', () => {
   it('punch-in: recorded clip lands at the playhead and replaces overlapped content (#579)', async () => {
     const existingClip: AudioClip = {
       id: 'existing',
-      startSample: 0,
-      durationSamples: 2048,
-      offsetSamples: 0,
-      sampleRate: 48000,
-      sourceDurationSamples: 2048,
+      start: 0,
+      duration: 2048 / 48000,
+      offset: 0,
+      sourceDuration: 2048 / 48000,
       gain: 1,
     };
     const arrangement = arrangementOf([makeTrack('track-1', [existingClip])]);
@@ -293,13 +292,15 @@ describe('useIntegratedRecording', () => {
     const carved = clips.find((c) => c.id === 'existing')!;
 
     // The take lands AT the playhead (0), not clamped past the existing clip
-    expect(recorded.startSample).toBe(0);
-    expect(recorded.durationSamples).toBe(1024);
+    expect(recorded.start).toBe(0);
+    expect(recorded.duration).toBe(1024 / 48000);
+    // #913: the take's source is its whole buffer, in seconds.
+    expect(recorded.sourceDuration).toBe(1024 / 48000);
 
     // The overlapped head of the existing clip is carved away
-    expect(carved.startSample).toBe(1024);
-    expect(carved.offsetSamples).toBe(1024);
-    expect(carved.durationSamples).toBe(1024);
+    expect(carved.start).toBe(1024 / 48000);
+    expect(carved.offset).toBe(1024 / 48000);
+    expect(carved.duration).toBe(1024 / 48000);
   });
 
   it('finalizes the clip against the latest tracks (concurrent edits survive the stop handshake)', async () => {

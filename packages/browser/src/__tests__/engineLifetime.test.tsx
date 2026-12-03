@@ -168,7 +168,7 @@ describe('useEngineLifetime', () => {
     await act(flush);
     // As after a first play: the next engine needs its own init().
     harness.lifetime.audioInitializedRef.current = true;
-    arrangement.moveClip('A', 'a1', 1000);
+    arrangement.moveClip('A', 'a1', 1000 / 48000);
     arrangement.setTrackVolume('B', 0.25);
     const tracks = arrangement.getTracks();
     const mixer = arrangement.getMixer();
@@ -201,7 +201,7 @@ describe('useEngineLifetime', () => {
     arrangement.undo();
     expect(arrangement.getMixer().get('B')?.volume).toBe(1);
     arrangement.undo();
-    expect(arrangement.getTracks()[0].clips[0]).toMatchObject({ startSample: 0 });
+    expect(arrangement.getTracks()[0].clips[0]).toMatchObject({ start: 0 });
     expect(contextWarnings()).toEqual([]);
   });
 
@@ -671,7 +671,7 @@ describe('useEngineLifetime', () => {
     const view = render(ui('visible'));
     await act(flush);
     expect(loads.calls).toHaveLength(1);
-    arrangement.moveClip('A', 'a1', 1000);
+    arrangement.moveClip('A', 'a1', 1000 / 48000);
     const tracks = arrangement.getTracks();
 
     view.rerender(ui('hidden'));

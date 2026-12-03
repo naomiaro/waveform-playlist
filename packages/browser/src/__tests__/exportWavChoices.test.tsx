@@ -13,6 +13,10 @@ const built = vi.hoisted(() => ({
   gains: [] as unknown[],
   fadeCalls: [] as string[],
   downloads: [] as string[],
+  /** The arguments of each `Player.start`: when, offset, duration. */
+  starts: [] as number[][],
+  /** The length in seconds each render was asked for. */
+  durations: [] as number[],
   /** When true, each render waits until its resolver in `held` is called. */
   hold: false,
   held: [] as Array<() => void>,
@@ -49,7 +53,9 @@ vi.mock('tone', () => {
     }
   }
   class Player extends Node {
-    start() {}
+    start(...args: number[]) {
+      built.starts.push(args);
+    }
   }
   class ToneAudioBuffer {}
   return { Volume, Gain, Player, ToneAudioBuffer, connect: () => {} };
@@ -58,7 +64,8 @@ vi.mock('@waveform-playlist/playout', () => ({
   getGlobalAudioContext: () => ({ sampleRate: 48000 }),
 }));
 vi.mock('../utils/renderToneOffline', () => ({
-  renderToneOffline: async (build: (context: unknown) => Promise<void>) => {
+  renderToneOffline: async (build: (context: unknown) => Promise<void>, duration: number) => {
+    built.durations.push(duration);
     if (built.hold) {
       await new Promise<void>((resolve) => built.held.push(resolve));
     }
@@ -92,10 +99,9 @@ function track(id: string, fields: Partial<ClipTrack> = {}, clip: Partial<AudioC
     clips: [
       {
         id: id + '-clip',
-        startSample: 0,
-        durationSamples: RATE,
-        offsetSamples: 0,
-        sampleRate: RATE,
+        start: 0,
+        duration: 1,
+        offset: 0,
         gain: 1,
         audioBuffer,
         ...clip,
@@ -121,6 +127,8 @@ afterEach(() => {
   built.volumesDb.length = 0;
   built.gains.length = 0;
   built.fadeCalls.length = 0;
+  built.starts.length = 0;
+  built.durations.length = 0;
   built.downloads.length = 0;
   built.hold = false;
   built.held.length = 0;
@@ -295,6 +303,32 @@ describe('fades and effect chains', () => {
     });
     expect(trackChain).toHaveBeenCalledTimes(1);
     expect(trackChain.mock.lastCall?.[2]).toBe(true);
+  });
+});
+
+// #913, #1059: a clip's times are seconds, whatever rate its buffer is at.
+describe('a clip whose buffer is at another rate than the context', () => {
+  it('is scheduled at its start, offset and duration in seconds', async () => {
+    const { result } = renderHook(() => useExportWav());
+    const audioBuffer = { numberOfChannels: 1, sampleRate: 44100, length: 88200, duration: 2 };
+    const tracks = [
+      track(
+        'A',
+        {},
+        {
+          audioBuffer: audioBuffer as unknown as AudioBuffer,
+          start: 4,
+          duration: 0.5,
+          offset: 0.25,
+        }
+      ),
+    ];
+    await act(async () => {
+      await result.current.exportWav(tracks, [state()], { autoDownload: false });
+    });
+    expect(built.starts).toEqual([[4, 0.25, 0.5]]);
+    // The end of the last clip plus the 0.1 s tail.
+    expect(built.durations).toEqual([4.6]);
   });
 });
 

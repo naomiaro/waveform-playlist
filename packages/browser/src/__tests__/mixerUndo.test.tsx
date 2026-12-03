@@ -32,16 +32,13 @@ if (typeof globalThis.requestAnimationFrame === 'undefined') {
   globalThis.cancelAnimationFrame = (id: number) => clearTimeout(id);
 }
 
-const RATE = 48000;
-
 function makeTrack(id: string): ArrangementTrack {
   const clip: AudioClip = {
     id: id + '-clip',
-    startSample: 0,
-    durationSamples: RATE,
-    offsetSamples: 0,
-    sampleRate: RATE,
-    sourceDurationSamples: RATE,
+    start: 0,
+    duration: 1,
+    offset: 0,
+    sourceDuration: 1,
     gain: 1,
   };
   return {

@@ -1,7 +1,8 @@
 // An arrangement's tracks without their loading clips (#812): what the
 // provider publishes as `useTimeline().tracks`.
 import { describe, it, expect } from 'vitest';
-import { createClip, createTrack } from '@waveform-playlist/core';
+import { createTrack } from '@waveform-playlist/core';
+import { sampleClip } from '../../__tests__/helpers/samples';
 import type { ArrangementTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
 import { EMPTY_LOADED_TRACKS, loadedTracks } from '../loadedTracks';
 
@@ -9,7 +10,7 @@ const RATE = 48000;
 
 function clip(id: string, startSample: number): AudioClip {
   return {
-    ...createClip({
+    ...sampleClip({
       startSample,
       durationSamples: RATE,
       offsetSamples: 0,

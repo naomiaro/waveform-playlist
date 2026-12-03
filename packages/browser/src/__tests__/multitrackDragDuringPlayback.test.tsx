@@ -40,11 +40,10 @@ const SECONDS = 20;
 function makeTrack(id: string): ClipTrack {
   const clip = {
     id: id + '-clip',
-    startSample: 0,
-    durationSamples: SAMPLE_RATE * SECONDS,
-    offsetSamples: 0,
-    sampleRate: SAMPLE_RATE,
-    sourceDurationSamples: SAMPLE_RATE * SECONDS,
+    start: 0,
+    duration: SECONDS,
+    offset: 0,
+    sourceDuration: SECONDS,
   } as AudioClip;
   return {
     id,

@@ -116,11 +116,10 @@ function makeTrack(id: string): ClipTrack {
   for (let i = 0; i < 400; i++) data.push(-(i % 100), i % 100);
   const clip = {
     id: `${id}-clip`,
-    startSample: 0,
-    durationSamples: SAMPLE_RATE,
-    offsetSamples: 0,
-    sampleRate: SAMPLE_RATE,
-    sourceDurationSamples: SAMPLE_RATE * 2,
+    start: 0,
+    duration: 1,
+    offset: 0,
+    sourceDuration: 2,
     gain: 1,
     waveformData: WaveformData.create({
       version: 2,

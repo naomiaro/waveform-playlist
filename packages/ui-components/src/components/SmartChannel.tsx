@@ -30,7 +30,8 @@ export interface SmartChannelProps {
   /** Counterpart for chunk unmount / unmount. */
   spectrogramOnCanvasUnregister?: (canvasId: string) => void;
   /**
-   * The range of the audio the spectrogram is drawn for, in samples: where
+   * The range of the audio the spectrogram is drawn for, in samples of the
+   * clip's own audio buffer (its rate, not the view's): where
    * the drawn clip starts in its audio and how much it covers. Its canvases
    * register with it (see `SpectrogramChannel`). Omitted: the clip's own.
    */

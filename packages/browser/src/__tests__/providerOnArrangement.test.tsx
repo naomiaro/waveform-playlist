@@ -139,7 +139,8 @@ function moveClipByDrag(trackIndex: number, clipId: string, pixels: number) {
 const ONE_SECOND_PX = RATE / SAMPLES_PER_PIXEL;
 
 function startOf(trackIndex: number, clipId: string): number | undefined {
-  return probe.timeline.tracks[trackIndex].clips.find((c) => c.id === clipId)?.startSample;
+  const start = probe.timeline.tracks[trackIndex].clips.find((c) => c.id === clipId)?.start;
+  return start === undefined ? undefined : Math.round(start * RATE);
 }
 
 async function ready() {
@@ -364,7 +365,7 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
     const sent = rebuilt.calls.find((call) => call.method === 'setTracks')?.args[0] as
       | ArrangementTrack[]
       | undefined;
-    expect((sent?.[0].clips[0] as AudioClip).startSample).toBe(RATE);
+    expect((sent?.[0].clips[0] as AudioClip).start).toBe(1);
     expect(sent?.[0].volume).toBe(1);
 
     await act(async () => {

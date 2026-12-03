@@ -73,7 +73,7 @@ vi.mock('@waveform-playlist/browser', () => ({
     return children;
   },
   usePlaybackControls: () => ({ scrollContainerRef: { current: null } }),
-  useAudioSettings: () => ({ mono: false }),
+  useAudioSettings: () => ({ mono: false, sampleRate: 48000 }),
   useZoom: () => ({ samplesPerPixel: 100 }),
   useTimeline: () => fake.timeline,
   // One object, as the real hook returns.
@@ -97,10 +97,9 @@ function stereoBuffer(): AudioBuffer {
 function clip(id: string, audioBuffer: AudioBuffer, offsetSamples = 0): AudioClip {
   return {
     id,
-    startSample: 0,
-    offsetSamples,
-    durationSamples: SAMPLE_RATE / 2,
-    sampleRate: SAMPLE_RATE,
+    start: 0,
+    offset: offsetSamples / SAMPLE_RATE,
+    duration: 0.5,
     audioBuffer,
   } as AudioClip;
 }

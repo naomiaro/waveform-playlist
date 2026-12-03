@@ -34,6 +34,8 @@ import { timelineDuration } from '../utils/timelineDuration';
 
 export interface ArrangementViewOptions {
   samplesPerPixel: number;
+  /** The provider's sample rate: the rate the clips' timeline samples are derived at. */
+  sampleRate: number;
   mono: boolean;
   /** The finest zoom level: the scale the worker generates peaks at. */
   baseScale: number;
@@ -195,7 +197,7 @@ export function useArrangementView(
   arrangement: Arrangement,
   options: ArrangementViewOptions
 ): ArrangementView {
-  const { samplesPerPixel, mono, baseScale, placeholderSampleRate } = options;
+  const { samplesPerPixel, sampleRate, mono, baseScale, placeholderSampleRate } = options;
   const arrangementTracks = useArrangementTracks(arrangement);
   const mixer = useArrangementValue(arrangement, readMixer);
   const recordingTrackIds = useArrangementValue(arrangement, readRecordingTrackIds);
@@ -213,8 +215,8 @@ export function useArrangementView(
 
   const { getWaveformData, version } = useWaveformDataCache(tracks, baseScale);
   const peaksOptions = useMemo<DerivePeaksOptions>(
-    () => ({ samplesPerPixel, mono, getGeneratedWaveformData: getWaveformData }),
-    [samplesPerPixel, mono, getWaveformData]
+    () => ({ samplesPerPixel, sampleRate, mono, getGeneratedWaveformData: getWaveformData }),
+    [samplesPerPixel, sampleRate, mono, getWaveformData]
   );
 
   const peaksCacheRef = useRef<PeaksCache>(EMPTY_PEAKS_CACHE);

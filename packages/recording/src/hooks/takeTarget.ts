@@ -114,9 +114,8 @@ export function takeNotSaved(trackId: string, refusal: unknown): Error {
  * whose clips do).
  */
 export function withTake(track: ArrangementTrack, take: AudioClip): ArrangementTrack {
-  const end = take.startSample + take.durationSamples;
   return {
     ...track,
-    clips: [...carveTrackClipRange(track.clips, take.startSample, end, take.sampleRate), take],
+    clips: [...carveTrackClipRange(track.clips, take.start, take.start + take.duration), take],
   };
 }

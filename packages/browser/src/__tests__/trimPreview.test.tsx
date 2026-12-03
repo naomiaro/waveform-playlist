@@ -11,7 +11,12 @@ import './jsdom-polyfills'; // must be first — sets globals the import graph n
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, renderHook, act, waitFor, cleanup } from '@testing-library/react';
 import React, { startTransition, use } from 'react';
-import { createValueSource, isLoadingClip } from '@waveform-playlist/core';
+import {
+  clipTimeSeconds,
+  clipTimeUnits,
+  createValueSource,
+  isLoadingClip,
+} from '@waveform-playlist/core';
 import type { ArrangementTrack, ClipTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
 import type {
   Arrangement,
@@ -101,6 +106,7 @@ import { ComposedWaveform } from './testCompositions';
 import {
   SAMPLE_RATE,
   SPP,
+  inSamples,
   SOURCE_SECONDS,
   makeWaveformData,
   initialTracks,
@@ -254,7 +260,7 @@ describe('a trim previews in the view (#812)', () => {
 
     dispatch('onDragStart', trimEvent(0));
     dispatch('onDragMove', trimEvent(10));
-    expect(probe.preview()).toEqual({
+    expect(inSamples(probe.preview())).toEqual({
       trackId: 't1',
       clipId: 'b',
       startSample: 2 * SAMPLE_RATE + 10 * SPP,
@@ -264,12 +270,12 @@ describe('a trim previews in the view (#812)', () => {
     const first = probe.preview();
     dispatch('onDragMove', trimEvent(20));
     expect(probe.preview()).not.toBe(first);
-    expect(probe.preview()?.startSample).toBe(2 * SAMPLE_RATE + 20 * SPP);
+    expect(inSamples(probe.preview())?.startSample).toBe(2 * SAMPLE_RATE + 20 * SPP);
 
     expect(tracksChanged).not.toHaveBeenCalled();
     for (const spy of Object.values(writes)) expect(spy).not.toHaveBeenCalled();
     // The tracks the provider holds are the ones from before the drag.
-    expect(clipOf(probe.timeline.tracks, 'b')?.startSample).toBe(2 * SAMPLE_RATE);
+    expect(inSamples(clipOf(probe.timeline.tracks, 'b'))?.startSample).toBe(2 * SAMPLE_RATE);
     // The dragged clip is drawn where the preview says.
     expect(counts.clipProps.b).toEqual({
       startSample: 2 * SAMPLE_RATE + 20 * SPP,
@@ -301,11 +307,11 @@ describe('a trim previews in the view (#812)', () => {
     dispatch('onDragEnd', trimEvent(25));
 
     expect(writes.trimClip).toHaveBeenCalledTimes(1);
-    expect(writes.trimClip).toHaveBeenCalledWith('t1', 'b', 'left', 25 * SPP);
+    expect(writes.trimClip).toHaveBeenCalledWith('t1', 'b', 'left', (25 * SPP) / SAMPLE_RATE);
     expect(probe.preview()).toBeNull();
     expect(tracksChanged).toHaveBeenCalledTimes(1);
     const committed = clipOf(tracksChanged.mock.calls[0][0] as ClipTrack[], 'b');
-    expect(committed).toMatchObject({
+    expect(inSamples(committed)).toMatchObject({
       startSample: 2 * SAMPLE_RATE + 25 * SPP,
       durationSamples: SAMPLE_RATE - 25 * SPP,
       offsetSamples: SAMPLE_RATE + 25 * SPP,
@@ -355,7 +361,7 @@ describe('a trim previews in the view (#812)', () => {
     dispatch('onDragMove', trimEvent(-30));
 
     const preview = probe.preview() as TrimPreview;
-    expect(preview).toMatchObject({
+    expect(inSamples(preview)).toMatchObject({
       startSample: 2 * SAMPLE_RATE - 30 * SPP,
       durationSamples: SAMPLE_RATE + 30 * SPP,
       offsetSamples: SAMPLE_RATE - 30 * SPP,
@@ -364,19 +370,24 @@ describe('a trim previews in the view (#812)', () => {
     const expected = clipPeaksFor(
       {
         ...b,
-        startSample: preview.startSample,
-        durationSamples: preview.durationSamples,
-        offsetSamples: preview.offsetSamples,
+        start: preview.start,
+        duration: preview.duration,
+        offset: preview.offset,
       },
       't1',
-      { samplesPerPixel: SPP, mono: false, getGeneratedWaveformData: () => undefined }
+      {
+        samplesPerPixel: SPP,
+        sampleRate: SAMPLE_RATE,
+        mono: false,
+        getGeneratedWaveformData: () => undefined,
+      }
     ).clipPeaks;
 
     expect(counts.clipProps.b).toEqual({
-      startSample: preview.startSample,
-      durationSamples: preview.durationSamples,
+      startSample: inSamples(preview).startSample,
+      durationSamples: inSamples(preview).durationSamples,
     });
-    expect(counts.channel.b.clipOffsetSeconds).toBe(preview.offsetSamples / SAMPLE_RATE);
+    expect(counts.channel.b.clipOffsetSeconds).toBe(preview.offset);
     expect(counts.channel.b.data).toEqual(expected.peaks.data[0]);
     expect(counts.channel.b.data).not.toEqual(committedPeaks);
   });
@@ -400,7 +411,7 @@ describe('a trim previews in the view (#812)', () => {
     expect(engine()).toBe(engineBefore);
     tracksChanged.mockClear();
 
-    expect(probe.preview()?.startSample).toBe(2 * SAMPLE_RATE + 10 * SPP);
+    expect(inSamples(probe.preview())?.startSample).toBe(2 * SAMPLE_RATE + 10 * SPP);
     expect(counts.clipProps.b.startSample).toBe(2 * SAMPLE_RATE + 10 * SPP);
 
     dispatch('onDragMove', trimEvent(40));
@@ -411,11 +422,11 @@ describe('a trim previews in the view (#812)', () => {
     expect(tracksChanged).toHaveBeenCalledTimes(1);
     const tracks = probe.timeline.tracks;
     expect(clipOf(tracks, 'b')).toMatchObject({
-      startSample: previewed.startSample,
-      durationSamples: previewed.durationSamples,
-      offsetSamples: previewed.offsetSamples,
+      start: previewed.start,
+      duration: previewed.duration,
+      offset: previewed.offset,
     });
-    expect(previewed.startSample).toBe(2 * SAMPLE_RATE + 40 * SPP);
+    expect(inSamples(previewed).startSample).toBe(2 * SAMPLE_RATE + 40 * SPP);
     // The clip whose peaks arrived is still there, with them.
     expect(clipOf(tracks, 'a')?.waveformData).toBe(waveformData);
   });
@@ -429,13 +440,15 @@ describe('a trim previews in the view (#812)', () => {
     dispatch('onDragEnd', moveEvent(50));
 
     expect(writes.moveClip).toHaveBeenCalledTimes(1);
-    expect(writes.moveClip).toHaveBeenCalledWith('t1', 'b', 50 * SPP);
+    expect(writes.moveClip).toHaveBeenCalledWith('t1', 'b', (50 * SPP) / SAMPLE_RATE);
     expect(writes.beginTransaction).not.toHaveBeenCalled();
     expect(writes.commitTransaction).not.toHaveBeenCalled();
     expect(writes.abortTransaction).not.toHaveBeenCalled();
     expect(probe.preview()).toBeNull();
     expect(tracksChanged).toHaveBeenCalledTimes(1);
-    expect(clipOf(probe.timeline.tracks, 'b')?.startSample).toBe(2 * SAMPLE_RATE + 50 * SPP);
+    expect(inSamples(clipOf(probe.timeline.tracks, 'b'))?.startSample).toBe(
+      2 * SAMPLE_RATE + 50 * SPP
+    );
   });
 
   it('a cancelled move changes no track', async () => {
@@ -448,7 +461,7 @@ describe('a trim previews in the view (#812)', () => {
 
     for (const spy of Object.values(writes)) expect(spy).not.toHaveBeenCalled();
     expect(tracksChanged).not.toHaveBeenCalled();
-    expect(clipOf(probe.timeline.tracks, 'b')?.startSample).toBe(2 * SAMPLE_RATE);
+    expect(inSamples(clipOf(probe.timeline.tracks, 'b'))?.startSample).toBe(2 * SAMPLE_RATE);
   });
 
   it('a move whose track is gone changes no track', async () => {
@@ -530,11 +543,10 @@ describe('a trim previews in the view (#812)', () => {
 function hookClip(id: string, startSample: number, durationSamples: number): AudioClip {
   return {
     id,
-    startSample,
-    durationSamples,
-    offsetSamples: SAMPLE_RATE,
-    sourceDurationSamples: durationSamples + 4 * SAMPLE_RATE,
-    sampleRate: SAMPLE_RATE,
+    start: startSample / SAMPLE_RATE,
+    duration: durationSamples / SAMPLE_RATE,
+    offset: 1,
+    sourceDuration: (durationSamples + 4 * SAMPLE_RATE) / SAMPLE_RATE,
   } as AudioClip;
 }
 
@@ -611,7 +623,7 @@ function renderHandlers(
     act(() => handlers.onDragMove(hookTrimEvent(dx, boundary)));
     const preview = handle.source.getSnapshot();
     act(() => handlers.onDragEnd(hookTrimEvent(dx, boundary, true)));
-    return preview as TrimPreview;
+    return inSamples(preview as TrimPreview);
   };
   const release = (dx: number, boundary: Boundary = 'left') => {
     const handlers = hook.result.current;
@@ -619,7 +631,7 @@ function renderHandlers(
     act(() => handlers.onDragMove(hookTrimEvent(dx, boundary)));
     const preview = handle.source.getSnapshot();
     act(() => handlers.onDragEnd(hookTrimEvent(dx, boundary)));
-    return preview as TrimPreview;
+    return inSamples(preview as TrimPreview);
   };
   return { drag, release, engine, handle };
 }
@@ -657,19 +669,24 @@ describe('the preview is computed as the release commits', () => {
     // The arrangement allows at most 0.1 s of a trim, either way.
     const limit = SAMPLE_RATE / 10;
     const { release, engine } = renderHandlers({
-      constrainTrimDelta: (delta) => Math.max(-limit, Math.min(limit, delta)),
+      constrainTrimDelta: (delta) => Math.max(-0.1, Math.min(0.1, delta)),
     });
 
     // 10 px is 0.21 s, which the track allows.
     const preview = release(-10);
-    expect(engine.constrainTrimDelta).toHaveBeenLastCalledWith('track-1', 'b', 'left', -10 * SPP);
+    expect(engine.constrainTrimDelta).toHaveBeenLastCalledWith(
+      'track-1',
+      'b',
+      'left',
+      (-10 * SPP) / SAMPLE_RATE
+    );
     expect(preview).toMatchObject({
       startSample: SAMPLE_RATE - limit,
       durationSamples: SAMPLE_RATE + limit,
       offsetSamples: SAMPLE_RATE - limit,
     });
     expect(engine.trimClip).toHaveBeenCalledTimes(1);
-    expect(engine.trimClip).toHaveBeenCalledWith('track-1', 'b', 'left', -limit);
+    expect(engine.trimClip).toHaveBeenCalledWith('track-1', 'b', 'left', -0.1);
   });
 });
 
@@ -701,7 +718,8 @@ describe('a trim next to a clip still loading (#859)', () => {
     await mount(withLoading());
     dispatch('onDragStart', trimEvent(0));
     dispatch('onDragMove', trimEvent(-1000));
-    expect(probe.preview()?.startSample).toBe(U_START + 1);
+    // A clip of unknown length holds one unit of the clip-time grid.
+    expect(probe.preview()?.start).toBe(clipTimeSeconds(clipTimeUnits(1.2) + 1));
   });
 
   it('a change that does not move the limit publishes no new preview (#859 review)', async () => {
@@ -718,15 +736,17 @@ describe('a trim next to a clip still loading (#859)', () => {
     await mount(withLoading(), singleAdapter(), load.loadSource);
     dispatch('onDragStart', trimEvent(0));
     dispatch('onDragMove', trimEvent(-1000));
-    expect(probe.preview()?.startSample).toBe(U_START + 1);
+    expect(probe.preview()?.start).toBe(clipTimeSeconds(clipTimeUnits(1.2) + 1));
 
     // U turns out to be half a second long: b's edge now stops at 1.7 s,
     // and no pointer move follows.
     await act(async () => load.arrive());
-    await waitFor(() => expect(probe.preview()?.startSample).toBe(U_START + SAMPLE_RATE / 2));
+    await waitFor(() =>
+      expect(inSamples(probe.preview())?.startSample).toBe(U_START + SAMPLE_RATE / 2)
+    );
 
     dispatch('onDragEnd', trimEvent(-1000));
     const b = clipOf(arrangement.getTracks() as ClipTrack[], 'b');
-    expect(b?.startSample).toBe(U_START + SAMPLE_RATE / 2);
+    expect(inSamples(b)?.startSample).toBe(U_START + SAMPLE_RATE / 2);
   });
 });

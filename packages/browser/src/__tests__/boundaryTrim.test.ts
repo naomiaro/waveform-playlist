@@ -1,23 +1,38 @@
 import { describe, it, expect } from 'vitest';
 import type { AudioClip } from '@waveform-playlist/core';
 import { calculateBoundaryTrim } from '../utils/boundaryTrim';
+import type { CalculateBoundaryTrimParams } from '../utils/boundaryTrim';
+import { sampleClip, toSamples } from './helpers/samples';
 
 const SAMPLE_RATE = 44100;
 const SAMPLES_PER_PIXEL = 1000;
 
-function makeClip(
-  overrides: Partial<AudioClip> & {
-    id: string;
-    startSample: number;
-    durationSamples: number;
-  }
-): AudioClip {
+// The cases count in whole samples at SAMPLE_RATE; clips and results hold seconds.
+function makeClip(overrides: {
+  id: string;
+  startSample: number;
+  durationSamples: number;
+  offsetSamples?: number;
+  sourceDurationSamples?: number;
+}): AudioClip {
   return {
-    offsetSamples: 0,
-    sampleRate: SAMPLE_RATE,
-    sourceDurationSamples: 441000, // 10 seconds of audio
-    gain: 1,
-    ...overrides,
+    ...sampleClip({
+      offsetSamples: 0,
+      sourceDurationSamples: 441000, // 10 seconds of audio
+      sampleRate: SAMPLE_RATE,
+      ...overrides,
+    }),
+    id: overrides.id,
+  };
+}
+
+/** `calculateBoundaryTrim`, with its result read back as samples at SAMPLE_RATE. */
+function trimInSamples(params: CalculateBoundaryTrimParams) {
+  const result = calculateBoundaryTrim(params);
+  return {
+    startSample: toSamples(result.start, SAMPLE_RATE),
+    durationSamples: toSamples(result.duration, SAMPLE_RATE),
+    offsetSamples: toSamples(result.offset, SAMPLE_RATE),
   };
 }
 
@@ -26,12 +41,12 @@ describe('calculateBoundaryTrim', () => {
     it('left boundary with zero delta', () => {
       const clip = makeClip({ id: 'c1', startSample: 44100, durationSamples: 88200 });
       const originalClip = {
-        startSample: clip.startSample,
-        durationSamples: clip.durationSamples,
-        offsetSamples: clip.offsetSamples,
+        start: clip.start,
+        duration: clip.duration,
+        offset: clip.offset,
       };
 
-      const result = calculateBoundaryTrim({
+      const result = trimInSamples({
         originalClip,
         clip,
         pixelDelta: 0,
@@ -42,20 +57,20 @@ describe('calculateBoundaryTrim', () => {
         sortedIndex: 0,
       });
 
-      expect(result.startSample).toBe(originalClip.startSample);
-      expect(result.durationSamples).toBe(originalClip.durationSamples);
-      expect(result.offsetSamples).toBe(originalClip.offsetSamples);
+      expect(result.startSample).toBe(toSamples(originalClip.start, SAMPLE_RATE));
+      expect(result.durationSamples).toBe(toSamples(originalClip.duration, SAMPLE_RATE));
+      expect(result.offsetSamples).toBe(toSamples(originalClip.offset, SAMPLE_RATE));
     });
 
     it('right boundary with zero delta', () => {
       const clip = makeClip({ id: 'c1', startSample: 44100, durationSamples: 88200 });
       const originalClip = {
-        startSample: clip.startSample,
-        durationSamples: clip.durationSamples,
-        offsetSamples: clip.offsetSamples,
+        start: clip.start,
+        duration: clip.duration,
+        offset: clip.offset,
       };
 
-      const result = calculateBoundaryTrim({
+      const result = trimInSamples({
         originalClip,
         clip,
         pixelDelta: 0,
@@ -66,9 +81,9 @@ describe('calculateBoundaryTrim', () => {
         sortedIndex: 0,
       });
 
-      expect(result.startSample).toBe(originalClip.startSample);
-      expect(result.durationSamples).toBe(originalClip.durationSamples);
-      expect(result.offsetSamples).toBe(originalClip.offsetSamples);
+      expect(result.startSample).toBe(toSamples(originalClip.start, SAMPLE_RATE));
+      expect(result.durationSamples).toBe(toSamples(originalClip.duration, SAMPLE_RATE));
+      expect(result.offsetSamples).toBe(toSamples(originalClip.offset, SAMPLE_RATE));
     });
   });
 
@@ -81,13 +96,13 @@ describe('calculateBoundaryTrim', () => {
         offsetSamples: 0,
       });
       const originalClip = {
-        startSample: clip.startSample,
-        durationSamples: clip.durationSamples,
-        offsetSamples: clip.offsetSamples,
+        start: clip.start,
+        duration: clip.duration,
+        offset: clip.offset,
       };
 
       // Drag right by 10 pixels = 10000 samples
-      const result = calculateBoundaryTrim({
+      const result = trimInSamples({
         originalClip,
         clip,
         pixelDelta: 10,
@@ -111,13 +126,13 @@ describe('calculateBoundaryTrim', () => {
         offsetSamples: 44100,
       });
       const originalClip = {
-        startSample: clip.startSample,
-        durationSamples: clip.durationSamples,
-        offsetSamples: clip.offsetSamples,
+        start: clip.start,
+        duration: clip.duration,
+        offset: clip.offset,
       };
 
       // Drag left by 10 pixels = -10000 samples
-      const result = calculateBoundaryTrim({
+      const result = trimInSamples({
         originalClip,
         clip,
         pixelDelta: -10,
@@ -143,13 +158,13 @@ describe('calculateBoundaryTrim', () => {
         offsetSamples: 0,
       });
       const originalClip = {
-        startSample: clip.startSample,
-        durationSamples: clip.durationSamples,
-        offsetSamples: clip.offsetSamples,
+        start: clip.start,
+        duration: clip.duration,
+        offset: clip.offset,
       };
 
       // Drag right by 10 pixels = 10000 samples
-      const result = calculateBoundaryTrim({
+      const result = trimInSamples({
         originalClip,
         clip,
         pixelDelta: 10,
@@ -173,13 +188,13 @@ describe('calculateBoundaryTrim', () => {
         offsetSamples: 0,
       });
       const originalClip = {
-        startSample: clip.startSample,
-        durationSamples: clip.durationSamples,
-        offsetSamples: clip.offsetSamples,
+        start: clip.start,
+        duration: clip.duration,
+        offset: clip.offset,
       };
 
       // Drag left by 10 pixels = -10000 samples
-      const result = calculateBoundaryTrim({
+      const result = trimInSamples({
         originalClip,
         clip,
         pixelDelta: -10,
@@ -206,13 +221,13 @@ describe('calculateBoundaryTrim', () => {
         offsetSamples: 0,
       });
       const originalClip = {
-        startSample: clip.startSample,
-        durationSamples: clip.durationSamples,
-        offsetSamples: clip.offsetSamples,
+        start: clip.start,
+        duration: clip.duration,
+        offset: clip.offset,
       };
 
       // Try to drag right by 100 pixels = 100000 samples (far exceeds clip duration)
-      const result = calculateBoundaryTrim({
+      const result = trimInSamples({
         originalClip,
         clip,
         pixelDelta: 100,
@@ -238,13 +253,13 @@ describe('calculateBoundaryTrim', () => {
         offsetSamples: 0,
       });
       const originalClip = {
-        startSample: clip.startSample,
-        durationSamples: clip.durationSamples,
-        offsetSamples: clip.offsetSamples,
+        start: clip.start,
+        duration: clip.duration,
+        offset: clip.offset,
       };
 
       // Try to drag left by 100 pixels = -100000 samples (far exceeds clip duration)
-      const result = calculateBoundaryTrim({
+      const result = trimInSamples({
         originalClip,
         clip,
         pixelDelta: -100,
@@ -273,13 +288,13 @@ describe('calculateBoundaryTrim', () => {
         offsetSamples: 5000,
       });
       const originalClip = {
-        startSample: clip.startSample,
-        durationSamples: clip.durationSamples,
-        offsetSamples: clip.offsetSamples,
+        start: clip.start,
+        duration: clip.duration,
+        offset: clip.offset,
       };
 
       // Drag left by 10 pixels = -10000 samples, but offset is only 5000
-      const result = calculateBoundaryTrim({
+      const result = trimInSamples({
         originalClip,
         clip,
         pixelDelta: -10,
@@ -309,13 +324,13 @@ describe('calculateBoundaryTrim', () => {
         sourceDurationSamples: 441000,
       });
       const originalClip = {
-        startSample: clip.startSample,
-        durationSamples: clip.durationSamples,
-        offsetSamples: clip.offsetSamples,
+        start: clip.start,
+        duration: clip.duration,
+        offset: clip.offset,
       };
 
       // Drag right by 100 pixels = 100000 samples, but only 41000 available
-      const result = calculateBoundaryTrim({
+      const result = trimInSamples({
         originalClip,
         clip,
         pixelDelta: 100,
@@ -342,13 +357,13 @@ describe('calculateBoundaryTrim', () => {
         sourceDurationSamples: 441000,
       });
       const originalClip = {
-        startSample: clip.startSample,
-        durationSamples: clip.durationSamples,
-        offsetSamples: clip.offsetSamples,
+        start: clip.start,
+        duration: clip.duration,
+        offset: clip.offset,
       };
 
       // Drag right by 200 pixels = 200000 samples, but only 141000 available
-      const result = calculateBoundaryTrim({
+      const result = trimInSamples({
         originalClip,
         clip,
         pixelDelta: 200,

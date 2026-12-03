@@ -52,10 +52,9 @@ const SAMPLE_RATE = 48000;
 function makeTrack(id: string, seconds = 1): ClipTrack {
   const clip = {
     id: id + '-clip',
-    startSample: 0,
-    durationSamples: seconds * SAMPLE_RATE,
-    offsetSamples: 0,
-    sampleRate: SAMPLE_RATE,
+    start: 0,
+    duration: seconds,
+    offset: 0,
   } as AudioClip;
   return {
     id,
@@ -438,7 +437,7 @@ describe('an action re-renders only the readers of the group it changes (#768)',
     ];
 
     const afterEdit = await rendered(() => {
-      values.engineRefs.playoutRef.current!.moveClip('track-1', 'track-1-clip', SAMPLE_RATE / 10);
+      values.engineRefs.playoutRef.current!.moveClip('track-1', 'track-1-clip', 0.1);
     });
     expect(afterEdit).toContain('undo');
     expect(values.undo).toEqual({ canUndo: true, canRedo: false });
@@ -517,9 +516,9 @@ describe('an action re-renders only the readers of the group it changes (#768)',
     const move = (startSample: number) => ({
       trackId: 'track-1',
       clipId: 'track-1-clip',
-      startSample,
-      durationSamples: SAMPLE_RATE / 2,
-      offsetSamples: startSample,
+      start: startSample / SAMPLE_RATE,
+      duration: 0.5,
+      offset: startSample / SAMPLE_RATE,
     });
     expect(await rendered(() => preview.publish(move(100)))).toEqual([]);
     expect(await rendered(() => preview.publish(move(200)))).toEqual([]);

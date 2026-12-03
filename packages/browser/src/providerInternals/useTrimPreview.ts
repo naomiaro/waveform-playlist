@@ -12,9 +12,10 @@ import type { ClipPeaks } from '../WebAudioProvider';
 export interface TrimPreview {
   trackId: string;
   clipId: string;
-  startSample: number;
-  durationSamples: number;
-  offsetSamples: number;
+  /** The previewed clip times, in seconds. */
+  start: number;
+  duration: number;
+  offset: number;
 }
 
 /** The one place a trim drag in progress is kept: written by the drag handlers. */
@@ -49,9 +50,9 @@ export function previewedClipPeaks(
   if (!track || !clip) return null;
   const previewed = {
     ...clip,
-    startSample: preview.startSample,
-    durationSamples: preview.durationSamples,
-    offsetSamples: preview.offsetSamples,
+    start: preview.start,
+    duration: preview.duration,
+    offset: preview.offset,
   };
   const previous = peaksCacheRef.current.clips.get(clip.id);
   return clipPeaksFor(previewed, track.name, peaksOptions, previous).clipPeaks;

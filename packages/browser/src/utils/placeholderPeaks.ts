@@ -10,7 +10,7 @@
  * length, or when a time is not a usable number. Its sample positions and
  * `sampleRate` are at `contextSampleRate`, whatever the rate of the peaks.
  */
-import { loadingClipSpan } from '@waveform-playlist/core';
+import { clipSourceSamples, clipTimelineSamples, loadingClipSpan } from '@waveform-playlist/core';
 import type { LoadingClip } from '@waveform-playlist/core';
 import type WaveformData from 'waveform-data';
 import type { ClipPeaks, TrackClipPeaks } from '../WebAudioProvider';
@@ -62,23 +62,23 @@ function build(
   // engine's moves and trims collide with (#859); null when its length is
   // not known (no duration, no usable peaks) or a time is not usable.
   const rate = options.contextSampleRate;
-  const span = loadingClipSpan(clip, rate);
-  if (!span || span.endSample === null) return null;
-  const { startSample } = span;
-  const durationSamples = span.endSample - startSample;
-  const offsetSamples = Math.round((clip.offset ?? 0) * rate);
+  const span = loadingClipSpan(clip);
+  if (!span || span.end === null) return null;
+  // The box in seconds, then in samples of the view, as a loaded clip's is.
+  const times = { start: span.start, duration: span.end - span.start, offset: clip.offset ?? 0 };
+  const { startSample, durationSamples } = clipTimelineSamples(times, rate);
+  const { offsetSamples, durationSamples: sourceSamples } = clipSourceSamples(times, rate);
   if (!Number.isSafeInteger(offsetSamples)) return null;
   const wdata = usableWaveformData(clip);
 
-  // Converted to the file's own sample positions through the ratio of the two
-  // rates, as for a loaded clip drawn from its own peaks.
+  // Cut from the file's own sample positions, as for a loaded clip drawn
+  // from its own peaks.
   const drawn = wdata
-    ? extractFromOwnWaveformData(
-        { sampleRate: rate, offsetSamples, durationSamples },
-        wdata,
-        options.samplesPerPixel,
-        options.mono
-      )
+    ? extractFromOwnWaveformData(times, wdata, {
+        samplesPerPixel: options.samplesPerPixel,
+        sampleRate: rate,
+        mono: options.mono,
+      })
     : undefined;
   const peaks = drawn ?? { length: 0, data: [new Int16Array(0)], bits: 16 as const };
 
@@ -89,6 +89,7 @@ function build(
     startSample,
     durationSamples,
     offsetSamples,
+    sourceSamples,
     sampleRate: rate,
     fadeIn: clip.fadeIn,
     fadeOut: clip.fadeOut,

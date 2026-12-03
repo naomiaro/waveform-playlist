@@ -24,7 +24,7 @@ Notes of Browser Package (`@waveform-playlist/browser`). Read before touching pe
 
 ## Pre-Computed Peaks Rate Mismatch
 
-When `clip.waveformData.sample_rate` differs from `clip.sampleRate` (e.g., after `audioBuffer` decodes at hardware rate), Path A in `derivePeaks` converts `offsetSamples`, `durationSamples`, and `samplesPerPixel` to the waveformData's sample space using `ratio = wdRate / clipRate`. This prevents blank peaks when the clip is rebuilt at the decoded audio rate. Path A wins whenever it succeeds, and the worker skips clips that have `waveformData`, so these peaks stay until the clip loses its `waveformData`. `createClip` (called by both direct callers and `createClipFromSeconds`) logs a per-clip warning with the clip name.
+A clip holds seconds and no rate. `derivePeaks` turns them into samples at two rates: the view's (`DerivePeaksOptions.sampleRate`, the provider's) for the record's `startSample` / `durationSamples`, and the source's (the buffer's, else the clip's own peaks', else the view's) for `offsetSamples` / `sourceSamples` / `sampleRate`. The slice of peak data is cut at the DATA's rate (`extractClipPeaks`: `clipSourceSamples(clip, waveformData.sample_rate)`), and when that differs from the view's rate `samplesPerPixel` is scaled by `dataRate / viewRate`, so the peaks fill the clip's box. The same rule serves the clip's own peaks (Path A) and the worker's (Path B). Path A wins whenever it succeeds, and the worker skips clips that have `waveformData`, so these peaks stay until the clip loses its `waveformData`. `createClipFromSeconds` logs a per-clip warning with the clip name when the peaks' rate is not the buffer's.
 
 ## AudioContext Is the Single Source of Truth for Sample Rate
 

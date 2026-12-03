@@ -175,7 +175,7 @@ const ClipView = React.memo(function ClipView({
           clipDurationSamples={clip.durationSamples}
           renderMode={renderMode}
           midiNotes={clip.midiNotes}
-          clipSampleRate={clip.sampleRate}
+          clipSampleRate={sampleRate}
           clipOffsetSeconds={
             clip.offsetSamples != null ? clip.offsetSamples / (clip.sampleRate || sampleRate) : 0
           }
@@ -185,7 +185,7 @@ const ClipView = React.memo(function ClipView({
           // The range this clip is drawn for (the preview's while a trim of
           // it is dragged): its spectrogram canvases register with it.
           spectrogramOffsetSamples={clip.offsetSamples}
-          spectrogramDurationSamples={clip.durationSamples}
+          spectrogramDurationSamples={clip.sourceSamples ?? clip.durationSamples}
         />
       ))}
     </Clip>

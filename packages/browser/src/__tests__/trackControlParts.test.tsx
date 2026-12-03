@@ -70,10 +70,9 @@ const SAMPLE_RATE = 48000;
 function makeTrack(id: string, over: Partial<ClipTrack> = {}): ClipTrack {
   const clip = {
     id: id + '-clip',
-    startSample: 0,
-    durationSamples: SAMPLE_RATE,
-    offsetSamples: 0,
-    sampleRate: SAMPLE_RATE,
+    start: 0,
+    duration: 1,
+    offset: 0,
   } as AudioClip;
   return {
     id,
@@ -90,10 +89,9 @@ function makeTrack(id: string, over: Partial<ClipTrack> = {}): ClipTrack {
 function makeMidiTrack(id: string): ClipTrack {
   const clip = {
     id: id + '-clip',
-    startSample: 0,
-    durationSamples: SAMPLE_RATE,
-    offsetSamples: 0,
-    sampleRate: SAMPLE_RATE,
+    start: 0,
+    duration: 1,
+    offset: 0,
     midiNotes: [{ midi: 60, time: 0, duration: 0.5, velocity: 0.8 }],
   } as unknown as AudioClip;
   return { ...makeTrack(id), kind: 'midi', clips: [clip] } as ClipTrack;

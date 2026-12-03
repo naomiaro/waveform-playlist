@@ -28,10 +28,9 @@ const WAVE_HEIGHT = 80;
 function makeTrack(id: string, renderMode?: RenderMode): ClipTrack {
   const clip = {
     id: id + '-clip',
-    startSample: 0,
-    durationSamples: SAMPLE_RATE,
-    offsetSamples: 0,
-    sampleRate: SAMPLE_RATE,
+    start: 0,
+    duration: 1,
+    offset: 0,
   } as AudioClip;
   return {
     id,

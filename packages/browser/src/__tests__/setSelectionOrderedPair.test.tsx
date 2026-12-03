@@ -28,16 +28,14 @@ import {
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import type { EditorEngine } from '@waveform-playlist/engine';
 
-const SAMPLE_RATE = 48000;
 const AUDIO_SECONDS = 10;
 
 function makeTrack(id: string): ClipTrack {
   const clip = {
     id: `${id}-clip`,
-    startSample: 0,
-    durationSamples: AUDIO_SECONDS * SAMPLE_RATE,
-    offsetSamples: 0,
-    sampleRate: SAMPLE_RATE,
+    start: 0,
+    duration: AUDIO_SECONDS,
+    offset: 0,
   } as AudioClip;
   return {
     id,

@@ -12,14 +12,25 @@ import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 
 const mockedConstrainClipDrag = vi.mocked(constrainClipDrag);
 
-/** Helper to build a minimal AudioClip for testing. */
-function makeClip(overrides: Partial<AudioClip> & { id: string }): AudioClip {
+/**
+ * The view's rate in these cases: one sample per second, so a clip time in
+ * seconds and its sample count are the same number. The last case uses a
+ * real rate.
+ */
+const RATE = 1;
+
+/** Helper to build a minimal AudioClip for testing; the counts are samples at RATE. */
+function makeClip(overrides: {
+  id: string;
+  startSample?: number;
+  durationSamples?: number;
+}): AudioClip {
+  const { id, startSample = 0, durationSamples = 44100 } = overrides;
   return {
-    startSample: 0,
-    durationSamples: 44100,
-    offsetSamples: 0,
-    sampleRate: 44100,
-    ...overrides,
+    id,
+    start: startSample / RATE,
+    duration: durationSamples / RATE,
+    offset: 0,
   } as AudioClip;
 }
 
@@ -36,10 +47,11 @@ function makeTrack(clips: AudioClip[]): ClipTrack {
 
 /** Creates a modifier instance with the given options. */
 function createModifier(options?: { tracks: ClipTrack[]; samplesPerPixel: number }) {
+  const withRate = options && { ...options, sampleRate: RATE };
   // ClipCollisionModifier extends Modifier which requires a manager.
   // We only test apply(), so pass a minimal stub as the manager.
   const manager = {} as ConstructorParameters<typeof ClipCollisionModifier>[0];
-  const modifier = new ClipCollisionModifier(manager, options);
+  const modifier = new ClipCollisionModifier(manager, withRate);
   return modifier;
 }
 
@@ -243,7 +255,7 @@ describe('ClipCollisionModifier', () => {
       let current = [first];
       const modifier = new ClipCollisionModifier(
         {} as ConstructorParameters<typeof ClipCollisionModifier>[0],
-        { tracks: () => current, samplesPerPixel: 100 }
+        { tracks: () => current, samplesPerPixel: 100, sampleRate: RATE }
       );
       mockedConstrainClipDrag.mockReturnValue(0);
       const operation = makeOperation({
@@ -410,6 +422,48 @@ describe('ClipCollisionModifier', () => {
       // 1000 / 300 = 3.333...
       expect(result.x).toBeCloseTo(1000 / 300);
       expect(result.y).toBe(0);
+    });
+
+    // Plain JavaScript written for the options before `sampleRate` existed.
+    it('without a sampleRate it leaves the transform alone and warns once', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const clip = { id: 'c1', start: 0, duration: 1, offset: 0 } as AudioClip;
+      const modifier = new ClipCollisionModifier(
+        {} as ConstructorParameters<typeof ClipCollisionModifier>[0],
+        { tracks: [makeTrack([clip])], samplesPerPixel: 1000 } as never
+      );
+      const op = makeOperation({
+        transform: { x: 48, y: 0 },
+        sourceData: { clipId: 'c1', trackIndex: 0, clipIndex: 0 },
+      });
+
+      expect(modifier.apply(op)).toEqual({ x: 48, y: 0 });
+      expect(modifier.apply(op)).toEqual({ x: 48, y: 0 });
+      expect(mockedConstrainClipDrag).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('sampleRate'));
+      warn.mockRestore();
+    });
+
+    it('a pixel is samplesPerPixel / sampleRate seconds', () => {
+      const clip = { id: 'c1', start: 0, duration: 1, offset: 0 } as AudioClip;
+      const track = makeTrack([clip]);
+      // 48 px at 1000 samples per pixel on a 48000 view is one second.
+      mockedConstrainClipDrag.mockReturnValue(0.5);
+      const modifier = new ClipCollisionModifier(
+        {} as ConstructorParameters<typeof ClipCollisionModifier>[0],
+        { tracks: [track], samplesPerPixel: 1000, sampleRate: 48000 }
+      );
+
+      const result = modifier.apply(
+        makeOperation({
+          transform: { x: 48, y: 0 },
+          sourceData: { clipId: 'c1', trackIndex: 0, clipIndex: 0 },
+        })
+      );
+
+      expect(mockedConstrainClipDrag).toHaveBeenCalledWith(clip, 1, [clip], 0);
+      expect(result.x).toBeCloseTo(24, 9);
     });
   });
 

@@ -109,7 +109,7 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
 
     expect(result.current.isRecording).toBe(false);
     expect(clipsOf(arrangement, 'track-1')).toHaveLength(1);
-    expect(clipsOf(arrangement, 'track-1')[0].durationSamples).toBe(1024);
+    expect(clipsOf(arrangement, 'track-1')[0].duration).toBe(1024 / 48000);
     expect(result.current.error?.message).toBe(
       'The microphone was disconnected or its permission was revoked. Request microphone access again.'
     );
@@ -162,7 +162,7 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
       hide();
     });
     expect(clipsOf(arrangement, 'track-1')).toHaveLength(1);
-    expect(clipsOf(arrangement, 'track-1')[0].durationSamples).toBe(1024);
+    expect(clipsOf(arrangement, 'track-1')[0].duration).toBe(1024 / 48000);
 
     await act(async () => {
       show();

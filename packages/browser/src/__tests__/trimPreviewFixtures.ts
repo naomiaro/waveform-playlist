@@ -36,11 +36,10 @@ export function makeClip(
   return {
     id,
     name: id,
-    startSample: startSeconds * SAMPLE_RATE,
-    durationSamples: seconds * SAMPLE_RATE,
-    offsetSamples: offsetSeconds * SAMPLE_RATE,
-    sampleRate: SAMPLE_RATE,
-    sourceDurationSamples: SOURCE_SECONDS * SAMPLE_RATE,
+    start: startSeconds,
+    duration: seconds,
+    offset: offsetSeconds,
+    sourceDuration: SOURCE_SECONDS,
     gain: 1,
     waveformData: WAVEFORM,
   } as AudioClip;
@@ -143,4 +142,28 @@ export function moveEvent(dx: number, extra: { canceled?: boolean; trackIndex?: 
       transform: { x: dx, y: 0 },
     },
   } as never;
+}
+
+interface Times {
+  start: number;
+  duration: number;
+  offset: number;
+}
+
+type InSamples<T extends Times> = Omit<T, keyof Times> & {
+  startSample: number;
+  durationSamples: number;
+  offsetSamples: number;
+};
+
+/** A preview or a clip with its times read back as whole samples at SAMPLE_RATE. */
+export function inSamples<T extends Times>(value: T | null | undefined): InSamples<T> {
+  if (!value) throw new Error('inSamples: there is no preview or clip to read');
+  const { start, duration, offset, ...rest } = value;
+  return {
+    ...rest,
+    startSample: Math.round(start * SAMPLE_RATE),
+    durationSamples: Math.round(duration * SAMPLE_RATE),
+    offsetSamples: Math.round(offset * SAMPLE_RATE),
+  };
 }

@@ -36,10 +36,9 @@ const SAMPLE_RATE = 48000;
 function makeClip(id: string): AudioClip {
   return {
     id,
-    startSample: 0,
-    durationSamples: SAMPLE_RATE,
-    offsetSamples: 0,
-    sampleRate: SAMPLE_RATE,
+    start: 0,
+    duration: 1,
+    offset: 0,
   } as AudioClip;
 }
 

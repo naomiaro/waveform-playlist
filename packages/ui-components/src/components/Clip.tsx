@@ -110,8 +110,10 @@ export interface ClipProps {
   trackIndex: number; // Track index (for drag operations)
   clipIndex: number; // Clip index within track (for drag operations)
   trackName: string; // Track name (shown in header)
-  startSample: number; // Start position in samples
-  durationSamples: number; // Duration in samples
+  /** Start on the timeline, in samples of the view: the rate `samplesPerPixel` counts in. */
+  startSample: number;
+  /** Length on the timeline, in samples of the view. */
+  durationSamples: number;
   samplesPerPixel: number;
   // Optional header (for multi-clip editing with drag-to-move)
   showHeader?: boolean;

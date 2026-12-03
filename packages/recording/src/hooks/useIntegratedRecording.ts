@@ -318,7 +318,9 @@ export function useIntegratedRecording(
       // Use the start time captured when the take began, not the current `currentTime`.
       // Punch-in replace (#579): the take lands exactly here; overlapped
       // content is carved out below when the clip list is assembled.
-      const startSample = Math.floor(recordingStartTimeRef.current * buffer.sampleRate);
+      // On a whole sample of the take's buffer, in seconds.
+      const start =
+        Math.floor(recordingStartTimeRef.current * buffer.sampleRate) / buffer.sampleRate;
 
       // Latency compensation: an explicit latencyOffset (seconds) replaces the
       // auto-computed outputLatency + lookAhead window. Shared resolver with the
@@ -349,11 +351,11 @@ export function useIntegratedRecording(
       const newClip: AudioClip = {
         id: `clip-${Date.now()}`,
         audioBuffer: buffer,
-        startSample,
-        durationSamples: effectiveDuration,
-        offsetSamples: latencyOffsetSamples,
-        sampleRate: buffer.sampleRate,
-        sourceDurationSamples: buffer.length,
+        // Seconds: the counts below are samples of the take's own buffer.
+        start,
+        duration: effectiveDuration / buffer.sampleRate,
+        offset: latencyOffsetSamples / buffer.sampleRate,
+        sourceDuration: buffer.length / buffer.sampleRate,
         gain: 1.0,
         name: `Recording ${new Date().toLocaleTimeString()}`,
       };

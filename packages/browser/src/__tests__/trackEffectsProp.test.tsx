@@ -68,11 +68,10 @@ if (typeof globalThis.requestAnimationFrame === 'undefined') {
 function makeClip(id: string, startSample = 0): AudioClip {
   return {
     id,
-    startSample,
-    durationSamples: SAMPLE_RATE * 4,
-    offsetSamples: 0,
-    sourceDurationSamples: SAMPLE_RATE * 4,
-    sampleRate: SAMPLE_RATE,
+    start: startSample / SAMPLE_RATE,
+    duration: 4,
+    offset: 0,
+    sourceDuration: 4,
   } as AudioClip;
 }
 
@@ -150,7 +149,7 @@ describe('WebAudioProvider trackEffects', () => {
     expect(given.every((track) => !('effects' in track))).toBe(true);
 
     await act(async () => {
-      engineRef.current!.moveClip('t1', 'c1', SAMPLE_RATE);
+      engineRef.current!.moveClip('t1', 'c1', 1);
     });
     expect(engineRef.current!.getState().tracks.every((track) => !('effects' in track))).toBe(true);
   });
@@ -183,15 +182,15 @@ describe('WebAudioProvider trackEffects', () => {
     expect(adapter.setTracks).toHaveBeenCalledTimes(1);
 
     await act(async () => {
-      engineRef.current!.moveClip('t1', 'c1', SAMPLE_RATE);
+      engineRef.current!.moveClip('t1', 'c1', 1);
     });
     await settle();
     await act(async () => {
-      engineRef.current!.trimClip('t1', 'c1', 'right', -SAMPLE_RATE);
+      engineRef.current!.trimClip('t1', 'c1', 'right', -1);
     });
     await settle();
     await act(async () => {
-      engineRef.current!.splitClip('t2', 'c2', SAMPLE_RATE * 10);
+      engineRef.current!.splitClip('t2', 'c2', 10);
     });
     await settle();
     expect(adapter.updateTrack).toHaveBeenCalledTimes(3);
