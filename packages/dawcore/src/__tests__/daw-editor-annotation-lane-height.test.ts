@@ -446,12 +446,37 @@ describe('the empty beats grid (#1054)', () => {
     editor.remove();
   });
 
-  it('is 200 px less the lanes before the scroll area has been measured', async () => {
-    // The controller measures on the next frame: hold that frame back.
+  it('is measured after the first render, without waiting for a frame', async () => {
+    // The controller attaches on the next frame: hold that frame back.
     vi.stubGlobal('requestAnimationFrame', vi.fn());
-    const editor = await makeEditor(0, { 'scale-mode': 'beats' });
+    // happy-dom has no layout: every element reports this height for the test.
+    const owner = [HTMLElement.prototype, Element.prototype].find((proto) =>
+      Object.getOwnPropertyDescriptor(proto, 'clientHeight')
+    )!;
+    const original = Object.getOwnPropertyDescriptor(owner, 'clientHeight')!;
+    Object.defineProperty(owner, 'clientHeight', { configurable: true, get: () => 400 });
+    try {
+      const editor = await makeEditor(0, { 'scale-mode': 'beats' });
+      await addAnnotationTracks(editor, ['']);
+      expect(gridHeight(editor)).toBe(400 - 32);
+      editor.remove();
+    } finally {
+      Object.defineProperty(owner, 'clientHeight', original);
+    }
+  });
+
+  it('is drawn from a height reported while no grid was drawn', async () => {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    const editor = await makeEditor(0);
     await addAnnotationTracks(editor, ['']);
-    expect(gridHeight(editor)).toBe(200 - 32);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await editor.updateComplete;
+    expect(editor.shadowRoot!.querySelector('daw-grid')).toBeNull();
+    setAreaHeight(editor, 500);
+    resized!();
+    editor.setAttribute('scale-mode', 'beats');
+    await editor.updateComplete;
+    expect(gridHeight(editor)).toBe(500 - 32);
     editor.remove();
   });
 });
