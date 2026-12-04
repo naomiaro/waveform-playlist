@@ -110,6 +110,43 @@ test.describe('MIDI Clip Splitting Example', { tag: ['@react', '@midi'] }, () =>
     }
   });
 
+  // #823: the split key is S alone. With a modifier held the key is the
+  // browser's (Cmd/Ctrl+S is Save) or the app's own shortcut.
+  test('S with Ctrl, Cmd, Alt or Shift held does not split', async ({ page }) => {
+    await clickCleanGuitar(page, 300);
+    await page.evaluate(() => {
+      (window as unknown as { __prevented: string[] }).__prevented = [];
+      window.addEventListener('keydown', (e) => {
+        if (e.key.toLowerCase() !== 's') return;
+        // After every listener of this dispatch has run
+        setTimeout(() => {
+          if (e.defaultPrevented) {
+            (window as unknown as { __prevented: string[] }).__prevented.push(
+              [e.ctrlKey && 'Ctrl', e.metaKey && 'Meta', e.altKey && 'Alt', e.shiftKey && 'Shift']
+                .filter(Boolean)
+                .join('+') || 'none'
+            );
+          }
+        }, 0);
+      });
+    });
+    for (const combo of ['Control+s', 'Meta+s', 'Alt+s', 'Shift+s', 'Meta+Shift+s']) {
+      await page.keyboard.press(combo);
+    }
+    await page.waitForTimeout(300);
+    await expect(page.locator('[data-clip-container]')).toHaveCount(3);
+    expect(
+      await page.evaluate(() => (window as unknown as { __prevented: string[] }).__prevented)
+    ).toEqual([]);
+
+    // The key alone still splits, and its default is prevented
+    await page.keyboard.press('s');
+    await expect(page.locator('[data-clip-container]')).toHaveCount(4);
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __prevented: string[] }).__prevented))
+      .toEqual(['none']);
+  });
+
   test('S splits the clip under the playhead: two halves, both drawing notes', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));

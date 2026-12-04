@@ -5705,3 +5705,35 @@ setTrackVolume(trackId, Number(input.value) / 100);
 const volume = Number(input.value) / 100;
 if (Number.isFinite(volume) && volume >= 0) setTrackVolume(trackId, volume);
 ```
+
+## A shortcut without a modifier is its key alone, and your shortcuts are matched first
+
+**Packages:** `@waveform-playlist/core` (`KeyboardShortcut`, `KeyBinding`, `matchesKeyBinding`, `handleKeyboardEvent`), `@waveform-playlist/browser` (`useKeyboardShortcuts`, `usePlaybackShortcuts`, `<KeyboardShortcuts>`, `useAnnotationKeyboardControls`).
+
+A modifier a shortcut left unset used to match any state: `{ key: 's' }` also ran on Cmd+S, Ctrl+S and Alt+S, and took the browser's own shortcut with it. So did the built-in keys: with `clipSplitting` on, Cmd+S split a clip, and Ctrl+0 rewound. Now:
+
+- **Ctrl, Cmd (`metaKey`) and Alt are exact.** `true` must be held; unset or `false` must not be. `{ key: 's' }` is S alone.
+- **Shift is exact only when named.** Unset matches with or without Shift, as before, because Shift changes the key itself (`?`, `{`). `shiftKey: true` and `shiftKey: false` are exact, as before.
+- **The built-in keys are exactly their keys.** Space, Escape, `0`, S, the annotation keys (arrows, Home, End, Escape, `[`, `]`, `{`, `}`, Enter) run nothing with Ctrl, Cmd or Alt held, and Space and S nothing with Shift. Undo is Ctrl+Z or Cmd+Z and redo the same with Shift, and neither runs with a further modifier (Ctrl+Alt+Z).
+- **Your shortcuts are matched first.** `<KeyboardShortcuts additionalShortcuts>` and `usePlaybackShortcuts({ additionalShortcuts })` used to come after the built-in keys, where the first match wins: a shortcut of yours on Space, or (because of the rule above) on Cmd+S, never ran while that built-in was on. Now yours runs and the built-in on the same combination does not. The annotation keys are a list of their own, as before: a shortcut of yours on one of their keys runs as well as the annotation key.
+
+**Find:** shortcuts that name no modifier and were meant to run with one held; shortcuts on the same key as a built-in one.
+
+```bash
+grep -rnE "additionalShortcuts|useKeyboardShortcuts\(|usePlaybackShortcuts\(|matchesKeyBinding\(|handleKeyboardEvent\(" src
+```
+
+**Replace with:** one shortcut per combination that should run. Nothing to change for a shortcut that was meant as the key alone; explicit `ctrlKey: false`, `metaKey: false` and `altKey: false` can go.
+
+```tsx
+// Before: ran on K, Ctrl+K, Cmd+K and Alt+K
+{ key: 'k', action: openPalette }
+
+// After: K alone. For the palette on Ctrl+K and Cmd+K:
+{ key: 'k', ctrlKey: true, action: openPalette },
+{ key: 'k', metaKey: true, action: openPalette },
+```
+
+A shortcut of yours that shares a combination with a built-in key and relied on the built-in winning now replaces it: remove yours, or move it to another key.
+
+The built-in bindings are exported from `@waveform-playlist/core` (`DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS`, `DEFAULT_UNDO_SHORTCUTS`, `DEFAULT_ANNOTATION_SHORTCUTS`, and `bindShortcuts(bindings, handlers)` to make shortcuts of them); `<daw-keyboard-shortcuts>` uses the same ones.

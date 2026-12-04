@@ -80,7 +80,8 @@ parseSpectrogramCanvasId(id);
 | `utils/latency` | `resolveRecordingOffsetSamples` — override-vs-auto recording latency compensation (shared by React + dawcore) |
 | `utils/carveClipRange` | `carveClipRange` — punch-in replace: carve a range of the timeline (seconds) out of a clip list (trim/remove/split); `carveTrackClipRange` — the same over loaded and loading clips (a loading clip in seconds) |
 | `loadingClipSpan` | `loadingClipSpan`, `LoadingClipSpan` — where a clip still loading lies, in seconds (its length from `duration` or peaks, or unknown) |
-| `keyboard` | `KeyboardShortcut`, `handleKeyboardEvent` |
+| `keyboard` | `KeyboardShortcut`, `KeyBinding`, `handleKeyboardEvent`, `matchesKeyBinding` |
+| `shortcuts` | `DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS`, `DEFAULT_UNDO_SHORTCUTS`, `bindShortcuts` (the built-in key bindings of both editors) |
 | `annotations/store` | `createAnnotationStore`, `AnnotationStore`, `AnnotationStoreOptions` |
 | `annotations/bounds` | `applyAnnotationBounds`, `AnnotationBoundsChange` — write `start`/`end` onto annotations by id |
 | `spectrogramCanvasId` | `buildSpectrogramCanvasId`, `parseSpectrogramCanvasId`, `SpectrogramCanvasIdParts`, `SpectrogramCanvasRegistration` |

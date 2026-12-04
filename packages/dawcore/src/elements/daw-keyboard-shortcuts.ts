@@ -1,6 +1,12 @@
 import { LitElement } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { handleKeyboardEvent } from '@waveform-playlist/core';
+import {
+  DEFAULT_PLAYBACK_SHORTCUTS,
+  DEFAULT_SPLITTING_SHORTCUTS,
+  DEFAULT_UNDO_SHORTCUTS,
+  bindShortcuts,
+  handleKeyboardEvent,
+} from '@waveform-playlist/core';
 import { editorNotDefinedYet, hostEditorOf, whenEditorDefined } from '../utils/host-editor';
 import type { KeyBinding, KeyboardShortcut } from '@waveform-playlist/core';
 import type { DawEditorElement } from './daw-editor';
@@ -22,6 +28,21 @@ export interface SplittingShortcutMap {
 export interface UndoShortcutMap {
   undo?: KeyBinding;
   redo?: KeyBinding;
+}
+
+/**
+ * The bindings of a remapped undo or redo. One that names neither Ctrl nor
+ * Meta is the key with either (Ctrl+key on Windows and Linux, Cmd+key on a
+ * Mac), and with the action's own Shift when it names none; one that names
+ * either is taken as written.
+ */
+function undoRemap(binding: KeyBinding, shiftKey: boolean): KeyBinding[] {
+  if (binding.ctrlKey != null || binding.metaKey != null) return [binding];
+  const shift = binding.shiftKey == null ? { shiftKey } : {};
+  return [
+    { ...binding, ctrlKey: true, ...shift },
+    { ...binding, metaKey: true, ...shift },
+  ];
 }
 
 // ---------------------------------------------------------------------------
@@ -169,107 +190,66 @@ export class DawKeyboardShortcutsElement extends LitElement {
     const editor = this._editor;
     if (!editor) return this.customShortcuts;
 
-    const result: KeyboardShortcut[] = [];
+    // The page's own shortcuts first: the first match runs, so one on a
+    // preset's key combination replaces it.
+    const result: KeyboardShortcut[] = [...this.customShortcuts];
 
+    // The presets are core's bindings, the same keys as React's
+    // <KeyboardShortcuts>. A remapped action has the one binding the page gave.
     if (this.playback) {
       const map = this.playbackShortcuts;
-      // Explicit ctrlKey/metaKey: false prevents Cmd+Space (Spotlight on Mac)
-      // and Ctrl+0 etc. from triggering playback shortcuts.
       result.push(
-        this._makeShortcut(
-          map?.playPause ?? { key: ' ', ctrlKey: false, metaKey: false },
-          () => editor.togglePlayPause(),
-          'Play/Pause'
-        ),
-        this._makeShortcut(
-          map?.stop ?? { key: 'Escape', ctrlKey: false, metaKey: false },
-          () => editor.stop(),
-          'Stop'
-        ),
-        this._makeShortcut(
-          map?.rewindToStart ?? { key: '0', ctrlKey: false, metaKey: false },
-          () => editor.seekTo(0),
-          'Rewind to start'
+        ...bindShortcuts(
+          {
+            playPause: map?.playPause ? [map.playPause] : DEFAULT_PLAYBACK_SHORTCUTS.playPause,
+            stop: map?.stop ? [map.stop] : DEFAULT_PLAYBACK_SHORTCUTS.stop,
+            rewindToStart: map?.rewindToStart
+              ? [map.rewindToStart]
+              : DEFAULT_PLAYBACK_SHORTCUTS.rewindToStart,
+          },
+          {
+            playPause: { action: () => editor.togglePlayPause(), description: 'Play/Pause' },
+            stop: { action: () => editor.stop(), description: 'Stop' },
+            rewindToStart: { action: () => editor.seekTo(0), description: 'Rewind to start' },
+          }
         )
       );
     }
 
     if (this.splitting) {
-      const map = this.splittingShortcuts;
-      const binding = map?.splitAtPlayhead ?? {
-        key: 's',
-        ctrlKey: false,
-        metaKey: false,
-        altKey: false,
-      };
-      result.push(this._makeShortcut(binding, () => editor.splitAtPlayhead(), 'Split at playhead'));
+      const remap = this.splittingShortcuts?.splitAtPlayhead;
+      result.push(
+        ...bindShortcuts(
+          {
+            splitAtPlayhead: remap ? [remap] : DEFAULT_SPLITTING_SHORTCUTS.splitAtPlayhead,
+          },
+          {
+            splitAtPlayhead: {
+              action: () => editor.splitAtPlayhead(),
+              description: 'Split at playhead',
+            },
+          }
+        )
+      );
     }
 
     if (this.undo) {
       const map = this.undoShortcuts;
-      const undoBinding = map?.undo ?? { key: 'z' };
-      const redoBinding = map?.redo ?? { key: 'z', shiftKey: true };
-
-      // Undo: Ctrl+Z (Win/Linux) and Cmd+Z (Mac)
-      // Use === undefined to distinguish "not specified" (auto-expand) from
-      // "explicitly false" (user wants no modifier — respect their intent).
-      if (undoBinding.ctrlKey === undefined && undoBinding.metaKey === undefined) {
-        // Only set shiftKey: false when user didn't provide a value
-        const undoShift = undoBinding.shiftKey === undefined ? { shiftKey: false } : {};
-        result.push(
-          this._makeShortcut(
-            { ...undoBinding, ctrlKey: true, ...undoShift },
-            () => editor.undo(),
-            'Undo'
-          ),
-          this._makeShortcut(
-            { ...undoBinding, metaKey: true, ...undoShift },
-            () => editor.undo(),
-            'Undo'
-          )
-        );
-      } else {
-        result.push(this._makeShortcut(undoBinding, () => editor.undo(), 'Undo'));
-      }
-
-      // Redo: Ctrl+Shift+Z (Win/Linux) and Cmd+Shift+Z (Mac)
-      if (redoBinding.ctrlKey === undefined && redoBinding.metaKey === undefined) {
-        const redoShift = redoBinding.shiftKey === undefined ? { shiftKey: true } : {};
-        result.push(
-          this._makeShortcut(
-            { ...redoBinding, ctrlKey: true, ...redoShift },
-            () => editor.redo(),
-            'Redo'
-          ),
-          this._makeShortcut(
-            { ...redoBinding, metaKey: true, ...redoShift },
-            () => editor.redo(),
-            'Redo'
-          )
-        );
-      } else {
-        result.push(this._makeShortcut(redoBinding, () => editor.redo(), 'Redo'));
-      }
+      result.push(
+        ...bindShortcuts(
+          {
+            undo: map?.undo ? undoRemap(map.undo, false) : DEFAULT_UNDO_SHORTCUTS.undo,
+            redo: map?.redo ? undoRemap(map.redo, true) : DEFAULT_UNDO_SHORTCUTS.redo,
+          },
+          {
+            undo: { action: () => editor.undo(), description: 'Undo' },
+            redo: { action: () => editor.redo(), description: 'Redo' },
+          }
+        )
+      );
     }
 
-    result.push(...this.customShortcuts);
     return result;
-  }
-
-  private _makeShortcut(
-    binding: KeyBinding,
-    action: () => void,
-    description: string
-  ): KeyboardShortcut {
-    return {
-      key: binding.key,
-      ...(binding.ctrlKey !== undefined && { ctrlKey: binding.ctrlKey }),
-      ...(binding.shiftKey !== undefined && { shiftKey: binding.shiftKey }),
-      ...(binding.metaKey !== undefined && { metaKey: binding.metaKey }),
-      ...(binding.altKey !== undefined && { altKey: binding.altKey }),
-      action,
-      description,
-    };
   }
 
   // --- Event handler ---

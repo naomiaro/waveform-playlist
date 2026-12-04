@@ -1,4 +1,9 @@
 import React from 'react';
+import {
+  DEFAULT_SPLITTING_SHORTCUTS,
+  DEFAULT_UNDO_SHORTCUTS,
+  bindShortcuts,
+} from '@waveform-playlist/core';
 import type { KeyboardShortcut } from '@waveform-playlist/core';
 import { usePlaybackShortcuts } from '../hooks/usePlaybackShortcuts';
 import { useClipSplitting } from '../hooks/useClipSplitting';
@@ -21,9 +26,14 @@ export interface KeyboardShortcutsProps {
   annotations?: boolean;
   /** Enable undo/redo shortcuts (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z). Defaults to false. */
   undo?: boolean;
-  /** Additional shortcuts appended to the defaults. */
+  /**
+   * The app's own shortcuts. They are matched before the built-in ones, so one
+   * on a built-in's key combination runs in its place.
+   */
   additionalShortcuts?: KeyboardShortcut[];
 }
+
+const NO_SHORTCUTS: KeyboardShortcut[] = [];
 
 /**
  * Self-closing component that sets up keyboard shortcuts for the playlist.
@@ -42,7 +52,7 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
   clipSplitting = false,
   annotations = false,
   undo: undoEnabled = false,
-  additionalShortcuts = [],
+  additionalShortcuts = NO_SHORTCUTS,
 }) => {
   const { duration } = useTimeline();
   const { annotations: annotationList } = useAnnotations();
@@ -54,30 +64,23 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
 
   const { splitClipAtPlayhead } = useClipSplitting();
 
-  // Build additional shortcuts from enabled features
-  const allAdditional: KeyboardShortcut[] = [];
-
-  if (clipSplitting) {
-    allAdditional.push({
-      key: 's',
-      action: splitClipAtPlayhead,
-      description: 'Split clip at playhead',
-      preventDefault: true,
-    });
-  }
-
-  if (undoEnabled) {
-    allAdditional.push(
-      { key: 'z', ctrlKey: true, shiftKey: false, action: undo, description: 'Undo' },
-      { key: 'z', metaKey: true, shiftKey: false, action: undo, description: 'Undo' },
-      { key: 'z', ctrlKey: true, shiftKey: true, action: redo, description: 'Redo' },
-      { key: 'z', metaKey: true, shiftKey: true, action: redo, description: 'Redo' }
-    );
-  }
-
-  if (additionalShortcuts.length > 0) {
-    allAdditional.push(...additionalShortcuts);
-  }
+  // The app's shortcuts first: the first match runs, so one on a built-in's
+  // own combination replaces it. Then the enabled features, with core's
+  // bindings (the same keys as <daw-keyboard-shortcuts>).
+  const allAdditional: KeyboardShortcut[] = [
+    ...additionalShortcuts,
+    ...(clipSplitting
+      ? bindShortcuts(DEFAULT_SPLITTING_SHORTCUTS, {
+          splitAtPlayhead: { action: splitClipAtPlayhead, description: 'Split clip at playhead' },
+        })
+      : []),
+    ...(undoEnabled
+      ? bindShortcuts(DEFAULT_UNDO_SHORTCUTS, {
+          undo: { action: undo, description: 'Undo' },
+          redo: { action: redo, description: 'Redo' },
+        })
+      : []),
+  ];
 
   // Playback shortcuts (or just additional if playback is off)
   usePlaybackShortcuts({

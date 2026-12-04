@@ -2617,14 +2617,28 @@ interface UseKeyboardShortcutsOptions {
 
 interface KeyboardShortcut {
   key: string;
-  ctrlKey?: boolean;
-  shiftKey?: boolean;
-  metaKey?: boolean;
-  altKey?: boolean;
+  ctrlKey?: boolean;   // true: must be held; unset or false: must NOT be held
+  shiftKey?: boolean;  // true: must be held; false: must not be; unset: either (Shift changes the key itself)
+  metaKey?: boolean;   // true: must be held; unset or false: must NOT be held
+  altKey?: boolean;    // true: must be held; unset or false: must NOT be held
   action: () => void;
   description?: string;
   preventDefault?: boolean;
 }
+// { key: 's' } is S alone: it does not run on Cmd+S. For Ctrl+K and Cmd+K, list two shortcuts.
+// The first shortcut in a list that matches runs, and only that one.
+
+// The built-in bindings, shared by React and <daw-keyboard-shortcuts> (from '@waveform-playlist/core'):
+type KeyBinding = Pick<KeyboardShortcut, 'key' | 'ctrlKey' | 'shiftKey' | 'metaKey' | 'altKey'>;
+const DEFAULT_PLAYBACK_SHORTCUTS: Record<'playPause' | 'stop' | 'rewindToStart', KeyBinding[]>; // Space, Escape, 0
+const DEFAULT_SPLITTING_SHORTCUTS: Record<'splitAtPlayhead', KeyBinding[]>;                     // S
+const DEFAULT_UNDO_SHORTCUTS: Record<'undo' | 'redo', KeyBinding[]>;       // Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z
+const DEFAULT_ANNOTATION_SHORTCUTS: Record<AnnotationShortcutAction, KeyBinding[]>;
+// One KeyboardShortcut per binding of each action that has a handler:
+function bindShortcuts<Action extends string>(
+  bindings: Record<Action, readonly KeyBinding[]>,
+  handlers: Partial<Record<Action, { action: () => void; description?: string }>>
+): KeyboardShortcut[];
 
 function usePlaybackShortcuts(options?: UsePlaybackShortcutsOptions): UsePlaybackShortcutsReturn;
 // WebAudioProvider only: throws when the nearest playlist provider is MediaElementProvider.
@@ -3229,7 +3243,7 @@ interface KeyboardShortcutsProps {
   clipSplitting?: boolean;             // Default: false — 's' key splits clip at playhead
   annotations?: boolean;               // Default: false — arrow nav, boundary editing, Enter to play
   undo?: boolean;                      // Default: false — Cmd/Ctrl+Z (undo), Cmd/Ctrl+Shift+Z (redo)
-  additionalShortcuts?: KeyboardShortcut[];  // Appended to enabled defaults
+  additionalShortcuts?: KeyboardShortcut[];  // Matched BEFORE the playback, split and undo keys: one on the same combination runs in its place
 }
 ```
 

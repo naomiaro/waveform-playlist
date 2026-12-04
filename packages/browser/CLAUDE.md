@@ -121,6 +121,7 @@ Read before changing `useClipDragHandlers`, `ClipInteractionProvider`, a dnd-kit
 Read before changing the selection drag, `useSelectionDrag`, or a keyboard shortcut.
 
 - Shortcuts Yield to the Focused Control
+- The Keys Are Core's, Exact, and the App's Come First
 - Selection Drag Is Followed on the Window
 - The Selection Drag Commits on Release During Playback
 

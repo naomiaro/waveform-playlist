@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { DEFAULT_ANNOTATION_SHORTCUTS, bindShortcuts } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
 import { useAudioSettingsOptional, useZoomOptional } from '../contexts/providerContexts';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
@@ -238,91 +239,44 @@ export function useAnnotationKeyboardControls({
     onPlay(annotation.start, playDuration);
   }, [annotations, activeIndex, continuousPlay, onPlay]);
 
+  // The keys are core's `DEFAULT_ANNOTATION_SHORTCUTS`, the same as
+  // <daw-annotation-track keyboard-controls>.
+
   // Shortcuts that require an active annotation (boundary editing + playback)
   const activeAnnotationShortcuts = useMemo(
-    () => [
-      {
-        key: '[',
-        action: () => moveStartBoundary(-TIME_DELTA),
-        description: 'Move annotation start earlier',
-        preventDefault: true,
-      },
-      {
-        key: ']',
-        action: () => moveStartBoundary(TIME_DELTA),
-        description: 'Move annotation start later',
-        preventDefault: true,
-      },
-      {
-        key: '{',
-        shiftKey: true,
-        action: () => moveEndBoundary(-TIME_DELTA),
-        description: 'Move annotation end earlier',
-        preventDefault: true,
-      },
-      {
-        key: '}',
-        shiftKey: true,
-        action: () => moveEndBoundary(TIME_DELTA),
-        description: 'Move annotation end later',
-        preventDefault: true,
-      },
-      {
-        key: 'Enter',
-        action: playActiveAnnotation,
-        description: 'Play selected annotation',
-        preventDefault: true,
-      },
-    ],
+    () =>
+      bindShortcuts(DEFAULT_ANNOTATION_SHORTCUTS, {
+        moveStartEarlier: {
+          action: () => moveStartBoundary(-TIME_DELTA),
+          description: 'Move annotation start earlier',
+        },
+        moveStartLater: {
+          action: () => moveStartBoundary(TIME_DELTA),
+          description: 'Move annotation start later',
+        },
+        moveEndEarlier: {
+          action: () => moveEndBoundary(-TIME_DELTA),
+          description: 'Move annotation end earlier',
+        },
+        moveEndLater: {
+          action: () => moveEndBoundary(TIME_DELTA),
+          description: 'Move annotation end later',
+        },
+        playActive: { action: playActiveAnnotation, description: 'Play selected annotation' },
+      }),
     [moveStartBoundary, moveEndBoundary, playActiveAnnotation]
   );
 
   // Navigation shortcuts (always active when enabled and there are annotations)
   const navigationShortcuts = useMemo(
-    () => [
-      {
-        key: 'ArrowUp',
-        action: selectPrevious,
-        description: 'Select previous annotation',
-        preventDefault: true,
-      },
-      {
-        key: 'ArrowLeft',
-        action: selectPrevious,
-        description: 'Select previous annotation',
-        preventDefault: true,
-      },
-      {
-        key: 'ArrowDown',
-        action: selectNext,
-        description: 'Select next annotation',
-        preventDefault: true,
-      },
-      {
-        key: 'ArrowRight',
-        action: selectNext,
-        description: 'Select next annotation',
-        preventDefault: true,
-      },
-      {
-        key: 'Home',
-        action: selectFirst,
-        description: 'Select first annotation',
-        preventDefault: true,
-      },
-      {
-        key: 'End',
-        action: selectLast,
-        description: 'Select last annotation',
-        preventDefault: true,
-      },
-      {
-        key: 'Escape',
-        action: clearSelection,
-        description: 'Deselect annotation',
-        preventDefault: true,
-      },
-    ],
+    () =>
+      bindShortcuts(DEFAULT_ANNOTATION_SHORTCUTS, {
+        selectPrevious: { action: selectPrevious, description: 'Select previous annotation' },
+        selectNext: { action: selectNext, description: 'Select next annotation' },
+        selectFirst: { action: selectFirst, description: 'Select first annotation' },
+        selectLast: { action: selectLast, description: 'Select last annotation' },
+        clearSelection: { action: clearSelection, description: 'Deselect annotation' },
+      }),
     [selectPrevious, selectNext, selectFirst, selectLast, clearSelection]
   );
 

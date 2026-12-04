@@ -5,6 +5,7 @@ import {
   useWebAudioProviderOnly,
 } from '../contexts/providerContexts';
 import { usePlayFromSelectionOrCursor } from './usePlayFromSelectionOrCursor';
+import { DEFAULT_PLAYBACK_SHORTCUTS, bindShortcuts } from '@waveform-playlist/core';
 import type { KeyboardShortcut } from '@waveform-playlist/core';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 
@@ -15,6 +16,7 @@ export interface UsePlaybackShortcutsOptions {
   enabled?: boolean;
   /**
    * Additional shortcuts to include alongside the default playback shortcuts.
+   * One on the same key combination as a default runs in its place.
    */
   additionalShortcuts?: KeyboardShortcut[];
   /**
@@ -37,7 +39,8 @@ export interface UsePlaybackShortcutsReturn {
 /**
  * Hook that provides common playback keyboard shortcuts for the playlist.
  *
- * Default shortcuts:
+ * Default shortcuts (core's `DEFAULT_PLAYBACK_SHORTCUTS`), each the key alone:
+ * with Ctrl, Cmd or Alt held the key is left to the browser.
  * - `Space` - Toggle play/pause
  * - `Escape` - Stop playback
  * - `0` - Rewind to start (seek to time 0)
@@ -103,30 +106,18 @@ export const usePlaybackShortcuts = (
     seekTo(0);
   }, [seekTo]);
 
-  // Default playback shortcuts
-  const defaultShortcuts: KeyboardShortcut[] = [
-    {
-      key: ' ',
-      action: togglePlayPause,
-      description: 'Play/Pause',
-      preventDefault: true,
-    },
-    {
-      key: 'Escape',
-      action: stopPlayback,
-      description: 'Stop',
-      preventDefault: true,
-    },
-    {
-      key: '0',
-      action: rewindToStart,
-      description: 'Rewind to start',
-      preventDefault: true,
-    },
-  ];
+  // The default playback shortcuts: core's bindings, the same keys as
+  // <daw-keyboard-shortcuts playback>.
+  const defaultShortcuts = bindShortcuts(DEFAULT_PLAYBACK_SHORTCUTS, {
+    playPause: { action: togglePlayPause, description: 'Play/Pause' },
+    stop: { action: stopPlayback, description: 'Stop' },
+    rewindToStart: { action: rewindToStart, description: 'Rewind to start' },
+  });
 
-  // Use override shortcuts if provided, otherwise combine defaults with additional
-  const activeShortcuts = overrideShortcuts ?? [...defaultShortcuts, ...additionalShortcuts];
+  // Override shortcuts if provided. Otherwise the additional ones come first:
+  // the first match runs, so an additional shortcut on a default's own
+  // combination replaces it.
+  const activeShortcuts = overrideShortcuts ?? [...additionalShortcuts, ...defaultShortcuts];
 
   // Register the keyboard shortcuts
   useKeyboardShortcuts({

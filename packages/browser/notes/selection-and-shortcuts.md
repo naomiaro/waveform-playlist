@@ -12,6 +12,16 @@ Notes of Browser Package (`@waveform-playlist/browser`). Read before changing th
 - ARIA-role-only widgets (`role="button"` divs: dnd-kit clip headers and sortable handles, which only have a `PointerSensor`) are deliberately NOT covered; yielding to them would make Space dead on a Tab-focused clip header.
 - Covered by core's `keyboard.test.ts` and `e2e/keyboard-focus.spec.ts`.
 
+## The Keys Are Core's, Exact, and the App's Come First
+
+No hook or component of this package writes a key: `usePlaybackShortcuts`, `<KeyboardShortcuts>` and `useAnnotationKeyboardControls` make their shortcuts with core's `bindShortcuts` from `DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS`, `DEFAULT_UNDO_SHORTCUTS` and `DEFAULT_ANNOTATION_SHORTCUTS`, the bindings dawcore's elements use. A new built-in key is added in core, for both editors.
+
+- **A binding is exact about Ctrl, Cmd and Alt (maintainer):** unset means not held, so the built-in S leaves Cmd+S to the browser and to the app. Shift unset matches either state; Space and S name `shiftKey: false`.
+- **The app's `additionalShortcuts` are first in the list (maintainer):** the first match runs, so one on a built-in's combination replaces it. `<KeyboardShortcuts>` hands `usePlaybackShortcuts` the app's shortcuts, then split, then undo, and the hook puts all of them before the playback keys.
+- The annotation keys are two more window listeners (`useAnnotationKeyboardControls`), not part of that list: Escape runs both Stop and Deselect, and an app shortcut on an annotation key runs as well as it.
+
+Covered by core's `keyboard.test.ts` and `shortcuts.test.ts`, and `keyboardShortcutModifiers.test.tsx` (real key presses under the provider).
+
 ## Selection Drag Is Followed on the Window
 
 Both roots (`WaveformRoot`, `MediaElementWaveformRoot`) handle only `mousedown` on the click overlay, through `useSelectionDrag` (next section), which `useWaveformFrame` calls for them. Moves and the release come from `useWindowDrag(isSelecting, onMove, onEnd)` (`src/hooks/useWindowDrag.ts`), which listens on `window` while the drag is active, so the selection follows a pointer that has left the waveform and the drag ends wherever the button is released.

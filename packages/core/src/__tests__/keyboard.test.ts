@@ -409,9 +409,55 @@ describe('handleKeyboardEvent', () => {
       expect(action).toHaveBeenCalledTimes(1);
     });
 
-    it('ignores modifier keys when not specified in shortcut', () => {
-      handleKeyboardEvent(makeKeyboardEvent(' ', { ctrlKey: true }), shortcuts, true);
-      expect(action).toHaveBeenCalledTimes(1);
+    // #823: a binding that names no Ctrl, Cmd or Alt is the key alone. Before,
+    // an unset modifier matched any state, so `s` also ran on Cmd+S and took
+    // the browser's own shortcut with it.
+    it.each(['ctrlKey', 'metaKey', 'altKey'] as const)(
+      'a shortcut that does not name %s does not run while it is held',
+      (modifier) => {
+        const event = makeKeyboardEvent(' ', { [modifier]: true });
+        const prevent = vi.spyOn(event, 'preventDefault');
+        handleKeyboardEvent(event, shortcuts, true);
+        expect(action).not.toHaveBeenCalled();
+        expect(prevent).not.toHaveBeenCalled();
+      }
+    );
+
+    it('a shortcut that does not name shiftKey runs with Shift held or not', () => {
+      handleKeyboardEvent(makeKeyboardEvent(' ', { shiftKey: true }), shortcuts, true);
+      handleKeyboardEvent(makeKeyboardEvent(' '), shortcuts, true);
+      expect(action).toHaveBeenCalledTimes(2);
+    });
+
+    it('the key alone and the key with a modifier are two shortcuts, in either order', () => {
+      const plain = vi.fn();
+      const withMeta = vi.fn();
+      const list: KeyboardShortcut[] = [
+        { key: 's', action: plain },
+        { key: 's', metaKey: true, action: withMeta },
+      ];
+      handleKeyboardEvent(makeKeyboardEvent('s', { metaKey: true }), list, true);
+      expect(withMeta).toHaveBeenCalledTimes(1);
+      expect(plain).not.toHaveBeenCalled();
+
+      handleKeyboardEvent(makeKeyboardEvent('s'), [...list].reverse(), true);
+      expect(plain).toHaveBeenCalledTimes(1);
+      expect(withMeta).toHaveBeenCalledTimes(1);
+    });
+
+    it('of two shortcuts for the same combination the first in the list runs', () => {
+      const first = vi.fn();
+      const second = vi.fn();
+      handleKeyboardEvent(
+        makeKeyboardEvent('s'),
+        [
+          { key: 's', action: first },
+          { key: 's', action: second },
+        ],
+        true
+      );
+      expect(first).toHaveBeenCalledTimes(1);
+      expect(second).not.toHaveBeenCalled();
     });
   });
 
@@ -449,8 +495,44 @@ describe('matchesKeyBinding', () => {
     expect(matchesKeyBinding(ev({ key: 'S' }), { key: 's' })).toBe(true);
   });
 
-  it('undefined modifier matches any state', () => {
-    expect(matchesKeyBinding(ev({ key: 'a', ctrlKey: true }), { key: 'a' })).toBe(true);
+  it.each(['ctrlKey', 'metaKey', 'altKey'] as const)(
+    'an unset %s must NOT be pressed',
+    (modifier) => {
+      expect(matchesKeyBinding(ev({ key: 'a', [modifier]: true }), { key: 'a' })).toBe(false);
+      expect(matchesKeyBinding(ev({ key: 'a' }), { key: 'a' })).toBe(true);
+    }
+  );
+
+  it('null reads as unset, for every modifier (plain JavaScript)', () => {
+    const binding = {
+      key: 'a',
+      ctrlKey: null,
+      metaKey: null,
+      altKey: null,
+      shiftKey: null,
+    } as unknown as Parameters<typeof matchesKeyBinding>[1];
+    expect(matchesKeyBinding(ev({ key: 'a' }), binding)).toBe(true);
+    expect(matchesKeyBinding(ev({ key: 'a', ctrlKey: true }), binding)).toBe(false);
+    expect(matchesKeyBinding(ev({ key: 'A', shiftKey: true }), binding)).toBe(true);
+  });
+
+  it('an unset shiftKey matches either state: Shift changes the key itself', () => {
+    expect(matchesKeyBinding(ev({ key: '{', shiftKey: true }), { key: '{' })).toBe(true);
+    expect(matchesKeyBinding(ev({ key: '?', shiftKey: true }), { key: '?' })).toBe(true);
+    expect(matchesKeyBinding(ev({ key: 'A', shiftKey: true }), { key: 'a' })).toBe(true);
+  });
+
+  it('shiftKey: false must NOT be pressed', () => {
+    expect(matchesKeyBinding(ev({ key: 'S', shiftKey: true }), { key: 's', shiftKey: false })).toBe(
+      false
+    );
+    expect(matchesKeyBinding(ev({ key: 's' }), { key: 's', shiftKey: false })).toBe(true);
+  });
+
+  it('a named modifier with another one held does not match', () => {
+    expect(
+      matchesKeyBinding(ev({ key: 'z', ctrlKey: true, altKey: true }), { key: 'z', ctrlKey: true })
+    ).toBe(false);
   });
 
   it('explicit false modifier must NOT be pressed', () => {

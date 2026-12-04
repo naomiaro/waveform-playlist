@@ -5,9 +5,13 @@
 
 export interface KeyboardShortcut {
   key: string;
+  /** Ctrl must be held; unset or `false`: must not be. */
   ctrlKey?: boolean;
+  /** `true`: Shift must be held; `false`: must not be; unset: either. */
   shiftKey?: boolean;
+  /** Meta (Cmd) must be held; unset or `false`: must not be. */
   metaKey?: boolean;
+  /** Alt must be held; unset or `false`: must not be. */
   altKey?: boolean;
   action: () => void;
   description?: string;
@@ -22,15 +26,20 @@ export type KeyBinding = Pick<
 
 /**
  * Does a keyboard event match a key binding?
- * `undefined` modifier = match any state; `false` = must NOT be pressed.
+ *
+ * Ctrl, Meta (Cmd) and Alt match exactly: `true` must be pressed, and unset or
+ * `false` must NOT be, so `{ key: 's' }` is the S key alone and leaves Cmd+S
+ * to the browser. Shift is the exception: unset matches either state, because
+ * Shift changes the key itself (`{`, `?`, `S`); `true` and `false` are exact.
+ * `null` reads as unset.
  */
 export function matchesKeyBinding(event: KeyboardEvent, binding: KeyBinding): boolean {
   const keyMatch =
     event.key.toLowerCase() === binding.key.toLowerCase() || event.key === binding.key;
-  const ctrlMatch = binding.ctrlKey === undefined || event.ctrlKey === binding.ctrlKey;
-  const shiftMatch = binding.shiftKey === undefined || event.shiftKey === binding.shiftKey;
-  const metaMatch = binding.metaKey === undefined || event.metaKey === binding.metaKey;
-  const altMatch = binding.altKey === undefined || event.altKey === binding.altKey;
+  const ctrlMatch = event.ctrlKey === (binding.ctrlKey === true);
+  const metaMatch = event.metaKey === (binding.metaKey === true);
+  const altMatch = event.altKey === (binding.altKey === true);
+  const shiftMatch = binding.shiftKey == null || event.shiftKey === binding.shiftKey;
   return keyMatch && ctrlMatch && shiftMatch && metaMatch && altMatch;
 }
 
@@ -196,6 +205,10 @@ const preventedByShortcut = new WeakSet<Event>();
 /**
  * Handle a keyboard event against a list of shortcuts.
  * Pure function, no framework dependency.
+ *
+ * The first shortcut in the list that matches runs, and only that one: a list
+ * that puts the app's shortcuts before the built-in ones lets the app replace
+ * a built-in key.
  *
  * Shortcuts do not fire for a key the focused control uses itself; see
  * `keyBelongsToFocusedControl`. Nor for an Escape whose default something

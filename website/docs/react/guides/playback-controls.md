@@ -452,7 +452,9 @@ Waveform Playlist supports common keyboard shortcuts:
 | Cmd/Ctrl+Z | Undo (`undo`). Does nothing while a clip or track drag is in progress. |
 | Cmd/Ctrl+Shift+Z | Redo (`undo`). Does nothing while a clip or track drag is in progress. |
 
-Space, Escape and 0 come with `playback`; S and the undo keys with the props named in the table. The `annotations` keys are listed in the [Annotations guide](./annotations.md).
+Space, Escape and 0 come with `playback`; S and the undo keys with the props named in the table. Each is exactly the keys shown: Cmd+S, Ctrl+0 or Alt+Space run nothing and stay the browser's (Space and S also do nothing with Shift).
+
+Your own shortcuts go in `additionalShortcuts`. A shortcut runs only on its exact Ctrl, Cmd (`metaKey`) and Alt state: one that names none of them is the key alone, so `{ key: 's' }` does not run on Cmd+S. Shift is the exception: left unset it matches with or without Shift, because Shift changes the key itself (`?`, `{`); `shiftKey: true` and `shiftKey: false` are exact. They are matched before the playback, split and undo keys, so one on the same combination runs in its place: `{ key: ' ', action: myToggle }` replaces the built-in Space. The `annotations` keys are a list of their own: a shortcut of yours on one of their keys runs as well as the annotation key, not in its place. The `annotations` keys are listed in the [Annotations guide](./annotations.md).
 
 ### Shortcuts during a drag
 

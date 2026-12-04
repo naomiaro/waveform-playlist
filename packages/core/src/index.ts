@@ -16,6 +16,7 @@ export {
 } from './fades';
 export * from './clipFades';
 export * from './keyboard';
+export * from './shortcuts';
 export * from './probeRangeSupport';
 export * from './enumerateMicrophones';
 export * from './annotations/boundaries';

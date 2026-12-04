@@ -26,30 +26,22 @@ export interface AnnotationShortcutMap {
   playActive?: KeyBinding;
 }
 
-// Explicit ctrlKey/metaKey: false so browser combos (Cmd+ArrowLeft = history
-// back, Cmd+[ = back, etc.) never trigger annotation actions — same convention
-// as <daw-keyboard-shortcuts> presets.
-const noMods = { ctrlKey: false as const, metaKey: false as const };
-
+// A binding names no modifier: Ctrl, Meta and Alt must then not be held
+// (`matchesKeyBinding`), so browser combos (Cmd+ArrowLeft = history back,
+// Cmd+[ = back, etc.) never trigger annotation actions.
 export const DEFAULT_ANNOTATION_SHORTCUTS: Record<AnnotationShortcutAction, KeyBinding[]> = {
-  selectPrevious: [
-    { key: 'ArrowUp', ...noMods },
-    { key: 'ArrowLeft', ...noMods },
-  ],
-  selectNext: [
-    { key: 'ArrowDown', ...noMods },
-    { key: 'ArrowRight', ...noMods },
-  ],
-  selectFirst: [{ key: 'Home', ...noMods }],
-  selectLast: [{ key: 'End', ...noMods }],
-  clearSelection: [{ key: 'Escape', ...noMods }],
-  moveStartEarlier: [{ key: '[', ...noMods }],
-  moveStartLater: [{ key: ']', ...noMods }],
-  // '{' / '}' are what event.key reports for Shift+[ / Shift+] — no explicit
+  selectPrevious: [{ key: 'ArrowUp' }, { key: 'ArrowLeft' }],
+  selectNext: [{ key: 'ArrowDown' }, { key: 'ArrowRight' }],
+  selectFirst: [{ key: 'Home' }],
+  selectLast: [{ key: 'End' }],
+  clearSelection: [{ key: 'Escape' }],
+  moveStartEarlier: [{ key: '[' }],
+  moveStartLater: [{ key: ']' }],
+  // '{' / '}' are what event.key reports for Shift+[ / Shift+]: no explicit
   // shiftKey needed; the key value itself encodes it.
-  moveEndEarlier: [{ key: '{', ...noMods }],
-  moveEndLater: [{ key: '}', ...noMods }],
-  playActive: [{ key: 'Enter', ...noMods }],
+  moveEndEarlier: [{ key: '{' }],
+  moveEndLater: [{ key: '}' }],
+  playActive: [{ key: 'Enter' }],
 };
 
 const ALL_ACTIONS = Object.keys(DEFAULT_ANNOTATION_SHORTCUTS) as AnnotationShortcutAction[];

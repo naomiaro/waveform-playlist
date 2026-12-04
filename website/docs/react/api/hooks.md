@@ -2285,6 +2285,8 @@ Enable common playback keyboard shortcuts. `WebAudioProvider` only: the hook thr
 | `Escape` | Stop playback (during a drag it only cancels the drag, #848) |
 | `0` | Rewind to start |
 
+Each is the key alone: with Ctrl, Cmd or Alt held (Space also with Shift) the key is left to the browser and to your own shortcuts. The bindings are `DEFAULT_PLAYBACK_SHORTCUTS` in `@waveform-playlist/core`, the same keys `<daw-keyboard-shortcuts playback>` uses.
+
 #### Signature
 
 ```typescript
@@ -2301,7 +2303,7 @@ function usePlaybackShortcuts(options?: UsePlaybackShortcutsOptions): {
 ```typescript
 interface UsePlaybackShortcutsOptions {
   enabled?: boolean;              // Enable shortcuts (default: true)
-  additionalShortcuts?: KeyboardShortcut[];  // Add custom shortcuts
+  additionalShortcuts?: KeyboardShortcut[];  // Your own shortcuts, matched before the defaults
   shortcuts?: KeyboardShortcut[]; // Override all shortcuts
 }
 ```
@@ -2312,7 +2314,8 @@ interface UsePlaybackShortcutsOptions {
 // Basic usage - enables default shortcuts
 usePlaybackShortcuts();
 
-// With additional custom shortcuts
+// With additional custom shortcuts. They are matched first, so the one on
+// Space runs in place of the default play/pause.
 usePlaybackShortcuts({
   additionalShortcuts: [
     { key: 's', action: splitClipAtPlayhead, description: 'Split clip' },
@@ -2346,14 +2349,16 @@ function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions): void;
 interface KeyboardShortcut {
   key: string;           // Key to listen for
   action: () => void;    // Function to call
-  ctrlKey?: boolean;     // Require Ctrl modifier
-  shiftKey?: boolean;    // Require Shift modifier
-  metaKey?: boolean;     // Require Meta/Cmd modifier
-  altKey?: boolean;      // Require Alt modifier
+  ctrlKey?: boolean;     // true: Ctrl must be held; unset or false: must not be
+  shiftKey?: boolean;    // true: Shift must be held; false: must not be; unset: either
+  metaKey?: boolean;     // true: Meta/Cmd must be held; unset or false: must not be
+  altKey?: boolean;      // true: Alt must be held; unset or false: must not be
   description?: string;  // Human-readable description
   preventDefault?: boolean;  // Prevent default behavior (default: true)
 }
 ```
+
+A shortcut runs only on its exact Ctrl, Cmd (`metaKey`) and Alt state: one that names none of them is the key alone, so `{ key: 's' }` does not run on Cmd+S. Shift is the exception: left unset it matches with or without Shift, because Shift changes the key itself (`?`, `{`); `shiftKey: true` and `shiftKey: false` are exact. For a shortcut on both Ctrl+K and Cmd+K, list two. Of two shortcuts in the list that match a key press, the first runs.
 
 #### Example
 

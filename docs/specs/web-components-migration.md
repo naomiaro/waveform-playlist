@@ -1416,8 +1416,8 @@ undo             Boolean   false    Cmd/Ctrl+Z=undo, Cmd/Ctrl+Shift+Z=redo
 **Properties (JS only):**
 
 ```typescript
-shortcuts.customShortcuts: KeyboardShortcut[]          // Additional custom shortcuts
-shortcuts.shortcuts: KeyboardShortcut[]                // Read-only. All active shortcuts (built-in + custom)
+shortcuts.customShortcuts: KeyboardShortcut[]          // The page's own shortcuts, matched before the presets
+shortcuts.shortcuts: KeyboardShortcut[]                // Read-only. All active shortcuts (custom, then built-in)
 shortcuts.playbackShortcuts: PlaybackShortcutMap | null   // Remap playback keys (null = defaults)
 shortcuts.splittingShortcuts: SplittingShortcutMap | null  // Remap splitting keys (null = defaults)
 shortcuts.undoShortcuts: UndoShortcutMap | null            // Remap undo/redo keys (null = defaults)

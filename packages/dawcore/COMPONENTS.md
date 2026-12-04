@@ -557,7 +557,9 @@ Render-less element that adds keyboard shortcuts to the editor. Must be inside a
 | `playbackShortcuts`  | `PlaybackShortcutMap`  | Custom playback key bindings  |
 | `splittingShortcuts` | `SplittingShortcutMap` | Custom splitting key bindings |
 | `undoShortcuts`      | `UndoShortcutMap`      | Custom undo/redo key bindings |
-| `customShortcuts`    | `KeyboardShortcut[]`   | Additional custom shortcuts   |
+| `customShortcuts`    | `KeyboardShortcut[]`   | Your own shortcuts, matched before the presets: one on a preset's combination runs in its place |
+
+**A binding is exact about Ctrl, Cmd and Alt.** `true` must be held; unset or `false` must not be, so the presets and `{ key: 'k' }` are the key alone and leave Cmd+K to the browser. Shift left unset matches either state (Shift changes the key itself: `?`, `{`); Space and S name `shiftKey: false`. The presets are core's `DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS` and `DEFAULT_UNDO_SHORTCUTS`, the bindings React's `<KeyboardShortcuts>` uses. A remapped undo or redo that names neither Ctrl nor Cmd runs with either.
 
 **Focused controls keep their keys.** A shortcut does not fire when the focused control uses the key itself, however it got focus: text fields, sliders, `<select>` and `contenteditable` keep every key; `Escape` closes an open modal dialog; `Space` and `Enter` go to a focused `<button>` or `<summary>`, and `Enter` to a focused link. While a slider or other input has focus no shortcut fires at all, including `S` (split) and undo/redo. A control you clicked still has focus: after clicking M, `Space` toggles M again, and after clicking `<daw-play-button>`, `Space` presses Play again and does not pause. `Space` is play/pause when focus is not on a control (click the timeline, or press `Tab`). The check looks through shadow DOM, so it covers the track control elements (in the strip or on the page) and the transport buttons, and `<daw-annotation-track keyboard-controls>` applies the same rule to its own shortcuts.
 

@@ -279,11 +279,13 @@ import { KeyboardShortcuts } from '@waveform-playlist/browser';
   <Waveform />
 </WebAudioProvider>
 
-// With custom shortcuts
+// With custom shortcuts. A shortcut is its key alone unless it names a
+// modifier: 'r' does not run on Cmd+R.
 <KeyboardShortcuts
   playback
   additionalShortcuts={[
     { key: 'r', action: startRecording, description: 'Record' },
+    { key: 's', metaKey: true, action: save, description: 'Save' },
   ]}
 />
 ```
