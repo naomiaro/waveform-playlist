@@ -166,6 +166,47 @@ describe('useCreateArrangement', () => {
     }
   });
 
+  it('the two limits on a load reach the arrangement (#840)', async () => {
+    const loadSource = vi.fn<LoadSource>(() => new Promise<AudioBuffer>(() => {}));
+    let arrangement: Arrangement | undefined;
+    const Probe: React.FC = () => {
+      arrangement = useCreateArrangement(() => [track('A', [loading('L', 'a.opus')])], {
+        loadSource,
+        sourceTimeout: 20,
+        sourceStallTimeout: 1234,
+      });
+      return null;
+    };
+    render(<Probe />);
+    const detach = attachDecodeContext(
+      arrangement!,
+      async () => ({}) as unknown as BaseAudioContext
+    );
+    try {
+      await act(flush);
+      expect(loadSource.mock.calls[0][1].stallTimeout).toBe(1234);
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 40)));
+      const state = arrangement!.sources.getSnapshot().sources.get('a.opus');
+      expect(state?.status).toBe('failed');
+      expect(state?.error?.name).toBe('TimeoutError');
+    } finally {
+      detach();
+    }
+  });
+
+  it('a limit that is not a number above 0 throws out of the render', () => {
+    const Probe: React.FC = () => {
+      useCreateArrangement(() => [], { sourceTimeout: 0 });
+      return null;
+    };
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(() => render(<Probe />)).toThrow(/sourceTimeout must be > 0, got 0/);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   it('the undoLimit option limits the history', () => {
     let arrangement: Arrangement | undefined;
     const Probe: React.FC = () => {

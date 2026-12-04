@@ -8,6 +8,13 @@ export interface UseCreateArrangementOptions {
   loadSource?: LoadSource;
   /** How many undo steps the arrangement keeps. */
   undoLimit?: number;
+  /** The total time one load of a source may take, in milliseconds. Default: no limit. */
+  sourceTimeout?: number;
+  /**
+   * How long a load may go without receiving data, in milliseconds. Default:
+   * 30000; `Infinity` for no limit. Applied by the default loader.
+   */
+  sourceStallTimeout?: number;
 }
 
 /**
@@ -16,8 +23,9 @@ export interface UseCreateArrangementOptions {
  *
  * `init` and `options` are read once, on the first render; a later render
  * with other values changes nothing. An initializer that throws (a track
- * with a wrong kind, a duplicate track id, two clips with one id) throws out
- * of the render, to the nearest error boundary.
+ * with a wrong kind, a duplicate track id, two clips with one id) or a limit
+ * that is neither `undefined` nor `null` and is not a number above 0 throws
+ * out of the render, to the nearest error boundary.
  *
  * Under StrictMode React calls the initializer twice and keeps one result;
  * neither arrangement fetches anything, because none has a decode context.
@@ -26,13 +34,15 @@ export function useCreateArrangement(
   init?: () => readonly ArrangementTrack[],
   options?: UseCreateArrangementOptions
 ): Arrangement {
-  // Only the two documented options: a stray `tracks` key (plain JS) must not
+  // Only the documented options: a stray `tracks` key (plain JS) must not
   // replace what the initializer returns.
   const [arrangement] = useState(() =>
     createArrangement({
       tracks: init?.(),
       loadSource: options?.loadSource,
       undoLimit: options?.undoLimit,
+      sourceTimeout: options?.sourceTimeout,
+      sourceStallTimeout: options?.sourceStallTimeout,
     })
   );
   return arrangement;

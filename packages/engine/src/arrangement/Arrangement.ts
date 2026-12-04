@@ -46,6 +46,7 @@ import { clipBounds, constrainTrim, moveClip, splitClip, trimClip } from './clip
 import type { ClipEditTime } from './clipEdits';
 import { freezeTracksInDevelopment } from './devFreeze';
 import { defaultLoadSource } from './loadSource';
+import { DEFAULT_SOURCE_STALL_TIMEOUT, assertLimit } from './loadLimits';
 import type { LoadSource } from './loadSource';
 import { ArrangementSources } from './sources';
 import type { ArrangementSourcesValue } from './sources';
@@ -160,6 +161,10 @@ export interface ArrangementOptions {
   tracks?: readonly ArrangementTrack[];
   /** How a clip's source becomes an AudioBuffer. Default: fetch (or read) and decode. */
   loadSource?: LoadSource;
+  /** The total time one load may take, in milliseconds. Default: no limit. */
+  sourceTimeout?: number;
+  /** How long a load may go without receiving data, in milliseconds. Default: 30 seconds. */
+  sourceStallTimeout?: number;
 }
 
 /** The versions the arrangement had right after a change. */
@@ -245,11 +250,18 @@ export class ArrangementImpl implements Arrangement {
   readonly undoLimit: number;
 
   constructor(options: ArrangementOptions = {}) {
+    // null is "not given", as for every optional number.
+    const timeout = options.sourceTimeout ?? Infinity;
+    const stallTimeout = options.sourceStallTimeout ?? DEFAULT_SOURCE_STALL_TIMEOUT;
+    assertLimit(timeout, 'sourceTimeout');
+    assertLimit(stallTimeout, 'sourceStallTimeout');
     this.undoLimit = options.undoLimit ?? DEFAULT_UNDO_LIMIT;
     this._timeBase = options.timeBase ?? null;
     this._tickPpqn = options.timeBase?.ppqn ?? null;
-    this._sources = new ArrangementSources(options.loadSource ?? defaultLoadSource, () =>
-      this._onSourceSettled()
+    this._sources = new ArrangementSources(
+      options.loadSource ?? defaultLoadSource,
+      () => this._onSourceSettled(),
+      { timeout, stallTimeout }
     );
     if (options.tracks) this.setTracks(options.tracks);
   }

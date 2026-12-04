@@ -531,10 +531,12 @@ function useCreateArrangement(
 interface UseCreateArrangementOptions {
   loadSource?: LoadSource; // how a clip's source is fetched and decoded
   undoLimit?: number; // how many undo steps the arrangement keeps (default 100)
+  sourceTimeout?: number; // ms; the total time one load may take. Default: no limit (Infinity)
+  sourceStallTimeout?: number; // ms; how long a load may receive no data. Default 30000; Infinity: no limit
 }
 ```
 
-Makes one `Arrangement` per component instance and returns the same one on every render. `init` and `options` are read on the first render only; a later render with other values changes nothing. Only `loadSource` and `undoLimit` are read from the options. The tracks the initializer returns are not an undo step.
+Makes one `Arrangement` per component instance and returns the same one on every render. `init` and `options` are read on the first render only; a later render with other values changes nothing. Only `loadSource`, `undoLimit`, `sourceTimeout` and `sourceStallTimeout` are read from the options. The two limits are described in [Loading Audio](/docs/react/guides/loading-audio#a-load-that-takes-too-long); one that is neither `undefined` nor `null` and is not a number above 0 throws out of the render. The tracks the initializer returns are not an undo step.
 
 ```tsx
 import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';

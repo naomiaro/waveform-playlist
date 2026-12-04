@@ -69,7 +69,7 @@ The editor loads audio, generates waveforms, and handles playback.
 
 This is intentional — it lets consumers choose their audio backend (native Web Audio or Tone.js) and keeps `AudioContext` lifecycle in your hands.
 
-The `<daw-track>` elements wait for the adapter: once it is set, they enter the editor in document order and their audio loads. A track whose audio cannot be loaded stays in the editor and fires `daw-track-error` (its clip is drawn failed when its length is known: a `duration` on the `<daw-clip>`, or `peaks-src`); `editor.retryTrack(trackId)` loads it again.
+The `<daw-track>` elements wait for the adapter: once it is set, they enter the editor in document order and their audio loads. A track whose audio cannot be loaded stays in the editor and fires `daw-track-error` (its clip is drawn failed when its length is known: a `duration` on the `<daw-clip>`, or `peaks-src`); `editor.retryTrack(trackId)` loads it again. A download that stops arriving (no response, or no new bytes, for 30 seconds) fails the same way (each `daw-clip-error` carries an `Error` whose `name` is `'TimeoutError'`); one that keeps arriving is never cut off. The 30 seconds belong to the editor's own arrangement and cannot be changed for tracks declared in markup: an arrangement you build and hand in (`editor.arrangement = createArrangement({ tracks, sourceStallTimeout, sourceTimeout })`) sets its own limits, see [A load that takes too long](/docs/framework-agnostic/engine#a-load-that-takes-too-long).
 
 ## Try it on this site
 

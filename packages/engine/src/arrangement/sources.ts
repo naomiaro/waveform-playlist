@@ -24,7 +24,9 @@ import type {
   SourceState,
   ValueSource,
 } from '@waveform-playlist/core';
+import { sourceLabel } from './loadSource';
 import type { LoadSource } from './loadSource';
+import { followSignal, isLimit, secondsText, timeoutError } from './loadLimits';
 import { fitArrivedClip, resolveLoadingClip } from './resolveLoadingClip';
 import { trackClipSpans } from '../operations/clipOperations';
 import type { ResolvedLoadingClip } from './resolveLoadingClip';
@@ -53,6 +55,14 @@ const EMPTY_VALUE: ArrangementSourcesValue = {
   failedCount: 0,
   isLoading: false,
 };
+
+/** The arrangement's two limits on a load, in milliseconds (`Infinity`: no limit). */
+export interface SourceLoadLimits {
+  /** The total time one load may take, enforced here around any `loadSource`. */
+  timeout: number;
+  /** How long a load may go without receiving data: handed to `loadSource`, not enforced here. */
+  stallTimeout: number;
+}
 
 /** What one track object names. Worked out once per object: tracks are never written to. */
 interface TrackSources {
@@ -104,8 +114,9 @@ export class ArrangementSources {
   /**
    * @param loadSource how a source becomes an AudioBuffer
    * @param onSettled called when a source settled by itself (a load finished or failed)
+   * @param limits how long a load may take
    */
-  constructor(loadSource: LoadSource, onSettled: () => void) {
+  constructor(loadSource: LoadSource, onSettled: () => void, limits: SourceLoadLimits) {
     const { source, publish } = createValueSource<ArrangementSourcesValue>(EMPTY_VALUE);
     this.value = source;
     this._publish = publish;
@@ -120,7 +131,8 @@ export class ArrangementSources {
         signal.throwIfAborted();
         const audioContext = await getContext();
         signal.throwIfAborted();
-        return loadSource(src, { signal, audioContext });
+        // The time starts here: the wait for a context has no limit.
+        return loadWithin(limits, loadSource, src, { signal, audioContext });
       },
     });
     this._loader.subscribe(() => {
@@ -346,6 +358,43 @@ export class ArrangementSources {
     }
     return { sources, pendingCount, failedCount, isLoading: pendingCount > 0 };
   }
+}
+
+/**
+ * One call of `loadSource`, failed with a `TimeoutError` when it takes longer
+ * than `limits.timeout`. The signal the load gets follows the loader's and is
+ * aborted with that error too; a load that ignores it is failed all the same.
+ */
+function loadWithin(
+  limits: SourceLoadLimits,
+  loadSource: LoadSource,
+  src: ClipSource,
+  context: { signal: AbortSignal; audioContext: BaseAudioContext }
+): Promise<AudioBuffer> {
+  const { timeout, stallTimeout } = limits;
+  if (!isLimit(timeout)) return loadSource(src, { ...context, stallTimeout });
+  // The caller has checked that `context.signal` is not aborted: the listener
+  // below, which clears the timer, would not run for an abort before this line.
+  const { controller, release } = followSignal(context.signal);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      const error = timeoutError(
+        `Loading ${sourceLabel(src)} took longer than ${secondsText(timeout)}`
+      );
+      reject(error);
+      controller.abort(error);
+    }, timeout);
+  });
+  // Also when the loader aborts a load that never settles: no timer is left behind.
+  controller.signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+  const loaded = Promise.resolve().then(() =>
+    loadSource(src, { signal: controller.signal, audioContext: context.audioContext, stallTimeout })
+  );
+  return Promise.race([loaded, timedOut]).finally(() => {
+    clearTimeout(timer);
+    release();
+  });
 }
 
 /**

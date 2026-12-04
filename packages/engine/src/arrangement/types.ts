@@ -332,4 +332,21 @@ export interface CreateArrangementOptions {
    * (fetch a URL or read a Blob, then decode).
    */
   loadSource?: LoadSource;
+  /**
+   * The total time one load of a source may take, in milliseconds, from the
+   * call of `loadSource` to its result (the wait for an audio context to
+   * decode with is not counted). A load that takes longer fails its source
+   * with a `TimeoutError`; `retry(src)` starts it again. The arrangement
+   * enforces it around any `loadSource`, also one that ignores its signal.
+   * Default: no limit (`Infinity`). A number that is not above 0 throws.
+   */
+  sourceTimeout?: number;
+  /**
+   * How long a load may go without receiving data, in milliseconds: no
+   * response yet, or no new bytes. Default: 30000. `Infinity`: no limit. A
+   * number that is not above 0 throws. `defaultLoadSource` applies it to a
+   * fetch, so a download that keeps arriving is never cut off; a `loadSource`
+   * of your own receives it as `stallTimeout` and is not timed by it.
+   */
+  sourceStallTimeout?: number;
 }

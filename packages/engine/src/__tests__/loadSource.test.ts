@@ -28,9 +28,15 @@ describe('defaultLoadSource', () => {
     const fetchMock = vi.fn().mockResolvedValue(okResponse());
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     const decode = vi.fn().mockResolvedValue(goodBuffer);
-    const { signal } = new AbortController();
-    const result = await defaultLoadSource('a.mp3', { signal, audioContext: contextWith(decode) });
-    expect(fetchMock).toHaveBeenCalledWith('a.mp3', { signal });
+    const controller = new AbortController();
+    const result = await defaultLoadSource('a.mp3', {
+      signal: controller.signal,
+      audioContext: contextWith(decode),
+    });
+    // The fetch gets a signal of its own (the stall limit can abort it too, #840).
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe('a.mp3');
+    expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
     expect(decode).toHaveBeenCalledWith(bytes);
     expect(result).toBe(goodBuffer);
   });
