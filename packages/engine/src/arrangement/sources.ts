@@ -373,6 +373,8 @@ function loadWithin(
 ): Promise<AudioBuffer> {
   const { timeout, stallTimeout } = limits;
   if (!isLimit(timeout)) return loadSource(src, { ...context, stallTimeout });
+  // The caller has checked that `context.signal` is not aborted: the listener
+  // below, which clears the timer, would not run for an abort before this line.
   const { controller, release } = followSignal(context.signal);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<never>((_resolve, reject) => {

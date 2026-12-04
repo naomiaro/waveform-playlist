@@ -190,6 +190,21 @@ describe('sourceTimeout: a total time per load', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('a loadSource that throws at once fails the source with its error and leaves no timer', async () => {
+    const error = new Error('cannot even start');
+    const { arrangement } = await setup({
+      sourceTimeout: 5000,
+      loadSource: () => {
+        throw error;
+      },
+    });
+    expect(stateOf(arrangement, SRC)).toMatchObject({ status: 'failed' });
+    expect(stateOf(arrangement, SRC)?.error).toBe(error);
+    expect(vi.getTimerCount()).toBe(0);
+    await advance(10_000);
+    expect(stateOf(arrangement, SRC)?.error).toBe(error);
+  });
+
   it('does not count the wait for a decode context', async () => {
     const { arrangement, loads } = await setup({ sourceTimeout: 5000 }, false);
     await advance(60_000);

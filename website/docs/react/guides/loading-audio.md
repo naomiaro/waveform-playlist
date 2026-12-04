@@ -381,11 +381,11 @@ async function addDecoded(arrangement: Arrangement, arrayBuffer: ArrayBuffer, au
 
 ### A Loader of Your Own
 
-`useCreateArrangement(init, { loadSource })` replaces how a source becomes an `AudioBuffer` (by default: fetch a URL or read a Blob, then decode). `loadSource(src, { signal, audioContext })` returns a promise of the buffer; honour `signal`, which is aborted when the source is no longer wanted or the provider unmounts.
+`useCreateArrangement(init, { loadSource })` replaces how a source becomes an `AudioBuffer` (by default: fetch a URL or read a Blob, then decode). `loadSource(src, { signal, audioContext, stallTimeout })` returns a promise of the buffer; honour `signal`, which is aborted when the source is no longer wanted or the provider unmounts.
 
 ### A Load That Takes Too Long
 
-Two limits keep a source from loading for ever. Both are options of `useCreateArrangement`, in milliseconds, read on the first render:
+Two limits fail a load that takes too long. Both are options of `useCreateArrangement`, in milliseconds, read on the first render:
 
 ```tsx
 const arrangement = useCreateArrangement(() => tracks, {
@@ -397,9 +397,9 @@ const arrangement = useCreateArrangement(() => tracks, {
 - **`sourceStallTimeout`** (default 30 seconds) is how long a download may go without receiving data: no response yet, or no new bytes. A download that keeps arriving is never cut off, however large the file or slow the connection. The default loader applies it to a URL; reading a `File` and decoding are not timed.
 - **`sourceTimeout`** (off by default) is the total time of one load, decoding included, whatever loads it.
 
-A source that runs into a limit is a failed source: `useArrangementSources(arrangement)` shows it as `failed` with an `Error` whose `name` is `'TimeoutError'`, and `arrangement.retry(src)` starts it again with its whole time. `Infinity` switches a limit off; a value that is not a number above 0 throws out of the render.
+A source that runs into a limit is a failed source: `useArrangementSources(arrangement)` shows it as `failed` with an `Error` whose `name` is `'TimeoutError'`, and `arrangement.retry(src)` starts it again with its whole time. `Infinity` switches a limit off; `undefined` and `null` take the default; any other value that is not a number above 0 throws out of the render.
 
-A `loadSource` of your own is not timed by `sourceStallTimeout`: it receives the value as `stallTimeout` in its second argument, for `defaultLoadSource` when you call it. If your loader fetches by itself, set `sourceTimeout`, so that every source settles and the playlist becomes ready.
+A `loadSource` of your own is not timed by `sourceStallTimeout`: it receives the value as `stallTimeout` in its second argument, which `defaultLoadSource` applies to a URL when you pass that argument on to it. A fetch your loader makes itself is under no limit unless you time it or set `sourceTimeout`.
 
 ## Supported Formats
 
@@ -420,7 +420,7 @@ Waveform Playlist supports all formats supported by the Web Audio API:
 
 - A source that failed counts as settled: a playlist with a failed file is ready, and the error is in `useArrangementSources`.
 - An empty arrangement is ready as soon as its engine is attached. A file added during the first load extends the wait; one added after the first ready does not bring the playlist back to "not ready".
-- A request that hangs is failed by the default loader after 30 seconds without data ([A Load That Takes Too Long](#a-load-that-takes-too-long)), and a failed source is settled. Only a `loadSource` of your own that never settles, with no `sourceTimeout` set, keeps the playlist from ever being ready. Until the playlist is ready Play does nothing, so show the loading state while it lasts: `useArrangementSources(arrangement)` has `pendingCount` (sources still loading) and `isLoading` (`pendingCount > 0`).
+- A request that hangs is failed by the default loader after 30 seconds without data ([A Load That Takes Too Long](#a-load-that-takes-too-long)), and a failed source is settled. A source can still load for ever where the stall limit does not look: a `loadSource` of your own, a download that keeps arriving and never ends (a live stream), a file read or a decode that never finishes, a limit set to `Infinity`. `sourceTimeout` ends each of these. Until the playlist is ready Play does nothing, so show the loading state while it lasts: `useArrangementSources(arrangement)` has `pendingCount` (sources still loading) and `isLoading` (`pendingCount > 0`).
 
 ```tsx
 import { useArrangement, useArrangementSources } from '@waveform-playlist/browser';
@@ -518,7 +518,7 @@ Each kind of failure reaches a different place:
 
 | What fails | Where it lands |
 |---|---|
-| A file that cannot be fetched or decoded, or whose download stops arriving or takes longer than `sourceTimeout` | `useArrangementSources(arrangement)`: the source is `failed` with its `error` (for a limit, an `Error` whose `name` is `'TimeoutError'`). Not `onError`. Start it again with `arrangement.retry(src)` |
+| A file that cannot be fetched or decoded, or whose download stops arriving, or whose load takes longer than `sourceTimeout` | `useArrangementSources(arrangement)`: the source is `failed` with its `error` (for a limit, an `Error` whose `name` is `'TimeoutError'`). Not `onError`. Start it again with `arrangement.retry(src)` |
 | A track the arrangement refuses, in the `useCreateArrangement` initializer | A render error, thrown by the component that calls `useCreateArrangement`: the nearest error boundary **above that component** catches it |
 | A track the arrangement refuses, from `arrangement.addTrack()`, `setTracks()` or `updateTrack()` | That call throws: the caller (your handler or effect) catches it. Nothing changed |
 | The engine or its adapter cannot be built | The provider's `onError`, and a console error; the playlist stays in its loading state |

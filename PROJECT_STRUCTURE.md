@@ -142,10 +142,11 @@ interface AudioClip {
   - `operations/viewportOperations.ts` — Bounds, chunks, scroll threshold
   - `operations/timelineOperations.ts` — Duration, zoom, seek
   - `arrangement/index.ts` — `createArrangement()` and the public arrangement types
-  - `arrangement/types.ts` — `Arrangement` (tracks, mix, history, the take's mute (`recordingTrackIds`), `sources`, `retry`), `ClipBounds`, `AddTrackOptions`, `AddClipOptions`, `RemoveTrackOptions`, `RemoveClipOptions`, `MixerChangeOptions`, `CreateArrangementOptions` (`tracks`, `undoLimit`, `loadSource`)
+  - `arrangement/types.ts` — `Arrangement` (tracks, mix, history, the take's mute (`recordingTrackIds`), `sources`, `retry`), `ClipBounds`, `AddTrackOptions`, `AddClipOptions`, `RemoveTrackOptions`, `RemoveClipOptions`, `MixerChangeOptions`, `CreateArrangementOptions` (`tracks`, `undoLimit`, `loadSource`, `sourceTimeout`, `sourceStallTimeout`)
   - `arrangement/Arrangement.ts` — `ArrangementImpl` (internal): tracks (loaded and loading clips), mix, history, transactions, ordered delivery of changes
   - `arrangement/sources.ts` — `ArrangementSources`: which sources the states name, the one source loader, the switch of a loading clip to a loaded one, `ArrangementSourcesValue`
-  - `arrangement/loadSource.ts` — `LoadSource`, `defaultLoadSource` (fetch or read, then decode)
+  - `arrangement/loadSource.ts` — `LoadSource`, `defaultLoadSource` (fetch or read, then decode; a fetch that receives no data for the stall limit fails)
+  - `arrangement/loadLimits.ts` — What the two limits on a load share: the checks of `sourceTimeout` and `sourceStallTimeout`, the `TimeoutError`, a controller that follows a signal
   - `arrangement/resolveLoadingClip.ts` — A `LoadingClip` and its `AudioBuffer` become an `AudioClip`, or the reason they cannot
   - `arrangement/attach.ts` — The two attach points under `Symbol.for` keys: `attachDecodeContext()` and the engine's time base
   - `arrangement/mixer.ts` — `TrackMixerValues`; the mix as pure functions over a Map by track id

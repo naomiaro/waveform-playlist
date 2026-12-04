@@ -14,7 +14,7 @@
 /** How long the default loader waits without receiving data, unless told otherwise. */
 export const DEFAULT_SOURCE_STALL_TIMEOUT = 30_000;
 
-/** The longest delay a timer holds: a longer one would fire at once. */
+/** The longest delay a timer holds: a longer one fires at once or too early. */
 const MAX_TIMER_DELAY = 2 ** 31 - 1;
 
 /** False for `Infinity` and for a time no timer can hold (about 24.8 days): no limit. */

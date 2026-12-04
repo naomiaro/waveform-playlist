@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { defaultLoadSource } from '../arrangement/loadSource';
+import { followSignal } from '../arrangement/loadLimits';
 
 const goodBuffer = { length: 100, sampleRate: 48000, duration: 100 / 48000 } as AudioBuffer;
 
@@ -39,6 +40,7 @@ function streamedResponse() {
     push: (...bytes: number[]) => controller.enqueue(new Uint8Array(bytes)),
     close: () => controller.close(),
     cancelled,
+    fail: (error: unknown) => controller.error(error),
   };
 }
 
@@ -140,6 +142,58 @@ describe('defaultLoadSource: a download that stops arriving', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("fails with the body's own error when the body breaks off, and decodes nothing", async () => {
+    const calls = heldFetch();
+    const decode = vi.fn().mockResolvedValue(goodBuffer);
+    const seen = watch(load('a.mp3', { decode }));
+    const stream = streamedResponse();
+    calls[0].respond(stream.response);
+    stream.push(1, 2, 3);
+    await advance(0);
+    const broken = new TypeError('network error');
+    stream.fail(broken);
+    await advance(0);
+    expect(seen.error).toBe(broken);
+    expect(decode).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('reports the stall when the abort of the fetch breaks the body with another error', async () => {
+    // As a browser's fetch does: the abort errors the body stream, so the read
+    // rejects and cancelling the body rejects too (vitest fails the run on an
+    // unhandled rejection).
+    const calls = heldFetch();
+    const seen = watch(load('a.mp3', {}));
+    const stream = streamedResponse();
+    calls[0].signal.addEventListener('abort', () => stream.fail(new TypeError('body gone')));
+    calls[0].respond(stream.response);
+    stream.push(1);
+    await advance(30_000);
+    expect(seen.error).toMatchObject({ name: 'TimeoutError' });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('an abort wins over a stall of the same moment', async () => {
+    heldFetch();
+    const controller = new AbortController();
+    const seen = watch(load('a.mp3', { signal: controller.signal }));
+    await advance(29_999);
+    vi.advanceTimersByTime(1);
+    controller.abort();
+    await advance(0);
+    expect(seen.error).toMatchObject({ name: 'AbortError' });
+  });
+
+  it('times a wait of exactly the longest delay a timer holds', async () => {
+    heldFetch();
+    const seen = watch(load('a.mp3', { stallTimeout: 2 ** 31 - 1 }));
+    expect(vi.getTimerCount()).toBe(1);
+    await advance(2 ** 31 - 2);
+    expect(seen.state).toBe('pending');
+    await advance(1);
+    expect(seen.error).toMatchObject({ name: 'TimeoutError' });
+  });
+
   it('uses the stallTimeout it is given, and says it in seconds', async () => {
     heldFetch();
     const seen = watch(load('a.mp3', { stallTimeout: 1500 }));
@@ -233,6 +287,35 @@ describe('defaultLoadSource: a download that stops arriving', () => {
     expect(seen.state).toBe('resolved');
   });
 
+  it('an abort while a response without a body stream is read still aborts the fetch', async () => {
+    const calls = heldFetch();
+    const controller = new AbortController();
+    const seen = watch(load('a.mp3', { signal: controller.signal }));
+    let failRead!: (error: unknown) => void;
+    calls[0].respond({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      body: null,
+      arrayBuffer: () => new Promise<ArrayBuffer>((_resolve, reject) => (failRead = reject)),
+    });
+    await advance(0);
+    controller.abort();
+    expect(calls[0].signal.aborted).toBe(true);
+    failRead(calls[0].signal.reason);
+    await advance(0);
+    expect(seen.error).toMatchObject({ name: 'AbortError' });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a bad stallTimeout is reported also when the signal is already aborted', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const seen = watch(load('a.mp3', { signal: controller.signal, stallTimeout: 0 }));
+    await advance(0);
+    expect(seen.error).toBeInstanceOf(RangeError);
+  });
+
   it('still rejects with the AbortError of the signal it was given, and leaves no timer', async () => {
     const calls = heldFetch();
     const controller = new AbortController();
@@ -293,4 +376,15 @@ describe('defaultLoadSource: a download that stops arriving', () => {
       expect(calls).toHaveLength(0);
     }
   );
+});
+
+describe('followSignal', () => {
+  it('is aborted at once, with the same reason, for a signal that is already aborted', () => {
+    const outer = new AbortController();
+    const reason = new Error('gone');
+    outer.abort(reason);
+    const { controller } = followSignal(outer.signal);
+    expect(controller.signal.aborted).toBe(true);
+    expect(controller.signal.reason).toBe(reason);
+  });
 });

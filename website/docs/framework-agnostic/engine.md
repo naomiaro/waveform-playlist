@@ -600,7 +600,8 @@ import { createArrangement, defaultLoadSource } from '@waveform-playlist/engine'
 import type { LoadSource } from '@waveform-playlist/engine';
 
 const loadSource: LoadSource = async (src, context) => {
-  // The whole context, so the default loader also gets the stall limit.
+  // Pass the whole context on: it carries `stallTimeout`, which defaultLoadSource
+  // applies to a URL (a Blob is not timed). The fetch below is not under that limit.
   if (typeof src !== 'string') return defaultLoadSource(src, context);
   const { signal, audioContext } = context;
   const response = await fetch(src, { signal, credentials: 'include' });
@@ -619,6 +620,7 @@ The error messages `defaultLoadSource` writes itself:
 | --- | --- |
 | `Failed to fetch <source>: <status> <statusText>` | The response is not ok |
 | `Failed to fetch <source>` | `fetch` threw a `TypeError` (a network failure, a refused cross-origin request). The `TypeError` is in the error's `cause` when the source is named unchanged (see below) |
+| `No data arrived from <source> for <n> s` | No response had started, or no new bytes of the body had arrived, for the stall limit (an `Error` named `TimeoutError`, see [below](#a-load-that-takes-too-long)) |
 | `Decoded audio is empty: <source>` | The decoded buffer has no samples |
 | `Failed to decode audio: <source>` | The decoder rejected with something that is not an `Error` |
 
@@ -626,7 +628,7 @@ In these, `<source>` is the URL without its query string, its fragment and a use
 
 #### A load that takes too long
 
-Two limits keep a source from staying `pending` for ever. Both are options of `createArrangement`, in milliseconds. A load that runs into one fails its source like any other failed load: the source is `failed`, its `error` is an `Error` whose `name` is `'TimeoutError'`, and `retry(src)` starts it again with its whole time.
+Two limits fail a load that takes too long. Both are options of `createArrangement`, in milliseconds. A load that runs into one fails its source like any other failed load: the source is `failed`, its `error` is an `Error` whose `name` is `'TimeoutError'`, and `retry(src)` starts it again with its whole time.
 
 | Option | Default | What it limits |
 | --- | --- | --- |
@@ -640,11 +642,11 @@ const arrangement = createArrangement({
 });
 ```
 
-`Infinity` switches a limit off. `undefined` and `null` take the default; any other value that is not a number above 0 throws when the arrangement is made (a `TypeError` for a value that is not a number, a `RangeError` for 0 or less). The wait for an audio context to decode with is not counted: the time starts when the load does, and starts again when the load is started again (a `retry`, or a context attached again).
+`Infinity` switches a limit off, and so does a number above 2147483647 (2^31 - 1 ms, about 24.8 days: no timer holds more). `undefined` and `null` take the default; any other value that is not a number above 0 throws when the arrangement is made (a `TypeError` for a value that is not a number, a `RangeError` for 0 or less). The wait for an audio context to decode with is not counted: the time starts when the load does, and starts again when the load is started again (a `retry`, or a context attached again).
 
-A `loadSource` of your own is not timed by `sourceStallTimeout`. It receives the value as `stallTimeout` in its second argument, and `defaultLoadSource` applies it when you pass that argument on. With a loader that fetches by itself, set `sourceTimeout` to be sure every source settles.
+A `loadSource` of your own is not timed by `sourceStallTimeout`. It receives the value as `stallTimeout` in its second argument, and `defaultLoadSource` applies it to a URL when you pass that argument on. A fetch your loader makes itself is under no limit unless you time it (with `context.stallTimeout`, say) or set `sourceTimeout`. A source can still load for ever where the stall limit does not look: a `loadSource` of your own, a download that keeps arriving and never ends (a live stream), a file read or a decode that never finishes, a limit set to `Infinity`. `sourceTimeout` ends each of these. The one wait no limit covers is the wait for an audio context: a source stays `pending` until one is attached.
 
-The messages are `No data arrived from <source> for 30 s` and `Loading <source> took longer than 300 s`, with the source named as in the table above. Where a response has no readable body stream, only the wait for the response is timed.
+The messages are `No data arrived from <source> for 30 s` and `Loading <source> took longer than 300 s` (the number is the limit in force, in seconds), with `<source>` named as [described above](#loading-audio). Where a response has no readable body stream, only the wait for the response is timed.
 
 #### The audio context to decode with
 

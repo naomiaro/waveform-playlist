@@ -28,7 +28,8 @@ export type LoadSource = (
      * The arrangement's `sourceStallTimeout`, in milliseconds (`Infinity`: no
      * limit): how long a load may go without receiving data. The arrangement
      * does not enforce it. `defaultLoadSource` applies it to a fetch, and
-     * takes 30 seconds when it is not given.
+     * takes 30 seconds when it is not given: a loader that calls
+     * `defaultLoadSource` passes this whole argument on to keep the setting.
      */
     stallTimeout?: number;
   }
@@ -96,10 +97,14 @@ function watchForStall(signal: AbortSignal, stallTimeout: number, label: string)
     signal: controller.signal,
     /** Data arrived: the wait starts again. */
     progress,
-    /** Throws the stall, else the abort of the load's own signal, else nothing. */
+    /** Throws the abort of the load's own signal, else the stall, else nothing. */
     throwIfEnded() {
-      if (stalled) throw stalled;
       signal.throwIfAborted();
+      if (stalled) throw stalled;
+    },
+    /** Stops timing; the fetch still follows the load's signal. */
+    pause() {
+      clearTimeout(timer);
     },
     stop() {
       clearTimeout(timer);
@@ -181,7 +186,7 @@ async function fetchBytes(
     }
     if (response.body) return await readBody(response.body, watch);
     // No stream to follow the body by: its arrival cannot be seen, so it is not timed.
-    watch.stop();
+    watch.pause();
     const bytes = await response.arrayBuffer();
     signal.throwIfAborted();
     return bytes;
