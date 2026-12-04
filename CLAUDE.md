@@ -368,7 +368,7 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 
 **A closing keyword works inside a negation, and before a colon.** "It does not close #N" closes #N on merge, and "…until the upstream bug is fixed: #N" puts #N in the closing list. For a PR that is one part of an issue write "Part 1 of 3 for #N" and no keyword next to the number. After writing or editing a PR body, read `gh pr view <n> --json closingIssuesReferences` and check it lists only the issues meant; after the merge check `gh issue view <n> --json state`.
 
-**A body that keeps its old version in `<details>` repeats lines:** split a scripted edit at `<details>` and assert counts on the part before it. **GitHub ticks `- [ ] #N` itself when #N closes**, so an edit that matches `- [ ] #N` after a close finds nothing; match `- [x]`.
+**A body that keeps its old version in `<details>` repeats lines:** split a scripted edit at `<details>` and assert counts on the part before it.
 
 **Sub-issues don't close with their parent epic** — `closes #<epic>` closes only the epic; its sub-issues stay open. Enumerate them via GraphQL (no `gh` subcommand): `gh api graphql -f query='{ repository(owner:"naomiaro", name:"waveform-playlist") { issue(number:N) { subIssues(first:50) { nodes { number title state } } } } }'`, then close each with a comment pointing at the implementing PR. To attach a new issue to an epic: `gh api graphql -f query='mutation($p:ID!,$c:ID!){ addSubIssue(input:{issueId:$p, subIssueId:$c}) { subIssue { number } } }' -f p="$(gh issue view <epic> --json id -q .id)" -f c="$(gh issue view <new> --json id -q .id)"`. An epic with an open sub-issue stays open when the PR that closes the last original one merges.
 
