@@ -143,6 +143,20 @@ describe('createClipFromSeconds', () => {
 });
 
 describe('createClipFromTicks', () => {
+  it.each([undefined, null])(
+    'an old option that is %s is not given, and is not refused',
+    (value) => {
+      const options = {
+        startTick: 0,
+        bpm: 120,
+        ppqn: 960,
+        sourceDuration: 2,
+        durationSamples: value,
+      };
+      expect(createClipFromTicks(options).duration).toBe(2);
+    }
+  );
+
   it.each(['durationSamples', 'offsetSamples', 'sourceDurationSamples'])(
     'refuses the old option %s, which would be left unread',
     (name) => {

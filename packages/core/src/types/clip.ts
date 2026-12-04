@@ -322,7 +322,9 @@ const OLD_TICK_CLIP_OPTIONS = ['durationSamples', 'offsetSamples', 'sourceDurati
 export function createClipFromTicks(options: CreateClipOptionsTicks): AudioClip {
   const { startTick, ticksToSeconds, bpm, ppqn, ...rest } = options;
 
-  const old = OLD_TICK_CLIP_OPTIONS.find((name) => name in options);
+  // A name that is undefined or null is not given, as for a clip's optional numbers.
+  const given: Record<string, unknown> = { ...options };
+  const old = OLD_TICK_CLIP_OPTIONS.find((name) => given[name] != null);
   if (old !== undefined) {
     throw new TypeError(
       `createClipFromTicks: ${old} is no longer an option; pass duration, offset and sourceDuration in seconds`
