@@ -955,6 +955,8 @@ function useCreateArrangement(
 interface UseCreateArrangementOptions {
   loadSource?: LoadSource; // how a clip's source is fetched and decoded
   undoLimit?: number; // how many undo steps the arrangement keeps (default 100)
+  sourceTimeout?: number; // ms; the total time one load may take. Default: no limit (Infinity)
+  sourceStallTimeout?: number; // ms; how long a load may receive no data. Default 30000; Infinity: no limit
 }
 
 /** The arrangement of the nearest WebAudioProvider. Never changes for a mount: never re-renders.
@@ -968,7 +970,7 @@ function useArrangementSources(arrangement: Arrangement): ArrangementSourcesValu
 //   pendingCount, failedCount, isLoading }
 ```
 
-`useCreateArrangement` makes one arrangement per component instance and returns it on every render. `init` and `options` are read on the first render only, and only `loadSource` and `undoLimit` are read from the options; the initial tracks are not an undo step. An initializer that throws (a track of the wrong kind, a clip still loading on a MIDI track, a duplicate track id, two clips with one id on a track, clips on a track that overlap) throws out of the render, to the nearest error boundary above the calling component, not to a provider's `onError`. Under StrictMode the initializer runs twice and one result is kept. Creating an arrangement fetches nothing: `WebAudioProvider` attaches its first adapter's `AudioContext` as the decode context (and detaches it on unmount or an `<Activity>` hide, which aborts loads in flight; they start again on reveal). `useArrangementTracks` returns `arrangement.getTracks()`, loading clips included, and re-renders when the tracks change, not on a mixer change. `useArrangementSources` returns the same object until a source's status changes or a source is added or dropped. Both take a REQUIRED argument, so they work above the provider.
+`useCreateArrangement` makes one arrangement per component instance and returns it on every render. `init` and `options` are read on the first render only, and only `loadSource`, `undoLimit`, `sourceTimeout` and `sourceStallTimeout` are read from the options (a limit that is not a number above 0 throws out of the render; a load that runs into one fails its source with an `Error` named `TimeoutError`, and `arrangement.retry(src)` starts it again); the initial tracks are not an undo step. An initializer that throws (a track of the wrong kind, a clip still loading on a MIDI track, a duplicate track id, two clips with one id on a track, clips on a track that overlap) throws out of the render, to the nearest error boundary above the calling component, not to a provider's `onError`. Under StrictMode the initializer runs twice and one result is kept. Creating an arrangement fetches nothing: `WebAudioProvider` attaches its first adapter's `AudioContext` as the decode context (and detaches it on unmount or an `<Activity>` hide, which aborts loads in flight; they start again on reveal). `useArrangementTracks` returns `arrangement.getTracks()`, loading clips included, and re-renders when the tracks change, not on a mixer change. `useArrangementSources` returns the same object until a source's status changes or a source is added or dropped. Both take a REQUIRED argument, so they work above the provider.
 
 ```tsx
 import { WebAudioProvider, Waveform, useCreateArrangement } from '@waveform-playlist/browser';
@@ -1817,11 +1819,20 @@ interface CreateArrangementOptions {
   tracks?: readonly ArrangementTrack[];  // The first tracks. Not an undo step
   undoLimit?: number;                    // Maximum number of undo steps (default 100)
   loadSource?: LoadSource;               // How a clip's source becomes an AudioBuffer. Default: defaultLoadSource
+  // The two limits on a load, in milliseconds. Infinity: no limit; undefined or null: the default; any other
+  // value that is not a number above 0 throws. A load that runs into one fails its source (status 'failed',
+  // an Error whose name is 'TimeoutError'); retry(src) starts it again. The wait for a decode context is not counted.
+  sourceTimeout?: number;                // Total time of one loadSource call, decoding included; enforced around any loadSource. Default: no limit
+  sourceStallTimeout?: number;           // No response yet, or no new bytes. Default 30000. Applied by defaultLoadSource to a fetch (a Blob and decoding are not timed); a loadSource of your own receives it as stallTimeout and is not timed by it
 }
 
 type LoadSource = (
   src: ClipSource,
-  context: { signal: AbortSignal; audioContext: BaseAudioContext }
+  context: {
+    signal: AbortSignal;
+    audioContext: BaseAudioContext;
+    stallTimeout?: number; // the arrangement's sourceStallTimeout (ms); defaultLoadSource applies it
+  }
 ) => Promise<AudioBuffer>;
 
 // fetch for a string, arrayBuffer() for a Blob or File, then audioContext.decodeAudioData. The signal is checked before

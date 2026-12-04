@@ -599,8 +599,10 @@ For the second case, replace or remove the clip with `updateTrack()`: the failur
 import { createArrangement, defaultLoadSource } from '@waveform-playlist/engine';
 import type { LoadSource } from '@waveform-playlist/engine';
 
-const loadSource: LoadSource = async (src, { signal, audioContext }) => {
-  if (typeof src !== 'string') return defaultLoadSource(src, { signal, audioContext });
+const loadSource: LoadSource = async (src, context) => {
+  // The whole context, so the default loader also gets the stall limit.
+  if (typeof src !== 'string') return defaultLoadSource(src, context);
+  const { signal, audioContext } = context;
   const response = await fetch(src, { signal, credentials: 'include' });
   if (!response.ok) throw new Error(`Failed to fetch audio: ${response.status}`);
   return audioContext.decodeAudioData(await response.arrayBuffer());
@@ -621,6 +623,28 @@ The error messages `defaultLoadSource` writes itself:
 | `Failed to decode audio: <source>` | The decoder rejected with something that is not an `Error` |
 
 In these, `<source>` is the URL without its query string, its fragment and a user name or password before the host (each can hold a secret). A URL in which the browser's URL parser finds a user name or password (also in forms such as one slash after the scheme, backslashes, or white space in front) is named in its parsed, absolute form without them. A malformed URL that the parser refuses loses only its query string and fragment. The browser's `TypeError` is kept in `cause` only when the name in the message is the source unchanged. When anything was left out of the name (a user name or password, a query string, a fragment, a `data:` or `blob:` URL) the error has no `cause`, because the browser's own message can quote the whole URL (Chromium's does for a URL with a user name or password). A `data:` or `blob:` URL is never echoed (`data: URL`, `blob: URL`), a `File` is called by its name and any other `Blob` is `Blob`. An `Error` the browser's decoder rejects with is passed on unchanged: its message is the browser's and does not name the source. An abort is passed on as the `AbortError` it is.
+
+#### A load that takes too long
+
+Two limits keep a source from staying `pending` for ever. Both are options of `createArrangement`, in milliseconds. A load that runs into one fails its source like any other failed load: the source is `failed`, its `error` is an `Error` whose `name` is `'TimeoutError'`, and `retry(src)` starts it again with its whole time.
+
+| Option | Default | What it limits |
+| --- | --- | --- |
+| `sourceStallTimeout` | `30000` | How long a load may go without receiving data: no response yet, or no new bytes of the body. `defaultLoadSource` applies it to a fetch, so a download that keeps arriving is never cut off, however long it takes. Reading a `Blob` or `File` and decoding are not timed |
+| `sourceTimeout` | no limit | The total time of one load, from the call of `loadSource` to its result, decoding included. The arrangement enforces it around any `loadSource`, also one that ignores its signal |
+
+```typescript
+const arrangement = createArrangement({
+  sourceStallTimeout: 60_000, // a slow server: wait a minute for data
+  sourceTimeout: 5 * 60_000, // and never longer than five minutes for one source
+});
+```
+
+`Infinity` switches a limit off. `undefined` and `null` take the default; any other value that is not a number above 0 throws when the arrangement is made (a `TypeError` for a value that is not a number, a `RangeError` for 0 or less). The wait for an audio context to decode with is not counted: the time starts when the load does, and starts again when the load is started again (a `retry`, or a context attached again).
+
+A `loadSource` of your own is not timed by `sourceStallTimeout`. It receives the value as `stallTimeout` in its second argument, and `defaultLoadSource` applies it when you pass that argument on. With a loader that fetches by itself, set `sourceTimeout` to be sure every source settles.
+
+The messages are `No data arrived from <source> for 30 s` and `Loading <source> took longer than 300 s`, with the source named as in the table above. Where a response has no readable body stream, only the wait for the response is timed.
 
 #### The audio context to decode with
 
@@ -1101,11 +1125,17 @@ interface CreateArrangementOptions {
   tracks?: readonly ArrangementTrack[]; // the first tracks; not an undo step
   undoLimit?: number;                   // default 100
   loadSource?: LoadSource;              // default: defaultLoadSource
+  sourceTimeout?: number;               // ms; the total time of one load. Default: no limit (Infinity)
+  sourceStallTimeout?: number;          // ms; how long a load may receive no data. Default 30000
 }
 
 type LoadSource = (
   src: ClipSource,
-  context: { signal: AbortSignal; audioContext: BaseAudioContext }
+  context: {
+    signal: AbortSignal;
+    audioContext: BaseAudioContext;
+    stallTimeout?: number; // the arrangement's sourceStallTimeout (ms); defaultLoadSource applies it
+  }
 ) => Promise<AudioBuffer>;
 
 const defaultLoadSource: LoadSource;

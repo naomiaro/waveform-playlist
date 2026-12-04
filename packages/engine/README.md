@@ -210,8 +210,10 @@ A clip whose `offset` is at or past the end of its audio has nothing of it left:
 ```typescript
 import { createArrangement, defaultLoadSource, type LoadSource } from '@waveform-playlist/engine';
 
-const loadSource: LoadSource = async (src, { signal, audioContext }) => {
-  if (typeof src !== 'string') return defaultLoadSource(src, { signal, audioContext });
+const loadSource: LoadSource = async (src, context) => {
+  // The whole context, so the default loader also gets the stall limit.
+  if (typeof src !== 'string') return defaultLoadSource(src, context);
+  const { signal, audioContext } = context;
   const response = await fetch(src, { signal, credentials: 'include' });
   if (!response.ok) throw new Error(`Failed to fetch audio: ${response.status}`);
   return audioContext.decodeAudioData(await response.arrayBuffer());
@@ -221,6 +223,8 @@ const arrangement = createArrangement({ loadSource });
 ```
 
 The messages of `defaultLoadSource`'s own errors (`Failed to fetch <source>: <status> <statusText>`, `Failed to fetch <source>` when `fetch` threw a `TypeError`, `Decoded audio is empty: <source>`) name a URL without its query string, its fragment and a user name or password before the host (a URL the browser's parser finds credentials in is named in its parsed, absolute form; a malformed one the parser refuses loses only its query string and fragment), never echo a `data:` or `blob:` URL, and call a `File` by its name and any other `Blob` "Blob". The browser's `TypeError` is kept in `cause` only when the name in the message is the source unchanged. When anything was left out of the name (a user name or password, a query string, a fragment, a `data:` or `blob:` URL) the error has no `cause`, because the browser's own message can quote the whole URL. An `Error` the browser's decoder rejects with is passed on as it is, so its message is the browser's and does not name the source.
+
+**A load that takes too long fails.** Two options of `createArrangement`, in milliseconds: `sourceStallTimeout` (default `30000`) is how long a load may go without receiving data (no response yet, or no new bytes of the body); `defaultLoadSource` applies it to a fetch, so a download that keeps arriving is never cut off, and reading a `Blob` and decoding are not timed. `sourceTimeout` (default: no limit) is the total time of one `loadSource` call, decoding included, which the arrangement enforces around any `loadSource`, also one that ignores its signal. A load that runs into either fails its source with an `Error` whose `name` is `'TimeoutError'` (`No data arrived from <source> for 30 s`, `Loading <source> took longer than 300 s`), and `retry(src)` starts it again. `Infinity` switches a limit off; `undefined` and `null` take the default; any other value that is not a number above 0 throws. The wait for an audio context is not counted. A `loadSource` of your own receives the stall limit as `stallTimeout` in its second argument and is not timed by it: pass the argument on to `defaultLoadSource`, or set `sourceTimeout`.
 
 Nothing is fetched until the arrangement has an audio context to decode with; until then its sources are `pending`. An `EditorEngine` built with an adapter attaches `adapter.audioContext` in its constructor and detaches it in `dispose()`. Without an engine, or with `new EditorEngine({ adapter, arrangement, attachDecodeContext: false })`, attach one yourself:
 
@@ -326,6 +330,8 @@ interface CreateArrangementOptions {
   tracks?: readonly ArrangementTrack[]; // the first tracks; not an undo step
   undoLimit?: number; // default 100
   loadSource?: LoadSource; // default: defaultLoadSource
+  sourceTimeout?: number; // ms; the total time of one load. Default: no limit (Infinity)
+  sourceStallTimeout?: number; // ms; how long a load may receive no data. Default 30000
 }
 
 interface Arrangement {
@@ -412,7 +418,11 @@ interface ArrangementSourcesValue {
 
 type LoadSource = (
   src: ClipSource,
-  context: { signal: AbortSignal; audioContext: BaseAudioContext }
+  context: {
+    signal: AbortSignal;
+    audioContext: BaseAudioContext;
+    stallTimeout?: number; // the arrangement's sourceStallTimeout (ms); defaultLoadSource applies it
+  }
 ) => Promise<AudioBuffer>;
 
 const defaultLoadSource: LoadSource;
