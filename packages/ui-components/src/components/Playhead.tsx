@@ -24,10 +24,12 @@ const PlayheadLine = styled.div.attrs<PlayheadLineProps>((props) => ({
 
 /**
  * Props passed to the default playhead component or custom render function.
- * The same seven under `WebAudioProvider` and
- * `MediaElementProvider`. Engine values (`getPlaybackTime`,
+ * The same six under `WebAudioProvider` and
+ * `MediaElementProvider`. The raw playback position is not a prop: a playhead
+ * that needs it calls `usePlaybackRefs()` from `@waveform-playlist/browser`
+ * and reads `currentTimeRef`. Engine values (`getPlaybackTime`,
  * `getAudioContextTime`, `playbackStartTimeRef`, `audioStartPositionRef`) are
- * not props: a playhead for `WebAudioProvider` that needs them calls
+ * not props either: a playhead for `WebAudioProvider` that needs them calls
  * `useEngineRefs()` from `@waveform-playlist/browser`.
  */
 export interface PlayheadProps {
@@ -38,17 +40,13 @@ export interface PlayheadProps {
   /** Whether audio is currently playing */
   isPlaying: boolean;
   /**
-   * Ref to the raw playback position in seconds. Use `visualTimeRef` to place
-   * a playhead; this one is for logic that needs the scheduling position.
-   */
-  currentTimeRef: React.RefObject<number>;
-  /**
    * Ref to the time a playhead should be drawn at, in seconds. Under
    * `WebAudioProvider`, while playing, it is the audible time (raw
    * minus output latency and look-ahead), and at rest the commanded position
    * (seek, pause, stop). Under `MediaElementProvider` it is the same
-   * ref as `currentTimeRef`. The provider keeps it current on every frame of
-   * playback, so a playhead that reads it stays in step with the progress fill.
+   * ref as `usePlaybackRefs().currentTimeRef`. The provider keeps it current
+   * on every frame of playback, so a playhead that reads it stays in step with
+   * the progress fill.
    */
   visualTimeRef: React.RefObject<number>;
   /** Samples per pixel - for converting time to pixels */
@@ -125,8 +123,9 @@ export const PlayheadWithMarker: React.FC<PlayheadProps> = ({
         // visualTimeRef is what the progress fill is drawn from: under
         // WebAudioProvider the audible time while playing and the commanded
         // position at rest; under MediaElementProvider the same ref as
-        // currentTimeRef. The provider updates it on every frame of playback
-        // and on seek and stop (on pause too under WebAudioProvider).
+        // usePlaybackRefs().currentTimeRef. The provider updates it on every
+        // frame of playback and on seek and stop (on pause too under
+        // WebAudioProvider).
         const time = visualTimeRef.current;
         const pos = (time * sampleRate) / samplesPerPixel;
         containerRef.current.style.transform = `translate3d(${pos}px, 0, 0)`;

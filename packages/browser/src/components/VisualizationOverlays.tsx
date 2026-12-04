@@ -81,7 +81,7 @@ const CustomPlayhead: React.FC<{
   samplesPerPixel: number;
   sampleRate: number;
 }> = ({ renderPlayhead, color, samplesPerPixel, sampleRate }) => {
-  const { currentTimeRef, visualTimeRef } = usePlaybackRefs();
+  const { visualTimeRef } = usePlaybackRefs();
   const { isPlaying } = useIsPlaying();
   // Subscribed for the re-render only, so a seek while stopped moves a custom
   // playhead: the position below comes from the refs.
@@ -95,7 +95,6 @@ const CustomPlayhead: React.FC<{
     position: (visualTime * sampleRate) / samplesPerPixel,
     color,
     isPlaying,
-    currentTimeRef,
     visualTimeRef,
     samplesPerPixel,
     sampleRate,

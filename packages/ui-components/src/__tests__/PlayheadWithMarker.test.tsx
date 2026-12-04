@@ -1,4 +1,4 @@
-// #688, part 3: `PlayheadProps` is the seven props both providers can give.
+// #688, part 3: `PlayheadProps` is the props both providers can give (six since #1032).
 // `PlayheadWithMarker` places itself from `visualTimeRef` and nothing else.
 import React from 'react';
 import { render, cleanup, act } from '@testing-library/react';
@@ -37,9 +37,6 @@ function makeProps(overrides: Partial<PlayheadProps> = {}): PlayheadProps {
   return {
     position: 0,
     isPlaying: false,
-    // Raw and visual time differ (an output latency): the marker must use the
-    // visual one.
-    currentTimeRef: { current: 9 },
     visualTimeRef: { current: 2 },
     samplesPerPixel: 100,
     sampleRate: 1000,
@@ -81,7 +78,7 @@ describe('PlayheadWithMarker', () => {
     expect(frames.filter(Boolean)).toHaveLength(0);
   });
 
-  it('works as a render function given exactly the seven props', () => {
+  it('works as a render function given exactly the six props', () => {
     const props = makeProps({ color: 'rgb(1, 2, 3)' });
     const Wrapper: React.FC = () => PlayheadWithMarker(props) as React.ReactElement;
     const { container } = render(<Wrapper />);
