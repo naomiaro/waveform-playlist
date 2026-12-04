@@ -51,6 +51,8 @@ const WARNINGS = [
   'WebAudioProvider was given a new',
   // useReadyOnce
   'play() was called before the playlist was ready',
+  // useAnnotationState
+  'in the store; the selection is unchanged',
 ];
 
 const BROWSER_ENTRIES = [join(pkgRoot, 'src/index.tsx'), join(pkgRoot, 'src/tone.ts')];

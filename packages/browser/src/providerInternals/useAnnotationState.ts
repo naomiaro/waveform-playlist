@@ -150,7 +150,37 @@ export function useAnnotationState({
   // Two values with one owner each (#1080). The selection is the user's.
   // The playing annotation is playback's: a projection of the playhead and
   // the store that nothing reads back as input.
-  const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(null);
+  const [storedActiveId, setStoredActiveId] = useState<string | null>(null);
+  // The selection names an annotation the store holds (#1083). One that left
+  // it (removed, renamed, another store) is cleared here, during render, so
+  // nothing is published with it and a later annotation with its id is not
+  // selected: no effect, so no commit shows the stale id.
+  let activeAnnotationId = storedActiveId;
+  if (storedActiveId !== null && !annotations.some((a) => a.id === storedActiveId)) {
+    activeAnnotationId = null;
+    setStoredActiveId(null);
+  }
+  // A set to an id the store does not hold is ignored, as
+  // `<daw-annotation-track>` ignores one. The store is read at the call, so a
+  // set right after a `store.set` that added the id is taken.
+  const setActiveAnnotationId = useCallback(
+    (id: string | null) => {
+      if (id !== null && !getAnnotations().some((a) => a.id === id)) {
+        try {
+          if (process.env.NODE_ENV !== 'production') {
+            console.warn(
+              `[waveform-playlist] setActiveAnnotationId: no annotation "${id}" in the store; the selection is unchanged`
+            );
+          }
+        } catch {
+          // No `process` (no bundler): a production page.
+        }
+        return;
+      }
+      setStoredActiveId(id);
+    },
+    [getAnnotations]
+  );
   const [playingAnnotationId, setPlayingAnnotationIdState] = useState<string | null>(null);
   const playingAnnotationIdRef = useRef<string | null>(null);
   const setPlayingAnnotationId = useCallback((value: string | null) => {

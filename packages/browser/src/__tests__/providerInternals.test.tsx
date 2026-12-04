@@ -282,8 +282,9 @@ describe('useAnnotationState', () => {
   });
 
   it('the selection and the playing annotation are two values (#1080)', () => {
+    const store = createAnnotationStore(ANNOTATIONS);
     const { result } = renderHook(() =>
-      useAnnotationState({ annotationStore: undefined, annotationList: undefined })
+      useAnnotationState({ annotationStore: store, annotationList: undefined })
     );
     act(() => {
       result.current.setActiveAnnotationId('a');
@@ -309,6 +310,74 @@ describe('useAnnotationState', () => {
     expect(cleared).not.toBe(value);
     act(() => result.current.annotationPlaybackStopped());
     expect(result.current.activeAnnotationValue).toBe(cleared);
+  });
+
+  describe('the selection names an annotation the store holds (#1083)', () => {
+    const setup = (annotationStore = createAnnotationStore(ANNOTATIONS)) => {
+      const hook = renderHook(
+        ({ store }) => useAnnotationState({ annotationStore: store, annotationList: undefined }),
+        { initialProps: { store: annotationStore } }
+      );
+      return { ...hook, store: annotationStore };
+    };
+    const selected = (r: { current: ReturnType<typeof useAnnotationState> }) =>
+      r.current.activeAnnotationValue.activeAnnotationId;
+
+    it('removing the selected annotation clears it, and one added later with its id is not selected', () => {
+      const { result, store } = setup();
+      act(() => result.current.setActiveAnnotationId(ANNOTATIONS[1].id));
+      expect(selected(result)).toBe(ANNOTATIONS[1].id);
+      act(() => store.set([ANNOTATIONS[0]]));
+      expect(selected(result)).toBeNull();
+      act(() => store.set(ANNOTATIONS));
+      expect(selected(result)).toBeNull();
+    });
+
+    it('removing another annotation keeps the selection and the published value', () => {
+      const { result, store } = setup();
+      act(() => result.current.setActiveAnnotationId(ANNOTATIONS[0].id));
+      const value = result.current.activeAnnotationValue;
+      act(() => store.set([ANNOTATIONS[0]]));
+      expect(result.current.activeAnnotationValue).toBe(value);
+    });
+
+    it('another store without the selected id clears it', () => {
+      const { result, rerender } = setup();
+      act(() => result.current.setActiveAnnotationId(ANNOTATIONS[0].id));
+      rerender({ store: createAnnotationStore([ANNOTATIONS[1]]) });
+      expect(selected(result)).toBeNull();
+    });
+
+    it('a set to an id the store does not hold is ignored with a warning', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result } = setup();
+      act(() => result.current.setActiveAnnotationId(ANNOTATIONS[0].id));
+      act(() => result.current.setActiveAnnotationId('nowhere'));
+      expect(selected(result)).toBe(ANNOTATIONS[0].id);
+      expect(warn).toHaveBeenCalledWith(
+        '[waveform-playlist] setActiveAnnotationId: no annotation "nowhere" in the store; the selection is unchanged'
+      );
+      warn.mockRestore();
+    });
+
+    it('a set right after the store has taken the id is taken', () => {
+      const { result, store } = setup(createAnnotationStore([ANNOTATIONS[0]]));
+      act(() => {
+        store.set(ANNOTATIONS);
+        result.current.setActiveAnnotationId(ANNOTATIONS[1].id);
+      });
+      expect(selected(result)).toBe(ANNOTATIONS[1].id);
+    });
+
+    it('without a store nothing can be selected', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result } = renderHook(() =>
+        useAnnotationState({ annotationStore: undefined, annotationList: undefined })
+      );
+      act(() => result.current.setActiveAnnotationId('a'));
+      expect(selected(result)).toBeNull();
+      warn.mockRestore();
+    });
   });
 });
 
