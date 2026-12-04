@@ -186,16 +186,40 @@ export function assertValidLoadedClipNumbers(trackId: string, clip: AudioClip): 
   if (clip.fadeOut != null) assertValidFade(clip.fadeOut, `${prefix}: fadeOut`);
 }
 
+/** The fields a clip held as sample counts before its times were seconds. */
+const OLD_CLIP_FIELDS = [
+  'startSample',
+  'durationSamples',
+  'offsetSamples',
+  'sourceDurationSamples',
+];
+
+/**
+ * A loading clip in the shape from before clip times were seconds is refused
+ * (#1007). It is made from `start`, `offset` and `duration` when its audio
+ * arrives, so its sample counts would be dropped and the clip would load at
+ * 0, as long as its audio. A field that is undefined or null is not given.
+ */
+export function assertNoOldClipFields(trackId: string, clip: LoadingClip): void {
+  const given: Record<string, unknown> = { ...clip };
+  const old = OLD_CLIP_FIELDS.find((name) => given[name] != null);
+  if (old === undefined) return;
+  throw new TypeError(
+    `[waveform-playlist] Track "${trackId}", clip "${clip.id}": ${old} is no longer a clip field; give start, offset and duration in seconds`
+  );
+}
+
 /**
  * A track's mixer numbers (when given; undefined or null takes the default)
  * and its loaded clips' numbers must be ones that can be played (#985).
- * Loading clips are checked by `resolveLoadingClip` when their audio arrives.
+ * A loading clip's numbers are checked by `resolveLoadingClip` when its audio
+ * arrives; here it is only refused for fields of the old shape.
  */
 export function assertValidTrackNumbers(track: ArrangementTrack): void {
   if (track.volume != null) assertValidVolume(track.volume, `Track "${track.id}"`);
   if (track.pan != null) assertValidPan(track.pan, `Track "${track.id}"`);
   for (const clip of track.clips) {
-    if (isLoadingClip(clip)) continue;
-    assertValidLoadedClipNumbers(track.id, clip);
+    if (isLoadingClip(clip)) assertNoOldClipFields(track.id, clip);
+    else assertValidLoadedClipNumbers(track.id, clip);
   }
 }

@@ -699,6 +699,58 @@ describe('a clip of the old shape (sample counts and a sampleRate) is refused by
   });
 });
 
+describe('a loading clip of the old shape is refused, not loaded with its sample fields dropped (#1007)', () => {
+  const loading = (fields: Record<string, unknown>) =>
+    ({ id: 'c1', src: 'x.mp3', ...fields }) as unknown as AudioClip;
+  const old = loading({ startSample: 24000, offsetSamples: 0, durationSamples: 48000 });
+
+  it.each([
+    ['createArrangement', () => createArrangement({ tracks: [makeTrack('A', [old])] })],
+    ['setTracks', () => createArrangement().setTracks([makeTrack('A', [old])])],
+    ['addTrack', () => createArrangement().addTrack(makeTrack('A', [old]))],
+    [
+      'updateTrack',
+      () => {
+        const arrangement = createArrangement({ tracks: [makeTrack('A', [])] });
+        arrangement.updateTrack('A', (track) => ({ ...track, clips: [old] }));
+      },
+    ],
+    ['addClip', () => createArrangement({ tracks: [makeTrack('A', [])] }).addClip('A', old)],
+  ] as const)('%s', (_name, enter) => {
+    expect(enter).toThrow(
+      new TypeError(
+        '[waveform-playlist] Track "A", clip "c1": startSample is no longer a clip field; give start, offset and duration in seconds'
+      )
+    );
+  });
+
+  it.each(['startSample', 'durationSamples', 'offsetSamples', 'sourceDurationSamples'])(
+    '%s alone, also with the value 0',
+    (name) => {
+      const enter = () => createArrangement().setTracks([makeTrack('A', [loading({ [name]: 0 })])]);
+      expect(enter).toThrow(`clip "c1": ${name} is no longer a clip field`);
+    }
+  );
+
+  it('an old field that is undefined or null is not given, and sampleRate is ignored', () => {
+    const clip = loading({
+      start: 1,
+      startSample: undefined,
+      durationSamples: null,
+      sampleRate: 48000,
+    });
+    const arrangement = createArrangement({ tracks: [makeTrack('A', [clip])] });
+    expect(arrangement.getTracks()[0].clips).toHaveLength(1);
+  });
+
+  it('nothing changes when it is refused', () => {
+    const arrangement = createArrangement({ tracks: [makeTrack('A', [])] });
+    const before = arrangement.getTracks();
+    expect(() => arrangement.addClip('A', old)).toThrow(TypeError);
+    expect(arrangement.getTracks()).toBe(before);
+  });
+});
+
 it('the shortest clip is a tenth of a second at every rate: a trim is clamped there, not refused', () => {
   const clip = makeClip('c1', { duration: 0.6, sourceDuration: 2 });
   const arrangement = createArrangement({ tracks: [makeTrack('A', [clip])] });
