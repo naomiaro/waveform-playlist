@@ -75,6 +75,7 @@
     "dawcore-track-control-elements",
     "dawcore-track-control-parts",
     "derive-peaks-and-duration",
+    "dev-warnings-dropped-in-production",
     "device-pixel-ratio-provider",
     "doc-comments-corrected",
     "drop-playlist-names",
