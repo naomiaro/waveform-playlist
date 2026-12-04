@@ -407,7 +407,7 @@ export function createClipFromSeconds(options: CreateClipOptionsSeconds): AudioC
         waveformData.sample_rate +
         ' Hz do not match decoded audio at ' +
         audioBuffer.sampleRate +
-        " Hz: they are drawn scaled to the clip; peaks generated at the audio's rate match exactly"
+        ' Hz: WebAudioProvider draws them scaled to the clip, <daw-editor> draws the waveform from the audio instead'
     );
   }
 

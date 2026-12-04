@@ -593,7 +593,7 @@ For the second case, replace or remove the clip with `updateTrack()`: the failur
 
 #### How a source is loaded
 
-`createArrangement({ loadSource })` replaces how a source becomes an `AudioBuffer`. The default, exported as `defaultLoadSource`, fetches a string (or reads a `Blob` or `File` with `arrayBuffer()`) and decodes it with `audioContext.decodeAudioData()`. It checks the abort signal before it starts and after each step, so a cancelled load neither decodes nor resolves. A decoded source is held whole: about 1.38 GB for an hour of stereo audio at 48 kHz, and two to three times that while it decodes (the React loading guide, [Memory Use of Decoded Audio](/docs/react/guides/loading-audio#memory-use-of-decoded-audio)).
+`createArrangement({ loadSource })` replaces how a source becomes an `AudioBuffer`. The default, exported as `defaultLoadSource`, fetches a string (or reads a `Blob` or `File` with `arrayBuffer()`) and decodes it with `audioContext.decodeAudioData()`. It checks the abort signal before it starts and after each step, so a cancelled load neither decodes nor resolves. A decoded source is held whole: about 1.38 GB for an hour of stereo audio at 48 kHz, and two to three times that while it decodes, more for an uncompressed file in Chrome and Safari (the React loading guide, [Memory Use of Decoded Audio](/docs/react/guides/loading-audio#memory-use-of-decoded-audio)).
 
 ```typescript
 import { createArrangement, defaultLoadSource } from '@waveform-playlist/engine';

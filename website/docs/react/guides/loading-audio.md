@@ -249,7 +249,7 @@ The `-z` option sets samples per pixel (zoom level). Lower values = more detail 
 :::caution Sample Rate Matching
 Pre-computed peaks embed the source audio's sample rate (e.g., 48000 Hz). The browser's `AudioContext` decodes audio at its **hardware** sample rate — typically 48000 Hz on most systems, but 44100 Hz on some devices.
 
-**If the rates don't match**, the two editors differ. `WebAudioProvider` keeps the pre-computed peaks: it reads each clip's part of them at the peaks' own rate and scales the zoom by the ratio of the rates, so they fill the clip's box (a clip given both an `audioBuffer` and peaks at another rate gets a console warning from `createClipFromSeconds`). `<daw-editor>` does not use peaks whose rate differs from its `AudioContext`'s: it warns, ignores the file and draws the waveform from the decoded audio, which waits for the audio to load.
+**If the rates don't match**, the two editors differ. `WebAudioProvider` keeps the pre-computed peaks: it reads each clip's part of them at the peaks' own rate and scales the zoom by the ratio of the rates, so they fill the clip's box (a clip whose peaks' rate differs from its audio's gets a console warning from `createClipFromSeconds` once its audio is there, given or loaded). `<daw-editor>` does not use peaks whose rate differs from its `AudioContext`'s: it warns, ignores the file and draws the waveform from the decoded audio, which waits for the audio to load.
 
 **Recommendations:**
 - **Serve audio at 48000 Hz** to match most browser AudioContext hardware rates:

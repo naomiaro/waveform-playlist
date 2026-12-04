@@ -140,9 +140,7 @@ export function configureGlobalContext(options: AudioContextOptions): number {
         actualRate +
         ' — pre-computed peaks at ' +
         options.sampleRate +
-        ' Hz are drawn scaled to ' +
-        actualRate +
-        ' Hz'
+        ' Hz do not match: WebAudioProvider draws them scaled, <daw-editor> draws the waveform from the audio instead'
     );
   }
   return actualRate;
