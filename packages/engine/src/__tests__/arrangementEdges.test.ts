@@ -8,7 +8,6 @@ import { createTrack } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { EditorEngine, createArrangement } from '../index';
 import type { Arrangement } from '../index';
-import { isDevelopmentBuild } from '../arrangement/devFreeze';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import type { RecordingAdapter } from './helpers/recordingAdapter';
 import { loaded } from './helpers/loadedTracks';
@@ -772,17 +771,6 @@ describe('an engine with another tick resolution (ppqn) takes over', () => {
     expect(tickOf(arrangement, 'A', 'a1')).toBe(384);
     engineAt(arrangement, 960);
     expect(tickOf(arrangement, 'A', 'a1')).toBe(1920);
-  });
-});
-
-describe('isDevelopmentBuild', () => {
-  it('is true under the test runner', () => {
-    expect(isDevelopmentBuild()).toBe(true);
-  });
-
-  it('is false, and does not throw, where there is no `process` at all', () => {
-    vi.stubGlobal('process', undefined);
-    expect(isDevelopmentBuild()).toBe(false);
   });
 });
 

@@ -98,7 +98,7 @@ describe('TrackAnnotations: entry and reads', () => {
     expect(Object.isFrozen(first[0])).toBe(true);
     expect(Object.isFrozen(first[0].lines)).toBe(true);
     expect(owner.view.getAnnotations()).toBe(first);
-    // Its own copy: core freezes its array only when a bundler defines NODE_ENV.
+    // Its own copy: core freezes its array outside production (here too, with no bundler).
     expect(first).not.toBe(owner.list());
     host.append(ann('b', 3, 4));
     const second = owner.view.getAnnotations();

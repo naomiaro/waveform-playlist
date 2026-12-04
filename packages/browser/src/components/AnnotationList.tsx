@@ -80,13 +80,19 @@ export const AnnotationList: React.FC<AnnotationListProps> = ({
   if (annotations.length === 0) return null;
 
   if (!integration) {
-    warnOnce(
-      '<AnnotationList> draws nothing without the annotation components: ' +
-        'install @waveform-playlist/annotations (' +
-        installCommand('@waveform-playlist/annotations') +
-        ') and render <AnnotationProvider> above it. ' +
-        'See: https://naomiaro.github.io/waveform-playlist/docs/react/guides/annotations'
-    );
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        warnOnce(
+          '<AnnotationList> draws nothing without the annotation components: ' +
+            'install @waveform-playlist/annotations (' +
+            installCommand('@waveform-playlist/annotations') +
+            ') and render <AnnotationProvider> above it. ' +
+            'See: https://naomiaro.github.io/waveform-playlist/docs/react/guides/annotations'
+        );
+      }
+    } catch {
+      // No `process` (no bundler): a production page.
+    }
     return null;
   }
 

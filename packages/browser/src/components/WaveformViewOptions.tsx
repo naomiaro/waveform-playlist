@@ -114,42 +114,72 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
   const fillViewport = options.fillViewport ?? false;
 
   if (!isPositive(waveHeight)) {
-    warnOnce(
-      `<WaveformViewOptions waveHeight> must be a positive number of pixels: ${String(waveHeight)} ` +
-        `is replaced by ${DEFAULT_WAVE_HEIGHT}.`
-    );
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        warnOnce(
+          `<WaveformViewOptions waveHeight> must be a positive number of pixels: ${String(waveHeight)} ` +
+            `is replaced by ${DEFAULT_WAVE_HEIGHT}.`
+        );
+      }
+    } catch {
+      // No `process` (no bundler): a production page.
+    }
     waveHeight = DEFAULT_WAVE_HEIGHT;
   }
   if (!isPositive(barWidth)) {
-    warnOnce(
-      `<WaveformViewOptions barWidth> must be a positive number of pixels: ${String(barWidth)} ` +
-        `is replaced by ${DEFAULT_BAR_WIDTH}.`
-    );
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        warnOnce(
+          `<WaveformViewOptions barWidth> must be a positive number of pixels: ${String(barWidth)} ` +
+            `is replaced by ${DEFAULT_BAR_WIDTH}.`
+        );
+      }
+    } catch {
+      // No `process` (no bundler): a production page.
+    }
     barWidth = DEFAULT_BAR_WIDTH;
   }
   if (Number.isNaN(barGap)) {
-    warnOnce(
-      `<WaveformViewOptions barGap> must be a number of pixels: ${String(barGap)} is replaced by ` +
-        `${DEFAULT_BAR_GAP}.`
-    );
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        warnOnce(
+          `<WaveformViewOptions barGap> must be a number of pixels: ${String(barGap)} is replaced by ` +
+            `${DEFAULT_BAR_GAP}.`
+        );
+      }
+    } catch {
+      // No `process` (no bundler): a production page.
+    }
     barGap = DEFAULT_BAR_GAP;
   }
   if (!(barWidth + barGap >= 1)) {
     const raised = 1 - barWidth;
-    warnOnce(
-      `<WaveformViewOptions barGap> of ${String(barGap)} with a bar ${barWidth} px wide puts the ` +
-        `next bar less than one pixel on, which cannot be drawn: the gap is ${raised}.`
-    );
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        warnOnce(
+          `<WaveformViewOptions barGap> of ${String(barGap)} with a bar ${barWidth} px wide puts the ` +
+            `next bar less than one pixel on, which cannot be drawn: the gap is ${raised}.`
+        );
+      }
+    } catch {
+      // No `process` (no bundler): a production page.
+    }
     barGap = raised;
   }
   // As wide as a bar and its gap unless a width is given.
   let progressBarWidth = options.progressBarWidth ?? barWidth + barGap;
   if (!isPositive(progressBarWidth)) {
-    warnOnce(
-      `<WaveformViewOptions progressBarWidth> must be a positive number of pixels: ` +
-        `${String(progressBarWidth)} is replaced by the bar and its gap, ${barWidth + barGap}. ` +
-        'Leave <WaveformPlayhead> out to draw no playhead.'
-    );
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        warnOnce(
+          `<WaveformViewOptions progressBarWidth> must be a positive number of pixels: ` +
+            `${String(progressBarWidth)} is replaced by the bar and its gap, ${barWidth + barGap}. ` +
+            'Leave <WaveformPlayhead> out to draw no playhead.'
+        );
+      }
+    } catch {
+      // No `process` (no bundler): a production page.
+    }
     progressBarWidth = barWidth + barGap;
   }
 
