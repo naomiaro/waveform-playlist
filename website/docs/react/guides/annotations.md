@@ -284,7 +284,7 @@ const { editable, linkEndpoints, continuousPlay } = useAnnotationOptions();
 const { setAnnotationsEditable, setLinkEndpoints, setContinuousPlay } = usePlaybackControls();
 ```
 
-Both hooks work under both providers. `useAnnotations()` returns `{ annotations }`, the store's list (read-only), and `useActiveAnnotation()` returns `{ activeAnnotationId }`.
+Both hooks work under both providers. `useAnnotations()` returns `{ annotations }`, the store's list (read-only), and `useActiveAnnotation()` returns `{ activeAnnotationId, playingAnnotationId }` (see [The Selected Annotation and the Playing One](#the-selected-annotation-and-the-playing-one)).
 
 What each option does:
 
@@ -292,7 +292,24 @@ What each option does:
 |--------|----|
 | `editable` | The boxes show a handle on each edge, and an edge can be dragged. In the list, the text and the id of a row can be edited in place, and the `actions` buttons are shown. |
 | `linkEndpoints` | See [Linked Endpoints](#linked-endpoints) for the edge drag. The boundary shortcuts read it too, and follow the same rules as a drag (their upper limit is the end of the audio): with it on, a nudged edge moves the touching edge of the neighbour with it, and stops at a neighbour it does not touch. It is also handed to list actions. |
-| `continuousPlay` | A clicked annotation plays from its start and playback runs on. Off: playback ends where the annotation ends. |
+| `continuousPlay` | A clicked annotation plays from its start and playback runs on. Off: playback ends where the annotation ends. The option is about a play of an annotation only (a click on its box or row, Enter, `playAnnotation`): a play started any other way is never cut at an annotation's end. |
+
+### The Selected Annotation and the Playing One
+
+These are two values, read with `useActiveAnnotation()` under either provider:
+
+```tsx
+import { useActiveAnnotation } from '@waveform-playlist/browser';
+
+const { activeAnnotationId, playingAnnotationId } = useActiveAnnotation();
+```
+
+- **`activeAnnotationId` is the selection.** The user writes it (a click on a box or a list row, the selection keys) and so does your code (`setActiveAnnotationId(id)` from `usePlaybackControls()`). Playback never changes it. Stop, the end of the audio or the timeline, `seekTo` and `setSelection` leave it as it is. Under `MediaElementProvider`, new audio (another `source` or `waveformData`) sets it to `null`.
+- **`playingAnnotationId` is the annotation the playhead is in while playing** (`start <= time < end`; with annotations that overlap, the first one in list order). It is `null` in a gap between annotations, it is kept on pause, and it is `null` once playback stops (Stop, or playback ending by itself). Only playback writes it: there is no setter.
+
+The boxes and the list draw both. The selected box and row have the active look. The playing box and row have `aria-current="true"` and, when they are not also the selected ones, a lighter look of their own; a box or row that is both shows the selected look. The colours are theme keys, see [Styling Annotations](#styling-annotations).
+
+With continuous play off, a play ends at an annotation's end only when it is a play of that annotation: a click on its box or row, Enter with `<KeyboardShortcuts annotations />`, or `playAnnotation(annotation)`. The Play button, Space, `play()`, `play(start)` and `play(start, duration)` are not cut at an annotation's end, whether or not an annotation is selected. During a play of an annotation, a `seekTo`, a `setSelection` or continuous play being switched on takes that end away, and playback runs on (switching continuous play off again does not bring the end back for that play).
 
 ## The Two Components
 
@@ -338,7 +355,7 @@ The row of annotation boxes. It is a part of the view: a child of `WaveformRoot`
 | `getLabel` | `(annotation: AnnotationData, index: number) => string` | the annotation's id | The label of a box. Pass a function that keeps its identity (defined outside the component, or memoized): a new one renders every box. |
 | `height` | `number` | `30` | Height of the row in pixels. |
 
-A click on a box makes its annotation the active one and plays it from its start.
+A click on a box selects its annotation and plays it from its start. The box of the selected annotation has the active look; the box the playhead is in while playing has `aria-current="true"` and, when it is not the selected one, a lighter look.
 
 The part wires the drag of the edges itself: it has its own `DragDropProvider` around the row. While the `editable` option is on, an edge can be dragged. The boxes and the list follow the drag as it moves, and the store is written once, on release (see [Changes During an Edge Drag](#changes-during-an-edge-drag)). Escape cancels the drag and puts back every annotation it moved. An edge can be dragged as far as the timeline is drawn, which can be past the end of the audio (an empty timeline is drawn 60 seconds long; a recording and a view that fills its container draw past the audio too), so annotations can mark what is not recorded yet. You do not call `useAnnotationDragHandlers` for it, and a `DragDropProvider` of your own around the view does not receive the drag of an annotation edge.
 
@@ -352,7 +369,7 @@ import { ClipInteractionOptions } from '@waveform-playlist/browser';
 </ClipInteractionOptions>
 ```
 
-The keyboard does not move an edge handle. Under `WebAudioProvider`, the [keyboard shortcuts](#keyboard-shortcuts) move the edges of the active annotation.
+The keyboard does not move an edge handle. Under `WebAudioProvider`, the [keyboard shortcuts](#keyboard-shortcuts) move the edges of the selected annotation.
 
 ### AnnotationList
 
@@ -362,13 +379,13 @@ The annotation text list. Render it anywhere under the provider: below the view,
 |------|------|---------|-------------|
 | `height` | `number` | - | Height of the list in pixels. Without it the list is at most 200 px high. |
 | `actions` | `AnnotationAction[]` | - | Buttons shown on each row while the `editable` option is on. Pass an array that keeps its identity: a new one renders every row. |
-| `scrollActivePosition` | `'center' \| 'start' \| 'end' \| 'nearest' \| 'none'` | `'center'` | Where the active annotation is put when the list scrolls to it. `'none'`: the list does not follow. |
+| `scrollActivePosition` | `'center' \| 'start' \| 'end' \| 'nearest' \| 'none'` | `'center'` | Where a row is put when the list scrolls to it: the selected row when the selection changes, the playing row when playback moves to it. `'none'`: the list follows neither. |
 | `scrollActiveContainer` | `'nearest' \| 'all'` | `'nearest'` | Which containers scroll: only the list, or the page too. |
 | `children` | `(item: RenderAnnotationItemProps) => ReactNode` | - | Draws a row, in place of the default one. |
 
 The list draws nothing while there are no annotations.
 
-A click on a row makes the annotation the active one and plays it from its start, as a click on its box does. In the default row, a click in a field that is being edited places the caret, and a click on an action button runs the action; neither plays the annotation.
+A click on a row selects the annotation and plays it from its start, as a click on its box does. The row of the playing annotation has `aria-current="true"`. In the default row, a click in a field that is being edited places the caret, and a click on an action button runs the action; neither plays the annotation.
 
 While `editable` is on, the text and the id of a default row can be edited in place. The edit is written to the store when the field loses focus; Enter leaves the field. A field that loses focus with its text unchanged writes nothing, and no subscriber is told. The row's annotation is found by its id in the store's list as it is then, so an annotation added or removed elsewhere in the meantime does not send the edit to another row. An empty id, and an id another annotation already has, are not accepted: nothing is written and the field shows the stored id again. A field whose edit the store did not keep (refused by [`beforeChange`](#your-rules-for-every-change-beforechange)) shows the stored value again.
 
@@ -406,13 +423,22 @@ An action has a `title` and either a `text` or a `class` (the class names of an 
 
 #### Custom Rows
 
-Pass a function as the child to draw the rows yourself. It is called with `{ annotation, index, isActive, onClick, formatTime }`. `onClick` plays the annotation. Define the function outside the component (or memoize it): one written inline is a new function on every render of your component and renders every row.
+Pass a function as the child to draw the rows yourself. It is called with `{ annotation, index, isActive, isPlaying, onClick, formatTime }`. `isActive`: the annotation is the selected one. `isPlaying`: the playhead is in it while playing (kept on pause). `onClick` plays the annotation. The list wraps what the function returns in a `<div>` that has `aria-current="true"` for the playing annotation. Define the function outside the component (or memoize it): one written inline is a new function on every render of your component and renders every row.
 
 ```tsx
 import type { RenderAnnotationItemProps } from '@waveform-playlist/core';
 
-const renderRow = ({ annotation, isActive, onClick, formatTime }: RenderAnnotationItemProps) => (
-  <div onClick={onClick} style={{ background: isActive ? '#ffe0b2' : 'transparent' }}>
+const rowBackground = (isActive: boolean, isPlaying: boolean) =>
+  isActive ? '#ffe0b2' : isPlaying ? '#fff3e0' : 'transparent';
+
+const renderRow = ({
+  annotation,
+  isActive,
+  isPlaying,
+  onClick,
+  formatTime,
+}: RenderAnnotationItemProps) => (
+  <div onClick={onClick} style={{ background: rowBackground(isActive, isPlaying) }}>
     <strong>
       {formatTime(annotation.start)} - {formatTime(annotation.end)}
     </strong>
@@ -483,8 +509,8 @@ import { KeyboardShortcuts } from '@waveform-playlist/browser';
 | `↑` / `←` | Select the previous annotation |
 | `↓` / `→` | Select the next annotation |
 | `Home` / `End` | Select the first / last annotation |
-| `Escape` | Deselect the annotation. With `playback` on, Escape stops instead while playing, and with nothing selected |
-| `Enter` | Play the selected annotation |
+| `Escape` | Deselect the annotation. With `playback` on, Escape stops instead while playing (the annotation stays selected; the next Escape deselects it), and with nothing selected |
+| `Enter` | Play the selected annotation, as a click on it does (`playAnnotation`): with continuous play off, playback ends where the annotation ends |
 | `[` / `]` | Move the start of the selected annotation 10 ms earlier / later |
 | `Shift+[` / `Shift+]` | Move the end of the selected annotation 10 ms earlier / later |
 
@@ -525,9 +551,9 @@ const {
 });
 ```
 
-The hook reads the annotations from `store`. A boundary key finds the active annotation by its id in the store's list when the key is pressed and changes it there. Without a store there is nothing to select or move.
+The hook reads the annotations from `store`. Enter calls `onPlay(start, duration)` with the selected annotation's start, and its length when `continuousPlay` is off; `<KeyboardShortcuts annotations />` passes an `onPlay` that calls `playAnnotation` for the selected annotation instead. A boundary key finds the selected annotation by its id in the store's list when the key is pressed and changes it there. Without a store there is nothing to select or move.
 
-With `scrollContainerRef`, a navigation key (an arrow key, Home, End) centres the annotation it selects, as far as the scroll range allows, when that annotation is not fully in view. The returned `selectPrevious`, `selectNext`, `selectFirst` and `selectLast` do the same when your code calls them, also with `enabled` off. Nothing else scrolls: not playback moving the active annotation on, not a click on a box or a row, not a boundary key, a change to the store or a zoom. `scrollToAnnotation(id)` scrolls the same way when you call it.
+With `scrollContainerRef`, a navigation key (an arrow key, Home, End) centres the annotation it selects, as far as the scroll range allows, when that annotation is not fully in view. The returned `selectPrevious`, `selectNext`, `selectFirst` and `selectLast` do the same when your code calls them, also with `enabled` off. Nothing else scrolls: not playback moving on to the next annotation, not a click on a box or a row, not a boundary key, a change to the store or a zoom. `scrollToAnnotation(id)` scrolls the same way when you call it.
 
 ## A Row of Boxes of Your Own
 
@@ -584,7 +610,7 @@ With `preview`, the release writes the bounds of every annotation the drag touch
 
 The handlers act on a draggable whose data is `{ annotationId, annotationIndex, edge: 'start' | 'end' }`; a drag with other data is ignored. The `AnnotationBox` of the annotations package registers its two edge handles that way.
 
-For the click on one of your boxes, call `playAnnotation(annotation)` from `usePlaybackControls()`. It is what the built-in boxes and list rows call: the annotation becomes the active one and plays from its start, and with continuous play off playback ends where the annotation ends. The function never changes under `WebAudioProvider`; under `MediaElementProvider` it changes with the sample rate of the track's waveform data. So it can be a prop of memoized boxes.
+For the click on one of your boxes, call `playAnnotation(annotation)` from `usePlaybackControls()`. It is what the built-in boxes and list rows call: the annotation becomes the selected one and plays from its start, and with continuous play off playback ends where the annotation ends (a play started with `play()` does not end there). The function never changes under `WebAudioProvider`; under `MediaElementProvider` it changes with the sample rate of the track's waveform data. So it can be a prop of memoized boxes.
 
 ## Annotation Package Components
 
@@ -602,10 +628,12 @@ import type { AnnotationData } from '@waveform-playlist/core';
 function Transcript({
   initialAnnotations,
   activeId,
+  playingId,
   seekTo,
 }: {
   initialAnnotations: AnnotationData[];
   activeId?: string;
+  playingId?: string;
   seekTo: (time: number) => void;
 }) {
   const store = useCreateAnnotationStore(() => initialAnnotations);
@@ -616,6 +644,7 @@ function Transcript({
       annotations={annotations}
       store={store}
       activeAnnotationId={activeId}
+      playingAnnotationId={playingId}
       shouldScrollToActive
       editable
       height={200}
@@ -627,7 +656,7 @@ function Transcript({
 
 `annotations` is what the list draws; `store` is where its edits are written. A text edit, an id edit and an action button call `store.update` and find their annotation by id in the store's list as it is then, as under the provider. Without `store` the list is read-only: no field can be edited and no action button is drawn, whatever `editable` says. Without React state of your own, `createAnnotationStore` from `@waveform-playlist/core` makes the store.
 
-`onAnnotationClick` is called for a click on a row. Its other props are `controls` (the action buttons; drawn whenever given, with a `store`), `annotationListConfig` (the fourth argument of an action), `scrollActivePosition`, `scrollActiveContainer` and `renderAnnotationItem` (the function that draws a row).
+`activeAnnotationId` is the selected annotation and `playingAnnotationId` the one the playhead is in while playing; the playing row has `aria-current="true"`. With `shouldScrollToActive`, the list scrolls the selected row into view when `activeAnnotationId` changes and the playing row when `playingAnnotationId` changes. `onAnnotationClick` is called for a click on a row. Its other props are `controls` (the action buttons; drawn whenever given, with a `store`), `annotationListConfig` (the fourth argument of an action), `scrollActivePosition`, `scrollActiveContainer` and `renderAnnotationItem` (the function that draws a row).
 
 ### AnnotationBox
 
@@ -644,12 +673,13 @@ import { AnnotationBox } from '@waveform-playlist/annotations';
   label={annotation.id}
   color="#ff9800"
   isActive={annotation.id === activeId}
+  isPlaying={annotation.id === playingId}
   editable
   onClick={() => selectAnnotation(annotation)}
 />
 ```
 
-`color` is the border of a box that is not active. `editable` defaults to `false` and decides whether the two handles are drawn. The handles are dnd-kit draggables: to move an edge, render the boxes inside a `DragDropProvider` with the handlers of `useAnnotationDragHandlers` (above).
+`color` is the border of a box that is not active. `isActive` gives the box the selected look. `isPlaying` sets `aria-current="true"` on it and, when the box is not active, gives it the playing background. `editable` defaults to `false` and decides whether the two handles are drawn. The handles are dnd-kit draggables: to move an edge, render the boxes inside a `DragDropProvider` with the handlers of `useAnnotationDragHandlers` (above).
 
 ### AnnotationBoxesWrapper
 
@@ -684,7 +714,7 @@ The annotation colours are theme keys. Pass the ones you want to change in the p
 const theme = {
   // Annotation boxes
   annotationBoxBackground: 'rgba(255, 255, 255, 0.85)',
-  annotationBoxActiveBackground: 'rgba(255, 255, 255, 0.95)',
+  annotationBoxActiveBackground: 'rgba(255, 255, 255, 0.95)', // the selected box
   annotationBoxHoverBackground: 'rgba(255, 255, 255, 0.98)',
   annotationBoxBorder: '#ff9800',        // border of a box that is not active, glow of the active one
   annotationBoxActiveBorder: '#d67600',  // border of the active box, and of a hovered one
@@ -707,6 +737,19 @@ const theme = {
 ```
 
 The values shown are the defaults of the light theme. See [Theming](/docs/react/guides/theming).
+
+"Active" in a key's name is the selected annotation. The box and the row the playhead is in while playing, when they are not the selected ones, have two optional keys of their own, which no theme sets:
+
+```tsx
+const theme = {
+  // Without it: the box's border colour mixed 30% into annotationBoxBackground
+  annotationBoxPlayingBackground: 'rgba(255, 224, 178, 0.9)',
+  // Without it: annotationTextItemActiveColor at 8%
+  annotationTextItemPlayingBackground: 'rgba(255, 152, 0, 0.08)',
+};
+```
+
+A playing box keeps its border; a playing row also gets a lighter left edge (`annotationTextItemActiveColor` at 45%). A box or a row that is both selected and playing shows the selected look.
 
 ## Import/Export
 

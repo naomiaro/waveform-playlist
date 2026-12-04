@@ -665,6 +665,14 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 Breaking changes to `@dawcore/components` made by #823, #1072, #1050, #983, #980, #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
 
+### The playing annotation's box and row carry `aria-current="true"` (#1080)
+
+While the editor plays, the box in the lane (`.annotation-box.playing`) and the row of `<daw-annotation-list>` (`.annotation-row.playing`) of the annotation the playhead is in now also have `aria-current="true"`. This adds an attribute and removes nothing. The attribute is kept on pause and removed on stop, as the `playing` class is. Nothing else changes for a page: which annotation is the playing one (`start <= time < end`, the first in list order), the `playing` class, `--daw-annotation-playing-background` and `activeAnnotationId` are as before.
+
+**Find:** a stylesheet or a test of yours that selects `[aria-current]` inside the editor's or the list's shadow root: `grep -rnE --exclude-dir=node_modules "aria-current" .`
+
+**Replace with:** nothing, unless such a selector was meant for another element; then name that element in it.
+
 ### A key binding without a modifier is its key alone, and `customShortcuts` are matched first (#823)
 
 A modifier a binding left unset used to match any state. The presets of `<daw-keyboard-shortcuts>` named `ctrlKey: false` and `metaKey: false` themselves, but a binding of yours did not: `customShortcuts = [{ key: 'k', action }]`, `playbackShortcuts = { playPause: { key: 'p' } }` and `<daw-annotation-track>`'s `annotationShortcuts = { playActive: { key: 'p' } }` also ran on Cmd+K / Cmd+P and prevented the browser's own shortcut. Now Ctrl, Cmd (`metaKey`) and Alt are exact: `true` must be held, unset or `false` must not be. Shift is exact only when named (unset matches either state, as before). The presets changed with it: Space, Escape and `0` no longer run with Alt held, Space and S no longer with Shift, the annotation keys no longer with Alt, and undo and redo no longer with Alt or with both Ctrl and Cmd held. A modifier set to `null` reads as not given (such a binding used to match nothing).
@@ -679,7 +687,7 @@ grep -rnE "customShortcuts|playbackShortcuts|splittingShortcuts|undoShortcuts|an
 
 **Replace with:** one binding per combination. A remap takes one binding per action, so a second combination for a preset's action goes in `customShortcuts`. An `undoShortcuts` remap that names neither Ctrl nor Cmd still runs with either, and now with nothing else held (not with Alt, not with both).
 
-While the editor is playing, the Stop key of `<daw-keyboard-shortcuts playback>` is matched before the annotation keys: Escape with an annotation selected now stops playback and keeps the selection, where it deselected and left playback running. Not playing (stopped or paused), Escape deselects as before, and with nothing selected it is Stop's. Find: `grep -rnE --exclude-dir=node_modules "keyboard-controls|keyboardControls" .`, on pages that also have `<daw-keyboard-shortcuts playback>`. In React the same Escape stops and leaves no annotation selected, because its Stop clears the active annotation ([#1080](https://github.com/naomiaro/waveform-playlist/issues/1080)).
+While the editor is playing, the Stop key of `<daw-keyboard-shortcuts playback>` is matched before the annotation keys: Escape with an annotation selected now stops playback and keeps the selection, where it deselected and left playback running. Not playing (stopped or paused), Escape deselects as before, and with nothing selected it is Stop's. Find: `grep -rnE --exclude-dir=node_modules "keyboard-controls|keyboardControls" .`, on pages that also have `<daw-keyboard-shortcuts playback>`. React's `<KeyboardShortcuts playback annotations>` does the same: the Escape that stops keeps the selected annotation, and the next one deselects it.
 
 A remap that puts two actions on one key runs one, the first in this order (custom shortcuts, Stop while playing, an annotation key, playback, splitting, undo); React's `<KeyboardShortcuts>` now uses the same order. When the first annotation action on a key does not apply (a boundary key on a track that is not `editable`), the track leaves the key to the presets and tries no second annotation action.
 

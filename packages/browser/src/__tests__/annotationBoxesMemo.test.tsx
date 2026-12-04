@@ -60,7 +60,11 @@ const ANNOTATIONS = [
   { id: 'n4', start: 3, end: 4, lines: ['four'] },
 ];
 
+// Where the fake adapter says playback is, for the provider's loop.
+let adapterNow = 0;
+
 function createFakeAdapter(): PlayoutAdapter {
+  adapterNow = 0;
   return {
     audioContext: {
       currentTime: 0,
@@ -77,8 +81,10 @@ function createFakeAdapter(): PlayoutAdapter {
     play: vi.fn(),
     pause() {},
     stop() {},
-    seek() {},
-    getCurrentTime: () => 0,
+    seek(time: number) {
+      adapterNow = time;
+    },
+    getCurrentTime: () => adapterNow,
     isPlaying: () => false,
     setMasterVolume() {},
     setTrackVolume() {},
@@ -192,6 +198,31 @@ describe('annotation boxes (#740)', () => {
     expect(Object.keys(boxRenders).sort()).toEqual(['n1', 'n2']);
     expect(lastProps.n1.isActive).toBe(false);
     expect(lastProps.n2.isActive).toBe(true);
+  });
+
+  // #1080: this is the change that happens at every annotation boundary.
+  it('playback moving to the next annotation renders the two boxes involved and no other', async () => {
+    await mount();
+    const frames = () =>
+      act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 60));
+      });
+    await act(async () => {
+      await probe.controls.play(0.5);
+    });
+    adapterNow = 0.5;
+    await frames();
+    expect(lastProps.n1.isPlaying).toBe(true);
+    boxRenders = {};
+
+    adapterNow = 1.5;
+    await frames();
+
+    expect(Object.keys(boxRenders).sort()).toEqual(['n1', 'n2']);
+    expect(lastProps.n1.isPlaying).toBe(false);
+    expect(lastProps.n2.isPlaying).toBe(true);
+    expect(lastProps.n2.isActive).toBe(false);
+    expect(probe.activeAnnotationId).toBeNull();
   });
 
   it('a click on a box makes it active and plays it to its end', async () => {

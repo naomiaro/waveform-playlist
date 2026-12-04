@@ -1990,6 +1990,7 @@ editor.addEventListener('daw-files-load-error', (e) => {
 - Track: `role="list"`, annotations: `role="listitem"`
 - `aria-label` from text content and time range (e.g., "First line, 0.0 to 2.5 seconds")
 - `aria-selected` reflects active annotation state
+- `aria-current="true"` on the lane box and on the `<daw-annotation-list>` row of the annotation the playhead is in while playing (the elements that carry the `playing` class); kept on pause, removed on stop. The selection and the playing annotation are separate: playback never changes `activeAnnotationId`
 
 ### Keyboard Navigation
 

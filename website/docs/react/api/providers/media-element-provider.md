@@ -174,7 +174,7 @@ The starting values of the three annotation options. The same prop on both provi
 
 - `editable`: annotations can be edited (text, ids, edges). Default `false`.
 - `linkEndpoints`: a dragged edge takes the edge it touches along. Default `false`.
-- `isContinuousPlay`: playback runs on past the end of an annotation. Default `false`.
+- `isContinuousPlay`: a play of an annotation (a click on its box or row, `playAnnotation`) runs on past the annotation's end. Default `false`. A play started any other way is never cut at an annotation's end.
 
 The three options are provider state that follows the prop: each starts from its field, and when the value of a field changes, the option takes the new value. A field left out is `false`. Between two changes of the prop, a setter of `usePlaybackControls()` (`setAnnotationsEditable`, `setLinkEndpoints`, `setContinuousPlay`) or one of the checkboxes changes the option; the prop is not told. Read the options with `useAnnotationOptions()`.
 
@@ -203,7 +203,7 @@ Called when the player could not be created (a missing optional peer, a throwing
 | `useIsPlaying()` | `isPlaying` |
 | `useCurrentTime()` | `currentTime`: where the cursor rests. It does not advance during playback |
 | `useSelection()` | `selectionStart`, `selectionEnd` |
-| `useActiveAnnotation()` | `activeAnnotationId` |
+| `useActiveAnnotation()` | `activeAnnotationId` (the selection; playback and Stop do not change it), `playingAnnotationId` (the annotation the playhead is in while playing; read-only). New audio sets both to `null` |
 | `useAnnotations()` | `annotations` |
 | `useAnnotationOptions()` | `editable`, `linkEndpoints`, `continuousPlay` |
 | `usePlaybackControls()` | `play`, `pause`, `stop`, `seekTo`, `setSelection`, `setTimeFormat`, `setAutomaticScroll`, `setScrollContainer`, `scrollContainerRef`, `setContinuousPlay`, `setAnnotationsEditable`, `setLinkEndpoints`, `annotationPreview`, `annotationStore`, `setActiveAnnotationId`, `playAnnotation` |

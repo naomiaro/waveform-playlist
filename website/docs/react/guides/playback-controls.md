@@ -446,7 +446,7 @@ Waveform Playlist supports common keyboard shortcuts:
 | Key | Action |
 |-----|--------|
 | Space | Play/Pause toggle. Starts playback exactly as the Play button does: the highlighted selection if there is one (and looping is off), otherwise from the cursor. If the cursor is inside the selection (playback was paused there, for example), both resume from the cursor and stop at the selection's end; Stop, or the selection finishing, returns the cursor to the selection's start |
-| Escape | Stop. During a drag it only cancels the drag (see below). With `annotations` on, stopped and an annotation selected, it deselects the annotation instead. |
+| Escape | Stop. During a drag it only cancels the drag (see below). With `annotations` on: while playing it stops and the selected annotation stays selected; not playing, with an annotation selected, it deselects the annotation instead. |
 | 0 | Rewind to start |
 | S | Split the clip at the playhead on the selected track (`clipSplitting`) |
 | Cmd/Ctrl+Z | Undo (`undo`). Does nothing while a clip or track drag is in progress. |

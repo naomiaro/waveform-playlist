@@ -196,12 +196,13 @@ export interface PlaybackControlsContextValue {
   setActiveAnnotationId: (id: string | null) => void;
   /**
    * What a click on an annotation does (its box, or its row in the list): the
-   * annotation becomes the active one and is played from its start. With
-   * continuous play off, playback ends where the annotation ends. Call it
+   * annotation becomes the selected one and is played from its start. With
+   * continuous play off, playback ends where the annotation ends: this is
+   * the only play an annotation's end cuts. Call it
    * from a box or a row of your own. Each provider plays an annotation its
    * own way: `WebAudioProvider` starts a play of the annotation's
    * length, `MediaElementProvider` starts an open-ended play that its
-   * loop ends with the active annotation. Left alone, both end at the
+   * loop ends with that annotation. Left alone, both end at the
    * annotation's end. They differ when something changes during the play:
    * under MediaElement the play follows an end that is moved, and continuous
    * play switched on lets it run on; under WebAudio the first keeps the end
@@ -599,9 +600,10 @@ export const useSelection = () => useSlot(SelectionContext, 'useSelection', EITH
 export const useCurrentTime = () => useSlot(CurrentTimeContext, 'useCurrentTime', EITHER);
 
 /**
- * The id of the annotation that is playing or was last chosen, or `null`. A
+ * `{ activeAnnotationId, playingAnnotationId }`: the annotation the user (or
+ * the app) selected, and the one the playhead is in while playing. A
  * component that calls this re-renders at every annotation boundary during
- * playback, so call it in the smallest component that shows the active one.
+ * playback, so call it in the smallest component that shows either.
  */
 export const useActiveAnnotation = () =>
   useSlot(ActiveAnnotationContext, 'useActiveAnnotation', EITHER);

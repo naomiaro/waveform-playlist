@@ -906,6 +906,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       console.warn('[waveform-playlist] Failed to reschedule playback:', err);
       setIsPlaying(false);
       stopAnimationLoop();
+      annotationPlaybackStopped();
     });
   }, [
     continuousPlay,
@@ -917,6 +918,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     annotationLookup,
     getAnnotations,
     playEndsWithAnnotationRef,
+    annotationPlaybackStopped,
     engineRef,
   ]);
 
@@ -959,6 +961,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       console.warn('[waveform-playlist] Failed to resume playback on the new engine:', err);
       setIsPlaying(false);
       stopAnimationLoop();
+      annotationPlaybackStopped();
     });
   }, [
     engineEpoch,
@@ -968,6 +971,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     engineRef,
     pendingResumeRef,
     audioInitializedRef,
+    annotationPlaybackStopped,
   ]);
 
   // Playback controls
@@ -1344,7 +1348,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
 
   // Their own contexts too (#740): the resting cursor position changes on
   // every seek and on every pointer move of a leftward selection drag; the
-  // active annotation changes at every annotation boundary during playback.
+  // playing annotation changes at every annotation boundary during playback.
   const currentTimeValue: CurrentTimeContextValue = useMemo(() => ({ currentTime }), [currentTime]);
 
   const setCurrentTimeControl = useCallback(

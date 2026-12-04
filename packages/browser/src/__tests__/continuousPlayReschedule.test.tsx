@@ -250,6 +250,29 @@ describe('continuous play and audio rescheduling', () => {
     expect(log).toEqual([]);
   });
 
+  it('a reschedule that fails stops playback and nothing is left shown as playing', async () => {
+    const { adapter, setNow } = await mount(false);
+    await act(async () => {
+      probe.playAnnotation(ANNOTATIONS[0]);
+    });
+    await wait(60);
+    setNow(1.5);
+    await wait(40); // let a frame read the new time
+    await waitFor(() => expect(probe.playingAnnotationId).toBe('a'));
+    adapter.play = () => {
+      throw new Error('no audio');
+    };
+
+    await act(async () => {
+      probe.setContinuousPlay(true);
+    });
+    await wait(60);
+
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.playingAnnotationId).toBeNull();
+    expect(probe.activeAnnotationId).toBe('a');
+  });
+
   it('a play(start, duration) that happens to end where an annotation ends keeps its end (#1080)', async () => {
     // Only a play OF an annotation (`playAnnotation`) loses its end to
     // continuous play. Before #1080 the loop made the annotation under the

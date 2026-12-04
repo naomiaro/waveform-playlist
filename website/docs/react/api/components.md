@@ -233,7 +233,7 @@ The row of annotation boxes, under either root. It needs the `AnnotationProvider
 | `getLabel` | `GetAnnotationBoxLabelFn` | the annotation's id | Label of a box, from the annotation and its index. Pass a function that keeps its identity (defined outside the component, or memoized): a new one renders every box |
 | `height` | `number` | `30` | Height of the row in pixels |
 
-A click on a box makes its annotation the active one and plays it from its start; with continuous play off, playback ends where the annotation ends.
+A click on a box selects its annotation (`activeAnnotationId`) and plays it from its start; with continuous play off, playback ends where the annotation ends. The selected box has the active look. The box the playhead is in while playing (`playingAnnotationId`) has `aria-current="true"` and, when it is not the selected one, a lighter background (theme key `annotationBoxPlayingBackground`, optional).
 
 The part has its own `DragDropProvider` around the row and wires the drag of the edges itself. An edge can be dragged while the provider's `editable` option is on; whether it takes the edge it touches along is the provider's `linkEndpoints` option. The moves are shown as they happen and the provider's annotation store is written once, on release: the `start` and `end` of the annotations the drag touched, found by id in the store's list as it is then. A drag whose annotation is removed from the store meanwhile ends and writes nothing. An edge can be dragged as far as the timeline is drawn, which can be past the end of the audio. A `DragDropProvider` of your own above the view, `ClipInteractionProvider` included, does not receive the drag of an annotation edge.
 
@@ -317,7 +317,7 @@ The full list is in [Composing the View](/docs/react/guides/composing-the-view#w
 
 ### AnnotationList
 
-The annotation text list, under either provider. It is not a part of a root: render it anywhere under the provider (below the view, in a sidebar, more than once). It reads the annotations, the active annotation and the three annotation options from the provider, and writes its text, id and action-button edits to the provider's annotation store (`annotationStore`), each to its annotation found by id. Without a store the provider has no annotations, and the list draws nothing.
+The annotation text list, under either provider. It is not a part of a root: render it anywhere under the provider (below the view, in a sidebar, more than once). It reads the annotations, the selected annotation, the playing one and the three annotation options from the provider, and writes its text, id and action-button edits to the provider's annotation store (`annotationStore`), each to its annotation found by id. Without a store the provider has no annotations, and the list draws nothing.
 
 ```tsx
 <AnnotationList height={300} actions={annotationActions} scrollActivePosition="start" />
@@ -327,13 +327,14 @@ The annotation text list, under either provider. It is not a part of a root: ren
 |------|------|---------|-------------|
 | `height` | `number` | - | Height of the list in pixels. Without it the list is at most 200 px high |
 | `actions` | `AnnotationAction[]` | - | Buttons shown on each row while the provider's `editable` option is on. An action is called with the annotation, its index, the annotations and `{ linkEndpoints, continuousPlay }` as the provider has them. Pass an array that keeps its identity: a new one renders every row |
-| `scrollActivePosition` | `ScrollLogicalPosition \| 'none'` | `'center'` | Where the active annotation is put when the list scrolls to it during playback. `'none'`: the list does not follow |
+| `scrollActivePosition` | `ScrollLogicalPosition \| 'none'` | `'center'` | Where a row is put when the list scrolls to it: the selected row when the selection changes, the playing row when playback moves to it. `'none'`: the list follows neither |
 | `scrollActiveContainer` | `'nearest' \| 'all'` | `'nearest'` | Which containers scroll: only the list, or the page too |
-| `children` | `(item: RenderAnnotationItemProps) => ReactNode` | - | Draws a row in place of the default one. Called with `{ annotation, index, isActive, onClick, formatTime }`. Define it outside the component or memoize it: a new function renders every row |
+| `children` | `(item: RenderAnnotationItemProps) => ReactNode` | - | Draws a row in place of the default one. Called with `{ annotation, index, isActive, isPlaying, onClick, formatTime }` (`isActive`: selected; `isPlaying`: the playhead is in it while playing). Define it outside the component or memoize it: a new function renders every row |
 
 - It draws nothing while there are no annotations.
 - It needs the `AnnotationProvider` of `@waveform-playlist/annotations`. Without it the list draws nothing, and a development build warns once in the console.
-- A click on a row makes the annotation the active one and plays it from its start, as a click on its box does. In the default row a click in a field that is being edited, or on an action button, does not.
+- A click on a row selects the annotation and plays it from its start, as a click on its box does.
+- The row of the playing annotation has `aria-current="true"` (with a custom row, the `<div>` around it has) and, when it is not the selected row, a lighter look (theme key `annotationTextItemPlayingBackground`, optional). In the default row a click in a field that is being edited, or on an action button, does not.
 - While `editable` is on, the text and the id of a default row can be edited in place. An empty id and an id another annotation has are not accepted: the field shows the stored id again.
 
 See the [Annotations guide](/docs/react/guides/annotations#annotationlist).

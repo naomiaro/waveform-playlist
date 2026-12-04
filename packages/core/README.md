@@ -84,6 +84,7 @@ parseSpectrogramCanvasId(id);
 | `shortcuts` | `DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS`, `DEFAULT_UNDO_SHORTCUTS`, `bindShortcuts`, `keyBindingOf`, `remapBindings`, `remapUndoBindings` (the built-in key bindings of both editors, and a remap of them); types `PlaybackShortcutMap`, `SplittingShortcutMap`, `UndoShortcutMap`, `ShortcutBindings`, `ShortcutHandler`, `PlaybackShortcutAction`, `SplittingShortcutAction`, `UndoShortcutAction` |
 | `annotations/store` | `createAnnotationStore`, `AnnotationStore`, `AnnotationStoreOptions` |
 | `annotations/bounds` | `applyAnnotationBounds`, `AnnotationBoundsChange` — write `start`/`end` onto annotations by id |
+| `annotations/lookup` | `createAnnotationLookup`, `AnnotationLookup` — per-frame lookups for a playback loop: the annotation the playhead is in (`start <= time < end`, the first in list order) and an annotation by id, cached against the array's identity |
 | `spectrogramCanvasId` | `buildSpectrogramCanvasId`, `parseSpectrogramCanvasId`, `SpectrogramCanvasIdParts`, `SpectrogramCanvasRegistration` |
 | `probeRangeSupport` | `probeRangeSupport`, `RangeSupport` |
 | `enumerateMicrophones` | `enumerateMicrophones`, `watchMicrophoneDevices`, `MicrophoneEnumeration` — permission-free device listing with `supported`/`hasLabels` flags (labels are browser-redacted pre-permission) |

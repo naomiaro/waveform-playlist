@@ -23,15 +23,16 @@ export interface AnnotationListProps {
    */
   actions?: AnnotationAction[];
   /**
-   * Where the active annotation is put when the list scrolls to it during
-   * playback, or `'none'` for a list that does not follow. Default: `'center'`.
+   * Where a row is put when the list scrolls to it: the selected row when
+   * the selection changes, the playing row when playback moves to it.
+   * `'none'` for a list that does not follow either. Default: `'center'`.
    */
   scrollActivePosition?: ScrollLogicalPosition | 'none';
   /** Which containers scroll: only the list (`'nearest'`), or the page too (`'all'`). Default: `'nearest'`. */
   scrollActiveContainer?: 'nearest' | 'all';
   /**
    * Draws a row, in place of the default one: called with
-   * `{ annotation, index, isActive, onClick, formatTime }`. Define the
+   * `{ annotation, index, isActive, isPlaying, onClick, formatTime }`. Define the
    * function outside the component (or memoize it): one written inline is a
    * new function on every render of your component and renders every row.
    */
@@ -41,7 +42,7 @@ export interface AnnotationListProps {
 /**
  * The annotation text list, for both providers (#686). Render it anywhere
  * under the provider: below the view, in a sidebar, more than once. It reads
- * everything from the provider (the annotations, the active one, the
+ * everything from the provider (the annotations, the selected and the playing one, the
  * `editable` / `linkEndpoints` / `continuousPlay` options) and writes edits
  * to the provider's annotation store. A click on a row plays the
  * annotation, as a click on its box does.
@@ -51,8 +52,8 @@ export interface AnnotationListProps {
  * draws nothing.
  *
  * It renders at every annotation boundary during playback, and the rows are
- * memoized, so everything it hands down except the active annotation keeps
- * its identity across such a render.
+ * memoized, so everything it hands down except the playing annotation's id
+ * keeps its identity across such a render.
  */
 export const AnnotationList: React.FC<AnnotationListProps> = ({
   height,

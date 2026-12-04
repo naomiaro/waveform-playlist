@@ -309,9 +309,9 @@ Scrollable text panel (Shadow DOM) over a `<daw-annotation-track>`'s annotations
 
 `time-display` is not written onto the markup when the page gave none; removing it goes back to `'time'`.
 
-**Behavior:** each row shows the formatted time range and annotation text. Clicking a row selects it (`track.activeAnnotationId = id`) and seeks the editor to the annotation's start. When the target track is `editable`, row text becomes `contenteditable` — `Enter` commits (blur), `Escape` cancels and restores the original text; committing writes the annotation's text to the track's store: the `<daw-annotation>` element's own text is not changed (read the live text from `annEl.toAnnotationData().lines` or `track.annotations`). Auto-scrolls the active row into view on `daw-annotation-select`.
+**Behavior:** each row shows the formatted time range and annotation text. Clicking a row selects it (`track.activeAnnotationId = id`) and seeks the editor to the annotation's start. When the target track is `editable`, row text becomes `contenteditable` — `Enter` commits (blur), `Escape` cancels and restores the original text; committing writes the annotation's text to the track's store: the `<daw-annotation>` element's own text is not changed (read the live text from `annEl.toAnnotationData().lines` or `track.annotations`). Auto-scrolls the active row into view on `daw-annotation-select`. While the host editor plays, the row of the annotation the playhead is in (`start <= time < end`, the first in list order) has the class `playing` and `aria-current="true"`; both are kept on pause and removed on `daw-stop`. The box of that annotation in the editor's lane (`.annotation-box`) carries the same class and attribute. Playback does not change `activeAnnotationId`.
 
-CSS custom properties: `--daw-annotation-list-max-height` (default `240px`), `--daw-annotation-list-background`, `--daw-annotation-text-color`, `--daw-annotation-active-background`.
+CSS custom properties: `--daw-annotation-list-max-height` (default `240px`), `--daw-annotation-list-background`, `--daw-annotation-text-color`, `--daw-annotation-active-background`, `--daw-annotation-playing-background` (the playing row; default `rgba(196, 154, 108, 0.12)`).
 
 ```html
 <daw-editor id="my-editor">

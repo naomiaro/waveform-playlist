@@ -90,7 +90,7 @@ Under either provider:
 | `useIsPlaying` | `isPlaying` | play, pause, stop |
 | `useCurrentTime` | `currentTime` — where the cursor rests; does not advance during playback | a seek, a pause, a stop and a leftward selection drag |
 | `useSelection` | `selectionStart`, `selectionEnd` | every pointer move of a selection drag, so only components that show the selection should call it |
-| `useActiveAnnotation` | `activeAnnotationId` | every annotation boundary during playback, so only components that show the active annotation should call it |
+| `useActiveAnnotation` | `activeAnnotationId`: the selected annotation, written by the user and by `setActiveAnnotationId`, never by playback or Stop. `playingAnnotationId`: the annotation the playhead is in while playing, `null` in a gap and once playback stops; read-only | every annotation boundary during playback and a change of the selection, so only components that show one of the two should call it |
 | `useAnnotations` | `annotations` | an annotation edit |
 | `useAnnotationOptions` | `editable`, `linkEndpoints`, `continuousPlay`: the three annotation options. They start from the provider's `annotationList` prop and follow it | one of the three options changing value (a toggle, or a field of the `annotationList` prop taking a value the option does not have) |
 | `usePlaybackControls` | Actions — `play`, `pause`, `stop`, `seekTo`, `setSelection`, and the annotation, scroll and time-format setters | a new `annotationStore` prop; under `MediaElementProvider` also a track whose waveform data has another sample rate |
