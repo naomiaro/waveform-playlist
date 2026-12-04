@@ -137,7 +137,7 @@ function carveLoadingClip(clip: LoadingClip, rangeStart: number, rangeEnd: numbe
   return result;
 }
 
-/** How often `endingBy` moves the offset: each move takes the end back by about a unit. */
+/** The most times `endingBy` moves the offset: each move takes the end back by about a unit. */
 const END_ADJUSTMENTS = 4;
 
 /**
