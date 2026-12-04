@@ -5,7 +5,7 @@ description: "Single-track playback with HTMLAudioElement, pitch-preserving spee
 
 # Media Element Playout
 
-Use `MediaElementProvider` for single-track playback via `HTMLAudioElement`. Audio streams without downloading the entire file, and playback rate changes preserve pitch.
+Use `MediaElementProvider` for single-track playback via `HTMLAudioElement`. Audio streams: playback starts without downloading the entire file first, and playback rate changes preserve pitch.
 
 ## When to Use
 

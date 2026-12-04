@@ -295,7 +295,7 @@ const workletNode = context.createAudioWorkletNode('recording-processor', option
 
 **Fallback on Firefox:** Firefox lacks the AudioListener AudioParams (`positionX`/`Y`/`Z` etc.) — Tone's `Listener` wraps them eagerly at `context.initialize()` and throws "param must be an AudioParam" when they're undefined (Tone.js #681). `supportsNativeContextMode()` feature-detects exactly this and falls back to the standardized-audio-context default with a `[playout]` warning; `isNativeGlobalContext()` reports the live mode.
 
-**Default path (no option):** standardized-audio-context. `sampleRate` (and `latencyHint`) are passed to `new Context({...})`; Tone 15.1.22 drops `sampleRate` there (context runs at the hardware rate, mismatch warning), Tone 15.5.x honours it (measured: request 44100 on 48000 hardware → 48000 + warning on 15.1.22, 44100 and no warning on 15.5.66). 15.1.22's `ContextOptions` type has no `sampleRate`, so the options object is typed loosely — it must compile against both lines. With pre-computed peaks, sample-rate mismatches warn and fall back to worker-generated peaks.
+**Default path (no option):** standardized-audio-context. `sampleRate` (and `latencyHint`) are passed to `new Context({...})`; Tone 15.1.22 drops `sampleRate` there (context runs at the hardware rate, mismatch warning), Tone 15.5.x honours it (measured: request 44100 on 48000 hardware → 48000 + warning on 15.1.22, 44100 and no warning on 15.5.66). 15.1.22's `ContextOptions` type has no `sampleRate`, so the options object is typed loosely — it must compile against both lines. With pre-computed peaks, a sample-rate mismatch warns; the React editor still draws the peaks, scaled to the context's rate (browser's `extractClipPeaks`).
 
 ## Context Singleton Warning
 

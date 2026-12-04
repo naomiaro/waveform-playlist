@@ -636,7 +636,7 @@ interface WebAudioProviderProps {
    *  sessions suppress the auto-stop automatically. */
   indefinitePlayback?: boolean;
   /** Desired AudioContext sample rate. Pre-computed peaks (.dat) render
-   *  instantly when they match. On mismatch, falls back to worker. Read at build time. */
+   *  instantly when they match; peaks at another rate are drawn scaled to fill the clip. Read at build time. */
   sampleRate?: number;
   /** Supply a custom playout adapter — skips dynamic import of @waveform-playlist/playout + tone.
    *  Called once per engine build. Read at build time. */
