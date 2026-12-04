@@ -440,7 +440,7 @@ describe("daw-editor's methods on the arrangement (#848)", () => {
     await tick();
     const clips = editor._arrangement.getTracks()[0].clips;
     expect(clips.map((c: { id: string }) => c.id)).toEqual([loadedId, loadingId]);
-    expect(clips[0].startSample).toBe(24000);
+    expect(clips[0].start).toBe(0.5);
     expect(isLoadingClip(clips[1])).toBe(true);
   });
 
@@ -689,7 +689,7 @@ describe('review fixes, round 1 fuzz (#917)', () => {
     // (D5): A's clip (0 to 2 s) is moved to 5 s (one step), the new clip goes
     // into the gap at 1 s, and the Undo of the move takes it out.
     const clipA = editor._arrangement.getTracks()[0].clips[0].id;
-    editor._arrangement.moveClip(trackId, clipA, 5 * 48000);
+    editor._arrangement.moveClip(trackId, clipA, 5);
     fake.holdDecode('/b.wav');
     const outcome = editor.addClip(trackId, { src: '/b.wav', start: 1, duration: 1 }).then(
       () => 'resolved',

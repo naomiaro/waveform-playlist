@@ -47,10 +47,9 @@ const SAMPLE_RATE = 48000;
 function makeClip(startSeconds: number, durationSeconds: number, id: string): AudioClip {
   return {
     id,
-    startSample: Math.floor(startSeconds * SAMPLE_RATE),
-    durationSamples: Math.floor(durationSeconds * SAMPLE_RATE),
-    offsetSamples: 0,
-    sampleRate: SAMPLE_RATE,
+    start: Math.floor(startSeconds * SAMPLE_RATE) / SAMPLE_RATE,
+    duration: Math.floor(durationSeconds * SAMPLE_RATE) / SAMPLE_RATE,
+    offset: 0,
   } as AudioClip;
 }
 

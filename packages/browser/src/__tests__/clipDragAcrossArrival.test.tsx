@@ -106,8 +106,7 @@ async function dropAt(x: number) {
   });
 }
 
-const startOf = (clipId: string) =>
-  timeline.tracks[0].clips.find((c) => c.id === clipId)?.startSample;
+const startOf = (clipId: string) => timeline.tracks[0].clips.find((c) => c.id === clipId)?.start;
 
 // dnd-kit's auto-scroller asks the page what is under the pointer, and its
 // Feedback plugin finishes the page's animations; jsdom has neither.

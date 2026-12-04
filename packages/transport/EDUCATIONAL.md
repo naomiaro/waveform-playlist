@@ -62,14 +62,14 @@ The 200ms buffer absorbs timing jitter from the Worker tick (25 ms cadence, deli
 
 ### Samples
 
-The most fundamental unit. One sample = one amplitude value at a specific moment. At 48,000 Hz, there are 48,000 samples per second. Audio clips are positioned in absolute sample counts:
+The most fundamental unit. One sample = one amplitude value at a specific moment. At 48,000 Hz, there are 48,000 samples per second. An audio clip is placed in seconds, which name the same place at every sample rate:
 
 ```
-clip.startSample = 96000    // starts at 2.0 seconds (at 48kHz)
-clip.durationSamples = 48000 // plays for 1.0 second
+clip.start = 2      // starts at 2.0 seconds (sample 96000 at 48kHz)
+clip.duration = 1   // plays for 1.0 second
 ```
 
-Sample positions are integers. They do not change when tempo changes — a clip at sample 96000 stays at sample 96000 regardless of BPM. This is the "absolute" timeline.
+A place in seconds does not change when tempo changes — a clip at 2 s stays at 2 s regardless of BPM, unless it has a `startTick`, which then moves it. This is the "absolute" timeline; the loop region and the playhead can also be read in integer samples at the timeline's rate.
 
 ### Ticks (PPQN)
 

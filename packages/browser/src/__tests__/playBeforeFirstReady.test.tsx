@@ -339,13 +339,13 @@ describe('Play before the first ready (#812)', () => {
     expect(adapter.count('setTrackVolume')).toBeGreaterThan(0);
 
     act(() => {
-      view.arrangement.moveClip('A', 'a1', RATE);
+      view.arrangement.moveClip('A', 'a1', 1);
     });
-    expect(probe.timeline.tracks[0].clips[0].startSample).toBe(RATE);
+    expect(probe.timeline.tracks[0].clips[0].start).toBe(1);
     act(() => probe.editor.undo());
-    expect(probe.timeline.tracks[0].clips[0].startSample).toBe(0);
+    expect(probe.timeline.tracks[0].clips[0].start).toBe(0);
     act(() => probe.editor.redo());
-    expect(probe.timeline.tracks[0].clips[0].startSample).toBe(RATE);
+    expect(probe.timeline.tracks[0].clips[0].start).toBe(1);
 
     expect(adapter.count('play')).toBe(0);
     expect(probe.timeline.isReady).toBe(false);

@@ -5,11 +5,12 @@
  * its track is detached is gone after a Redo).
  */
 import { describe, it, expect, vi } from 'vitest';
-import { createClip, createTrack } from '@waveform-playlist/core';
+import { createTrack } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, ClipSource, LoadingClip } from '@waveform-playlist/core';
 import { createArrangement } from '../index';
 import type { Arrangement } from '../index';
 import type { ArrangementImpl } from '../arrangement/Arrangement';
+import { sampleClip } from './helpers/samples';
 
 /** The internal change events (not on the public type). */
 const changesOf = (a: Arrangement) => a as unknown as ArrangementImpl;
@@ -18,7 +19,7 @@ const RATE = 48000;
 
 function clip(id: string, startSample: number): AudioClip {
   return {
-    ...createClip({
+    ...sampleClip({
       startSample,
       durationSamples: RATE,
       offsetSamples: 0,
@@ -191,7 +192,7 @@ describe('Arrangement.removeClip', () => {
     const a = createArrangement({
       tracks: [track('A', [clip('a1', 0)]), track('B', [clip('b1', 0)])],
     });
-    a.moveClip('A', 'a1', 1000);
+    a.moveClip('A', 'a1', 1000 / RATE);
     a.undo(); // the move is a redo step
     a.beginTransaction();
     a.updateTrack('B', (t) => ({ ...t, name: 'renamed' }));

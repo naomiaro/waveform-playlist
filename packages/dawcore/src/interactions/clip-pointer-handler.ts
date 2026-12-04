@@ -1,24 +1,28 @@
-import { snapTickToGrid } from '@waveform-playlist/core';
-import { isLoadingClip } from '@waveform-playlist/core';
+import {
+  clipTimeSeconds,
+  clipTimeUnits,
+  isLoadingClip,
+  snapTickToGrid,
+} from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, SnapTo, MeterEntry } from '@waveform-playlist/core';
 import { constrainClipDrag, trackClipSpans } from '@waveform-playlist/engine';
 import type { Arrangement, ClipSpan } from '@waveform-playlist/engine';
 import type { DraggedClip } from './drag-watch';
 import { DRAG_THRESHOLD } from './constants';
 
-/** Snapshot of a clip's bounds for trim constraint computation. */
+/** Snapshot of a clip's bounds for trim constraint computation, in seconds. */
 export interface ClipBounds {
-  readonly offsetSamples: number;
-  readonly durationSamples: number;
-  readonly startSample: number;
-  readonly sourceDurationSamples: number;
+  readonly offset: number;
+  readonly duration: number;
+  readonly start: number;
+  readonly sourceDuration: number;
 }
 
 /** Narrow engine contract for clip move/trim interactions. */
 export interface ClipEngineContract {
-  /** Move a clip; returns the delta actually applied. One undo step. */
-  moveClip(trackId: string, clipId: string, deltaSamples: number): number;
-  trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', deltaSamples: number): void;
+  /** Move a clip by seconds; returns the delta actually applied. One undo step. */
+  moveClip(trackId: string, clipId: string, delta: number): number;
+  trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): void;
   /** Get a clip's full bounds for trim constraint computation. */
   getClipBounds(trackId: string, clipId: string): ClipBounds | null;
   /** Constrain a trim delta using the engine's collision/bounds logic. */
@@ -26,7 +30,7 @@ export interface ClipEngineContract {
     trackId: string,
     clipId: string,
     boundary: 'left' | 'right',
-    deltaSamples: number
+    delta: number
   ): number;
 }
 
@@ -59,12 +63,11 @@ export interface ClipPointerHost {
   readonly _secondsToTicks: (seconds: number) => number;
   readonly _ticksToSeconds: (ticks: number) => number;
   dispatchEvent(event: Event): boolean;
-  /** Re-extract peaks for a clip at new offset/duration from cached WaveformData. */
-  reextractClipPeaks(
-    clipId: string,
-    offsetSamples: number,
-    durationSamples: number
-  ): ClipPeakSlice | null;
+  /**
+   * Re-extract peaks for a clip at a new offset and duration (seconds of its
+   * audio) from cached WaveformData.
+   */
+  reextractClipPeaks(clipId: string, offset: number, duration: number): ClipPeakSlice | null;
   /**
    * Returns true if the clip is a MIDI clip (has midiNotes).
    * Trim handles are inert for MIDI clips — note slicing is not yet implemented.
@@ -98,15 +101,15 @@ export class ClipPointerHandler {
   private _trackId = '';
   private _startPx = 0;
   private _isDragging = false;
-  private _cumulativeDeltaSamples = 0;
+  private _cumulativeDelta = 0;
   // Trim visual feedback: snapshot of original clip state
   private _clipContainer: HTMLElement | null = null;
   private _boundaryEl: HTMLElement | null = null;
   private _originalLeft = 0;
   private _originalWidth = 0;
-  private _originalOffsetSamples = 0;
-  private _originalDurationSamples = 0;
-  private _originalStartSample = 0;
+  private _originalOffset = 0;
+  private _originalDuration = 0;
+  private _originalStart = 0;
   // Move: the dragged clip and what it collides with on its track, sorted
   private _moveClip: AudioClip | null = null;
   private _moveSorted: readonly ClipSpan[] = [];
@@ -120,42 +123,39 @@ export class ClipPointerHandler {
   }
 
   /**
-   * Convert a pixel delta to samples, snapping in tick space when in beats mode.
+   * Convert a pixel delta to seconds, snapping in tick space when in beats mode.
    *
-   * The anchor is the absolute sample position being moved (e.g., clip start
-   * for move/left-trim, clip end for right-trim). Snapping the absolute
+   * The anchor is the absolute time being moved (e.g., clip start for
+   * move/left-trim, clip end for right-trim). Snapping the absolute
    * position — not just the delta — ensures clips land exactly on grid lines
-   * even if they started off-grid.
+   * even if they started off-grid. In temporal mode the delta is a whole
+   * number of samples at the editor's rate, as a pixel is.
    */
-  private _snapDeltaToSamples(totalDeltaPx: number, anchorSample: number): number {
+  private _snapDeltaToSeconds(totalDeltaPx: number, anchor: number): number {
     const h = this._host;
     if (h.scaleMode === 'beats') {
-      const anchorSeconds = anchorSample / h.effectiveSampleRate;
-      const anchorTick = h._secondsToTicks(anchorSeconds);
+      const anchorTick = h._secondsToTicks(anchor);
       const deltaTicks = totalDeltaPx * h.ticksPerPixel;
       const targetTick = anchorTick + deltaTicks;
       const snappedTick =
         h.snapTo !== 'off'
           ? snapTickToGrid(targetTick, h.snapTo, h._meterEntries, h.ppqn)
           : targetTick;
-      const snappedSeconds = h._ticksToSeconds(snappedTick);
-      const snappedSample = Math.round(snappedSeconds * h.effectiveSampleRate);
-      return snappedSample - anchorSample;
+      return clipTimeSeconds(clipTimeUnits(h._ticksToSeconds(snappedTick)) - clipTimeUnits(anchor));
     }
-    return Math.round(totalDeltaPx * h.renderSamplesPerPixel);
+    return Math.round(totalDeltaPx * h.renderSamplesPerPixel) / h.effectiveSampleRate;
   }
 
-  /** A sample delta from `anchorSample` in pixels: in tick space in beats mode,
-   *  so the drawn position does not drift from the sample round-trip. */
-  private _samplesToPx(anchorSample: number, deltaSamples: number): number {
+  /** A delta in seconds from `anchor` in pixels: in tick space in beats mode,
+   *  so the drawn position does not drift from the seconds round-trip. */
+  private _secondsToPx(anchor: number, delta: number): number {
     const h = this._host;
     if (h.scaleMode === 'beats') {
-      const anchorSec = anchorSample / h.effectiveSampleRate;
-      const anchorTick = h._secondsToTicks(anchorSec);
-      const newTick = h._secondsToTicks(anchorSec + deltaSamples / h.effectiveSampleRate);
+      const anchorTick = h._secondsToTicks(anchor);
+      const newTick = h._secondsToTicks(anchor + delta);
       return Math.round((newTick - anchorTick) / h.ticksPerPixel);
     }
-    return Math.round(deltaSamples / h.renderSamplesPerPixel);
+    return Math.round((delta * h.effectiveSampleRate) / h.renderSamplesPerPixel);
   }
 
   /** Returns true if a drag interaction is currently in progress. */
@@ -179,9 +179,9 @@ export class ClipPointerHandler {
     return {
       trackId: this._trackId,
       clipId: this._clipId,
-      startSample: this._originalStartSample,
-      durationSamples: this._originalDurationSamples,
-      offsetSamples: this._originalOffsetSamples,
+      start: this._originalStart,
+      duration: this._originalDuration,
+      offset: this._originalOffset,
     };
   }
   private _committing = false;
@@ -235,7 +235,7 @@ export class ClipPointerHandler {
     this._startPx = e.clientX;
     this._isDragging = false;
 
-    this._cumulativeDeltaSamples = 0;
+    this._cumulativeDelta = 0;
   }
 
   /**
@@ -253,9 +253,9 @@ export class ClipPointerHandler {
     if (engine) {
       const bounds = engine.getClipBounds(trackId, clipId);
       if (!bounds) return false;
-      this._originalStartSample = bounds.startSample;
-      this._originalOffsetSamples = bounds.offsetSamples;
-      this._originalDurationSamples = bounds.durationSamples;
+      this._originalStart = bounds.start;
+      this._originalOffset = bounds.offset;
+      this._originalDuration = bounds.duration;
       if (this._mode === 'move' && !this._readMoveNeighbours()) return false;
       this._stopFollowing = this._host.arrangement.subscribe(() => this._onArrangementChange());
     } else {
@@ -288,7 +288,7 @@ export class ClipPointerHandler {
     );
     if (!track || !clip) return false;
     this._moveClip = clip;
-    this._moveSorted = trackClipSpans(track.clips, clip.sampleRate);
+    this._moveSorted = trackClipSpans(track.clips);
     return true;
   }
 
@@ -331,16 +331,16 @@ export class ClipPointerHandler {
     if (this._mode === 'move') {
       // Move: snap the clip start, constrain against the track's clips as
       // moveClip will on release, and draw the clip there. Nothing is written.
-      const totalSnappedDelta = this._snapDeltaToSamples(totalDeltaPx, this._originalStartSample);
+      const totalSnappedDelta = this._snapDeltaToSeconds(totalDeltaPx, this._originalStart);
       const clip = this._moveClip;
       const index = clip ? this._moveSorted.indexOf(clip) : -1;
       const delta =
         clip && index !== -1
           ? constrainClipDrag(clip, totalSnappedDelta, this._moveSorted, index)
           : totalSnappedDelta;
-      this._cumulativeDeltaSamples = delta;
+      this._cumulativeDelta = delta;
       if (this._clipContainer) {
-        const deltaPx = this._samplesToPx(this._originalStartSample, delta);
+        const deltaPx = this._secondsToPx(this._originalStart, delta);
         this._clipContainer.style.left = this._originalLeft + deltaPx + 'px';
       }
     } else {
@@ -348,22 +348,15 @@ export class ClipPointerHandler {
       // then track for visual feedback. Engine called once at pointerup.
       const boundary = this._mode === 'trim-left' ? 'left' : 'right';
       // Anchor = the boundary edge being dragged
-      // Left trim: snap the left edge (startSample)
-      // Right trim: snap the right edge (startSample + durationSamples)
+      // Left trim: snap the left edge (start)
+      // Right trim: snap the right edge (start + duration)
       const anchor =
-        boundary === 'left'
-          ? this._originalStartSample
-          : this._originalStartSample + this._originalDurationSamples;
-      const rawDeltaSamples = this._snapDeltaToSamples(totalDeltaPx, anchor);
-      const deltaSamples = engine.constrainTrimDelta(
-        this._trackId,
-        this._clipId,
-        boundary,
-        rawDeltaSamples
-      );
-      const deltaPx = this._samplesToPx(anchor, deltaSamples);
+        boundary === 'left' ? this._originalStart : this._originalStart + this._originalDuration;
+      const rawDelta = this._snapDeltaToSeconds(totalDeltaPx, anchor);
+      const delta = engine.constrainTrimDelta(this._trackId, this._clipId, boundary, rawDelta);
+      const deltaPx = this._secondsToPx(anchor, delta);
 
-      this._cumulativeDeltaSamples = deltaSamples;
+      this._cumulativeDelta = delta;
 
       // Visual feedback: update clip container CSS and re-extract peaks
       if (this._clipContainer) {
@@ -377,8 +370,8 @@ export class ClipPointerHandler {
             // Re-extract peaks at new offset/duration from cached WaveformData.
             // New peaks cover the full new bounds, so waveforms stay at left:0
             // (no shift needed — the container position handles global alignment).
-            const newOffset = this._originalOffsetSamples + deltaSamples;
-            const newDuration = this._originalDurationSamples - deltaSamples;
+            const newOffset = this._originalOffset + delta;
+            const newDuration = this._originalDuration - delta;
             if (this._updateWaveformPeaks(newOffset, newDuration)) {
               // Peaks updated — reset waveform positions to fill container
               const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
@@ -399,8 +392,8 @@ export class ClipPointerHandler {
           if (newWidth > 0) {
             this._clipContainer.style.width = newWidth + 'px';
             // Re-extract peaks at new duration from cached WaveformData
-            const newDuration = this._originalDurationSamples + deltaSamples;
-            this._updateWaveformPeaks(this._originalOffsetSamples, newDuration);
+            const newDuration = this._originalDuration + delta;
+            this._updateWaveformPeaks(this._originalOffset, newDuration);
           }
         }
       }
@@ -412,7 +405,7 @@ export class ClipPointerHandler {
     if (this._mode === null) return;
 
     try {
-      if (!this._isDragging || this._cumulativeDeltaSamples === 0) {
+      if (!this._isDragging || this._cumulativeDelta === 0) {
         // Restore original CSS if the drag didn't produce a delta
         this._restoreVisual();
         return;
@@ -426,11 +419,7 @@ export class ClipPointerHandler {
         this._restoreVisual();
         if (engine) {
           // The one arrangement call of the drag: an undo step.
-          const applied = engine.moveClip(
-            this._trackId,
-            this._clipId,
-            this._cumulativeDeltaSamples
-          );
+          const applied = engine.moveClip(this._trackId, this._clipId, this._cumulativeDelta);
           if (applied !== 0) {
             this._host.dispatchEvent(
               new CustomEvent('daw-clip-move', {
@@ -439,7 +428,7 @@ export class ClipPointerHandler {
                 detail: {
                   trackId: this._trackId,
                   clipId: this._clipId,
-                  deltaSamples: applied,
+                  delta: applied,
                 },
               })
             );
@@ -456,7 +445,7 @@ export class ClipPointerHandler {
         // Trim: apply cumulative delta to engine in one shot (adapter updated internally)
         const boundary = this._mode === 'trim-left' ? 'left' : 'right';
         if (engine) {
-          engine.trimClip(this._trackId, this._clipId, boundary, this._cumulativeDeltaSamples);
+          engine.trimClip(this._trackId, this._clipId, boundary, this._cumulativeDelta);
           this._host.dispatchEvent(
             new CustomEvent('daw-clip-trim', {
               bubbles: true,
@@ -465,7 +454,7 @@ export class ClipPointerHandler {
                 trackId: this._trackId,
                 clipId: this._clipId,
                 boundary,
-                deltaSamples: this._cumulativeDeltaSamples,
+                delta: this._cumulativeDelta,
               },
             })
           );
@@ -498,9 +487,9 @@ export class ClipPointerHandler {
 
   /** Re-extract peaks from cache and set on waveform elements during trim drag.
    *  Returns true if peaks were successfully updated. */
-  private _updateWaveformPeaks(offsetSamples: number, durationSamples: number): boolean {
-    if (!this._clipContainer || durationSamples <= 0) return false;
-    const peakSlice = this._host.reextractClipPeaks(this._clipId, offsetSamples, durationSamples);
+  private _updateWaveformPeaks(offset: number, duration: number): boolean {
+    if (!this._clipContainer || !(duration > 0)) return false;
+    const peakSlice = this._host.reextractClipPeaks(this._clipId, offset, duration);
     if (!peakSlice) return false;
 
     const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
@@ -531,7 +520,7 @@ export class ClipPointerHandler {
       }
       // Re-extract at the original bounds (no-op when the peak cache is
       // unavailable — in that case the drag never overwrote peaks either).
-      this._updateWaveformPeaks(this._originalOffsetSamples, this._originalDurationSamples);
+      this._updateWaveformPeaks(this._originalOffset, this._originalDuration);
     }
   }
 
@@ -547,13 +536,13 @@ export class ClipPointerHandler {
     this._startPx = 0;
     this._isDragging = false;
 
-    this._cumulativeDeltaSamples = 0;
+    this._cumulativeDelta = 0;
     this._clipContainer = null;
     this._originalLeft = 0;
     this._originalWidth = 0;
-    this._originalOffsetSamples = 0;
-    this._originalDurationSamples = 0;
-    this._originalStartSample = 0;
+    this._originalOffset = 0;
+    this._originalDuration = 0;
+    this._originalStart = 0;
     this._moveClip = null;
     this._moveSorted = [];
     this._lastDeltaPx = 0;

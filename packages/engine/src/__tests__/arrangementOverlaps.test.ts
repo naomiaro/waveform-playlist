@@ -6,7 +6,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   carveTrackClipRange,
-  createClip,
+  clipEndUnits,
+  clipTimeUnits,
+  clipTimelineSamples,
   createTrack,
   isLoadingClip,
 } from '@waveform-playlist/core';
@@ -19,6 +21,7 @@ import type {
 } from '@waveform-playlist/core';
 import { EditorEngine, attachDecodeContext, createArrangement, findClipOverlap } from '../index';
 import type { Arrangement, LoadSource } from '../index';
+import { sampleClip, toSamples } from './helpers/samples';
 
 const RATE = 48000;
 const SECOND = RATE;
@@ -33,7 +36,7 @@ const fakeBuffer = (seconds: number): AudioBuffer =>
 
 function clip(id: string, startSample: number, durationSamples = SECOND): AudioClip {
   return {
-    ...createClip({
+    ...sampleClip({
       startSample,
       durationSamples,
       offsetSamples: 0,
@@ -87,7 +90,11 @@ const clipOf = (arrangement: Arrangement, trackId: string, clipId: string) =>
 
 const spanOf = (c: AudioClip | LoadingClip | undefined) => {
   if (!c || isLoadingClip(c)) return c;
-  return [c.startSample, c.startSample + c.durationSamples, c.offsetSamples];
+  return [
+    toSamples(c.start, RATE),
+    toSamples(c.start, RATE) + toSamples(c.duration, RATE),
+    toSamples(c.offset, RATE),
+  ];
 };
 
 let warn: ReturnType<typeof vi.spyOn>;
@@ -232,7 +239,7 @@ describe('a clip whose audio arrives is cut where the next clip starts', () => {
       track('A', [loading('U', 1), clip('a2', 3 * SECOND)]),
     ]);
     // An undo step with a2 at 3 s; the current state has it at 4 s.
-    expect(arrangement.moveClip('A', 'a2', SECOND)).toBe(SECOND);
+    expect(toSamples(arrangement.moveClip('A', 'a2', SECOND / RATE), RATE)).toBe(SECOND);
     loads.settle('U.opus', fakeBuffer(8));
     await flush();
 
@@ -273,12 +280,29 @@ describe('findClipOverlap: the rule, for a host that refuses one clip', () => {
 });
 
 describe('clips that touch in seconds touch in samples once loaded (#859 review)', () => {
+  it('loaded clips laid end to end in decimal seconds are not an overlap, and stay touching through a move', () => {
+    const first = { ...clip('a', 0), start: 1.000015, duration: 2.000015 };
+    const second = { ...clip('b', 0), start: 3.00003, duration: 1 };
+    expect(findClipOverlap([first, second])).toBeNull();
+    // One grid unit further in is an overlap.
+    const inside = { ...second, start: 3.00003 - 1.5 / 282_240_000 };
+    expect(findClipOverlap([first, inside])).toEqual({ first: 'a', second: 'b' });
+
+    const arrangement = createArrangement({ tracks: [track('A', [first, second])] });
+    expect(arrangement.moveClip('A', 'a', 1)).toBe(0);
+    arrangement.moveClip('A', 'b', 0.1);
+    arrangement.moveClip('A', 'a', 0.1);
+    const [a, b] = arrangement.getTracks()[0].clips as AudioClip[];
+    expect(clipEndUnits(a)).toBe(clipTimeUnits(b.start));
+  });
+
   it('back-to-back loading clips are not cut, and nothing warns', async () => {
-    // Rounded apart, 1.000011 s + 0.500077 s ended one sample past 1.500088 s.
+    // Each rounded to a grid unit by itself, 1.000015 s + 2.000015 s ends one
+    // unit past 3.00003 s: a clip's end is the unit of start + duration.
     const { arrangement, loads } = await loadingSetup([
       track('A', [
-        loading('L', 1.000011, { duration: 0.500077 }),
-        loading('N', 1.500088, { duration: 1 }),
+        loading('L', 1.000015, { duration: 2.000015 }),
+        loading('N', 3.00003, { duration: 1 }),
       ]),
     ]);
     loads.settle('L.opus', fakeBuffer(4));
@@ -286,7 +310,13 @@ describe('clips that touch in seconds touch in samples once loaded (#859 review)
     await flush();
     const l = clipOf(arrangement, 'A', 'L') as AudioClip;
     const n = clipOf(arrangement, 'A', 'N') as AudioClip;
-    expect(l.startSample + l.durationSamples).toBe(n.startSample);
+    expect(clipEndUnits(l)).toBe(clipTimeUnits(n.start));
+    for (const rate of [44100, 48000, 96000]) {
+      const first = clipTimelineSamples(l, rate);
+      expect(first.startSample + first.durationSamples).toBe(
+        clipTimelineSamples(n, rate).startSample
+      );
+    }
     expect(warn).not.toHaveBeenCalled();
   });
 });
@@ -329,7 +359,7 @@ describe('a clip with nothing of its audio left is removed when the audio arrive
     const take = clip('take', 2 * SECOND, 2 * SECOND);
     arrangement.updateTrack('A', (t) => ({
       ...t,
-      clips: [...carveTrackClipRange(t.clips, 2 * SECOND, 4 * SECOND, RATE), take],
+      clips: [...carveTrackClipRange(t.clips, 2, 4), take],
     }));
     expect(clipOf(arrangement, 'A', 'U')).toMatchObject({ start: 4, offset: 1 });
     loads.settle('U.opus', fakeBuffer(0.5));
@@ -338,7 +368,7 @@ describe('a clip with nothing of its audio left is removed when the audio arrive
     expect(clipOf(arrangement, 'A', 'take')).toBeDefined();
     // The undo of the take still holds U as it was, under no take.
     arrangement.undo();
-    expect(clipOf(arrangement, 'A', 'U')).toMatchObject({ startSample: 3 * SECOND });
+    expect(clipOf(arrangement, 'A', 'U')).toMatchObject({ start: 3 });
   });
 });
 

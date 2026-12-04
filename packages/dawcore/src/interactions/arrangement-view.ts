@@ -64,17 +64,10 @@ export function mixOf(arrangement: Arrangement, trackId: string): TrackMixerValu
 }
 
 /** A clip's place in seconds, for a loaded clip and for one still loading (0 where unknown). */
-export function clipSeconds(
-  clip: AudioClip | LoadingClip,
-  fallbackSampleRate: number
-): { start: number; duration: number; offset: number } {
-  if (isLoadingClip(clip)) {
-    return { start: clip.start ?? 0, duration: clip.duration ?? 0, offset: clip.offset ?? 0 };
-  }
-  const sr = clip.sampleRate ?? fallbackSampleRate;
-  return {
-    start: clip.startSample / sr,
-    duration: clip.durationSamples / sr,
-    offset: clip.offsetSamples / sr,
-  };
+export function clipSeconds(clip: AudioClip | LoadingClip): {
+  start: number;
+  duration: number;
+  offset: number;
+} {
+  return { start: clip.start ?? 0, duration: clip.duration ?? 0, offset: clip.offset ?? 0 };
 }

@@ -14,11 +14,12 @@ import type { LoadSource } from './loadSource';
 import type { ArrangementSourcesValue } from './sources';
 import type { TrackMixerValues } from './mixer';
 
+/** A clip's times, in seconds: what a trim is constrained by. */
 export interface ClipBounds {
-  offsetSamples: number;
-  durationSamples: number;
-  startSample: number;
-  sourceDurationSamples: number;
+  offset: number;
+  duration: number;
+  start: number;
+  sourceDuration: number;
 }
 
 export interface RemoveTrackOptions {
@@ -224,16 +225,18 @@ export interface Arrangement {
   // clips (a clip that is still loading cannot be edited: these treat it as
   // a clip that is not there; a move or a trim of a loaded clip collides with
   // it, at its span or at its start: trackClipSpans, #859)
-  /** Move a clip. Returns the delta actually applied (0 when it cannot move). */
-  moveClip(trackId: string, clipId: string, deltaSamples: number): number;
-  trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', deltaSamples: number): void;
-  splitClip(trackId: string, clipId: string, atSample: number): void;
+  /** Move a clip by `delta` seconds. Returns the delta actually applied (0 when it cannot move). */
+  moveClip(trackId: string, clipId: string, delta: number): number;
+  /** Move one edge of a clip by `delta` seconds. */
+  trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): void;
+  /** Split a clip at `at`, a time on the timeline in seconds. */
+  splitClip(trackId: string, clipId: string, at: number): void;
   getClipBounds(trackId: string, clipId: string): ClipBounds | null;
   constrainTrimDelta(
     trackId: string,
     clipId: string,
     boundary: 'left' | 'right',
-    deltaSamples: number
+    delta: number
   ): number;
 
   // mixer (each call is an undo step, or a part of an open transaction; see

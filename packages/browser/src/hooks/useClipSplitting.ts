@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { MIN_CLIP_DURATION_SECONDS, clipEndUnits, clipTimeUnits } from '@waveform-playlist/core';
 import { calculateSplitPoint, canSplitAt } from '@waveform-playlist/engine';
 import {
   useArrangement,
@@ -63,19 +64,19 @@ export const useClipSplitting = (): UseClipSplittingResult => {
       const clip = loadedClipsOf(track).find((c) => c.id === clipId);
       if (!clip) return false;
 
-      // Convert split time to sample position, snapped to pixel boundary
+      // The split time snapped down to a pixel boundary of the view (samples
+      // at the provider's rate), then back to seconds for the arrangement.
       const splitSample = Math.round(splitTime * sampleRate);
-      const snappedSplitSample = calculateSplitPoint(splitSample, samplesPerPixel);
+      const snappedSplit = calculateSplitPoint(splitSample, samplesPerPixel) / sampleRate;
 
       // Pre-flight validation before sending to engine (engine also validates internally).
       // Duplicated here to provide early user feedback via console.warn.
-      const MIN_DURATION_SAMPLES = Math.floor(0.1 * sampleRate);
-      if (!canSplitAt(clip, snappedSplitSample, MIN_DURATION_SAMPLES)) {
+      if (!canSplitAt(clip, snappedSplit, MIN_CLIP_DURATION_SECONDS)) {
         console.warn('Split point is invalid (outside bounds or too close to edge)');
         return false;
       }
 
-      arrangement.splitClip(track.id, clip.id, snappedSplitSample);
+      arrangement.splitClip(track.id, clip.id, snappedSplit);
       return true;
     },
     [arrangement, samplesPerPixel, sampleRate]
@@ -106,11 +107,9 @@ export const useClipSplitting = (): UseClipSplittingResult => {
 
     // Find clip at current time on the selected track
     for (const clip of loadedClipsOf(track)) {
-      const clipStartTime = clip.startSample / sampleRate;
-      const clipEndTime = (clip.startSample + clip.durationSamples) / sampleRate;
-
-      // Check if currentTime is within this clip (not at boundaries)
-      if (currentTime > clipStartTime && currentTime < clipEndTime) {
+      // Within this clip, not at its boundaries: compared on the clip-time grid
+      const at = clipTimeUnits(currentTime);
+      if (at > clipTimeUnits(clip.start) && at < clipEndUnits(clip)) {
         // Found a clip! Split it
         return splitClipAt(track.id, clip.id, currentTime);
       }
@@ -118,7 +117,7 @@ export const useClipSplitting = (): UseClipSplittingResult => {
 
     console.warn(`[waveform-playlist] No clip found at playhead position on track "${track.name}"`);
     return false;
-  }, [arrangement, currentTimeRef, selectedTrackId, splitClipAt, sampleRate]);
+  }, [arrangement, currentTimeRef, selectedTrackId, splitClipAt]);
 
   return {
     splitClipAtPlayhead,

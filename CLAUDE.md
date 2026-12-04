@@ -289,10 +289,12 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 - **Keep `examples/*.html` and `debug/` out of a repo-wide attribute grep** (hundreds of page-level ids); scan `packages` and `website/src`.
 - **Removing a field of a hook's value: search the destructurings, and search `website/src`, `examples/` and `debug/` as well as the packages.** A grep for `\.field` misses `const { field } = useHook()`, and nothing typechecks `website/src`: only an e2e run finds a reader there. Grep the field name next to the hook's name in every directory that imports the package, and ask what each reader used the value FOR before writing "no replacement" in the upgrade guide.
 - **After removing an event or method, grep the tests for it.** A test that still dispatches a removed event passes for nothing.
+- **After a change of unit, grep the calls that pass a literal number,** in the READMEs, the guides and the examples as well as the tests: `grep -rnE '(moveClip|trimClip|splitClip)\([^)]*[0-9]{3,}'`. A renamed parameter is found by its name; `moveClip(id, clip, 48000)` in a quick-start has no name to find.
 - **After a rename codemod, sweep every tracked text file, `.json` included, for the old names,** and exclude only history (`CHANGELOG.md`, `TODO.md`, the blog).
 
 #### Scripted edits
 
+- **A codemod over object-literal fields also matches type annotations and view types.** A rule that turns `startSample: 48000` into seconds rewrites `startSample: number` in an interface and the literals of a type that keeps the old name (`ClipPeaks`, `WaveformRecordingState`). Run `tsc` on each file set straight after the codemod and read every error before the next step.
 - **Scripted edits assert their match count.** `perl -0pi` or python with the number of replacements checked, and the replaced text printed when the anchor is a guess: a cut that ends at the wrong marker duplicates or removes code.
 - **An `import` line can also be text.** Storybook descriptions hold code blocks in template strings (`Waveform.stories.tsx`), and a replace with count 1 can hit that copy and leave the real imports alone. Print the matched line number and check it is code.
 - **A script that rewrites an import list drops a comment inside it** (`// PlayButton, PauseButton, StopButton omitted …` becomes three names). After a codemod over imports, diff for removed `//` lines.
@@ -388,25 +390,26 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 
 ## Architectural Decisions
 
-### Sample-Based Architecture
+### Clip Times Are Seconds, Compared on One Grid
 
-**Decision:** Store timeline positions as integer ticks (authoritative) and integer samples (derived cache). Duration and offset remain sample-only.
+**Decision:** A clip holds seconds and no sample rate: `start`, `duration`, `offset`, `sourceDuration`. `startTick` (integer ticks) is authoritative for the position when present, and `start` is then its cached projection.
 
-**Why:** Integer samples eliminate floating-point precision errors. Ticks provide tempo-independent timeline positioning for variable-tempo sessions.
+**Why:** Seconds mean the same on every machine; a sample count means something only next to the rate it was counted at. Ticks provide tempo-independent positioning for variable-tempo sessions.
 
 **Types:**
 
 ```typescript
 interface AudioClip {
   startTick?: number; // Position on timeline (ticks, authoritative when present)
-  startSample: number; // Position on timeline (samples) — derived cache
-  durationSamples: number; // Clip duration (samples)
-  offsetSamples: number; // Start within audio file (samples)
+  start: number; // Position on timeline (seconds), a derived cache when startTick is present
+  duration: number; // How much of the audio plays (seconds)
+  offset: number; // Where in the audio playing starts (seconds)
+  sourceDuration: number; // Length of the whole source (seconds)
   // ... other properties
 }
 ```
 
-**Helpers:** `createClip()` when samples known, `createClipFromSeconds()` for time-based APIs, `createClipFromTicks()` for tick-based creation (variable-tempo).
+**Helpers:** `createClipFromSeconds()`, and `createClipFromTicks()` for tick-based creation (variable-tempo). The grid and the sample derivations are in `packages/core/src/clipTime.ts`.
 
 ### Hybrid Canvas + DOM
 
@@ -456,7 +459,7 @@ When a `@waveform-playlist/*` package has framework-agnostic logic (parsing, com
 - **Regular dependency** (`@dawcore/spectrogram` pattern) — always loaded; appropriate when most consumers use the feature.
 - **Optional peer dep + dynamic import** (`@dawcore/midi` pattern) — opt-in; appropriate when bundle cost matters and most consumers don't use the feature. `loadMidi` does `await import('@dawcore/midi')` with an install-hint rethrow on failure.
 
-**Install Hints Name a Range Inside the Peer Range, or a Caret for a Name That Is Not a Peer.** A runtime message that tells the reader to install one of our packages, as a command or in prose, gets the command from `installCommand()` (browser `src/utils/installCommand.ts`, dawcore `src/utils/install-command.ts`), never a literal `npm install <name>`: that installs `latest`, which can fail the peer range of a `next` build (`@dawcore/transport >=0.0.16-0` against 0.0.15) and can send a stable user on an older major to the newer one. The ranges are written in at build time by `scripts/build/install-specs.mjs`: a `workspace:` peer as pnpm 8.15 publishes it; on a peer under `packages/`, a hand-written range of `>=` floors (dawcore's) as a caret on the peer's version in the same manifests, which stops before the next breaking release where the floor does not (maintainer), and the range as written, with a warning in the build log, when the floor does not admit that version yet or the range has another shape; a peer outside `packages/` (`tone`, `react`) as written, with no warning. They are passed as `define` by the package's `tsup.config.ts` AND `vitest.config.ts`. A name that is not a peer goes in both configs' extra list (dawcore names playout's adapter, browser names spectrogram), and a test in each package checks both configs and that every `installCommand('…')` in its source has a range. Source compiled without the define prints the bare name: browser on the website and in the React examples, dawcore in its Vite examples (the website uses dawcore's `dist`).
+**Install Hints Name a Range Inside the Peer Range, or a Caret for a Name That Is Not a Peer.** A runtime message that tells the reader to install one of our packages, as a command or in prose, gets the command from `installCommand()` (browser `src/utils/installCommand.ts`, dawcore `src/utils/install-command.ts`), never a literal `npm install <name>`: that installs `latest`, which can fail the peer range of a `next` build (`@dawcore/transport >=0.0.16-next.19` against 0.0.15) and can send a stable user on an older major to the newer one. The ranges are written in at build time by `scripts/build/install-specs.mjs`: a `workspace:` peer as pnpm 8.15 publishes it; on a peer under `packages/`, a hand-written range of `>=` floors (dawcore's) as a caret on the peer's version in the same manifests, which stops before the next breaking release where the floor does not (maintainer), and the range as written, with a warning in the build log, when the floor does not admit that version yet or the range has another shape; a peer outside `packages/` (`tone`, `react`) as written, with no warning. They are passed as `define` by the package's `tsup.config.ts` AND `vitest.config.ts`. A name that is not a peer goes in both configs' extra list (dawcore names playout's adapter, browser names spectrogram), and a test in each package checks both configs and that every `installCommand('…')` in its source has a range. Source compiled without the define prints the bare name: browser on the website and in the React examples, dawcore in its Vite examples (the website uses dawcore's `dist`).
 
 ### Examples Directory Structure
 
@@ -503,16 +506,15 @@ Docusaurus-native React components (no Jekyll). See `website/CLAUDE.md` for the 
 
 Package-specific patterns live in each package's CLAUDE.md (see "Per-Package Documentation" below). The patterns kept here are cross-cutting — they apply across packages or to build/release infrastructure.
 
-1. **Sample-Based Math** — Use integer samples (and `startTick` for tempo-independent positioning) for all timeline calculations. Duration and offset are sample-only; `startTick` is authoritative when present, `startSample` is a derived cache. Helpers: `createClip()` (samples known), `createClipFromTicks()` (tick-based, variable-tempo), `createClipFromSeconds()` (legacy time-based).
+1. **Clip-Time Math** — Clip times are seconds; never compare them as doubles. Compare, add and subtract in grid units (core's `clipTimeUnits`, `clipEndUnits`, `clipDurationUnits`; 282,240,000 units per second) and store `clipTimeSeconds(units)`, the start together with the length (a length in units after a start left between two units can end a unit off): an edit that computes in seconds lets clips that touch drift apart or overlap. Where a sample count is needed, derive it at the rate of the thing being indexed: `clipTimelineSamples(clip, rate)` for a timeline at a view's or an engine's rate, `clipSourceSamples(clip, rate)` for the clip's own buffer or peaks. Both round each end from its own time and subtract, never `Math.round(duration * rate)`: rounded apart, about one boundary in eight between clips that touch in seconds overlaps by a sample. A pointer delta becomes whole samples of the view first, then seconds (browser's trim: `Math.floor(px * samplesPerPixel) / sampleRate`; dawcore rounds). A transform a modifier returned is not a pointer delta: `time / secondsPerPixel * samplesPerPixel` is a hair off the sample it meant, and a floor leaves a dropped clip one sample short of its neighbour (browser's `moveDeltaSeconds`).
    Time in ms to pixel: `Math.floor((ms * sampleRate) / (1000 * samplesPerPixel))`, one division of integers, exact, and the floor `Clip` uses. An accumulated pixel step drifts, and `(ms / 1000) * pixPerSec` rounds twice (off at the default 1024 in `<daw-ruler>`). A loop that stops on `pix >= widthX` never ends on a `NaN` width; write `!(pix < widthX)`.
-   A clip's length from seconds is core's `durationSamplesFromSeconds(start, duration, rate)` (the rounded end minus the rounded start), never `Math.round(duration * rate)`: rounded apart, about one boundary in eight between clips that touch in seconds overlaps by a sample, which the arrangement refuses.
 2. **Adding a New Rendering Mode** — Cross-package change: `RenderMode` type in core → theme colors + `*Channel` component in ui-components → `SmartChannel` branch → `ChannelWithProgress` background → `ClipPeaks` data fields in browser → `WaveformRoot` auto-detection (`renderModeById`). Follow `Channel.tsx` virtual-scrolling pattern.
 3. **Grep Comments When Renaming APIs** — When renaming a prop or option, grep for the old name in comments too. Mechanical find-replace on code misses adjacent comments that describe the old behavior.
    The same applies when logic MOVES out of a file that keeps its name: package notes, JSDoc blocks (copied into `llm-reference.md`) and file lists in tests still point at the old file.
 4. **Prefer Props Over Mount/Unmount for Optional Providers** — When a provider controls both data and rendering, add a mode prop instead of conditional mount/unmount. Unmounting tears down the subtree and loses state; a prop switch is cheaper and keeps context consumers stable.
 5. **No Manual `external` in tsup Configs** — tsup auto-externalizes `dependencies` and `peerDependencies` (including deep imports like `react/jsx-runtime`). Manual `external` lists drift when deps change, causing duplicate instances at runtime. All packages use tsup with no `external` field.
 6. **Opus Always Encodes at 48000 Hz** — Per spec, Opus resamples all input to 48000 Hz. Ideal for pre-computed peaks workflows since most browser AudioContexts run at 48000 Hz. WAV/FLAC at 44100 Hz will mismatch on 48000 Hz hardware.
-7. **Pre-Computed Peaks Require Sample Rate Match** — `.dat` file `sample_rate` must match `AudioContext.sampleRate`. On mismatch, `createClip` warns per-clip (with clip name) and consumers fall back to worker-generated peaks. Browser converts offsets for preview (`ratio = wdRate / clipRate`); those converted peaks stay, because the worker skips clips that have `waveformData`. `configureGlobalContext({ sampleRate })` from playout compares against the actual hardware rate — warns, cannot force (Tone.js limitation).
+7. **Pre-Computed Peaks Require Sample Rate Match** — `.dat` file `sample_rate` must match `AudioContext.sampleRate`. On mismatch, `createClipFromSeconds` warns per-clip (with clip name). Browser slices the peaks at their own rate and scales `samplesPerPixel` by `dataRate / viewRate` so they fill the clip's box (`extractClipPeaks`); those peaks stay, because the worker skips clips that have `waveformData`. `configureGlobalContext({ sampleRate })` from playout compares against the actual hardware rate — warns, cannot force (Tone.js limitation).
 8. **`sampleRate` Prop for Pre-Computed Peaks Matching** — `WebAudioProvider` accepts a `sampleRate` prop; `<daw-editor>` reads from the adapter's AudioContext. Peaks fall back to worker on mismatch.
 9. **`@dawcore/*` packages can't be source-aliased in website webpack** — they use Lit `@customElement` decorators which the website's babel-loader doesn't parse without `@babel/plugin-proposal-decorators`. Use built `dist/` via node_modules. Add as `workspace:*` dep in `website/package.json`, run `pnpm install` to symlink, no webpack alias needed.
 10. **Webpack statically resolves literal dynamic imports** — even runtime-lazy `import('pkg')` chains are followed at build time. A package whose deps reference Node builtins (e.g. `@shren/faust2wam`'s `fs`/`url`) breaks the Docusaurus build; the website aliases `@dawcore/faust` to `false` since it ships no Faust UI. Vite tolerates the same chain.
@@ -522,7 +524,7 @@ Package-specific patterns live in each package's CLAUDE.md (see "Per-Package Doc
 14. **Variable-URL dynamic imports need BOTH bundler directives** — `import(/* webpackIgnore: true */ /* @vite-ignore */ url)`. webpack/Rspack (the website) statically resolves variable specifiers without `webpackIgnore` and fails at runtime with "Cannot find module <url>"; Vite (the examples) needs `@vite-ignore`. tsup/esbuild preserves both inline comments into dist. Precedent: `packages/dawcore-wam/src/loader.ts`.
 15. **New self-initiated state transitions in a lower layer require a consumer-mirror audit** — when the engine (or an adapter) gains a way to change shared state on its own (e.g. bounded playback stopping itself), EVERY consumer that mirrors that state has undocumented assumptions about who initiates transitions (a consumer that assumes it is the "sole stopper" of bounded playback, as the React provider's rAF loop and dawcore's editor each did, breaks, and the two broke differently). Grep for every subscriber/mirror of the affected events and trace each one — package-scoped tests all stay green while the cross-package contract breaks.
     The same holds for a NEW CAUSE of an existing answer (a worker that starts answering `aborted` for a second reason, while its caller treats every abort as "generation changed" and leaves the render pass): grep every `instanceof X` / `case 'x'` handler and the comments that say what X means.
-    And for a value a reader never received before (an `offsetSamples > 0` on a MIDI clip, which playout's mid-clip start had never been tested with): when a fix lets a field take values it never had in practice, list every reader of the field and test each with the new value.
+    And for a value a reader never received before (an `offset` above 0 on a MIDI clip, which playout's mid-clip start had never been tested with): when a fix lets a field take values it never had in practice, list every reader of the field and test each with the new value.
 
 ---
 

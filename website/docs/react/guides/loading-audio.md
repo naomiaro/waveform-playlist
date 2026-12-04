@@ -91,7 +91,7 @@ function MultiClipPlaylist() {
 }
 ```
 
-One URL is one source however many clips name it: it is fetched once, and every clip that names it becomes playable when it has decoded. Give each clip of a track its own `id`. While its audio loads, a clip cannot be moved, trimmed or split; the clips that have loaded can, and a move or a trim of one stops at the loading clip's span: at its start or its end when its length is known (a `duration`, or `waveformData`); when it is not, the loading clip holds its start (one sample), which nothing may cover. Clips on a track cannot overlap: when the audio of a clip of unknown length runs into the next clip, the clip ends where the next one starts, with a console warning.
+One URL is one source however many clips name it: it is fetched once, and every clip that names it becomes playable when it has decoded. Give each clip of a track its own `id`. While its audio loads, a clip cannot be moved, trimmed or split; the clips that have loaded can, and a move or a trim of one stops at the loading clip's span: at its start or its end when its length is known (a `duration`, or `waveformData`); when it is not, the loading clip holds its start (one unit of the clip-time grid, a few nanoseconds), which nothing may cover. Clips on a track cannot overlap: when the audio of a clip of unknown length runs into the next clip, the clip ends where the next one starts, with a console warning.
 
 ## Adding Tracks at Runtime
 
@@ -327,7 +327,7 @@ When `waveformData` is provided:
 1. The library uses BBC peaks instead of computing from audio
 2. Zoom is supported via `resample()` at different samples-per-pixel
 3. Clip trimming (offset/duration) is handled via `slice()`
-4. All operations use sample-based precision (no floating-point errors)
+4. The slice is cut at the peaks' own sample rate, and scaled to the view when that rate differs from the provider's
 
 ### Waveform Data Format
 

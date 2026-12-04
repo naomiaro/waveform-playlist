@@ -5,7 +5,7 @@
  * engine's ppqn (ticks per quarter note). The arrangement outlives an engine,
  * so when an engine with another ppqn takes over, every stored tick is
  * converted to the new unit, in the current tracks and in every state the
- * arrangement can return to. Sample positions are not touched.
+ * arrangement can return to. Times in seconds are not touched.
  */
 
 import { isLoadingClip } from '@waveform-playlist/core';
@@ -15,7 +15,7 @@ type Tracks = readonly ArrangementTrack[];
 type AnyClip = AudioClip | LoadingClip;
 type ClipChange = (clip: AnyClip) => AnyClip;
 
-/** `change` for the loaded clips; a clip that is still loading (it has no samples and no tick) is left as it is. */
+/** `change` for the loaded clips; a clip that is still loading (it has no tick) is left as it is. */
 export function forLoadedClips(change: (clip: AudioClip) => AudioClip): ClipChange {
   return (clip) => (isLoadingClip(clip) ? clip : change(clip));
 }
@@ -54,18 +54,18 @@ export function clipMapper(change: ClipChange): (tracks: Tracks) => Tracks {
 
 /**
  * What an engine that attaches does to every state: a clip without a
- * `startTick` gets one from its `startSample`, and a tick counted in another
+ * `startTick` gets one from its `start`, and a tick counted in another
  * engine's ppqn (`fromPpqn`; null when no engine has attached yet) is
- * converted to this one's. Sample positions are not touched.
+ * converted to this one's. Times in seconds are not touched.
  */
 export function tickPreparer(
-  timeBase: { sampleRate: number; ppqn: number; secondsToTicks(seconds: number): number },
+  timeBase: { ppqn: number; secondsToTicks(seconds: number): number },
   fromPpqn: number | null
 ): (tracks: Tracks) => Tracks {
   return clipMapper(
     forLoadedClips((clip) => {
       if (clip.startTick === undefined) {
-        const startTick = timeBase.secondsToTicks(clip.startSample / timeBase.sampleRate);
+        const startTick = timeBase.secondsToTicks(clip.start);
         return { ...clip, startTick };
       }
       if (fromPpqn === null || fromPpqn === timeBase.ppqn) return clip;

@@ -14,6 +14,7 @@ import { getGlobalAudioContext } from '@waveform-playlist/playout';
 import type { Volume, Gain, ToneAudioNode } from 'tone';
 import { renderToneOffline } from '../utils/renderToneOffline';
 import { encodeWav, downloadBlob, type WavEncoderOptions } from '../utils/wavEncoder';
+import { timelineDuration } from '../utils/timelineDuration';
 
 /** Cleanup returned by an offline effects function (disposes offline instances / WAM clones). */
 export type OfflineEffectsCleanup = void | (() => void);
@@ -179,19 +180,9 @@ export function useExportWav(): UseExportWavReturn {
         // Use AudioContext sample rate — the single source of truth for all audio
         const sampleRate = getGlobalAudioContext().sampleRate;
 
-        // Calculate total duration from all clips (in samples)
-        let totalDurationSamples = 0;
-        for (const track of tracks) {
-          for (const clip of track.clips) {
-            const clipEndSample = clip.startSample + clip.durationSamples;
-            totalDurationSamples = Math.max(totalDurationSamples, clipEndSample);
-          }
-        }
-
-        // Add a small buffer at the end (0.1 seconds) to avoid cutting off
-        totalDurationSamples += Math.round(sampleRate * 0.1);
-
-        const duration = totalDurationSamples / sampleRate;
+        // The end of the last clip, plus a small buffer (0.1 seconds) to
+        // avoid cutting off
+        const duration = timelineDuration(tracks) + Math.round(sampleRate * 0.1) / sampleRate;
 
         // Determine which tracks to render. `trackStates[i]` is the mix of
         // `tracks[i]`; under the provider both have one entry per track. A
@@ -379,9 +370,10 @@ async function renderOffline(
           for (const clip of track.clips) {
             const {
               audioBuffer: clipBuffer,
-              startSample,
-              durationSamples,
-              offsetSamples,
+              // A clip's times are seconds, whatever rate its buffer is at.
+              start: startTime,
+              duration: clipDuration,
+              offset,
               gain: clipGain,
               fadeIn,
               fadeOut,
@@ -396,11 +388,6 @@ async function renderOffline(
               );
               continue;
             }
-
-            // Convert samples to seconds
-            const startTime = startSample / sampleRate;
-            const clipDuration = durationSamples / sampleRate;
-            const offset = offsetSamples / sampleRate;
 
             // Create player and clip-level fade gain
             const toneBuffer = new ToneAudioBuffer(clipBuffer);

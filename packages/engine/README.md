@@ -7,7 +7,7 @@ Used by `@waveform-playlist/browser` (the React provider) and `@dawcore/componen
 ## Features
 
 - **Clip-based timeline model** — tracks hold multiple clips; move, trim, and split with automatic collision constraints
-- **Sample + tick timeline math** — integer samples for precision, ticks for tempo-independent positioning
+- **Seconds + tick timeline math** — clip times in seconds, compared on one grid so clips that touch stay touching; ticks for tempo-independent positioning
 - **The arrangement** — one object owns the tracks, the mix (volume, mute, solo and pan by track id) and the undo history; it needs no engine and outlives the engine that plays it
 - **Loading audio** — a clip may name its audio (`src`: a URL, `Blob` or `File`) instead of carrying it; the arrangement fetches and decodes each source once, reports where each one is (`arrangement.sources`) and replaces the clip with a loaded one when the audio arrives
 - **Undo/redo** — one history for the tracks, the clips and the mix: a fader move is an undo step, a whole drag is one step (`createMixerGesture()` from `@waveform-playlist/core`), and transactions group a clip drag. What the app adds (`addTrack`, `addClip`) is not a step unless `{ undoable: true }` (a user's drop or "new track" click)
@@ -41,7 +41,7 @@ const track: ClipTrack = {
   clips: [
     createClipFromSeconds({
       audioBuffer, // decoded AudioBuffer
-      startTime: 0,
+      start: 0,
     }),
   ],
   // The mix the track enters with. Afterwards change it with engine.setTrackVolume() etc.
@@ -65,9 +65,9 @@ engine.pause();
 engine.stop(); // returns to the position playback started from
 
 // Clip editing (all undoable, all emit statechange)
-engine.moveClip('track-1', track.clips[0].id, 48000); // shift 1s right (in samples)
-engine.trimClip('track-1', track.clips[0].id, 'left', 24000);
-engine.splitClip('track-1', track.clips[0].id, 96000);
+engine.moveClip('track-1', track.clips[0].id, 1); // shift 1 s right (seconds)
+engine.trimClip('track-1', track.clips[0].id, 'left', 0.5); // 0.5 s off the left
+engine.splitClip('track-1', track.clips[0].id, 2); // at 2 s on the timeline
 
 engine.undo();
 engine.redo();
@@ -85,7 +85,7 @@ import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
 const arrangement = createArrangement({ tracks: [track], undoLimit: 50 });
 
 // No engine is needed to edit
-arrangement.moveClip('track-1', track.clips[0].id, 48000);
+arrangement.moveClip('track-1', track.clips[0].id, 1); // one second
 arrangement.setTrackVolume('track-1', 0.5);
 
 // Read: nothing returned is a copy
@@ -105,11 +105,11 @@ const next = new EditorEngine({ adapter: createToneAdapter(), arrangement });
 // next has the same tracks, the same mix and the same undo history
 ```
 
-A clip's `startTick` is counted in an engine's `ppqn`. When an engine attaches, every clip without a `startTick` gets one from its `startSample`, and when the engine has another `ppqn` than the one before (the Tone.js adapter at 192 after the native transport at 960, or the reverse) every stored tick is converted to the new unit, rounded to the nearest tick. Both happen in the current tracks, in every undo and redo state and in the base of an open transaction. `startSample` is not touched and it is not an undo step. When the current tracks changed, subscribers are told once (`tracksVersion` goes up by one); with the same `ppqn` and a tick on every clip, nothing happens. It is all or nothing: if the engine's tempo map throws while the ticks are worked out, the constructor throws, nothing in the arrangement has changed and it is not attached.
+A clip's `startTick` is counted in an engine's `ppqn`. When an engine attaches, every clip without a `startTick` gets one from its `start`, and when the engine has another `ppqn` than the one before (the Tone.js adapter at 192 after the native transport at 960, or the reverse) every stored tick is converted to the new unit, rounded to the nearest tick. Both happen in the current tracks, in every undo and redo state and in the base of an open transaction. `start` is not touched and it is not an undo step. When the current tracks changed, subscribers are told once (`tracksVersion` goes up by one); with the same `ppqn` and a tick on every clip, nothing happens. It is all or nothing: if the engine's tempo map throws while the ticks are worked out, the constructor throws, nothing in the arrangement has changed and it is not attached.
 
-A `setTempo` places every clip that has a tick on the tick grid of the engine it is called on, swap or no swap. Going to a coarser `ppqn` rounds: 7 ticks at 960 become 1 at 192, and 5 when an engine at 960 takes over again. After such a swap the next tempo change can therefore place a clip up to half a tick of the coarser engine away from where it was: 0.5 × 60 × sampleRate / (ppqn × bpm) samples, about 62 samples (1.3 ms) at 192 ppqn, 120 bpm and 48 kHz.
+A `setTempo` places every clip that has a tick on the tick grid of the engine it is called on, swap or no swap. Going to a coarser `ppqn` rounds: 7 ticks at 960 become 1 at 192, and 5 when an engine at 960 takes over again. After such a swap the next tempo change can therefore place a clip up to half a tick of the coarser engine away from where it was: 0.5 × 60 / (ppqn × bpm) seconds, about 1.3 ms at 192 ppqn and 120 bpm.
 
-A different tempo is not converted. A tick is the musical position, so an engine built at another tempo than the one the ticks were made under has clips whose `startSample` and `startTick` disagree until the next `setTempo`, which moves `startSample` to follow the tick. Clips added under the new engine get their ticks at its tempo and keep their place at that `setTempo`, while the older ones move.
+A different tempo is not converted. A tick is the musical position, so an engine built at another tempo than the one the ticks were made under has clips whose `start` and `startTick` disagree until the next `setTempo`, which moves `start` to follow the tick. Clips added under the new engine get their ticks at its tempo and keep their place at that `setTempo`, while the older ones move.
 
 An arrangement plays through one engine at a time: building a second engine on it while the first has not been disposed logs a warning. Two engines alive on one arrangement is unsupported, in particular with different `ppqn`: the second engine's time base replaces the first's, so ticks the first engine gives later are computed with the second engine's. The engine's own `undoLimit` option is ignored, with a warning, when an arrangement is passed; set it on `createArrangement({ undoLimit })`. The `arrangement` option accepts only an arrangement made by `createArrangement()`. The engine recognises one by a versioned `Symbol.for` key and not by `instanceof`, so an arrangement made by another installed copy of this package (an app and a library that pin different versions) is accepted as long as both copies use the same key version. The key version changed with the mixer undo steps (`/v2`), with `addTrack`'s `index` (`/v3`) and again when `addTrack` became no undo step by default and `addClip` was added (`/v4`): an engine and an arrangement from copies on either side of such a change refuse each other.
 
@@ -144,7 +144,7 @@ slider.addEventListener('input', () => {
 
 ### Loading audio
 
-A track of an arrangement is an `ArrangementTrack` (from `@waveform-playlist/core`): its clips are loaded clips (`AudioClip`) or clips whose audio is not loaded yet (`LoadingClip`: a `src` and times in seconds). `isLoadingClip(clip)` tells them apart; narrow with it before reading `startSample`, `durationSamples` or any other sample field of a clip from `arrangement.getTracks()`. `createArrangement({ tracks })`, `getTracks`, `setTracks`, `addTrack` and `updateTrack` of the arrangement use that type. The engine's own `setTracks`, `addTrack` and `updateTrack` still take `ClipTrack` (loaded clips only).
+A track of an arrangement is an `ArrangementTrack` (from `@waveform-playlist/core`): its clips are loaded clips (`AudioClip`) or clips whose audio is not loaded yet (`LoadingClip`: a `src` and no audio yet; its `start`, `duration` and `offset` are optional seconds). `isLoadingClip(clip)` tells them apart (a `src`, no `audioBuffer`, no `midiNotes`); narrow with it before reading `sourceDuration` or `audioBuffer` of a clip from `arrangement.getTracks()`, or relying on its `start`, `duration` or `offset` being a number. All clip times are seconds; a view or an engine derives sample counts at its own rate with core's `clipTimelineSamples(clip, rate)` and `clipSourceSamples(clip, rate)`. `createArrangement({ tracks })`, `getTracks`, `setTracks`, `addTrack` and `updateTrack` of the arrangement use that type. The engine's own `setTracks`, `addTrack` and `updateTrack` still take `ClipTrack` (loaded clips only).
 
 ```typescript
 import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
@@ -177,7 +177,7 @@ arrangement.subscribe(() => {
   for (const track of arrangement.getTracks()) {
     for (const clip of track.clips) {
       if (isLoadingClip(clip)) continue; // clip.start, clip.duration, clip.offset: seconds, all optional
-      clip.startSample; // an AudioClip
+      clip.duration; // an AudioClip
     }
   }
 });
@@ -186,13 +186,13 @@ arrangement.subscribe(() => {
 What happens to a loading clip:
 
 - **It is held like any clip.** It is copied on its way in, is the same object through every operation on its track, keeps its place among the track's clips and is part of the undo steps. It has no `startTick`.
-- **It cannot be edited.** `moveClip`, `trimClip` and `splitClip` on it log a warning (`… is still loading and cannot be edited until its audio has loaded`) and change nothing; `getClipBounds` returns `null` and `constrainTrimDelta` returns 0. A move or a trim of a loaded clip stops at its span: at its start or its end when its length is known (a `duration`, or `waveformData`); when it is not, the clip holds its start (one sample), which nothing may cover.
+- **It cannot be edited.** `moveClip`, `trimClip` and `splitClip` on it log a warning (`… is still loading and cannot be edited until its audio has loaded`) and change nothing; `getClipBounds` returns `null` and `constrainTrimDelta` returns 0. A move or a trim of a loaded clip stops at its span: at its start or its end when its length is known (a `duration`, or `waveformData`); when it is not, the clip holds its start (one unit of the clip-time grid, a few nanoseconds), which nothing may cover.
 - **It is audio.** A loading clip on a `kind: 'midi'` track is refused: `createArrangement({ tracks })`, `setTracks`, `addTrack` and `updateTrack` throw the error for a track whose clips do not match its kind, and nothing changes.
 - **An engine does not play or report it.** The tracks an adapter is sent and `engine.getState().tracks` are each track without its loading clips, and `getState().duration` counts loaded clips only. A change that leaves a track's loaded clips (the same objects in the same order) and its own fields other than the view fields (`TRACK_VIEW_FIELDS`) as they were makes no adapter call for that track; the `statechange` is still emitted. `engine.updateTrack(id)` always sends.
 
 Which sources are loaded: every source a loading clip names in the current tracks, in an undo or redo state, in the base of an open transaction, or in a state that an open mixer gesture's first change let go (the redo steps it cleared, or the oldest undo step at the undo limit): a gesture that returns to its start value brings them back, and they are let go when the gesture ends (an undo, a redo, a transaction, another undoable change, `clearHistory()`, `setTracks()`; a mixer change with `undoable: false` or a load arriving can leave it open). So an undo never fetches a source again, and a source is dropped (its load aborted, its audio let go) when no state names it any more; named again later, it is fetched again. A loaded clip that carries both `src` and `audioBuffer` counts too: its buffer is used for that source and nothing is fetched. A loaded clip with `src` and no `audioBuffer` is not fetched and is not in `sources`: it never gets audio from the arrangement.
 
-When a source is loaded, every loading clip that names it becomes an `AudioClip`: seconds become integer samples at the sample rate of the decoded buffer, the clip keeps its `id`, `name`, `color`, `gain`, fades, `waveformData` and `src`, a `duration` that runs past the end of the audio is cut to it (one console warning), and it gets a `startTick` when an engine is attached. This happens in the current tracks and in every undo and redo state, it is not an undo step, and subscribers are told once (`tracksVersion` goes up by one) when the current tracks changed. A clip added later that names a source that is already loaded is a loaded clip by the time the call that added it returns. A clip that comes in carrying `src` and `audioBuffer` for a source other loading clips are waiting for loads those clips inside the same call, with the one notification of that call.
+When a source is loaded, every loading clip that names it becomes an `AudioClip`: its times stay in seconds (without a `duration` it runs to the end of the audio), the clip keeps its `id`, `name`, `color`, `gain`, fades, `waveformData` and `src`, a `duration` that runs past the end of the audio is cut to it (one console warning when it is more than one sample of the buffer past the end), and it gets a `startTick` when an engine is attached. This happens in the current tracks and in every undo and redo state, it is not an undo step, and subscribers are told once (`tracksVersion` goes up by one) when the current tracks changed. A clip added later that names a source that is already loaded is a loaded clip by the time the call that added it returns. A clip that comes in carrying `src` and `audioBuffer` for a source other loading clips are waiting for loads those clips inside the same call, with the one notification of that call.
 
 If the adapter throws while an engine applies audio that arrived, there is no caller to fail: the engine logs `[waveform-playlist] The playout adapter failed while loaded audio was applied:` with the error, still emits the `statechange`, and sends the adapter every track at the next track change.
 
@@ -244,8 +244,8 @@ Rules that hold for the engine and the arrangement alike:
 - **The pan law is a mixer value that the first audio decides.** `getMixer().get(id).panLaw` is `'auto'`, `'mono'` or `'stereo'`. A track enters with its own `panLaw` field when that is `'mono'` or `'stereo'`, else with the law of the decoded audio it holds (`'stereo'` if a clip's buffer has two or more channels), else with `'auto'`. A track that is `'auto'` gets the law of the first decoded audio it holds, in the same change that brings the audio: the same undo step for a clip added decoded, no step for a clip that finishes loading (every state the arrangement can return to gets the law of its own tracks; an undo or redo step that this makes equal to the state next to it is dropped, so a finished load can turn `canUndo` or `canRedo` false). From then on the clips do not change it: not a clip of the other kind, not the removal of every clip, not `setTracks` with the same id. The law belongs to the id, like the rest of the mix: an app that reuses a track id for other material gets the law the id had (use a new id, pass through `setTracks([])`, which drops every entry, or set the law). `setTrackPanLaw(id, 'mono' | 'stereo')` changes it and may be called before the track has audio; any other value, `'auto'` included, throws a `TypeError`. A MIDI track stays `'auto'` (it plays with the mono law), and the setter does nothing for it. The law converts no audio: a stereo clip on a `'mono'` track stays stereo. `engine.getState().tracks` and the tracks an adapter receives carry the law in `panLaw` (a track that carries no field and is `'auto'` is sent without one). A change of the law alone is one call of the adapter's optional `setTrackPanLaw`, also when an undo returns a track without audio to `'auto'`; an adapter without the method is sent the track again. Unlike the other four engine setters, `engine.setTrackPanLaw` makes no adapter call when the arrangement changed nothing (a track it does not hold, the law the track already has).
 - **Undo, redo and an aborted transaction restore the tracks, the clips and the mix** of the state they return to. Undoing a `removeTrack` brings the track back with the mix it had, and undoing an `updateTrack` that gave a track a new id brings back the old id with the mix it had then.
 - **Ids are unique.** `setTracks`, `addTrack` and `updateTrack` throw an `Error` for a duplicate track id, for two clips with one id on the same track, for a track whose clips do not match its `kind` (a loading clip is an audio clip), and for a track whose clips overlap (clips that touch are accepted; `findClipOverlap(clips)` names the first two that overlap), before anything changes.
-- **Playable numbers only.** `setTrackVolume` takes a finite number of 0 or more (above 1 boosts), `setTrackPan` a finite number from -1 to 1. `setTracks`, `addTrack`, `addClip` and `updateTrack` check a track's `volume` and `pan` (also where the arrangement keeps the mix it holds and does not read them) and the numbers of each loaded clip (`addClip` also for a track id no track has): `startSample`, `offsetSamples`, `sourceDurationSamples`, `gain` and a `startTick` finite and 0 or more, `durationSamples` 1 or more, `sampleRate` above 0, and a `fadeIn` or `fadeOut` an object with a finite `duration` of 0 or more. `moveClip`, `trimClip` and `splitClip` take a finite number, `engine.setTempo`'s `atTick`, when given, a finite tick of 0 or more (as a clip's `startTick`), and `reorderTrack` an integer index (one outside the order is the first or the last place; a fraction, `NaN` or an infinity throws a `TypeError`). A non-number, a non-finite value or a fade that is not an object throws a `TypeError`, a number out of range a `RangeError`, before anything changes. An optional field (`volume`, `pan`, `gain`, `sourceDurationSamples`, `startTick`, `fadeIn`, `fadeOut`) that is `undefined` or `null` was not given: the default applies, and a `null` fade is no fade. A `null` `startSample`, `offsetSamples` or `durationSamples` throws a `TypeError`; a clip whose `sampleRate` is missing or `null` is a loading clip (`isLoadingClip`): its sample fields (`startSample`, `offsetSamples`, `durationSamples`) are not read, and when its `src` has loaded it is made from `start`, `offset` and `duration` in seconds, which are checked then; one without a `src` never loads (#1007). A loaded clip without `gain` or `sourceDurationSamples` (both required by `AudioClip`; a clip built without `createClip()` can lack them) gets a gain of 1 and the source length `createClip()` works out (the buffer's length, else the waveform data's duration), else `offsetSamples + durationSamples`. `new EditorEngine()` throws for a `sampleRate` or `bpm` that is not a positive finite number (`undefined` or `null` takes the default), and ignores a `ppqn` (the adapter's or its own option) that is given but is not a whole number of 1 or more, with a console warning that names the value it uses: the next valid one, else 960. `engine.setMasterVolume` takes what `setTrackVolume` takes.
-- **Without an engine** clips are given no `startTick`, and a clip that came with one loses it when it is moved, trimmed on the left or split. Every clip without a tick, in the current tracks and in every undo and redo state, gets one from its `startSample` when an engine attaches. The shortest a clip may be is 0.1 s at the clip's own sample rate, and at least one sample.
+- **Playable numbers only.** `setTrackVolume` takes a finite number of 0 or more (above 1 boosts), `setTrackPan` a finite number from -1 to 1. `setTracks`, `addTrack`, `addClip` and `updateTrack` check a track's `volume` and `pan` (also where the arrangement keeps the mix it holds and does not read them) and the numbers of each loaded clip (`addClip` also for a track id no track has): `start`, `offset`, `sourceDuration`, `gain` and a `startTick` finite and 0 or more, `duration` finite and above 0, and a `fadeIn` or `fadeOut` an object with a finite `duration` of 0 or more. A clip also needs a length on the clip-time grid (its end at least one unit, about 3.5 ns, past its start) and a `start`, an `offset` and an end the grid can hold (under about 31.9 million seconds, 369 days): outside either is a `RangeError`. `moveClip`, `trimClip` and `splitClip` take a finite number of seconds, `engine.setTempo`'s `atTick`, when given, a finite tick of 0 or more (as a clip's `startTick`), and `reorderTrack` an integer index (one outside the order is the first or the last place; a fraction, `NaN` or an infinity throws a `TypeError`). A non-number, a non-finite value or a fade that is not an object throws a `TypeError`, a number out of range a `RangeError`, before anything changes. An optional field (`volume`, `pan`, `gain`, `sourceDuration`, `startTick`, `fadeIn`, `fadeOut`) that is `undefined` or `null` was not given: the default applies, and a `null` fade is no fade. A missing or `null` `start`, `offset` or `duration` of a loaded clip throws a `TypeError`, which is also what refuses a clip of the old shape (sample counts and a `sampleRate`). A clip that names a `src` and carries neither `audioBuffer` nor `midiNotes` is a loading clip (`isLoadingClip`), also when it has all its times and `waveformData`: its `start`, `offset` and `duration` are checked when its `src` has loaded. A loaded clip without `gain` or `sourceDuration` (both required by `AudioClip`; a clip built without `createClipFromSeconds()` can lack them) gets a gain of 1 and the source length the factory works out (the buffer's duration, else the waveform data's), else `offset + duration`. `new EditorEngine()` throws for a `sampleRate` or `bpm` that is not a positive finite number (`undefined` or `null` takes the default), and ignores a `ppqn` (the adapter's or its own option) that is given but is not a whole number of 1 or more, with a console warning that names the value it uses: the next valid one, else 960. `engine.setMasterVolume` takes what `setTrackVolume` takes.
+- **Without an engine** clips are given no `startTick`, and a clip that came with one loses it when it is moved, trimmed on the left or split. Every clip without a tick, in the current tracks and in every undo and redo state, gets one from its `start` when an engine attaches. The shortest a clip may become through a trim or a split is 0.1 s (core's `MIN_CLIP_DURATION_SECONDS`), with or without an engine.
 
 ## API
 
@@ -266,10 +266,10 @@ class EditorEngine {
   selectTrack(trackId: string | null): void;
 
   // Clip editing (undoable)
-  moveClip(trackId: string, clipId: string, deltaSamples: number, skipAdapter?: boolean): number;
-  trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', deltaSamples: number, skipAdapter?: boolean): void;
-  splitClip(trackId: string, clipId: string, atSample: number): void;
-  constrainTrimDelta(trackId: string, clipId: string, boundary: 'left' | 'right', deltaSamples: number): number;
+  moveClip(trackId: string, clipId: string, delta: number, skipAdapter?: boolean): number;
+  trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number, skipAdapter?: boolean): void;
+  splitClip(trackId: string, clipId: string, at: number): void; // seconds
+  constrainTrimDelta(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): number;
   getClipBounds(trackId: string, clipId: string): ClipBounds | null;
 
   // Playback (no-ops without an adapter)
@@ -357,11 +357,11 @@ interface Arrangement {
   reorderTrack(trackId: string, toIndex: number): void;
 
   // clips (a clip that is still loading cannot be edited)
-  moveClip(trackId: string, clipId: string, deltaSamples: number): number;
-  trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', deltaSamples: number): void;
-  splitClip(trackId: string, clipId: string, atSample: number): void; // the left half keeps clipId
+  moveClip(trackId: string, clipId: string, delta: number): number;
+  trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): void;
+  splitClip(trackId: string, clipId: string, at: number): void; // seconds; the left half keeps clipId
   getClipBounds(trackId: string, clipId: string): ClipBounds | null;
-  constrainTrimDelta(trackId: string, clipId: string, boundary: 'left' | 'right', deltaSamples: number): number;
+  constrainTrimDelta(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): number;
 
   // mixer (each call is an undo step; see MixerChangeOptions)
   setTrackVolume(trackId: string, volume: number, options?: MixerChangeOptions): void;

@@ -29,7 +29,7 @@ const fake = vi.hoisted(() => ({
   heldRenders: [] as Array<{ resolve: () => void; reject: (err: Error) => void }>,
   ratio: 1,
   scrollContainerRef: { current: null },
-  view: { mono: false },
+  view: { mono: false, sampleRate: 48000 },
   zoom: { samplesPerPixel: 100 },
 }));
 

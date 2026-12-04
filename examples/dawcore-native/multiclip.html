@@ -175,8 +175,8 @@
     editor.addEventListener('daw-play', () => addLog('play'));
     editor.addEventListener('daw-pause', () => addLog('pause'));
     editor.addEventListener('daw-stop', () => addLog('stop'));
-    editor.addEventListener('daw-clip-move', (e) => addLog('clip-move: ' + e.detail.clipId + ' delta=' + e.detail.deltaSamples));
-    editor.addEventListener('daw-clip-trim', (e) => addLog('clip-trim: ' + e.detail.clipId + ' ' + e.detail.boundary + ' delta=' + e.detail.deltaSamples));
+    editor.addEventListener('daw-clip-move', (e) => addLog('clip-move: ' + e.detail.clipId + ' delta=' + e.detail.delta.toFixed(3) + 's'));
+    editor.addEventListener('daw-clip-trim', (e) => addLog('clip-trim: ' + e.detail.clipId + ' ' + e.detail.boundary + ' delta=' + e.detail.delta.toFixed(3) + 's'));
     editor.addEventListener('daw-clip-split', (e) => addLog('clip-split: ' + e.detail.originalClipId + ' → ' + e.detail.leftClipId + ' + ' + e.detail.rightClipId));
   </script>
 </body>

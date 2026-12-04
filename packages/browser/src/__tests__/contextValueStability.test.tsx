@@ -47,10 +47,9 @@ const SAMPLE_RATE = 48000;
 function makeTrack(id: string, seconds = 1): ClipTrack {
   const clip = {
     id: id + '-clip',
-    startSample: 0,
-    durationSamples: seconds * SAMPLE_RATE,
-    offsetSamples: 0,
-    sampleRate: SAMPLE_RATE,
+    start: 0,
+    duration: seconds,
+    offset: 0,
   } as AudioClip;
   return {
     id,
@@ -446,9 +445,9 @@ describe('the trim preview values keep their identity (#812)', () => {
       preview!.publish({
         trackId: 'track-1',
         clipId: 'track-1-clip',
-        startSample: 0,
-        durationSamples: SAMPLE_RATE / 2,
-        offsetSamples: 0,
+        start: 0,
+        duration: 0.5,
+        offset: 0,
       });
     });
     await act(async () => {
@@ -467,9 +466,9 @@ describe('the trim preview values keep their identity (#812)', () => {
     const preview = {
       trackId: 'track-3',
       clipId: 'track-3-clip',
-      startSample: 0,
-      durationSamples: SAMPLE_RATE / 2,
-      offsetSamples: 0,
+      start: 0,
+      duration: 0.5,
+      offset: 0,
     };
     expect(peaksFor(preview)).toBeNull();
 
@@ -495,7 +494,7 @@ describe('the arrangement value is the one given and never changes (#812)', () =
 
     await act(async () => {
       probe.editor.setTrackVolume('track-1', 0.4);
-      arrangement.moveClip('track-1', 'track-1-clip', SAMPLE_RATE / 10);
+      arrangement.moveClip('track-1', 'track-1-clip', 0.1);
       probe.editor.undo();
       probe.editor.zoomIn();
     });
@@ -523,7 +522,7 @@ describe("the recording-track value changes only with the take's track (#812)", 
     await act(async () => {
       probe.editor.setTrackVolume('track-1', 0.4);
       probe.editor.setTrackMute('track-2', true);
-      arrangement.moveClip('track-1', 'track-1-clip', SAMPLE_RATE / 10);
+      arrangement.moveClip('track-1', 'track-1-clip', 0.1);
       probe.editor.undo();
       probe.editor.zoomIn();
     });

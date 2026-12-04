@@ -1,27 +1,39 @@
 import { describe, it, expect } from 'vitest';
 import type { AudioClip } from '@waveform-playlist/core';
 import {
-  constrainClipDrag,
-  constrainBoundaryTrim,
+  constrainClipDrag as dragSeconds,
+  constrainBoundaryTrim as trimSeconds,
   calculateSplitPoint,
-  splitClip,
-  canSplitAt,
+  splitClip as splitSeconds,
+  canSplitAt as canSplitSeconds,
 } from '../operations/clipOperations';
+import { sampleClip, toSamples } from './helpers/samples';
+import type { SampleClipOptions } from './helpers/samples';
 
-function makeClip(
-  overrides: Partial<AudioClip> & {
-    id: string;
-    startSample: number;
-    durationSamples: number;
-  }
-): AudioClip {
-  return {
-    offsetSamples: 0,
-    sampleRate: 44100,
-    sourceDurationSamples: 441000,
-    gain: 1,
-    ...overrides,
-  };
+// The cases count in whole samples at RATE; the functions take seconds.
+const RATE = 44100;
+const at = (samples: number) => samples / RATE;
+const constrainClipDrag = (
+  clip: Parameters<typeof dragSeconds>[0],
+  delta: number,
+  sorted: Parameters<typeof dragSeconds>[2],
+  index: number
+) => toSamples(dragSeconds(clip, at(delta), sorted, index), RATE);
+const constrainBoundaryTrim = (
+  clip: Parameters<typeof trimSeconds>[0],
+  delta: number,
+  boundary: 'left' | 'right',
+  sorted: Parameters<typeof trimSeconds>[3],
+  index: number,
+  minDuration: number
+) => toSamples(trimSeconds(clip, at(delta), boundary, sorted, index, at(minDuration)), RATE);
+const splitClip = (clip: AudioClip, sample: number) => splitSeconds(clip, at(sample));
+const canSplitAt = (clip: AudioClip, sample: number, minDuration: number) =>
+  canSplitSeconds(clip, at(sample), at(minDuration));
+
+function makeClip(overrides: SampleClipOptions & { id: string }): AudioClip {
+  const { id, ...times } = overrides;
+  return { ...sampleClip({ sampleRate: RATE, sourceDurationSamples: 441000, ...times }), id };
 }
 
 describe('constrainClipDrag', () => {
@@ -145,6 +157,17 @@ describe('splitClip', () => {
     expect(right.id).not.toBe(left.id);
   });
 
+  it("the halves keep the clip's source length, not its buffer's", () => {
+    // An app can give a clip a source shorter than its buffer; a split changes times only.
+    const audioBuffer = { duration: 10, sampleRate: RATE, length: 10 * RATE } as AudioBuffer;
+    const clip = { ...makeClip({ id: 'c1', startSample: 0, durationSamples: 10000 }), audioBuffer };
+    expect(clip.sourceDuration).toBe(441000 / RATE);
+    const whole = { ...clip, sourceDuration: 8 };
+    const { left, right } = splitClip(whole, 4000);
+    expect(left.sourceDuration).toBe(8);
+    expect(right.sourceDuration).toBe(8);
+  });
+
   it('creates two clips covering original range', () => {
     const clip = makeClip({
       id: 'c1',
@@ -155,14 +178,14 @@ describe('splitClip', () => {
     const { left, right } = splitClip(clip, 4000);
 
     // Left clip covers [0, 4000)
-    expect(left.startSample).toBe(0);
-    expect(left.durationSamples).toBe(4000);
-    expect(left.offsetSamples).toBe(0);
+    expect(toSamples(left.start, RATE)).toBe(0);
+    expect(toSamples(left.duration, RATE)).toBe(4000);
+    expect(toSamples(left.offset, RATE)).toBe(0);
 
     // Right clip covers [4000, 10000)
-    expect(right.startSample).toBe(4000);
-    expect(right.durationSamples).toBe(6000);
-    expect(right.offsetSamples).toBe(4000);
+    expect(toSamples(right.start, RATE)).toBe(4000);
+    expect(toSamples(right.duration, RATE)).toBe(6000);
+    expect(toSamples(right.offset, RATE)).toBe(4000);
   });
 
   it('preserves fadeIn on left, fadeOut on right', () => {
@@ -207,14 +230,14 @@ describe('splitClip', () => {
 
     // Split at sample 5000 on the timeline
     // Left: start=2000, dur=(5000-2000)=3000, offset=1000
-    expect(left.startSample).toBe(2000);
-    expect(left.durationSamples).toBe(3000);
-    expect(left.offsetSamples).toBe(1000);
+    expect(toSamples(left.start, RATE)).toBe(2000);
+    expect(toSamples(left.duration, RATE)).toBe(3000);
+    expect(toSamples(left.offset, RATE)).toBe(1000);
 
     // Right: start=5000, dur=(8000-3000)=5000, offset=1000+3000=4000
-    expect(right.startSample).toBe(5000);
-    expect(right.durationSamples).toBe(5000);
-    expect(right.offsetSamples).toBe(4000);
+    expect(toSamples(right.start, RATE)).toBe(5000);
+    expect(toSamples(right.duration, RATE)).toBe(5000);
+    expect(toSamples(right.offset, RATE)).toBe(4000);
   });
 });
 
@@ -245,10 +268,12 @@ describe('splitClip of a MIDI clip (#838)', () => {
 
   it('the halves are windows on the notes, as for audio: the right one starts at the cut', () => {
     const { left, right } = splitClip(midi, 88200);
-    expect([left.offsetSamples, left.durationSamples]).toEqual([0, 44100]);
-    expect([right.startSample, right.offsetSamples, right.durationSamples]).toEqual([
-      88200, 44100, 44100,
-    ]);
+    expect([toSamples(left.offset, RATE), toSamples(left.duration, RATE)]).toEqual([0, 44100]);
+    expect([
+      toSamples(right.start, RATE),
+      toSamples(right.offset, RATE),
+      toSamples(right.duration, RATE),
+    ]).toEqual([88200, 44100, 44100]);
   });
 
   it('an audio clip still gets no MIDI fields', () => {

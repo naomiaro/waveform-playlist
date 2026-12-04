@@ -59,6 +59,161 @@ Three names are strings. A selector that no longer matches and a listener that n
 [data-waveform-state='loading'] { pointer-events: none; }
 ```
 
+## Rename first: clip times are seconds
+
+**Packages:** `@waveform-playlist/core`, `engine`, `browser`, `ui-components`, `playout`, `recording`, `spectrogram`; `@dawcore/components`, `@dawcore/transport`, `@dawcore/midi`.
+
+Apply this entry second, after the "Playlist" renames. **The rest of this page uses the new names**, in its **Find** patterns and in its "Before" code too.
+
+A clip held sample counts and the sample rate they were counted at. A clip built on a 48 kHz machine meant something else on a 44.1 kHz one, and each reader divided by a rate of its own choice. A clip now holds **seconds** and no rate: `start`, `duration`, `offset` and `sourceDuration`. `startTick` is unchanged.
+
+**Find:** each name as a whole word, in TypeScript and JavaScript, in tests, and in saved projects (JSON):
+
+```bash
+grep -rnwE 'startSample|durationSamples|offsetSamples|sourceDurationSamples|deltaSamples|atSample|createClip|startTime|clipStartTime|clipEndTime|clipOffsetTime|clipDurationTime|minDurationSamples|createTimeline|Timeline|fadeInDurationSamples|fadeOutDurationSamples|clipsOverlap|sortClipsByTime|findGaps|getClipsInRange|getClipsAtSample|Gap|CreateClipOptions' src
+```
+
+Two things have no name to search for. A clip's `sampleRate` (too many other things are called `sampleRate`): read each `.sampleRate` on a clip. And a call that passes a sample count as a number:
+
+```bash
+grep -rnE '(moveClip|trimClip|splitClip|constrainTrimDelta|carveClipRange|getClipBounds|constrainClipDrag|constrainBoundaryTrim|canSplitAt)\(' src
+```
+
+The pattern also finds names that stay: `startSample`, `durationSamples` and `offsetSamples` on the view's records (`ClipPeaks`, the `Clip` component's props, the drag data, `recordingState.startSample`) and as the results of `clipTimelineSamples` and `clipSourceSamples`, all described below; and `startTime` as the parameter of `play(startTime?)`, in `waveformData.slice({ startTime, endTime })` and in the options of `<daw-editor>`'s `loadMidi()` and `exportAudio()`.
+
+**Replace with:**
+
+| Old | New |
+| --- | --- |
+| `clip.startSample` | `clip.start` (seconds) |
+| `clip.durationSamples` | `clip.duration` (seconds) |
+| `clip.offsetSamples` | `clip.offset` (seconds) |
+| `clip.sourceDurationSamples` | `clip.sourceDuration` (seconds) |
+| `clip.sampleRate` | removed. The rate of the clip's audio is `clip.audioBuffer.sampleRate`; the rate of a view is `useAudioSettings().sampleRate` |
+| `createClip({ startSample, durationSamples, offsetSamples, sourceDurationSamples, sampleRate, … })` | `createClipFromSeconds({ start, duration, offset, sourceDuration, … })`; `createClip` is removed |
+| `createClipFromSeconds({ startTime, sampleRate, … })` | `createClipFromSeconds({ start, … })`; no `sampleRate` |
+| `createClipFromTicks({ durationSamples, offsetSamples, sourceDurationSamples, sampleRate, … })` | `createClipFromTicks({ duration, offset, sourceDuration, … })`, in seconds |
+| `clipStartTime(clip)`, `clipEndTime(clip)`, `clipOffsetTime(clip)`, `clipDurationTime(clip)` | removed: `clip.start`, `clip.start + clip.duration`, `clip.offset`, `clip.duration` |
+| `engine.moveClip(trackId, clipId, deltaSamples)`, `engine.trimClip(trackId, clipId, boundary, deltaSamples)`, `engine.constrainTrimDelta(…, deltaSamples)` | the same calls with a delta in seconds; `moveClip` returns seconds |
+| `engine.splitClip(trackId, clipId, atSample)` | `splitClip(trackId, clipId, at)`, a time on the timeline in seconds |
+| `engine.getClipBounds()` → `{ startSample, durationSamples, offsetSamples, sourceDurationSamples }` | `{ start, duration, offset, sourceDuration }`, seconds |
+| `constrainClipDrag(clip, deltaSamples, …)`, `constrainBoundaryTrim(clip, deltaSamples, boundary, sortedClips, clipIndex, minDurationSamples)`, `canSplitAt(clip, sample, minDurationSamples)`, `splitClip(clip, splitSample)` (engine's pure operations) | the same functions in seconds; the minimum is `MIN_CLIP_DURATION_SECONDS` (0.1) from `@waveform-playlist/core` |
+| `carveClipRange(clips, rangeStart, rangeEnd)` with a range in samples | the range in seconds |
+| `clipsOverlap(a, b)` (core) | removed: `clipTimeUnits(a.start) < clipEndUnits(b) && clipEndUnits(a) > clipTimeUnits(b.start)`; for a whole track, `findClipOverlap(clips)` from `@waveform-playlist/engine` |
+| `sortClipsByTime(clips)` (core) | removed: `[...clips].sort((a, b) => a.start - b.start)` |
+| `getClipsInRange(track, startSample, endSample)`, `getClipsAtSample(track, sample)`, `findGaps(track)` and the type `Gap` (core) | removed, no replacement: filter `track.clips` on `clip.start` and `clip.start + clip.duration`, compared with `clipTimeUnits` |
+| the type `CreateClipOptions` (core) | removed with `createClip`: `CreateClipOptionsSeconds` |
+| `createTimeline(tracks, sampleRate)` and the type `Timeline` (core) | removed: no package read them. A timeline's length is the latest clip end, `Math.max(...clips.map((c) => c.start + c.duration))`; under the provider it is `useTimeline().duration` |
+| `@dawcore/transport`'s `ClipEvent`: `startSample`, `offsetSamples`, `durationSamples`, `fadeInDurationSamples`, `fadeOutDurationSamples` | `start`, `offset`, `duration`, `fadeInDuration`, `fadeOutDuration`, seconds |
+| `<daw-editor>` events `daw-clip-move` and `daw-clip-trim`: `detail.deltaSamples` | `detail.delta`, seconds |
+| `<daw-editor>` event `daw-recording-complete`: `detail.startSample`, `detail.durationSamples`, `detail.offsetSamples` | `detail.start`, `detail.duration`, `detail.offset`, seconds |
+| `editor.startRecording(stream, { startSample })` (dawcore's `RecordingOptions`) | `{ start }`, seconds |
+
+```typescript
+// Before
+import { createClip, clipEndTime } from '@waveform-playlist/core';
+
+const clip = createClip({
+  audioBuffer,
+  startSample: 2 * audioBuffer.sampleRate,
+  durationSamples: 5 * audioBuffer.sampleRate,
+});
+const end = clipEndTime(clip);
+engine.moveClip(trackId, clip.id, 0.5 * clip.sampleRate);
+
+// After
+import { createClipFromSeconds } from '@waveform-playlist/core';
+
+const clip = createClipFromSeconds({ audioBuffer, start: 2, duration: 5 });
+const end = clip.start + clip.duration;
+engine.moveClip(trackId, clip.id, 0.5);
+```
+
+**A saved project** is converted once, with the rate it was saved at (the `sampleRate` each clip carried):
+
+```typescript
+const { startSample, durationSamples, offsetSamples, sourceDurationSamples, sampleRate, ...rest } = saved;
+const clip = {
+  ...rest,
+  start: startSample / sampleRate,
+  duration: durationSamples / sampleRate,
+  offset: offsetSamples / sampleRate,
+  sourceDuration: sourceDurationSamples / sampleRate,
+};
+```
+
+### What a leftover old field does
+
+TypeScript reports each old field. In plain JavaScript and in saved data:
+
+- **A loaded clip in the old shape is refused:** one with an `audioBuffer` or `midiNotes`, or without a `src`. The arrangement (`createArrangement`, `useCreateArrangement`, `setTracks`, `addTrack`, `addClip`, `updateTrack`) throws a `TypeError` for a loaded clip without a `start` (`… start must be a finite number >= 0, got undefined`).
+- **An old-shape clip that names a `src` and has no audio is a loading clip, and it loads at 0 with its whole source.** Its sample fields are not read. Convert saved clips before passing them in.
+- **`createClipFromSeconds({ startTime: 4 })` builds a clip without a `start`,** which the arrangement then refuses the same way. A leftover `sampleRate` option of `createClipFromSeconds` and `createClipFromTicks` is ignored; a leftover `createClip` call throws (`createClip is not a function`).
+- **`createClipFromTicks` with an old option name throws a `TypeError`:** `durationSamples`, `offsetSamples` and `sourceDurationSamples` are refused when they hold a value (`undefined` and `null` are not given) (`createClipFromTicks: durationSamples is no longer an option; pass duration, offset and sourceDuration in seconds`), since a clip built without them would be the whole buffer from offset 0.
+- **A clip that names a `src` and has no audio is loaded from it, also when it has peaks.** A clip is still loading when it names a `src` and has neither an `audioBuffer` nor `midiNotes` (`isLoadingClip`; see [clips that name their audio](#useaudiotracks-and-usedynamictracks-are-removed-a-track-names-its-audio-with-audiotrack)): its peaks are drawn at once and its audio is fetched. For peaks that should stay without audio, leave `src` out.
+- **A leftover `deltaSamples`-sized number passed to `moveClip`, `trimClip` or `splitClip` is read as seconds:** `moveClip(t, c, 24000)` asks for a move of 24,000 seconds, which stops at the next clip or moves the clip far to the right. Search every call.
+
+### Comparing clip times: one grid
+
+Seconds are doubles, and `0.1 + 0.2 !== 0.3`. Code that compared sample counts with `===`, `<` or `>` (do two clips touch, does one overlap another) compares **grid units** instead: whole numbers, 282,240,000 per second, which every common sample rate divides.
+
+```typescript
+// Before
+const touching = a.startSample + a.durationSamples === b.startSample;
+
+// After
+import { clipEndUnits, clipTimeUnits } from '@waveform-playlist/core';
+
+const touching = clipEndUnits(a) === clipTimeUnits(b.start);
+```
+
+The arrangement's moves, trims and splits compute in units and store the result, so clips that touch keep touching through any number of edits, at every sample rate. `findClipOverlap()` (engine) and the arrangement's overlap check use the same grid.
+
+### Where a sample count is still needed
+
+A sample count is derived at the rate of the thing being indexed, with two functions of `@waveform-playlist/core`:
+
+```typescript
+import { clipSourceSamples, clipTimelineSamples } from '@waveform-playlist/core';
+
+// A position on a timeline counted at the view's or the engine's rate (pixels, scheduling)
+const { startSample, durationSamples } = clipTimelineSamples(clip, sampleRate);
+
+// A range of the clip's own audio, at the buffer's rate (reading channel data)
+const { offsetSamples } = clipSourceSamples(clip, clip.audioBuffer.sampleRate);
+```
+
+Both round each end from its own time and subtract, so clips that touch in seconds touch in samples.
+
+### The view's records keep sample counts, at a stated rate
+
+`ClipPeaks` (the records of `useTimeline().peaksDataArray`), the props of `ui-components`' `Clip`, the drag data of a clip and `recordingState.startSample` keep their names. What they count in is now fixed:
+
+| Field | Counted in |
+| --- | --- |
+| `ClipPeaks.startSample`, `ClipPeaks.durationSamples`; `Clip`'s `startSample`, `durationSamples`; a clip draggable's `data.startSample`, `data.durationSamples`; `recordingState.startSample`; the argument and result of `snapSamplePosition` | samples of the view: the provider's rate, `useAudioSettings().sampleRate` |
+| `ClipPeaks.sampleRate` | the rate of the clip's source: its `AudioBuffer`'s, else its own peaks', else the provider's. It was the clip's `sampleRate` |
+| `ClipPeaks.offsetSamples`, and the new, optional `ClipPeaks.sourceSamples` (how much of the source the clip plays) | samples of the source, at `ClipPeaks.sampleRate` |
+
+For a clip whose audio is at the provider's rate (the usual case: `decodeAudioData` resamples to the context) nothing changes. For a buffer at another rate, `durationSamples` was a count of the buffer's samples and is now the clip's length on the view's timeline; the buffer's count is `sourceSamples`.
+
+### `ClipCollisionModifier` needs `sampleRate`
+
+A pixel is `samplesPerPixel / sampleRate` seconds, so the modifier of a [custom drag setup](/docs/react/guides/custom-drag-setup) takes the provider's rate. `ClipInteractionProvider` passes it itself.
+
+**Find:** `ClipCollisionModifier.configure(`.
+
+```tsx
+// Before
+ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel });
+
+// After
+const { sampleRate } = useAudioSettings();
+ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel, sampleRate });
+```
+
+TypeScript reports the missing option. In plain JavaScript the modifier without a `sampleRate` leaves the drag unconstrained and warns once in the console; the move is still constrained when the clip is dropped.
+
 ## React 19 is required
 
 **Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`, `spectrogram`, `recording`. (`@waveform-playlist/midi` is no longer published, and its replacement `@dawcore/midi` has no `react` peer dependency: see [`@waveform-playlist/midi` is replaced by `@dawcore/midi`](#waveform-playlistmidi-is-replaced-by-dawcoremidi).)
@@ -3677,7 +3832,7 @@ Outside production builds (`process.env.NODE_ENV` is not `'production'`) the tra
 
 **Find:**
 
-- Assignments to a track or clip that came from `engine.getState().tracks`, from a `statechange` listener's `state.tracks`, or from the arrangement: `track.name = …`, `track.clips.push(…)`, `clip.startSample = …`.
+- Assignments to a track or clip that came from `engine.getState().tracks`, from a `statechange` listener's `state.tracks`, or from the arrangement: `track.name = …`, `track.clips.push(…)`, `clip.start = …`.
 - `tracks.sort(…)`, `tracks.splice(…)` and other writes to the array itself, for `engine.getState().tracks`, a listener's `state.tracks` and the arrangement's tracks.
 - Variables typed `ClipTrack[]` that are assigned `engine.getState().tracks`. TypeScript reports each one (`The type 'readonly ClipTrack[]' is 'readonly' and cannot be assigned to the mutable type 'ClipTrack[]'`).
 - A custom `PlayoutAdapter` whose `setTracks`, `addTrack` or `updateTrack` writes to the tracks it is given.
@@ -3787,14 +3942,14 @@ Before, such tracks were accepted. Under `WebAudioProvider` the arrangement refu
 
 **Find:** places that build track or clip ids by hand (an index, a file name, a copied clip that keeps its id), and saved projects.
 
-**Replace with:** an id per track and, within a track, per clip. `createTrack()`, `createClip()`, `createClipFromSeconds()` and `createClipFromTicks()` of `@waveform-playlist/core` generate a new id on every call.
+**Replace with:** an id per track and, within a track, per clip. `createTrack()`, `createClipFromSeconds()` and `createClipFromTicks()` of `@waveform-playlist/core` generate a new id on every call.
 
 ```typescript
 // Before: a duplicated clip keeps its id
-const copy = { ...clip, startSample: clip.startSample + clip.durationSamples };
+const copy = { ...clip, start: clip.start + clip.duration };
 
 // After
-const copy = { ...clip, id: crypto.randomUUID(), startSample: clip.startSample + clip.durationSamples };
+const copy = { ...clip, id: crypto.randomUUID(), start: clip.start + clip.duration };
 ```
 
 ### `updateTrack(id, track)` with an unknown id does nothing
@@ -3868,11 +4023,11 @@ engine.commitTransaction();
 
 `createArrangement()`, the `Arrangement` type and everything on it are new in this version, so there is no earlier code to change. Three things to know when you write against it, because they differ from the engine's methods of the same names:
 
-- **The clips in `arrangement.getTracks()` are `AudioClip | LoadingClip`.** The arrangement's tracks are `ArrangementTrack` (from `@waveform-playlist/core`), not `ClipTrack`: a clip whose audio is not loaded yet is a `LoadingClip`, which has `src` and optional `start`, `duration` and `offset` in seconds, and none of the sample fields. `engine.getState().tracks` is still `readonly ClipTrack[]`: it leaves the loading clips out, and so do `getState().duration` and the tracks a `PlayoutAdapter` receives. The engine's own `setTracks()`, `addTrack()` and `updateTrack()` still take `ClipTrack`.
+- **The clips in `arrangement.getTracks()` are `AudioClip | LoadingClip`.** The arrangement's tracks are `ArrangementTrack` (from `@waveform-playlist/core`), not `ClipTrack`: a clip whose audio is not loaded yet is a `LoadingClip`, which has `src` and optional `start`, `duration` and `offset` in seconds, and no `sourceDuration` or `audioBuffer`. `engine.getState().tracks` is still `readonly ClipTrack[]`: it leaves the loading clips out, and so do `getState().duration` and the tracks a `PlayoutAdapter` receives. The engine's own `setTracks()`, `addTrack()` and `updateTrack()` still take `ClipTrack`.
 - **A loading clip on a MIDI track throws.** `createArrangement({ tracks })`, `arrangement.setTracks()`, `arrangement.addTrack()` and `arrangement.updateTrack()` throw for a `kind: 'midi'` track that holds a `LoadingClip`, before anything changes, with the error for a track whose clips do not match its kind (see [A track has a kind](#a-track-has-a-kind-audio-or-midi-never-both)). A loading clip is an audio clip.
 - **`updateTrack()` keeps the clip objects the track already holds,** whether it is given a track object or a function of the current track. Every other clip object is copied. A clip you did not replace is therefore the same object before and after.
 
-**Find:** code that reads `startSample`, `durationSamples`, `offsetSamples`, `sampleRate` or `audioBuffer` from a clip of `arrangement.getTracks()`, or that passes such a clip to a function that takes an `AudioClip`. TypeScript reports each one (`Property 'startSample' does not exist on type 'LoadingClip'`).
+**Find:** code that reads `sourceDuration` or `audioBuffer` from a clip of `arrangement.getTracks()`, relies on its `start`, `duration` or `offset` being a number, or passes such a clip to a function that takes an `AudioClip`. TypeScript reports each one (`Property 'audioBuffer' does not exist on type 'LoadingClip'`; a loading clip's `start`, `duration` and `offset` are optional).
 
 **Replace with:**
 
@@ -3885,8 +4040,8 @@ for (const track of arrangement.getTracks()) {
       // clip.src, and clip.start / clip.duration / clip.offset in seconds (each may be undefined)
       continue;
     }
-    // an AudioClip
-    clip.startSample;
+    // an AudioClip: clip.start, clip.duration, clip.offset are numbers
+    clip.audioBuffer;
   }
 }
 ```
@@ -4175,7 +4330,7 @@ arrangement.commitTransaction();
 
 Several clips on one track are `LoadingClip` objects (`{ id, src, start, duration, offset }`, seconds) in the track's `clips`; see [Several Clips per Track](/docs/react/guides/loading-audio#several-clips-per-track).
 
-**MIDI:** `useMidiTracks` from `@waveform-playlist/midi` is removed. Load with `loadMidiTracks(src, { sampleRate })` from `@dawcore/midi`, add each track to the arrangement (not an undo step), and render the provider after that: see [`useMidiTracks` is removed: load with `loadMidiTracks`](#usemiditracks-is-removed-load-with-loadmiditracks).
+**MIDI:** `useMidiTracks` from `@waveform-playlist/midi` is removed. Load with `loadMidiTracks(src)` from `@dawcore/midi`, add each track to the arrangement (not an undo step), and render the provider after that: see [`useMidiTracks` is removed: load with `loadMidiTracks`](#usemiditracks-is-removed-load-with-loadmiditracks).
 
 ## `useTimeline()`: `onTracksChange` is removed; `tracks` is read-only and holds loaded clips
 
@@ -4306,11 +4461,11 @@ A track whose clips overlap is refused like the tracks above: `createArrangement
 [waveform-playlist] Track "vocals": clip "take-1" overlaps clip "take-2". Clips on a track cannot overlap.
 ```
 
-Clips that touch (one ends on the sample where the next starts) are accepted. A clip still loading counts where its length is known (a `duration`, or `waveformData`), and a clip of unknown length counts at its start: no other clip may start where it starts or cover that point. Before, overlapping clips were accepted, played on top of each other, and a move of 0 pixels next to one could commit a negative start.
+Clips that touch (one ends at the time where the next starts, compared on the clip-time grid) are accepted. A clip still loading counts where its length is known (a `duration`, or `waveformData`), and a clip of unknown length counts at its start: no other clip may start where it starts or cover that point. Before, overlapping clips were accepted, played on top of each other, and a move of 0 pixels next to one could commit a negative start.
 
 Moves and trims stop at a clip still loading, as they stop at a loaded one. When the audio of a clip of unknown length arrives and runs into the next clip, the clip ends where the next one starts, with a warning (`its audio ran into clip "…" and was cut where it starts`). A clip still loading whose `offset` is at or past the end of its audio is removed when the audio arrives, with a warning, and not as an undo step; before, it stayed loading and its source showed as failed (`clip "<id>": offset is at or past the end of the audio`). To tell the user, read the change that removed it: `arrangement.subscribe((change) => change.removedClips?.forEach(({ trackId, clipId }) => …))`. A take does not start on a track that holds a clip still loading; when an Undo during the take brings one back, the take trims, removes or splits it in seconds where its length is known; one of unknown length that starts under the take is removed when the next clip starts at or before the take's end (it starts at the take's end otherwise), and one that starts before the take is kept and cut where the next clip (at the latest, the take) starts when its audio arrives.
 
-A clip built from seconds (`createClipFromSeconds`, `audioTrack` with an `audioBuffer`, a loading clip whose audio arrives) gets the rounded end minus the rounded start as its length (a clip that fitted in its source still does), so clips that touch in seconds touch in samples. Before, the duration was rounded by itself: about one boundary in eight between back-to-back clips overlapped by one sample, which is now refused. A length can differ from before by one sample; `durationSamplesFromSeconds(start, duration, sampleRate)` from `@waveform-playlist/core` computes it the same way for clips you build in samples.
+Clips that touch in seconds touch in samples wherever a sample count is derived (`clipTimelineSamples`, `clipSourceSamples`: each end is rounded from its own time). Before, a duration was rounded by itself, and about one boundary in eight between back-to-back clips overlapped by one sample.
 
 **Find:** tracks your code builds with several clips (`clips: [`); clips placed by a computed start, a file's timestamps or a server's list; two clips on one track that both default to a start of 0.
 
@@ -4368,7 +4523,7 @@ In the last release `usePlaylistData()` returned `isDraggingRef`, and `useClipDr
 
 A leftover read of `isDraggingRef` is `undefined`, with no error at the read; code that sets `isDraggingRef.current` throws where it does. A TypeScript build reports the property as missing.
 
-**An app with its own trim gesture** (one that does not use `useClipDragHandlers`): keep the gesture in your own state while the pointer is down and, on release, make one call on the arrangement, `arrangement.trimClip(trackId, clipId, boundary, deltaSamples)` (`useArrangement()` below the provider). It is one undo step, and it works while no engine is attached.
+**An app with its own trim gesture** (one that does not use `useClipDragHandlers`): keep the gesture in your own state while the pointer is down and, on release, make one call on the arrangement, `arrangement.trimClip(trackId, clipId, boundary, delta)`, with the delta in seconds (`useArrangement()` below the provider). It is one undo step, and it works while no engine is attached.
 
 **Find:** `isDraggingRef`, next to `usePlaylistData`, or in the options of `useClipDragHandlers`.
 
@@ -4738,7 +4893,7 @@ const [error, setError] = useState<string | null>(null);
 
 useEffect(() => {
   const controller = new AbortController();
-  loadMidiTracks('/music/song.mid', { sampleRate: 48000, signal: controller.signal })
+  loadMidiTracks('/music/song.mid', { signal: controller.signal })
     .then((tracks) => {
       if (arrangement.getTracks().length === 0) {
         // Not undo steps: no Undo takes the loaded file out
@@ -4758,7 +4913,7 @@ if (!loaded) return <p>Loading MIDI…</p>;
 return <WebAudioProvider arrangement={arrangement}>…</WebAudioProvider>;
 ```
 
-Render the provider after the tracks are in: the playlist's ready happens once per mount and waits only for audio sources ([MIDI guide](/docs/react/guides/midi#basic-usage)). `sampleRate` means what it meant for the hook; the MIDI guide recommends passing the rate of the context the playlist plays on (`getGlobalAudioContext().sampleRate` with the default adapter) rather than a fixed number.
+Render the provider after the tracks are in: the playlist's ready happens once per mount and waits only for audio sources ([MIDI guide](/docs/react/guides/midi#basic-usage)). `loadMidiTracks` takes no `sampleRate`: a clip's times are seconds.
 
 Notes you already have, with no file:
 
@@ -4772,10 +4927,9 @@ const { tracks } = useMidiTracks([{ midiNotes: notes, name: 'Synth Lead', durati
 import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
 
 const clip = createClipFromSeconds({
-  startTime: 0,
+  start: 0,
   duration: 30, // seconds; the hook's default was the end of the last note
   sourceDuration: 30,
-  sampleRate: 48000,
   midiNotes: notes,
   name: 'Synth Lead',
 });
@@ -5524,7 +5678,7 @@ TypeScript reports a leftover prop, and a leftover option in an object literal w
 
 `setTrackVolume`, `setTrackPan` and `setMasterVolume` from `useEditorControls()`, and `setVolume` and `setPan` from `useTrack()`, used to store any value in the provider's or the engine's state before handing it to the playout. With Tone.js (the default playout), a `NaN` or infinite volume then threw a plain `Error` from inside Tone, and a pan outside -1 to 1 a `RangeError`, after the state had changed; a negative volume played at -80 dB; and a numeric string such as `'0.5'` was accepted as a volume. Now a volume must be a finite number of 0 or more (above 1 boosts) and a pan a finite number from -1 to 1. Any other value, a string included, throws before anything changes: a `TypeError` for a value that is not a finite number, a `RangeError` for a number out of range. The throw reaches the code that called the setter, as an exception in your event handler. The built-in controls only send values inside these ranges.
 
-The tracks of an arrangement are checked the same way when they are passed in (`useCreateArrangement`, and `setTracks`, `addTrack`, `addClip` and `updateTrack` on the arrangement): a track's `volume` and `pan`, and a loaded clip's `startSample`, `offsetSamples`, `durationSamples`, `gain`, `sampleRate`, `sourceDurationSamples`, `startTick` and fades. A fade that is not an object throws a `TypeError`. A clip made with `createClip()` or `audioTrack()` from numbers in these ranges passes. `undefined` and `null` both mean a field that was not given: a loaded clip built by hand without `gain` or `sourceDurationSamples` gets a gain of 1 and the source length `createClip()` works out (the buffer's length, else the waveform data's duration), else `offsetSamples + durationSamples`. `useCreateArrangement` builds the arrangement while your component renders, so a throw from its tracks is a render error, which reaches the nearest error boundary.
+The tracks of an arrangement are checked the same way when they are passed in (`useCreateArrangement`, and `setTracks`, `addTrack`, `addClip` and `updateTrack` on the arrangement): a track's `volume` and `pan`, and a loaded clip's `start`, `offset`, `duration`, `gain`, `sourceDuration`, `startTick` and fades. A fade that is not an object throws a `TypeError`. A clip made with `createClipFromSeconds()` or `audioTrack()` from numbers in these ranges passes. `undefined` and `null` both mean a field that was not given: a loaded clip built by hand without `gain` or `sourceDuration` gets a gain of 1 and its source's length (the buffer's duration, else the waveform data's), else `offset + duration`. `useCreateArrangement` builds the arrangement while your component renders, so a throw from its tracks is a render error, which reaches the nearest error boundary.
 
 `reorderTrack(trackId, toIndex)` (from `useEditorControls()`, on the arrangement and on the engine) throws a `TypeError` for an index that is not an integer: `NaN`, `Infinity` or `-Infinity`, a fraction, a numeric string, `null` or `undefined`. Until now `NaN` moved the track to the top with an undo step, `Infinity` moved it to the end, and a fraction could make an undo step that changed nothing. An integer outside the order is still the first or the last place.
 

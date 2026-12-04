@@ -5,12 +5,13 @@
  * another copy.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createClip, createTrack, isLoadingClip } from '@waveform-playlist/core';
+import { createTrack, isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, ClipSource, LoadingClip } from '@waveform-playlist/core';
 import { EditorEngine, attachDecodeContext, createArrangement } from '../index';
 import type { Arrangement, LoadSource } from '../index';
 import { ARRANGEMENT_ATTACH_DECODE, ARRANGEMENT_ATTACH_TIME_BASE } from '../arrangement/attach';
 import { recordingAdapter } from './helpers/recordingAdapter';
+import { sampleClip, toSamples } from './helpers/samples';
 
 const RATE = 48000;
 const SECOND = RATE;
@@ -25,7 +26,7 @@ const fakeBuffer = (seconds = 4): AudioBuffer =>
 
 function clip(id: string, startSample: number): AudioClip {
   return {
-    ...createClip({
+    ...sampleClip({
       startSample,
       durationSamples: SECOND,
       offsetSamples: 0,
@@ -380,19 +381,19 @@ describe('an arrangement made by another copy of the package', () => {
     expect(adapter.calls.map((c) => c.method)).toEqual(['setTracks']);
 
     adapter.reset();
-    expect(engine.moveClip('A', 'a1', SECOND)).toBe(SECOND);
+    expect(toSamples(engine.moveClip('A', 'a1', SECOND / RATE), RATE)).toBe(SECOND);
     engine.setTrackVolume('A', 0.5);
     expect(adapter.calls.map((c) => c.method)).toEqual(['updateTrack', 'setTrackVolume']);
-    expect(engine.getState().tracks[0].clips[0].startSample).toBe(2 * SECOND);
+    expect(toSamples(engine.getState().tracks[0].clips[0].start, RATE)).toBe(2 * SECOND);
     expect(engine.getState().tracks[0].volume).toBe(0.5);
     // Rule (#843): the fader move is an undo step of its own, so the first
     // undo takes it back and the second the move; before, one undo took back
     // the move and the volume stayed.
     engine.undo();
     expect(engine.getState().tracks[0].volume).toBe(1);
-    expect(engine.getState().tracks[0].clips[0].startSample).toBe(2 * SECOND);
+    expect(toSamples(engine.getState().tracks[0].clips[0].start, RATE)).toBe(2 * SECOND);
     engine.undo();
-    expect(engine.getState().tracks[0].clips[0].startSample).toBe(SECOND);
+    expect(toSamples(engine.getState().tracks[0].clips[0].start, RATE)).toBe(SECOND);
     engine.dispose();
   });
 
@@ -422,12 +423,12 @@ describe('an arrangement made by another copy of the package', () => {
   // #843 moved the keys to v2 (the history holds the mix, the setters take
   // options, the take's mute); #848 to v3 (addTrack takes an index), so the
   // interface reached by name changed again.
-  it('the key strings end in /v4', () => {
+  it('the key strings end in /v5', () => {
     expect(ARRANGEMENT_ATTACH_DECODE.description).toBe(
-      '@waveform-playlist/engine/arrangement/attach-decode/v4'
+      '@waveform-playlist/engine/arrangement/attach-decode/v5'
     );
     expect(ARRANGEMENT_ATTACH_TIME_BASE.description).toBe(
-      '@waveform-playlist/engine/arrangement/time-base/v4'
+      '@waveform-playlist/engine/arrangement/time-base/v5'
     );
   });
 

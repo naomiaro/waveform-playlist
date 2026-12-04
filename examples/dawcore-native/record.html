@@ -251,11 +251,10 @@
     });
     editor.addEventListener('daw-recording-complete', (e) => {
       const d = e.detail;
-      const sr = d.audioBuffer.sampleRate;
-      const offsetMs = ((d.offsetSamples / sr) * 1000).toFixed(1);
+      const offsetMs = (d.offset * 1000).toFixed(1);
       addLog(
         'recording-complete: track=' + d.trackId.slice(0, 8) + '…' +
-          ' duration=' + (d.durationSamples / sr).toFixed(2) + 's' +
+          ' duration=' + d.duration.toFixed(2) + 's' +
           ' latency-skip=' + offsetMs + 'ms' +
           ' channels=' + d.audioBuffer.numberOfChannels
       );

@@ -51,11 +51,10 @@ function mockAudioContext(): AudioContext {
 function makeClip(overrides: Partial<AudioClip> = {}): AudioClip {
   return {
     id: 'clip-1',
-    startSample: 0,
-    durationSamples: 48000,
-    offsetSamples: 0,
-    sampleRate: 48000,
-    sourceDurationSamples: 96000,
+    start: 0,
+    duration: 1,
+    offset: 0,
+    sourceDuration: 2,
     gain: 1,
     audioBuffer: {
       duration: 2,

@@ -36,10 +36,9 @@ function makeTrack(id: string, seconds: number): ClipTrack {
     clips: [
       {
         id: id + '-clip',
-        startSample: 0,
-        durationSamples: seconds * SAMPLE_RATE,
-        offsetSamples: 0,
-        sampleRate: SAMPLE_RATE,
+        start: 0,
+        duration: seconds,
+        offset: 0,
       } as AudioClip,
     ],
     muted: false,

@@ -123,7 +123,7 @@ Clips on a track do not overlap, and the arrangement refuses a track whose clips
 1. `getGlobalContext().lookAhead` (~100ms) — Tone.js Transport schedules audio ahead of real time
 2. `getGlobalAudioContext().outputLatency` — hardware DAC delay before audio reaches speakers
 
-The clip's `offsetSamples` skips this combined latency period. `durationSamples` is reduced by the same amount. This aligns the user's performance (timed to what they hear) with the timeline.
+The clip's `offset` skips this combined latency period and its `duration` is shorter by the same amount: both are whole samples of the take's own buffer, stored in seconds (`start` likewise, on a whole sample of the buffer; `sourceDuration` is the buffer's length). This aligns the user's performance (timed to what they hear) with the timeline.
 
 **Configurable offset:** `latencyOffset?` (seconds) on `RecordingOptions` (dawcore) / `IntegratedRecordingOptions` (React) overrides the auto-computed compensation — absolute replacement; `0` disables; negative/non-finite → 0; omitted → auto. All consumers (dawcore `RecordingController`, `useIntegratedRecording`, the browser view's `WaveformRecordingPreview`) resolve via `resolveRecordingOffsetSamples()` in core — the override-vs-auto single source of truth; don't reimplement `outputLatency`/`lookAhead` math. dawcore passes `lookAhead: 0` (native transport); the React live preview must thread the same value into the `latencyOffset` of `<WaveformRecordingPreview recordingState>` to match the finalized clip.
 

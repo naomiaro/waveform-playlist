@@ -4,7 +4,7 @@
  * `setTrackPanLaw` (or an undo, a redo, an abort) changes it.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createClip, createTrack } from '@waveform-playlist/core';
+import { createTrack } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
   AudioClip,
@@ -14,6 +14,7 @@ import type {
 } from '@waveform-playlist/core';
 import { attachDecodeContext, createArrangement } from '../index';
 import type { Arrangement, CreateArrangementOptions, LoadSource } from '../index';
+import { sampleClip } from './helpers/samples';
 
 const RATE = 48000;
 const SECOND = RATE;
@@ -24,7 +25,7 @@ const buffer = (numberOfChannels: number): AudioBuffer =>
 /** A decoded clip of `channels` channels. */
 function audio(id: string, channels: number, startSample = 0): AudioClip {
   return {
-    ...createClip({
+    ...sampleClip({
       audioBuffer: buffer(channels),
       startSample,
       durationSamples: SECOND,
@@ -37,7 +38,7 @@ function audio(id: string, channels: number, startSample = 0): AudioClip {
 /** A clip that is not loading and has no buffer (made from peaks alone). */
 function peaksOnly(id: string): AudioClip {
   return {
-    ...createClip({
+    ...sampleClip({
       startSample: 0,
       durationSamples: SECOND,
       offsetSamples: 0,

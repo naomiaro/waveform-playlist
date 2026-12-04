@@ -7,7 +7,7 @@ export interface WaveformRecordingState {
   isRecording: boolean;
   /** Which track is being recorded into. */
   trackId: string;
-  /** Where on the timeline the take started. */
+  /** Where on the timeline the take started, in samples at the provider's rate (`useAudioSettings().sampleRate`). */
   startSample: number;
   /**
    * The take's elapsed time and per-channel preview peaks, from

@@ -3,12 +3,15 @@
  * before anything has changed (#756).
  */
 
-import { assertTrackKind, isLoadingClip } from '@waveform-playlist/core';
+import {
+  assertTrackKind,
+  clipDurationUnits,
+  clipEndUnits,
+  clipTimeUnits,
+  isLoadingClip,
+} from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, ClipTrack, LoadingClip } from '@waveform-playlist/core';
 import { trackClipSpans } from '../operations/clipOperations';
-
-/** The rate a loading clip's span is counted at when the track holds no loaded clip. */
-const SPAN_RATE_WITHOUT_AUDIO = 48000;
 
 /**
  * A track holds audio clips or MIDI clips, never both (#756). A clip that is
@@ -18,12 +21,9 @@ const SPAN_RATE_WITHOUT_AUDIO = 48000;
  * has a loading clip on a MIDI track.
  */
 export function assertClipsOfTrackKind(track: ArrangementTrack): void {
-  // Whatever else a loading clip carries (plain JavaScript can give it
-  // `midiNotes`), it is read as an audio clip: that is what it will become.
-  const clips = track.clips.map((clip) =>
-    isLoadingClip(clip) ? { id: clip.id, name: clip.name } : clip
-  );
-  assertTrackKind({ ...track, clips } as ClipTrack);
+  // A loading clip has no `midiNotes` (`isLoadingClip`), so it is read as the
+  // audio clip it will become.
+  assertTrackKind(track as ClipTrack);
 }
 
 /** Readers address a clip by its id within its track, so two clips of one id cannot be told apart. */
@@ -50,22 +50,18 @@ export interface ClipOverlap {
  * The first two clips of `clips` that overlap, or null (#859; the
  * maintainer's rule of #748: clips on a track do not overlap). Not two loaded
  * clips, not a loaded clip and a loading clip of known length, and no clip
- * starts inside another or where a clip of unknown length starts. Spans are
- * counted at the rate of the loaded clips, the rate edits use; with none, at
- * any rate for clips of known length: both ends of a loading clip are rounded
- * from their own time, so they do not overlap in samples when they do not in
- * seconds. Two starts of clips of unknown length less than one sample apart
- * can round to one sample at another rate (#859 review); at the rate the
- * audio decodes at, the arrival is cut or refused. The rule the
- * arrangement refuses a track by, for a host that refuses one clip instead.
+ * starts inside another or where a clip of unknown length starts. Times are
+ * compared on the clip-time grid, so the answer does not depend on a sample
+ * rate: clips that touch in seconds do not overlap, at any rate their
+ * samples are counted at. The rule the arrangement refuses a track by, for a
+ * host that refuses one clip instead.
  */
 export function findClipOverlap(clips: readonly (AudioClip | LoadingClip)[]): ClipOverlap | null {
-  const loaded = clips.find((clip): clip is AudioClip => !isLoadingClip(clip));
-  const spans = trackClipSpans(clips, loaded ? loaded.sampleRate : SPAN_RATE_WITHOUT_AUDIO);
+  const spans = trackClipSpans(clips);
   for (let i = 1; i < spans.length; i++) {
     const before = spans[i - 1];
     const after = spans[i];
-    if (before.startSample + before.durationSamples > after.startSample) {
+    if (clipEndUnits(before) > clipTimeUnits(after.start)) {
       return { first: before.id, second: after.id };
     }
   }
@@ -156,23 +152,34 @@ export function assertValidPan(pan: number, context: string): void {
 /**
  * A loaded clip's numbers must be ones that can be played (#985). An optional
  * field that is undefined or null is not given: the arrangement fills in gain,
- * sourceDurationSamples and startTick when the clip enters, and a fade that is
- * not given is no fade.
+ * sourceDuration and startTick when the clip enters, and a fade that is
+ * not given is no fade. A clip in the shape from before clip times were
+ * seconds (sample counts, no `start`) is refused here, by its missing `start`.
  */
 export function assertValidLoadedClipNumbers(trackId: string, clip: AudioClip): void {
   const prefix = `Track "${trackId}", clip "${clip.id}"`;
-  assertNonNegative(clip.startSample, `${prefix}: startSample`);
-  assertNonNegative(clip.offsetSamples, `${prefix}: offsetSamples`);
-  assertFiniteNumber(clip.durationSamples, `${prefix}: durationSamples`, 'a finite number >= 1');
-  if (clip.durationSamples < 1) {
+  assertNonNegative(clip.start, `${prefix}: start`);
+  assertNonNegative(clip.offset, `${prefix}: offset`);
+  assertPositiveFinite(clip.duration, `${prefix}: duration`);
+  // The grid is where clips are compared: a clip needs a length there, and
+  // its times a whole unit a double can hold.
+  if (
+    !Number.isSafeInteger(clipTimeUnits(clip.start)) ||
+    !Number.isSafeInteger(clipTimeUnits(clip.offset))
+  ) {
+    throw new RangeError(`[waveform-playlist] ${prefix}: start or offset is too large`);
+  }
+  if (!Number.isSafeInteger(clipEndUnits(clip))) {
+    throw new RangeError(`[waveform-playlist] ${prefix}: duration is too large`);
+  }
+  if (clipDurationUnits(clip) < 1) {
     throw new RangeError(
-      `[waveform-playlist] ${prefix}: durationSamples must be >= 1, got ${String(clip.durationSamples)}`
+      `[waveform-playlist] ${prefix}: duration is too short, got ${String(clip.duration)}`
     );
   }
-  assertPositiveFinite(clip.sampleRate, `${prefix}: sampleRate`);
   if (clip.gain != null) assertNonNegative(clip.gain, `${prefix}: gain`);
-  if (clip.sourceDurationSamples != null) {
-    assertNonNegative(clip.sourceDurationSamples, `${prefix}: sourceDurationSamples`);
+  if (clip.sourceDuration != null) {
+    assertNonNegative(clip.sourceDuration, `${prefix}: sourceDuration`);
   }
   if (clip.startTick != null) assertNonNegative(clip.startTick, `${prefix}: startTick`);
   if (clip.fadeIn != null) assertValidFade(clip.fadeIn, `${prefix}: fadeIn`);

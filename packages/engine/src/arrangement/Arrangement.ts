@@ -33,7 +33,13 @@ import type {
   LoadingClip,
   ValueSource,
 } from '@waveform-playlist/core';
-import { isDecidedPanLaw, isLoadingClip, trackKind } from '@waveform-playlist/core';
+import {
+  MIN_CLIP_DURATION_SECONDS,
+  clipTimeUnits,
+  isDecidedPanLaw,
+  isLoadingClip,
+  trackKind,
+} from '@waveform-playlist/core';
 import { ARRANGEMENT_ATTACH_DECODE, ARRANGEMENT_ATTACH_TIME_BASE } from './attach';
 import type { ArrangementTimeBase, GetDecodeContext } from './attach';
 import { clipBounds, constrainTrim, moveClip, splitClip, trimClip } from './clipEdits';
@@ -103,7 +109,6 @@ import type {
   RemoveTrackOptions,
 } from './types';
 
-const DEFAULT_MIN_DURATION_SECONDS = 0.1;
 const DEFAULT_UNDO_LIMIT = 100;
 const EMPTY_RECORDING: ReadonlySet<string> = new Set();
 
@@ -172,16 +177,14 @@ export interface ArrangementVersions {
 type ChangeListener = (change: ArrangementChange, at: ArrangementVersions) => void;
 
 /**
- * The source length, in samples, of a clip that carries none (#985): as
- * createClip() works it out (the buffer's length, else the waveform data's
- * duration at the clip's rate), else the part the clip plays.
+ * The source length, in seconds, of a clip that carries none (#985): as the
+ * clip factory works it out (the buffer's duration, else the waveform
+ * data's), else the part the clip plays.
  */
 function sourceLengthOf(clip: AudioClip): number {
-  if (clip.audioBuffer) return clip.audioBuffer.length;
-  const fromPeaks = clip.waveformData
-    ? Math.ceil(clip.waveformData.duration * clip.sampleRate)
-    : NaN;
-  return Number.isFinite(fromPeaks) ? fromPeaks : clip.offsetSamples + clip.durationSamples;
+  if (clip.audioBuffer) return clip.audioBuffer.duration;
+  const fromPeaks = clip.waveformData ? clip.waveformData.duration : NaN;
+  return Number.isFinite(fromPeaks) ? fromPeaks : clip.offset + clip.duration;
 }
 
 /**
@@ -336,7 +339,7 @@ export class ArrangementImpl implements Arrangement {
    *
    * Ticks a clip came with before any engine attached are read in the first
    * engine's ppqn. A different TEMPO is not converted: a tick is the musical
-   * position, and `startSample` follows it at the next tempo change.
+   * position, and `start` follows it at the next tempo change.
    */
   attachEngine(timeBase: ArrangementTimeBase): () => void {
     if (this._timeBase) {
@@ -677,34 +680,29 @@ export class ArrangementImpl implements Arrangement {
     trackId: string,
     clipId: string,
     boundary: 'left' | 'right',
-    deltaSamples: number
+    delta: number
   ): number {
-    return constrainTrim(this._tracks, trackId, clipId, boundary, deltaSamples, this._clipTime);
+    return constrainTrim(this._tracks, trackId, clipId, boundary, delta, this._clipTime);
   }
 
-  /** Move a clip by deltaSamples. Returns the constrained delta actually applied (0 if no-op). */
-  moveClip(trackId: string, clipId: string, deltaSamples: number): number {
-    assertFiniteNumber(deltaSamples, 'moveClip: deltaSamples', 'a finite number');
-    const moved = moveClip(this._tracks, trackId, clipId, deltaSamples, this._clipTime);
+  /** Move a clip by `delta` seconds. Returns the constrained delta actually applied (0 if no-op). */
+  moveClip(trackId: string, clipId: string, delta: number): number {
+    assertFiniteNumber(delta, 'moveClip: delta', 'a finite number');
+    const moved = moveClip(this._tracks, trackId, clipId, delta, this._clipTime);
     if (!moved) return 0;
     this._replaceTrack(trackId, moved.tracks);
     return moved.delta;
   }
 
-  splitClip(trackId: string, clipId: string, atSample: number): void {
-    assertFiniteNumber(atSample, 'splitClip: atSample', 'a finite number');
-    const next = splitClip(this._tracks, trackId, clipId, atSample, this._clipTime);
+  splitClip(trackId: string, clipId: string, at: number): void {
+    assertFiniteNumber(at, 'splitClip: at', 'a finite number');
+    const next = splitClip(this._tracks, trackId, clipId, at, this._clipTime);
     if (next) this._replaceTrack(trackId, next);
   }
 
-  trimClip(
-    trackId: string,
-    clipId: string,
-    boundary: 'left' | 'right',
-    deltaSamples: number
-  ): void {
-    assertFiniteNumber(deltaSamples, 'trimClip: deltaSamples', 'a finite number');
-    const next = trimClip(this._tracks, trackId, clipId, boundary, deltaSamples, this._clipTime);
+  trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): void {
+    assertFiniteNumber(delta, 'trimClip: delta', 'a finite number');
+    const next = trimClip(this._tracks, trackId, clipId, boundary, delta, this._clipTime);
     if (next) this._replaceTrack(trackId, next);
   }
 
@@ -790,17 +788,19 @@ export class ArrangementImpl implements Arrangement {
   // Tempo
   // ---------------------------------------------------------------------------
 
-  /** Re-derive `startSample` from `startTick` for every clip that has one (after a tempo change). */
-  recomputeStartSamples(): void {
+  /** Re-derive `start` from `startTick` for every clip that has one (after a tempo change). */
+  recomputeStarts(): void {
     if (!this._timeBase) return;
-    const { ticksToSeconds, sampleRate } = this._timeBase;
+    const { ticksToSeconds } = this._timeBase;
     this._tracks = this._tracks.map((track) =>
       withClips(
         track,
         forLoadedClips((clip) => {
           if (clip.startTick === undefined) return clip;
-          const startSample = Math.round(ticksToSeconds(clip.startTick) * sampleRate);
-          return startSample === clip.startSample ? clip : { ...clip, startSample };
+          const start = ticksToSeconds(clip.startTick);
+          // The same grid time is the same start: a start an edit stored is a
+          // grid value, which is seldom the double the tick gives.
+          return clipTimeUnits(start) === clipTimeUnits(clip.start) ? clip : { ...clip, start };
         })
       )
     );
@@ -824,27 +824,18 @@ export class ArrangementImpl implements Arrangement {
 
   /** How the clip edits convert time: through the attached engine, or not at all. */
   private readonly _clipTime: ClipEditTime = {
-    tickAt: (startSample) => this._tickAt(startSample),
-    minDuration: (clip) => this._minDuration(clip),
+    tickAt: (start) => this._tickAt(start),
+    minDuration: MIN_CLIP_DURATION_SECONDS,
   };
 
   /**
-   * The tick of a sample position. Without an engine there is no tempo to
+   * The tick of a time in seconds. Without an engine there is no tempo to
    * convert with, so there is no tick: a clip that is placed, moved or cut
    * meanwhile has none, and is given one when the next engine attaches.
    */
-  private _tickAt(startSample: number): number | undefined {
+  private _tickAt(start: number): number | undefined {
     if (!this._timeBase) return undefined;
-    return this._timeBase.secondsToTicks(startSample / this._timeBase.sampleRate);
-  }
-
-  /**
-   * The shortest a clip may be: a tenth of a second, at the engine's rate or
-   * else the clip's own, and never less than one sample (#985).
-   */
-  private _minDuration(clip: AudioClip): number {
-    const sampleRate = this._timeBase?.sampleRate ?? clip.sampleRate;
-    return Math.max(1, Math.floor(DEFAULT_MIN_DURATION_SECONDS * sampleRate));
+    return this._timeBase.secondsToTicks(start);
   }
 
   /**
@@ -861,17 +852,17 @@ export class ArrangementImpl implements Arrangement {
       ...track,
       clips: track.clips.map((clip) => {
         if (held?.has(clip)) return clip;
-        // A clip that is still loading has no samples to count a tick from.
+        // A clip that is still loading gets its tick when its audio arrives.
         if (isLoadingClip(clip)) return { ...clip };
-        // gain and sourceDurationSamples are required by AudioClip, but a clip
-        // built without createClip() may lack them (undefined or null): it gets
-        // a gain of 1 and the source length createClip() works out, else the
-        // part it plays, so playback and a right trim read numbers (#985).
+        // gain and sourceDuration are required by AudioClip, but a clip
+        // built without the clip factory may lack them (undefined or null): it
+        // gets a gain of 1 and the source length the factory works out, else
+        // the part it plays, so playback and a right trim read numbers (#985).
         return {
           ...clip,
           gain: clip.gain ?? 1,
-          sourceDurationSamples: clip.sourceDurationSamples ?? sourceLengthOf(clip),
-          startTick: clip.startTick ?? this._tickAt(clip.startSample),
+          sourceDuration: clip.sourceDuration ?? sourceLengthOf(clip),
+          startTick: clip.startTick ?? this._tickAt(clip.start),
           // A fade that is null (plain JavaScript, JSON) is no fade.
           ...(clip.fadeIn === null ? { fadeIn: undefined } : {}),
           ...(clip.fadeOut === null ? { fadeOut: undefined } : {}),
@@ -1191,7 +1182,7 @@ export class ArrangementImpl implements Arrangement {
    * the current tracks from before, or null when they did not change.
    */
   private _switchLoaded(): readonly ArrangementTrack[] | null {
-    const pass = this._sources.beginPass((startSample) => this._tickAt(startSample));
+    const pass = this._sources.beginPass((start) => this._tickAt(start));
     const previous = this._tracks;
     this._tracks = pass.current(previous);
     this._history = mapHistoryTracks(this._history, pass.stored);

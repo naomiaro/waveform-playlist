@@ -6,8 +6,15 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { LoadingClip, WaveformDataObject } from '@waveform-playlist/core';
-import { isLoadingClip } from '@waveform-playlist/core';
-import { resolveLoadingClip } from '../arrangement/resolveLoadingClip';
+import {
+  CLIP_TIME_UNITS_PER_SECOND,
+  clipDurationUnits,
+  clipEndUnits,
+  clipTimeSeconds,
+  clipTimeUnits,
+  isLoadingClip,
+} from '@waveform-playlist/core';
+import { fitArrivedClip, resolveLoadingClip } from '../arrangement/resolveLoadingClip';
 
 const fakeBuffer = (sampleRate: number, length: number): AudioBuffer =>
   ({ sampleRate, length, duration: length / sampleRate, numberOfChannels: 1 }) as AudioBuffer;
@@ -32,7 +39,7 @@ afterEach(() => vi.restoreAllMocks());
 const warnSpy = () => vi.spyOn(console, 'warn').mockImplementation(() => {});
 
 describe('resolveLoadingClip: a clip that can be made', () => {
-  it('converts seconds to samples at the BUFFER rate, keeps the id and carries the display fields', () => {
+  it('keeps the seconds as given, takes the source length from the buffer, keeps the id and carries the display fields', () => {
     const buffer = TEN_SECONDS();
     const w = wd(44100, 10);
     const fade = { duration: 0.1 } as never;
@@ -52,11 +59,10 @@ describe('resolveLoadingClip: a clip that can be made', () => {
     const clip = clipOf(resolveLoadingClip(loading, buffer));
     expect(clip).toMatchObject({
       id: 'c1',
-      startSample: 66150,
-      offsetSamples: 22050,
-      durationSamples: 88200,
-      sampleRate: 44100,
-      sourceDurationSamples: 441000,
+      start: 1.5,
+      offset: 0.5,
+      duration: 2,
+      sourceDuration: 10,
       src: 'a.mp3',
       name: 'Kick',
       gain: 0.5,
@@ -71,25 +77,25 @@ describe('resolveLoadingClip: a clip that can be made', () => {
 
   it('defaults: start 0, offset 0, the duration is the rest of the buffer from the offset', () => {
     expect(clipOf(resolveLoadingClip({ id: 'c', src: 'a' }, TEN_SECONDS()))).toMatchObject({
-      startSample: 0,
-      offsetSamples: 0,
-      durationSamples: 441000,
+      start: 0,
+      offset: 0,
+      duration: 10,
     });
     expect(
-      clipOf(resolveLoadingClip({ id: 'c', src: 'a', offset: 1 }, TEN_SECONDS())).durationSamples
-    ).toBe(441000 - 44100);
+      clipOf(resolveLoadingClip({ id: 'c', src: 'a', offset: 1 }, TEN_SECONDS())).duration
+    ).toBe(9);
   });
 
   it('a duration of null (plain JavaScript, JSON) is a duration that was not given', () => {
     const loading = { id: 'c', src: 'a', offset: 1, duration: null } as unknown as LoadingClip;
-    expect(clipOf(resolveLoadingClip(loading, TEN_SECONDS())).durationSamples).toBe(441000 - 44100);
+    expect(clipOf(resolveLoadingClip(loading, TEN_SECONDS())).duration).toBe(9);
   });
 
   it('cuts a duration past the end, with one warning naming the clip', () => {
     const warn = warnSpy();
     const loading: LoadingClip = { id: 'long-one', src: 'a', offset: 5, duration: 20 };
     const clip = clipOf(resolveLoadingClip(loading, TEN_SECONDS()));
-    expect(clip.durationSamples).toBe(441000 - 220500);
+    expect(clip.duration).toBe(5);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0][0])).toBe(
       '[waveform-playlist] clip "long-one": duration runs past the end of the audio and was cut to it'
@@ -111,13 +117,13 @@ describe('resolveLoadingClip: a clip that can be made', () => {
     const warn = warnSpy();
     // 441001 samples: one past the end
     const loading: LoadingClip = { id: 'c', src: 'a', duration: 441001 / 44100 };
-    expect(clipOf(resolveLoadingClip(loading, TEN_SECONDS())).durationSamples).toBe(441000);
+    expect(clipOf(resolveLoadingClip(loading, TEN_SECONDS())).duration).toBe(10);
     expect(warn).not.toHaveBeenCalled();
   });
 
   it('does not write to the loading clip', () => {
     const loading: LoadingClip = Object.freeze({ id: 'c', src: 'a', start: 1, duration: 2 });
-    expect(clipOf(resolveLoadingClip(loading, TEN_SECONDS())).startSample).toBe(44100);
+    expect(clipOf(resolveLoadingClip(loading, TEN_SECONDS())).start).toBe(1);
   });
 });
 
@@ -203,5 +209,37 @@ describe('resolveLoadingClip: nothing of the audio is left (#859)', () => {
     expect(resolveLoadingClip(loading, TEN_SECONDS())).toEqual({
       removed: 'clip "c": its offset is at or past the end of its audio',
     });
+  });
+});
+
+describe('an arrived clip cut at its neighbour ends exactly there (#913)', () => {
+  const U = CLIP_TIME_UNITS_PER_SECOND;
+  const arrived = (start: number) => {
+    const loading: LoadingClip = { id: 'L', src: 'x', start };
+    return { loading, clip: clipOf(resolveLoadingClip(loading, fakeBuffer(48000, 96000))) };
+  };
+
+  it('a start between two grid units: the cut clip does not reach one unit into the neighbour', () => {
+    const warn = warnSpy();
+    const { loading, clip } = arrived(98.5 / U);
+    const next = { id: 'n', start: clipTimeSeconds(clipTimeUnits(clip.start) + U), duration: 1 };
+    const cut = clipOf(fitArrivedClip(loading, clip, [next]));
+    expect(clipEndUnits(cut)).toBe(clipTimeUnits(next.start));
+    warn.mockRestore();
+  });
+
+  it('a neighbour one unit after a start on a half unit: the cut clip is one unit long', () => {
+    const warn = warnSpy();
+    const { loading, clip } = arrived(0.5 / U);
+    const next = { id: 'n', start: clipTimeSeconds(clipTimeUnits(clip.start) + 1), duration: 1 };
+    const cut = clipOf(fitArrivedClip(loading, clip, [next]));
+    expect(clipDurationUnits(cut)).toBe(1);
+    expect(clipEndUnits(cut)).toBe(clipTimeUnits(next.start));
+    warn.mockRestore();
+  });
+
+  it('an end past what the grid holds is not usable, as for a loaded clip', () => {
+    const result = resolveLoadingClip({ id: 'L', src: 'x', start: 31913262 }, TEN_SECONDS());
+    expect(reasonOf(result)).toContain('duration is too large');
   });
 });

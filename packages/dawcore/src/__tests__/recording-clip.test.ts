@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { addRecordedClip, type RecordingClipHost } from '../interactions/recording-clip';
-import { createClip, createTrack, isLoadingClip } from '@waveform-playlist/core';
+import { createClipFromSeconds, createTrack, isLoadingClip } from '@waveform-playlist/core';
 import type { AudioClip, LoadingClip, PeakData } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
 
@@ -36,12 +36,15 @@ function makeHost(overrides: Partial<RecordingClipHost> = {}): RecordingClipHost
   } as RecordingClipHost;
 }
 
-function makeBuffer(length: number): AudioBuffer {
+/** The rate of the test buffers, and the rate the tests' sample counts are in. */
+const RATE = 48000;
+
+function makeBuffer(length: number, sampleRate = RATE): AudioBuffer {
   return {
     length,
     numberOfChannels: 1,
-    sampleRate: 48000,
-    duration: length / 48000,
+    sampleRate,
+    duration: length / sampleRate,
     getChannelData: () => new Float32Array(length),
   } as unknown as AudioBuffer;
 }
@@ -49,19 +52,18 @@ function makeBuffer(length: number): AudioBuffer {
 describe('addRecordedClip', () => {
   it('punch-in: carves overlapped content out of the track before inserting the clip (#579)', async () => {
     const existing = {
-      ...createClip({
-        startSample: 0,
-        durationSamples: 2048,
-        offsetSamples: 0,
-        sampleRate: 48000,
-        sourceDurationSamples: 2048,
+      ...createClipFromSeconds({
+        start: 0,
+        duration: 2048 / RATE,
+        offset: 0,
+        sourceDuration: 2048 / RATE,
         gain: 1,
       }),
       id: 'existing',
     };
     const host = makeHost({ _arrangement: arrangementWith([existing]) });
 
-    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024, 0);
+    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024 / RATE, 0);
     await vi.waitFor(() => {
       expect(host._peakPipeline.generatePeaks).toHaveBeenCalled();
     });
@@ -75,10 +77,11 @@ describe('addRecordedClip', () => {
 
     // The recorded clip owns [0, 1024) — matching the React provider's
     // punch-in replace semantics.
-    expect(recorded.startSample).toBe(0);
-    expect(carved.startSample).toBe(1024);
-    expect(carved.offsetSamples).toBe(1024);
-    expect(carved.durationSamples).toBe(1024);
+    expect(recorded.start).toBe(0);
+    expect(recorded.duration).toBe(1024 / RATE);
+    expect(carved.start).toBe(1024 / RATE);
+    expect(carved.offset).toBe(1024 / RATE);
+    expect(carved.duration).toBe(1024 / RATE);
   });
 
   // #848: the track is in the arrangement while its audio loads.
@@ -88,7 +91,7 @@ describe('addRecordedClip', () => {
     const loading: LoadingClip = { id: 'later', src: '/later.wav', start: 0, duration: 1 };
     const host = makeHost({ _arrangement: arrangementWith([loading]) });
 
-    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024, 0);
+    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024 / RATE, 0);
     await vi.waitFor(() => expect(trackOf(host).clips).toHaveLength(2));
 
     const [kept, take] = trackOf(host).clips;
@@ -104,7 +107,7 @@ describe('addRecordedClip', () => {
   it('does not orphan a _peaksData entry when the track was removed during peak generation', async () => {
     const host = makeHost(); // the arrangement has no such track — simulates removal mid-generation
 
-    addRecordedClip(host, 'gone-track', makeBuffer(1000), 0, 1000, 0);
+    addRecordedClip(host, 'gone-track', makeBuffer(1000), 0, 1000 / RATE, 0);
     await vi.waitFor(() => {
       expect(host._peakPipeline.generatePeaks).toHaveBeenCalled();
     });
@@ -128,7 +131,7 @@ describe('addRecordedClip peak scale (audit wave 5)', () => {
     const host = makeHost({ renderSamplesPerPixel: 237, _arrangement: arrangementWith() });
     const buf = makeBuffer(96000);
 
-    addRecordedClip(host, 't1', buf, 48000, 96000, 0);
+    addRecordedClip(host, 't1', buf, 1, 2, 0);
     await vi.waitFor(() => {
       expect(host._peakPipeline.generatePeaks).toHaveBeenCalled();
     });
@@ -140,6 +143,56 @@ describe('addRecordedClip peak scale (audit wave 5)', () => {
   });
 });
 
+describe('addRecordedClip: a take in seconds', () => {
+  it('a buffer at another rate than the editor starts where the take started and is as long as the buffer', async () => {
+    // The editor counts at 48000; the worklet captured at 44100.
+    const host = makeHost({ effectiveSampleRate: 48000, _arrangement: arrangementWith() });
+    const buf = makeBuffer(2 * 44100, 44100);
+
+    addRecordedClip(host, 't1', buf, 4, 2, 0);
+    await vi.waitFor(() => expect(trackOf(host).clips).toHaveLength(1));
+
+    const take = trackOf(host).clips[0] as AudioClip;
+    expect(take).toMatchObject({ start: 4, duration: 2, offset: 0, sourceDuration: 2 });
+    expect(take).not.toHaveProperty('sampleRate');
+    // The cache of what the peaks cover is in the buffer's own samples.
+    expect(host._clipOffsets.get(take.id)).toEqual({ offsetSamples: 0, durationSamples: 88200 });
+  });
+
+  it("the latency to skip is cut from the buffer, in the buffer's samples", async () => {
+    const host = makeHost({ _arrangement: arrangementWith() });
+    const buf = makeBuffer(44100, 44100);
+    const made: AudioBufferOptions[] = [];
+    vi.stubGlobal(
+      'AudioBuffer',
+      class {
+        length: number;
+        sampleRate: number;
+        numberOfChannels: number;
+        duration: number;
+        constructor(options: AudioBufferOptions) {
+          made.push(options);
+          this.length = options.length;
+          this.sampleRate = options.sampleRate;
+          this.numberOfChannels = options.numberOfChannels ?? 1;
+          this.duration = options.length / options.sampleRate;
+        }
+        copyToChannel() {}
+      }
+    );
+    try {
+      // 0.1 s of latency at 44100 is 4410 samples; 0.9 s is left.
+      addRecordedClip(host, 't1', buf, 1, 0.9, 0.1);
+      await vi.waitFor(() => expect(trackOf(host).clips).toHaveLength(1));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(made).toEqual([{ numberOfChannels: 1, length: 39690, sampleRate: 44100 }]);
+    const take = trackOf(host).clips[0] as AudioClip;
+    expect(take).toMatchObject({ start: 1, duration: 0.9, offset: 0, sourceDuration: 0.9 });
+  });
+});
+
 describe('addRecordedClip zoom floor (audit wave 5 review)', () => {
   it('raises the zoom floor from the worker-cached scale', async () => {
     // The recording path worker-caches peaks at the base scale like any
@@ -148,7 +201,7 @@ describe('addRecordedClip zoom floor (audit wave 5 review)', () => {
     const host = makeHost({ _arrangement: arrangementWith() });
     (host._peakPipeline.getCachedScale as ReturnType<typeof vi.fn>).mockReturnValue(128);
 
-    addRecordedClip(host, 't1', makeBuffer(96000), 0, 96000, 0);
+    addRecordedClip(host, 't1', makeBuffer(96000), 0, 96000 / RATE, 0);
     await vi.waitFor(() => {
       expect(host._peakPipeline.generatePeaks).toHaveBeenCalled();
     });
@@ -179,7 +232,7 @@ describe('addRecordedClip clip addressability (#659)', () => {
   it('the take is in the arrangement under its name, where editor.tracks reads it (#848)', async () => {
     const host = makeLoadedHost();
 
-    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024, 0, 'Take 1');
+    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024 / RATE, 0, 'Take 1');
     await settle(host);
 
     expect(trackOf(host).clips[0]).toMatchObject({ name: 'Take 1' });
@@ -194,7 +247,7 @@ describe('addRecordedClip clip addressability (#659)', () => {
     const host = makeLoadedHost({ dispatchEvent });
     host._arrangement.subscribe(() => order.push('arrangement'));
 
-    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024, 0);
+    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024 / RATE, 0);
     await settle(host);
 
     expect(order).toEqual(['arrangement', 'daw-recording-clip-add']);
@@ -210,7 +263,7 @@ describe('addRecordedClip clip addressability (#659)', () => {
   it('does not dispatch when the track was removed during peak generation', async () => {
     const host = makeHost();
 
-    addRecordedClip(host, 'gone-track', makeBuffer(1000), 0, 1000, 0);
+    addRecordedClip(host, 'gone-track', makeBuffer(1000), 0, 1000 / RATE, 0);
     await settle(host);
 
     expect(host.dispatchEvent).not.toHaveBeenCalled();
@@ -219,7 +272,7 @@ describe('addRecordedClip clip addressability (#659)', () => {
   it('does not dispatch on a disconnected editor', async () => {
     const host = makeLoadedHost({ isConnected: false });
 
-    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024, 0);
+    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024 / RATE, 0);
     await settle(host);
 
     expect(host.dispatchEvent).not.toHaveBeenCalled();
@@ -235,7 +288,7 @@ describe('a take the arrangement refuses (#859 review)', () => {
       }),
     });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024, 0);
+    addRecordedClip(host, 't1', makeBuffer(1024), 0, 1024 / RATE, 0);
     await vi.waitFor(() => expect(host.dispatchEvent).toHaveBeenCalled());
     const event = vi.mocked(host.dispatchEvent).mock.calls[0][0] as CustomEvent;
     expect(event.type).toBe('daw-recording-error');

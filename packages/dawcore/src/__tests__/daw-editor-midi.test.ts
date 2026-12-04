@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
 import { appendTrackElement } from './helpers/editor-harness';
+import { sampleClip } from './helpers/samples';
 
 /** A track as it is played (loaded clips, current mix), read from the arrangement (#848). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -162,9 +163,43 @@ describe('<daw-editor> MIDI loading', () => {
     expect(engineClip.midiNotes).toEqual([]);
     expect(engineClip.midiNotes).not.toBeUndefined();
     // 1-second placeholder span at 48000 Hz
-    expect(engineClip.sourceDurationSamples).toBe(48000);
+    expect(engineClip.sourceDuration).toBe(1);
     // No audio buffer
     expect(engineClip.audioBuffer).toBeUndefined();
+    document.body.removeChild(editor);
+  });
+
+  it('a MIDI clip keeps its seconds whatever rate the adapter runs at (#913)', async () => {
+    const editor = document.createElement('daw-editor') as any;
+    const adapter = makeMockAdapter();
+    (adapter.audioContext as { sampleRate: number }).sampleRate = 44100;
+    editor.adapter = adapter;
+    document.body.appendChild(editor);
+
+    const track = document.createElement('daw-track') as any;
+    track.setAttribute('kind', 'midi');
+    const clip = document.createElement('daw-clip') as any;
+    clip.midiNotes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+    // Neither time is a whole sample at 44100.
+    clip.setAttribute('start', '1.000011');
+    clip.setAttribute('duration', '0.500077');
+    track.appendChild(clip);
+    editor.appendChild(track);
+    await new Promise<void>((resolve) => {
+      editor.addEventListener('daw-track-ready', () => resolve(), { once: true });
+    });
+
+    const held = () => editor._arrangement.getTracks()[0].clips[0];
+    expect(held()).toMatchObject({ start: 1.000011, duration: 0.500077, offset: 0 });
+    expect(held()).not.toHaveProperty('sampleRate');
+    expect(editor.tracks[0].clips[0]).toMatchObject({ start: 1.000011, duration: 0.500077 });
+
+    // A change from the element is stored as declared too.
+    clip.setAttribute('start', '1.5');
+    await editor.updateComplete;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(held().start).toBe(1.5);
+    expect(held().duration).toBe(0.500077);
     document.body.removeChild(editor);
   });
 
@@ -270,11 +305,10 @@ describe('<daw-editor> MIDI loading', () => {
         {
           id: clipId,
           audioBuffer: fakeBuffer,
-          startSample: 0,
-          durationSamples: 48000,
-          offsetSamples: 0,
-          sourceDurationSamples: 48000,
-          sampleRate: 48000,
+          start: 0,
+          duration: 1,
+          offset: 0,
+          sourceDuration: 1,
           gain: 1,
         },
       ],
@@ -443,10 +477,10 @@ describe('splitAtPlayhead on a MIDI clip (#838)', () => {
 
   async function engineWithMidiTrack() {
     const { EditorEngine } = await import('@waveform-playlist/engine');
-    const { createClip, createTrack } = await import('@waveform-playlist/core');
+    const { createTrack } = await import('@waveform-playlist/core');
     const engine = new EditorEngine({ sampleRate: 48000 });
     const clip = {
-      ...createClip({
+      ...sampleClip({
         startSample: 0,
         durationSamples: 96000,
         offsetSamples: 0,
@@ -468,7 +502,6 @@ describe('splitAtPlayhead on a MIDI clip (#838)', () => {
     const events: CustomEvent[] = [];
     const result = splitAtPlayhead({
       selectedTrackId: 't1',
-      effectiveSampleRate: 48000,
       currentTime: 1.0,
       isPlaying: false,
       engine,
@@ -482,9 +515,9 @@ describe('splitAtPlayhead on a MIDI clip (#838)', () => {
 
     expect(result).toBe(true);
     const clips = engine.getState().tracks[0].clips;
-    expect(clips.map((c) => [c.startSample, c.offsetSamples, c.durationSamples])).toEqual([
-      [0, 0, 48000],
-      [48000, 48000, 48000],
+    expect(clips.map((c) => [c.start, c.offset, c.duration])).toEqual([
+      [0, 0, 1],
+      [1, 1, 1],
     ]);
     expect(clips.map((c) => [c.midiNotes, c.midiChannel, c.midiProgram])).toEqual([
       [notes, 3, 5],
@@ -503,7 +536,6 @@ describe('splitAtPlayhead on a MIDI clip (#838)', () => {
     const calls: string[] = [];
     const result = splitAtPlayhead({
       selectedTrackId: 't1',
-      effectiveSampleRate: 48000,
       currentTime: 1.0,
       isPlaying: true,
       engine,

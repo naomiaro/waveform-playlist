@@ -1,24 +1,22 @@
 import { describe, it, expect } from 'vitest';
 import { assertTrackKind, clipKind, splitTrackByKind, trackKind } from '../trackKind';
-import { createClip, createTrack } from '../types';
+import { createClipFromSeconds, createTrack } from '../types';
 import type { AudioClip, ClipTrack } from '../types';
 
 function audioClip(name = 'audio'): AudioClip {
-  return createClip({
-    startSample: 0,
-    durationSamples: 100,
-    sampleRate: 48000,
-    sourceDurationSamples: 100,
+  return createClipFromSeconds({
+    start: 0,
+    duration: 1,
+    sourceDuration: 1,
     name,
   });
 }
 
 function midiClip(name = 'midi'): AudioClip {
-  return createClip({
-    startSample: 0,
-    durationSamples: 100,
-    sampleRate: 48000,
-    sourceDurationSamples: 100,
+  return createClipFromSeconds({
+    start: 0,
+    duration: 1,
+    sourceDuration: 1,
     midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
     name,
   });

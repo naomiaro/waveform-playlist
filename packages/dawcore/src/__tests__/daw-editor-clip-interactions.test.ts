@@ -7,19 +7,19 @@ import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 // Helpers
 // ---------------------------------------------------------------------------
 
+/** A clip from sample counts at 48000, as the tests below count. */
 function makeClip(id: string, startSample: number, durationSamples: number): AudioClip {
   return {
     id,
-    startSample,
-    durationSamples,
-    offsetSamples: 0,
+    start: startSample / 48000,
+    duration: durationSamples / 48000,
+    offset: 0,
     name: 'test-clip',
     gain: 1,
     fadeIn: 0,
     fadeOut: 0,
     fadeType: 'linear',
-    sampleRate: 48000,
-    sourceDurationSamples: durationSamples,
+    sourceDuration: durationSamples / 48000,
   } as unknown as AudioClip;
 }
 
@@ -42,7 +42,6 @@ function createMockHost(overrides: Partial<SplitHost> = {}): SplitHost & { event
 
   const host: SplitHost & { events: CustomEvent[] } = {
     selectedTrackId: 'track-1',
-    effectiveSampleRate: 48000,
     currentTime: 0,
     isPlaying: false,
     engine: null,
@@ -106,14 +105,13 @@ describe('splitAtPlayhead', () => {
       const host = createMockHost({
         engine,
         currentTime: 100.0,
-        effectiveSampleRate: 48000,
       });
 
       expect(splitAtPlayhead(host)).toBe(false);
     });
 
     it('returns false when playhead is exactly at clip start (not strictly inside)', () => {
-      // startSample=48000; atSample must be > startSample
+      // the clip starts at 1 s; the playhead must be after its start
       const clip = makeClip('clip-1', 48000, 48000);
       const track = makeTrack('track-1', [clip]);
 
@@ -125,17 +123,16 @@ describe('splitAtPlayhead', () => {
       };
       const host = createMockHost({
         engine,
-        // currentTime = 1.0s → atSample = 48000 = clip.startSample (not > startSample)
+        // currentTime = 1.0s → the playhead = clip.startSample (not > startSample)
         currentTime: 1.0,
-        effectiveSampleRate: 48000,
       });
 
       expect(splitAtPlayhead(host)).toBe(false);
     });
 
     it('returns false when playhead is exactly at clip end (not strictly inside)', () => {
-      // clip: startSample=0, durationSamples=48000 → end=48000
-      // atSample must be < startSample + durationSamples
+      // the clip ends at 1 s
+      // the playhead must be before its end
       const clip = makeClip('clip-1', 0, 48000);
       const track = makeTrack('track-1', [clip]);
 
@@ -147,9 +144,8 @@ describe('splitAtPlayhead', () => {
       };
       const host = createMockHost({
         engine,
-        // currentTime = 1.0s → atSample = 48000 = end boundary (not < end)
+        // currentTime = 1.0s → the playhead = end boundary (not < end)
         currentTime: 1.0,
-        effectiveSampleRate: 48000,
       });
 
       expect(splitAtPlayhead(host)).toBe(false);
@@ -163,7 +159,7 @@ describe('splitAtPlayhead', () => {
       const leftClipId = originalClipId;
       const rightClipId = 'clip-right';
 
-      // clip spans 0..96000 (2 seconds); playhead at 1.0s → atSample=48000
+      // clip spans 0..96000 (2 seconds); playhead at 1.0s → the playhead at 1 s
       const originalClip = makeClip(originalClipId, 0, 96000);
       const trackBefore = makeTrack('track-1', [originalClip]);
 
@@ -183,13 +179,12 @@ describe('splitAtPlayhead', () => {
       const host = createMockHost({
         engine,
         currentTime: 1.0,
-        effectiveSampleRate: 48000,
       });
 
       const result = splitAtPlayhead(host);
 
       expect(result).toBe(true);
-      expect(engine.splitClip).toHaveBeenCalledWith('track-1', originalClipId, 48000);
+      expect(engine.splitClip).toHaveBeenCalledWith('track-1', originalClipId, 1);
 
       expect(host.events).toHaveLength(1);
       const event = host.events[0];
@@ -226,7 +221,6 @@ describe('splitAtPlayhead', () => {
       const host = createMockHost({
         engine,
         currentTime: 1.0,
-        effectiveSampleRate: 48000,
       });
 
       splitAtPlayhead(host);
@@ -236,13 +230,12 @@ describe('splitAtPlayhead', () => {
       expect(event.detail.rightClipId).toBe('clip-right');
     });
 
-    it('calls engine.splitClip with correct sample from currentTime conversion', () => {
-      // 44100Hz sample rate, currentTime=2.0s → atSample = 88200
-      const clip = makeClip('clip-1', 0, 176400); // 4 seconds at 44100
+    it('calls engine.splitClip with the playhead in seconds, whatever the rate', () => {
+      const clip = makeClip('clip-1', 0, 192000); // 4 seconds
       const track = makeTrack('track-1', [clip]);
 
-      const leftClip = makeClip('clip-1', 0, 88200);
-      const rightClip = makeClip('clip-right', 88200, 88200);
+      const leftClip = makeClip('clip-1', 0, 96000);
+      const rightClip = makeClip('clip-right', 96000, 96000);
       const trackAfter = makeTrack('track-1', [leftClip, rightClip]);
 
       const engine = {
@@ -256,12 +249,11 @@ describe('splitAtPlayhead', () => {
       const host = createMockHost({
         engine,
         currentTime: 2.0,
-        effectiveSampleRate: 44100,
       });
 
       splitAtPlayhead(host);
 
-      expect(engine.splitClip).toHaveBeenCalledWith('track-1', 'clip-1', 88200);
+      expect(engine.splitClip).toHaveBeenCalledWith('track-1', 'clip-1', 2);
     });
 
     it('daw-clip-split event has bubbles=true and composed=true', () => {
@@ -283,7 +275,6 @@ describe('splitAtPlayhead', () => {
       const host = createMockHost({
         engine,
         currentTime: 0.5,
-        effectiveSampleRate: 48000,
       });
 
       splitAtPlayhead(host);
@@ -313,7 +304,6 @@ describe('splitAtPlayhead', () => {
       const host = createMockHost({
         engine,
         currentTime: 1.0,
-        effectiveSampleRate: 48000,
       });
 
       const result = splitAtPlayhead(host);
@@ -333,7 +323,6 @@ describe('splitAtPlayhead', () => {
     const events: Event[] = [];
     return {
       selectedTrackId: 'track-1',
-      effectiveSampleRate: 48000,
       currentTime: 0.5,
       isPlaying: false,
       engine: null,

@@ -219,7 +219,7 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
       );
     }
 
-    mods.push(ClipCollisionModifier.configure({ tracks: getTracks, samplesPerPixel }));
+    mods.push(ClipCollisionModifier.configure({ tracks: getTracks, samplesPerPixel, sampleRate }));
     return mods;
   }, [useBeatsSnap, useTimescaleSnap, beatsAndBars, getTracks, samplesPerPixel, sampleRate]);
 

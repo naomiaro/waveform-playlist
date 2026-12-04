@@ -34,7 +34,6 @@ import {
 import type { WaveformTheme } from '@waveform-playlist/ui-components';
 import { audioTrack } from '@waveform-playlist/core';
 import { loadMidiTracks } from '@dawcore/midi';
-import { getGlobalAudioContext } from '@waveform-playlist/playout';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { FileDropZone } from '../FileDropZone';
 import { FailedDropsAlert, useFailedDrops, type FailedDrop } from './FailedDrops';
@@ -247,7 +246,7 @@ export function MidiExample() {
       const signal = dropsAbortRef.current?.signal;
       files.forEach((file) => {
         const name = fileBaseName(file);
-        loadMidiTracks(file, { sampleRate: getGlobalAudioContext().sampleRate, name, signal })
+        loadMidiTracks(file, { name, signal })
           .then((tracks) => {
             if (signal?.aborted) return;
             tracks.forEach((track) => arrangement.addTrack(track));

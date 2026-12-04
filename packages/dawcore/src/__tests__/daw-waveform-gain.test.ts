@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
-import { createClip, createTrack } from '@waveform-playlist/core';
+import { createTrack } from '@waveform-playlist/core';
 import { makeFakeAdapter } from './helpers/editor-harness';
+import { sampleClip } from './helpers/samples';
 
 // #662: a clip's waveform is drawn from its source audio, so a clip at
 // +17 dB looked identical to one at 0 dB. <daw-waveform gain> scales the
@@ -164,7 +165,7 @@ describe('<daw-editor gain-scaled-waveforms>', () => {
     document.body.appendChild(editor);
     mounted.push(editor);
     const clip = (id: string, startSample: number, gain: number) => ({
-      ...createClip({
+      ...sampleClip({
         startSample,
         durationSamples: 48000,
         offsetSamples: 0,

@@ -28,9 +28,9 @@ export type DragSnapshot =
       kind: 'clip';
       trackId: string;
       clipId: string;
-      startSample: number;
-      durationSamples: number;
-      offsetSamples: number;
+      start: number;
+      duration: number;
+      offset: number;
     }
   | { kind: 'track'; trackId: string; order: readonly string[] };
 
@@ -60,9 +60,9 @@ export function dragSnapshot(
     kind: 'clip',
     trackId: track.id,
     clipId: clip.id,
-    startSample: clip.startSample,
-    durationSamples: clip.durationSamples,
-    offsetSamples: clip.offsetSamples,
+    start: clip.start,
+    duration: clip.duration,
+    offset: clip.offset,
   };
 }
 
@@ -83,9 +83,9 @@ export function dragChanged(arrangement: Arrangement, snapshot: DragSnapshot): b
     ?.clips.find((c) => c.id === snapshot.clipId);
   if (!clip || isLoadingClip(clip)) return true;
   return (
-    clip.startSample !== snapshot.startSample ||
-    clip.durationSamples !== snapshot.durationSamples ||
-    clip.offsetSamples !== snapshot.offsetSamples
+    clip.start !== snapshot.start ||
+    clip.duration !== snapshot.duration ||
+    clip.offset !== snapshot.offset
   );
 }
 

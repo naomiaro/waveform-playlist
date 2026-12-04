@@ -6,8 +6,8 @@ Used by nearly every `@waveform-playlist/*` and `@dawcore/*` package (`engine`, 
 
 ## Features
 
-- **Clip & track types** — `AudioClip`, `ClipTrack`, `Timeline`, `Fade`/`FadeType`, `Peaks`/`Bits`/`PeakData`, `WaveformDataObject`
-- **Sample-based timeline math** — `createClip`/`createClipFromSeconds`/`createClipFromTicks`, clip queries (`getClipsInRange`, `clipsOverlap`, `findGaps`), and second-conversion helpers (`clipStartTime`, `clipEndTime`, `clipPixelWidth`)
+- **Clip & track types** — `AudioClip`, `ClipTrack`, `Fade`/`FadeType`, `Peaks`/`Bits`/`PeakData`, `WaveformDataObject`
+- **Clip times in seconds** — a clip's `start`, `duration`, `offset` and `sourceDuration` are seconds and do not depend on a sample rate. `createClipFromSeconds`/`createClipFromTicks` build clips; `clipTimeUnits`/`clipEndUnits` compare clip times exactly on one grid; `clipTimelineSamples`/`clipSourceSamples` give the sample counts at a rate you name
 - **Fade curves** — linear, exponential, logarithmic, and S-curve generators for native Web Audio `AudioParam` (no Tone.js dependency)
 - **Decibel utilities** — gain ↔ dB ↔ normalized-0-1 conversions for meters and volume controls
 - **Peaks generation** — real-time min/max peak extraction during recording
@@ -28,18 +28,21 @@ Zero dependencies — safe to install anywhere without pulling in Web Audio, Rea
 ## Usage
 
 ```typescript
-import { createClipFromSeconds, clipStartTime, clipEndTime, gainToDb } from '@waveform-playlist/core';
+import { createClipFromSeconds, clipTimelineSamples, gainToDb } from '@waveform-playlist/core';
 
 // Build a clip from a decoded AudioBuffer, positioned at 2.5s on the timeline
 const clip = createClipFromSeconds({
   audioBuffer,
-  startTime: 2.5,
+  start: 2.5,
   offset: 0,
   fadeIn: { duration: 0.5, type: 'linear' },
 });
 
-clipStartTime(clip); // 2.5
-clipEndTime(clip); // 2.5 + audioBuffer.duration
+clip.start; // 2.5
+clip.duration; // audioBuffer.duration
+
+// Where it lies on a timeline counted at 48000 Hz
+clipTimelineSamples(clip, 48000); // { startSample: 120000, durationSamples: … }
 
 // Convert a linear gain value to dB for a Tone.js Volume node
 gainToDb(0.5); // ≈ -6.02
@@ -59,23 +62,24 @@ parseSpectrogramCanvasId(id);
 
 | Module | Key exports |
 |---|---|
-| `types/` | `AudioClip`, `ClipTrack`, `Timeline`, `Track`, `Fade`, `FadeType`, `Peaks`, `Bits`, `PeakData`, `WaveformDataObject`, `SpectrogramConfig`, `RenderMode`, `ColorMapValue` |
-| `clipTimeHelpers` | `clipStartTime`, `clipEndTime`, `clipOffsetTime`, `clipDurationTime`, `clipPixelWidth`, `trackChannelCount` |
-| clip constructors (`types/clip`) | `createClip`, `createClipFromSeconds`, `createClipFromTicks`, `createTrack`, `createTimeline`, `getClipsInRange`, `getClipsAtSample`, `clipsOverlap`, `sortClipsByTime`, `findGaps` |
+| `types/` | `AudioClip`, `ClipTrack`, `Track`, `Fade`, `FadeType`, `Peaks`, `Bits`, `PeakData`, `WaveformDataObject`, `SpectrogramConfig`, `RenderMode`, `ColorMapValue` |
+| `clipTimeHelpers` | `clipPixelWidth`, `trackChannelCount` |
+| `clipTime` | `CLIP_TIME_UNITS_PER_SECOND`, `MIN_CLIP_DURATION_SECONDS`, `clipTimeUnits`, `clipTimeSeconds`, `clipEndUnits`, `clipDurationUnits` (compare clip times on the grid: a clip's end is the unit of `start + duration`, its length the units from its start to its end), `clipTimelineSamples(clip, rate)`, `clipSourceSamples(clip, rate)` (sample counts at a stated rate) |
+| clip constructors (`types/clip`) | `createClipFromSeconds`, `createClipFromTicks`, `createTrack`, `isLoadingClip` |
 | `fades` | `applyFadeIn`, `applyFadeOut`, `generateCurve`, `linearCurve`, `exponentialCurve`, `logarithmicCurve`, `sCurveCurve` |
 | `clipFades` | `scheduleClipFades`, `scheduleLiveClipFades`, `ClipFadeSchedule` |
 | `panStage` | `createPanStage`, `panMatrix`, `PAN_LAW_RAMP_SECONDS`, `PanStage`, `PanMatrix`, `PanStageContext` |
 | `panLaw` | `PanLaw`, `DecidedPanLaw`, `DEFAULT_PAN_LAW`, `isDecidedPanLaw`, `audioPanLaw`, `trackPanLaw`, `TrackPanLawSource` |
 | `utils/dBUtils` | `gainToDb`, `dBToNormalized`, `normalizedToDb`, `gainToNormalized` |
-| `utils/conversions` | `samplesToSeconds`, `secondsToSamples`, `samplesToPixels`, `pixelsToSamples`, `pixelsToSeconds`, `secondsToPixels`, `durationSamplesFromSeconds` (a clip's length from seconds: the rounded end minus the rounded start, so clips that touch in seconds touch in samples) |
+| `utils/conversions` | `samplesToSeconds`, `secondsToSamples`, `samplesToPixels`, `pixelsToSamples`, `pixelsToSeconds`, `secondsToPixels` |
 | `utils/beatsAndBars` | `PPQN`, `ticksPerBeat`, `ticksPerBar`, `ticksToSamples`, `samplesToTicks`, `snapToGrid` |
 | `utils/musicalTicks` | `computeMusicalTicks`, `snapToTicks`, `snapTickToGrid`, `SnapTo`, `MusicalTick` |
 | `utils/meterDetection` | `MeterEntry`, `detectMeterChanges` |
 | `utils/peaksGenerator` | `generatePeaks`, `appendPeaks` |
 | `utils/audioBufferUtils` | `concatenateAudioData`, `createAudioBuffer`, `appendToAudioBuffer` |
 | `utils/latency` | `resolveRecordingOffsetSamples` — override-vs-auto recording latency compensation (shared by React + dawcore) |
-| `utils/carveClipRange` | `carveClipRange` — punch-in replace: carve a sample range out of a clip list (trim/remove/split); `carveTrackClipRange` — the same over loaded and loading clips (a loading clip in seconds) |
-| `loadingClipSpan` | `loadingClipSpan`, `LoadingClipSpan` — where a clip still loading lies, in samples (its length from `duration` or peaks, or unknown) |
+| `utils/carveClipRange` | `carveClipRange` — punch-in replace: carve a range of the timeline (seconds) out of a clip list (trim/remove/split); `carveTrackClipRange` — the same over loaded and loading clips (a loading clip in seconds) |
+| `loadingClipSpan` | `loadingClipSpan`, `LoadingClipSpan` — where a clip still loading lies, in seconds (its length from `duration` or peaks, or unknown) |
 | `keyboard` | `KeyboardShortcut`, `handleKeyboardEvent` |
 | `annotations/store` | `createAnnotationStore`, `AnnotationStore`, `AnnotationStoreOptions` |
 | `annotations/bounds` | `applyAnnotationBounds`, `AnnotationBoundsChange` — write `start`/`end` onto annotations by id |

@@ -165,7 +165,7 @@ import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
 // Create a clip with fades
 const clip = createClipFromSeconds({
   audioBuffer,
-  startTime: 0,
+  start: 0,
   duration: audioBuffer.duration,
   offset: 0,
   name: 'My Clip',

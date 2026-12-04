@@ -60,11 +60,10 @@ afterEach(() => {
 function clip(id: string, startSample: number, durationSamples: number): AudioClip {
   return {
     id,
-    startSample,
-    durationSamples,
-    offsetSamples: SAMPLE_RATE,
-    sourceDurationSamples: durationSamples + 2 * SAMPLE_RATE,
-    sampleRate: SAMPLE_RATE,
+    start: startSample / SAMPLE_RATE,
+    duration: durationSamples / SAMPLE_RATE,
+    offset: 1,
+    sourceDuration: (durationSamples + 2 * SAMPLE_RATE) / SAMPLE_RATE,
   } as AudioClip;
 }
 
@@ -149,7 +148,7 @@ describe('useClipDragHandlers', () => {
     act(() => hook.result.current.onDragMove(trimEvent(20)));
     hook.rerender();
 
-    expect(preview()?.startSample).toBe(SAMPLE_RATE + 20_000);
+    expect(preview()?.start).toBe((SAMPLE_RATE + 20_000) / SAMPLE_RATE);
     expect(hook.result.current.onDragStart).toBe(first.onDragStart);
     expect(hook.result.current.onDragMove).toBe(first.onDragMove);
     expect(hook.result.current.onDragEnd).toBe(first.onDragEnd);
@@ -169,12 +168,12 @@ describe('useClipDragHandlers', () => {
     expect(preview()).toEqual({
       trackId: 'track-1',
       clipId: 'b',
-      startSample: SAMPLE_RATE + 20_000,
-      offsetSamples: SAMPLE_RATE + 20_000,
-      durationSamples: SAMPLE_RATE - 20_000,
+      start: (SAMPLE_RATE + 20_000) / SAMPLE_RATE,
+      offset: (SAMPLE_RATE + 20_000) / SAMPLE_RATE,
+      duration: (SAMPLE_RATE - 20_000) / SAMPLE_RATE,
     });
     expect(tracks()).toBe(before);
-    expect(tracks()[0].clips[0].startSample).toBe(SAMPLE_RATE);
+    expect(tracks()[0].clips[0].start).toBe(1);
   });
 
   it('follows a neighbour that is replaced during the drag (undo mid-trim)', () => {
@@ -188,15 +187,13 @@ describe('useClipDragHandlers', () => {
     setTracks(
       tracks().map((track) => ({
         ...track,
-        clips: track.clips.map((c) =>
-          c.id === 'c' ? { ...c, startSample: 2.5 * SAMPLE_RATE } : c
-        ),
+        clips: track.clips.map((c) => (c.id === 'c' ? { ...c, start: 2.5 } : c)),
       }))
     );
     act(() => handlers.onDragMove(trimEvent(5000, {}, 'right')));
 
     const b = preview() as TrimPreview;
-    expect(b.startSample + b.durationSamples).toBe(2.5 * SAMPLE_RATE);
+    expect(b.start + b.duration).toBe(2.5);
   });
 
   // With a real arrangement `constrainTrimDelta` sorts the track on each move; this
@@ -224,12 +221,12 @@ describe('useClipDragHandlers', () => {
     act(() => handlers.onDragMove(trimEvent(10)));
     act(() => handlers.onDragEnd(trimEvent(10)));
     expect(engine.trimClip).toHaveBeenCalledTimes(1);
-    expect(engine.trimClip).toHaveBeenCalledWith('track-1', 'b', 'left', 10_000);
+    expect(engine.trimClip).toHaveBeenCalledWith('track-1', 'b', 'left', 10_000 / SAMPLE_RATE);
     expect(preview()).toBeNull();
 
     act(() => handlers.onDragStart(trimEvent(0)));
     act(() => handlers.onDragMove(trimEvent(30)));
-    expect(preview()?.startSample).toBe(SAMPLE_RATE + 30_000);
+    expect(preview()?.start).toBe((SAMPLE_RATE + 30_000) / SAMPLE_RATE);
     act(() => handlers.onDragEnd(trimEvent(30, { canceled: true })));
     expect(preview()).toBeNull();
     expect(engine.trimClip).toHaveBeenCalledTimes(1);

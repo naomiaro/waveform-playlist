@@ -8,18 +8,19 @@
  * step and a `statechange`, and `getState().tracks` still has the fields.
  */
 import { describe, it, expect } from 'vitest';
-import { createClip, createTrack, TRACK_VIEW_FIELDS } from '@waveform-playlist/core';
+import { createTrack, TRACK_VIEW_FIELDS } from '@waveform-playlist/core';
 import type { ArrangementTrack, ClipTrack } from '@waveform-playlist/core';
 import { EditorEngine } from '../EditorEngine';
 import { createArrangement } from '../arrangement';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import type { RecordingAdapterOptions } from './helpers/recordingAdapter';
+import { sampleClip } from './helpers/samples';
 
 const SAMPLE_RATE = 48000;
 
 function track(id: string): ClipTrack {
   const clip = {
-    ...createClip({
+    ...sampleClip({
       startSample: 0,
       durationSamples: SAMPLE_RATE,
       offsetSamples: 0,

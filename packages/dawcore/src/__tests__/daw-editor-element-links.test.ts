@@ -79,7 +79,7 @@ const firstClip = (editor: Editor) => editor.querySelector('daw-clip') as ClipEl
 const startOf = (editor: Editor, clipId: string) => {
   for (const t of editor._arrangement.getTracks()) {
     const c = t.clips.find((x) => x.id === clipId);
-    if (c) return 'startSample' in c ? c.startSample / 48000 : (c.start ?? 0);
+    if (c) return c.start ?? 0;
   }
   return undefined;
 };
@@ -102,7 +102,7 @@ describe('<daw-track> / <daw-clip> linked to the arrangement (#848)', () => {
     const editor = await setup(A);
     const el = firstTrack(editor);
     const clip = firstClip(editor);
-    editor._arrangement.moveClip(el.trackId, clip.clipId, 48000);
+    editor._arrangement.moveClip(el.trackId, clip.clipId, 1);
     expect(clip.start).toBe(1);
     expect(clip.getAttribute('start')).toBe('0');
   });

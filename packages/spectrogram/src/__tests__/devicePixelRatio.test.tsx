@@ -23,7 +23,7 @@ const fake = vi.hoisted(() => ({
   ratio: 1.25,
   registerCanvas: [] as string[],
   scrollContainerRef: { current: null },
-  view: { mono: false },
+  view: { mono: false, sampleRate: 48000 },
   zoom: { samplesPerPixel: 100 },
 }));
 

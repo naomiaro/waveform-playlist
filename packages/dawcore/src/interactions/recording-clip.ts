@@ -4,7 +4,11 @@
  */
 
 import type { PeakData } from '@waveform-playlist/core';
-import { carveTrackClipRange, createClip } from '@waveform-playlist/core';
+import {
+  carveTrackClipRange,
+  clipSourceSamples,
+  createClipFromSeconds,
+} from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type { PeakPipeline } from '../workers/peakPipeline';
 import type { DawErrorDetail, DawRecordingClipAddDetail, DawRecordingErrorDetail } from '../events';
@@ -34,11 +38,19 @@ export function addRecordedClip(
   host: RecordingClipHost,
   trackId: string,
   buf: AudioBuffer,
-  startSample: number,
-  durSamples: number,
-  offsetSamples = 0,
+  /** Where the take starts on the timeline, in seconds. */
+  start: number,
+  /** How much of `buf` is the take, in seconds. */
+  duration: number,
+  /** Where in `buf` the take starts (the latency to skip), in seconds. */
+  offset = 0,
   clipName?: string
 ) {
+  // The part of the buffer the take is, in the buffer's own samples.
+  const { offsetSamples, durationSamples: durSamples } = clipSourceSamples(
+    { offset, duration },
+    buf.sampleRate
+  );
   // Slice off latency samples so peaks and playback only cover the audible portion
   let trimmedBuf = buf;
   if (offsetSamples > 0 && offsetSamples < buf.length) {
@@ -54,11 +66,11 @@ export function addRecordedClip(
     trimmedBuf = trimmed;
   }
 
-  const clip = createClip({
+  const clip = createClipFromSeconds({
     audioBuffer: trimmedBuf,
-    startSample,
-    durationSamples: durSamples,
-    offsetSamples: 0, // offset already applied by slicing
+    start,
+    duration: durSamples / buf.sampleRate,
+    offset: 0, // offset already applied by slicing
     gain: 1,
     name: clipName ?? 'Recording',
   });
@@ -82,8 +94,8 @@ export function addRecordedClip(
       }
       host._peaksData = new Map(host._peaksData).set(clip.id, pd);
       // One undo step, in the function form so the track's loading clips
-      // stay. Punch-in replace (#579): the recorded clip owns [startSample,
-      // startSample + durSamples) — carve overlapped content out before
+      // stay. Punch-in replace (#579): the recorded clip owns [start,
+      // start + duration) — carve overlapped content out before
       // inserting (parity with the React provider), a clip still loading in
       // seconds (#859: clips do not overlap, and the arrangement refuses a
       // track whose clips do).
@@ -91,12 +103,7 @@ export function addRecordedClip(
         host._arrangement.updateTrack(trackId, (current) => ({
           ...current,
           clips: [
-            ...carveTrackClipRange(
-              current.clips,
-              startSample,
-              startSample + durSamples,
-              clip.sampleRate
-            ),
+            ...carveTrackClipRange(current.clips, clip.start, clip.start + clip.duration),
             clip,
           ],
         }));

@@ -6,7 +6,12 @@
  */
 
 import type { ArrangementTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
-import { isLoadingClip } from '@waveform-playlist/core';
+import {
+  clipDurationUnits,
+  clipTimeSeconds,
+  clipTimeUnits,
+  isLoadingClip,
+} from '@waveform-playlist/core';
 import {
   trackClipSpans,
   constrainClipDrag,
@@ -21,10 +26,10 @@ type AnyClip = AudioClip | LoadingClip;
 
 /** What an edit needs to know about time. */
 export interface ClipEditTime {
-  /** The tick of a sample position; undefined when there is no engine to convert with. */
-  tickAt(startSample: number): number | undefined;
-  /** The shortest this clip may be, in samples. */
-  minDuration(clip: AudioClip): number;
+  /** The tick of a time in seconds; undefined when there is no engine to convert with. */
+  tickAt(start: number): number | undefined;
+  /** The shortest a clip may be, in seconds. */
+  minDuration: number;
 }
 
 interface Found {
@@ -39,7 +44,7 @@ interface Found {
  * in it: the track's loaded clips and the spans of its loading clips (#859).
  */
 function neighboursOf(track: ArrangementTrack, clip: AudioClip) {
-  const sortedClips = trackClipSpans(track.clips, clip.sampleRate);
+  const sortedClips = trackClipSpans(track.clips);
   return { sortedClips, sortedIndex: sortedClips.indexOf(clip) };
 }
 
@@ -89,10 +94,10 @@ export function clipBounds(tracks: Tracks, trackId: string, clipId: string): Cli
   const clip = loadedClip(tracks, trackId, clipId);
   if (!clip) return null;
   return {
-    offsetSamples: clip.offsetSamples,
-    durationSamples: clip.durationSamples,
-    startSample: clip.startSample,
-    sourceDurationSamples: clip.sourceDurationSamples,
+    offset: clip.offset,
+    duration: clip.duration,
+    start: clip.start,
+    sourceDuration: clip.sourceDuration,
   };
 }
 
@@ -102,21 +107,14 @@ export function constrainTrim(
   trackId: string,
   clipId: string,
   boundary: 'left' | 'right',
-  deltaSamples: number,
+  delta: number,
   time: ClipEditTime
 ): number {
   const track = tracks.find((t) => t.id === trackId);
   const clip = loadedClip(tracks, trackId, clipId);
   if (!track || !clip) return 0;
   const { sortedClips, sortedIndex } = neighboursOf(track, clip);
-  return constrainBoundaryTrim(
-    clip,
-    deltaSamples,
-    boundary,
-    sortedClips,
-    sortedIndex,
-    time.minDuration(clip)
-  );
+  return constrainBoundaryTrim(clip, delta, boundary, sortedClips, sortedIndex, time.minDuration);
 }
 
 /** Move a clip. Null when it cannot move; otherwise the tracks and the delta applied. */
@@ -124,24 +122,26 @@ export function moveClip(
   tracks: Tracks,
   trackId: string,
   clipId: string,
-  deltaSamples: number,
+  delta: number,
   time: ClipEditTime
 ): { tracks: Tracks; delta: number } | null {
   const found = findClip(tracks, trackId, clipId, 'moveClip');
   if (!found) return null;
   const { track, clip, clipIndex } = found;
   const { sortedClips, sortedIndex } = neighboursOf(track, clip);
-  const delta = constrainClipDrag(clip, deltaSamples, sortedClips, sortedIndex);
-  if (delta === 0) return null;
+  const applied = constrainClipDrag(clip, delta, sortedClips, sortedIndex);
+  if (applied === 0) return null;
 
-  const startSample = Math.floor(clip.startSample + delta);
+  const start = clipTimeSeconds(clipTimeUnits(clip.start) + clipTimeUnits(applied));
+  // Every edit stores grid values, so the end moves by exactly the delta.
   const moved: AudioClip = {
     ...clip,
-    startSample,
-    startTick: clip.startTick !== undefined ? time.tickAt(startSample) : undefined,
+    start,
+    duration: clipTimeSeconds(clipDurationUnits(clip)),
+    startTick: clip.startTick !== undefined ? time.tickAt(start) : undefined,
   };
   const clips = track.clips.map((c, i) => (i === clipIndex ? moved : c));
-  return { tracks: withTrackClips(tracks, trackId, clips), delta };
+  return { tracks: withTrackClips(tracks, trackId, clips), delta: applied };
 }
 
 /** Trim one edge of a clip. Null when nothing changes. */
@@ -150,56 +150,60 @@ export function trimClip(
   trackId: string,
   clipId: string,
   boundary: 'left' | 'right',
-  deltaSamples: number,
+  delta: number,
   time: ClipEditTime
 ): Tracks | null {
   const found = findClip(tracks, trackId, clipId, 'trimClip');
   if (!found) return null;
   const { track, clip, clipIndex } = found;
-  const constrained = constrainTrim(tracks, trackId, clipId, boundary, deltaSamples, time);
+  const constrained = constrainTrim(tracks, trackId, clipId, boundary, delta, time);
   if (constrained === 0) return null;
 
+  const change = clipTimeUnits(constrained);
   let trimmed: AudioClip;
   if (boundary === 'left') {
-    const startSample = clip.startSample + constrained;
+    const start = clipTimeSeconds(clipTimeUnits(clip.start) + change);
     trimmed = {
       ...clip,
-      startSample,
-      startTick: clip.startTick !== undefined ? time.tickAt(startSample) : undefined,
-      offsetSamples: clip.offsetSamples + constrained,
-      durationSamples: clip.durationSamples - constrained,
+      start,
+      startTick: clip.startTick !== undefined ? time.tickAt(start) : undefined,
+      offset: clipTimeSeconds(clipTimeUnits(clip.offset) + change),
+      duration: clipTimeSeconds(clipDurationUnits(clip) - change),
     };
   } else {
-    trimmed = { ...clip, durationSamples: clip.durationSamples + constrained };
+    trimmed = {
+      ...clip,
+      start: clipTimeSeconds(clipTimeUnits(clip.start)),
+      duration: clipTimeSeconds(clipDurationUnits(clip) + change),
+    };
   }
   const clips = track.clips.map((c, i) => (i === clipIndex ? trimmed : c));
   return withTrackClips(tracks, trackId, clips);
 }
 
-/** Split a clip in two at a sample. Null (with a warning) when it cannot be split there. */
+/** Split a clip in two at a time in seconds. Null (with a warning) when it cannot be split there. */
 export function splitClip(
   tracks: Tracks,
   trackId: string,
   clipId: string,
-  atSample: number,
+  at: number,
   time: ClipEditTime
 ): Tracks | null {
   const found = findClip(tracks, trackId, clipId, 'splitClip');
   if (!found) return null;
   const { track, clip, clipIndex } = found;
-  const minDuration = time.minDuration(clip);
-  if (!canSplitAt(clip, atSample, minDuration)) {
+  if (!canSplitAt(clip, at, time.minDuration)) {
     console.warn(
-      `[waveform-playlist/engine] splitClip: cannot split clip "${clipId}" at sample ${atSample} ` +
-        `(clip range: ${clip.startSample}–${clip.startSample + clip.durationSamples}, minDuration: ${minDuration})`
+      `[waveform-playlist/engine] splitClip: cannot split clip "${clipId}" at ${at} s ` +
+        `(clip range: ${clip.start} s to ${clip.start + clip.duration} s, minDuration: ${time.minDuration} s)`
     );
     return null;
   }
 
-  const { left, right } = splitClipOp(clip, atSample);
+  const { left, right } = splitClipOp(clip, at);
   // Give the halves a startTick if the original had one
   const withTick = (half: AudioClip): AudioClip =>
-    clip.startTick !== undefined ? { ...half, startTick: time.tickAt(half.startSample) } : half;
+    clip.startTick !== undefined ? { ...half, startTick: time.tickAt(half.start) } : half;
   const clips: AnyClip[] = [...track.clips];
   clips.splice(clipIndex, 1, withTick(left), withTick(right));
   return withTrackClips(tracks, trackId, clips);

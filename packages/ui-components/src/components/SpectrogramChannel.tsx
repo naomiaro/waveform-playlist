@@ -74,7 +74,7 @@ export interface SpectrogramChannelProps {
    * it). A new value registers new canvases. Omitted: the clip's own.
    */
   offsetSamples?: number;
-  /** How much of the audio the drawn clip covers, in samples. See `offsetSamples`. */
+  /** How much of the audio the drawn clip covers, in samples of its audio buffer. See `offsetSamples`. */
   durationSamples?: number;
 }
 

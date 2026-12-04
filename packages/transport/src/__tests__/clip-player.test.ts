@@ -14,14 +14,21 @@ import type { Tick, Sample } from '../types';
 // 0.7s = 1344 ticks = 33600 samples
 // 2.0s = 3840 ticks = 96000 samples
 
-function makeClip(overrides: Partial<AudioClip> = {}): AudioClip {
+/** The cases count in samples at 48 kHz; a clip holds seconds. */
+interface ClipCase extends Partial<AudioClip> {
+  startSample?: number;
+  durationSamples?: number;
+  offsetSamples?: number;
+}
+
+function makeClip(overrides: ClipCase = {}): AudioClip {
+  const { startSample = 0, durationSamples = 48000, offsetSamples = 0, ...rest } = overrides;
   return {
     id: 'clip-1',
-    startSample: 0,
-    durationSamples: 48000,
-    offsetSamples: 0,
-    sampleRate: 48000,
-    sourceDurationSamples: 96000,
+    start: startSample / 48000,
+    duration: durationSamples / 48000,
+    offset: offsetSamples / 48000,
+    sourceDuration: 2,
     gain: 1,
     audioBuffer: {
       duration: 2,
@@ -32,7 +39,7 @@ function makeClip(overrides: Partial<AudioClip> = {}): AudioClip {
       copyFromChannel: vi.fn(),
       copyToChannel: vi.fn(),
     } as unknown as AudioBuffer,
-    ...overrides,
+    ...rest,
   };
 }
 
@@ -118,10 +125,10 @@ describe('ClipPlayer', () => {
     const events = player.generate(0 as Tick, 960 as Tick);
     expect(events.length).toBe(1);
     expect(events[0].tick).toBe(0);
-    expect(events[0].durationSamples).toBe(48000);
+    expect(events[0].duration).toBe(1);
   });
 
-  it('generate skips clips with durationSamples === 0', () => {
+  it('generate skips clips with a duration of 0', () => {
     const clip = makeClip({ durationSamples: 0 });
     const track = makeTrack([clip]);
     const trackNode = createMockTrackNode('track-1');
@@ -230,6 +237,48 @@ describe('ClipPlayer', () => {
     expect(events.length).toBe(0);
   });
 
+  it('a jump to the end of a clip starts nothing; a jump just before it starts the rest', () => {
+    // 0.1 + 0.2 is not 0.3 in doubles: the end is compared on the clip-time grid.
+    const clip = { ...makeClip(), start: 0.1, duration: 0.2, startTick: undefined };
+    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
+
+    player.onPositionJump(tempoMap.secondsToTicks(0.3));
+    expect(ctx.createBufferSource).not.toHaveBeenCalled();
+
+    player.onPositionJump(tempoMap.secondsToTicks(0.25));
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const source = (ctx.createBufferSource as any).mock.results[0].value;
+    const [, offset, duration] = source.start.mock.calls[0];
+    expect(offset).toBeCloseTo(0.15, 9);
+    expect(duration).toBeCloseTo(0.05, 9);
+  });
+
+  it('a clip whose tick is before the jump and whose start is just after it plays from its beginning', () => {
+    // The tick is the authority for "has started"; `start` is its cache and can lag a rounding.
+    const clip = { ...makeClip(), start: 0.5 + 1e-7, duration: 1, startTick: 959 };
+    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
+
+    player.onPositionJump(960 as Tick); // 0.5s
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const source = (ctx.createBufferSource as any).mock.results[0].value;
+    const [, offset, duration] = source.start.mock.calls[0];
+    expect(offset).toBe(0);
+    expect(duration).toBe(1);
+  });
+
+  it('an event carries the clip times in seconds, whatever the timeline rate', () => {
+    const clip = { ...makeClip(), start: 1 / 3, duration: 2 / 3, offset: 0.125 };
+    const slow = new SampleTimeline(44100);
+    slow.setTempoMap(tempoMap);
+    const player = new ClipPlayer(ctx, slow, tempoMap, (t) => t);
+    player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
+
+    const [event] = player.generate(0 as Tick, 1920 as Tick);
+    expect(event).toMatchObject({ start: 1 / 3, duration: 2 / 3, offset: 0.125 });
+  });
+
   it('does not re-generate for clips already playing (start before window)', () => {
     const clip = makeClip({
       startSample: 0,
@@ -264,7 +313,7 @@ describe('ClipPlayer', () => {
     const events = player.generate(0 as Tick, 384 as Tick);
     expect(events.length).toBe(1);
     // Duration should be clamped to 48000 samples (1s), not full 96000 (2s)
-    expect(events[0].durationSamples).toBe(48000);
+    expect(events[0].duration).toBe(1);
   });
 
   it('onPositionJump does not schedule clips starting exactly at the jump position', () => {
@@ -302,6 +351,18 @@ describe('ClipPlayer', () => {
 
     // Window [480, 1440) — clip at tick 960 should match
     const events = player.generate(480 as Tick, 1440 as Tick);
+    expect(events).toHaveLength(1);
+    expect(events[0].tick).toBe(960);
+  });
+
+  it('generate takes the tick of a clip without a startTick from its start', () => {
+    // 0.5 s at 120 bpm and 960 ppqn is tick 960.
+    const clip = { ...makeClip({ startSample: 24000 }), startTick: undefined };
+    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
+
+    expect(player.generate(0 as Tick, 960 as Tick)).toHaveLength(0);
+    const events = player.generate(960 as Tick, 1920 as Tick);
     expect(events).toHaveLength(1);
     expect(events[0].tick).toBe(960);
   });
@@ -375,12 +436,10 @@ describe('ClipPlayer', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Sample-rate unit regression tests: offsetSamples/durationSamples index the
-// BUFFER (its own rate); startSample and the loop boundary live on the
-// TIMELINE (the SampleTimeline rate); Fade.duration is SECONDS. These were
-// conflated when buffer rate == timeline rate — the default decodeAudioData
-// path — and silently wrong otherwise (e.g. a 48 kHz Opus on a 44.1 kHz
-// timeline started trimmed clips ~8.8% too deep).
+// A clip's times are seconds, so the buffer's rate and the timeline's rate
+// never meet: a 48 kHz buffer on a 44.1 kHz timeline starts and lasts what
+// the clip says. (With sample counts, a 48 kHz Opus on a 44.1 kHz timeline
+// once started trimmed clips ~8.8% too deep.)
 // ---------------------------------------------------------------------------
 describe('ClipPlayer sample-rate domains', () => {
   function make441Setup() {
@@ -391,9 +450,8 @@ describe('ClipPlayer sample-rate domains', () => {
     return { ctx, tempoMap, sampleTimeline };
   }
 
-  function make48kBufferClip(overrides: Partial<AudioClip> = {}): AudioClip {
+  function make48kBufferClip(overrides: ClipCase = {}): AudioClip {
     return makeClip({
-      sampleRate: 48000,
       audioBuffer: {
         duration: 2,
         length: 96000,
@@ -407,10 +465,9 @@ describe('ClipPlayer sample-rate domains', () => {
     });
   }
 
-  it('consume divides offset/duration by the BUFFER rate, not the timeline rate', () => {
+  it('consume starts a 48 kHz buffer on a 44.1 kHz timeline at the clip offset and for its duration', () => {
     const { ctx, tempoMap, sampleTimeline } = make441Setup();
-    // 1s trim offset and 1s duration, expressed in 48 kHz buffer samples,
-    // played on a 44.1 kHz timeline.
+    // 1s trim offset and 1s duration, played on a 44.1 kHz timeline.
     const clip = make48kBufferClip({
       startSample: 0,
       offsetSamples: 48000,
@@ -425,13 +482,11 @@ describe('ClipPlayer sample-rate domains', () => {
 
     const source = (ctx.createBufferSource as any).mock.results[0].value;
     const [, offset, duration] = source.start.mock.calls[0];
-    // 48000 buffer samples at 48 kHz = exactly 1 second. Dividing by the
-    // timeline rate would give 48000/44100 = 1.0884s — too deep / too long.
     expect(offset).toBeCloseTo(1.0, 9);
     expect(duration).toBeCloseTo(1.0, 9);
   });
 
-  it('onPositionJump converts the timeline offset into buffer samples', () => {
+  it('onPositionJump on a 44.1 kHz timeline starts a 48 kHz buffer at the elapsed seconds', () => {
     const { ctx, tempoMap, sampleTimeline } = make441Setup();
     // Clip at timeline 0, 2s of 48 kHz audio (96000 buffer samples).
     const clip = make48kBufferClip({
@@ -447,8 +502,7 @@ describe('ClipPlayer sample-rate domains', () => {
 
     const source = (ctx.createBufferSource as any).mock.results[0].value;
     const [, offset, duration] = source.start.mock.calls[0];
-    // 1s into the clip = 48000 BUFFER samples of offset (not 44100), and
-    // 1s remains of the 2s clip.
+    // 1s into the clip, and 1s remains of the 2s clip.
     expect(offset).toBeCloseTo(1.0, 4);
     expect(duration).toBeCloseTo(1.0, 4);
   });
@@ -593,14 +647,13 @@ describe('ClipPlayer fades', () => {
   // Fade lengths and the elapsed part are TIMELINE samples; the clip's
   // lengths are BUFFER samples. Only two different rates can tell them apart.
   describe('a 48 kHz buffer on a 44.1 kHz timeline', () => {
-    function setup441(clip: Partial<AudioClip>) {
+    function setup441(clip: ClipCase) {
       const ctx = createMockAudioContext(44100);
       const tempoMap = new TempoMap(960, 120);
       const sampleTimeline = new SampleTimeline(44100);
       sampleTimeline.setTempoMap(tempoMap);
       const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
       const full = makeClip({
-        sampleRate: 48000,
         startSample: 0,
         durationSamples: 96000, // 2s of 48 kHz audio
         ...clip,
@@ -654,13 +707,13 @@ describe('ClipPlayer fades', () => {
       clipId: clip.id,
       audioBuffer: clip.audioBuffer as AudioBuffer,
       tick: 1920 as Tick, // 1s
-      startSample: 48000 as Sample,
-      offsetSamples: 48000 as Sample,
-      durationSamples: 48000 as Sample, // 1s remains
+      start: 1,
+      offset: 1,
+      duration: 1, // 1s remains
       gain: 1,
-      fadeInDurationSamples: 0 as Sample,
-      fadeOutDurationSamples: 24000 as Sample, // 0.5s
-      clipElapsedSamples: 48000 as Sample,
+      fadeInDuration: 0,
+      fadeOutDuration: 0.5,
+      clipElapsed: 1,
     });
 
     // A 2s clip: the fade-out runs from 1.5s to 2s of it, 0.5s after this start.

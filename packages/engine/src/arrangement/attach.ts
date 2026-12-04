@@ -15,7 +15,7 @@
  * `recordingTrackIds`, `undoLimit`,
  * the two version counters) and the internal `onChange(listener)` (with the
  * `ArrangementChange` and `ArrangementVersions` shapes of this version)
- * and `recomputeStartSamples()`. A change to any of that needs a
+ * and `recomputeStarts()`. A change to any of that needs a
  * new key, so that copies which do not agree refuse each other instead of
  * misreading each other.
  *
@@ -30,6 +30,10 @@
  * written into every saved state; `inTransaction` (read by a host, not by
  * the engine).
  *
+ * v5 (#913): clip times are seconds (`start`, `duration`, `offset`,
+ * `sourceDuration`), the edit methods take seconds, the time base has no
+ * sample rate, and `recomputeStarts()` replaces `recomputeStartSamples()`.
+ *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument
  * works with either copy.
@@ -38,15 +42,14 @@
 import type { Arrangement } from './types';
 
 export const ARRANGEMENT_ATTACH_DECODE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/attach-decode/v4'
+  '@waveform-playlist/engine/arrangement/attach-decode/v5'
 );
 export const ARRANGEMENT_ATTACH_TIME_BASE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/time-base/v4'
+  '@waveform-playlist/engine/arrangement/time-base/v5'
 );
 
 /** How the arrangement converts time. The engine provides it from its adapter and tempo. */
 export interface ArrangementTimeBase {
-  sampleRate: number;
   /** The unit of the ticks this time base converts to and from: ticks per quarter note. */
   ppqn: number;
   secondsToTicks(seconds: number): number;

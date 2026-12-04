@@ -12,13 +12,15 @@ const TRACK_COUNT = 7;
 const SPP = 1024; // samples-per-pixel of multiclip.html
 const TRACK = 'HiHat'; // one clip, room to its right
 
+/** A clip as the engine holds it: its times are seconds. */
 interface EngineClip {
   id: string;
-  startSample: number;
-  durationSamples: number;
+  start: number;
+  duration: number;
 }
 interface EditorProbe {
   shadowRoot: ShadowRoot | null;
+  effectiveSampleRate: number;
   canUndo: boolean;
   tracks: Array<{ name: string }>;
   engine: {
@@ -29,12 +31,18 @@ interface EditorProbe {
   } | null;
 }
 
-/** The track's first clip as the engine holds it. */
+/** The track's first clip as the engine holds it, in samples of the editor's view. */
 const engineClip = (page: Page, name = TRACK) =>
   page.evaluate((trackName) => {
     const editor = document.querySelector('daw-editor') as unknown as EditorProbe;
     const clip = editor.engine?.getState().tracks.find((t) => t.name === trackName)?.clips[0];
-    return clip ? { ...clip } : null;
+    if (!clip) return null;
+    const rate = editor.effectiveSampleRate;
+    return {
+      id: clip.id,
+      startSample: Math.round(clip.start * rate),
+      durationSamples: Math.round(clip.duration * rate),
+    };
   }, name);
 
 const startPx = async (page: Page) => Math.round((await engineClip(page))!.startSample / SPP);

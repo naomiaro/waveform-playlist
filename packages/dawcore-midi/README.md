@@ -40,7 +40,6 @@ Note timings are in seconds, already tempo-adjusted by `@tonejs/midi`. Tracks wi
 ```tsx
 import { useEffect, useState } from 'react';
 import { loadMidiTracks } from '@dawcore/midi';
-import { getGlobalAudioContext } from '@waveform-playlist/playout';
 import { WebAudioProvider, useCreateArrangement } from '@waveform-playlist/browser';
 
 function MidiPlaylist() {
@@ -51,10 +50,7 @@ function MidiPlaylist() {
 
   useEffect(() => {
     const controller = new AbortController();
-    loadMidiTracks('/music/song.mid', {
-      sampleRate: getGlobalAudioContext().sampleRate,
-      signal: controller.signal,
-    })
+    loadMidiTracks('/music/song.mid', { signal: controller.signal })
       .then((tracks) => {
         if (arrangement.getTracks().length === 0) {
           // What the app adds is not an undo step
@@ -81,18 +77,17 @@ function MidiPlaylist() {
 }
 ```
 
-`sampleRate` positions the clips in samples: pass the rate of the `AudioContext` the playlist plays on (with the default Tone.js adapter, `getGlobalAudioContext().sampleRate` from `@waveform-playlist/playout`, as here). A fixed number is wrong on hardware that runs at another rate: the provider's `sampleRate` prop only requests a rate. Playing the notes (piano roll, SoundFont or PolySynth) is `@waveform-playlist/browser` with `@waveform-playlist/playout`; see the MIDI guide.
+The clips' times are seconds, so no sample rate is passed and the tracks play on any hardware. Playing the notes (piano roll, SoundFont or PolySynth) is `@waveform-playlist/browser` with `@waveform-playlist/playout`; see the MIDI guide.
 
 ## API
 
 - `parseMidiFile(data: ArrayBuffer, options?)` — parse MIDI data into `ParsedMidi`
 - `parseMidiUrl(url: string, options?, signal?)` — fetch and parse a `.mid` URL
 - Options: `{ flatten?: boolean }` — merge all MIDI tracks into a single track
-- `loadMidiTracks(src: string | File | Blob, options: LoadMidiTracksOptions)` — a file as `kind: 'midi'` tracks:
+- `loadMidiTracks(src: string | File | Blob, options?: LoadMidiTracksOptions)` — a file as `kind: 'midi'` tracks:
 
 ```typescript
 interface LoadMidiTracksOptions {
-  sampleRate: number; // required — pass AudioContext.sampleRate; a positive finite number
   flatten?: boolean; // merge all tracks in the file into one ClipTrack (default false)
   start?: number; // clip position on timeline, in seconds, 0 or more (default 0)
   duration?: number; // clip duration in seconds, above 0 (default: end of the track's last note)

@@ -15,6 +15,8 @@ import {
   tick,
 } from './helpers/editor-harness';
 import type { Arrangement } from '@waveform-playlist/engine';
+import { toSamples } from './helpers/samples';
+import { isLoadingClip } from '@waveform-playlist/core';
 
 beforeAll(async () => {
   await import('../elements/daw-editor');
@@ -67,7 +69,7 @@ const TWO_TRACKS =
 function startOf(editor: Editor, clipId: string): number | undefined {
   for (const t of editor._arrangement.getTracks()) {
     const c = t.clips.find((x) => x.id === clipId);
-    if (c && 'startSample' in c) return c.startSample;
+    if (c && !isLoadingClip(c)) return toSamples(c.start, SR);
   }
   return undefined;
 }
@@ -109,7 +111,7 @@ describe('<daw-editor> an outside change cancels a drag (#848)', () => {
     await settle(editor as never);
     const [a] = clipIds(editor);
     const trackId = editor._arrangement.getTracks()[0].id;
-    editor._arrangement.moveClip(trackId, a, 12000);
+    editor._arrangement.moveClip(trackId, a, 12000 / SR);
     await dragClip(editor, a, 10);
     editor._arrangement.undo();
     expect(editor._clipPointer.isDragging).toBe(false);
@@ -175,6 +177,6 @@ describe('<daw-editor> an outside change cancels a drag (#848)', () => {
     await dragClip(editor, a, 10);
     timeline(editor).dispatchEvent(pe('pointerup', 110));
     expect(startOf(editor, a)).toBe(10 * 1024);
-    expect(moves).toEqual([expect.objectContaining({ clipId: a, deltaSamples: 10 * 1024 })]);
+    expect(moves).toEqual([expect.objectContaining({ clipId: a, delta: (10 * 1024) / SR })]);
   });
 });

@@ -34,11 +34,10 @@ function makeBuffer(channels = 1): AudioBuffer {
 function makeClip(id: string, overrides: Partial<AudioClip> = {}): AudioClip {
   return {
     id,
-    startSample: 0,
-    durationSamples: SCALE * 40,
-    offsetSamples: 0,
-    sampleRate: SAMPLE_RATE,
-    sourceDurationSamples: SCALE * 400,
+    start: 0,
+    duration: (SCALE * 40) / SAMPLE_RATE,
+    offset: 0,
+    sourceDuration: (SCALE * 400) / SAMPLE_RATE,
     gain: 1,
     ...overrides,
   } as AudioClip;
@@ -48,7 +47,7 @@ function makeTrack(id: string, clips: AudioClip[]): ClipTrack {
   return { id, name: id, clips, muted: false, soloed: false, volume: 1, pan: 0 } as ClipTrack;
 }
 
-const OPTIONS = { samplesPerPixel: 1024, mono: false };
+const OPTIONS = { samplesPerPixel: 1024, sampleRate: SAMPLE_RATE, mono: false };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -91,7 +90,7 @@ describe('derivePeaks', () => {
     const generated = makeWaveformData(400);
     const getGeneratedWaveformData = () => generated;
     const a = makeClip('a', { audioBuffer: buffer });
-    const b = makeClip('b', { audioBuffer: buffer, startSample: SCALE * 100 });
+    const b = makeClip('b', { audioBuffer: buffer, start: (SCALE * 100) / SAMPLE_RATE });
     const c = makeClip('c', { audioBuffer: buffer });
     const first = derivePeaks(
       [makeTrack('t1', [a, b]), makeTrack('t2', [c])],
@@ -99,7 +98,7 @@ describe('derivePeaks', () => {
       EMPTY_PEAKS_CACHE
     );
 
-    const trimmed = { ...a, durationSamples: SCALE * 20 };
+    const trimmed = { ...a, duration: (SCALE * 20) / SAMPLE_RATE };
     const second = derivePeaks(
       [makeTrack('t1', [trimmed, b]), makeTrack('t2', [c])],
       { ...OPTIONS, getGeneratedWaveformData },
@@ -126,7 +125,7 @@ describe('derivePeaks', () => {
       EMPTY_PEAKS_CACHE
     );
 
-    const moved = { ...a, startSample: SCALE * 8 };
+    const moved = { ...a, start: (SCALE * 8) / SAMPLE_RATE };
     const second = derivePeaks(
       [makeTrack('t1', [moved])],
       { ...OPTIONS, getGeneratedWaveformData },
@@ -146,7 +145,7 @@ describe('derivePeaks', () => {
 
     const zoomed = derivePeaks(
       tracks,
-      { samplesPerPixel: 2048, mono: false, getGeneratedWaveformData },
+      { samplesPerPixel: 2048, sampleRate: SAMPLE_RATE, mono: false, getGeneratedWaveformData },
       first
     );
     expect(zoomed.result[0][0].peaks).not.toBe(first.result[0][0].peaks);
@@ -154,7 +153,7 @@ describe('derivePeaks', () => {
 
     const mono = derivePeaks(
       tracks,
-      { samplesPerPixel: 1024, mono: true, getGeneratedWaveformData },
+      { samplesPerPixel: 1024, sampleRate: SAMPLE_RATE, mono: true, getGeneratedWaveformData },
       first
     );
     expect(mono.result[0][0].peaks).not.toBe(first.result[0][0].peaks);
@@ -200,12 +199,17 @@ describe('derivePeaks', () => {
     expect(second.result).toBe(first.result);
   });
 
-  it('converts offsets when the waveformData sample rate differs from the clip', () => {
+  it('converts offsets when the waveformData sample rate differs from the view', () => {
     const own = makeWaveformData(400, 44100);
-    const clip = makeClip('a', { waveformData: own, durationSamples: 48000, sampleRate: 48000 });
+    const clip = makeClip('a', { waveformData: own, duration: 1 });
     const { result } = derivePeaks(
       [makeTrack('t1', [clip])],
-      { samplesPerPixel: 1024, mono: false, getGeneratedWaveformData: () => undefined },
+      {
+        samplesPerPixel: 1024,
+        sampleRate: SAMPLE_RATE,
+        mono: false,
+        getGeneratedWaveformData: () => undefined,
+      },
       EMPTY_PEAKS_CACHE
     );
     // One second of audio at 48000 Hz and 1024 samples per pixel is ~47 px.
@@ -215,7 +219,7 @@ describe('derivePeaks', () => {
 
   it('gives a MIDI clip empty peaks as wide as the clip', () => {
     const clip = makeClip('m', {
-      durationSamples: 10240,
+      duration: 10240 / SAMPLE_RATE,
       midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.1, velocity: 1 }],
     } as Partial<AudioClip>);
     const { result } = derivePeaks(
@@ -265,5 +269,54 @@ describe('derivePeaks', () => {
     const second = derivePeaks(tracks, options, first);
     expect(second.result).toBe(first.result);
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  // #913: a clip holds seconds; the record's samples are derived, the
+  // timeline's at the view's rate and the source's at the buffer's.
+  it("derives timeline samples at the view's rate and source samples at the buffer's", () => {
+    const buffer = { numberOfChannels: 1, sampleRate: 44100 } as unknown as AudioBuffer;
+    const clip = makeClip('a', { audioBuffer: buffer, start: 1, duration: 2, offset: 0.5 });
+    const { result } = derivePeaks(
+      [makeTrack('t1', [clip])],
+      { ...OPTIONS, getGeneratedWaveformData: () => undefined },
+      EMPTY_PEAKS_CACHE
+    );
+    const record = result[0][0];
+    expect(record.startSample).toBe(48000);
+    expect(record.durationSamples).toBe(96000);
+    expect(record.sampleRate).toBe(44100);
+    expect(record.offsetSamples).toBe(22050);
+    expect(record.sourceSamples).toBe(88200);
+  });
+
+  it('fills the box of a clip whose buffer is at another rate than the view', () => {
+    // 400 bins of 256 samples at 44100: the worker's data for a 44100 buffer.
+    const buffer = { numberOfChannels: 1, sampleRate: 44100 } as unknown as AudioBuffer;
+    const generated = makeWaveformData(400, 44100);
+    const clip = makeClip('a', { audioBuffer: buffer, start: 0, duration: 1, offset: 0 });
+    const { result } = derivePeaks(
+      [makeTrack('t1', [clip])],
+      { ...OPTIONS, getGeneratedWaveformData: () => generated },
+      EMPTY_PEAKS_CACHE
+    );
+    // One second on a 48000 view at 1024 samples per pixel is 46.875 px.
+    expect(result[0][0].peaks.length).toBeGreaterThanOrEqual(46);
+    expect(result[0][0].peaks.length).toBeLessThanOrEqual(48);
+  });
+
+  it('clips that touch in seconds have boxes that touch, at 44100 and at 48000', () => {
+    const a = makeClip('a', { start: 0.1000113, duration: 0.3333333 });
+    const b = makeClip('b', { start: 0.1000113 + 0.3333333, duration: 0.7777777 });
+    const c = makeClip('c', { start: 0.1000113 + 0.3333333 + 0.7777777, duration: 0.25 });
+    for (const sampleRate of [44100, 48000]) {
+      const { result } = derivePeaks(
+        [makeTrack('t1', [a, b, c])],
+        { ...OPTIONS, sampleRate, getGeneratedWaveformData: () => undefined },
+        EMPTY_PEAKS_CACHE
+      );
+      const [ra, rb, rc] = result[0];
+      expect(ra.startSample + ra.durationSamples).toBe(rb.startSample);
+      expect(rb.startSample + rb.durationSamples).toBe(rc.startSample);
+    }
   });
 });

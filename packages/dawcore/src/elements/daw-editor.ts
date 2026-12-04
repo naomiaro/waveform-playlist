@@ -32,7 +32,11 @@ import { isDomClip, normalizeRenderMode, trackDescriptorRenderMode } from '../ty
 import {
   createMixerGesture,
   clipPixelWidth,
-  durationSamplesFromSeconds,
+  clipEndUnits,
+  clipSourceSamples,
+  clipTimeSeconds,
+  clipTimeUnits,
+  clipTimelineSamples,
   isDecidedPanLaw,
   isLoadingClip,
   trackKind,
@@ -585,8 +589,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       trackId,
       channelData,
       sampleRate: buffer.sampleRate,
-      durationSamples: clip.durationSamples,
-      offsetSamples: clip.offsetSamples,
+      // The part of the buffer the clip plays, in the buffer's own samples.
+      ...clipSourceSamples(clip, buffer.sampleRate),
     });
   }
   @property({ type: String, attribute: 'scale-mode' })
@@ -711,7 +715,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /**
    * Sample rate: the adapter's AudioContext rate. Without an adapter (after a
-   * disconnect let it go), the rate of the loaded clips the arrangement holds,
+   * disconnect let it go), the rate of the audio the arrangement's clips hold,
    * else 48000. Decoded audio is at the context's rate, so the two agree.
    */
   get sampleRate(): number {
@@ -720,7 +724,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _loadedClipSampleRate(): number | null {
     for (const track of this._arrangement.getTracks()) {
       for (const clip of track.clips) {
-        if ('sampleRate' in clip && typeof clip.sampleRate === 'number') return clip.sampleRate;
+        const rate = isLoadingClip(clip) ? undefined : clip.audioBuffer?.sampleRate;
+        if (typeof rate === 'number') return rate;
       }
     }
     return null;
@@ -1250,16 +1255,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   get renderSamplesPerPixel() {
     return this._renderSpp;
   }
-  /** Re-extract peaks for a clip at new offset/duration from cached WaveformData. */
-  reextractClipPeaks(
-    clipId: string,
-    offsetSamples: number,
-    durationSamples: number
-  ): PeakData | null {
+  /**
+   * Re-extract peaks for a clip at a new offset and duration (seconds of its
+   * audio) from cached WaveformData.
+   */
+  reextractClipPeaks(clipId: string, offset: number, duration: number): PeakData | null {
     const buf = this._clipBuffers.get(clipId);
     if (!buf) return null;
     const singleClipBuffers = new Map([[clipId, buf]]);
-    const singleClipOffsets = new Map([[clipId, { offsetSamples, durationSamples }]]);
+    const singleClipOffsets = new Map([
+      [clipId, clipSourceSamples({ offset, duration }, buf.sampleRate)],
+    ]);
     const result = this._peakPipeline.reextractPeaks(
       singleClipBuffers,
       this._renderSpp,
@@ -1660,10 +1666,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         el as DawClipElement,
       ])
     );
-    const sr = this.effectiveSampleRate;
     const clips: ClipDescriptor[] = track.clips.map((clip) => {
       const el = clipEls.get(clip.id);
-      const times = clipSeconds(clip, sr);
+      const times = clipSeconds(clip);
       const midi = isLoadingClip(clip) ? null : clip;
       const base = {
         src: typeof clip.src === 'string' ? clip.src : '',
@@ -1864,7 +1869,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (!clip) return null;
     const midi = isLoadingClip(clip) ? null : clip;
     return {
-      ...clipSeconds(clip, this.effectiveSampleRate),
+      ...clipSeconds(clip),
       gain: clip.gain ?? 1,
       name: clip.name ?? '',
       midiNotes: midi?.midiNotes ?? null,
@@ -3030,9 +3035,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       clipIsMidi,
       clipDesc.name || clipDesc.src || clipDesc.clipId
     );
-    const clip = clipIsMidi
-      ? buildMidiClip(clipDesc, this.effectiveSampleRate)
-      : buildLoadingClip(clipDesc);
+    const clip = clipIsMidi ? buildMidiClip(clipDesc) : buildLoadingClip(clipDesc);
     if (!clipIsMidi) this._announcer.expectClip(clipDesc.clipId);
     try {
       if (kindError) throw kindError;
@@ -3152,7 +3155,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       return;
     }
     const oldClip = loadedClip;
-    const sr = oldClip.sampleRate ?? this.effectiveSampleRate;
+    // Times are compared on the clip-time grid: a time the element declares
+    // and the time the arrangement holds are the same when they share a unit.
+    const sameTime = (a: number, b: number) => clipTimeUnits(a) === clipTimeUnits(b);
 
     // MIDI clips: rebuild the clip when notes/channel/program change. Detect
     // MIDI by either current or previous state being MIDI. oldClip.midiNotes
@@ -3184,11 +3189,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         clipEl.midiNotes === oldClip.midiNotes &&
         (clipEl.midiChannel ?? undefined) === oldClip.midiChannel &&
         (clipEl.midiProgram ?? undefined) === oldClip.midiProgram &&
-        Math.round(clipEl.start * sr) === oldClip.startSample &&
-        Math.round(clipEl.offset * sr) === oldClip.offsetSamples &&
-        (clipEl.duration <= 0 ||
-          durationSamplesFromSeconds(clipEl.start, clipEl.duration, sr) ===
-            oldClip.durationSamples) &&
+        sameTime(clipEl.start, oldClip.start) &&
+        sameTime(clipEl.offset, oldClip.offset) &&
+        (clipEl.duration <= 0 || sameTime(clipEl.duration, oldClip.duration)) &&
         clipEl.gain === (oldClip.gain ?? 1) &&
         (clipEl.name || oldClip.name) === oldClip.name
       ) {
@@ -3198,19 +3201,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       const noteSpanSeconds = notes.length
         ? notes.reduce((max, n) => Math.max(max, n.time + n.duration), 0)
         : 0;
-      const sourceDurationSamples = Math.ceil(Math.max(noteSpanSeconds, clipEl.duration, 1) * sr);
-      const requestedDurationSamples =
-        clipEl.duration > 0
-          ? durationSamplesFromSeconds(clipEl.start, clipEl.duration, sr)
-          : sourceDurationSamples;
+      const sourceDuration = Math.max(noteSpanSeconds, clipEl.duration, 1);
 
       const updatedClip: AudioClip = {
         ...oldClip,
         audioBuffer: undefined,
-        startSample: Math.round(clipEl.start * sr),
-        offsetSamples: Math.round(clipEl.offset * sr),
-        durationSamples: requestedDurationSamples,
-        sourceDurationSamples,
+        start: clipEl.start,
+        offset: clipEl.offset,
+        duration: clipEl.duration > 0 ? clipEl.duration : sourceDuration,
+        sourceDuration,
         gain: clipEl.gain,
         name: clipEl.name || oldClip.name,
         midiNotes: notes,
@@ -3223,39 +3222,32 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       return;
     }
 
-    const newStartSample = Math.round(clipEl.start * sr);
-    // The rounded end minus the rounded start (#859), as at entry.
-    const newDurationSamples =
-      clipEl.duration > 0
-        ? durationSamplesFromSeconds(clipEl.start, clipEl.duration, sr)
-        : oldClip.durationSamples;
-    const newOffsetSamples = Math.round(clipEl.offset * sr);
+    const newDuration = clipEl.duration > 0 ? clipEl.duration : oldClip.duration;
+    // The value the arrangement holds already changes nothing (#848).
+    const boundsChanged =
+      !sameTime(clipEl.offset, oldClip.offset) || !sameTime(newDuration, oldClip.duration);
     const updatedClip = {
       ...oldClip,
-      startSample: newStartSample,
-      durationSamples: newDurationSamples,
-      offsetSamples: newOffsetSamples,
+      start: clipEl.start,
+      duration: newDuration,
+      offset: clipEl.offset,
       gain: clipEl.gain,
       name: clipEl.name || oldClip.name,
     };
-    // The value the arrangement holds already changes nothing (#848).
     if (
-      newStartSample === oldClip.startSample &&
-      newDurationSamples === oldClip.durationSamples &&
-      newOffsetSamples === oldClip.offsetSamples &&
+      sameTime(clipEl.start, oldClip.start) &&
+      !boundsChanged &&
       updatedClip.gain === (oldClip.gain ?? 1) &&
       updatedClip.name === oldClip.name
     ) {
       return;
     }
-    const boundsChanged =
-      oldClip.offsetSamples !== newOffsetSamples || oldClip.durationSamples !== newDurationSamples;
     if (boundsChanged) {
-      this._clipOffsets.set(clipId, {
-        offsetSamples: newOffsetSamples,
-        durationSamples: newDurationSamples,
-      });
-      const peaks = this.reextractClipPeaks(clipId, newOffsetSamples, newDurationSamples);
+      const buffer = this._clipBuffers.get(clipId);
+      if (buffer) {
+        this._clipOffsets.set(clipId, clipSourceSamples(updatedClip, buffer.sampleRate));
+      }
+      const peaks = this.reextractClipPeaks(clipId, updatedClip.offset, updatedClip.duration);
       if (peaks) {
         this._peaksData = new Map(this._peaksData).set(clipId, peaks);
       }
@@ -3474,8 +3466,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /**
    * Enter the queued tracks into the arrangement, in DOM order. Without an
-   * engine they wait (the sample rate of a MIDI clip comes from the
-   * adapter); the engine's build flushes again. What the page or its script
+   * engine they wait; the engine's build flushes again. What the page or its script
    * adds (a `<daw-track>`, `addTrack()`) is not an undo step (#994): no
    * Undo takes it out. The tracks of one user call (a drop, `loadFiles()`,
    * `loadMidi()`) are one undo step together.
@@ -3556,12 +3547,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const descriptor = this._pendingDescriptor(trackId);
     if (!descriptor || this._isEntered(trackId)) return false;
     const el = this._trackElements.get(trackId);
-    const built = buildArrangementTrack(
-      trackId,
-      descriptor,
-      this._mixOf(trackId),
-      this.effectiveSampleRate,
-      (clipId) => this._heldElsewhere(trackId, clipId)
+    const built = buildArrangementTrack(trackId, descriptor, this._mixOf(trackId), (clipId) =>
+      this._heldElsewhere(trackId, clipId)
     );
     // From here the arrangement holds it; the editor keeps only what the
     // arrangement has no field for (#848 PR 3).
@@ -3674,12 +3661,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _replaceShorthandClips(trackId: string, trackEl: DawTrackElement): void {
     const descriptor = this._readTrackDescriptor(trackEl);
     if (!this._isEntered(trackId) || descriptor.clips.some(isDomClip)) return;
-    const built = buildArrangementTrack(
-      trackId,
-      descriptor,
-      DEFAULT_TRACK_MIX,
-      this.effectiveSampleRate
-    );
+    const built = buildArrangementTrack(trackId, descriptor, DEFAULT_TRACK_MIX);
     const extras = this._extras.get(trackId);
     if (extras) {
       this._extras = new Map(this._extras).set(trackId, {
@@ -3905,12 +3887,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * peaks), so the timeline is as wide as what is drawn (#848).
    */
   _recomputeDuration() {
-    const sr = this.effectiveSampleRate;
-    let maxSample = 0;
+    // Ends are compared on the clip-time grid, as every clip time is.
+    let end = 0;
     for (const track of this._loadedTracks()) {
       for (const clip of track.clips) {
-        const endSample = clip.startSample + clip.durationSamples;
-        if (endSample > maxSample) maxSample = endSample;
+        end = Math.max(end, clipEndUnits(clip));
       }
     }
     for (const track of this._arrangement.getTracks()) {
@@ -3918,10 +3899,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         if (!isLoadingClip(clip)) continue;
         const seconds = this._placeholderSeconds(clip);
         if (seconds === null) continue;
-        maxSample = Math.max(maxSample, Math.round(((clip.start ?? 0) + seconds) * sr));
+        end = Math.max(end, clipTimeUnits((clip.start ?? 0) + seconds));
       }
     }
-    this._duration = maxSample / sr;
+    this._duration = clipTimeSeconds(end);
   }
   /** How long a loading clip is drawn: its duration, else what its `.dat` peaks cover; null when unknown. */
   private _placeholderSeconds(clip: LoadingClip): number | null {
@@ -5025,7 +5006,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   splitAtPlayhead(): boolean {
     return performSplitAtPlayhead({
       selectedTrackId: this._selectedTrackId,
-      effectiveSampleRate: this.effectiveSampleRate,
       currentTime: this.currentTime,
       isPlaying: this._isPlaying,
       engine: this._engine,
@@ -5117,12 +5097,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   _addRecordedClip(
     trackId: string,
     buf: AudioBuffer,
-    startSample: number,
-    durSamples: number,
-    offsetSamples = 0,
+    start: number,
+    duration: number,
+    offset = 0,
     clipName?: string
   ) {
-    addRecordedClip(this, trackId, buf, startSample, durSamples, offsetSamples, clipName);
+    addRecordedClip(this, trackId, buf, start, duration, offset, clipName);
   }
   // --- RecordingHost bridge methods for cross-context worklet support ---
   // These delegate to the adapter's context type (native or standardized-audio-context).
@@ -5187,12 +5167,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * so the take would visibly jump sideways on finalization (drift grows
    * with distance from t=0; CLAUDE.md live-preview parity invariant). */
   private _previewPosition(
-    startSample: number,
+    /** Where the take starts, in seconds. */
+    startSec: number,
+    /** The samples of it heard so far, at the editor's rate. */
     audibleSamples: number
   ): { left: number; width: number } {
+    const sr = this.effectiveSampleRate;
     if (this.scaleMode === 'beats') {
-      const sr = this.effectiveSampleRate;
-      const startSec = startSample / sr;
       const startTick = this._secondsToTicks(startSec);
       const endTick = this._secondsToTicks(startSec + audibleSamples / sr);
       const left = Math.round(startTick / this.ticksPerPixel);
@@ -5200,7 +5181,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     const renderSpp = this._renderSpp;
     return {
-      left: Math.floor(startSample / renderSpp),
+      left: Math.floor(Math.round(startSec * sr) / renderSpp),
       width: Math.floor(audibleSamples / renderSpp),
     };
   }
@@ -5209,12 +5190,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const rs = this._recordingController.getSession(trackId);
     if (!rs) return '';
     // Skip latency samples in the preview — they'll be sliced on finalization.
-    // Position stays at startSample (same as finalized clip).
+    // Position stays at the take's start (same as finalized clip).
     const audibleSamples = Math.max(0, rs.totalSamples - rs.latencySamples);
     if (audibleSamples === 0) return '';
     const renderSpp = this._renderSpp;
     const latencyPixels = Math.floor(rs.latencySamples / renderSpp);
-    const { left, width: w } = this._previewPosition(rs.startSample, audibleSamples);
+    const { left, width: w } = this._previewPosition(rs.start, audibleSamples);
     // Same container + header chrome as finalized clips so the take reads as
     // a clip WHILE it's being captured, and the waveforms sit at the same
     // vertical offset they'll have after finalization. The container's width
@@ -5657,18 +5638,24 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                         const startTick =
                           clip.startTick !== undefined
                             ? clip.startTick
-                            : this._secondsToTicks(clip.startSample / sr);
-                        const durSec = clip.durationSamples / sr;
+                            : this._secondsToTicks(clip.start);
+                        const durSec = clip.duration;
                         const startSec =
                           clip.startTick !== undefined
                             ? this._ticksToSeconds(clip.startTick)
-                            : clip.startSample / sr;
+                            : clip.start;
                         const endTick = this._secondsToTicks(startSec + durSec);
                         clipLeft = Math.round(startTick / this.ticksPerPixel);
                         width = Math.round(endTick / this.ticksPerPixel) - clipLeft;
                       } else {
-                        clipLeft = Math.floor(clip.startSample / spp);
-                        width = clipPixelWidth(clip.startSample, clip.durationSamples, spp);
+                        // The clip on the editor's timeline, in samples at its rate.
+                        const onTimeline = clipTimelineSamples(clip, sr);
+                        clipLeft = Math.floor(onTimeline.startSample / spp);
+                        width = clipPixelWidth(
+                          onTimeline.startSample,
+                          onTimeline.durationSamples,
+                          spp
+                        );
                       }
                       // Per-segment waveform rendering for variable tempo.
                       // Uses base-scale (128) peaks directly — segments handle stretching,
@@ -5677,12 +5664,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                       let segmentChannels: Peaks[] | undefined;
                       if (this.scaleMode === 'beats' && this.secondsToTicks) {
                         const audioBuffer = this._clipBuffers.get(clip.id);
+                        // The part of the buffer the clip plays, in the buffer's samples.
+                        const bufferRate = audioBuffer?.sampleRate ?? sr;
+                        const inSource = clipSourceSamples(clip, bufferRate);
                         const basePeaks = audioBuffer
                           ? this._peakPipeline.getBaseScalePeaks(
                               audioBuffer,
                               this.mono,
-                              clip.offsetSamples,
-                              clip.durationSamples
+                              inSource.offsetSamples,
+                              inSource.durationSamples
                             )
                           : null;
                         if (basePeaks) {
@@ -5696,15 +5686,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                           const startSec =
                             clip.startTick !== undefined
                               ? this._ticksToSeconds(clip.startTick)
-                              : clip.startSample / sr;
-                          const clipOffsetSec = clip.offsetSamples / sr;
+                              : clip.start;
+                          const clipOffsetSec = clip.offset;
                           const segStartTick =
                             clip.startTick !== undefined
                               ? clip.startTick
                               : this._secondsToTicks(startSec);
-                          const endTick = this._secondsToTicks(
-                            startSec + clip.durationSamples / sr
-                          );
+                          const endTick = this._secondsToTicks(startSec + clip.duration);
                           clipSegments = [];
                           for (let tick = segStartTick; tick < endTick; tick += stepTicks) {
                             const segEndTick = Math.min(tick + stepTicks, endTick);
@@ -5713,17 +5701,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                             const segEndAudioSec =
                               this._ticksToSeconds(segEndTick) - startSec + clipOffsetSec;
                             // Peak indices at base scale (128) — clamped to valid range.
-                            const segStartSample = Math.round(segStartAudioSec * sr);
-                            const segEndSample = Math.round(segEndAudioSec * sr);
-                            const totalPeaks = clip.durationSamples / baseScale;
+                            const segStartSample = Math.round(segStartAudioSec * bufferRate);
+                            const segEndSample = Math.round(segEndAudioSec * bufferRate);
+                            const totalPeaks = inSource.durationSamples / baseScale;
                             clipSegments.push({
                               peakStart: Math.max(
                                 0,
-                                (segStartSample - clip.offsetSamples) / baseScale
+                                (segStartSample - inSource.offsetSamples) / baseScale
                               ),
                               peakEnd: Math.min(
                                 totalPeaks,
-                                (segEndSample - clip.offsetSamples) / baseScale
+                                (segEndSample - inSource.offsetSamples) / baseScale
                               ),
                               pixelStart: (tick - segStartTick) / this.ticksPerPixel,
                               pixelEnd: (segEndTick - segStartTick) / this.ticksPerPixel,
@@ -5760,8 +5748,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                               .waveHeight=${chH * channels.length}
                               .samplesPerPixel=${this._renderSpp}
                               .sampleRate=${this.effectiveSampleRate}
-                              .clipOffsetSeconds=${(clip.offsetSamples ?? 0) /
-                              this.effectiveSampleRate}
+                              .clipOffsetSeconds=${clip.offset ?? 0}
                               .visibleStart=${this._viewport.visibleStart}
                               .visibleEnd=${this._viewport.visibleEnd}
                               .originX=${clipLeft}
@@ -5781,8 +5768,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                                     .waveHeight=${chH}
                                     .samplesPerPixel=${this._renderSpp}
                                     .sampleRate=${this.effectiveSampleRate}
-                                    .clipOffsetSeconds=${(clip.offsetSamples ?? 0) /
-                                    this.effectiveSampleRate}
+                                    .clipOffsetSeconds=${clip.offset ?? 0}
                                     .visibleStart=${this._viewport.visibleStart}
                                     .visibleEnd=${this._viewport.visibleEnd}
                                     .originX=${clipLeft}

@@ -1,3 +1,4 @@
+import { clipEndUnits, clipTimeUnits } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import type { DawClipSplitDetail } from '../events';
 
@@ -8,7 +9,7 @@ import type { DawClipSplitDetail } from '../events';
 /** Narrow engine contract for split operations. */
 export interface SplitEngineContract {
   getState(): { tracks: readonly ClipTrack[] };
-  splitClip(trackId: string, clipId: string, atSample: number): void;
+  splitClip(trackId: string, clipId: string, at: number): void;
 }
 
 /** Host interface for splitAtPlayhead. */
@@ -18,7 +19,6 @@ export interface SplitHost {
    * one owner of the selection (#971). The engine's own selection is not read.
    */
   readonly selectedTrackId: string | null;
-  readonly effectiveSampleRate: number;
   readonly currentTime: number;
   readonly isPlaying: boolean;
   readonly engine: SplitEngineContract | null;
@@ -81,8 +81,7 @@ function canSplitAtTime(host: SplitHost, time: number): boolean {
   const track = engine.getState().tracks.find((t) => t.id === selectedTrackId);
   if (!track) return false;
 
-  const atSample = Math.round(time * host.effectiveSampleRate);
-  const clip = findClipAtSample(track.clips, atSample);
+  const clip = findClipAt(track.clips, time);
   // A MIDI clip splits like an audio clip: both halves keep its notes, each a
   // window on them (#838).
   return clip !== undefined;
@@ -101,15 +100,13 @@ function performSplit(host: SplitHost, time: number): boolean {
   const track = tracks.find((t) => t.id === selectedTrackId);
   if (!track) return false;
 
-  const atSample = Math.round(time * host.effectiveSampleRate);
-
-  const clip = findClipAtSample(track.clips, atSample);
+  const clip = findClipAt(track.clips, time);
   if (!clip) return false;
 
   const originalClipId = clip.id;
   const clipIdsBefore = new Set(track.clips.map((c) => c.id));
 
-  engine.splitClip(selectedTrackId, originalClipId, atSample);
+  engine.splitClip(selectedTrackId, originalClipId, time);
 
   const stateAfter = engine.getState();
   const trackAfter = stateAfter.tracks.find((t) => t.id === selectedTrackId);
@@ -153,11 +150,10 @@ function performSplit(host: SplitHost, time: number): boolean {
 }
 
 /**
- * Finds a clip that strictly contains the given sample position.
- * The position must be > clip.startSample and < clip.startSample + clip.durationSamples.
+ * Finds a clip that strictly contains the given time (seconds), compared on
+ * the clip-time grid: a time at a clip's start or end is not inside it.
  */
-function findClipAtSample(clips: AudioClip[], atSample: number): AudioClip | undefined {
-  return clips.find(
-    (c) => atSample > c.startSample && atSample < c.startSample + c.durationSamples
-  );
+function findClipAt(clips: AudioClip[], time: number): AudioClip | undefined {
+  const at = clipTimeUnits(time);
+  return clips.find((c) => at > clipTimeUnits(c.start) && at < clipEndUnits(c));
 }

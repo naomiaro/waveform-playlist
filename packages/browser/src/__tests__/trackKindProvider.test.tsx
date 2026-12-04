@@ -26,11 +26,10 @@ const SAMPLE_RATE = 48000;
 function clip(id: string, midi = false): AudioClip {
   return {
     id,
-    startSample: 0,
-    durationSamples: SAMPLE_RATE,
-    offsetSamples: 0,
-    sourceDurationSamples: SAMPLE_RATE,
-    sampleRate: SAMPLE_RATE,
+    start: 0,
+    duration: 1,
+    offset: 0,
+    sourceDuration: 1,
     gain: 1,
     ...(midi && {
       midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],

@@ -18,7 +18,8 @@ vi.mock('../workers/peaksWorker', () => ({
 
 import { renderHook, act, cleanup } from '@testing-library/react';
 import WaveformData from 'waveform-data';
-import { createClip, createTrack } from '@waveform-playlist/core';
+import { createTrack } from '@waveform-playlist/core';
+import { sampleClip } from './helpers/samples';
 import type {
   ArrangementTrack,
   AudioClip,
@@ -37,6 +38,7 @@ import { placeholdersEnd } from '../utils/placeholderPeaks';
 const RATE = 48000;
 const OPTIONS: ArrangementViewOptions = {
   samplesPerPixel: 1024,
+  sampleRate: RATE,
   mono: false,
   baseScale: 256,
   placeholderSampleRate: RATE,
@@ -44,7 +46,7 @@ const OPTIONS: ArrangementViewOptions = {
 
 function clip(id: string, startSeconds: number, seconds = 1): AudioClip {
   return {
-    ...createClip({
+    ...sampleClip({
       startSample: startSeconds * RATE,
       durationSamples: seconds * RATE,
       offsetSamples: 0,
@@ -225,7 +227,7 @@ describe('useArrangementView', () => {
     expect([result.current.canUndo, result.current.canRedo]).toEqual([false, false]);
 
     act(() => {
-      arrangement.moveClip('A', 'a1', RATE);
+      arrangement.moveClip('A', 'a1', 1);
     });
     expect([result.current.canUndo, result.current.canRedo]).toEqual([true, false]);
 
@@ -250,7 +252,7 @@ describe('useArrangementView', () => {
     const rows = result.current.peaksDataArray;
 
     act(() => {
-      arrangement.moveClip('A', 'a1', RATE);
+      arrangement.moveClip('A', 'a1', 1);
     });
     expect(result.current.tracks).not.toBe(tracks);
     expect(result.current.trackStates).toBe(states);

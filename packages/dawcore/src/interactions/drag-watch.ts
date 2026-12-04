@@ -16,9 +16,10 @@ import type { Arrangement } from '@waveform-playlist/engine';
 export interface DraggedClip {
   trackId: string;
   clipId: string;
-  startSample: number;
-  durationSamples: number;
-  offsetSamples: number;
+  /** Seconds. */
+  start: number;
+  duration: number;
+  offset: number;
 }
 
 /** A track drag, with the order of the tracks at the grab. */
@@ -35,9 +36,7 @@ export function clipDragChanged(arrangement: Arrangement, drag: DraggedClip): bo
     ?.clips.find((c) => c.id === drag.clipId);
   if (!clip || isLoadingClip(clip)) return true;
   return (
-    clip.startSample !== drag.startSample ||
-    clip.durationSamples !== drag.durationSamples ||
-    clip.offsetSamples !== drag.offsetSamples
+    clip.start !== drag.start || clip.duration !== drag.duration || clip.offset !== drag.offset
   );
 }
 

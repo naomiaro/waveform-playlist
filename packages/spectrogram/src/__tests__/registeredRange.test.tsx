@@ -21,7 +21,7 @@ const fake = vi.hoisted(() => ({
   renderChunks: [] as Array<{ canvasIds: string[] }>,
   registerCanvas: [] as string[],
   scrollContainerRef: { current: null },
-  view: { mono: false },
+  view: { mono: false, sampleRate: 48000 },
   zoom: { samplesPerPixel: 100 },
 }));
 
@@ -83,7 +83,13 @@ import { SpectrogramProvider } from '../SpectrogramProvider';
 
 const SAMPLE_RATE = 48000;
 
-function makeTrack(clip: Partial<AudioClip>): ClipTrack {
+/** A track of one clip; the counts are samples of its buffer (and of the view, at the same rate). */
+function makeTrack(clip: {
+  startSample?: number;
+  offsetSamples?: number;
+  durationSamples?: number;
+}): ClipTrack {
+  const { startSample = 0, offsetSamples = SAMPLE_RATE, durationSamples = SAMPLE_RATE } = clip;
   const audioBuffer = {
     numberOfChannels: 1,
     sampleRate: SAMPLE_RATE,
@@ -97,12 +103,10 @@ function makeTrack(clip: Partial<AudioClip>): ClipTrack {
     clips: [
       {
         id: 'c1',
-        startSample: 0,
-        offsetSamples: SAMPLE_RATE,
-        durationSamples: SAMPLE_RATE,
-        sampleRate: SAMPLE_RATE,
+        start: startSample / SAMPLE_RATE,
+        offset: offsetSamples / SAMPLE_RATE,
+        duration: durationSamples / SAMPLE_RATE,
         audioBuffer,
-        ...clip,
       } as AudioClip,
     ],
     muted: false,
@@ -167,6 +171,52 @@ describe('SpectrogramProvider renders the range a canvas registered with (#812)'
     // What one registration costs: one canvas handed over, one FFT, one draw.
     expect(fake.registerCanvas).toEqual(['c1-ch0-chunk0']);
     expect(fake.renderChunks).toEqual([{ canvasIds: ['c1-ch0-chunk0'] }]);
+  });
+
+  // #913: a clip holds seconds; the range the worker gets is counted in the
+  // samples of the clip's own buffer.
+  it("a clip's range is counted at its buffer's rate, not the view's", async () => {
+    const track = makeTrack({});
+    const audioBuffer = {
+      numberOfChannels: 1,
+      sampleRate: 44100,
+      getChannelData: () => new Float32Array(44100 * 4),
+    } as unknown as AudioBuffer;
+    const clip = { ...track.clips[0], audioBuffer, offset: 1, duration: 1.5 } as AudioClip;
+    await mount({ ...track, clips: [clip] });
+    resetCalls();
+
+    await register(registration());
+
+    expect(fake.computeFFT).toEqual([{ offsetSamples: 44100, durationSamples: 66150 }]);
+  });
+
+  it("a clip's place among the chunk tiers is counted at the view's rate, not its buffer's", async () => {
+    const track = makeTrack({});
+    const audioBuffer = {
+      numberOfChannels: 1,
+      sampleRate: 44100,
+      getChannelData: () => new Float32Array(44100 * 4),
+    } as unknown as AudioBuffer;
+    // 10 s at the view's 48000 and 100 samples per pixel: the clip is at 4800 px,
+    // so its one chunk (4800 to 5280) is in a viewport of 5000 to 5040. Counted at
+    // the buffer's 44100 it would be at 4410 to 4890, outside viewport and buffer.
+    const clip = { ...track.clips[0], audioBuffer, start: 10 } as AudioClip;
+    fake.scrollContainerRef = {
+      current: { scrollLeft: 5000, clientWidth: 40 },
+    } as unknown as typeof fake.scrollContainerRef;
+    try {
+      await mount({ ...track, clips: [clip] });
+      resetCalls();
+
+      fake.integration!.registerSpectrogramCanvas(registration());
+      // One turn of the render effect and its first phase: the viewport's chunks.
+      await act(async () => {});
+
+      expect(fake.renderChunks).toEqual([{ canvasIds: ['c1-ch0-chunk0'] }]);
+    } finally {
+      fake.scrollContainerRef = { current: null };
+    }
   });
 
   it('a registration without geometry is rendered from the committed track', async () => {

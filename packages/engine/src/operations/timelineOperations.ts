@@ -1,23 +1,21 @@
 import type { ClipTrack } from '@waveform-playlist/core';
+import { clipEndUnits, clipTimeSeconds } from '@waveform-playlist/core';
 
 /**
- * Calculate total timeline duration in seconds from all tracks/clips.
- * Iterates all clips, finds the furthest clip end (startSample + durationSamples),
- * converts to seconds using each clip's sampleRate.
+ * Calculate total timeline duration in seconds from all tracks/clips:
+ * the furthest clip end.
  *
  * @param tracks - Array of clip tracks
  * @returns Duration in seconds
  */
 export function calculateDuration(tracks: readonly ClipTrack[]): number {
-  let maxDuration = 0;
+  let latest = 0;
   for (const track of tracks) {
     for (const clip of track.clips) {
-      const clipEndSample = clip.startSample + clip.durationSamples;
-      const clipEnd = clipEndSample / clip.sampleRate;
-      maxDuration = Math.max(maxDuration, clipEnd);
+      latest = Math.max(latest, clipEndUnits(clip));
     }
   }
-  return maxDuration;
+  return clipTimeSeconds(latest);
 }
 
 /**

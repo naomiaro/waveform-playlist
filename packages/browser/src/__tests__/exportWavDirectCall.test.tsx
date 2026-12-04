@@ -68,10 +68,9 @@ import { useExportWav } from '../hooks/useExportWav';
 function track(id: string, fields: Partial<ClipTrack>): ClipTrack {
   const clip = {
     id: id + '-clip',
-    startSample: 0,
-    durationSamples: 48000,
-    offsetSamples: 0,
-    sampleRate: 48000,
+    start: 0,
+    duration: 1,
+    offset: 0,
   } as AudioClip;
   return {
     id,

@@ -1,16 +1,25 @@
 /**
  * A loading clip and its decoded audio become an `AudioClip`.
  *
- * Times in seconds become integer samples at the BUFFER's rate; the clip
- * keeps its id and its display fields. A duration that runs past the end of
- * the audio is cut to it, with one warning per loading-clip object. A clip
- * that cannot be made (its numbers are not usable) is not left out: the
- * caller gets the reason and keeps the loading clip. One with nothing of its
- * audio left after its offset is `removed` (maintainer, #859): the
- * arrangement takes it out of every state. Never throws.
+ * The clip keeps its times in seconds as they were given (one cut where the
+ * next clip starts gets its start and length on the clip-time grid), its id
+ * and its display fields. A duration that runs past the end of the audio is cut to
+ * it, with one warning per loading-clip object. A clip that cannot be made
+ * (its numbers are not usable) is not left out: the caller gets the reason
+ * and keeps the loading clip. One with nothing of its audio left after its
+ * offset is `removed` (maintainer, #859): the arrangement takes it out of
+ * every state. Never throws.
  */
 
-import { createClip, durationSamplesFromSeconds } from '@waveform-playlist/core';
+import {
+  CLIP_TIME_UNITS_PER_SECOND,
+  clipDurationUnits,
+  clipEndUnits,
+  clipSourceSamples,
+  clipTimeSeconds,
+  clipTimeUnits,
+  createClipFromSeconds,
+} from '@waveform-playlist/core';
 import type { AudioClip, LoadingClip } from '@waveform-playlist/core';
 import type { ClipSpan } from '../operations/clipOperations';
 
@@ -82,25 +91,31 @@ function fieldProblem(loading: LoadingClip): string | null {
   return null;
 }
 
-/** The clip's duration in samples against a source of `total` samples, or what is wrong. */
+/**
+ * The clip's duration in seconds against a source `source` seconds long, or
+ * what is wrong. Compared on the clip-time grid; `rate` is the buffer's.
+ */
 function fitDuration(
   loading: LoadingClip,
-  offsetSamples: number,
-  total: number,
+  offset: number,
+  source: number,
   rate: number
-): { samples: number } | { problem: string } | typeof NOTHING_LEFT {
-  if (!(offsetSamples < total)) return NOTHING_LEFT;
-  const rest = total - offsetSamples;
+): { seconds: number } | { problem: string } | typeof NOTHING_LEFT {
+  const offsetUnits = clipTimeUnits(offset);
+  const total = clipTimeUnits(source);
+  if (!(offsetUnits < total)) return NOTHING_LEFT;
+  const rest = total - offsetUnits;
   const duration = givenDuration(loading);
-  // The rounded end minus the rounded start, as the span the entry check saw
-  // (#859): clips that touch in seconds touch in samples.
-  const wanted =
-    duration === undefined ? rest : durationSamplesFromSeconds(loading.start ?? 0, duration, rate);
-  if (!(wanted >= 1)) return { problem: 'duration is shorter than one sample' };
-  if (wanted > rest + 1) {
+  if (duration === undefined) return { seconds: clipTimeSeconds(rest) };
+  if (clipSourceSamples({ offset: 0, duration }, rate).durationSamples < 1) {
+    return { problem: 'duration is shorter than one sample' };
+  }
+  const wanted = clipTimeUnits(duration);
+  // More than one sample of the buffer past its end.
+  if (wanted > rest + CLIP_TIME_UNITS_PER_SECOND / rate) {
     warnOnce(loading, 'duration runs past the end of the audio and was cut to it');
   }
-  return { samples: Math.min(wanted, rest) };
+  return { seconds: wanted > rest ? clipTimeSeconds(rest) : duration };
 }
 
 function convert(
@@ -113,21 +128,26 @@ function convert(
   }
   const problem = fieldProblem(loading);
   if (problem) return problem;
-  const offsetSamples = Math.round((loading.offset ?? 0) * rate);
-  const startSample = Math.round((loading.start ?? 0) * rate);
-  if (!Number.isSafeInteger(offsetSamples) || !Number.isSafeInteger(startSample)) {
+  const start = loading.start ?? 0;
+  const offset = loading.offset ?? 0;
+  if (!Number.isSafeInteger(clipTimeUnits(offset)) || !Number.isSafeInteger(clipTimeUnits(start))) {
     return 'start or offset is too large';
   }
-  const fitted = fitDuration(loading, offsetSamples, buffer.length, rate);
+  const fitted = fitDuration(loading, offset, buffer.duration, rate);
   if (fitted === NOTHING_LEFT) return NOTHING_LEFT;
   if ('problem' in fitted) return fitted.problem;
+  // Cut to the end of the audio, less than a unit can be left: no clip.
+  if (clipDurationUnits({ start, duration: fitted.seconds }) < 1) return NOTHING_LEFT;
+  if (!Number.isSafeInteger(clipEndUnits({ start, duration: fitted.seconds }))) {
+    return 'duration is too large';
+  }
   return {
-    ...createClip({
+    ...createClipFromSeconds({
       audioBuffer: buffer,
-      startSample,
-      offsetSamples,
-      durationSamples: fitted.samples,
-      // null (plain JavaScript, JSON) is not given: createClip's defaults apply.
+      start,
+      offset,
+      duration: fitted.seconds,
+      // null (plain JavaScript, JSON) is not given: the factory's defaults apply.
       gain: loading.gain ?? undefined,
       name: loading.name,
       color: loading.color,
@@ -161,7 +181,7 @@ export function resolveLoadingClip(loading: LoadingClip, buffer: AudioBuffer): R
     : { clip: converted };
 }
 
-/** Per arrived clip and the sample it is cut at: the same cut clip in every state. */
+/** Per arrived clip and the time it is cut at (in grid units): the same cut clip in every state. */
 const cuts = new WeakMap<AudioClip, Map<number, AudioClip>>();
 
 /**
@@ -171,32 +191,37 @@ const cuts = new WeakMap<AudioClip, Map<number, AudioClip>>();
  * clip off a loading clip's start, so only its end can run into a clip: a
  * clip whose length was not known (or whose audio is longer than its peaks
  * said) is cut where the next clip starts, with one warning. A start that
- * another clip covers (at the decoding rate: two starts less than a sample
- * apart, or a clip at another sample rate) leaves nothing,
- * and the clip is not usable.
+ * another clip covers (two clips of unknown length at one start) leaves
+ * nothing, and the clip is not usable.
  */
 export function fitArrivedClip(
   loading: LoadingClip,
   clip: AudioClip,
   others: readonly ClipSpan[]
 ): ResolvedLoadingClip {
-  const start = clip.startSample;
-  const end = start + clip.durationSamples;
-  const covering = others.find(
-    (o) => o.startSample <= start && o.startSample + o.durationSamples > start
-  );
+  const start = clipTimeUnits(clip.start);
+  const end = clipEndUnits(clip);
+  const covering = others.find((o) => clipTimeUnits(o.start) <= start && clipEndUnits(o) > start);
   if (covering) {
     return { unusable: `${label(loading)}: its start lies inside clip "${covering.id}"` };
   }
-  const next = others.find((o) => o.startSample > start);
-  if (!next || next.startSample >= end) return { clip };
+  const next = others.find((o) => clipTimeUnits(o.start) > start);
+  if (!next) return { clip };
+  const nextStart = clipTimeUnits(next.start);
+  if (nextStart >= end) return { clip };
 
   warnOnce(loading, `its audio ran into clip "${next.id}" and was cut where it starts`);
   const byEnd = cuts.get(clip) ?? new Map<number, AudioClip>();
   cuts.set(clip, byEnd);
-  const known = byEnd.get(next.startSample);
+  const known = byEnd.get(nextStart);
   if (known) return { clip: known };
-  const cut: AudioClip = { ...clip, durationSamples: next.startSample - start };
-  byEnd.set(next.startSample, cut);
+  // The start goes on the grid with the length, as an edit writes them: a
+  // length in units after a start between two units can end a unit off.
+  const cut: AudioClip = {
+    ...clip,
+    start: clipTimeSeconds(start),
+    duration: clipTimeSeconds(nextStart - start),
+  };
+  byEnd.set(nextStart, cut);
   return { clip: cut };
 }

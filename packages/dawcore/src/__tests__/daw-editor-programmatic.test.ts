@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import type { Mock } from 'vitest';
-import { createClip, createTrack } from '@waveform-playlist/core';
+import { createTrack } from '@waveform-playlist/core';
 import {
   appendTrackElement,
   makeAudioBuffer as makeDecodedBuffer,
@@ -14,6 +14,7 @@ import {
   tick,
 } from './helpers/editor-harness';
 import type { FakeAdapter } from './helpers/editor-harness';
+import { sampleClip } from './helpers/samples';
 
 /** A track as it is played (loaded clips, current mix), read from the arrangement (#848). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -321,7 +322,7 @@ describe('editor.addClip() / removeClip() / updateClip()', () => {
     mockOf(fake, 'updateTrack').mockClear();
     editor.updateClip(trackId, clipId, { start: 1.5, gain: 0.25 });
     const updated = played(editor, trackId).clips[0];
-    expect(updated.startSample).toBe(72000); // 1.5s * 48000
+    expect(updated.start).toBe(1.5); // 1.5s * 48000
     expect(updated.gain).toBe(0.25);
     expect(fake.adapter.updateTrack).toHaveBeenCalled();
     editor.remove();
@@ -336,7 +337,7 @@ describe('element-less clips addressed by id (#659)', () => {
     const trackId = 'rec-track';
     // editor.tracks lists the tracks of the arrangement (#848).
     const arrangementClip = (id: string, startSample: number) => ({
-      ...createClip({
+      ...sampleClip({
         startSample,
         durationSamples: 96000,
         offsetSamples: 0,
@@ -398,7 +399,7 @@ describe('element-less clips addressed by id (#659)', () => {
     const editor = setupEditor();
     const trackId = seedRecordedTake(editor);
 
-    editor._arrangement.splitClip(trackId, 'take-1', 48000);
+    editor._arrangement.splitClip(trackId, 'take-1', 1);
 
     const clips = editor.tracks.find((t: { trackId: string }) => t.trackId === trackId).clips;
     expect(clips).toHaveLength(3);
@@ -413,7 +414,7 @@ describe('element-less clips addressed by id (#659)', () => {
     const trackId = seedRecordedTake(editor);
 
     // take-1 ends where take-2 starts: move take-2, which has room after it.
-    editor._arrangement.moveClip(trackId, 'take-2', 24000);
+    editor._arrangement.moveClip(trackId, 'take-2', 0.5);
 
     const clips = editor.tracks.find((t: { trackId: string }) => t.trackId === trackId).clips;
     expect(clips[1]).toMatchObject({ clipId: 'take-2', start: 2.5, duration: 2 });
@@ -457,6 +458,46 @@ describe('Phase 1 regression fixes', () => {
     editor.remove();
   });
 
+  it("reextractClipPeaks counts the seconds at the buffer's rate, not the editor's", () => {
+    const editor = setupEditor();
+    const fakeBuf = { length: 88200, sampleRate: 44100 } as unknown as AudioBuffer;
+    editor._clipBuffers = new Map([['c1', fakeBuf]]);
+    editor._peakPipeline.reextractPeaks = vi.fn().mockReturnValue(new Map());
+    editor.reextractClipPeaks('c1', 0.5, 1);
+    expect(editor._peakPipeline.reextractPeaks.mock.calls[0][3]).toEqual(
+      new Map([['c1', { offsetSamples: 22050, durationSamples: 44100 }]])
+    );
+    editor.remove();
+  });
+
+  it("_applyClipUpdate caches the clip's range in samples of its buffer", () => {
+    const editor = setupEditor();
+    const fakeBuf = { length: 88200, sampleRate: 44100 } as unknown as AudioBuffer;
+    editor._clipBuffers = new Map([['c1', fakeBuf]]);
+    editor._arrangement.addTrack({
+      ...createTrack({ name: 'T', clips: [] }),
+      id: 't1',
+      clips: [{ id: 'c1', start: 0, duration: 2, offset: 0, sourceDuration: 2, gain: 1 }],
+    });
+    editor._peakPipeline.reextractPeaks = vi
+      .fn()
+      .mockReturnValue(new Map([['c1', { data: [new Int16Array(0)], length: 0, bits: 16 }]]));
+    editor._peakPipeline.generatePeaks = vi.fn().mockReturnValue(new Promise(() => {}));
+    editor._applyClipUpdate('t1', 'c1', {
+      start: 0,
+      duration: 1,
+      offset: 0.5,
+      gain: 1,
+      name: '',
+      tagName: 'DAW-CLIP',
+    } as any);
+    expect(editor._clipOffsets.get('c1')).toEqual({ offsetSamples: 22050, durationSamples: 44100 });
+    // Cached before the clip is replaced, so the peak sync finds the range
+    // current and does not generate the same peaks again.
+    expect(editor._peakPipeline.generatePeaks).not.toHaveBeenCalled();
+    editor.remove();
+  });
+
   it('_applyClipUpdate writes complete PeakData (with bits) into _peaksData', () => {
     const editor = setupEditor();
     const fakeBuf = { length: 96000, sampleRate: 48000 } as unknown as AudioBuffer;
@@ -468,7 +509,7 @@ describe('Phase 1 regression fixes', () => {
       id: trackId,
       clips: [
         {
-          ...createClip({
+          ...sampleClip({
             startSample: 0,
             durationSamples: 96000,
             offsetSamples: 0,
@@ -640,7 +681,7 @@ describe('Phase 2: end-to-end engine state assertions', () => {
     const newClip = played(editor, trackId).clips.find((c: any) => c.id === clipId);
     expect(newClip).toBeDefined();
     // `start: 4` × 48000 = 192000 samples
-    expect(newClip.startSample).toBe(192000);
+    expect(newClip.start).toBe(4);
     expect(editor._clipBuffers.has(clipId)).toBe(true);
     await vi.waitFor(() => expect(editor._peaksData.has(clipId)).toBe(true));
     editor.remove();
@@ -749,7 +790,7 @@ describe('Phase 2: end-to-end engine state assertions', () => {
 
     const engineClip = played(editor, trackId).clips.find((c: any) => c.id === clipEl.clipId);
     // start: 3 × 48000 = 144000
-    expect(engineClip.startSample).toBe(144000);
+    expect(engineClip.start).toBe(3);
     editor.remove();
   });
 
@@ -1059,7 +1100,7 @@ describe('recording preview position parity (audit wave 5)', () => {
     // renderSpp = 237. sample-path left = floor(2646000/237) = 11164 px;
     // tick-path left = round(secondsToTicks(55.125)/10) = 11201 px — the
     // preview take would jump ~37px sideways the moment recording stops.
-    const { left } = editor._previewPosition(2646000, 480000);
+    const { left } = editor._previewPosition(2646000 / 48000, 480000);
     const startTick = editor._secondsToTicks(2646000 / 48000);
     expect(left).toBe(Math.round(startTick / 10));
     expect(left).not.toBe(Math.floor(2646000 / editor._renderSpp));
@@ -1068,7 +1109,7 @@ describe('recording preview position parity (audit wave 5)', () => {
 
   it('temporal mode keeps the sample-based preview position', async () => {
     const editor = setupEditor();
-    const { left, width } = editor._previewPosition(48000, 96000);
+    const { left, width } = editor._previewPosition(1, 96000);
     expect(left).toBe(Math.floor(48000 / editor._renderSpp));
     expect(width).toBe(Math.floor(96000 / editor._renderSpp));
     editor.remove();

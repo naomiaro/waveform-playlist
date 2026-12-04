@@ -1,17 +1,16 @@
+import { clipEndUnits, clipTimeSeconds } from '@waveform-playlist/core';
 import type { ClipTrack } from '@waveform-playlist/core';
 
 /**
- * Timeline length in seconds: the end of the last clip across all tracks.
- * Uses each clip's own `sampleRate`, which is always defined (peaks-only clips
- * have no AudioBuffer to ask).
+ * Timeline length in seconds: the end of the last clip across all tracks,
+ * compared on the clip-time grid as every clip time is.
  */
 export function timelineDuration(tracks: readonly ClipTrack[]): number {
-  let maxDuration = 0;
+  let end = 0;
   for (const track of tracks) {
     for (const clip of track.clips) {
-      const clipEnd = (clip.startSample + clip.durationSamples) / clip.sampleRate;
-      if (clipEnd > maxDuration) maxDuration = clipEnd;
+      end = Math.max(end, clipEndUnits(clip));
     }
   }
-  return maxDuration;
+  return clipTimeSeconds(end);
 }

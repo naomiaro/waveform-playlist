@@ -12,17 +12,17 @@
  *   it (in the current order) that the state holds; first when none.
  */
 import { describe, it, expect } from 'vitest';
-import { createClip, createTrack } from '@waveform-playlist/core';
+import { createTrack } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { ArrangementImpl as Arrangement } from '../arrangement/Arrangement';
 import type { ArrangementChange } from '../arrangement/Arrangement';
+import { sampleClip, toSamples } from './helpers/samples';
 
 const SAMPLE_RATE = 48000;
 const SECOND = SAMPLE_RATE;
 
 function timeBase() {
   return {
-    sampleRate: SAMPLE_RATE,
     ppqn: 960,
     secondsToTicks: (seconds: number) => Math.round(seconds * 1920),
     ticksToSeconds: (tick: number) => tick / 1920,
@@ -31,7 +31,7 @@ function timeBase() {
 
 function clip(id: string, startSample: number): AudioClip {
   return {
-    ...createClip({
+    ...sampleClip({
       startSample,
       durationSamples: SECOND,
       offsetSamples: 0,
@@ -66,7 +66,7 @@ function setup() {
       .getTracks()
       .find((t) => t.id === trackId)
       ?.clips.find((c) => c.id === clipId);
-    return found && 'startSample' in found ? found.startSample : undefined;
+    return found && 'sourceDuration' in found ? toSamples(found.start, SAMPLE_RATE) : undefined;
   };
   return { arrangement, changes, ids, clipIds, startOf };
 }
@@ -81,7 +81,7 @@ describe('addTrack: no undo step by default (#994)', () => {
 
   it('is kept by an Undo and a Redo of an earlier edit', () => {
     const { arrangement, ids, startOf } = setup();
-    arrangement.moveClip('A', 'a1', SECOND / 2);
+    arrangement.moveClip('A', 'a1', SECOND / 2 / SAMPLE_RATE);
     arrangement.addTrack(track('C', []));
 
     arrangement.undo();
@@ -96,7 +96,7 @@ describe('addTrack: no undo step by default (#994)', () => {
 
   it('keeps the redo steps', () => {
     const { arrangement, ids, startOf } = setup();
-    arrangement.moveClip('A', 'a1', SECOND / 2);
+    arrangement.moveClip('A', 'a1', SECOND / 2 / SAMPLE_RATE);
     arrangement.undo();
     arrangement.addTrack(track('C', []));
     expect(arrangement.canRedo).toBe(true);
@@ -127,7 +127,7 @@ describe('addTrack: no undo step by default (#994)', () => {
 
   it('enters with its mix in the states an Undo returns to', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', SECOND / 2);
+    arrangement.moveClip('A', 'a1', SECOND / 2 / SAMPLE_RATE);
     arrangement.addTrack(track('C', [], { volume: 0.5, pan: -0.25 }));
     arrangement.undo();
     expect(arrangement.getMixer().get('C')).toMatchObject({ volume: 0.5, pan: -0.25 });
@@ -135,7 +135,7 @@ describe('addTrack: no undo step by default (#994)', () => {
 
   it('a refused track changes nothing, history included', () => {
     const { arrangement, ids } = setup();
-    arrangement.moveClip('A', 'a1', SECOND / 2);
+    arrangement.moveClip('A', 'a1', SECOND / 2 / SAMPLE_RATE);
     expect(() => arrangement.addTrack(track('B', []))).toThrow(/B/);
     expect(ids()).toEqual(['A', 'B']);
     arrangement.undo();
@@ -173,7 +173,7 @@ describe('addTrack: no undo step by default (#994)', () => {
   describe('D4: an id an older state uses', () => {
     it('the new track takes it; the removal that is now empty goes', () => {
       const { arrangement, ids, startOf } = setup();
-      arrangement.moveClip('A', 'a1', SECOND / 2); // step 1
+      arrangement.moveClip('A', 'a1', SECOND / 2 / SAMPLE_RATE); // step 1
       arrangement.removeTrack('B'); // step 2: B goes
       arrangement.addTrack(track('B', [clip('n1', 0)])); // a new B
 
@@ -198,7 +198,7 @@ describe('addTrack: no undo step by default (#994)', () => {
     it('an abort keeps it; the transaction is not marked changed by it', () => {
       const { arrangement, ids, startOf } = setup();
       arrangement.beginTransaction();
-      arrangement.moveClip('A', 'a1', SECOND / 2);
+      arrangement.moveClip('A', 'a1', SECOND / 2 / SAMPLE_RATE);
       arrangement.addTrack(track('C', []));
       arrangement.abortTransaction();
       expect(startOf('A', 'a1')).toBe(0);
@@ -226,7 +226,7 @@ describe('addTrack: no undo step by default (#994)', () => {
 describe('addClip (#994)', () => {
   it('adds at the end of the track, with no step, kept by Undo and Redo', () => {
     const { arrangement, clipIds, startOf } = setup();
-    arrangement.moveClip('A', 'a1', SECOND / 2);
+    arrangement.moveClip('A', 'a1', SECOND / 2 / SAMPLE_RATE);
     arrangement.addClip('B', clip('b2', 2 * SECOND));
     expect(clipIds('B')).toEqual(['b1', 'b2']);
 
@@ -273,7 +273,7 @@ describe('addClip (#994)', () => {
 
   it('D5: is left out of an older state where it would overlap', () => {
     const { arrangement, clipIds, startOf } = setup();
-    arrangement.moveClip('A', 'a2', SECOND); // a2: 2 s → 3 s; the gap at 2 s is free now
+    arrangement.moveClip('A', 'a2', SECOND / SAMPLE_RATE); // a2: 2 s → 3 s; the gap at 2 s is free now
     arrangement.addClip('A', clip('c', 2 * SECOND));
     expect(clipIds('A')).toEqual(['a1', 'a2', 'c']);
 
@@ -352,7 +352,9 @@ describe('the purges of D4 reach a transaction and a gesture (review of #995)', 
     arrangement
       .getTracks()
       .find((t) => t.id === trackId)
-      ?.clips.map((c) => `${c.id}@${'startSample' in c ? c.startSample / SECOND : '?'}`);
+      ?.clips.map(
+        (c) => `${c.id}@${'sourceDuration' in c ? toSamples(c.start, SAMPLE_RATE) / SECOND : '?'}`
+      );
 
   it('addTrack inside a transaction whose base holds the id: an abort keeps the new track', () => {
     const { arrangement } = setup();
@@ -434,7 +436,7 @@ describe('the seeds of the history writes (review of #995, round 2)', () => {
 
   it('addTrack: a saved state that shared the current Map shares the new one', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', SECOND / 2); // a step that shares the Map
+    arrangement.moveClip('A', 'a1', SECOND / 2 / SAMPLE_RATE); // a step that shares the Map
     arrangement.addTrack(track('C', []));
     const mixer = arrangement.getMixer();
     arrangement.undo();

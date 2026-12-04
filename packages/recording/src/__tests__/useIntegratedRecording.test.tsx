@@ -268,14 +268,37 @@ describe('useIntegratedRecording', () => {
     expect(result.current.isRecording).toBe(true);
   });
 
+  it('a take with latency skipped keeps its whole buffer as its source (#913)', async () => {
+    const arrangement = arrangementOf([makeTrack('track-1', [])]);
+    const rendered = renderHook(() =>
+      useIntegratedRecording(arrangement, 'track-1', { latencyOffset: 256 / 48000 })
+    );
+    await act(async () => {
+      await rendered.result.current.requestMicAccess();
+    });
+    await act(async () => {
+      await rendered.result.current.startRecording();
+    });
+
+    act(() => pushSamples(1024));
+    await act(async () => {
+      await rendered.result.current.stopRecording();
+    });
+
+    const [take] = clipsOf(arrangement, 'track-1') as AudioClip[];
+    // Seconds of the take's own buffer: 256 samples skipped, 768 played, 1024 held.
+    expect(take.offset).toBe(256 / 48000);
+    expect(take.duration).toBe(768 / 48000);
+    expect(take.sourceDuration).toBe(1024 / 48000);
+  });
+
   it('punch-in: recorded clip lands at the playhead and replaces overlapped content (#579)', async () => {
     const existingClip: AudioClip = {
       id: 'existing',
-      startSample: 0,
-      durationSamples: 2048,
-      offsetSamples: 0,
-      sampleRate: 48000,
-      sourceDurationSamples: 2048,
+      start: 0,
+      duration: 2048 / 48000,
+      offset: 0,
+      sourceDuration: 2048 / 48000,
       gain: 1,
     };
     const arrangement = arrangementOf([makeTrack('track-1', [existingClip])]);
@@ -293,13 +316,15 @@ describe('useIntegratedRecording', () => {
     const carved = clips.find((c) => c.id === 'existing')!;
 
     // The take lands AT the playhead (0), not clamped past the existing clip
-    expect(recorded.startSample).toBe(0);
-    expect(recorded.durationSamples).toBe(1024);
+    expect(recorded.start).toBe(0);
+    expect(recorded.duration).toBe(1024 / 48000);
+    // #913: the take's source is its whole buffer, in seconds.
+    expect(recorded.sourceDuration).toBe(1024 / 48000);
 
     // The overlapped head of the existing clip is carved away
-    expect(carved.startSample).toBe(1024);
-    expect(carved.offsetSamples).toBe(1024);
-    expect(carved.durationSamples).toBe(1024);
+    expect(carved.start).toBe(1024 / 48000);
+    expect(carved.offset).toBe(1024 / 48000);
+    expect(carved.duration).toBe(1024 / 48000);
   });
 
   it('finalizes the clip against the latest tracks (concurrent edits survive the stop handshake)', async () => {

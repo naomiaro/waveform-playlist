@@ -40,11 +40,10 @@ function track(id: string, clips: ArrangementTrack['clips'] = [], name = id): Ar
 function loadedClip(id: string, startSample: number, durationSamples: number): AudioClip {
   return {
     id,
-    startSample,
-    durationSamples,
-    offsetSamples: 0,
-    sampleRate: RATE,
-    sourceDurationSamples: durationSamples,
+    start: startSample / RATE,
+    duration: durationSamples / RATE,
+    offset: 0,
+    sourceDuration: durationSamples / RATE,
     gain: 1,
   };
 }
@@ -114,7 +113,7 @@ describe('a take is an edit of the arrangement (#812)', () => {
     const clips = clipsOf(arrangement, 'track-1');
     expect(clips).toHaveLength(2);
     const take = clips.find((c) => c.id !== 'existing') as AudioClip;
-    expect(take).toMatchObject({ startSample: 0, durationSamples: 1024, offsetSamples: 0 });
+    expect(take).toMatchObject({ start: 0, duration: 1024 / RATE, offset: 0 });
     expect(arrangement.canUndo).toBe(true);
 
     act(() => arrangement.undo());
@@ -132,10 +131,14 @@ describe('a take is an edit of the arrangement (#812)', () => {
     expect(await recordTake(rendered)).toBe(true);
     const clips = clipsOf(arrangement, 'track-1') as AudioClip[];
     const carved = clips.find((c) => c.id === 'loaded-later')!;
-    expect(carved).toMatchObject({ startSample: 1024, offsetSamples: 1024, durationSamples: 3072 });
+    expect(carved).toMatchObject({
+      start: 1024 / RATE,
+      offset: 1024 / RATE,
+      duration: 3072 / RATE,
+    });
     expect(clips.find((c) => c.id !== 'loaded-later')).toMatchObject({
-      startSample: 0,
-      durationSamples: 1024,
+      start: 0,
+      duration: 1024 / RATE,
     });
   });
 

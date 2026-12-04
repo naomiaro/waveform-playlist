@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createClip, createTrack } from '@waveform-playlist/core';
+import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
 import { withTake } from '../hooks/takeTarget';
 
@@ -7,12 +7,11 @@ const RATE = 48000;
 
 function clip(id: string, startSample: number, durationSamples: number): AudioClip {
   return {
-    ...createClip({
-      startSample,
-      durationSamples,
-      offsetSamples: 0,
-      sampleRate: RATE,
-      sourceDurationSamples: 10 * RATE,
+    ...createClipFromSeconds({
+      start: startSample / RATE,
+      duration: durationSamples / RATE,
+      offset: 0,
+      sourceDuration: 10,
     }),
     id,
   };

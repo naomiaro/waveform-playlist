@@ -30,11 +30,10 @@ const SAMPLE_RATE = 48000;
 function makeClip(id: string): AudioClip {
   return {
     id,
-    startSample: 0,
-    durationSamples: SAMPLE_RATE,
-    offsetSamples: 0,
-    sampleRate: SAMPLE_RATE,
-    sourceDurationSamples: SAMPLE_RATE * 2,
+    start: 0,
+    duration: 1,
+    offset: 0,
+    sourceDuration: 2,
     gain: 1,
   } as AudioClip;
 }
@@ -58,7 +57,7 @@ function recording(isRecording: boolean): WaveformRecordingState {
   return {
     isRecording,
     trackId: 't1',
-    startSample: SAMPLE_RATE * 2,
+    startSample: 2 * SAMPLE_RATE,
     progress: source,
     bits: 16,
     latencyOffset: 0,

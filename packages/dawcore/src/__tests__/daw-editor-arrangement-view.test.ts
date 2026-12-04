@@ -49,7 +49,7 @@ describe('<daw-editor> reads its arrangement (#848)', () => {
     const editor = await setup(ONE);
     const [track] = editor._arrangement.getTracks();
     const clipId = track.clips[0].id;
-    editor._arrangement.moveClip(track.id, clipId, 48000);
+    editor._arrangement.moveClip(track.id, clipId, 1);
     const listed = editor.tracks[0].clips.find((c) => c.clipId === clipId);
     expect(listed?.start).toBe(1);
     expect(listed?.duration).toBe(1);

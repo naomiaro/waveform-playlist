@@ -165,11 +165,10 @@ const WA_RATE = 48000;
 function makeClip(id: string): AudioClip {
   return {
     id,
-    startSample: 0,
-    durationSamples: WA_RATE * 4,
-    offsetSamples: 0,
-    sampleRate: WA_RATE,
-    sourceDurationSamples: WA_RATE * 4,
+    start: 0,
+    duration: 4,
+    offset: 0,
+    sourceDuration: 4,
     gain: 1,
   } as AudioClip;
 }

@@ -60,20 +60,29 @@ import type { ClipTrack, AudioClip, TrackKind } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import type { SoundFontCache } from '../SoundFontCache';
 
-function makeClip(
-  overrides: Partial<AudioClip> & {
-    id: string;
-    startSample: number;
-    durationSamples: number;
-  }
-): AudioClip {
+/** The cases count in samples at 44.1 kHz; a clip holds seconds. */
+type ClipCase = Partial<AudioClip> & {
+  id: string;
+  startSample: number;
+  durationSamples: number;
+  offsetSamples?: number;
+};
+
+function clipTimes({ startSample, durationSamples, offsetSamples = 0, ...rest }: ClipCase) {
   return {
-    offsetSamples: 0,
-    sampleRate: 44100,
-    sourceDurationSamples: 441000,
+    start: startSample / 44100,
+    duration: durationSamples / 44100,
+    offset: offsetSamples / 44100,
+    sourceDuration: 10,
     gain: 1,
+    ...rest,
+  };
+}
+
+function makeClip(overrides: ClipCase): AudioClip {
+  return {
     audioBuffer: {} as AudioBuffer, // Fake buffer so clip is "playable"
-    ...overrides,
+    ...clipTimes(overrides),
   };
 }
 
@@ -85,22 +94,12 @@ function makeTrack(
   return { id, kind, name: `Track ${id}`, clips, muted: false, soloed: false, volume: 1, pan: 0 };
 }
 
-function makeMidiClip(
-  overrides: Partial<AudioClip> & {
-    id: string;
-    startSample: number;
-    durationSamples: number;
-  }
-): AudioClip {
+function makeMidiClip(overrides: ClipCase): AudioClip {
   return {
-    offsetSamples: 0,
-    sampleRate: 44100,
-    sourceDurationSamples: 441000,
-    gain: 1,
     midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
     midiChannel: 0,
     midiProgram: 5,
-    ...overrides,
+    ...clipTimes(overrides),
   };
 }
 
@@ -269,7 +268,7 @@ describe('createToneAdapter', () => {
       mockInstance.replaceTrackClips.mockReturnValue(true);
       trackEffects.mockClear();
 
-      adapter.updateTrack!('t1', makeTrack('t1', [{ ...clip, startSample: 22050 }]));
+      adapter.updateTrack!('t1', makeTrack('t1', [{ ...clip, start: 0.5 }]));
 
       expect(trackEffects).not.toHaveBeenCalled();
       expect(mockInstance.addTrack).toHaveBeenCalledTimes(1);

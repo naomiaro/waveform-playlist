@@ -16,6 +16,8 @@ import {
   tick,
 } from './helpers/editor-harness';
 import type { Arrangement } from '@waveform-playlist/engine';
+import { toSamples } from './helpers/samples';
+import { isLoadingClip } from '@waveform-playlist/core';
 
 beforeAll(async () => {
   await import('../elements/daw-editor');
@@ -68,7 +70,7 @@ async function setup(): Promise<{ editor: Editor; a: string; b: string }> {
 function startOf(editor: Editor, clipId: string): number {
   for (const t of editor._arrangement.getTracks()) {
     const clip = t.clips.find((c) => c.id === clipId);
-    if (clip && 'startSample' in clip) return clip.startSample;
+    if (clip && !isLoadingClip(clip)) return toSamples(clip.start, SR);
   }
   throw new Error('no loaded clip ' + clipId);
 }

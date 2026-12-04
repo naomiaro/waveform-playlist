@@ -125,7 +125,7 @@ describe('an outside change cancels a React drag (#848)', () => {
     const view = mount([track('A', [clip('c', 2, 1)])]);
     await act(flush);
     act(() => {
-      view.arrangement.moveClip('A', 'c', RATE / 2);
+      view.arrangement.moveClip('A', 'c', 0.5);
     });
     const moveClip = vi.spyOn(view.arrangement, 'moveClip');
     await startDrag(draggableOf('c'));
@@ -178,8 +178,8 @@ describe('an outside change cancels a React drag (#848)', () => {
     await startDrag(draggableOf('c'));
     await moveAndDrop(270);
     expect(moveClip).toHaveBeenCalledTimes(1);
-    const c = view.arrangement.getTracks()[0].clips[0] as { startSample: number };
-    expect(c.startSample).toBeLessThan(2 * RATE);
+    const c = view.arrangement.getTracks()[0].clips[0] as { start: number };
+    expect(c.start).toBeLessThan(2);
   });
 });
 
@@ -199,9 +199,9 @@ describe('dragChanged (#848)', () => {
   it('an edit of another clip is not a change for a clip drag', () => {
     const arrangement = arrangementOf();
     const snapshot = dragSnapshot(arrangement, { trackIndex: 0, clipId: 'c' })!;
-    arrangement.moveClip('B', 'd', 100);
+    arrangement.moveClip('B', 'd', 100 / RATE);
     expect(dragChanged(arrangement, snapshot)).toBe(false);
-    arrangement.moveClip('A', 'c', 100);
+    arrangement.moveClip('A', 'c', 100 / RATE);
     expect(dragChanged(arrangement, snapshot)).toBe(true);
   });
 });
@@ -225,7 +225,7 @@ describe("dragSnapshot finds the clip's track by the id in the data", () => {
     expect(dragSnapshot(reordered(), data)).toMatchObject({
       kind: 'clip',
       trackId: 'upper',
-      startSample: 0,
+      start: 0,
     });
   });
 
@@ -236,7 +236,7 @@ describe("dragSnapshot finds the clip's track by the id in the data", () => {
   it('data without a trackId goes by the row', () => {
     expect(dragSnapshot(reordered(), { clipId: 'x', trackIndex: 0 })).toMatchObject({
       trackId: 'lower',
-      startSample: 3 * RATE,
+      start: 3,
     });
   });
 });

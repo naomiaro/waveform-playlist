@@ -16,10 +16,18 @@
  *   B) worker-generated WaveformData for `clip.audioBuffer`
  *   C) empty peaks — the clip is still loading, or is a MIDI clip
  *
+ * A clip holds seconds. Two rates turn them into samples here:
+ *  - the view's (`options.sampleRate`, the provider's): `startSample` and
+ *    `durationSamples` of the record, which the pixel math divides by
+ *    `samplesPerPixel`;
+ *  - the source's (the buffer's, or the pre-computed peaks'): `offsetSamples`
+ *    and `sampleRate` of the record, and the slice taken from the peaks.
+ *
  * The function does not mutate `previous`; the caller keeps the returned cache
  * and passes it to the next call.
  */
 
+import { clipSourceSamples, clipTimelineSamples } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack, PeakData } from '@waveform-playlist/core';
 import type WaveformData from 'waveform-data';
 import { extractPeaksFromWaveformDataFull } from '../waveformDataLoader';
@@ -27,7 +35,10 @@ import type { ClipPeaks, TrackClipPeaks } from '../WebAudioProvider';
 import { sameItems } from './sameItems';
 
 export interface DerivePeaksOptions {
+  /** The zoom: samples of the view per pixel. */
   samplesPerPixel: number;
+  /** The view's sample rate (the provider's). */
+  sampleRate: number;
   mono: boolean;
   /** Worker-generated waveform data for a buffer, when it is ready. */
   getGeneratedWaveformData: (audioBuffer: AudioBuffer) => WaveformData | undefined;
@@ -38,9 +49,18 @@ export interface PeakInputs {
   waveformData: WaveformData | undefined;
   /** Compared only when path A is absent or failed (`usesGenerated`). */
   generated: WaveformData | undefined;
+  /** The part of the source the clip plays, in samples at `sourceRate`. */
   offsetSamples: number;
+  sourceSamples: number;
+  /** The rate of the clip's source: its buffer's, else its own peaks', else the view's. */
+  sourceRate: number;
+  /** The clip on the timeline, in samples at `viewRate`. */
+  startSample: number;
   durationSamples: number;
-  sampleRate: number;
+  viewRate: number;
+  /** The clip's times in seconds: what the slices are taken from. */
+  offset: number;
+  duration: number;
   samplesPerPixel: number;
   mono: boolean;
   /** Channel count used for empty peaks (path C). */
@@ -69,30 +89,40 @@ export const EMPTY_PEAKS_CACHE: PeaksCache = {
   result: [],
 };
 
+/**
+ * The slice of `waveformData` a clip plays, drawn at the view's zoom. The
+ * clip's seconds are converted at the DATA's rate (pre-computed peaks can be
+ * at another rate than the view, and so can a buffer); `samplesPerPixel` is
+ * scaled by the same ratio so the peaks fill the clip's box.
+ */
+export function extractClipPeaks(
+  clip: Pick<AudioClip, 'offset' | 'duration'>,
+  waveformData: WaveformData,
+  view: { samplesPerPixel: number; sampleRate: number; mono: boolean }
+): PeakData {
+  const dataRate = waveformData.sample_rate;
+  const { offsetSamples, durationSamples } = clipSourceSamples(clip, dataRate);
+  const scaled =
+    dataRate !== view.sampleRate && dataRate > 0 && view.sampleRate > 0
+      ? Math.max(1, Math.round((view.samplesPerPixel * dataRate) / view.sampleRate))
+      : view.samplesPerPixel;
+  return extractPeaksFromWaveformDataFull(
+    waveformData,
+    scaled,
+    view.mono,
+    offsetSamples,
+    durationSamples
+  );
+}
+
 /** The slice rule for a clip drawn from its own pre-computed peaks (path A). */
 export function extractFromOwnWaveformData(
-  clip: Pick<AudioClip, 'sampleRate' | 'offsetSamples' | 'durationSamples'>,
+  clip: Pick<AudioClip, 'offset' | 'duration'>,
   waveformData: WaveformData,
-  samplesPerPixel: number,
-  mono: boolean
+  view: { samplesPerPixel: number; sampleRate: number; mono: boolean }
 ): PeakData | undefined {
-  // When sample rates match, use clip offsets directly. When they differ (e.g.
-  // waveformData at 48000 Hz, clip rebuilt at 44100 Hz after audio decode),
-  // convert offsets to the waveformData's sample space and adjust
-  // samplesPerPixel so peaks fill the correct container width.
   try {
-    const wdRate = waveformData.sample_rate;
-    const clipRate = clip.sampleRate;
-    let peakOffset = clip.offsetSamples;
-    let peakDuration = clip.durationSamples;
-    let peakSpp = samplesPerPixel;
-    if (wdRate !== clipRate && clipRate > 0 && wdRate > 0) {
-      const ratio = wdRate / clipRate;
-      peakOffset = Math.round(clip.offsetSamples * ratio);
-      peakDuration = Math.round(clip.durationSamples * ratio);
-      peakSpp = Math.max(1, Math.round(samplesPerPixel * ratio));
-    }
-    return extractPeaksFromWaveformDataFull(waveformData, peakSpp, mono, peakOffset, peakDuration);
+    return extractClipPeaks(clip, waveformData, view);
   } catch (err) {
     console.warn('[waveform-playlist] Failed to extract peaks from waveformData: ' + String(err));
     return undefined;
@@ -100,19 +130,12 @@ export function extractFromOwnWaveformData(
 }
 
 function extractFromGenerated(
-  clip: AudioClip,
+  clip: Pick<AudioClip, 'offset' | 'duration'>,
   generated: WaveformData,
-  samplesPerPixel: number,
-  mono: boolean
+  view: { samplesPerPixel: number; sampleRate: number; mono: boolean }
 ): PeakData | undefined {
   try {
-    return extractPeaksFromWaveformDataFull(
-      generated,
-      samplesPerPixel,
-      mono,
-      clip.offsetSamples,
-      clip.durationSamples
-    );
+    return extractClipPeaks(clip, generated, view);
   } catch (err) {
     console.warn('[waveform-playlist] Failed to extract peaks from cache: ' + String(err));
     return undefined;
@@ -120,7 +143,7 @@ function extractFromGenerated(
 }
 
 function emptyPeaks(inputs: PeakInputs): PeakData {
-  // MIDI clips: derive pixel width from sample duration so the clip renders at
+  // MIDI clips: derive pixel width from the duration in view samples so the clip renders at
   // the correct width instead of zero-width. Audio clips keep the buffer's
   // channel count so the track height does not shift when peaks arrive.
   const pixelLength = inputs.isMidi
@@ -138,8 +161,10 @@ function sameInputs(a: PeakInputs, b: PeakInputs, usesGenerated: boolean): boole
     a.waveformData === b.waveformData &&
     (!usesGenerated || a.generated === b.generated) &&
     a.offsetSamples === b.offsetSamples &&
+    a.sourceSamples === b.sourceSamples &&
+    a.sourceRate === b.sourceRate &&
     a.durationSamples === b.durationSamples &&
-    a.sampleRate === b.sampleRate &&
+    a.viewRate === b.viewRate &&
     a.samplesPerPixel === b.samplesPerPixel &&
     a.mono === b.mono &&
     a.fallbackChannels === b.fallbackChannels &&
@@ -147,33 +172,34 @@ function sameInputs(a: PeakInputs, b: PeakInputs, usesGenerated: boolean): boole
   );
 }
 
-function computePeaks(
-  clip: AudioClip,
-  inputs: PeakInputs
-): { peaks: PeakData; usesGenerated: boolean } {
+function computePeaks(inputs: PeakInputs): { peaks: PeakData; usesGenerated: boolean } {
   const { waveformData, generated, samplesPerPixel, mono } = inputs;
-  const own = waveformData
-    ? extractFromOwnWaveformData(clip, waveformData, samplesPerPixel, mono)
-    : undefined;
+  const view = { samplesPerPixel, sampleRate: inputs.viewRate, mono };
+  const own = waveformData ? extractFromOwnWaveformData(inputs, waveformData, view) : undefined;
   if (own) return { peaks: own, usesGenerated: false };
 
-  const fromWorker = generated
-    ? extractFromGenerated(clip, generated, samplesPerPixel, mono)
-    : undefined;
+  const fromWorker = generated ? extractFromGenerated(inputs, generated, view) : undefined;
   return { peaks: fromWorker ?? emptyPeaks(inputs), usesGenerated: true };
 }
 
-function sameClipPeaks(a: ClipPeaks, clip: AudioClip, trackName: string, peaks: PeakData): boolean {
+function sameClipPeaks(
+  a: ClipPeaks,
+  clip: AudioClip,
+  inputs: PeakInputs,
+  trackName: string,
+  peaks: PeakData
+): boolean {
   return (
     a.peaks === peaks &&
     a.trackName === trackName &&
-    a.startSample === clip.startSample &&
-    a.durationSamples === clip.durationSamples &&
+    a.startSample === inputs.startSample &&
+    a.durationSamples === inputs.durationSamples &&
     a.fadeIn === clip.fadeIn &&
     a.fadeOut === clip.fadeOut &&
     a.midiNotes === clip.midiNotes &&
-    a.sampleRate === clip.sampleRate &&
-    a.offsetSamples === clip.offsetSamples &&
+    a.sampleRate === inputs.sourceRate &&
+    a.offsetSamples === inputs.offsetSamples &&
+    a.sourceSamples === inputs.sourceSamples &&
     a.gain === clip.gain
   );
 }
@@ -190,12 +216,22 @@ export function clipPeaksFor(
   options: DerivePeaksOptions,
   previous?: ClipPeaksEntry
 ): ClipPeaksEntry {
+  const waveformData = clip.waveformData as WaveformData | undefined;
+  const viewRate = options.sampleRate;
+  const sourceRate = clip.audioBuffer?.sampleRate ?? waveformData?.sample_rate ?? viewRate;
+  const inSource = clipSourceSamples(clip, sourceRate);
+  const onTimeline = clipTimelineSamples(clip, viewRate);
   const inputs: PeakInputs = {
-    waveformData: clip.waveformData as WaveformData | undefined,
+    waveformData,
     generated: clip.audioBuffer ? options.getGeneratedWaveformData(clip.audioBuffer) : undefined,
-    offsetSamples: clip.offsetSamples,
-    durationSamples: clip.durationSamples,
-    sampleRate: clip.sampleRate,
+    offsetSamples: inSource.offsetSamples,
+    sourceSamples: inSource.durationSamples,
+    sourceRate,
+    startSample: onTimeline.startSample,
+    durationSamples: onTimeline.durationSamples,
+    viewRate,
+    offset: clip.offset,
+    duration: clip.duration,
     samplesPerPixel: options.samplesPerPixel,
     mono: options.mono,
     fallbackChannels: options.mono ? 1 : (clip.audioBuffer?.numberOfChannels ?? 1),
@@ -205,9 +241,9 @@ export function clipPeaksFor(
   const reusable = previous && sameInputs(previous.inputs, inputs, previous.usesGenerated);
   const { peaks, usesGenerated } = reusable
     ? { peaks: previous.peaks, usesGenerated: previous.usesGenerated }
-    : computePeaks(clip, inputs);
+    : computePeaks(inputs);
 
-  if (previous && reusable && sameClipPeaks(previous.clipPeaks, clip, trackName, peaks)) {
+  if (previous && reusable && sameClipPeaks(previous.clipPeaks, clip, inputs, trackName, peaks)) {
     return previous;
   }
 
@@ -219,13 +255,14 @@ export function clipPeaksFor(
       clipId: clip.id,
       trackName,
       peaks,
-      startSample: clip.startSample,
-      durationSamples: clip.durationSamples,
+      startSample: inputs.startSample,
+      durationSamples: inputs.durationSamples,
       fadeIn: clip.fadeIn,
       fadeOut: clip.fadeOut,
       midiNotes: clip.midiNotes,
-      sampleRate: clip.sampleRate,
-      offsetSamples: clip.offsetSamples,
+      sampleRate: sourceRate,
+      offsetSamples: inputs.offsetSamples,
+      sourceSamples: inputs.sourceSamples,
       gain: clip.gain,
       isPlaceholder: false,
     },

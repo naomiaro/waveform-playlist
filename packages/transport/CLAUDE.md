@@ -149,11 +149,11 @@ Mute uses a separate GainNode (0/1) so volume and mute are independent. The cons
 
 ### ClipPlayer
 
-Implements `SchedulerListener<ClipEvent>`. `generate(fromTick, toTick)` uses `clip.startTick` when available for tick-space matching; falls back to `SampleTimeline.samplesToTicks(clip.startSample)`. Only schedules when the clip START tick falls within the window. Loop clamping in integer samples (`_loopEndSamples`). Has two loop setters: `setLoop(startTick, endTick)` converts via SampleTimeline, `setLoopSamples(startSample, endSample)` stores directly. `consume()` converts `event.tick` → seconds → audio time, then samples → seconds for `source.start(when, offset, duration)`. `onPositionJump(newTick)` uses `clip.startTick` for start comparison (ticks) and `clip.startSample + clip.durationSamples` for end comparison (samples), stops all active sources, and creates mid-clip sources for clips spanning the new position.
+Implements `SchedulerListener<ClipEvent>`. `generate(fromTick, toTick)` uses `clip.startTick` when available for tick-space matching; falls back to `TempoMap.secondsToTicks(clip.start)`. Only schedules when the clip START tick falls within the window. A clip's times are seconds, so an event carries `start`, `offset` and `duration` in seconds and no rate is converted (a 48 kHz buffer on a 44.1 kHz timeline needs nothing). Loop clamping against the loop end in seconds (`_loopEndSamples` over the timeline rate). Has two loop setters: `setLoop(startTick, endTick)` converts via SampleTimeline, `setLoopSamples(startSample, endSample)` stores directly. `consume()` converts `event.tick` → seconds → audio time and calls `source.start(when, event.offset, event.duration)`. `onPositionJump(newTick)` uses `clip.startTick` for start comparison (ticks) and core's `clipEndUnits(clip)` against the jump's time for end comparison (the clip-time grid, so a jump to a clip's end starts nothing), plays a clip whose tick is before the jump and whose `start` is a rounding after it from its beginning, stops all active sources, and creates mid-clip sources for clips spanning the new position.
 
-**Fades:** `consume()` schedules them with core's `scheduleLiveClipFades` (`scheduleClipFades`, the function every other player and export uses, wrapped for a live context), on the per-source gain node. A fade belongs to the clip, not to the source: the event carries the fade types, how far into the clip the source starts (`clipElapsedSamples`, timeline samples) and the clip's whole length (`clipDurationSamples`, buffer samples), so a start mid-clip continues a fade and a source cut at the loop end keeps its fade-out at the clip's own end. The four event fields (`fadeInType`, `fadeOutType`, `clipElapsedSamples`, `clipDurationSamples`) are optional (linear, 0, and `durationSamples` after the elapsed part). `now` is the context's `currentTime`: a `when` already past (a play or seek lands up to half a tick back) starts the envelope now, as the source does; without it the browser moves a late value curve into the event after it and throws. A schedule the browser still refuses is caught in `scheduleLiveClipFades` (in Chromium `currentTime` advances within one task: 0.24 to 0.32 across an 80 ms loop on a live context in a Chromium 158 run, though by the spec it holds still; so the read can be older than the time the browser clamps a late value curve to, which is read, not run): it is scheduled once more from a clean param with `currentTime` read again, and if that is refused too, a warning, and the clip plays at its gain without fades, so one clip cannot stop `play()` or the rest of a pass.
+**Fades:** `consume()` schedules them with core's `scheduleLiveClipFades` (`scheduleClipFades`, the function every other player and export uses, wrapped for a live context), on the per-source gain node. A fade belongs to the clip, not to the source: the event carries the fade types, how far into the clip the source starts (`clipElapsed`, seconds) and the clip's whole length (`clipDuration`, seconds), so a start mid-clip continues a fade and a source cut at the loop end keeps its fade-out at the clip's own end. The four event fields (`fadeInType`, `fadeOutType`, `clipElapsed`, `clipDuration`) are optional (linear, 0, and `duration` after the elapsed part). `now` is the context's `currentTime`: a `when` already past (a play or seek lands up to half a tick back) starts the envelope now, as the source does; without it the browser moves a late value curve into the event after it and throws. A schedule the browser still refuses is caught in `scheduleLiveClipFades` (in Chromium `currentTime` advances within one task: 0.24 to 0.32 across an 80 ms loop on a live context in a Chromium 158 run, though by the spec it holds still; so the read can be older than the time the browser clamps a late value curve to, which is read, not run): it is scheduled once more from a clean param with `currentTime` read again, and if that is refused too, a warning, and the clip plays at its gain without fades, so one clip cannot stop `play()` or the rest of a pass.
 
-**Skips:** Clips with `durationSamples === 0` or missing `audioBuffer` (peaks-first rendering).
+**Skips:** Clips whose `duration` is not above 0, or missing `audioBuffer` (peaks-first rendering).
 
 **Per-track updates:** `updateTrack(trackId, track)` silences only that track's active sources, letting the next scheduler tick re-generate.
 
@@ -214,7 +214,7 @@ Thin bridge to `EditorEngine`. Implements all `PlayoutAdapter` methods (required
 
 **`onPlaybackEnded(callback)`:** the adapter subscribes to the transport's **`ended` event** — emitted only by the timer tick's endTime self-stop, right AFTER `stop` (so an `ended` handler sees a stopped transport and may restart it) — and forwards it to the engine's hook. A `stop()` the consumer issues, through the adapter OR directly on `adapter.transport` (examples do this), emits only `stop` and is never reported as completion. The hook is load-bearing: the transport's Worker tick and a consumer's rAF loop run in no fixed order, so a consumer that mirrors `isPlaying` must not rely solely on polling time before the transport's tick — the engine's `stop` event is the signal; dawcore's own time check is the documented fallback for adapters without the hook.
 
-`setTempo(bpm, atTick?)`, `setMeter(numerator, denominator, atTick?)`, `ticksToSeconds(tick)`, `secondsToTicks(seconds)` (integer), `secondsToTicksExact(seconds)` (fractional) — delegate to the underlying Transport. These enable the engine to forward tempo changes and use the adapter's TempoMap for `startSample` cache recomputation.
+`setTempo(bpm, atTick?)`, `setMeter(numerator, denominator, atTick?)`, `ticksToSeconds(tick)`, `secondsToTicks(seconds)` (integer), `secondsToTicksExact(seconds)` (fractional) — delegate to the underlying Transport. These enable the engine to forward tempo changes and use the adapter's TempoMap for recomputing a clip's `start` from its `startTick`.
 
 ## Patterns
 
@@ -238,7 +238,7 @@ Thin bridge to `EditorEngine`. Implements all `PlayoutAdapter` methods (required
 
 ### Generate-Once Scheduling
 
-`ClipPlayer.generate()` must only create events when a clip's `startSample` falls within the scheduling window (converted from ticks to samples). Clips that started in a previous window are already playing — their `AudioBufferSourceNode` runs for its full duration. Re-generating for overlapping clips creates duplicate stacking sources that ramp volume.
+`ClipPlayer.generate()` must only create events when a clip's start tick falls within the scheduling window. Clips that started in a previous window are already playing — their `AudioBufferSourceNode` runs for its full duration. Re-generating for overlapping clips creates duplicate stacking sources that ramp volume.
 
 Mid-clip playback (seek, loop wrap, resume from pause) is handled by `onPositionJump()`, not `generate()`.
 
@@ -285,12 +285,12 @@ Not yet integrated. Future work: pass `NativePlayoutAdapter` via the engine's `a
 
 ### Clips Spanning Loop Boundary
 
-When a clip starts before `loopEnd` and extends past it, `generate()` clamps `durationSamples` to `loopEndSamples - clipStartSample` (integer subtraction). The `AudioBufferSourceNode` stops exactly at the boundary. After `onPositionJump(loopStartTick)`, if the clip also spans `loopStart`, a new mid-clip source is created. No duplicate sources — the first was clamped. Zero-duration clips at the boundary (`durationSamples <= 0`) are skipped.
+When a clip starts before `loopEnd` and extends past it, `generate()` clamps the event's `duration` to the loop end in seconds minus `clip.start`. The `AudioBufferSourceNode` stops exactly at the boundary. After `onPositionJump(loopStartTick)`, if the clip also spans `loopStart`, a new mid-clip source is created. No duplicate sources — the first was clamped. A source with nothing left at the boundary is skipped.
 
 ### Empty Tracks and Missing AudioBuffers
 
 - **Empty tracks** (`clips: []`): `generate()` returns `[]`. TrackNode still exists for volume/pan/solo state.
-- **Zero-length clips** (`durationSamples: 0`): skipped in `generate()`.
+- **Zero-length clips** (`duration: 0`): skipped in `generate()`.
 - **Missing `audioBuffer`** (peaks-first): skipped in `generate()`. Once backfilled via `updateTrack()`, subsequent windows include it.
 
 ### Effects Compatibility

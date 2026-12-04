@@ -4,7 +4,7 @@
  * mixer entries of tracks that are gone, a track that is given a new id.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createClip, createTrack } from '@waveform-playlist/core';
+import { createTrack } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { EditorEngine, createArrangement } from '../index';
 import type { Arrangement } from '../index';
@@ -12,12 +12,13 @@ import { isDevelopmentBuild } from '../arrangement/devFreeze';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import type { RecordingAdapter } from './helpers/recordingAdapter';
 import { loaded } from './helpers/loadedTracks';
+import { sampleClip, toSamples } from './helpers/samples';
 
 const SAMPLE_RATE = 48000;
 
 function clip(id: string, startSample: number): AudioClip {
   return {
-    ...createClip({
+    ...sampleClip({
       startSample,
       durationSamples: 48000,
       offsetSamples: 0,
@@ -90,7 +91,7 @@ describe('an engine constructor that fails', () => {
 
     good.reset();
     bad.reset();
-    expect(() => arrangement.moveClip('A', 'a1', 1000)).not.toThrow();
+    expect(() => arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE)).not.toThrow();
     expect(good.calls.map((c) => c.method)).toEqual(['updateTrack']);
     expect(bad.calls).toEqual([]); // the failed engine is not following
   });
@@ -119,7 +120,7 @@ describe('an engine that cannot attach', () => {
     expect(listener).not.toHaveBeenCalled();
     expect(arrangement.canUndo).toBe(true);
     // Not attached: an edit needs no tempo map, and the next engine is the first.
-    expect(() => arrangement.moveClip('A', 'a1', 1000)).not.toThrow();
+    expect(() => arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE)).not.toThrow();
     new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, ppqn: 192 });
     expect(warn).not.toHaveBeenCalled();
     expect(loaded(arrangement)[2].clips[0].startTick).toBe(384);
@@ -187,7 +188,7 @@ describe('changes delivered later than they were made', () => {
       'addTrack then an edit of it then another addTrack',
       (e) => {
         e.addTrack(track('Y', [clip('y1', 0)]));
-        e.moveClip('Y', 'y1', 1000);
+        e.moveClip('Y', 'y1', 1000 / SAMPLE_RATE);
         e.addTrack(track('Z', []));
       },
     ],
@@ -256,7 +257,7 @@ describe('changes delivered later than they were made', () => {
       'setTracks then an edit',
       (e: EditorEngine) => {
         e.setTracks([track('X', [clip('x1', 0)])]);
-        e.moveClip('X', 'x1', 1000);
+        e.moveClip('X', 'x1', 1000 / SAMPLE_RATE);
       },
       ['X'],
     ],
@@ -265,7 +266,7 @@ describe('changes delivered later than they were made', () => {
       (e: EditorEngine) => {
         e.addTrack(track('Y', []));
         e.removeTrack('Y');
-        e.moveClip('A', 'a1', 1000);
+        e.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
         e.undo();
       },
       ['A', 'B'],
@@ -285,13 +286,13 @@ describe('changes delivered later than they were made', () => {
   // delivered costs a full send. One edit from inside a listener is still the
   // current state when it is delivered, and goes as the small update.
   const singleEdits: Array<[string, (engine: EditorEngine) => void, string[]]> = [
-    ['a move', (e: EditorEngine) => void e.moveClip('B', 'b1', 500), ['updateTrack']],
+    ['a move', (e: EditorEngine) => void e.moveClip('B', 'b1', 500 / SAMPLE_RATE), ['updateTrack']],
     ['an addTrack', (e: EditorEngine) => e.addTrack(track('Y', [])), ['addTrack']],
     ['a removeTrack', (e: EditorEngine) => e.removeTrack('B'), ['removeTrack']],
     [
       'a move and a fader',
       (e: EditorEngine) => {
-        e.moveClip('B', 'b1', 500);
+        e.moveClip('B', 'b1', 500 / SAMPLE_RATE);
         e.setTrackPan('B', 0.5);
       },
       ['updateTrack', 'setTrackPan'],
@@ -370,7 +371,7 @@ describe('changes delivered later than they were made', () => {
       e.addTrack(track('Y', []));
     });
     adapter.reset();
-    engine.moveClip('X', 'x1', 1000);
+    engine.moveClip('X', 'x1', 1000 / SAMPLE_RATE);
     engine.addTrack(track('Z', []));
     expect(adapter.calls.map((c) => c.method)).toEqual(['updateTrack', 'addTrack']);
   });
@@ -388,9 +389,9 @@ describe('a clip edit whose tempo map throws', () => {
     engine.setTracks(fixture());
     const tracks = engine.getState().tracks;
     fail = true;
-    expect(() => engine.moveClip('A', 'a1', 1000)).toThrow('tempo map broke');
-    expect(() => engine.trimClip('A', 'a2', 'left', 1000)).toThrow('tempo map broke');
-    expect(() => engine.splitClip('A', 'a1', 24000)).toThrow('tempo map broke');
+    expect(() => engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE)).toThrow('tempo map broke');
+    expect(() => engine.trimClip('A', 'a2', 'left', 1000 / SAMPLE_RATE)).toThrow('tempo map broke');
+    expect(() => engine.splitClip('A', 'a1', 24000 / SAMPLE_RATE)).toThrow('tempo map broke');
     expect(engine.canUndo).toBe(false);
     expect(engine.getState().tracks).toBe(tracks);
   });
@@ -409,10 +410,10 @@ describe('skipAdapter when the arrangement call throws', () => {
     adapter.reset();
 
     fail = true;
-    expect(() => engine.moveClip('A', 'a1', 1000, true)).toThrow('tempo map broke');
+    expect(() => engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE, true)).toThrow('tempo map broke');
     fail = false;
 
-    engine.moveClip('A', 'a1', 1000);
+    engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     expect(adapter.calls.map((c) => c.method)).toEqual(['updateTrack']);
   });
 });
@@ -425,7 +426,7 @@ describe('mixer entries of tracks that are gone', () => {
     // Rule (#843): the current Map holds the current tracks only (the redo
     // state holds C's entry in its own Map); before, `true`.
     expect(arrangement.getMixer().has('C')).toBe(false);
-    arrangement.moveClip('A', 'a1', 1000); // the redo stack is cleared
+    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE); // the redo stack is cleared
     expect(arrangement.getMixer().has('C')).toBe(false);
     arrangement.addTrack(track('C', [], { volume: 0.9 }), { undoable: true });
     expect(arrangement.getMixer().get('C')?.volume).toBe(0.9);
@@ -438,10 +439,10 @@ describe('mixer entries of tracks that are gone', () => {
     // Rule (#843): the current Map holds the current tracks only; the undo
     // step holds B's entry in its own Map. Before, `true` here and below.
     expect(arrangement.getMixer().has('B')).toBe(false);
-    arrangement.moveClip('A', 'a1', 100);
+    arrangement.moveClip('A', 'a1', 100 / SAMPLE_RATE);
     expect(arrangement.getMixer().has('B')).toBe(false); // the removal is still undoable
-    arrangement.moveClip('A', 'a1', 100);
-    arrangement.moveClip('A', 'a1', 100);
+    arrangement.moveClip('A', 'a1', 100 / SAMPLE_RATE);
+    arrangement.moveClip('A', 'a1', 100 / SAMPLE_RATE);
     expect(arrangement.getMixer().has('B')).toBe(false);
   });
 
@@ -449,7 +450,7 @@ describe('mixer entries of tracks that are gone', () => {
     const arrangement = createArrangement({ tracks: fixture(), undoLimit: 1 });
     arrangement.removeTrack('B');
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a1', 100);
+    arrangement.moveClip('A', 'a1', 100 / SAMPLE_RATE);
     arrangement.commitTransaction();
     expect(arrangement.getMixer().has('B')).toBe(false);
   });
@@ -469,7 +470,7 @@ describe('mixer entries of tracks that are gone', () => {
     arrangement.beginTransaction();
     arrangement.addTrack(track('C', [], { volume: 0.2 }), { undoable: true });
     arrangement.removeTrack('C');
-    arrangement.moveClip('A', 'a1', 100);
+    arrangement.moveClip('A', 'a1', 100 / SAMPLE_RATE);
     arrangement.commitTransaction();
     expect(arrangement.getMixer().has('C')).toBe(false);
   });
@@ -638,9 +639,12 @@ describe('an engine with another tick resolution (ppqn) takes over', () => {
       .find((t) => t.id === trackId)
       ?.clips.find((c) => c.id === clipId)?.startTick;
   const sampleOf = (arrangement: Arrangement, trackId: string, clipId: string) =>
-    loaded(arrangement)
-      .find((t) => t.id === trackId)
-      ?.clips.find((c) => c.id === clipId)?.startSample;
+    toSamples(
+      loaded(arrangement)
+        .find((t) => t.id === trackId)
+        ?.clips.find((c) => c.id === clipId)?.start,
+      SAMPLE_RATE
+    );
   const engineAt = (arrangement: Arrangement, ppqn: number) =>
     new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, bpm: 120, ppqn });
 
@@ -664,8 +668,8 @@ describe('an engine with another tick resolution (ppqn) takes over', () => {
   it('the undo and redo states are converted too', () => {
     const arrangement = createArrangement({ tracks: fixture() });
     const first = engineAt(arrangement, 192);
-    first.moveClip('A', 'a2', 48000); // undo state: a2 at 2 s
-    first.moveClip('B', 'b1', 48000);
+    first.moveClip('A', 'a2', 48000 / SAMPLE_RATE); // undo state: a2 at 2 s
+    first.moveClip('B', 'b1', 48000 / SAMPLE_RATE);
     first.undo(); // redo state: b1 at 1 s
     first.dispose();
 
@@ -683,7 +687,7 @@ describe('an engine with another tick resolution (ppqn) takes over', () => {
     const arrangement = createArrangement({ tracks: fixture() });
     const first = engineAt(arrangement, 192);
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a2', 48000);
+    arrangement.moveClip('A', 'a2', 48000 / SAMPLE_RATE);
     first.dispose();
     engineAt(arrangement, 960);
     arrangement.abortTransaction();
@@ -695,7 +699,7 @@ describe('an engine with another tick resolution (ppqn) takes over', () => {
       tracks: [track('A', [clip('a1', 0), clip('a2', 96000)]), track('B', [clip('b1', 48000)])],
     });
     const first = engineAt(arrangement, 192);
-    first.moveClip('A', 'a2', 48000);
+    first.moveClip('A', 'a2', 48000 / SAMPLE_RATE);
     first.dispose();
     const before = arrangement.getTracks()[1];
     engineAt(arrangement, 960);
@@ -718,7 +722,7 @@ describe('an engine with another tick resolution (ppqn) takes over', () => {
 
   it('clips without a tick get one in the undo states too, not only in the current tracks', () => {
     const arrangement = createArrangement({ tracks: fixture() });
-    arrangement.moveClip('A', 'a2', 48000); // no engine: the undo state holds a2 at 2 s, no tick
+    arrangement.moveClip('A', 'a2', 48000 / SAMPLE_RATE); // no engine: the undo state holds a2 at 2 s, no tick
     const second = engineAt(arrangement, 960);
     second.undo();
     expect(tickOf(arrangement, 'A', 'a2')).toBe(3840);
@@ -790,7 +794,7 @@ describe('a disposed engine', () => {
     engine.dispose();
     adapter.reset();
     engine.setTempo(90);
-    engine.moveClip('A', 'a1', 1000, true);
+    engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE, true);
     expect(adapter.calls).toEqual([]);
     expect(engine.getState().bpm).toBe(120);
   });

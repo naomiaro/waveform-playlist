@@ -3,8 +3,6 @@ import { Midi } from '@tonejs/midi';
 import { createArrangement } from '@waveform-playlist/engine';
 import { loadMidiTracks } from '../src/loadMidiTracks';
 
-const SAMPLE_RATE = 48000;
-
 /** A fresh ArrayBuffer: `.buffer` of a Uint8Array is ArrayBufferLike (TS2345). */
 function twoTrackBytes(): Uint8Array<ArrayBuffer> {
   const midi = new Midi();
@@ -34,8 +32,8 @@ afterEach(() => {
 
 describe('loadMidiTracks', () => {
   it('a multi-track file gives one track per MIDI track with ids from this call', async () => {
-    const first = await loadMidiTracks(midiBlob(), { sampleRate: SAMPLE_RATE });
-    const second = await loadMidiTracks(midiBlob(), { sampleRate: SAMPLE_RATE });
+    const first = await loadMidiTracks(midiBlob());
+    const second = await loadMidiTracks(midiBlob());
 
     expect(first).toHaveLength(2);
     expect(first.map((t) => t.name)).toEqual(['Lead', 'Bass']);
@@ -45,7 +43,7 @@ describe('loadMidiTracks', () => {
   });
 
   it('flatten gives one track', async () => {
-    const tracks = await loadMidiTracks(midiBlob(), { sampleRate: SAMPLE_RATE, flatten: true });
+    const tracks = await loadMidiTracks(midiBlob(), { flatten: true });
     expect(tracks).toHaveLength(1);
     expect(tracks[0].clips[0].midiNotes).toHaveLength(3);
   });
@@ -60,7 +58,6 @@ describe('loadMidiTracks', () => {
     copy.set(bytes);
     const blob = new Blob([copy]);
     const [track, ...rest] = await loadMidiTracks(blob, {
-      sampleRate: SAMPLE_RATE,
       name: 'Renamed',
     });
     expect(rest).toHaveLength(0);
@@ -69,14 +66,13 @@ describe('loadMidiTracks', () => {
   });
 
   it('name is ignored when the file gives several tracks: each keeps its MIDI name', async () => {
-    const tracks = await loadMidiTracks(midiBlob(), { sampleRate: SAMPLE_RATE, name: 'Renamed' });
+    const tracks = await loadMidiTracks(midiBlob(), { name: 'Renamed' });
     expect(tracks.map((t) => t.name)).toEqual(['Lead', 'Bass']);
     expect(tracks.map((t) => t.clips[0].name)).toEqual(['Lead', 'Bass']);
   });
 
   it('name with flatten names the single track and its clip', async () => {
     const [track, ...rest] = await loadMidiTracks(midiBlob(), {
-      sampleRate: SAMPLE_RATE,
       flatten: true,
       name: 'Merged',
     });
@@ -85,25 +81,25 @@ describe('loadMidiTracks', () => {
     expect(track.clips[0].name).toBe('Merged');
   });
 
-  it('start and duration in seconds become samples at sampleRate', async () => {
+  it('start and duration are stored in seconds, with no sample rate', async () => {
     const [track] = await loadMidiTracks(midiBlob(), {
-      sampleRate: SAMPLE_RATE,
       flatten: true,
       start: 2,
       duration: 10,
     });
-    expect(track.clips[0].startSample).toBe(2 * SAMPLE_RATE);
-    expect(track.clips[0].durationSamples).toBe(10 * SAMPLE_RATE);
+    expect(track.clips[0].start).toBe(2);
+    expect(track.clips[0].duration).toBe(10);
+    expect(track.clips[0]).not.toHaveProperty('sampleRate');
   });
 
   it('a Blob is read, a string is fetched', async () => {
     const fetchMock = vi.fn(async (_url: string) => new Response(twoTrackBytes(), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
 
-    const fromBlob = await loadMidiTracks(midiBlob(), { sampleRate: SAMPLE_RATE });
+    const fromBlob = await loadMidiTracks(midiBlob());
     expect(fetchMock).not.toHaveBeenCalled();
 
-    const fromUrl = await loadMidiTracks('/song.mid', { sampleRate: SAMPLE_RATE });
+    const fromUrl = await loadMidiTracks('/song.mid');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe('/song.mid');
     expect(fromUrl.map((t) => t.name)).toEqual(fromBlob.map((t) => t.name));
@@ -112,15 +108,14 @@ describe('loadMidiTracks', () => {
   it('an abort before the parse rejects with an AbortError', async () => {
     const controller = new AbortController();
     controller.abort();
-    await expect(
-      loadMidiTracks(midiBlob(), { sampleRate: SAMPLE_RATE, signal: controller.signal })
-    ).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(loadMidiTracks(midiBlob(), { signal: controller.signal })).rejects.toMatchObject({
+      name: 'AbortError',
+    });
   });
 
   it('an abort while the Blob is being read rejects and returns nothing', async () => {
     const controller = new AbortController();
     const pending = loadMidiTracks(midiBlob(), {
-      sampleRate: SAMPLE_RATE,
       signal: controller.signal,
     });
     controller.abort();
@@ -130,12 +125,11 @@ describe('loadMidiTracks', () => {
   it('an abort while a Blob is being read rejects before the bytes are parsed', async () => {
     // Bytes that are not MIDI: parsing them first would reject with the parser's error.
     const notMidi = new Blob([new Uint8Array([1, 2, 3, 4])]);
-    await expect(loadMidiTracks(notMidi, { sampleRate: SAMPLE_RATE })).rejects.not.toMatchObject({
+    await expect(loadMidiTracks(notMidi)).rejects.not.toMatchObject({
       name: 'AbortError',
     });
     const controller = new AbortController();
     const pending = loadMidiTracks(notMidi, {
-      sampleRate: SAMPLE_RATE,
       signal: controller.signal,
     });
     controller.abort();
@@ -156,9 +150,9 @@ describe('loadMidiTracks', () => {
       return response;
     });
     vi.stubGlobal('fetch', fetchMock);
-    await expect(
-      loadMidiTracks('/song.mid', { sampleRate: SAMPLE_RATE, signal: controller.signal })
-    ).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(loadMidiTracks('/song.mid', { signal: controller.signal })).rejects.toMatchObject({
+      name: 'AbortError',
+    });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -167,9 +161,9 @@ describe('loadMidiTracks', () => {
     vi.stubGlobal('fetch', fetchMock);
     const controller = new AbortController();
     controller.abort();
-    await expect(
-      loadMidiTracks('/song.mid', { sampleRate: SAMPLE_RATE, signal: controller.signal })
-    ).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(loadMidiTracks('/song.mid', { signal: controller.signal })).rejects.toMatchObject({
+      name: 'AbortError',
+    });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -183,7 +177,6 @@ describe('loadMidiTracks', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
     const pending = loadMidiTracks('/song.mid', {
-      sampleRate: SAMPLE_RATE,
       signal: controller.signal,
     });
     expect(fetchMock.mock.calls[0][1]?.signal).toBe(controller.signal);
@@ -204,12 +197,6 @@ describe('loadMidiTracks', () => {
         TypeError,
         /loadMidiTracks: duration must be a positive finite number, got Infinity$/,
       ],
-      ['sampleRate: 0', { sampleRate: 0 }, RangeError, /loadMidiTracks: sampleRate must be > 0/],
-      ['sampleRate: -48000', { sampleRate: -48000 }, RangeError, /sampleRate must be > 0/],
-      ['sampleRate: NaN', { sampleRate: NaN }, TypeError, /loadMidiTracks: sampleRate must be/],
-      ['sampleRate: undefined', { sampleRate: undefined }, TypeError, /sampleRate must be/],
-      ['sampleRate: null', { sampleRate: null }, TypeError, /sampleRate must be/],
-      ["sampleRate: '48000'", { sampleRate: '48000' }, TypeError, /sampleRate must be/],
     ];
 
     it.each(bad)('%s', async (_label, options, errorClass, message) => {
@@ -217,7 +204,7 @@ describe('loadMidiTracks', () => {
       vi.stubGlobal('fetch', fetchMock);
       const blob = midiBlob();
       const read = vi.spyOn(blob, 'arrayBuffer');
-      const all = { sampleRate: SAMPLE_RATE, ...options } as never;
+      const all = options as never;
 
       // A rejection, not a throw: the call itself returns a promise.
       const fromUrl = loadMidiTracks('/song.mid', all);
@@ -236,35 +223,33 @@ describe('loadMidiTracks', () => {
       const controller = new AbortController();
       controller.abort();
       await expect(
-        loadMidiTracks(midiBlob(), { sampleRate: 0, signal: controller.signal })
+        loadMidiTracks(midiBlob(), { start: -1, signal: controller.signal })
       ).rejects.toBeInstanceOf(RangeError);
     });
 
     it('null is a start or a duration that was not given', async () => {
       const [track] = await loadMidiTracks(midiBlob(), {
-        sampleRate: SAMPLE_RATE,
         flatten: true,
         start: null,
         duration: null,
       } as never);
-      expect(track.clips[0].startSample).toBe(0);
-      expect(track.clips[0].durationSamples).toBe(2.5 * SAMPLE_RATE);
+      expect(track.clips[0].start).toBe(0);
+      expect(track.clips[0].duration).toBe(2.5);
     });
 
     it('a start of 0 and a fraction of a second are accepted', async () => {
       const [track] = await loadMidiTracks(midiBlob(), {
-        sampleRate: SAMPLE_RATE,
         flatten: true,
         start: 0,
         duration: 0.5,
       });
-      expect(track.clips[0].startSample).toBe(0);
-      expect(track.clips[0].durationSamples).toBe(0.5 * SAMPLE_RATE);
+      expect(track.clips[0].start).toBe(0);
+      expect(track.clips[0].duration).toBe(0.5);
     });
   });
 
   it('the result passes createArrangement({ tracks }) without throwing', async () => {
-    const tracks = await loadMidiTracks(midiBlob(), { sampleRate: SAMPLE_RATE });
+    const tracks = await loadMidiTracks(midiBlob());
     expect(() => createArrangement({ tracks })).not.toThrow();
   });
 });

@@ -68,11 +68,10 @@ const SAMPLE_RATE = 48000;
 function makeClip(id: string, startSample: number): AudioClip {
   return {
     id,
-    startSample,
-    durationSamples: SAMPLE_RATE,
-    offsetSamples: 0,
-    sampleRate: SAMPLE_RATE,
-    sourceDurationSamples: SAMPLE_RATE * 2,
+    start: startSample / SAMPLE_RATE,
+    duration: 1,
+    offset: 0,
+    sourceDuration: 2,
     gain: 1,
     waveformData: WaveformData.create({
       version: 2,

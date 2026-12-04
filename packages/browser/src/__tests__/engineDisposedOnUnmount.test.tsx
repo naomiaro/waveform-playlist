@@ -34,11 +34,10 @@ const SAMPLE_RATE = 48000;
 function makeClip(id: string, startSample = 0): AudioClip {
   return {
     id,
-    startSample,
-    durationSamples: SAMPLE_RATE * 4,
-    offsetSamples: 0,
-    sourceDurationSamples: SAMPLE_RATE * 4,
-    sampleRate: SAMPLE_RATE,
+    start: startSample / SAMPLE_RATE,
+    duration: 4,
+    offset: 0,
+    sourceDuration: 4,
   } as AudioClip;
 }
 
@@ -161,7 +160,7 @@ describe('WebAudioProvider disposes its engine on unmount (#811)', () => {
 
     await act(async () => {
       arrangement.addTrack(makeTrack('t2', [makeClip('c2')]));
-      arrangement.moveClip('t1', 'c1', SAMPLE_RATE);
+      arrangement.moveClip('t1', 'c1', 1);
       arrangement.removeTrack('t1');
       arrangement.removeTrack('t2');
     });
@@ -249,7 +248,7 @@ describe('WebAudioProvider disposes its engine on unmount (#811)', () => {
     await waitFor(() => expect(isReady).toBe(true));
 
     await act(async () => {
-      arrangement.moveClip('t1', 'c1', SAMPLE_RATE);
+      arrangement.moveClip('t1', 'c1', 1);
       view.rerender(tree('hidden'));
     });
     await settle();
@@ -261,7 +260,7 @@ describe('WebAudioProvider disposes its engine on unmount (#811)', () => {
     expect(adapters[1].dispose).not.toHaveBeenCalled();
     // The rebuilt engine has the moved clip.
     const given = adapters[1].setTracks.mock.lastCall![0] as ClipTrack[];
-    expect(given[0].clips[0].startSample).toBe(SAMPLE_RATE);
+    expect(given[0].clips[0].start).toBe(1);
   });
 });
 

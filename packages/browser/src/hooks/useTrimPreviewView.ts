@@ -58,15 +58,15 @@ export function usePreviewedClipPeaks(clip: ClipPeaks, trackId: string): ClipPea
  * trim is dragged or it ends within `durationSeconds`. A selector that returns
  * the stepped number, so the caller renders once per step and not per move.
  */
-export function useTrimPreviewExtent(sampleRate: number, durationSeconds: number): number {
+export function useTrimPreviewExtent(durationSeconds: number): number {
   const source = useTrimPreviewOptional()?.source;
   const subscribe = useSubscribe(source);
   const getSnapshot = useCallback(() => {
     const preview = source?.getSnapshot() ?? null;
-    if (preview === null || !(sampleRate > 0)) return 0;
-    const endSeconds = (preview.startSample + preview.durationSamples) / sampleRate;
+    if (preview === null) return 0;
+    const endSeconds = preview.start + preview.duration;
     if (endSeconds <= durationSeconds) return 0;
     return Math.ceil(endSeconds / TRIM_EXTENT_STEP_SECONDS) * TRIM_EXTENT_STEP_SECONDS;
-  }, [source, sampleRate, durationSeconds]);
+  }, [source, durationSeconds]);
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }

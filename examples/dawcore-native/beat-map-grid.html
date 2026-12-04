@@ -366,15 +366,13 @@
       if (!editor.engine) return false;
       const state = editor.engine.getState();
       if (state.tracks.length === 0) return false;
-      const sr = editor.effectiveSampleRate;
       const clipStartSec = transport.tickToTime(curve.clipStartTick);
-      const clipStartSample = Math.round(clipStartSec * sr);
       const tracks = state.tracks.map(t => ({
         ...t,
         clips: t.clips.map(c => ({
           ...c,
           startTick: curve.clipStartTick,
-          startSample: clipStartSample,
+          start: clipStartSec,
         })),
       }));
       editor.engine.setTracks(tracks);
@@ -481,8 +479,8 @@
     editor.addEventListener('daw-seek', (e) => addLog('seek: ' + e.detail.time.toFixed(3) + 's'));
     editor.addEventListener('daw-track-select', (e) => addLog('track-select: ' + e.detail.trackId));
     editor.addEventListener('daw-selection', (e) => addLog('selection: ' + e.detail.start.toFixed(3) + ' - ' + e.detail.end.toFixed(3)));
-    editor.addEventListener('daw-clip-move', (e) => addLog('clip-move: ' + e.detail.clipId + ' delta=' + e.detail.deltaSamples));
-    editor.addEventListener('daw-clip-trim', (e) => addLog('clip-trim: ' + e.detail.clipId + ' ' + e.detail.boundary + ' delta=' + e.detail.deltaSamples));
+    editor.addEventListener('daw-clip-move', (e) => addLog('clip-move: ' + e.detail.clipId + ' delta=' + e.detail.delta.toFixed(3) + 's'));
+    editor.addEventListener('daw-clip-trim', (e) => addLog('clip-trim: ' + e.detail.clipId + ' ' + e.detail.boundary + ' delta=' + e.detail.delta.toFixed(3) + 's'));
     editor.addEventListener('daw-clip-split', (e) => addLog('clip-split: ' + e.detail.originalClipId + ' → ' + e.detail.leftClipId + ' + ' + e.detail.rightClipId));
 
     // --- Animation loop for tempo/position display ---
