@@ -137,18 +137,26 @@ function carveLoadingClip(clip: LoadingClip, rangeStart: number, rangeEnd: numbe
   return result;
 }
 
+/** How often `endingBy` moves the offset: each move takes the end back by about a unit. */
+const END_ADJUSTMENTS = 4;
+
 /**
  * `tail` with its end at or before `end` (grid units). An end that comes from
  * the peaks is counted again from the tail's start and offset, which are on
- * the grid now, and can come out a unit later: the offset then moves a unit
- * on, which takes that unit off the end.
+ * the grid now, and can come out a unit later. The offset then moves on by
+ * that many units and the end is counted again: it is a sum of doubles, so a
+ * unit of offset is not always a unit of end.
  */
 function endingBy(tail: LoadingClip, end: number): LoadingClip {
-  const span = loadingClipSpan(tail);
-  if (!span || span.end === null) return tail;
-  const over = clipTimeUnits(span.end) - end;
-  if (over <= 0) return tail;
-  return { ...tail, offset: clipTimeSeconds(clipTimeUnits(tail.offset ?? 0) + over) };
+  let fitted = tail;
+  for (let attempt = 0; attempt < END_ADJUSTMENTS; attempt++) {
+    const span = loadingClipSpan(fitted);
+    if (!span || span.end === null) return fitted;
+    const over = clipTimeUnits(span.end) - end;
+    if (over <= 0) return fitted;
+    fitted = { ...fitted, offset: clipTimeSeconds(clipTimeUnits(fitted.offset ?? 0) + over) };
+  }
+  return fitted;
 }
 
 /** Whether `clip` is a loading clip of unknown length that starts in [from, to) (grid units). */

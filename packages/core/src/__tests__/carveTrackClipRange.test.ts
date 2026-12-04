@@ -176,6 +176,54 @@ describe('the head kept of a carved loading clip ends where the range starts (#9
     }
   });
 
+  it('a peaks tail with every time on a half unit, where one offset unit is not one end unit', () => {
+    const clip: LoadingClip = {
+      id: 'L',
+      src: 'x',
+      start: 8.413898226686507,
+      offset: 0.843250069090136,
+      waveformData: { sample_rate: 48000, duration: 38.69274117949263 } as never,
+    };
+    const oldEnd = clipTimeUnits(loadingClipSpan(clip)!.end!);
+    const pieces = carveTrackClipRange(
+      [clip],
+      9.803998159367914,
+      11.913553984197845
+    ) as LoadingClip[];
+    const end = clipTimeUnits(loadingClipSpan(pieces[pieces.length - 1])!.end!);
+    expect(end).toBeLessThanOrEqual(oldEnd);
+  });
+
+  it('for peaks-bounded clips with every time on a half unit, no tail ends past the old end', () => {
+    let state = 97;
+    const random = () => {
+      state = (state * 1664525 + 1013904223) >>> 0;
+      return state / 2 ** 32;
+    };
+    const half = (seconds: number) => (Math.floor(seconds * 282_240_000) + 0.5) / 282_240_000;
+    for (let i = 0; i < 60000; i++) {
+      const start = half(random() * 60);
+      const offset = half(random() * 2);
+      const waveformData = { sample_rate: 48000, duration: half(offset + 6 + random() * 40) };
+      const clip: LoadingClip = {
+        id: 'L',
+        src: 'x',
+        start,
+        offset,
+        waveformData: waveformData as never,
+      };
+      const oldEnd = clipTimeUnits(loadingClipSpan(clip)!.end!);
+      const rangeStart = half(start + 0.5 + random() * 2);
+      const pieces = carveTrackClipRange(
+        [clip],
+        rangeStart,
+        half(rangeStart + 0.5 + random() * 2)
+      ) as LoadingClip[];
+      const end = loadingClipSpan(pieces[pieces.length - 1])!.end;
+      if (end !== null) expect(clipTimeUnits(end)).toBeLessThanOrEqual(oldEnd);
+    }
+  });
+
   it('for random peaks-bounded clips, the tail never ends past the old end', () => {
     let state = 71;
     const random = () => {
