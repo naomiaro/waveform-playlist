@@ -618,8 +618,10 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         // That place is also where a Stop leaves the cursor from now on.
         setCurrentTime(currentTimeRef.current);
         // Not while a play is queued: it has set its own play start (the
-        // selection's start for a resumed selection), and it is kept.
-        if (pendingPlayRef.current === null) {
+        // selection's start for a resumed selection), and it is kept. Nor
+        // while a play of an annotation is paused: its resume returns the
+        // cursor to where that play began.
+        if (pendingPlayRef.current === null && !annotationPlayPausedRef.current) {
           playStartPositionRef.current = currentTimeRef.current;
         }
       }
@@ -642,6 +644,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     stopAnimationFrameLoop,
     setActiveAnnotationId,
     annotationPlaybackStopped,
+    annotationPlayPausedRef,
     setIsPlaying,
     restAt,
     createPlayout,
@@ -830,13 +833,18 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     }
 
     // A play of an annotation that is running is paused here: Play from the
-    // cursor carries on with it.
-    annotationPlayPausedRef.current =
-      isPlayingRef.current && playEndsWithAnnotationRef.current !== null;
+    // cursor carries on with it. A pause while already paused changes nothing.
+    if (isPlayingRef.current && playEndsWithAnnotationRef.current !== null) {
+      annotationPlayPausedRef.current = true;
+    }
     playoutRef.current.pause();
     setIsPlaying(false);
     stopAnimationLoop();
-    setCurrentTime(playoutRef.current.getCurrentTime());
+    // The ref too, so the cursor an app reads and the one Play starts from
+    // are the same time from here on.
+    const pausedAt = playoutRef.current.getCurrentTime();
+    currentTimeRef.current = pausedAt;
+    setCurrentTime(pausedAt);
   }, [stopAnimationLoop, setIsPlaying, annotationPlayPausedRef, playEndsWithAnnotationRef]);
 
   const stop = useCallback(() => {

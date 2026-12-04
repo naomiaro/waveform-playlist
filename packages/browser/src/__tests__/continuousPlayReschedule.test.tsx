@@ -802,6 +802,19 @@ describe('a play of an annotation, the cases a review found untested (#1080)', (
     expect(log[log.length - 1]).toBe(expected);
   });
 
+  it('paused, then a second pause, then Play: it still carries on', async () => {
+    const { log } = await pausedInA();
+    await act(async () => {
+      probe.pause();
+    });
+    log.length = 0;
+    await act(async () => {
+      await probe.play();
+    });
+    await wait(60);
+    expect(log[log.length - 1]).toBe('play(1.5,2)');
+  });
+
   it('paused, then a play from the cursor, which is what the Play button and Space call: it carries on', async () => {
     const { log } = await pausedInA();
     await act(async () => {

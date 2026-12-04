@@ -1372,6 +1372,66 @@ describe('a play of an annotation that is paused (#1080)', () => {
     }
   );
 
+  it('the annotation moved to after the cursor while paused: Play is a plain play', async () => {
+    const { playout } = await pausedInAnnotation();
+    await act(async () => {
+      probe.controls.annotationStore?.update((list) =>
+        list.map((a) => (a.id === ANNOTATIONS[1].id ? { ...a, start: 3.4, end: 3.8 } : a))
+      );
+    });
+    await act(async () => {
+      await probe.controls.play();
+    });
+    playout().time = 4.2;
+    await runFrame();
+    expect(probe.animation.isPlaying).toBe(true);
+  });
+
+  it('the same audio in a new player while paused: Play carries on, and the cursor returns to the annotation start', async () => {
+    const { playout, changeTrack, loadMetadata } = await pausedInAnnotation();
+    await changeTrack({ ...TRACK, name: 'Renamed' });
+    await loadMetadata();
+    await act(async () => {
+      await probe.controls.play();
+    });
+    playout().time = 4;
+    await runFrame();
+    expect(probe.animation.isPlaying).toBe(false);
+    expect(probe.animation.currentTime).toBe(2);
+  });
+
+  it('a second pause changes nothing: Play still carries on with it', async () => {
+    const { playout } = await pausedInAnnotation();
+    await act(async () => probe.controls.pause());
+    await act(async () => {
+      await probe.controls.play();
+    });
+    playout().time = 4;
+    await runFrame();
+    expect(probe.animation.isPlaying).toBe(false);
+    expect(probe.animation.currentTime).toBe(2);
+  });
+
+  it('a play from the time the app reads carries on with it, also after the element reported a later time', async () => {
+    const { playout } = await mount({ annotationList: { annotations: ANNOTATIONS } });
+    await act(async () => {
+      probe.controls.playAnnotation(ANNOTATIONS[1]); // 2 s -> 4 s
+    });
+    playout().time = 3;
+    await runFrame();
+    // The element has moved on since the last frame when the pause lands.
+    playout().time = 3.06;
+    await act(async () => probe.controls.pause());
+    const shown = probe.animation.currentTime;
+    expect(shown).toBe(3.06);
+    await act(async () => {
+      await probe.controls.play(shown);
+    });
+    playout().time = 4;
+    await runFrame();
+    expect(probe.animation.isPlaying).toBe(false);
+  });
+
   it('a play from the cursor, which is what the Play button and Space call, carries on with it too', async () => {
     const { playout } = await pausedInAnnotation();
     await act(async () => {

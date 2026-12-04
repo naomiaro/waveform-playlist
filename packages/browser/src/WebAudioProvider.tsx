@@ -1168,9 +1168,10 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     const pauseTime = engine ? getPlaybackTime() : currentTimeRef.current;
 
     // A play of an annotation that is running is paused here: Play from the
-    // cursor carries on with it.
-    annotationPlayPausedRef.current =
-      isPlayingRef.current && playEndsWithAnnotationRef.current !== null;
+    // cursor carries on with it. A pause while already paused changes nothing.
+    if (isPlayingRef.current && playEndsWithAnnotationRef.current !== null) {
+      annotationPlayPausedRef.current = true;
+    }
 
     engine?.pause();
     setIsPlaying(false);
