@@ -1400,6 +1400,18 @@ describe('a play of an annotation that is paused (#1080)', () => {
     expect(probe.animation.currentTime).toBe(2);
   });
 
+  it('a cursor move, then a pause: the pause does not bring the play of the annotation back', async () => {
+    const { playout } = await pausedInAnnotation();
+    await act(async () => probe.controls.setSelection(3.2, 3.2));
+    await act(async () => probe.controls.pause());
+    await act(async () => {
+      await probe.controls.play();
+    });
+    playout().time = 4.2;
+    await runFrame();
+    expect(probe.animation.isPlaying).toBe(true);
+  });
+
   it('a second pause changes nothing: Play still carries on with it', async () => {
     const { playout } = await pausedInAnnotation();
     await act(async () => probe.controls.pause());

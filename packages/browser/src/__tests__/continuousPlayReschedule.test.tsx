@@ -802,6 +802,21 @@ describe('a play of an annotation, the cases a review found untested (#1080)', (
     expect(log[log.length - 1]).toBe(expected);
   });
 
+  it('paused, a cursor move, then a pause: the pause does not bring the play of the annotation back', async () => {
+    const { log } = await pausedInA();
+    await act(async () => probe.setSelection(1.6, 1.6));
+    await act(async () => {
+      probe.pause();
+    });
+    await act(async () => {
+      await probe.play();
+    });
+    await wait(60);
+    // A play with no end. (Where it starts is #1086: a pause while not
+    // playing moves the cursor.)
+    expect(log[log.length - 1]).toMatch(/^play\([\d.]+,\)$/);
+  });
+
   it('paused, then a second pause, then Play: it still carries on', async () => {
     const { log } = await pausedInA();
     await act(async () => {
