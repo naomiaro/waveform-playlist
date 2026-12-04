@@ -974,6 +974,32 @@ describe('the annotation keys can be remapped', () => {
     expect(onStoreChange).toHaveBeenCalledTimes(1);
     expect((onStoreChange.mock.lastCall![0] as AnnotationData[])[0].start).toBeCloseTo(0.01, 5);
   });
+
+  // The first key after the change is the one checked: a key that runs
+  // changes the selection or the store, which rebuilds the lists anyway.
+  it.each([
+    ['a navigation key', 'j', 'ArrowRight'],
+    ['a boundary key', '.', ']'],
+  ])('follows a map that changes after the first render: %s', async (_name, key, oldKey) => {
+    const onStoreChange = vi.fn();
+    const view = await mount('WebAudioProvider', <KeyboardShortcuts annotations />, {
+      annotationList: { annotations: ANNOTATIONS },
+      onStoreChange,
+    });
+    act(() => probe.controls.setActiveAnnotationId('n1'));
+    view.rerender(
+      <KeyboardShortcuts
+        annotations
+        annotationShortcuts={{ selectNext: { key: 'j' }, moveStartLater: { key: '.' } }}
+      />
+    );
+    fireEvent.keyDown(window, { key: oldKey });
+    expect(probe.active.activeAnnotationId).toBe('n1');
+    expect(onStoreChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key });
+    if (key === 'j') expect(probe.active.activeAnnotationId).toBe('n2');
+    else expect(onStoreChange).toHaveBeenCalledTimes(1);
+  });
 });
 
 // Here because this file mounts both providers; not an annotation part.

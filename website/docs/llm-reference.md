@@ -2673,6 +2673,12 @@ function remapBindings<Action extends string>(
 // action's own Shift (redo: held) when it names none; one that names either is taken as written.
 function remapUndoBindings(remap: UndoShortcutMap | null | undefined): ShortcutBindings<UndoShortcutAction>;
 
+interface UsePlaybackShortcutsOptions {
+  enabled?: boolean;                               // Default: true
+  additionalShortcuts?: KeyboardShortcut[];        // Matched before the defaults
+  playbackShortcuts?: PlaybackShortcutMap | null;  // Another key per default action
+  shortcuts?: KeyboardShortcut[];                  // Only these; the defaults, additionalShortcuts and playbackShortcuts are not used
+}
 function usePlaybackShortcuts(options?: UsePlaybackShortcutsOptions): UsePlaybackShortcutsReturn;
 // WebAudioProvider only: throws when the nearest playlist provider is MediaElementProvider.
 // Default shortcuts: Space (play/pause), Escape (stop), 0 (rewind: seekTo(0))

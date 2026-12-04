@@ -674,14 +674,14 @@ A modifier a binding left unset used to match any state. The presets of `<daw-ke
 **Find:** bindings that name no modifier and were meant to run with one held; custom shortcuts on a preset's key or on an annotation key.
 
 ```bash
-grep -rnE "customShortcuts|playbackShortcuts|splittingShortcuts|undoShortcuts|annotationShortcuts" src
+grep -rnE "customShortcuts|playbackShortcuts|splittingShortcuts|undoShortcuts|annotationShortcuts|ShortcutMap|DEFAULT_ANNOTATION_SHORTCUTS" src
 ```
 
 **Replace with:** one binding per combination. A remap takes one binding per action, so a second combination for a preset's action goes in `customShortcuts`. An `undoShortcuts` remap that names neither Ctrl nor Cmd still runs with either, and now with nothing else held (not with Alt, not with both).
 
-The types `PlaybackShortcutMap`, `SplittingShortcutMap` and `UndoShortcutMap` are exported from `@waveform-playlist/core` and no longer from `@dawcore/components` (React's `<KeyboardShortcuts>` takes the same maps): change the import. `DEFAULT_ANNOTATION_SHORTCUTS` (`@waveform-playlist/core`) is frozen and typed read-only: code that changed it in place now throws; pass `annotationShortcuts` instead.
+The types `PlaybackShortcutMap`, `SplittingShortcutMap` and `UndoShortcutMap` are exported from `@waveform-playlist/core` and no longer from `@dawcore/components` (React's `<KeyboardShortcuts>` takes the same maps): change the import. `DEFAULT_ANNOTATION_SHORTCUTS` (`@waveform-playlist/core`) is frozen and typed read-only: code that changed it in place no longer changes it: an assignment throws in strict code (every module) and is silently ignored in a classic script; `push` and the like throw in both. Pass `annotationShortcuts` instead.
 
-A character your layout types with Option or AltGr reports Alt as held (AltGr: Ctrl and Alt), so a binding that names no Alt does not match it. On a German layout that is `[`, `]`, `{` and `}`: remap those four with `annotationShortcuts`. Layout-independent bindings are [issue #730](https://github.com/naomiaro/waveform-playlist/issues/730). (The matcher was run with such an event; no real layout was.)
+A character your layout types with Option or AltGr: where such a key press reports Alt as held (Option on a Mac; AltGr is reported by Windows browsers as Ctrl and Alt), a binding that names no Alt does not match it; where it reports neither, the key matches as before. On a German layout those characters are `[`, `]`, `{` and `}`: remap those four with `annotationShortcuts`. Layout-independent bindings are [issue #730](https://github.com/naomiaro/waveform-playlist/issues/730). (The matcher was run with such events; no real layout or platform was.)
 
 ```js
 // Before: ran on K, Ctrl+K, Cmd+K and Alt+K

@@ -198,8 +198,10 @@ describe('remapUndoBindings', () => {
   });
 
   it('a binding that names Ctrl or Cmd is taken as written', () => {
-    const { undo } = remapUndoBindings({ undo: { key: 'u', ctrlKey: true } });
+    const loose = { key: 'u', ctrlKey: true, preventDefault: false } as unknown as KeyBinding;
+    const { undo, redo } = remapUndoBindings({ undo: loose, redo: { key: 'y', metaKey: true } });
     expect(undo).toEqual([{ key: 'u', ctrlKey: true }]);
+    expect(redo).toEqual([{ key: 'y', metaKey: true }]);
     expect(matchesAny(undo, ev('u', { metaKey: true }))).toBe(false);
     // Shift is not named, so either state.
     expect(matchesAny(undo, ev('U', { ctrlKey: true, shiftKey: true }))).toBe(true);
