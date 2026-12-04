@@ -2186,7 +2186,7 @@ function useExportWav(): {
     options?: ExportOptions
   ) => Promise<ExportResult>;
   isExporting: boolean;   // true while any export started from this hook call is running
-  progress: number;       // 0-1, of the export started last from this hook call
+  progress: number;       // milestone 0, 0.1, 0.9 or 1 of the export started last from this hook call
   error: string | null;   // message of the last failed export; cleared when an export starts
 };
 ```

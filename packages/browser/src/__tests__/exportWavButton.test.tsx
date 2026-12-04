@@ -54,7 +54,7 @@ describe('ExportWavButton', () => {
   it('keeps an indeterminate label while export milestones change', () => {
     fake.isExporting = true;
     const { getByRole, rerender } = render(<ExportWavButton label="Save Mix" />);
-    for (const progress of [0, 0.1, 0.9]) {
+    for (const progress of [0, 0.1, 0.9, 1]) {
       fake.progress = progress;
       rerender(<ExportWavButton label="Save Mix" />);
       const button = getByRole('button', { name: 'Exporting WAV…' }) as HTMLButtonElement;
