@@ -2193,6 +2193,8 @@ function useExportWav(): {
 
 `trackStates[i]` is the mix of `tracks[i]`; a track with no entry is rendered with its own `muted`, `soloed`, `volume` and `pan`, the values it was created with and not the arrangement's current mix (under the provider, `useMixer().trackStates` has an entry for every track). An export refused at once (no tracks, an unknown `trackId`) rejects and sets `error` without changing `isExporting` or `progress`. The state belongs to the hook call: each `useExportWav()` has its own, so `ExportWavButton`'s is not visible to the page. To show it, call `useExportWav()` and draw the button yourself (the example below).
 
+`progress` is a milestone, not a measured fraction of rendering. It resets to 0 on start. The `onProgress` callback reports 0.1 before offline rendering, 0.9 after it, and 1 after WAV encoding. It does not run during the offline render, so show an indeterminate state if you draw your own export button.
+
 ### ExportOptions
 
 ```typescript
@@ -2243,7 +2245,7 @@ interface ExportResult {
 function ExportButton() {
   const { tracks } = useTimeline();
   const { trackStates } = useMixer();
-  const { exportWav, isExporting, progress } = useExportWav();
+  const { exportWav, isExporting } = useExportWav();
 
   const handleExport = async () => {
     try {
@@ -2259,7 +2261,7 @@ function ExportButton() {
 
   return (
     <button onClick={handleExport} disabled={isExporting}>
-      {isExporting ? `Exporting ${Math.round(progress * 100)}%` : 'Export WAV'}
+      {isExporting ? 'Exporting WAV…' : 'Export WAV'}
     </button>
   );
 }

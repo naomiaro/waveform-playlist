@@ -61,7 +61,7 @@ export const ExportWavButton: React.FC<ExportWavButtonProps> = ({
 }) => {
   const { tracks } = useTimeline();
   const { trackStates } = useMixer();
-  const { exportWav, isExporting, progress } = useExportWav();
+  const { exportWav, isExporting } = useExportWav();
 
   const handleExport = async () => {
     let result: ExportResult;
@@ -92,7 +92,7 @@ export const ExportWavButton: React.FC<ExportWavButtonProps> = ({
     onExportComplete?.(result.blob);
   };
 
-  const buttonLabel = isExporting ? `Exporting ${Math.round(progress * 100)}%` : label;
+  const buttonLabel = isExporting ? 'Exporting WAV…' : label;
 
   return (
     <BaseControlButton
