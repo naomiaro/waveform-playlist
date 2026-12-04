@@ -8,7 +8,6 @@ import { createTrack, isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, ClipTrack, LoadingClip } from '@waveform-playlist/core';
 import { EditorEngine, createArrangement } from '../index';
 import type { Arrangement } from '../index';
-import { isDevelopmentBuild } from '../arrangement/devFreeze';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import { sampleClip, toSamples } from './helpers/samples';
 
@@ -108,7 +107,6 @@ describe('a loading clip enters the arrangement', () => {
   });
 
   it('is frozen with its track outside production builds', () => {
-    expect(isDevelopmentBuild()).toBe(true);
     const arrangement = createArrangement({ tracks: fixture() });
     expect(Object.isFrozen(heldLoading(arrangement))).toBe(true);
   });

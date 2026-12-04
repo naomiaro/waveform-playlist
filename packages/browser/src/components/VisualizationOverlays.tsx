@@ -138,11 +138,17 @@ export const WaveformPlayhead: React.FC<WaveformPlayheadProps> = ({ renderPlayhe
 export const WaveformLoopRegion = React.memo(function WaveformLoopRegion() {
   const { tracksFullWidth: maxPosition } = useWaveformExtent('The loop region');
   if (use(WaveformPartPlaceContext) !== 'timescale') {
-    warnMisplacedPart(
-      '<WaveformLoopRegion> is drawn among the tracks, not in the timescale strip: the root ' +
-        'recognises a part by its element type, so it must be a child of the root (a fragment ' +
-        'is fine), not wrapped in another component.'
-    );
+    if (
+      typeof process !== 'undefined' &&
+      process.env != null &&
+      process.env.NODE_ENV !== 'production'
+    ) {
+      warnMisplacedPart(
+        '<WaveformLoopRegion> is drawn among the tracks, not in the timescale strip: the root ' +
+          'recognises a part by its element type, so it must be a child of the root (a fragment ' +
+          'is fine), not wrapped in another component.'
+      );
+    }
   }
   const theme = useTheme() as WaveformTheme;
   const { isLoopEnabled, loopStart, loopEnd } = useLoop();

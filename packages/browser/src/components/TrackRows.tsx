@@ -429,13 +429,25 @@ const MARKER_OUTSIDE_TRACKS = (name: string) =>
 export const WaveformClipHeaders: React.FC = () => {
   // A marker is read from the children of the tracks part and never rendered
   // there: when this runs, it was put somewhere else.
-  warnMisplacedPart(MARKER_OUTSIDE_TRACKS('WaveformClipHeaders'));
+  if (
+    typeof process !== 'undefined' &&
+    process.env != null &&
+    process.env.NODE_ENV !== 'production'
+  ) {
+    warnMisplacedPart(MARKER_OUTSIDE_TRACKS('WaveformClipHeaders'));
+  }
   return null;
 };
 
 /** Marker: clips show their fade-in and fade-out curves. Renders nothing itself. */
 export const WaveformFades: React.FC = () => {
-  warnMisplacedPart(MARKER_OUTSIDE_TRACKS('WaveformFades'));
+  if (
+    typeof process !== 'undefined' &&
+    process.env != null &&
+    process.env.NODE_ENV !== 'production'
+  ) {
+    warnMisplacedPart(MARKER_OUTSIDE_TRACKS('WaveformFades'));
+  }
   return null;
 };
 
@@ -448,7 +460,13 @@ export interface WaveformRecordingPreviewProps {
  * preview clip is drawn by that track's row; this renders nothing itself.
  */
 export const WaveformRecordingPreview: React.FC<WaveformRecordingPreviewProps> = () => {
-  warnMisplacedPart(MARKER_OUTSIDE_TRACKS('WaveformRecordingPreview'));
+  if (
+    typeof process !== 'undefined' &&
+    process.env != null &&
+    process.env.NODE_ENV !== 'production'
+  ) {
+    warnMisplacedPart(MARKER_OUTSIDE_TRACKS('WaveformRecordingPreview'));
+  }
   return null;
 };
 
@@ -478,11 +496,17 @@ export function scanTracksParts(children: ReactNode): TracksMarkers {
       } else if (child.type === React.Fragment) {
         visit((child.props as { children?: ReactNode }).children);
       } else {
-        warnMisplacedPart(
-          '<WaveformTracks> ignores a child that is not <WaveformClipHeaders>, <WaveformFades> or ' +
-            '<WaveformRecordingPreview>. A marker wrapped in another component is not seen: ' +
-            'render it directly (a fragment is fine).'
-        );
+        if (
+          typeof process !== 'undefined' &&
+          process.env != null &&
+          process.env.NODE_ENV !== 'production'
+        ) {
+          warnMisplacedPart(
+            '<WaveformTracks> ignores a child that is not <WaveformClipHeaders>, <WaveformFades> or ' +
+              '<WaveformRecordingPreview>. A marker wrapped in another component is not seen: ' +
+              'render it directly (a fragment is fine).'
+          );
+        }
       }
     });
   };
@@ -540,20 +564,32 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = fal
   } = rows;
 
   if (scanned.showClipHeaders !== rows.showClipHeaders) {
-    warnMisplacedPart(
-      '<WaveformTracks> and its root disagree about <WaveformClipHeaders>, so the rows have the ' +
-        'wrong height: the root reads the per-clip parts from a <WaveformTracks> that is its ' +
-        'own child (a fragment is fine), not one wrapped in another component, and from the ' +
-        'last one when there are several.'
-    );
+    if (
+      typeof process !== 'undefined' &&
+      process.env != null &&
+      process.env.NODE_ENV !== 'production'
+    ) {
+      warnMisplacedPart(
+        '<WaveformTracks> and its root disagree about <WaveformClipHeaders>, so the rows have the ' +
+          'wrong height: the root reads the per-clip parts from a <WaveformTracks> that is its ' +
+          'own child (a fragment is fine), not one wrapped in another component, and from the ' +
+          'last one when there are several.'
+      );
+    }
   }
   if ((recordingState !== undefined) !== rootSeesRecordingPreview) {
-    warnMisplacedPart(
-      '<WaveformTracks> and its root disagree about <WaveformRecordingPreview>, so the timeline ' +
-        'does not grow with the take: the root reads the per-clip parts from a <WaveformTracks> ' +
-        'that is its own child (a fragment is fine), not one wrapped in another component, and ' +
-        'from the last one when there are several.'
-    );
+    if (
+      typeof process !== 'undefined' &&
+      process.env != null &&
+      process.env.NODE_ENV !== 'production'
+    ) {
+      warnMisplacedPart(
+        '<WaveformTracks> and its root disagree about <WaveformRecordingPreview>, so the timeline ' +
+          'does not grow with the take: the root reads the per-clip parts from a <WaveformTracks> ' +
+          'that is its own child (a fragment is fine), not one wrapped in another component, and ' +
+          'from the last one when there are several.'
+      );
+    }
   }
   const { selectTrack } = rows;
   const registerSpectrogramCanvas = spectrogram?.registerSpectrogramCanvas;

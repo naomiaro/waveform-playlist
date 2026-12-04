@@ -59,10 +59,16 @@ export const MediaElementWaveformRoot: React.FC<MediaElementWaveformRootProps> =
 
   const parts = useWaveformParts(children);
   if (parts.controls) {
-    warnMisplacedPart(
-      '<WaveformTrackControls> draws nothing inside <MediaElementWaveformRoot>: a MediaElement ' +
-        'player has one track and no mixer. Remove it.'
-    );
+    if (
+      typeof process !== 'undefined' &&
+      process.env != null &&
+      process.env.NODE_ENV !== 'production'
+    ) {
+      warnMisplacedPart(
+        '<WaveformTrackControls> draws nothing inside <MediaElementWaveformRoot>: a MediaElement ' +
+          'player has one track and no mixer. Remove it.'
+      );
+    }
   }
   const { showClipHeaders } = parts.tracksOptions;
 

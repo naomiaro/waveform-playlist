@@ -24,7 +24,6 @@
 import { useCallback, useEffect, useInsertionEffect, useRef, useState } from 'react';
 import type { Arrangement } from '@waveform-playlist/engine';
 import { useArrangementSources } from '../hooks/useArrangementSources';
-import { isDevelopmentBuild } from '../utils/isDevelopmentBuild';
 
 const READY_EVENT = 'webaudio-provider:ready';
 
@@ -99,7 +98,12 @@ export function useReadyOnce(options: UseReadyOnceOptions): ReadyOnce {
 
   const refusePlayBeforeFirstReady = useCallback(() => {
     if (firstReadyRef.current) return false;
-    if (!warnedPlayRef.current && isDevelopmentBuild()) {
+    if (
+      !warnedPlayRef.current &&
+      typeof process !== 'undefined' &&
+      process.env != null &&
+      process.env.NODE_ENV !== 'production'
+    ) {
       warnedPlayRef.current = true;
       console.warn(PLAY_BEFORE_READY_WARNING);
     }

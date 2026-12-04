@@ -1,0 +1,113 @@
+// Development warnings cost nothing in a production bundle (#1033): every
+// warning site tests `typeof process !== 'undefined' && process.env != null &&
+// process.env.NODE_ENV !== 'production'` written out, so a bundler that
+// replaces `process.env.NODE_ENV` drops the branch with its message. A message
+// passed to a helper that does the test (`isDevelopmentBuild()`, `warnOnce()`)
+// stays in the bundle: that is what this catches.
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { build } from 'esbuild';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { warnOnce, resetPartWarnings } from '../components/partWarnings';
+
+const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+/** One piece of each development warning, from within a single string literal. */
+const WARNINGS = [
+  // AnnotationList
+  'draws nothing without the annotation components',
+  // MediaElementWaveformRoot
+  'player has one track and no mixer',
+  // TrackControlsColumn
+  'not in the controls column',
+  // TrackRows: the three markers, an unknown child, two disagreements
+  'does nothing here: it must be a child of <WaveformTracks>',
+  'ignores a child that is not <WaveformClipHeaders>',
+  'and its root disagree about <WaveformClipHeaders>',
+  'and its root disagree about <WaveformRecordingPreview>',
+  // VisualizationOverlays
+  '<WaveformLoopRegion> is drawn among the tracks',
+  // WaveformAnnotationBoxes
+  'must be a finite number of pixels above 0',
+  // WaveformViewOptions
+  'waveHeight> must be a positive number of pixels',
+  'barWidth> must be a positive number of pixels',
+  'barGap> must be a number of pixels',
+  'px wide puts the',
+  'progressBarWidth> must be a positive number of pixels',
+  // waveformParts
+  '<WaveformTimescale> is drawn among the tracks',
+  '<WaveformTimescale height> must be a positive number of pixels',
+  '<WaveformTrackControls width> must be a positive number of pixels',
+  'inside a waveform root does nothing for that root',
+  'A waveform root has more than one <WaveformTrackControls>',
+  'A waveform root has more than one <WaveformTracks>',
+  // useTrackReorderHandle
+  'has more than one reorder handle',
+  // useArrangementEditing
+  'takes a track id since the track controls became parts',
+  // arrangementIdentity
+  'WebAudioProvider was given a new',
+  // useReadyOnce
+  'play() was called before the playlist was ready',
+];
+
+async function bundle(production: boolean): Promise<string> {
+  const result = await build({
+    entryPoints: [join(pkgRoot, 'src/index.tsx'), join(pkgRoot, 'src/tone.ts')],
+    bundle: true,
+    write: false,
+    outdir: 'out',
+    format: 'esm',
+    platform: 'browser',
+    minify: true,
+    logLevel: 'silent',
+    // Given in both: esbuild defines it as production by itself when it minifies for browsers.
+    define: { 'process.env.NODE_ENV': production ? '"production"' : '"development"' },
+    external: [
+      'tone',
+      '@waveform-playlist/*',
+      '@dawcore/*',
+      'react',
+      'react-dom',
+      'react/jsx-runtime',
+      'styled-components',
+      '@dnd-kit/*',
+      'waveform-data',
+      'uuid',
+    ],
+  });
+  return (result.outputFiles ?? []).map((file) => file.text).join('\n');
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  resetPartWarnings();
+});
+
+describe('development warnings (#1033)', () => {
+  it('are in a bundle built with NODE_ENV=development (so the list is real)', async () => {
+    const code = await bundle(false);
+    expect(WARNINGS.filter((text) => !code.includes(text))).toEqual([]);
+  });
+
+  it('are dropped from a minified bundle built with NODE_ENV=production', async () => {
+    const code = await bundle(true);
+    expect(WARNINGS.filter((text) => code.includes(text))).toEqual([]);
+  });
+
+  it('print nothing, and throw nothing, where there is no `process` at all (no bundler)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('process', undefined);
+    expect(() => warnOnce('a warning')).not.toThrow();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('print nothing, and throw nothing, where `process` has no `env`', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('process', {});
+    expect(() => warnOnce('a warning')).not.toThrow();
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
