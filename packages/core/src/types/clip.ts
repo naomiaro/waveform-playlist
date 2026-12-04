@@ -156,7 +156,7 @@ export interface LoadingClip {
   /** Position on the timeline, in seconds. Default 0. */
   start?: number;
 
-  /** Duration in seconds. Default: the rest of the source after `offset` (`sourceDuration - offset`). */
+  /** Duration in seconds. Default: the rest of the source after `offset`, on the grid. */
   duration?: number;
 
   /** Start within the source, in seconds. Default 0. */

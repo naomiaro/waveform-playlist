@@ -138,6 +138,13 @@ describe('audioTrack validation', () => {
       new RegExp(`^audioTrack: .*${name}`)
     );
   });
+  it('a clip time at the limit throws under its own name (#1066)', () => {
+    expect(() => audioTrack({ audioBuffer: buffer, start: 2 ** 22 })).toThrow(
+      new RangeError(
+        'audioTrack: start must be less than 4194304 seconds (2^22, about 48 days), got 4194304'
+      )
+    );
+  });
 });
 
 describe('audioTrack name', () => {

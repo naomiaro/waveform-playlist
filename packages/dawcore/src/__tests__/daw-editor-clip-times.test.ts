@@ -115,6 +115,21 @@ describe('a MIDI clip without a duration (#1065)', () => {
     expect(clipsOf(editor)[0].duration).toBe(0.75);
   });
 
+  it('a clip that has entered keeps its length when duration 0 is asked for with new notes', async () => {
+    const { editor, clipErrors } = makeEditor();
+    const clip = midiClipEl(0, 3);
+    const track = midiTrack(clip);
+    editor.appendChild(track);
+    await settled(editor, track.trackId);
+    editor.updateClip(track.trackId, clip.clipId, {
+      midiNotes: [{ midi: 62, name: 'D4', time: 0, duration: 0.25, velocity: 0.8 }],
+      duration: 0,
+    });
+    expect(clipErrors).toEqual([]);
+    expect(clipsOf(editor)[0].midiNotes[0].midi).toBe(62);
+    expect(clipsOf(editor)[0].duration).toBe(3);
+  });
+
   it('with an offset past its notes, is refused', async () => {
     const { editor, clipErrors } = makeEditor();
     const clip = document.createElement('daw-clip') as any;
@@ -181,7 +196,7 @@ describe('a MIDI clip at the limit of clip times (#1066)', () => {
     editor.bpm = 29;
     expect(editor.bpm).toBe(120);
     expect(clipsOf(editor)[0].start).toBe(before);
-    expect(adapter.setTempo).not.toHaveBeenCalledWith(29, undefined);
+    expect(adapter.setTempo.mock.calls.filter((call: unknown[]) => call[0] === 29)).toEqual([]);
     editor.bpm = 60;
     expect(editor.bpm).toBe(60);
     expect(clipsOf(editor)[0].start).toBe(before * 2);

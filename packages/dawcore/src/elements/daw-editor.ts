@@ -3112,9 +3112,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /**
    * Replace one loaded clip of a track in the arrangement: an undo step. The
    * function form, so the track's loading clips stay as they are (#848).
+   * False when the change was refused (reported with `daw-clip-error`).
    */
-  private _replaceClip(trackId: string, clipId: string, clip: AudioClip) {
-    if (this._refusedForOverlap(trackId, clip)) return;
+  private _replaceClip(trackId: string, clipId: string, clip: AudioClip): boolean {
+    if (this._refusedForOverlap(trackId, clip)) return false;
     try {
       this._arrangement.updateTrack(trackId, (current) => ({
         ...current,
@@ -3131,7 +3132,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           detail: { trackId, clipId, error },
         })
       );
+      return false;
     }
+    return true;
   }
   /**
    * A clip change that would make `clip` overlap another clip of its track
@@ -3223,14 +3226,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       const noteSpanSeconds = notes.length
         ? notes.reduce((max, n) => Math.max(max, n.time + n.duration), 0)
         : 0;
-      const sourceDuration = Math.max(noteSpanSeconds, clipEl.duration, 1);
+      // Duration 0 (the attribute removed) keeps the clip's length, as for
+      // an audio clip: the default length is taken only when a clip enters.
+      const duration = clipEl.duration > 0 ? clipEl.duration : oldClip.duration;
+      const sourceDuration = Math.max(noteSpanSeconds, duration, 1);
 
       const updatedClip: AudioClip = {
         ...oldClip,
         audioBuffer: undefined,
         start: clipEl.start,
         offset: clipEl.offset,
-        duration: clipEl.duration > 0 ? clipEl.duration : sourceDuration,
+        duration,
         sourceDuration,
         gain: clipEl.gain,
         name: clipEl.name || oldClip.name,
@@ -3264,6 +3270,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     ) {
       return;
     }
+    // The caches are written first, so the peak sync the change sets off
+    // finds them current; a refused change (an overlap, a time at the limit)
+    // puts back what they held for the clip the arrangement kept.
+    const keptOffsets = this._clipOffsets.get(clipId);
+    const keptPeaks = this._peaksData;
     if (boundsChanged) {
       const buffer = this._clipBuffers.get(clipId);
       if (buffer) {
@@ -3275,7 +3286,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       }
     }
 
-    this._replaceClip(trackId, clipId, updatedClip);
+    if (this._replaceClip(trackId, clipId, updatedClip) || !boundsChanged) return;
+    if (keptOffsets) this._clipOffsets.set(clipId, keptOffsets);
+    else this._clipOffsets.delete(clipId);
+    this._peaksData = keptPeaks;
   }
   /**
    * A change to a clip still loading (#848 P10): its times, gain and name in

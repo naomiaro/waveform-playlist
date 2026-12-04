@@ -71,6 +71,40 @@ describe('setTempo refuses a tempo that moves a clip to the limit (#1066)', () =
     expect(adapter.setTempo).not.toHaveBeenCalled();
   });
 
+  it('a tempo that keeps the start below the limit and moves the end past it is refused', () => {
+    // Starts 3 s before half the limit and lasts 10 s: at 60 BPM it would
+    // start 6 s before the limit and end 14 s past it.
+    const start = CLIP_TIME_LIMIT_SECONDS / 2 - 3;
+    const clip = {
+      ...createClipFromSeconds({ start, duration: 10, sourceDuration: 10 }),
+      id: 'far',
+      startTick: tickAt(start, 120),
+    };
+    const engine = new EditorEngine({ bpm: 120, ppqn: PPQN });
+    engine.setTracks([trackWith(clip)]);
+    expect(() => engine.setTempo(60)).toThrow(
+      /clip "far": the end \(start \+ duration\) must be less/
+    );
+    expect(engine.getState().tracks[0].clips[0].start).toBe(start);
+  });
+
+  it('without an adapter a tempo at a tick is checked too (the engine has one tempo)', () => {
+    const { engine, startOf, start } = engineWithFarClip();
+    expect(() => engine.setTempo(59, 0)).toThrow(RangeError);
+    expect(engine.getState().bpm).toBe(120);
+    expect(startOf()).toBe(start);
+  });
+
+  it('with an adapter that has no preview: one tempo is checked, a tempo at a tick is not', () => {
+    const { previewTempo: _none, ...adapter } = mockAdapter();
+    const { engine } = engineWithFarClip(adapter);
+    expect(() => engine.setTempo(59)).toThrow(RangeError);
+    expect(adapter.setTempo).not.toHaveBeenCalled();
+    // The documented gap: the adapter's tempo map is unknown to the engine.
+    engine.setTempo(59, 0);
+    expect(adapter.setTempo).toHaveBeenCalledWith(59, 0);
+  });
+
   it('a tempo at a tick is checked with the preview of the adapter', () => {
     const adapter = mockAdapter();
     const { engine } = engineWithFarClip(adapter);

@@ -4,6 +4,7 @@ import {
   CLIP_TIME_LIMIT_UNITS,
   CLIP_TIME_UNITS_PER_SECOND,
   clipTimeOverLimit,
+  clipTimeLimitMessage,
   clipDurationUnits,
   clipEndUnits,
   clipSourceSamples,
@@ -193,10 +194,13 @@ describe('clip times on one grid', () => {
 
 describe('the limit of clip times (#1066)', () => {
   const U = CLIP_TIME_UNITS_PER_SECOND;
-  // A small seeded generator, so a failure names the same pairs on every run.
+  // A small seeded generator (mulberry32), so a failure names the same pairs
+  // on every run; its period is far beyond the pairs drawn here.
   const random = (seed: number) => () => {
-    seed = (seed * 1103515245 + 12345) % 2 ** 31;
-    return seed / 2 ** 31;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
   /**
    * How many of `count` clips, a start and a duration on the grid with the end
@@ -248,5 +252,26 @@ describe('the limit of clip times (#1066)', () => {
     // A time less than a unit below the limit is the limit's unit.
     expect(clipTimeOverLimit({ start: L - 1e-12, offset: 0, duration: 0 })).toBe('start');
     expect(clipTimeOverLimit({ start: NaN, offset: 0, duration: 1 })).toBeNull();
+    // The offset is named before the end when both are past it.
+    expect(clipTimeOverLimit({ start: L, offset: 0, duration: 1 })).toBe('start');
+    expect(clipTimeOverLimit({ start: L - 1, offset: L, duration: 2 })).toBe('offset');
+  });
+
+  it('clipTimeLimitMessage says when a value below the limit is the limit on the grid', () => {
+    const L = CLIP_TIME_LIMIT_SECONDS;
+    const at = { start: L, offset: 0, duration: 1 };
+    expect(clipTimeLimitMessage('start', at)).toBe(
+      'start must be less than 4194304 seconds (2^22, about 48 days), got 4194304'
+    );
+    // Less than half a unit below the limit: its unit is the limit's.
+    const hair = { start: L - 5e-10, offset: 0, duration: 1 };
+    expect(clipTimeOverLimit(hair)).toBe('start');
+    expect(clipTimeLimitMessage('start', hair)).toBe(
+      'start must be less than 4194304 seconds (2^22, about 48 days), ' +
+        'got 4194303.9999999995, which is 4194304 on the clip-time grid'
+    );
+    expect(clipTimeLimitMessage('end', { start: L - 1, offset: 0, duration: 1 })).toMatch(
+      /^the end \(start \+ duration\) must be less than .*got 4194304$/
+    );
   });
 });
