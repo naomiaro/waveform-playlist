@@ -115,43 +115,150 @@ function watchForStall(signal: AbortSignal, stallTimeout: number, label: string)
 
 type StallWatch = ReturnType<typeof watchForStall>;
 
-/** The whole body, read chunk by chunk so that each chunk counts as progress. */
-async function readBody(body: ReadableStream<Uint8Array>, watch: StallWatch): Promise<ArrayBuffer> {
-  const reader = body.getReader();
+/**
+ * Reads the stream to its end. Every read counts as progress for the stall
+ * watch, and a watch that ends (an abort, a stall) ends the stream.
+ */
+async function readToEnd<R extends { done: boolean }>(
+  reader: { cancel(reason?: unknown): Promise<void> },
+  watch: StallWatch,
+  read: () => Promise<R>,
+  take: (result: R) => void
+): Promise<void> {
   // A body is not always ended by the abort of its fetch: end it here, which
   // also settles a read that is waiting.
   const cancel = () => {
     reader.cancel(watch.signal.reason).catch(() => {});
   };
   watch.signal.addEventListener('abort', cancel, { once: true });
-  const chunks: Uint8Array[] = [];
-  let length = 0;
   try {
     for (;;) {
-      let result: ReadableStreamReadResult<Uint8Array>;
+      let result: R;
       try {
-        result = await reader.read();
+        result = await read();
       } catch (error) {
         watch.throwIfEnded();
         throw error;
       }
       watch.throwIfEnded();
-      if (result.done) break;
+      take(result);
+      if (result.done) return;
       watch.progress();
-      chunks.push(result.value);
-      length += result.value.byteLength;
     }
   } finally {
     watch.signal.removeEventListener('abort', cancel);
   }
+}
+
+/** The parts as one buffer. A single part that fills its own buffer is returned as it is. */
+function joinParts(parts: readonly Uint8Array[]): ArrayBuffer {
+  if (parts.length === 1) {
+    const [only] = parts;
+    const whole = only.buffer;
+    if (whole instanceof ArrayBuffer && only.byteLength === whole.byteLength) return whole;
+  }
+  const length = parts.reduce((sum, part) => sum + part.byteLength, 0);
   const bytes = new ArrayBuffer(length);
   const view = new Uint8Array(bytes);
   let at = 0;
-  for (const chunk of chunks) {
-    view.set(chunk, at);
-    at += chunk.byteLength;
+  for (const part of parts) {
+    view.set(part, at);
+    at += part.byteLength;
   }
   return bytes;
+}
+
+/** The whole body, read chunk by chunk so that each chunk counts as progress. */
+async function readChunks(
+  body: ReadableStream<Uint8Array>,
+  watch: StallWatch
+): Promise<ArrayBuffer> {
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  await readToEnd(
+    reader,
+    watch,
+    () => reader.read(),
+    (result) => {
+      if (result.value) chunks.push(result.value);
+    }
+  );
+  return joinParts(chunks);
+}
+
+/**
+ * The size of each buffer read into after the declared length was reached.
+ * The first one usually only receives the end of the body.
+ */
+const OVERFLOW_BYTES = 64 * 1024;
+
+/** The response's `Content-Length` when it is a whole number above 0, else 0. */
+function declaredLength(response: Response): number {
+  const header = response.headers.get('content-length');
+  if (header === null || !/^\d+$/.test(header)) return 0;
+  const length = Number(header);
+  return Number.isSafeInteger(length) ? length : 0;
+}
+
+/** A buffer of the declared length and a reader that fills buffers, when the body allows both. */
+function bufferAndReader(
+  body: ReadableStream<Uint8Array>,
+  length: number
+): { buffer: ArrayBuffer; reader: ReadableStreamBYOBReader } | undefined {
+  if (length === 0) return undefined;
+  let buffer: ArrayBuffer;
+  try {
+    buffer = new ArrayBuffer(length);
+  } catch (error) {
+    // A length no buffer can have: the header is not what the body is.
+    if (error instanceof RangeError) return undefined;
+    throw error;
+  }
+  try {
+    return { buffer, reader: body.getReader({ mode: 'byob' }) };
+  } catch (error) {
+    // Not a byte stream: it has no reader that fills a buffer, and is still unlocked.
+    if (error instanceof TypeError) return undefined;
+    throw error;
+  }
+}
+
+/**
+ * The whole body, read into one buffer of the length the response declares, so
+ * that the file is held once: a read by chunks holds the chunks and then the
+ * buffer they are joined into. The declared length is a first guess (it is the
+ * encoded length for a response with `Content-Encoding`): a shorter body is
+ * cut to what arrived, and a longer one goes on into further buffers that are
+ * joined at the end.
+ */
+async function readBody(response: Response, watch: StallWatch): Promise<ArrayBuffer> {
+  const body = response.body as ReadableStream<Uint8Array>;
+  const own = bufferAndReader(body, declaredLength(response));
+  if (!own) return readChunks(body, watch);
+  const { reader } = own;
+  // A read hands its buffer to the stream and gets it back in the result:
+  // `buffer` is always the one the next read may use.
+  let { buffer } = own;
+  let filled = 0;
+  const full: Uint8Array[] = [];
+  await readToEnd(
+    reader,
+    watch,
+    () => {
+      if (filled === buffer.byteLength) {
+        full.push(new Uint8Array(buffer));
+        buffer = new ArrayBuffer(OVERFLOW_BYTES);
+        filled = 0;
+      }
+      return reader.read(new Uint8Array(buffer, filled));
+    },
+    (result) => {
+      if (!result.value) return;
+      buffer = result.value.buffer;
+      filled += result.value.byteLength;
+    }
+  );
+  return joinParts(filled > 0 ? [...full, new Uint8Array(buffer, 0, filled)] : full);
 }
 
 async function fetchBytes(
@@ -184,7 +291,7 @@ async function fetchBytes(
     if (!response.ok) {
       throw new Error(`Failed to fetch ${label}: ${response.status} ${response.statusText}`);
     }
-    if (response.body) return await readBody(response.body, watch);
+    if (response.body) return await readBody(response, watch);
     // No stream to follow the body by: its arrival cannot be seen, so it is not timed.
     watch.pause();
     const bytes = await response.arrayBuffer();
