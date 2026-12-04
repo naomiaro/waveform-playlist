@@ -9,6 +9,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 const fake = vi.hoisted(() => ({
   calls: [] as unknown[][],
   outcome: 'resolve' as 'resolve' | 'reject',
+  isExporting: false,
+  progress: 0,
 }));
 
 vi.mock('../hooks/useExportWav', () => ({
@@ -19,8 +21,8 @@ vi.mock('../hooks/useExportWav', () => ({
         ? Promise.resolve({ blob: new Blob(['wav']), audioBuffer: {}, duration: 1 })
         : Promise.reject(new Error('the render failed'));
     },
-    isExporting: false,
-    progress: 0,
+    isExporting: fake.isExporting,
+    progress: fake.progress,
     error: null,
   }),
 }));
@@ -37,6 +39,8 @@ afterEach(() => {
   cleanup();
   fake.calls.length = 0;
   fake.outcome = 'resolve';
+  fake.isExporting = false;
+  fake.progress = 0;
   vi.restoreAllMocks();
 });
 
@@ -47,6 +51,32 @@ async function click() {
 }
 
 describe('ExportWavButton', () => {
+  it('keeps an indeterminate label while export milestones change', () => {
+    fake.isExporting = true;
+    const { getByRole, rerender } = render(<ExportWavButton label="Save Mix" />);
+    for (const progress of [0, 0.1, 0.9, 1]) {
+      fake.progress = progress;
+      rerender(<ExportWavButton label="Save Mix" />);
+      const button = getByRole('button', { name: 'Exporting WAV…' }) as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+    }
+    fake.isExporting = false;
+    rerender(<ExportWavButton label="Save Mix" />);
+    const button = getByRole('button', { name: 'Save Mix' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+  });
+
+  it('shows the busy label the app gave while it exports', () => {
+    fake.isExporting = true;
+    const { getByRole, rerender } = render(
+      <ExportWavButton label="Exportieren" exportingLabel="Wird exportiert…" />
+    );
+    expect(getByRole('button').textContent).toBe('Wird exportiert…');
+    fake.isExporting = false;
+    rerender(<ExportWavButton label="Exportieren" exportingLabel="Wird exportiert…" />);
+    expect(getByRole('button').textContent).toBe('Exportieren');
+  });
+
   it('exports the chosen track by id, with the effect functions it was given', async () => {
     const effectsFunction = vi.fn();
     const createOfflineTrackEffects = vi.fn();

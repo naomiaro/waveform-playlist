@@ -9,8 +9,10 @@ import {
 } from '../hooks/useExportWav';
 
 export interface ExportWavButtonProps {
-  /** Button label */
+  /** Button label. Default: 'Export WAV' */
   label?: string;
+  /** Button label while an export is running. Default: 'Exporting WAV…' */
+  exportingLabel?: string;
   /**
    * Filename for the downloaded file (without extension). A single track's file
    * is named `<filename>_<track name>`.
@@ -50,6 +52,7 @@ export interface ExportWavButtonProps {
 
 export const ExportWavButton: React.FC<ExportWavButtonProps> = ({
   label = 'Export WAV',
+  exportingLabel = 'Exporting WAV…',
   filename = 'export',
   trackId,
   bitDepth = 16,
@@ -61,7 +64,7 @@ export const ExportWavButton: React.FC<ExportWavButtonProps> = ({
 }) => {
   const { tracks } = useTimeline();
   const { trackStates } = useMixer();
-  const { exportWav, isExporting, progress } = useExportWav();
+  const { exportWav, isExporting } = useExportWav();
 
   const handleExport = async () => {
     let result: ExportResult;
@@ -92,7 +95,7 @@ export const ExportWavButton: React.FC<ExportWavButtonProps> = ({
     onExportComplete?.(result.blob);
   };
 
-  const buttonLabel = isExporting ? `Exporting ${Math.round(progress * 100)}%` : label;
+  const buttonLabel = isExporting ? exportingLabel : label;
 
   return (
     <BaseControlButton

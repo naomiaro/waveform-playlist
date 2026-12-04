@@ -72,7 +72,10 @@ export interface ExportOptions extends WavEncoderOptions {
    * The live chain cannot be used: its nodes belong to the live AudioContext.
    */
   createOfflineTrackEffects?: (trackId: string) => OfflineTrackEffectsFunction | undefined;
-  /** Progress callback (0-1) */
+  /**
+   * Reports milestones before the offline render (0.1), after it (0.9),
+   * and after WAV encoding (1). No updates within the offline render.
+   */
   onProgress?: (progress: number) => void;
 }
 
@@ -100,7 +103,10 @@ export interface UseExportWavReturn {
   ) => Promise<ExportResult>;
   /** True while any export started from this hook call is running */
   isExporting: boolean;
-  /** Progress (0-1) of the export started last from this hook call */
+  /**
+   * Milestone of the export started last from this hook call (0–1).
+   * Resets to 0 on start and does not track progress within the render.
+   */
   progress: number;
   /**
    * Message of the last export from this hook call that failed; cleared when an

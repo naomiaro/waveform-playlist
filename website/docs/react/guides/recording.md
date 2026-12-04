@@ -700,7 +700,7 @@ import { useExportWav } from '@waveform-playlist/browser/tone';
 function DownloadRecording() {
   const { tracks } = useTimeline();
   const { trackStates } = useMixer();
-  const { exportWav, isExporting, progress } = useExportWav();
+  const { exportWav, isExporting } = useExportWav();
 
   const handleDownload = async () => {
     await exportWav(tracks, trackStates, {
@@ -712,7 +712,7 @@ function DownloadRecording() {
 
   return (
     <button onClick={handleDownload} disabled={isExporting || tracks.length === 0}>
-      {isExporting ? `Exporting ${Math.round(progress * 100)}%` : 'Download Recording'}
+      {isExporting ? 'Exporting WAV…' : 'Download Recording'}
     </button>
   );
 }

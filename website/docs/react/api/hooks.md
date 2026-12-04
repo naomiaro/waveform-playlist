@@ -2186,12 +2186,14 @@ function useExportWav(): {
     options?: ExportOptions
   ) => Promise<ExportResult>;
   isExporting: boolean;   // true while any export started from this hook call is running
-  progress: number;       // 0-1, of the export started last from this hook call
+  progress: number;       // milestone 0, 0.1, 0.9 or 1 of the export started last from this hook call
   error: string | null;   // message of the last failed export; cleared when an export starts
 };
 ```
 
 `trackStates[i]` is the mix of `tracks[i]`; a track with no entry is rendered with its own `muted`, `soloed`, `volume` and `pan`, the values it was created with and not the arrangement's current mix (under the provider, `useMixer().trackStates` has an entry for every track). An export refused at once (no tracks, an unknown `trackId`) rejects and sets `error` without changing `isExporting` or `progress`. The state belongs to the hook call: each `useExportWav()` has its own, so `ExportWavButton`'s is not visible to the page. To show it, call `useExportWav()` and draw the button yourself (the example below).
+
+`progress` is a milestone, not a measured fraction of rendering. It resets to 0 on start. The `onProgress` callback reports 0.1 before offline rendering, 0.9 after it, and 1 after WAV encoding. It does not run during the offline render, so show an indeterminate state if you draw your own export button.
 
 ### ExportOptions
 
@@ -2243,7 +2245,7 @@ interface ExportResult {
 function ExportButton() {
   const { tracks } = useTimeline();
   const { trackStates } = useMixer();
-  const { exportWav, isExporting, progress } = useExportWav();
+  const { exportWav, isExporting } = useExportWav();
 
   const handleExport = async () => {
     try {
@@ -2259,7 +2261,7 @@ function ExportButton() {
 
   return (
     <button onClick={handleExport} disabled={isExporting}>
-      {isExporting ? `Exporting ${Math.round(progress * 100)}%` : 'Export WAV'}
+      {isExporting ? 'Exporting WAV…' : 'Export WAV'}
     </button>
   );
 }
