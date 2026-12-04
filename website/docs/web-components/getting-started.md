@@ -71,6 +71,12 @@ This is intentional — it lets consumers choose their audio backend (native Web
 
 The `<daw-track>` elements wait for the adapter: once it is set, they enter the editor in document order and their audio loads. A track whose audio cannot be loaded stays in the editor and fires `daw-track-error` (its clip is drawn failed when its length is known: a `duration` on the `<daw-clip>`, or `peaks-src`); `editor.retryTrack(trackId)` loads it again. A download that stops arriving (no response, or no new bytes, for 30 seconds) fails the same way (each `daw-clip-error` carries an `Error` whose `name` is `'TimeoutError'`); one that keeps arriving is never cut off. The 30 seconds belong to the editor's own arrangement and cannot be changed for tracks declared in markup: an arrangement you build and hand in (`editor.arrangement = createArrangement({ tracks, sourceStallTimeout, sourceTimeout })`) sets its own limits, see [A load that takes too long](/docs/framework-agnostic/engine#a-load-that-takes-too-long).
 
+## Memory use of decoded audio
+
+`<daw-editor>` decodes each clip's source whole into an `AudioBuffer` before it plays: 4 bytes per sample per channel at the `AudioContext`'s rate, about **1.38 GB for one hour of stereo audio at 48 kHz**, whatever the file's format or size (a 39 MB Opus file and a 635 MB WAV of the same hour decode to the same 1.38 GB). While a file decodes the page needs two to three times that, more for an uncompressed file in Chrome and Safari; the runs in three browsers are in the table under [Memory Use of Decoded Audio](/docs/react/guides/loading-audio#memory-use-of-decoded-audio) (the same loader serves both editors). The library sets no limit and gives no warning.
+
+For long material to be played rather than edited (a podcast, an audiobook, hours of recording), use [`<daw-player>`](/examples/wc-player): it plays one file through an audio element, which streams it, and decodes nothing up front; its waveform comes from pre-computed peaks (`peaks-src`), or it shows a scrubber without them.
+
 ## Try it on this site
 
 Runnable examples — rendered with `@dawcore/components` directly, no React in the audio path:

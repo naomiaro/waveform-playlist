@@ -401,6 +401,25 @@ A source that runs into a limit is a failed source: `useArrangementSources(arran
 
 A `loadSource` of your own is not timed by `sourceStallTimeout`: it receives the value as `stallTimeout` in its second argument, which `defaultLoadSource` applies to a URL when you pass that argument on to it. A fetch your loader makes itself is under no limit unless you time it or set `sourceTimeout`.
 
+## Memory Use of Decoded Audio
+
+`WebAudioProvider` decodes each source whole into an `AudioBuffer` before it plays. A decoded buffer holds 4 bytes per sample per channel at the `AudioContext`'s rate, whatever the file's format or rate: one hour of stereo audio at 48 kHz is about **1.38 GB**. The file's size does not predict it: a 39 MB Opus file and a 635 MB WAV of the same hour decode to the same 1.38 GB.
+
+While a file decodes, the page needs more than that. In one set of runs (2026-12-04, macOS, a probe outside this repository that loaded one file with the default loader into a 48 kHz `AudioContext`, pink noise, Opus 128 kbit/s stereo 48 kHz and WAV 16-bit stereo 44.1 kHz; Chrome 158 and Firefox 160 headless, Safari 27 with a window), the page process grew by:
+
+| File (size)         | Decoded | Chrome: peak / 5 s after | Firefox: peak / 5 s after | Safari: peak / 5 s after |
+| ------------------- | ------- | ------------------------ | ------------------------- | ------------------------ |
+| 15 min Opus (10 MB) | 346 MB  | 1.1 / 0.8 GB             | 0.8 / 0.35 GB             | 0.7 / 0.7 GB             |
+| 1 h Opus (39 MB)    | 1.38 GB | 3.7–3.9 / 3.0 GB         | 3.1 / 1.4 GB              | 2.9 / 2.9 GB             |
+| 3 h Opus (118 MB)   | 4.15 GB | 12.7–12.9 / 8.7–8.9 GB   | 9.2 / 4.2 GB              | 8.7 / 8.7 GB             |
+| 1 h WAV (635 MB)    | 1.38 GB | 5.6 / 3.7–4.4 GB         | 3.0–3.1 / 1.4 GB          | 6.7 / 6.7 GB             |
+
+- The peak is about 3 times the decoded audio in Chrome and about 2.2 times in Firefox and Safari, more for an uncompressed file in Chrome and Safari.
+- After the load Firefox held about the decoded buffer, Chrome about twice it, and Safari had released nothing 5 seconds later.
+- Every load succeeded, up to 12.9 GB in Chrome. Where a tab runs out of memory was not found, nor how mobile browsers, Windows or Linux behave.
+
+The library sets no limit and gives no warning for long sources. For long material (a podcast, an audiobook, hours of recording) to be played rather than edited, use [`MediaElementProvider`](/docs/react/guides/media-element-playout): it plays one track through an audio element, which streams the file, and decodes nothing up front; its waveform is drawn from pre-computed peaks (`waveformData`, which it requires).
+
 ## Supported Formats
 
 Waveform Playlist supports all formats supported by the Web Audio API:
@@ -565,7 +584,7 @@ The provider decodes with the `AudioContext` of its current adapter. A load stil
 2. **Generate peaks at 48000 Hz** to match most hardware — mismatched rates fall back to browser decoding
 3. **Give clips a `duration`** (or peaks) so they are drawn before their audio has loaded
 4. **Compress audio** - MP3 loads faster than WAV
-5. **Consider streaming** for very long files
+5. **Play long files with `MediaElementProvider`**, which streams them: a decoded hour of stereo audio takes about 1.38 GB, and two to three times that while it decodes ([Memory Use of Decoded Audio](#memory-use-of-decoded-audio))
 
 ## Next Steps
 
