@@ -150,6 +150,7 @@
     "shared-hooks-and-controls",
     "shared-pan-stage",
     "shortcut-handlers-latest-commit",
+    "shortcut-modifiers-exact",
     "shortcuts-respect-focused-controls",
     "small-render-cleanups",
     "smartscale-tick-pixels",
