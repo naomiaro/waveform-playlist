@@ -153,6 +153,8 @@ const ANNOTATIONS: AnnotationData[] = [
   { id: 'n3', start: 2.5, end: 3, lines: ['three'] },
 ];
 
+const adapterStop = vi.fn();
+
 function createFakeAdapter(): PlayoutAdapter {
   return {
     audioContext: {
@@ -169,7 +171,7 @@ function createFakeAdapter(): PlayoutAdapter {
     updateTrack() {},
     play() {},
     pause() {},
-    stop() {},
+    stop: adapterStop,
     seek() {},
     getCurrentTime: () => 0,
     isPlaying: () => false,
@@ -890,6 +892,243 @@ describe('the annotation shortcuts read the options of the provider (#686)', () 
     const unlinked = onStoreChange.mock.lastCall![0] as AnnotationData[];
     expect(unlinked[0].end).toBeCloseTo(0.98, 5);
     expect(unlinked[1].start).toBeCloseTo(0.99, 5);
+  });
+});
+
+describe("the app's shortcut on an annotation key runs in its place (#823)", () => {
+  it('ArrowRight selects the next annotation, Enter plays the active one (control)', async () => {
+    await mount('WebAudioProvider', <KeyboardShortcuts annotations />, {
+      annotationList: { annotations: ANNOTATIONS },
+    });
+    act(() => probe.controls.setActiveAnnotationId('n1'));
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(probe.active.activeAnnotationId).toBe('n2');
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    act(() => {
+      window.dispatchEvent(enter);
+    });
+    expect(enter.defaultPrevented).toBe(true);
+  });
+
+  it("the app's ArrowRight, Enter and Escape run, and the annotation keys do not", async () => {
+    const right = vi.fn();
+    const enterAction = vi.fn();
+    const escape = vi.fn();
+    const additionalShortcuts = [
+      { key: 'ArrowRight', action: right },
+      { key: 'Enter', action: enterAction, preventDefault: false },
+      { key: 'Escape', action: escape },
+    ];
+    await mount(
+      'WebAudioProvider',
+      <KeyboardShortcuts annotations additionalShortcuts={additionalShortcuts} />,
+      { annotationList: { annotations: ANNOTATIONS } }
+    );
+    act(() => probe.controls.setActiveAnnotationId('n1'));
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(right).toHaveBeenCalledTimes(1);
+    expect(probe.active.activeAnnotationId).toBe('n1');
+
+    // The app's Enter does not prevent the default; neither does the
+    // annotation key it replaced.
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    act(() => {
+      window.dispatchEvent(enter);
+    });
+    expect(enterAction).toHaveBeenCalledTimes(1);
+    expect(enter.defaultPrevented).toBe(false);
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(escape).toHaveBeenCalledTimes(1);
+    expect(probe.active.activeAnnotationId).toBe('n1');
+
+    // A key the app did not bind is still the annotation key.
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(right).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a key press runs one action: an annotation key that applies, else playback', () => {
+  const escape = () => {
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    act(() => {
+      window.dispatchEvent(event);
+    });
+    return event;
+  };
+
+  it('stopped: Escape deselects, and the next Escape goes to Stop', async () => {
+    await mount('WebAudioProvider', <KeyboardShortcuts annotations playback />, {
+      annotationList: { annotations: ANNOTATIONS },
+    });
+    act(() => probe.controls.setActiveAnnotationId('n1'));
+    adapterStop.mockClear();
+    expect(escape().defaultPrevented).toBe(true);
+    expect(probe.active.activeAnnotationId).toBeNull();
+    expect(adapterStop).not.toHaveBeenCalled();
+    // Nothing selected: Escape is no annotation key now, so Stop takes it.
+    expect(escape().defaultPrevented).toBe(true);
+    expect(adapterStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('without playback, Escape with nothing selected is left alone', async () => {
+    await mount('WebAudioProvider', <KeyboardShortcuts annotations />, {
+      annotationList: { annotations: ANNOTATIONS },
+    });
+    expect(escape().defaultPrevented).toBe(false);
+  });
+
+  // Playback selects the annotation under the playhead on every frame, so a
+  // deselect while playing is undone at once: Stop is matched first.
+  it('playing: the first Escape stops', async () => {
+    await mount('WebAudioProvider', <KeyboardShortcuts annotations playback />, {
+      annotationList: { annotations: ANNOTATIONS },
+    });
+    act(() => probe.controls.setActiveAnnotationId('n1'));
+    fireEvent.keyDown(window, { key: ' ' });
+    await waitFor(() => expect(probe.playing.isPlaying).toBe(true));
+
+    escape();
+    await waitFor(() => expect(probe.playing.isPlaying).toBe(false));
+  });
+
+  const startPlaying = async () => {
+    act(() => probe.controls.setActiveAnnotationId('n1'));
+    await act(async () => {
+      await probe.controls.play();
+    });
+    await waitFor(() => expect(probe.playing.isPlaying).toBe(true));
+    adapterStop.mockClear();
+  };
+
+  it('playing without the playback keys: Escape is not Stop', async () => {
+    await mount('WebAudioProvider', <KeyboardShortcuts annotations />, {
+      annotationList: { annotations: ANNOTATIONS },
+    });
+    await startPlaying();
+    escape();
+    expect(adapterStop).not.toHaveBeenCalled();
+    expect(probe.playing.isPlaying).toBe(true);
+  });
+
+  it('playing with Stop remapped: the new key stops and Escape does not', async () => {
+    await mount(
+      'WebAudioProvider',
+      <KeyboardShortcuts annotations playback playbackShortcuts={{ stop: { key: 'q' } }} />,
+      { annotationList: { annotations: ANNOTATIONS } }
+    );
+    await startPlaying();
+    escape();
+    expect(adapterStop).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: 'q' });
+    await waitFor(() => expect(probe.playing.isPlaying).toBe(false));
+  });
+
+  it("playing: the app's shortcut on Escape still runs in place of Stop", async () => {
+    const mine = vi.fn();
+    await mount(
+      'WebAudioProvider',
+      <KeyboardShortcuts
+        annotations
+        playback
+        additionalShortcuts={[{ key: 'Escape', action: mine }]}
+      />,
+      { annotationList: { annotations: ANNOTATIONS } }
+    );
+    await startPlaying();
+    escape();
+    expect(mine).toHaveBeenCalledTimes(1);
+    expect(adapterStop).not.toHaveBeenCalled();
+    expect(probe.playing.isPlaying).toBe(true);
+  });
+
+  it('the annotation keys are off without the annotations prop', async () => {
+    await mount('WebAudioProvider', <KeyboardShortcuts playback />, {
+      annotationList: { annotations: ANNOTATIONS },
+    });
+    act(() => probe.controls.setActiveAnnotationId('n1'));
+    const right = new KeyboardEvent('keydown', {
+      key: 'ArrowRight',
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      window.dispatchEvent(right);
+    });
+    expect(right.defaultPrevented).toBe(false);
+    expect(probe.active.activeAnnotationId).toBe('n1');
+  });
+
+  it('two annotation actions on one key: the first in the order of the actions runs alone', async () => {
+    const onStoreChange = vi.fn();
+    await mount(
+      'WebAudioProvider',
+      <KeyboardShortcuts
+        annotations
+        annotationShortcuts={{ selectNext: { key: 'j' }, moveStartLater: { key: 'j' } }}
+      />,
+      { annotationList: { annotations: ANNOTATIONS }, onStoreChange }
+    );
+    act(() => probe.controls.setActiveAnnotationId('n1'));
+    fireEvent.keyDown(window, { key: 'j' });
+    expect(probe.active.activeAnnotationId).toBe('n2');
+    expect(onStoreChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('the annotation keys can be remapped', () => {
+  it('a remapped action has the new key in place of its defaults; the others keep theirs', async () => {
+    const onStoreChange = vi.fn();
+    await mount(
+      'WebAudioProvider',
+      <KeyboardShortcuts
+        annotations
+        annotationShortcuts={{ selectNext: { key: 'j' }, moveStartLater: { key: '.' } }}
+      />,
+      { annotationList: { annotations: ANNOTATIONS }, onStoreChange }
+    );
+    act(() => probe.controls.setActiveAnnotationId('n1'));
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    expect(probe.active.activeAnnotationId).toBe('n1');
+    fireEvent.keyDown(window, { key: 'j' });
+    expect(probe.active.activeAnnotationId).toBe('n2');
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(probe.active.activeAnnotationId).toBe('n1');
+
+    fireEvent.keyDown(window, { key: ']' });
+    expect(onStoreChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: '.' });
+    expect(onStoreChange).toHaveBeenCalledTimes(1);
+    expect((onStoreChange.mock.lastCall![0] as AnnotationData[])[0].start).toBeCloseTo(0.01, 5);
+  });
+
+  // The first key after the change is the one checked: a key that runs
+  // changes the selection or the store, which rebuilds the lists anyway.
+  it.each([
+    ['a navigation key', 'j', 'ArrowRight'],
+    ['a boundary key', '.', ']'],
+  ])('follows a map that changes after the first render: %s', async (_name, key, oldKey) => {
+    const onStoreChange = vi.fn();
+    const view = await mount('WebAudioProvider', <KeyboardShortcuts annotations />, {
+      annotationList: { annotations: ANNOTATIONS },
+      onStoreChange,
+    });
+    act(() => probe.controls.setActiveAnnotationId('n1'));
+    view.rerender(
+      <KeyboardShortcuts
+        annotations
+        annotationShortcuts={{ selectNext: { key: 'j' }, moveStartLater: { key: '.' } }}
+      />
+    );
+    fireEvent.keyDown(window, { key: oldKey });
+    expect(probe.active.activeAnnotationId).toBe('n1');
+    expect(onStoreChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key });
+    if (key === 'j') expect(probe.active.activeAnnotationId).toBe('n2');
+    else expect(onStoreChange).toHaveBeenCalledTimes(1);
   });
 });
 

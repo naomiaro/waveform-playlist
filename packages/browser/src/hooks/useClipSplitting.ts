@@ -29,12 +29,8 @@ export interface UseClipSplittingResult {
  * ```tsx
  * const { splitClipAtPlayhead } = useClipSplitting();
  *
- * // In keyboard handler
- * const handleKeyPress = (e: KeyboardEvent) => {
- *   if (e.key === 's' || e.key === 'S') {
- *     splitClipAtPlayhead();
- *   }
- * };
+ * // On a button of your own. For the S key, render <KeyboardShortcuts clipSplitting />.
+ * <button onClick={splitClipAtPlayhead}>Split</button>
  * ```
  */
 export const useClipSplitting = (): UseClipSplittingResult => {

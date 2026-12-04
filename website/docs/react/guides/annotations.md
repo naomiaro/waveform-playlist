@@ -483,12 +483,12 @@ import { KeyboardShortcuts } from '@waveform-playlist/browser';
 | `↑` / `←` | Select the previous annotation |
 | `↓` / `→` | Select the next annotation |
 | `Home` / `End` | Select the first / last annotation |
-| `Escape` | Deselect the annotation |
+| `Escape` | Deselect the annotation. With `playback` on, Escape stops instead while playing, and with nothing selected |
 | `Enter` | Play the selected annotation |
 | `[` / `]` | Move the start of the selected annotation 10 ms earlier / later |
 | `Shift+[` / `Shift+]` | Move the end of the selected annotation 10 ms earlier / later |
 
-The selection wraps around at both ends of the list. The last three rows need a selected annotation. The boundary keys work whether or not `editable` is on. A boundary key that cannot move the edge (a start at 0, an end at the end of the audio, an annotation already at its shortest) changes nothing and tells no subscriber.
+A shortcut of your own in `additionalShortcuts` on one of these keys runs in place of the annotation key. To give an action another key, pass `annotationShortcuts`, one binding per action: `<KeyboardShortcuts annotations annotationShortcuts={{ moveStartEarlier: { key: ',' } }} />` (the actions are `selectPrevious`, `selectNext`, `selectFirst`, `selectLast`, `clearSelection`, `moveStartEarlier`, `moveStartLater`, `moveEndEarlier`, `moveEndLater`, `playActive`). A layout that types `[` with Option or AltGr may need that: a key press that reports Alt as held does not match a binding without it (not run on a real layout). The selection wraps around at both ends of the list. The last three rows need a selected annotation. The boundary keys work whether or not `editable` is on. A boundary key that cannot move the edge (a start at 0, an end at the end of the audio, an annotation already at its shortest) changes nothing and tells no subscriber.
 
 ### useAnnotationKeyboardControls
 
@@ -507,6 +507,7 @@ const {
   clearSelection,       // () => void
   scrollToAnnotation,   // (annotationId: string) => void
   playActiveAnnotation, // () => void
+  shortcuts,            // KeyboardShortcut[]: the annotation keys that apply now, for a list of your own (with `enabled: false`)
 } = useAnnotationKeyboardControls({
   store,                      // AnnotationStore | undefined (usePlaybackControls().annotationStore)
   activeAnnotationId,         // string | null
@@ -515,6 +516,8 @@ const {
   linkEndpoints,              // boolean
   continuousPlay,             // boolean (optional, default false)
   enabled,                    // boolean (optional, default true)
+  reservedBindings,           // readonly KeyBinding[] (optional): combinations of your own shortcuts; an annotation key leaves a matching key press alone
+  shortcuts,                  // AnnotationShortcutMap | null (optional): another key per action
   scrollContainerRef,         // RefObject<HTMLDivElement | null> (optional)
   onPlay,                     // (startTime, duration?) => void (optional)
   samplesPerPixel,            // number (optional; default: the provider's)

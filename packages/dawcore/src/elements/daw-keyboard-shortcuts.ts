@@ -1,28 +1,23 @@
 import { LitElement } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { handleKeyboardEvent } from '@waveform-playlist/core';
+import {
+  DEFAULT_PLAYBACK_SHORTCUTS,
+  DEFAULT_SPLITTING_SHORTCUTS,
+  bindShortcuts,
+  handleKeyboardEvent,
+  matchesKeyBinding,
+  remapBindings,
+  remapUndoBindings,
+} from '@waveform-playlist/core';
 import { editorNotDefinedYet, hostEditorOf, whenEditorDefined } from '../utils/host-editor';
-import type { KeyBinding, KeyboardShortcut } from '@waveform-playlist/core';
+import { registerShortcutsFirst } from '../interactions/shortcuts-first';
+import type {
+  KeyboardShortcut,
+  PlaybackShortcutMap,
+  SplittingShortcutMap,
+  UndoShortcutMap,
+} from '@waveform-playlist/core';
 import type { DawEditorElement } from './daw-editor';
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-export interface PlaybackShortcutMap {
-  playPause?: KeyBinding;
-  stop?: KeyBinding;
-  rewindToStart?: KeyBinding;
-}
-
-export interface SplittingShortcutMap {
-  splitAtPlayhead?: KeyBinding;
-}
-
-export interface UndoShortcutMap {
-  undo?: KeyBinding;
-  redo?: KeyBinding;
-}
 
 // ---------------------------------------------------------------------------
 // Element
@@ -79,13 +74,17 @@ export class DawKeyboardShortcutsElement extends LitElement {
     this._cachedShortcuts = null;
   }
 
-  /** Additional custom shortcuts. */
+  /**
+   * The page's own shortcuts. Matched before the presets and before the
+   * annotation keys, so one on a built-in's key combination runs in its place.
+   */
   private _customShortcuts: KeyboardShortcut[] = [];
   get customShortcuts(): KeyboardShortcut[] {
     return this._customShortcuts;
   }
   set customShortcuts(value: KeyboardShortcut[]) {
-    this._customShortcuts = value;
+    // `null` from plain JavaScript is "not given", as for the remap maps.
+    this._customShortcuts = value ?? [];
     this._cachedShortcuts = null;
   }
 
@@ -143,6 +142,25 @@ export class DawKeyboardShortcutsElement extends LitElement {
         );
     }
     document.addEventListener('keydown', this._onKeyDown, { signal });
+    // <daw-annotation-track> asks whether this element takes a key first.
+    signal.addEventListener(
+      'abort',
+      registerShortcutsFirst((event) => this._takesBeforeAnnotationKeys(event))
+    );
+  }
+
+  /**
+   * The key presses that do not go to an annotation key: the page's own
+   * shortcuts, and Stop while the editor is playing (maintainer). The first
+   * Escape of a playing editor stops it, as in React's <KeyboardShortcuts>;
+   * the next one, stopped, deselects.
+   */
+  private _takesBeforeAnnotationKeys(event: KeyboardEvent): boolean {
+    if (this.customShortcuts.some((shortcut) => matchesKeyBinding(event, shortcut))) return true;
+    if (!this.playback || !this._editor?.isPlaying) return false;
+    return remapBindings(DEFAULT_PLAYBACK_SHORTCUTS, this.playbackShortcuts).stop.some((binding) =>
+      matchesKeyBinding(event, binding)
+    );
   }
 
   /** The editor around this element, or null (none, or not defined yet); the presets follow it. */
@@ -169,107 +187,44 @@ export class DawKeyboardShortcutsElement extends LitElement {
     const editor = this._editor;
     if (!editor) return this.customShortcuts;
 
-    const result: KeyboardShortcut[] = [];
+    // The page's own shortcuts first: the first match runs, so one on a
+    // preset's key combination replaces it.
+    const result: KeyboardShortcut[] = [...this.customShortcuts];
 
+    // The presets are core's bindings, the same keys as React's
+    // <KeyboardShortcuts>. A remapped action has the binding the page gave in
+    // place of its defaults (core's `remapBindings`, `remapUndoBindings`).
     if (this.playback) {
-      const map = this.playbackShortcuts;
-      // Explicit ctrlKey/metaKey: false prevents Cmd+Space (Spotlight on Mac)
-      // and Ctrl+0 etc. from triggering playback shortcuts.
       result.push(
-        this._makeShortcut(
-          map?.playPause ?? { key: ' ', ctrlKey: false, metaKey: false },
-          () => editor.togglePlayPause(),
-          'Play/Pause'
-        ),
-        this._makeShortcut(
-          map?.stop ?? { key: 'Escape', ctrlKey: false, metaKey: false },
-          () => editor.stop(),
-          'Stop'
-        ),
-        this._makeShortcut(
-          map?.rewindToStart ?? { key: '0', ctrlKey: false, metaKey: false },
-          () => editor.seekTo(0),
-          'Rewind to start'
-        )
+        ...bindShortcuts(remapBindings(DEFAULT_PLAYBACK_SHORTCUTS, this.playbackShortcuts), {
+          playPause: { action: () => editor.togglePlayPause(), description: 'Play/Pause' },
+          stop: { action: () => editor.stop(), description: 'Stop' },
+          rewindToStart: { action: () => editor.seekTo(0), description: 'Rewind to start' },
+        })
       );
     }
 
     if (this.splitting) {
-      const map = this.splittingShortcuts;
-      const binding = map?.splitAtPlayhead ?? {
-        key: 's',
-        ctrlKey: false,
-        metaKey: false,
-        altKey: false,
-      };
-      result.push(this._makeShortcut(binding, () => editor.splitAtPlayhead(), 'Split at playhead'));
+      result.push(
+        ...bindShortcuts(remapBindings(DEFAULT_SPLITTING_SHORTCUTS, this.splittingShortcuts), {
+          splitAtPlayhead: {
+            action: () => editor.splitAtPlayhead(),
+            description: 'Split at playhead',
+          },
+        })
+      );
     }
 
     if (this.undo) {
-      const map = this.undoShortcuts;
-      const undoBinding = map?.undo ?? { key: 'z' };
-      const redoBinding = map?.redo ?? { key: 'z', shiftKey: true };
-
-      // Undo: Ctrl+Z (Win/Linux) and Cmd+Z (Mac)
-      // Use === undefined to distinguish "not specified" (auto-expand) from
-      // "explicitly false" (user wants no modifier — respect their intent).
-      if (undoBinding.ctrlKey === undefined && undoBinding.metaKey === undefined) {
-        // Only set shiftKey: false when user didn't provide a value
-        const undoShift = undoBinding.shiftKey === undefined ? { shiftKey: false } : {};
-        result.push(
-          this._makeShortcut(
-            { ...undoBinding, ctrlKey: true, ...undoShift },
-            () => editor.undo(),
-            'Undo'
-          ),
-          this._makeShortcut(
-            { ...undoBinding, metaKey: true, ...undoShift },
-            () => editor.undo(),
-            'Undo'
-          )
-        );
-      } else {
-        result.push(this._makeShortcut(undoBinding, () => editor.undo(), 'Undo'));
-      }
-
-      // Redo: Ctrl+Shift+Z (Win/Linux) and Cmd+Shift+Z (Mac)
-      if (redoBinding.ctrlKey === undefined && redoBinding.metaKey === undefined) {
-        const redoShift = redoBinding.shiftKey === undefined ? { shiftKey: true } : {};
-        result.push(
-          this._makeShortcut(
-            { ...redoBinding, ctrlKey: true, ...redoShift },
-            () => editor.redo(),
-            'Redo'
-          ),
-          this._makeShortcut(
-            { ...redoBinding, metaKey: true, ...redoShift },
-            () => editor.redo(),
-            'Redo'
-          )
-        );
-      } else {
-        result.push(this._makeShortcut(redoBinding, () => editor.redo(), 'Redo'));
-      }
+      result.push(
+        ...bindShortcuts(remapUndoBindings(this.undoShortcuts), {
+          undo: { action: () => editor.undo(), description: 'Undo' },
+          redo: { action: () => editor.redo(), description: 'Redo' },
+        })
+      );
     }
 
-    result.push(...this.customShortcuts);
     return result;
-  }
-
-  private _makeShortcut(
-    binding: KeyBinding,
-    action: () => void,
-    description: string
-  ): KeyboardShortcut {
-    return {
-      key: binding.key,
-      ...(binding.ctrlKey !== undefined && { ctrlKey: binding.ctrlKey }),
-      ...(binding.shiftKey !== undefined && { shiftKey: binding.shiftKey }),
-      ...(binding.metaKey !== undefined && { metaKey: binding.metaKey }),
-      ...(binding.altKey !== undefined && { altKey: binding.altKey }),
-      action,
-      description,
-    };
   }
 
   // --- Event handler ---

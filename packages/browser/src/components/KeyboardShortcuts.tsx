@@ -1,12 +1,26 @@
 import React from 'react';
-import type { KeyboardShortcut } from '@waveform-playlist/core';
+import {
+  DEFAULT_PLAYBACK_SHORTCUTS,
+  DEFAULT_SPLITTING_SHORTCUTS,
+  bindShortcuts,
+  remapBindings,
+  remapUndoBindings,
+} from '@waveform-playlist/core';
+import type {
+  AnnotationShortcutMap,
+  KeyboardShortcut,
+  PlaybackShortcutMap,
+  SplittingShortcutMap,
+  UndoShortcutMap,
+} from '@waveform-playlist/core';
 import { usePlaybackShortcuts } from '../hooks/usePlaybackShortcuts';
 import { useClipSplitting } from '../hooks/useClipSplitting';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import {
   useActiveAnnotation,
+  useIsPlaying,
   useTimeline,
-  useAnnotations,
   useAnnotationOptions,
   usePlaybackControls,
   useEditorControls,
@@ -21,9 +35,31 @@ export interface KeyboardShortcutsProps {
   annotations?: boolean;
   /** Enable undo/redo shortcuts (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z). Defaults to false. */
   undo?: boolean;
-  /** Additional shortcuts appended to the defaults. */
+  /**
+   * The app's own shortcuts. They are matched before the built-in ones, so one
+   * on a built-in's key combination runs in its place, the annotation keys
+   * included.
+   */
   additionalShortcuts?: KeyboardShortcut[];
+  /**
+   * Other keys for the built-in actions, one binding per action. A remapped
+   * action has that binding in place of its default keys; the others keep
+   * theirs. `{ playPause: { key: 'p' } }`.
+   */
+  playbackShortcuts?: PlaybackShortcutMap | null;
+  /** `{ splitAtPlayhead: { key: 'x' } }`. */
+  splittingShortcuts?: SplittingShortcutMap | null;
+  /**
+   * `{ undo: { key: 'u' } }`. A binding that names neither Ctrl nor Cmd runs
+   * with either, and with the action's own Shift (redo: held) unless it names
+   * one.
+   */
+  undoShortcuts?: UndoShortcutMap | null;
+  /** `{ moveStartEarlier: { key: ',' } }`. */
+  annotationShortcuts?: AnnotationShortcutMap | null;
 }
+
+const NO_SHORTCUTS: KeyboardShortcut[] = [];
 
 /**
  * Self-closing component that sets up keyboard shortcuts for the playlist.
@@ -42,10 +78,13 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
   clipSplitting = false,
   annotations = false,
   undo: undoEnabled = false,
-  additionalShortcuts = [],
+  additionalShortcuts = NO_SHORTCUTS,
+  playbackShortcuts,
+  splittingShortcuts,
+  undoShortcuts,
+  annotationShortcuts,
 }) => {
   const { duration } = useTimeline();
-  const { annotations: annotationList } = useAnnotations();
   const { linkEndpoints, continuousPlay } = useAnnotationOptions();
   const { activeAnnotationId } = useActiveAnnotation();
   const { annotationStore, setActiveAnnotationId, scrollContainerRef, play } =
@@ -54,39 +93,14 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
 
   const { splitClipAtPlayhead } = useClipSplitting();
 
-  // Build additional shortcuts from enabled features
-  const allAdditional: KeyboardShortcut[] = [];
-
-  if (clipSplitting) {
-    allAdditional.push({
-      key: 's',
-      action: splitClipAtPlayhead,
-      description: 'Split clip at playhead',
-      preventDefault: true,
-    });
-  }
-
-  if (undoEnabled) {
-    allAdditional.push(
-      { key: 'z', ctrlKey: true, shiftKey: false, action: undo, description: 'Undo' },
-      { key: 'z', metaKey: true, shiftKey: false, action: undo, description: 'Undo' },
-      { key: 'z', ctrlKey: true, shiftKey: true, action: redo, description: 'Redo' },
-      { key: 'z', metaKey: true, shiftKey: true, action: redo, description: 'Redo' }
-    );
-  }
-
-  if (additionalShortcuts.length > 0) {
-    allAdditional.push(...additionalShortcuts);
-  }
-
-  // Playback shortcuts (or just additional if playback is off)
-  usePlaybackShortcuts({
-    enabled: playback || allAdditional.length > 0,
-    ...(playback ? { additionalShortcuts: allAdditional } : { shortcuts: allAdditional }),
+  const { isPlaying } = useIsPlaying();
+  const { togglePlayPause, stopPlayback, rewindToStart } = usePlaybackShortcuts({
+    enabled: false,
   });
 
-  // Annotation keyboard controls
-  useAnnotationKeyboardControls({
+  // The annotation keys that apply now (not installed by the hook: they go
+  // into the one list below).
+  const { shortcuts: annotationKeys } = useAnnotationKeyboardControls({
     store: annotationStore,
     activeAnnotationId,
     onActiveAnnotationChange: setActiveAnnotationId,
@@ -95,8 +109,43 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
     continuousPlay,
     scrollContainerRef,
     onPlay: play,
-    enabled: annotations && annotationList.length > 0,
+    enabled: false,
+    shortcuts: annotationShortcuts,
   });
+
+  // One list, so a key press runs one action: the first match. The order is
+  // <daw-editor>'s: the app's shortcuts, an annotation key that applies, then
+  // playback, splitting and undo, with core's bindings.
+  //
+  // Stop goes before the annotation keys while playing (maintainer): playback
+  // selects the annotation under the playhead on every frame, so an Escape
+  // that deselected first would be undone at once and never reach Stop.
+  const playbackBindings = remapBindings(DEFAULT_PLAYBACK_SHORTCUTS, playbackShortcuts);
+  const stop = { action: stopPlayback, description: 'Stop' };
+  const shortcuts: KeyboardShortcut[] = [
+    ...additionalShortcuts,
+    ...(playback && isPlaying ? bindShortcuts(playbackBindings, { stop }) : []),
+    ...(annotations ? annotationKeys : []),
+    ...(playback
+      ? bindShortcuts(playbackBindings, {
+          playPause: { action: togglePlayPause, description: 'Play/Pause' },
+          stop,
+          rewindToStart: { action: rewindToStart, description: 'Rewind to start' },
+        })
+      : []),
+    ...(clipSplitting
+      ? bindShortcuts(remapBindings(DEFAULT_SPLITTING_SHORTCUTS, splittingShortcuts), {
+          splitAtPlayhead: { action: splitClipAtPlayhead, description: 'Split clip at playhead' },
+        })
+      : []),
+    ...(undoEnabled
+      ? bindShortcuts(remapUndoBindings(undoShortcuts), {
+          undo: { action: undo, description: 'Undo' },
+          redo: { action: redo, description: 'Redo' },
+        })
+      : []),
+  ];
+  useKeyboardShortcuts({ shortcuts });
 
   return null;
 };

@@ -476,9 +476,6 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
     {
       key: 'r',
       shiftKey: true,
-      metaKey: false,
-      ctrlKey: false,
-      altKey: false,
       action: handleForceNewTrackRecord,
       description: 'Create new track and record',
       preventDefault: true,
@@ -486,9 +483,6 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
     {
       key: 'r',
       shiftKey: false,
-      metaKey: false,
-      ctrlKey: false,
-      altKey: false,
       action: handleRecordShortcut,
       description: 'Record on selected track',
       preventDefault: true,

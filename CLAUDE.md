@@ -114,6 +114,7 @@ Task-specific notes live in project skills (`.claude/skills/<name>/SKILL.md`), l
 | Skill                  | Load it when                                                                                       |
 | ---------------------- | -------------------------------------------------------------------------------------------------- |
 | `state-ownership`      | designing, planning or reviewing a change that adds, moves or shares state                         |
+| `shared-code`          | adding or fixing behaviour in one editor (React or dawcore) that the other also has                |
 | `translatable-strings` | a React component draws or announces text                                                          |
 | `design-proposals`     | proposing a design, a fix or an option; removing or moving anything public                         |
 | `react-patterns`       | writing or reviewing effects, contexts, stores, provider values                                    |

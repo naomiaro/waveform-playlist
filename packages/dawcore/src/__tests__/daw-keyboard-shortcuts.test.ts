@@ -175,28 +175,181 @@ describe('DawKeyboardShortcutsElement', () => {
     });
   });
 
-  describe('splitting modifier guards', () => {
-    it('default split shortcut has ctrlKey: false and metaKey: false', () => {
-      (shortcuts as any).splitting = true;
-      editor.appendChild(shortcuts);
-      document.body.appendChild(editor);
-      const result = (shortcuts as any).shortcuts;
-      expect(result[0].ctrlKey).toBe(false);
-      expect(result[0].metaKey).toBe(false);
-      expect(result[0].altKey).toBe(false);
-    });
-  });
+  // #823: the presets are core's bindings, the keys alone. The rule itself
+  // (an unset Ctrl, Cmd or Alt must not be held) is the matcher's, so these
+  // press real keys instead of reading `ctrlKey: false` off the bindings.
+  describe('the presets are their keys alone (#823)', () => {
+    const press = (key: string, init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent('keydown', {
+        key,
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      document.body.dispatchEvent(event);
+      return event;
+    };
 
-  describe('playback modifier guards', () => {
-    it('default playback shortcuts have ctrlKey: false and metaKey: false', () => {
+    /** The editor's methods the presets call, replaced by spies. */
+    const spyOnEditor = () => {
+      const spies = {
+        togglePlayPause: vi.fn(),
+        stop: vi.fn(),
+        seekTo: vi.fn(),
+        splitAtPlayhead: vi.fn(),
+        undo: vi.fn(),
+        redo: vi.fn(),
+      };
+      Object.assign(editor, spies);
+      return spies;
+    };
+
+    beforeEach(() => {
       (shortcuts as any).playback = true;
+      (shortcuts as any).splitting = true;
+      (shortcuts as any).undo = true;
+    });
+
+    it('the keys alone run their actions (control)', () => {
+      const spies = spyOnEditor();
       editor.appendChild(shortcuts);
       document.body.appendChild(editor);
-      const result = (shortcuts as any).shortcuts;
-      for (const s of result) {
-        expect(s.ctrlKey).toBe(false);
-        expect(s.metaKey).toBe(false);
+      expect(press(' ').defaultPrevented).toBe(true);
+      press('Escape');
+      press('0');
+      press('s');
+      press('z', { ctrlKey: true });
+      press('z', { metaKey: true });
+      press('Z', { ctrlKey: true, shiftKey: true });
+      expect(spies.togglePlayPause).toHaveBeenCalledTimes(1);
+      expect(spies.stop).toHaveBeenCalledTimes(1);
+      expect(spies.seekTo).toHaveBeenCalledWith(0);
+      expect(spies.splitAtPlayhead).toHaveBeenCalledTimes(1);
+      expect(spies.undo).toHaveBeenCalledTimes(2);
+      expect(spies.redo).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['ctrlKey', 'metaKey', 'altKey'] as const)(
+      'Space, Escape, 0 and S with %s run nothing and are left to the browser',
+      (modifier) => {
+        const spies = spyOnEditor();
+        editor.appendChild(shortcuts);
+        document.body.appendChild(editor);
+        for (const key of [' ', 'Escape', '0', 's']) {
+          expect(press(key, { [modifier]: true }).defaultPrevented).toBe(false);
+        }
+        expect(spies.togglePlayPause).not.toHaveBeenCalled();
+        expect(spies.stop).not.toHaveBeenCalled();
+        expect(spies.seekTo).not.toHaveBeenCalled();
+        expect(spies.splitAtPlayhead).not.toHaveBeenCalled();
       }
+    );
+
+    it('Shift+Space and Shift+S run nothing', () => {
+      const spies = spyOnEditor();
+      editor.appendChild(shortcuts);
+      document.body.appendChild(editor);
+      press(' ', { shiftKey: true });
+      press('S', { shiftKey: true });
+      expect(spies.togglePlayPause).not.toHaveBeenCalled();
+      expect(spies.splitAtPlayhead).not.toHaveBeenCalled();
+    });
+
+    it('a remapped binding is exact too: { key: "p" } does not run on Cmd+P', () => {
+      const spies = spyOnEditor();
+      (shortcuts as any).playbackShortcuts = { playPause: { key: 'p' } };
+      editor.appendChild(shortcuts);
+      document.body.appendChild(editor);
+      expect(press('p', { metaKey: true }).defaultPrevented).toBe(false);
+      expect(spies.togglePlayPause).not.toHaveBeenCalled();
+      press('p');
+      expect(spies.togglePlayPause).toHaveBeenCalledTimes(1);
+      // The remap replaced the default: Space no longer plays.
+      press(' ');
+      expect(spies.togglePlayPause).toHaveBeenCalledTimes(1);
+    });
+
+    it('undo and redo run with nothing else held: not with Alt, not with Ctrl and Cmd', () => {
+      const spies = spyOnEditor();
+      editor.appendChild(shortcuts);
+      document.body.appendChild(editor);
+      press('z', { ctrlKey: true, altKey: true });
+      press('z', { ctrlKey: true, metaKey: true });
+      press('Z', { metaKey: true, shiftKey: true, altKey: true });
+      expect(spies.undo).not.toHaveBeenCalled();
+      expect(spies.redo).not.toHaveBeenCalled();
+    });
+
+    it('a remapped undo or redo that names neither Ctrl nor Cmd keeps its own Shift', () => {
+      const spies = spyOnEditor();
+      (shortcuts as any).undoShortcuts = { undo: { key: 'u' }, redo: { key: 'u' } };
+      editor.appendChild(shortcuts);
+      document.body.appendChild(editor);
+      press('u', { ctrlKey: true });
+      press('u', { metaKey: true });
+      expect(spies.undo).toHaveBeenCalledTimes(2);
+      expect(spies.redo).not.toHaveBeenCalled();
+      press('U', { ctrlKey: true, shiftKey: true });
+      press('U', { metaKey: true, shiftKey: true });
+      expect(spies.undo).toHaveBeenCalledTimes(2);
+      expect(spies.redo).toHaveBeenCalledTimes(2);
+      // The key without Ctrl or Cmd is not the shortcut.
+      press('u');
+      expect(spies.undo).toHaveBeenCalledTimes(2);
+    });
+
+    it('null in a remap reads as not given', () => {
+      const spies = spyOnEditor();
+      (shortcuts as any).undoShortcuts = {
+        undo: { key: 'u', ctrlKey: null, metaKey: null, shiftKey: null },
+      };
+      editor.appendChild(shortcuts);
+      document.body.appendChild(editor);
+      press('u', { metaKey: true });
+      expect(spies.undo).toHaveBeenCalledTimes(1);
+      press('U', { metaKey: true, shiftKey: true });
+      expect(spies.undo).toHaveBeenCalledTimes(1);
+    });
+
+    it('a remapped Stop replaces Escape', () => {
+      const spies = spyOnEditor();
+      (shortcuts as any).playbackShortcuts = { stop: { key: 'x' } };
+      editor.appendChild(shortcuts);
+      document.body.appendChild(editor);
+      press('Escape');
+      expect(spies.stop).not.toHaveBeenCalled();
+      press('x');
+      expect(spies.stop).toHaveBeenCalledTimes(1);
+    });
+
+    it('a remap gives the key and its modifiers only: the default is still prevented', () => {
+      spyOnEditor();
+      (shortcuts as any).splittingShortcuts = {
+        splitAtPlayhead: { key: 'k', preventDefault: false },
+      };
+      editor.appendChild(shortcuts);
+      document.body.appendChild(editor);
+      expect(press('k').defaultPrevented).toBe(true);
+    });
+
+    it("the page's custom shortcut on a preset's own key runs in its place", () => {
+      const spies = spyOnEditor();
+      const custom = vi.fn();
+      const save = vi.fn();
+      (shortcuts as any).customShortcuts = [
+        { key: ' ', action: custom },
+        { key: 's', metaKey: true, action: save },
+      ];
+      editor.appendChild(shortcuts);
+      document.body.appendChild(editor);
+      press(' ');
+      expect(custom).toHaveBeenCalledTimes(1);
+      expect(spies.togglePlayPause).not.toHaveBeenCalled();
+      press('s', { metaKey: true });
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(spies.splitAtPlayhead).not.toHaveBeenCalled();
+      press('s');
+      expect(spies.splitAtPlayhead).toHaveBeenCalledTimes(1);
     });
   });
 });

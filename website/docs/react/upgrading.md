@@ -3094,7 +3094,7 @@ If you call `handleKeyboardEvent` yourself, the rule is applied for you. For you
 **Packages:** `@waveform-playlist/core` (`handleKeyboardEvent`), `@waveform-playlist/browser` (`useEditorControls`, `<KeyboardShortcuts>`, `useClipDragHandlers`, `ClipInteractionProvider`)
 
 - **Undo and redo do nothing while a clip move, a clip trim or a track-reorder drag is in progress:** the keys of `<KeyboardShortcuts undo />` and `useEditorControls().undo()` / `redo()`. Before, an undo pressed with the mouse button held undid the step before the drag, and the drop then landed the clip away from the pointer; during a track drag it left the control panels' DOM (tab) order out of step with the screen. The arrangement's own `undo()` is not stopped.
-- **An Escape that something other than a shortcut has already handled fires no shortcut.** `handleKeyboardEvent` skips an Escape whose default was prevented before it ran, unless a shortcut list prevented it (two lists that both bind Escape both run, as before). This is how Escape during a drag only cancels the drag: dnd-kit prevents the key's default when it cancels, so Stop and the annotation deselect do not also run, and a second Escape does them as usual.
+- **An Escape that something other than a shortcut has already handled fires no shortcut.** `handleKeyboardEvent` skips an Escape whose default was prevented before it ran, unless a shortcut list prevented it (two lists that both bind Escape both run, as before). This is how Escape during a drag only cancels the drag: dnd-kit prevents the key's default when it cancels, so Stop and the annotation deselect do not also run, and the next Escape is handled as usual.
 
 **Find:** code of yours that calls `preventDefault()` on an Escape `keydown` before the library's listener sees it (a listener on an element, or on `window` in the capture phase), for example to close a menu or popup, and that expects Escape to stop playback as well.
 
@@ -4151,13 +4151,13 @@ The definition shape is unchanged apart from one addition: `EffectParamDef` has 
 
 Core's `createEffectInstance(type, audioContext, params)` builds a registered effect. The function of `@waveform-playlist/browser/tone` that builds a built-in Tone.js effect, `createEffectInstance(definition, initialParams)` until now, is [renamed `createToneEffectInstance`](#createeffectinstance-of-waveform-playlistbrowsertone-is-renamed-createtoneeffectinstance).
 
-## Web components: `KeyBinding` is imported from `@waveform-playlist/core`
+## Web components: `KeyBinding` and the shortcut map types are imported from `@waveform-playlist/core`
 
 **Package:** `@dawcore/components` (types only: nothing changes at runtime).
 
-`@dawcore/components` declared its own `KeyBinding`, the same type as `@waveform-playlist/core`'s (`Pick<KeyboardShortcut, 'key' | 'ctrlKey' | 'shiftKey' | 'metaKey' | 'altKey'>`), and no longer exports it. `PlaybackShortcutMap`, `SplittingShortcutMap` and `UndoShortcutMap` still come from `@dawcore/components` and take the same bindings.
+`@dawcore/components` declared its own `KeyBinding`, the same type as `@waveform-playlist/core`'s (`Pick<KeyboardShortcut, 'key' | 'ctrlKey' | 'shiftKey' | 'metaKey' | 'altKey'>`), and no longer exports it. `PlaybackShortcutMap`, `SplittingShortcutMap` and `UndoShortcutMap` are now exported from `@waveform-playlist/core`, and no longer from `@dawcore/components`: React's `<KeyboardShortcuts>` takes the same maps.
 
-**Find:** `KeyBinding` in an import from `@dawcore/components`.
+**Find:** `KeyBinding`, `PlaybackShortcutMap`, `SplittingShortcutMap` or `UndoShortcutMap` in an import from `@dawcore/components`.
 
 **Replace with:**
 
@@ -4166,8 +4166,7 @@ Core's `createEffectInstance(type, audioContext, params)` builds a registered ef
 import type { KeyBinding, PlaybackShortcutMap } from '@dawcore/components';
 
 // After
-import type { KeyBinding } from '@waveform-playlist/core';
-import type { PlaybackShortcutMap } from '@dawcore/components';
+import type { KeyBinding, PlaybackShortcutMap } from '@waveform-playlist/core';
 ```
 
 `@waveform-playlist/core` is a peer dependency of `@dawcore/components`, installed with the other peers in [Getting Started](/docs/web-components/getting-started#installation). With a strict package manager it must be in your own `package.json` to be imported.
@@ -5752,3 +5751,58 @@ setTrackVolume(trackId, Number(input.value) / 100);
 const volume = Number(input.value) / 100;
 if (Number.isFinite(volume) && volume >= 0) setTrackVolume(trackId, volume);
 ```
+
+## A shortcut without a modifier is its key alone, and your shortcuts are matched first
+
+**Packages:** `@waveform-playlist/core` (`KeyboardShortcut`, `KeyBinding`, `matchesKeyBinding`, `handleKeyboardEvent`), `@waveform-playlist/browser` (`useKeyboardShortcuts`, `usePlaybackShortcuts`, `<KeyboardShortcuts>`, `useAnnotationKeyboardControls`).
+
+A modifier a shortcut left unset used to match any state: `{ key: 's' }` also ran on Cmd+S, Ctrl+S and Alt+S, and took the browser's own shortcut with it. So did the built-in keys: with `clipSplitting` on, Cmd+S split a clip, and Ctrl+0 rewound. Now:
+
+- **Ctrl, Cmd (`metaKey`) and Alt are exact.** `true` must be held; unset or `false` must not be. `{ key: 's' }` is S alone.
+- **Shift is exact only when named.** Unset matches with or without Shift, as before, because Shift changes the key itself (`?`, `{`). `shiftKey: true` and `shiftKey: false` are exact, as before.
+- **The built-in keys run only on their own modifiers.** Space, Escape, `0`, S, the annotation keys (arrows, Home, End, Escape, `[`, `]`, `{`, `}`, Enter) run nothing with one of the three held, and Space and S nothing with Shift. The others name no Shift state and still run with it held (Shift+Escape stops). `{` and `}` no longer name Shift: the key is already the shifted one. Undo is Ctrl+Z or Cmd+Z and redo the same with Shift, and neither runs with a further modifier (Ctrl+Alt+Z).
+- **Your shortcuts are matched first.** `<KeyboardShortcuts additionalShortcuts>` and `usePlaybackShortcuts({ additionalShortcuts })` used to come after the built-in keys, where the first match wins: a shortcut of yours on Space, or (because an unset modifier matched any state) on Cmd+S, never ran while that built-in was on. Now yours runs and the built-in on the same combination does not. That includes the annotation keys of `<KeyboardShortcuts annotations>`: a shortcut of yours on ArrowLeft used to run as well as the annotation key, and now runs in its place. `useAnnotationKeyboardControls` called directly takes the combinations to leave alone as `reservedBindings`.
+- **One key press runs one action in `<KeyboardShortcuts>`.** The component has one list and the first match runs, in the order `<daw-keyboard-shortcuts>` and `<daw-annotation-track>` use: your shortcuts, an annotation key that applies, playback, splitting, undo. An annotation key applies when it has something to act on: the selection keys with annotations in the store, Escape, Enter and the boundary keys with an annotation selected. While playing, Stop is matched before the annotation keys: playback selects the annotation under the playhead again on the next frame, so a deselect there would never let Escape reach Stop. So **Escape while playing stops** (Stop clears the active annotation, as it always did), **and while not playing (stopped or paused) Escape with an annotation selected only deselects it**, where it also ran Stop before. Escape with no annotation selected is no longer taken by the annotation keys (it used to be prevented and do nothing): it reaches Stop, or the browser when `playback` is off. A remap that puts two actions on one key runs the first in that order (two annotation actions: the first in the order of the action names listed in the [Annotations guide](/docs/react/guides/annotations)). The web components use the same order and the same rule for Stop. Their Stop keeps the selected annotation where React's clears it, because in React the selected annotation and the one playback is in are one value ([#1080](https://github.com/naomiaro/waveform-playlist/issues/1080)); they also differ where their annotation keys apply differently (a `<daw-annotation-track>` takes the selection keys of an empty track, needs `editable` for the boundary keys, and gives a key up when the first annotation action on it does not apply). `useAnnotationKeyboardControls` now has one listener in place of two, and returns `shortcuts`, the keys that apply now, for a list of your own (`enabled: false` keeps the hook from listening). A hook called on its own beside another shortcut list is still a second list: a key both bind runs in both.
+- **A character your layout types with Option or AltGr.** Where such a key press reports Alt as held (Option on a Mac; AltGr is reported by Windows browsers as Ctrl and Alt), a binding that names no Alt does not match it; where it reports neither, the key matches as before. On a German layout those characters include `[`, `]`, `{` and `}`, the keys that move an annotation's boundaries: give those four other keys with `annotationShortcuts` (below). Layout-independent bindings are [issue #730](https://github.com/naomiaro/waveform-playlist/issues/730). (The matcher was run with such events; no real layout or platform was.)
+- **`DEFAULT_ANNOTATION_SHORTCUTS` is frozen and typed read-only,** like the three new sets beside it: every editor on the page reads the same object. Code that changed it in place no longer changes it: an assignment throws in strict code (every module) and is silently ignored in a classic script; `push` and the like throw in both. Pass a remap instead. In TypeScript one of its lists is a `readonly KeyBinding[]`, so passing it where a `KeyBinding[]` is expected no longer compiles: type the receiver `readonly KeyBinding[]`, or copy the list (`[...DEFAULT_ANNOTATION_SHORTCUTS.selectNext]`).
+- **`null` reads as not given.** A binding with a modifier set to `null` used to match nothing at all; now `null` is the same as leaving the modifier out.
+- **`usePlaybackShortcuts().shortcuts` lists yours first,** then the built-in ones, and a built-in entry no longer carries `preventDefault: true` (the default is still prevented: that is what an unset `preventDefault` means).
+
+**Find:** shortcuts that name no modifier and were meant to run with one held; shortcuts on the same key as a built-in one. The search finds the calls that take shortcuts and the places a list is typed; a list written with no type next to it is found through the call that receives it.
+
+```bash
+grep -rnE "additionalShortcuts|useKeyboardShortcuts\(|usePlaybackShortcuts\(|matchesKeyBinding\(|handleKeyboardEvent\(|KeyboardShortcut|KeyBinding" src
+```
+
+**Replace with:** one shortcut per combination that should run. Nothing to change for a shortcut that was meant as the key alone; explicit `ctrlKey: false`, `metaKey: false` and `altKey: false` can go.
+
+```tsx
+// Before: ran on K, Ctrl+K, Cmd+K and Alt+K
+{ key: 'k', action: openPalette }
+
+// After: K alone. For the palette on Ctrl+K and Cmd+K:
+{ key: 'k', ctrlKey: true, action: openPalette },
+{ key: 'k', metaKey: true, action: openPalette },
+```
+
+A shortcut of yours that shares a combination with a built-in key and relied on the built-in winning now replaces it: remove yours, or move it to another key.
+
+The built-in bindings are exported from `@waveform-playlist/core` (`DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS`, `DEFAULT_UNDO_SHORTCUTS`, `DEFAULT_ANNOTATION_SHORTCUTS`, and `bindShortcuts(bindings, handlers)` to make shortcuts of them); `<daw-keyboard-shortcuts>` uses the same ones.
+
+**New: other keys for the built-in actions.** `<KeyboardShortcuts>` takes `playbackShortcuts`, `splittingShortcuts`, `undoShortcuts` and `annotationShortcuts`, each a map of one binding per action, the maps `<daw-keyboard-shortcuts>` and `<daw-annotation-track>` take. A remapped action has that binding in place of its default keys; the others keep theirs.
+
+```tsx
+<KeyboardShortcuts
+  playback
+  annotations
+  playbackShortcuts={{ playPause: { key: 'p' } }}
+  annotationShortcuts={{
+    moveStartEarlier: { key: ',' },
+    moveStartLater: { key: '.' },
+    moveEndEarlier: { key: '<' },
+    moveEndLater: { key: '>' },
+  }}
+/>
+```
+
+The hooks take the same maps: `usePlaybackShortcuts({ playbackShortcuts })` and `useAnnotationKeyboardControls({ shortcuts })`.

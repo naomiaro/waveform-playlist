@@ -5,7 +5,8 @@ import {
   useWebAudioProviderOnly,
 } from '../contexts/providerContexts';
 import { usePlayFromSelectionOrCursor } from './usePlayFromSelectionOrCursor';
-import type { KeyboardShortcut } from '@waveform-playlist/core';
+import { DEFAULT_PLAYBACK_SHORTCUTS, bindShortcuts, remapBindings } from '@waveform-playlist/core';
+import type { KeyboardShortcut, PlaybackShortcutMap } from '@waveform-playlist/core';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 
 export interface UsePlaybackShortcutsOptions {
@@ -15,8 +16,15 @@ export interface UsePlaybackShortcutsOptions {
   enabled?: boolean;
   /**
    * Additional shortcuts to include alongside the default playback shortcuts.
+   * One on the same key combination as a default runs in its place.
    */
   additionalShortcuts?: KeyboardShortcut[];
+  /**
+   * Other keys for the default actions: one binding per action
+   * (`{ playPause: { key: 'p' } }`). A remapped action has that binding in
+   * place of its default key; the others keep theirs.
+   */
+  playbackShortcuts?: PlaybackShortcutMap | null;
   /**
    * Override default shortcuts. If provided, only these shortcuts will be used.
    */
@@ -37,7 +45,8 @@ export interface UsePlaybackShortcutsReturn {
 /**
  * Hook that provides common playback keyboard shortcuts for the playlist.
  *
- * Default shortcuts:
+ * Default shortcuts (core's `DEFAULT_PLAYBACK_SHORTCUTS`), each the key alone:
+ * with Ctrl, Cmd or Alt held the key is left to the browser.
  * - `Space` - Toggle play/pause
  * - `Escape` - Stop playback
  * - `0` - Rewind to start (seek to time 0)
@@ -65,7 +74,12 @@ export interface UsePlaybackShortcutsReturn {
 export const usePlaybackShortcuts = (
   options: UsePlaybackShortcutsOptions = {}
 ): UsePlaybackShortcutsReturn => {
-  const { enabled = true, additionalShortcuts = [], shortcuts: overrideShortcuts } = options;
+  const {
+    enabled = true,
+    additionalShortcuts = [],
+    playbackShortcuts,
+    shortcuts: overrideShortcuts,
+  } = options;
 
   // The keys act on the whole window, so this hook is not for a page that may
   // hold several single-track players (maintainer's decision, #688).
@@ -103,30 +117,21 @@ export const usePlaybackShortcuts = (
     seekTo(0);
   }, [seekTo]);
 
-  // Default playback shortcuts
-  const defaultShortcuts: KeyboardShortcut[] = [
+  // The default playback shortcuts: core's bindings, the same keys as
+  // <daw-keyboard-shortcuts playback>.
+  const defaultShortcuts = bindShortcuts(
+    remapBindings(DEFAULT_PLAYBACK_SHORTCUTS, playbackShortcuts),
     {
-      key: ' ',
-      action: togglePlayPause,
-      description: 'Play/Pause',
-      preventDefault: true,
-    },
-    {
-      key: 'Escape',
-      action: stopPlayback,
-      description: 'Stop',
-      preventDefault: true,
-    },
-    {
-      key: '0',
-      action: rewindToStart,
-      description: 'Rewind to start',
-      preventDefault: true,
-    },
-  ];
+      playPause: { action: togglePlayPause, description: 'Play/Pause' },
+      stop: { action: stopPlayback, description: 'Stop' },
+      rewindToStart: { action: rewindToStart, description: 'Rewind to start' },
+    }
+  );
 
-  // Use override shortcuts if provided, otherwise combine defaults with additional
-  const activeShortcuts = overrideShortcuts ?? [...defaultShortcuts, ...additionalShortcuts];
+  // Override shortcuts if provided. Otherwise the additional ones come first:
+  // the first match runs, so an additional shortcut on a default's own
+  // combination replaces it.
+  const activeShortcuts = overrideShortcuts ?? [...additionalShortcuts, ...defaultShortcuts];
 
   // Register the keyboard shortcuts
   useKeyboardShortcuts({

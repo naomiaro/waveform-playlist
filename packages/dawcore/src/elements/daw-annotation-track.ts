@@ -18,6 +18,7 @@ import { TrackAnnotations } from '../annotations/track-annotations';
 import { copyAnnotation } from '../annotations/track-patch';
 import { boundaryKeyWrite, editorConverters } from '../annotations/boundary-keys';
 import { editorNotDefinedYet, hostEditorOf, missingEditorText } from '../utils/host-editor';
+import { takenBeforeAnnotationKeys } from '../interactions/shortcuts-first';
 import {
   ANNOTATION_LANE_HEIGHT,
   annotationLaneHeight,
@@ -331,10 +332,13 @@ export class DawAnnotationTrackElement extends LitElement {
     if (keyBelongsToFocusedControl(e)) return;
     const match = this._shortcutEntries().find((entry) => matchesKeyBinding(e, entry.binding));
     if (!match) return;
+    // A <daw-keyboard-shortcuts> takes this key press first: the page's own
+    // shortcut on the combination (`customShortcuts`), or Stop while playing.
+    if (takenBeforeAnnotationKeys(e)) return;
 
     const hasSelection = this.activeAnnotationId !== null;
     // Escape with no selection falls through so a second press reaches the
-    // editor's stop shortcut (spec two-press rule).
+    // editor's stop shortcut.
     if (match.action === 'clearSelection' && !hasSelection) return;
     // Boundary editing requires editable + a selection; don't eat keys otherwise.
     if (DawAnnotationTrackElement._boundaryActions.has(match.action)) {

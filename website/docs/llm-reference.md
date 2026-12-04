@@ -1573,7 +1573,12 @@ function useAnnotationKeyboardControls(options: {
   duration: number;
   linkEndpoints: boolean;
   continuousPlay?: boolean; // default false
-  enabled?: boolean; // default true
+  enabled?: boolean; // default true: whether the hook listens; the returned shortcuts are built either way
+  /** Key combinations the app's own shortcuts use: an annotation key leaves a matching key
+   *  press alone. */
+  reservedBindings?: readonly KeyBinding[];
+  /** Another key per annotation action; a remapped action loses its default keys. */
+  shortcuts?: AnnotationShortcutMap | null;
   /** A navigation key (arrows, Home, End), or a call of a returned select… function, centres
    *  the annotation it selects (as far as the scroll range allows) when it is not fully in
    *  view; a call of the returned scrollToAnnotation(id) scrolls the same way. Nothing else
@@ -1592,6 +1597,9 @@ function useAnnotationKeyboardControls(options: {
   clearSelection: () => void;
   scrollToAnnotation: (annotationId: string) => void;
   playActiveAnnotation: () => void;
+  /** The annotation keys that apply now (selection keys with annotations; Escape, Enter and the
+   *  boundary keys with one selected), for a list of your own. */
+  shortcuts: KeyboardShortcut[];
 };
 // Removed (#867) from both hooks: the options `annotations` and `onAnnotationsChange`.
 ```
@@ -2617,15 +2625,63 @@ interface UseKeyboardShortcutsOptions {
 
 interface KeyboardShortcut {
   key: string;
-  ctrlKey?: boolean;
-  shiftKey?: boolean;
-  metaKey?: boolean;
-  altKey?: boolean;
+  ctrlKey?: boolean;   // true: must be held; unset or false: must NOT be held
+  shiftKey?: boolean;  // true: must be held; false: must not be; unset: either (Shift changes the key itself)
+  metaKey?: boolean;   // true: must be held; unset or false: must NOT be held
+  altKey?: boolean;    // true: must be held; unset or false: must NOT be held
   action: () => void;
   description?: string;
   preventDefault?: boolean;
 }
+// { key: 's' } is S alone: it does not run on Cmd+S. For Ctrl+K and Cmd+K, list two shortcuts.
+// The first shortcut in a list that matches runs, and only that one.
 
+// The built-in bindings, shared by React and <daw-keyboard-shortcuts> (from '@waveform-playlist/core'):
+type KeyBinding = Pick<KeyboardShortcut, 'key' | 'ctrlKey' | 'shiftKey' | 'metaKey' | 'altKey'>;
+type PlaybackShortcutAction = 'playPause' | 'stop' | 'rewindToStart';
+type SplittingShortcutAction = 'splitAtPlayhead';
+type UndoShortcutAction = 'undo' | 'redo';
+type AnnotationShortcutAction =
+  | 'selectPrevious' | 'selectNext' | 'selectFirst' | 'selectLast' | 'clearSelection'
+  | 'moveStartEarlier' | 'moveStartLater' | 'moveEndEarlier' | 'moveEndLater' | 'playActive';
+type ShortcutBindings<Action extends string> = Readonly<Record<Action, readonly Readonly<KeyBinding>[]>>;
+const DEFAULT_PLAYBACK_SHORTCUTS: ShortcutBindings<PlaybackShortcutAction>;   // Space, Escape, 0. Frozen.
+const DEFAULT_SPLITTING_SHORTCUTS: ShortcutBindings<SplittingShortcutAction>; // S. Frozen.
+const DEFAULT_UNDO_SHORTCUTS: ShortcutBindings<UndoShortcutAction>;           // Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z. Frozen.
+const DEFAULT_ANNOTATION_SHORTCUTS: ShortcutBindings<AnnotationShortcutAction>; // Frozen.
+interface ShortcutHandler {
+  action: () => void;
+  description?: string;
+}
+// One KeyboardShortcut per binding of each action that has a handler: the binding's key and
+// modifiers (keyBindingOf), the handler's action and description.
+function bindShortcuts<Action extends string>(
+  bindings: ShortcutBindings<Action>,
+  handlers: Partial<Record<Action, ShortcutHandler>>
+): KeyboardShortcut[];
+// The key and the modifiers a binding names (null or not given: left out), nothing else it carries.
+function keyBindingOf(binding: Readonly<KeyBinding>): KeyBinding;
+// A remap: one binding per action. An action left out (or null) keeps its default bindings; a
+// remapped action has the one binding in place of all of them. Taken by <KeyboardShortcuts>,
+// usePlaybackShortcuts, useAnnotationKeyboardControls, <daw-keyboard-shortcuts>, <daw-annotation-track>.
+type PlaybackShortcutMap = Partial<Record<PlaybackShortcutAction, KeyBinding>>;
+type SplittingShortcutMap = Partial<Record<SplittingShortcutAction, KeyBinding>>;
+type UndoShortcutMap = Partial<Record<UndoShortcutAction, KeyBinding>>;
+interface AnnotationShortcutMap { /* one optional KeyBinding per AnnotationShortcutAction */ }
+function remapBindings<Action extends string>(
+  defaults: ShortcutBindings<Action>,
+  remap: Partial<Record<Action, KeyBinding | null>> | null | undefined
+): ShortcutBindings<Action>; // no remap: the defaults themselves
+// Undo and redo: a binding that names neither Ctrl nor Meta is the key with either, and with the
+// action's own Shift (redo: held) when it names none; one that names either is taken as written.
+function remapUndoBindings(remap: UndoShortcutMap | null | undefined): ShortcutBindings<UndoShortcutAction>;
+
+interface UsePlaybackShortcutsOptions {
+  enabled?: boolean;                               // Default: true
+  additionalShortcuts?: KeyboardShortcut[];        // Matched before the defaults
+  playbackShortcuts?: PlaybackShortcutMap | null;  // Another key per default action
+  shortcuts?: KeyboardShortcut[];                  // Only these; the defaults, additionalShortcuts and playbackShortcuts are not used
+}
 function usePlaybackShortcuts(options?: UsePlaybackShortcutsOptions): UsePlaybackShortcutsReturn;
 // WebAudioProvider only: throws when the nearest playlist provider is MediaElementProvider.
 // Default shortcuts: Space (play/pause), Escape (stop), 0 (rewind: seekTo(0))
@@ -3228,7 +3284,14 @@ interface KeyboardShortcutsProps {
   clipSplitting?: boolean;             // Default: false — 's' key splits clip at playhead
   annotations?: boolean;               // Default: false — arrow nav, boundary editing, Enter to play
   undo?: boolean;                      // Default: false — Cmd/Ctrl+Z (undo), Cmd/Ctrl+Shift+Z (redo)
-  additionalShortcuts?: KeyboardShortcut[];  // Appended to enabled defaults
+  additionalShortcuts?: KeyboardShortcut[];  // Matched BEFORE every built-in key (playback, split, undo, annotations): one on the same combination runs in its place
+  // One list, one action per key press, first match: additionalShortcuts, an annotation key that applies,
+  // playback, splitting, undo; while playing, Stop is matched before the annotation keys. Escape: playing, it
+  // stops; stopped with an annotation selected, it deselects; stopped with none, it is Stop's.
+  playbackShortcuts?: PlaybackShortcutMap | null;     // Another key per action; a remapped action loses its default key
+  splittingShortcuts?: SplittingShortcutMap | null;
+  undoShortcuts?: UndoShortcutMap | null;             // Neither Ctrl nor Cmd named: runs with either
+  annotationShortcuts?: AnnotationShortcutMap | null;
 }
 ```
 
