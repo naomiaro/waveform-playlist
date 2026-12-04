@@ -356,8 +356,6 @@ interface PlayheadProps {
   color?: string;
   /** Whether audio is currently playing */
   isPlaying: boolean;
-  /** Raw playback position in seconds */
-  currentTimeRef: React.RefObject<number>;
   /**
    * The time to draw the playhead at, in seconds. The provider keeps it current
    * on every frame of playback, and on a seek, a stop and the end of playback
@@ -366,7 +364,7 @@ interface PlayheadProps {
    * normally within a frame of the paused position). Under
    * WebAudioProvider it is the audible time while playing (raw minus
    * output latency and look-ahead); under MediaElementProvider it is
-   * the same ref as currentTimeRef.
+   * the same ref as usePlaybackRefs().currentTimeRef.
    */
   visualTimeRef: React.RefObject<number>;
   /** For converting time to pixels: (time * sampleRate) / samplesPerPixel */
@@ -379,7 +377,7 @@ interface PlayheadProps {
 
 `<WaveformPlayhead>` renders nothing (and `renderPlayhead` is not called) while a range is highlighted and playback is stopped or paused.
 
-Engine values are not props. A playhead for `WebAudioProvider` that needs one calls [`useEngineRefs()`](/docs/react/api/hooks#useenginerefs); the function passed as `renderPlayhead` may call hooks, the same ones on every render (or return your own component: `(props) => <MyPlayhead {...props} />`). A custom playhead is unmounted while it is hidden, so state it holds starts again.
+The raw playback position is not a prop: a playhead that needs it reads `currentTimeRef` from [`usePlaybackRefs()`](/docs/react/api/hooks#useplaybackrefs), under either provider. Engine values are not props either. A playhead for `WebAudioProvider` that needs one calls [`useEngineRefs()`](/docs/react/api/hooks#useenginerefs); the function passed as `renderPlayhead` may call hooks, the same ones on every render (or return your own component: `(props) => <MyPlayhead {...props} />`). A custom playhead is unmounted while it is hidden, so state it holds starts again.
 
 ### Built-in Playhead Components
 

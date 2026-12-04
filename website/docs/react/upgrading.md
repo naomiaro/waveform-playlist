@@ -1451,37 +1451,37 @@ A component re-renders only for the hooks it calls. The four removed hooks carri
 4. **A `useMediaElementState()` reader of `continuousPlay`** reads `useAnnotationOptions()`, which re-renders when one of the three annotation options is toggled; `useAnnotations()` does not.
 5. **A custom `renderPlayhead` under `MediaElementProvider`** is called on play, pause and stop and on a seek; while a range is highlighted and playback is stopped or paused it is not called, so then only play and a seek during playback call it.
 
-## One playhead and one progress overlay for both providers; `PlayheadProps` has seven props
+## One playhead and one progress overlay for both providers; `PlayheadProps` has six props
 
 The playhead, the played-portion overlay of a channel, the selection highlight and the wrapper that calls a custom `renderPlayhead` exist once and are rendered by both players (the multitrack view and the MediaElement view; `<PlaylistVisualization>` and `<MediaElementPlaylist>` of the last release are replaced by the view's parts, see [the view is composed from parts](#the-view-is-composed-from-parts-the-show-and-render-props-and-the-providers-timescale-and-controls-are-removed)). The playhead is the `<WaveformPlayhead renderPlayhead>` part. None of these was a public export in the last release; what changes for an app is the props a `renderPlayhead` function receives and the things listed under "On screen".
 
 ### `PlayheadProps`
 
-A `renderPlayhead` function (and `Playhead`, `PlayheadWithMarker` from `@waveform-playlist/ui-components`) receives the same seven props under either provider:
+A `renderPlayhead` function (and `Playhead`, `PlayheadWithMarker` from `@waveform-playlist/ui-components`) receives the same six props under either provider:
 
 | Prop | |
 | --- | --- |
 | `position` | pixels from the left edge, valid while not playing |
 | `color` | the theme's `playheadColor` |
 | `isPlaying` | |
-| `currentTimeRef` | the raw playback position, in seconds |
-| `visualTimeRef` | the time to draw the playhead at, in seconds. Always passed now (it was optional, and `MediaElementProvider` did not pass it). Under `MediaElementProvider` it is the same ref as `currentTimeRef` |
+| `visualTimeRef` | the time to draw the playhead at, in seconds. Always passed now (it was optional, and `MediaElementProvider` did not pass it). Under `MediaElementProvider` it is the same ref as `usePlaybackRefs().currentTimeRef` |
 | `samplesPerPixel` | |
 | `sampleRate` | |
 
-Five props are removed:
+Six props are removed:
 
 | Removed prop | Replace with |
 | --- | --- |
+| `currentTimeRef` | place the playhead from `visualTimeRef.current`; for the raw playback position, `usePlaybackRefs().currentTimeRef` (either provider). See [below](#currenttimeref-is-not-a-playhead-prop) |
 | `getPlaybackTime` | place the playhead from `visualTimeRef.current`; for the raw engine time, `useEngineRefs().getPlaybackTime` (`WebAudioProvider` only) |
 | `getAudioContextTime` | `useEngineRefs().getAudioContextTime` (`WebAudioProvider` only) |
 | `playbackStartTimeRef` | `useEngineRefs().playbackStartTimeRef` (`WebAudioProvider` only) |
 | `audioStartPositionRef` | `useEngineRefs().audioStartPositionRef` (`WebAudioProvider` only) |
 | `controlsOffset` | delete it: it was always `0` |
 
-Under `MediaElementProvider` the two refs were placeholders that always held `0`, and the two functions were never passed.
+Under `MediaElementProvider` the two start refs were placeholders that always held `0`, and the two functions were never passed.
 
-**Find:** in every function or component passed as `renderPlayhead`, the names `getPlaybackTime`, `getAudioContextTime`, `playbackStartTimeRef`, `audioStartPositionRef` and `controlsOffset`.
+**Find:** in every function or component passed as `renderPlayhead`, the names `currentTimeRef`, `getPlaybackTime`, `getAudioContextTime`, `playbackStartTimeRef`, `audioStartPositionRef` and `controlsOffset`.
 
 **Replace with:**
 
@@ -1509,12 +1509,57 @@ function MyPlayhead({ isPlaying, visualTimeRef, samplesPerPixel, sampleRate }) {
 
 The props object is a plain object: reading a removed prop gives `undefined`, with no error.
 
-- **A playhead copied from the old `PlayheadWithMarker`** destructures all five removed props: it uses four of them only as a fallback for a missing `visualTimeRef`, and adds `controlsOffset`, which it defaults to `0`. `visualTimeRef` is now always passed, so in plain JavaScript such a copy keeps drawing at the right place; delete the dead branches. TypeScript reports each removed name.
+- **A playhead copied from the old `PlayheadWithMarker`** destructures all six removed props: it uses five of them only as a fallback for a missing `visualTimeRef`, and adds `controlsOffset`, which it defaults to `0`. `visualTimeRef` is now always passed, so in plain JavaScript such a copy keeps drawing at the right place; delete the dead branches. TypeScript reports each removed name.
 - **A playhead that computes its position from `getPlaybackTime()` or from `getAudioContextTime()` and the two start refs** calls `undefined` ("getPlaybackTime is not a function"), reads a ref that is not there ("Cannot read properties of undefined (reading 'current')"), or, where it adds a `controlsOffset` without a default or uses `?.current` in arithmetic, draws at `NaN` pixels. Use `visualTimeRef`, which under `WebAudioProvider` is also what keeps the playhead in step with the progress fill (the raw engine time runs ahead of what is heard, by the output latency and the engine's look-ahead).
 - A playhead that needs an engine value calls `useEngineRefs()` itself. The function passed as `renderPlayhead` is called inside a component of its own, so it may call hooks, as long as it calls the same hooks on every render; the simplest form is to return your own component, `(props) => <MyPlayhead {...props} />`. State held by a custom playhead is reset each time the playhead is hidden and shown again (see "On screen").
 - **`PlayheadWithMarker` rendered by your own code** (not through `renderPlayhead`) must be given `visualTimeRef`. It used to fall back to the other props when it was missing; now it fails with "Cannot read properties of undefined (reading 'current')". `Playhead` reads only `position` and `color` and works without it. TypeScript reports the missing prop on both, and each removed one.
 
 `PlayheadWithMarker` places itself from `visualTimeRef`, so `renderPlayhead={PlayheadWithMarker}` (now on the `<WaveformPlayhead>` part, under either provider) needs no change of its own.
+
+### `currentTimeRef` is not a playhead prop
+
+**Packages:** `@waveform-playlist/ui-components` (`PlayheadProps`), `@waveform-playlist/browser` (what `<WaveformPlayhead renderPlayhead>` passes).
+
+`PlayheadProps.currentTimeRef`, the ref to the raw playback position, is removed: no built-in playhead read it. Only the prop is removed. The ref of the same name that `usePlaybackRefs()` returns stays, and it is the same ref the prop held.
+
+**Find:** `currentTimeRef` as a whole word, in the files that define a playhead (a function or component passed as `renderPlayhead`, or anything typed `PlayheadProps` or `RenderPlayheadFunction`). The search also finds reads of the hook's ref, which do not change: a hit is affected when the name comes from the playhead's props.
+
+```bash
+grep -rnw currentTimeRef src
+```
+
+**Replace with:** `visualTimeRef` for the position to draw. It is what the built-in playheads and the progress fill are drawn from: under `WebAudioProvider` the audible time while playing (the raw position runs ahead of it by the output latency and the engine's look-ahead), under `MediaElementProvider` the same ref as the hook's `currentTimeRef`.
+
+```tsx
+// Before
+function MyPlayhead({ isPlaying, currentTimeRef, samplesPerPixel, sampleRate }: PlayheadProps) {
+  // …in an animation frame while isPlaying, and after each render while not:
+  const x = (currentTimeRef.current * sampleRate) / samplesPerPixel;
+}
+
+// After
+function MyPlayhead({ isPlaying, visualTimeRef, samplesPerPixel, sampleRate }: PlayheadProps) {
+  const x = (visualTimeRef.current * sampleRate) / samplesPerPixel;
+}
+```
+
+For logic that needs the raw position, read the hook's ref in the playhead:
+
+```tsx
+import { usePlaybackRefs } from '@waveform-playlist/browser';
+
+// After
+function MyPlayhead({ isPlaying, visualTimeRef, samplesPerPixel, sampleRate }: PlayheadProps) {
+  const { currentTimeRef } = usePlaybackRefs(); // raw position, seconds; either provider
+  // …
+}
+
+// The function passed as renderPlayhead is called inside a component of its
+// own; returning your own component keeps the hook call in it.
+<WaveformPlayhead renderPlayhead={(props) => <MyPlayhead {...props} />} />;
+```
+
+The props object is a plain object, so in plain JavaScript a leftover `currentTimeRef.current` on the prop fails with "Cannot read properties of undefined (reading 'current')". TypeScript reports the name where the props are typed.
 
 ### On screen
 

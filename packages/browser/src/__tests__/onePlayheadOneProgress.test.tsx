@@ -4,8 +4,9 @@
 // wrapper and one selection overlay serve both providers; the MediaElement
 // copies are gone. What that changes for a consumer:
 //
-// - a `renderPlayhead` function receives the same seven props under either
-//   provider (a plain object: the five removed props are simply absent);
+// - a `renderPlayhead` function receives the same six props under either
+//   provider (a plain object: the removed props are simply absent;
+//   `currentTimeRef` went in #1032, the hook's ref of that name stays);
 // - under MediaElementProvider the resting playhead is hidden while a
 //   range is highlighted, as it always was under WebAudioProvider;
 // - two visualizations under one WebAudioProvider each animate their
@@ -26,11 +27,15 @@ import { MediaElementProvider } from '../MediaElementProvider';
 import { TestProvider } from './helpers/arrangementProvider';
 import { ComposedMediaElementWaveform } from './testCompositions';
 import { ComposedWaveform } from './testCompositions';
-import { usePlaybackControls, useTimeline, useZoom } from '../contexts/providerContexts';
+import {
+  usePlaybackControls,
+  usePlaybackRefs,
+  useTimeline,
+  useZoom,
+} from '../contexts/providerContexts';
 
 const SHARED_PROPS = [
   'color',
-  'currentTimeRef',
   'isPlaying',
   'position',
   'sampleRate',
@@ -38,6 +43,7 @@ const SHARED_PROPS = [
   'visualTimeRef',
 ];
 const REMOVED_PROPS = [
+  'currentTimeRef',
   'playbackStartTimeRef',
   'audioStartPositionRef',
   'getAudioContextTime',
@@ -87,6 +93,14 @@ afterEach(async () => {
 let controls: ReturnType<typeof usePlaybackControls>;
 const ControlsProbe: React.FC = () => {
   controls = usePlaybackControls();
+  return null;
+};
+
+// The hook's refs: `currentTimeRef` is read from here, not from the playhead's
+// props.
+let playbackRefs: ReturnType<typeof usePlaybackRefs>;
+const RefsProbe: React.FC = () => {
+  playbackRefs = usePlaybackRefs();
   return null;
 };
 
@@ -149,6 +163,7 @@ async function mountMediaElement(playlist: React.ReactElement = <ComposedMediaEl
     <MediaElementProvider track={ME_TRACK} samplesPerPixel={ME_SPP} createPlayout={createPlayout}>
       {playlist}
       <ControlsProbe />
+      <RefsProbe />
     </MediaElementProvider>
   );
   await waitFor(() => expect(fake.addTrack).toHaveBeenCalled());
@@ -229,6 +244,7 @@ async function mountWebAudio(children: React.ReactNode) {
   const view = render(
     <TestProvider tracks={WA_TRACKS} sampleRate={WA_RATE} createAdapter={createAdapter}>
       <ControlsProbe />
+      <RefsProbe />
       <ReadyProbe />
       {children}
     </TestProvider>
@@ -259,13 +275,15 @@ function expectRemovedPropsToBeAbsent(props: PlayheadProps) {
 }
 
 describe('a custom playhead gets the same props under both providers', () => {
-  it('MediaElementProvider: the seven shared props, visualTimeRef included', async () => {
+  it('MediaElementProvider: the six shared props, visualTimeRef included', async () => {
     const { calls, renderPlayhead, last } = capturePlayhead();
     await mountMediaElement(<ComposedMediaElementWaveform renderPlayhead={renderPlayhead} />);
     expect(calls.length).toBeGreaterThan(0);
     expect(Object.keys(last()).sort()).toEqual(SHARED_PROPS);
-    // No output latency to compensate for: one ref serves as both.
-    expect(last().visualTimeRef).toBe(last().currentTimeRef);
+    // The prop is the hook's ref. No output latency to compensate for: under
+    // this provider one ref serves as the hook's `currentTimeRef` too.
+    expect(last().visualTimeRef).toBe(playbackRefs.visualTimeRef);
+    expect(last().visualTimeRef).toBe(playbackRefs.currentTimeRef);
 
     act(() => controls.seekTo(2));
     expect(last().position).toBe(2 * ME_PX_PER_SECOND);
@@ -275,12 +293,13 @@ describe('a custom playhead gets the same props under both providers', () => {
     expect(last().samplesPerPixel).toBe(ME_SPP);
   });
 
-  it('WebAudioProvider: the same seven', async () => {
+  it('WebAudioProvider: the same six', async () => {
     const { calls, renderPlayhead, last } = capturePlayhead();
     await mountWebAudio(<ComposedWaveform renderPlayhead={renderPlayhead} />);
     expect(calls.length).toBeGreaterThan(0);
     expect(Object.keys(last()).sort()).toEqual(SHARED_PROPS);
-    expect(last().visualTimeRef).not.toBe(last().currentTimeRef);
+    expect(last().visualTimeRef).toBe(playbackRefs.visualTimeRef);
+    expect(last().visualTimeRef).not.toBe(playbackRefs.currentTimeRef);
 
     act(() => controls.seekTo(1.5));
     expect(last().position).toBe(waPx(1.5));
@@ -314,7 +333,7 @@ describe('a custom playhead gets the same props under both providers', () => {
     expect(webAudio.last().isPlaying).toBe(false);
   });
 
-  it('the five removed props are not passed, under either provider', async () => {
+  it('the removed props are not passed, under either provider', async () => {
     const mediaElement = capturePlayhead();
     await mountMediaElement(
       <ComposedMediaElementWaveform renderPlayhead={mediaElement.renderPlayhead} />
