@@ -24,7 +24,8 @@ export interface UseCreateArrangementOptions {
  * `init` and `options` are read once, on the first render; a later render
  * with other values changes nothing. An initializer that throws (a track
  * with a wrong kind, a duplicate track id, two clips with one id) or a limit
- * that is not a number above 0 throws out of the render, to the nearest error boundary.
+ * that is neither `undefined` nor `null` and is not a number above 0 throws
+ * out of the render, to the nearest error boundary.
  *
  * Under StrictMode React calls the initializer twice and keeps one result;
  * neither arrangement fetches anything, because none has a decode context.

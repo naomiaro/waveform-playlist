@@ -661,7 +661,19 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Breaking changes to `@dawcore/components` made by #1050, #983, #980, #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+Breaking changes to `@dawcore/components` made by #1072, #1050, #983, #980, #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+
+### A download that stops arriving fails after 30 seconds (#1072)
+
+Until now `<daw-editor>` waited for ever on a request for a clip's audio that hung. Now the clip's source fails after 30 seconds without data (no response yet, or no new bytes): `daw-clip-error` with an `Error` whose `name` is `'TimeoutError'` (and `daw-track-error` when every clip of the track failed), and `editor.retryTrack(trackId)` loads it again. A download that keeps arriving is never cut off. There is no attribute for the time: tracks declared in markup always load with 30 seconds, and an arrangement you hand in sets its own, `createArrangement({ tracks, sourceStallTimeout })` in milliseconds (`Infinity` for the old wait).
+
+**Find:** `daw-clip-error` and `daw-track-error` handlers that treat every error as final.
+
+```bash
+grep -rnE "daw-(clip|track)-error" src
+```
+
+**Replace with:** nothing has to change. A handler can tell a stalled download apart with `event.detail.error.name === 'TimeoutError'` on `daw-clip-error` and offer `editor.retryTrack(event.detail.trackId)`.
 
 ### One take records at a time (#1050)
 

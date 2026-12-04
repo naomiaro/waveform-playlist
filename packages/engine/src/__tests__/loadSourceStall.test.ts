@@ -173,7 +173,7 @@ describe('defaultLoadSource: a download that stops arriving', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('an abort wins over a stall of the same moment', async () => {
+  it('an abort in the same task as a stall is reported as the abort', async () => {
     heldFetch();
     const controller = new AbortController();
     const seen = watch(load('a.mp3', { signal: controller.signal }));
