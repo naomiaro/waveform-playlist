@@ -736,7 +736,7 @@ A custom `renderPlayhead` function needs no change: it is called again with the 
 
 **Package:** `@waveform-playlist/browser`.
 
-The active annotation changes at every annotation boundary during playback; nothing else in `usePlaylistState()` does. While it was part of that hook's value, every component that called `usePlaylistState()` for any field re-rendered at each boundary. It now has its own context and hook. `usePlaylistState()` no longer has `activeAnnotationId`; reading it from there gives `undefined` (a type error in TypeScript).
+The value of `useActiveAnnotation()` changes at every annotation boundary during playback; nothing else in `usePlaylistState()` does. While it was part of that hook's value, every component that called `usePlaylistState()` for any field re-rendered at each boundary. It now has its own context and hook. `usePlaylistState()` no longer has `activeAnnotationId`; reading it from there gives `undefined` (a type error in TypeScript).
 
 **Find:** `activeAnnotationId` destructured or read from `usePlaylistState()`.
 
@@ -2278,7 +2278,7 @@ The row of boxes wires the drag of its edges itself. `<Waveform />`, `<WaveformE
 | Export | Is |
 | --- | --- |
 | `<WaveformAnnotationBoxes>` | the row of annotation boxes, a part of `WaveformRoot` and of `MediaElementWaveformRoot`. Props: `getLabel` (the label of a box; default: the annotation's id), `height` (pixels; default 30). It owns the `DragDropProvider` for its edges. It serves both providers. Type: `WaveformAnnotationBoxesProps` |
-| `<AnnotationList>` | the annotation text list, anywhere under either provider. Props: `height` (pixels; without it at most 200), `actions` (buttons on each row while editable), `scrollActivePosition` (`'center'` by default, `'start'`, `'end'`, `'nearest'`, or `'none'` for a list that does not follow playback), `scrollActiveContainer` (`'nearest'` by default, or `'all'`), and a function child that draws a row. Type: `AnnotationListProps` |
+| `<AnnotationList>` | the annotation text list, anywhere under either provider. Props: `height` (pixels; without it at most 200), `actions` (buttons on each row while editable), `scrollActivePosition` (`'center'` by default, `'start'`, `'end'`, `'nearest'`, or `'none'` for a list that scrolls to neither the selected row nor the playing one), `scrollActiveContainer` (`'nearest'` by default, or `'all'`), and a function child that draws a row. Type: `AnnotationListProps` |
 | `useAnnotationOptions()` | `{ editable, linkEndpoints, continuousPlay }`. Both providers. Type: `AnnotationOptionsContextValue` |
 | `usePlaybackControls().setAnnotationsEditable`, `.setLinkEndpoints` | next to `setContinuousPlay`, under both providers |
 | `usePlaybackControls().playAnnotation(annotation)` | what a click on a box or a list row does: the annotation becomes the selected one and plays from its start, to its end when continuous play is off. For a box or a row of your own. Both providers |
@@ -5813,32 +5813,39 @@ The hooks take the same maps: `usePlaybackShortcuts({ playbackShortcuts })` and 
 
 **Packages:** `@waveform-playlist/browser` (both providers, `<KeyboardShortcuts>`, `<AnnotationList>`, `<WaveformAnnotationBoxes>`), `@waveform-playlist/annotations` (`AnnotationText`, `AnnotationBox`), `@waveform-playlist/core` (`RenderAnnotationItemProps`), `@waveform-playlist/ui-components` (two optional theme keys).
 
-`activeAnnotationId` used to do two jobs: it was the annotation the user selected, and playback moved it to the annotation under the playhead and cleared it on Stop. A selection made during playback was overwritten on the next frame, and a Stop left nothing selected. They are now two values of `useActiveAnnotation()`, under both providers:
+`activeAnnotationId` used to do two jobs: it was the annotation the user selected, and playback wrote it too. With continuous play on, playback moved it to the annotation the playhead was in (`null` in a gap); with continuous play off, playback set it to the annotation under the playhead when none was active, and left an active one alone. Stop and the end of the audio cleared it. So with continuous play on, a selection made during playback was overwritten on the next frame, and a Stop left nothing selected. They are now two values of `useActiveAnnotation()`, under both providers:
 
 - **`activeAnnotationId` is the selection only.** The user writes it (a click on a box or a list row, the selection keys of `<KeyboardShortcuts annotations>`) and your code does (`setActiveAnnotationId(id)`). Playback never writes it. `stop()`, the end of the audio or the timeline, `seekTo` and `setSelection` leave it. Under `MediaElementProvider`, new audio (another `source` or `waveformData`) still sets it to `null`.
-- **`playingAnnotationId` is new: the annotation the playhead is in while playing** (`start <= time < end`; with annotations that overlap, the first one in list order). `null` in a gap, kept on pause, `null` once playback stops (Stop, or playback ending by itself). It is read-only: there is no setter. Under `MediaElementProvider`, new audio sets it to `null` too.
+- **`playingAnnotationId` is new: the annotation the playhead is in while playing** (`start <= time < end`; with annotations that overlap, the first one in list order). `null` in a gap, kept on pause, `null` once playback stops (Stop, playback ending by itself, and under `WebAudioProvider` a start that throws or an engine that cannot be rebuilt during playback). It is read-only: there is no setter. It is worked out by the frames of a running play, so a seek while paused does not move it; the next frame of playback does. Under `MediaElementProvider`, new audio sets it to `null` too, and a player replaced for the same audio (the track renamed, for example), which stops playback, leaves it as a pause does.
 - **With continuous play off, only a play of an annotation ends at an annotation's end:** `playAnnotation(annotation)` (what a click on a box or a row calls) and Enter in `<KeyboardShortcuts annotations>` (which now calls `playAnnotation` for the selected annotation). A plain play (the Play button, Space, `play()`, `play(start)`, `play(start, duration)`) is never cut at an annotation's end, whether or not an annotation is selected.
-- **What ends a play of an annotation early.** A `seekTo` or a `setSelection` during it takes the annotation's end away: playback runs on from the new position (a range set with `setSelection` plays to its own end). Continuous play switched on during it takes the end away for the rest of that play; switching it off again does not bring it back.
+- **A play of an annotation survives a pause.** Paused and resumed with `play()` (no arguments: the Play button, Space), it carries on as that play: with continuous play off it ends at the annotation's end, and the cursor returns to where the play of the annotation began. `play(start)` and `play(start, duration)` are always plain plays, and so is a `play()` made with continuous play on.
+- **What ends a play of an annotation early.** A `seekTo` or a `setSelection`, during it or while it is paused, and a Stop: what plays next is a plain play, which no annotation cuts (during playback it runs on from the new position; a range set with `setSelection` plays to its own end). Continuous play switched on during it takes the end away for the rest of that play, also when the annotation was moved or removed meanwhile; switching it off again does not bring the end back. Two cases under `WebAudioProvider` keep the end: an annotation whose start and end are exactly the highlighted selection's plays as the selection, which continuous play does not affect, and a switch made while the engine is being rebuilt reschedules nothing.
 - **The boxes and the list draw both.** The selected box and row have the look that "active" had. The box and the row of the playing annotation have `aria-current="true"` and, when they are not the selected ones, a lighter look; a box or row that is both shows the selected look. `<AnnotationList>` scrolls the selected row into view when the selection changes and the playing row when playback moves to it (`scrollActivePosition` and `scrollActiveContainer` apply to both, and `'none'` turns both off).
 
 **Find:** every reader of the active annotation, and every place that builds one of the changed types:
 
 ```bash
-grep -rnE "activeAnnotationId|useActiveAnnotation\(|ActiveAnnotationContextValue" src
+grep -rnE "[aA]ctiveAnnotationId|useActiveAnnotation\(|ActiveAnnotationContextValue" src
 ```
 
 For each reader, decide which of the two it meant. Code that shows "what is playing now" (a caption, a karaoke line, a now-playing label) meant the playing annotation. Code that edits, deletes or moves "the current annotation" meant the selection.
 
-Then the plays that relied on an annotation's end stopping them, and the stops that relied on the selection being cleared:
+Then the plays that relied on an annotation's end stopping them, and the stops that relied on the selection being cleared. `play` and `stop` are matched as whole words, so the pattern also finds them destructured (`const { stop } = usePlaybackControls()`) and passed as a handler (`onClick={stop}`):
 
 ```bash
-grep -rnE "(^|[^A-Za-z])(play|stop)\(|PlayButton|StopButton|setContinuousPlay|isContinuousPlay" src
+grep -rnE "(^|[^A-Za-z])(play|stop)([^A-Za-z]|$)|PlayButton|StopButton|[cC]ontinuousPlay|<KeyboardShortcuts" src
 ```
 
-Then the custom rows and boxes, and the theme keys and selectors of the active look:
+Then the custom rows and boxes, an annotation integration of your own, and the theme keys of the active look:
 
 ```bash
-grep -rnE "RenderAnnotationItemProps|renderAnnotationItem|isActive|<AnnotationList|<AnnotationText|<AnnotationBox|annotationBoxActive|annotationTextItemActive" src
+grep -rnE "RenderAnnotationItemProps|renderAnnotationItem|isActive|<AnnotationList|<AnnotationText|<AnnotationBox|AnnotationIntegrationContext|Annotation(Text|Box)IntegrationProps|annotationBoxActive|annotationTextItemActive" src
+```
+
+And the tests that read the look of a box or a row (among the hits, the ones about annotations):
+
+```bash
+grep -rnE --exclude-dir=node_modules "toHaveStyle|toHaveCSS|getComputedStyle" .
 ```
 
 **Replace with:**
@@ -5935,15 +5942,16 @@ The colours of the playing look are two optional theme keys, which no built-in t
 
 | What | Before | Now |
 | --- | --- | --- |
-| `activeAnnotationId` during playback, continuous play on | moved to the annotation under the playhead on every frame, `null` in a gap | does not change; `playingAnnotationId` follows the playhead |
+| `activeAnnotationId` during playback, continuous play on | followed the playhead: the annotation it was in, `null` in a gap | does not change; `playingAnnotationId` follows the playhead |
 | `activeAnnotationId` during playback, continuous play off, none active | set to the annotation under the playhead | stays `null`; `playingAnnotationId` follows the playhead |
-| A plain play with continuous play off and an annotation active | stopped at the end of the active annotation and returned the cursor to where playback started | runs on; no annotation cuts it |
+| `activeAnnotationId` during playback, continuous play off, one active | not changed | not changed; `playingAnnotationId` follows the playhead |
+| A plain play with continuous play off and an annotation active | stopped at the end of the active annotation. Under `WebAudioProvider` the cursor returned to where playback started; the MediaElement player wrote no position (see [its entry](#mediaelement-player-stop-the-ends-of-playback-seeking-and-the-selection-follow-the-multitrack-players-rules)) | runs on; no annotation cuts it |
 | A plain play with continuous play off and none active | stopped at the end of the annotation the playhead entered first | runs on |
 | `play(start, duration)` with continuous play off and an annotation active | stopped at that annotation's end when it came before the end of the range | plays the range |
-| A click on a box or a row; Enter with `<KeyboardShortcuts annotations>` | selected the annotation and played it, to its end with continuous play off | the same. Enter now goes through `playAnnotation`, as the click does |
-| `seekTo` during a play of an annotation, continuous play off | playback restarted at the new position and still stopped at the annotation's end (at once for a position past it) | playback restarts at the new position and runs on |
-| Continuous play switched on, then off, during a play of an annotation | playback stopped at the end of the annotation that was active when it was switched off (the one the playhead was in) | the play has no annotation end any more and runs on |
-| `WebAudioProvider`: continuous play switched on during a `play(start, duration)` that ends where the active annotation ends | the play lost its end | the play keeps its end; only a play started by `playAnnotation` is rescheduled without one |
+| A click on a box; Enter with `<KeyboardShortcuts annotations>` | selected the annotation and played it, to its end with continuous play off | the same. Enter now goes through `playAnnotation`, as the click does. (A click on a list row did nothing in the last release: see [the annotation UI entry](#the-annotation-ui-is-two-parts-with-their-own-options-the-annotation-options-have-one-home-under-both-providers)) |
+| `seekTo` during a play of an annotation, continuous play off | playback went on from the new position and still stopped at the active annotation's end (at once for a position at or past it) | playback restarts at the new position and runs on |
+| `WebAudioProvider`: continuous play switched on during a play of a clicked annotation | the play still stopped at the annotation's end, whatever the toggle did afterwards (the audio was rescheduled without an end, the loop kept the one it started with) | the end is gone for the rest of the play: playback runs on |
+| MediaElement player: continuous play switched on, then off, during a play of a clicked annotation | ran on while it was on; switched off, playback stopped at the end of the annotation the playhead was then in | the end is gone for the rest of the play: playback runs on |
 | `stop()`; the Stop button; Escape while playing with `<KeyboardShortcuts playback>` | `activeAnnotationId` set to `null` | `activeAnnotationId` kept; `playingAnnotationId` `null` |
 | The audio or the timeline plays to its end | `activeAnnotationId` set to `null` | `activeAnnotationId` kept; `playingAnnotationId` `null` |
 | Pause | `activeAnnotationId` kept | both kept |
@@ -5952,7 +5960,7 @@ The colours of the playing look are two optional theme keys, which no built-in t
 | The active look of a box and a row | on the selected annotation, and moved by playback | on the selected annotation only |
 | The box and the row the playhead is in | the active look (with continuous play on) | `aria-current="true"`; a lighter look when not selected |
 | `<AnnotationList>` scrolling | to the active row when it changed, which playback also caused | to the selected row when the selection changes, to the playing row when playback moves to it |
-| `MediaElementProvider`, new audio | `activeAnnotationId` set to `null` | the same, and `playingAnnotationId` too |
+| `MediaElementProvider`, new audio | `activeAnnotationId` kept | `activeAnnotationId` and `playingAnnotationId` set to `null` (item 6 of [the provider owns the selection](#mediaelement-player-the-provider-owns-the-selection-and-runs-the-one-animation-loop)) |
 
 **Not changed, and different in the web components on purpose:** a click on an annotation plays it in React; in `<daw-editor>` it selects the annotation and moves the cursor to its start without playing.
 

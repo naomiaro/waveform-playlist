@@ -333,8 +333,8 @@ The annotation text list, under either provider. It is not a part of a root: ren
 
 - It draws nothing while there are no annotations.
 - It needs the `AnnotationProvider` of `@waveform-playlist/annotations`. Without it the list draws nothing, and a development build warns once in the console.
-- A click on a row selects the annotation and plays it from its start, as a click on its box does.
-- The row of the playing annotation has `aria-current="true"` (with a custom row, the `<div>` around it has) and, when it is not the selected row, a lighter look (theme key `annotationTextItemPlayingBackground`, optional). In the default row a click in a field that is being edited, or on an action button, does not.
+- A click on a row selects the annotation and plays it from its start, as a click on its box does. In the default row a click in a field that is being edited, or on an action button, does not.
+- The row of the playing annotation has `aria-current="true"` (with a custom row, the `<div>` around it has) and, when it is not the selected row, a lighter look (theme key `annotationTextItemPlayingBackground`, optional).
 - While `editable` is on, the text and the id of a default row can be edited in place. An empty id and an id another annotation has are not accepted: the field shows the stored id again.
 
 See the [Annotations guide](/docs/react/guides/annotations#annotationlist).

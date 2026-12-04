@@ -1317,3 +1317,87 @@ describe('review round 2 (#782)', () => {
     expect(probe.animation.currentTime).toBe(4);
   });
 });
+
+describe('a play of an annotation that is paused (#1080)', () => {
+  async function pausedInAnnotation() {
+    const mounted = await mount({ annotationList: { annotations: ANNOTATIONS } });
+    await act(async () => {
+      probe.controls.playAnnotation(ANNOTATIONS[1]); // 2 s -> 4 s
+    });
+    mounted.playout().time = 3;
+    await runFrame();
+    await act(async () => probe.controls.pause());
+    return mounted;
+  }
+
+  it('Play carries on with it: it ends at the annotation end and the cursor returns to its start', async () => {
+    const { playout } = await pausedInAnnotation();
+    await act(async () => {
+      await probe.controls.play();
+    });
+    playout().time = 3.5;
+    await runFrame();
+    expect(probe.animation.isPlaying).toBe(true);
+
+    playout().time = 4;
+    await runFrame();
+
+    expect(probe.animation.isPlaying).toBe(false);
+    expect(probe.animation.currentTime).toBe(2);
+    expect(probe.state).toEqual({ activeAnnotationId: 'n2', playingAnnotationId: null });
+  });
+
+  it.each([
+    ['a seek', () => probe.controls.seekTo(3.2), 3.2],
+    ['a cursor move', () => probe.controls.setSelection(3.2, 3.2), 3.2],
+    ['a Stop', () => probe.controls.stop(), 2],
+    ['continuous play switched on', () => probe.controls.setContinuousPlay(true), 3],
+  ])(
+    '%s while paused ends it: the next Play is plain and runs on',
+    async (_name, between, start) => {
+      const { playout } = await pausedInAnnotation();
+      await act(async () => between());
+      await act(async () => {
+        await probe.controls.play();
+      });
+
+      playout().time = 4.5;
+      await runFrame();
+
+      expect(probe.animation.isPlaying).toBe(true);
+      expect(probe.state).toEqual({ activeAnnotationId: 'n2', playingAnnotationId: 'n3' });
+      // A plain play began where Play was pressed, and Stop returns there.
+      await act(async () => probe.controls.stop());
+      expect(probe.animation.currentTime).toBe(start);
+    }
+  );
+
+  it('a play(start) while paused is a plain play', async () => {
+    const { playout } = await pausedInAnnotation();
+    await act(async () => {
+      await probe.controls.play(3);
+    });
+    playout().time = 4.5;
+    await runFrame();
+    expect(probe.animation.isPlaying).toBe(true);
+  });
+});
+
+describe('playAnnotation with continuous play on (#1080)', () => {
+  it('switching it off afterwards does not give the play an end', async () => {
+    const { playout } = await mount({
+      annotationList: { annotations: ANNOTATIONS, isContinuousPlay: true },
+    });
+    await act(async () => {
+      probe.controls.playAnnotation(ANNOTATIONS[0]);
+    });
+    playout().time = 1;
+    await runFrame();
+    await act(async () => probe.controls.setContinuousPlay(false));
+
+    playout().time = 2.5;
+    await runFrame();
+
+    expect(probe.animation.isPlaying).toBe(true);
+  });
+});

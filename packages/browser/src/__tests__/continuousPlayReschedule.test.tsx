@@ -111,6 +111,8 @@ interface Probe {
   duration: number;
   play: (startTime?: number, playDuration?: number) => Promise<void>;
   playAnnotation: (annotation: AnnotationData) => void;
+  pause: () => void;
+  seekTo: (time: number) => void;
   setContinuousPlay: (enabled: boolean) => void;
   setSelection: (start: number, end: number) => void;
   stop: () => void;
@@ -120,7 +122,8 @@ let probe: Probe;
 const ProbeChild: React.FC = () => {
   const { isPlaying } = useIsPlaying();
   const { currentTime } = useCurrentTime();
-  const { play, playAnnotation, setContinuousPlay, setSelection, stop } = usePlaybackControls();
+  const { play, playAnnotation, pause, seekTo, setContinuousPlay, setSelection, stop } =
+    usePlaybackControls();
   const { isReady, duration } = useTimeline();
   const { continuousPlay } = useAnnotationOptions();
   const { activeAnnotationId, playingAnnotationId } = useActiveAnnotation();
@@ -134,6 +137,8 @@ const ProbeChild: React.FC = () => {
     duration,
     play,
     playAnnotation,
+    pause,
+    seekTo,
     setContinuousPlay,
     setSelection,
     stop,
@@ -173,6 +178,7 @@ async function mount(isContinuousPlay: boolean) {
   logging.log.length = 0;
   return {
     ...logging,
+    annotationStore,
     /** Appends a longer track: duration 10 s -> 20 s, no engine rebuild. */
     async growDuration() {
       await act(async () => {
@@ -723,5 +729,156 @@ describe('continuous play and audio rescheduling', () => {
       await waitFor(() => expect(probe.playingAnnotationId).toBeNull());
       expect(probe.isPlaying).toBe(true);
     });
+  });
+});
+
+describe('a play of an annotation, the cases a review found untested (#1080)', () => {
+  async function playingInA(isContinuousPlay = false) {
+    const mounted = await mount(isContinuousPlay);
+    await act(async () => {
+      probe.playAnnotation(ANNOTATIONS[0]); // 1 s -> 2 s
+    });
+    await wait(60);
+    mounted.setNow(1.5);
+    await wait(40); // let a frame read the new time
+    await waitFor(() => expect(probe.playingAnnotationId).toBe('a'));
+    mounted.log.length = 0;
+    return mounted;
+  }
+  async function pausedInA() {
+    const mounted = await playingInA();
+    await act(async () => {
+      probe.pause();
+    });
+    mounted.log.length = 0;
+    return mounted;
+  }
+
+  it('paused, then Play: it carries on to the annotation end and the cursor returns to its start', async () => {
+    const { log, setNow } = await pausedInA();
+    await act(async () => {
+      await probe.play();
+    });
+    await wait(60);
+    expect(log).toEqual(['stop', 'play(1.5,2)']);
+
+    setNow(2.1);
+    await waitFor(() => expect(probe.isPlaying).toBe(false));
+    expect(probe.currentTime).toBe(1);
+    expect(probe.activeAnnotationId).toBe('a');
+    expect(probe.playingAnnotationId).toBeNull();
+  });
+
+  it.each([
+    ['a seek', () => probe.seekTo(1.6), 'play(1.6,)'],
+    ['a cursor move', () => probe.setSelection(1.6, 1.6), 'play(1.6,)'],
+    ['a Stop', () => probe.stop(), 'play(1,)'],
+    ['continuous play switched on', () => probe.setContinuousPlay(true), 'play(1.5,)'],
+  ])('paused, then %s: the next Play is plain', async (_name, between, expected) => {
+    const { log } = await pausedInA();
+    await act(async () => between());
+    log.length = 0;
+    await act(async () => {
+      await probe.play();
+    });
+    await wait(60);
+    expect(log[log.length - 1]).toBe(expected);
+  });
+
+  it('paused, then play(start): a plain play', async () => {
+    const { log } = await pausedInA();
+    await act(async () => {
+      await probe.play(1.6);
+    });
+    await wait(60);
+    expect(log[log.length - 1]).toBe('play(1.6,)');
+  });
+
+  it('a seek during it drops its end', async () => {
+    const { log, setNow } = await playingInA();
+    await act(async () => {
+      probe.seekTo(1.2);
+    });
+    await wait(60);
+    expect(log[log.length - 1]).toBe('play(1.2,)');
+    setNow(2.5);
+    await wait(60);
+    expect(probe.isPlaying).toBe(true);
+  });
+
+  it.each([
+    [
+      'moved',
+      (list: readonly AnnotationData[]) => list.map((a) => (a.id === 'a' ? { ...a, end: 2.3 } : a)),
+    ],
+    ['removed', (list: readonly AnnotationData[]) => list.filter((a) => a.id !== 'a')],
+  ])(
+    'continuous play switched on drops the end also when the annotation was %s since',
+    async (_name, change) => {
+      const { log, annotationStore } = await playingInA();
+      await act(async () => {
+        annotationStore.update(change);
+      });
+      await act(async () => {
+        probe.setContinuousPlay(true);
+      });
+      await wait(60);
+      expect(log).toEqual(['stop', 'play(1.5,)']);
+    }
+  );
+
+  it('continuous play on, a frame, then off: the end does not come back', async () => {
+    const { setNow } = await playingInA();
+    await act(async () => {
+      probe.setContinuousPlay(true);
+    });
+    await wait(60);
+    await act(async () => {
+      probe.setContinuousPlay(false);
+    });
+    setNow(2.5);
+    await wait(60);
+    expect(probe.isPlaying).toBe(true);
+  });
+
+  it('started with continuous play on, then switched off: it has no end', async () => {
+    const { setNow } = await playingInA(true);
+    await act(async () => {
+      probe.setContinuousPlay(false);
+    });
+    setNow(2.5);
+    await wait(60);
+    expect(probe.isPlaying).toBe(true);
+  });
+
+  it('a restart that throws leaves nothing shown as playing', async () => {
+    const { adapter } = await playingInA();
+    adapter.play = () => {
+      throw new Error('no audio');
+    };
+    await act(async () => {
+      probe.seekTo(1.2);
+    });
+    await wait(60);
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.playingAnnotationId).toBeNull();
+  });
+
+  it('the timeline ending inside an annotation clears the playing annotation', async () => {
+    const { setNow, annotationStore } = await mount(true);
+    await act(async () => {
+      annotationStore.update((list) => [...list, { id: 'z', start: 9, end: 11, lines: ['end'] }]);
+    });
+    await act(async () => {
+      await probe.play(9.5);
+    });
+    await wait(60);
+    setNow(9.8);
+    await wait(40);
+    await waitFor(() => expect(probe.playingAnnotationId).toBe('z'));
+
+    setNow(10.1);
+    await waitFor(() => expect(probe.isPlaying).toBe(false));
+    expect(probe.playingAnnotationId).toBeNull();
   });
 });

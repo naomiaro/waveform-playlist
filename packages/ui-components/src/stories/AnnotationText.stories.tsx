@@ -64,12 +64,17 @@ const meta: Meta<typeof AnnotationText> = {
       description: 'Array of annotation data objects',
     },
     activeAnnotationId: {
-      description: 'ID of the currently active annotation',
+      description: 'ID of the selected annotation',
+      control: 'select',
+      options: [undefined, 'annotation-1', 'annotation-2', 'annotation-3', 'annotation-4'],
+    },
+    playingAnnotationId: {
+      description: 'ID of the annotation the playhead is in while playing',
       control: 'select',
       options: [undefined, 'annotation-1', 'annotation-2', 'annotation-3', 'annotation-4'],
     },
     shouldScrollToActive: {
-      description: 'Whether to auto-scroll to the active annotation',
+      description: 'Whether the list scrolls to the selected row and to the playing row',
       control: 'boolean',
     },
     editable: {

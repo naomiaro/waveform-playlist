@@ -203,7 +203,9 @@ export interface PlaybackControlsContextValue {
    * own way: `WebAudioProvider` starts a play of the annotation's
    * length, `MediaElementProvider` starts an open-ended play that its
    * loop ends with that annotation. Left alone, both end at the
-   * annotation's end. They differ when something changes during the play:
+   * annotation's end, also when the play is paused and resumed with
+   * `play()`; a Stop, a seek or a cursor move ends the play of the
+   * annotation, and what plays after it is not cut. They differ when something changes during the play:
    * under MediaElement the play follows an end that is moved, and continuous
    * play switched on lets it run on; under WebAudio the first keeps the end
    * it started with. A start that fails is logged as a warning.

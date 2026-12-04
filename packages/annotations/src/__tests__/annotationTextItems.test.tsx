@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 //
-// #740: the active annotation changes at every annotation boundary during
-// playback. Only the item that stops being active and the one that becomes
-// active may re-render; the others keep their props.
+// #740: the playing annotation changes at every annotation boundary during
+// playback, and the selection when the user chooses. Only the item that
+// loses a mark and the one that gains it may re-render; the others keep
+// their props.
 import './jsdom-polyfills'; // must be first
 import React from 'react';
 import { render, cleanup, fireEvent } from '@testing-library/react';
@@ -154,6 +155,24 @@ describe('AnnotationText items (#740)', () => {
       const { rerender } = render(ui(undefined, 'd'));
       scrolled.length = 0;
       rerender(ui('b', 'd'));
+      expect(scrolled).toHaveLength(1);
+      expect(scrolled[0]).toContain('second');
+    });
+
+    it('is drawn apart from a resting row and from the selected row', () => {
+      const { container } = render(ui('a', 'c'));
+      const playing = container.querySelector('[aria-current="true"]')!;
+      const [selected, resting] = Array.from(playing.parentElement!.children);
+      expect(selected.textContent).toContain('first');
+      expect(playing.className).not.toBe(resting.className);
+      expect(playing.className).not.toBe(selected.className);
+      expect(selected.className).not.toBe(resting.className);
+    });
+
+    it('selecting the row that is already playing scrolls to it', () => {
+      const { rerender } = render(ui(undefined, 'b'));
+      scrolled.length = 0;
+      rerender(ui('b', 'b'));
       expect(scrolled).toHaveLength(1);
       expect(scrolled[0]).toContain('second');
     });

@@ -340,7 +340,9 @@ interface PlaybackControlsContextValue {
    * own way: `WebAudioProvider` starts a play of the annotation's
    * length, `MediaElementProvider` starts an open-ended play that its
    * loop ends with that annotation. Left alone, both end at the
-   * annotation's end. They differ when something changes during the play:
+   * annotation's end, also when the play is paused and resumed with
+   * `play()`; a Stop, a seek or a cursor move ends the play of the
+   * annotation, and what plays after it is not cut. They differ when something changes during the play:
    * under MediaElement the play follows an end that is moved, and continuous
    * play switched on lets it run on; under WebAudio the first keeps the end
    * it started with. A start that fails is logged as a warning.
@@ -1064,17 +1066,32 @@ function applyAnnotationBounds(
   changes: readonly AnnotationBoundsChange[]
 ): readonly AnnotationData[];
 
-/** Per-frame lookups for a playback loop (`@waveform-playlist/core`): what both
- *  providers and `<daw-editor>` find the playing annotation with. Results are
- *  cached against the array's identity, so a changed annotation must arrive in
- *  a new array (a store's list does). One lookup per list that is polled. */
-interface AnnotationLookup<T extends { id: string; start: number; end: number }> {
+/**
+ * Per-frame annotation lookups for a playback loop: the annotation the
+ * playhead is in (`start <= time < end`, the first one in list order) and an
+ * annotation by id. One rule for both editors.
+ *
+ * Both lookups return exactly what the `Array.prototype.find` calls they replace
+ * would return; they only avoid scanning the whole list on every frame.
+ *
+ * The list is treated as immutable: results are cached against the array's
+ * identity, so a changed annotation must arrive in a new array (it does: an
+ * annotation store replaces its list on every change).
+ */
+interface TimedAnnotation {
+  readonly id: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+interface AnnotationLookup<T extends TimedAnnotation> {
   /** Same result as `annotations.find((a) => time >= a.start && time < a.end)`. */
   atTime(annotations: readonly T[], time: number): T | undefined;
   /** Same result as `annotations.find((a) => a.id === id)`. */
   byId(annotations: readonly T[], id: string): T | undefined;
 }
-function createAnnotationLookup<T extends { id: string; start: number; end: number }>(): AnnotationLookup<T>;
+
+function createAnnotationLookup<T extends TimedAnnotation>(): AnnotationLookup<T>;
 
 /** One store per component instance; the same store on every render. `init`
  *  is read once, on the first render (a throw goes to the nearest error

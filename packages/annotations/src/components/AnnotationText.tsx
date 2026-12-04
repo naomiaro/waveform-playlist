@@ -167,7 +167,7 @@ export interface AnnotationTextProps {
    * selection changes, the playing row when playback moves to it.
    */
   shouldScrollToActive?: boolean;
-  /** Where to position the active annotation when scrolling: 'center', 'start', 'end', or 'nearest'. Defaults to 'center'. */
+  /** Where a row the list scrolls to (the selected one, the playing one) is put: 'center', 'start', 'end', or 'nearest'. Defaults to 'center'. */
   scrollActivePosition?: ScrollLogicalPosition;
   /** Which scrollable containers to scroll: 'nearest' (only the annotation list) or 'all' (including viewport). Defaults to 'nearest'. */
   scrollActiveContainer?: 'nearest' | 'all';
