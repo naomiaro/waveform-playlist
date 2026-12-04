@@ -122,6 +122,7 @@
     "peer-floors-admit-prereleases",
     "play-during-engine-rebuild",
     "playback-rate-select",
+    "playhead-props-current-time-ref",
     "pre-fader-track-effects",
     "provider-owns-selection-loop-zoom",
     "provider-plays-arrangement",
