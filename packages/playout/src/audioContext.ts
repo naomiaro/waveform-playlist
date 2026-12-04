@@ -140,7 +140,9 @@ export function configureGlobalContext(options: AudioContextOptions): number {
         actualRate +
         ' — pre-computed peaks at ' +
         options.sampleRate +
-        ' Hz will fall back to worker'
+        ' Hz are drawn scaled to ' +
+        actualRate +
+        ' Hz'
     );
   }
   return actualRate;

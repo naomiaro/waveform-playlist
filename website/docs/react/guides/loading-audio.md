@@ -249,7 +249,7 @@ The `-z` option sets samples per pixel (zoom level). Lower values = more detail 
 :::caution Sample Rate Matching
 Pre-computed peaks embed the source audio's sample rate (e.g., 48000 Hz). The browser's `AudioContext` decodes audio at its **hardware** sample rate — typically 48000 Hz on most systems, but 44100 Hz on some devices.
 
-**If the rates don't match**, the peaks will be slightly wider or narrower than the decoded audio, causing misaligned waveforms during trim, split, and zoom. When a mismatch is detected, waveform-playlist logs a warning and falls back to generating peaks from the decoded audio (slower initial load, but correct).
+**If the rates don't match**, the two editors differ. `WebAudioProvider` keeps the pre-computed peaks: it reads each clip's part of them at the peaks' own rate and scales the zoom by the ratio of the rates, so they fill the clip's box (a clip given both an `audioBuffer` and peaks at another rate gets a console warning from `createClipFromSeconds`). `<daw-editor>` does not use peaks whose rate differs from its `AudioContext`'s: it warns, ignores the file and draws the waveform from the decoded audio, which waits for the audio to load.
 
 **Recommendations:**
 - **Serve audio at 48000 Hz** to match most browser AudioContext hardware rates:
@@ -269,7 +269,7 @@ import { NativePlayoutAdapter } from '@dawcore/transport';
 editor.adapter = new NativePlayoutAdapter(new AudioContext({ sampleRate: 48000 }));
 ```
 
-When the hardware rate matches, pre-computed peaks render instantly. On mismatch, peaks fall back to worker generation from decoded audio (slower but correct).
+When the rates match, pre-computed peaks render at once in both editors.
 :::
 
 ### Using Pre-computed Waveforms
@@ -403,9 +403,9 @@ A `loadSource` of your own is not timed by `sourceStallTimeout`: it receives the
 
 ## Memory Use of Decoded Audio
 
-`WebAudioProvider` decodes each source whole into an `AudioBuffer` before it plays. A decoded buffer holds 4 bytes per sample per channel at the `AudioContext`'s rate, whatever the file's format or rate: one hour of stereo audio at 48 kHz is about **1.38 GB**. The file's size does not predict it: a 39 MB Opus file and a 635 MB WAV of the same hour decode to the same 1.38 GB.
+`WebAudioProvider` holds each source whole, as an `AudioBuffer`: a URL or a file is decoded into one before it plays. A buffer holds 4 bytes per sample per channel at the `AudioContext`'s rate, whatever the file's format or rate: one hour of stereo audio at 48 kHz is about **1.38 GB**. The file's size does not predict it: a 39 MB Opus file and a 635 MB WAV of the same hour decode to the same 1.38 GB.
 
-While a file decodes, the page needs more than that. In one set of runs (2026-12-04, macOS, a probe outside this repository that loaded one file with the default loader into a 48 kHz `AudioContext`, pink noise, Opus 128 kbit/s stereo 48 kHz and WAV 16-bit stereo 44.1 kHz; Chrome 158 and Firefox 160 headless, Safari 27 with a window), the page process grew by:
+While a file decodes, the page needs more than that. In one set of runs (2026-12-04, macOS, a probe outside this repository that loaded one file with the default loader into a 48 kHz `AudioContext`, pink noise, Opus 128 kbit/s stereo 48 kHz and WAV 16-bit stereo 44.1 kHz; Chrome 158 and Firefox 160 headless, Safari 27 with a window), the page process grew by the following, at the peak and 5 seconds after the load with the buffer still in use:
 
 | File (size)         | Decoded | Chrome: peak / 5 s after | Firefox: peak / 5 s after | Safari: peak / 5 s after |
 | ------------------- | ------- | ------------------------ | ------------------------- | ------------------------ |
@@ -414,9 +414,9 @@ While a file decodes, the page needs more than that. In one set of runs (2026-12
 | 3 h Opus (118 MB)   | 4.15 GB | 12.7–12.9 / 8.7–8.9 GB   | 9.2 / 4.2 GB              | 8.7 / 8.7 GB             |
 | 1 h WAV (635 MB)    | 1.38 GB | 5.6 / 3.7–4.4 GB         | 3.0–3.1 / 1.4 GB          | 6.7 / 6.7 GB             |
 
-- The peak is about 3 times the decoded audio in Chrome and about 2.2 times in Firefox and Safari, more for an uncompressed file in Chrome and Safari.
+- The peak is about 3 times the decoded audio in Chrome, about 2.2 times in Firefox and about 2.1 times in Safari, and more for an uncompressed file in Chrome (about 4 times) and Safari (about 4.9 times).
 - After the load Firefox held about the decoded buffer, Chrome about twice it, and Safari had released nothing 5 seconds later.
-- Every load succeeded, up to 12.9 GB in Chrome. Where a tab runs out of memory was not found, nor how mobile browsers, Windows or Linux behave.
+- Every load succeeded, up to 12.9 GB in Chrome. Not run: where a tab runs out of memory, mobile browsers, Windows, Linux, mono audio, other rates.
 
 The library sets no limit and gives no warning for long sources. For long material (a podcast, an audiobook, hours of recording) to be played rather than edited, use [`MediaElementProvider`](/docs/react/guides/media-element-playout): it plays one track through an audio element, which streams the file, and decodes nothing up front; its waveform is drawn from pre-computed peaks (`waveformData`, which it requires).
 
@@ -581,10 +581,10 @@ The provider decodes with the `AudioContext` of its current adapter. A load stil
 ## Performance Tips
 
 1. **Use pre-computed waveforms** for files over 5 minutes
-2. **Generate peaks at 48000 Hz** to match most hardware — mismatched rates fall back to browser decoding
+2. **Generate peaks at 48000 Hz** to match most hardware: `<daw-editor>` ignores peaks at another rate and waits for the decoded audio (`WebAudioProvider` scales them)
 3. **Give clips a `duration`** (or peaks) so they are drawn before their audio has loaded
 4. **Compress audio** - MP3 loads faster than WAV
-5. **Play long files with `MediaElementProvider`**, which streams them: a decoded hour of stereo audio takes about 1.38 GB, and two to three times that while it decodes ([Memory Use of Decoded Audio](#memory-use-of-decoded-audio))
+5. **Play long files with `MediaElementProvider`**, which streams them: a decoded hour of stereo audio takes about 1.38 GB, and two to three times that while it decodes, more for an uncompressed file in Chrome and Safari ([Memory Use of Decoded Audio](#memory-use-of-decoded-audio))
 
 ## Next Steps
 

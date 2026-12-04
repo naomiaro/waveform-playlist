@@ -407,7 +407,7 @@ export function createClipFromSeconds(options: CreateClipOptionsSeconds): AudioC
         waveformData.sample_rate +
         ' Hz do not match decoded audio at ' +
         audioBuffer.sampleRate +
-        ' Hz — peaks may be recomputed from decoded audio'
+        " Hz: they are drawn scaled to the clip; peaks generated at the audio's rate match exactly"
     );
   }
 
