@@ -272,7 +272,7 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 #### zsh and macOS
 
 - **Quote grep globs.** `grep -rn x packages --include=*.ts` stops with `no matches found: --include=*.ts` when no file in the current directory matches the glob, and in a chained command the output of the other parts still prints, so the search looks complete. Write `--include='*.ts'`, and when any part of a command prints an error, run the search again before using its result.
-- **zsh does not split an unquoted variable into words.** `npx eslint $FILES` and `perl -pi … $FILES` hand the whole list over as one argument ("No such file or directory", or an empty result that looks like a pass). Pipe the list through `xargs`. The same for a flag's value: `gh issue create --label $LABELS` files nothing; write `--label "a,b"` in the command.
+- **zsh does not split an unquoted variable into words.** `npx eslint $FILES` and `perl -pi … $FILES` hand the whole list over as one argument ("No such file or directory", or an empty result that looks like a pass). Pipe the list through `xargs`.
 - **`echo =====X` fails in zsh** (`=name` is expanded as a command path: "====X not found", and the rest of the chain does not run). Quote separators: `echo '-----'`.
 - **zsh reads `$var[` as an array subscript:** `grep "id=$id[\" >]"` fails with "bad math expression". Write `${id}` before a `[`.
 - **A glob that matches nothing inside `$(…)` leaves the variable empty, and a `grep pattern $F` with an empty `$F` reads stdin until the call times out** (`F=$(ls a/x.js b/*/x.js)` in a loop). Use `find … -name` for a file that may be in one of several folders.
