@@ -18,9 +18,9 @@ No hook or component of this package writes a key: `usePlaybackShortcuts`, `<Key
 
 - **A binding is exact about Ctrl, Cmd and Alt (maintainer):** unset means not held, so the built-in S leaves Cmd+S to the browser and to the app. Shift unset matches either state; Space and S name `shiftKey: false`.
 - **The app's `additionalShortcuts` are first in the list (maintainer):** the first match runs, so one on a built-in's combination replaces it. `<KeyboardShortcuts>` hands `usePlaybackShortcuts` the app's shortcuts, then split, then undo, and the hook puts all of them before the playback keys.
-- The annotation keys are two more window listeners (`useAnnotationKeyboardControls`), not part of that list: Escape runs both Stop and Deselect, and an app shortcut on an annotation key runs as well as it.
+- The annotation keys are two more window listeners (`useAnnotationKeyboardControls`), not part of that list: Escape runs both Stop and Deselect. The app's shortcuts win there too (maintainer): `<KeyboardShortcuts>` passes its `additionalShortcuts` as the hook's `reservedBindings`, which go first in both annotation lists bound to nothing with `preventDefault: false`, so the annotation key neither runs nor prevents on a combination the app bound.
 
-Covered by core's `keyboard.test.ts` and `shortcuts.test.ts`, and `keyboardShortcutModifiers.test.tsx` (real key presses under the provider).
+Covered by core's `keyboard.test.ts` and `shortcuts.test.ts`, `keyboardShortcutModifiers.test.tsx` (real key presses under the provider) and "the app's shortcut on an annotation key" in `annotationParts.test.tsx`.
 
 ## Selection Drag Is Followed on the Window
 

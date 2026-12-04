@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import '../elements/daw-annotation';
 import '../elements/daw-annotation-track';
+import '../elements/daw-keyboard-shortcuts';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -23,6 +24,60 @@ describe('<daw-annotation-track> keyboard controls', () => {
 
   afterEach(() => {
     track.remove();
+  });
+
+  describe("the page's own shortcut on an annotation key runs in its place (#823)", () => {
+    let shortcuts: HTMLElement & { customShortcuts: unknown[] };
+
+    beforeEach(() => {
+      // Outside an editor it warns that the presets are inactive; the custom
+      // shortcuts still run.
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      shortcuts = document.createElement('daw-keyboard-shortcuts') as typeof shortcuts;
+    });
+
+    afterEach(() => {
+      shortcuts.remove();
+      vi.restoreAllMocks();
+    });
+
+    it('ArrowDown and Escape go to the custom shortcuts, and the selection stays', () => {
+      const down = vi.fn();
+      const escape = vi.fn();
+      shortcuts.customShortcuts = [
+        { key: 'ArrowDown', action: down },
+        { key: 'Escape', action: escape },
+      ];
+      document.body.appendChild(shortcuts);
+      track.activeAnnotationId = 'a';
+
+      document.body.dispatchEvent(key('ArrowDown'));
+      expect(down).toHaveBeenCalledTimes(1);
+      expect(track.activeAnnotationId).toBe('a');
+
+      document.body.dispatchEvent(key('Escape'));
+      expect(escape).toHaveBeenCalledTimes(1);
+      expect(track.activeAnnotationId).toBe('a');
+    });
+
+    it('only the combination the page bound: Shift+ArrowDown bound, ArrowDown still selects', () => {
+      const down = vi.fn();
+      shortcuts.customShortcuts = [{ key: 'ArrowDown', shiftKey: true, action: down }];
+      document.body.appendChild(shortcuts);
+      track.activeAnnotationId = 'a';
+      document.body.dispatchEvent(key('ArrowDown'));
+      expect(down).not.toHaveBeenCalled();
+      expect(track.activeAnnotationId).toBe('b');
+    });
+
+    it('the annotation key is back when the shortcuts element disconnects', () => {
+      shortcuts.customShortcuts = [{ key: 'ArrowDown', action: vi.fn() }];
+      document.body.appendChild(shortcuts);
+      shortcuts.remove();
+      track.activeAnnotationId = 'a';
+      document.body.dispatchEvent(key('ArrowDown'));
+      expect(track.activeAnnotationId).toBe('b');
+    });
   });
 
   it('ArrowDown with no selection selects the first annotation', () => {

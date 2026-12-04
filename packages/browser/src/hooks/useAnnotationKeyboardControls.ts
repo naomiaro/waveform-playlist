@@ -1,6 +1,11 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
-import { DEFAULT_ANNOTATION_SHORTCUTS, bindShortcuts } from '@waveform-playlist/core';
-import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
+import { DEFAULT_ANNOTATION_SHORTCUTS, bindShortcuts, keyBindingOf } from '@waveform-playlist/core';
+import type {
+  AnnotationData,
+  AnnotationStore,
+  KeyBinding,
+  KeyboardShortcut,
+} from '@waveform-playlist/core';
 import { useAudioSettingsOptional, useZoomOptional } from '../contexts/providerContexts';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { moveAnnotationEnd, moveAnnotationStart } from '../utils/annotationBoundaryKeys';
@@ -23,6 +28,13 @@ interface UseAnnotationKeyboardControlsOptions {
   /** Whether continuous play is enabled (affects playback duration) */
   continuousPlay?: boolean;
   enabled?: boolean;
+  /**
+   * Key combinations the app's own shortcuts use. An annotation key leaves a
+   * key press that matches one of them alone (it does nothing and does not
+   * prevent the default), so the app's shortcut runs in its place.
+   * `<KeyboardShortcuts>` passes its `additionalShortcuts`.
+   */
+  reservedBindings?: readonly KeyBinding[];
   /**
    * Optional: the scroll container of the waveform. A navigation key (Arrow
    * keys, Home, End), or a call of the returned `selectPrevious`,
@@ -81,6 +93,8 @@ interface UseAnnotationKeyboardControlsOptions {
  * ```
  */
 const NO_ANNOTATIONS: readonly AnnotationData[] = Object.freeze([]);
+const NO_BINDINGS: readonly KeyBinding[] = [];
+const leaveAlone = () => {};
 const noSubscription = () => () => {};
 const noAnnotations = () => NO_ANNOTATIONS;
 
@@ -92,6 +106,7 @@ export function useAnnotationKeyboardControls({
   linkEndpoints,
   continuousPlay = false,
   enabled = true,
+  reservedBindings = NO_BINDINGS,
   scrollContainerRef,
   onPlay,
   samplesPerPixel: samplesPerPixelProp,
@@ -242,10 +257,24 @@ export function useAnnotationKeyboardControls({
   // The keys are core's `DEFAULT_ANNOTATION_SHORTCUTS`, the same as
   // <daw-annotation-track keyboard-controls>.
 
+  // The app's combinations go first in each list, bound to nothing: the first
+  // match runs, so a key press of the app's reaches no annotation key and
+  // keeps its default.
+  const reserved = useMemo(
+    (): KeyboardShortcut[] =>
+      reservedBindings.map((binding) => ({
+        ...keyBindingOf(binding),
+        action: leaveAlone,
+        preventDefault: false,
+      })),
+    [reservedBindings]
+  );
+
   // Shortcuts that require an active annotation (boundary editing + playback)
   const activeAnnotationShortcuts = useMemo(
-    () =>
-      bindShortcuts(DEFAULT_ANNOTATION_SHORTCUTS, {
+    () => [
+      ...reserved,
+      ...bindShortcuts(DEFAULT_ANNOTATION_SHORTCUTS, {
         moveStartEarlier: {
           action: () => moveStartBoundary(-TIME_DELTA),
           description: 'Move annotation start earlier',
@@ -264,20 +293,23 @@ export function useAnnotationKeyboardControls({
         },
         playActive: { action: playActiveAnnotation, description: 'Play selected annotation' },
       }),
-    [moveStartBoundary, moveEndBoundary, playActiveAnnotation]
+    ],
+    [reserved, moveStartBoundary, moveEndBoundary, playActiveAnnotation]
   );
 
   // Navigation shortcuts (always active when enabled and there are annotations)
   const navigationShortcuts = useMemo(
-    () =>
-      bindShortcuts(DEFAULT_ANNOTATION_SHORTCUTS, {
+    () => [
+      ...reserved,
+      ...bindShortcuts(DEFAULT_ANNOTATION_SHORTCUTS, {
         selectPrevious: { action: selectPrevious, description: 'Select previous annotation' },
         selectNext: { action: selectNext, description: 'Select next annotation' },
         selectFirst: { action: selectFirst, description: 'Select first annotation' },
         selectLast: { action: selectLast, description: 'Select last annotation' },
         clearSelection: { action: clearSelection, description: 'Deselect annotation' },
       }),
-    [selectPrevious, selectNext, selectFirst, selectLast, clearSelection]
+    ],
+    [reserved, selectPrevious, selectNext, selectFirst, selectLast, clearSelection]
   );
 
   // Active annotation shortcuts only work when an annotation is selected

@@ -269,6 +269,69 @@ describe('DawKeyboardShortcutsElement', () => {
       expect(spies.togglePlayPause).toHaveBeenCalledTimes(1);
     });
 
+    it('undo and redo run with nothing else held: not with Alt, not with Ctrl and Cmd', () => {
+      const spies = spyOnEditor();
+      editor.appendChild(shortcuts);
+      document.body.appendChild(editor);
+      press('z', { ctrlKey: true, altKey: true });
+      press('z', { ctrlKey: true, metaKey: true });
+      press('Z', { metaKey: true, shiftKey: true, altKey: true });
+      expect(spies.undo).not.toHaveBeenCalled();
+      expect(spies.redo).not.toHaveBeenCalled();
+    });
+
+    it('a remapped undo or redo that names neither Ctrl nor Cmd keeps its own Shift', () => {
+      const spies = spyOnEditor();
+      (shortcuts as any).undoShortcuts = { undo: { key: 'u' }, redo: { key: 'u' } };
+      editor.appendChild(shortcuts);
+      document.body.appendChild(editor);
+      press('u', { ctrlKey: true });
+      press('u', { metaKey: true });
+      expect(spies.undo).toHaveBeenCalledTimes(2);
+      expect(spies.redo).not.toHaveBeenCalled();
+      press('U', { ctrlKey: true, shiftKey: true });
+      press('U', { metaKey: true, shiftKey: true });
+      expect(spies.undo).toHaveBeenCalledTimes(2);
+      expect(spies.redo).toHaveBeenCalledTimes(2);
+      // The key without Ctrl or Cmd is not the shortcut.
+      press('u');
+      expect(spies.undo).toHaveBeenCalledTimes(2);
+    });
+
+    it('null in a remap reads as not given', () => {
+      const spies = spyOnEditor();
+      (shortcuts as any).undoShortcuts = {
+        undo: { key: 'u', ctrlKey: null, metaKey: null, shiftKey: null },
+      };
+      editor.appendChild(shortcuts);
+      document.body.appendChild(editor);
+      press('u', { metaKey: true });
+      expect(spies.undo).toHaveBeenCalledTimes(1);
+      press('U', { metaKey: true, shiftKey: true });
+      expect(spies.undo).toHaveBeenCalledTimes(1);
+    });
+
+    it('a remapped Stop replaces Escape', () => {
+      const spies = spyOnEditor();
+      (shortcuts as any).playbackShortcuts = { stop: { key: 'x' } };
+      editor.appendChild(shortcuts);
+      document.body.appendChild(editor);
+      press('Escape');
+      expect(spies.stop).not.toHaveBeenCalled();
+      press('x');
+      expect(spies.stop).toHaveBeenCalledTimes(1);
+    });
+
+    it('a remap gives the key and its modifiers only: the default is still prevented', () => {
+      spyOnEditor();
+      (shortcuts as any).splittingShortcuts = {
+        splitAtPlayhead: { key: 'k', preventDefault: false },
+      };
+      editor.appendChild(shortcuts);
+      document.body.appendChild(editor);
+      expect(press('k').defaultPrevented).toBe(true);
+    });
+
     it("the page's custom shortcut on a preset's own key runs in its place", () => {
       const spies = spyOnEditor();
       const custom = vi.fn();

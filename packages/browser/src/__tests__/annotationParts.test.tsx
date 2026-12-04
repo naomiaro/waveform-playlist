@@ -893,6 +893,60 @@ describe('the annotation shortcuts read the options of the provider (#686)', () 
   });
 });
 
+describe("the app's shortcut on an annotation key runs in its place (#823)", () => {
+  it('ArrowRight selects the next annotation, Enter plays the active one (control)', async () => {
+    await mount('WebAudioProvider', <KeyboardShortcuts annotations />, {
+      annotationList: { annotations: ANNOTATIONS },
+    });
+    act(() => probe.controls.setActiveAnnotationId('n1'));
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(probe.active.activeAnnotationId).toBe('n2');
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    act(() => {
+      window.dispatchEvent(enter);
+    });
+    expect(enter.defaultPrevented).toBe(true);
+  });
+
+  it("the app's ArrowRight, Enter and Escape run, and the annotation keys do not", async () => {
+    const right = vi.fn();
+    const enterAction = vi.fn();
+    const escape = vi.fn();
+    const additionalShortcuts = [
+      { key: 'ArrowRight', action: right },
+      { key: 'Enter', action: enterAction, preventDefault: false },
+      { key: 'Escape', action: escape },
+    ];
+    await mount(
+      'WebAudioProvider',
+      <KeyboardShortcuts annotations additionalShortcuts={additionalShortcuts} />,
+      { annotationList: { annotations: ANNOTATIONS } }
+    );
+    act(() => probe.controls.setActiveAnnotationId('n1'));
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(right).toHaveBeenCalledTimes(1);
+    expect(probe.active.activeAnnotationId).toBe('n1');
+
+    // The app's Enter does not prevent the default; neither does the
+    // annotation key it replaced.
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    act(() => {
+      window.dispatchEvent(enter);
+    });
+    expect(enterAction).toHaveBeenCalledTimes(1);
+    expect(enter.defaultPrevented).toBe(false);
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(escape).toHaveBeenCalledTimes(1);
+    expect(probe.active.activeAnnotationId).toBe('n1');
+
+    // A key the app did not bind is still the annotation key.
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(right).toHaveBeenCalledTimes(1);
+  });
+});
+
 // Here because this file mounts both providers; not an annotation part.
 describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
   'SelectionTimeInputs under %s (#770)',

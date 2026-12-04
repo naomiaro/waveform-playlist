@@ -140,6 +140,18 @@ describe('<KeyboardShortcuts>: a built-in shortcut is its key alone (#823)', () 
 });
 
 describe("<KeyboardShortcuts>: the app's shortcuts come first (#823)", () => {
+  it('Cmd+Z undoes a split and Cmd+Shift+Z redoes it (control)', async () => {
+    const view = await mount();
+    press('s');
+    expect(clipCount(view)).toBe(2);
+    press('z', { metaKey: true });
+    expect(clipCount(view)).toBe(1);
+    press('Z', { metaKey: true, shiftKey: true });
+    expect(clipCount(view)).toBe(2);
+    press('z', { ctrlKey: true });
+    expect(clipCount(view)).toBe(1);
+  });
+
   it("the app's Cmd+S runs while clip splitting is on, and S still splits", async () => {
     const save = vi.fn();
     const view = await mount([{ key: 's', metaKey: true, action: save }]);

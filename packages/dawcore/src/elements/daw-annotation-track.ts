@@ -18,6 +18,7 @@ import { TrackAnnotations } from '../annotations/track-annotations';
 import { copyAnnotation } from '../annotations/track-patch';
 import { boundaryKeyWrite, editorConverters } from '../annotations/boundary-keys';
 import { editorNotDefinedYet, hostEditorOf, missingEditorText } from '../utils/host-editor';
+import { customShortcutTakes } from '../interactions/custom-shortcuts';
 import {
   ANNOTATION_LANE_HEIGHT,
   annotationLaneHeight,
@@ -331,6 +332,9 @@ export class DawAnnotationTrackElement extends LitElement {
     if (keyBelongsToFocusedControl(e)) return;
     const match = this._shortcutEntries().find((entry) => matchesKeyBinding(e, entry.binding));
     if (!match) return;
+    // The page's own shortcut on this combination runs in place of the
+    // annotation key (`customShortcuts` of a <daw-keyboard-shortcuts>).
+    if (customShortcutTakes(e)) return;
 
     const hasSelection = this.activeAnnotationId !== null;
     // Escape with no selection falls through so a second press reaches the

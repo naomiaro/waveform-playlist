@@ -54,9 +54,9 @@ the two sides name things differently:
   `CLAUDE.md`, "Searching");
 - the user-facing word, in both spellings: `clipSplitting` / `splitting`,
   `additionalShortcuts` / `customShortcuts`, `linkEndpoints` / `link-endpoints`;
-- the core helper one side already calls: `git grep -n -w matchesKeyBinding
-  -- packages` lists every caller, and a side that is missing from the list
-  has its own copy.
+- the core helper one side already calls, and its wrapper: `git grep -n -w -e
+  matchesKeyBinding -e handleKeyboardEvent -- packages` lists every caller,
+  and a side that calls neither has its own copy.
 
 An empty result for something both editors plainly do means the search is
 wrong, not that the twin is missing.
@@ -67,7 +67,7 @@ wrong, not that the twin is missing.
 | --- | --- | --- |
 | framework-free and needs no audio engine | `@waveform-playlist/core` | `keyboard.ts`, `shortcuts.ts` (the built-in keys and `bindShortcuts`), `annotations/boundaries.ts`, `mixerGesture.ts`, `clipFades.ts`, `panStage.ts`, `utils/meterLevels.ts`, `effects/registry.ts` |
 | about tracks, clips, undo or loading | `@waveform-playlist/engine` (the arrangement) | move, trim, split, the mixer setters |
-| a framework-free half of a feature package | `@dawcore/<feature>` with the React wrapper depending on it | `@dawcore/spectrogram`, `@dawcore/midi` |
+| a framework-free half of a feature package | `@dawcore/<feature>` with the React wrapper depending on it | `@dawcore/spectrogram` (`@dawcore/midi` is framework-free with no wrapper) |
 
 - **Data plus one small function, not a framework.** Shared keys are a
   `Record<action, KeyBinding[]>` and `bindShortcuts(bindings, handlers)`; each
@@ -86,9 +86,9 @@ wrong, not that the twin is missing.
 - Rendering and lifecycle: a React component and a Lit element that draw the
   same thing are two implementations by design. Share what they compute, not
   what they render.
-- A difference the maintainer ruled on (dawcore's `<daw-annotation-track
-  height>` default is 32, React's 30). Grep the notes for "(maintainer" before
-  merging two values that differ: say what differs and ask.
+- Two values that differ (dawcore's `<daw-annotation-track height>` default is
+  32, React's 30): a difference can be a ruling. Grep the notes for
+  "(maintainer" before merging them, say what differs and ask.
 - Descriptions and other drawn text: each editor passes its own (skill
   `translatable-strings`).
 

@@ -28,7 +28,8 @@ export interface KeyboardShortcutsProps {
   undo?: boolean;
   /**
    * The app's own shortcuts. They are matched before the built-in ones, so one
-   * on a built-in's key combination runs in its place.
+   * on a built-in's key combination runs in its place, the annotation keys
+   * included.
    */
   additionalShortcuts?: KeyboardShortcut[];
 }
@@ -99,6 +100,7 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
     scrollContainerRef,
     onPlay: play,
     enabled: annotations && annotationList.length > 0,
+    reservedBindings: additionalShortcuts,
   });
 
   return null;

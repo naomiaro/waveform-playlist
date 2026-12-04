@@ -8,6 +8,7 @@ import {
   handleKeyboardEvent,
 } from '@waveform-playlist/core';
 import { editorNotDefinedYet, hostEditorOf, whenEditorDefined } from '../utils/host-editor';
+import { registerCustomShortcutSource } from '../interactions/custom-shortcuts';
 import type { KeyBinding, KeyboardShortcut } from '@waveform-playlist/core';
 import type { DawEditorElement } from './daw-editor';
 
@@ -100,7 +101,10 @@ export class DawKeyboardShortcutsElement extends LitElement {
     this._cachedShortcuts = null;
   }
 
-  /** Additional custom shortcuts. */
+  /**
+   * The page's own shortcuts. Matched before the presets and before the
+   * annotation keys, so one on a built-in's key combination runs in its place.
+   */
   private _customShortcuts: KeyboardShortcut[] = [];
   get customShortcuts(): KeyboardShortcut[] {
     return this._customShortcuts;
@@ -164,6 +168,8 @@ export class DawKeyboardShortcutsElement extends LitElement {
         );
     }
     document.addEventListener('keydown', this._onKeyDown, { signal });
+    // <daw-annotation-track> asks whether a custom shortcut takes a key.
+    signal.addEventListener('abort', registerCustomShortcutSource(this));
   }
 
   /** The editor around this element, or null (none, or not defined yet); the presets follow it. */
@@ -195,7 +201,8 @@ export class DawKeyboardShortcutsElement extends LitElement {
     const result: KeyboardShortcut[] = [...this.customShortcuts];
 
     // The presets are core's bindings, the same keys as React's
-    // <KeyboardShortcuts>. A remapped action has the one binding the page gave.
+    // <KeyboardShortcuts>. A remapped action has the binding the page gave in
+    // place of its defaults (undo and redo: `undoRemap`).
     if (this.playback) {
       const map = this.playbackShortcuts;
       result.push(

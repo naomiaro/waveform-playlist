@@ -1416,7 +1416,7 @@ undo             Boolean   false    Cmd/Ctrl+Z=undo, Cmd/Ctrl+Shift+Z=redo
 **Properties (JS only):**
 
 ```typescript
-shortcuts.customShortcuts: KeyboardShortcut[]          // The page's own shortcuts, matched before the presets
+shortcuts.customShortcuts: KeyboardShortcut[]          // The page's own shortcuts, matched before the presets and the annotation keys
 shortcuts.shortcuts: KeyboardShortcut[]                // Read-only. All active shortcuts (custom, then built-in)
 shortcuts.playbackShortcuts: PlaybackShortcutMap | null   // Remap playback keys (null = defaults)
 shortcuts.splittingShortcuts: SplittingShortcutMap | null  // Remap splitting keys (null = defaults)
@@ -1430,7 +1430,7 @@ interface KeyboardShortcut {
   key: string; // 'Space', 's', 'Escape', 'ArrowUp', etc.
   action: () => void; // Callback
   description?: string; // Human-readable label
-  ctrlKey?: boolean; // Modifier (optional — if omitted, any state matches)
+  ctrlKey?: boolean; // true: must be held; omitted or false: must not be (shiftKey omitted: either)
   shiftKey?: boolean;
   metaKey?: boolean;
   altKey?: boolean;

@@ -36,10 +36,13 @@ export type KeyBinding = Pick<
 export function matchesKeyBinding(event: KeyboardEvent, binding: KeyBinding): boolean {
   const keyMatch =
     event.key.toLowerCase() === binding.key.toLowerCase() || event.key === binding.key;
-  const ctrlMatch = event.ctrlKey === (binding.ctrlKey === true);
-  const metaMatch = event.metaKey === (binding.metaKey === true);
-  const altMatch = event.altKey === (binding.altKey === true);
-  const shiftMatch = binding.shiftKey == null || event.shiftKey === binding.shiftKey;
+  // `=== true` on both sides: an event built by hand without the modifier
+  // fields reads as "not held".
+  const ctrlMatch = (event.ctrlKey === true) === (binding.ctrlKey === true);
+  const metaMatch = (event.metaKey === true) === (binding.metaKey === true);
+  const altMatch = (event.altKey === true) === (binding.altKey === true);
+  const shiftMatch =
+    binding.shiftKey == null || (event.shiftKey === true) === (binding.shiftKey === true);
   return keyMatch && ctrlMatch && shiftMatch && metaMatch && altMatch;
 }
 

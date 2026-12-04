@@ -5,6 +5,7 @@ import {
   DEFAULT_SPLITTING_SHORTCUTS,
   DEFAULT_UNDO_SHORTCUTS,
   bindShortcuts,
+  keyBindingOf,
 } from '../shortcuts';
 import { DEFAULT_ANNOTATION_SHORTCUTS } from '../annotations/shortcuts';
 import { handleKeyboardEvent, matchesKeyBinding } from '../keyboard';
@@ -13,7 +14,7 @@ import type { KeyBinding } from '../keyboard';
 const ev = (key: string, init: KeyboardEventInit = {}) =>
   new KeyboardEvent('keydown', { key, bubbles: true, ...init });
 
-const matchesAny = (bindings: KeyBinding[], event: KeyboardEvent) =>
+const matchesAny = (bindings: readonly KeyBinding[], event: KeyboardEvent) =>
   bindings.some((binding) => matchesKeyBinding(event, binding));
 
 const MODIFIERS = ['ctrlKey', 'metaKey', 'altKey'] as const;
@@ -21,13 +22,17 @@ const MODIFIERS = ['ctrlKey', 'metaKey', 'altKey'] as const;
 describe('the built-in bindings (#823)', () => {
   // Every built-in binding that names no Ctrl/Cmd/Alt is the key alone:
   // Cmd+S is the browser's Save, Ctrl+0 its zoom reset, Cmd+ArrowLeft Back.
-  const plain: Array<[string, KeyBinding[], string]> = [
+  const plain: Array<[string, readonly KeyBinding[], string]> = [
     ['playPause', DEFAULT_PLAYBACK_SHORTCUTS.playPause, ' '],
     ['stop', DEFAULT_PLAYBACK_SHORTCUTS.stop, 'Escape'],
     ['rewindToStart', DEFAULT_PLAYBACK_SHORTCUTS.rewindToStart, '0'],
     ['splitAtPlayhead', DEFAULT_SPLITTING_SHORTCUTS.splitAtPlayhead, 's'],
     ...Object.entries(DEFAULT_ANNOTATION_SHORTCUTS).flatMap(([name, bindings]) =>
-      bindings.map((binding): [string, KeyBinding[], string] => [name, [binding], binding.key])
+      bindings.map((binding): [string, readonly KeyBinding[], string] => [
+        name,
+        [binding],
+        binding.key,
+      ])
     ),
   ];
 
@@ -56,6 +61,7 @@ describe('the built-in bindings (#823)', () => {
     expect(matchesAny(undo, ev('z', { metaKey: true }))).toBe(true);
     expect(matchesAny(undo, ev('z'))).toBe(false);
     expect(matchesAny(undo, ev('Z', { metaKey: true, shiftKey: true }))).toBe(false);
+    expect(matchesAny(undo, ev('Z', { ctrlKey: true, shiftKey: true }))).toBe(false);
     expect(matchesAny(undo, ev('z', { ctrlKey: true, altKey: true }))).toBe(false);
     expect(matchesAny(redo, ev('Z', { ctrlKey: true, shiftKey: true }))).toBe(true);
     expect(matchesAny(redo, ev('Z', { metaKey: true, shiftKey: true }))).toBe(true);
@@ -101,5 +107,43 @@ describe('bindShortcuts', () => {
     handleKeyboardEvent(alone, shortcuts, true);
     expect(split).toHaveBeenCalledTimes(1);
     expect(alone.defaultPrevented).toBe(true);
+  });
+});
+
+describe('the default sets are shared, so they are frozen', () => {
+  it.each([
+    ['playback', DEFAULT_PLAYBACK_SHORTCUTS],
+    ['splitting', DEFAULT_SPLITTING_SHORTCUTS],
+    ['undo', DEFAULT_UNDO_SHORTCUTS],
+  ] as const)('the %s set, its lists and its bindings', (_name, set) => {
+    expect(Object.isFrozen(set)).toBe(true);
+    for (const list of Object.values(set) as (readonly KeyBinding[])[]) {
+      expect(Object.isFrozen(list)).toBe(true);
+      for (const binding of list) expect(Object.isFrozen(binding)).toBe(true);
+    }
+  });
+});
+
+describe('keyBindingOf', () => {
+  it('keeps the key and the modifiers that are given, and nothing else', () => {
+    const loose = {
+      key: 'k',
+      ctrlKey: true,
+      shiftKey: false,
+      metaKey: null,
+      preventDefault: false,
+      action: () => {},
+    } as unknown as KeyBinding;
+    expect(keyBindingOf(loose)).toEqual({ key: 'k', ctrlKey: true, shiftKey: false });
+  });
+
+  it('a shortcut made by bindShortcuts carries no field of the binding but those', () => {
+    const action = vi.fn();
+    const loose = { key: 'k', preventDefault: false, extra: 1 } as unknown as KeyBinding;
+    const [shortcut] = bindShortcuts({ go: [loose] }, { go: { action } });
+    expect(shortcut).toEqual({ key: 'k', action });
+    const event = ev('k', { cancelable: true });
+    handleKeyboardEvent(event, [shortcut], true);
+    expect(event.defaultPrevented).toBe(true);
   });
 });

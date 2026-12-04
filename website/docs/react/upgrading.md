@@ -5714,13 +5714,15 @@ A modifier a shortcut left unset used to match any state: `{ key: 's' }` also ra
 
 - **Ctrl, Cmd (`metaKey`) and Alt are exact.** `true` must be held; unset or `false` must not be. `{ key: 's' }` is S alone.
 - **Shift is exact only when named.** Unset matches with or without Shift, as before, because Shift changes the key itself (`?`, `{`). `shiftKey: true` and `shiftKey: false` are exact, as before.
-- **The built-in keys are exactly their keys.** Space, Escape, `0`, S, the annotation keys (arrows, Home, End, Escape, `[`, `]`, `{`, `}`, Enter) run nothing with Ctrl, Cmd or Alt held, and Space and S nothing with Shift. Undo is Ctrl+Z or Cmd+Z and redo the same with Shift, and neither runs with a further modifier (Ctrl+Alt+Z).
-- **Your shortcuts are matched first.** `<KeyboardShortcuts additionalShortcuts>` and `usePlaybackShortcuts({ additionalShortcuts })` used to come after the built-in keys, where the first match wins: a shortcut of yours on Space, or (because of the rule above) on Cmd+S, never ran while that built-in was on. Now yours runs and the built-in on the same combination does not. The annotation keys are a list of their own, as before: a shortcut of yours on one of their keys runs as well as the annotation key.
+- **The built-in keys run with no Ctrl, Cmd or Alt held.** Space, Escape, `0`, S, the annotation keys (arrows, Home, End, Escape, `[`, `]`, `{`, `}`, Enter) run nothing with one of the three held, and Space and S nothing with Shift. The others name no Shift state and still run with it held (Shift+Escape stops). `{` and `}` no longer name Shift: the key is already the shifted one. Undo is Ctrl+Z or Cmd+Z and redo the same with Shift, and neither runs with a further modifier (Ctrl+Alt+Z).
+- **Your shortcuts are matched first.** `<KeyboardShortcuts additionalShortcuts>` and `usePlaybackShortcuts({ additionalShortcuts })` used to come after the built-in keys, where the first match wins: a shortcut of yours on Space, or (because an unset modifier matched any state) on Cmd+S, never ran while that built-in was on. Now yours runs and the built-in on the same combination does not. That includes the annotation keys of `<KeyboardShortcuts annotations>`: a shortcut of yours on ArrowLeft used to run as well as the annotation key, and now runs in its place. `useAnnotationKeyboardControls` called directly takes the combinations to leave alone as `reservedBindings`.
+- **`null` reads as not given.** A binding with a modifier set to `null` used to match nothing at all; now `null` is the same as leaving the modifier out.
+- **`usePlaybackShortcuts().shortcuts` lists yours first,** then the built-in ones, and a built-in entry no longer carries `preventDefault: true` (the default is still prevented: that is what an unset `preventDefault` means).
 
-**Find:** shortcuts that name no modifier and were meant to run with one held; shortcuts on the same key as a built-in one.
+**Find:** shortcuts that name no modifier and were meant to run with one held; shortcuts on the same key as a built-in one. The search finds the calls that take shortcuts and the places a list is typed; a list written with no type next to it is found through the call that receives it.
 
 ```bash
-grep -rnE "additionalShortcuts|useKeyboardShortcuts\(|usePlaybackShortcuts\(|matchesKeyBinding\(|handleKeyboardEvent\(" src
+grep -rnE "additionalShortcuts|useKeyboardShortcuts\(|usePlaybackShortcuts\(|matchesKeyBinding\(|handleKeyboardEvent\(|KeyboardShortcut|KeyBinding" src
 ```
 
 **Replace with:** one shortcut per combination that should run. Nothing to change for a shortcut that was meant as the key alone; explicit `ctrlKey: false`, `metaKey: false` and `altKey: false` can go.
@@ -5736,4 +5738,4 @@ grep -rnE "additionalShortcuts|useKeyboardShortcuts\(|usePlaybackShortcuts\(|mat
 
 A shortcut of yours that shares a combination with a built-in key and relied on the built-in winning now replaces it: remove yours, or move it to another key.
 
-The built-in bindings are exported from `@waveform-playlist/core` (`DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS`, `DEFAULT_UNDO_SHORTCUTS`, `DEFAULT_ANNOTATION_SHORTCUTS`, and `bindShortcuts(bindings, handlers)` to make shortcuts of them); `<daw-keyboard-shortcuts>` uses the same ones.
+The built-in bindings are exported from `@waveform-playlist/core` (`DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS`, `DEFAULT_UNDO_SHORTCUTS`, `DEFAULT_ANNOTATION_SHORTCUTS`, and `bindShortcuts(bindings, handlers)` to make shortcuts of them); `<daw-keyboard-shortcuts>` uses the same ones. The three new sets are frozen.

@@ -557,7 +557,7 @@ Render-less element that adds keyboard shortcuts to the editor. Must be inside a
 | `playbackShortcuts`  | `PlaybackShortcutMap`  | Custom playback key bindings  |
 | `splittingShortcuts` | `SplittingShortcutMap` | Custom splitting key bindings |
 | `undoShortcuts`      | `UndoShortcutMap`      | Custom undo/redo key bindings |
-| `customShortcuts`    | `KeyboardShortcut[]`   | Your own shortcuts, matched before the presets: one on a preset's combination runs in its place |
+| `customShortcuts`    | `KeyboardShortcut[]`   | Your own shortcuts, matched before the presets and before the keys of `<daw-annotation-track keyboard-controls>`: one on a built-in combination runs in its place |
 
 **A binding is exact about Ctrl, Cmd and Alt.** `true` must be held; unset or `false` must not be, so the presets and `{ key: 'k' }` are the key alone and leave Cmd+K to the browser. Shift left unset matches either state (Shift changes the key itself: `?`, `{`); Space and S name `shiftKey: false`. The presets are core's `DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS` and `DEFAULT_UNDO_SHORTCUTS`, the bindings React's `<KeyboardShortcuts>` uses. A remapped undo or redo that names neither Ctrl nor Cmd runs with either.
 

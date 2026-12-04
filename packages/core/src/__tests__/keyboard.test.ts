@@ -489,6 +489,14 @@ describe('the labels of a shortcut (#770)', () => {
 });
 
 describe('matchesKeyBinding', () => {
+  it('reads an event without modifier fields as no modifier held', () => {
+    const bare = { key: 'k' } as KeyboardEvent;
+    expect(matchesKeyBinding(bare, { key: 'k' })).toBe(true);
+    expect(matchesKeyBinding(bare, { key: 'k', shiftKey: false })).toBe(true);
+    expect(matchesKeyBinding(bare, { key: 'k', ctrlKey: true })).toBe(false);
+    expect(matchesKeyBinding(bare, { key: 'k', shiftKey: true })).toBe(false);
+  });
+
   const ev = (init: KeyboardEventInit) => new KeyboardEvent('keydown', init);
 
   it('matches key case-insensitively', () => {
