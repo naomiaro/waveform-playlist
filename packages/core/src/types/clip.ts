@@ -316,8 +316,18 @@ export interface CreateClipOptionsTicks extends Omit<CreateClipOptionsSeconds, '
   ppqn?: number;
 }
 
+/** Options `createClipFromTicks` took as sample counts. Left unread, they give a clip of the whole source. */
+const OLD_TICK_CLIP_OPTIONS = ['durationSamples', 'offsetSamples', 'sourceDurationSamples'];
+
 export function createClipFromTicks(options: CreateClipOptionsTicks): AudioClip {
   const { startTick, ticksToSeconds, bpm, ppqn, ...rest } = options;
+
+  const old = OLD_TICK_CLIP_OPTIONS.find((name) => name in options);
+  if (old !== undefined) {
+    throw new TypeError(
+      `createClipFromTicks: ${old} is no longer an option; pass duration, offset and sourceDuration in seconds`
+    );
+  }
 
   if (startTick < 0) {
     throw new Error('createClipFromTicks: startTick must be non-negative');

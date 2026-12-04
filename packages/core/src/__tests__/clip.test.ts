@@ -143,6 +143,18 @@ describe('createClipFromSeconds', () => {
 });
 
 describe('createClipFromTicks', () => {
+  it.each(['durationSamples', 'offsetSamples', 'sourceDurationSamples'])(
+    'refuses the old option %s, which would be left unread',
+    (name) => {
+      const options = { startTick: 0, bpm: 120, ppqn: 960, sourceDuration: 2, [name]: 48000 };
+      expect(() => createClipFromTicks(options)).toThrow(
+        new TypeError(
+          `createClipFromTicks: ${name} is no longer an option; pass duration, offset and sourceDuration in seconds`
+        )
+      );
+    }
+  );
+
   it('keeps startTick and derives start in seconds from bpm and ppqn', () => {
     // 1920 ticks at 960 ppqn and 120 bpm: two beats, one second.
     const clip = createClipFromTicks({ startTick: 1920, bpm: 120, ppqn: 960, sourceDuration: 4 });
