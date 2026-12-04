@@ -136,6 +136,7 @@
     "recording-no-has-permission",
     "recording-selected-device-from-stream",
     "recording-take-kept",
+    "refuse-old-fields-on-loaded-clips",
     "refuse-old-shape-loading-clip",
     "remove-piano-roll-render-mode",
     "remove-playout-provider",
