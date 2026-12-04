@@ -152,6 +152,7 @@
     "shortcuts-respect-focused-controls",
     "small-render-cleanups",
     "smartscale-tick-pixels",
+    "source-load-limits",
     "spectrogram-choices-on-the-track",
     "spectrogram-follows-pixel-ratio",
     "spectrogram-pool-audio",
