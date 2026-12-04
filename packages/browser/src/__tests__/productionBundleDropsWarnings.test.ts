@@ -4,7 +4,8 @@
 // drops the branch with its message. A message passed to a helper that does
 // the test (`isDevelopmentBuild()`, `warnOnce()`) stays in the bundle: that is
 // what this catches. Without a bundler, reading `process` throws and the
-// `catch` makes it production.
+// `catch` makes it production. (A message behind a helper: `if
+// (isDevelopmentBuild()) …`, or passed to `warnOnce()` unguarded.)
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { build } from 'esbuild';
 import { join, dirname } from 'node:path';
@@ -53,31 +54,28 @@ const WARNINGS = [
   'play() was called before the playlist was ready',
 ];
 
-async function bundle(production: boolean): Promise<string> {
-  const result = await build({
-    entryPoints: [join(pkgRoot, 'src/index.tsx'), join(pkgRoot, 'src/tone.ts')],
+const BROWSER_ENTRIES = [join(pkgRoot, 'src/index.tsx'), join(pkgRoot, 'src/tone.ts')];
+
+async function build_(entryPoints: string[], production: boolean) {
+  return build({
+    entryPoints,
     bundle: true,
     write: false,
     outdir: 'out',
     format: 'esm',
     platform: 'browser',
     minify: true,
+    metafile: true,
     logLevel: 'silent',
     // Given in both: esbuild defines it as production by itself when it minifies for browsers.
     define: { 'process.env.NODE_ENV': production ? '"production"' : '"development"' },
-    external: [
-      'tone',
-      '@waveform-playlist/*',
-      '@dawcore/*',
-      'react',
-      'react-dom',
-      'react/jsx-runtime',
-      'styled-components',
-      '@dnd-kit/*',
-      'waveform-data',
-      'uuid',
-    ],
+    // Every dependency stays out: only the package's own source is bundled.
+    packages: 'external',
   });
+}
+
+async function bundle(production: boolean, entryPoints = BROWSER_ENTRIES): Promise<string> {
+  const result = await build_(entryPoints, production);
   return (result.outputFiles ?? []).map((file) => file.text).join('\n');
 }
 
@@ -97,8 +95,33 @@ describe('development warnings (#1033)', () => {
     // rspack (the docs site) replaces process.env.NODE_ENV in development and
     // defines no global `process`: a `typeof process` test there is false and
     // switches the warnings off.
-    const code = await bundle(false);
-    expect(code).not.toMatch(/typeof process/);
+    const entries = [
+      BROWSER_ENTRIES,
+      [join(pkgRoot, '../core/src/index.ts')],
+      [join(pkgRoot, '../engine/src/index.ts')],
+    ];
+    for (const entryPoints of entries) {
+      expect(await bundle(false, entryPoints)).not.toMatch(/typeof process/);
+    }
+  });
+
+  it('leave no call of warnOnce in a production bundle (every caller is guarded)', async () => {
+    // Unlike the list above, this finds a new warning nobody added to it: an
+    // unguarded warnOnce() call keeps partWarnings.ts, and its text, in the bundle.
+    const result = await build_(BROWSER_ENTRIES, true);
+    const bytes = Object.values(result.metafile?.outputs ?? {}).flatMap((output) =>
+      Object.entries(output.inputs)
+        .filter(([path]) => path.endsWith('partWarnings.ts'))
+        .map(([, input]) => input.bytesInOutput)
+    );
+    expect(bytes.filter((n) => n > 0)).toEqual([]);
+    const development = await build_(BROWSER_ENTRIES, false);
+    const inDevelopment = Object.values(development.metafile?.outputs ?? {}).some((output) =>
+      Object.entries(output.inputs).some(
+        ([path, input]) => path.endsWith('partWarnings.ts') && input.bytesInOutput > 0
+      )
+    );
+    expect(inDevelopment).toBe(true);
   });
 
   it('are dropped from a minified bundle built with NODE_ENV=production', async () => {
