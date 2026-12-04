@@ -17,7 +17,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import { TestProvider, testArrangement } from './helpers/arrangementProvider';
-import { usePlaybackControls, useTimeline, useIsPlaying } from '../contexts/providerContexts';
+import {
+  usePlaybackControls,
+  useTimeline,
+  useIsPlaying,
+  useActiveAnnotation,
+} from '../contexts/providerContexts';
+import { createAnnotationStore } from '@waveform-playlist/core';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { Arrangement, PlayoutAdapter } from '@waveform-playlist/engine';
 import type { EffectsFunction } from '@waveform-playlist/playout';
@@ -101,6 +107,7 @@ interface Probe {
   stop: () => void;
   pause: () => void;
   seekTo: (time: number) => void;
+  playingAnnotationId: string | null;
 }
 
 let probe: Probe;
@@ -109,9 +116,13 @@ const ProbeChild: React.FC = () => {
   const { isPlaying } = useIsPlaying();
   const { play, stop, pause, seekTo } = usePlaybackControls();
   const { isReady } = useTimeline();
-  probe = { isPlaying, isReady, play, stop, pause, seekTo };
+  const { playingAnnotationId } = useActiveAnnotation();
+  probe = { isPlaying, isReady, play, stop, pause, seekTo, playingAnnotationId };
   return null;
 };
+
+// One annotation over the whole clip: playback anywhere is inside it.
+const ANNOTATION_STORE = createAnnotationStore([{ id: 'whole', start: 0, end: 4, lines: ['x'] }]);
 
 /** One fake adapter per engine build, in build order. */
 let adapters: FakeAdapter[];
@@ -134,6 +145,7 @@ function Harness({ effects }: { effects: EffectsFunction }) {
       effects={effects}
       sampleRate={SAMPLE_RATE}
       indefinitePlayback
+      annotationStore={ANNOTATION_STORE}
       createAdapter={() => {
         const adapter = createFakeAdapter();
         adapter.initGate = nextInitGate;
@@ -586,6 +598,25 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     expect(last.disposed).toBe(false);
     expect(last.playCalls).toEqual([]);
     expect(probe.isPlaying).toBe(false);
+  });
+
+  it('a rebuild that fails during playback leaves nothing shown as playing (#1080)', async () => {
+    const view = await mountReady();
+    await act(async () => {
+      await probe.play(1);
+      await settle();
+    });
+    expect(probe.playingAnnotationId).toBe('whole');
+
+    buildGate = Promise.reject(new Error('adapter failed to load'));
+    buildGate.catch(() => {});
+    await act(async () => {
+      view.rerender(<Harness effects={changedEffects} />);
+      await settle();
+    });
+
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.playingAnnotationId).toBeNull();
   });
 
   it('play() with no rebuild in flight still starts immediately', async () => {

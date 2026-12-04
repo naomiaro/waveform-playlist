@@ -1372,12 +1372,26 @@ describe('a play of an annotation that is paused (#1080)', () => {
     }
   );
 
-  it('a play(start) while paused is a plain play', async () => {
+  it('a play from the cursor, which is what the Play button and Space call, carries on with it too', async () => {
     const { playout } = await pausedInAnnotation();
     await act(async () => {
-      await probe.controls.play(3);
+      await probe.controls.play(probe.animation.currentTimeRef.current);
     });
-    playout().time = 4.5;
+    playout().time = 4;
+    await runFrame();
+    expect(probe.animation.isPlaying).toBe(false);
+    expect(probe.animation.currentTime).toBe(2);
+  });
+
+  it.each([
+    ['a play from another position', () => probe.controls.play(3.2)],
+    ['a play with a duration', () => probe.controls.play(undefined, 1.5)],
+  ])('%s while paused is a plain play', async (_name, start) => {
+    const { playout } = await pausedInAnnotation();
+    await act(async () => {
+      await start();
+    });
+    playout().time = 4.2;
     await runFrame();
     expect(probe.animation.isPlaying).toBe(true);
   });

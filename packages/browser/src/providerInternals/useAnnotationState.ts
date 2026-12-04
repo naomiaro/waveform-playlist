@@ -58,6 +58,13 @@ export interface AnnotationState {
    */
   playEndsWithAnnotationRef: React.RefObject<string | null>;
   /**
+   * True while a play of an annotation is paused: set by the provider's
+   * `pause`, cleared by its next play and by whatever moves the cursor
+   * (a seek, a cursor move, a Stop). An open-ended play from the cursor
+   * while it is set carries on as the annotation's play (maintainer, #1080).
+   */
+  annotationPlayPausedRef: React.RefObject<boolean>;
+  /**
    * Playback stopped (not paused): nothing is playing and no play is left
    * to end with an annotation. The selection is not touched. Stable.
    */
@@ -152,8 +159,10 @@ export function useAnnotationState({
     setPlayingAnnotationIdState(value);
   }, []);
   const playEndsWithAnnotationRef = useRef<string | null>(null);
+  const annotationPlayPausedRef = useRef(false);
   const annotationPlaybackStopped = useCallback(() => {
     playEndsWithAnnotationRef.current = null;
+    annotationPlayPausedRef.current = false;
     setPlayingAnnotationId(null);
   }, [setPlayingAnnotationId]);
   const activeAnnotationValue = useMemo(
@@ -200,6 +209,7 @@ export function useAnnotationState({
     playingAnnotationIdRef,
     setPlayingAnnotationId,
     playEndsWithAnnotationRef,
+    annotationPlayPausedRef,
     annotationPlaybackStopped,
     activeAnnotationValue,
     continuousPlay,

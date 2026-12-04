@@ -258,6 +258,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     playingAnnotationIdRef,
     setPlayingAnnotationId,
     playEndsWithAnnotationRef,
+    annotationPlayPausedRef,
     annotationPlaybackStopped,
     activeAnnotationValue,
     continuousPlayRef,
@@ -750,18 +751,26 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       const playout = playoutRef.current;
       // No player and none on its way (the init failed): nothing to do.
       if (!playout && !playoutInFlightRef.current) return;
-      // Play with no arguments while a play of an annotation is paused
-      // carries on with that play: the loop still ends it at the
-      // annotation's end (maintainer, #1080). A Stop, a seek or a cursor
-      // move in between has cleared the ref, and then this is a plain play.
+      // An open-ended play from the cursor (the Play button, Space, `play()`)
+      // while a play of an annotation is paused carries on with that play:
+      // it still ends at the annotation's end (maintainer, #1080). A Stop, a
+      // seek or a cursor move has cleared the flag, and a play from another
+      // position or with a length of its own is a plain play.
+      const wasPaused = annotationPlayPausedRef.current;
+      annotationPlayPausedRef.current = false;
       const pausedId =
-        startTime === undefined && playDuration === undefined && !continuousPlayRef.current
+        wasPaused &&
+        playDuration === undefined &&
+        actualStartTime === currentTimeRef.current &&
+        !continuousPlayRef.current
           ? playEndsWithAnnotationRef.current
           : null;
       const pausedAnnotation =
         pausedId !== null ? annotationLookup.byId(getAnnotations(), pausedId) : undefined;
       const resumesAnnotation =
-        pausedAnnotation !== undefined && actualStartTime < pausedAnnotation.end;
+        pausedAnnotation !== undefined &&
+        actualStartTime >= pausedAnnotation.start &&
+        actualStartTime < pausedAnnotation.end;
       playEndsWithAnnotationRef.current = resumesAnnotation ? pausedId : endsWithAnnotationId;
 
       // Is this the highlighted selection being played? It may start inside
@@ -800,6 +809,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       startAnimationLoop,
       setIsPlaying,
       playEndsWithAnnotationRef,
+      annotationPlayPausedRef,
       continuousPlayRef,
       annotationLookup,
       getAnnotations,
@@ -819,11 +829,15 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       return;
     }
 
+    // A play of an annotation that is running is paused here: Play from the
+    // cursor carries on with it.
+    annotationPlayPausedRef.current =
+      isPlayingRef.current && playEndsWithAnnotationRef.current !== null;
     playoutRef.current.pause();
     setIsPlaying(false);
     stopAnimationLoop();
     setCurrentTime(playoutRef.current.getCurrentTime());
-  }, [stopAnimationLoop, setIsPlaying]);
+  }, [stopAnimationLoop, setIsPlaying, annotationPlayPausedRef, playEndsWithAnnotationRef]);
 
   const stop = useCallback(() => {
     // Cancels a play queued for a player that has not arrived.
@@ -852,6 +866,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       playbackEndTimeRef.current = null;
       isSelectionPlayRef.current = false;
       playEndsWithAnnotationRef.current = null;
+      annotationPlayPausedRef.current = false;
       const queued = pendingPlayRef.current;
       if (queued) {
         queued.position = clampedTime;
@@ -869,7 +884,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         playout.seekTo(clampedTime);
       }
     },
-    [playEndsWithAnnotationRef]
+    [playEndsWithAnnotationRef, annotationPlayPausedRef]
   );
 
   // Selection. As under the WebAudio provider: the cursor moves to its start,
@@ -923,7 +938,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         // this position.
         playStartPositionRef.current = start;
         // A paused play of an annotation is over too: the next Play is plain.
-        playEndsWithAnnotationRef.current = null;
+        annotationPlayPausedRef.current = false;
         // Only when the start moved: a rightward drag keeps its start, and
         // must not seek the media element on every pointer move.
         if (playout && cursorMoved) playout.seekTo(start);
@@ -935,7 +950,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         playout.play(undefined, start);
       }
     },
-    [playEndsWithAnnotationRef]
+    [playEndsWithAnnotationRef, annotationPlayPausedRef]
   );
 
   const setPlaybackRate = useCallback((rate: number) => {

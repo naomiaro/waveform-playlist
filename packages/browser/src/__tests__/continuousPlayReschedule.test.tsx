@@ -11,6 +11,7 @@ import { render, act, cleanup, waitFor } from '@testing-library/react';
 import React from 'react';
 import { TestProvider, testArrangement } from './helpers/arrangementProvider';
 import {
+  useEditorControls,
   useCurrentTime,
   useActiveAnnotation,
   usePlaybackControls,
@@ -113,6 +114,7 @@ interface Probe {
   playAnnotation: (annotation: AnnotationData) => void;
   pause: () => void;
   seekTo: (time: number) => void;
+  setCurrentTime: (time: number) => void;
   setContinuousPlay: (enabled: boolean) => void;
   setSelection: (start: number, end: number) => void;
   stop: () => void;
@@ -125,6 +127,7 @@ const ProbeChild: React.FC = () => {
   const { play, playAnnotation, pause, seekTo, setContinuousPlay, setSelection, stop } =
     usePlaybackControls();
   const { isReady, duration } = useTimeline();
+  const { setCurrentTime } = useEditorControls();
   const { continuousPlay } = useAnnotationOptions();
   const { activeAnnotationId, playingAnnotationId } = useActiveAnnotation();
   probe = {
@@ -139,6 +142,7 @@ const ProbeChild: React.FC = () => {
     playAnnotation,
     pause,
     seekTo,
+    setCurrentTime,
     setContinuousPlay,
     setSelection,
     stop,
@@ -772,6 +776,7 @@ describe('a play of an annotation, the cases a review found untested (#1080)', (
   it.each([
     ['a seek', () => probe.seekTo(1.6), 'play(1.6,)'],
     ['a cursor move', () => probe.setSelection(1.6, 1.6), 'play(1.6,)'],
+    ['setCurrentTime', () => probe.setCurrentTime(1.7), 'play(1.7,)'],
     ['a Stop', () => probe.stop(), 'play(1,)'],
     ['continuous play switched on', () => probe.setContinuousPlay(true), 'play(1.5,)'],
   ])('paused, then %s: the next Play is plain', async (_name, between, expected) => {
@@ -785,13 +790,73 @@ describe('a play of an annotation, the cases a review found untested (#1080)', (
     expect(log[log.length - 1]).toBe(expected);
   });
 
-  it('paused, then play(start): a plain play', async () => {
+  it.each([
+    ['from another position', () => probe.play(1.6), 'play(1.6,)'],
+    ['with a duration', () => probe.play(undefined, 0.2), 'play(1.5,1.7)'],
+  ])('paused, then a play %s: a plain play', async (_name, start, expected) => {
     const { log } = await pausedInA();
     await act(async () => {
-      await probe.play(1.6);
+      await start();
     });
     await wait(60);
-    expect(log[log.length - 1]).toBe('play(1.6,)');
+    expect(log[log.length - 1]).toBe(expected);
+  });
+
+  it('paused, then a play from the cursor, which is what the Play button and Space call: it carries on', async () => {
+    const { log } = await pausedInA();
+    await act(async () => {
+      await probe.play(probe.currentTime);
+    });
+    await wait(60);
+    expect(log[log.length - 1]).toBe('play(1.5,2)');
+  });
+
+  it.each([
+    [
+      'moved to after the cursor',
+      (list: readonly AnnotationData[]) =>
+        list.map((a) => (a.id === 'a' ? { ...a, start: 2.2, end: 2.8 } : a)),
+    ],
+    [
+      'moved to before the cursor',
+      (list: readonly AnnotationData[]) =>
+        list.map((a) => (a.id === 'a' ? { ...a, start: 0.5, end: 1.5 } : a)),
+    ],
+    ['removed', (list: readonly AnnotationData[]) => list.filter((a) => a.id !== 'a')],
+  ])('paused, the annotation %s, then Play: a plain play', async (_name, change) => {
+    const { log, annotationStore } = await pausedInA();
+    await act(async () => {
+      annotationStore.update(change);
+    });
+    await act(async () => {
+      await probe.play();
+    });
+    await wait(60);
+    expect(log[log.length - 1]).toBe('play(1.5,)');
+  });
+
+  it('a selection that ends where the annotation ends does not take over the resumed play', async () => {
+    const mounted = await mount(false);
+    await act(async () => {
+      probe.setSelection(1.2, 2);
+    });
+    await act(async () => {
+      probe.playAnnotation(ANNOTATIONS[0]);
+    });
+    await wait(60);
+    mounted.setNow(1.5);
+    await wait(40);
+    await act(async () => {
+      probe.pause();
+    });
+    await act(async () => {
+      await probe.play();
+    });
+    await wait(60);
+    mounted.setNow(2.1);
+    await waitFor(() => expect(probe.isPlaying).toBe(false));
+    // The annotation's start, not the selection's.
+    expect(probe.currentTime).toBe(1);
   });
 
   it('a seek during it drops its end', async () => {

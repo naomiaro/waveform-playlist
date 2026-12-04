@@ -315,6 +315,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     playingAnnotationIdRef,
     setPlayingAnnotationId,
     playEndsWithAnnotationRef,
+    annotationPlayPausedRef,
     annotationPlaybackStopped,
     activeAnnotationValue,
     continuousPlay,
@@ -982,18 +983,26 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       // queued (#812): no ref, no request id, no pending resume is touched.
       if (refusePlayBeforeFirstReady()) return;
       const actualStartTime = startTime ?? currentTimeRef.current;
-      // Play with no arguments while a play of an annotation is paused
-      // carries on with that play: it still ends at the annotation's end
-      // (maintainer, #1080). A Stop, a seek or a cursor move in between has
-      // cleared the ref, and then this is a plain play.
+      // An open-ended play from the cursor (the Play button, Space, `play()`)
+      // while a play of an annotation is paused carries on with that play:
+      // it still ends at the annotation's end (maintainer, #1080). A Stop, a
+      // seek or a cursor move has cleared the flag, and a play from another
+      // position or with a length of its own is a plain play.
+      const wasPaused = annotationPlayPausedRef.current;
+      annotationPlayPausedRef.current = false;
       const pausedId =
-        startTime === undefined && playDuration === undefined && !continuousPlayRef.current
+        wasPaused &&
+        playDuration === undefined &&
+        actualStartTime === currentTimeRef.current &&
+        !continuousPlayRef.current
           ? playEndsWithAnnotationRef.current
           : null;
       const pausedAnnotation =
         pausedId !== null ? annotationLookup.byId(getAnnotations(), pausedId) : undefined;
       const resumesAnnotation =
-        pausedAnnotation !== undefined && actualStartTime < pausedAnnotation.end;
+        pausedAnnotation !== undefined &&
+        actualStartTime >= pausedAnnotation.start &&
+        actualStartTime < pausedAnnotation.end;
       playEndsWithAnnotationRef.current = resumesAnnotation ? pausedId : endsWithAnnotationId;
       const endTime = resumesAnnotation
         ? pausedAnnotation.end
@@ -1007,6 +1016,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       // It may start inside the selection (resuming after a pause) but always
       // runs to the selection's end.
       isSelectionPlayRef.current =
+        !resumesAnnotation &&
         endTime !== undefined &&
         selectionEndNow > selectionStartNow &&
         actualStartTime >= selectionStartNow - 1e-6 &&
@@ -1119,6 +1129,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     },
     [
       playEndsWithAnnotationRef,
+      annotationPlayPausedRef,
       annotationPlaybackStopped,
       continuousPlayRef,
       annotationLookup,
@@ -1156,6 +1167,11 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     // Get current position from engine (auto-wraps at loop boundaries)
     const pauseTime = engine ? getPlaybackTime() : currentTimeRef.current;
 
+    // A play of an annotation that is running is paused here: Play from the
+    // cursor carries on with it.
+    annotationPlayPausedRef.current =
+      isPlayingRef.current && playEndsWithAnnotationRef.current !== null;
+
     engine?.pause();
     setIsPlaying(false);
     stopAnimationLoop();
@@ -1163,7 +1179,15 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     // Update to the calculated pause position
     setCurrentTimeRefs(pauseTime);
     setCurrentTime(pauseTime);
-  }, [stopAnimationLoop, getPlaybackTime, setCurrentTimeRefs, engineRef, pendingResumeRef]);
+  }, [
+    stopAnimationLoop,
+    getPlaybackTime,
+    setCurrentTimeRefs,
+    engineRef,
+    pendingResumeRef,
+    annotationPlayPausedRef,
+    playEndsWithAnnotationRef,
+  ]);
 
   const stop = useCallback(() => {
     // Cancels a play queued behind an engine rebuild or parked in init().
@@ -1208,8 +1232,9 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       // Update the current time state
       setCurrentTimeRefs(clampedTime);
       setCurrentTime(clampedTime);
-      // A seek ends a play of an annotation, running or paused.
-      playEndsWithAnnotationRef.current = null;
+      // A seek ends a paused play of an annotation (a running one is
+      // restarted below as a plain play).
+      annotationPlayPausedRef.current = false;
 
       // If currently playing, restart at the new position. play() handles
       // stop+seek+restart internally, and with the engine mid-rebuild it
@@ -1219,7 +1244,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
         play(clampedTime);
       }
     },
-    [play, setCurrentTimeRefs, recordingActiveRef, playEndsWithAnnotationRef]
+    [play, setCurrentTimeRefs, recordingActiveRef, annotationPlayPausedRef]
   );
 
   // Selection — wraps hook setter with playback side-effects (provider concern).
@@ -1277,7 +1302,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
         isSelectionPlayRef.current = false;
         playStartPositionRef.current = start;
         // A paused play of an annotation is over too: the next Play is plain.
-        playEndsWithAnnotationRef.current = null;
+        annotationPlayPausedRef.current = false;
         return;
       }
 
@@ -1307,6 +1332,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     },
     [
       setSelectionEngine,
+      annotationPlayPausedRef,
       setCurrentTimeRefs,
       isLoopEnabledRef,
       playEndsWithAnnotationRef,
@@ -1388,10 +1414,12 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
 
   const setCurrentTimeControl = useCallback(
     (time: number) => {
+      // A cursor move ends a paused play of an annotation.
+      annotationPlayPausedRef.current = false;
       setCurrentTimeRefs(time);
       setCurrentTime(time);
     },
-    [setCurrentTimeRefs]
+    [setCurrentTimeRefs, annotationPlayPausedRef]
   );
 
   // What a click on an annotation does (#686). A play of the annotation's
