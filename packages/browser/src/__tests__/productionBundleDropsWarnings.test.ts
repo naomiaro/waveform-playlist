@@ -1,11 +1,10 @@
 // Development warnings cost nothing in a production bundle (#1033): every
 // warning site is `try { if (process.env.NODE_ENV !== 'production') { … } }
 // catch {}` written out, so a bundler that replaces `process.env.NODE_ENV`
-// drops the branch with its message. A message passed to a helper that does
-// the test (`isDevelopmentBuild()`, `warnOnce()`) stays in the bundle: that is
-// what this catches. Without a bundler, reading `process` throws and the
-// `catch` makes it production. (A message behind a helper: `if
-// (isDevelopmentBuild()) …`, or passed to `warnOnce()` unguarded.)
+// drops the branch with its message. A message behind a helper that does the
+// test (`if (isDevelopmentBuild()) …`, or passed to `warnOnce()` unguarded)
+// stays in the bundle: that is what this catches. Without a bundler, reading
+// `process` throws and the `catch` makes it production.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { build } from 'esbuild';
 import { join, dirname } from 'node:path';
