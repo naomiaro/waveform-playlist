@@ -13,6 +13,8 @@ const ids = (list: readonly AnnotationData[]) => list.map((a) => a.id);
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 describe('createAnnotationStore', () => {
@@ -195,5 +197,22 @@ describe('createAnnotationStore', () => {
     expect(Object.isFrozen(list[0])).toBe(true);
     expect(Object.isFrozen(list[0].lines)).toBe(true);
     expect(() => (list as AnnotationData[]).sort((x, y) => x.start - y.start)).toThrow(TypeError);
+  });
+
+  it('what it hands out is not frozen in a production build', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const list = createAnnotationStore([note('a')]).getAnnotations();
+    expect(Object.isFrozen(list)).toBe(false);
+    expect(Object.isFrozen(list[0])).toBe(false);
+  });
+
+  it.each([
+    ['there is no `process` at all (no bundler)', undefined],
+    ['`process` has no `env`', {}],
+  ])('where %s, nothing is frozen and nothing throws', (_, value) => {
+    vi.stubGlobal('process', value);
+    const list = createAnnotationStore([note('a')]).getAnnotations();
+    expect(Object.isFrozen(list)).toBe(false);
+    expect(Object.isFrozen(list[0])).toBe(false);
   });
 });

@@ -123,9 +123,15 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
 /** The height the row is drawn at: the one given, or the default with a warning. */
 function resolveRowHeight(height: number): number {
   if (Number.isFinite(height) && height > 0) return height;
-  warnOnce(
-    `<WaveformAnnotationBoxes height> must be a finite number of pixels above 0: ${String(height)} ` +
-      `is replaced by ${DEFAULT_ANNOTATION_BOXES_HEIGHT}.`
-  );
+  try {
+    if (process.env.NODE_ENV !== 'production') {
+      warnOnce(
+        `<WaveformAnnotationBoxes height> must be a finite number of pixels above 0: ${String(height)} ` +
+          `is replaced by ${DEFAULT_ANNOTATION_BOXES_HEIGHT}.`
+      );
+    }
+  } catch {
+    // No `process` (no bundler): a production page.
+  }
   return DEFAULT_ANNOTATION_BOXES_HEIGHT;
 }

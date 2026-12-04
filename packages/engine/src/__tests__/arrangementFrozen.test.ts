@@ -60,6 +60,7 @@ function expectFrozen(tracks: readonly ClipTrack[], frozen: boolean): void {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -174,6 +175,19 @@ describe('in a production build', () => {
     const engine = new EditorEngine({ sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     engine.setTrackVolume('A', 0.4);
+    engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    expectFrozen(engine.getState().tracks, false);
+  });
+});
+
+describe('where there is no `process`, or one without `env` (no bundler)', () => {
+  it.each([
+    ['no process', undefined],
+    ['a process without env', {}],
+  ])('%s: nothing is frozen, and nothing throws', (_name, value) => {
+    vi.stubGlobal('process', value);
+    const engine = new EditorEngine({ sampleRate: SAMPLE_RATE });
+    engine.setTracks(fixture());
     engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
     expectFrozen(engine.getState().tracks, false);
   });

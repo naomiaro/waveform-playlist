@@ -1,0 +1,144 @@
+// Development warnings cost nothing in a production bundle (#1033): every
+// warning site is `try { if (process.env.NODE_ENV !== 'production') { … } }
+// catch {}` written out, so a bundler that replaces `process.env.NODE_ENV`
+// drops the branch with its message. A message behind a helper that does the
+// test (`if (isDevelopmentBuild()) …`, or passed to `warnOnce()` unguarded)
+// stays in the bundle: that is what this catches. Without a bundler, reading
+// `process` throws and the `catch` makes it production.
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { build } from 'esbuild';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { warnOnce, resetPartWarnings } from '../components/partWarnings';
+
+const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+/** One piece of each development warning, from within a single string literal. */
+const WARNINGS = [
+  // AnnotationList
+  'draws nothing without the annotation components',
+  // MediaElementWaveformRoot
+  'player has one track and no mixer',
+  // TrackControlsColumn
+  'not in the controls column',
+  // TrackRows: the three markers, an unknown child, two disagreements
+  'does nothing here: it must be a child of <WaveformTracks>',
+  'ignores a child that is not <WaveformClipHeaders>',
+  'and its root disagree about <WaveformClipHeaders>',
+  'and its root disagree about <WaveformRecordingPreview>',
+  // VisualizationOverlays
+  '<WaveformLoopRegion> is drawn among the tracks',
+  // WaveformAnnotationBoxes
+  'must be a finite number of pixels above 0',
+  // WaveformViewOptions
+  'waveHeight> must be a positive number of pixels',
+  'barWidth> must be a positive number of pixels',
+  'barGap> must be a number of pixels',
+  'px wide puts the',
+  'progressBarWidth> must be a positive number of pixels',
+  // waveformParts
+  '<WaveformTimescale> is drawn among the tracks',
+  '<WaveformTimescale height> must be a positive number of pixels',
+  '<WaveformTrackControls width> must be a positive number of pixels',
+  'inside a waveform root does nothing for that root',
+  'A waveform root has more than one <WaveformTrackControls>',
+  'A waveform root has more than one <WaveformTracks>',
+  // useTrackReorderHandle
+  'has more than one reorder handle',
+  // useArrangementEditing
+  'takes a track id since the track controls became parts',
+  // arrangementIdentity
+  'WebAudioProvider was given a new',
+  // useReadyOnce
+  'play() was called before the playlist was ready',
+];
+
+const BROWSER_ENTRIES = [join(pkgRoot, 'src/index.tsx'), join(pkgRoot, 'src/tone.ts')];
+
+async function build_(entryPoints: string[], production: boolean) {
+  return build({
+    entryPoints,
+    bundle: true,
+    write: false,
+    outdir: 'out',
+    format: 'esm',
+    platform: 'browser',
+    minify: true,
+    metafile: true,
+    logLevel: 'silent',
+    // Given in both: esbuild defines it as production by itself when it minifies for browsers.
+    define: { 'process.env.NODE_ENV': production ? '"production"' : '"development"' },
+    // Every dependency stays out: only the package's own source is bundled.
+    packages: 'external',
+  });
+}
+
+async function bundle(production: boolean, entryPoints = BROWSER_ENTRIES): Promise<string> {
+  const result = await build_(entryPoints, production);
+  return (result.outputFiles ?? []).map((file) => file.text).join('\n');
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  resetPartWarnings();
+});
+
+describe('development warnings (#1033)', () => {
+  it('are in a bundle built with NODE_ENV=development (so the list is real)', async () => {
+    const code = await bundle(false);
+    expect(WARNINGS.filter((text) => !code.includes(text))).toEqual([]);
+  });
+
+  it('do not depend on a global `process` in a development bundle', async () => {
+    // rspack (the docs site) replaces process.env.NODE_ENV in development and
+    // defines no global `process`: a `typeof process` test there is false and
+    // switches the warnings off.
+    const entries = [
+      BROWSER_ENTRIES,
+      [join(pkgRoot, '../core/src/index.ts')],
+      [join(pkgRoot, '../engine/src/index.ts')],
+    ];
+    for (const entryPoints of entries) {
+      expect(await bundle(false, entryPoints)).not.toMatch(/typeof process/);
+    }
+  });
+
+  it('leave no call of warnOnce in a production bundle (every caller is guarded)', async () => {
+    // Unlike the list above, this finds a new warning nobody added to it: an
+    // unguarded warnOnce() call keeps partWarnings.ts, and its text, in the bundle.
+    const result = await build_(BROWSER_ENTRIES, true);
+    const bytes = Object.values(result.metafile?.outputs ?? {}).flatMap((output) =>
+      Object.entries(output.inputs)
+        .filter(([path]) => path.endsWith('partWarnings.ts'))
+        .map(([, input]) => input.bytesInOutput)
+    );
+    expect(bytes.filter((n) => n > 0)).toEqual([]);
+    const development = await build_(BROWSER_ENTRIES, false);
+    const inDevelopment = Object.values(development.metafile?.outputs ?? {}).some((output) =>
+      Object.entries(output.inputs).some(
+        ([path, input]) => path.endsWith('partWarnings.ts') && input.bytesInOutput > 0
+      )
+    );
+    expect(inDevelopment).toBe(true);
+  });
+
+  it('are dropped from a minified bundle built with NODE_ENV=production', async () => {
+    const code = await bundle(true);
+    expect(WARNINGS.filter((text) => code.includes(text))).toEqual([]);
+  });
+
+  it('print nothing, and throw nothing, where there is no `process` at all (no bundler)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('process', undefined);
+    expect(() => warnOnce('a warning')).not.toThrow();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('print nothing, and throw nothing, where `process` has no `env`', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('process', {});
+    expect(() => warnOnce('a warning')).not.toThrow();
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
