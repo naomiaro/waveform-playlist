@@ -192,24 +192,49 @@ describe('clip times on one grid', () => {
 });
 
 describe('the limit of clip times (#1066)', () => {
-  const roundTrips = (units: number) =>
-    Math.round((units / CLIP_TIME_UNITS_PER_SECOND) * CLIP_TIME_UNITS_PER_SECOND) === units;
+  const U = CLIP_TIME_UNITS_PER_SECOND;
+  // A small seeded generator, so a failure names the same pairs on every run.
+  const random = (seed: number) => () => {
+    seed = (seed * 1103515245 + 12345) % 2 ** 31;
+    return seed / 2 ** 31;
+  };
+  /**
+   * How many of `count` clips, a start and a duration on the grid with the end
+   * in [low, high) units, read their end back a unit off: an edit stores the
+   * start and the duration, and `clipEndUnits` reads the unit of their sum.
+   */
+  const endsReadBackOff = (low: number, high: number, count: number) => {
+    const next = random(1066);
+    let off = 0;
+    for (let i = 0; i < count; i++) {
+      const end = low + Math.floor(next() * (high - low));
+      const startUnits = Math.floor(next() * end);
+      const start = clipTimeSeconds(startUnits);
+      const duration = clipTimeSeconds(end - startUnits);
+      if (Math.round((start + duration) * U) !== end) off++;
+    }
+    return off;
+  };
 
-  it('is 2^23 seconds, a whole number of units a double holds', () => {
-    expect(CLIP_TIME_LIMIT_SECONDS).toBe(8_388_608);
+  it('is 2^22 seconds, a whole number of units a double holds', () => {
+    expect(CLIP_TIME_LIMIT_SECONDS).toBe(4_194_304);
     expect(CLIP_TIME_LIMIT_UNITS).toBe(CLIP_TIME_LIMIT_SECONDS * CLIP_TIME_UNITS_PER_SECOND);
     expect(Number.isSafeInteger(CLIP_TIME_LIMIT_UNITS)).toBe(true);
   });
 
-  it('every unit just below it is exact as a time in seconds, and not every unit above', () => {
-    let below = 0;
-    let above = 0;
-    for (let i = 1; i <= 200_000; i++) {
-      if (!roundTrips(CLIP_TIME_LIMIT_UNITS - i)) below++;
-      if (!roundTrips(CLIP_TIME_LIMIT_UNITS + i)) above++;
-    }
-    expect(below).toBe(0);
-    expect(above).toBeGreaterThan(0);
+  it('below it a clip end stored as start and duration reads back as its unit', () => {
+    expect(endsReadBackOff(0, CLIP_TIME_LIMIT_UNITS, 200_000)).toBe(0);
+    // The last 2^20 units below the limit, where the doubles are coarsest.
+    expect(endsReadBackOff(CLIP_TIME_LIMIT_UNITS - 2 ** 20, CLIP_TIME_LIMIT_UNITS, 200_000)).toBe(
+      0
+    );
+  });
+
+  it('above 2^51 / U seconds (about 7.98 million) an end can read back a unit off', () => {
+    // Why the limit is not higher: there the sum of two doubles can round past
+    // the half unit.
+    const low = Math.ceil(2 ** 51 / U) * U;
+    expect(endsReadBackOff(low, 2 ** 23 * U, 200_000)).toBeGreaterThan(0);
   });
 
   it('clipTimeOverLimit names the first time at or past it', () => {

@@ -610,7 +610,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** The tempo. Only text that is all a number above 0 is taken ("96", not
    *  "96bpm" or "12o"), as `<input type=range>` does; anything else is ignored
    *  with a warning, and the tempo stays as it was (#980: a tempo change moves
-   *  the clips). Removing the attribute sets 120. */
+   *  the clips). So is a tempo at which a clip would start or end at 2^22 s
+   *  or later (the engine refuses it). Removing the attribute sets 120. */
   @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
   get bpm(): number {
     return this._bpm;
@@ -622,9 +623,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     this._bpm = value;
     // Forward to engine (which forwards to adapter's Transport) — unless the
     // consumer provided tick callbacks, in which case the external tempo map
-    // is authoritative and bpm is display/grid-only (#407).
+    // is authoritative and bpm is display/grid-only (#407). A tempo the engine
+    // refuses changed nothing there, and the editor's tempo goes back.
     if (this._engine && !this._hasTickCallbacks) {
-      this._engine.setTempo(value);
+      try {
+        this._engine.setTempo(value);
+      } catch (error) {
+        this._bpm = old;
+        console.warn('[dawcore] daw-editor: bpm ' + String(value) + ' ignored: ' + String(error));
+        return;
+      }
     }
     this.requestUpdate('bpm', old);
     // Without tick callbacks the bpm converts ticks to seconds at once: a drag
@@ -3035,10 +3043,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       clipIsMidi,
       clipDesc.name || clipDesc.src || clipDesc.clipId
     );
-    const clip = clipIsMidi ? buildMidiClip(clipDesc) : buildLoadingClip(clipDesc);
     if (!clipIsMidi) this._announcer.expectClip(clipDesc.clipId);
     try {
       if (kindError) throw kindError;
+      // Built inside: a MIDI clip the factory refuses is reported as any refusal.
+      const clip = clipIsMidi ? buildMidiClip(clipDesc) : buildLoadingClip(clipDesc);
       // What the page or its script adds is not an undo step (#994), unless
       // addClip() was asked for one.
       arrangement.addClip(trackId, clip, { undoable });
@@ -3106,10 +3115,23 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    */
   private _replaceClip(trackId: string, clipId: string, clip: AudioClip) {
     if (this._refusedForOverlap(trackId, clip)) return;
-    this._arrangement.updateTrack(trackId, (current) => ({
-      ...current,
-      clips: current.clips.map((c) => (c.id === clipId ? clip : c)),
-    }));
+    try {
+      this._arrangement.updateTrack(trackId, (current) => ({
+        ...current,
+        clips: current.clips.map((c) => (c.id === clipId ? clip : c)),
+      }));
+    } catch (error) {
+      // Times the arrangement refuses (a time at the limit, no length left):
+      // nothing changes, and the page hears of it, as for an overlap.
+      console.warn('[dawcore] ' + String(error));
+      this.dispatchEvent(
+        new CustomEvent<DawClipErrorDetail>('daw-clip-error', {
+          bubbles: true,
+          composed: true,
+          detail: { trackId, clipId, error },
+        })
+      );
+    }
   }
   /**
    * A clip change that would make `clip` overlap another clip of its track

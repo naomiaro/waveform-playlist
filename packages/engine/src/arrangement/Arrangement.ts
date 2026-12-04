@@ -35,6 +35,8 @@ import type {
 } from '@waveform-playlist/core';
 import {
   MIN_CLIP_DURATION_SECONDS,
+  clipTimeLimitMessage,
+  clipTimeOverLimit,
   clipTimeUnits,
   isDecidedPanLaw,
   isLoadingClip,
@@ -801,6 +803,29 @@ export class ArrangementImpl implements Arrangement {
   // ---------------------------------------------------------------------------
   // Tempo
   // ---------------------------------------------------------------------------
+
+  /**
+   * The first clip whose start, re-derived from its tick by `ticksToSeconds`,
+   * would put one of its times at or past the limit of clip times: the reason
+   * a tempo change is refused, or null when there is none.
+   */
+  startOverLimitWith(ticksToSeconds: (tick: number) => number): string | null {
+    for (const track of this._tracks) {
+      for (const clip of track.clips) {
+        if (isLoadingClip(clip) || clip.startTick === undefined) continue;
+        const times = {
+          start: ticksToSeconds(clip.startTick),
+          offset: clip.offset,
+          duration: clip.duration,
+        };
+        const which = clipTimeOverLimit(times);
+        if (which !== null) {
+          return `Track "${track.id}", clip "${clip.id}": ${clipTimeLimitMessage(which, times)}`;
+        }
+      }
+    }
+    return null;
+  }
 
   /** Re-derive `start` from `startTick` for every clip that has one (after a tempo change). */
   recomputeStarts(): void {

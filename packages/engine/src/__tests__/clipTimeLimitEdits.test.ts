@@ -1,5 +1,5 @@
 /**
- * Clip times end at 2^23 s (#1066), on the timeline and in the source: an
+ * Clip times end at 2^22 s (#1066), on the timeline and in the source: an
  * edit stops a unit before the limit,
  * as it stops at 0 and at a neighbour, so no edit makes a time the
  * arrangement would refuse.
@@ -31,7 +31,7 @@ const clipOf = (arrangement: Arrangement) => arrangement.getTracks()[0].clips[0]
 describe('an edit stops before the limit of clip times (#1066)', () => {
   it('a move to the right stops with the end a unit below the limit', () => {
     const arrangement = arrangementWith(
-      createClipFromSeconds({ start: 2 ** 23 - 100, duration: 10, sourceDuration: 10 })
+      createClipFromSeconds({ start: 2 ** 22 - 100, duration: 10, sourceDuration: 10 })
     );
     const applied = arrangement.moveClip('t', 'c', 1e12);
     expect(clipEndUnits(clipOf(arrangement))).toBe(LAST_UNIT);
@@ -44,7 +44,7 @@ describe('an edit stops before the limit of clip times (#1066)', () => {
 
   it('a right trim stops with the end a unit below the limit', () => {
     const arrangement = arrangementWith(
-      createClipFromSeconds({ start: 2 ** 23 - 100, duration: 10, sourceDuration: 1000 })
+      createClipFromSeconds({ start: 2 ** 22 - 100, duration: 10, sourceDuration: 1000 })
     );
     arrangement.trimClip('t', 'c', 'right', 500);
     expect(clipEndUnits(clipOf(arrangement))).toBe(LAST_UNIT);
@@ -54,9 +54,9 @@ describe('an edit stops before the limit of clip times (#1066)', () => {
     const arrangement = arrangementWith(
       createClipFromSeconds({
         start: 0,
-        offset: 2 ** 23 - 100,
+        offset: 2 ** 22 - 100,
         duration: 10,
-        sourceDuration: 2 ** 23 + 1000,
+        sourceDuration: 2 ** 22 + 1000,
       })
     );
     arrangement.trimClip('t', 'c', 'right', 500);
@@ -69,9 +69,9 @@ describe('an edit stops before the limit of clip times (#1066)', () => {
     const arrangement = arrangementWith(
       createClipFromSeconds({
         start: 0,
-        offset: 2 ** 23 - 1001,
+        offset: 2 ** 22 - 1001,
         duration: 1000,
-        sourceDuration: 2 ** 23 + 1000,
+        sourceDuration: 2 ** 22 + 1000,
       })
     );
     arrangement.splitClip('t', 'c', 500);

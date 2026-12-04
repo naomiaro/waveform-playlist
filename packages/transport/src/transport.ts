@@ -794,6 +794,16 @@ export class Transport {
     return this._tempoMap.ticksToSeconds(tick);
   }
 
+  /** `tickToTime` as it would be after `setTempo(bpm, atTick)`, changing
+   *  nothing (the tempo map is immutable): a caller can check a tempo change
+   *  before making it. Throws as `setTempo` would for an invalid bpm or tick. */
+  tickToTimeWithTempo(bpm: number, atTick?: Tick): (tick: number) => number {
+    // A defaulted write to a map of several entries is refused: nothing would change.
+    const refused = atTick === undefined && this._tempoMap.entryCount > 1;
+    const map = refused ? this._tempoMap : this._tempoMap.withTempo(bpm, atTick);
+    return (tick: number) => map.ticksToSeconds(tick);
+  }
+
   // --- Metronome ---
 
   setMetronomeEnabled(enabled: boolean): void {

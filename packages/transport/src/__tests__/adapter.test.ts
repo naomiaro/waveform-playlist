@@ -117,6 +117,33 @@ describe('NativePlayoutAdapter', () => {
     expect(adapter.updateTrack).toBeDefined();
   });
 
+  it('previewTempo gives ticksToSeconds after a tempo change, and changes nothing', () => {
+    const adapter = new NativePlayoutAdapter(mockAudioContext());
+    const ppqn = adapter.ppqn;
+    const before = adapter.ticksToSeconds(ppqn * 8);
+    const at60 = adapter.previewTempo(60);
+    expect(at60(ppqn * 8)).toBeCloseTo(8, 12);
+    // A second tempo from bar 2 (tick 4 beats): the first 4 beats at 120.
+    const fromBeat4 = adapter.previewTempo(60, ppqn * 4);
+    expect(fromBeat4(ppqn * 8)).toBeCloseTo(2 + 4, 12);
+    expect(adapter.ticksToSeconds(ppqn * 8)).toBe(before);
+    expect(adapter.transport.getTempo()).toBe(120);
+  });
+
+  it('previewTempo without a tick, on a map of several tempos, is the map as it is', () => {
+    const adapter = new NativePlayoutAdapter(mockAudioContext());
+    const ppqn = adapter.ppqn;
+    adapter.setTempo(90, ppqn * 4);
+    const now = adapter.ticksToSeconds(ppqn * 8);
+    // setTempo(60) would be refused (#407), so nothing would move.
+    expect(adapter.previewTempo(60)(ppqn * 8)).toBe(now);
+  });
+
+  it('previewTempo throws as setTempo would for a bpm that is not usable', () => {
+    const adapter = new NativePlayoutAdapter(mockAudioContext());
+    expect(() => adapter.previewTempo(0)).toThrow();
+  });
+
   it('init resumes suspended AudioContext', async () => {
     const ctx = mockAudioContext();
     const adapter = new NativePlayoutAdapter(ctx);

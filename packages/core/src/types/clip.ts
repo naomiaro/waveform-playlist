@@ -12,7 +12,12 @@
 import { Fade } from './index';
 import type { RenderMode, SpectrogramConfig, ColorMapValue } from './spectrogram';
 import type { PanLaw } from '../panLaw';
-import { clipTimeLimitMessage, clipTimeOverLimit } from '../clipTime';
+import {
+  clipTimeLimitMessage,
+  clipTimeOverLimit,
+  clipTimeSeconds,
+  clipTimeUnits,
+} from '../clipTime';
 
 /**
  * WaveformData object from waveform-data.js library.
@@ -347,7 +352,7 @@ export function createClipFromTicks(options: CreateClipOptionsTicks): AudioClip 
     );
   }
 
-  return createClipFromSeconds({ ...rest, start: toSeconds(startTick), startTick });
+  return buildClip({ ...rest, start: toSeconds(startTick), startTick }, 'createClipFromTicks');
 }
 
 /**
@@ -377,9 +382,33 @@ export interface CreateTrackOptions {
  *
  * @throws RangeError when the start, the offset, the end (`start + duration`)
  * or the end in the source (`offset + duration`) is at or past
- * `CLIP_TIME_LIMIT_SECONDS` (2^23 s).
+ * `CLIP_TIME_LIMIT_SECONDS` (2^22 s), and when no `duration` is given and
+ * the `offset` is at or past the end of the source (the clip would have no
+ * length).
  */
 export function createClipFromSeconds(options: CreateClipOptionsSeconds): AudioClip {
+  return buildClip(options, 'createClipFromSeconds');
+}
+
+/**
+ * The default duration: the rest of the source after the offset, on the grid
+ * (as `audioTrack` and a loading clip have it). An offset at or past the end
+ * of the source leaves no length, which is refused.
+ */
+function restOfSource(offset: number, sourceDuration: number, caller: string): number {
+  const remaining = clipTimeUnits(sourceDuration) - clipTimeUnits(offset);
+  // A value that is not a number gives NaN, which the arrangement refuses as it is.
+  if (remaining <= 0) {
+    throw new RangeError(
+      `${caller}: offset ${String(offset)} is at or past the end of the source ` +
+        `(${String(sourceDuration)} s); give a duration, or an offset inside the source`
+    );
+  }
+  return clipTimeSeconds(remaining);
+}
+
+/** Both factories' clip; `caller` begins each error message. */
+function buildClip(options: CreateClipOptionsSeconds, caller: string): AudioClip {
   const {
     audioBuffer,
     start,
@@ -401,7 +430,7 @@ export function createClipFromSeconds(options: CreateClipOptionsSeconds): AudioC
   const sourceDuration = audioBuffer?.duration ?? options.sourceDuration ?? waveformData?.duration;
   if (sourceDuration === undefined) {
     throw new Error(
-      'createClipFromSeconds: sourceDuration is required when audioBuffer is not provided (can use waveformData.duration)'
+      `${caller}: sourceDuration is required when audioBuffer is not provided (can use waveformData.duration)`
     );
   }
 
@@ -417,12 +446,11 @@ export function createClipFromSeconds(options: CreateClipOptionsSeconds): AudioC
     );
   }
 
-  // Default: the rest of the source after the offset.
-  const duration = options.duration ?? sourceDuration - offset;
+  const duration = options.duration ?? restOfSource(offset, sourceDuration, caller);
   const overLimit = clipTimeOverLimit({ start, offset, duration });
   if (overLimit !== null) {
     throw new RangeError(
-      'createClipFromSeconds: ' + clipTimeLimitMessage(overLimit, { start, offset, duration })
+      `${caller}: ` + clipTimeLimitMessage(overLimit, { start, offset, duration })
     );
   }
 
