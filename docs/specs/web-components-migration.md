@@ -1461,7 +1461,7 @@ interface KeyBinding {
 | ----------------- | ----------- | ---------------------- |
 | `splitAtPlayhead` | `S`         | Split clip at playhead |
 
-**Remapping built-in shortcuts:**
+**Remapping built-in shortcuts** (the map types are exported from `@waveform-playlist/core`; React's `<KeyboardShortcuts>` takes the same maps):
 
 ```typescript
 interface PlaybackShortcutMap {

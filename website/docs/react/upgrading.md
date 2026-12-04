@@ -4108,9 +4108,9 @@ Core's `createEffectInstance(type, audioContext, params)` builds a registered ef
 
 **Package:** `@dawcore/components` (types only: nothing changes at runtime).
 
-`@dawcore/components` declared its own `KeyBinding`, the same type as `@waveform-playlist/core`'s (`Pick<KeyboardShortcut, 'key' | 'ctrlKey' | 'shiftKey' | 'metaKey' | 'altKey'>`), and no longer exports it. `PlaybackShortcutMap`, `SplittingShortcutMap` and `UndoShortcutMap` still come from `@dawcore/components` and take the same bindings.
+`@dawcore/components` declared its own `KeyBinding`, the same type as `@waveform-playlist/core`'s (`Pick<KeyboardShortcut, 'key' | 'ctrlKey' | 'shiftKey' | 'metaKey' | 'altKey'>`), and no longer exports it. `PlaybackShortcutMap`, `SplittingShortcutMap` and `UndoShortcutMap` are exported from `@waveform-playlist/core` too, and no longer from `@dawcore/components`: React's `<KeyboardShortcuts>` takes the same maps.
 
-**Find:** `KeyBinding` in an import from `@dawcore/components`.
+**Find:** `KeyBinding`, `PlaybackShortcutMap`, `SplittingShortcutMap` or `UndoShortcutMap` in an import from `@dawcore/components`.
 
 **Replace with:**
 
@@ -4119,8 +4119,7 @@ Core's `createEffectInstance(type, audioContext, params)` builds a registered ef
 import type { KeyBinding, PlaybackShortcutMap } from '@dawcore/components';
 
 // After
-import type { KeyBinding } from '@waveform-playlist/core';
-import type { PlaybackShortcutMap } from '@dawcore/components';
+import type { KeyBinding, PlaybackShortcutMap } from '@waveform-playlist/core';
 ```
 
 `@waveform-playlist/core` is a peer dependency of `@dawcore/components`, installed with the other peers in [Getting Started](/docs/web-components/getting-started#installation). With a strict package manager it must be in your own `package.json` to be imported.
@@ -5714,8 +5713,10 @@ A modifier a shortcut left unset used to match any state: `{ key: 's' }` also ra
 
 - **Ctrl, Cmd (`metaKey`) and Alt are exact.** `true` must be held; unset or `false` must not be. `{ key: 's' }` is S alone.
 - **Shift is exact only when named.** Unset matches with or without Shift, as before, because Shift changes the key itself (`?`, `{`). `shiftKey: true` and `shiftKey: false` are exact, as before.
-- **The built-in keys run with no Ctrl, Cmd or Alt held.** Space, Escape, `0`, S, the annotation keys (arrows, Home, End, Escape, `[`, `]`, `{`, `}`, Enter) run nothing with one of the three held, and Space and S nothing with Shift. The others name no Shift state and still run with it held (Shift+Escape stops). `{` and `}` no longer name Shift: the key is already the shifted one. Undo is Ctrl+Z or Cmd+Z and redo the same with Shift, and neither runs with a further modifier (Ctrl+Alt+Z).
+- **The built-in keys run only on their own modifiers.** Space, Escape, `0`, S, the annotation keys (arrows, Home, End, Escape, `[`, `]`, `{`, `}`, Enter) run nothing with one of the three held, and Space and S nothing with Shift. The others name no Shift state and still run with it held (Shift+Escape stops). `{` and `}` no longer name Shift: the key is already the shifted one. Undo is Ctrl+Z or Cmd+Z and redo the same with Shift, and neither runs with a further modifier (Ctrl+Alt+Z).
 - **Your shortcuts are matched first.** `<KeyboardShortcuts additionalShortcuts>` and `usePlaybackShortcuts({ additionalShortcuts })` used to come after the built-in keys, where the first match wins: a shortcut of yours on Space, or (because an unset modifier matched any state) on Cmd+S, never ran while that built-in was on. Now yours runs and the built-in on the same combination does not. That includes the annotation keys of `<KeyboardShortcuts annotations>`: a shortcut of yours on ArrowLeft used to run as well as the annotation key, and now runs in its place. `useAnnotationKeyboardControls` called directly takes the combinations to leave alone as `reservedBindings`.
+- **A character your layout types with Option or AltGr.** Such a key press reports Alt as held (AltGr: Ctrl and Alt), so a binding that names no Alt does not match it. On a German layout that is `[`, `]`, `{` and `}`, the keys that move an annotation's boundaries: give those four other keys with `annotationShortcuts` (below). Layout-independent bindings are [issue #730](https://github.com/naomiaro/waveform-playlist/issues/730). (The matcher was run with such an event; no real layout was.)
+- **`DEFAULT_ANNOTATION_SHORTCUTS` is frozen and typed read-only,** like the three new sets beside it: every editor on the page reads the same object. Code that changed it in place now throws (in a module, which is strict code); pass a remap instead. In TypeScript one of its lists is a `readonly KeyBinding[]`, so passing it where a `KeyBinding[]` is expected no longer compiles: type the receiver `readonly KeyBinding[]`, or copy the list (`[...DEFAULT_ANNOTATION_SHORTCUTS.selectNext]`).
 - **`null` reads as not given.** A binding with a modifier set to `null` used to match nothing at all; now `null` is the same as leaving the modifier out.
 - **`usePlaybackShortcuts().shortcuts` lists yours first,** then the built-in ones, and a built-in entry no longer carries `preventDefault: true` (the default is still prevented: that is what an unset `preventDefault` means).
 
@@ -5738,4 +5739,22 @@ grep -rnE "additionalShortcuts|useKeyboardShortcuts\(|usePlaybackShortcuts\(|mat
 
 A shortcut of yours that shares a combination with a built-in key and relied on the built-in winning now replaces it: remove yours, or move it to another key.
 
-The built-in bindings are exported from `@waveform-playlist/core` (`DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS`, `DEFAULT_UNDO_SHORTCUTS`, `DEFAULT_ANNOTATION_SHORTCUTS`, and `bindShortcuts(bindings, handlers)` to make shortcuts of them); `<daw-keyboard-shortcuts>` uses the same ones. The three new sets are frozen.
+The built-in bindings are exported from `@waveform-playlist/core` (`DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS`, `DEFAULT_UNDO_SHORTCUTS`, `DEFAULT_ANNOTATION_SHORTCUTS`, and `bindShortcuts(bindings, handlers)` to make shortcuts of them); `<daw-keyboard-shortcuts>` uses the same ones.
+
+**New: other keys for the built-in actions.** `<KeyboardShortcuts>` takes `playbackShortcuts`, `splittingShortcuts`, `undoShortcuts` and `annotationShortcuts`, each a map of one binding per action, the maps `<daw-keyboard-shortcuts>` and `<daw-annotation-track>` take. A remapped action has that binding in place of its default keys; the others keep theirs.
+
+```tsx
+<KeyboardShortcuts
+  playback
+  annotations
+  playbackShortcuts={{ playPause: { key: 'p' } }}
+  annotationShortcuts={{
+    moveStartEarlier: { key: ',' },
+    moveStartLater: { key: '.' },
+    moveEndEarlier: { key: '<' },
+    moveEndLater: { key: '>' },
+  }}
+/>
+```
+
+The hooks take the same maps: `usePlaybackShortcuts({ playbackShortcuts })` and `useAnnotationKeyboardControls({ shortcuts })`.

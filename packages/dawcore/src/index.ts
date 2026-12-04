@@ -62,11 +62,6 @@ export { DawSpectrogramElement } from './elements/daw-spectrogram';
 export { DawTimeDisplayElement } from './elements/daw-time-display';
 export { DawTimeFormatElement } from './elements/daw-time-format';
 export { DawPlayerElement } from './elements/daw-player';
-export type {
-  PlaybackShortcutMap,
-  SplittingShortcutMap,
-  UndoShortcutMap,
-} from './elements/daw-keyboard-shortcuts';
 
 export { AudioResumeController } from './controllers/audio-resume-controller';
 export type { RecordingOptions } from './controllers/recording-controller';

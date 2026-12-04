@@ -70,6 +70,15 @@ describe('<daw-annotation-track> keyboard controls', () => {
       expect(track.activeAnnotationId).toBe('b');
     });
 
+    it('customShortcuts set to null is no shortcuts: the annotation keys still run', () => {
+      (shortcuts as { customShortcuts: unknown }).customShortcuts = null;
+      document.body.appendChild(shortcuts);
+      expect(shortcuts.customShortcuts).toEqual([]);
+      track.activeAnnotationId = 'a';
+      document.body.dispatchEvent(key('ArrowDown'));
+      expect(track.activeAnnotationId).toBe('b');
+    });
+
     it('the annotation key is back when the shortcuts element disconnects', () => {
       shortcuts.customShortcuts = [{ key: 'ArrowDown', action: vi.fn() }];
       document.body.appendChild(shortcuts);

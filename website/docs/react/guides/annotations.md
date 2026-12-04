@@ -488,7 +488,7 @@ import { KeyboardShortcuts } from '@waveform-playlist/browser';
 | `[` / `]` | Move the start of the selected annotation 10 ms earlier / later |
 | `Shift+[` / `Shift+]` | Move the end of the selected annotation 10 ms earlier / later |
 
-The selection wraps around at both ends of the list. The last three rows need a selected annotation. The boundary keys work whether or not `editable` is on. A boundary key that cannot move the edge (a start at 0, an end at the end of the audio, an annotation already at its shortest) changes nothing and tells no subscriber.
+A shortcut of your own in `additionalShortcuts` on one of these keys runs in place of the annotation key. To give an action another key, pass `annotationShortcuts`, one binding per action: `<KeyboardShortcuts annotations annotationShortcuts={{ moveStartEarlier: { key: ',' } }} />` (the actions are `selectPrevious`, `selectNext`, `selectFirst`, `selectLast`, `clearSelection`, `moveStartEarlier`, `moveStartLater`, `moveEndEarlier`, `moveEndLater`, `playActive`). A layout that types `[` with Option or AltGr needs that: a key press with Alt held does not match a binding without it. The selection wraps around at both ends of the list. The last three rows need a selected annotation. The boundary keys work whether or not `editable` is on. A boundary key that cannot move the edge (a start at 0, an end at the end of the audio, an annotation already at its shortest) changes nothing and tells no subscriber.
 
 ### useAnnotationKeyboardControls
 
@@ -515,6 +515,8 @@ const {
   linkEndpoints,              // boolean
   continuousPlay,             // boolean (optional, default false)
   enabled,                    // boolean (optional, default true)
+  reservedBindings,           // readonly KeyBinding[] (optional): combinations of your own shortcuts; an annotation key leaves a matching key press alone
+  shortcuts,                  // AnnotationShortcutMap | null (optional): another key per action
   scrollContainerRef,         // RefObject<HTMLDivElement | null> (optional)
   onPlay,                     // (startTime, duration?) => void (optional)
   samplesPerPixel,            // number (optional; default: the provider's)

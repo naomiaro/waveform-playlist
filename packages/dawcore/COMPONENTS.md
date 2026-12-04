@@ -554,7 +554,7 @@ Render-less element that adds keyboard shortcuts to the editor. Must be inside a
 
 | Property             | Type                   | Description                   |
 | -------------------- | ---------------------- | ----------------------------- |
-| `playbackShortcuts`  | `PlaybackShortcutMap`  | Custom playback key bindings  |
+| `playbackShortcuts`  | `PlaybackShortcutMap`  | Custom playback key bindings (the three map types are exported from `@waveform-playlist/core`) |
 | `splittingShortcuts` | `SplittingShortcutMap` | Custom splitting key bindings |
 | `undoShortcuts`      | `UndoShortcutMap`      | Custom undo/redo key bindings |
 | `customShortcuts`    | `KeyboardShortcut[]`   | Your own shortcuts, matched before the presets and before the keys of `<daw-annotation-track keyboard-controls>`: one on a built-in combination runs in its place |

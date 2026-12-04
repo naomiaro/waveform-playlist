@@ -81,7 +81,7 @@ parseSpectrogramCanvasId(id);
 | `utils/carveClipRange` | `carveClipRange` — punch-in replace: carve a range of the timeline (seconds) out of a clip list (trim/remove/split); `carveTrackClipRange` — the same over loaded and loading clips (a loading clip in seconds) |
 | `loadingClipSpan` | `loadingClipSpan`, `LoadingClipSpan` — where a clip still loading lies, in seconds (its length from `duration` or peaks, or unknown) |
 | `keyboard` | `KeyboardShortcut`, `KeyBinding`, `handleKeyboardEvent`, `matchesKeyBinding` |
-| `shortcuts` | `DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS`, `DEFAULT_UNDO_SHORTCUTS`, `bindShortcuts` (the built-in key bindings of both editors) |
+| `shortcuts` | `DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS`, `DEFAULT_UNDO_SHORTCUTS`, `bindShortcuts`, `keyBindingOf`, `remapBindings`, `remapUndoBindings` (the built-in key bindings of both editors, and a remap of them); types `PlaybackShortcutMap`, `SplittingShortcutMap`, `UndoShortcutMap`, `ShortcutBindings`, `ShortcutHandler`, `PlaybackShortcutAction`, `SplittingShortcutAction`, `UndoShortcutAction` |
 | `annotations/store` | `createAnnotationStore`, `AnnotationStore`, `AnnotationStoreOptions` |
 | `annotations/bounds` | `applyAnnotationBounds`, `AnnotationBoundsChange` — write `start`/`end` onto annotations by id |
 | `spectrogramCanvasId` | `buildSpectrogramCanvasId`, `parseSpectrogramCanvasId`, `SpectrogramCanvasIdParts`, `SpectrogramCanvasRegistration` |

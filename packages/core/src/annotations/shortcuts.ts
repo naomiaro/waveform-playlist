@@ -1,4 +1,7 @@
 import type { KeyBinding } from '../keyboard';
+import { remapBindings } from '../shortcuts';
+import { frozenBindings } from '../shortcutBindings';
+import type { ShortcutBindings } from '../shortcutBindings';
 
 export type AnnotationShortcutAction =
   | 'selectPrevious'
@@ -29,20 +32,21 @@ export interface AnnotationShortcutMap {
 // A binding names no modifier: Ctrl, Meta and Alt must then not be held
 // (`matchesKeyBinding`), so browser combos (Cmd+ArrowLeft = history back,
 // Cmd+[ = back, etc.) never trigger annotation actions.
-export const DEFAULT_ANNOTATION_SHORTCUTS: Record<AnnotationShortcutAction, KeyBinding[]> = {
-  selectPrevious: [{ key: 'ArrowUp' }, { key: 'ArrowLeft' }],
-  selectNext: [{ key: 'ArrowDown' }, { key: 'ArrowRight' }],
-  selectFirst: [{ key: 'Home' }],
-  selectLast: [{ key: 'End' }],
-  clearSelection: [{ key: 'Escape' }],
-  moveStartEarlier: [{ key: '[' }],
-  moveStartLater: [{ key: ']' }],
-  // '{' / '}' are what event.key reports for Shift+[ / Shift+]: no explicit
-  // shiftKey needed; the key value itself encodes it.
-  moveEndEarlier: [{ key: '{' }],
-  moveEndLater: [{ key: '}' }],
-  playActive: [{ key: 'Enter' }],
-};
+export const DEFAULT_ANNOTATION_SHORTCUTS: ShortcutBindings<AnnotationShortcutAction> =
+  frozenBindings({
+    selectPrevious: [{ key: 'ArrowUp' }, { key: 'ArrowLeft' }],
+    selectNext: [{ key: 'ArrowDown' }, { key: 'ArrowRight' }],
+    selectFirst: [{ key: 'Home' }],
+    selectLast: [{ key: 'End' }],
+    clearSelection: [{ key: 'Escape' }],
+    moveStartEarlier: [{ key: '[' }],
+    moveStartLater: [{ key: ']' }],
+    // '{' / '}' are what event.key reports for Shift+[ / Shift+]: no explicit
+    // shiftKey needed; the key value itself encodes it.
+    moveEndEarlier: [{ key: '{' }],
+    moveEndLater: [{ key: '}' }],
+    playActive: [{ key: 'Enter' }],
+  });
 
 const ALL_ACTIONS = Object.keys(DEFAULT_ANNOTATION_SHORTCUTS) as AnnotationShortcutAction[];
 
@@ -53,9 +57,6 @@ const ALL_ACTIONS = Object.keys(DEFAULT_ANNOTATION_SHORTCUTS) as AnnotationShort
 export function resolveAnnotationShortcuts(
   remap: AnnotationShortcutMap | null
 ): Array<{ action: AnnotationShortcutAction; binding: KeyBinding }> {
-  return ALL_ACTIONS.flatMap((action) => {
-    const override = remap?.[action];
-    const bindings = override ? [override] : DEFAULT_ANNOTATION_SHORTCUTS[action];
-    return bindings.map((binding) => ({ action, binding }));
-  });
+  const bindings = remapBindings(DEFAULT_ANNOTATION_SHORTCUTS, remap);
+  return ALL_ACTIONS.flatMap((action) => bindings[action].map((binding) => ({ action, binding })));
 }

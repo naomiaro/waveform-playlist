@@ -947,6 +947,35 @@ describe("the app's shortcut on an annotation key runs in its place (#823)", () 
   });
 });
 
+describe('the annotation keys can be remapped', () => {
+  it('a remapped action has the new key in place of its defaults; the others keep theirs', async () => {
+    const onStoreChange = vi.fn();
+    await mount(
+      'WebAudioProvider',
+      <KeyboardShortcuts
+        annotations
+        annotationShortcuts={{ selectNext: { key: 'j' }, moveStartLater: { key: '.' } }}
+      />,
+      { annotationList: { annotations: ANNOTATIONS }, onStoreChange }
+    );
+    act(() => probe.controls.setActiveAnnotationId('n1'));
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    expect(probe.active.activeAnnotationId).toBe('n1');
+    fireEvent.keyDown(window, { key: 'j' });
+    expect(probe.active.activeAnnotationId).toBe('n2');
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(probe.active.activeAnnotationId).toBe('n1');
+
+    fireEvent.keyDown(window, { key: ']' });
+    expect(onStoreChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: '.' });
+    expect(onStoreChange).toHaveBeenCalledTimes(1);
+    expect((onStoreChange.mock.lastCall![0] as AnnotationData[])[0].start).toBeCloseTo(0.01, 5);
+  });
+});
+
 // Here because this file mounts both providers; not an annotation part.
 describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
   'SelectionTimeInputs under %s (#770)',

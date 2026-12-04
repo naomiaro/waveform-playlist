@@ -1,7 +1,13 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
-import { DEFAULT_ANNOTATION_SHORTCUTS, bindShortcuts, keyBindingOf } from '@waveform-playlist/core';
+import {
+  DEFAULT_ANNOTATION_SHORTCUTS,
+  bindShortcuts,
+  keyBindingOf,
+  remapBindings,
+} from '@waveform-playlist/core';
 import type {
   AnnotationData,
+  AnnotationShortcutMap,
   AnnotationStore,
   KeyBinding,
   KeyboardShortcut,
@@ -35,6 +41,12 @@ interface UseAnnotationKeyboardControlsOptions {
    * `<KeyboardShortcuts>` passes its `additionalShortcuts`.
    */
   reservedBindings?: readonly KeyBinding[];
+  /**
+   * Other keys for the annotation actions, one binding per action
+   * (`{ moveStartEarlier: { key: ',' } }`). A remapped action has that binding
+   * in place of its default keys; the others keep theirs.
+   */
+  shortcuts?: AnnotationShortcutMap | null;
   /**
    * Optional: the scroll container of the waveform. A navigation key (Arrow
    * keys, Home, End), or a call of the returned `selectPrevious`,
@@ -107,6 +119,7 @@ export function useAnnotationKeyboardControls({
   continuousPlay = false,
   enabled = true,
   reservedBindings = NO_BINDINGS,
+  shortcuts: shortcutMap,
   scrollContainerRef,
   onPlay,
   samplesPerPixel: samplesPerPixelProp,
@@ -255,7 +268,7 @@ export function useAnnotationKeyboardControls({
   }, [annotations, activeIndex, continuousPlay, onPlay]);
 
   // The keys are core's `DEFAULT_ANNOTATION_SHORTCUTS`, the same as
-  // <daw-annotation-track keyboard-controls>.
+  // <daw-annotation-track keyboard-controls>, with the app's remap applied.
 
   // The app's combinations go first in each list, bound to nothing: the first
   // match runs, so a key press of the app's reaches no annotation key and
@@ -270,11 +283,16 @@ export function useAnnotationKeyboardControls({
     [reservedBindings]
   );
 
+  const bindings = useMemo(
+    () => remapBindings(DEFAULT_ANNOTATION_SHORTCUTS, shortcutMap),
+    [shortcutMap]
+  );
+
   // Shortcuts that require an active annotation (boundary editing + playback)
   const activeAnnotationShortcuts = useMemo(
     () => [
       ...reserved,
-      ...bindShortcuts(DEFAULT_ANNOTATION_SHORTCUTS, {
+      ...bindShortcuts(bindings, {
         moveStartEarlier: {
           action: () => moveStartBoundary(-TIME_DELTA),
           description: 'Move annotation start earlier',
@@ -294,14 +312,14 @@ export function useAnnotationKeyboardControls({
         playActive: { action: playActiveAnnotation, description: 'Play selected annotation' },
       }),
     ],
-    [reserved, moveStartBoundary, moveEndBoundary, playActiveAnnotation]
+    [reserved, bindings, moveStartBoundary, moveEndBoundary, playActiveAnnotation]
   );
 
   // Navigation shortcuts (always active when enabled and there are annotations)
   const navigationShortcuts = useMemo(
     () => [
       ...reserved,
-      ...bindShortcuts(DEFAULT_ANNOTATION_SHORTCUTS, {
+      ...bindShortcuts(bindings, {
         selectPrevious: { action: selectPrevious, description: 'Select previous annotation' },
         selectNext: { action: selectNext, description: 'Select next annotation' },
         selectFirst: { action: selectFirst, description: 'Select first annotation' },
@@ -309,7 +327,7 @@ export function useAnnotationKeyboardControls({
         clearSelection: { action: clearSelection, description: 'Deselect annotation' },
       }),
     ],
-    [reserved, selectPrevious, selectNext, selectFirst, selectLast, clearSelection]
+    [reserved, bindings, selectPrevious, selectNext, selectFirst, selectLast, clearSelection]
   );
 
   // Active annotation shortcuts only work when an annotation is selected

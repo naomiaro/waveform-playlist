@@ -12,6 +12,7 @@ import type { AudioClip, ClipTrack, KeyboardShortcut } from '@waveform-playlist/
 import { renderWithArrangement } from './helpers/arrangementProvider';
 import type { ArrangementRender } from './helpers/arrangementProvider';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts';
+import type { KeyboardShortcutsProps } from '../components/KeyboardShortcuts';
 import { useEditorControls, usePlaybackControls, useTimeline } from '../contexts/providerContexts';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
@@ -47,7 +48,10 @@ const Probe: React.FC = () => {
 };
 
 /** Mount with every preset on, the playhead inside the selected track's clip. */
-async function mount(additionalShortcuts?: KeyboardShortcut[]): Promise<ArrangementRender> {
+async function mount(
+  additionalShortcuts?: KeyboardShortcut[],
+  remaps: Partial<KeyboardShortcutsProps> = {}
+): Promise<ArrangementRender> {
   const view = renderWithArrangement([TRACK], {
     children: (
       <>
@@ -56,6 +60,7 @@ async function mount(additionalShortcuts?: KeyboardShortcut[]): Promise<Arrangem
           clipSplitting
           undo
           {...(additionalShortcuts ? { additionalShortcuts } : {})}
+          {...remaps}
         />
         <Probe />
       </>
@@ -184,5 +189,52 @@ describe("<KeyboardShortcuts>: the app's shortcuts come first (#823)", () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
     expect(playCalls(view)).toBe(0);
+  });
+});
+
+describe('<KeyboardShortcuts>: the built-in keys can be remapped', () => {
+  it('a remapped action has the new key in place of its default; the others keep theirs', async () => {
+    const view = await mount(undefined, {
+      splittingShortcuts: { splitAtPlayhead: { key: 'x' } },
+      playbackShortcuts: { playPause: { key: 'p' } },
+    });
+    press('s');
+    expect(clipCount(view)).toBe(1);
+    expect(press(' ').defaultPrevented).toBe(false);
+    // Exact, like every binding.
+    press('x', { metaKey: true });
+    expect(clipCount(view)).toBe(1);
+    press('x');
+    expect(clipCount(view)).toBe(2);
+    // Undo was not remapped.
+    press('z', { metaKey: true });
+    expect(clipCount(view)).toBe(1);
+    press('p');
+    await waitFor(() => expect(playCalls(view)).toBe(1));
+  });
+
+  it('a remapped undo that names neither Ctrl nor Cmd runs with either; redo keeps Shift', async () => {
+    const view = await mount(undefined, {
+      undoShortcuts: { undo: { key: 'u' }, redo: { key: 'u' } },
+    });
+    press('s');
+    expect(clipCount(view)).toBe(2);
+    press('z', { metaKey: true });
+    press('u');
+    expect(clipCount(view)).toBe(2);
+    press('u', { ctrlKey: true });
+    expect(clipCount(view)).toBe(1);
+    press('U', { metaKey: true, shiftKey: true });
+    expect(clipCount(view)).toBe(2);
+    press('u', { metaKey: true });
+    expect(clipCount(view)).toBe(1);
+  });
+
+  it('null is no remap', async () => {
+    const view = await mount(undefined, { splittingShortcuts: null, undoShortcuts: null });
+    press('s');
+    expect(clipCount(view)).toBe(2);
+    press('z', { ctrlKey: true });
+    expect(clipCount(view)).toBe(1);
   });
 });

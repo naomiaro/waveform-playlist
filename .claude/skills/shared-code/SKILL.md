@@ -70,8 +70,9 @@ wrong, not that the twin is missing.
 | a framework-free half of a feature package | `@dawcore/<feature>` with the React wrapper depending on it | `@dawcore/spectrogram` (`@dawcore/midi` is framework-free with no wrapper) |
 
 - **Data plus one small function, not a framework.** Shared keys are a
-  `Record<action, KeyBinding[]>` and `bindShortcuts(bindings, handlers)`; each
-  editor still owns its handlers, its listener and its remapping.
+  set of bindings per action (`ShortcutBindings<action>`) and `bindShortcuts(bindings, handlers)`; each
+  editor still owns its handlers and its listener. The remap is shared too
+  (`remapBindings`): both editors take the same maps under the same names.
 - **No re-export to save an import** (root `CLAUDE.md`, "No Cross-Package
   Re-Exports"): both editors import the name from the package that owns it.
 - **A new export is public API.** Name it in the design message, check the

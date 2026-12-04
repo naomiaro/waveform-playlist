@@ -442,7 +442,7 @@ Add `<daw-keyboard-shortcuts>` as a child of `<daw-editor>`:
 
 During a clip move or trim, or a track-reorder drag, undo and redo do nothing (the keys and `editor.undo()` / `redo()`), and Escape only cancels the drag: it does not also stop playback.
 
-No preset runs with Ctrl, Cmd or Alt held: Cmd+S, Ctrl+0 or Alt+Space stay the browser's. Space and S also do nothing with Shift; Escape still stops with Shift held. They are the same bindings React's `<KeyboardShortcuts>` uses (`DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS`, `DEFAULT_UNDO_SHORTCUTS` in `@waveform-playlist/core`).
+Space, Escape, `0` and S do not run with Ctrl, Cmd or Alt held: Cmd+S, Ctrl+0 or Alt+Space stay the browser's. Space and S also do nothing with Shift; Escape still stops with Shift held. Undo and redo are exactly Ctrl+Z / Cmd+Z (redo with Shift). They are the same bindings React's `<KeyboardShortcuts>` uses (`DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS`, `DEFAULT_UNDO_SHORTCUTS` in `@waveform-playlist/core`).
 
 Custom shortcuts via JS properties: `playbackShortcuts`, `splittingShortcuts`, `undoShortcuts` (another key for a preset's action) and `customShortcuts` (your own actions). A binding runs only on its exact Ctrl, Cmd (`metaKey`) and Alt state: `{ key: 'k' }` is K alone (in `undoShortcuts`, a binding that names neither Ctrl nor Cmd runs with either of them). Shift left unset matches either state. `customShortcuts` are matched before the presets and before the keys of `<daw-annotation-track keyboard-controls>`, so one on a built-in combination runs in its place.
 
@@ -669,15 +669,19 @@ Breaking changes to `@dawcore/components` made by #823, #1072, #1050, #983, #980
 
 A modifier a binding left unset used to match any state. The presets of `<daw-keyboard-shortcuts>` named `ctrlKey: false` and `metaKey: false` themselves, but a binding of yours did not: `customShortcuts = [{ key: 'k', action }]`, `playbackShortcuts = { playPause: { key: 'p' } }` and `<daw-annotation-track>`'s `annotationShortcuts = { playActive: { key: 'p' } }` also ran on Cmd+K / Cmd+P and prevented the browser's own shortcut. Now Ctrl, Cmd (`metaKey`) and Alt are exact: `true` must be held, unset or `false` must not be. Shift is exact only when named (unset matches either state, as before). The presets changed with it: Space, Escape and `0` no longer run with Alt held, Space and S no longer with Shift, the annotation keys no longer with Alt, and undo and redo no longer with Alt or with both Ctrl and Cmd held. A modifier set to `null` reads as not given (such a binding used to match nothing).
 
-`customShortcuts` used to come after the presets, where the first match wins, so one on a preset's key never ran. Now they are matched first: yours runs and the preset on the same combination does not. The same goes for the keys of `<daw-annotation-track keyboard-controls>`. It used to take a key before your shortcut saw it (the arrows, Home and End always; Escape, Enter and the bracket keys with an annotation selected), and now leaves a combination that a connected `<daw-keyboard-shortcuts>` has in `customShortcuts`. `shortcuts` (the read-only list) has yours first.
+`customShortcuts` used to come after the presets, where the first match wins, so one on a preset's key never ran. Now they are matched first: yours runs and the preset on the same combination does not. The same goes for the keys of `<daw-annotation-track keyboard-controls>`. It used to take a key before your shortcut saw it (the arrows, Home and End always; Escape and Enter with an annotation selected; the bracket keys with one selected on an `editable` track), and now leaves a combination that a connected `<daw-keyboard-shortcuts>` has in `customShortcuts`. `shortcuts` (the read-only list) has yours first.
 
-**Find:** bindings that name no modifier and were meant to run with one held; custom shortcuts on a preset's key.
+**Find:** bindings that name no modifier and were meant to run with one held; custom shortcuts on a preset's key or on an annotation key.
 
 ```bash
 grep -rnE "customShortcuts|playbackShortcuts|splittingShortcuts|undoShortcuts|annotationShortcuts" src
 ```
 
 **Replace with:** one binding per combination. A remap takes one binding per action, so a second combination for a preset's action goes in `customShortcuts`. An `undoShortcuts` remap that names neither Ctrl nor Cmd still runs with either, and now with nothing else held (not with Alt, not with both).
+
+The types `PlaybackShortcutMap`, `SplittingShortcutMap` and `UndoShortcutMap` are exported from `@waveform-playlist/core` and no longer from `@dawcore/components` (React's `<KeyboardShortcuts>` takes the same maps): change the import. `DEFAULT_ANNOTATION_SHORTCUTS` (`@waveform-playlist/core`) is frozen and typed read-only: code that changed it in place now throws; pass `annotationShortcuts` instead.
+
+A character your layout types with Option or AltGr reports Alt as held (AltGr: Ctrl and Alt), so a binding that names no Alt does not match it. On a German layout that is `[`, `]`, `{` and `}`: remap those four with `annotationShortcuts`. Layout-independent bindings are [issue #730](https://github.com/naomiaro/waveform-playlist/issues/730). (The matcher was run with such an event; no real layout was.)
 
 ```js
 // Before: ran on K, Ctrl+K, Cmd+K and Alt+K

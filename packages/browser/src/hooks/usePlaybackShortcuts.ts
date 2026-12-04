@@ -5,8 +5,8 @@ import {
   useWebAudioProviderOnly,
 } from '../contexts/providerContexts';
 import { usePlayFromSelectionOrCursor } from './usePlayFromSelectionOrCursor';
-import { DEFAULT_PLAYBACK_SHORTCUTS, bindShortcuts } from '@waveform-playlist/core';
-import type { KeyboardShortcut } from '@waveform-playlist/core';
+import { DEFAULT_PLAYBACK_SHORTCUTS, bindShortcuts, remapBindings } from '@waveform-playlist/core';
+import type { KeyboardShortcut, PlaybackShortcutMap } from '@waveform-playlist/core';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 
 export interface UsePlaybackShortcutsOptions {
@@ -19,6 +19,12 @@ export interface UsePlaybackShortcutsOptions {
    * One on the same key combination as a default runs in its place.
    */
   additionalShortcuts?: KeyboardShortcut[];
+  /**
+   * Other keys for the default actions: one binding per action
+   * (`{ playPause: { key: 'p' } }`). A remapped action has that binding in
+   * place of its default key; the others keep theirs.
+   */
+  playbackShortcuts?: PlaybackShortcutMap | null;
   /**
    * Override default shortcuts. If provided, only these shortcuts will be used.
    */
@@ -68,7 +74,12 @@ export interface UsePlaybackShortcutsReturn {
 export const usePlaybackShortcuts = (
   options: UsePlaybackShortcutsOptions = {}
 ): UsePlaybackShortcutsReturn => {
-  const { enabled = true, additionalShortcuts = [], shortcuts: overrideShortcuts } = options;
+  const {
+    enabled = true,
+    additionalShortcuts = [],
+    playbackShortcuts,
+    shortcuts: overrideShortcuts,
+  } = options;
 
   // The keys act on the whole window, so this hook is not for a page that may
   // hold several single-track players (maintainer's decision, #688).
@@ -108,11 +119,14 @@ export const usePlaybackShortcuts = (
 
   // The default playback shortcuts: core's bindings, the same keys as
   // <daw-keyboard-shortcuts playback>.
-  const defaultShortcuts = bindShortcuts(DEFAULT_PLAYBACK_SHORTCUTS, {
-    playPause: { action: togglePlayPause, description: 'Play/Pause' },
-    stop: { action: stopPlayback, description: 'Stop' },
-    rewindToStart: { action: rewindToStart, description: 'Rewind to start' },
-  });
+  const defaultShortcuts = bindShortcuts(
+    remapBindings(DEFAULT_PLAYBACK_SHORTCUTS, playbackShortcuts),
+    {
+      playPause: { action: togglePlayPause, description: 'Play/Pause' },
+      stop: { action: stopPlayback, description: 'Stop' },
+      rewindToStart: { action: rewindToStart, description: 'Rewind to start' },
+    }
+  );
 
   // Override shortcuts if provided. Otherwise the additional ones come first:
   // the first match runs, so an additional shortcut on a default's own

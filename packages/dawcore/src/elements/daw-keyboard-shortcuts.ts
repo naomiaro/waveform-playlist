@@ -3,48 +3,20 @@ import { customElement, property } from 'lit/decorators.js';
 import {
   DEFAULT_PLAYBACK_SHORTCUTS,
   DEFAULT_SPLITTING_SHORTCUTS,
-  DEFAULT_UNDO_SHORTCUTS,
   bindShortcuts,
   handleKeyboardEvent,
+  remapBindings,
+  remapUndoBindings,
 } from '@waveform-playlist/core';
 import { editorNotDefinedYet, hostEditorOf, whenEditorDefined } from '../utils/host-editor';
 import { registerCustomShortcutSource } from '../interactions/custom-shortcuts';
-import type { KeyBinding, KeyboardShortcut } from '@waveform-playlist/core';
+import type {
+  KeyboardShortcut,
+  PlaybackShortcutMap,
+  SplittingShortcutMap,
+  UndoShortcutMap,
+} from '@waveform-playlist/core';
 import type { DawEditorElement } from './daw-editor';
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-export interface PlaybackShortcutMap {
-  playPause?: KeyBinding;
-  stop?: KeyBinding;
-  rewindToStart?: KeyBinding;
-}
-
-export interface SplittingShortcutMap {
-  splitAtPlayhead?: KeyBinding;
-}
-
-export interface UndoShortcutMap {
-  undo?: KeyBinding;
-  redo?: KeyBinding;
-}
-
-/**
- * The bindings of a remapped undo or redo. One that names neither Ctrl nor
- * Meta is the key with either (Ctrl+key on Windows and Linux, Cmd+key on a
- * Mac), and with the action's own Shift when it names none; one that names
- * either is taken as written.
- */
-function undoRemap(binding: KeyBinding, shiftKey: boolean): KeyBinding[] {
-  if (binding.ctrlKey != null || binding.metaKey != null) return [binding];
-  const shift = binding.shiftKey == null ? { shiftKey } : {};
-  return [
-    { ...binding, ctrlKey: true, ...shift },
-    { ...binding, metaKey: true, ...shift },
-  ];
-}
 
 // ---------------------------------------------------------------------------
 // Element
@@ -110,7 +82,8 @@ export class DawKeyboardShortcutsElement extends LitElement {
     return this._customShortcuts;
   }
   set customShortcuts(value: KeyboardShortcut[]) {
-    this._customShortcuts = value;
+    // `null` from plain JavaScript is "not given", as for the remap maps.
+    this._customShortcuts = value ?? [];
     this._cachedShortcuts = null;
   }
 
@@ -202,57 +175,34 @@ export class DawKeyboardShortcutsElement extends LitElement {
 
     // The presets are core's bindings, the same keys as React's
     // <KeyboardShortcuts>. A remapped action has the binding the page gave in
-    // place of its defaults (undo and redo: `undoRemap`).
+    // place of its defaults (core's `remapBindings`, `remapUndoBindings`).
     if (this.playback) {
-      const map = this.playbackShortcuts;
       result.push(
-        ...bindShortcuts(
-          {
-            playPause: map?.playPause ? [map.playPause] : DEFAULT_PLAYBACK_SHORTCUTS.playPause,
-            stop: map?.stop ? [map.stop] : DEFAULT_PLAYBACK_SHORTCUTS.stop,
-            rewindToStart: map?.rewindToStart
-              ? [map.rewindToStart]
-              : DEFAULT_PLAYBACK_SHORTCUTS.rewindToStart,
-          },
-          {
-            playPause: { action: () => editor.togglePlayPause(), description: 'Play/Pause' },
-            stop: { action: () => editor.stop(), description: 'Stop' },
-            rewindToStart: { action: () => editor.seekTo(0), description: 'Rewind to start' },
-          }
-        )
+        ...bindShortcuts(remapBindings(DEFAULT_PLAYBACK_SHORTCUTS, this.playbackShortcuts), {
+          playPause: { action: () => editor.togglePlayPause(), description: 'Play/Pause' },
+          stop: { action: () => editor.stop(), description: 'Stop' },
+          rewindToStart: { action: () => editor.seekTo(0), description: 'Rewind to start' },
+        })
       );
     }
 
     if (this.splitting) {
-      const remap = this.splittingShortcuts?.splitAtPlayhead;
       result.push(
-        ...bindShortcuts(
-          {
-            splitAtPlayhead: remap ? [remap] : DEFAULT_SPLITTING_SHORTCUTS.splitAtPlayhead,
+        ...bindShortcuts(remapBindings(DEFAULT_SPLITTING_SHORTCUTS, this.splittingShortcuts), {
+          splitAtPlayhead: {
+            action: () => editor.splitAtPlayhead(),
+            description: 'Split at playhead',
           },
-          {
-            splitAtPlayhead: {
-              action: () => editor.splitAtPlayhead(),
-              description: 'Split at playhead',
-            },
-          }
-        )
+        })
       );
     }
 
     if (this.undo) {
-      const map = this.undoShortcuts;
       result.push(
-        ...bindShortcuts(
-          {
-            undo: map?.undo ? undoRemap(map.undo, false) : DEFAULT_UNDO_SHORTCUTS.undo,
-            redo: map?.redo ? undoRemap(map.redo, true) : DEFAULT_UNDO_SHORTCUTS.redo,
-          },
-          {
-            undo: { action: () => editor.undo(), description: 'Undo' },
-            redo: { action: () => editor.redo(), description: 'Redo' },
-          }
-        )
+        ...bindShortcuts(remapUndoBindings(this.undoShortcuts), {
+          undo: { action: () => editor.undo(), description: 'Undo' },
+          redo: { action: () => editor.redo(), description: 'Redo' },
+        })
       );
     }
 

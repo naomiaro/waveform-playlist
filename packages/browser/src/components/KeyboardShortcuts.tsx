@@ -1,10 +1,17 @@
 import React from 'react';
 import {
   DEFAULT_SPLITTING_SHORTCUTS,
-  DEFAULT_UNDO_SHORTCUTS,
   bindShortcuts,
+  remapBindings,
+  remapUndoBindings,
 } from '@waveform-playlist/core';
-import type { KeyboardShortcut } from '@waveform-playlist/core';
+import type {
+  AnnotationShortcutMap,
+  KeyboardShortcut,
+  PlaybackShortcutMap,
+  SplittingShortcutMap,
+  UndoShortcutMap,
+} from '@waveform-playlist/core';
 import { usePlaybackShortcuts } from '../hooks/usePlaybackShortcuts';
 import { useClipSplitting } from '../hooks/useClipSplitting';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
@@ -32,6 +39,22 @@ export interface KeyboardShortcutsProps {
    * included.
    */
   additionalShortcuts?: KeyboardShortcut[];
+  /**
+   * Other keys for the built-in actions, one binding per action. A remapped
+   * action has that binding in place of its default keys; the others keep
+   * theirs. `{ playPause: { key: 'p' } }`.
+   */
+  playbackShortcuts?: PlaybackShortcutMap | null;
+  /** `{ splitAtPlayhead: { key: 'x' } }`. */
+  splittingShortcuts?: SplittingShortcutMap | null;
+  /**
+   * `{ undo: { key: 'u' } }`. A binding that names neither Ctrl nor Cmd runs
+   * with either, and with the action's own Shift (redo: held) unless it names
+   * one.
+   */
+  undoShortcuts?: UndoShortcutMap | null;
+  /** `{ moveStartEarlier: { key: ',' } }`. */
+  annotationShortcuts?: AnnotationShortcutMap | null;
 }
 
 const NO_SHORTCUTS: KeyboardShortcut[] = [];
@@ -54,6 +77,10 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
   annotations = false,
   undo: undoEnabled = false,
   additionalShortcuts = NO_SHORTCUTS,
+  playbackShortcuts,
+  splittingShortcuts,
+  undoShortcuts,
+  annotationShortcuts,
 }) => {
   const { duration } = useTimeline();
   const { annotations: annotationList } = useAnnotations();
@@ -71,12 +98,12 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
   const allAdditional: KeyboardShortcut[] = [
     ...additionalShortcuts,
     ...(clipSplitting
-      ? bindShortcuts(DEFAULT_SPLITTING_SHORTCUTS, {
+      ? bindShortcuts(remapBindings(DEFAULT_SPLITTING_SHORTCUTS, splittingShortcuts), {
           splitAtPlayhead: { action: splitClipAtPlayhead, description: 'Split clip at playhead' },
         })
       : []),
     ...(undoEnabled
-      ? bindShortcuts(DEFAULT_UNDO_SHORTCUTS, {
+      ? bindShortcuts(remapUndoBindings(undoShortcuts), {
           undo: { action: undo, description: 'Undo' },
           redo: { action: redo, description: 'Redo' },
         })
@@ -86,7 +113,9 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
   // Playback shortcuts (or just additional if playback is off)
   usePlaybackShortcuts({
     enabled: playback || allAdditional.length > 0,
-    ...(playback ? { additionalShortcuts: allAdditional } : { shortcuts: allAdditional }),
+    ...(playback
+      ? { additionalShortcuts: allAdditional, playbackShortcuts }
+      : { shortcuts: allAdditional }),
   });
 
   // Annotation keyboard controls
@@ -101,6 +130,7 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
     onPlay: play,
     enabled: annotations && annotationList.length > 0,
     reservedBindings: additionalShortcuts,
+    shortcuts: annotationShortcuts,
   });
 
   return null;

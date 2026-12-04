@@ -6,6 +6,8 @@ import {
   DEFAULT_UNDO_SHORTCUTS,
   bindShortcuts,
   keyBindingOf,
+  remapBindings,
+  remapUndoBindings,
 } from '../shortcuts';
 import { DEFAULT_ANNOTATION_SHORTCUTS } from '../annotations/shortcuts';
 import { handleKeyboardEvent, matchesKeyBinding } from '../keyboard';
@@ -115,6 +117,7 @@ describe('the default sets are shared, so they are frozen', () => {
     ['playback', DEFAULT_PLAYBACK_SHORTCUTS],
     ['splitting', DEFAULT_SPLITTING_SHORTCUTS],
     ['undo', DEFAULT_UNDO_SHORTCUTS],
+    ['annotation', DEFAULT_ANNOTATION_SHORTCUTS],
   ] as const)('the %s set, its lists and its bindings', (_name, set) => {
     expect(Object.isFrozen(set)).toBe(true);
     for (const list of Object.values(set) as (readonly KeyBinding[])[]) {
@@ -131,10 +134,17 @@ describe('keyBindingOf', () => {
       ctrlKey: true,
       shiftKey: false,
       metaKey: null,
+      altKey: null,
       preventDefault: false,
       action: () => {},
     } as unknown as KeyBinding;
-    expect(keyBindingOf(loose)).toEqual({ key: 'k', ctrlKey: true, shiftKey: false });
+    const picked = keyBindingOf(loose);
+    expect(picked).toEqual({ key: 'k', ctrlKey: true, shiftKey: false });
+    // A null modifier is left out, not copied.
+    expect(Object.keys(picked).sort()).toEqual(['ctrlKey', 'key', 'shiftKey']);
+    expect(Object.keys(keyBindingOf({ key: 'k', ctrlKey: null } as unknown as KeyBinding))).toEqual(
+      ['key']
+    );
   });
 
   it('a shortcut made by bindShortcuts carries no field of the binding but those', () => {
@@ -145,5 +155,59 @@ describe('keyBindingOf', () => {
     const event = ev('k', { cancelable: true });
     handleKeyboardEvent(event, [shortcut], true);
     expect(event.defaultPrevented).toBe(true);
+  });
+});
+
+describe('remapBindings', () => {
+  it('no remap is the defaults themselves', () => {
+    expect(remapBindings(DEFAULT_PLAYBACK_SHORTCUTS, null)).toBe(DEFAULT_PLAYBACK_SHORTCUTS);
+    expect(remapBindings(DEFAULT_PLAYBACK_SHORTCUTS, undefined)).toBe(DEFAULT_PLAYBACK_SHORTCUTS);
+  });
+
+  it('a remapped action has the one binding given; the others keep their defaults', () => {
+    const loose = { key: 'x', preventDefault: false } as unknown as KeyBinding;
+    const bindings = remapBindings(DEFAULT_PLAYBACK_SHORTCUTS, { stop: loose, playPause: null });
+    expect(bindings.stop).toEqual([{ key: 'x' }]);
+    expect(bindings.playPause).toBe(DEFAULT_PLAYBACK_SHORTCUTS.playPause);
+    expect(bindings.rewindToStart).toBe(DEFAULT_PLAYBACK_SHORTCUTS.rewindToStart);
+    expect(matchesAny(bindings.stop, ev('Escape'))).toBe(false);
+  });
+
+  it('replaces every default binding of an action that has two', () => {
+    const bindings = remapBindings(DEFAULT_ANNOTATION_SHORTCUTS, { selectNext: { key: 'j' } });
+    expect(matchesAny(bindings.selectNext, ev('j'))).toBe(true);
+    expect(matchesAny(bindings.selectNext, ev('ArrowDown'))).toBe(false);
+    expect(matchesAny(bindings.selectNext, ev('ArrowRight'))).toBe(false);
+    expect(matchesAny(bindings.selectPrevious, ev('ArrowUp'))).toBe(true);
+  });
+});
+
+describe('remapUndoBindings', () => {
+  it('no remap is Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z', () => {
+    expect(remapUndoBindings(null)).toEqual(DEFAULT_UNDO_SHORTCUTS);
+  });
+
+  it('a binding that names neither Ctrl nor Cmd runs with either, and with its own Shift', () => {
+    const { undo, redo } = remapUndoBindings({ undo: { key: 'u' }, redo: { key: 'u' } });
+    expect(matchesAny(undo, ev('u', { ctrlKey: true }))).toBe(true);
+    expect(matchesAny(undo, ev('u', { metaKey: true }))).toBe(true);
+    expect(matchesAny(undo, ev('u'))).toBe(false);
+    expect(matchesAny(undo, ev('U', { metaKey: true, shiftKey: true }))).toBe(false);
+    expect(matchesAny(redo, ev('U', { metaKey: true, shiftKey: true }))).toBe(true);
+    expect(matchesAny(redo, ev('u', { metaKey: true }))).toBe(false);
+  });
+
+  it('a binding that names Ctrl or Cmd is taken as written', () => {
+    const { undo } = remapUndoBindings({ undo: { key: 'u', ctrlKey: true } });
+    expect(undo).toEqual([{ key: 'u', ctrlKey: true }]);
+    expect(matchesAny(undo, ev('u', { metaKey: true }))).toBe(false);
+    // Shift is not named, so either state.
+    expect(matchesAny(undo, ev('U', { ctrlKey: true, shiftKey: true }))).toBe(true);
+  });
+
+  it('keeps a Shift the binding names', () => {
+    const { undo } = remapUndoBindings({ undo: { key: 'u', shiftKey: true } });
+    expect(matchesAny(undo, ev('U', { ctrlKey: true, shiftKey: true }))).toBe(true);
+    expect(matchesAny(undo, ev('u', { ctrlKey: true }))).toBe(false);
   });
 });

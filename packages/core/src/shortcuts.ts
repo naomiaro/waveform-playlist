@@ -85,3 +85,56 @@ export function bindShortcuts<Action extends string>(
     }));
   });
 }
+
+/**
+ * A remap of a set of bindings: one binding per action. An action that is left
+ * out (or `null`) keeps its default bindings; a remapped action has the one
+ * binding given in place of all of them.
+ */
+export type PlaybackShortcutMap = Partial<Record<PlaybackShortcutAction, KeyBinding>>;
+export type SplittingShortcutMap = Partial<Record<SplittingShortcutAction, KeyBinding>>;
+export type UndoShortcutMap = Partial<Record<UndoShortcutAction, KeyBinding>>;
+
+/**
+ * A set of bindings with a remap applied: the default bindings of each action
+ * the remap does not name, and the remap's binding alone for each it does.
+ * No remap (`null`, `undefined`) gives the defaults themselves.
+ */
+export function remapBindings<Action extends string>(
+  defaults: ShortcutBindings<Action>,
+  remap: Partial<Record<Action, KeyBinding | null>> | null | undefined
+): ShortcutBindings<Action> {
+  if (remap == null) return defaults;
+  const result = {} as Record<Action, readonly Readonly<KeyBinding>[]>;
+  for (const name of Object.keys(defaults) as Action[]) {
+    const given = remap[name];
+    result[name] = given ? [keyBindingOf(given)] : defaults[name];
+  }
+  return result;
+}
+
+/**
+ * The bindings of a remapped undo or redo. One that names neither Ctrl nor
+ * Meta is the key with either (Ctrl+key on Windows and Linux, Cmd+key on a
+ * Mac), and with the action's own Shift when it names none; one that names
+ * either is taken as written.
+ */
+function undoRemap(given: KeyBinding, shiftKey: boolean): KeyBinding[] {
+  const binding = keyBindingOf(given);
+  if (binding.ctrlKey != null || binding.metaKey != null) return [binding];
+  const shift = binding.shiftKey == null ? { shiftKey } : {};
+  return [
+    { ...binding, ctrlKey: true, ...shift },
+    { ...binding, metaKey: true, ...shift },
+  ];
+}
+
+/** The undo and redo bindings with a remap applied (see `UndoShortcutMap`). */
+export function remapUndoBindings(
+  remap: UndoShortcutMap | null | undefined
+): ShortcutBindings<UndoShortcutAction> {
+  return {
+    undo: remap?.undo ? undoRemap(remap.undo, false) : DEFAULT_UNDO_SHORTCUTS.undo,
+    redo: remap?.redo ? undoRemap(remap.redo, true) : DEFAULT_UNDO_SHORTCUTS.redo,
+  };
+}

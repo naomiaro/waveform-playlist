@@ -1577,6 +1577,8 @@ function useAnnotationKeyboardControls(options: {
   /** Key combinations the app's own shortcuts use: an annotation key leaves a matching key
    *  press alone. <KeyboardShortcuts> passes its additionalShortcuts. */
   reservedBindings?: readonly KeyBinding[];
+  /** Another key per annotation action; a remapped action loses its default keys. */
+  shortcuts?: AnnotationShortcutMap | null;
   /** A navigation key (arrows, Home, End), or a call of a returned select… function, centres
    *  the annotation it selects (as far as the scroll range allows) when it is not fully in
    *  view; a call of the returned scrollToAnnotation(id) scrolls the same way. Nothing else
@@ -2643,7 +2645,7 @@ type ShortcutBindings<Action extends string> = Readonly<Record<Action, readonly 
 const DEFAULT_PLAYBACK_SHORTCUTS: ShortcutBindings<PlaybackShortcutAction>;   // Space, Escape, 0. Frozen.
 const DEFAULT_SPLITTING_SHORTCUTS: ShortcutBindings<SplittingShortcutAction>; // S. Frozen.
 const DEFAULT_UNDO_SHORTCUTS: ShortcutBindings<UndoShortcutAction>;           // Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z. Frozen.
-const DEFAULT_ANNOTATION_SHORTCUTS: Record<AnnotationShortcutAction, KeyBinding[]>;
+const DEFAULT_ANNOTATION_SHORTCUTS: ShortcutBindings<AnnotationShortcutAction>; // Frozen.
 interface ShortcutHandler {
   action: () => void;
   description?: string;
@@ -2656,6 +2658,20 @@ function bindShortcuts<Action extends string>(
 ): KeyboardShortcut[];
 // The key and the modifiers a binding names (null or not given: left out), nothing else it carries.
 function keyBindingOf(binding: Readonly<KeyBinding>): KeyBinding;
+// A remap: one binding per action. An action left out (or null) keeps its default bindings; a
+// remapped action has the one binding in place of all of them. Taken by <KeyboardShortcuts>,
+// usePlaybackShortcuts, useAnnotationKeyboardControls, <daw-keyboard-shortcuts>, <daw-annotation-track>.
+type PlaybackShortcutMap = Partial<Record<PlaybackShortcutAction, KeyBinding>>;
+type SplittingShortcutMap = Partial<Record<SplittingShortcutAction, KeyBinding>>;
+type UndoShortcutMap = Partial<Record<UndoShortcutAction, KeyBinding>>;
+interface AnnotationShortcutMap { /* one optional KeyBinding per AnnotationShortcutAction */ }
+function remapBindings<Action extends string>(
+  defaults: ShortcutBindings<Action>,
+  remap: Partial<Record<Action, KeyBinding | null>> | null | undefined
+): ShortcutBindings<Action>; // no remap: the defaults themselves
+// Undo and redo: a binding that names neither Ctrl nor Meta is the key with either, and with the
+// action's own Shift (redo: held) when it names none; one that names either is taken as written.
+function remapUndoBindings(remap: UndoShortcutMap | null | undefined): ShortcutBindings<UndoShortcutAction>;
 
 function usePlaybackShortcuts(options?: UsePlaybackShortcutsOptions): UsePlaybackShortcutsReturn;
 // WebAudioProvider only: throws when the nearest playlist provider is MediaElementProvider.
@@ -3261,6 +3277,10 @@ interface KeyboardShortcutsProps {
   annotations?: boolean;               // Default: false — arrow nav, boundary editing, Enter to play
   undo?: boolean;                      // Default: false — Cmd/Ctrl+Z (undo), Cmd/Ctrl+Shift+Z (redo)
   additionalShortcuts?: KeyboardShortcut[];  // Matched BEFORE every built-in key (playback, split, undo, annotations): one on the same combination runs in its place
+  playbackShortcuts?: PlaybackShortcutMap | null;     // Another key per action; a remapped action loses its default key
+  splittingShortcuts?: SplittingShortcutMap | null;
+  undoShortcuts?: UndoShortcutMap | null;             // Neither Ctrl nor Cmd named: runs with either
+  annotationShortcuts?: AnnotationShortcutMap | null;
 }
 ```
 

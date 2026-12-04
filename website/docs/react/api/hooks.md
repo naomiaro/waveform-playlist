@@ -2304,6 +2304,7 @@ function usePlaybackShortcuts(options?: UsePlaybackShortcutsOptions): {
 interface UsePlaybackShortcutsOptions {
   enabled?: boolean;              // Enable shortcuts (default: true)
   additionalShortcuts?: KeyboardShortcut[];  // Your own shortcuts, matched before the defaults
+  playbackShortcuts?: PlaybackShortcutMap | null; // Another key per default action: { playPause: { key: 'p' } }
   shortcuts?: KeyboardShortcut[]; // Override all shortcuts
 }
 ```
