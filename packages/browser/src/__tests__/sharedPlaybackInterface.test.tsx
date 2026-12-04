@@ -206,7 +206,7 @@ const SHARED_FIELDS: Record<keyof typeof SHARED, string[]> = {
   isPlaying: ['isPlaying'],
   currentTime: ['currentTime'],
   selection: ['selectionEnd', 'selectionStart'],
-  activeAnnotation: ['activeAnnotationId'],
+  activeAnnotation: ['activeAnnotationId', 'playingAnnotationId'],
   annotations: ['annotations'],
   annotationOptions: ['continuousPlay', 'editable', 'linkEndpoints'],
   controls: [

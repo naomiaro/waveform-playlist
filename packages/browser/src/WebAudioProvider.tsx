@@ -135,7 +135,6 @@ import {
   RecordingTrackContext,
   TrimPreviewPeaksContext,
   UndoRedoContext,
-  type ActiveAnnotationContextValue,
   type CurrentTimeContextValue,
   type EditorControlsContextValue,
   type EngineRefsContextValue,
@@ -312,9 +311,12 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     getAnnotations,
     annotationLookup,
     annotationPreview,
-    activeAnnotationId,
-    activeAnnotationIdRef,
     setActiveAnnotationId,
+    playingAnnotationIdRef,
+    setPlayingAnnotationId,
+    playEndsWithAnnotationRef,
+    annotationPlaybackStopped,
+    activeAnnotationValue,
     continuousPlay,
     continuousPlayRef,
     setContinuousPlay,
@@ -677,8 +679,9 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       }
       setCurrentTimeRefs(stoppedAt);
       setCurrentTime(stoppedAt);
+      annotationPlaybackStopped();
     },
-    [stopAnimationFrameLoop, setCurrentTimeRefs]
+    [stopAnimationFrameLoop, setCurrentTimeRefs, annotationPlaybackStopped]
   );
 
   // What a new engine is given and how the provider follows it. The hooks
@@ -728,30 +731,30 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       };
       runFrameCallbacks(frameData);
 
-      // Annotations. Playing the selection takes continuous play out of the
-      // picture: playback is not cut at annotation boundaries, whichever way
-      // the toggle is set, and the active annotation still follows the
-      // playhead. On the frame that reaches a bounded play's end the
-      // highlight is held: the end check below stops there, and it must not
-      // move on to the next annotation first.
-      const activeAnnotationEnded = followAnnotations({
+      // Annotations. The playing highlight follows the playhead; the
+      // selection is the user's and is not written here (#1080). Only a play
+      // of an annotation (`playAnnotation`) with continuous play off ends at
+      // an annotation's end: any other play is not cut at annotation
+      // boundaries. Continuous play is read on each frame, so switching it on
+      // takes that end away before the reschedule effect has run.
+      const playedAnnotationEnded = followAnnotations({
         annotations: getAnnotations(),
         lookup: annotationLookup,
         time,
-        activeId: activeAnnotationIdRef.current,
-        followOnly: continuousPlayRef.current || isSelectionPlayRef.current,
-        holdHighlight: playbackEndTimeRef.current !== null && time >= playbackEndTimeRef.current,
-        setActiveAnnotationId,
+        playingId: playingAnnotationIdRef.current,
+        endsWithId: continuousPlayRef.current ? null : playEndsWithAnnotationRef.current,
+        setPlayingAnnotationId,
       });
-      if (activeAnnotationEnded) {
-        // Continuous play off: stop at the end of the active annotation and
-        // return the cursor to where playback started.
+      if (playedAnnotationEnded) {
+        // Stop at the end of the annotation that was played and return the
+        // cursor to where playback started.
         if (engineRef.current) {
           engineRef.current.stop();
         }
         setIsPlaying(false);
         setCurrentTimeRefs(playStartPositionRef.current);
         setCurrentTime(playStartPositionRef.current);
+        annotationPlaybackStopped();
         return;
       }
 
@@ -778,6 +781,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
         setCurrentTimeRefs(endCursor);
         setCurrentTime(endCursor);
         playbackEndTimeRef.current = null; // Clear the end time
+        annotationPlaybackStopped();
         return;
       }
 
@@ -804,7 +808,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
         setIsPlaying(false);
         setCurrentTimeRefs(playStartPositionRef.current);
         setCurrentTime(playStartPositionRef.current);
-        setActiveAnnotationId(null);
+        annotationPlaybackStopped();
         return;
       }
       startAnimationFrameLoop(updateTime);
@@ -812,15 +816,17 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     startAnimationFrameLoop(updateTime);
   }, [
     samplesPerPixelRef,
-    setActiveAnnotationId,
     startAnimationFrameLoop,
     getPlaybackTime,
     setCurrentTimeRefs,
     annotationLookup,
-    // Refs and a stable function from the shared provider hooks: they never
+    // Refs and stable functions from the shared provider hooks: they never
     // change, and are listed because the linter cannot see that.
     getAnnotations,
-    activeAnnotationIdRef,
+    playingAnnotationIdRef,
+    setPlayingAnnotationId,
+    playEndsWithAnnotationRef,
+    annotationPlaybackStopped,
     continuousPlayRef,
     isAutomaticScrollRef,
     scrollContainerRef,
@@ -870,19 +876,20 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
           audioStartPositionRef.current = currentPos;
 
           // What continuous play removes is the end of the annotation being
-          // played. Only an end that IS the active annotation's end is dropped
-          // (the loop's own end check with it, or it would stop playback there
-          // anyway). Any other bounded play, such as a programmatic
+          // played. Only an end that IS that annotation's end is dropped
+          // (and the loop's own end check with it, for the rest of this
+          // play). Any other bounded play, such as a programmatic
           // play(start, duration), keeps its end.
           const boundedEnd = playbackEndTimeRef.current;
-          const activeId = activeAnnotationIdRef.current;
-          const activeAnnotation = activeId
-            ? annotationLookup.byId(getAnnotations(), activeId)
+          const playedId = playEndsWithAnnotationRef.current;
+          playEndsWithAnnotationRef.current = null;
+          const playedAnnotation = playedId
+            ? annotationLookup.byId(getAnnotations(), playedId)
             : undefined;
           const endsWithAnnotation =
             boundedEnd !== null &&
-            activeAnnotation !== undefined &&
-            Math.abs(boundedEnd - activeAnnotation.end) < 1e-6;
+            playedAnnotation !== undefined &&
+            Math.abs(boundedEnd - playedAnnotation.end) < 1e-6;
           const endTime = endsWithAnnotation ? null : boundedEnd;
           playbackEndTimeRef.current = endTime;
           engineRef.current.play(currentPos, endTime ?? undefined);
@@ -909,7 +916,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     getAudioContextTime,
     annotationLookup,
     getAnnotations,
-    activeAnnotationIdRef,
+    playEndsWithAnnotationRef,
     engineRef,
   ]);
 
@@ -969,6 +976,8 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       // Before the first ready of this mount nothing plays and nothing is
       // queued (#812): no ref, no request id, no pending resume is touched.
       if (refusePlayBeforeFirstReady()) return;
+      // A play is no annotation's until `playAnnotation` says so, after this.
+      playEndsWithAnnotationRef.current = null;
       const actualStartTime = startTime ?? currentTimeRef.current;
       const endTime = playDuration !== undefined ? actualStartTime + playDuration : undefined;
 
@@ -1083,6 +1092,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       startAnimationLoop();
     },
     [
+      playEndsWithAnnotationRef,
       startAnimationLoop,
       stopAnimationLoop,
       setCurrentTimeRefs,
@@ -1137,8 +1147,15 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     // Return cursor to where playback started (Audacity-style)
     setCurrentTimeRefs(playStartPositionRef.current);
     setCurrentTime(playStartPositionRef.current);
-    setActiveAnnotationId(null);
-  }, [stopAnimationLoop, setActiveAnnotationId, setCurrentTimeRefs, engineRef, pendingResumeRef]);
+    // The selection stays: it is the user's (#1080).
+    annotationPlaybackStopped();
+  }, [
+    stopAnimationLoop,
+    annotationPlaybackStopped,
+    setCurrentTimeRefs,
+    engineRef,
+    pendingResumeRef,
+  ]);
 
   // Seek to a specific time - works whether playing or stopped
   const seekTo = useCallback(
@@ -1191,15 +1208,16 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
 
       // Whatever bounded play was running or queued (a selection, an
       // annotation) is over, so nothing of it may outlive it. Its end stopped
-      // playback at once when the new position was past it; its active
-      // annotation did the same through the loop's stop-at-annotation-end;
+      // playback at once when the new position was past it; the annotation
+      // it ended with did the same through the loop's stop-at-annotation-end;
       // and its play-start position is where a later Stop would have
-      // returned the cursor.
+      // returned the cursor. The selected annotation is not part of a play
+      // and stays.
       const replaceBoundedPlay = () => {
         playbackEndTimeRef.current = endTime ?? null;
         isSelectionPlayRef.current = playsRange;
         playStartPositionRef.current = start;
-        if (activeAnnotationIdRef.current !== null) setActiveAnnotationId(null);
+        playEndsWithAnnotationRef.current = null;
       };
 
       // A play queued behind an engine rebuild follows the selection too. The
@@ -1251,9 +1269,8 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     [
       setSelectionEngine,
       setCurrentTimeRefs,
-      setActiveAnnotationId,
       isLoopEnabledRef,
-      activeAnnotationIdRef,
+      playEndsWithAnnotationRef,
       getAudioContextTime,
       engineRef,
       pendingResumeRef,
@@ -1329,10 +1346,6 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // every seek and on every pointer move of a leftward selection drag; the
   // active annotation changes at every annotation boundary during playback.
   const currentTimeValue: CurrentTimeContextValue = useMemo(() => ({ currentTime }), [currentTime]);
-  const activeAnnotationValue: ActiveAnnotationContextValue = useMemo(
-    () => ({ activeAnnotationId }),
-    [activeAnnotationId]
-  );
 
   const setCurrentTimeControl = useCallback(
     (time: number) => {
@@ -1351,10 +1364,12 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       // Before the first ready the click does nothing, highlight included.
       if (refusePlayBeforeFirstReady()) return;
       setActiveAnnotationId(annotation.id);
-      const playDuration = continuousPlayRef.current
-        ? undefined
-        : annotation.end - annotation.start;
-      play(annotation.start, playDuration).catch((err) => {
+      const endsWithAnnotation = !continuousPlayRef.current;
+      const playDuration = endsWithAnnotation ? annotation.end - annotation.start : undefined;
+      const started = play(annotation.start, playDuration);
+      // After the call: `play` first clears what an earlier play ended with.
+      if (endsWithAnnotation) playEndsWithAnnotationRef.current = annotation.id;
+      started.catch((err) => {
         console.warn(
           '[waveform-playlist] Failed to start playback for annotation ' +
             annotation.id +
@@ -1363,7 +1378,13 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
         );
       });
     },
-    [play, setActiveAnnotationId, continuousPlayRef, refusePlayBeforeFirstReady]
+    [
+      play,
+      setActiveAnnotationId,
+      continuousPlayRef,
+      playEndsWithAnnotationRef,
+      refusePlayBeforeFirstReady,
+    ]
   );
 
   // The actions both providers have (#688). Changes only with the

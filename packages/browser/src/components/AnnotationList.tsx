@@ -64,7 +64,7 @@ export const AnnotationList: React.FC<AnnotationListProps> = ({
   const integration = use(AnnotationIntegrationContext);
   const { annotations } = useAnnotations();
   const { editable, linkEndpoints, continuousPlay } = useAnnotationOptions();
-  const { activeAnnotationId } = useActiveAnnotation();
+  const { activeAnnotationId, playingAnnotationId } = useActiveAnnotation();
   const { annotationStore, annotationPreview, playAnnotation } = usePlaybackControls();
   // While an edge is dragged, the times in the list follow it.
   const shownAnnotations = useAnnotationsWithPreview(annotations, annotationPreview);
@@ -96,6 +96,7 @@ export const AnnotationList: React.FC<AnnotationListProps> = ({
     <AnnotationText
       annotations={shownAnnotations}
       activeAnnotationId={activeAnnotationId ?? undefined}
+      playingAnnotationId={playingAnnotationId ?? undefined}
       shouldScrollToActive={follows}
       scrollActivePosition={follows ? scrollActivePosition : undefined}
       scrollActiveContainer={scrollActiveContainer}

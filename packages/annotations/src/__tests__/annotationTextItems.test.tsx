@@ -117,6 +117,82 @@ describe('AnnotationText items (#740)', () => {
     expect(scrolled[scrolled.length - 1]).not.toContain('first');
   });
 
+  describe('the playing row (#1080)', () => {
+    const ui = (activeId: string | undefined, playingId: string | undefined) => (
+      <AnnotationText
+        annotations={ANNOTATIONS}
+        activeAnnotationId={activeId}
+        playingAnnotationId={playingId}
+        shouldScrollToActive
+      />
+    );
+    const current = (container: HTMLElement) =>
+      Array.from(container.querySelectorAll('[aria-current="true"]'), (row) => row.textContent);
+
+    it('is marked with aria-current, apart from the selected row', () => {
+      const { container, rerender } = render(ui('a', 'c'));
+      expect(current(container)).toHaveLength(1);
+      expect(current(container)[0]).toContain('third');
+
+      rerender(ui('a', undefined));
+      expect(current(container)).toEqual([]);
+    });
+
+    it('the list scrolls to it when playback moves on, not back to the selection', () => {
+      const { rerender } = render(ui('a', undefined));
+      expect(scrolled).toHaveLength(1);
+      expect(scrolled[0]).toContain('first');
+
+      rerender(ui('a', 'c'));
+      rerender(ui('a', 'd'));
+      expect(scrolled.slice(1).map((text) => text.includes('third'))).toEqual([true, false]);
+      expect(scrolled[2]).toContain('fourth');
+      expect(scrolled).toHaveLength(3);
+    });
+
+    it('a selection made during playback scrolls to the selected row', () => {
+      const { rerender } = render(ui(undefined, 'd'));
+      scrolled.length = 0;
+      rerender(ui('b', 'd'));
+      expect(scrolled).toHaveLength(1);
+      expect(scrolled[0]).toContain('second');
+    });
+
+    it('the row that is both: playback reaching the selected row scrolls to it once', () => {
+      const { container, rerender } = render(ui('b', 'a'));
+      scrolled.length = 0;
+      rerender(ui('b', 'b'));
+      expect(scrolled).toHaveLength(1);
+      expect(scrolled[0]).toContain('second');
+      expect(current(container)[0]).toContain('second');
+      // Playback moves on: the selected row keeps its ref, the next row scrolls.
+      rerender(ui('b', 'c'));
+      expect(scrolled[1]).toContain('third');
+    });
+
+    it('a custom item is told isPlaying, and only the two rows involved render', () => {
+      const calls: Record<string, number> = {};
+      const renderItem = vi.fn(({ annotation, isPlaying }) => {
+        calls[annotation.id] = (calls[annotation.id] ?? 0) + 1;
+        return <span data-playing={isPlaying}>{annotation.id}</span>;
+      });
+      const custom = (playingId: string) => (
+        <AnnotationText
+          annotations={ANNOTATIONS}
+          activeAnnotationId="d"
+          playingAnnotationId={playingId}
+          renderAnnotationItem={renderItem}
+        />
+      );
+      const { container, rerender } = render(custom('a'));
+      for (const id of Object.keys(calls)) delete calls[id];
+      rerender(custom('b'));
+      expect(Object.keys(calls).sort()).toEqual(['a', 'b']);
+      expect(container.querySelector('[data-playing="true"]')?.textContent).toBe('b');
+      expect(current(container)).toEqual(['b']);
+    });
+  });
+
   it('a custom item passes clicks through with its annotation', () => {
     const onClick = vi.fn();
     const { getByText } = render(

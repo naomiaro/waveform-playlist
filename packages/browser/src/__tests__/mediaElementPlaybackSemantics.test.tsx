@@ -96,6 +96,8 @@ let probe: {
   selection: ReturnType<typeof useSelection>;
 };
 let firstRender: { duration: number; peaks: number; isReady: boolean } | null;
+// Every playing annotation a render showed, while a test asks for it.
+let playingSeen: (string | null)[] | null = null;
 
 const ProbeChild: React.FC = () => {
   probe = {
@@ -109,6 +111,7 @@ const ProbeChild: React.FC = () => {
     state: useActiveAnnotation(),
     selection: useSelection(),
   };
+  playingSeen?.push(probe.state.playingAnnotationId);
   if (firstRender === null) {
     firstRender = {
       duration: probe.data.duration,
@@ -296,12 +299,12 @@ describe('Stop and the ends of playback return the cursor to where playback star
   it('an annotation that plays to its end, continuous play off: the cursor returns to its start', async () => {
     const { playout } = await mount({ annotationList: { annotations: ANNOTATIONS } });
     await act(async () => {
-      probe.controls.setActiveAnnotationId('n2');
-      await probe.controls.play(2);
+      probe.controls.playAnnotation(ANNOTATIONS[1]);
     });
     playout().time = 3.9;
     await runFrame();
     expect(probe.animation.isPlaying).toBe(true);
+    expect(probe.state).toEqual({ activeAnnotationId: 'n2', playingAnnotationId: 'n2' });
 
     playout().time = 4;
     await runFrame();
@@ -310,7 +313,7 @@ describe('Stop and the ends of playback return the cursor to where playback star
     expect(probe.animation.currentTime).toBe(2);
     expect(probe.animation.currentTimeRef.current).toBe(2);
     expect(playout().getCurrentTime()).toBe(2);
-    expect(probe.state.activeAnnotationId).toBe('n2');
+    expect(probe.state).toEqual({ activeAnnotationId: 'n2', playingAnnotationId: null });
     expect(frames.size).toBe(0);
   });
 });
@@ -358,7 +361,7 @@ describe('play(start, duration)', () => {
     playout().time = 2.5;
     await runFrame();
     expect(probe.animation.isPlaying).toBe(true);
-    expect(probe.state.activeAnnotationId).toBe('n2');
+    expect(probe.state).toEqual({ activeAnnotationId: null, playingAnnotationId: 'n2' });
     playout().time = 4.5;
     await runFrame();
     expect(probe.animation.isPlaying).toBe(true);
@@ -749,15 +752,16 @@ describe('a custom playout must report its events', () => {
 const TO_THE_END = [...ANNOTATIONS, { id: 'n4', start: 6, end: 8, lines: ['four'] }];
 
 describe('ends of playback, the cases a mutation run found untested', () => {
-  it('the audio ending clears the active annotation', async () => {
+  it('the audio ending clears the playing annotation and keeps the selection (#1080)', async () => {
     const { playout } = await mount({
       annotationList: { annotations: TO_THE_END, isContinuousPlay: true },
     });
+    await act(async () => probe.controls.setActiveAnnotationId('n1'));
     await playing(playout(), 5, 7.9);
-    expect(probe.state.activeAnnotationId).toBe('n4');
+    expect(probe.state).toEqual({ activeAnnotationId: 'n1', playingAnnotationId: 'n4' });
 
     await act(async () => playout().complete?.());
-    expect(probe.state.activeAnnotationId).toBeNull();
+    expect(probe.state).toEqual({ activeAnnotationId: 'n1', playingAnnotationId: null });
     expect(probe.animation.currentTime).toBe(5);
   });
 
@@ -774,7 +778,7 @@ describe('ends of playback, the cases a mutation run found untested', () => {
     expect(probe.animation.currentTime).toBe(SECONDS);
   });
 
-  it('Stop clears the active annotation', async () => {
+  it('Stop clears the playing annotation and keeps the selection (#1080)', async () => {
     const { playout } = await mount({ annotationList: { annotations: ANNOTATIONS } });
     await act(async () => {
       probe.controls.setActiveAnnotationId('n1');
@@ -782,8 +786,9 @@ describe('ends of playback, the cases a mutation run found untested', () => {
     });
     playout().time = 1;
     await runFrame();
+    expect(probe.state).toEqual({ activeAnnotationId: 'n1', playingAnnotationId: 'n1' });
     await act(async () => probe.controls.stop());
-    expect(probe.state.activeAnnotationId).toBeNull();
+    expect(probe.state).toEqual({ activeAnnotationId: 'n1', playingAnnotationId: null });
   });
 
   it('new audio: Stop no longer returns to a position in the old audio', async () => {
@@ -797,7 +802,7 @@ describe('ends of playback, the cases a mutation run found untested', () => {
     expect(probe.animation.currentTime).toBe(0);
   });
 
-  it('the selection ending on an annotation boundary keeps the highlight on the annotation that played', async () => {
+  it('the selection ending on an annotation boundary: the highlight does not move on, and clears', async () => {
     const { playout } = await mount({ annotationList: { annotations: ANNOTATIONS } });
     await act(async () => probe.controls.setSelection(1, 2));
     await act(async () => {
@@ -805,13 +810,19 @@ describe('ends of playback, the cases a mutation run found untested', () => {
     });
     playout().time = 1.5;
     await runFrame();
-    expect(probe.state.activeAnnotationId).toBe('n1');
+    expect(probe.state.playingAnnotationId).toBe('n1');
 
-    // 2 is the end of n1 and the start of n2.
+    // 2 is the end of n1 and the start of n2: playback stops there, so n2
+    // is never the playing one.
+    playingSeen = [];
     playout().time = 2;
     await runFrame();
+    const seen = playingSeen;
+    playingSeen = null;
     expect(probe.animation.isPlaying).toBe(false);
-    expect(probe.state.activeAnnotationId).toBe('n1');
+    expect(probe.state.playingAnnotationId).toBeNull();
+    expect(seen).toContain(null);
+    expect(seen).not.toContain('n2');
   });
 });
 
@@ -835,7 +846,7 @@ describe('what counts as playing the selection', () => {
     expect(probe.animation.currentTime).toBe(restsAt);
   });
 
-  it('a seek during selection playback ends it: annotation ends stop playback again', async () => {
+  it('a seek during selection playback ends it: a plain play follows, and no annotation cuts it (#1080)', async () => {
     const { playout } = await mount({ annotationList: { annotations: ANNOTATIONS } });
     await act(async () => probe.controls.setSelection(1, 5));
     await act(async () => {
@@ -844,12 +855,13 @@ describe('what counts as playing the selection', () => {
     await act(async () => probe.controls.seekTo(2.5));
     playout().time = 2.6;
     await runFrame();
-    expect(probe.state.activeAnnotationId).toBe('n2');
+    expect(probe.state).toEqual({ activeAnnotationId: null, playingAnnotationId: 'n2' });
 
-    playout().time = 4;
+    // Past the end of n2 and past the old selection end: still playing.
+    playout().time = 5.5;
     await runFrame();
-    expect(probe.animation.isPlaying).toBe(false);
-    expect(probe.animation.currentTime).toBe(2.5);
+    expect(probe.animation.isPlaying).toBe(true);
+    await act(async () => probe.controls.stop());
   });
 });
 
@@ -864,17 +876,16 @@ describe('setSelection, the remaining cases', () => {
     expect(probe.animation.currentTime).toBe(4);
   });
 
-  it('during an annotation play it replaces that play: the old annotation does not stop it', async () => {
+  it('during an annotation play it replaces that play: the old annotation does not stop it, and stays selected', async () => {
     const { playout } = await mount({ annotationList: { annotations: ANNOTATIONS } });
     await act(async () => {
-      probe.controls.setActiveAnnotationId('n1');
-      await probe.controls.play(0);
+      probe.controls.playAnnotation(ANNOTATIONS[0]);
     });
     playout().time = 1;
     await runFrame();
 
     await act(async () => probe.controls.setSelection(5, 5));
-    expect(probe.state.activeAnnotationId).toBeNull();
+    expect(probe.state.activeAnnotationId).toBe('n1');
     playout().time = 5.1;
     await runFrame();
     expect(probe.animation.isPlaying).toBe(true);
@@ -951,8 +962,7 @@ describe('a hidden tab: no animation frames, the media element still reports its
   it('an annotation ends from the timeupdate event, continuous play off', async () => {
     const { playout } = await mount({ annotationList: { annotations: ANNOTATIONS } });
     await act(async () => {
-      probe.controls.setActiveAnnotationId('n2');
-      await probe.controls.play(2);
+      probe.controls.playAnnotation(ANNOTATIONS[1]);
     });
     await act(async () => playout().emit('timeupdate', 4.1));
     expect(probe.animation.isPlaying).toBe(false);
@@ -967,7 +977,7 @@ describe('a hidden tab: no animation frames, the media element still reports its
       await probe.controls.play(0);
     });
     await act(async () => playout().emit('timeupdate', 2.5));
-    expect(probe.state.activeAnnotationId).toBe('n2');
+    expect(probe.state.playingAnnotationId).toBe('n2');
     expect(probe.animation.isPlaying).toBe(true);
   });
 
@@ -975,7 +985,7 @@ describe('a hidden tab: no animation frames, the media element still reports its
     const { playout } = await mount({ annotationList: { annotations: ANNOTATIONS } });
     await act(async () => playout().emit('timeupdate', 2.5));
     expect(probe.animation.currentTimeRef.current).toBe(2.5);
-    expect(probe.state.activeAnnotationId).toBeNull();
+    expect(probe.state).toEqual({ activeAnnotationId: null, playingAnnotationId: null });
     expect(playout().pause).not.toHaveBeenCalled();
   });
 
@@ -1106,7 +1116,7 @@ describe('review round 1 (#782)', () => {
     });
     playout().time = 7;
     await runFrame();
-    expect(probe.state.activeAnnotationId).toBe('n4');
+    expect(probe.state.playingAnnotationId).toBe('n4');
 
     // The media element reports its last position, then that it has ended.
     await act(async () => {
@@ -1119,7 +1129,7 @@ describe('review round 1 (#782)', () => {
 
     expect(probe.animation.currentTime).toBe(SECONDS);
     expect(probe.animation.currentTimeRef.current).toBe(SECONDS);
-    expect(probe.state.activeAnnotationId).toBe('n4');
+    expect(probe.state.playingAnnotationId).toBeNull();
   });
 
   it('Stop pressed while stopped does not go back to the start of a range that played out', async () => {

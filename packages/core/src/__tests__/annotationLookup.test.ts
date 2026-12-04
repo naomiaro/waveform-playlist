@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createAnnotationLookup } from '../annotationLookup';
+import { createAnnotationLookup } from '../annotations/lookup';
 
 interface Ann {
   id: string;

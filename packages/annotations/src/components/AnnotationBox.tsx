@@ -1,5 +1,5 @@
 import React, { FunctionComponent } from 'react';
-import styled from 'styled-components';
+import styled, { type DefaultTheme } from 'styled-components';
 import { useDraggable } from '@dnd-kit/react';
 import { Feedback } from '@dnd-kit/dom';
 
@@ -30,7 +30,17 @@ const Wrapper = styled.div.attrs<WrapperProps>((props) => ({
 interface BoxProps {
   readonly $color: string;
   readonly $isActive?: boolean;
+  readonly $isPlaying?: boolean;
 }
+
+// Three looks: the selected box (the active colours and a thicker border),
+// the box the playhead is in while playing (a tint of the box colour, same
+// border), and any other box. A box that is both shows the selected look.
+const restingBackground = (props: BoxProps & { theme?: DefaultTheme }) =>
+  props.theme?.annotationBoxBackground || 'rgba(255, 255, 255, 0.85)';
+const playingBackground = (props: BoxProps & { theme?: DefaultTheme }) =>
+  props.theme?.annotationBoxPlayingBackground ||
+  `color-mix(in srgb, ${props.$color} 30%, ${restingBackground(props)})`;
 
 const Box = styled.div<BoxProps>`
   position: absolute;
@@ -41,7 +51,9 @@ const Box = styled.div<BoxProps>`
   background: ${(props) =>
     props.$isActive
       ? props.theme?.annotationBoxActiveBackground || 'rgba(255, 200, 100, 0.95)'
-      : props.theme?.annotationBoxBackground || 'rgba(255, 255, 255, 0.85)'};
+      : props.$isPlaying
+        ? playingBackground(props)
+        : restingBackground(props)};
   border: ${(props) => (props.$isActive ? '3px' : '2px')} solid
     ${(props) =>
       props.$isActive ? props.theme?.annotationBoxActiveBorder || '#ff9800' : props.$color};
@@ -141,7 +153,10 @@ export interface AnnotationBoxComponentProps {
   endPosition: number;
   label?: string;
   color?: string;
+  /** The box is the selected annotation's. */
   isActive?: boolean;
+  /** The playhead is in the box's annotation while playing. */
+  isPlaying?: boolean;
   onClick?: () => void;
   /** Whether the two edge handles are drawn. Default false. */
   editable?: boolean;
@@ -155,6 +170,7 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
   label,
   color = '#ff9800',
   isActive = false,
+  isPlaying = false,
   onClick,
   editable = false,
 }) => {
@@ -189,7 +205,13 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
 
   return (
     <Wrapper $left={startPosition} $width={width}>
-      <Box $color={color} $isActive={isActive} onClick={onClick}>
+      <Box
+        $color={color}
+        $isActive={isActive}
+        $isPlaying={isPlaying}
+        aria-current={isPlaying ? 'true' : undefined}
+        onClick={onClick}
+      >
         {label && <Label>{label}</Label>}
       </Box>
       {editable && (

@@ -1,61 +1,44 @@
-import type { AnnotationData } from '@waveform-playlist/core';
-import type { AnnotationLookup } from '../utils/annotationLookup';
+import type { AnnotationData, AnnotationLookup } from '@waveform-playlist/core';
 
 export interface FollowAnnotationsOptions {
   annotations: readonly AnnotationData[];
   lookup: AnnotationLookup<AnnotationData>;
   /** Playback position of this frame, in seconds. */
   time: number;
-  activeId: string | null;
+  /** The annotation shown as playing before this frame. */
+  playingId: string | null;
   /**
-   * True: the highlight follows the playhead and playback is never cut
-   * (continuous play). False: playback ends with the active annotation.
+   * The annotation this play ends with: the one that was played (a click on
+   * it, Enter) with continuous play off. `null` for every other play, which
+   * no annotation cuts.
    */
-  followOnly: boolean;
-  /**
-   * Leave the highlight where it is this frame. Only read when `followOnly`
-   * is true: a bounded play that reaches its end on this frame stops right
-   * after, and the highlight must not move on to the next annotation first.
-   */
-  holdHighlight: boolean;
-  setActiveAnnotationId: (id: string | null) => void;
+  endsWithId: string | null;
+  setPlayingAnnotationId: (id: string | null) => void;
 }
 
 /**
- * The annotation step of a provider's animation loop, once per frame.
+ * The annotation step of a provider's animation loop, once per frame. It
+ * moves the playing highlight to the annotation the playhead is in and never
+ * touches the selection, which is the user's.
  *
- * Returns true when the active annotation has played to its end and playback
- * must stop. What "stop" does (where the cursor goes) is the provider's.
+ * Returns true when the annotation this play ends with has played to its end
+ * and playback must stop. What "stop" does (where the cursor goes) is the
+ * provider's, and so is clearing the highlight then: on that frame it is left
+ * where it is, so it does not move on to the next annotation first.
  */
 export function followAnnotations({
   annotations,
   lookup,
   time,
-  activeId,
-  followOnly,
-  holdHighlight,
-  setActiveAnnotationId,
+  playingId,
+  endsWithId,
+  setPlayingAnnotationId,
 }: FollowAnnotationsOptions): boolean {
-  if (annotations.length === 0) return false;
-
-  const current = lookup.atTime(annotations, time);
-
-  if (followOnly) {
-    if (holdHighlight) return false;
-    if (current && current.id !== activeId) {
-      setActiveAnnotationId(current.id);
-    } else if (!current && activeId !== null) {
-      // Past the active annotation, in a gap: clear it, keep playing.
-      setActiveAnnotationId(null);
-    }
-    return false;
+  if (endsWithId !== null) {
+    const last = lookup.byId(annotations, endsWithId);
+    if (last !== undefined && time >= last.end) return true;
   }
-
-  if (activeId) {
-    const active = lookup.byId(annotations, activeId);
-    return active !== undefined && time >= active.end;
-  }
-  // Nothing active yet: adopt the annotation under the playhead.
-  if (current) setActiveAnnotationId(current.id);
+  const current = lookup.atTime(annotations, time)?.id ?? null;
+  if (current !== playingId) setPlayingAnnotationId(current);
   return false;
 }

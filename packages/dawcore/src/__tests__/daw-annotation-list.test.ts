@@ -481,6 +481,18 @@ describe('<daw-annotation-list>', () => {
       expect(rows[1].classList.contains('active')).toBe(true);
       expect(rows[1].classList.contains('playing')).toBe(true);
     });
+
+    it('the playing row, and only it, has aria-current; daw-stop removes it', async () => {
+      track.activeAnnotationId = 'a';
+      dispatchTimeUpdate(3.5);
+      await list.updateComplete;
+      const rows = list.shadowRoot!.querySelectorAll('.annotation-row');
+      expect(rows[0].hasAttribute('aria-current')).toBe(false);
+      expect(rows[1].getAttribute('aria-current')).toBe('true');
+      dispatchStop();
+      await list.updateComplete;
+      expect(list.shadowRoot!.querySelector('[aria-current]')).toBeNull();
+    });
   });
 
   it('rounds the milliseconds into the seconds and minutes (#815)', async () => {

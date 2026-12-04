@@ -60,7 +60,6 @@ import {
   DragGuardContext,
   TrimPreviewPeaksContext,
   UndoRedoContext,
-  type ActiveAnnotationContextValue,
   type CurrentTimeContextValue,
   type IsPlayingContextValue,
   type MediaElementTrackContextValue,
@@ -255,9 +254,12 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     getAnnotations,
     annotationLookup,
     annotationPreview,
-    activeAnnotationId,
-    activeAnnotationIdRef,
     setActiveAnnotationId,
+    playingAnnotationIdRef,
+    setPlayingAnnotationId,
+    playEndsWithAnnotationRef,
+    annotationPlaybackStopped,
+    activeAnnotationValue,
     continuousPlayRef,
     setContinuousPlay,
     setAnnotationsEditable,
@@ -434,8 +436,10 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       // pressed while stopped must not move the cursor (to the start of a
       // range that has played out, say). A pause is not a rest.
       playStartPositionRef.current = cursor;
+      // Stopped, not paused: nothing is playing. The selection stays (#1080).
+      annotationPlaybackStopped();
     },
-    [stopAnimationFrameLoop, setIsPlaying]
+    [stopAnimationFrameLoop, setIsPlaying, annotationPlaybackStopped]
   );
 
   // The init effect starts a queued play when its player arrives, long after
@@ -533,7 +537,6 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
             return;
           }
           restAt(playStartPositionRef.current);
-          setActiveAnnotationId(null);
         });
 
         playoutRef.current = playout;
@@ -592,8 +595,8 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       playoutInFlightRef.current = true;
       const latest = latestAudioRef.current;
       if (latest.source !== source || latest.waveformData !== waveformData) {
-        // New audio: the old position and the old active annotation mean
-        // nothing in it. Done here, in the cleanup, and not when the next
+        // New audio: the old position, the selected annotation and the
+        // playing one mean nothing in it. Done here, in the cleanup, and not when the next
         // player is set up: React runs every cleanup of a commit before any
         // effect, so an effect of a child that restores a saved position for
         // the new audio (`seekTo`, `setActiveAnnotationId`) runs after this
@@ -601,6 +604,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         currentTimeRef.current = 0;
         setCurrentTime(0);
         setActiveAnnotationId(null);
+        annotationPlaybackStopped();
         // A play queued for the old audio, and where a Stop would return to
         // in it, mean nothing either. (A play queued AFTER this cleanup, for
         // the new audio, is kept: the cleanup has already run by then.)
@@ -636,6 +640,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     onError,
     stopAnimationFrameLoop,
     setActiveAnnotationId,
+    annotationPlaybackStopped,
     setIsPlaying,
     restAt,
     createPlayout,
@@ -647,21 +652,22 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   // give the same result when it runs twice for one position.
   const endPlaybackIfDue = useCallback(
     (time: number): boolean => {
-      const activeAnnotationEnded = followAnnotations({
+      // Continuous play takes the end of the annotation being played away
+      // for the rest of this play: switched off again, playback runs on.
+      if (continuousPlayRef.current) playEndsWithAnnotationRef.current = null;
+      // The playing highlight follows the playhead; the selection is the
+      // user's and is not written here (#1080). As in the WebAudio loop.
+      const playedAnnotationEnded = followAnnotations({
         annotations: getAnnotations(),
         lookup: annotationLookup,
         time,
-        activeId: activeAnnotationIdRef.current,
-        // Playing the selection takes continuous play out of the picture,
-        // and on the frame that reaches a bounded play's end the highlight
-        // is held (the end check below stops there). As in the WebAudio loop.
-        followOnly: continuousPlayRef.current || isSelectionPlayRef.current,
-        holdHighlight: playbackEndTimeRef.current !== null && time >= playbackEndTimeRef.current,
-        setActiveAnnotationId,
+        playingId: playingAnnotationIdRef.current,
+        endsWithId: playEndsWithAnnotationRef.current,
+        setPlayingAnnotationId,
       });
-      if (activeAnnotationEnded) {
-        // Continuous play off: stop at the end of the active annotation and
-        // return the cursor to where playback started.
+      if (playedAnnotationEnded) {
+        // Stop at the end of the annotation that was played (`playAnnotation`,
+        // continuous play off) and return the cursor to where playback started.
         restAt(playStartPositionRef.current);
         return true;
       }
@@ -679,9 +685,10 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     [
       getAnnotations,
       annotationLookup,
-      activeAnnotationIdRef,
+      playingAnnotationIdRef,
+      setPlayingAnnotationId,
+      playEndsWithAnnotationRef,
       continuousPlayRef,
-      setActiveAnnotationId,
       restAt,
     ]
   );
@@ -737,6 +744,8 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       const playout = playoutRef.current;
       // No player and none on its way (the init failed): nothing to do.
       if (!playout && !playoutInFlightRef.current) return;
+      // A play is no annotation's until `playAnnotation` says so, after this.
+      playEndsWithAnnotationRef.current = null;
 
       // Is this the highlighted selection being played? It may start inside
       // the selection (resuming after a pause) but always runs to its end.
@@ -768,7 +777,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       setIsPlaying(true);
       startAnimationLoop();
     },
-    [startAnimationLoop, setIsPlaying]
+    [startAnimationLoop, setIsPlaying, playEndsWithAnnotationRef]
   );
 
   const pause = useCallback(() => {
@@ -792,43 +801,46 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     // Return the cursor to where playback started (Audacity-style), with or
     // without a player.
     restAt(playStartPositionRef.current);
-    setActiveAnnotationId(null);
-  }, [restAt, setActiveAnnotationId]);
+  }, [restAt]);
 
-  const seekTo = useCallback((time: number) => {
-    // NaN is not a position: it would go into the time ref, into the state
-    // and into the player, and nothing would come back. It is ignored.
-    // Infinity is a position — the end of the audio (Fast Forward asks for
-    // it, and the clamp below turns it into the track's duration) — so only
-    // NaN is rejected here.
-    if (Number.isNaN(time)) return;
-    const trackDuration = latestAudioRef.current.waveformData.duration;
-    const clampedTime = Math.max(0, Math.min(time, trackDuration));
-    currentTimeRef.current = clampedTime;
-    setCurrentTime(clampedTime);
+  const seekTo = useCallback(
+    (time: number) => {
+      // NaN is not a position: it would go into the time ref, into the state
+      // and into the player, and nothing would come back. It is ignored.
+      // Infinity is a position — the end of the audio (Fast Forward asks for
+      // it, and the clamp below turns it into the track's duration) — so only
+      // NaN is rejected here.
+      if (Number.isNaN(time)) return;
+      const trackDuration = latestAudioRef.current.waveformData.duration;
+      const clampedTime = Math.max(0, Math.min(time, trackDuration));
+      currentTimeRef.current = clampedTime;
+      setCurrentTime(clampedTime);
 
-    // Whatever play was running or queued started somewhere else and may
-    // have had an end: from here on this position is where playback began.
-    playStartPositionRef.current = clampedTime;
-    playbackEndTimeRef.current = null;
-    isSelectionPlayRef.current = false;
-    const queued = pendingPlayRef.current;
-    if (queued) {
-      queued.position = clampedTime;
-      return;
-    }
+      // Whatever play was running or queued started somewhere else and may
+      // have had an end: from here on this position is where playback began.
+      playStartPositionRef.current = clampedTime;
+      playbackEndTimeRef.current = null;
+      isSelectionPlayRef.current = false;
+      playEndsWithAnnotationRef.current = null;
+      const queued = pendingPlayRef.current;
+      if (queued) {
+        queued.position = clampedTime;
+        return;
+      }
 
-    const playout = playoutRef.current;
-    if (!playout) return;
-    if (isPlayingRef.current) {
-      // Restart at the new position instead of moving the element under
-      // the running play: the engine schedules fades in `play()`, so a bare
-      // seek would land mid-fade at the wrong gain.
-      playout.play(undefined, clampedTime);
-    } else {
-      playout.seekTo(clampedTime);
-    }
-  }, []);
+      const playout = playoutRef.current;
+      if (!playout) return;
+      if (isPlayingRef.current) {
+        // Restart at the new position instead of moving the element under
+        // the running play: the engine schedules fades in `play()`, so a bare
+        // seek would land mid-fade at the wrong gain.
+        playout.play(undefined, clampedTime);
+      } else {
+        playout.seekTo(clampedTime);
+      }
+    },
+    [playEndsWithAnnotationRef]
+  );
 
   // Selection. As under the WebAudio provider: the cursor moves to its start,
   // a range set during playback is played start to end, and a collapsed one
@@ -859,12 +871,13 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       const playsRange = end > start;
       const endTime = playsRange ? end : undefined;
       // Whatever bounded play was running or queued is over: its end, its
-      // start and its active annotation must not outlive it.
+      // start and the annotation it ended with must not outlive it. The
+      // selected annotation is not part of a play and stays.
       const replaceBoundedPlay = () => {
         playbackEndTimeRef.current = endTime ?? null;
         isSelectionPlayRef.current = playsRange;
         playStartPositionRef.current = start;
-        if (activeAnnotationIdRef.current !== null) setActiveAnnotationId(null);
+        playEndsWithAnnotationRef.current = null;
       };
 
       const queued = pendingPlayRef.current;
@@ -890,7 +903,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         playout.play(undefined, start);
       }
     },
-    [activeAnnotationIdRef, setActiveAnnotationId]
+    [playEndsWithAnnotationRef]
   );
 
   const setPlaybackRate = useCallback((rate: number) => {
@@ -911,10 +924,6 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   // WebAudio provider renders (#688), each holding fields that change together.
   const isPlayingValue: IsPlayingContextValue = useMemo(() => ({ isPlaying }), [isPlaying]);
   const currentTimeValue: CurrentTimeContextValue = useMemo(() => ({ currentTime }), [currentTime]);
-  const activeAnnotationValue: ActiveAnnotationContextValue = useMemo(
-    () => ({ activeAnnotationId }),
-    [activeAnnotationId]
-  );
   const settingsValue: DisplaySettingsContextValue = useMemo(
     () => ({ timeFormat, isAutomaticScroll }),
     [timeFormat, isAutomaticScroll]
@@ -940,7 +949,10 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   const playAnnotation = useCallback(
     (annotation: AnnotationData) => {
       setActiveAnnotationId(annotation.id);
-      play(annotation.start).catch((err) => {
+      const started = play(annotation.start);
+      // After the call: `play` first clears what an earlier play ended with.
+      if (!continuousPlayRef.current) playEndsWithAnnotationRef.current = annotation.id;
+      started.catch((err) => {
         console.warn(
           '[waveform-playlist] Failed to start playback for annotation ' +
             annotation.id +
@@ -949,7 +961,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         );
       });
     },
-    [play, setActiveAnnotationId]
+    [play, setActiveAnnotationId, continuousPlayRef, playEndsWithAnnotationRef]
   );
 
   // Changes only with the `annotationStore` prop and with the sample rate of

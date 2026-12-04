@@ -23,6 +23,7 @@ export * from './annotations/boundaries';
 export * from './annotations/shortcuts';
 export * from './annotations/store';
 export * from './annotations/bounds';
+export * from './annotations/lookup';
 export * from './panStage';
 export * from './panLaw';
 export * from './valueSource';

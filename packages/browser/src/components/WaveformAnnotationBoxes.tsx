@@ -73,7 +73,7 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
   const integration = use(AnnotationIntegrationContext);
   const { annotations } = useAnnotations();
   const { editable, linkEndpoints } = useAnnotationOptions();
-  const { activeAnnotationId } = useActiveAnnotation();
+  const { activeAnnotationId, playingAnnotationId } = useActiveAnnotation();
   const { annotationStore, annotationPreview, playAnnotation } = usePlaybackControls();
   const { sampleRate } = useAudioSettings();
   const { samplesPerPixel } = useZoom();
@@ -106,6 +106,7 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
       <AnnotationBoxes
         annotations={shownAnnotations}
         activeAnnotationId={activeAnnotationId}
+        playingAnnotationId={playingAnnotationId}
         editable={editable}
         width={width}
         height={rowHeight}

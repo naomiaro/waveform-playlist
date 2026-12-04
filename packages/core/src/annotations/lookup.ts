@@ -1,12 +1,14 @@
 /**
- * Per-frame annotation lookups for the playback animation loops.
+ * Per-frame annotation lookups for a playback loop: the annotation the
+ * playhead is in (`start <= time < end`, the first one in list order) and an
+ * annotation by id. One rule for both editors.
  *
  * Both lookups return exactly what the `Array.prototype.find` calls they replace
  * would return; they only avoid scanning the whole list on every frame.
  *
  * The list is treated as immutable: results are cached against the array's
- * identity, so a changed annotation must arrive in a new array (it does: the
- * providers hold annotations in React state).
+ * identity, so a changed annotation must arrive in a new array (it does: an
+ * annotation store replaces its list on every change).
  */
 interface TimedAnnotation {
   readonly id: string;

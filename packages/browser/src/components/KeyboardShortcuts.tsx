@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import {
   DEFAULT_PLAYBACK_SHORTCUTS,
   DEFAULT_SPLITTING_SHORTCUTS,
@@ -87,7 +87,7 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
   const { duration } = useTimeline();
   const { linkEndpoints, continuousPlay } = useAnnotationOptions();
   const { activeAnnotationId } = useActiveAnnotation();
-  const { annotationStore, setActiveAnnotationId, scrollContainerRef, play } =
+  const { annotationStore, setActiveAnnotationId, scrollContainerRef, playAnnotation } =
     usePlaybackControls();
   const { undo, redo } = useEditorControls();
 
@@ -97,6 +97,16 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
   const { togglePlayPause, stopPlayback, rewindToStart } = usePlaybackShortcuts({
     enabled: false,
   });
+
+  // Enter plays the selected annotation the way a click on it does
+  // (`playAnnotation`): with continuous play off the play ends with that
+  // annotation and the cursor returns to its start.
+  const playSelectedAnnotation = useCallback(() => {
+    const selected = annotationStore
+      ?.getAnnotations()
+      .find((annotation) => annotation.id === activeAnnotationId);
+    if (selected) playAnnotation(selected);
+  }, [annotationStore, activeAnnotationId, playAnnotation]);
 
   // The annotation keys that apply now (not installed by the hook: they go
   // into the one list below).
@@ -108,7 +118,7 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
     linkEndpoints,
     continuousPlay,
     scrollContainerRef,
-    onPlay: play,
+    onPlay: playSelectedAnnotation,
     enabled: false,
     shortcuts: annotationShortcuts,
   });
@@ -117,9 +127,9 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
   // <daw-editor>'s: the app's shortcuts, an annotation key that applies, then
   // playback, splitting and undo, with core's bindings.
   //
-  // Stop goes before the annotation keys while playing (maintainer): playback
-  // selects the annotation under the playhead on every frame, so an Escape
-  // that deselected first would be undone at once and never reach Stop.
+  // Stop goes before the annotation keys while playing (maintainer): the
+  // first Escape of a playing editor stops it and keeps the selection, the
+  // next one, stopped, deselects. As in <daw-editor>.
   const playbackBindings = remapBindings(DEFAULT_PLAYBACK_SHORTCUTS, playbackShortcuts);
   const stop = { action: stopPlayback, description: 'Stop' };
   const shortcuts: KeyboardShortcut[] = [

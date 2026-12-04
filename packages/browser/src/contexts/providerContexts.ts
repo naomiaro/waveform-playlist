@@ -102,11 +102,24 @@ export interface CurrentTimeContextValue {
 }
 
 /**
- * The annotation that is playing or was last chosen. Its own context because
- * it changes at every annotation boundary during playback (#740).
+ * The selected annotation and the playing one: two values, each with one
+ * writer. Their own context because the playing one changes at every
+ * annotation boundary during playback (#740).
  */
 export interface ActiveAnnotationContextValue {
+  /**
+   * The selection: the annotation the user chose (a click, a selection key)
+   * or the app set (`setActiveAnnotationId`). Playback never changes it, and
+   * neither does Stop. The same meaning as `activeAnnotationId` of
+   * `<daw-annotation-track>`.
+   */
   activeAnnotationId: string | null;
+  /**
+   * The annotation the playhead is in while playing (`start <= time < end`),
+   * `null` in a gap. Kept on pause, `null` once playback stops. Read-only:
+   * playback is its only writer.
+   */
+  playingAnnotationId: string | null;
 }
 
 /**
