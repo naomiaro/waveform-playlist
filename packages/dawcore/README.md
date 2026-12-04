@@ -673,7 +673,7 @@ Until now `<daw-editor>` waited for ever on a request for a clip's audio that hu
 grep -rnE "daw-(clip|track)-error" src
 ```
 
-**Replace with:** nothing has to change. A handler can tell a stalled download apart with `event.detail.error.name === 'TimeoutError'` on `daw-clip-error` and offer `editor.retryTrack(event.detail.trackId)`.
+**Replace with:** nothing has to change. A handler can tell a stalled download apart with `event.detail.error instanceof Error && event.detail.error.name === 'TimeoutError'` on `daw-clip-error` and offer `editor.retryTrack(event.detail.trackId)`.
 
 ### One take records at a time (#1050)
 
