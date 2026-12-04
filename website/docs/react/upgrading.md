@@ -1520,7 +1520,7 @@ The props object is a plain object: reading a removed prop gives `undefined`, wi
 
 **Packages:** `@waveform-playlist/ui-components` (`PlayheadProps`), `@waveform-playlist/browser` (what `<WaveformPlayhead renderPlayhead>` passes).
 
-`PlayheadProps.currentTimeRef`, the ref to the raw playback position, is removed: no built-in playhead read it. Only the prop is removed. The ref of the same name that `usePlaybackRefs()` returns stays, and it is the same ref the prop held.
+`PlayheadProps.currentTimeRef`, the ref to the raw playback position, is removed: no built-in playhead reads it (in the last release `PlayheadWithMarker` fell back to it when `visualTimeRef` was missing, which was the case under `MediaElementProvider`; `visualTimeRef` is now always passed). Only the prop is removed. The ref of the same name that `usePlaybackRefs()` returns stays, and it is the same ref the prop held.
 
 **Find:** `currentTimeRef` as a whole word, in the files that define a playhead (a function or component passed as `renderPlayhead`, or anything typed `PlayheadProps` or `RenderPlayheadFunction`). The search also finds reads of the hook's ref, which do not change: a hit is affected when the name comes from the playhead's props.
 
@@ -1546,12 +1546,14 @@ function MyPlayhead({ isPlaying, visualTimeRef, samplesPerPixel, sampleRate }: P
 For logic that needs the raw position, read the hook's ref in the playhead:
 
 ```tsx
-import { usePlaybackRefs } from '@waveform-playlist/browser';
+import { usePlaybackRefs, WaveformPlayhead } from '@waveform-playlist/browser';
+import type { PlayheadProps } from '@waveform-playlist/ui-components';
 
 // After
 function MyPlayhead({ isPlaying, visualTimeRef, samplesPerPixel, sampleRate }: PlayheadProps) {
   const { currentTimeRef } = usePlaybackRefs(); // raw position, seconds; either provider
-  // …
+  // …your logic with currentTimeRef.current, and the drawing from visualTimeRef
+  return <div />;
 }
 
 // The function passed as renderPlayhead is called inside a component of its
