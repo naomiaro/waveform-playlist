@@ -180,9 +180,12 @@ describe('in a production build', () => {
   });
 });
 
-describe('where there is no `process` at all (no bundler)', () => {
-  it('nothing is frozen, and nothing throws', () => {
-    vi.stubGlobal('process', undefined);
+describe('where there is no `process`, or one without `env` (no bundler)', () => {
+  it.each([
+    ['no process', undefined],
+    ['a process without env', {}],
+  ])('%s: nothing is frozen, and nothing throws', (_name, value) => {
+    vi.stubGlobal('process', value);
     const engine = new EditorEngine({ sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
