@@ -29,3 +29,9 @@ Notes of Browser Package (`@waveform-playlist/browser`). Read before writing or 
 - `new KeyboardEvent()` has `target: null` in jsdom — use `Object.defineProperty(event, 'target', { value: document.body })` when calling handlers directly (not via `dispatchEvent`)
 - jsdom doesn't implement `isContentEditable` (returns `undefined` as of jsdom 28). Polyfill with `Object.defineProperty(el, 'isContentEditable', { value: true })` in tests
 - `handleKeyboardEvent` is a pure function in `@waveform-playlist/core`, where the `KeyboardShortcut` type is too; browser re-exports neither. There is no `getShortcutLabel`: the library draws no text for a shortcut. Unit tests import from core directly.
+
+## A Rule About a Playback Call Is Tested Through the Built-In Controls Too
+
+- **The Play button and Space do not call `play()` with no arguments.** `usePlayFromSelectionOrCursor` calls `play(cursor)`, or `play(from, length)` with a range highlighted and looping off. A rule written for "a `play()` with no arguments" passes every test that calls `play()` and never applies to the built-in controls: test a rule about starting playback with the argument shapes that hook passes.
+- **The fake MediaElement player does not report time by itself.** A real element's `timeupdate` writes `currentTimeRef` about four times a second, also just after a pause. A rule that compares a stored position with the cursor passes under jsdom and fails on a page: compare with the cursor ref at the call, and run the sequence on `/examples/media-element-annotations` in a browser before calling it done.
+- **`Array.prototype.at` does not typecheck in a test file** (`TS2550`, the `lib` is older than ES2022), and the package's `build` runs the typecheck over tests: write `list[list.length - 1]`.

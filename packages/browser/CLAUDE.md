@@ -137,6 +137,7 @@ Read before writing or changing a test in `src/__tests__` (after the skill `unit
 
 - Unit Tests
 - jsdom Keyboard Event Testing Quirks
+- A Rule About a Playback Call Is Tested Through the Built-In Controls Too
 
 In the project skill `react-patterns` (they are not specific to this package): "Derived State Sync: setState During Render, Not useEffect"; "Hook Isolation for Render Props"; "Debugging State Changes with console.trace"; "React Hook Patterns (cross-cutting)".
 
