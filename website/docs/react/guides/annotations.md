@@ -483,7 +483,7 @@ import { KeyboardShortcuts } from '@waveform-playlist/browser';
 | `↑` / `←` | Select the previous annotation |
 | `↓` / `→` | Select the next annotation |
 | `Home` / `End` | Select the first / last annotation |
-| `Escape` | Deselect the annotation |
+| `Escape` | Deselect the annotation. With `playback` on, a second Escape (nothing selected) stops playback |
 | `Enter` | Play the selected annotation |
 | `[` / `]` | Move the start of the selected annotation 10 ms earlier / later |
 | `Shift+[` / `Shift+]` | Move the end of the selected annotation 10 ms earlier / later |
@@ -507,6 +507,7 @@ const {
   clearSelection,       // () => void
   scrollToAnnotation,   // (annotationId: string) => void
   playActiveAnnotation, // () => void
+  shortcuts,            // KeyboardShortcut[]: the annotation keys that apply now, for a list of your own (with `enabled: false`)
 } = useAnnotationKeyboardControls({
   store,                      // AnnotationStore | undefined (usePlaybackControls().annotationStore)
   activeAnnotationId,         // string | null

@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  DEFAULT_PLAYBACK_SHORTCUTS,
   DEFAULT_SPLITTING_SHORTCUTS,
   bindShortcuts,
   remapBindings,
@@ -15,10 +16,10 @@ import type {
 import { usePlaybackShortcuts } from '../hooks/usePlaybackShortcuts';
 import { useClipSplitting } from '../hooks/useClipSplitting';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import {
   useActiveAnnotation,
   useTimeline,
-  useAnnotations,
   useAnnotationOptions,
   usePlaybackControls,
   useEditorControls,
@@ -83,7 +84,6 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
   annotationShortcuts,
 }) => {
   const { duration } = useTimeline();
-  const { annotations: annotationList } = useAnnotations();
   const { linkEndpoints, continuousPlay } = useAnnotationOptions();
   const { activeAnnotationId } = useActiveAnnotation();
   const { annotationStore, setActiveAnnotationId, scrollContainerRef, play } =
@@ -92,11 +92,38 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
 
   const { splitClipAtPlayhead } = useClipSplitting();
 
-  // The app's shortcuts first: the first match runs, so one on a built-in's
-  // own combination replaces it. Then the enabled features, with core's
-  // bindings (the same keys as <daw-keyboard-shortcuts>).
-  const allAdditional: KeyboardShortcut[] = [
+  const { togglePlayPause, stopPlayback, rewindToStart } = usePlaybackShortcuts({
+    enabled: false,
+  });
+
+  // The annotation keys that apply now (not installed by the hook: they go
+  // into the one list below).
+  const { shortcuts: annotationKeys } = useAnnotationKeyboardControls({
+    store: annotationStore,
+    activeAnnotationId,
+    onActiveAnnotationChange: setActiveAnnotationId,
+    duration,
+    linkEndpoints,
+    continuousPlay,
+    scrollContainerRef,
+    onPlay: play,
+    enabled: false,
+    shortcuts: annotationShortcuts,
+  });
+
+  // One list and one listener, so a key press runs one action: the first
+  // match. The order is <daw-editor>'s: the app's shortcuts, an annotation key
+  // that applies, then playback, splitting and undo, with core's bindings.
+  const shortcuts: KeyboardShortcut[] = [
     ...additionalShortcuts,
+    ...(annotations ? annotationKeys : []),
+    ...(playback
+      ? bindShortcuts(remapBindings(DEFAULT_PLAYBACK_SHORTCUTS, playbackShortcuts), {
+          playPause: { action: togglePlayPause, description: 'Play/Pause' },
+          stop: { action: stopPlayback, description: 'Stop' },
+          rewindToStart: { action: rewindToStart, description: 'Rewind to start' },
+        })
+      : []),
     ...(clipSplitting
       ? bindShortcuts(remapBindings(DEFAULT_SPLITTING_SHORTCUTS, splittingShortcuts), {
           splitAtPlayhead: { action: splitClipAtPlayhead, description: 'Split clip at playhead' },
@@ -109,29 +136,7 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
         })
       : []),
   ];
-
-  // Playback shortcuts (or just additional if playback is off)
-  usePlaybackShortcuts({
-    enabled: playback || allAdditional.length > 0,
-    ...(playback
-      ? { additionalShortcuts: allAdditional, playbackShortcuts }
-      : { shortcuts: allAdditional }),
-  });
-
-  // Annotation keyboard controls
-  useAnnotationKeyboardControls({
-    store: annotationStore,
-    activeAnnotationId,
-    onActiveAnnotationChange: setActiveAnnotationId,
-    duration,
-    linkEndpoints,
-    continuousPlay,
-    scrollContainerRef,
-    onPlay: play,
-    enabled: annotations && annotationList.length > 0,
-    reservedBindings: additionalShortcuts,
-    shortcuts: annotationShortcuts,
-  });
+  useKeyboardShortcuts({ shortcuts });
 
   return null;
 };

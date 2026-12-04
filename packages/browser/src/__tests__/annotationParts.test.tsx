@@ -947,6 +947,40 @@ describe("the app's shortcut on an annotation key runs in its place (#823)", () 
   });
 });
 
+describe('a key press runs one action: an annotation key that applies, else playback', () => {
+  it('Escape deselects first and stops on the second press', async () => {
+    await mount('WebAudioProvider', <KeyboardShortcuts annotations playback />, {
+      annotationList: { annotations: ANNOTATIONS },
+    });
+    act(() => probe.controls.setActiveAnnotationId('n1'));
+    fireEvent.keyDown(window, { key: ' ' });
+    await waitFor(() => expect(probe.playing.isPlaying).toBe(true));
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(probe.active.activeAnnotationId).toBeNull();
+    expect(probe.playing.isPlaying).toBe(true);
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(probe.playing.isPlaying).toBe(false));
+  });
+
+  it('two annotation actions on one key: the first in the order of the actions runs alone', async () => {
+    const onStoreChange = vi.fn();
+    await mount(
+      'WebAudioProvider',
+      <KeyboardShortcuts
+        annotations
+        annotationShortcuts={{ selectNext: { key: 'j' }, moveStartLater: { key: 'j' } }}
+      />,
+      { annotationList: { annotations: ANNOTATIONS }, onStoreChange }
+    );
+    act(() => probe.controls.setActiveAnnotationId('n1'));
+    fireEvent.keyDown(window, { key: 'j' });
+    expect(probe.active.activeAnnotationId).toBe('n2');
+    expect(onStoreChange).not.toHaveBeenCalled();
+  });
+});
+
 describe('the annotation keys can be remapped', () => {
   it('a remapped action has the new key in place of its defaults; the others keep theirs', async () => {
     const onStoreChange = vi.fn();

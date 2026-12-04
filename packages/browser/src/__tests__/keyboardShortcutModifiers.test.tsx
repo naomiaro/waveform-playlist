@@ -230,6 +230,15 @@ describe('<KeyboardShortcuts>: the built-in keys can be remapped', () => {
     expect(clipCount(view)).toBe(1);
   });
 
+  it('two built-in actions on one key: playback is matched before splitting, as in <daw-editor>', async () => {
+    const view = await mount(undefined, {
+      splittingShortcuts: { splitAtPlayhead: { key: ' ', shiftKey: false } },
+    });
+    press(' ');
+    await waitFor(() => expect(playCalls(view)).toBe(1));
+    expect(clipCount(view)).toBe(1);
+  });
+
   it('null is no remap', async () => {
     const view = await mount(undefined, { splittingShortcuts: null, undoShortcuts: null });
     press('s');

@@ -1573,9 +1573,9 @@ function useAnnotationKeyboardControls(options: {
   duration: number;
   linkEndpoints: boolean;
   continuousPlay?: boolean; // default false
-  enabled?: boolean; // default true
+  enabled?: boolean; // default true: whether the hook listens; the returned shortcuts are built either way
   /** Key combinations the app's own shortcuts use: an annotation key leaves a matching key
-   *  press alone. <KeyboardShortcuts> passes its additionalShortcuts. */
+   *  press alone. */
   reservedBindings?: readonly KeyBinding[];
   /** Another key per annotation action; a remapped action loses its default keys. */
   shortcuts?: AnnotationShortcutMap | null;
@@ -1597,6 +1597,9 @@ function useAnnotationKeyboardControls(options: {
   clearSelection: () => void;
   scrollToAnnotation: (annotationId: string) => void;
   playActiveAnnotation: () => void;
+  /** The annotation keys that apply now (selection keys with annotations; Escape, Enter and the
+   *  boundary keys with one selected), for a list of your own. */
+  shortcuts: KeyboardShortcut[];
 };
 // Removed (#867) from both hooks: the options `annotations` and `onAnnotationsChange`.
 ```
@@ -3283,6 +3286,8 @@ interface KeyboardShortcutsProps {
   annotations?: boolean;               // Default: false — arrow nav, boundary editing, Enter to play
   undo?: boolean;                      // Default: false — Cmd/Ctrl+Z (undo), Cmd/Ctrl+Shift+Z (redo)
   additionalShortcuts?: KeyboardShortcut[];  // Matched BEFORE every built-in key (playback, split, undo, annotations): one on the same combination runs in its place
+  // One list, one action per key press, first match: additionalShortcuts, an annotation key that applies,
+  // playback, splitting, undo. Escape with an annotation selected deselects; the next Escape stops.
   playbackShortcuts?: PlaybackShortcutMap | null;     // Another key per action; a remapped action loses its default key
   splittingShortcuts?: SplittingShortcutMap | null;
   undoShortcuts?: UndoShortcutMap | null;             // Neither Ctrl nor Cmd named: runs with either

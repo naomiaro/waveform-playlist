@@ -33,12 +33,15 @@ interface UseAnnotationKeyboardControlsOptions {
   linkEndpoints: boolean;
   /** Whether continuous play is enabled (affects playback duration) */
   continuousPlay?: boolean;
+  /**
+   * Whether the hook listens for the keys. Default true. The `shortcuts` it
+   * returns are built either way, for a list of your own.
+   */
   enabled?: boolean;
   /**
    * Key combinations the app's own shortcuts use. An annotation key leaves a
    * key press that matches one of them alone (it does nothing and does not
    * prevent the default), so the app's shortcut runs in its place.
-   * `<KeyboardShortcuts>` passes its `additionalShortcuts`.
    */
   reservedBindings?: readonly KeyBinding[];
   /**
@@ -270,7 +273,7 @@ export function useAnnotationKeyboardControls({
   // The keys are core's `DEFAULT_ANNOTATION_SHORTCUTS`, the same as
   // <daw-annotation-track keyboard-controls>, with the app's remap applied.
 
-  // The app's combinations go first in each list, bound to nothing: the first
+  // The app's combinations go first in the list, bound to nothing: the first
   // match runs, so a key press of the app's reaches no annotation key and
   // keeps its default.
   const reserved = useMemo(
@@ -288,59 +291,64 @@ export function useAnnotationKeyboardControls({
     [shortcutMap]
   );
 
-  // Shortcuts that require an active annotation (boundary editing + playback)
-  const activeAnnotationShortcuts = useMemo(
-    () => [
-      ...reserved,
-      ...bindShortcuts(bindings, {
-        moveStartEarlier: {
-          action: () => moveStartBoundary(-TIME_DELTA),
-          description: 'Move annotation start earlier',
-        },
-        moveStartLater: {
-          action: () => moveStartBoundary(TIME_DELTA),
-          description: 'Move annotation start later',
-        },
-        moveEndEarlier: {
-          action: () => moveEndBoundary(-TIME_DELTA),
-          description: 'Move annotation end earlier',
-        },
-        moveEndLater: {
-          action: () => moveEndBoundary(TIME_DELTA),
-          description: 'Move annotation end later',
-        },
-        playActive: { action: playActiveAnnotation, description: 'Play selected annotation' },
+  // One list, in the order of core's actions, holding only the keys that
+  // apply now, as <daw-annotation-track> decides it: the selection keys with
+  // annotations to select, Escape, Enter and the boundary keys with one
+  // selected. A key that does not apply is not in the list, so it reaches
+  // whatever is matched next (Escape with nothing selected: Stop).
+  const canSelect = annotations.length > 0 && !!onActiveAnnotationChange;
+  const hasSelection = activeIndex >= 0;
+  const shortcuts = useMemo(
+    (): KeyboardShortcut[] =>
+      bindShortcuts(bindings, {
+        ...(canSelect && {
+          selectPrevious: { action: selectPrevious, description: 'Select previous annotation' },
+          selectNext: { action: selectNext, description: 'Select next annotation' },
+          selectFirst: { action: selectFirst, description: 'Select first annotation' },
+          selectLast: { action: selectLast, description: 'Select last annotation' },
+        }),
+        ...(canSelect &&
+          hasSelection && {
+            clearSelection: { action: clearSelection, description: 'Deselect annotation' },
+          }),
+        ...(hasSelection && {
+          moveStartEarlier: {
+            action: () => moveStartBoundary(-TIME_DELTA),
+            description: 'Move annotation start earlier',
+          },
+          moveStartLater: {
+            action: () => moveStartBoundary(TIME_DELTA),
+            description: 'Move annotation start later',
+          },
+          moveEndEarlier: {
+            action: () => moveEndBoundary(-TIME_DELTA),
+            description: 'Move annotation end earlier',
+          },
+          moveEndLater: {
+            action: () => moveEndBoundary(TIME_DELTA),
+            description: 'Move annotation end later',
+          },
+          playActive: { action: playActiveAnnotation, description: 'Play selected annotation' },
+        }),
       }),
-    ],
-    [reserved, bindings, moveStartBoundary, moveEndBoundary, playActiveAnnotation]
+    [
+      bindings,
+      canSelect,
+      hasSelection,
+      selectPrevious,
+      selectNext,
+      selectFirst,
+      selectLast,
+      clearSelection,
+      moveStartBoundary,
+      moveEndBoundary,
+      playActiveAnnotation,
+    ]
   );
 
-  // Navigation shortcuts (always active when enabled and there are annotations)
-  const navigationShortcuts = useMemo(
-    () => [
-      ...reserved,
-      ...bindShortcuts(bindings, {
-        selectPrevious: { action: selectPrevious, description: 'Select previous annotation' },
-        selectNext: { action: selectNext, description: 'Select next annotation' },
-        selectFirst: { action: selectFirst, description: 'Select first annotation' },
-        selectLast: { action: selectLast, description: 'Select last annotation' },
-        clearSelection: { action: clearSelection, description: 'Deselect annotation' },
-      }),
-    ],
-    [reserved, bindings, selectPrevious, selectNext, selectFirst, selectLast, clearSelection]
-  );
-
-  // Active annotation shortcuts only work when an annotation is selected
-  useKeyboardShortcuts({
-    shortcuts: activeAnnotationShortcuts,
-    enabled: enabled && activeIndex >= 0,
-  });
-
-  // Navigation shortcuts work whenever there are annotations
-  useKeyboardShortcuts({
-    shortcuts: navigationShortcuts,
-    enabled: enabled && annotations.length > 0 && !!onActiveAnnotationChange,
-  });
+  // One listener: a key press runs one annotation action.
+  const installed = useMemo(() => [...reserved, ...shortcuts], [reserved, shortcuts]);
+  useKeyboardShortcuts({ shortcuts: installed, enabled });
 
   return {
     moveStartBoundary,
@@ -352,5 +360,6 @@ export function useAnnotationKeyboardControls({
     clearSelection,
     scrollToAnnotation,
     playActiveAnnotation,
+    shortcuts,
   };
 }
