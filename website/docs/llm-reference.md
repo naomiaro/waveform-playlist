@@ -3287,7 +3287,8 @@ interface KeyboardShortcutsProps {
   undo?: boolean;                      // Default: false — Cmd/Ctrl+Z (undo), Cmd/Ctrl+Shift+Z (redo)
   additionalShortcuts?: KeyboardShortcut[];  // Matched BEFORE every built-in key (playback, split, undo, annotations): one on the same combination runs in its place
   // One list, one action per key press, first match: additionalShortcuts, an annotation key that applies,
-  // playback, splitting, undo. Escape with an annotation selected deselects; the next Escape stops.
+  // playback, splitting, undo; while playing, Stop is matched before the annotation keys. Escape: playing, it
+  // stops; stopped with an annotation selected, it deselects; stopped with none, it is Stop's.
   playbackShortcuts?: PlaybackShortcutMap | null;     // Another key per action; a remapped action loses its default key
   splittingShortcuts?: SplittingShortcutMap | null;
   undoShortcuts?: UndoShortcutMap | null;             // Neither Ctrl nor Cmd named: runs with either

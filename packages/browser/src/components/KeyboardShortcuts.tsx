@@ -19,6 +19,7 @@ import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardCon
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import {
   useActiveAnnotation,
+  useIsPlaying,
   useTimeline,
   useAnnotationOptions,
   usePlaybackControls,
@@ -92,6 +93,7 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
 
   const { splitClipAtPlayhead } = useClipSplitting();
 
+  const { isPlaying } = useIsPlaying();
   const { togglePlayPause, stopPlayback, rewindToStart } = usePlaybackShortcuts({
     enabled: false,
   });
@@ -111,16 +113,23 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
     shortcuts: annotationShortcuts,
   });
 
-  // One list and one listener, so a key press runs one action: the first
-  // match. The order is <daw-editor>'s: the app's shortcuts, an annotation key
-  // that applies, then playback, splitting and undo, with core's bindings.
+  // One list, so a key press runs one action: the first match. The order is
+  // <daw-editor>'s: the app's shortcuts, an annotation key that applies, then
+  // playback, splitting and undo, with core's bindings.
+  //
+  // Stop goes before the annotation keys while playing (maintainer): playback
+  // selects the annotation under the playhead on every frame, so an Escape
+  // that deselected first would be undone at once and never reach Stop.
+  const playbackBindings = remapBindings(DEFAULT_PLAYBACK_SHORTCUTS, playbackShortcuts);
+  const stop = { action: stopPlayback, description: 'Stop' };
   const shortcuts: KeyboardShortcut[] = [
     ...additionalShortcuts,
+    ...(playback && isPlaying ? bindShortcuts(playbackBindings, { stop }) : []),
     ...(annotations ? annotationKeys : []),
     ...(playback
-      ? bindShortcuts(remapBindings(DEFAULT_PLAYBACK_SHORTCUTS, playbackShortcuts), {
+      ? bindShortcuts(playbackBindings, {
           playPause: { action: togglePlayPause, description: 'Play/Pause' },
-          stop: { action: stopPlayback, description: 'Stop' },
+          stop,
           rewindToStart: { action: rewindToStart, description: 'Rewind to start' },
         })
       : []),

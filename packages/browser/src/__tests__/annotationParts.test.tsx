@@ -153,6 +153,8 @@ const ANNOTATIONS: AnnotationData[] = [
   { id: 'n3', start: 2.5, end: 3, lines: ['three'] },
 ];
 
+const adapterStop = vi.fn();
+
 function createFakeAdapter(): PlayoutAdapter {
   return {
     audioContext: {
@@ -169,7 +171,7 @@ function createFakeAdapter(): PlayoutAdapter {
     updateTrack() {},
     play() {},
     pause() {},
-    stop() {},
+    stop: adapterStop,
     seek() {},
     getCurrentTime: () => 0,
     isPlaying: () => false,
@@ -948,7 +950,38 @@ describe("the app's shortcut on an annotation key runs in its place (#823)", () 
 });
 
 describe('a key press runs one action: an annotation key that applies, else playback', () => {
-  it('Escape deselects first and stops on the second press', async () => {
+  const escape = () => {
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    act(() => {
+      window.dispatchEvent(event);
+    });
+    return event;
+  };
+
+  it('stopped: Escape deselects, and the next Escape goes to Stop', async () => {
+    await mount('WebAudioProvider', <KeyboardShortcuts annotations playback />, {
+      annotationList: { annotations: ANNOTATIONS },
+    });
+    act(() => probe.controls.setActiveAnnotationId('n1'));
+    adapterStop.mockClear();
+    expect(escape().defaultPrevented).toBe(true);
+    expect(probe.active.activeAnnotationId).toBeNull();
+    expect(adapterStop).not.toHaveBeenCalled();
+    // Nothing selected: Escape is no annotation key now, so Stop takes it.
+    expect(escape().defaultPrevented).toBe(true);
+    expect(adapterStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('without playback, Escape with nothing selected is left alone', async () => {
+    await mount('WebAudioProvider', <KeyboardShortcuts annotations />, {
+      annotationList: { annotations: ANNOTATIONS },
+    });
+    expect(escape().defaultPrevented).toBe(false);
+  });
+
+  // Playback selects the annotation under the playhead on every frame, so a
+  // deselect while playing is undone at once: Stop is matched first.
+  it('playing: the first Escape stops', async () => {
     await mount('WebAudioProvider', <KeyboardShortcuts annotations playback />, {
       annotationList: { annotations: ANNOTATIONS },
     });
@@ -956,12 +989,25 @@ describe('a key press runs one action: an annotation key that applies, else play
     fireEvent.keyDown(window, { key: ' ' });
     await waitFor(() => expect(probe.playing.isPlaying).toBe(true));
 
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(probe.active.activeAnnotationId).toBeNull();
-    expect(probe.playing.isPlaying).toBe(true);
-
-    fireEvent.keyDown(window, { key: 'Escape' });
+    escape();
     await waitFor(() => expect(probe.playing.isPlaying).toBe(false));
+  });
+
+  it('the annotation keys are off without the annotations prop', async () => {
+    await mount('WebAudioProvider', <KeyboardShortcuts playback />, {
+      annotationList: { annotations: ANNOTATIONS },
+    });
+    act(() => probe.controls.setActiveAnnotationId('n1'));
+    const right = new KeyboardEvent('keydown', {
+      key: 'ArrowRight',
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      window.dispatchEvent(right);
+    });
+    expect(right.defaultPrevented).toBe(false);
+    expect(probe.active.activeAnnotationId).toBe('n1');
   });
 
   it('two annotation actions on one key: the first in the order of the actions runs alone', async () => {

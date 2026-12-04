@@ -88,7 +88,7 @@ export default function AnnotationsExamplePage(): React.ReactElement {
               </tr>
               <tr style={{ borderBottom: '1px solid var(--ifm-color-emphasis-200)' }}>
                 <td style={{ padding: '0.5rem' }}><code>Escape</code></td>
-                <td style={{ padding: '0.5rem' }}>Deselect annotation</td>
+                <td style={{ padding: '0.5rem' }}>Stop while playing; deselect annotation when stopped</td>
               </tr>
               <tr style={{ borderBottom: '1px solid var(--ifm-color-emphasis-200)' }}>
                 <td style={{ padding: '0.5rem' }}><code>Enter</code></td>

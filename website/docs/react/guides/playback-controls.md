@@ -446,7 +446,7 @@ Waveform Playlist supports common keyboard shortcuts:
 | Key | Action |
 |-----|--------|
 | Space | Play/Pause toggle. Starts playback exactly as the Play button does: the highlighted selection if there is one (and looping is off), otherwise from the cursor. If the cursor is inside the selection (playback was paused there, for example), both resume from the cursor and stop at the selection's end; Stop, or the selection finishing, returns the cursor to the selection's start |
-| Escape | Stop. During a drag it only cancels the drag (see below). With `annotations` on and an annotation selected, it deselects the annotation and the next Escape stops. |
+| Escape | Stop. During a drag it only cancels the drag (see below). With `annotations` on, stopped and an annotation selected, it deselects the annotation instead. |
 | 0 | Rewind to start |
 | S | Split the clip at the playhead on the selected track (`clipSplitting`) |
 | Cmd/Ctrl+Z | Undo (`undo`). Does nothing while a clip or track drag is in progress. |
@@ -456,7 +456,7 @@ Space, Escape and 0 come with `playback`; S and the undo keys with the props nam
 
 Another key for a built-in action goes in `playbackShortcuts`, `splittingShortcuts`, `undoShortcuts` or `annotationShortcuts`, one binding per action: `<KeyboardShortcuts playback playbackShortcuts={{ playPause: { key: 'p' } }} />` plays on P and no longer on Space. An `undoShortcuts` binding that names neither Ctrl nor Cmd runs with either (and redo with Shift).
 
-A key press runs one action, the first match in this order: your shortcuts, an annotation key that applies, playback, splitting, undo.
+A key press runs one action, the first match in this order: your shortcuts, Stop while playing, an annotation key that applies, playback, splitting, undo.
 
 Your own shortcuts go in `additionalShortcuts`. A shortcut runs only on its exact Ctrl, Cmd (`metaKey`) and Alt state: one that names none of them is the key alone, so `{ key: 's' }` does not run on Cmd+S. Shift is the exception: left unset it matches with or without Shift, because Shift changes the key itself (`?`, `{`); `shiftKey: true` and `shiftKey: false` are exact. They are matched before every built-in key, the `annotations` keys included, so one on the same combination runs in its place: `{ key: ' ', action: myToggle }` replaces the built-in Space. The `annotations` keys are listed in the [Annotations guide](./annotations.md).
 

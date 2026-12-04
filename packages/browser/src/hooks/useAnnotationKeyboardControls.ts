@@ -292,9 +292,10 @@ export function useAnnotationKeyboardControls({
   );
 
   // One list, in the order of core's actions, holding only the keys that
-  // apply now, as <daw-annotation-track> decides it: the selection keys with
-  // annotations to select, Escape, Enter and the boundary keys with one
-  // selected. A key that does not apply is not in the list, so it reaches
+  // apply now: the selection keys with annotations to select, Escape, Enter
+  // and the boundary keys with one selected. (Close to <daw-annotation-track>,
+  // which also takes the selection keys of an empty track and needs
+  // `editable` for the boundary keys.) A key that does not apply is not in the list, so it reaches
   // whatever is matched next (Escape with nothing selected: Stop).
   const canSelect = annotations.length > 0 && !!onActiveAnnotationChange;
   const hasSelection = activeIndex >= 0;

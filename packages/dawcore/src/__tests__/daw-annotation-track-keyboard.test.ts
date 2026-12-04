@@ -79,6 +79,47 @@ describe('<daw-annotation-track> keyboard controls', () => {
       expect(track.activeAnnotationId).toBe('b');
     });
 
+    describe('Stop while playing comes before the annotation keys', () => {
+      let editor: { isPlaying: boolean; stop: ReturnType<typeof vi.fn> };
+      const withEditor = (
+        playing: boolean,
+        props: Record<string, unknown> = { playback: true }
+      ) => {
+        editor = { isPlaying: playing, stop: vi.fn() };
+        document.body.appendChild(shortcuts);
+        Object.assign(shortcuts, props, { _editor: editor, _cachedShortcuts: null });
+        track.activeAnnotationId = 'a';
+      };
+
+      it('playing: Escape stops and the selection stays; stopped, the next one deselects', () => {
+        withEditor(true);
+        document.body.dispatchEvent(key('Escape'));
+        expect(editor.stop).toHaveBeenCalledTimes(1);
+        expect(track.activeAnnotationId).toBe('a');
+
+        editor.isPlaying = false;
+        document.body.dispatchEvent(key('Escape'));
+        expect(editor.stop).toHaveBeenCalledTimes(1);
+        expect(track.activeAnnotationId).toBeNull();
+      });
+
+      it('playing without the playback preset: Escape deselects', () => {
+        withEditor(true, { playback: false });
+        document.body.dispatchEvent(key('Escape'));
+        expect(editor.stop).not.toHaveBeenCalled();
+        expect(track.activeAnnotationId).toBeNull();
+      });
+
+      it('playing with Stop remapped: Escape deselects, and the other annotation keys still run', () => {
+        withEditor(true, { playback: true, playbackShortcuts: { stop: { key: 'x' } } });
+        document.body.dispatchEvent(key('ArrowDown'));
+        expect(track.activeAnnotationId).toBe('b');
+        document.body.dispatchEvent(key('Escape'));
+        expect(editor.stop).not.toHaveBeenCalled();
+        expect(track.activeAnnotationId).toBeNull();
+      });
+    });
+
     it('the annotation key is back when the shortcuts element disconnects', () => {
       shortcuts.customShortcuts = [{ key: 'ArrowDown', action: vi.fn() }];
       document.body.appendChild(shortcuts);
