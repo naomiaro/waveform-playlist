@@ -436,7 +436,7 @@ Add `<daw-keyboard-shortcuts>` as a child of `<daw-editor>`:
 
 | Attribute | Shortcuts |
 |-----------|-----------|
-| `playback` | Space (play/pause), Escape (stop), 0 (rewind to start) |
+| `playback` | Space (play/pause), Escape (stop; with `<daw-annotation-track keyboard-controls>`, while not playing it first deselects a selected annotation), 0 (rewind to start) |
 | `splitting` | S (split at playhead) |
 | `undo` | Cmd/Ctrl+Z (undo), Cmd/Ctrl+Shift+Z (redo) |
 
@@ -679,7 +679,7 @@ grep -rnE "customShortcuts|playbackShortcuts|splittingShortcuts|undoShortcuts|an
 
 **Replace with:** one binding per combination. A remap takes one binding per action, so a second combination for a preset's action goes in `customShortcuts`. An `undoShortcuts` remap that names neither Ctrl nor Cmd still runs with either, and now with nothing else held (not with Alt, not with both).
 
-While the editor is playing, the Stop key of `<daw-keyboard-shortcuts playback>` is matched before the annotation keys: Escape with an annotation selected now stops playback and keeps the selection, where it deselected and left playback running. Stopped, Escape deselects as before, and with nothing selected it is Stop's.
+While the editor is playing, the Stop key of `<daw-keyboard-shortcuts playback>` is matched before the annotation keys: Escape with an annotation selected now stops playback and keeps the selection, where it deselected and left playback running. Not playing (stopped or paused), Escape deselects as before, and with nothing selected it is Stop's. Find: `grep -rnE "keyboard-controls|keyboardControls" .`, on pages that also have `<daw-keyboard-shortcuts playback>`. In React the same Escape stops and leaves no annotation selected, because its Stop clears the active annotation ([#1080](https://github.com/naomiaro/waveform-playlist/issues/1080)).
 
 A remap that puts two actions on one key runs one, the first in this order (custom shortcuts, Stop while playing, an annotation key, playback, splitting, undo); React's `<KeyboardShortcuts>` now uses the same order. When the first annotation action on a key does not apply (a boundary key on a track that is not `editable`), the track leaves the key to the presets and tries no second annotation action.
 

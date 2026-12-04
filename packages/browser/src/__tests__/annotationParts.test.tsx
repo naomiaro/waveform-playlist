@@ -993,6 +993,56 @@ describe('a key press runs one action: an annotation key that applies, else play
     await waitFor(() => expect(probe.playing.isPlaying).toBe(false));
   });
 
+  const startPlaying = async () => {
+    act(() => probe.controls.setActiveAnnotationId('n1'));
+    await act(async () => {
+      await probe.controls.play();
+    });
+    await waitFor(() => expect(probe.playing.isPlaying).toBe(true));
+    adapterStop.mockClear();
+  };
+
+  it('playing without the playback keys: Escape is not Stop', async () => {
+    await mount('WebAudioProvider', <KeyboardShortcuts annotations />, {
+      annotationList: { annotations: ANNOTATIONS },
+    });
+    await startPlaying();
+    escape();
+    expect(adapterStop).not.toHaveBeenCalled();
+    expect(probe.playing.isPlaying).toBe(true);
+  });
+
+  it('playing with Stop remapped: the new key stops and Escape does not', async () => {
+    await mount(
+      'WebAudioProvider',
+      <KeyboardShortcuts annotations playback playbackShortcuts={{ stop: { key: 'q' } }} />,
+      { annotationList: { annotations: ANNOTATIONS } }
+    );
+    await startPlaying();
+    escape();
+    expect(adapterStop).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: 'q' });
+    await waitFor(() => expect(probe.playing.isPlaying).toBe(false));
+  });
+
+  it("playing: the app's shortcut on Escape still runs in place of Stop", async () => {
+    const mine = vi.fn();
+    await mount(
+      'WebAudioProvider',
+      <KeyboardShortcuts
+        annotations
+        playback
+        additionalShortcuts={[{ key: 'Escape', action: mine }]}
+      />,
+      { annotationList: { annotations: ANNOTATIONS } }
+    );
+    await startPlaying();
+    escape();
+    expect(mine).toHaveBeenCalledTimes(1);
+    expect(adapterStop).not.toHaveBeenCalled();
+    expect(probe.playing.isPlaying).toBe(true);
+  });
+
   it('the annotation keys are off without the annotations prop', async () => {
     await mount('WebAudioProvider', <KeyboardShortcuts playback />, {
       annotationList: { annotations: ANNOTATIONS },

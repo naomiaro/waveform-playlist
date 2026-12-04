@@ -103,6 +103,16 @@ describe('<daw-annotation-track> keyboard controls', () => {
         expect(track.activeAnnotationId).toBeNull();
       });
 
+      it('every connected shortcuts element is asked, not only the first', () => {
+        const first = document.createElement('daw-keyboard-shortcuts');
+        document.body.appendChild(first);
+        withEditor(true);
+        document.body.dispatchEvent(key('Escape'));
+        expect(editor.stop).toHaveBeenCalledTimes(1);
+        expect(track.activeAnnotationId).toBe('a');
+        first.remove();
+      });
+
       it('playing without the playback preset: Escape deselects', () => {
         withEditor(true, { playback: false });
         document.body.dispatchEvent(key('Escape'));
