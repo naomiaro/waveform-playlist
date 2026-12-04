@@ -3,6 +3,7 @@
 // and the editor's load events are read from it.
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import { createTrack, isLoadingClip } from '@waveform-playlist/core';
+import { createArrangement } from '@waveform-playlist/engine';
 import {
   makeAudioBuffer,
   makeAudioFile,
@@ -186,6 +187,38 @@ describe('daw-editor: tracks enter the arrangement and load through it', () => {
     ]);
     expect(isLoadingClip(editor._arrangement.getTracks()[0].clips[0])).toBe(false);
     warn.mockRestore();
+  });
+
+  it('a download that stops arriving fails its clip with a TimeoutError (#840)', async () => {
+    const fake = makeFakeAdapter();
+    // A request that never answers, and rejects when it is aborted, as fetch does.
+    globalThis.fetch = vi.fn(
+      (_url: string, init: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          init.signal.addEventListener('abort', () => reject(init.signal.reason));
+        })
+    ) as never;
+    const editor = document.createElement('daw-editor') as any;
+    const seen = events(editor, ['daw-clip-error', 'daw-track-error', 'daw-track-ready']);
+    editor.adapter = fake.adapter;
+    stubPeakPipeline(editor);
+    document.body.appendChild(editor);
+    await tick(2);
+    // The editor's own arrangement waits 30 seconds; one handed in can say otherwise.
+    editor.arrangement = createArrangement({
+      sourceStallTimeout: 20,
+      tracks: [
+        {
+          ...createTrack({ name: 'Slow', clips: [] }),
+          clips: [{ id: 'slow-clip', src: '/slow.wav', start: 0, duration: 2 }],
+        },
+      ],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    await settle(editor);
+    expect(seen.map((e) => e.type)).toEqual(['daw-clip-error', 'daw-track-error']);
+    expect(seen[0].detail.error.name).toBe('TimeoutError');
+    expect(seen[0].detail.error.message).toBe('No data arrived from /slow.wav for 0.02 s');
   });
 
   it('a track of two clips, one failed, is ready', async () => {
