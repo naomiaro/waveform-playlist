@@ -66,6 +66,17 @@ describe('ExportWavButton', () => {
     expect(button.disabled).toBe(false);
   });
 
+  it('shows the busy label the app gave while it exports', () => {
+    fake.isExporting = true;
+    const { getByRole, rerender } = render(
+      <ExportWavButton label="Exportieren" exportingLabel="Wird exportiert…" />
+    );
+    expect(getByRole('button').textContent).toBe('Wird exportiert…');
+    fake.isExporting = false;
+    rerender(<ExportWavButton label="Exportieren" exportingLabel="Wird exportiert…" />);
+    expect(getByRole('button').textContent).toBe('Exportieren');
+  });
+
   it('exports the chosen track by id, with the effect functions it was given', async () => {
     const effectsFunction = vi.fn();
     const createOfflineTrackEffects = vi.fn();

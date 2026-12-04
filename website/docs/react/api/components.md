@@ -817,6 +817,7 @@ Export the playlist to a WAV file.
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `label` | `string` | `'Export WAV'` | Button label |
+| `exportingLabel` | `string` | `'Exporting WAV…'` | Button label while an export is running |
 | `filename` | `string` | `'export'` | Downloaded file name (without extension). A single track's file is `<filename>_<track name>.wav`, with control characters and `/ \ : * ? " < > \|` in the track name replaced by `_` |
 | `trackId` | `string` | - | The one track to export. Left out, the mix is exported |
 | `bitDepth` | `16 \| 32` | `16` | WAV bit depth (16-bit PCM or 32-bit float) |
@@ -827,7 +828,7 @@ Export the playlist to a WAV file.
 | `onExportError` | `(error: Error) => void` | - | Callback when export fails. Without it, the failure is written to the console (`console.error`, the error as the second argument). A throw from `onExportComplete` is not passed here |
 
 **Behavior:**
-- Shows “Exporting WAV…” while busy, without a percentage
+- Shows `exportingLabel` while it exports, without a percentage: `useExportWav().progress` moves in milestones and does not follow the render
 - Disabled while it exports, and when the playlist has no tracks. A track whose audio is still loading counts as a track: the export then renders the clips that have loaded
 - Automatically triggers download when complete
 - Clip fades are always exported. Effects are exported when their functions are given: leave out `effectsFunction` and `createOfflineTrackEffects` for an export without effects.

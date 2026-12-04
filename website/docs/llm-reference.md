@@ -2541,7 +2541,8 @@ interface UseExportWavReturn {
   exportWav: (tracks: readonly ClipTrack[], trackStates: readonly (TrackState | undefined)[], options?: ExportOptions) => Promise<ExportResult>;
   /** True while any export started from this hook call is running */
   isExporting: boolean;
-  /** Progress (0-1) of the export started last from this hook call */
+  /** Milestone (0-1) of the export started last from this hook call: 0 at the start, 0.1 before the offline
+   *  render, 0.9 after it, 1 after WAV encoding. It does not move during the render. */
   progress: number;
   /** Message of the last export from this hook call that failed; cleared when an export starts */
   error: string | null;
@@ -2578,6 +2579,7 @@ interface ExportOptions {
   /** Fades are always rendered; each chain is rendered when its function is given. */
   effectsFunction?: OfflineEffectsFunction;
   createOfflineTrackEffects?: (trackId: string) => OfflineTrackEffectsFunction | undefined;
+  /** Called with 0.1 before the offline render, 0.9 after it and 1 after WAV encoding; not during the render. */
   onProgress?: (progress: number) => void;
   bitDepth?: 16 | 32;
 }
@@ -3105,11 +3107,12 @@ WebAudioProvider only (from @waveform-playlist/browser):
          KeyboardShortcuts
 WebAudioProvider only (from @waveform-playlist/browser/tone):
          ExportWavButton
-           props { label?, filename?, trackId?, bitDepth?, effectsFunction?,
+           props { label?, exportingLabel?, filename?, trackId?, bitDepth?, effectsFunction?,
            createOfflineTrackEffects?, className?, onExportComplete?, onExportError? }
            (trackId = one track alone, else the mix; fades always, each effects chain when
            its function is given; without onExportError a failure goes to console.error
            (a throw from onExportComplete is not a failure: it is an unhandled rejection);
+           while it exports it shows exportingLabel, default 'Exporting WAV…', and no percentage;
            its isExporting/progress are its own: call useExportWav() to show them elsewhere)
 Playheads: Playhead, PlayheadWithMarker (from @waveform-playlist/ui-components)
            both take PlayheadProps; see "Custom playhead" below
