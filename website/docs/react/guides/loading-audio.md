@@ -45,7 +45,7 @@ interface AudioTrackOptions {
   audioBuffer?: AudioBuffer; // Audio already in memory: nothing is fetched
   waveformData?: WaveformDataObject; // Pre-computed peaks (BBC audiowaveform)
   start?: number;            // Position on the timeline, in seconds (default 0)
-  duration?: number;         // Clip duration in seconds (default: the whole source from offset)
+  duration?: number;         // Clip duration in seconds (default: the rest of the source after offset)
   offset?: number;           // Start within the source, in seconds (default 0)
   fadeIn?: Fade;
   fadeOut?: Fade;

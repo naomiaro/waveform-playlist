@@ -26,7 +26,7 @@ export interface AudioTrackOptions {
   waveformData?: WaveformDataObject;
   /** Position on the timeline, in seconds. Default 0. */
   start?: number;
-  /** Duration in seconds. Default: the whole source from `offset`. */
+  /** Duration in seconds. Default: the rest of the source after `offset`. */
   duration?: number;
   /** Start within the source, in seconds. Default 0. */
   offset?: number;

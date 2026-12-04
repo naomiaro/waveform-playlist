@@ -97,9 +97,11 @@ export function clipKindError(
 }
 
 /**
- * A MIDI clip from its descriptor, its times in seconds as declared. Always a
- * clip: no notes or no declared duration give a 1 s placeholder span, so
- * later notes find it.
+ * A MIDI clip from its descriptor, its times in seconds as declared. Its
+ * source spans the notes and at least 1 s, so a clip with no notes yet still
+ * has a place for later notes. Without a declared duration it plays the rest
+ * of that span after its offset; core's factory throws a `RangeError` for an
+ * offset at or past the span's end, or for a time at the clip-time limit.
  */
 export function buildMidiClip(clipDesc: ClipDescriptor): AudioClip {
   const notes = validMidiNotes(clipDesc.midiNotes ?? []);
@@ -125,7 +127,7 @@ export function buildMidiClip(clipDesc: ClipDescriptor): AudioClip {
 /**
  * The loading clip of an audio clip descriptor (its `clipId` must be set):
  * the source, the times in seconds and the gain. A duration of 0 means the
- * whole source from the offset. Fades are not carried into the arrangement
+ * rest of the source after the offset. Fades are not carried into the arrangement
  * (#489).
  */
 export function buildLoadingClip(clipDesc: ClipDescriptor & { clipId: string }): LoadingClip {

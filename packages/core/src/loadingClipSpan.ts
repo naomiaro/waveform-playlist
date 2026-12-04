@@ -56,7 +56,6 @@ export function loadingClipSpan(clip: LoadingClip): LoadingClipSpan | null {
   if (!isTime(clip.offset)) return unknown;
   const offset = clip.offset ?? 0;
   const offsetUnits = clipTimeUnits(offset);
-  if (!(offsetUnits < CLIP_TIME_LIMIT_UNITS)) return unknown;
   if (duration !== undefined && !(Number.isFinite(duration) && duration > 0)) return unknown;
 
   const fileSeconds = peaksSeconds(clip.waveformData);
@@ -68,7 +67,8 @@ export function loadingClipSpan(clip: LoadingClip): LoadingClipSpan | null {
   // The end as a loaded clip's is counted (`clipEndUnits`): the unit of start + length.
   const endUnits = clipTimeUnits(start + seconds);
   if (!(endUnits < CLIP_TIME_LIMIT_UNITS) || endUnits - startUnits < 1) return unknown;
-  // The end in the source too, as a loaded clip's is limited (core's clipTimeOverLimit).
+  // The end in the source too, as a loaded clip's is limited (clipTimeOverLimit);
+  // an offset at or past the limit fails here, as the length is a unit or more.
   if (!(offsetUnits + (endUnits - startUnits) < CLIP_TIME_LIMIT_UNITS)) return unknown;
   return { start, end: clipTimeSeconds(endUnits) };
 }
