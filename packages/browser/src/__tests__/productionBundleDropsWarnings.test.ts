@@ -1,9 +1,10 @@
 // Development warnings cost nothing in a production bundle (#1033): every
-// warning site tests `typeof process !== 'undefined' && process.env != null &&
-// process.env.NODE_ENV !== 'production'` written out, so a bundler that
-// replaces `process.env.NODE_ENV` drops the branch with its message. A message
-// passed to a helper that does the test (`isDevelopmentBuild()`, `warnOnce()`)
-// stays in the bundle: that is what this catches.
+// warning site is `try { if (process.env.NODE_ENV !== 'production') { … } }
+// catch {}` written out, so a bundler that replaces `process.env.NODE_ENV`
+// drops the branch with its message. A message passed to a helper that does
+// the test (`isDevelopmentBuild()`, `warnOnce()`) stays in the bundle: that is
+// what this catches. Without a bundler, reading `process` throws and the
+// `catch` makes it production.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { build } from 'esbuild';
 import { join, dirname } from 'node:path';
@@ -90,6 +91,14 @@ describe('development warnings (#1033)', () => {
   it('are in a bundle built with NODE_ENV=development (so the list is real)', async () => {
     const code = await bundle(false);
     expect(WARNINGS.filter((text) => !code.includes(text))).toEqual([]);
+  });
+
+  it('do not depend on a global `process` in a development bundle', async () => {
+    // rspack (the docs site) replaces process.env.NODE_ENV in development and
+    // defines no global `process`: a `typeof process` test there is false and
+    // switches the warnings off.
+    const code = await bundle(false);
+    expect(code).not.toMatch(/typeof process/);
   });
 
   it('are dropped from a minified bundle built with NODE_ENV=production', async () => {

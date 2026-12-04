@@ -29,15 +29,15 @@ type MixerSetter =
 /** A call with anything but a string id is a call from before #687: ignored, once said. */
 function isTrackId(setter: MixerSetter, trackId: unknown): trackId is string {
   if (typeof trackId === 'string') return true;
-  if (
-    typeof process !== 'undefined' &&
-    process.env != null &&
-    process.env.NODE_ENV !== 'production'
-  ) {
-    warnOnce(
-      `${setter}() takes a track id since the track controls became parts: ` +
-        `${setter}(tracks[index].id, value). A call with anything but a string is ignored.`
-    );
+  try {
+    if (process.env.NODE_ENV !== 'production') {
+      warnOnce(
+        `${setter}() takes a track id since the track controls became parts: ` +
+          `${setter}(tracks[index].id, value). A call with anything but a string is ignored.`
+      );
+    }
+  } catch {
+    // No `process` (no bundler): a production page.
   }
   return false;
 }

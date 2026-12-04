@@ -245,16 +245,16 @@ function WaveformTrackControlsImpl({ children }: WaveformTrackControlsProps) {
     setSettingsModalTrackId,
   } = useWaveformRows('The track controls');
   if (use(WaveformPartPlaceContext) !== 'controls') {
-    if (
-      typeof process !== 'undefined' &&
-      process.env != null &&
-      process.env.NODE_ENV !== 'production'
-    ) {
-      warnMisplacedPart(
-        '<WaveformTrackControls> is drawn among the tracks, not in the controls column: the root ' +
-          'recognises a part by its element type, so it must be a child of the root (a fragment ' +
-          'is fine), not wrapped in another component.'
-      );
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        warnMisplacedPart(
+          '<WaveformTrackControls> is drawn among the tracks, not in the controls column: the root ' +
+            'recognises a part by its element type, so it must be a child of the root (a fragment ' +
+            'is fine), not wrapped in another component.'
+        );
+      }
+    } catch {
+      // No `process` (no bundler): a production page.
     }
   }
   const { selectedTrackId } = useSelectedTrackId();

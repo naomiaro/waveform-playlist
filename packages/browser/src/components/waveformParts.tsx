@@ -65,16 +65,16 @@ export const WaveformTimescale = React.memo(function WaveformTimescale({
   // `height` is read by the root (`sortWaveformParts`), which draws the strip.
   const { displayDuration } = useWaveformExtent('The timescale');
   if (use(WaveformPartPlaceContext) !== 'timescale') {
-    if (
-      typeof process !== 'undefined' &&
-      process.env != null &&
-      process.env.NODE_ENV !== 'production'
-    ) {
-      warnMisplacedPart(
-        '<WaveformTimescale> is drawn among the tracks, not in the timescale strip: the root ' +
-          'recognises a part by its element type, so it must be a child of the root (a fragment ' +
-          'is fine), not wrapped in another component.'
-      );
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        warnMisplacedPart(
+          '<WaveformTimescale> is drawn among the tracks, not in the timescale strip: the root ' +
+            'recognises a part by its element type, so it must be a child of the root (a fragment ' +
+            'is fine), not wrapped in another component.'
+        );
+      }
+    } catch {
+      // No `process` (no bundler): a production page.
     }
   }
   return <SmartScale durationMs={displayDuration * 1000} renderTick={renderTick} />;
@@ -142,18 +142,18 @@ export function sortWaveformParts(children: ReactNode): SortedWaveformParts {
             // `null` (plain JavaScript) means "not given", like `undefined`.
             const given = height !== undefined && height !== null;
             if (given && !(height > 0)) {
-              if (
-                typeof process !== 'undefined' &&
-                process.env != null &&
-                process.env.NODE_ENV !== 'production'
-              ) {
-                warnMisplacedPart(
-                  '<WaveformTimescale height> must be a positive number of pixels: ' +
-                    String(height) +
-                    ' is replaced by ' +
-                    DEFAULT_TIMESCALE_HEIGHT +
-                    '. Leave the part out to have no timescale.'
-                );
+              try {
+                if (process.env.NODE_ENV !== 'production') {
+                  warnMisplacedPart(
+                    '<WaveformTimescale height> must be a positive number of pixels: ' +
+                      String(height) +
+                      ' is replaced by ' +
+                      DEFAULT_TIMESCALE_HEIGHT +
+                      '. Leave the part out to have no timescale.'
+                  );
+                }
+              } catch {
+                // No `process` (no bundler): a production page.
               }
             }
             sorted.timescaleHeight = given && height > 0 ? height : DEFAULT_TIMESCALE_HEIGHT;
@@ -171,16 +171,16 @@ export function sortWaveformParts(children: ReactNode): SortedWaveformParts {
             // `null` (plain JavaScript) means "not given", like `undefined`.
             const given = width !== undefined && width !== null;
             if (given && !(width > 0)) {
-              if (
-                typeof process !== 'undefined' &&
-                process.env != null &&
-                process.env.NODE_ENV !== 'production'
-              ) {
-                warnMisplacedPart(
-                  '<WaveformTrackControls width> must be a positive number of pixels: with ' +
-                    String(width) +
-                    ' no controls column is drawn. Leave the part out to have none.'
-                );
+              try {
+                if (process.env.NODE_ENV !== 'production') {
+                  warnMisplacedPart(
+                    '<WaveformTrackControls width> must be a positive number of pixels: with ' +
+                      String(width) +
+                      ' no controls column is drawn. Leave the part out to have none.'
+                  );
+                }
+              } catch {
+                // No `process` (no bundler): a production page.
               }
             }
             // Not a positive number: no column, and 0 for whoever reads the width.
@@ -193,15 +193,15 @@ export function sortWaveformParts(children: ReactNode): SortedWaveformParts {
         if (child.type === WaveformViewOptions) {
           // A root reads the options above itself: these do nothing for it,
           // and the parts inside them are wrapped, so not recognised either.
-          if (
-            typeof process !== 'undefined' &&
-            process.env != null &&
-            process.env.NODE_ENV !== 'production'
-          ) {
-            warnMisplacedPart(
-              '<WaveformViewOptions> inside a waveform root does nothing for that root: a root ' +
-                'reads the options above it. Put <WaveformViewOptions> around the root.'
-            );
+          try {
+            if (process.env.NODE_ENV !== 'production') {
+              warnMisplacedPart(
+                '<WaveformViewOptions> inside a waveform root does nothing for that root: a root ' +
+                  'reads the options above it. Put <WaveformViewOptions> around the root.'
+              );
+            }
+          } catch {
+            // No `process` (no bundler): a production page.
           }
         }
         if (child.type === WaveformTracks) {
@@ -218,27 +218,27 @@ export function sortWaveformParts(children: ReactNode): SortedWaveformParts {
   };
   visit(children);
   if (sorted.controls.length > 1) {
-    if (
-      typeof process !== 'undefined' &&
-      process.env != null &&
-      process.env.NODE_ENV !== 'production'
-    ) {
-      warnMisplacedPart(
-        'A waveform root has more than one <WaveformTrackControls>: each draws a panel for every ' +
-          'track in the one controls column, which is as wide as the first says.'
-      );
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        warnMisplacedPart(
+          'A waveform root has more than one <WaveformTrackControls>: each draws a panel for every ' +
+            'track in the one controls column, which is as wide as the first says.'
+        );
+      }
+    } catch {
+      // No `process` (no bundler): a production page.
     }
   }
   if (tracksParts > 1) {
-    if (
-      typeof process !== 'undefined' &&
-      process.env != null &&
-      process.env.NODE_ENV !== 'production'
-    ) {
-      warnMisplacedPart(
-        'A waveform root has more than one <WaveformTracks>: each draws every row, and the row ' +
-          'heights follow the per-clip parts of the last one.'
-      );
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        warnMisplacedPart(
+          'A waveform root has more than one <WaveformTracks>: each draws every row, and the row ' +
+            'heights follow the per-clip parts of the last one.'
+        );
+      }
+    } catch {
+      // No `process` (no bundler): a production page.
     }
   }
   return sorted;

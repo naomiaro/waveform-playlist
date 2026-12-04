@@ -16,18 +16,18 @@ declare const process: { env: { NODE_ENV?: string } };
 // Development builds are tested at each use, written out, so bundlers can
 // replace `process.env.NODE_ENV` and drop the branch. Where there is no
 // `process`, or one with no `env` (a page that loads the module without a
-// bundler), it is production: nothing is frozen.
+// bundler), reading it throws and the `catch` makes it production: nothing is
+// frozen. (`typeof process` is not the test: a bundler that replaces
+// `process.env.NODE_ENV` may define no global `process`.)
 
 /** Freeze one track with its clips. A track that is already frozen is done. */
 export function freezeTrackInDevelopment<T extends FreezableTrack>(track: T): T {
-  if (
-    !(
-      typeof process !== 'undefined' &&
-      process.env != null &&
-      process.env.NODE_ENV !== 'production'
-    )
-  )
+  try {
+    if (process.env.NODE_ENV === 'production') return track;
+  } catch {
+    // No `process` (no bundler): a production page.
     return track;
+  }
   if (Object.isFrozen(track)) return track;
   for (const clip of track.clips) Object.freeze(clip);
   Object.freeze(track.clips);
@@ -36,14 +36,12 @@ export function freezeTrackInDevelopment<T extends FreezableTrack>(track: T): T 
 
 /** Freeze a tracks array and every track in it. */
 export function freezeTracksInDevelopment<T extends readonly FreezableTrack[]>(tracks: T): T {
-  if (
-    !(
-      typeof process !== 'undefined' &&
-      process.env != null &&
-      process.env.NODE_ENV !== 'production'
-    )
-  )
+  try {
+    if (process.env.NODE_ENV === 'production') return tracks;
+  } catch {
+    // No `process` (no bundler): a production page.
     return tracks;
+  }
   for (const track of tracks) freezeTrackInDevelopment(track);
   return Object.freeze(tracks);
 }

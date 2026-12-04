@@ -102,16 +102,16 @@ export function useTrackReorderHandle(): TrackReorderHandle {
     const { handleCount } = wiring;
     handleCount.current += 1;
     if (handleCount.current > 1) {
-      if (
-        typeof process !== 'undefined' &&
-        process.env != null &&
-        process.env.NODE_ENV !== 'production'
-      ) {
-        warnOnce(
-          'A track control panel has more than one reorder handle (<TrackReorderGrip /> or ' +
-            'useTrackReorderHandle()): each registers the track as the same sortable item. ' +
-            'Render one per panel.'
-        );
+      try {
+        if (process.env.NODE_ENV !== 'production') {
+          warnOnce(
+            'A track control panel has more than one reorder handle (<TrackReorderGrip /> or ' +
+              'useTrackReorderHandle()): each registers the track as the same sortable item. ' +
+              'Render one per panel.'
+          );
+        }
+      } catch {
+        // No `process` (no bundler): a production page.
       }
     }
     return () => {

@@ -4,26 +4,26 @@
  * it does not throw: it draws nothing, or draws in the wrong place), and for a
  * call with an argument of an older signature (#687).
  *
- * Call them inside `if (typeof process !== 'undefined' && process.env != null &&
- * process.env.NODE_ENV !== 'production') { … }`, written out at the call:
- * bundlers replace `process.env.NODE_ENV` and drop the branch with its message,
- * which they do not do for a helper function. Where there is no `process`, or
- * one with no `env` (a page that loads the module without a bundler), it is
- * production.
+ * Call them inside `try { if (process.env.NODE_ENV !== 'production') { … } }
+ * catch {}`, written out at the call: bundlers replace `process.env.NODE_ENV`
+ * and drop the branch with its message, which they do not do for a helper
+ * function. Where there is no `process`, or one with no `env` (a page that
+ * loads the module without a bundler), reading it throws, and the `catch`
+ * makes that a production page. Not `typeof process !== 'undefined'`: a
+ * bundler that replaces `process.env.NODE_ENV` may define no global `process`
+ * (rspack in the docs site's development build), and the test is then false.
  */
 const warned = new Set<string>();
 
 export function warnOnce(message: string): void {
   // Each caller tests this too, so a bundler drops its message; this one keeps a
   // caller that does not out of production builds.
-  if (
-    !(
-      typeof process !== 'undefined' &&
-      process.env != null &&
-      process.env.NODE_ENV !== 'production'
-    )
-  )
+  try {
+    if (process.env.NODE_ENV === 'production') return;
+  } catch {
+    // No `process` (no bundler): a production page.
     return;
+  }
   if (warned.has(message)) return;
   warned.add(message);
   console.warn('[waveform-playlist] ' + message);

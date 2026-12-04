@@ -56,12 +56,12 @@ export function useArrangementKey(arrangement: Arrangement): number {
   useEffect(() => {
     if (key === firstKeyRef.current || warnedRef.current) return;
     warnedRef.current = true;
-    if (
-      typeof process !== 'undefined' &&
-      process.env != null &&
-      process.env.NODE_ENV !== 'production'
-    ) {
-      console.warn(NEW_ARRANGEMENT_WARNING);
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        console.warn(NEW_ARRANGEMENT_WARNING);
+      }
+    } catch {
+      // No `process` (no bundler): a production page.
     }
   }, [key]);
   return key;

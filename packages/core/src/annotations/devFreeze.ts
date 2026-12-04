@@ -17,18 +17,18 @@ declare const process: { env: { NODE_ENV?: string } };
 // Development builds are tested at each use, written out, so bundlers can
 // replace `process.env.NODE_ENV` and drop the branch. Where there is no
 // `process`, or one with no `env` (a page that loads the module without a
-// bundler), it is production: nothing is frozen.
+// bundler), reading it throws and the `catch` makes it production: nothing is
+// frozen. (`typeof process` is not the test: a bundler that replaces
+// `process.env.NODE_ENV` may define no global `process`.)
 
 /** Freeze `list`, each annotation and its `lines` in development; return `list`. */
 export function freezeAnnotations(list: readonly AnnotationData[]): readonly AnnotationData[] {
-  if (
-    !(
-      typeof process !== 'undefined' &&
-      process.env != null &&
-      process.env.NODE_ENV !== 'production'
-    )
-  )
+  try {
+    if (process.env.NODE_ENV === 'production') return list;
+  } catch {
+    // No `process` (no bundler): a production page.
     return list;
+  }
   for (const annotation of list) {
     if (Array.isArray(annotation.lines)) Object.freeze(annotation.lines);
     Object.freeze(annotation);

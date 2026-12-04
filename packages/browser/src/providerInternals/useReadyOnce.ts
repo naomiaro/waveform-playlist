@@ -98,14 +98,15 @@ export function useReadyOnce(options: UseReadyOnceOptions): ReadyOnce {
 
   const refusePlayBeforeFirstReady = useCallback(() => {
     if (firstReadyRef.current) return false;
-    if (
-      !warnedPlayRef.current &&
-      typeof process !== 'undefined' &&
-      process.env != null &&
-      process.env.NODE_ENV !== 'production'
-    ) {
-      warnedPlayRef.current = true;
-      console.warn(PLAY_BEFORE_READY_WARNING);
+    if (!warnedPlayRef.current) {
+      try {
+        if (process.env.NODE_ENV !== 'production') {
+          warnedPlayRef.current = true;
+          console.warn(PLAY_BEFORE_READY_WARNING);
+        }
+      } catch {
+        // No `process` (no bundler): a production page.
+      }
     }
     return true;
   }, []);
