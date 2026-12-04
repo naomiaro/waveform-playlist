@@ -743,6 +743,27 @@ describe('a loading clip of the old shape is refused, not loaded with its sample
     expect(arrangement.getTracks()[0].clips).toHaveLength(1);
   });
 
+  it.each(['startSample', 'durationSamples', 'offsetSamples', 'sourceDurationSamples'])(
+    'a loaded clip with its seconds and a leftover %s is refused too',
+    (name) => {
+      const clip = { ...makeClip('c1'), [name]: 0 } as unknown as AudioClip;
+      const message = `[waveform-playlist] Track "A", clip "c1": ${name} is no longer a clip field; give start, offset and duration in seconds`;
+      expect(() => createArrangement({ tracks: [makeTrack('A', [clip])] })).toThrow(
+        new TypeError(message)
+      );
+      const arrangement = createArrangement({ tracks: [makeTrack('A', [])] });
+      expect(() => arrangement.addClip('A', clip)).toThrow(new TypeError(message));
+    }
+  );
+
+  it('a loaded clip whose leftover field is undefined or null is accepted', () => {
+    const clip = { ...makeClip('c1'), startSample: undefined, durationSamples: null };
+    const arrangement = createArrangement({
+      tracks: [makeTrack('A', [clip as unknown as AudioClip])],
+    });
+    expect(arrangement.getTracks()[0].clips).toHaveLength(1);
+  });
+
   it('nothing changes when it is refused', () => {
     const arrangement = createArrangement({ tracks: [makeTrack('A', [])] });
     const before = arrangement.getTracks();

@@ -184,6 +184,8 @@ export function assertValidLoadedClipNumbers(trackId: string, clip: AudioClip): 
   if (clip.startTick != null) assertNonNegative(clip.startTick, `${prefix}: startTick`);
   if (clip.fadeIn != null) assertValidFade(clip.fadeIn, `${prefix}: fadeIn`);
   if (clip.fadeOut != null) assertValidFade(clip.fadeOut, `${prefix}: fadeOut`);
+  // Last: a clip of the old shape alone is refused above, by its missing `start`.
+  assertNoOldClipFields(trackId, clip);
 }
 
 /** The fields a clip held as sample counts before its times were seconds. */
@@ -195,12 +197,14 @@ const OLD_CLIP_FIELDS = [
 ];
 
 /**
- * A loading clip in the shape from before clip times were seconds is refused
- * (#1007). It is made from `start`, `offset` and `duration` when its audio
- * arrives, so its sample counts would be dropped and the clip would load at
- * 0, as long as its audio. A field that is undefined or null is not given.
+ * A clip that gives a field of the shape from before clip times were seconds
+ * is refused (#1007): nothing reads it. A loading clip is made from `start`,
+ * `offset` and `duration` when its audio arrives, so it would load at 0, as
+ * long as its audio; a loaded clip would sit where its seconds say, whatever
+ * the sample counts beside them said. A field that is undefined or null is
+ * not given.
  */
-export function assertNoOldClipFields(trackId: string, clip: LoadingClip): void {
+export function assertNoOldClipFields(trackId: string, clip: AudioClip | LoadingClip): void {
   const given: Record<string, unknown> = { ...clip };
   const old = OLD_CLIP_FIELDS.find((name) => given[name] != null);
   if (old === undefined) return;
