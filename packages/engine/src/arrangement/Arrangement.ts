@@ -90,6 +90,7 @@ import {
   assertUniqueClipIds,
   assertNoOverlappingClips,
   assertUniqueTrackIds,
+  assertNoOldClipFields,
   assertValidLoadedClipNumbers,
   assertValidPan,
   assertValidTrackNumbers,
@@ -536,7 +537,8 @@ export class ArrangementImpl implements Arrangement {
    */
   addClip(trackId: string, clip: AudioClip | LoadingClip, options?: AddClipOptions): void {
     // Numbers are refused for an id no track has too, as the mixer setters do.
-    if (!isLoadingClip(clip)) assertValidLoadedClipNumbers(trackId, clip);
+    if (isLoadingClip(clip)) assertNoOldClipFields(trackId, clip);
+    else assertValidLoadedClipNumbers(trackId, clip);
     const current = this._tracks.find((t) => t.id === trackId);
     if (!current) return;
     const next: ArrangementTrack = { ...current, clips: [...current.clips, clip] };
