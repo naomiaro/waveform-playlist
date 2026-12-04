@@ -1,9 +1,9 @@
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { createValueSource } from '@waveform-playlist/core';
-import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
+import { createAnnotationLookup, createValueSource } from '@waveform-playlist/core';
+import type { AnnotationData, AnnotationLookup, AnnotationStore } from '@waveform-playlist/core';
 import type { AnnotationPreviewHandle } from '../hooks/useAnnotationDragHandlers';
-import { createAnnotationLookup, type AnnotationLookup } from '../utils/annotationLookup';
 import type {
+  ActiveAnnotationContextValue,
   AnnotationOptionsContextValue,
   AnnotationsContextValue,
 } from '../contexts/providerContexts';
@@ -43,9 +43,34 @@ export interface AnnotationState {
   annotationLookup: AnnotationLookup<AnnotationData>;
   /** Created once: the annotations as an edge drag in progress would leave them. */
   annotationPreview: AnnotationPreviewHandle;
-  activeAnnotationId: string | null;
-  activeAnnotationIdRef: React.RefObject<string | null>;
+  /** The selection: written by the user and the app, never by playback. */
   setActiveAnnotationId: (id: string | null) => void;
+  /**
+   * The annotation the playhead is in, for the animation loop, which is the
+   * only writer of it: the setter while playing, `null` when playback stops.
+   */
+  playingAnnotationIdRef: React.RefObject<string | null>;
+  setPlayingAnnotationId: (id: string | null) => void;
+  /**
+   * The id of the annotation the running play ends with, or `null`: set by
+   * the provider's `playAnnotation` with continuous play off, cleared by
+   * whatever replaces or ends that play. Not the selection.
+   */
+  playEndsWithAnnotationRef: React.RefObject<string | null>;
+  /**
+   * True while a play of an annotation is paused: set by the provider's
+   * `pause` (a second pause leaves it), cleared by its next play and by whatever moves the cursor
+   * (a seek, a cursor move, a Stop). An open-ended play from the cursor
+   * while it is set carries on as the annotation's play (maintainer, #1080).
+   */
+  annotationPlayPausedRef: React.RefObject<boolean>;
+  /**
+   * Playback stopped (not paused): nothing is playing and no play is left
+   * to end with an annotation. The selection is not touched. Stable.
+   */
+  annotationPlaybackStopped: () => void;
+  /** `{ activeAnnotationId, playingAnnotationId }`, memoized: the public value. */
+  activeAnnotationValue: ActiveAnnotationContextValue;
   continuousPlay: boolean;
   continuousPlayRef: React.RefObject<boolean>;
   setContinuousPlay: (enabled: boolean) => void;
@@ -81,9 +106,10 @@ function useFollowedOption(prop: boolean | undefined): [boolean, (value: boolean
 
 /**
  * The annotation state of a provider. The two setters that the animation loop
- * depends on write their ref first and the state second, so a running loop
- * reads the new value on its next frame, before React has rendered. Every
- * function and the preview keep their identity.
+ * depends on (the playing annotation, continuous play) write their ref first
+ * and the state second, so a running loop reads the new value on its next
+ * frame, before React has rendered. Every function and the preview keep their
+ * identity.
  */
 const NO_ANNOTATIONS: readonly AnnotationData[] = Object.freeze([]);
 const noSubscription = () => () => {};
@@ -121,12 +147,28 @@ export function useAnnotationState({
   );
   const [annotationLookup] = useState(() => createAnnotationLookup<AnnotationData>());
 
-  const [activeAnnotationId, setActiveAnnotationIdState] = useState<string | null>(null);
-  const activeAnnotationIdRef = useRef<string | null>(null);
-  const setActiveAnnotationId = useCallback((value: string | null) => {
-    activeAnnotationIdRef.current = value;
-    setActiveAnnotationIdState(value);
+  // Two values with one owner each (#1080). The selection is the user's.
+  // The playing annotation is playback's: a projection of the playhead and
+  // the store that nothing reads back as input.
+  const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(null);
+  const [playingAnnotationId, setPlayingAnnotationIdState] = useState<string | null>(null);
+  const playingAnnotationIdRef = useRef<string | null>(null);
+  const setPlayingAnnotationId = useCallback((value: string | null) => {
+    if (playingAnnotationIdRef.current === value) return;
+    playingAnnotationIdRef.current = value;
+    setPlayingAnnotationIdState(value);
   }, []);
+  const playEndsWithAnnotationRef = useRef<string | null>(null);
+  const annotationPlayPausedRef = useRef(false);
+  const annotationPlaybackStopped = useCallback(() => {
+    playEndsWithAnnotationRef.current = null;
+    annotationPlayPausedRef.current = false;
+    setPlayingAnnotationId(null);
+  }, [setPlayingAnnotationId]);
+  const activeAnnotationValue = useMemo(
+    () => ({ activeAnnotationId, playingAnnotationId }),
+    [activeAnnotationId, playingAnnotationId]
+  );
 
   const [continuousPlay, setContinuousPlayState] = useFollowedOption(
     annotationList?.isContinuousPlay
@@ -163,9 +205,13 @@ export function useAnnotationState({
     getAnnotations,
     annotationLookup,
     annotationPreview,
-    activeAnnotationId,
-    activeAnnotationIdRef,
     setActiveAnnotationId,
+    playingAnnotationIdRef,
+    setPlayingAnnotationId,
+    playEndsWithAnnotationRef,
+    annotationPlayPausedRef,
+    annotationPlaybackStopped,
+    activeAnnotationValue,
     continuousPlay,
     continuousPlayRef,
     setContinuousPlay,

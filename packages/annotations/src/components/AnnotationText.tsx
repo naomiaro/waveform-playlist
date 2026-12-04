@@ -27,11 +27,29 @@ const Container = styled.div<ContainerProps>`
   padding: 8px;
 `;
 
-const AnnotationItem = styled.div<{ $isActive?: boolean }>`
+// Three looks: the selected row (edge, tint and glow in the active colour),
+// the row the playhead is in while playing (a lighter tint and a lighter
+// edge), and any other row. A row that is both shows the selected look.
+const playingBackground = (props: {
+  theme?: { annotationTextItemActiveColor?: string; annotationTextItemPlayingBackground?: string };
+}) => props.theme?.annotationTextItemPlayingBackground || activeTint(8)(props);
+
+const AnnotationItem = styled.div<{ $isActive?: boolean; $isPlaying?: boolean }>`
   padding: 12px;
   margin-bottom: 6px;
-  border-left: 4px solid ${(props) => (props.$isActive ? activeColor(props) : 'transparent')};
-  background: ${(props) => (props.$isActive ? activeTint(15)(props) : 'transparent')};
+  border-left: 4px solid
+    ${(props) =>
+      props.$isActive
+        ? activeColor(props)
+        : props.$isPlaying
+          ? activeTint(45)(props)
+          : 'transparent'};
+  background: ${(props) =>
+    props.$isActive
+      ? activeTint(15)(props)
+      : props.$isPlaying
+        ? playingBackground(props)
+        : 'transparent'};
   border-radius: 4px;
   transition: all 0.2s;
   cursor: pointer;
@@ -140,9 +158,16 @@ const AnnotationTextContent = styled.div<{ $isEditable?: boolean }>`
 export interface AnnotationTextProps {
   /** What the list draws. */
   annotations: readonly AnnotationData[];
+  /** The selected annotation. */
   activeAnnotationId?: string;
+  /** The annotation the playhead is in while playing. */
+  playingAnnotationId?: string;
+  /**
+   * Whether the list scrolls a row into view: the selected row when the
+   * selection changes, the playing row when playback moves to it.
+   */
   shouldScrollToActive?: boolean;
-  /** Where to position the active annotation when scrolling: 'center', 'start', 'end', or 'nearest'. Defaults to 'center'. */
+  /** Where a row the list scrolls to (the selected one, the playing one) is put: 'center', 'start', 'end', or 'nearest'. Defaults to 'center'. */
   scrollActivePosition?: ScrollLogicalPosition;
   /** Which scrollable containers to scroll: 'nearest' (only the annotation list) or 'all' (including viewport). Defaults to 'nearest'. */
   scrollActiveContainer?: 'nearest' | 'all';
@@ -204,7 +229,8 @@ interface AnnotationListItemProps {
   annotation: AnnotationData;
   index: number;
   isActive: boolean;
-  /** Set on the active item only, so the list can scroll to it. */
+  isPlaying: boolean;
+  /** Set on the selected and on the playing item, so the list can scroll to them. */
   itemRef?: React.Ref<HTMLDivElement>;
   editable: boolean;
   controls: AnnotationAction[];
@@ -216,9 +242,9 @@ interface AnnotationListItemProps {
 }
 
 /**
- * One row of the list. Memoized: the active annotation changes at every
+ * One row of the list. Memoized: the playing annotation changes at every
  * annotation boundary during playback, and only the row that stops being
- * active and the row that becomes active have a changed prop (#740). Every
+ * the playing one and the row that becomes it have a changed prop (#740). Every
  * function handed to it must therefore keep its identity across a render of
  * the list that did not change it.
  */
@@ -226,6 +252,7 @@ const AnnotationListItem = React.memo(function AnnotationListItem({
   annotation,
   index,
   isActive,
+  isPlaying,
   itemRef,
   editable,
   controls,
@@ -248,11 +275,12 @@ const AnnotationListItem = React.memo(function AnnotationListItem({
   // Use custom render function if provided
   if (renderAnnotationItem) {
     return (
-      <div ref={itemRef}>
+      <div ref={itemRef} aria-current={isPlaying ? 'true' : undefined}>
         {renderAnnotationItem({
           annotation,
           index,
           isActive,
+          isPlaying,
           onClick: handleClick,
           formatTime,
         })}
@@ -262,7 +290,13 @@ const AnnotationListItem = React.memo(function AnnotationListItem({
 
   // Default rendering
   return (
-    <AnnotationItem ref={itemRef} $isActive={isActive} onClick={handleRowClick}>
+    <AnnotationItem
+      ref={itemRef}
+      $isActive={isActive}
+      $isPlaying={isPlaying}
+      aria-current={isPlaying ? 'true' : undefined}
+      onClick={handleRowClick}
+    >
       <AnnotationHeader>
         <AnnotationInfo>
           <AnnotationIdLabel
@@ -308,6 +342,7 @@ const AnnotationListItem = React.memo(function AnnotationListItem({
 const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
   annotations,
   activeAnnotationId,
+  playingAnnotationId,
   shouldScrollToActive = false,
   scrollActivePosition = 'center',
   scrollActiveContainer = 'nearest',
@@ -324,18 +359,35 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
   const fieldsEditable = editable && writable;
   const shownControls = writable ? controls : NO_CONTROLS;
   const activeAnnotationRef = useRef<HTMLDivElement>(null);
+  const playingAnnotationRef = useRef<HTMLDivElement>(null);
+  // A row takes one ref: the row that is both selected and playing sets both.
+  const selectedAndPlayingRef = useCallback((row: HTMLDivElement | null) => {
+    activeAnnotationRef.current = row;
+    playingAnnotationRef.current = row;
+  }, []);
 
-  // Auto-scroll to active annotation when it changes
-  useEffect(() => {
-    // Only scroll if parent says we should (prevents scrolling on remount after pause)
-    if (activeAnnotationId && activeAnnotationRef.current && shouldScrollToActive) {
-      activeAnnotationRef.current.scrollIntoView({
+  // The list follows both: the selected row when the selection changes, the
+  // playing row when playback moves to it. Each scroll is made by the change
+  // of its own value, so playback does not pull the list back to the
+  // selection and a selection does not wait for playback.
+  // Only if the parent says so (no scroll on a remount after a pause).
+  const scrollRowIntoView = useCallback(
+    (row: HTMLDivElement | null) => {
+      if (!row || !shouldScrollToActive) return;
+      row.scrollIntoView({
         behavior: 'smooth',
         block: scrollActivePosition,
         container: scrollActiveContainer,
       } as ScrollIntoViewOptions);
-    }
-  }, [activeAnnotationId, shouldScrollToActive, scrollActivePosition, scrollActiveContainer]);
+    },
+    [shouldScrollToActive, scrollActivePosition, scrollActiveContainer]
+  );
+  useEffect(() => {
+    if (activeAnnotationId) scrollRowIntoView(activeAnnotationRef.current);
+  }, [activeAnnotationId, scrollRowIntoView]);
+  useEffect(() => {
+    if (playingAnnotationId) scrollRowIntoView(playingAnnotationRef.current);
+  }, [playingAnnotationId, scrollRowIntoView]);
 
   // The three handlers below are props of every memoized row. They read the
   // list through a ref, so their dependencies (`editable`, `store`) do not
@@ -419,17 +471,25 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
     [store]
   );
 
+  const rowRef = (isActive: boolean, isPlaying: boolean) => {
+    if (isActive && isPlaying) return selectedAndPlayingRef;
+    if (isActive) return activeAnnotationRef;
+    return isPlaying ? playingAnnotationRef : undefined;
+  };
+
   return (
     <Container $height={height}>
       {annotations.map((annotation, index) => {
         const isActive = annotation.id === activeAnnotationId;
+        const isPlaying = annotation.id === playingAnnotationId;
         return (
           <AnnotationListItem
             key={annotation.id}
             annotation={annotation}
             index={index}
             isActive={isActive}
-            itemRef={isActive ? activeAnnotationRef : undefined}
+            isPlaying={isPlaying}
+            itemRef={rowRef(isActive, isPlaying)}
             editable={fieldsEditable}
             controls={shownControls}
             onAnnotationClick={onAnnotationClick}

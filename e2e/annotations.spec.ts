@@ -45,6 +45,38 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
     await expect(play).toBeEnabled({ timeout: 10000 });
   });
 
+  // #1080: the selection is the user's, the playing highlight is playback's.
+  test('the selected annotation stays selected through playback and Stop; the playing row is marked', async ({
+    page,
+  }) => {
+    // Continuous play is on: playback runs on past the clicked annotation.
+    await expect(
+      page.getByRole('checkbox', { name: 'Continuous Play', exact: true })
+    ).toBeChecked();
+    const selectedTimes = '0:09.240 - 0:11.920';
+    await page.getByText(selectedTimes).click();
+    await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeEnabled();
+
+    // The playing row is the one with aria-current. Wait until playback has
+    // left the clicked annotation (2.68 s long) and is in a later one.
+    const playing = page.locator('[aria-current="true"]').filter({ hasText: ' - ' });
+    await expect(async () => {
+      await expect(playing).toHaveCount(1);
+      await expect(playing).not.toContainText(selectedTimes);
+    }).toPass({ timeout: 15000 });
+
+    // A boundary key still acts on the clicked annotation, not on the one
+    // the playhead is in: its start moves 10 ms earlier.
+    await page.keyboard.press('[');
+    await expect(page.getByText('0:09.230 - 0:11.920')).toBeVisible();
+
+    // Stop: nothing is playing, and the selection is still there.
+    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await expect(page.locator('[aria-current="true"]')).toHaveCount(0);
+    await page.keyboard.press('[');
+    await expect(page.getByText('0:09.220 - 0:11.920')).toBeVisible();
+  });
+
   test.describe('Page Structure', () => {
     test('displays annotations with text content', async ({ page }) => {
       // Check for annotation text content (Shakespeare sonnet lines)

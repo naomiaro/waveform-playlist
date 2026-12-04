@@ -402,6 +402,17 @@ interface WaveformTheme {
    * the key existed still type-checks; without it the colour is `#ff9800`.
    */
   annotationTextItemActiveColor?: string;
+  /**
+   * The background of the box the playhead is in while playing, when it is
+   * not the selected box. Optional; without it, the box colour mixed 30%
+   * into `annotationBoxBackground`.
+   */
+  annotationBoxPlayingBackground?: string;
+  /**
+   * The background of the list row the playhead is in while playing, when it
+   * is not the selected row. Optional; without it, the active colour at 8%.
+   */
+  annotationTextItemPlayingBackground?: string;
 
   // Tracks area background (falls back to waveOutlineColor when unset)
   tracksBackgroundColor?: string;

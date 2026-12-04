@@ -98,6 +98,7 @@ waveform-playlist/
   - `annotations/store.ts` — `createAnnotationStore(initial?, { beforeChange? })`, `AnnotationStore`, `AnnotationStoreOptions`: the one owner of the annotations, which both React providers take as `annotationStore` (#867). `set` / `update` apply before they return; every list is validated (finite numeric `start`/`end`, unique ids; a `TypeError` otherwise); `beforeChange(next, current)` accepts, refuses or adjusts each change. `annotations/devFreeze.ts` (not exported) freezes what it holds outside production builds
   - `mixerGesture.ts` — `createMixerGesture()`, `MixerGesture`: the gesture id of one mixer control, so that a fader drag is one undo step of the engine's mixer setters (#843). In core, not the engine, so dawcore's `<daw-editor>` can use it and keep its engine import lazy
   - `annotations/bounds.ts` — `applyAnnotationBounds(current, changes)`, `AnnotationBoundsChange`: writes `start`/`end` by id, keeps everything else, returns `current` when nothing changes (what an edge drag's release writes)
+  - `annotations/lookup.ts` — `createAnnotationLookup()`, `AnnotationLookup`: per-frame lookups for a playback loop, `atTime` (the annotation the playhead is in: `start <= time < end`, the first in list order) and `byId`, cached against the array's identity. Both React providers and dawcore's annotation lane and list find the playing annotation with it
   - `utils/meterLevels.ts` — `readMeterMessage()` (one meter-worklet message → `MeterLevels`; shared by `useOutputMeter` and `useMicrophoneLevel`)
   - `beatsAndBars.ts` — `PPQN` (192), `ticksPerBeat`, `ticksPerBar`, `ticksToSamples`, `samplesToTicks`, `snapToGrid`, `ticksToBarBeatLabel`
   - `keyboard.ts` — `KeyboardShortcut` type, `handleKeyboardEvent()` (matches event to shortcut array)
@@ -323,11 +324,11 @@ interface AudioClip {
   │   ├── useArrangementView.ts         # WebAudioProvider: what it publishes, derived from the arrangement: loaded tracks, peaks rows with placeholder records, duration, trackStates, canUndo/canRedo
   │   ├── useArrangementEditing.ts      # WebAudioProvider: mixer setters, reorder, undo, redo and setRecordingActive on the arrangement; the take's track (RecordingTrackContext)
   │   ├── useReadyOnce.ts               # WebAudioProvider: isReady, onReady and the ready event once per mount; Play refused before the first ready
-  │   ├── useAnnotationState.ts         # the annotationStore prop's list (read, never written), getAnnotations for the loop, preview, active id, the three options (state that follows the annotationList prop); AnnotationListProp
+  │   ├── useAnnotationState.ts         # the annotationStore prop's list (read, never written), getAnnotations for the loop, preview, the selected annotation and the playing one (two values, one writer each), the three options (state that follows the annotationList prop); AnnotationListProp
   │   ├── useScrollFollow.ts            # scroll container, automatic scroll, centrePlayhead()
   │   ├── zoomAnchor.ts                 # useZoomAnchor: a zoom keeps the hovering pointer, else the selection, else the cursor, else the centre in place; the committed zoom for the loop
   │   ├── useFrameCallbacks.ts          # frame-callback registry + FrameData
-  │   ├── followAnnotations.ts          # annotation step of the animation loop (pure)
+  │   ├── followAnnotations.ts          # annotation step of the animation loop (pure): moves the playing annotation, ends a play of an annotation at its end; never writes the selection
   │   ├── useMergedTheme.ts             # the theme prop merged over defaultTheme
   │   ├── useTrimPreview.ts             # the clip trim preview source and the stable function that draws the previewed clip (internal contexts)
   │   ├── dragGuard.ts                  # WebAudioProvider: the drags in progress (a counter), during which undo and redo do nothing (internal DragGuardContext)
@@ -794,8 +795,8 @@ WebAudioProvider (Split Contexts for Performance; everything below derived from 
     │   └─→ selectionStart, selectionEnd
     ├─→ CurrentTimeContext (seek, pause, stop, leftward selection drag)
     │   └─→ currentTime (the resting cursor position)
-    ├─→ ActiveAnnotationContext (every annotation boundary during playback)
-    │   └─→ activeAnnotationId
+    ├─→ ActiveAnnotationContext (every annotation boundary during playback; a change of the selection)
+    │   └─→ activeAnnotationId (the selection), playingAnnotationId (written by playback only)
     ├─→ PlaylistControlsContext (stable functions)
     │   └─→ play(), pause(), zoomIn(), setSelection(), etc.
     ├─→ AudioSettingsContext (prop changes)
@@ -864,8 +865,9 @@ Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus 
    - Changes on a seek, a pause, a stop and a selection whose start moves; does not advance during playback
    - Only components that show the resting position subscribe (playhead, clip progress, position readout)
 
-5. **ActiveAnnotationContext** (`useActiveAnnotation()`) - The active annotation
-   - Changes at every annotation boundary during playback
+5. **ActiveAnnotationContext** (`useActiveAnnotation()`) - The selected annotation and the playing one
+   - `activeAnnotationId`: the selection, written by the user and the app, never by playback or Stop
+   - `playingAnnotationId`: the annotation the playhead is in while playing; changes at every annotation boundary during playback
 
 6. **AnnotationsContext** (`useAnnotations()`) - The annotations
 
@@ -1007,9 +1009,11 @@ export interface CurrentTimeContextValue {
   currentTime: number;
 }
 
-// 2d. The active annotation - changes at every annotation boundary during playback
+// 2d. The selected annotation and the playing one - the playing one changes at every
+//     annotation boundary during playback
 export interface ActiveAnnotationContextValue {
-  activeAnnotationId: string | null;
+  activeAnnotationId: string | null; // the selection: the user and the app write it
+  playingAnnotationId: string | null; // the annotation the playhead is in; playback writes it
 }
 
 // 3. Control functions - Stable, don't cause re-renders
@@ -1198,8 +1202,9 @@ const [isPlaying, setIsPlaying] = useState(false);
 // CurrentTimeContext
 const [currentTime, setCurrentTime] = useState(0);
 
-// ActiveAnnotationContext
-const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(null);
+// ActiveAnnotationContext (providerInternals/useAnnotationState.ts)
+const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(null); // the selection
+const [playingAnnotationId, setPlayingAnnotationId] = useState<string | null>(null); // the animation loop
 
 // AnnotationsContext: the annotations are the `annotationStore` prop's (useSyncExternalStore), not state
 // AnnotationOptionsContext (providerInternals/useAnnotationState.ts): state that follows the prop
@@ -1225,7 +1230,7 @@ const { annotations } = useAnnotations();
 const { continuousPlay } = useAnnotationOptions();
 const { selectionStart, selectionEnd } = useSelection();
 const { currentTime } = useCurrentTime();
-const { activeAnnotationId } = useActiveAnnotation();
+const { activeAnnotationId, playingAnnotationId } = useActiveAnnotation();
 const { play, pause, setContinuousPlay } = usePlaybackControls();
 const { duration, tracks } = useTimeline();
 ```

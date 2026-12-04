@@ -52,7 +52,11 @@ const ANNOTATION_STORE = createAnnotationStore([
   { id: 'n2', start: 1, end: 2, lines: ['two'] },
 ]);
 
+// Where the fake adapter says playback is, for the provider's loop.
+let adapterNow = 0;
+
 function createFakeAdapter(): PlayoutAdapter {
+  adapterNow = 0;
   return {
     audioContext: {
       currentTime: 0,
@@ -69,8 +73,10 @@ function createFakeAdapter(): PlayoutAdapter {
     play() {},
     pause() {},
     stop() {},
-    seek() {},
-    getCurrentTime: () => 0,
+    seek(time: number) {
+      adapterNow = time;
+    },
+    getCurrentTime: () => adapterNow,
     isPlaying: () => false,
     setMasterVolume() {},
     setTrackVolume() {},
@@ -154,6 +160,27 @@ describe('AnnotationList under WebAudioProvider (#740)', () => {
     ) as (keyof AnnotationTextIntegrationProps)[];
     const changed = keys.filter((key) => after[key] !== before[key]);
     expect(changed).toEqual(['activeAnnotationId']);
+  });
+
+  // #1080: this is the change that happens at every annotation boundary.
+  it('playback entering an annotation reaches the list and changes nothing else it is given', async () => {
+    await mount();
+    const before = last();
+
+    await act(async () => {
+      await probe.controls.play(0.5);
+    });
+    adapterNow = 0.5;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+
+    const after = last();
+    expect(after.playingAnnotationId).toBe('n1');
+    const keys = Array.from(
+      new Set([...Object.keys(before), ...Object.keys(after)])
+    ) as (keyof AnnotationTextIntegrationProps)[];
+    expect(keys.filter((key) => after[key] !== before[key])).toEqual(['playingAnnotationId']);
   });
 
   it('the options follow link endpoints and continuous play', async () => {

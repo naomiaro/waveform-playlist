@@ -1,7 +1,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import { ticksToBarBeat } from '@waveform-playlist/core';
+import { createAnnotationLookup, ticksToBarBeat } from '@waveform-playlist/core';
 import type { AnnotationData, MeterEntry } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from './daw-annotation-track';
 import type { IdsChange } from '../annotations/track-flush';
@@ -9,7 +9,6 @@ import { ownerForHost } from '../annotations/track-annotations';
 import { textToLines } from '../annotations/track-patch';
 import { isTickBased } from '../annotations/boundary-merge';
 import type { DawAnnotationSelectDetail, DawTimeUpdateDetail } from '../events';
-import { computePlayingAnnotationId } from '../utils/annotation-playing';
 import { editorNotDefinedYet, hostEditorOf, whenEditorDefined } from '../utils/host-editor';
 
 /**
@@ -60,6 +59,8 @@ export class DawAnnotationListElement extends LitElement {
    *  playback never disturbs selection/keyboard editing. Driven by
    *  daw-timeupdate, cleared on daw-stop, retained on pause. */
   private _playingId: string | null = null;
+  /** Core's per-frame lookup of the annotation the playhead is in. */
+  private _lookup = createAnnotationLookup<AnnotationData>();
   /** The track an edit started on (an edit commits there even after a disconnect). */
   private _editTrack: DawAnnotationTrackElement | null = null;
   /** The edit's own subscription to its track's id changes, held from focus to commit
@@ -293,7 +294,7 @@ export class DawAnnotationListElement extends LitElement {
    */
   private _onTimeUpdate = (e: CustomEvent<DawTimeUpdateDetail>): void => {
     if (e.target !== this.track?.closest('daw-editor')) return;
-    const playingId = computePlayingAnnotationId(this._listOf(this.track), e.detail.time);
+    const playingId = this._lookup.atTime(this._listOf(this.track), e.detail.time)?.id ?? null;
     if (playingId === this._playingId) return;
     this._playingId = playingId;
     this.requestUpdate();
@@ -420,6 +421,7 @@ export class DawAnnotationListElement extends LitElement {
             class="annotation-row ${a.id === activeId ? 'active' : ''} ${a.id === this._playingId
               ? 'playing'
               : ''}"
+            aria-current=${a.id === this._playingId ? 'true' : nothing}
             @click=${(e: Event) => {
               // Ignore clicks that land on the text span while this row is
               // ALREADY the active/selected one and mid-edit — avoids

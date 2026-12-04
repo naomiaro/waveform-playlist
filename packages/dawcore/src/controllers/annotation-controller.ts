@@ -1,9 +1,9 @@
-import { html } from 'lit';
+import { html, nothing } from 'lit';
 import type { ReactiveController, ReactiveControllerHost, TemplateResult } from 'lit';
-import type { AnnotationData } from '@waveform-playlist/core';
+import { createAnnotationLookup } from '@waveform-playlist/core';
+import type { AnnotationData, AnnotationLookup } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import type { DawTimeUpdateDetail } from '../events';
-import { computePlayingAnnotationId } from '../utils/annotation-playing';
 import { annotationLaneHeight } from '../utils/annotation-lane-height';
 import { derivedSeconds, withDerivedSeconds } from '../annotations/seconds-sweep';
 import { isGeneratedAnnotationId } from '../annotations/generated-id';
@@ -57,6 +57,8 @@ export class AnnotationController implements ReactiveController {
    *  Driven by daw-timeupdate, cleared on daw-stop, retained on pause.
    *  Replaced immutably (a fresh Map) on every change. */
   private _playingIds: Map<DawAnnotationTrackElement, string | null> = new Map();
+  /** Core's per-frame lookup, one per track: each caches against its track's list. */
+  private _lookups = new WeakMap<DawAnnotationTrackElement, AnnotationLookup<AnnotationData>>();
 
   constructor(host: AnnotationControllerHost) {
     this._host = host;
@@ -148,7 +150,7 @@ export class AnnotationController implements ReactiveController {
     let changed = false;
     const next = new Map(this._playingIds);
     for (const track of this._tracks) {
-      const playingId = computePlayingAnnotationId(trackOwner(track).list(), time);
+      const playingId = this._lookupOf(track).atTime(trackOwner(track).list(), time)?.id ?? null;
       if (playingId !== (this._playingIds.get(track) ?? null)) {
         next.set(track, playingId);
         changed = true;
@@ -158,6 +160,14 @@ export class AnnotationController implements ReactiveController {
     this._playingIds = next;
     this._host.requestUpdate();
   };
+
+  private _lookupOf(track: DawAnnotationTrackElement): AnnotationLookup<AnnotationData> {
+    const held = this._lookups.get(track);
+    if (held) return held;
+    const created = createAnnotationLookup<AnnotationData>();
+    this._lookups.set(track, created);
+    return created;
+  }
 
   private _onStop = (): void => {
     if (this._playingIds.size === 0) return;
@@ -283,6 +293,7 @@ export class AnnotationController implements ReactiveController {
                   ? 'playing'
                   : ''}"
                 data-annotation-id=${a.id}
+                aria-current=${a.id === playingId ? 'true' : nothing}
                 style="left: ${geo.left}px; width: ${geo.width}px;"
               >
                 ${track.editable

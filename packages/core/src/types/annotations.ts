@@ -79,7 +79,10 @@ export interface AnnotationAction {
 export interface RenderAnnotationItemProps {
   annotation: AnnotationData;
   index: number;
+  /** The annotation is the selected one. */
   isActive: boolean;
+  /** The playhead is in the annotation while playing (kept on pause). */
+  isPlaying: boolean;
   onClick: () => void;
   formatTime: (seconds: number) => string;
 }

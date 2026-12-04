@@ -103,7 +103,7 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 | [`useIsPlaying()`](#useisplaying) | `isPlaying` | play, pause, stop |
 | [`useCurrentTime()`](#usecurrenttime) | `currentTime` | a seek, a pause, a stop, a selection whose start moves |
 | [`useSelection()`](#useselection) | `selectionStart`, `selectionEnd` | every pointer move of a selection drag |
-| [`useActiveAnnotation()`](#useactiveannotation) | `activeAnnotationId` | every annotation boundary during playback |
+| [`useActiveAnnotation()`](#useactiveannotation) | `activeAnnotationId`, `playingAnnotationId` | every annotation boundary during playback; a change of the selected annotation |
 | [`useAnnotations()`](#useannotations) | `annotations` | an annotation edit |
 | [`useAnnotationOptions()`](#useannotationoptions) | `editable`, `linkEndpoints`, `continuousPlay` | one of the three options changing value (a toggle, or a field of the `annotationList` prop taking a value the option does not have) |
 | [`usePlaybackControls()`](#useplaybackcontrols) | `play`, `pause`, `stop`, `seekTo`, `setSelection`, the annotation store, and the annotation, scroll and time-format setters | a new `annotationStore` prop; under `MediaElementProvider` also a track whose waveform data has another sample rate |
@@ -797,7 +797,7 @@ Available under either provider.
 
 ## useActiveAnnotation
 
-The id of the annotation that is playing or was last chosen, or `null`. It has its own context because it changes at every annotation boundary during playback; a component that calls this hook re-renders that often, and components that only call `useAnnotations()` do not.
+Two ids, each `null` when there is none: the selected annotation and the playing one. They have their own context because the playing one changes at every annotation boundary during playback; a component that calls this hook re-renders that often, and components that only call `useAnnotations()` do not.
 
 ### Signature
 
@@ -809,24 +809,46 @@ function useActiveAnnotation(): ActiveAnnotationContextValue;
 
 ```typescript
 interface ActiveAnnotationContextValue {
-  /** The annotation that is playing or was last chosen */
+  /**
+   * The selection: the annotation the user chose (a click, a selection key)
+   * or the app set (`setActiveAnnotationId`). Playback never changes it, and
+   * neither does Stop. The same meaning as `activeAnnotationId` of
+   * `<daw-annotation-track>`.
+   */
   activeAnnotationId: string | null;
+  /**
+   * The annotation the playhead is in while playing (`start <= time < end`),
+   * `null` in a gap. Kept on pause, `null` once playback stops. Read-only:
+   * playback is its only writer.
+   */
+  playingAnnotationId: string | null;
 }
 ```
+
+| | `activeAnnotationId` (the selection) | `playingAnnotationId` |
+| --- | --- | --- |
+| Written by | a click on a box or a list row (`playAnnotation`), the selection keys of `<KeyboardShortcuts annotations>`, `setActiveAnnotationId(id)` from `usePlaybackControls()` | playback only; there is no setter |
+| During playback | does not change | follows the playhead: the annotation it is in (with annotations that overlap, the first one in list order), `null` in a gap |
+| Pause | kept | kept |
+| Stop, the end of the audio or the timeline, a play that reaches its own end | kept | `null` |
+| `seekTo`, `setSelection` | kept | follows the playhead while playing |
+| New audio under `MediaElementProvider` (another `source` or `waveformData`) | `null` | `null` |
+
+The built-in boxes and list rows draw both: the selected look for the selected annotation, a lighter look for the playing one when it is not the selected one, and `aria-current="true"` on the playing one. See [Styling](../guides/annotations.md#styling-annotations) for the theme keys.
 
 ### Example
 
 ```tsx
 function NowPlaying() {
   const { annotations } = useAnnotations();
-  const { activeAnnotationId } = useActiveAnnotation();
-  const active = annotations.find((a) => a.id === activeAnnotationId);
+  const { playingAnnotationId } = useActiveAnnotation();
+  const playing = annotations.find((a) => a.id === playingAnnotationId);
 
-  return active ? <p>{active.lines.join(' ')}</p> : null;
+  return playing ? <p>{playing.lines.join(' ')}</p> : null;
 }
 ```
 
-Set it with `setActiveAnnotationId(id)` from `usePlaybackControls()`. Available under either provider.
+Available under either provider.
 
 ---
 
@@ -888,13 +910,16 @@ interface PlaybackControlsContextValue {
   setActiveAnnotationId: (id: string | null) => void;
   /**
    * What a click on an annotation does (its box, or its row in the list): the
-   * annotation becomes the active one and is played from its start. With
-   * continuous play off, playback ends where the annotation ends. Call it
+   * annotation becomes the selected one and is played from its start. With
+   * continuous play off, playback ends where the annotation ends: this is
+   * the only play an annotation's end cuts. Call it
    * from a box or a row of your own. Each provider plays an annotation its
    * own way: `WebAudioProvider` starts a play of the annotation's
    * length, `MediaElementProvider` starts an open-ended play that its
-   * loop ends with the active annotation. Left alone, both end at the
-   * annotation's end. They differ when something changes during the play:
+   * loop ends with that annotation. Left alone, both end at the
+   * annotation's end, also when the play is paused and resumed with
+   * `play()`; a Stop, a seek or a cursor move ends the play of the
+   * annotation, and what plays after it is not cut. They differ when something changes during the play:
    * under MediaElement the play follows an end that is moved, and continuous
    * play switched on lets it run on; under WebAudio the first keeps the end
    * it started with. A start that fails is logged as a warning.

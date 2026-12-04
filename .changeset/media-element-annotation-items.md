@@ -2,9 +2,9 @@
 '@waveform-playlist/browser': patch
 ---
 
-`MediaElementProvider`: when the active annotation changes, which happens at every annotation boundary during playback, of the annotation boxes and list rows only the two that stop being active and the two that become active render, and the waveform does not render at all. Before, every box, every row and the whole waveform did.
+`MediaElementProvider`: when the selected annotation or the playing annotation changes (the playing one does at every annotation boundary during playback), of the annotation boxes and list rows only the two that stop being it and the two that become it render, and the waveform does not render at all. Before, every box, every row and the whole waveform did.
 
-- The MediaElement view no longer reads the annotations or the active annotation; the annotation boxes part does, and renders the boxes through the same memoized box the `WebAudioProvider` view uses.
+- The MediaElement view no longer reads the annotations, the selected annotation or the playing one; the annotation boxes part does, and renders the boxes through the same memoized box the `WebAudioProvider` view uses.
 - The annotation list no longer builds a new options object for its actions on every render (it re-rendered every row).
 - Both players use one annotation list component and one boxes component. No behaviour change for `WebAudioProvider`.
 - Fix: dragging an annotation boundary in the MediaElement player converted pixels to seconds with 48000 Hz whatever the track's sample rate was, so on a 44100 Hz file the boundary moved about 8% less than the pointer. It now uses the track's rate.

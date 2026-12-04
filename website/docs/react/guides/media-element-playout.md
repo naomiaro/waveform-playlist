@@ -244,8 +244,10 @@ The key insight: `Tone.Gain.input` is a native `GainNode`, so `outputNode.connec
 
 The controls follow the same rules as `WebAudioProvider`'s:
 
-- `stop()`, the audio reaching its end, and an annotation reaching its end with continuous play off all return the cursor to where playback started. `seekTo(0)` rewinds.
-- `play(start, duration)` plays a range and stops; the cursor rests at the end of the range. If an annotation is active and continuous play is off, playback stops at that annotation's end when it comes first.
+- `stop()`, the audio reaching its end, and a play of an annotation reaching that annotation's end with continuous play off all return the cursor to where playback started. `seekTo(0)` rewinds.
+- `play(start, duration)` plays a range and stops; the cursor rests at the end of the range. No annotation cuts it short, selected or not.
+- Only a play of an annotation ends at an annotation's end, and only with continuous play off: `playAnnotation(annotation)`, which is what a click on a box or a list row calls. Paused and resumed from the cursor (`play()`; the Play button and Space when no range is highlighted, since they play a highlighted range instead), it is still that play and ends at the annotation's end; a play from another position (`play(start)`) is a plain play. A Stop, a `seekTo` or a `setSelection`, during that play or while it is paused, ends the play of the annotation: what plays after it is not cut. Continuous play switched on while it is running takes the end away for the rest of that play.
+- The selected annotation (`activeAnnotationId`) is not changed by playback, by `stop()` or by the audio ending. The playing one (`playingAnnotationId`) follows the playhead, is kept on pause and is `null` once playback stops. New audio (another `source` or `waveformData`) sets both to `null`; a player replaced for the same audio (the track renamed, for example) stops playback and keeps both, as a pause does.
 - `play()` called before the player exists is queued and starts when the player arrives. Do not wait for `isReady` before enabling Play.
 - If the media fails during playback, or the browser refuses to start playback (no user gesture), `isPlaying` goes back to `false`. One case is not detected yet: with the `audioContext` prop, while that context is still suspended and the browser leaves its resume pending ([#783](https://github.com/naomiaro/waveform-playlist/issues/783)).
 - `seekTo(time)` during playback restarts playback at `time`. A `stop()` while already stopped does not move the cursor.
@@ -264,7 +266,7 @@ The controls follow the same rules as `WebAudioProvider`'s:
 | `useIsPlaying()` | play, pause, stop | `isPlaying` |
 | `useCurrentTime()` | a seek, a pause, a stop, each move of a leftward selection drag | `currentTime` (where the cursor rests; does not advance during playback) |
 | `useSelection()` | each move of a selection drag | `selectionStart`, `selectionEnd` |
-| `useActiveAnnotation()` | each annotation boundary during playback | `activeAnnotationId` |
+| `useActiveAnnotation()` | each annotation boundary during playback; a change of the selected annotation | `activeAnnotationId` (the selection), `playingAnnotationId` (the annotation the playhead is in while playing) |
 | `useAnnotations()` | an annotation edit | `annotations` |
 | `useAnnotationOptions()` | one of the three annotation options changing value (a toggle, or a field of the `annotationList` prop taking a value the option does not have) | `editable`, `linkEndpoints`, `continuousPlay` |
 | `usePlaybackControls()` | a new `annotationStore` prop, or a track whose waveform data has another sample rate | `play`, `pause`, `stop`, `seekTo`, `setSelection`, `setTimeFormat`, `setAutomaticScroll`, `setScrollContainer`, `scrollContainerRef`, `setContinuousPlay`, `setAnnotationsEditable`, `setLinkEndpoints`, `annotationPreview`, `annotationStore`, `setActiveAnnotationId`, `playAnnotation` |

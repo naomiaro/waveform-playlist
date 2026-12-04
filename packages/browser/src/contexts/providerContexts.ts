@@ -102,11 +102,24 @@ export interface CurrentTimeContextValue {
 }
 
 /**
- * The annotation that is playing or was last chosen. Its own context because
- * it changes at every annotation boundary during playback (#740).
+ * The selected annotation and the playing one: two values, each with one
+ * writer. Their own context because the playing one changes at every
+ * annotation boundary during playback (#740).
  */
 export interface ActiveAnnotationContextValue {
+  /**
+   * The selection: the annotation the user chose (a click, a selection key)
+   * or the app set (`setActiveAnnotationId`). Playback never changes it, and
+   * neither does Stop. The same meaning as `activeAnnotationId` of
+   * `<daw-annotation-track>`.
+   */
   activeAnnotationId: string | null;
+  /**
+   * The annotation the playhead is in while playing (`start <= time < end`),
+   * `null` in a gap. Kept on pause, `null` once playback stops. Read-only:
+   * playback is its only writer.
+   */
+  playingAnnotationId: string | null;
 }
 
 /**
@@ -183,13 +196,16 @@ export interface PlaybackControlsContextValue {
   setActiveAnnotationId: (id: string | null) => void;
   /**
    * What a click on an annotation does (its box, or its row in the list): the
-   * annotation becomes the active one and is played from its start. With
-   * continuous play off, playback ends where the annotation ends. Call it
+   * annotation becomes the selected one and is played from its start. With
+   * continuous play off, playback ends where the annotation ends: this is
+   * the only play an annotation's end cuts. Call it
    * from a box or a row of your own. Each provider plays an annotation its
    * own way: `WebAudioProvider` starts a play of the annotation's
    * length, `MediaElementProvider` starts an open-ended play that its
-   * loop ends with the active annotation. Left alone, both end at the
-   * annotation's end. They differ when something changes during the play:
+   * loop ends with that annotation. Left alone, both end at the
+   * annotation's end, also when the play is paused and resumed with
+   * `play()`; a Stop, a seek or a cursor move ends the play of the
+   * annotation, and what plays after it is not cut. They differ when something changes during the play:
    * under MediaElement the play follows an end that is moved, and continuous
    * play switched on lets it run on; under WebAudio the first keeps the end
    * it started with. A start that fails is logged as a warning.
@@ -586,9 +602,10 @@ export const useSelection = () => useSlot(SelectionContext, 'useSelection', EITH
 export const useCurrentTime = () => useSlot(CurrentTimeContext, 'useCurrentTime', EITHER);
 
 /**
- * The id of the annotation that is playing or was last chosen, or `null`. A
+ * `{ activeAnnotationId, playingAnnotationId }`: the annotation the user (or
+ * the app) selected, and the one the playhead is in while playing. A
  * component that calls this re-renders at every annotation boundary during
- * playback, so call it in the smallest component that shows the active one.
+ * playback, so call it in the smallest component that shows either.
  */
 export const useActiveAnnotation = () =>
   useSlot(ActiveAnnotationContext, 'useActiveAnnotation', EITHER);

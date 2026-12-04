@@ -154,6 +154,7 @@ const ANNOTATIONS: AnnotationData[] = [
 ];
 
 const adapterStop = vi.fn();
+const adapterPlay = vi.fn();
 
 function createFakeAdapter(): PlayoutAdapter {
   return {
@@ -169,7 +170,7 @@ function createFakeAdapter(): PlayoutAdapter {
     addTrack() {},
     removeTrack() {},
     updateTrack() {},
-    play() {},
+    play: adapterPlay,
     pause() {},
     stop: adapterStop,
     seek() {},
@@ -979,9 +980,10 @@ describe('a key press runs one action: an annotation key that applies, else play
     expect(escape().defaultPrevented).toBe(false);
   });
 
-  // Playback selects the annotation under the playhead on every frame, so a
-  // deselect while playing is undone at once: Stop is matched first.
-  it('playing: the first Escape stops', async () => {
+  // While playing, Stop is matched first (maintainer). The selection is the
+  // user's and survives the stop (#1080), so the next Escape deselects: the
+  // same two presses as in <daw-editor>.
+  it('playing: the first Escape stops and keeps the selection, the next deselects', async () => {
     await mount('WebAudioProvider', <KeyboardShortcuts annotations playback />, {
       annotationList: { annotations: ANNOTATIONS },
     });
@@ -991,6 +993,33 @@ describe('a key press runs one action: an annotation key that applies, else play
 
     escape();
     await waitFor(() => expect(probe.playing.isPlaying).toBe(false));
+    expect(probe.active).toEqual({ activeAnnotationId: 'n1', playingAnnotationId: null });
+
+    adapterStop.mockClear();
+    escape();
+    expect(probe.active.activeAnnotationId).toBeNull();
+    expect(adapterStop).not.toHaveBeenCalled();
+  });
+
+  it('Enter plays the selected annotation as a click on it does, and it stays selected', async () => {
+    await mount('WebAudioProvider', <KeyboardShortcuts annotations playback />, {
+      annotationList: { annotations: ANNOTATIONS },
+    });
+    act(() => probe.controls.setActiveAnnotationId('n2'));
+    adapterPlay.mockClear();
+    fireEvent.keyDown(window, { key: 'Enter' });
+    await waitFor(() => expect(probe.playing.isPlaying).toBe(true));
+    expect(adapterPlay).toHaveBeenLastCalledWith(1, 2.5);
+    expect(probe.active.activeAnnotationId).toBe('n2');
+
+    // It is a play OF the annotation (`playAnnotation`), not a play(start,
+    // duration) of the same range: continuous play switched on takes its end
+    // away, which it does for no other bounded play.
+    await act(async () => probe.controls.setContinuousPlay(true));
+    await waitFor(() => expect(adapterPlay.mock.lastCall?.[1]).toBeUndefined());
+
+    await act(async () => probe.controls.stop());
+    expect(probe.active).toEqual({ activeAnnotationId: 'n2', playingAnnotationId: null });
   });
 
   const startPlaying = async () => {

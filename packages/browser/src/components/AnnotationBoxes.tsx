@@ -15,14 +15,15 @@ interface AnnotationBoxItemProps {
   label: string;
   color: string | undefined;
   isActive: boolean;
+  isPlaying: boolean;
   editable: boolean;
   onSelect: (annotation: AnnotationData) => void;
 }
 
 /**
- * One annotation box. Memoized: the active annotation changes at every
+ * One annotation box. Memoized: the playing annotation changes at every
  * annotation boundary during playback, and only the box that stops being
- * active and the box that becomes active have a changed prop (#740).
+ * the playing one and the box that becomes it have a changed prop (#740).
  */
 const AnnotationBoxItem = React.memo(function AnnotationBoxItem({
   AnnotationBox,
@@ -33,6 +34,7 @@ const AnnotationBoxItem = React.memo(function AnnotationBoxItem({
   label,
   color,
   isActive,
+  isPlaying,
   editable,
   onSelect,
 }: AnnotationBoxItemProps) {
@@ -45,6 +47,7 @@ const AnnotationBoxItem = React.memo(function AnnotationBoxItem({
       label={label}
       color={color}
       isActive={isActive}
+      isPlaying={isPlaying}
       onClick={() => onSelect(annotation)}
       editable={editable}
     />
@@ -53,7 +56,10 @@ const AnnotationBoxItem = React.memo(function AnnotationBoxItem({
 
 export interface AnnotationBoxesProps {
   annotations: readonly AnnotationData[];
+  /** The selected annotation. */
   activeAnnotationId: string | null;
+  /** The annotation the playhead is in while playing. */
+  playingAnnotationId: string | null;
   /** Whether the box edges can be dragged. */
   editable: boolean;
   /** Width of the row in pixels (the full timeline width). */
@@ -69,7 +75,7 @@ export interface AnnotationBoxesProps {
   /**
    * Called with the annotation of a clicked box. It is a prop of every
    * memoized box, so it must keep its identity across renders in which only
-   * the active annotation changed.
+   * the selected or the playing annotation changed.
    */
   onSelect: (annotation: AnnotationData) => void;
 }
@@ -83,6 +89,7 @@ export interface AnnotationBoxesProps {
 export const AnnotationBoxes: React.FC<AnnotationBoxesProps> = ({
   annotations,
   activeAnnotationId,
+  playingAnnotationId,
   editable,
   width,
   height,
@@ -111,6 +118,7 @@ export const AnnotationBoxes: React.FC<AnnotationBoxesProps> = ({
           label={getLabel ? getLabel(annotation, index) : annotation.id}
           color={color}
           isActive={annotation.id === activeAnnotationId}
+          isPlaying={annotation.id === playingAnnotationId}
           editable={editable}
           onSelect={onSelect}
         />

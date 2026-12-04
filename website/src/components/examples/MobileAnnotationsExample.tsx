@@ -268,22 +268,25 @@ const AnnotationInfo = styled.div`
   }
 `;
 
-// The active annotation changes at every annotation boundary during playback.
+// Shows the annotation the playhead is in while playing (`playingAnnotationId`)
+// and, when nothing is playing, the selected one (`activeAnnotationId`).
+// The playing annotation changes at every annotation boundary during playback.
 // Reading it in this small component keeps the rest of the page from
 // re-rendering each time.
 const ActiveAnnotationInfo: React.FC = () => {
   const { annotations } = useAnnotations();
-  const { activeAnnotationId } = useActiveAnnotation();
-  const activeAnnotation = annotations.find(a => a.id === activeAnnotationId);
+  const { activeAnnotationId, playingAnnotationId } = useActiveAnnotation();
+  const shownId = playingAnnotationId ?? activeAnnotationId;
+  const shownAnnotation = annotations.find(a => a.id === shownId);
 
-  if (!activeAnnotation) return null;
+  if (!shownAnnotation) return null;
 
   return (
     <AnnotationInfo>
-      <p><strong>Selected:</strong> {activeAnnotation.lines?.join(' ') || 'No text'}</p>
+      <p><strong>{playingAnnotationId !== null ? 'Playing:' : 'Selected:'}</strong> {shownAnnotation.lines?.join(' ') || 'No text'}</p>
       <p>
-        Time: {activeAnnotation.start?.toFixed(2)}s - {activeAnnotation.end?.toFixed(2)}s
-        ({((activeAnnotation.end || 0) - (activeAnnotation.start || 0)).toFixed(2)}s)
+        Time: {shownAnnotation.start?.toFixed(2)}s - {shownAnnotation.end?.toFixed(2)}s
+        ({((shownAnnotation.end || 0) - (shownAnnotation.start || 0)).toFixed(2)}s)
       </p>
     </AnnotationInfo>
   );

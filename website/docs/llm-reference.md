@@ -202,13 +202,32 @@ interface SelectionContextValue {
 
 ```typescript
 /**
- * The annotation that is playing or was last chosen. Its own context because
- * it changes at every annotation boundary during playback (#740).
+ * The selected annotation and the playing one: two values, each with one
+ * writer. Their own context because the playing one changes at every
+ * annotation boundary during playback (#740).
  */
 interface ActiveAnnotationContextValue {
+  /**
+   * The selection: the annotation the user chose (a click, a selection key)
+   * or the app set (`setActiveAnnotationId`). Playback never changes it, and
+   * neither does Stop. The same meaning as `activeAnnotationId` of
+   * `<daw-annotation-track>`.
+   */
   activeAnnotationId: string | null;
+  /**
+   * The annotation the playhead is in while playing (`start <= time < end`),
+   * `null` in a gap. Kept on pause, `null` once playback stops. Read-only:
+   * playback is its only writer.
+   */
+  playingAnnotationId: string | null;
 }
 ```
+
+- `activeAnnotationId` is written by a click on a box or a list row (`playAnnotation`), the selection keys of `<KeyboardShortcuts annotations>` and `setActiveAnnotationId`. Stop, the end of the audio or the timeline, a bounded play reaching its end, `seekTo` and `setSelection` leave it. Under `MediaElementProvider` new audio (another `source` or `waveformData`) sets both values to `null`.
+- `playingAnnotationId`: with annotations that overlap, the first one in list order that holds the playhead. There is no setter.
+- With continuous play off, a play ends at an annotation's end only when it is a play of that annotation: `playAnnotation(annotation)`, or Enter in `<KeyboardShortcuts annotations>`. A plain play (`play()`, `play(start)`, `play(start, duration)`) is never cut at an annotation's end, with or without a selected annotation. A play of an annotation that is paused and resumed from the cursor (`play()`, or `play(cursor)`, which the Play button and Space call when no range is highlighted) is still that play: it ends at the annotation's end, and the cursor returns to where the play of the annotation began. A play from another position or with a duration is plain. A Stop, a `seekTo` or a `setSelection`, during it or while it is paused, ends the play of the annotation, and continuous play switched on while it is running takes its end away for the rest of the play.
+- The box and the row of the playing annotation carry `aria-current="true"`. The selected look is the active colours; a playing box or row that is not selected has a lighter look (theme keys `annotationBoxPlayingBackground`, `annotationTextItemPlayingBackground`, both optional); one that is both shows the selected look.
+- Coming from one value for both: [upgrade guide](./react/upgrading.md#the-annotation-selection-and-the-playing-annotation-are-two-values).
 
 ### useAnnotations()
 
@@ -314,13 +333,16 @@ interface PlaybackControlsContextValue {
   setActiveAnnotationId: (id: string | null) => void;
   /**
    * What a click on an annotation does (its box, or its row in the list): the
-   * annotation becomes the active one and is played from its start. With
-   * continuous play off, playback ends where the annotation ends. Call it
+   * annotation becomes the selected one and is played from its start. With
+   * continuous play off, playback ends where the annotation ends: this is
+   * the only play an annotation's end cuts. Call it
    * from a box or a row of your own. Each provider plays an annotation its
    * own way: `WebAudioProvider` starts a play of the annotation's
    * length, `MediaElementProvider` starts an open-ended play that its
-   * loop ends with the active annotation. Left alone, both end at the
-   * annotation's end. They differ when something changes during the play:
+   * loop ends with that annotation. Left alone, both end at the
+   * annotation's end, also when the play is paused and resumed with
+   * `play()`; a Stop, a seek or a cursor move ends the play of the
+   * annotation, and what plays after it is not cut. They differ when something changes during the play:
    * under MediaElement the play follows an end that is moved, and continuous
    * play switched on lets it run on; under WebAudio the first keeps the end
    * it started with. A start that fails is logged as a warning.
@@ -994,7 +1016,7 @@ Removed (#812) from `@waveform-playlist/browser/tone`: `useAudioTracks`, `useDyn
 
 ## Annotation Store
 
-*`createAnnotationStore`, `applyAnnotationBounds` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)*
+*`createAnnotationStore`, `applyAnnotationBounds`, `createAnnotationLookup` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)*
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
@@ -1044,6 +1066,33 @@ function applyAnnotationBounds(
   changes: readonly AnnotationBoundsChange[]
 ): readonly AnnotationData[];
 
+/**
+ * Per-frame annotation lookups for a playback loop: the annotation the
+ * playhead is in (`start <= time < end`, the first one in list order) and an
+ * annotation by id. One rule for both editors.
+ *
+ * Both lookups return exactly what the `Array.prototype.find` calls they replace
+ * would return; they only avoid scanning the whole list on every frame.
+ *
+ * The list is treated as immutable: results are cached against the array's
+ * identity, so a changed annotation must arrive in a new array (it does: an
+ * annotation store replaces its list on every change).
+ */
+interface TimedAnnotation {
+  readonly id: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+interface AnnotationLookup<T extends TimedAnnotation> {
+  /** Same result as `annotations.find((a) => time >= a.start && time < a.end)`. */
+  atTime(annotations: readonly T[], time: number): T | undefined;
+  /** Same result as `annotations.find((a) => a.id === id)`. */
+  byId(annotations: readonly T[], id: string): T | undefined;
+}
+
+function createAnnotationLookup<T extends TimedAnnotation>(): AnnotationLookup<T>;
+
 /** One store per component instance; the same store on every render. `init`
  *  is read once, on the first render (a throw goes to the nearest error
  *  boundary above the calling component). `options.beforeChange` is followed:
@@ -1092,7 +1141,14 @@ const annotationStore = useCreateAnnotationStore(() => fragments.map(parseAeneas
 interface AnnotationTextProps {
   /** What the list draws. */
   annotations: readonly AnnotationData[];
+  /** The selected annotation. */
   activeAnnotationId?: string;
+  /** The annotation the playhead is in while playing. */
+  playingAnnotationId?: string;
+  /**
+   * Whether the list scrolls a row into view: the selected row when the
+   * selection changes, the playing row when playback moves to it.
+   */
   shouldScrollToActive?: boolean;
   scrollActivePosition?: ScrollLogicalPosition; // default 'center'
   scrollActiveContainer?: 'nearest' | 'all';    // default 'nearest'
@@ -1111,8 +1167,13 @@ interface AnnotationTextProps {
 }
 // Removed (#867): onAnnotationUpdate. The id field refuses an empty id and an id another
 // annotation has (nothing written; the stored id is shown again).
+// The row of the playing annotation has aria-current="true": the default row itself, and
+// the <div> around what renderAnnotationItem returns.
 // The browser package types what it passes as AnnotationTextIntegrationProps (in
-// AnnotationIntegration): the same fields, `store` included. <AnnotationProvider> provides
+// AnnotationIntegration): the same fields, `store` and `playingAnnotationId` included; the
+// box it passes is typed AnnotationBoxIntegrationProps, which has `isActive?: boolean` (the
+// box is the selected annotation's) and `isPlaying?: boolean` (the playhead is in the box's
+// annotation while playing), as AnnotationBox's own props do. <AnnotationProvider> provides
 // it; code of your own provides one with <AnnotationIntegrationContext value={…}>
 // (`AnnotationIntegrationContext` and `useAnnotationIntegration` from @waveform-playlist/browser).
 ```
@@ -2985,15 +3046,16 @@ interface AnnotationListProps {
    */
   actions?: AnnotationAction[];
   /**
-   * Where the active annotation is put when the list scrolls to it during
-   * playback, or `'none'` for a list that does not follow. Default: `'center'`.
+   * Where a row is put when the list scrolls to it: the selected row when
+   * the selection changes, the playing row when playback moves to it.
+   * `'none'` for a list that does not follow either. Default: `'center'`.
    */
   scrollActivePosition?: ScrollLogicalPosition | 'none';
   /** Which containers scroll: only the list (`'nearest'`), or the page too (`'all'`). Default: `'nearest'`. */
   scrollActiveContainer?: 'nearest' | 'all';
   /**
    * Draws a row, in place of the default one: called with
-   * `{ annotation, index, isActive, onClick, formatTime }`. Define the
+   * `{ annotation, index, isActive, isPlaying, onClick, formatTime }`. Define the
    * function outside the component (or memoize it): one written inline is a
    * new function on every render of your component and renders every row.
    */
@@ -3027,7 +3089,10 @@ interface AnnotationAction {
 interface RenderAnnotationItemProps {
   annotation: AnnotationData;
   index: number;
+  /** The annotation is the selected one. */
   isActive: boolean;
+  /** The playhead is in the annotation while playing (kept on pause). */
+  isPlaying: boolean;
   onClick: () => void;
   formatTime: (seconds: number) => string;
 }
@@ -3282,12 +3347,13 @@ import { KeyboardShortcuts } from '@waveform-playlist/browser';
 interface KeyboardShortcutsProps {
   playback?: boolean;                  // Default: false — Space (play/pause), Escape (stop), 0 (rewind)
   clipSplitting?: boolean;             // Default: false — 's' key splits clip at playhead
-  annotations?: boolean;               // Default: false — arrow nav, boundary editing, Enter to play
+  annotations?: boolean;               // Default: false — arrow nav, boundary editing, Enter plays the selected annotation (playAnnotation)
   undo?: boolean;                      // Default: false — Cmd/Ctrl+Z (undo), Cmd/Ctrl+Shift+Z (redo)
   additionalShortcuts?: KeyboardShortcut[];  // Matched BEFORE every built-in key (playback, split, undo, annotations): one on the same combination runs in its place
   // One list, one action per key press, first match: additionalShortcuts, an annotation key that applies,
   // playback, splitting, undo; while playing, Stop is matched before the annotation keys. Escape: playing, it
-  // stops; stopped with an annotation selected, it deselects; stopped with none, it is Stop's.
+  // stops and the selected annotation stays selected; not playing with an annotation selected, it deselects;
+  // not playing with none, it is Stop's. The same as <daw-editor>.
   playbackShortcuts?: PlaybackShortcutMap | null;     // Another key per action; a remapped action loses its default key
   splittingShortcuts?: SplittingShortcutMap | null;
   undoShortcuts?: UndoShortcutMap | null;             // Neither Ctrl nor Cmd named: runs with either

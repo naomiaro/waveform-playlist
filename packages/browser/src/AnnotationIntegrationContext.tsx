@@ -14,7 +14,10 @@ import type {
  */
 export interface AnnotationTextIntegrationProps {
   annotations: readonly AnnotationData[];
+  /** The selected annotation. */
   activeAnnotationId?: string;
+  /** The annotation the playhead is in while playing. */
+  playingAnnotationId?: string;
   shouldScrollToActive?: boolean;
   scrollActivePosition?: ScrollLogicalPosition;
   scrollActiveContainer?: 'nearest' | 'all';
@@ -40,7 +43,10 @@ export interface AnnotationBoxIntegrationProps {
   endPosition: number;
   label?: string;
   color?: string;
+  /** The box is the selected annotation's. */
   isActive?: boolean;
+  /** The playhead is in the box's annotation while playing. */
+  isPlaying?: boolean;
   onClick?: () => void;
   editable?: boolean;
 }

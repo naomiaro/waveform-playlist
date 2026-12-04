@@ -35,3 +35,48 @@ describe('AnnotationBox per-entity Feedback plugin config (@dnd-kit 0.5)', () =>
     expect(end!.pluginConfig(Feedback)?.feedback).toBe('none');
   });
 });
+
+describe('AnnotationBox: the playing box (#1080)', () => {
+  const box = (props: { isActive?: boolean; isPlaying?: boolean }) => (
+    <DragDropProvider>
+      <AnnotationBox
+        annotationId="a1"
+        annotationIndex={0}
+        startPosition={10}
+        endPosition={50}
+        label="one"
+        {...props}
+      />
+    </DragDropProvider>
+  );
+  // The class styled-components gives the box, which is the element that
+  // carries aria-current when it is playing: the same position in each render.
+  const boxClass = (props: { isActive?: boolean; isPlaying?: boolean }) => {
+    const marked = render(box({ isPlaying: true }));
+    const all = Array.from(marked.container.querySelectorAll('[class]'));
+    const index = all.indexOf(marked.container.querySelector('[aria-current]')!);
+    marked.unmount();
+    const { container, unmount } = render(box(props));
+    const className = container.querySelectorAll('[class]')[index].className;
+    unmount();
+    return className;
+  };
+
+  it('has aria-current only while playing', () => {
+    const { container, rerender } = render(box({ isPlaying: true }));
+    expect(container.querySelectorAll('[aria-current="true"]')).toHaveLength(1);
+    rerender(box({ isPlaying: false }));
+    expect(container.querySelector('[aria-current]')).toBeNull();
+  });
+
+  it('is drawn apart from a resting box, and a box that is also selected shows the selected look', () => {
+    const resting = boxClass({});
+    const playing = boxClass({ isPlaying: true });
+    const selected = boxClass({ isActive: true });
+    const both = boxClass({ isActive: true, isPlaying: true });
+
+    expect(playing).not.toBe(resting);
+    expect(playing).not.toBe(selected);
+    expect(both).toBe(selected);
+  });
+});

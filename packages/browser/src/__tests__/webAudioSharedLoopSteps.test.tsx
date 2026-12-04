@@ -103,6 +103,7 @@ let probe: {
   isReady: boolean;
   currentTime: number;
   activeAnnotationId: string | null;
+  playingAnnotationId: string | null;
   controls: ReturnType<typeof usePlaybackControls>;
   refs: ReturnType<typeof usePlaybackRefs>;
 };
@@ -113,6 +114,7 @@ const ProbeChild: React.FC = () => {
     isReady: useTimeline().isReady,
     currentTime: useCurrentTime().currentTime,
     activeAnnotationId: useActiveAnnotation().activeAnnotationId,
+    playingAnnotationId: useActiveAnnotation().playingAnnotationId,
     controls: usePlaybackControls(),
     refs: usePlaybackRefs(),
   };
@@ -213,16 +215,55 @@ describe('WebAudioProvider loop, shared steps', () => {
   it('continuous play off: an annotation that reaches its end stops and the cursor returns to its start', async () => {
     const adapter = await mount();
     await act(async () => {
-      probe.controls.setActiveAnnotationId('a');
-      await probe.controls.play(1);
+      probe.controls.playAnnotation(ANNOTATIONS[0]);
     });
     expect(probe.isPlaying).toBe(true);
+    act(() => adapter.setNow(1.5));
+    await waitFor(() => expect(probe.playingAnnotationId).toBe('a'));
 
     act(() => adapter.setNow(2.01));
     await waitFor(() => expect(probe.isPlaying).toBe(false));
     expect(adapter.stop).toHaveBeenCalled();
     expect(probe.currentTime).toBe(1);
     expect(probe.refs.currentTimeRef.current).toBe(1);
+    // It stays selected; nothing is playing.
     expect(probe.activeAnnotationId).toBe('a');
+    expect(probe.playingAnnotationId).toBeNull();
+  });
+
+  it('continuous play off: a plain play is not cut by the selected annotation, and Stop keeps the selection (#1080)', async () => {
+    const adapter = await mount();
+    await act(async () => {
+      probe.controls.setActiveAnnotationId('a');
+      await probe.controls.play(1);
+    });
+
+    // Past the end of the selected annotation: playing on, selection as it was.
+    act(() => adapter.setNow(2.5));
+    await waitFor(() => expect(probe.refs.currentTimeRef.current).toBe(2.5));
+    expect(probe.isPlaying).toBe(true);
+    expect(probe.activeAnnotationId).toBe('a');
+
+    await act(async () => probe.controls.stop());
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.activeAnnotationId).toBe('a');
+    expect(probe.playingAnnotationId).toBeNull();
+  });
+
+  it('the playing annotation follows the playhead and never writes the selection (#1080)', async () => {
+    const adapter = await mount();
+    await act(async () => {
+      probe.controls.setActiveAnnotationId(ANNOTATIONS[ANNOTATIONS.length - 1].id);
+      await probe.controls.play(1);
+    });
+    act(() => adapter.setNow(1.5));
+    await waitFor(() => expect(probe.playingAnnotationId).toBe('a'));
+    expect(probe.activeAnnotationId).toBe(ANNOTATIONS[ANNOTATIONS.length - 1].id);
+
+    // A pause keeps both.
+    await act(async () => probe.controls.pause());
+    expect(probe.playingAnnotationId).toBe('a');
+    expect(probe.activeAnnotationId).toBe(ANNOTATIONS[ANNOTATIONS.length - 1].id);
+    await act(async () => probe.controls.stop());
   });
 });

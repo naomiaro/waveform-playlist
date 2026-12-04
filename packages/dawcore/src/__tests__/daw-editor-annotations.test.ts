@@ -104,6 +104,31 @@ describe('<daw-editor> annotation lanes', () => {
     editor.remove();
   });
 
+  it('the box the playhead is in has aria-current while playing; daw-stop removes it (#1080)', async () => {
+    const editor = await makeEditor();
+    editor.innerHTML +=
+      '<daw-annotation-track id="lyrics">' +
+      '<daw-annotation id="a" start="1" end="3">Hello</daw-annotation>' +
+      '<daw-annotation id="b" start="3" end="5">World</daw-annotation>' +
+      '</daw-annotation-track>';
+    await flush();
+    await editor.updateComplete;
+    const current = () =>
+      [...editor.shadowRoot!.querySelectorAll('.annotation-box[aria-current="true"]')].map((el) =>
+        (el as HTMLElement).getAttribute('data-annotation-id')
+      );
+    expect(current()).toEqual([]);
+
+    editor.dispatchEvent(new CustomEvent('daw-timeupdate', { detail: { time: 3.5 } }));
+    await editor.updateComplete;
+    expect(current()).toEqual(['b']);
+
+    editor.dispatchEvent(new CustomEvent('daw-stop'));
+    await editor.updateComplete;
+    expect(editor.shadowRoot!.querySelector('.annotation-box[aria-current]')).toBeNull();
+    editor.remove();
+  });
+
   it('extends the temporal-mode timeline width to cover an annotation past the audio, and keeps working with indefinite-playback set', async () => {
     const editor = await makeEditor(1, { 'indefinite-playback': '' });
     const annotationEnd = 1000; // seconds — far past the short MIDI-clip duration
