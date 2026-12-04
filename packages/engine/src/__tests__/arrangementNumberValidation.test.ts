@@ -830,15 +830,26 @@ describe('a loaded clip holds at least one unit of the clip-time grid, within th
     expect(arrangement.getTracks()[0].clips).toHaveLength(1);
   });
 
-  it('refuses an end past the last whole unit', () => {
+  it('refuses an end at or past 2^23 s, and accepts one a unit below it (#1066)', () => {
     const arrangement = createArrangement();
-    for (const duration of [3.2e7, 1e300]) {
+    for (const duration of [2 ** 23, 3.2e7, 1e300]) {
       expect(() =>
         arrangement.setTracks([
           makeTrack('t1', [makeClip('c1', { duration, sourceDuration: duration })]),
         ])
-      ).toThrow(new RangeError('[waveform-playlist] Track "t1", clip "c1": duration is too large'));
+      ).toThrow(
+        new RangeError(
+          '[waveform-playlist] Track "t1", clip "c1": the end (start + duration) must be less ' +
+            `than 8388608 seconds (2^23, about 97 days), got ${String(duration)}`
+        )
+      );
     }
+    expect(arrangement.getTracks()).toEqual([]);
+    const lastUnit = (2 ** 23 * 282_240_000 - 1) / 282_240_000;
+    arrangement.setTracks([
+      makeTrack('t1', [makeClip('c1', { duration: lastUnit, sourceDuration: lastUnit })]),
+    ]);
+    expect(arrangement.getTracks()[0].clips).toHaveLength(1);
   });
 
   it('a loading clip whose audio leaves it no unit of length on the grid is removed, not made', () => {
@@ -854,13 +865,35 @@ describe('a loaded clip holds at least one unit of the clip-time grid, within th
     expect(resolveLoadingClip(loading, buffer)).not.toHaveProperty('clip');
   });
 
-  it('refuses a start or an offset past the last whole unit, as a loading clip is', () => {
+  it.each([
+    ['start', { start: 2 ** 23 }, 2 ** 23],
+    ['start', { start: 4e7 }, 4e7],
+    ['offset', { offset: 2 ** 23, sourceDuration: 2 ** 24 }, 2 ** 23],
+    ['offset', { offset: 4e7, sourceDuration: 5e7 }, 4e7],
+    [
+      'the end in the source (offset + duration)',
+      { offset: 2 ** 23 - 1, duration: 1, sourceDuration: 2 ** 24 },
+      2 ** 23,
+    ],
+  ])('refuses a %s at or past 2^23 s, as a loading clip is (#1066)', (name, overrides, value) => {
     const arrangement = createArrangement();
-    for (const overrides of [{ start: 4e7 }, { offset: 4e7, sourceDuration: 5e7 }]) {
-      expect(() => arrangement.setTracks([makeTrack('t1', [makeClip('c1', overrides)])])).toThrow(
-        new RangeError('[waveform-playlist] Track "t1", clip "c1": start or offset is too large')
-      );
-    }
+    expect(() => arrangement.setTracks([makeTrack('t1', [makeClip('c1', overrides)])])).toThrow(
+      new RangeError(
+        `[waveform-playlist] Track "t1", clip "c1": ${name} must be less than 8388608 ` +
+          `seconds (2^23, about 97 days), got ${String(value)}`
+      )
+    );
     expect(arrangement.getTracks()).toEqual([]);
+  });
+
+  it('accepts a start and an offset just below 2^23 s (#1066)', () => {
+    const arrangement = createArrangement();
+    arrangement.setTracks([
+      makeTrack('t1', [
+        makeClip('c1', { start: 2 ** 23 - 2, duration: 1 }),
+        makeClip('c2', { start: 0, offset: 2 ** 23 - 2, duration: 1, sourceDuration: 2 ** 23 }),
+      ]),
+    ]);
+    expect(arrangement.getTracks()[0].clips).toHaveLength(2);
   });
 });

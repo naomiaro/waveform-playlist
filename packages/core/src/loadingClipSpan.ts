@@ -8,7 +8,7 @@
  */
 
 import type { LoadingClip, WaveformDataObject } from './types/clip';
-import { clipTimeSeconds, clipTimeUnits } from './clipTime';
+import { CLIP_TIME_LIMIT_UNITS, clipTimeSeconds, clipTimeUnits } from './clipTime';
 
 /** A loading clip's place on the timeline, in seconds. `end` is null when its length is not known yet. */
 export interface LoadingClipSpan {
@@ -46,7 +46,7 @@ export function loadingClipSpan(clip: LoadingClip): LoadingClipSpan | null {
   if (!isTime(clip.start)) return null;
   const start = clip.start ?? 0;
   const startUnits = clipTimeUnits(start);
-  if (!Number.isSafeInteger(startUnits)) return null;
+  if (!(startUnits < CLIP_TIME_LIMIT_UNITS)) return null;
   const unknown: LoadingClipSpan = { start, end: null };
 
   // A null duration is "not given": plain JavaScript or JSON input can carry one.
@@ -62,6 +62,6 @@ export function loadingClipSpan(clip: LoadingClip): LoadingClipSpan | null {
 
   // The end as a loaded clip's is counted (`clipEndUnits`): the unit of start + length.
   const endUnits = clipTimeUnits(start + seconds);
-  if (!Number.isSafeInteger(endUnits) || endUnits - startUnits < 1) return unknown;
+  if (!(endUnits < CLIP_TIME_LIMIT_UNITS) || endUnits - startUnits < 1) return unknown;
   return { start, end: clipTimeSeconds(endUnits) };
 }

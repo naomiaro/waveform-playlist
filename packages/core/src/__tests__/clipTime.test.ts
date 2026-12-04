@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
+  CLIP_TIME_LIMIT_SECONDS,
+  CLIP_TIME_LIMIT_UNITS,
   CLIP_TIME_UNITS_PER_SECOND,
+  clipTimeOverLimit,
   clipDurationUnits,
   clipEndUnits,
   clipSourceSamples,
@@ -185,5 +188,40 @@ describe('clip times on one grid', () => {
       }
       expect(boundaries).toBeGreaterThan(5000);
     }
+  });
+});
+
+describe('the limit of clip times (#1066)', () => {
+  const roundTrips = (units: number) =>
+    Math.round((units / CLIP_TIME_UNITS_PER_SECOND) * CLIP_TIME_UNITS_PER_SECOND) === units;
+
+  it('is 2^23 seconds, a whole number of units a double holds', () => {
+    expect(CLIP_TIME_LIMIT_SECONDS).toBe(8_388_608);
+    expect(CLIP_TIME_LIMIT_UNITS).toBe(CLIP_TIME_LIMIT_SECONDS * CLIP_TIME_UNITS_PER_SECOND);
+    expect(Number.isSafeInteger(CLIP_TIME_LIMIT_UNITS)).toBe(true);
+  });
+
+  it('every unit just below it is exact as a time in seconds, and not every unit above', () => {
+    let below = 0;
+    let above = 0;
+    for (let i = 1; i <= 200_000; i++) {
+      if (!roundTrips(CLIP_TIME_LIMIT_UNITS - i)) below++;
+      if (!roundTrips(CLIP_TIME_LIMIT_UNITS + i)) above++;
+    }
+    expect(below).toBe(0);
+    expect(above).toBeGreaterThan(0);
+  });
+
+  it('clipTimeOverLimit names the first time at or past it', () => {
+    const L = CLIP_TIME_LIMIT_SECONDS;
+    expect(clipTimeOverLimit({ start: L, offset: L, duration: 1 })).toBe('start');
+    expect(clipTimeOverLimit({ start: 0, offset: L, duration: 1 })).toBe('offset');
+    expect(clipTimeOverLimit({ start: L - 1, offset: 0, duration: 1 })).toBe('end');
+    expect(clipTimeOverLimit({ start: 0, offset: L - 1, duration: 1 })).toBe('sourceEnd');
+    expect(clipTimeOverLimit({ start: 0, offset: L - 2, duration: 1 })).toBeNull();
+    expect(clipTimeOverLimit({ start: L - 2, offset: L - 2, duration: 1 })).toBeNull();
+    // A time less than a unit below the limit is the limit's unit.
+    expect(clipTimeOverLimit({ start: L - 1e-12, offset: 0, duration: 0 })).toBe('start');
+    expect(clipTimeOverLimit({ start: NaN, offset: 0, duration: 1 })).toBeNull();
   });
 });

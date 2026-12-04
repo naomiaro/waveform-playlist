@@ -64,7 +64,7 @@ parseSpectrogramCanvasId(id);
 |---|---|
 | `types/` | `AudioClip`, `ClipTrack`, `Track`, `Fade`, `FadeType`, `Peaks`, `Bits`, `PeakData`, `WaveformDataObject`, `SpectrogramConfig`, `RenderMode`, `ColorMapValue` |
 | `clipTimeHelpers` | `clipPixelWidth`, `trackChannelCount` |
-| `clipTime` | `CLIP_TIME_UNITS_PER_SECOND`, `MIN_CLIP_DURATION_SECONDS`, `clipTimeUnits`, `clipTimeSeconds`, `clipEndUnits`, `clipDurationUnits` (compare clip times on the grid: a clip's end is the unit of `start + duration`, its length the units from its start to its end), `clipTimelineSamples(clip, rate)`, `clipSourceSamples(clip, rate)` (sample counts at a stated rate) |
+| `clipTime` | `CLIP_TIME_UNITS_PER_SECOND`, `MIN_CLIP_DURATION_SECONDS`, `CLIP_TIME_LIMIT_SECONDS` and `CLIP_TIME_LIMIT_UNITS` (clip times are below 2^23 s), `clipTimeOverLimit`, `clipTimeLimitMessage`, `clipTimeUnits`, `clipTimeSeconds`, `clipEndUnits`, `clipDurationUnits` (compare clip times on the grid: a clip's end is the unit of `start + duration`, its length the units from its start to its end), `clipTimelineSamples(clip, rate)`, `clipSourceSamples(clip, rate)` (sample counts at a stated rate) |
 | clip constructors (`types/clip`) | `createClipFromSeconds`, `createClipFromTicks`, `createTrack`, `isLoadingClip` |
 | `fades` | `applyFadeIn`, `applyFadeOut`, `generateCurve`, `linearCurve`, `exponentialCurve`, `logarithmicCurve`, `sCurveCurve` |
 | `clipFades` | `scheduleClipFades`, `scheduleLiveClipFades`, `ClipFadeSchedule` |

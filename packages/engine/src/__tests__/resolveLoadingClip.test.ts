@@ -153,7 +153,21 @@ describe('resolveLoadingClip: a clip that cannot be made', () => {
     ['a negative start', { start: -1 }, 'start must be a finite number of seconds >= 0, got -1'],
     ['a NaN start', { start: NaN }, 'start must be a finite number of seconds >= 0, got NaN'],
     ['a negative offset', { offset: -1 }, 'offset must be a finite number of seconds >= 0, got -1'],
-    ['a start too large for whole samples', { start: 1e300 }, 'start or offset is too large'],
+    [
+      'a start at 2^23 s',
+      { start: 2 ** 23 },
+      'start must be less than 8388608 seconds (2^23, about 97 days), got 8388608',
+    ],
+    [
+      'a start far past 2^23 s',
+      { start: 1e300 },
+      'start must be less than 8388608 seconds (2^23, about 97 days), got 1e+300',
+    ],
+    [
+      'an offset at 2^23 s',
+      { offset: 2 ** 23 },
+      'offset must be less than 8388608 seconds (2^23, about 97 days), got 8388608',
+    ],
   ])(
     '%s: unusable, with the reason and the clip named, and no warning',
     (_name, fields, reason) => {
@@ -238,8 +252,18 @@ describe('an arrived clip cut at its neighbour ends exactly there (#913)', () =>
     warn.mockRestore();
   });
 
-  it('an end past what the grid holds is not usable, as for a loaded clip', () => {
-    const result = resolveLoadingClip({ id: 'L', src: 'x', start: 31913262 }, TEN_SECONDS());
-    expect(reasonOf(result)).toContain('duration is too large');
+  it('an end at or past 2^23 s is not usable, as for a loaded clip (#1066)', () => {
+    const result = resolveLoadingClip({ id: 'L', src: 'x', start: 2 ** 23 - 5 }, TEN_SECONDS());
+    expect(reasonOf(result)).toBe(
+      'clip "L": the end (start + duration) must be less than 8388608 seconds (2^23, about ' +
+        '97 days), got 8388613'
+    );
+  });
+
+  it('an end just below 2^23 s is made (#1066)', () => {
+    const made = clipOf(
+      resolveLoadingClip({ id: 'L', src: 'x', start: 2 ** 23 - 11 }, TEN_SECONDS())
+    );
+    expect(made.start + made.duration).toBe(2 ** 23 - 1);
   });
 });

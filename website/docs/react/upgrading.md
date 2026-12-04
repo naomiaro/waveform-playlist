@@ -214,6 +214,39 @@ ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samples
 
 TypeScript reports the missing option. In plain JavaScript the modifier without a `sampleRate` leaves the drag unconstrained and warns once in the console; the move is still constrained when the clip is dropped.
 
+### Clip times end at 2^23 seconds
+
+A clip's `start`, its `offset`, its end (`start + duration`) and its end in the source (`offset + duration`) are less than 2^23 seconds, 8,388,608 s or about 97 days (`CLIP_TIME_LIMIT_SECONDS` from `@waveform-playlist/core`). Below that limit every unit of the grid is exact as a time in seconds. Above it, a time in seconds can no longer hold every unit, so an edit computed on the grid would be stored a unit off.
+
+- `createClipFromSeconds` and `createClipFromTicks` throw a `RangeError` for a time at or past the limit: `createClipFromSeconds: start must be less than 8388608 seconds (2^23, about 97 days), got 8388608`. The message names the `start`, the `offset`, `the end (start + duration)` or `the end in the source (offset + duration)`.
+- The arrangement refuses such a loaded clip with the same message, beginning `[waveform-playlist] Track "…", clip "…": `.
+- A loading clip whose times reach the limit when its audio arrives stays a loading clip, and its source is reported `failed` in `arrangement.sources`, with the same message after `clip "…": `.
+- A move to the right and a right trim stop one grid unit before the limit, as they already stop at 0 and at a neighbour. A split or a left trim keeps the end in the source where it is, so its clips stay below the limit too.
+
+**Find:** times you compute: clip positions from a timecode, and offsets into long recordings. A real project does not reach the limit; a unit mix-up does. For example, milliseconds passed as seconds reach it after about 2.3 hours.
+
+## `createClipFromSeconds` without a `duration` plays the rest of the source after `offset`
+
+**Packages:** `@waveform-playlist/core`.
+
+Without a `duration`, `createClipFromSeconds` and `createClipFromTicks` used to give the clip the whole source's length, `sourceDuration`, whatever the `offset`. With an `offset` above 0 the clip then ran `offset` seconds past the end of its audio and played silence there. Now the default is `sourceDuration - offset`: the clip ends where the audio ends. A loading clip and `audioTrack()` already worked this way. A clip with an `offset` of 0, or with a `duration`, is unchanged.
+
+**Find:** calls that pass an `offset` and no `duration`:
+
+```bash
+grep -rnE -A6 'createClipFrom(Seconds|Ticks)\(' src | grep -E 'offset'
+```
+
+**Replace with:** nothing, if the clip should end with its audio. To keep the old length, pass it:
+
+```typescript
+// Before: duration 10, the last 2 s silent
+createClipFromSeconds({ audioBuffer, start: 0, offset: 2 }); // a 10 s buffer
+
+// After: duration 8 by default; for the old length
+createClipFromSeconds({ audioBuffer, start: 0, offset: 2, duration: audioBuffer.duration });
+```
+
 ## React 19 is required
 
 **Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`, `spectrogram`, `recording`. (`@waveform-playlist/midi` is no longer published, and its replacement `@dawcore/midi` has no `react` peer dependency: see [`@waveform-playlist/midi` is replaced by `@dawcore/midi`](#waveform-playlistmidi-is-replaced-by-dawcoremidi).)

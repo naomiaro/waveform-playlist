@@ -12,6 +12,7 @@
 import { Fade } from './index';
 import type { RenderMode, SpectrogramConfig, ColorMapValue } from './spectrogram';
 import type { PanLaw } from '../panLaw';
+import { clipTimeLimitMessage, clipTimeOverLimit } from '../clipTime';
 
 /**
  * WaveformData object from waveform-data.js library.
@@ -150,7 +151,7 @@ export interface LoadingClip {
   /** Position on the timeline, in seconds. Default 0. */
   start?: number;
 
-  /** Duration in seconds. Default: the whole source from `offset`. */
+  /** Duration in seconds. Default: the rest of the source after `offset` (`sourceDuration - offset`). */
   duration?: number;
 
   /** Start within the source, in seconds. Default 0. */
@@ -277,7 +278,7 @@ export interface CreateClipOptionsSeconds {
   start: number;
   /** Timeline position in ticks (optional) */
   startTick?: number;
-  /** Defaults to the whole source, in seconds */
+  /** Defaults to the rest of the source after `offset` (`sourceDuration - offset`), in seconds */
   duration?: number;
   /** Defaults to 0, in seconds */
   offset?: number;
@@ -371,7 +372,12 @@ export interface CreateTrackOptions {
  * Creates a new AudioClip. Times are seconds and are kept as given.
  *
  * Without an `audioBuffer` (peaks first, MIDI) the length of the source comes
- * from `sourceDuration`, else from `waveformData.duration`.
+ * from `sourceDuration`, else from `waveformData.duration`. Without a
+ * `duration` the clip plays the rest of the source after `offset`.
+ *
+ * @throws RangeError when the start, the offset, the end (`start + duration`)
+ * or the end in the source (`offset + duration`) is at or past
+ * `CLIP_TIME_LIMIT_SECONDS` (2^23 s).
  */
 export function createClipFromSeconds(options: CreateClipOptionsSeconds): AudioClip {
   const {
@@ -411,13 +417,21 @@ export function createClipFromSeconds(options: CreateClipOptionsSeconds): AudioC
     );
   }
 
+  // Default: the rest of the source after the offset.
+  const duration = options.duration ?? sourceDuration - offset;
+  const overLimit = clipTimeOverLimit({ start, offset, duration });
+  if (overLimit !== null) {
+    throw new RangeError(
+      'createClipFromSeconds: ' + clipTimeLimitMessage(overLimit, { start, offset, duration })
+    );
+  }
+
   return {
     id: generateId(),
     audioBuffer,
     start,
     startTick,
-    // Default: the whole source
-    duration: options.duration ?? sourceDuration,
+    duration,
     offset,
     sourceDuration,
     gain,
