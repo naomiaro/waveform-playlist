@@ -40,7 +40,7 @@ function byteResponse(contentLength?: string) {
     },
     cancel: cancelled,
   });
-  const push = (...bytes: number[]) => {
+  const pushAll = (bytes: number[]) => {
     const request = controller.byobRequest;
     const view = request?.view;
     if (!request || !view || view.byteLength < bytes.length) {
@@ -51,6 +51,7 @@ function byteResponse(contentLength?: string) {
     for (let i = 0; i < bytes.length; i += 1) target[i] = bytes[i];
     request.respond(bytes.length);
   };
+  const push = (...bytes: number[]) => pushAll(bytes);
   return {
     response: new Response(body, {
       status: 200,
@@ -58,6 +59,7 @@ function byteResponse(contentLength?: string) {
     }),
     requested,
     push,
+    pushAll,
     close: () => {
       controller.close();
       // A pending read into a view is settled by an answer of no bytes.
@@ -147,6 +149,51 @@ describe('defaultLoadSource: a body with a declared length', () => {
     expect(seen).toEqual([[1, 2, 3, 4, 5, 6]]);
   });
 
+  it.each([
+    ['one overflow buffer and 5 bytes', 3 + 65536 + 5],
+    ['exactly two overflow buffers', 3 + 2 * 65536],
+  ])(
+    'keeps every buffer it fills when the body runs %s past the declared length',
+    async (_n, total) => {
+      const sent = Array.from({ length: total }, (_, i) => (i * 31 + (i >> 8)) & 255);
+      for (const pieces of [
+        [sent],
+        [sent.slice(0, 40000), sent.slice(40000, 40001), sent.slice(40001)],
+      ]) {
+        const stream = byteResponse('3');
+        const { decode, seen } = recordingDecode();
+        const loaded = load(stream.response, decode);
+        for (const piece of pieces) {
+          await settle();
+          stream.pushAll(piece);
+        }
+        await settle();
+        stream.close();
+        await loaded;
+        expect(seen[0]).toHaveLength(total);
+        expect(seen[0]).toEqual(sent);
+      }
+    }
+  );
+
+  it('offers one read no more than 1 GiB of a larger buffer', async () => {
+    // Browsers refuse a read into a view of 2 GiB; the buffer under it may be larger.
+    const declared = 2 ** 30 + 5;
+    const stream = byteResponse(String(declared));
+    const { decode, seen } = recordingDecode();
+    const loaded = load(stream.response, decode);
+
+    await settle();
+    expect(stream.requested).toEqual([2 ** 30]);
+    stream.push(1, 2, 3);
+    await settle();
+    expect(stream.requested).toEqual([2 ** 30, 2 ** 30]);
+    stream.close();
+
+    await loaded;
+    expect(seen).toEqual([[1, 2, 3]]);
+  });
+
   it('returns nothing to decode but an empty buffer when no byte arrives', async () => {
     const stream = byteResponse('4');
     const { decode, seen } = recordingDecode();
@@ -184,7 +231,22 @@ describe('defaultLoadSource: a body with a declared length', () => {
     expect(stream.requested).toEqual([]);
   });
 
-  it('reads by chunks when the body is not a byte stream', async () => {
+  it('gives the decode a buffer of its own when the body arrives as one chunk', async () => {
+    // The chunk belongs to whoever made the stream, and a decode detaches what it is given.
+    const chunk = new Uint8Array([1, 2, 3]);
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(chunk);
+        controller.close();
+      },
+    });
+    const { decode, seen } = recordingDecode();
+    await load(new Response(body, { status: 200 }), decode);
+    expect(seen).toEqual([[1, 2, 3]]);
+    expect(decode.mock.calls[0][0]).not.toBe(chunk.buffer);
+  });
+
+  it('returns the bytes of a body that is not a byte stream', async () => {
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(new Uint8Array([1, 2]));
@@ -193,8 +255,11 @@ describe('defaultLoadSource: a body with a declared length', () => {
       },
     });
     const { decode, seen } = recordingDecode();
+    const readers = vi.spyOn(body, 'getReader');
     await load(new Response(body, { status: 200, headers: { 'content-length': '3' } }), decode);
     expect(seen).toEqual([[1, 2, 3]]);
+    // A reader that fills buffers was asked for and refused, then the read by chunks ran.
+    expect(readers.mock.calls).toEqual([[{ mode: 'byob' }], []]);
   });
 
   it('counts each read as progress and fails a body that stops arriving', async () => {

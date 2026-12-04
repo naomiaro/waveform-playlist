@@ -116,8 +116,8 @@ function watchForStall(signal: AbortSignal, stallTimeout: number, label: string)
 type StallWatch = ReturnType<typeof watchForStall>;
 
 /**
- * Reads the stream to its end. Every read counts as progress for the stall
- * watch, and a watch that ends (an abort, a stall) ends the stream.
+ * Reads the stream to its end. Every read that brings data counts as progress
+ * for the stall watch, and a watch that ends (an abort, a stall) ends the stream.
  */
 async function readToEnd<R extends { done: boolean }>(
   reader: { cancel(reason?: unknown): Promise<void> },
@@ -150,13 +150,8 @@ async function readToEnd<R extends { done: boolean }>(
   }
 }
 
-/** The parts as one buffer. A single part that fills its own buffer is returned as it is. */
+/** A new buffer that holds the parts one after the other. */
 function joinParts(parts: readonly Uint8Array[]): ArrayBuffer {
-  if (parts.length === 1) {
-    const [only] = parts;
-    const whole = only.buffer;
-    if (whole instanceof ArrayBuffer && only.byteLength === whole.byteLength) return whole;
-  }
   const length = parts.reduce((sum, part) => sum + part.byteLength, 0);
   const bytes = new ArrayBuffer(length);
   const view = new Uint8Array(bytes);
@@ -192,34 +187,38 @@ async function readChunks(
  */
 const OVERFLOW_BYTES = 64 * 1024;
 
-/** The response's `Content-Length` when it is a whole number above 0, else 0. */
+/**
+ * The most one read is offered. A browser refuses a read into a view of about
+ * 2 GiB or more (Chrome and Firefox do), whatever the size of the buffer under it.
+ */
+const MAX_READ_BYTES = 2 ** 30;
+
+/** The response's `Content-Length` when it is written in digits only, else 0: no length to go by. */
 function declaredLength(response: Response): number {
   const header = response.headers.get('content-length');
-  if (header === null || !/^\d+$/.test(header)) return 0;
-  const length = Number(header);
-  return Number.isSafeInteger(length) ? length : 0;
+  return header !== null && /^\d+$/.test(header) ? Number(header) : 0;
 }
 
-/** A buffer of the declared length and a reader that fills buffers, when the body allows both. */
-function bufferAndReader(
+/** A reader that fills buffers and a buffer of the declared length, when the body allows both. */
+function readerAndBuffer(
   body: ReadableStream<Uint8Array>,
   length: number
-): { buffer: ArrayBuffer; reader: ReadableStreamBYOBReader } | undefined {
+): { reader: ReadableStreamBYOBReader; buffer: ArrayBuffer } | undefined {
   if (length === 0) return undefined;
-  let buffer: ArrayBuffer;
+  let reader: ReadableStreamBYOBReader;
   try {
-    buffer = new ArrayBuffer(length);
-  } catch (error) {
-    // A length no buffer can have: the header is not what the body is.
-    if (error instanceof RangeError) return undefined;
-    throw error;
+    reader = body.getReader({ mode: 'byob' });
+  } catch {
+    // No reader that fills a buffer: the body is not a byte stream, or it is
+    // locked, which the read by chunks reports.
+    return undefined;
   }
   try {
-    return { buffer, reader: body.getReader({ mode: 'byob' }) };
-  } catch (error) {
-    // Not a byte stream: it has no reader that fills a buffer, and is still unlocked.
-    if (error instanceof TypeError) return undefined;
-    throw error;
+    return { reader, buffer: new ArrayBuffer(length) };
+  } catch {
+    // A length no buffer can have: the header is not what the body is.
+    reader.releaseLock();
+    return undefined;
   }
 }
 
@@ -233,7 +232,7 @@ function bufferAndReader(
  */
 async function readBody(response: Response, watch: StallWatch): Promise<ArrayBuffer> {
   const body = response.body as ReadableStream<Uint8Array>;
-  const own = bufferAndReader(body, declaredLength(response));
+  const own = readerAndBuffer(body, declaredLength(response));
   if (!own) return readChunks(body, watch);
   const { reader } = own;
   // A read hands its buffer to the stream and gets it back in the result:
@@ -250,7 +249,8 @@ async function readBody(response: Response, watch: StallWatch): Promise<ArrayBuf
         buffer = new ArrayBuffer(OVERFLOW_BYTES);
         filled = 0;
       }
-      return reader.read(new Uint8Array(buffer, filled));
+      const room = Math.min(buffer.byteLength - filled, MAX_READ_BYTES);
+      return reader.read(new Uint8Array(buffer, filled, room));
     },
     (result) => {
       if (!result.value) return;
@@ -258,7 +258,9 @@ async function readBody(response: Response, watch: StallWatch): Promise<ArrayBuf
       filled += result.value.byteLength;
     }
   );
-  return joinParts(filled > 0 ? [...full, new Uint8Array(buffer, 0, filled)] : full);
+  // The usual end: the declared length was the body's, and its buffer is the result as it is.
+  if (filled === 0 && full.length === 1) return full[0].buffer as ArrayBuffer;
+  return joinParts([...full, new Uint8Array(buffer, 0, filled)]);
 }
 
 async function fetchBytes(
