@@ -559,7 +559,7 @@ Render-less element that adds keyboard shortcuts to the editor. Must be inside a
 | `undoShortcuts`      | `UndoShortcutMap`      | Custom undo/redo key bindings |
 | `customShortcuts`    | `KeyboardShortcut[]`   | Your own shortcuts, matched before the presets and before the keys of `<daw-annotation-track keyboard-controls>`: one on a built-in combination runs in its place |
 
-**Escape and the annotation keys.** With `<daw-annotation-track keyboard-controls>` on the page, Escape goes to Stop while the editor is playing (the selection stays); while it is not playing (stopped or paused), Escape deselects a selected annotation, and with none selected it is Stop's.
+**Escape and the annotation keys.** With the `playback` preset and a `<daw-annotation-track keyboard-controls>` on the page, Escape goes to Stop while the editor is playing (the selection stays); while it is not playing (stopped or paused), Escape deselects a selected annotation, and with none selected it is Stop's.
 
 **A binding is exact about Ctrl, Cmd and Alt.** `true` must be held; unset or `false` must not be, so the presets and `{ key: 'k' }` are the key alone and leave Cmd+K to the browser. Shift left unset matches either state (Shift changes the key itself: `?`, `{`); Space and S name `shiftKey: false`. The presets are core's `DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS` and `DEFAULT_UNDO_SHORTCUTS`, the bindings React's `<KeyboardShortcuts>` uses. A remapped undo or redo that names neither Ctrl nor Cmd runs with either.
 
