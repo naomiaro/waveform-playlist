@@ -663,7 +663,7 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Changes to `@dawcore/components` a page can observe, made by #960, #1066, #1065, #1080 (which adds an attribute and breaks nothing), #823, #1072, #1050, #983, #980, #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+Changes to `@dawcore/components` a page can observe, made by #960, #1093, #1066, #1065, #1080 (which adds an attribute and breaks nothing), #823, #1072, #1050, #983, #980, #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
 
 ### An annotation track's list is one kind, with no overlap; a refused edit warns, and a drag stops at what the page added (#960)
 
@@ -685,6 +685,18 @@ annEl.end = 5;
 annEl.end = 5;
 annEl.start = 4;
 ```
+
+### A change that would run an audio `<daw-clip>` past its audio is refused (#1093)
+
+A change to a loaded audio `<daw-clip>` whose `offset + duration` would run past the end of its audio (its `offset` or `duration` set, from code or by the attribute) used to be taken, and the clip played silence past its audio. Now it changes nothing and is reported with `daw-clip-error` (a `RangeError` whose message names the source's length and both numbers), as a change at the clip-time limit is. A MIDI clip is not affected: its source now spans its window (`offset + duration`) as well as its notes and at least 1 s, so such a change is taken as before. An audio clip declared with a `duration` past its audio is still cut to the audio when it loads, with a console warning.
+
+**Find:** code that sets `offset` or `duration` on an audio `<daw-clip>` (a property, the attribute, a template binding) or passes them to `editor.updateClip()`:
+
+```bash
+grep -rnE --exclude-dir=node_modules "\.(offset|duration)\s*[-+*/]?=|setAttribute\(['\"](offset|duration)|(offset|duration)=\\$\{|\.updateClip\(" .
+```
+
+**Replace with:** keep `offset + duration` within the audio, and listen for `daw-clip-error` to hear of a refused change.
 
 ### Clip times end at 2^22 seconds, and a tempo that would move a clip there is ignored (#1066)
 

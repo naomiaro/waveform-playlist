@@ -5,6 +5,8 @@ import {
   CLIP_TIME_UNITS_PER_SECOND,
   clipTimeOverLimit,
   clipTimeLimitMessage,
+  clipRunsPastSource,
+  clipPastSourceMessage,
   clipDurationUnits,
   clipEndUnits,
   clipSourceSamples,
@@ -12,6 +14,7 @@ import {
   clipTimeUnits,
   clipTimelineSamples,
 } from '../clipTime';
+import { SOURCE_END_TOLERANCE_UNITS } from '../sourceEndTolerance';
 
 const COMMON_RATES = [8000, 11025, 22050, 32000, 44100, 48000, 88200, 96000, 192000];
 
@@ -272,6 +275,49 @@ describe('the limit of clip times (#1066)', () => {
     );
     expect(clipTimeLimitMessage('end', { start: L - 1, offset: 0, duration: 1 })).toMatch(
       /^the end \(start \+ duration\) must be less than .*got 4194304$/
+    );
+  });
+});
+
+describe('clipRunsPastSource (#1093)', () => {
+  const U = CLIP_TIME_UNITS_PER_SECOND;
+
+  it('the margin is one sample at 44100 Hz', () => {
+    expect(SOURCE_END_TOLERANCE_UNITS).toBe(U / 44100);
+  });
+
+  it('is true only past the end of the source by more than the margin, on the grid', () => {
+    const clip = (offsetUnits: number, durationUnits: number) => ({
+      start: 0,
+      offset: clipTimeSeconds(offsetUnits),
+      duration: clipTimeSeconds(durationUnits),
+    });
+    const source = clipTimeSeconds(10 * U);
+    expect(clipRunsPastSource(clip(2 * U, 8 * U), source)).toBe(false);
+    expect(clipRunsPastSource(clip(2 * U, 8 * U + SOURCE_END_TOLERANCE_UNITS), source)).toBe(false);
+    expect(clipRunsPastSource(clip(2 * U, 8 * U + SOURCE_END_TOLERANCE_UNITS + 1), source)).toBe(
+      true
+    );
+  });
+
+  it('reads the length from the start to the end on the grid, as every edit does', () => {
+    // At start 0 the clip ends on the margin; at a start between two units its
+    // length on the grid is one unit more, past the margin.
+    const duration = 1 + (SOURCE_END_TOLERANCE_UNITS + 0.2) / U;
+    expect(clipRunsPastSource({ start: 0, offset: 0, duration }, 1)).toBe(false);
+    const shifted = { start: 0.4 / U, offset: 0, duration };
+    expect(clipDurationUnits(shifted)).toBe(clipTimeUnits(duration) + 1);
+    expect(clipRunsPastSource(shifted, 1)).toBe(true);
+  });
+
+  it('does not judge a source length that is not a number', () => {
+    expect(clipRunsPastSource({ start: 0, offset: 5, duration: 5 }, NaN)).toBe(false);
+    expect(clipRunsPastSource({ start: 0, offset: 5, duration: 5 }, Infinity)).toBe(false);
+  });
+
+  it('the message names the source and both numbers', () => {
+    expect(clipPastSourceMessage({ offset: 2, duration: 10 }, 10)).toBe(
+      'the end in the source (offset + duration) is past the end of the source (10 s): offset 2 + duration 10'
     );
   });
 });

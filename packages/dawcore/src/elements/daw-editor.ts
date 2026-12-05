@@ -3229,7 +3229,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       // Duration 0 (the attribute removed) keeps the clip's length, as for
       // an audio clip: the default length is taken only when a clip enters.
       const duration = clipEl.duration > 0 ? clipEl.duration : oldClip.duration;
-      const sourceDuration = Math.max(noteSpanSeconds, duration, 1);
+      // The source covers the clip's window, so an offset change never runs
+      // a MIDI clip past it (#1093); an audio clip's source is its audio.
+      const sourceDuration = Math.max(noteSpanSeconds, clipEl.offset + duration, 1);
 
       const updatedClip: AudioClip = {
         ...oldClip,

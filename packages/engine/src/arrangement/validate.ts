@@ -9,6 +9,8 @@ import {
   clipEndUnits,
   clipTimeLimitMessage,
   clipTimeOverLimit,
+  clipPastSourceMessage,
+  clipRunsPastSource,
   clipTimeUnits,
   isLoadingClip,
 } from '@waveform-playlist/core';
@@ -152,7 +154,9 @@ export function assertValidPan(pan: number, context: string): void {
 }
 
 /**
- * A loaded clip's numbers must be ones that can be played (#985). An optional
+ * A loaded clip's numbers must be ones that can be played (#985), and its
+ * end in the source (`offset + duration`) must not run past the source
+ * (#1093; a sample at 44100 Hz of rounding is allowed). An optional
  * field that is undefined or null is not given: the arrangement fills in gain,
  * sourceDuration and startTick when the clip enters, and a fade that is
  * not given is no fade. A clip in the shape from before clip times were
@@ -177,6 +181,14 @@ export function assertValidLoadedClipNumbers(trackId: string, clip: AudioClip): 
   if (clip.gain != null) assertNonNegative(clip.gain, `${prefix}: gain`);
   if (clip.sourceDuration != null) {
     assertNonNegative(clip.sourceDuration, `${prefix}: sourceDuration`);
+  }
+  // A clip plays a part of its source and never runs past its end (#1093).
+  // The source's length is what the arrangement will hold: sourceDuration,
+  // else the audio's, else the peaks' (a clip with none gets offset +
+  // duration, which cannot run past).
+  const source = clip.sourceDuration ?? clip.audioBuffer?.duration ?? clip.waveformData?.duration;
+  if (source != null && clipRunsPastSource(clip, source)) {
+    throw new RangeError(`[waveform-playlist] ${prefix}: ${clipPastSourceMessage(clip, source)}`);
   }
   if (clip.startTick != null) assertNonNegative(clip.startTick, `${prefix}: startTick`);
   if (clip.fadeIn != null) assertValidFade(clip.fadeIn, `${prefix}: fadeIn`);

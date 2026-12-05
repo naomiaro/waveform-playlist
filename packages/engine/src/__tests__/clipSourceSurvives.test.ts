@@ -103,7 +103,7 @@ describe('a clip keeps its src through engine operations', () => {
         }),
       ],
     });
-    const { left, right } = splitClip(plain.clips[0], 24000);
+    const { left, right } = splitClip(plain.clips[0], 24000 / 48000);
     expect('src' in left).toBe(false);
     expect('src' in right).toBe(false);
   });
@@ -117,7 +117,7 @@ describe('a clip keeps its src through engine operations', () => {
   });
 
   it('the splitClip operation, called directly', () => {
-    const { left, right } = splitClip(track.clips[0], 25000);
+    const { left, right } = splitClip(track.clips[0], 25000 / 48000);
     expect(left.src).toBe('a.mp3');
     expect(right.src).toBe('a.mp3');
   });

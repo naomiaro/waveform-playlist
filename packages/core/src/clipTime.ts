@@ -23,6 +23,8 @@
  * therefore end at 2^22 s, with room to spare: `CLIP_TIME_LIMIT_SECONDS`.
  */
 
+import { SOURCE_END_TOLERANCE_UNITS } from './sourceEndTolerance';
+
 /** Units of the clip-time grid in one second. */
 export const CLIP_TIME_UNITS_PER_SECOND = 282_240_000;
 
@@ -92,6 +94,38 @@ export function clipTimeLimitMessage(
   return (
     `${name} must be less than ${CLIP_TIME_LIMIT_SECONDS} seconds (2^22, about 48 days), ` +
     `got ${String(value)}${onTheGrid}`
+  );
+}
+
+/**
+ * Whether a clip's end in its source runs past the end of the source by more
+ * than one sample at 44100 Hz (#1093). The end in the source is read as
+ * `clipTimeOverLimit` reads it: the offset's unit plus the clip's length on
+ * the grid (`clipDurationUnits`, from its start to its end), the length every
+ * edit (a trim, a split, a carve) computes with, so an edit of a clip that
+ * passes gives parts that pass. Rounding stays inside the margin: a duration
+ * computed in seconds as the source's length less the offset. A source
+ * length that is not a number is not judged here: a comparison with NaN is
+ * false.
+ */
+export function clipRunsPastSource(
+  clip: { start: number; offset: number; duration: number },
+  sourceDuration: number
+): boolean {
+  return (
+    clipTimeUnits(clip.offset) + clipDurationUnits(clip) >
+    clipTimeUnits(sourceDuration) + SOURCE_END_TOLERANCE_UNITS
+  );
+}
+
+/** The sentence for a clip that runs past its source: what must hold, and the values given. */
+export function clipPastSourceMessage(
+  clip: { offset: number; duration: number },
+  sourceDuration: number
+): string {
+  return (
+    `the end in the source (offset + duration) is past the end of the source ` +
+    `(${String(sourceDuration)} s): offset ${String(clip.offset)} + duration ${String(clip.duration)}`
   );
 }
 

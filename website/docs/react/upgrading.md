@@ -230,7 +230,7 @@ A clip's `start`, its `offset`, its end (`start + duration`) and its end in the 
 
 **Packages:** `@waveform-playlist/core`.
 
-Without a `duration`, `createClipFromSeconds` and `createClipFromTicks` used to give the clip the whole source's length, `sourceDuration`, whatever the `offset`. With an `offset` above 0 the clip then ran `offset` seconds past the end of its audio and played silence there. Now the default is the rest of the source after `offset`, counted on the clip-time grid: the clip ends where the audio ends. A clip with an `offset` of 0, or with a `duration`, is unchanged. Without a `duration`, an `offset` at or past the end of the source leaves no length and throws a `RangeError`: `createClipFromSeconds: offset 12 is at or past the end of the source (10 s); give a duration, or an offset inside the source`. Before, that clip got the whole source's length and played only silence.
+Without a `duration`, `createClipFromSeconds` and `createClipFromTicks` used to give the clip the whole source's length, `sourceDuration`, whatever the `offset`. With an `offset` above 0 the clip then ran `offset` seconds past the end of its audio and played silence there. Now the default is the rest of the source after `offset`, counted on the clip-time grid: the clip ends where the audio ends. A clip with an `offset` of 0, or with a `duration` that ends inside its source, is unchanged (a `duration` that runs past the source now throws: see the next entry). Without a `duration`, an `offset` at or past the end of the source leaves no length and throws a `RangeError`: `createClipFromSeconds: offset 12 is at or past the end of the source (10 s); give a duration, or an offset inside the source`. Before, that clip got the whole source's length and played only silence.
 
 **Find:** every call, then check each for an `offset` and no `duration`, including options built in a variable:
 
@@ -238,14 +238,36 @@ Without a `duration`, `createClipFromSeconds` and `createClipFromTicks` used to 
 grep -rnwE 'createClipFrom(Seconds|Ticks)' src
 ```
 
-**Replace with:** nothing, if the clip should end with its audio. To keep the old length, pass it:
+**Replace with:** nothing, if the clip should end with its audio. The old length cannot be kept: it ran past the end of the source, which the next entry refuses.
 
 ```typescript
 // Before: duration 10, the last 2 s silent
 createClipFromSeconds({ audioBuffer, start: 0, offset: 2 }); // a 10 s buffer
 
-// After: duration 8 by default; for the old length
-createClipFromSeconds({ audioBuffer, start: 0, offset: 2, duration: audioBuffer.duration });
+// After: duration 8, the rest of the audio
+createClipFromSeconds({ audioBuffer, start: 0, offset: 2 });
+```
+
+## `createClipFromSeconds` refuses a `duration` that runs past the source
+
+**Packages:** `@waveform-playlist/core`, `@waveform-playlist/engine`.
+
+A clip plays a part of its source. `createClipFromSeconds` and `createClipFromTicks` used to accept a `duration` whose end in the source (`offset + duration`) ran past the end of the source, and the engine took such a clip: it played silence past the end of its audio. Now both factories throw a `RangeError` for it: `createClipFromSeconds: the end in the source (offset + duration) is past the end of the source (10 s): offset 2 + duration 10; give a shorter duration, or none to play the rest of the source`. The arrangement refuses such a loaded clip built by hand with the same sentence (`[waveform-playlist] Track "…", clip "…": the end in the source …`); there the source's length is the clip's `sourceDuration`, else its buffer's duration, else its waveform data's. Up to a sample at 44100 Hz past the end is accepted, so a `duration` computed in seconds as the source's length less the `offset` is taken. `audioTrack()` and a clip still loading (both new in this major) cut a `duration` that runs past the audio to it, with a console warning, instead of throwing.
+
+**Find:** every call, then check each `duration` against the source's length less the `offset`, including options built in a variable:
+
+```bash
+grep -rnwE 'createClipFrom(Seconds|Ticks)' src
+```
+
+**Replace with:** a `duration` that fits, or none for the rest of the source:
+
+```typescript
+// Before: 10 s from a 10 s buffer at offset 2, the last 2 s silent
+createClipFromSeconds({ audioBuffer, start: 0, offset: 2, duration: 10 });
+
+// After: the rest of the audio, 8 s
+createClipFromSeconds({ audioBuffer, start: 0, offset: 2 });
 ```
 
 ## React 19 is required

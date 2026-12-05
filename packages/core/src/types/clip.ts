@@ -13,6 +13,8 @@ import { Fade } from './index';
 import type { RenderMode, SpectrogramConfig, ColorMapValue } from './spectrogram';
 import type { PanLaw } from '../panLaw';
 import {
+  clipPastSourceMessage,
+  clipRunsPastSource,
   clipTimeLimitMessage,
   clipTimeOverLimit,
   clipTimeSeconds,
@@ -382,9 +384,10 @@ export interface CreateTrackOptions {
  *
  * @throws RangeError when the start, the offset, the end (`start + duration`)
  * or the end in the source (`offset + duration`) is at or past
- * `CLIP_TIME_LIMIT_SECONDS` (2^22 s), and when no `duration` is given and
- * the `offset` is at or past the end of the source (the clip would have no
- * length).
+ * `CLIP_TIME_LIMIT_SECONDS` (2^22 s), when no `duration` is given and the
+ * `offset` is at or past the end of the source (the clip would have no
+ * length), and when a given `duration` runs past the end of the source
+ * (`offset + duration`, more than a sample at 44100 Hz past it).
  */
 export function createClipFromSeconds(options: CreateClipOptionsSeconds): AudioClip {
   return buildClip(options, 'createClipFromSeconds');
@@ -451,6 +454,12 @@ function buildClip(options: CreateClipOptionsSeconds, caller: string): AudioClip
   if (overLimit !== null) {
     throw new RangeError(
       `${caller}: ` + clipTimeLimitMessage(overLimit, { start, offset, duration })
+    );
+  }
+  if (clipRunsPastSource({ start, offset, duration }, sourceDuration)) {
+    throw new RangeError(
+      `${caller}: ${clipPastSourceMessage({ offset, duration }, sourceDuration)}; ` +
+        'give a shorter duration, or none to play the rest of the source'
     );
   }
 
