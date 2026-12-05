@@ -34,7 +34,7 @@ export interface ClipEngineContract {
   ): number;
 }
 
-/** Peak data returned by reextractClipPeaks for imperative waveform updates. */
+/** Peak data returned by _reextractClipPeaks for imperative waveform updates. */
 export interface ClipPeakSlice {
   data: ArrayLike<number>[];
   length: number;
@@ -64,10 +64,13 @@ export interface ClipPointerHost {
   readonly _ticksToSeconds: (ticks: number) => number;
   dispatchEvent(event: Event): boolean;
   /**
-   * Re-extract peaks for a clip at a new offset and duration (seconds of its
-   * audio) from cached WaveformData.
+   * Re-extract peaks for a clip at new times (seconds) from cached
+   * WaveformData: its end in the source is counted from all three (#1064).
    */
-  reextractClipPeaks(clipId: string, offset: number, duration: number): ClipPeakSlice | null;
+  _reextractClipPeaks(
+    clipId: string,
+    times: { start: number; offset: number; duration: number }
+  ): ClipPeakSlice | null;
   /**
    * Returns true if the clip is a MIDI clip (has midiNotes).
    * Trim handles are inert for MIDI clips — note slicing is not yet implemented.
@@ -372,7 +375,7 @@ export class ClipPointerHandler {
             // (no shift needed — the container position handles global alignment).
             const newOffset = this._originalOffset + delta;
             const newDuration = this._originalDuration - delta;
-            if (this._updateWaveformPeaks(newOffset, newDuration)) {
+            if (this._updateWaveformPeaks(this._originalStart + delta, newOffset, newDuration)) {
               // Peaks updated — reset waveform positions to fill container
               const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
               for (const wf of waveforms) {
@@ -393,7 +396,7 @@ export class ClipPointerHandler {
             this._clipContainer.style.width = newWidth + 'px';
             // Re-extract peaks at new duration from cached WaveformData
             const newDuration = this._originalDuration + delta;
-            this._updateWaveformPeaks(this._originalOffset, newDuration);
+            this._updateWaveformPeaks(this._originalStart, this._originalOffset, newDuration);
           }
         }
       }
@@ -487,9 +490,9 @@ export class ClipPointerHandler {
 
   /** Re-extract peaks from cache and set on waveform elements during trim drag.
    *  Returns true if peaks were successfully updated. */
-  private _updateWaveformPeaks(offset: number, duration: number): boolean {
+  private _updateWaveformPeaks(start: number, offset: number, duration: number): boolean {
     if (!this._clipContainer || !(duration > 0)) return false;
-    const peakSlice = this._host.reextractClipPeaks(this._clipId, offset, duration);
+    const peakSlice = this._host._reextractClipPeaks(this._clipId, { start, offset, duration });
     if (!peakSlice) return false;
 
     const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
@@ -520,7 +523,7 @@ export class ClipPointerHandler {
       }
       // Re-extract at the original bounds (no-op when the peak cache is
       // unavailable — in that case the drag never overwrote peaks either).
-      this._updateWaveformPeaks(this._originalOffset, this._originalDuration);
+      this._updateWaveformPeaks(this._originalStart, this._originalOffset, this._originalDuration);
     }
   }
 

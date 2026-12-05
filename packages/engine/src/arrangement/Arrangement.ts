@@ -37,6 +37,7 @@ import {
   MIN_CLIP_DURATION_SECONDS,
   clipTimeLimitMessage,
   clipDurationUnits,
+  clipSourceEndUnits,
   clipTimeOverLimit,
   clipTimeSeconds,
   clipTimeUnits,
@@ -92,6 +93,8 @@ import {
   assertClipsOfTrackKind,
   assertFiniteNumber,
   assertInteger,
+  assertRequestedRemovalsGone,
+  assertRemovedClipIdList,
   assertUniqueClipIds,
   assertNoOverlappingClips,
   assertUniqueTrackIds,
@@ -109,6 +112,7 @@ import type {
   Arrangement,
   ArrangementChangeInfo,
   ArrangementRemovedClip,
+  ArrangementUpdateTrackOptions,
   ClipBounds,
   MixerChangeOptions,
   RemoveClipOptions,
@@ -189,12 +193,13 @@ type ChangeListener = (change: ArrangementChange, at: ArrangementVersions) => vo
 /**
  * The source length, in seconds, of a clip that carries none (#985): as the
  * clip factory works it out (the buffer's duration, else the waveform
- * data's), else the part the clip plays.
+ * data's), else up to the clip's end in the source, counted from the parts
+ * as the edits count it (`clipSourceEndUnits`, #1064).
  */
 function sourceLengthOf(clip: AudioClip): number {
   if (clip.audioBuffer) return clip.audioBuffer.duration;
   const fromPeaks = clip.waveformData ? clip.waveformData.duration : NaN;
-  return Number.isFinite(fromPeaks) ? fromPeaks : clip.offset + clip.duration;
+  return Number.isFinite(fromPeaks) ? fromPeaks : clipTimeSeconds(clipSourceEndUnits(clip));
 }
 
 /**
@@ -671,21 +676,35 @@ export class ArrangementImpl implements Arrangement {
    * object this track already holds (one taken from `getTracks()`): that
    * one is kept as it is, so states go on sharing it and a listener can see
    * that it did not change.
+   *
+   * `options.removedClips` names clips the update removed that the change
+   * lists in `removedClips` (#1067), with the track's id (its new id, for a
+   * track given one).
    */
   updateTrack(
     trackId: string,
-    next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack)
+    next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
+    options?: ArrangementUpdateTrackOptions
   ): void {
+    // The list is checked first, so that a bad one throws in every form.
+    const removedIds = options?.removedClips ?? [];
+    assertRemovedClipIdList(removedIds);
     const current = this._tracks.find((t) => t.id === trackId);
     const byFunction = typeof next === 'function';
     if (byFunction && !current) return;
     const track = byFunction ? next(current as ArrangementTrack) : next;
-    if (byFunction && track === current) return;
+    // A function that returns the track it was given changes nothing, but an
+    // id that track holds is refused all the same.
+    if (byFunction && track === current) {
+      assertRequestedRemovalsGone(current, removedIds);
+      return;
+    }
 
     assertClipsOfTrackKind(track);
     assertUniqueClipIds(track);
     assertValidTrackNumbers(track);
     assertNoOverlappingClips(track);
+    assertRequestedRemovalsGone(track, removedIds);
     if (track.id !== trackId && this._tracks.some((t) => t.id === track.id)) {
       throw duplicateTrackId(track.id);
     }
@@ -697,6 +716,9 @@ export class ArrangementImpl implements Arrangement {
     // A track that is given a new id takes its mix with it, and the old id's
     // entry goes (the saved state from before keeps it).
     this._mixer = seedMixer(carryMixerEntry(this._mixer, trackId, enriched.id), [enriched]);
+    for (const clipId of removedIds) {
+      this._removedNow.push(Object.freeze({ trackId: enriched.id, clipId, cause: 'requested' }));
+    }
     this._tracksVersion++;
     this._emit({ type: 'update', trackId, previous: current });
   }
@@ -1307,7 +1329,9 @@ export class ArrangementImpl implements Arrangement {
     const gone = track ? track.clips.filter((c) => clips.has(c)) : [];
     if (gone.length > 0) {
       this._tracks = purged.current.tracks;
-      for (const clip of gone) this._removedNow.push({ trackId, clipId: clip.id });
+      for (const clip of gone) {
+        this._removedNow.push(Object.freeze({ trackId, clipId: clip.id, cause: 'noAudioLeft' }));
+      }
     }
   }
 
@@ -1435,7 +1459,8 @@ export class ArrangementImpl implements Arrangement {
         }
         // The engine has brought its adapter in step; now everyone else,
         // told the kind of change and nothing of the engine's payload (one
-        // object for all of them, frozen so that none can change it for the next).
+        // object for all of them, frozen with its list and each entry of it, so
+        // that none can change it for the next).
         const info: ArrangementChangeInfo = Object.freeze(
           next.removed.length > 0
             ? { type: next.change.type, removedClips: next.removed }

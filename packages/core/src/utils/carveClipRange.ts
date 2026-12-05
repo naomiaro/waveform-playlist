@@ -11,6 +11,27 @@ import { isLoadingClip } from '../types/clip';
 import { loadingClipSpan } from '../loadingClipSpan';
 import { clipEndUnits, clipTimeSeconds, clipTimeUnits } from '../clipTime';
 
+/** One clip carved: the pieces kept, and the tails dropped (#1067). */
+interface CarvedClip {
+  kept: (AudioClip | LoadingClip)[];
+  dropped: LoadingClip[];
+}
+
+const NOTHING_LEFT: CarvedClip = { kept: [], dropped: [] };
+
+/**
+ * What `carveTrackClipRange` returns: the clips of the track after the carve,
+ * and the tails of loading clips it dropped because less than a grid unit of
+ * their peaks was left after their offset (#1067). A dropped tail is under
+ * its own id: `<id>-carve-<range end in grid units>` when the head was kept,
+ * the clip's id when the clip started in the range. The caller reports them
+ * as removed (the arrangement's `updateTrack(…, { removedClips })`).
+ */
+export interface CarvedTrackClips {
+  clips: (AudioClip | LoadingClip)[];
+  dropped: LoadingClip[];
+}
+
 /** The id of the tail of a clip the range split in two: head and tail must not share one. */
 function tailId(id: string, rangeEndUnits: number): string {
   return `${id}-carve-${rangeEndUnits}`;
@@ -94,17 +115,19 @@ export function carveClipRange(
  * they agree with the engine's entry check. A clip of unknown length that
  * starts in the range starts at its end; one that starts before it is kept,
  * and the engine cuts it when its audio arrives. A clip with numbers that are
- * not usable is kept.
+ * not usable is kept. A tail of a clip whose length was known, left with less
+ * than a grid unit of its peaks after its offset, is dropped (#1067).
  */
-function carveLoadingClip(clip: LoadingClip, rangeStart: number, rangeEnd: number): LoadingClip[] {
+function carveLoadingClip(clip: LoadingClip, rangeStart: number, rangeEnd: number): CarvedClip {
+  const untouched: CarvedClip = { kept: [clip], dropped: [] };
   const span = loadingClipSpan(clip);
-  if (!span) return [clip];
+  if (!span) return untouched;
   const from = clipTimeUnits(rangeStart);
   const to = clipTimeUnits(rangeEnd);
   const start = clipTimeUnits(span.start);
   const end = span.end === null ? null : clipTimeUnits(span.end);
-  if (start >= to || (end !== null && end <= from)) return [clip];
-  if (end === null && start < from) return [clip];
+  if (start >= to || (end !== null && end <= from)) return untouched;
+  if (end === null && start < from) return untouched;
 
   const result: LoadingClip[] = [];
   const keepHead = start < from;
@@ -132,9 +155,15 @@ function carveLoadingClip(clip: LoadingClip, rangeStart: number, rangeEnd: numbe
     if (duration !== undefined) {
       tail.duration = clipTimeSeconds(clipTimeUnits((clip.start ?? 0) + duration) - to);
     }
-    result.push(end === null ? tail : endingBy(tail, end));
+    if (end === null) return { kept: [...result, tail], dropped: [] };
+    const fitted = endingBy(tail, end);
+    // Less than a unit of the peaks left after the tail's offset: its length
+    // can no longer be told, and its audio would leave nothing either. It is
+    // dropped now, and the caller reports it as removed (#1067).
+    if (loadingClipSpan(fitted)?.end === null) return { kept: result, dropped: [fitted] };
+    result.push(fitted);
   }
-  return result;
+  return { kept: result, dropped: [] };
 }
 
 /** The most times `endingBy` moves the offset: each move takes the end back by about a unit. */
@@ -188,37 +217,47 @@ function startUnitsOf(clip: AudioClip | LoadingClip): number | null {
  * there, or a clip carved by the range now does, or another clip starts after
  * it inside the range) it lies under the take and is removed; otherwise it
  * starts at the end of the range, its offset advanced.
+ *
+ * The tail of a loading clip whose length came from its peaks can be left
+ * with less than a grid unit of them after its offset (a range that ends a
+ * few units before the clip's end): it is not kept as a clip of unknown
+ * length but returned in `dropped`, for the caller to report as removed, the
+ * outcome its audio would reach when it arrives (#1067).
  */
 export function carveTrackClipRange(
   clips: readonly (AudioClip | LoadingClip)[],
   rangeStart: number,
   rangeEnd: number
-): (AudioClip | LoadingClip)[] {
+): CarvedTrackClips {
   const from = clipTimeUnits(rangeStart);
   const to = clipTimeUnits(rangeEnd);
-  if (!(to > from)) return [...clips];
-  const carved = clips.map((clip): (AudioClip | LoadingClip)[] => {
-    if (startsUnknownInRange(clip, from, to)) return [clip];
+  if (!(to > from)) return { clips: [...clips], dropped: [] };
+  const carved = clips.map((clip): CarvedClip => {
+    if (startsUnknownInRange(clip, from, to)) return { kept: [clip], dropped: [] };
     return isLoadingClip(clip)
       ? carveLoadingClip(clip, rangeStart, rangeEnd)
-      : carveClipRange([clip], rangeStart, rangeEnd);
+      : { kept: carveClipRange([clip], rangeStart, rangeEnd), dropped: [] };
   });
   // What each unknown clip in the range runs into: the starts after the carve,
   // and the starts before it (a clip wholly under the take is gone after the
   // carve, but the unknown clip's audio would have ended where it began).
-  const starts = [...clips, ...carved.flat()]
+  const starts = [...clips, ...carved.flatMap((piece) => piece.kept)]
     .map((clip) => ({ clip, start: startUnitsOf(clip) }))
     .filter(
       (entry): entry is { clip: AudioClip | LoadingClip; start: number } => entry.start !== null
     );
-  return carved.flatMap((pieces, i): (AudioClip | LoadingClip)[] => {
+  const result = carved.map((piece, i): CarvedClip => {
     const clip = clips[i];
-    if (!startsUnknownInRange(clip, from, to)) return pieces;
+    if (!startsUnknownInRange(clip, from, to)) return piece;
     const own = startUnitsOf(clip) as number;
     const next = starts
       .filter((entry) => entry.clip !== clip && entry.start > own)
       .reduce((min, entry) => Math.min(min, entry.start), Number.POSITIVE_INFINITY);
-    if (next <= to) return [];
+    if (next <= to) return NOTHING_LEFT;
     return carveLoadingClip(clip as LoadingClip, rangeStart, rangeEnd);
   });
+  return {
+    clips: result.flatMap((piece) => piece.kept),
+    dropped: result.flatMap((piece) => piece.dropped),
+  };
 }

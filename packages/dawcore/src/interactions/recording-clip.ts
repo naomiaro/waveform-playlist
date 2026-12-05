@@ -11,7 +11,12 @@ import {
 } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type { PeakPipeline } from '../workers/peakPipeline';
-import type { DawErrorDetail, DawRecordingClipAddDetail, DawRecordingErrorDetail } from '../events';
+import type {
+  DawClipErrorDetail,
+  DawErrorDetail,
+  DawRecordingClipAddDetail,
+  DawRecordingErrorDetail,
+} from '../events';
 
 export interface RecordingClipHost {
   readonly samplesPerPixel: number;
@@ -48,7 +53,7 @@ export function addRecordedClip(
 ) {
   // The part of the buffer the take is, in the buffer's own samples.
   const { offsetSamples, durationSamples: durSamples } = clipSourceSamples(
-    { offset, duration },
+    { start, offset, duration },
     buf.sampleRate
   );
   // Slice off latency samples so peaks and playback only cover the audible portion
@@ -93,20 +98,38 @@ export function addRecordedClip(
         return;
       }
       host._peaksData = new Map(host._peaksData).set(clip.id, pd);
-      // One undo step, in the function form so the track's loading clips
+      // One undo step, from the track as it is now so its loading clips
       // stay. Punch-in replace (#579): the recorded clip owns [start,
       // start + duration) — carve overlapped content out before
       // inserting (parity with the React provider), a clip still loading in
       // seconds (#859: clips do not overlap, and the arrangement refuses a
-      // track whose clips do).
+      // track whose clips do). A loading tail the carve dropped (less than
+      // a grid unit of its peaks left) is reported with the change (#1067).
+      // A track removed meanwhile changes nothing, as before.
       try {
-        host._arrangement.updateTrack(trackId, (current) => ({
-          ...current,
-          clips: [
-            ...carveTrackClipRange(current.clips, clip.start, clip.start + clip.duration),
-            clip,
-          ],
-        }));
+        const current = host._arrangement.getTracks().find((t) => t.id === trackId);
+        if (current) {
+          const carved = carveTrackClipRange(current.clips, clip.start, clip.start + clip.duration);
+          const removedClips = carved.dropped.map((c) => c.id);
+          host._arrangement.updateTrack(
+            trackId,
+            { ...current, clips: [...carved.clips, clip] },
+            { removedClips }
+          );
+          // The arrangement lists them as requested; the take reports them
+          // itself, with what happened (#1067, maintainer's ruling 5).
+          if (host.isConnected) {
+            for (const clipId of removedClips) {
+              host.dispatchEvent(
+                new CustomEvent<DawClipErrorDetail>('daw-clip-error', {
+                  bubbles: true,
+                  composed: true,
+                  detail: { trackId, clipId, error: droppedByTake(clipId) },
+                })
+              );
+            }
+          }
+        }
       } catch (refusal) {
         // The arrangement refused the track with the take (its kind changed
         // during the take, say): the take is lost, and said so as a recording
@@ -164,6 +187,19 @@ export function addRecordedClip(
         );
       }
     });
+}
+
+/**
+ * The error of a loading clip's tail a take dropped (#1067): after the
+ * punch-in, less than a grid unit of its peaks was left after its offset.
+ */
+function droppedByTake(clipId: string): Error {
+  return new Error(
+    'clip "' +
+      clipId +
+      '": a recording covered the rest of this clip\'s audio (its peaks end where the take ends); ' +
+      'the part after the take is removed'
+  );
 }
 
 /** Drop the caches a recorded clip that never entered the arrangement left. */

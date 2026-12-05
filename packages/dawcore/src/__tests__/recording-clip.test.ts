@@ -1,6 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { addRecordedClip, type RecordingClipHost } from '../interactions/recording-clip';
-import { createClipFromSeconds, createTrack, isLoadingClip } from '@waveform-playlist/core';
+import {
+  clipTimeUnits,
+  createClipFromSeconds,
+  createTrack,
+  isLoadingClip,
+} from '@waveform-playlist/core';
 import type { AudioClip, LoadingClip, PeakData } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
 
@@ -47,6 +52,21 @@ function makeBuffer(length: number, sampleRate = RATE): AudioBuffer {
     duration: length / sampleRate,
     getChannelData: () => new Float32Array(length),
   } as unknown as AudioBuffer;
+}
+
+/**
+ * A loading clip and a take over [1 s, 2 s): the clip's peaks end one grid
+ * unit after 2 s, so the tail left after the take has less than a unit of
+ * them, and the carve drops it (#1067).
+ */
+function droppedTailClip(): LoadingClip {
+  return {
+    id: 'L',
+    src: '/l.wav',
+    start: 0.5661378698889166,
+    offset: 1.0236433413811028,
+    waveformData: { sample_rate: RATE, duration: 2.4575054751194543 } as never,
+  };
 }
 
 describe('addRecordedClip', () => {
@@ -102,6 +122,79 @@ describe('addRecordedClip', () => {
     host._arrangement.undo();
     expect(trackOf(host).clips.map((c) => c.id)).toEqual(['later']);
     expect(host._arrangement.canUndo).toBe(false);
+  });
+
+  it('a loading tail the carve drops is listed in the change as removed, under its own id (#1067)', async () => {
+    const loading = droppedTailClip();
+    const host = makeHost({ _arrangement: arrangementWith([loading]) });
+    const changes: unknown[] = [];
+    host._arrangement.subscribe((change) => changes.push(change));
+    addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
+    await vi.waitFor(() => expect(changes).toHaveLength(1));
+
+    const tailId = `L-carve-${clipTimeUnits(2)}`;
+    expect(changes).toEqual([
+      { type: 'update', removedClips: [{ trackId: 't1', clipId: tailId, cause: 'requested' }] },
+    ]);
+    // The take reports its own drop, with its own message (#1067 ruling 5).
+    const clipErrors = (host.dispatchEvent as ReturnType<typeof vi.fn>).mock.calls
+      .map(([event]) => event as CustomEvent)
+      .filter((event) => event.type === 'daw-clip-error')
+      .map((event) => ({ ...event.detail, error: String(event.detail.error.message) }));
+    expect(clipErrors).toEqual([
+      {
+        trackId: 't1',
+        clipId: tailId,
+        error:
+          'clip "' +
+          tailId +
+          '": a recording covered the rest of this clip\'s audio (its peaks end where the take ends); the part after the take is removed',
+      },
+    ]);
+    expect(trackOf(host).clips.map((c) => c.id)).toEqual(['L', expect.any(String)]);
+    // One undo step: the loading clip whole again.
+    host._arrangement.undo();
+    expect(trackOf(host).clips).toEqual([loading]);
+  });
+
+  it('a take the arrangement refuses reports no dropped tail, only the recording error (#1067)', async () => {
+    // The track already holds a clip with the id the dropped tail gets
+    // (an app can build one), so the carve drops the tail and the
+    // arrangement refuses the track that still holds that id.
+    const takenId = `L-carve-${clipTimeUnits(2)}`;
+    const other = {
+      ...createClipFromSeconds({ start: 10, duration: 1, offset: 0, sourceDuration: 1, gain: 1 }),
+      id: takenId,
+    };
+    const host = makeHost({ _arrangement: arrangementWith([droppedTailClip(), other]) });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
+    await vi.waitFor(() => expect(host.dispatchEvent).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
+    const types = vi.mocked(host.dispatchEvent).mock.calls.map(([event]) => event.type);
+    expect(types).toEqual(['daw-recording-error']);
+  });
+
+  it('a disconnected editor reports no dropped tail', async () => {
+    const host = makeHost({
+      _arrangement: arrangementWith([droppedTailClip()]),
+      isConnected: false,
+    });
+    const changes: unknown[] = [];
+    host._arrangement.subscribe((change) => changes.push(change));
+    addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
+    await vi.waitFor(() => expect(changes).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 0));
+    // The tail was dropped and listed; nothing is dispatched from a detached editor.
+    expect(changes).toEqual([
+      {
+        type: 'update',
+        removedClips: [
+          { trackId: 't1', clipId: `L-carve-${clipTimeUnits(2)}`, cause: 'requested' },
+        ],
+      },
+    ]);
+    expect(host.dispatchEvent).not.toHaveBeenCalled();
   });
 
   it('does not orphan a _peaksData entry when the track was removed during peak generation', async () => {
@@ -190,6 +283,43 @@ describe('addRecordedClip: a take in seconds', () => {
     expect(made).toEqual([{ numberOfChannels: 1, length: 39690, sampleRate: 44100 }]);
     const take = trackOf(host).clips[0] as AudioClip;
     expect(take).toMatchObject({ start: 1, duration: 0.9, offset: 0, sourceDuration: 0.9 });
+  });
+
+  it("the take's part of the buffer ends where its end in the source is, counted from the parts (#1064)", async () => {
+    const U = 282_240_000;
+    const host = makeHost({ _arrangement: arrangementWith() });
+    const buf = makeBuffer(96000);
+    const made: AudioBufferOptions[] = [];
+    vi.stubGlobal(
+      'AudioBuffer',
+      class {
+        length: number;
+        sampleRate: number;
+        numberOfChannels: number;
+        duration: number;
+        constructor(options: AudioBufferOptions) {
+          made.push(options);
+          this.length = options.length;
+          this.sampleRate = options.sampleRate;
+          this.numberOfChannels = options.numberOfChannels ?? 1;
+          this.duration = options.length / options.sampleRate;
+        }
+        copyToChannel() {}
+      }
+    );
+    try {
+      // From a start 0.45 of a unit past 1 s, an offset 0.3 of a unit past
+      // 0.5 s (sample 24,000) and a duration 0.1 of a unit past 94,082,939
+      // units: counted from the parts the end in the source is 235,202,940
+      // units, half a sample past sample 40,000 (5,880 units a sample), so
+      // sample 40,001. The unit of offset + duration, and the parts counted
+      // from a start of 0, are a unit less: sample 40,000.
+      addRecordedClip(host, 't1', buf, 1 + 0.45 / U, (94_082_939 + 0.1) / U, 0.5 + 0.3 / U);
+      await vi.waitFor(() => expect(trackOf(host).clips).toHaveLength(1));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(made).toEqual([{ numberOfChannels: 1, length: 16_001, sampleRate: RATE }]);
   });
 });
 
