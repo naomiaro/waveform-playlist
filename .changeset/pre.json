@@ -153,6 +153,7 @@
     "recording-take-kept",
     "refuse-old-fields-on-loaded-clips",
     "refuse-old-shape-loading-clip",
+    "refused-play-callback",
     "remove-piano-roll-render-mode",
     "remove-playout-provider",
     "remove-render-timestamp",
