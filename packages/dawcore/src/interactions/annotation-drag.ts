@@ -118,7 +118,7 @@ export class AnnotationDragHandler {
     const index = origin.findIndex((a) => a.id === annotationId);
     if (index === -1) return;
     const mode: EdgeUnit = isTickBased(origin[index]) ? 'ticks' : 'seconds';
-    const snapshot = mode === 'ticks' ? origin.map((a) => tickSpaceData(a, this._convert)) : origin;
+    const snapshot = mode === 'ticks' ? origin.map(tickSpaceData) : origin;
     const edge = boundary ? (boundary.getAttribute('data-edge') as 'start' | 'end') : null;
     const captureEl = boundary ?? box;
 

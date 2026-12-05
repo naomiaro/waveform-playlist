@@ -1,7 +1,7 @@
 import type { AnnotationData } from '@waveform-playlist/core';
 import { isTickBasedAnnotation as isTickBased } from '@waveform-playlist/core';
 
-/** The unit of a boundary-math run: seconds, or ticks (see `tickSpaceData`). */
+/** The unit of a boundary-math run: seconds over a seconds list, ticks over a tick list (see `tickSpaceData`). */
 export type EdgeUnit = 'seconds' | 'ticks';
 
 /** The editor's tempo conversions, as the merge needs them. */
@@ -22,15 +22,12 @@ const TICK_KEY = { start: 'startTick', end: 'endTick' } as const;
 type ById = ReadonlyMap<string, AnnotationData>;
 
 /**
- * An annotation in tick space: a tick-based one puts its ticks in start/end;
- * a seconds-based one has its seconds converted, so mixed-track link and
- * collision math runs in one unit.
+ * A tick-based annotation in tick space: its ticks in start/end, so the link
+ * and collision math runs on ticks. A ticks run is started only over a tick
+ * list (a list is one kind, #960).
  */
-export function tickSpaceData(a: AnnotationData, convert: EdgeConverters): AnnotationData {
-  if (isTickBased(a)) {
-    return { ...a, start: a.startTick as number, end: a.endTick as number };
-  }
-  return { ...a, start: convert.secondsToTicks(a.start), end: convert.secondsToTicks(a.end) };
+export function tickSpaceData(a: AnnotationData): AnnotationData {
+  return { ...a, start: a.startTick as number, end: a.endTick as number };
 }
 
 /** The ids whose edges `results` changed against `snapshot` (to grow `touched`). */
@@ -174,16 +171,6 @@ function chooseTick(
   return pickTick(t, keepsLength, convert.ticksToSeconds);
 }
 
-/** The whole tick on the neighbour's side of `coreSeconds` (after it for an
- *  end drag, before it for a start drag): the nearest one, or the next one
- *  away when that is on the dragged side, compared in seconds so a float
- *  conversion cannot leave it one ulp on the dragged side. */
-function sideTick(t: number, key: EdgeKey, coreSeconds: number, convert: EdgeConverters): number {
-  const away = key === 'end' ? 1 : -1;
-  const tick = Math.round(t);
-  return away * (convert.ticksToSeconds(tick) - coreSeconds) < 0 ? tick + away : tick;
-}
-
 /** The no-fit case of a tick-based dragged edge: the dragged edge and the
  *  meeting edge of a carried neighbour keep their values in `current` (each
  *  a tick and its seconds, or seconds alone), as before this move. */
@@ -208,21 +195,19 @@ function keepCurrentPair(
  * becomes one whole tick, shared with a neighbour it carried so the two meet
  * exactly (#747); with a neighbour it did not carry, the tick rounds toward
  * the dragged annotation instead of crossing the neighbour. See `edgeBounds`
- * and `chooseTick`. In a seconds run this applies only when a tick is
- * involved: a tick-based neighbour the result carried, or a dragged
- * annotation that the page made tick-based during the drag. A neighbour's
- * edge is always its tick's seconds. The timeline clamp is a bound of the
+ * and `chooseTick`. In a seconds run this applies only when the page made
+ * the dragged annotation tick-based during the drag (a list is one kind, so
+ * only an annotation alone on its track can change kind; it has no
+ * neighbour). A neighbour's edge is always its tick's seconds. The timeline clamp is a bound of the
  * tick choice: an end goes no later than max(maxSeconds, the core's result).
  *
  * When no whole tick fits (the room between the dragged annotation's other
  * edge and the core's result is narrower than a tick, or its only tick would
  * leave an annotation at zero length: past the timeline end at a very slow
- * tempo), the two do not meet: a seconds-based dragged edge keeps the core's
- * result and the carried neighbour takes the whole tick on its own side of it
- * (a gap under one tick). A tick-based dragged edge (in a seconds run, only
- * after the page made it tick-based mid-drag) has no valid tick on its own
- * side either (floor would leave it at zero length or inverted), so it and
- * the carried neighbour's edge keep their current values (`keepCurrentPair`).
+ * tempo), a tick-based dragged edge and the carried neighbour's edge keep
+ * their current values (`keepCurrentPair`). A seconds-based dragged edge (in
+ * a ticks run, only one the page made seconds-based mid-drag, alone on its
+ * track) keeps the core's result.
  */
 function settleDraggedEdge(
   edges: ReadonlyMap<string, EdgeFields>,
@@ -242,27 +227,23 @@ function settleDraggedEdge(
   const nbNow = nb && lookup.current.get(nb.id);
   const nbWas = nb && lookup.snapshot.get(nb.id);
   const carried = !!nb && !!nbNow && !!nbWas && nb[meetKey] !== nbWas[meetKey];
-  const ticksInvolved =
-    args.unit === 'ticks' || isTickBased(dragged) || (carried && isTickBased(nbNow!));
+  const ticksInvolved = args.unit === 'ticks' || isTickBased(dragged);
   if ((result === was[key] && !carried) || !ticksInvolved) return edges;
 
   const nbFields = nbNow ? (edges.get(nbNow.id) ?? nbNow) : undefined;
   const coreSeconds = args.unit === 'ticks' ? args.convert.ticksToSeconds(result) : result;
   const t = toTicks(result, args);
   const fit = chooseTick(t, key, own, nbFields, carried, coreSeconds, args);
-  if (fit === undefined && isTickBased(dragged)) {
-    return keepCurrentPair(edges, key, dragged, carried ? nbNow : undefined);
+  if (fit === undefined) {
+    return isTickBased(dragged)
+      ? keepCurrentPair(edges, key, dragged, carried ? nbNow : undefined)
+      : new Map(edges).set(args.draggedId, { ...own, [key]: coreSeconds });
   }
-  const ownTick = fit ?? Math.round(t);
-  const keepsCore = fit === undefined;
-  const nbTick = keepsCore ? sideTick(t, key, coreSeconds, args.convert) : ownTick;
-  const seconds = keepsCore ? coreSeconds : args.convert.ticksToSeconds(ownTick);
-
+  const seconds = args.convert.ticksToSeconds(fit);
   const next = new Map(edges);
-  next.set(args.draggedId, withEdge(own, key, ownTick, seconds, isTickBased(dragged)));
+  next.set(args.draggedId, withEdge(own, key, fit, seconds, isTickBased(dragged)));
   if (carried && nbNow && nbFields) {
-    const nbSeconds = args.convert.ticksToSeconds(nbTick);
-    next.set(nbNow.id, withEdge(nbFields, meetKey, nbTick, nbSeconds, isTickBased(nbNow)));
+    next.set(nbNow.id, withEdge(nbFields, meetKey, fit, seconds, isTickBased(nbNow)));
   }
   return next;
 }
@@ -285,12 +266,12 @@ function withEdges(a: AnnotationData, edges: EdgeFields | undefined): Annotation
  *
  * An edge the result left at the snapshot is written back from `origin`. A
  * moved edge is a whole tick and its seconds (a tick-based annotation gets
- * both; a seconds-based one in a ticks run gets the seconds), except that a
- * seconds-based annotation in a seconds run gets the result. The dragged edge
- * and a neighbour edge it carried share one tick and meet exactly (#747),
- * unless no whole tick fits between the dragged annotation's other edge and
- * the core's result; see `settleDraggedEdge`. Returns `current` when nothing
- * differs.
+ * both; one the page made seconds-based mid-drag gets the seconds), except
+ * that a seconds-based annotation in a seconds run gets the result. The
+ * dragged edge and a neighbour edge it carried share one tick and meet
+ * exactly (#747), unless no whole tick fits between the dragged annotation's
+ * other edge and the core's result; see `settleDraggedEdge`. Returns
+ * `current` when nothing differs.
  */
 export function mergeBoundaryEdges(args: MergeBoundaryArgs): readonly AnnotationData[] {
   const { current, snapshot, results, touched, draggedId, origin } = args;

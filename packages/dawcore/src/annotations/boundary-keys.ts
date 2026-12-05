@@ -76,7 +76,7 @@ function mergeWrite(
  *  edge's local tempo (correct under variable-tempo callbacks). */
 function tickKeyWrite(key: BoundaryKey, convert: EdgeConverters): ListWrite {
   const { list, index, isStart, deltaMs, maxSeconds } = key;
-  const snapshot = list.map((a) => tickSpaceData(a, convert));
+  const snapshot = list.map(tickSpaceData);
   const edgeTick = isStart ? snapshot[index].start : snapshot[index].end;
   const edgeSeconds = convert.ticksToSeconds(edgeTick);
   const deltaTicks =
