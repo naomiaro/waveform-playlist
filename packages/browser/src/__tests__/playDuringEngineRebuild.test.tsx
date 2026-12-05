@@ -22,6 +22,7 @@ import {
   useTimeline,
   useIsPlaying,
   useActiveAnnotation,
+  useCurrentTime,
 } from '../contexts/providerContexts';
 import { createAnnotationStore } from '@waveform-playlist/core';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
@@ -108,6 +109,7 @@ interface Probe {
   pause: () => void;
   seekTo: (time: number) => void;
   playingAnnotationId: string | null;
+  currentTime: number;
 }
 
 let probe: Probe;
@@ -117,7 +119,8 @@ const ProbeChild: React.FC = () => {
   const { play, stop, pause, seekTo } = usePlaybackControls();
   const { isReady } = useTimeline();
   const { playingAnnotationId } = useActiveAnnotation();
-  probe = { isPlaying, isReady, play, stop, pause, seekTo, playingAnnotationId };
+  const { currentTime } = useCurrentTime();
+  probe = { isPlaying, isReady, play, stop, pause, seekTo, playingAnnotationId, currentTime };
   return null;
 };
 
@@ -600,6 +603,85 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     expect(last.disposed).toBe(false);
     expect(last.playCalls).toEqual([]);
     expect(probe.isPlaying).toBe(false);
+  });
+
+  it('a resume whose new engine refuses to init ends as a refused play, and no later rebuild replays it (#870)', async () => {
+    const view = await mountReady();
+    await act(async () => {
+      await probe.play(1);
+    });
+    const finishBuild = startGatedRebuild(view);
+    adapters[1].init = async () => {
+      throw new Error('no audio context');
+    };
+    await act(async () => {
+      finishBuild();
+      await settle();
+    });
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.currentTime).toBe(1);
+    expect(console.warn).toHaveBeenCalledWith(
+      '[waveform-playlist] Playback failed to start:',
+      expect.any(Error)
+    );
+
+    // Nothing is waiting any more: a later rebuild starts nothing by itself.
+    await act(async () => {
+      view.rerender(<Harness effects={changedAgainEffects} />);
+      await settle();
+    });
+    expect(adapters).toHaveLength(3);
+    expect(adapters[2].playCalls).toEqual([]);
+    expect(probe.isPlaying).toBe(false);
+  });
+
+  it('a refused init on an engine already replaced does not end the play the new engine started', async () => {
+    const view = await mountReady();
+    await act(async () => {
+      await probe.play(1);
+    });
+
+    // Rebuild 1 → engine B, whose init() (the resume's) is held open.
+    let refuseB!: (err: Error) => void;
+    nextInitGate = new Promise<void>((_, reject) => {
+      refuseB = reject;
+    });
+    await act(async () => {
+      view.rerender(<Harness effects={changedEffects} />);
+      await settle();
+    });
+    // Rebuild 2 → engine C takes the resume and plays.
+    await act(async () => {
+      view.rerender(<Harness effects={changedAgainEffects} />);
+      await settle();
+    });
+    expect(adapters[2].playCalls).toHaveLength(1);
+    expect(probe.isPlaying).toBe(true);
+
+    await act(async () => {
+      refuseB(new Error('no audio context'));
+      await settle();
+    });
+    expect(probe.isPlaying).toBe(true);
+    expect(adapters[2].playCalls).toHaveLength(1);
+  });
+
+  it('a resume whose new engine refuses to play ends as a refused play at its position (#870)', async () => {
+    const view = await mountReady();
+    await act(async () => {
+      await probe.play(1);
+    });
+    const finishBuild = startGatedRebuild(view);
+    adapters[1].play = () => {
+      throw new Error('no audio');
+    };
+    await act(async () => {
+      finishBuild();
+      await settle();
+    });
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.currentTime).toBe(1);
+    expect(probe.playingAnnotationId).toBeNull();
   });
 
   it('a rebuild that fails during playback leaves nothing shown as playing (#1080)', async () => {

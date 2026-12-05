@@ -908,52 +908,63 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // play() asked for while one was being built (#675). Runs when a freshly
   // built engine is assigned (and when play() asks for another run).
   useEffect(() => {
+    // engineRef is null while a rebuild is in flight — the pending play
+    // stays queued until the run triggered by engineEpoch.
+    const engine = engineRef.current;
+    const request = pendingResumeRef.current;
+    if (!request || !engine) return;
+    // Set once the request is taken off the slot, just before engine.play().
+    let started = false;
+
     const resumePlayback = async () => {
-      // engineRef is null while a rebuild is in flight — the pending play
-      // stays queued until the run triggered by engineEpoch.
-      const engine = engineRef.current;
-      const request = pendingResumeRef.current;
-      if (request && engine) {
-        if (!audioInitializedRef.current) {
-          // The request STAYS in the slot across this await, so whatever
-          // happens meanwhile is unambiguous: stop()/pause()/a newer play()
-          // replace or clear it, and if the engine is replaced, the new
-          // engine's own run of this effect finds it still waiting.
-          await engine.init();
-          if (engineRef.current !== engine || pendingResumeRef.current !== request) {
-            return;
-          }
-          audioInitializedRef.current = true;
+      if (!audioInitializedRef.current) {
+        // The request STAYS in the slot across this await, so whatever
+        // happens meanwhile is unambiguous: stop()/pause()/a newer play()
+        // replace or clear it, and if the engine is replaced, the new
+        // engine's own run of this effect finds it still waiting.
+        await engine.init();
+        if (engineRef.current !== engine || pendingResumeRef.current !== request) {
+          return;
         }
-
-        // Read the request only now: setSelection may have re-pointed it (in
-        // place, keeping its identity) while init() was pending.
-        const { position, endTime } = request;
-        playbackStartTimeRef.current = getAudioContextTime();
-        audioStartPositionRef.current = position;
-
-        pendingResumeRef.current = null;
-        engine.play(position, endTime);
-        setIsPlaying(true);
-        startAnimationLoop();
+        audioInitializedRef.current = true;
       }
+
+      // Read the request only now: setSelection may have re-pointed it (in
+      // place, keeping its identity) while init() was pending.
+      const { position, endTime } = request;
+      playbackStartTimeRef.current = getAudioContextTime();
+      audioStartPositionRef.current = position;
+
+      pendingResumeRef.current = null;
+      started = true;
+      engine.play(position, endTime);
+      setIsPlaying(true);
+      startAnimationLoop();
     };
 
     resumePlayback().catch((err) => {
-      console.warn('[waveform-playlist] Failed to resume playback on the new engine:', err);
-      setIsPlaying(false);
-      stopAnimationLoop();
-      annotationPlaybackStopped();
+      // A refusal is this request's only while it is still the one waiting
+      // (or was just started) on the current engine: after a Stop, a newer
+      // play or a newer engine took over, the refusal changes nothing.
+      const ours =
+        engineRef.current === engine && (started || pendingResumeRef.current === request);
+      if (!ours) {
+        console.warn('[waveform-playlist] Playback failed to start on a replaced request:', err);
+        return;
+      }
+      // Ended as a refused play (#870), and taken off the slot: left there,
+      // the next rebuild would start it with no Play pressed.
+      pendingResumeRef.current = null;
+      endRefusedPlay(err, request.position);
     });
   }, [
     engineEpoch,
     startAnimationLoop,
-    stopAnimationLoop,
     getAudioContextTime,
     engineRef,
     pendingResumeRef,
     audioInitializedRef,
-    annotationPlaybackStopped,
+    endRefusedPlay,
   ]);
 
   // Playback controls
