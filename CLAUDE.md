@@ -176,6 +176,10 @@ The project skill `state-ownership` (`.claude/skills/state-ownership/SKILL.md`) 
 
 The view follows the same rule: `<Waveform />`, `<WaveformEditor />` and `<MediaElementWaveform />` are compositions of exported parts, and a part wires what it needs itself (`WaveformAnnotationBoxes` owns its drag provider and sensors).
 
+### A Button That Is Unavailable for Now Uses `aria-disabled`
+
+**Rule (maintainer, 2026-12-04):** in both editors a button that cannot act in the current state carries `aria-disabled="true"`, never `disabled`, so it keeps focus. It ignores a press and stops its click from bubbling, as a disabled button's click reaches no listener: React through the `stopUnavailableClicks` callback ref (ui-components; `stopPropagation` in `onClick` is too late, React handles clicks at its root), Lit with `event.stopPropagation()` in the `@click` handler. Space and Enter on it go to the shortcuts (core's `activates()`). A dawcore host also gets `:state(unavailable)`, the page's only selector for it (no attribute selector is valid after `::part()`). Style with `[aria-disabled='true']` beside `:disabled`, and keep hover off it. Selects and checkboxes keep native `disabled`. A label that changes with state (Play/Pause) names the action, with no `aria-pressed`.
+
 ### React/TypeScript
 
 - **React 19 only**: every React package peers on `react`/`react-dom` `^19.0.0` and `styled-components` `^6.0.0`, and all workspace devDependencies pin the same React, so there is ONE React copy in the workspace. Keep it that way — a package without an explicit `react` devDependency gets whatever pnpm auto-installs for the peer, and a second copy breaks any jsdom test that mounts components across packages ("Cannot read properties of null (reading 'useContext')", or `(reading 'use')` from a library hook, which is what `use()` gives with no dispatcher (run in a test; the two-copies case itself was not run); "A React Element from an older version of React was rendered"). `packages/browser/src/__tests__/helpers/arrangementProvider.tsx` (`renderWithArrangement`, `TestProvider`) is the template for mounting the full `<Waveform />` under jsdom.
