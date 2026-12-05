@@ -100,14 +100,18 @@ The store is the one place the annotations are kept. The provider, the boxes, th
 interface AnnotationStore {
   /** The current annotations. The same array until a change. Never write to it. */
   getAnnotations(): readonly AnnotationData[];
-  /** Be told after every change. Returns the function that unsubscribes. */
-  subscribe(listener: () => void): () => void;
+  /** Be told after every change; `change.renamed` lists the ids `rename` changed. */
+  subscribe(listener: (change?: AnnotationStoreChange) => void): () => void;
   /** Replace the annotations. */
   set(annotations: readonly AnnotationData[]): void;
   /** Change the annotations: `fn` gets the current array and returns the next. */
   update(fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]): void;
+  /** Give an annotation a new id, and say it was a rename (the selection follows it). */
+  rename?(from: string, to: string): void;
 }
 ```
+
+Rename an annotation with `rename(from, to)`, not with `set` or `update`: a new id in a list is a removal and an add to everything that follows an annotation by its id, and the selection is cleared. The stores made by `useCreateAnnotationStore` and `createAnnotationStore` have `rename`; a store of your own may leave it out.
 
 The type is exported by `@waveform-playlist/core`.
 
@@ -304,7 +308,7 @@ import { useActiveAnnotation } from '@waveform-playlist/browser';
 const { activeAnnotationId, playingAnnotationId } = useActiveAnnotation();
 ```
 
-- **`activeAnnotationId` is the selection.** The user writes it (a click on a box or a list row, the selection keys) and so does your code (`setActiveAnnotationId(id)` from `usePlaybackControls()`). Playback never changes it. Stop, the end of the audio or the timeline, `seekTo` and `setSelection` leave it as it is. Under `MediaElementProvider`, new audio (another `source` or `waveformData`) sets it to `null`.
+- **`activeAnnotationId` is the selection.** The user writes it (a click on a box or a list row, the selection keys) and so does your code (`setActiveAnnotationId(id)` from `usePlaybackControls()`). Playback never changes it. Stop, the end of the audio or the timeline, `seekTo` and `setSelection` leave it as it is. Under `MediaElementProvider`, new audio (another `source` or `waveformData`) sets it to `null`. It always names an annotation the store holds: it becomes `null` when that annotation leaves the store, follows it through the store's `rename`, and an id given to `setActiveAnnotationId` that the store does not hold (judged when the provider renders, so the same batch as the `set` that adds it is fine) selects nothing.
 - **`playingAnnotationId` is the annotation the playhead is in while playing** (`start <= time < end`; with annotations that overlap, the first one in list order). It is `null` in a gap between annotations, it is kept on pause, and it is `null` once playback stops (Stop, playback ending by itself, and under `WebAudioProvider` a start that throws or an engine that cannot be rebuilt during playback). Only playback writes it: there is no setter. The frames of a running play work it out, so a seek while paused does not move it until playback runs again. Under `MediaElementProvider`, a player replaced for the same audio (the track renamed, for example) stops playback and leaves it as a pause does.
 
 The boxes and the list draw both. The selected box and row have the active look. The playing box and row have `aria-current="true"` and, when they are not also the selected ones, a lighter look of their own; a box or row that is both shows the selected look. The colours are theme keys, see [Styling Annotations](#styling-annotations).

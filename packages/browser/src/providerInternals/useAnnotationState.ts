@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createAnnotationLookup, createValueSource } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationLookup, AnnotationStore } from '@waveform-playlist/core';
 import type { AnnotationPreviewHandle } from '../hooks/useAnnotationDragHandlers';
@@ -150,37 +150,56 @@ export function useAnnotationState({
   // Two values with one owner each (#1080). The selection is the user's.
   // The playing annotation is playback's: a projection of the playhead and
   // the store that nothing reads back as input.
-  const [storedActiveId, setStoredActiveId] = useState<string | null>(null);
-  // The selection names an annotation the store holds (#1083). One that left
-  // it (removed, renamed, another store) is cleared here, during render, so
-  // nothing is published with it and a later annotation with its id is not
-  // selected: no effect, so no commit shows the stale id.
-  let activeAnnotationId = storedActiveId;
-  if (storedActiveId !== null && !annotations.some((a) => a.id === storedActiveId)) {
-    activeAnnotationId = null;
-    setStoredActiveId(null);
+  //
+  // The selection: the id asked for, by the user or the app. It is published only while the
+  // store holds it (#1083): one that left the store (removed, another store)
+  // or that never was in it is cleared during render, so no commit shows it
+  // and an annotation added later with that id is not selected. Judged at
+  // render, not at the call, so a select made in the same batch as the change
+  // that adds the id (a new store, a child effect before the parent's
+  // `store.set`) is taken.
+  const [requestedId, setRequestedId] = useState<string | null>(null);
+  const requestedHeld = requestedId !== null && annotations.some((a) => a.id === requestedId);
+  if (requestedId !== null && !requestedHeld) {
+    // Functional: it clears only the id it saw, so an update queued in
+    // another lane (a rename's, below, made in a transition) is kept.
+    setRequestedId((id) => (id === requestedId ? null : id));
   }
-  // A set to an id the store does not hold is ignored, as
-  // `<daw-annotation-track>` ignores one. The store is read at the call, so a
-  // set right after a `store.set` that added the id is taken.
-  const setActiveAnnotationId = useCallback(
-    (id: string | null) => {
-      if (id !== null && !getAnnotations().some((a) => a.id === id)) {
-        try {
-          if (process.env.NODE_ENV !== 'production') {
-            console.warn(
-              `[waveform-playlist] setActiveAnnotationId: no annotation "${id}" in the store; the selection is unchanged`
-            );
-          }
-        } catch {
-          // No `process` (no bundler): a production page.
-        }
-        return;
+  const activeAnnotationId = requestedHeld ? requestedId : null;
+
+  // A rename the store reports moves the selection with the annotation.
+  useEffect(() => {
+    if (!annotationStore) return;
+    return annotationStore.subscribe((change) => {
+      const renamed = change?.renamed;
+      if (!renamed || renamed.size === 0) return;
+      setRequestedId((id) => (id !== null ? (renamed.get(id) ?? id) : id));
+    });
+  }, [annotationStore]);
+
+  // An id that was asked for and never published warns, from an effect so a
+  // StrictMode double render warns once. The ref is written only by the
+  // setter and this effect.
+  const askedRef = useRef<string | null>(null);
+  const setActiveAnnotationId = useCallback((id: string | null) => {
+    askedRef.current = id;
+    setRequestedId(id);
+  }, []);
+  useEffect(() => {
+    const asked = askedRef.current;
+    if (asked === null) return;
+    askedRef.current = null;
+    if (asked === activeAnnotationId) return;
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        console.warn(
+          `[waveform-playlist] setActiveAnnotationId: no annotation "${asked}" in the store; nothing is selected`
+        );
       }
-      setStoredActiveId(id);
-    },
-    [getAnnotations]
-  );
+    } catch {
+      // No `process` (no bundler): a production page.
+    }
+  });
   const [playingAnnotationId, setPlayingAnnotationIdState] = useState<string | null>(null);
   const playingAnnotationIdRef = useRef<string | null>(null);
   const setPlayingAnnotationId = useCallback((value: string | null) => {

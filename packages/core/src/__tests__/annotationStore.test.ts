@@ -216,3 +216,56 @@ describe('createAnnotationStore', () => {
     expect(Object.isFrozen(list[0])).toBe(false);
   });
 });
+
+describe('rename (#1083)', () => {
+  it('gives the annotation the new id in its place and tells subscribers it was a rename', () => {
+    const store = createAnnotationStore([note('a'), note('b', 1, 2), note('c', 2, 3)]);
+    const listener = vi.fn();
+    store.subscribe(listener);
+    const before = store.getAnnotations();
+    store.rename('b', 'b2');
+    expect(ids(store.getAnnotations())).toEqual(['a', 'b2', 'c']);
+    expect(store.getAnnotations()[1]).toEqual({ ...before[1], id: 'b2' });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener.mock.calls[0][0].renamed).toEqual(new Map([['b', 'b2']]));
+  });
+
+  it('a change by set or update reports no rename, also when it changes an id', () => {
+    const store = createAnnotationStore([note('a')]);
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.update(() => [note('a2')]);
+    store.set([note('a3')]);
+    expect(listener.mock.calls.map(([change]) => change.renamed.size)).toEqual([0, 0]);
+  });
+
+  it.each([
+    ['an id the store does not hold', 'zz', 'x'],
+    ['an empty new id', 'a', ''],
+    ['the same id', 'a', 'a'],
+    ['an id another annotation has', 'a', 'b'],
+  ])('changes nothing for %s', (_, from, to) => {
+    const store = createAnnotationStore([note('a'), note('b', 1, 2)]);
+    const listener = vi.fn();
+    store.subscribe(listener);
+    const before = store.getAnnotations();
+    store.rename(from, to);
+    expect(store.getAnnotations()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('goes through beforeChange; a list it adjusts away from the rename is not reported as one', () => {
+    const refuse = createAnnotationStore([note('a')], {
+      beforeChange: (_next, current) => current,
+    });
+    refuse.rename('a', 'a2');
+    expect(ids(refuse.getAnnotations())).toEqual(['a']);
+
+    const other = createAnnotationStore([note('a')], { beforeChange: () => [note('z')] });
+    const listener = vi.fn();
+    other.subscribe(listener);
+    other.rename('a', 'a2');
+    expect(ids(other.getAnnotations())).toEqual(['z']);
+    expect(listener.mock.calls[0][0].renamed.size).toBe(0);
+  });
+});

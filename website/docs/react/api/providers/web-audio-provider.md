@@ -331,7 +331,8 @@ Changes on a seek, a pause, a stop and a selection whose start moves. For a live
 ```typescript
 interface ActiveAnnotationContextValue {
   /** The selection: written by the user (a click, a selection key) and by
-   *  `setActiveAnnotationId`. Playback and Stop never change it. */
+   *  `setActiveAnnotationId`. Playback and Stop never change it. It names an
+   *  annotation the store holds (`null` once that leaves the store). */
   activeAnnotationId: string | null;
   /** The annotation the playhead is in while playing, `null` in a gap. Kept
    *  on pause, `null` once playback stops. Read-only. */

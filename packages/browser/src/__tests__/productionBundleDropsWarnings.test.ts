@@ -52,7 +52,7 @@ const WARNINGS = [
   // useReadyOnce
   'play() was called before the playlist was ready',
   // useAnnotationState
-  'in the store; the selection is unchanged',
+  'in the store; nothing is selected',
 ];
 
 const BROWSER_ENTRIES = [join(pkgRoot, 'src/index.tsx'), join(pkgRoot, 'src/tone.ts')];
