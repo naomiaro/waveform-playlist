@@ -134,3 +134,26 @@ export function annotationProblemMessage(problem: AnnotationProblem): string {
     'overlap; annotations may touch but not overlap.'
   );
 }
+
+const TIME_FIELDS = ['start', 'end', 'startTick', 'endTick'] as const;
+
+/**
+ * The id of an annotation whose times (`start`, `end`, `startTick`,
+ * `endTick`) differ between `current` and `next` while it is tick-based in
+ * either, or null. Matched by id; an annotation added or removed is not a
+ * change of times. An editor that edits seconds only (the React one) refuses
+ * such a change: a tick-based annotation's seconds follow its ticks.
+ */
+export function changedTickBasedAnnotation(
+  current: readonly AnnotationData[],
+  next: readonly AnnotationData[]
+): string | null {
+  if (next === current) return null;
+  const before = new Map(current.map((a) => [a.id, a]));
+  for (const a of next) {
+    const was = before.get(a.id);
+    if (!was || (!isTickBasedAnnotation(was) && !isTickBasedAnnotation(a))) continue;
+    if (TIME_FIELDS.some((key) => was[key] !== a[key])) return a.id;
+  }
+  return null;
+}

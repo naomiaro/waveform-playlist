@@ -1,9 +1,10 @@
 import React from 'react';
-import { changedTickBasedTimes, warnTickBased } from '../utils/annotationTickBased';
+import { warnTickBased } from '../utils/annotationTickBased';
 import { flushSync } from 'react-dom';
 import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstract';
 import {
   annotationProblemMessage,
+  changedTickBasedAnnotation,
   applyAnnotationBounds,
   isTickBasedAnnotation,
   updateAnnotationBoundaries,
@@ -87,7 +88,7 @@ function writeDrag(
   const refused = { tickBased: null as string | null };
   const problem = updateAnnotationsIfValid(drag.store, (current) => {
     const next = fn(current);
-    const tickBased = changedTickBasedTimes(current, next);
+    const tickBased = changedTickBasedAnnotation(current, next);
     if (tickBased === null) return next;
     refused.tickBased = tickBased;
     return current;

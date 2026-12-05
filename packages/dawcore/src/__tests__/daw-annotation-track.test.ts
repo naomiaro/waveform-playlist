@@ -59,6 +59,22 @@ describe('<daw-annotation-track>', () => {
     warn.mockRestore();
   });
 
+  it('annotationElements on a tick-based track: the tick children first, then a seconds child (#960)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const other = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
+    other.innerHTML = `
+      <daw-annotation id="y" start-tick="1920" end-tick="2880">y</daw-annotation>
+      <daw-annotation id="x" start-tick="0" end-tick="960">x</daw-annotation>
+      <daw-annotation id="s" start="0" end="0.5">s</daw-annotation>
+    `;
+    document.body.appendChild(other);
+    await flush();
+    expect(other.annotations.map((a) => a.id)).toEqual(['x', 'y']);
+    expect(other.annotationElements.map((el) => el.id)).toEqual(['x', 'y', 's']);
+    other.remove();
+    warn.mockRestore();
+  });
+
   it('draws neither itself nor its <daw-annotation> children, and writes no style (#976)', () => {
     expect(getComputedStyle(track).display).toBe('none');
     expect(track.hasAttribute('style')).toBe(false);

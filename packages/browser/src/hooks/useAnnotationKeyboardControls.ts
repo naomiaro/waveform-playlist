@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import {
   DEFAULT_ANNOTATION_SHORTCUTS,
+  changedTickBasedAnnotation,
   annotationProblemMessage,
   bindShortcuts,
   keyBindingOf,
@@ -17,7 +18,7 @@ import type {
 import { useAudioSettingsOptional, useZoomOptional } from '../contexts/providerContexts';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { moveAnnotationEnd, moveAnnotationStart } from '../utils/annotationBoundaryKeys';
-import { changedTickBasedTimes, warnTickBased } from '../utils/annotationTickBased';
+import { warnTickBased } from '../utils/annotationTickBased';
 
 const TIME_DELTA = 0.01; // 10ms adjustment per keypress
 
@@ -130,7 +131,7 @@ function writeOrWarn(
   const problem = updateAnnotationsIfValid(store, (current) => {
     const next = fn(current);
     // A tick-based annotation is not edited here (its seconds follow its ticks).
-    const tickBased = changedTickBasedTimes(current, next);
+    const tickBased = changedTickBasedAnnotation(current, next);
     if (tickBased === null) return next;
     refused.tickBased = tickBased;
     return current;

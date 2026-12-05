@@ -2,7 +2,7 @@ import React, { FunctionComponent, useCallback, useRef, useEffect } from 'react'
 import { runAnnotationAction } from '../utils/runAnnotationAction';
 import {
   annotationProblemMessage,
-  isTickBasedAnnotation,
+  changedTickBasedAnnotation,
   updateAnnotationsIfValid,
 } from '@waveform-playlist/core';
 import styled from 'styled-components';
@@ -141,26 +141,6 @@ const ControlButton = styled.button`
     transform: scale(0.95);
   }
 `;
-
-const TIME_FIELDS = ['start', 'end', 'startTick', 'endTick'] as const;
-
-/**
- * The id of an annotation that is tick-based before or after the change and
- * whose times `next` changes, or null.
- */
-function changedTickBasedTimes(
-  current: readonly AnnotationData[],
-  next: readonly AnnotationData[]
-): string | null {
-  if (next === current) return null;
-  const before = new Map(current.map((a) => [a.id, a]));
-  for (const a of next) {
-    const was = before.get(a.id);
-    if (!was || (!isTickBasedAnnotation(was) && !isTickBasedAnnotation(a))) continue;
-    if (TIME_FIELDS.some((key) => was[key] !== a[key])) return a.id;
-  }
-  return null;
-}
 
 const AnnotationTextContent = styled.div<{ $isEditable?: boolean }>`
   font-size: 14px;
@@ -506,7 +486,7 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
             control,
             annotationListConfigRef.current || {}
           );
-          const tickBased = changedTickBasedTimes(current, next);
+          const tickBased = changedTickBasedAnnotation(current, next);
           if (tickBased === null) return next;
           refused.tickBased = tickBased;
           return current;

@@ -90,7 +90,8 @@ export class TrackAnnotations extends TrackFlush {
 
   // --- Reads ---
 
-  /** Flush, then the list sorted by start (the store's frozen array). */
+  /** Flush, then the list in time order (`compareAnnotationOrder`; the store's
+   *  frozen array). */
   list(): readonly AnnotationData[] {
     this.flush();
     return this.store.getAnnotations();

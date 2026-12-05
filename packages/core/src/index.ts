@@ -28,6 +28,7 @@ export {
   compareAnnotationOrder,
   annotationEntryProblem,
   annotationProblemMessage,
+  changedTickBasedAnnotation,
 } from './annotations/listRules';
 export type { AnnotationProblem } from './annotations/listRules';
 export * from './annotations/bounds';

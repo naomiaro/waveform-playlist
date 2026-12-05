@@ -1134,6 +1134,14 @@ function annotationEntryProblem(
 /** The sentence for a problem: which annotations, their times, and the rule
  *  (`annotations "a" (0–1.5) and "b" (1–2) overlap; annotations may touch but not overlap.`). */
 function annotationProblemMessage(problem: AnnotationProblem): string;
+/** The id of an annotation whose times (start, end, startTick, endTick)
+ *  differ between the lists while it is tick-based in either, matched by id
+ *  (an addition or removal is not a change), or null. The React editor
+ *  refuses such an edit: it edits seconds only. */
+function changedTickBasedAnnotation(
+  current: readonly AnnotationData[],
+  next: readonly AnnotationData[]
+): string | null;
 
 /**
  * Per-frame annotation lookups for a playback loop: the annotation the

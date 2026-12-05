@@ -551,6 +551,49 @@ describe('useAnnotationDragHandlers', () => {
       }
     );
 
+    it('a tick-based annotation shows no preview: the drag does not start, one warning', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const ticks = [
+        { ...annotation('a', 0, 1), startTick: 0, endTick: 960 },
+        { ...annotation('b', 2, 3), startTick: 1920, endTick: 2880 },
+      ];
+      const { run, store, preview } = setupStore({ list: ticks, preview: true });
+      const before = store.getAnnotations();
+      run((h) => h.onDragStart(startEvent(0, 'end')));
+      run((h) => h.onDragMove(moveEvent(0, 'end', 50)));
+      expect(preview.source.getSnapshot()).toBeNull();
+      run((h) => h.onDragEnd(endEvent(false)));
+      expect(store.getAnnotations()).toBe(before);
+      expect(warn).toHaveBeenCalledTimes(1);
+      warn.mockRestore();
+    });
+
+    it('a write refused as tick-based does not count as landed: Escape after the list is seconds again puts the carried neighbour back', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { run, store } = setupStore();
+      const toTicks = () =>
+        store.set(
+          store
+            .getAnnotations()
+            .map((a) => ({ ...a, startTick: a.start * 960, endTick: a.end * 960 }))
+        );
+      const toSeconds = () =>
+        store.set(
+          store
+            .getAnnotations()
+            .map((a) => ({ id: a.id, start: a.start, end: a.end, lines: a.lines }))
+        );
+      run((h) => h.onDragStart(startEvent(0, 'end')));
+      run((h) => h.onDragMove(moveEvent(0, 'end', 50))); // b is carried to 1.5
+      toTicks();
+      run((h) => h.onDragMove(moveEvent(0, 'end', 60))); // refused
+      toSeconds();
+      run((h) => h.onDragEnd(endEvent(true)));
+      expect(byId(store, 'a')).toMatchObject({ start: 0, end: 1 });
+      expect(byId(store, 'b')).toMatchObject({ start: 1, end: 2 });
+      warn.mockRestore();
+    });
+
     it('a tick-based annotation is not dragged: one warning, and the store keeps its list', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const ticks = [
