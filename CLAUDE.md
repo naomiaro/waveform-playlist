@@ -81,6 +81,8 @@ Waveform-playlist is a multitrack Web Audio editor and player with HTML canvas w
 
 **Do not write a PR's number into a file before the PR exists.** Issues and PRs share one counter, so an issue filed in between takes the number. Refer to the issue the work closes, or add the PR number after `gh pr create` has printed it.
 
+**A new refusal makes older sentences about reaching the refused state half true.** When a rule starts refusing a state (a list of two kinds), search the docs for the transitions into it, not only its name ("setting `startTick` and then `endTick` makes it tick-based" holds only for an annotation alone on its track), and run the transition before rewriting the sentence.
+
 **Check where an error lands before documenting how to catch it.** Trace the throw to where it stops, in each library, before writing the advice. In the React provider the engine calls are inside `try`/`catch` in an async function: React never sees the throw (an error boundary is the wrong advice), and the provider reports it through `onError` and stays in its loading state.
 
 **Decide the doc surface in the design, before the first review.** When a change adds anything a consumer can see (attribute, prop, theme key), name the guide page in the design message; docs added after the review has started need review rounds of their own.
@@ -301,6 +303,7 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 #### Scripted edits
 
 - **A codemod over object-literal fields also matches type annotations and view types.** A rule that turns `startSample: 48000` into seconds rewrites `startSample: number` in an interface and the literals of a type that keeps the old name (`ClipPeaks`, `WaveformRecordingState`). Run `tsc` on each file set straight after the codemod and read every error before the next step.
+- **A script that edits several files stops at the first failed assertion, and the files after it are not edited:** read which file failed and run the rest again. An anchor written before a prettier run can fail after it (an import list reflowed onto several lines): read the formatted file before scripting the next edit.
 - **Scripted edits assert their match count.** `perl -0pi` or python with the number of replacements checked, and the replaced text printed when the anchor is a guess: a cut that ends at the wrong marker duplicates or removes code.
 - **An `import` line can also be text.** Storybook descriptions hold code blocks in template strings (`Waveform.stories.tsx`), and a replace with count 1 can hit that copy and leave the real imports alone. Print the matched line number and check it is code.
 - **A script that rewrites an import list drops a comment inside it** (`// PlayButton, PauseButton, StopButton omitted …` becomes three names). After a codemod over imports, diff for removed `//` lines.
@@ -372,6 +375,8 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 **GitHub closing keywords don't distribute over comma lists** — `fixes #589, #590, #593` in a squash-merge commit closes ONLY #589; each reference needs its own keyword (`fixes #589, fixes #590, fixes #593`). A `closes #N` in the PR body works independently. After merging a multi-issue PR, verify each issue actually closed (`gh issue view N --json state`).
 
 **A closing keyword works inside a negation, and before a colon.** "It does not close #N" closes #N on merge, and "…until the upstream bug is fixed: #N" puts #N in the closing list. For a PR that is one part of an issue write "Part 1 of 3 for #N" and no keyword next to the number. After writing or editing a PR body, read `gh pr view <n> --json closingIssuesReferences` and check it lists only the issues meant; after the merge check `gh issue view <n> --json state`.
+
+**Fetch an issue's body and write it back in separate commands, and check the file before `gh issue edit --body-file`.** A `gh issue view` that fails (run outside the repository, where `gh` finds no repository) leaves an empty file, and a chained edit writes the empty body. A lost body comes back from the issue's `userContentEdits` (GraphQL).
 
 **A body that keeps its old version in `<details>` repeats lines:** split a scripted edit at `<details>` and assert counts on the part before it.
 
