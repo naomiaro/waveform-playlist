@@ -106,7 +106,7 @@ export interface AudioClip {
    * over any declared one); without one, a declared value is kept, else the
    * peaks' (core's `clipSourceDuration` reads them in that order), and an
    * arrangement stores the clip's end in the source for a clip with none of
-   * them.
+   * them (or with peaks of no usable length).
    * The arrangement checks a declared value, also beside a buffer, as a finite
    * number of 0 or more; the factory ignores one given beside a buffer
    * without checking it.
