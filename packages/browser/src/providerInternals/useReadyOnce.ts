@@ -24,6 +24,7 @@
 import { useCallback, useEffect, useInsertionEffect, useRef, useState } from 'react';
 import type { Arrangement } from '@waveform-playlist/engine';
 import { useArrangementSources } from '../hooks/useArrangementSources';
+import { callReadyCallback } from './callReadyCallback';
 
 const READY_EVENT = 'webaudio-provider:ready';
 
@@ -49,20 +50,6 @@ export interface UseReadyOnceOptions {
   trackCount: number;
   /** The end, in seconds, of the loaded audio. */
   duration: number;
-}
-
-function callOnReady({
-  onReadyRef,
-  onErrorRef,
-}: Pick<UseReadyOnceOptions, 'onReadyRef' | 'onErrorRef'>): void {
-  try {
-    onReadyRef.current?.();
-  } catch (callbackError) {
-    const thrown =
-      callbackError instanceof Error ? callbackError : new Error(String(callbackError));
-    console.error('[waveform-playlist] The onReady callback threw: ' + thrown.message);
-    onErrorRef.current?.(thrown);
-  }
 }
 
 export interface ReadyOnce {
@@ -117,7 +104,7 @@ export function useReadyOnce(options: UseReadyOnceOptions): ReadyOnce {
     setHasBeenReady(true);
     const detail: ReadyEventDetail = { trackCount, duration };
     window.dispatchEvent(new CustomEvent<ReadyEventDetail>(READY_EVENT, { detail }));
-    callOnReady({ onReadyRef, onErrorRef });
+    callReadyCallback(onReadyRef.current, onErrorRef.current);
   }, [isReady, trackCount, duration, onReadyRef, onErrorRef]);
 
   return { isReady, refusePlayBeforeFirstReady };

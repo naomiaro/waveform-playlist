@@ -144,7 +144,7 @@ interface MediaElementProviderProps {
   annotationList?: AnnotationListProp;      // the same prop as on WebAudioProvider
   onReady?: () => void;                  // the media element has loaded its metadata; once per player. Pass a stable function
   onPlayRefused?: (error: Error) => void; // the browser refused a play (most often no user gesture), after the provider ended it (a play() from it starts anew); not onError. Read when called
-  onError?: (error: Error) => void;      // player could not be created, or the media failed (also mid-playback, which ends playback); the provider adds no URL to the message. Pass a stable function
+  onError?: (error: Error) => void;      // player could not be created, the media failed (also mid-playback, which ends playback), or onReady threw (still ready); the provider adds no URL to the message. Pass a stable function
   /** Supply a custom MediaElementPlayout — skips dynamic import of @waveform-playlist/media-element-playout.
    *  It must implement on() and emit 'loadedmetadata' (without it isReady never turns true).
    *  The provider also listens for 'timeupdate', 'error' and 'playrejected'. */

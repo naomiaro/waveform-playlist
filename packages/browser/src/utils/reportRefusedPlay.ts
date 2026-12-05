@@ -1,3 +1,5 @@
+import { thrownToError } from './thrownToError';
+
 /**
  * Hands a play the engine or the browser refused to the provider's
  * `onPlayRefused`, under both providers, as an `Error`: the refusal itself
@@ -20,17 +22,8 @@ export function reportRefusedPlay(
 ): void {
   if (!onPlayRefused) return;
   try {
-    onPlayRefused(refusal instanceof Error ? refusal : new Error(describe(refusal)));
+    onPlayRefused(thrownToError(refusal, 'Playback was refused'));
   } catch (callbackError) {
     console.error('[waveform-playlist] The onPlayRefused callback threw:', callbackError);
-  }
-}
-
-function describe(refusal: unknown): string {
-  try {
-    return String(refusal);
-  } catch {
-    // A value with no text (`Object.create(null)`, a throwing `toString`).
-    return 'Playback was refused';
   }
 }

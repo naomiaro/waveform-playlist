@@ -20,6 +20,7 @@ import type { ClipPeaks, TrackClipPeaks } from './WebAudioProvider';
 import { useAnimationFrameLoop } from './hooks/useAnimationFrameLoop';
 import { drawnSamplesPerPixel } from './utils/samplesPerPixelProp';
 import { reportRefusedPlay } from './utils/reportRefusedPlay';
+import { callReadyCallback } from './providerInternals/callReadyCallback';
 import { playableRate } from './utils/playbackRateProp';
 import { followAnnotations } from './providerInternals/followAnnotations';
 import {
@@ -151,8 +152,9 @@ export interface MediaElementProviderProps {
   onReady?: () => void;
   /** Called when playout initialization fails (e.g. a missing optional peer,
    *  a throwing `createPlayout`, or an `addTrack` error) and when the media
-   *  element reports an error (a source that cannot be loaded or decoded).
-   *  The provider already logs the error; use this to surface it in your UI. */
+   *  element reports an error (a source that cannot be loaded or decoded),
+   *  and when `onReady` throws (the player is ready all the same). The
+   *  provider already logs the error; use this to surface it in your UI. */
   onError?: (err: Error) => void;
   /** Called when the browser refuses to start a play (most often a play
    *  without a user gesture). Receives the browser's error after the provider
@@ -496,7 +498,9 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         playout.on('loadedmetadata', () => {
           if (cancelled) return;
           setIsReady(true);
-          onReady?.();
+          // A throw from the app's callback goes to `onError`, as under
+          // WebAudioProvider (the player would only warn).
+          callReadyCallback(onReady, onError);
         });
         // The URL is left out of the message on purpose: it may carry a
         // token, and consumers show `error.message` in their UI.
