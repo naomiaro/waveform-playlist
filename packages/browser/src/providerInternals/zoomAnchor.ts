@@ -139,14 +139,14 @@ export function zoomStartScrollLeft(container: HTMLElement, recorded: number | u
  * suspended transition) does not reach the loop.
  */
 export function useZoomAnchor({
-  forEachScrollContainer,
+  getScrollContainers,
   containerDocuments,
   samplesPerPixel,
   sampleRate,
   getTimes,
 }: {
-  /** Each registered view's scrolling element (`useScrollFollow`). */
-  forEachScrollContainer: (visit: (element: HTMLElement) => void) => void;
+  /** The registered views' scrolling elements (`useScrollFollow`). */
+  getScrollContainers: () => readonly HTMLElement[];
   /**
    * The documents the views are in (`useScrollFollow`). The listeners are on
    * each and on its window, not on this module's own: a playlist drawn into
@@ -162,11 +162,17 @@ export function useZoomAnchor({
   const committedRef = useRef(samplesPerPixel);
   // With the document it was heard in: its coordinates are that document's.
   const hoverRef = useRef<{ point: HoverPoint; heardIn: Document } | null>(null);
-  // Each view's position from its last scroll event or this hook's last write.
-  const scrolledRef = useRef<WeakMap<HTMLElement, number>>(new WeakMap());
+  // Each view's position from its last scroll event or this hook's last write,
+  // with the zoom level it was taken at: one from another level says nothing.
+  const scrolledRef = useRef<WeakMap<EventTarget, { left: number; at: number }>>(new WeakMap());
   const latestRef = useRef({ sampleRate, getTimes });
 
   useEffect(() => {
+    // A pointer heard in a document no view is in any more (a pop-out that
+    // closed) is let go, with its Document.
+    if (hoverRef.current && !containerDocuments.includes(hoverRef.current.heardIn)) {
+      hoverRef.current = null;
+    }
     const detach = containerDocuments.map((containerDocument) => {
       const view = containerDocument.defaultView;
       if (!view) return () => {};
@@ -198,11 +204,11 @@ export function useZoomAnchor({
 
   useEffect(() => {
     // Scroll events do not bubble; a capturing listener on each document sees
-    // its views', whichever elements the views are now.
+    // its views', whichever elements the views are now. Every target is
+    // recorded (weakly): only the views' records are read.
     const onScroll = (event: Event) => {
-      forEachScrollContainer((element) => {
-        if (event.target === element) scrolledRef.current.set(element, element.scrollLeft);
-      });
+      const target = event.target as HTMLElement;
+      scrolledRef.current.set(target, { left: target.scrollLeft, at: committedRef.current });
     };
     containerDocuments.forEach((d) =>
       d.addEventListener('scroll', onScroll, { capture: true, passive: true })
@@ -211,7 +217,7 @@ export function useZoomAnchor({
       containerDocuments.forEach((d) =>
         d.removeEventListener('scroll', onScroll, { capture: true })
       );
-  }, [forEachScrollContainer, containerDocuments]);
+  }, [containerDocuments]);
 
   // Before the anchor effect below, which reads it (effects run in order).
   useLayoutEffect(() => {
@@ -228,8 +234,12 @@ export function useZoomAnchor({
     const { sampleRate: rate, getTimes: read } = latestRef.current;
     const times = read();
     const hovered = hoverRef.current;
-    forEachScrollContainer((container) => {
-      const scrollLeft = zoomStartScrollLeft(container, scrolledRef.current.get(container));
+    for (const container of getScrollContainers()) {
+      const recorded = scrolledRef.current.get(container);
+      const scrollLeft = zoomStartScrollLeft(
+        container,
+        recorded?.at === oldSamplesPerPixel ? recorded.left : undefined
+      );
       container.scrollLeft = anchoredScrollLeft({
         scrollLeft,
         anchorX: zoomAnchorX({
@@ -245,9 +255,9 @@ export function useZoomAnchor({
         oldSamplesPerPixel,
         newSamplesPerPixel: samplesPerPixel,
       });
-      scrolledRef.current.set(container, container.scrollLeft);
-    });
-  }, [samplesPerPixel, forEachScrollContainer]);
+      scrolledRef.current.set(container, { left: container.scrollLeft, at: samplesPerPixel });
+    }
+  }, [samplesPerPixel, getScrollContainers]);
 
   return committedRef;
 }

@@ -154,6 +154,9 @@ export const WaveformFrame: FunctionComponent<WaveformFrameProps> = ({
       const cleanup = scrollContainerRef?.(el);
       // Without a cleanup React calls this again with null on detach.
       if (typeof cleanup !== 'function') return;
+      // With one it does not: the frame's own ref is cleared here, so it is
+      // null after a detach either way (a StrictMode remount measures nothing
+      // in between).
       return () => {
         scrollAreaRef.current = null;
         cleanup();

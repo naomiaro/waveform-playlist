@@ -313,7 +313,6 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     getScrollContainers,
     registerScrollContainer,
     getViewNumber,
-    forEachScrollContainer,
     containerDocuments,
     isAutomaticScroll,
     isAutomaticScrollRef,
@@ -378,7 +377,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     []
   );
   const samplesPerPixelRef = useZoomAnchor({
-    forEachScrollContainer,
+    getScrollContainers,
     containerDocuments,
     samplesPerPixel,
     sampleRate,
@@ -766,7 +765,9 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
 
       if (isAutomaticScrollRef.current) {
         const spp = samplesPerPixelRef.current;
-        forEachScrollContainer((element) => centrePlayhead(element, time, sampleRate, spp));
+        // The cached list: an index loop makes nothing per frame.
+        const views = getScrollContainers();
+        for (let i = 0; i < views.length; i++) centrePlayhead(views[i], time, sampleRate, spp);
       }
 
       startAnimationFrameLoop(updateTime);
@@ -778,7 +779,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     sampleRate,
     startAnimationFrameLoop,
     isAutomaticScrollRef,
-    forEachScrollContainer,
+    getScrollContainers,
     runFrameCallbacks,
     endPlaybackIfDue,
   ]);

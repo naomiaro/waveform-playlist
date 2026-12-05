@@ -2,7 +2,6 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   extractChunkNumber,
   presentChunkIndices,
-  parseCanvasId,
   groupContiguousIndices,
   classifyChunkTiers,
   computeChunkSampleRange,
@@ -37,40 +36,6 @@ describe('extractChunkNumber', () => {
     expect(extractChunkNumber('chunk0')).toBe(0);
     expect(warn).toHaveBeenCalledTimes(2);
     warn.mockRestore();
-  });
-});
-
-describe('parseCanvasId', () => {
-  it('parses clip id and channel index', () => {
-    expect(parseCanvasId('myclip-ch0-chunk5')).toEqual({
-      clipId: 'myclip',
-      channelIndex: 0,
-      viewKey: 0,
-    });
-    expect(parseCanvasId('clip-ch2-chunk10')).toEqual({
-      clipId: 'clip',
-      channelIndex: 2,
-      viewKey: 0,
-    });
-  });
-
-  it('keeps hyphens in the clip id (greedy match)', () => {
-    expect(parseCanvasId('a-b-c-ch1-chunk0')).toEqual({
-      clipId: 'a-b-c',
-      channelIndex: 1,
-      viewKey: 0,
-    });
-    expect(parseCanvasId('clip-ch1-chunk3@2')).toEqual({
-      clipId: 'clip',
-      channelIndex: 1,
-      viewKey: 2,
-    });
-  });
-
-  it('returns null when the id does not match', () => {
-    expect(parseCanvasId('bad')).toBeNull();
-    expect(parseCanvasId('clip-ch0')).toBeNull();
-    expect(parseCanvasId('clip-chunk0')).toBeNull();
   });
 });
 

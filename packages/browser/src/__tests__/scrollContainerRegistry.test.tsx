@@ -76,16 +76,45 @@ describe('useScrollFollow: the registry (#803)', () => {
     expectSame(result.current.getScrollContainers(), [a, b]);
   });
 
-  it('visits only listed elements in forEachScrollContainer', () => {
+  it('lists the element again when it is registered after a read made while it was leaving', () => {
     const { result } = renderHook(() => useScrollFollow(true));
     const a = document.createElement('div');
     const b = document.createElement('div');
     const removeA = result.current.registerScrollContainer(a);
     result.current.registerScrollContainer(b);
     removeA?.();
-    const visited: HTMLElement[] = [];
-    result.current.forEachScrollContainer((element) => visited.push(element));
-    expectSame(visited, [b]);
+    expectSame(result.current.getScrollContainers(), [b]);
+    result.current.registerScrollContainer(a);
+    expectSame(result.current.getScrollContainers(), [a, b]);
+  });
+
+  it('keeps the same array when an element leaves and comes back with nothing else changed', () => {
+    const { result } = renderHook(() => useScrollFollow(true));
+    const a = document.createElement('div');
+    let removeA = result.current.registerScrollContainer(a);
+    result.current.registerScrollContainer(document.createElement('div'));
+    const before = result.current.getScrollContainers();
+    removeA?.();
+    removeA = result.current.registerScrollContainer(a);
+    expect(result.current.getScrollContainers()).toBe(before);
+  });
+
+  it('ignores a removal that is not the current registration: called twice, or an older attachment', () => {
+    const { result } = renderHook(() => useScrollFollow(true));
+    const a = document.createElement('div');
+    const b = document.createElement('div');
+    const first = result.current.registerScrollContainer(a);
+    result.current.registerScrollContainer(b);
+    first?.();
+    result.current.registerScrollContainer(a);
+    // The first registration's removal again: the element is registered anew.
+    first?.();
+    expectSame(result.current.getScrollContainers(), [a, b]);
+    // An older attachment's removal while a newer one is current.
+    const older = result.current.registerScrollContainer(a);
+    result.current.registerScrollContainer(a);
+    older?.();
+    expectSame(result.current.getScrollContainers(), [a, b]);
   });
 
   it('keeps one entry, in its first place, for an element registered twice', () => {
@@ -103,6 +132,9 @@ describe('useScrollFollow: the registry (#803)', () => {
 
   it('returns undefined for null, and no number for null or an element never registered', () => {
     const { result } = renderHook(() => useScrollFollow(true));
+    // Empty and frozen before any view registers.
+    expect(result.current.getScrollContainers()).toHaveLength(0);
+    expect(Object.isFrozen(result.current.getScrollContainers())).toBe(true);
     expect(result.current.registerScrollContainer(null)).toBeUndefined();
     expect(result.current.getViewNumber(null)).toBeUndefined();
     expect(result.current.getViewNumber(document.createElement('div'))).toBeUndefined();
@@ -142,13 +174,82 @@ describe('useScrollFollow: the registry (#803)', () => {
     const otherDocument = frame.contentDocument!;
     const inFrame = otherDocument.createElement('div');
     let remove: (() => void) | undefined;
-    act(() => {
+    // A join is settled a microtask later too.
+    await act(async () => {
       remove = result.current.registerScrollContainer(inFrame);
     });
     expectSame(result.current.containerDocuments, [otherDocument]);
+    expect(Object.isFrozen(result.current.containerDocuments)).toBe(true);
     // Settled a microtask after the removal.
     await act(async () => remove?.());
     expectSame(result.current.containerDocuments, [document]);
+    expect(Object.isFrozen(result.current.containerDocuments)).toBe(true);
+    frame.remove();
+  });
+});
+
+describe('useScrollFollow: the documents follow the listed elements (#803)', () => {
+  function frameDocument() {
+    const frame = document.createElement('iframe');
+    document.body.appendChild(frame);
+    return { frame, frameDocument: frame.contentDocument! };
+  }
+
+  it('a view joining while a view of another document re-attaches', async () => {
+    const { frame, frameDocument: other } = frameDocument();
+    const { result } = renderHook(() => useScrollFollow(true));
+    const inFrame = other.createElement('div');
+    const onPage = document.createElement('div');
+    let removeInFrame: (() => void) | undefined;
+    await act(async () => {
+      removeInFrame = result.current.registerScrollContainer(inFrame);
+    });
+    await act(async () => {
+      removeInFrame?.();
+      result.current.registerScrollContainer(onPage);
+      removeInFrame = result.current.registerScrollContainer(inFrame);
+    });
+    expectSame(result.current.getScrollContainers(), [inFrame, onPage]);
+    expect(new Set(result.current.containerDocuments)).toEqual(new Set([other, document]));
+    frame.remove();
+  });
+
+  it('an element moved to another document and registered again in the same task', async () => {
+    const { frame, frameDocument: other } = frameDocument();
+    const { result } = renderHook(() => useScrollFollow(true));
+    const element = document.createElement('div');
+    let remove: (() => void) | undefined;
+    await act(async () => {
+      remove = result.current.registerScrollContainer(element);
+    });
+    await act(async () => {
+      remove?.();
+      other.body.appendChild(other.adoptNode(element));
+      remove = result.current.registerScrollContainer(element);
+    });
+    expectSame(result.current.containerDocuments, [other]);
+    frame.remove();
+  });
+
+  it('sets no new documents when only their order changes', async () => {
+    const { frame, frameDocument: other } = frameDocument();
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders++;
+      return useScrollFollow(true);
+    });
+    let removeFirst: (() => void) | undefined;
+    await act(async () => {
+      removeFirst = result.current.registerScrollContainer(document.createElement('div'));
+      result.current.registerScrollContainer(other.createElement('div'));
+      result.current.registerScrollContainer(document.createElement('div'));
+    });
+    const documents = result.current.containerDocuments;
+    const before = renders;
+    // page, frame becomes frame, page: the same set.
+    await act(async () => removeFirst?.());
+    expect(result.current.containerDocuments).toBe(documents);
+    expect(renders).toBe(before);
     frame.remove();
   });
 });

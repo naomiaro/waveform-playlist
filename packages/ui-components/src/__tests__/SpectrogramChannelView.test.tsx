@@ -65,6 +65,27 @@ describe('SpectrogramChannel registers with its view (#803)', () => {
     expect('getScrollContainer' in registered[0]).toBe(false);
   });
 
+  it("a canvas that registers after a render reads that render's getters", () => {
+    const { registered, props } = setup();
+    const { rerender } = render(<SpectrogramChannel {...props} getViewNumber={() => 1} />);
+    const later = () => null;
+    // Longer: the canvases remount (the length is in their key), two chunks.
+    rerender(
+      <SpectrogramChannel
+        {...props}
+        length={1500}
+        getViewNumber={() => 3}
+        getScrollContainer={later}
+      />
+    );
+    expect(registered.map((r) => r.canvasId)).toEqual([
+      'clip-ch0-chunk0@1',
+      'clip-ch0-chunk0@3',
+      'clip-ch0-chunk1@3',
+    ]);
+    expect(registered.slice(1).map((r) => r.getScrollContainer)).toEqual([later, later]);
+  });
+
   it('a new getter identity registers nothing again', () => {
     const { registered, props } = setup();
     const { rerender } = render(<SpectrogramChannel {...props} getViewNumber={() => 1} />);

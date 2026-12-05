@@ -104,7 +104,7 @@ describe('the view part (#803)', () => {
     });
   });
 
-  it('refuses a view number that is not a whole number of 1 or more', () => {
+  it('refuses a view number that is not a safe integer of 1 or more', () => {
     for (const viewNumber of [0, -1, 1.5, Number.NaN, Infinity]) {
       expect(() =>
         buildSpectrogramCanvasId({ clipId: 'c', channelIndex: 0, chunkIndex: 0, viewNumber })

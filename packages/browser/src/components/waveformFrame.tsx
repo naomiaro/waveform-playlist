@@ -168,20 +168,17 @@ export function useWaveformFrame({
   const { samplesPerPixel } = useZoom();
 
   // Stable while its inputs are (both are), so React does not detach and
-  // attach the element on each render. The cleanup reaches React through the
-  // frame, so this is never called with null.
+  // attach the element on each render. The registration's removal is the
+  // cleanup, which reaches React through the frame. The element stays in the
+  // ref after a detach: a frame keeps its one scroll element for its life, and
+  // a hidden view (<Activity>) has unregistered its canvases, the only
+  // readers of the getters below.
   const scrollElementRef = useRef<HTMLDivElement | null>(null);
   const handleScrollContainerRef = useCallback(
     (element: HTMLDivElement | null) => {
-      if (!element) return undefined;
       scrollElementRef.current = element;
       onScrollContainer?.(element);
-      const unregister = registerScrollContainer(element);
-      return () => {
-        unregister?.();
-        scrollElementRef.current = null;
-        onScrollContainer?.(null);
-      };
+      return registerScrollContainer(element);
     },
     [onScrollContainer, registerScrollContainer]
   );

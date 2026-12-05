@@ -2,8 +2,9 @@
  * Canonical spectrogram canvas-ID contract.
  *
  * Spectrogram canvases are identified by `${clipId}-ch${channelIndex}-chunk${chunkIndex}`,
- * followed by `@${viewNumber}` when the canvas belongs to one of several views
- * under one provider (#803).
+ * followed by `@${viewNumber}` when the canvas belongs to a numbered view
+ * (#803; browser's views number every canvas, so a page with one view has ids
+ * ending `@1`).
  * This format is produced (builders) and consumed (parsers) by several packages
  * — the React `SpectrogramProvider`/`SpectrogramChannel`, the `<daw-spectrogram>`
  * Lit element, and the `@dawcore/spectrogram` worker pool. Single-sourcing the
@@ -66,7 +67,7 @@ export interface SpectrogramCanvasIdParts {
   clipId: string;
   channelIndex: number;
   chunkIndex: number;
-  /** A whole number of 1 or more; omitted for a canvas of the one view. */
+  /** A safe integer of 1 or more; omitted, the id has no view part. */
   viewNumber?: number;
 }
 
@@ -81,7 +82,7 @@ const CANVAS_ID_RE = /^(.+)-ch(\d+)-chunk(\d+)(?:@(\d+))?$/;
 
 /**
  * Build a spectrogram canvas ID from its parts. A `viewNumber` that is not a
- * whole number of 1 or more is a `TypeError`: the parser could not read it back.
+ * safe integer of 1 or more is a `TypeError`: the parser could not read it back.
  */
 export function buildSpectrogramCanvasId(parts: SpectrogramCanvasIdParts): string {
   const base = `${parts.clipId}-ch${parts.channelIndex}-chunk${parts.chunkIndex}`;
@@ -89,7 +90,7 @@ export function buildSpectrogramCanvasId(parts: SpectrogramCanvasIdParts): strin
   if (viewNumber === undefined) return base;
   if (!Number.isSafeInteger(viewNumber) || viewNumber < 1) {
     throw new TypeError(
-      `[waveform-playlist] a spectrogram canvas view number is a whole number of 1 or more; got ${String(viewNumber)}`
+      `[waveform-playlist] a spectrogram canvas view number is a safe integer of 1 or more; got ${String(viewNumber)}`
     );
   }
   return `${base}@${viewNumber}`;

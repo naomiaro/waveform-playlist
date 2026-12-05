@@ -19,8 +19,6 @@ import {
 } from '@dawcore/spectrogram';
 import {
   extractChunkNumber,
-  parseCanvasId,
-  viewKey as viewKeyOf,
   presentChunkIndices,
   groupContiguousIndices,
   classifyChunkTiers,
@@ -30,19 +28,13 @@ import {
   mapsDiffer,
   registeredClipRange,
   resolveClipRange,
-  type ChannelChunkInfo,
   type ChunkTiers,
   type RegisteredAudioRange,
 } from './spectrogram-helpers';
+import { CanvasRegistry, type ViewCanvases } from './canvasRegistry';
 
-/**
- * One view's canvases of a clip (#803): by channel, with the getter for the
- * view's scrolling element its latest canvas registered with.
- */
-interface ViewCanvases {
-  getScrollContainer?: () => HTMLElement | null;
-  channels: Map<number, ChannelChunkInfo>;
-}
+// Replaced by bundlers; read inside `try` where there is none (no bundler).
+declare const process: { env: { NODE_ENV?: string } };
 import { createAudioKeyOf, spectrogramAudio, channelData } from './audioRegistration';
 import { useStableByContent } from './useStableByContent';
 import { spectrogramMenuItems } from './components';
@@ -91,7 +83,9 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   // OffscreenCanvas registry for worker-rendered spectrograms: by clip, then
   // by view (its number, 0 without one), then by channel. One clip drawn in
   // two views has a set of canvases in each (#803).
-  const spectrogramCanvasRegistryRef = useRef<Map<string, Map<number, ViewCanvases>>>(new Map());
+  const spectrogramCanvasRegistryRef = useRef(new CanvasRegistry());
+  // The development warning for a canvas id registered twice is said once.
+  const warnedDuplicateIdRef = useRef(false);
   // The height each canvas registered with, by canvas id. The row height is an
   // option of the view (#689), so this provider, which sits above the views,
   // learns it from the canvases: a view draws at its own height, and in
@@ -245,7 +239,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
         configChanged && currentKeys.get(track.id) !== prevKeys.get(track.id);
       const hasRegisteredCanvases =
         (canvasVersionChanged || ratioChanged) &&
-        track.clips.some((clip) => spectrogramCanvasRegistryRef.current.has(clip.id));
+        track.clips.some((clip) => spectrogramCanvasRegistryRef.current.hasClip(clip.id));
       const leftUnfinished = track.clips.some((clip) => unfinished.has(clip.id));
       if (!trackConfigChanged && !hasRegisteredCanvases && !leftUnfinished) return;
 
@@ -254,7 +248,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
 
       for (const clip of track.clips) {
         if (!clip.audioBuffer) continue;
-        const views = spectrogramCanvasRegistryRef.current.get(clip.id);
+        const views = spectrogramCanvasRegistryRef.current.viewsOf(clip.id);
         if (!views) continue;
 
         const monoFlag = mono || clip.audioBuffer.numberOfChannels === 1;
@@ -688,26 +682,19 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       } else {
         canvasRangesRef.current.delete(reg.canvasId);
       }
-      const registry = spectrogramCanvasRegistryRef.current;
-      if (!registry.has(reg.clipId)) {
-        registry.set(reg.clipId, new Map());
+      const replaced = spectrogramCanvasRegistryRef.current.add(reg);
+      if (replaced && !warnedDuplicateIdRef.current) {
+        warnedDuplicateIdRef.current = true;
+        try {
+          if (process.env.NODE_ENV !== 'production') {
+            console.warn(
+              `[waveform-playlist] Spectrogram canvas "${reg.canvasId}" was registered by a second canvas while the first is registered: two views draw this clip with the same canvas ids, and one of them stays blank. A view built from ui-components gives SpectrogramChannel getters that return its view number when a canvas registers: https://naomiaro.github.io/waveform-playlist/docs/react/guides/composing-the-view#a-view-built-from-ui-components`
+            );
+          }
+        } catch {
+          /* no process: production */
+        }
       }
-      const views = registry.get(reg.clipId)!;
-      const key = viewKeyOf(reg.viewNumber);
-      const view: ViewCanvases = views.get(key) ?? { channels: new Map() };
-      // The latest registration's getter: one view, one element.
-      if (reg.getScrollContainer) view.getScrollContainer = reg.getScrollContainer;
-      views.set(key, view);
-      const perClip = view.channels;
-      const entry = perClip.get(reg.channelIndex) ?? { canvasIds: [], canvasWidths: [] };
-      const existingIdx = entry.canvasIds.indexOf(reg.canvasId);
-      if (existingIdx >= 0) {
-        entry.canvasWidths[existingIdx] = reg.widthPx;
-      } else {
-        entry.canvasIds.push(reg.canvasId);
-        entry.canvasWidths.push(reg.widthPx);
-      }
-      perClip.set(reg.channelIndex, entry);
       setSpectrogramCanvasVersion((v) => v + 1);
     },
     [ensureWorkerPool]
@@ -727,33 +714,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       }
     }
 
-    // Canvas IDs follow the format `${clipId}-ch${channelIndex}-chunk${n}`,
-    // with `@${viewNumber}` after it under several views.
-    const parsed = parseCanvasId(canvasId);
-    if (!parsed) return;
-    const { clipId, channelIndex, viewKey } = parsed;
-
-    const registry = spectrogramCanvasRegistryRef.current;
-    const views = registry.get(clipId);
-    const view = views?.get(viewKey);
-    if (!views || !view) return;
-    const perClip = view.channels;
-    const entry = perClip.get(channelIndex);
-    if (!entry) return;
-    const idx = entry.canvasIds.indexOf(canvasId);
-    if (idx >= 0) {
-      entry.canvasIds.splice(idx, 1);
-      entry.canvasWidths.splice(idx, 1);
-    }
-    if (entry.canvasIds.length === 0) {
-      perClip.delete(channelIndex);
-    }
-    if (perClip.size === 0) {
-      views.delete(viewKey);
-    }
-    if (views.size === 0) {
-      registry.delete(clipId);
-    }
+    if (!spectrogramCanvasRegistryRef.current.remove(canvasId)) return;
     setSpectrogramCanvasVersion((v) => v + 1);
   }, []);
 

@@ -19,7 +19,13 @@ const fake = vi.hoisted(() => ({
     unregisterSpectrogramCanvas: (canvasId: string) => void;
   },
   pending: [] as Array<() => void>,
-  renders: [] as Array<{ canvasIds: string[]; canvasHeight: number; devicePixelRatio: number }>,
+  renders: [] as Array<{
+    canvasIds: string[];
+    canvasHeight: number;
+    devicePixelRatio: number;
+    cacheKey: string;
+  }>,
+  ffts: [] as Array<{ cacheKey: string; offsetSamples: number; durationSamples: number }>,
   holdRenders: false,
   heldRenders: [] as Array<() => void>,
   ratio: 1,
@@ -46,15 +52,16 @@ vi.mock('@dawcore/spectrogram', async (importOriginal) => {
         abortGeneration() {},
         registerCanvas() {},
         unregisterCanvas() {},
-        computeFFT() {
-          return new Promise((resolve) =>
-            fake.pending.push(() => resolve({ cacheKey: `key-${++n}` }))
-          );
+        computeFFT(params: { offsetSamples: number; durationSamples: number }) {
+          const cacheKey = `key-${++n}`;
+          fake.ffts.push({ cacheKey, ...params });
+          return new Promise((resolve) => fake.pending.push(() => resolve({ cacheKey })));
         },
         async renderChunks(params: {
           canvasIds: string[];
           canvasHeight: number;
           devicePixelRatio: number;
+          cacheKey: string;
         }) {
           if (fake.holdRenders) {
             await new Promise<void>((resolve) => fake.heldRenders.push(resolve));
@@ -63,6 +70,7 @@ vi.mock('@dawcore/spectrogram', async (importOriginal) => {
             canvasIds: params.canvasIds,
             canvasHeight: params.canvasHeight,
             devicePixelRatio: params.devicePixelRatio,
+            cacheKey: params.cacheKey,
           });
         },
         terminate() {},
@@ -143,7 +151,13 @@ function tracks(fftSizes = { t1: 2048, t2: 2048 }) {
 function registration(
   clipId: string,
   chunkIndex: number,
-  view: { viewNumber?: number; heightPx?: number; getScrollContainer?: () => HTMLElement | null }
+  view: {
+    viewNumber?: number;
+    heightPx?: number;
+    getScrollContainer?: () => HTMLElement | null;
+    offsetSamples?: number;
+    durationSamples?: number;
+  }
 ): SpectrogramCanvasRegistration {
   const suffix = view.viewNumber !== undefined ? `@${view.viewNumber}` : '';
   return {
@@ -156,6 +170,8 @@ function registration(
     heightPx: view.heightPx ?? 80,
     ...(view.viewNumber !== undefined ? { viewNumber: view.viewNumber } : {}),
     ...(view.getScrollContainer ? { getScrollContainer: view.getScrollContainer } : {}),
+    ...(view.offsetSamples !== undefined ? { offsetSamples: view.offsetSamples } : {}),
+    ...(view.durationSamples !== undefined ? { durationSamples: view.durationSamples } : {}),
   };
 }
 
@@ -197,6 +213,7 @@ afterEach(() => {
   fake.heldRenders = [];
   fake.pending = [];
   fake.renders = [];
+  fake.ffts = [];
   fake.ratio = 1;
   fake.scrollContainers = [];
 });
@@ -219,6 +236,45 @@ describe('SpectrogramProvider with two views (#803)', () => {
     expect(drawsOf('@2').map((r) => [r.canvasIds, r.canvasHeight])).toEqual([
       [['c1-ch0-chunk0@2'], 120],
     ]);
+  });
+
+  it('computes each view for the range of the audio its own canvases registered with', async () => {
+    await mount();
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(registration('c1', 0, { viewNumber: 1 }));
+      // View 2 draws a trim being dragged: from 1 s, 2 s long.
+      fake.integration!.registerSpectrogramCanvas(
+        registration('c1', 0, {
+          viewNumber: 2,
+          offsetSamples: SAMPLE_RATE,
+          durationSamples: 2 * SAMPLE_RATE,
+        })
+      );
+    });
+    await settle();
+    const rangeOf = (suffix: string) => {
+      const fft = fake.ffts.find((f) => f.cacheKey === drawsOf(suffix)[0]?.cacheKey);
+      return fft && [fft.offsetSamples, fft.durationSamples];
+    };
+    expect(rangeOf('@1')).toEqual([0, SECONDS * SAMPLE_RATE]);
+    expect(rangeOf('@2')).toEqual([SAMPLE_RATE, 2 * SAMPLE_RATE]);
+  });
+
+  it('warns once in development when two views register the same canvas ids', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await mount();
+    await act(async () => {
+      // Two views that pass no view number: the same id from two canvases.
+      fake.integration!.registerSpectrogramCanvas(registration('c1', 0, {}));
+      fake.integration!.registerSpectrogramCanvas(registration('c1', 0, {}));
+      fake.integration!.registerSpectrogramCanvas(registration('c1', 1, {}));
+      fake.integration!.registerSpectrogramCanvas(registration('c1', 1, {}));
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain(
+      '"c1-ch0-chunk0" was registered by a second canvas'
+    );
+    warn.mockRestore();
   });
 
   it("unregistering one view's canvases leaves the other view's", async () => {

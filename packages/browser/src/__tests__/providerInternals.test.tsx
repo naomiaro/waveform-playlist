@@ -170,7 +170,6 @@ describe('useScrollFollow', () => {
     expect(result.current.registerScrollContainer).toBe(before.registerScrollContainer);
     expect(result.current.getScrollContainers).toBe(before.getScrollContainers);
     expect(result.current.getViewNumber).toBe(before.getViewNumber);
-    expect(result.current.forEachScrollContainer).toBe(before.forEachScrollContainer);
   });
 });
 

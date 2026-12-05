@@ -347,8 +347,10 @@ interface PlaybackControlsContextValue {
    * `scrollContainerRef`). Every registered view follows playback and keeps
    * its zoom anchor on its own. A removal takes the element out of the list at
    * once and is settled a microtask later: an element registered again before
-   * then (an inline callback's next render, StrictMode) keeps its place. The
-   * library's views register themselves. Stable identity.
+   * then (an inline callback's next render, StrictMode) keeps its place. Each
+   * registration's removal acts once, and only while it is the element's
+   * latest registration. The library's views register themselves. Stable
+   * identity.
    */
   registerScrollContainer: (element: HTMLElement | null) => (() => void) | undefined;
   /**
@@ -3761,9 +3763,10 @@ export type { SpectrogramIntegration } from '@waveform-playlist/browser';
 // the range its canvases registered with, and for the clip's own when they are omitted.
 // SpectrogramChannel (ui-components) takes them as optional props of the same names (SmartChannel:
 // spectrogramOffsetSamples, spectrogramDurationSamples) and mounts new canvases when they change.
-// viewNumber / getScrollContainer: under several views of one provider, the provider's number
-// for the canvas's view (usePlaybackControls().getViewNumber) and a getter for that view's
-// scrolling element. The canvas id then ends `@${viewNumber}` (core's buildSpectrogramCanvasId,
+// viewNumber / getScrollContainer: the provider's number for the canvas's view
+// (usePlaybackControls().getViewNumber) and a getter for that view's scrolling element. The
+// library's views pass both for every canvas, also with one view, so their canvas ids end
+// `@${viewNumber}` (`@1` with one view) (core's buildSpectrogramCanvasId,
 // which throws a TypeError for a viewNumber that is not a safe integer of 1 or more;
 // parseSpectrogramCanvasId returns viewNumber when the id has one). SpectrogramProvider keeps
 // the canvases per view, so a spectrogram track draws in every view, each view's on-screen
@@ -3771,7 +3774,9 @@ export type { SpectrogramIntegration } from '@waveform-playlist/browser';
 // first view. SpectrogramChannel takes `getViewNumber?: () => number | undefined` and
 // `getScrollContainer?: () => HTMLElement | null`, read when a canvas registers (SmartChannel:
 // spectrogramGetViewNumber, spectrogramGetScrollContainer). A custom SpectrogramIntegration
-// may receive registrations with viewNumber and canvas ids ending `@N`.
+// receives registrations with viewNumber and canvas ids ending `@N` from the library's views.
+// In development SpectrogramProvider warns when one canvas id is registered by a second canvas
+// while the first is registered (two views that give no view number).
 // TrackMenuItem (what spectrogramMenuItems returns an array of) is from
 // @waveform-playlist/ui-components; the spectrogram package does not export it.
 ```

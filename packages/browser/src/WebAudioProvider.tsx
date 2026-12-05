@@ -341,7 +341,6 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     getScrollContainers,
     registerScrollContainer,
     getViewNumber,
-    forEachScrollContainer,
     containerDocuments,
     isAutomaticScroll,
     isAutomaticScrollRef,
@@ -509,7 +508,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     [selectionStartRef, selectionEndRef]
   );
   const samplesPerPixelRef = useZoomAnchor({
-    forEachScrollContainer,
+    getScrollContainers,
     containerDocuments,
     samplesPerPixel,
     sampleRate,
@@ -766,7 +765,9 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       // playhead. Also on an empty timeline (a first take): the view is drawn
       // ahead of the playhead whatever the audio's length (#851).
       if (isAutomaticScrollRef.current) {
-        forEachScrollContainer((element) => centrePlayhead(element, visualTime, sr, spp));
+        // The cached list: an index loop makes nothing per frame.
+        const views = getScrollContainers();
+        for (let i = 0; i < views.length; i++) centrePlayhead(views[i], visualTime, sr, spp);
       }
 
       // Check if we've reached the playback end time (for selection playback)
@@ -812,7 +813,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     annotationPlaybackStopped,
     continuousPlayRef,
     isAutomaticScrollRef,
-    forEachScrollContainer,
+    getScrollContainers,
     runFrameCallbacks,
     engineRef,
   ]);

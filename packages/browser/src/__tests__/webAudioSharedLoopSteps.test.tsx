@@ -15,6 +15,7 @@ import React from 'react';
 import { TestProvider } from './helpers/arrangementProvider';
 import {
   usePlaybackControls,
+  useEditorControls,
   useTimeline,
   usePlaybackRefs,
   useIsPlaying,
@@ -107,6 +108,7 @@ let probe: {
   activeAnnotationId: string | null;
   playingAnnotationId: string | null;
   controls: ReturnType<typeof usePlaybackControls>;
+  editor: ReturnType<typeof useEditorControls>;
   refs: ReturnType<typeof usePlaybackRefs>;
 };
 
@@ -118,6 +120,7 @@ const ProbeChild: React.FC = () => {
     activeAnnotationId: useActiveAnnotation().activeAnnotationId,
     playingAnnotationId: useActiveAnnotation().playingAnnotationId,
     controls: usePlaybackControls(),
+    editor: useEditorControls(),
     refs: usePlaybackRefs(),
   };
   return null;
@@ -132,6 +135,7 @@ async function mount(automaticScroll = false, tracks: ClipTrack[] = TRACKS) {
       tracks={tracks}
       sampleRate={SAMPLE_RATE}
       samplesPerPixel={SAMPLES_PER_PIXEL}
+      zoomLevels={[SAMPLES_PER_PIXEL, SAMPLES_PER_PIXEL * 2]}
       createAdapter={createAdapter}
       annotationStore={ANNOTATION_STORE}
       automaticScroll={automaticScroll}
@@ -229,6 +233,23 @@ describe('WebAudioProvider loop, shared steps', () => {
     await waitFor(() => expect(probe.refs.currentTimeRef.current).toBe(5.013));
     // (5.013 - 0.25) s * 93.75 px/s = 446.53 px; minus 100.5 = 346.03
     expect(container.scrollLeft).toBe(346);
+    await act(async () => probe.controls.stop());
+  });
+
+  it('automatic scroll follows a zoom made during playback', async () => {
+    const adapter = await mount(true);
+    const container = document.createElement('div');
+    Object.defineProperty(container, 'clientWidth', { value: 201 });
+    probe.controls.registerScrollContainer(container);
+
+    await act(async () => {
+      await probe.controls.play(0);
+    });
+    act(() => probe.editor.zoomOut());
+    act(() => adapter.setNow(5.013));
+    await waitFor(() => expect(probe.refs.currentTimeRef.current).toBe(5.013));
+    // (5.013 - 0.25) s * 46.875 px/s = 223.27 px; minus 100.5 = 122.77
+    expect(container.scrollLeft).toBe(123);
     await act(async () => probe.controls.stop());
   });
 

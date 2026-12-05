@@ -310,7 +310,7 @@ Keep the callback stable: React detaches and attaches the element again whenever
 />
 ```
 
-Two views that draw the same clip without view numbers give its canvases the same ids, and its spectrogram is drawn in one of them only.
+Two views that draw the same clip without view numbers give its canvases the same ids, and its spectrogram is drawn in one of them only. In development the spectrogram provider says so once in the console.
 
 **Theme colours.** `WaveformRoot` gives its frame the theme's colours; a hand-built `WaveformFrame` takes them as props. Read the provider's theme with styled-components' `useTheme()` and pass `timescaleBackgroundColor={theme.timescaleBackgroundColor}` and `backgroundColor={theme.tracksBackgroundColor}`, or the timescale is drawn on white (in a dark theme too).
 
@@ -398,6 +398,7 @@ In development a part that is not where it can work says so once in the console,
 - More than one `<WaveformTracks>` in a root, or a `<WaveformTracks>` that the root cannot see (wrapped in another component) while it holds `<WaveformClipHeaders>` or `<WaveformRecordingPreview>`.
 - More than one `<WaveformTrackControls>` in a root (each draws a panel per track in the one column), or one whose `width` is not a positive number (no column is drawn).
 - `<WaveformTrackControls>` inside `<MediaElementWaveformRoot>`.
+- Two views that give a spectrogram clip's canvases the same ids (a [view built from ui-components](#a-view-built-from-ui-components) whose channels have no view number): `SpectrogramProvider` says that a second canvas registered an id, and one view stays blank.
 
 ## Recording
 

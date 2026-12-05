@@ -214,8 +214,10 @@ export interface PlaybackControlsContextValue {
    * `scrollContainerRef`). Every registered view follows playback and keeps
    * its zoom anchor on its own. A removal takes the element out of the list at
    * once and is settled a microtask later: an element registered again before
-   * then (an inline callback's next render, StrictMode) keeps its place. The
-   * library's views register themselves. Stable identity.
+   * then (an inline callback's next render, StrictMode) keeps its place. Each
+   * registration's removal acts once, and only while it is the element's
+   * latest registration. The library's views register themselves. Stable
+   * identity.
    */
   registerScrollContainer: (element: HTMLElement | null) => (() => void) | undefined;
   /**

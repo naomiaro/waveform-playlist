@@ -70,23 +70,6 @@ export function presentChunkIndices(
 }
 
 /**
- * Parse a canvas ID of the form `${clipId}-ch${channelIndex}-chunk${n}` into its
- * clip ID and channel index. Returns `null` when the ID doesn't match.
- */
-export function parseCanvasId(
-  canvasId: string
-): { clipId: string; channelIndex: number; viewKey: number } | null {
-  const parsed = parseSpectrogramCanvasId(canvasId);
-  return parsed
-    ? {
-        clipId: parsed.clipId,
-        channelIndex: parsed.channelIndex,
-        viewKey: viewKey(parsed.viewNumber),
-      }
-    : null;
-}
-
-/**
  * The key a view's canvases are kept under: its number, or 0 for canvases
  * registered without one (a single view, or a view that passes no number).
  */

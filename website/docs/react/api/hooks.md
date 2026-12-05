@@ -912,7 +912,10 @@ interface PlaybackControlsContextValue {
    * `null` returns `undefined`. A React 19 ref callback: a view built from
    * parts passes it, or a callback that returns its result, as the scroll
    * element's ref. Every registered view follows playback and keeps its zoom
-   * anchor on its own. The library's views register themselves. Stable identity.
+   * anchor on its own. A removal takes the element out of the list at once;
+   * an element registered again in the same task keeps its place. Each
+   * registration's removal acts once, and only while it is the element's
+   * latest registration. The library's views register themselves. Stable identity.
    */
   registerScrollContainer: (element: HTMLElement | null) => (() => void) | undefined;
   /**

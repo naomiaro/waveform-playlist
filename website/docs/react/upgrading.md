@@ -3138,7 +3138,7 @@ const [snapTo, setSnapTo] = useState<BeatsAndBarsSnapTo>('beat');
 
 **Find:** `SpectrogramCanvasRegistration` in an import from `@waveform-playlist/browser` or `@waveform-playlist/ui-components`; `TrackMenuItem` in an import from `@waveform-playlist/spectrogram`.
 
-**Replace with:** `SpectrogramCanvasRegistration` from `@waveform-playlist/core`; `TrackMenuItem` from `@waveform-playlist/ui-components`. Both types have the fields they had, except `TrackMenuItem.label`, which was never drawn and is removed (see [props and components the packages did not use](#props-and-components-the-packages-did-not-use-are-removed)). `SpectrogramCanvasRegistration` also gains four optional fields: `offsetSamples` and `durationSamples`, the range of the audio the canvas is drawn for (omitted: the clip's own), and `viewNumber` and `getScrollContainer`, the view the canvas is drawn in when several views share a provider (omitted: the one view; the canvas id then ends `@${viewNumber}`).
+**Replace with:** `SpectrogramCanvasRegistration` from `@waveform-playlist/core`; `TrackMenuItem` from `@waveform-playlist/ui-components`. Both types have the fields they had, except `TrackMenuItem.label`, which was never drawn and is removed (see [props and components the packages did not use](#props-and-components-the-packages-did-not-use-are-removed)). `SpectrogramCanvasRegistration` also gains four optional fields: `offsetSamples` and `durationSamples`, the range of the audio the canvas is drawn for (omitted: the clip's own), and `viewNumber` and `getScrollContainer`, the view the canvas is drawn in and a getter for that view's scrolling element. The library's views give every canvas its view's number, also with one view, so their canvas ids end `@${viewNumber}` (`@1` with one view; see [the canvas id entry](#a-spectrogram-canvas-id-ends-with-its-views-number)).
 
 **Find:** `TrackControlsContext`, `useTrackControls`.
 
@@ -6172,7 +6172,7 @@ The colours of the playing look are two optional theme keys, which no built-in t
 
 **Package:** `@waveform-playlist/browser` (both providers).
 
-In the last release the provider kept one scrolling element: `scrollContainerRef` held it and `setScrollContainer(element)` set it (fields of `usePlaylistControls()` and `useMediaElementControls()`; the [one set of hooks](#one-set-of-hooks-and-controls-for-both-providers) entry replaces those hooks). Each view set its element when it attached and `null` when it detached, so with two views under one provider automatic scroll and the zoom adjustment moved only the view that attached last, and no view once that one was removed. Now every view registers its scrolling element, and the provider keeps them all:
+In the last release the provider kept one scrolling element: `scrollContainerRef` held it and `setScrollContainer(element)` set it (fields of `usePlaylistControls()` and `useMediaElementControls()`; the [one set of hooks](#one-set-of-hooks-and-controls-for-both-providers) entry replaces those hooks). Each view set its element when it attached and `null` when it detached, so with two views under one provider automatic scroll and the zoom adjustment moved only the view that attached last, and no view once either view was removed. Now every view registers its scrolling element, and the provider keeps them all:
 
 - **Automatic scroll centres the playhead in every view**, each in its own width.
 - **A zoom keeps each view anchored on its own** (the order is in [the zoom entry](#a-zoom-change-keeps-the-pointer-the-selection-the-cursor-or-the-centre-in-place)): a hovering mouse or pen anchors the view under it, and each other view keeps a selected range that is on screen in it, else the cursor when it is on screen, else its centre in place.
@@ -6187,7 +6187,7 @@ In the last release the provider kept one scrolling element: `scrollContainerRef
 | `registerScrollContainer(element: HTMLElement \| null): (() => void) \| undefined` | a React 19 ref callback: adds the element and returns its removal; `null` returns `undefined`. The library's views call it themselves |
 | `getViewNumber(element: HTMLElement \| null): number \| undefined` | the number the provider gave the element when it first registered (1, 2, …; never reused, kept for the element's life, so an `<Activity>` reveal keeps it); `undefined` for `null` and for an element never registered |
 
-A removal takes the element out of the list at once; the provider finishes it a microtask later, and an element registered again before then (a ref callback that is a new function on each render, StrictMode) keeps its place.
+A removal takes the element out of the list at once; the provider finishes it a microtask later, and an element registered again before then (a ref callback that is a new function on each render, StrictMode) keeps its place. Each registration's removal acts once, and only while it is the element's latest registration.
 
 In plain JavaScript a leftover `scrollContainerRef.current` throws (`scrollContainerRef` is `undefined`), and so does a call of `setScrollContainer`. TypeScript reports both.
 
@@ -6218,9 +6218,9 @@ With several views, go through `getScrollContainers()`.
 A view of your own built from `WaveformFrame` of `@waveform-playlist/ui-components` registers its element; `registerScrollContainer` is a ref callback, and `WaveformFrame` hands the removal it returns to React:
 
 ```tsx
-// Before
+// Before (WaveformFrame was Playlist, and took the theme)
 const { setScrollContainer } = usePlaylistControls();
-<WaveformFrame scrollContainerRef={setScrollContainer} tracksWidth={width}>
+<WaveformFrame theme={theme} scrollContainerRef={setScrollContainer} tracksWidth={width}>
   {rows}
 </WaveformFrame>
 
@@ -6247,10 +6247,13 @@ A leftover `scrollContainerRef` option is ignored, and nothing scrolls. TypeScri
 
 **Replace with:**
 
+The hook also takes the annotation store in place of `annotations` and `onAnnotationsChange` ([its entry](#useannotationdraghandlers-and-useannotationkeyboardcontrols-take-the-annotation-store)):
+
 ```tsx
 // Before: scrollContainerRef from usePlaylistControls() or useMediaElementControls()
 useAnnotationKeyboardControls({
-  store: annotationStore,
+  annotations,
+  onAnnotationsChange: setAnnotations,
   activeAnnotationId,
   onActiveAnnotationChange: setActiveAnnotationId,
   duration,
@@ -6271,3 +6274,25 @@ useAnnotationKeyboardControls({
 ```
 
 A ref of your own to one element becomes a function that returns it: `getScrollContainers: () => [myRef.current]`.
+
+## A spectrogram canvas id ends with its view's number
+
+**Package:** `@waveform-playlist/browser`, for a `SpectrogramIntegration` of your own.
+
+The library's views give every spectrogram canvas the number of the view it is drawn in, also on a page with one view. The canvas id ends `@${viewNumber}`, `clip-1-ch0-chunk3@1` where it was `clip-1-ch0-chunk3`, and the registration has `viewNumber` and `getScrollContainer`. `SpectrogramProvider` reads both. An integration of your own that only keeps the ids as keys is not affected; one that parses an id by hand stops matching at the `@`.
+
+**Find:**
+
+```bash
+grep -rnwE 'registerSpectrogramCanvas|unregisterSpectrogramCanvas' src
+```
+
+**Replace with:** read the parts from the registration (`clipId`, `channelIndex`, `chunkIndex`, `viewNumber`), or parse an id with `parseSpectrogramCanvasId` from `@waveform-playlist/core`, which returns `viewNumber` when the id has one:
+
+```ts
+// Before
+const [, clipId, channel, chunk] = /^(.+)-ch(\d+)-chunk(\d+)$/.exec(canvasId)!;
+
+// After
+const { clipId, channelIndex, chunkIndex, viewNumber } = parseSpectrogramCanvasId(canvasId)!;
+```
