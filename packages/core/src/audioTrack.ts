@@ -3,12 +3,12 @@ import type { PanLaw } from './panLaw';
 import type { RenderMode, SpectrogramConfig, ColorMapValue } from './types/spectrogram';
 import { createClipFromSeconds, createTrack } from './types/clip';
 import {
-  CLIP_TIME_UNITS_PER_SECOND,
   clipTimeLimitMessage,
   clipTimeOverLimit,
   clipTimeSeconds,
   clipTimeUnits,
 } from './clipTime';
+import { SOURCE_END_TOLERANCE_UNITS } from './sourceEndTolerance';
 import type {
   AudioClip,
   ClipSource,
@@ -94,9 +94,6 @@ function defaultName(src: ClipSource | undefined): string {
   const base = dot > 0 ? file.slice(0, dot) : file;
   return decodeName(base) || 'Untitled';
 }
-
-/** How far past the end of the audio a duration may run without a warning: one sample at 44100 Hz. */
-const SOURCE_END_TOLERANCE_UNITS = CLIP_TIME_UNITS_PER_SECOND / 44100;
 
 /**
  * Duration in seconds to build the clip with. An offset at or past the end of

@@ -59,7 +59,7 @@ const trackConfigs = [
   {
     name: 'Bass',
     clips: [
-      { fileId: 'bass', startTime: 0, duration: 20, offset: 0 },
+      { fileId: 'bass', startTime: 0, duration: 16, offset: 0 },
     ],
   },
   {
