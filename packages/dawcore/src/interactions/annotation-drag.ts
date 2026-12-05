@@ -5,16 +5,11 @@ import {
   updateAnnotationBoundaries,
   isTickBasedAnnotation as isTickBased,
 } from '@waveform-playlist/core';
-import type {
-  AnnotationData,
-  AnnotationProblem,
-  SnapTo,
-  MeterEntry,
-} from '@waveform-playlist/core';
+import type { AnnotationData, SnapTo, MeterEntry } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import { edgeChangedIds, mergeBoundaryEdges, tickSpaceData } from '../annotations/boundary-merge';
 import type { EdgeConverters, EdgeUnit } from '../annotations/boundary-merge';
-import { trackOwner, warnRefusedWrite } from '../annotations/track-annotations';
+import { trackOwner } from '../annotations/track-annotations';
 import { DRAG_THRESHOLD } from './constants';
 
 export interface AnnotationDragHost {
@@ -42,8 +37,6 @@ interface DragState {
   pointerId: number;
   startClientX: number;
   moved: boolean;
-  /** A write of this drag was refused (#960) and warned of: one warning per drag. */
-  refusalWarned: boolean;
   /** Boundary drag only (null = box click candidate). */
   edge: 'start' | 'end' | null;
   /** The dragged annotation's id (a rename cancels the drag). */
@@ -149,7 +142,6 @@ export class AnnotationDragHandler {
       pointerId: e.pointerId,
       startClientX: e.clientX,
       moved: false,
-      refusalWarned: false,
       edge,
       annotationId,
       origin,
@@ -218,8 +210,7 @@ export class AnnotationDragHandler {
    * it with linked endpoints, from where it is now (as in React). The dragged
    * edge's new time is counted from its time at drag start, so moves do not
    * compound. The unit is the dragged annotation's kind now (a list is one
-   * kind, #960). A result that breaks a rule of the list writes nothing, and
-   * the drag warns once.
+   * kind, #960), and a result over it follows the rules of a list.
    */
   private _move(drag: DragState, edge: 'start' | 'end', deltaPx: number): void {
     const maxSeconds = this._host._annotationClampDuration;
@@ -245,16 +236,7 @@ export class AnnotationDragHandler {
         maxSeconds,
         origin: drag.origin,
       });
-    }, this._refused(drag));
-  }
-
-  /** The drag's refusal handler: one warning per drag (#960). */
-  private _refused(drag: DragState) {
-    return (problem: AnnotationProblem) => {
-      if (drag.refusalWarned) return;
-      drag.refusalWarned = true;
-      warnRefusedWrite(problem);
-    };
+    });
   }
 
   /** Core boundary math in tick space over `base` (the current list's ticks). */
@@ -324,8 +306,8 @@ export class AnnotationDragHandler {
    * The cancel's one write: every touched annotation gets its edges from the
    * store's list at drag start (an annotation whose kind the page changed
    * during the drag keeps its own). A list that would break a rule (an
-   * annotation the page added where an edge was) writes nothing, and the
-   * drag warns once (#960).
+   * annotation the page added where an edge was) writes nothing and warns
+   * (#960).
    */
   private _restore(drag: DragState): void {
     const before = new Map(drag.origin.map((a) => [a.id, a]));
@@ -334,7 +316,7 @@ export class AnnotationDragHandler {
         drag.touched.has(a.id) ? restoredEdges(a, before.get(a.id)) : a
       );
       return next.some((a, i) => a !== current[i]) ? next : current;
-    }, this._refused(drag));
+    });
   }
 
   _onPointerUp = (e: PointerEvent): void => {

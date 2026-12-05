@@ -363,7 +363,7 @@ describe('AnnotationDragHandler', () => {
     handler._onPointerUp(fakePointer(t.boundary('b'), 330));
   });
 
-  it('an annotation alone on its track that the page made tick-based mid-drag is moved in ticks from its start edge', async () => {
+  it('an annotation alone on its track that the page made tick-based mid-drag is moved in ticks from its start edge, and a cancel keeps it', async () => {
     // Host: 960 ticks per second, temporal scale, 100 px per second.
     const t = await trackWithLane('<daw-annotation id="b" start="3" end="5">B</daw-annotation>', [
       ['b', 'end'],
@@ -375,7 +375,9 @@ describe('AnnotationDragHandler', () => {
     expect(t.data('b')).toMatchObject({ startTick: 2880, endTick: 5760 });
     handler._onPointerMove(fakePointer(t.boundary('b'), 650)); // 5 s + 1.5 s: tick 6240
     expect(t.data('b')).toMatchObject({ startTick: 2880, endTick: 6240, end: 6.5 });
-    handler._onPointerUp(fakePointer(t.boundary('b'), 650));
+    // A cancel leaves it as it is: its seconds at drag start would not match its ticks.
+    handler._onPointerCancel(fakePointer(t.boundary('b'), 650));
+    expect(t.data('b')).toMatchObject({ startTick: 2880, endTick: 6240, start: 3, end: 6.5 });
   });
 
   it('a cancel whose restore would overlap an annotation the page added writes nothing and warns (#960)', async () => {

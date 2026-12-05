@@ -59,22 +59,20 @@ interface DragState {
   /** The dragged annotation's bounds when the drag began. */
   start: number;
   end: number;
-  /** A write of this drag was refused (#960) and warned of: one warning per drag. */
-  refusalWarned: boolean;
 }
 
 /**
  * One write of the drag. A list that breaks a rule of a list (#960: an
  * annotation the app added where Escape puts an edge back, or under the
- * preview after the last move) changes nothing, and the drag warns once.
+ * preview after the last move) changes nothing, with a warning. A move is
+ * computed over the current list, so its result follows the rules.
  */
 function writeDrag(
   drag: DragState,
   fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]
 ): void {
   const problem = updateAnnotationsIfValid(drag.store, fn);
-  if (!problem || drag.refusalWarned) return;
-  drag.refusalWarned = true;
+  if (!problem) return;
   console.warn(
     '[waveform-playlist] ' + annotationProblemMessage(problem) + ' The change is refused.'
   );
@@ -208,7 +206,6 @@ export function useAnnotationDragHandlers({
           edge: data.edge,
           start: annotation.start,
           end: annotation.end,
-          refusalWarned: false,
         }
       : null;
   }, []);
