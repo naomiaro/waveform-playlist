@@ -446,6 +446,41 @@ describe('useAnnotationDragHandlers', () => {
       expect(preview.source.getSnapshot()).toBeNull();
     });
 
+    it('a drag warns once, however many of its writes are refused', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { run, store } = setupStore();
+      run((h) => h.onDragStart(startEvent(0, 'end')));
+      run((h) => h.onDragMove(moveEvent(0, 'end', 50)));
+      // The app moves the dragged annotation away and puts another where it was:
+      // each later move would put the dragged one back over it.
+      store.update((c) => [
+        ...c.map((a) => (a.id === 'a' ? { ...a, start: 5, end: 6 } : a)),
+        annotation('n', 0, 1),
+      ]);
+      for (const px of [60, 70, 80]) run((h) => h.onDragMove(moveEvent(0, 'end', px)));
+      run((h) => h.onDragEnd(endEvent(true)));
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(store.getAnnotations().find((a) => a.id === 'a')).toMatchObject({ start: 5, end: 6 });
+      warn.mockRestore();
+    });
+
+    it.each([false, true])(
+      'a carried neighbour the app moves during the drag stays where the app put it (preview %s)',
+      (withPreview) => {
+        const { run, store } = setupStore({ preview: withPreview });
+        run((h) => h.onDragStart(startEvent(0, 'end')));
+        run((h) => h.onDragMove(moveEvent(0, 'end', 50))); // b is carried to 1.5
+        store.update((c) => c.map((a) => (a.id === 'b' ? { ...a, start: 6, end: 7 } : a)));
+        run((h) => h.onDragMove(moveEvent(0, 'end', 60)));
+        run((h) => h.onDragEnd(endEvent(withPreview ? false : true)));
+        const b = store.getAnnotations().find((a) => a.id === 'b');
+        expect(b).toMatchObject({ start: 6, end: 7 });
+        const a = store.getAnnotations().find((x) => x.id === 'a');
+        if (withPreview) expect(a?.end).toBeCloseTo(1.6, 5);
+        else expect(a).toMatchObject({ start: 0, end: 1 });
+      }
+    );
+
     it('without a preview, each move is written and Escape writes the start bounds back by id', () => {
       const { run, store } = setupStore();
       run((h) => h.onDragStart(startEvent(0, 'end')));

@@ -16,7 +16,7 @@ import type { AnnotationData, AnnotationProblem, AnnotationStore } from '@wavefo
 import type { Carried } from './reconcile';
 import { mayStillBeParsing } from './parsing';
 import type { AnnotationChild } from './track-records';
-import { applyRequest, frozenList, replaceById, sortByStart } from './track-patch';
+import { applyRequest, frozenList, replaceById } from './track-patch';
 import type { AnnotationRequest } from './track-patch';
 import { UpdateDispatcher } from './track-events';
 import { TrackFlush } from './track-flush';
@@ -196,18 +196,17 @@ export class TrackAnnotations extends TrackFlush {
    * Library write: flushes first, then one `store.update`; `fn` must use only
    * `current`. A list that breaks a rule of a list (#960; an edge dragged over
    * an annotation the page added during the drag) changes nothing, and
-   * `onRefused` gets the rule broken (by default a console warning).
+   * `onRefused` gets the rule broken (by default a console warning). Returns
+   * that rule, or null when the write landed (or changed nothing).
    */
   write(
     fn: (current: readonly AnnotationData[]) => readonly AnnotationData[],
     onRefused: (problem: AnnotationProblem) => void = warnRefusedWrite
-  ): void {
+  ): AnnotationProblem | null {
     this.flush();
-    const problem = updateAnnotationsIfValid(this.store, (current) => {
-      const next = fn(current);
-      return next === current ? current : sortByStart(next);
-    });
+    const problem = updateAnnotationsIfValid(this.store, fn);
     if (problem) onRefused(problem);
+    return problem;
   }
 
   /** Synchronous move take-over (element connected into this track while live elsewhere). */

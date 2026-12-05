@@ -114,6 +114,17 @@ describe('mergeBoundaryEdges', () => {
     expect(merged[0].end).toBeLessThanOrEqual(merged[1].start);
   });
 
+  it("a ticks-run edge is chosen against the neighbours' ticks, whatever their seconds hold (#960)", () => {
+    // B's seconds are stale (a cache from another tempo, as outside an
+    // editor): judged by them, tick 49 would fit; by B's tick 48.72 it crosses.
+    const convert = converters(24, 60);
+    const origin = [tk('A', 24, 48, convert), a('B', 10, 11, { startTick: 48.72, endTick: 72 })];
+    const args = ticksRunArgs(origin, convert);
+    const results = [{ ...args.base[0], end: args.base[1].start }, args.base[1]];
+    const merged = mergeBoundaryEdges({ ...args, results });
+    expect(merged[0].endTick).toBe(48);
+  });
+
   it('a ticks-run start stopped at a neighbour it did not carry rounds toward its own annotation', () => {
     // A ends at tick 23.28, 0.97 s (not linked: 0.72 tick apart).
     const convert = converters(24, 60);

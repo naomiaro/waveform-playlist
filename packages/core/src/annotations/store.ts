@@ -1,6 +1,10 @@
 import type { AnnotationData } from '../types';
 import { freezeAnnotations } from './devFreeze';
-import { annotationListProblem, annotationOrderKey, annotationProblemMessage } from './listRules';
+import {
+  annotationListProblem,
+  annotationProblemMessage,
+  compareAnnotationOrder,
+} from './listRules';
 import type { AnnotationProblem } from './listRules';
 
 /**
@@ -11,8 +15,9 @@ import type { AnnotationProblem } from './listRules';
 export interface AnnotationStore {
   /**
    * The current annotations, in time order (by `startTick` in a tick-based
-   * list, else by `start`; annotations that start together keep the order
-   * they were given in). The same array until a change. Never write to it:
+   * list, else by `start`; among annotations that start together, by end, so
+   * a zero-length one comes first; equal ones keep the order they were given
+   * in: core's `compareAnnotationOrder`). The same array until a change. Never write to it:
    * outside production builds it is frozen.
    */
   getAnnotations(): readonly AnnotationData[];
@@ -103,10 +108,8 @@ function validateShape(list: readonly AnnotationData[]): void {
 
 /** `list` in time order (stable): `list` itself when it already is. */
 function inTimeOrder(list: readonly AnnotationData[]): readonly AnnotationData[] {
-  const ordered = list.every(
-    (a, i) => i === 0 || annotationOrderKey(list[i - 1]) <= annotationOrderKey(a)
-  );
-  return ordered ? list : [...list].sort((a, b) => annotationOrderKey(a) - annotationOrderKey(b));
+  const ordered = list.every((a, i) => i === 0 || compareAnnotationOrder(list[i - 1], a) <= 0);
+  return ordered ? list : [...list].sort(compareAnnotationOrder);
 }
 
 /**
@@ -114,9 +117,11 @@ function inTimeOrder(list: readonly AnnotationData[]): readonly AnnotationData[]
  * list (#960: one kind, no annotation ending before it starts, no overlap):
  * then nothing changes and the rule broken is returned, for the caller to
  * warn with; else null. The editors' own edits write through it, so an edit
- * the store would refuse (an edge dragged over an annotation the app added
- * during the drag, an app's annotation control) is refused, not thrown. A
- * list of the wrong shape still throws, as a throw from `beforeChange` does.
+ * the store would refuse (an Escape that would put an edge back over an
+ * annotation the app added during the drag, an app's annotation control) is refused, not thrown. A
+ * list of the wrong shape (not an array, a time that is not a number, two
+ * annotations with one id) still throws, checked before the rules, as a throw
+ * from `beforeChange` does.
  */
 export function updateAnnotationsIfValid(
   store: Pick<AnnotationStore, 'update'>,
@@ -126,6 +131,7 @@ export function updateAnnotationsIfValid(
   store.update((current) => {
     const next = fn(current);
     if (next === current) return current;
+    validateShape(next);
     problem = annotationListProblem(inTimeOrder(next));
     return problem ? current : next;
   });

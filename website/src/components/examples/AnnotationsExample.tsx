@@ -69,13 +69,7 @@ const annotationActions = [
         const next = annotations[i + 1];
         if (next) {
           next.start -= delta;
-          if (next.begin !== undefined) {
-            next.begin = next.start.toString();
-          }
         }
-      }
-      if (annotation.begin !== undefined) {
-        annotation.begin = annotation.end.toString();
       }
     }
   },
@@ -97,12 +91,6 @@ const annotationActions = [
 
       if (opts.linkEndpoints && next) {
         next.start += delta;
-        if (next.begin !== undefined) {
-          next.begin = next.start.toString();
-        }
-      }
-      if (annotation.begin !== undefined) {
-        annotation.begin = annotation.end.toString();
       }
     }
   },
@@ -116,15 +104,11 @@ const annotationActions = [
         id: 'annotation_' + Date.now(),
         start: annotation.end - halfDuration,
         end: annotation.end,
-        begin: (annotation.end - halfDuration).toString(),
         lines: ['----'],
         language: 'en',
       });
 
       annotation.end = annotation.start + halfDuration;
-      if (annotation.begin !== undefined) {
-        annotation.begin = annotation.end.toString();
-      }
     }
   },
   {
@@ -316,7 +300,6 @@ const AnnotationsAppContent: React.FC<AnnotationsAppContentProps> = ({
         id: 'annotation_' + Date.now(),
         start: gap.start,
         end: endTime,
-        begin: gap.start.toFixed(3),
         lines: ['New annotation'],
         language: 'en',
       };

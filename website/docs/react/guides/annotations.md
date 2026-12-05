@@ -64,7 +64,7 @@ The store still holds the annotations and `useAnnotations()` still returns them.
 
 `start` and `end` must be finite numbers (seconds), no two annotations may have the same `id`, and the list follows the rules in [What a List Must Be](#what-a-list-must-be) (no overlaps, none ending before it starts, one kind). The store checks every list it is given, in every build, and throws a `TypeError` for one that breaks a rule (see [What the store refuses](#what-the-store-refuses)). Convert Aeneas fragments with [`parseAeneas`](#aeneas-format) first.
 
-The store keeps the list in time order: `getAnnotations()` returns it sorted by start, whatever order it was given in.
+The store keeps the list in time order: `getAnnotations()` returns it sorted by start (by `startTick` in a tick-based list), whatever order it was given in.
 
 ## Annotation Structure
 
@@ -90,15 +90,34 @@ interface AnnotationData {
 | No annotation ends before it starts (a start equal to its end is allowed). | Yes: a `TypeError` |
 | No two annotations overlap. They may touch: one's `end` equal to the next one's `start`. | Yes: a `TypeError` |
 
-A tick-based list is judged on its ticks (its seconds are a cache an editor derives from them); a seconds-based list is judged on the clip-time grid, so annotations laid end to end in decimal seconds (an end of `0.1 + 0.2`, the next start `0.3`) touch. Order is not a rule: the store sorts each list it is given by start (by `startTick` in a tick-based list), keeping the given order of annotations that start together. An annotation may be shorter than the 0.1 s minimum of an edge drag (loaded that way).
+A tick-based list is judged on its ticks (its seconds are a cache an editor derives from them); a seconds-based list is judged on the clip-time grid, so annotations laid end to end in decimal seconds (an end of `0.1 + 0.2`, the next start `0.3`) touch. Order is not a rule: the store sorts each list it is given by start (by `startTick` in a tick-based list), and annotations that start together by their end, so a zero-length annotation comes before the one that starts where it is (the boundary math takes an annotation's neighbours from its place in the list); annotations equal in both keep the given order. An annotation may be shorter than the 0.1 s minimum of an edge drag (loaded that way).
 
-The library's own edits keep the list valid: an edge drag and the boundary keys stop at a neighbour, or carry it with linked endpoints. An edit of the library whose list would break a rule (Escape putting an edge back where your app added an annotation during the drag, an action button whose action makes two annotations overlap) changes nothing and writes a console warning that names the rule, in every build:
+The library's own edits stop at a neighbour, or carry it with linked endpoints: an edge drag and the boundary keys. An edit of the library whose list would still break a rule (Escape putting an edge back where your app added an annotation during the drag, a drag move after your app moved the dragged annotation, an action button whose action makes two annotations overlap) changes nothing and writes a console warning that names the rule, in every build, once per drag:
 
 ```text
 [waveform-playlist] annotations "x" (3–3.4) and "c" (3–4) overlap; annotations may touch but not overlap. The change is refused.
 ```
 
-Your own edits can do the same with `updateAnnotationsIfValid(store, fn)` from `@waveform-playlist/core`: one `update`, unless the list `fn` returns breaks a rule. Then nothing changes and it returns the rule broken (an `AnnotationProblem`; `annotationProblemMessage(problem)` is the sentence above without the prefix); otherwise `null`. A list of the wrong shape (a `start` that is not a number, two annotations with one id) still throws.
+Your own edits can do the same with `updateAnnotationsIfValid(store, fn)` from `@waveform-playlist/core`: one `update`, unless the list `fn` returns breaks a rule. Then nothing changes and it returns the rule broken (an `AnnotationProblem`; `annotationProblemMessage(problem)` is the sentence above without the prefix and without " The change is refused."); otherwise `null`. A list of the wrong shape (a `start` that is not a number, two annotations with one id) still throws, checked before the rules.
+
+**Check your annotations where they come from.** Data from a file, a server or a tool that generates it reaches the store only through the initial list and `set`, which throw a `TypeError` on a list that breaks a rule. Check it where you load it, before it gets there, so the store never sees an overlap and your app can say which annotation is wrong. `annotationEntryProblem(held, annotation)` from `@waveform-playlist/core` is the store's own rule for one annotation against a valid list, so checking each annotation against the ones before it finds the first problem of a whole list, in any order:
+
+```ts
+import { annotationEntryProblem, annotationProblemMessage } from '@waveform-playlist/core';
+import type { AnnotationData } from '@waveform-playlist/core';
+
+function firstAnnotationProblem(list: readonly AnnotationData[]): string | null {
+  const held: AnnotationData[] = [];
+  for (const annotation of list) {
+    const problem = annotationEntryProblem(held, annotation);
+    if (problem) return annotationProblemMessage(problem);
+    held.push(annotation);
+  }
+  return null;
+}
+```
+
+It checks the rules of a list (one kind, no annotation ending before it starts, no overlap), not the shape: times that are not numbers and two annotations with one id are the store's `TypeError` still.
 
 ## The Annotation Store
 
@@ -328,7 +347,7 @@ const { activeAnnotationId, playingAnnotationId } = useActiveAnnotation();
 ```
 
 - **`activeAnnotationId` is the selection.** The user writes it (a click on a box or a list row, the selection keys) and so does your code (`setActiveAnnotationId(id)` from `usePlaybackControls()`). Playback never changes it. Stop, the end of the audio or the timeline, `seekTo` and `setSelection` leave it as it is. Under `MediaElementProvider`, new audio (another `source` or `waveformData`) sets it to `null`. It always names an annotation the store holds: it becomes `null` when that annotation leaves the store, follows it through the store's `rename`, and an id given to `setActiveAnnotationId` that the store does not hold (judged when the provider renders, so the same batch as the `set` that adds it is fine) is ignored, as if the call had not been made.
-- **`playingAnnotationId` is the annotation the playhead is in while playing** (`start <= time < end`; with annotations that overlap, the first one in list order). It is `null` in a gap between annotations, it is kept on pause, and it is `null` once playback stops (Stop, playback ending by itself, and under `WebAudioProvider` a start that throws or an engine that cannot be rebuilt during playback). Only playback writes it: there is no setter. The frames of a running play work it out, so a seek while paused does not move it until playback runs again. Under `MediaElementProvider`, a player replaced for the same audio (the track renamed, for example) stops playback and leaves it as a pause does.
+- **`playingAnnotationId` is the annotation the playhead is in while playing** (`start <= time < end`). It is `null` in a gap between annotations, it is kept on pause, and it is `null` once playback stops (Stop, playback ending by itself, and under `WebAudioProvider` a start that throws or an engine that cannot be rebuilt during playback). Only playback writes it: there is no setter. The frames of a running play work it out, so a seek while paused does not move it until playback runs again. Under `MediaElementProvider`, a player replaced for the same audio (the track renamed, for example) stops playback and leaves it as a pause does.
 
 The boxes and the list draw both. The selected box and row have the active look. The playing box and row have `aria-current="true"` and, when they are not also the selected ones, a lighter look of their own; a box or row that is both shows the selected look. The colours are theme keys, see [Styling Annotations](#styling-annotations).
 

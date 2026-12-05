@@ -4,6 +4,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { cleanup, renderHook } from '@testing-library/react';
 import { createAnnotationStore } from '@waveform-playlist/core';
+import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
 
 const ANNOTATIONS = [
@@ -82,5 +83,37 @@ describe('useAnnotationKeyboardControls: the keys that apply now', () => {
     expect(keys()).toEqual([...SELECTION, ...WITH_ONE_SELECTED]);
     expect(press('ArrowDown').defaultPrevented).toBe(false);
     expect(onActiveAnnotationChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('useAnnotationKeyboardControls: a boundary key the rules refuse (#960)', () => {
+  it('changes nothing and warns, instead of throwing out of the key handler', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // An app's own store that does not check its list: this one mixes a
+    // tick-based annotation with a seconds-based one, which no edit can mend.
+    let list: readonly AnnotationData[] = [
+      { id: 'a', start: 0, end: 1, lines: ['one'] },
+      { id: 'b', start: 1, end: 2, startTick: 960, endTick: 1920, lines: ['two'] },
+    ];
+    const update = vi.fn((fn: (c: readonly AnnotationData[]) => readonly AnnotationData[]) => {
+      list = fn(list);
+    });
+    const store = {
+      getAnnotations: () => list,
+      subscribe: () => () => {},
+      set: (next: readonly AnnotationData[]) => {
+        list = next;
+      },
+      update,
+    } as unknown as AnnotationStore;
+    const before = list;
+    setup({ store, activeAnnotationId: 'b' });
+    expect(() => press('}')).not.toThrow();
+    expect(list).toBe(before);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toMatch(
+      /^\[waveform-playlist\] .* The change is refused\.$/
+    );
+    warn.mockRestore();
   });
 });

@@ -225,7 +225,7 @@ interface ActiveAnnotationContextValue {
 ```
 
 - `activeAnnotationId` is written by a click on a box or a list row (`playAnnotation`), the selection keys of `<KeyboardShortcuts annotations>` and `setActiveAnnotationId`. Stop, the end of the audio or the timeline, a bounded play reaching its end, `seekTo` and `setSelection` leave it. Under `MediaElementProvider` new audio (another `source` or `waveformData`) sets both values to `null`. When the selected annotation leaves the store (removed, its id changed by `set` or `update`, another store), it becomes `null`; after the store's `rename(from, to)` (what the editable list's id edit calls) it is the new id. `setActiveAnnotationId(id)` is judged at the provider's next render: a call in the same batch as the change that adds the id is taken, and an id the store does not hold then is ignored, as if the call had not been made (a warning in development), as `<daw-annotation-track>` ignores one.
-- `playingAnnotationId`: with annotations that overlap, the first one in list order that holds the playhead. There is no setter.
+- `playingAnnotationId`: the annotation that holds the playhead (`start <= time < end`). There is no setter.
 - With continuous play off, a play ends at an annotation's end only when it is a play of that annotation: `playAnnotation(annotation)`, or Enter in `<KeyboardShortcuts annotations>`. A plain play (`play()`, `play(start)`, `play(start, duration)`) is never cut at an annotation's end, with or without a selected annotation. A play of an annotation that is paused and resumed from the cursor (`play()`, or `play(cursor)`, which the Play button and Space call when no range is highlighted) is still that play: it ends at the annotation's end, and the cursor returns to where the play of the annotation began. A play from another position or with a duration is plain. A Stop, a `seekTo` or a `setSelection`, during it or while it is paused, ends the play of the annotation, and continuous play switched on while it is running takes its end away for the rest of the play.
 - The box and the row of the playing annotation carry `aria-current="true"`. The selected look is the active colours; a playing box or row that is not selected has a lighter look (theme keys `annotationBoxPlayingBackground`, `annotationTextItemPlayingBackground`, both optional); one that is both shows the selected look.
 - Coming from one value for both: [upgrade guide](./react/upgrading.md#the-annotation-selection-and-the-playing-annotation-are-two-values).
@@ -1037,8 +1037,9 @@ Both providers take the store as their `annotationStore` prop (#867). It is the 
 ```typescript
 interface AnnotationStore {
   /** The current annotations, in time order (by `startTick` in a tick-based
-   *  list, else by `start`; annotations that start together keep the order
-   *  they were given in). The same array until a change. Never write to it:
+   *  list, else by `start`; among annotations that start together, by end,
+   *  so a zero-length one comes first; equal ones keep the order they were
+   *  given in: `compareAnnotationOrder`). The same array until a change. Never write to it:
    *  outside production builds it is frozen. */
   getAnnotations(): readonly AnnotationData[];
   /** Be told after every change, with what it was (`renamed` is empty for `set` and `update`).
@@ -1107,7 +1108,8 @@ type AnnotationProblem =
 /** One `update` of `store`, unless the list `fn` returns breaks a rule of a
  *  list (one kind, none ending before it starts, no overlap): then nothing
  *  changes and the rule broken is returned; else null. A list of the wrong
- *  shape still throws, as a throw from `beforeChange` does. The editors' own
+ *  shape (not an array, a time that is not a number, two annotations with one
+ *  id) still throws, checked before the rules, as a throw from `beforeChange` does. The editors' own
  *  edits write through it and warn with the problem. */
 function updateAnnotationsIfValid(
   store: Pick<AnnotationStore, 'update'>,
@@ -1118,6 +1120,12 @@ function updateAnnotationsIfValid(
 function isTickBasedAnnotation(a: { startTick?: number | null; endTick?: number | null }): boolean;
 /** The start an annotation is ordered by: its start tick when tick-based, else its start. */
 function annotationOrderKey(a: Pick<AnnotationData, 'start' | 'end' | 'startTick' | 'endTick'>): number;
+/** The store's order: by `annotationOrderKey`, then by the end (end tick when
+ *  tick-based), so a zero-length annotation comes before one that starts with it. */
+function compareAnnotationOrder(
+  a: Pick<AnnotationData, 'start' | 'end' | 'startTick' | 'endTick'>,
+  b: Pick<AnnotationData, 'start' | 'end' | 'startTick' | 'endTick'>
+): number;
 /** The rule `candidate` would break if added to `held` (a list that follows
  *  the rules), or null. Mixed is reported before an overlap. */
 function annotationEntryProblem(
@@ -1169,7 +1177,7 @@ function useCreateAnnotationStore(
 function useStoredAnnotations(store: AnnotationStore): readonly AnnotationData[];
 ```
 
-- Validation, in every build: the initial list, `set`, `update`'s result and `beforeChange`'s result, each put in time order first. Every annotation needs finite numeric `start` and `end` (and finite ticks, when given); ids are unique; the list is all tick-based (both ticks) or all seconds-based; no annotation ends before it starts (equal is allowed); no two overlap (touching is fine). A tick-based list is judged on its ticks, a seconds-based one on the clip-time grid (an end of `0.1 + 0.2` touches a start of `0.3`). Otherwise a `TypeError` (`[waveform-playlist] Invalid annotations: ` and `annotation "<id>" needs numeric start and end (got <type> and <type>). …`, `two annotations have the id "<id>".`, or the sentence of `annotationProblemMessage`) and the store keeps its value.
+- Validation, in every build: the initial list, `set`, `update`'s result and `beforeChange`'s result, each put in time order first. Every annotation needs finite numeric `start` and `end` (and finite ticks, when given); ids are unique; the list is all tick-based (both ticks) or all seconds-based; no annotation ends before it starts (equal is allowed); no two overlap (touching is fine). A tick-based list is judged on its ticks, a seconds-based one on the clip-time grid (an end of `0.1 + 0.2` touches a start of `0.3`). Otherwise a `TypeError` (`[waveform-playlist] Invalid annotations: ` and `annotation "<id>" needs numeric start and end (got <type> and <type>). …`, `two annotations have the id "<id>".`, `annotation "<id>" has a startTick or endTick that is not a number.`, or the sentence of `annotationProblemMessage`) and the store keeps its value.
 - The library's own edits that would break a rule (Escape or a preview release after the app added an annotation where the drag's bounds go, an `AnnotationList` action button) change nothing and warn, every build: `[waveform-playlist] <annotationProblemMessage> The change is refused.` A drag move is computed over the current list and keeps the rules.
 - In a development build (`process.env.NODE_ENV` is not `'production'`, unset included; with no `process` at all nothing is frozen) the list, each annotation and its `lines` are frozen, including the objects passed in: an array write (`annotations.sort()`) throws in any code, a field assignment throws in strict code (every module). Copy first: `[...list].sort(…)`.
 - Subscribers are told synchronously after a change; one that throws is warned about and the others are still told.

@@ -1,5 +1,4 @@
 /** Pure list helpers of `TrackAnnotations`. Internal. */
-import { annotationOrderKey } from '@waveform-playlist/core';
 import type { AnnotationData } from '@waveform-playlist/core';
 
 /** An annotation's lines from its text: trimmed and split at newlines; `['']` for no text. */
@@ -42,14 +41,9 @@ export function applyRequest(a: AnnotationData, change: AnnotationRequest): Anno
 }
 
 /**
- * A new array in time order (stable), as the store keeps it: by start tick in a
- * tick-based list, by start otherwise (core's `annotationOrderKey`).
+ * `list` with the annotation of `id` replaced by `fn(it)`, in place; `list`
+ * when unchanged. Not sorted: the store puts every list it takes in time order.
  */
-export function sortByStart(list: readonly AnnotationData[]): AnnotationData[] {
-  return [...list].sort((a, b) => annotationOrderKey(a) - annotationOrderKey(b));
-}
-
-/** `list` with the annotation of `id` replaced by `fn(it)`, sorted; `list` when unchanged. */
 export function replaceById(
   list: readonly AnnotationData[],
   id: string,
@@ -59,7 +53,7 @@ export function replaceById(
   if (index < 0) return list;
   const replaced = fn(list[index]);
   if (replaced === list[index]) return list;
-  return sortByStart(list.map((a, i) => (i === index ? replaced : a)));
+  return list.map((a, i) => (i === index ? replaced : a));
 }
 
 /** A fresh, mutable copy (`track.annotations`, the select event's detail). */

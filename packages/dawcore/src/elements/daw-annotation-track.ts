@@ -142,7 +142,7 @@ export class DawAnnotationTrackElement extends LitElement {
     return this._owner.view;
   }
 
-  /** The annotations in start order, as fresh mutable copies. */
+  /** The annotations in time order (by start tick in a tick-based track), as fresh mutable copies. */
   get annotations(): AnnotationData[] {
     return this._owner.list().map(copyAnnotation);
   }

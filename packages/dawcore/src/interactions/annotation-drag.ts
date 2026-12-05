@@ -5,11 +5,16 @@ import {
   updateAnnotationBoundaries,
   isTickBasedAnnotation as isTickBased,
 } from '@waveform-playlist/core';
-import type { AnnotationData, SnapTo, MeterEntry } from '@waveform-playlist/core';
+import type {
+  AnnotationData,
+  AnnotationProblem,
+  SnapTo,
+  MeterEntry,
+} from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import { edgeChangedIds, mergeBoundaryEdges, tickSpaceData } from '../annotations/boundary-merge';
 import type { EdgeConverters, EdgeUnit } from '../annotations/boundary-merge';
-import { trackOwner } from '../annotations/track-annotations';
+import { trackOwner, warnRefusedWrite } from '../annotations/track-annotations';
 import { DRAG_THRESHOLD } from './constants';
 
 export interface AnnotationDragHost {
@@ -43,16 +48,25 @@ interface DragState {
   annotationId: string;
   /** The store's list at drag start (store units): edges put back from here. */
   origin: readonly AnnotationData[];
-  /** The ids whose edges this drag has moved: each move and the cancel write them. */
+  /** The ids whose edges a write of this drag has moved: each move and the cancel write them. */
   touched: ReadonlySet<string>;
+  /** A refused write of this drag has warned: the drag warns once, not on every move. */
+  warned: boolean;
   /** The dragged edge at drag start: its seconds, and its tick when the
    *  annotation was tick-based (boundary drags). */
   edgeStart: { seconds: number; tick: number | null };
 }
 
 /** True when `test` holds for an id of the store's list at drag start (the dragged id included). */
-function inSnapshot(drag: DragState, test: (id: string) => boolean): boolean {
+function inOrigin(drag: DragState, test: (id: string) => boolean): boolean {
   return drag.origin.some((a) => test(a.id));
+}
+
+/** The track's refusal warning, for the first refused write of `drag` only. */
+function warnOncePerDrag(drag: DragState, problem: AnnotationProblem): void {
+  if (drag.warned) return;
+  drag.warned = true;
+  warnRefusedWrite(problem);
 }
 
 /** The edge at drag start: its seconds, and its tick when the annotation is tick-based. */
@@ -96,8 +110,8 @@ function rekeyed(drag: DragState, renamed: ReadonlyMap<string, string>): DragSta
  * click-to-select+seek, cancel-restores. Every move is one write to the
  * track's store (#983): core boundary math over the store's current list,
  * merged into it by `mergeBoundaryEdges`, so a page's request during the
- * drag is kept and an annotation it added stops the edge (as in React). Wired by <daw-editor> as the renderLanes
- * pointerdown callback.
+ * drag is kept and an annotation it added stops the edge (as in React).
+ * Wired by <daw-editor> as the renderLanes pointerdown callback.
  */
 export class AnnotationDragHandler {
   private _host: AnnotationDragHost;
@@ -146,6 +160,7 @@ export class AnnotationDragHandler {
       annotationId,
       origin,
       touched: new Set(),
+      warned: false,
       edgeStart: edgeAtStart(origin[index], edge ?? 'start'),
     };
     drag.unsubscribe = this._watchIds(drag);
@@ -172,13 +187,13 @@ export class AnnotationDragHandler {
   private _watchIds(drag: DragState): () => void {
     const owner = trackOwner(drag.track);
     const offRemove = owner.onBeforeRemove((ids) => {
-      if (this._drag === drag && inSnapshot(drag, (id) => ids.has(id))) {
+      if (this._drag === drag && inOrigin(drag, (id) => ids.has(id))) {
         this._restoreAndTeardown(drag);
       }
     });
     const offIds = owner.onIdsChanged((change) => {
       const changed = (id: string) => change.renamed.has(id) || change.removed.has(id);
-      if (this._drag === drag && inSnapshot(drag, changed)) {
+      if (this._drag === drag && inOrigin(drag, changed)) {
         this._restoreAndTeardown(rekeyed(drag, change.renamed));
       }
     });
@@ -215,28 +230,35 @@ export class AnnotationDragHandler {
   private _move(drag: DragState, edge: 'start' | 'end', deltaPx: number): void {
     const maxSeconds = this._host._annotationClampDuration;
     const convert = this._convert;
-    trackOwner(drag.track).write((current) => {
-      const index = current.findIndex((a) => a.id === drag.annotationId);
-      if (index === -1) return current;
-      const unit: EdgeUnit = isTickBased(current[index]) ? 'ticks' : 'seconds';
-      const base = unit === 'ticks' ? current.map(tickSpaceData) : current;
-      const results =
-        unit === 'ticks'
-          ? this._tickResults(drag, edge, base, index, deltaPx)
-          : this._secondsResults(drag, edge, base, index, deltaPx);
-      drag.touched = new Set([...drag.touched, ...edgeChangedIds(base, results)]);
-      return mergeBoundaryEdges({
-        current,
-        base,
-        results,
-        draggedId: drag.annotationId,
-        draggedEdge: edge,
-        unit,
-        convert,
-        maxSeconds,
-        origin: drag.origin,
-      });
-    });
+    let moved: readonly string[] = [];
+    const problem = trackOwner(drag.track).write(
+      (current) => {
+        const index = current.findIndex((a) => a.id === drag.annotationId);
+        if (index === -1) return current;
+        const unit: EdgeUnit = isTickBased(current[index]) ? 'ticks' : 'seconds';
+        const base = unit === 'ticks' ? current.map(tickSpaceData) : current;
+        const results =
+          unit === 'ticks'
+            ? this._tickResults(drag, edge, base, index, deltaPx)
+            : this._secondsResults(drag, edge, base, index, deltaPx);
+        moved = edgeChangedIds(base, results);
+        return mergeBoundaryEdges({
+          current,
+          base,
+          results,
+          draggedId: drag.annotationId,
+          draggedEdge: edge,
+          unit,
+          convert,
+          maxSeconds,
+          origin: drag.origin,
+        });
+      },
+      (refused) => warnOncePerDrag(drag, refused)
+    );
+    // Only a write that landed moved anything: a refused one leaves the
+    // annotations, and so what the cancel puts back, as they were.
+    if (!problem) drag.touched = new Set([...drag.touched, ...moved]);
   }
 
   /** Core boundary math in tick space over `base` (the current list's ticks). */
@@ -311,12 +333,15 @@ export class AnnotationDragHandler {
    */
   private _restore(drag: DragState): void {
     const before = new Map(drag.origin.map((a) => [a.id, a]));
-    trackOwner(drag.track).write((current) => {
-      const next = current.map((a) =>
-        drag.touched.has(a.id) ? restoredEdges(a, before.get(a.id)) : a
-      );
-      return next.some((a, i) => a !== current[i]) ? next : current;
-    });
+    trackOwner(drag.track).write(
+      (current) => {
+        const next = current.map((a) =>
+          drag.touched.has(a.id) ? restoredEdges(a, before.get(a.id)) : a
+        );
+        return next.some((a, i) => a !== current[i]) ? next : current;
+      },
+      (refused) => warnOncePerDrag(drag, refused)
+    );
   }
 
   _onPointerUp = (e: PointerEvent): void => {

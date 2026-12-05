@@ -1,4 +1,4 @@
-import { annotationEntryProblem, annotationOrderKey } from '@waveform-playlist/core';
+import { annotationEntryProblem, compareAnnotationOrder } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationProblem } from '@waveform-playlist/core';
 import { finalId, resolveRekeys } from './rekeys';
 import type { Slot } from './rekeys';
@@ -34,7 +34,7 @@ export interface ReconcileInput<E> {
 }
 
 export interface ReconcileResult<E> {
-  /** In time order (core's `annotationOrderKey`, stable), a new array; `current` itself when nothing changed. */
+  /** In time order (core's `compareAnnotationOrder`, stable), a new array; `current` itself when nothing changed. */
   next: readonly AnnotationData[];
   links: Map<E, string>;
   /** Old id → new id, for the re-keys that were applied. */
@@ -209,9 +209,11 @@ function enterChildren<E>(
     }
     const problem = annotationEntryProblem(held, data);
     if (problem) {
-      if (input.mode === 'judge')
+      if (input.mode === 'judge') {
         entered.refused.push({ element, id: data.id, reason: { problem } });
-      else entered.waiting.push(element);
+      } else {
+        entered.waiting.push(element);
+      }
       continue;
     }
     holders.set(data.id, { element });
@@ -238,5 +240,5 @@ function buildNext<E>(
   const kept = slots.map((s) =>
     accepted.has(s) ? { ...s.annotation, id: s.wanted } : s.annotation
   );
-  return [...kept, ...entries].sort((a, b) => annotationOrderKey(a) - annotationOrderKey(b));
+  return [...kept, ...entries].sort(compareAnnotationOrder);
 }

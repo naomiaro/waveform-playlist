@@ -44,7 +44,8 @@ export function edgeChangedIds(
 interface MergeBoundaryArgs {
   /** The store's list now. */
   current: readonly AnnotationData[];
-  /** `current` in `unit` (tick space for 'ticks'): what `results` were computed over. */
+  /** The list `results` were computed over, in `unit` (tick space for 'ticks'):
+   *  `current` for a drag move, the list read before the write for a boundary key. */
   base: readonly AnnotationData[];
   /** The core's boundary math over `base`, in `unit`. */
   results: readonly AnnotationData[];
@@ -101,41 +102,35 @@ function movedEdges(lookup: Lookup): Map<string, EdgeFields> {
 /** The first whole tick near `t` whose seconds `fits`: the nearest one, then
  *  the other side, then one further each way (a float conversion can put an
  *  exact tick one ulp across a bound); undefined when none fits. */
-function pickTick(
-  t: number,
-  fits: (seconds: number) => boolean,
-  toSeconds: (tick: number) => number
-): number | undefined {
+function pickTick(t: number, fits: (tick: number) => boolean): number | undefined {
   const floor = Math.floor(t);
   const ceil = Math.ceil(t);
-  return [Math.round(t), floor, ceil, floor - 1, ceil + 1].find((tick) => fits(toSeconds(tick)));
+  return [Math.round(t), floor, ceil, floor - 1, ceil + 1].find(fits);
 }
 
-/** [lo, hi] in seconds for the dragged edge: not past `ownLimit` (its own
+/** [lo, hi] in ticks for the dragged edge: not past `ownLimit` (its own
  *  other edge), not past `nbLimit` (the near edge of a neighbour it did not
  *  carry, the far edge of one it carried), and an end no later than
- *  max(maxSeconds, the core's result): the clamp takes back only what the
- *  rounding added (#748). */
+ *  max(maxTicks, the core's result): the clamp takes back only what the
+ *  rounding added (#748). In ticks, the unit the store judges a tick list in
+ *  (#960), so the choice holds whatever the seconds hold. */
 function edgeBounds(
   key: EdgeKey,
   ownLimit: number,
   nbLimit: number | undefined,
-  coreSeconds: number,
-  maxSeconds: number
+  coreTick: number,
+  maxTicks: number
 ): [number, number] {
   if (key === 'end') {
-    return [ownLimit, Math.min(nbLimit ?? Infinity, Math.max(maxSeconds, coreSeconds))];
+    return [ownLimit, Math.min(nbLimit ?? Infinity, Math.max(maxTicks, coreTick))];
   }
   return [nbLimit ?? -Infinity, ownLimit];
 }
 
-/** One edge's seconds: the merge's value when it moved, else the current one. */
-function edgeSeconds(
-  edges: ReadonlyMap<string, EdgeFields>,
-  a: AnnotationData,
-  key: EdgeKey
-): number {
-  return edges.get(a.id)?.[key] ?? a[key];
+/** One edge's tick: the merge's value when it moved, else the current one. */
+function edgeTick(edges: ReadonlyMap<string, EdgeFields>, a: AnnotationData, key: EdgeKey): number {
+  const tickKey = TICK_KEY[key];
+  return (edges.get(a.id)?.[tickKey] ?? a[tickKey]) as number;
 }
 
 /** `edges` without one edge of `id` (seconds and tick): that edge keeps its current value. */
@@ -189,14 +184,14 @@ function settleDraggedEdge(
   const carried = !!nb && !!nbWas && !!nbNow && nb[meetKey] !== nbWas[meetKey];
   if (result === was[key] && !carried) return edges;
 
-  const ownLimit = edgeSeconds(edges, dragged, meetKey);
-  const nbLimit = nbNow ? edgeSeconds(edges, nbNow, carried ? key : meetKey) : undefined;
-  const coreSeconds = args.convert.ticksToSeconds(result);
-  const [lo, hi] = edgeBounds(key, ownLimit, nbLimit, coreSeconds, args.maxSeconds);
+  const ownLimit = edgeTick(edges, dragged, meetKey);
+  const nbLimit = nbNow ? edgeTick(edges, nbNow, carried ? key : meetKey) : undefined;
+  const maxTicks =
+    args.maxSeconds === Infinity ? Infinity : args.convert.secondsToTicks(args.maxSeconds);
+  const [lo, hi] = edgeBounds(key, ownLimit, nbLimit, result, maxTicks);
   const nbFar = carried ? nbLimit : undefined;
-  const fits = (seconds: number) =>
-    seconds >= lo && seconds <= hi && seconds !== ownLimit && seconds !== nbFar;
-  const tick = pickTick(result, fits, args.convert.ticksToSeconds);
+  const fits = (tick: number) => tick >= lo && tick <= hi && tick !== ownLimit && tick !== nbFar;
+  const tick = pickTick(result, fits);
 
   if (tick === undefined) {
     const kept = withoutEdge(edges, args.draggedId, key);
@@ -223,8 +218,9 @@ function withEdges(a: AnnotationData, edges: EdgeFields | undefined): Annotation
 
 /**
  * Merge boundary-math results into the CURRENT list. `results` are the core's
- * math over `base`, which is `current` in `unit` (tick space for 'ticks', as
- * `tickSpaceData` builds it). Writes only the edges the results moved; every
+ * math over `base`, a list in `unit` (tick space for 'ticks', as
+ * `tickSpaceData` builds it): `current` itself for a drag move, the list read
+ * before the write's flush for a boundary key. Writes only the edges the results moved; every
  * other field and annotation is kept. A moved edge in a seconds run is the
  * result. In a ticks run it is a whole tick and its seconds (the seconds it
  * had in `origin` when it comes back to its tick there), and the dragged edge

@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { createAnnotationStore, updateAnnotationsIfValid } from '../annotations/store';
+import { updateAnnotationBoundaries } from '../annotations/boundaries';
 import {
   annotationEntryProblem,
   annotationListProblem,
@@ -133,14 +134,46 @@ describe('a tick-based list is judged on its ticks (#960)', () => {
 });
 
 describe('the store keeps its list in time order (#960)', () => {
-  it('sorts the initial list, set and update by start, stably', () => {
+  it('sorts the initial list, set and update by start, then by end, stably', () => {
     const store = createAnnotationStore([sec('c', 4, 5), sec('a', 0, 1), sec('z', 0, 0)]);
-    // a and z start together: they keep the order they were given in.
-    expect(ids(store.getAnnotations())).toEqual(['a', 'z', 'c']);
+    // a and z start together: z, of no length, comes first.
+    expect(ids(store.getAnnotations())).toEqual(['z', 'a', 'c']);
     store.set([sec('q', 9, 9), sec('p', 2, 3)]);
     expect(ids(store.getAnnotations())).toEqual(['p', 'q']);
     store.update((c) => [...c, sec('o', 0, 1)]);
     expect(ids(store.getAnnotations())).toEqual(['o', 'p', 'q']);
+  });
+
+  it('equal in start and end, annotations keep the order they were given in', () => {
+    const store = createAnnotationStore([sec('b', 1, 1), sec('a', 1, 1)]);
+    expect(ids(store.getAnnotations())).toEqual(['b', 'a']);
+    const ticks = createAnnotationStore([tick('y', 960, 1920, 9, 9), tick('x', 960, 960, 9, 9)]);
+    expect(ids(ticks.getAnnotations())).toEqual(['x', 'y']);
+  });
+
+  it('a zero-length annotation at the start of another does not stand in for its neighbours', () => {
+    // Given in the order where the boundary math, which takes neighbours by
+    // place, would see z as the neighbour of b's end.
+    const store = createAnnotationStore([sec('b', 2, 4), sec('z', 2, 2), sec('n', 6, 7)]);
+    const drag = (id: string, isDraggingStart: boolean, newTime: number) =>
+      store.update((c) =>
+        updateAnnotationBoundaries({
+          annotationIndex: c.findIndex((a) => a.id === id),
+          newTime,
+          isDraggingStart,
+          annotations: c,
+          duration: 100,
+          linkEndpoints: false,
+        })
+      );
+    drag('b', false, 5);
+    expect(store.getAnnotations().map((a) => [a.id, a.start, a.end])).toEqual([
+      ['z', 2, 2],
+      ['b', 2, 5],
+      ['n', 6, 7],
+    ]);
+    drag('z', true, 1);
+    expect(store.getAnnotations().map((a) => [a.id, a.start, a.end])[0]).toEqual(['z', 1, 2]);
   });
 
   it('keeps the array it was given when it is already in order', () => {
@@ -195,6 +228,16 @@ describe('updateAnnotationsIfValid refuses an edit that breaks a rule, without t
     expect(updateAnnotationsIfValid(store, (c) => c)).toBeNull();
     expect(listener).not.toHaveBeenCalled();
     expect(() => updateAnnotationsIfValid(store, () => [sec('a', NaN, 1)])).toThrow(TypeError);
+  });
+
+  it('checks the shape before the rules: a duplicate that also overlaps throws, naming the id', () => {
+    const store = createAnnotationStore([sec('a', 0, 1)]);
+    expect(() => updateAnnotationsIfValid(store, (c) => [...c, sec('a', 0, 1)])).toThrow(
+      /two annotations have the id "a"/
+    );
+    expect(() =>
+      updateAnnotationsIfValid(store, () => null as unknown as AnnotationData[])
+    ).toThrow(/expected an array/);
   });
 
   it("judges the list for an app's own store that does not check it", () => {

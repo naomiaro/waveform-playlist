@@ -33,6 +33,24 @@ export function annotationOrderKey(a: Edges): number {
   return isTickBasedAnnotation(a) ? (a.startTick as number) : a.start;
 }
 
+/**
+ * The time order of a list: by `annotationOrderKey`, and among annotations
+ * that start together by their end, so a zero-length annotation comes before
+ * the one that starts where it is. The boundary math takes an annotation's
+ * neighbours from its place in the list, so the one with a length must be
+ * last of those that start together: its end's neighbour is then the next
+ * annotation, not a zero-length one at its start. Equal keys keep their order
+ * when used with a stable sort.
+ */
+export function compareAnnotationOrder(a: Edges, b: Edges): number {
+  return annotationOrderKey(a) - annotationOrderKey(b) || annotationEndKey(a) - annotationEndKey(b);
+}
+
+/** The end an annotation is ordered by among those that start with it. */
+function annotationEndKey(a: Edges): number {
+  return isTickBasedAnnotation(a) ? (a.endTick as number) : a.end;
+}
+
 /** Both edges in the unit the annotation is judged in: ticks, or grid units of seconds. */
 function judgedEdges(a: Edges): readonly [number, number] {
   if (isTickBasedAnnotation(a)) return [a.startTick as number, a.endTick as number];
@@ -77,15 +95,15 @@ export function annotationEntryProblem(
 
 /**
  * The first rule `list` breaks, or null. `list` must be ordered by
- * `annotationOrderKey`. One pass: each annotation is compared with the one
+ * `compareAnnotationOrder` (by `annotationOrderKey` is enough). One pass: each annotation is compared with the one
  * that ends latest before it, which it overlaps whenever it overlaps any
  * earlier one.
  */
 export function annotationListProblem(list: readonly AnnotationData[]): AnnotationProblem | null {
   let latest: AnnotationData | undefined;
+  const first = list[0];
   for (const annotation of list) {
     if (endsBeforeStart(annotation)) return { rule: 'endsBeforeStart', annotation };
-    const first = list[0];
     if (isTickBasedAnnotation(first) !== isTickBasedAnnotation(annotation)) {
       return { rule: 'mixed', annotation, other: first };
     }

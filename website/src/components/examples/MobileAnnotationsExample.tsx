@@ -168,9 +168,6 @@ const mobileAnnotationActions = [
     action: (annotation: any) => {
       // Larger increment for touch; never past the annotation's own start.
       annotation.end -= Math.min(0.1, annotation.end - annotation.start);
-      if (annotation.begin !== undefined) {
-        annotation.begin = annotation.end.toString();
-      }
     }
   },
   {
@@ -180,9 +177,6 @@ const mobileAnnotationActions = [
       // Larger increment for touch; annotations may touch but not overlap.
       const next = annotations[i + 1];
       annotation.end += Math.min(0.1, next ? next.start - annotation.end : Infinity);
-      if (annotation.begin !== undefined) {
-        annotation.begin = annotation.end.toString();
-      }
     }
   },
 ];

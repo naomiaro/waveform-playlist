@@ -54,6 +54,14 @@ interface DragState {
    * to where it was, so the next write and Escape include it.
    */
   touched: Map<string, AnnotationBoundsChange>;
+  /**
+   * For each touched neighbour, the bounds the store held for it when the drag
+   * last wrote it (or, before any write, when the drag first moved it). A
+   * store that holds other bounds means the app moved it: the drag lets it go.
+   */
+  seen: Map<string, { start: number; end: number }>;
+  /** A refused write of this drag has warned: the drag warns once, not on every move. */
+  warned: boolean;
   draggedId: string;
   edge: 'start' | 'end';
   /** The dragged annotation's bounds when the drag began. */
@@ -64,18 +72,41 @@ interface DragState {
 /**
  * One write of the drag. A list that breaks a rule of a list (#960: an
  * annotation the app added where Escape puts an edge back, or under the
- * preview after the last move) changes nothing, with a warning. A move is
- * computed over the current list, so its result follows the rules.
+ * preview after the last move, or over the dragged annotation after the app
+ * moved it) changes nothing, with one warning per drag. Returns whether the
+ * write landed.
  */
 function writeDrag(
   drag: DragState,
   fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]
-): void {
+): boolean {
   const problem = updateAnnotationsIfValid(drag.store, fn);
-  if (!problem) return;
-  console.warn(
-    '[waveform-playlist] ' + annotationProblemMessage(problem) + ' The change is refused.'
-  );
+  if (!problem) return true;
+  if (!drag.warned) {
+    drag.warned = true;
+    console.warn(
+      '[waveform-playlist] ' + annotationProblemMessage(problem) + ' The change is refused.'
+    );
+  }
+  return false;
+}
+
+/**
+ * Lets go of every touched neighbour the app moved or removed since the drag
+ * last wrote it: the next move meets it where the app put it, and Escape and
+ * the release leave it there (a neighbour the app moved is met "from where it
+ * is now", maintainer, 2026-11-24). The dragged annotation stays touched.
+ */
+function releaseAppMoved(drag: DragState): void {
+  const now = new Map(drag.store.getAnnotations().map((a) => [a.id, a]));
+  for (const id of [...drag.touched.keys()]) {
+    if (id === drag.draggedId) continue;
+    const held = now.get(id);
+    const seen = drag.seen.get(id);
+    if (held && seen && held.start === seen.start && held.end === seen.end) continue;
+    drag.touched.delete(id);
+    drag.seen.delete(id);
+  }
 }
 
 /** The drag's touched bounds as a list of changes. */
@@ -202,6 +233,8 @@ export function useAnnotationDragHandlers({
           store: owner,
           snapshot,
           touched: new Map(),
+          seen: new Map(),
+          warned: false,
           draggedId: annotation.id,
           edge: data.edge,
           start: annotation.start,
@@ -234,6 +267,7 @@ export function useAnnotationDragHandlers({
       // dragged into a separated neighbour carries it along once they touch,
       // because the carried neighbour stays in `touched`). The dragged annotation is found
       // by id: an insert before it shifts its index.
+      releaseAppMoved(drag);
       const base = shownDuringDrag(drag);
       const annotationIndex = base.findIndex((a) => a.id === drag.draggedId);
       if (annotationIndex < 0) {
@@ -257,6 +291,9 @@ export function useAnnotationDragHandlers({
           was.start !== annotation.start ||
           was.end !== annotation.end
         ) {
+          if (!drag.touched.has(annotation.id)) {
+            drag.seen.set(annotation.id, { start: was.start, end: was.end });
+          }
           drag.touched.set(annotation.id, {
             id: annotation.id,
             start: annotation.start,
@@ -269,7 +306,11 @@ export function useAnnotationDragHandlers({
         preview.publish(updated);
       } else {
         const changes = touchedChanges(drag);
-        writeDrag(drag, (current) => applyAnnotationBounds(current, changes));
+        if (writeDrag(drag, (current) => applyAnnotationBounds(current, changes))) {
+          for (const change of changes) {
+            drag.seen.set(change.id, { start: change.start, end: change.end });
+          }
+        }
       }
     },
     [samplesPerPixel, sampleRate, duration, linkEndpoints, preview, abandon]
@@ -289,6 +330,7 @@ export function useAnnotationDragHandlers({
         // The moves were written as they happened; a cancelled drag takes
         // them all back, the neighbours it moved included.
         if (event.canceled) {
+          releaseAppMoved(drag);
           const restore = snapshotBounds(drag);
           writeDrag(drag, (current) => applyAnnotationBounds(current, restore));
         }
@@ -307,6 +349,7 @@ export function useAnnotationDragHandlers({
         // dragged annotation is gone, the release does nothing (#867).
         // The preview is cleared also when the app's rule throws.
         try {
+          releaseAppMoved(drag);
           const changes = touchedChanges(drag);
           writeDrag(drag, (current) =>
             current.some((a) => a.id === drag.draggedId)

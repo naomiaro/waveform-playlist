@@ -291,7 +291,8 @@ describe('reconcile', () => {
     const read = reconcile(input({ ...base, mode: 'read' }));
     expect(read.waiting).toEqual([n2, n4]);
     expect(read.refused).toEqual([]);
-    expect(ids(read.next)).toEqual(['a', 'b']);
+    // b (0–0) starts with a (0–1) and has no length, so it comes first.
+    expect(ids(read.next)).toEqual(['b', 'a']);
     expect(read.links.has(n2)).toBe(false);
 
     const judge = reconcile(input({ ...base, mode: 'judge' }));
@@ -300,7 +301,7 @@ describe('reconcile', () => {
       { element: n2, id: 'a', reason: { heldBy: n1 } },
       { element: n4, id: 'b', reason: { heldBy: n3 } },
     ]);
-    expect(ids(judge.next)).toEqual(['a', 'b']);
+    expect(ids(judge.next)).toEqual(['b', 'a']);
   });
 
   it('a detached element does not enter when its id is free', () => {
@@ -417,6 +418,18 @@ describe('reconcile', () => {
       })
     );
     expect(ids(result.next)).toEqual(['early', 'late']);
+  });
+
+  it('of annotations that start together, one of no length comes before one with a length (#960)', () => {
+    const [n1, n2] = [node('N1'), node('N2')];
+    const result = reconcile(
+      input({
+        current: [ann('b', 2, 4)],
+        links: new Map([[n1, 'b']]),
+        children: [child(n1, 'b'), child(n2, 'z', ann('z', 2, 2))],
+      })
+    );
+    expect(ids(result.next)).toEqual(['z', 'b']);
   });
 
   it('an entry that breaks a rule of the list waits in read mode and is refused in judge mode (#960)', () => {

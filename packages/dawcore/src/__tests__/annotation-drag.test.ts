@@ -400,6 +400,56 @@ describe('AnnotationDragHandler', () => {
     warn.mockRestore();
   });
 
+  // A move is computed over the current list, so a refusal is not reachable
+  // from markup alone: these stub the owner's write to run the move and then
+  // refuse it, as the store would for a list that breaks a rule.
+  function refuseWrites(t: { track: DawAnnotationTrackElement }) {
+    const owner = trackOwner(t.track);
+    return vi.spyOn(owner, 'write').mockImplementation((fn, onRefused) => {
+      const current = owner.list();
+      const next = fn(current);
+      const problem = { rule: 'endsBeforeStart' as const, annotation: next[0] ?? current[0] };
+      onRefused?.(problem);
+      return problem;
+    });
+  }
+
+  it('a drag warns once, however many of its writes are refused (#960)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const t = await trackWithLane('<daw-annotation id="b" start="3" end="5">B</daw-annotation>', [
+      ['b', 'end'],
+    ]);
+    handler.onPointerDown(fakePointer(t.boundary('b'), 500), t.track);
+    const refused = refuseWrites(t);
+    for (const px of [510, 520, 530]) handler._onPointerMove(fakePointer(t.boundary('b'), px));
+    handler._onPointerCancel(fakePointer(t.boundary('b'), 530));
+    expect(refused).toHaveBeenCalledTimes(3);
+    expect(warn).toHaveBeenCalledTimes(1);
+    refused.mockRestore();
+    warn.mockRestore();
+  });
+
+  it('a refused move touches nothing: the cancel leaves a neighbour as the page set it (#960)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const t = await trackWithLane(
+      '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
+        '<daw-annotation id="b" start="3" end="5">B</daw-annotation>',
+      [['a', 'end']]
+    );
+    t.track.linkEndpoints = true;
+    handler.onPointerDown(fakePointer(t.boundary('a'), 300), t.track);
+    // This move would carry b's start along, had it landed.
+    const refused = refuseWrites(t);
+    handler._onPointerMove(fakePointer(t.boundary('a'), 350));
+    refused.mockRestore();
+    expect(t.data('b')).toMatchObject({ start: 3, end: 5 });
+    t.element('b').end = 6;
+    handler._onPointerCancel(fakePointer(t.boundary('a'), 350));
+    expect(t.data('a')).toMatchObject({ start: 1, end: 3 });
+    expect(t.data('b')).toMatchObject({ start: 3, end: 6 });
+    warn.mockRestore();
+  });
+
   it('a page text change during a drag survives the next move and the cancel', async () => {
     const t = await trackWithLane(
       '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +

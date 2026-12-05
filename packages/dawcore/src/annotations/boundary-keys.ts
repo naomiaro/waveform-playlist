@@ -6,10 +6,10 @@
 import {
   ANNOTATION_LINK_THRESHOLD_TICKS,
   annotationMinDurationTicks,
+  isTickBasedAnnotation as isTickBased,
   updateAnnotationBoundaries,
 } from '@waveform-playlist/core';
 import type { AnnotationData } from '@waveform-playlist/core';
-import { isTickBasedAnnotation as isTickBased } from '@waveform-playlist/core';
 import { edgeChangedIds, mergeBoundaryEdges, tickSpaceData } from './boundary-merge';
 import type { EdgeConverters, EdgeUnit } from './boundary-merge';
 import { withSeconds } from './seconds-sweep';

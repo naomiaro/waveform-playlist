@@ -41,7 +41,8 @@ interface BoundaryUnits {
  * elements, and exported for a custom annotation UI. Returns a NEW array;
  * never mutates inputs. Expects annotations in time order that do not
  * overlap; an overlapping list is invalid data (maintainer, #748), and an
- * out-of-order one is too (dawcore sorts its elements; React's store does not).
+ * out-of-order one is too (the annotation store keeps its list in time order,
+ * core's `compareAnnotationOrder`).
  *
  * A neighbour is a hard stop: a dragged edge stops at the neighbour's edge,
  * and the neighbour does not move (#748). With `linkEndpoints`, a neighbour
