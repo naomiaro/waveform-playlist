@@ -16,9 +16,10 @@
  *   - the listing fails (its errors are printed) or lists no test;
  *   - a spec opens `${baseURL}/examples/<page>` and `react` does not list
  *     the page, or every test of the spec carries a feature that does not
- *     list it; or a feature lists a page none of its specs opens.
+ *     list it; or a feature lists a page none of its specs opens. A spec
+ *     whose text reads `AREAS.react.routes` opens every page `react` lists.
  *
- * What it cannot see: a route built from a variable
+ * What it cannot see: any other route built from a variable
  * (`/examples/${route}`), and which test of a spec with mixed tags opens
  * which page. A route missing from an area costs its tests the page's
  * first compile.
@@ -125,7 +126,15 @@ export function findProblems(tests, table) {
   ];
 }
 
-const routesOpened = (text) => [...new Set([...text.matchAll(ROUTE_LITERAL)].map((m) => m[1]))];
+/** What a spec that loops over every React page reads (`e2e/axe.spec.ts`). */
+const ALL_REACT_ROUTES = 'AREAS.react.routes';
+
+const routesOpened = (text, areas) => [
+  ...new Set([
+    ...[...text.matchAll(ROUTE_LITERAL)].map((m) => m[1]),
+    ...(text.includes(ALL_REACT_ROUTES) ? areas.react.routes : []),
+  ]),
+];
 
 function fileProblems(file, fileTests, text, { areas, surfaces }) {
   const wrongSurface = surfaces
@@ -142,7 +151,7 @@ function fileProblems(file, fileTests, text, { areas, surfaces }) {
       (name) => !surfaces.includes(name) && fileTests.every((test) => test.tags.includes(name))
     ),
   ];
-  const unlisted = routesOpened(text).flatMap((route) =>
+  const unlisted = routesOpened(text, areas).flatMap((route) =>
     mustList
       .filter((name) => !areas[name].routes.includes(route))
       .map(
@@ -154,7 +163,7 @@ function fileProblems(file, fileTests, text, { areas, surfaces }) {
 
 function unopenedRoutes(name, tests, sources, { areas }) {
   const files = [...new Set(tests.filter((test) => test.tags.includes(name)).map((t) => t.file))];
-  const opened = new Set(files.flatMap((file) => routesOpened(sources[file] ?? '')));
+  const opened = new Set(files.flatMap((file) => routesOpened(sources[file] ?? '', areas)));
   return areas[name].routes
     .filter((route) => !opened.has(route))
     .map(

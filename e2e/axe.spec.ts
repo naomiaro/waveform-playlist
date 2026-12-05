@@ -1,12 +1,14 @@
 /**
- * axe-core on every example page (WCAG 2.2 AA and axe's best practices).
+ * axe-core on the example pages (WCAG 2.2 AA and axe's best practices).
  *
- * Every React example page (the routes of `react` in `e2e/areas.ts`) in the
- * light and the dark colour scheme, and every page of the dawcore-native
- * example (its `*.html` files, fixtures left out; one scheme: those pages do
- * not follow it). A test fails on a violation that no entry of
- * `e2e/axe-known.ts` matches, and on an entry that matches nothing on a page
- * it names, so the list shrinks with each fixed issue.
+ * Every Docusaurus example page listed in `react`'s routes of `e2e/areas.ts`,
+ * in the light and the dark colour scheme, and every page of the
+ * dawcore-native example (its `*.html` files, fixtures left out; one scheme:
+ * those pages do not follow it). The examples on other dev servers
+ * (dawcore-tone, dawcore-wam, react-starter, media-element-player) are not
+ * scanned. A test fails on a violation that no entry of `e2e/axe-known.ts`
+ * matches, and on an entry, or one of its selectors or colour pairs, that
+ * matches nothing on a page it names, so the list shrinks with each fix.
  *
  * Only violations count. Results axe cannot decide ("needs review": colour
  * over an image, `aria-grabbed`) are for a person. A clean run is not an
@@ -14,16 +16,15 @@
  * alone, no drag without an alternative and no missing announcement (skill
  * `accessibility`).
  *
- * The pages come from lists, so `scripts/e2e/check-areas.mjs` does not see
- * which routes this spec opens; the `accessibility` area does not list them,
- * and an `E2E_AREA=accessibility` run pays each page's first compile here.
+ * The page axe reads depends on the browser: Playwright's Desktop Chrome
+ * device reports Windows, which decides what the docs search hint shows.
  */
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type Page } from '@playwright/test';
 import { readdirSync } from 'fs';
 import { join } from 'path';
 import { AREAS } from './areas';
-import { KNOWN, type KnownViolation, type PageName } from './axe-known';
+import { KNOWN, type KnownViolation, type PageName, type Surface } from './axe-known';
 
 const REACT_TAGS = { tag: ['@react', '@accessibility'] };
 const WEBCOMPONENTS_TAGS = { tag: ['@webcomponents', '@accessibility'] };
@@ -35,92 +36,128 @@ const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-
 
 /** Time for what loading leaves behind (fonts, the last layout) before axe reads the page. */
 const SETTLE_MS = 1500;
-const READY_TIMEOUT_MS = 60_000;
-const PAGE_TEST_TIMEOUT_MS = 180_000;
+/** As long as global-setup's warm-up: a page this run did not warm compiles on first request. */
+const READY_TIMEOUT_MS = 180_000;
+const PAGE_TEST_TIMEOUT_MS = 420_000;
 
 const REACT_PAGES = AREAS.react.routes as readonly PageName[];
-/** React pages that start with no track, so no waveform reports "ready". */
+/** React pages that draw no waveform, editor or player until the user adds a track. */
 const EMPTY_ON_LOAD: readonly PageName[] = ['/examples/newtracks'];
 
 const DAWCORE_PAGES = readdirSync(join(__dirname, '..', 'examples', 'dawcore-native'))
   .filter((file) => file.endsWith('.html') && !file.endsWith('-fixture.html'))
   .sort() as PageName[];
 
-const surfaceOf = (page: PageName) => (page.endsWith('.html') ? 'webcomponents' : 'react');
+const surfaceOf = (page: PageName): Surface => (page.endsWith('.html') ? 'webcomponents' : 'react');
 
-// `'all' in` and not `Array.isArray`: TypeScript does not narrow a readonly array with the latter.
 const onPage = (entry: KnownViolation, page: PageName) =>
-  'all' in entry.pages ? entry.pages.all === surfaceOf(page) : entry.pages.includes(page);
+  'all' in entry.pages
+    ? entry.pages.all === surfaceOf(page) && !(entry.pages.except ?? []).includes(page)
+    : entry.pages.includes(page);
 
-// A page name the list holds that is not an example page is a typo: stop the listing (CI runs it).
-for (const entry of KNOWN) {
-  const unknown =
-    'all' in entry.pages
-      ? []
-      : entry.pages.filter((page) => !REACT_PAGES.includes(page) && !DAWCORE_PAGES.includes(page));
-  if (unknown.length > 0) {
-    throw new Error(
-      `e2e/axe-known.ts: ${entry.rule} (#${entry.issue}) names pages that do not exist: ${unknown.join(', ')}`
-    );
+/** Mistakes in the list that would read as "fixed": stop the listing (CI runs it). */
+function checkList(): void {
+  const pages = new Set<PageName>([...REACT_PAGES, ...DAWCORE_PAGES]);
+  for (const entry of KNOWN) {
+    const named = 'all' in entry.pages ? (entry.pages.except ?? []) : entry.pages;
+    const problems = [
+      ...named
+        .filter((page) => !pages.has(page))
+        .map((page) => `names ${page}, which is not an example page`),
+      ...(entry.colors && entry.rule !== 'color-contrast'
+        ? ['has colors but is not color-contrast']
+        : []),
+      ...(entry.colors ?? [])
+        .flatMap((pair) => [pair.fg, pair.bg])
+        .filter((colour) => !/^#[0-9a-f]{6}$/.test(colour))
+        .map((colour) => `has colour ${colour}, which is not lowercase #rrggbb`),
+    ];
+    if (problems.length > 0) {
+      throw new Error(`e2e/axe-known.ts: ${entry.rule} (#${entry.issue}) ${problems.join('; ')}`);
+    }
   }
 }
+checkList();
 
-/** One failing node of one scan, with the entries of its rule on this page it matches. */
+/** One entry a failing node matched, with the selector alternatives and colour pairs it matched by. */
+interface Match {
+  entry: number;
+  selectors: number[];
+  pairs: number[];
+}
+
+/** One failing node of one scan. */
 interface Finding {
+  scheme: string;
   rule: string;
   help: string;
   target: string;
   html: string;
   summary: string;
-  matches: number[];
+  matches: Match[];
 }
 
 /**
- * Runs axe and matches each failing node against the entries of its rule
- * that name this page. The element is found again from axe's target (a path
- * through shadow roots for a shadow-DOM node) to test the selector.
+ * For each selector list, which alternatives the element at axe's target
+ * matches. The target is a path through shadow roots for a shadow-DOM node;
+ * a target inside an iframe (more than one item) matches nothing.
  */
-async function scan(page: Page, name: PageName): Promise<Finding[]> {
+function selectorHits(
+  page: Page,
+  target: unknown,
+  selectorLists: readonly (readonly string[])[]
+): Promise<boolean[][]> {
+  return page.evaluate(
+    ({ target, selectorLists }) => {
+      const items = target as (string | string[])[];
+      let element: Element | null = null;
+      if (items.length === 1) {
+        let root: Document | ShadowRoot | null = document;
+        for (const selector of Array.isArray(items[0]) ? items[0] : [items[0]]) {
+          element = root?.querySelector(selector) ?? null;
+          root = element?.shadowRoot ?? null;
+        }
+      }
+      return selectorLists.map((list) =>
+        list.map((selector) => !!element && element.matches(selector))
+      );
+    },
+    { target, selectorLists }
+  );
+}
+
+/** Runs axe and matches each failing node against the entries of its rule that name this page. */
+async function scan(page: Page, name: PageName, scheme: string): Promise<Finding[]> {
   const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
-  const candidates = KNOWN.map((entry, index) => ({ entry, index })).filter(({ entry }) =>
+  const onThisPage = KNOWN.map((entry, index) => ({ entry, index })).filter(({ entry }) =>
     onPage(entry, name)
   );
   const findings: Finding[] = [];
   for (const violation of results.violations) {
-    const entries = candidates.filter(({ entry }) => entry.rule === violation.id);
+    const candidates = onThisPage.filter(({ entry }) => entry.rule === violation.id);
     for (const node of violation.nodes) {
-      const data = [...node.any, ...node.all, ...node.none].find((check) => check.data)?.data as
+      const contrast = node.any.find((check) => check.id === 'color-contrast')?.data as
         | { fgColor?: string; bgColor?: string }
         | undefined;
-      const selectorHits = await page.evaluate(
-        ({ target, selectors }) => {
-          // One frame only: a target with several items is inside an iframe.
-          if (target.length !== 1) return selectors.map(() => false);
-          const path = Array.isArray(target[0]) ? target[0] : [target[0]];
-          let root: Document | ShadowRoot | null = document;
-          let element: Element | null = null;
-          for (const selector of path) {
-            element = root?.querySelector(selector) ?? null;
-            root = element?.shadowRoot ?? null;
-          }
-          return selectors.map((selector) => !!element && (!selector || element.matches(selector)));
-        },
-        {
-          target: node.target as unknown as (string | string[])[],
-          selectors: entries.map(({ entry }) => entry.selector ?? ''),
-        }
+      const hits = await selectorHits(
+        page,
+        node.target,
+        candidates.map(({ entry }) => entry.selectors ?? [])
       );
-      const matches = entries
-        .filter(({ entry }, i) => {
-          if (entry.selector && !selectorHits[i]) return false;
-          if (!entry.colors) return true;
-          return entry.colors.some(
-            (pair) =>
-              pair.fg === data?.fgColor?.toLowerCase() && pair.bg === data?.bgColor?.toLowerCase()
-          );
-        })
-        .map(({ index }) => index);
+      const matches = candidates.flatMap(({ entry, index }, i): Match[] => {
+        const selectors = hits[i].flatMap((hit, s) => (hit ? [s] : []));
+        const pairs = (entry.colors ?? []).flatMap((pair, p) =>
+          pair.fg === contrast?.fgColor?.toLowerCase() &&
+          pair.bg === contrast?.bgColor?.toLowerCase()
+            ? [p]
+            : []
+        );
+        if (entry.selectors && selectors.length === 0) return [];
+        if (entry.colors && pairs.length === 0) return [];
+        return [{ entry: index, selectors, pairs }];
+      });
       findings.push({
+        scheme,
         rule: violation.id,
         help: violation.helpUrl,
         target: JSON.stringify(node.target),
@@ -133,53 +170,102 @@ async function scan(page: Page, name: PageName): Promise<Finding[]> {
   return findings;
 }
 
-/** Fails on the findings no entry matches, then on the entries of this page nothing matched. */
-function expectOnlyKnown(name: PageName, findings: readonly (Finding & { scheme: string })[]) {
+/** The entries of this page, and the selectors and colour pairs of each, that nothing matched. */
+function unmatchedParts(name: PageName, findings: readonly Finding[]): string[] {
+  const all = findings.flatMap((finding) => finding.matches);
+  return KNOWN.flatMap((entry, index) => {
+    if (!onPage(entry, name)) return [];
+    const mine = all.filter((match) => match.entry === index);
+    const label = `${entry.rule} #${entry.issue}: ${entry.what}`;
+    if (mine.length === 0) {
+      const how =
+        'all' in entry.pages
+          ? `add ${name} to the entry's except`
+          : 'take this page out of the entry';
+      return [`${label} (${how}, or remove the entry)`];
+    }
+    const selectors = (entry.selectors ?? [])
+      .filter((_, s) => !mine.some((match) => match.selectors.includes(s)))
+      .map((selector) => `${label}: selector ${selector}`);
+    const pairs = (entry.colors ?? [])
+      .filter((_, p) => !mine.some((match) => match.pairs.includes(p)))
+      .map((pair) => `${label}: colours ${pair.fg} on ${pair.bg}`);
+    return [...selectors, ...pairs];
+  });
+}
+
+/** Reports the findings no entry matches and the parts of this page's entries nothing matched. */
+function expectOnlyKnown(name: PageName, findings: readonly Finding[]) {
   const unlisted = findings
     .filter((finding) => finding.matches.length === 0)
     .map(
       (f) => `${f.rule} (${f.scheme}) ${f.target}\n    ${f.html}\n    ${f.summary}\n    ${f.help}`
     );
-  expect(
-    unlisted,
-    `${name}: violations no entry of e2e/axe-known.ts matches. Fix them, or list them against their open issue.`
-  ).toEqual([]);
+  expect
+    .soft(
+      unlisted,
+      `${name}: violations no entry of e2e/axe-known.ts matches. Fix them, or list them against their open issue.`
+    )
+    .toEqual([]);
+  expect
+    .soft(
+      unmatchedParts(name, findings),
+      `${name}: entries of e2e/axe-known.ts, or parts of them, that match nothing here. If the issue fixed them, update the list.`
+    )
+    .toEqual([]);
+}
 
-  const matched = new Set(findings.flatMap((finding) => finding.matches));
-  const gone = KNOWN.map((entry, index) => ({ entry, index }))
-    .filter(({ entry, index }) => onPage(entry, name) && !matched.has(index))
-    .map(({ entry }) => `${entry.rule} #${entry.issue}: ${entry.what}`);
-  expect(
-    gone,
-    `${name}: entries of e2e/axe-known.ts that match nothing here. If the issue fixed them, take this page out of the entry (or remove the entry).`
-  ).toEqual([]);
+/**
+ * The page is drawn: no lazy example still shows its fallback, every
+ * waveform view is ready, every <daw-editor> holds its declared tracks with
+ * its sources settled, and every <daw-player> knows its duration.
+ */
+async function waitUntilDrawn(page: Page, expectContent: boolean): Promise<void> {
+  await page.waitForFunction(
+    (expectContent) => {
+      if (document.querySelector('[data-example-fallback]')) return false;
+      const views = [...document.querySelectorAll('[data-waveform-state]')];
+      const editors = [...document.querySelectorAll('daw-editor')] as unknown as {
+        engine?: unknown;
+        arrangement?: {
+          getTracks(): unknown[];
+          sources: { getSnapshot(): { isLoading: boolean } };
+        };
+        querySelectorAll(selector: string): NodeListOf<Element>;
+      }[];
+      const players = [...document.querySelectorAll('daw-player')] as unknown as {
+        duration: number;
+      }[];
+      if (expectContent && views.length + editors.length + players.length === 0) return false;
+      return (
+        views.every((view) => view.getAttribute('data-waveform-state') === 'ready') &&
+        editors.every(
+          (editor) =>
+            !!editor.engine &&
+            !!editor.arrangement &&
+            editor.arrangement.getTracks().length >= editor.querySelectorAll('daw-track').length &&
+            !editor.arrangement.sources.getSnapshot().isLoading
+        ) &&
+        players.every((player) => player.duration > 0)
+      );
+    },
+    expectContent,
+    { timeout: READY_TIMEOUT_MS }
+  );
+  await page.waitForTimeout(SETTLE_MS);
 }
 
 test.describe('axe on the React example pages', REACT_TAGS, () => {
   for (const name of REACT_PAGES) {
     test(`axe: ${name}`, async ({ page, baseURL }) => {
       test.setTimeout(PAGE_TEST_TIMEOUT_MS);
-      const findings: (Finding & { scheme: string })[] = [];
+      const findings: Finding[] = [];
       for (const scheme of ['light', 'dark'] as const) {
         // The site follows prefers-color-scheme (respectPrefersColorScheme), read on load.
         await page.emulateMedia({ colorScheme: scheme });
         await page.goto(`${baseURL}${name}`, { timeout: READY_TIMEOUT_MS });
-        await page.waitForSelector('h1', { timeout: READY_TIMEOUT_MS });
-        if (!EMPTY_ON_LOAD.includes(name)) {
-          await page.waitForFunction(
-            () => {
-              const views = [...document.querySelectorAll('[data-waveform-state]')];
-              return (
-                views.length > 0 &&
-                views.every((view) => view.getAttribute('data-waveform-state') === 'ready')
-              );
-            },
-            null,
-            { timeout: READY_TIMEOUT_MS }
-          );
-        }
-        await page.waitForTimeout(SETTLE_MS);
-        findings.push(...(await scan(page, name)).map((finding) => ({ ...finding, scheme })));
+        await waitUntilDrawn(page, !EMPTY_ON_LOAD.includes(name));
+        findings.push(...(await scan(page, name, scheme)));
       }
       expectOnlyKnown(name, findings);
     });
@@ -191,24 +277,9 @@ test.describe('axe on the dawcore-native example pages', WEBCOMPONENTS_TAGS, () 
     test(`axe: ${name}`, async ({ page }) => {
       test.setTimeout(PAGE_TEST_TIMEOUT_MS);
       await page.goto(`${DAWCORE_BASE}/${name}`, { timeout: READY_TIMEOUT_MS });
-      // Every editor on the page has an engine and has settled its sources.
-      await page.waitForFunction(
-        () =>
-          [...document.querySelectorAll('daw-editor')].every((node) => {
-            const editor = node as unknown as {
-              engine?: unknown;
-              _arrangement?: { sources: { getSnapshot(): { isLoading: boolean } } };
-            };
-            return (
-              !!editor.engine && editor._arrangement?.sources.getSnapshot().isLoading === false
-            );
-          }),
-        null,
-        { timeout: READY_TIMEOUT_MS }
-      );
-      await page.waitForTimeout(SETTLE_MS);
-      const findings = (await scan(page, name)).map((finding) => ({ ...finding, scheme: 'page' }));
-      expectOnlyKnown(name, findings);
+      // Some pages hold no editor or player (index, automation, metronome).
+      await waitUntilDrawn(page, false);
+      expectOnlyKnown(name, await scan(page, name, 'page'));
     });
   }
 });

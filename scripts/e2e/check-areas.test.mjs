@@ -201,6 +201,32 @@ test('a route of a feature that none of its specs opens is reported', () => {
   ]);
 });
 
+test('a spec that reads AREAS.react.routes opens every route react lists', () => {
+  const all = [
+    at(['react', 'midi'], 'a', 'all.spec.ts'),
+    at(['react', 'recording'], 'b', 'r.spec.ts'),
+    at(['webcomponents'], 'c', 'wc.spec.ts'),
+  ];
+  const src = {
+    'all.spec.ts': 'for (const r of AREAS.react.routes) goto(`${baseURL}${r}`)',
+    'r.spec.ts': 'goto(`${baseURL}/examples/recording`)',
+    'wc.spec.ts': WC_SRC,
+  };
+  // Every test of the spec carries midi, so midi must list every route react lists.
+  assert.deepEqual(findSourceProblems(all, src, table), [
+    'e2e/all.spec.ts opens /examples/recording, which the area midi does not list in e2e/areas.ts',
+  ]);
+  const wide = {
+    ...table,
+    areas: {
+      ...AREAS,
+      midi: { servers: ['website'], routes: ['/examples/midi', '/examples/recording'] },
+    },
+  };
+  // A feature that lists them all is satisfied: the spec opens each of them.
+  assert.deepEqual(findSourceProblems(all, src, wide), []);
+});
+
 test('text that is not a page of the site is not read as a route', () => {
   const src = {
     ...sources,

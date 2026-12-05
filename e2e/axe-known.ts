@@ -1,9 +1,9 @@
 /**
  * The axe violations the example pages have today, each against the open
  * issue that fixes it. `e2e/axe.spec.ts` fails on a violation no entry
- * matches, and on an entry that matches nothing on a page it names: the PR
- * that fixes an issue removes its entries, or takes the pages it fixed out
- * of `pages`.
+ * matches, and on an entry, or one of its selectors or colour pairs, that
+ * matches nothing on a page it names: the PR that fixes an issue removes its
+ * entries, or the pages, selectors or pairs it fixed.
  *
  * Add an entry only for an open issue that describes the violation (skill
  * `accessibility`: search the open issues, and put a finding on an existing
@@ -11,9 +11,11 @@
  * name added to the entry's `pages`.
  *
  * A node matches an entry when the rule is the same, the page is in `pages`,
- * the element matches `selector` (when given) and axe reports `colors` for it
- * (when given) for it. `colors` is for `color-contrast`: a pair names a
- * colour of a theme or a page, whichever element draws it.
+ * the element matches one of `selectors` (when given) and axe reports one of
+ * `colors` for it (when given). `colors` is for `color-contrast`: a pair
+ * names a colour of a theme or a page, whichever element draws it. Every
+ * selector and every pair must match on every page the entry names, so an
+ * alternative found on only some pages is an entry of its own.
  *
  * An entry names a kind of failure on a page, not each element: another
  * nameless dnd-kit draggable, or another button in the theme's #0091ff, on
@@ -25,6 +27,9 @@
 
 /** A React example route, as `AREAS.react.routes` lists it, or a dawcore-native page file. */
 export type PageName = `/examples/${string}` | `${string}.html`;
+
+/** The surface a page belongs to: the Docusaurus site or the dawcore-native example. */
+export type Surface = 'react' | 'webcomponents';
 
 export interface ColorPair {
   readonly fg: string;
@@ -38,12 +43,14 @@ export interface KnownViolation {
   readonly issue: number;
   /** What fails, in a few words, for the failure message. */
   readonly what: string;
-  /** A CSS selector the failing element matches (it is tested inside the element's own shadow root). */
-  readonly selector?: string;
+  /** CSS selectors, any of which the failing element matches (tested inside the element's own shadow root). */
+  readonly selectors?: readonly string[];
   /** `color-contrast` only: text and background colours axe reports, lowercase `#rrggbb`; any pair matches. */
   readonly colors?: readonly ColorPair[];
-  /** The pages it is on, or every page of one surface. */
-  readonly pages: readonly PageName[] | { readonly all: 'react' | 'webcomponents' };
+  /** The pages it is on, or every page of one surface but those in `except`. */
+  readonly pages:
+    | readonly PageName[]
+    | { readonly all: Surface; readonly except?: readonly PageName[] };
 }
 
 const DND_KIT_DRAGGABLE = '[aria-roledescription="draggable"]';
@@ -54,9 +61,10 @@ export const KNOWN: readonly KnownViolation[] = [
     rule: 'aria-command-name',
     issue: 1112,
     what: 'dnd-kit draggable with role="button" and no name (clip containers, trim handles, annotation handles)',
-    selector: DND_KIT_DRAGGABLE,
+    selectors: [DND_KIT_DRAGGABLE],
     pages: [
       '/examples/annotations',
+      '/examples/beats-and-bars',
       '/examples/custom-drag-setup',
       '/examples/effects',
       '/examples/fades',
@@ -69,6 +77,7 @@ export const KNOWN: readonly KnownViolation[] = [
       '/examples/mobile-multi-clip',
       '/examples/multi-clip',
       '/examples/stem-tracks',
+      '/examples/stereo',
       '/examples/styling',
       '/examples/wam-effects',
       '/examples/waveform-data',
@@ -78,16 +87,22 @@ export const KNOWN: readonly KnownViolation[] = [
     rule: 'nested-interactive',
     issue: 1112,
     what: 'clip container role="button" that holds the header and trim handles',
-    selector: '[data-clip-container]',
-    pages: ['/examples/custom-drag-setup', '/examples/mobile-multi-clip', '/examples/multi-clip'],
+    selectors: ['[data-clip-container]'],
+    pages: [
+      '/examples/beats-and-bars',
+      '/examples/custom-drag-setup',
+      '/examples/mobile-multi-clip',
+      '/examples/multi-clip',
+    ],
   },
   {
     rule: 'target-size',
     issue: 1111,
-    what: 'track Volume and Pan sliders, 124.5×5 px',
-    selector: 'input[type="range"][aria-label="Volume"], input[type="range"][aria-label="Pan"]',
+    what: 'track Volume slider, 5 px high (39.6 to 124.5 px wide by page)',
+    selectors: ['input[type="range"][aria-label="Volume"]'],
     pages: [
       '/examples/annotations',
+      '/examples/beats-and-bars',
       '/examples/custom-drag-setup',
       '/examples/effects',
       '/examples/midi',
@@ -96,6 +111,27 @@ export const KNOWN: readonly KnownViolation[] = [
       '/examples/mobile-multi-clip',
       '/examples/multi-clip',
       '/examples/stem-tracks',
+      '/examples/stereo',
+      '/examples/wam-effects',
+      '/examples/waveform-data',
+    ],
+  },
+  {
+    rule: 'target-size',
+    issue: 1111,
+    what: 'track Pan slider, 5 px high (39.6 to 124.5 px wide by page)',
+    selectors: ['input[type="range"][aria-label="Pan"]'],
+    pages: [
+      '/examples/annotations',
+      '/examples/beats-and-bars',
+      '/examples/custom-drag-setup',
+      '/examples/midi',
+      '/examples/midi-split',
+      '/examples/mir-spectrogram',
+      '/examples/mobile-multi-clip',
+      '/examples/multi-clip',
+      '/examples/stem-tracks',
+      '/examples/stereo',
       '/examples/wam-effects',
       '/examples/waveform-data',
     ],
@@ -104,22 +140,25 @@ export const KNOWN: readonly KnownViolation[] = [
     rule: 'target-size',
     issue: 1111,
     what: 'dnd-kit drag targets: annotation handles 8×30 px, clip headers 22 px high',
-    selector: DND_KIT_DRAGGABLE,
+    selectors: [DND_KIT_DRAGGABLE],
     pages: ['/examples/annotations', '/examples/custom-drag-setup', '/examples/mobile-annotations'],
   },
   {
     rule: 'target-size',
     issue: 1111,
     what: 'Remove track button, 20×16 px',
-    selector: 'button[title="Remove track"]',
+    selectors: ['button[title="Remove track"]'],
     pages: ['/examples/effects'],
   },
   {
     rule: 'target-size',
     issue: 1111,
     what: 'track reorder rail: grip 16×20 px, Move track up/down 16×14 px',
-    selector:
-      'button[aria-label="Drag to reorder track"], button[aria-label="Move track up"], button[aria-label="Move track down"]',
+    selectors: [
+      'button[aria-label="Drag to reorder track"]',
+      'button[aria-label="Move track up"]',
+      'button[aria-label="Move track down"]',
+    ],
     pages: ['/examples/stem-tracks'],
   },
 
@@ -127,10 +166,11 @@ export const KNOWN: readonly KnownViolation[] = [
   {
     rule: 'color-contrast',
     issue: 1110,
-    what: 'light theme control buttons, white on #0091ff (3.23:1)',
+    what: 'control buttons, white on #0091ff (3.23:1): the light theme, and the styling page in both',
     colors: [{ fg: '#ffffff', bg: '#0091ff' }],
     pages: [
       '/examples/annotations',
+      '/examples/beats-and-bars',
       '/examples/custom-drag-setup',
       '/examples/effects',
       '/examples/fades',
@@ -145,6 +185,7 @@ export const KNOWN: readonly KnownViolation[] = [
       '/examples/multi-clip',
       '/examples/recording',
       '/examples/stem-tracks',
+      '/examples/stereo',
       '/examples/styling',
       '/examples/wam-effects',
       '/examples/waveform-data',
@@ -163,7 +204,7 @@ export const KNOWN: readonly KnownViolation[] = [
     rule: 'scrollable-region-focusable',
     issue: 1122,
     what: 'waveform scroll container with no focusable control in it',
-    selector: '[data-scroll-container]',
+    selectors: ['[data-scroll-container]'],
     pages: ['/examples/recording'],
   },
   {
@@ -172,7 +213,7 @@ export const KNOWN: readonly KnownViolation[] = [
     what: 'AnnotationText list',
     // The container has no attribute of its own: it is the div whose rows hold the
     // id label (AnnotationItem > AnnotationHeader > AnnotationInfo > AnnotationIdLabel).
-    selector: 'div:has(> div > div > div > span[contenteditable])',
+    selectors: ['div:has(> div > div > div > span[contenteditable])'],
     pages: ['/examples/media-element-annotations'],
   },
 
@@ -187,6 +228,8 @@ export const KNOWN: readonly KnownViolation[] = [
   {
     rule: 'color-contrast',
     issue: 1121,
+    // Depends on the browser: under Playwright's Desktop Chrome device (a Windows
+    // user agent) the hint reads `ctrl`, which axe checks; on macOS it is `⌘`, which it does not.
     what: 'docs site search hint key, #bec3c9 on #ebedf0 (1.51:1)',
     colors: [{ fg: '#bec3c9', bg: '#ebedf0' }],
     pages: { all: 'react' },
@@ -229,11 +272,15 @@ export const KNOWN: readonly KnownViolation[] = [
   {
     rule: 'color-contrast',
     issue: 1121,
-    what: 'styling page: captions and code #8d949e (3.06:1, 2.85:1)',
-    colors: [
-      { fg: '#8d949e', bg: '#ffffff' },
-      { fg: '#8d949e', bg: '#f6f7f8' },
-    ],
+    what: 'example pages: muted text in --ifm-color-emphasis-600, #8d949e on the code background #f6f7f8 (2.85:1)',
+    colors: [{ fg: '#8d949e', bg: '#f6f7f8' }],
+    pages: ['/examples/styling', '/examples/wc-multiclip', '/examples/wc-player'],
+  },
+  {
+    rule: 'color-contrast',
+    issue: 1121,
+    what: 'styling page: captions in --ifm-color-emphasis-600, #8d949e on white (3.06:1)',
+    colors: [{ fg: '#8d949e', bg: '#ffffff' }],
     pages: ['/examples/styling'],
   },
   {
@@ -272,28 +319,28 @@ export const KNOWN: readonly KnownViolation[] = [
     rule: 'color-contrast',
     issue: 1121,
     what: 'annotations page: the "(Fn+←)" hints at opacity 0.6 (4.31 to 4.41:1)',
-    selector: 'span[style*="opacity: 0.6"]',
+    selectors: ['span[style*="opacity: 0.6"]'],
     pages: ['/examples/annotations'],
   },
   {
     rule: 'target-size',
     issue: 1121,
     what: 'effects page: FX button, 148×22 px',
-    selector: 'button[title="Configure track effects"]',
+    selectors: ['button[title="Configure track effects"]'],
     pages: ['/examples/effects'],
   },
   {
     rule: 'meta-viewport',
     issue: 1121,
     what: 'mobile pages block zoom (maximum-scale=1, user-scalable=no)',
-    selector: 'meta[name="viewport"]',
+    selectors: ['meta[name="viewport"]'],
     pages: ['/examples/mobile-annotations', '/examples/mobile-multi-clip'],
   },
   {
     rule: 'label',
     issue: 1121,
     what: 'file input with no label',
-    selector: 'input[type="file"]',
+    selectors: ['input[type="file"]'],
     pages: [
       '/examples/annotations',
       '/examples/effects',
@@ -306,29 +353,29 @@ export const KNOWN: readonly KnownViolation[] = [
   {
     rule: 'select-name',
     issue: 1121,
-    what: 'effects page: effect picker and export mode selects with no label',
-    selector: 'select',
+    what: 'effects page: the category, effect and export mode selects, with no label',
+    selectors: ['select'],
     pages: ['/examples/effects'],
   },
   {
     rule: 'button-name',
     issue: 1121,
     what: 'flexible-api page: Radix Switch and Select trigger with no name',
-    selector: 'button[role="switch"], button[role="combobox"]',
+    selectors: ['button[role="switch"]', 'button[role="combobox"]'],
     pages: ['/examples/flexible-api'],
   },
   {
     rule: 'aria-input-field-name',
     issue: 1121,
     what: 'flexible-api page: Radix Slider thumb with no name',
-    selector: '[role="slider"]',
+    selectors: ['[role="slider"]'],
     pages: ['/examples/flexible-api'],
   },
   {
     rule: 'heading-order',
     issue: 1121,
     what: 'an h3 straight after the page h1',
-    selector: 'h3',
+    selectors: ['h3'],
     pages: [
       '/examples/effects',
       '/examples/fades',
@@ -336,6 +383,7 @@ export const KNOWN: readonly KnownViolation[] = [
       '/examples/media-element',
       '/examples/styling',
       '/examples/wam-effects',
+      '/examples/wc-player',
     ],
   },
 
@@ -343,9 +391,11 @@ export const KNOWN: readonly KnownViolation[] = [
   {
     rule: 'target-size',
     issue: 1111,
-    what: 'Volume and Pan inputs, 96.9×20 px',
-    selector: 'input[type="range"][part="control"]',
+    what: 'Volume and Pan inputs, 96.9×20 px (80.9×20 in the custom row of controls-slot.html)',
+    selectors: ['input[type="range"][part="control"]'],
     pages: [
+      '/examples/wc-basic',
+      '/examples/wc-multiclip',
       'analyser.html',
       'annotations.html',
       'basic.html',
@@ -362,28 +412,28 @@ export const KNOWN: readonly KnownViolation[] = [
     rule: 'target-size',
     issue: 1111,
     what: 'Mute and Move track buttons, 18 px high',
-    selector: 'button[part="control"]',
+    selectors: ['button[part="control"]'],
     pages: ['controls-slot.html', 'multiclip.html'],
   },
   {
     rule: 'color-contrast',
     issue: 493,
-    what: 'slider label and value parts (3.23 to 3.35:1)',
-    selector: '[part="label"], [part="value"]',
+    what: 'slider label and value parts outside the track-control strip (3.23 to 3.35:1)',
+    selectors: ['[part="label"]', '[part="value"]'],
     pages: ['controls-slot.html', 'mixer.html'],
   },
   {
     rule: 'scrollable-region-focusable',
     issue: 1122,
     what: "daw-editor's scroll area with nothing focusable in it",
-    selector: '.scroll-area',
-    pages: ['beat-map-grid.html', 'beats-grid.html', 'sonnet.html'],
+    selectors: ['.scroll-area'],
+    pages: ['/examples/wc-multiclip', 'beat-map-grid.html', 'beats-grid.html', 'sonnet.html'],
   },
   {
     rule: 'scrollable-region-focusable',
     issue: 1122,
     what: 'daw-annotation-list',
-    selector: 'daw-annotation-list',
+    selectors: ['daw-annotation-list'],
     pages: ['sonnet.html'],
   },
 
@@ -404,28 +454,28 @@ export const KNOWN: readonly KnownViolation[] = [
     rule: 'color-contrast',
     issue: 1121,
     what: 'automation page: pattern description #666 on #0f0f1a (3.31:1)',
-    selector: '#pattern-desc',
+    selectors: ['#pattern-desc'],
     pages: ['automation.html'],
   },
   {
     rule: 'color-contrast',
     issue: 1121,
     what: 'beat-map-grid page: "or" between the drop zones, #555 (2.55:1)',
-    selector: '.or',
+    selectors: ['.or'],
     pages: ['beat-map-grid.html'],
   },
   {
     rule: 'label',
     issue: 1121,
     what: 'range input with no label (tempo, metronome volume)',
-    selector: 'input[type="range"]',
+    selectors: ['input[type="range"]'],
     pages: ['beat-map-grid.html', 'metronome.html'],
   },
   {
     rule: 'select-name',
     issue: 1121,
     what: 'select with no label (count-in, microphone)',
-    selector: 'select',
+    selectors: ['select'],
     pages: ['metronome.html', 'record.html'],
   },
 ];
