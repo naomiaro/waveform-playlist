@@ -69,6 +69,13 @@ wrong, not that the twin is missing.
 | about tracks, clips, undo or loading | `@waveform-playlist/engine` (the arrangement) | move, trim, split, the mixer setters |
 | a framework-free half of a feature package | `@dawcore/<feature>` with the React wrapper depending on it | `@dawcore/spectrogram` (`@dawcore/midi` is framework-free with no wrapper) |
 
+- **A shared formula takes the unit each editor keeps its state in.** Write it
+  unit-free and let each side pass its own: core's `endlessTimelineEnd` gets
+  seconds from React, whose zoom is anchored in seconds, and pixels from
+  `<daw-editor>`, whose zoom keeps the scroll position in pixels. A width
+  computed in seconds can land a hair under its pixel (2399.9999…) and a
+  floor drops a pixel: snap the result to whole pixels on the side that
+  computes in seconds.
 - **Data plus one small function, not a framework.** Shared keys are a
   set of bindings per action (`ShortcutBindings<action>`) and `bindShortcuts(bindings, handlers)`; each
   editor still owns its handlers and its listener. The remap is shared too
