@@ -650,6 +650,23 @@ describe('duration and peaks come from the track; readiness is its own flag', ()
     expect(onReady).not.toHaveBeenCalled();
   });
 
+  it('an onReady that throws reaches onError and the player is ready all the same', async () => {
+    const thrown = new Error('app bug');
+    const onReady = vi.fn(() => {
+      throw thrown;
+    });
+    const onError = vi.fn();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await mount({ onReady, onError });
+    expect(onReady).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith(thrown);
+    expect(consoleError).toHaveBeenCalledWith(
+      '[waveform-playlist] The onReady callback threw: app bug'
+    );
+    expect(probe.data.isReady).toBe(true);
+  });
+
   it('a media error reaches onError and the player never becomes ready', async () => {
     const onError = vi.fn();
     const { playout } = await mount({ holdMetadata: true, onError });
