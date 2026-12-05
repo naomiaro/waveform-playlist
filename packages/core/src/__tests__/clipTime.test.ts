@@ -288,6 +288,7 @@ describe('clipRunsPastSource (#1093)', () => {
 
   it('is true only past the end of the source by more than the margin, on the grid', () => {
     const clip = (offsetUnits: number, durationUnits: number) => ({
+      start: 0,
       offset: clipTimeSeconds(offsetUnits),
       duration: clipTimeSeconds(durationUnits),
     });
@@ -299,22 +300,19 @@ describe('clipRunsPastSource (#1093)', () => {
     );
   });
 
-  it('reads offset and duration each on the grid; the start takes no part', () => {
-    // A duration a unit less a fifth past the margin: its own unit is on the margin.
-    const clip = { offset: 0, duration: 1 + (SOURCE_END_TOLERANCE_UNITS + 0.2) / U };
-    expect(clipRunsPastSource(clip, 1)).toBe(false);
-    expect(clipRunsPastSource({ ...clip, duration: clip.duration + 1 / U }, 1)).toBe(true);
-    // A start between two units moves clipDurationUnits by one; this check does not move.
-    for (const start of [0, 0.4 / U, 0.6 / U, 1234.5678]) {
-      expect(clipRunsPastSource({ start, ...clip } as typeof clip, 1), String(start)).toBe(false);
-    }
-    const shifted = { start: 0.4 / U, offset: 0, duration: 1 + 0.2 / U };
-    expect(clipDurationUnits(shifted)).not.toBe(clipTimeUnits(shifted.duration));
+  it('reads the length from the start to the end on the grid, as every edit does', () => {
+    // At start 0 the clip ends on the margin; at a start between two units its
+    // length on the grid is one unit more, past the margin.
+    const duration = 1 + (SOURCE_END_TOLERANCE_UNITS + 0.2) / U;
+    expect(clipRunsPastSource({ start: 0, offset: 0, duration }, 1)).toBe(false);
+    const shifted = { start: 0.4 / U, offset: 0, duration };
+    expect(clipDurationUnits(shifted)).toBe(clipTimeUnits(duration) + 1);
+    expect(clipRunsPastSource(shifted, 1)).toBe(true);
   });
 
   it('does not judge a source length that is not a number', () => {
-    expect(clipRunsPastSource({ offset: 5, duration: 5 }, NaN)).toBe(false);
-    expect(clipRunsPastSource({ offset: 5, duration: 5 }, Infinity)).toBe(false);
+    expect(clipRunsPastSource({ start: 0, offset: 5, duration: 5 }, NaN)).toBe(false);
+    expect(clipRunsPastSource({ start: 0, offset: 5, duration: 5 }, Infinity)).toBe(false);
   });
 
   it('the message names the source and both numbers', () => {

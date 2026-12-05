@@ -98,20 +98,22 @@ export function clipTimeLimitMessage(
 }
 
 /**
- * Whether a clip's end in its source (`offset + duration`, each on the grid)
- * runs past the end of the source by more than one sample at 44100 Hz
- * (#1093). Rounding stays inside that margin: a duration computed in seconds
- * as the source's length less the offset. The clip's start does not take
- * part, so a clip judged here is judged the same wherever it is moved. A
- * source length that is not a number is not judged here: a comparison with
- * NaN is false.
+ * Whether a clip's end in its source runs past the end of the source by more
+ * than one sample at 44100 Hz (#1093). The end in the source is read as
+ * `clipTimeOverLimit` reads it: the offset's unit plus the clip's length on
+ * the grid (`clipDurationUnits`, from its start to its end), the length every
+ * edit (a trim, a split, a carve) computes with, so an edit of a clip that
+ * passes gives parts that pass. Rounding stays inside the margin: a duration
+ * computed in seconds as the source's length less the offset. A source
+ * length that is not a number is not judged here: a comparison with NaN is
+ * false.
  */
 export function clipRunsPastSource(
-  clip: { offset: number; duration: number },
+  clip: { start: number; offset: number; duration: number },
   sourceDuration: number
 ): boolean {
   return (
-    clipTimeUnits(clip.offset) + clipTimeUnits(clip.duration) >
+    clipTimeUnits(clip.offset) + clipDurationUnits(clip) >
     clipTimeUnits(sourceDuration) + SOURCE_END_TOLERANCE_UNITS
   );
 }

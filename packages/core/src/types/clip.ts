@@ -456,7 +456,7 @@ function buildClip(options: CreateClipOptionsSeconds, caller: string): AudioClip
       `${caller}: ` + clipTimeLimitMessage(overLimit, { start, offset, duration })
     );
   }
-  if (clipRunsPastSource({ offset, duration }, sourceDuration)) {
+  if (clipRunsPastSource({ start, offset, duration }, sourceDuration)) {
     throw new RangeError(
       `${caller}: ${clipPastSourceMessage({ offset, duration }, sourceDuration)}; ` +
         'give a shorter duration, or none to play the rest of the source'
