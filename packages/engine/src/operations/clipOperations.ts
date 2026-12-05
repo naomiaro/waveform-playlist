@@ -13,6 +13,7 @@ import {
   CLIP_TIME_LIMIT_UNITS,
   clipDurationUnits,
   clipEndUnits,
+  clipSourceDuration,
   clipTimeSeconds,
   clipTimeUnits,
   createClipFromSeconds,
@@ -220,8 +221,9 @@ export function splitClip(clip: AudioClip, at: number): { left: AudioClip; right
   const rightDuration = clipDurationUnits(clip) - leftDuration;
 
   const shared = {
-    // A plain-JS clip without one: the buffer's length, as the factory reads it.
-    sourceDuration: clip.sourceDuration ?? clip.audioBuffer?.duration,
+    // The source's length from its owner, as the factory and the arrangement
+    // read it (#1096).
+    sourceDuration: clipSourceDuration(clip),
     gain: clip.gain,
     color: clip.color,
     waveformData: clip.waveformData,
@@ -242,9 +244,10 @@ export function splitClip(clip: AudioClip, at: number): { left: AudioClip; right
       name: clip.name ? `${clip.name} (1)` : undefined,
       fadeIn: clip.fadeIn,
     }),
-    // The halves keep the clip's buffer. It is not given to the factory,
-    // which would judge the halves against the buffer's own duration: the
-    // arrangement judges them against sourceDuration (#1093).
+    // The halves keep the clip's buffer, set after the factory: the factory
+    // has the source's length in `sourceDuration` already, read from its
+    // owner (the buffer, when there is one; #1096), and the halves of a clip
+    // lie inside its range in the source.
     audioBuffer: clip.audioBuffer,
     id: clip.id,
   };

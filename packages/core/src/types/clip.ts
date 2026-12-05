@@ -15,6 +15,7 @@ import type { PanLaw } from '../panLaw';
 import {
   clipPastSourceMessage,
   clipRunsPastSource,
+  clipSourceDuration,
   clipTimeLimitMessage,
   clipTimeOverLimit,
   clipTimeSeconds,
@@ -61,17 +62,22 @@ export interface WaveformDataObject {
  * and derive sample counts where a rate is known (`clipTimelineSamples`,
  * `clipSourceSamples`), never by dividing or multiplying by a rate yourself.
  *
- * Clips can be created with just waveformData (for instant visual rendering)
- * and have audioBuffer added later when audio finishes loading.
+ * Clips can be created with just waveformData (for instant visual rendering).
+ * To draw peaks while the audio loads, give the arrangement a loading clip
+ * (`audioTrack({ src, waveformData })`): it is fitted to the audio when that
+ * arrives. A clip built from peaks alone without a `duration` plays the
+ * peaks' length, usually some samples past the decoded audio; given its
+ * `audioBuffer` later, the arrangement refuses it as running past its source.
  */
 export interface AudioClip {
   /** Unique identifier for this clip */
   id: string;
 
   /**
-   * The audio buffer containing the audio data.
-   * Optional for peaks-first rendering - can be added later.
-   * Required for playback and editing operations.
+   * The audio buffer containing the audio data, and the clip's source: when
+   * it is given, the source's length is its duration.
+   * Optional for peaks-first rendering (see `audioTrack({ src, waveformData })`).
+   * Required for an audio clip to play (a MIDI clip has none: it plays its notes).
    */
   audioBuffer?: AudioBuffer;
 
@@ -95,9 +101,15 @@ export interface AudioClip {
   offset: number;
 
   /**
-   * Length of the whole source audio, in seconds (the bound of a trim).
-   * With an `audioBuffer` it is the buffer's duration; an arrangement fills
-   * a missing one from the buffer or the peaks.
+   * Length of the whole source, in seconds (the bound of a right trim). With
+   * an `audioBuffer` it is the buffer's duration (an arrangement stores it
+   * over any declared one); without one, a declared value is kept, else the
+   * peaks' (core's `clipSourceDuration` reads them in that order), and an
+   * arrangement stores the clip's end in the source for a clip with none of
+   * them (or with peaks of no usable length).
+   * The arrangement checks a declared value, also beside a buffer, as a finite
+   * number of 0 or more; the factory ignores one given beside a buffer
+   * without checking it.
    */
   sourceDuration: number;
 
@@ -297,7 +309,10 @@ export interface CreateClipOptionsSeconds {
   fadeOut?: Fade;
   /** Pre-computed waveform data from waveform-data.js (e.g., from BBC audiowaveform) */
   waveformData?: WaveformDataObject;
-  /** Length of the source in seconds - required if neither audioBuffer nor waveformData is given */
+  /**
+   * Length of the source in seconds - required if neither audioBuffer nor waveformData is given.
+   * Ignored when `audioBuffer` is given: the buffer is the source (#1096).
+   */
   sourceDuration?: number;
   /** MIDI note data — passed through to the created AudioClip */
   midiNotes?: MidiNoteData[];
@@ -388,6 +403,8 @@ export interface CreateTrackOptions {
  * `offset` is at or past the end of the source (the clip would have no
  * length), and when a given `duration` runs past the end of the source
  * (`offset + duration`, more than a sample at 44100 Hz past it).
+ * @throws TypeError for a MIDI clip (`midiNotes`) given an `audioBuffer`: its
+ * notes are its source.
  */
 export function createClipFromSeconds(options: CreateClipOptionsSeconds): AudioClip {
   return buildClip(options, 'createClipFromSeconds');
@@ -429,8 +446,17 @@ function buildClip(options: CreateClipOptionsSeconds, caller: string): AudioClip
     src,
   } = options;
 
-  // The source's length: audioBuffer > explicit option > waveformData
-  const sourceDuration = audioBuffer?.duration ?? options.sourceDuration ?? waveformData?.duration;
+  // A MIDI clip's source is its notes, not a buffer (#1096).
+  if (midiNotes != null && audioBuffer != null) {
+    throw new TypeError(`${caller}: a MIDI clip takes no audioBuffer; its notes are its source`);
+  }
+  // The source's length, from its one owner: the buffer, else the declared
+  // length, else the peaks (#1096).
+  const sourceDuration = clipSourceDuration({
+    audioBuffer,
+    sourceDuration: options.sourceDuration,
+    waveformData,
+  });
   if (sourceDuration === undefined) {
     throw new Error(
       `${caller}: sourceDuration is required when audioBuffer is not provided (can use waveformData.duration)`

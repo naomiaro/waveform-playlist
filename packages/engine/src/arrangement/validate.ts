@@ -11,6 +11,7 @@ import {
   clipTimeOverLimit,
   clipPastSourceMessage,
   clipRunsPastSource,
+  clipSourceDuration,
   clipTimeUnits,
   isLoadingClip,
 } from '@waveform-playlist/core';
@@ -188,10 +189,13 @@ export function assertValidPan(pan: number, context: string): void {
 /**
  * A loaded clip's numbers must be ones that can be played (#985), and its
  * end in the source (`offset + duration`) must not run past the source
- * (#1093; a sample at 44100 Hz of rounding is allowed). An optional
- * field that is undefined or null is not given: the arrangement fills in gain,
- * sourceDuration and startTick when the clip enters, and a fade that is
- * not given is no fade. A clip in the shape from before clip times were
+ * (#1093; a sample at 44100 Hz of rounding is allowed), the source's length
+ * read from its owner (core's `clipSourceDuration`: the buffer, else
+ * `sourceDuration`, else the peaks; #1096). A MIDI clip that carries an
+ * `audioBuffer` is refused with a `TypeError`: its notes are its source. An optional
+ * field that is undefined or null is not given: the arrangement fills in gain
+ * and startTick, and stores sourceDuration from its owner, when the clip
+ * enters, and a fade that is not given is no fade. A clip in the shape from before clip times were
  * seconds (sample counts, no `start`) is refused here, by its missing `start`.
  */
 export function assertValidLoadedClipNumbers(trackId: string, clip: AudioClip): void {
@@ -214,11 +218,17 @@ export function assertValidLoadedClipNumbers(trackId: string, clip: AudioClip): 
   if (clip.sourceDuration != null) {
     assertNonNegative(clip.sourceDuration, `${prefix}: sourceDuration`);
   }
+  // A MIDI clip's source is its notes, not a buffer (#1096).
+  if (clip.midiNotes != null && clip.audioBuffer != null) {
+    throw new TypeError(
+      `[waveform-playlist] ${prefix}: a MIDI clip takes no audioBuffer; its notes are its source`
+    );
+  }
   // A clip plays a part of its source and never runs past its end (#1093).
-  // The source's length is what the arrangement will hold: sourceDuration,
-  // else the audio's, else the peaks' (a clip with none gets offset +
-  // duration, which cannot run past).
-  const source = clip.sourceDuration ?? clip.audioBuffer?.duration ?? clip.waveformData?.duration;
+  // The source's length is what the arrangement will hold, from its owner:
+  // the audio's, else sourceDuration, else the peaks' (#1096; a clip with
+  // none gets its end in the source, which cannot run past).
+  const source = clipSourceDuration(clip);
   if (source != null && clipRunsPastSource(clip, source)) {
     throw new RangeError(`[waveform-playlist] ${prefix}: ${clipPastSourceMessage(clip, source)}`);
   }
