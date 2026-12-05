@@ -526,24 +526,27 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     expect(probe.isPlaying).toBe(false);
   });
 
-  it('stop() while play() is awaiting init() is final without any rebuild too', async () => {
-    await mountReady();
-    const init = gate();
-    adapters[0].initGate = init.promise;
-    let playPromise!: Promise<void>;
-    act(() => {
-      playPromise = probe.play(0);
-      probe.stop();
-    });
-    await act(async () => {
-      init.open();
-      await playPromise;
-      await settle();
-    });
+  it.each(['stop', 'pause'] as const)(
+    '%s() while play() is awaiting init() cancels it without a rebuild',
+    async (cancel) => {
+      await mountReady();
+      const init = gate();
+      adapters[0].initGate = init.promise;
+      let playPromise!: Promise<void>;
+      act(() => {
+        playPromise = probe.play(0);
+        probe[cancel]();
+      });
+      await act(async () => {
+        init.open();
+        await playPromise;
+        await settle();
+      });
 
-    expect(adapters[0].playCalls).toEqual([]);
-    expect(probe.isPlaying).toBe(false);
-  });
+      expect(adapters[0].playCalls).toEqual([]);
+      expect(probe.isPlaying).toBe(false);
+    }
+  );
 
   it('a newer play queued during the rebuild is not replaced by an older one finishing init()', async () => {
     const view = await mountReady();
