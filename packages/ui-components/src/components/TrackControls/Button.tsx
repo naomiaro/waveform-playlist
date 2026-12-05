@@ -39,7 +39,7 @@ export const Button = styled.button.attrs({
         background-color: #dc3545;
         border: 1px solid #dc3545;
 
-        &:hover {
+        &:hover:not([aria-disabled='true']) {
           background-color: #c82333;
           border-color: #bd2130;
         }
@@ -55,7 +55,7 @@ export const Button = styled.button.attrs({
         background-color: #17a2b8;
         border: 1px solid #17a2b8;
 
-        &:hover {
+        &:hover:not([aria-disabled='true']) {
           background-color: #138496;
           border-color: #117a8b;
         }
@@ -72,7 +72,7 @@ export const Button = styled.button.attrs({
         background-color: transparent;
         border: 1px solid ${props.theme.borderColor};
 
-        &:hover {
+        &:hover:not([aria-disabled='true']) {
           color: #fff;
           background-color: ${props.theme.textColor};
           border-color: ${props.theme.textColor};
