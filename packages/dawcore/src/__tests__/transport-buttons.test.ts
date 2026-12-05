@@ -423,6 +423,26 @@ describe('the state a control keeps across a reconnect and a target swap (#726)'
     cleanup(editor, other, transport);
   });
 
+  it('a target that says isPaused starts the control paused: Stop available, the toggle says Play', async () => {
+    const editor = Object.assign(document.createElement('div'), {
+      isPlaying: false,
+      isPaused: true,
+      isRecording: false,
+    });
+    editor.id = 'paused-editor';
+    document.body.appendChild(editor);
+    const transport = document.createElement('daw-transport');
+    transport.setAttribute('for', 'paused-editor');
+    document.body.appendChild(transport);
+    const stopBtn = document.createElement('daw-stop-button');
+    const toggleBtn = document.createElement('daw-play-pause-button');
+    transport.append(toggleBtn, stopBtn);
+    await settle();
+    expect(inner(stopBtn).hasAttribute('aria-disabled')).toBe(false);
+    expect(label(toggleBtn)).toBe('Play');
+    cleanup(editor, transport);
+  });
+
   it('a reconnect after the target stopped meanwhile reads it from isPlaying', async () => {
     const { editor, transport, toggleBtn } = createTransport();
     await settle();

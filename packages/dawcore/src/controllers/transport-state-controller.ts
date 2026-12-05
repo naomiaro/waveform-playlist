@@ -13,6 +13,7 @@ export interface TransportState {
 
 interface TransportTarget extends HTMLElement {
   isPlaying?: boolean;
+  isPaused?: boolean;
   isRecording?: boolean;
   isRecordingPaused?: boolean;
 }
@@ -30,9 +31,9 @@ interface TransportTarget extends HTMLElement {
  * The target is resolved again after every render of the host (`hostUpdated`)
  * and one frame after it connects: `<daw-transport for>` may resolve later, and
  * the editor may upgrade after the control (#573). A new target starts from its
- * own `isPlaying`, `isRecording` and `isRecordingPaused`; a target that is
- * paused when the control first sees it reads as stopped (no element says
- * "paused").
+ * own `isPlaying`, `isPaused`, `isRecording` and `isRecordingPaused`. A
+ * duck-typed target without `isPaused` cannot say it is paused: a reconnect of
+ * the control keeps "paused", a swap reads such a target as stopped.
  */
 export class TransportStateController implements ReactiveController {
   private _state: TransportState = { phase: 'stopped', recording: false, recordingPaused: false };
@@ -75,15 +76,17 @@ export class TransportStateController implements ReactiveController {
     this._detach();
     if (!target) return;
     this._target = target;
-    // The target's getters are the truth where it has them. Only "paused" has
-    // no getter: a reconnect of the control keeps it, a swap drops it (a
-    // replaced editor never sends the events that would clear old state).
+    // The target's getters are the truth where it has them. Without them a
+    // reconnect of the control keeps what it saw, a swap drops it (a replaced
+    // editor never sends the events that would clear old state).
     const prev = this._state;
     const playing = target.isPlaying === true;
+    const paused =
+      typeof target.isPaused === 'boolean' ? target.isPaused : !swapped && prev.phase === 'paused';
     const recording =
       typeof target.isRecording === 'boolean' ? target.isRecording : !swapped && prev.recording;
     this._set({
-      phase: playing ? 'playing' : !swapped && prev.phase === 'paused' ? 'paused' : 'stopped',
+      phase: playing ? 'playing' : paused ? 'paused' : 'stopped',
       recording,
       recordingPaused: recording && target.isRecordingPaused === true,
     });

@@ -123,6 +123,31 @@ describe('DawPlayerElement — playback wiring', () => {
     expect(el.audioElement!.currentTime).toBe(0);
   });
 
+  it('isPaused: true after a pause of a play, false after stop() and at the end (#726)', async () => {
+    const el = loaded();
+    await el.updateComplete;
+    const audio = el.audioElement! as unknown as MockAudio;
+    expect(el.isPaused).toBe(false);
+    el.play();
+    audio.dispatchEvent(new Event('play'));
+    expect(el.isPaused).toBe(false);
+    el.pause();
+    audio.dispatchEvent(new Event('pause'));
+    expect(el.isPaused).toBe(true);
+    el.stop();
+    // The media element's pause event of the stop arrives later, as a task.
+    audio.dispatchEvent(new Event('pause'));
+    expect(el.isPaused).toBe(false);
+
+    el.play();
+    audio.dispatchEvent(new Event('play'));
+    audio.paused = true;
+    audio.ended = true;
+    audio.dispatchEvent(new Event('pause'));
+    audio.dispatchEvent(new Event('ended'));
+    expect(el.isPaused).toBe(false);
+  });
+
   it('play() after pause resumes from the paused position, not 0', async () => {
     const el = loaded();
     await el.updateComplete;

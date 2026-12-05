@@ -86,6 +86,38 @@ describe('editor.play endTime forwarding', () => {
     );
   });
 
+  it('isPaused (#726): a pause of a play; not a pause while stopped; cleared by stop and by a bounded end; kept by a seek', async () => {
+    editor = document.createElement('daw-editor') as DawEditorElement;
+    document.body.appendChild(editor);
+    const adapter = makeMockAdapter();
+    editor.adapter = adapter as never;
+    editor.addTrack({ name: 'T', midi: { notes: [] } });
+    await editor.ready();
+    const onPlaybackEnded = adapter.onPlaybackEnded.mock.calls[0][0] as () => void;
+
+    editor.pause();
+    expect(editor.isPaused).toBe(false);
+
+    await editor.play(0);
+    expect(editor.isPaused).toBe(false);
+    editor.pause();
+    expect(editor.isPaused).toBe(true);
+    editor.seekTo(1);
+    expect(editor.isPaused).toBe(true);
+    editor.stop();
+    expect(editor.isPaused).toBe(false);
+
+    await editor.play(1, 2);
+    editor.pause();
+    expect(editor.isPaused).toBe(true);
+    await editor.play(1, 2);
+    expect(editor.isPaused).toBe(false);
+    onPlaybackEnded();
+    await flushAsync();
+    expect(editor.isPlaying).toBe(false);
+    expect(editor.isPaused).toBe(false);
+  });
+
   it('dispatches daw-stop exactly once on a consumer-initiated stop()', async () => {
     editor = document.createElement('daw-editor') as DawEditorElement;
     document.body.appendChild(editor);

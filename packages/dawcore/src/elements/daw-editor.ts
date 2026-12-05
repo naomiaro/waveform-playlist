@@ -924,6 +924,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   @state() _extras: Map<string, TrackExtras> = new Map();
   @state() _peaksData: Map<string, PeakData> = new Map();
   @state() _isPlaying = false;
+  /**
+   * A running play was paused and has not been stopped since (#726): read by
+   * `isPaused`. Set by `pause()` only while the engine plays; cleared by a
+   * play, `stop()` and an engine that goes away. The engine's own stops (a
+   * bounded play's end, a seek's restart) happen only while it plays, when
+   * the flag is already clear.
+   */
+  private _paused = false;
   @state() _duration = 0;
   @state() _selectedTrackId: string | null = null;
   @state() _dragOver = false;
@@ -4157,6 +4165,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _disposeEngine() {
     const engine = this._engine;
     if (!engine) return;
+    this._paused = false;
     // Let go of it whatever dispose() does: the engine attempts every step of
     // its teardown (the adapter's dispose included) and throws the first error
     // at the end, so one that threw is disposed all the same, and keeping it
@@ -4845,6 +4854,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._activePlayEndTime = endTime ?? null;
       this._startPlayhead();
       engine.play(startTime, endTime);
+      this._paused = false;
       this.dispatchEvent(new CustomEvent('daw-play', { bubbles: true, composed: true }));
     } catch (err) {
       // _startPlayhead() above runs BEFORE engine.play() (see the ordering
@@ -4865,6 +4875,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   pause() {
     if (!this._engine) return;
+    if (this._engine.getState().isPlaying) this._paused = true;
     this._engine.pause();
     this._stopPlayhead();
     this.dispatchEvent(new CustomEvent('daw-pause', { bubbles: true, composed: true }));
@@ -4882,6 +4893,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       this._inConsumerStop = false;
     }
     this._stopPlayhead();
+    this._paused = false;
     this.dispatchEvent(new CustomEvent('daw-stop', { bubbles: true, composed: true }));
   }
   /** Toggle between play and pause. */
@@ -5078,6 +5090,14 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** Read-only: whether playback is running (HTMLMediaElement-adjacent). */
   get isPlaying(): boolean {
     return this._isPlaying;
+  }
+  /**
+   * Read-only: a play was paused and not stopped since (#726). `false` while
+   * playing, and after a stop, the end of a bounded play or before any play.
+   * A seek while paused stays paused. `<daw-stop-button>` starts from it.
+   */
+  get isPaused(): boolean {
+    return this._paused;
   }
   /** Read-only: total content duration in seconds. */
   get duration(): number {

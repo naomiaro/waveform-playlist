@@ -312,6 +312,7 @@ export class DawPlayerElement extends LitElement {
     this._engine.pause();
   }
   stop(): void {
+    this._playedSinceStop = false;
     this._engine.stop();
     this._anim.stop();
     this._updatePlayhead();
@@ -337,6 +338,14 @@ export class DawPlayerElement extends LitElement {
   // --- Properties ---
   get isPlaying(): boolean {
     return this._engine.isPlaying;
+  }
+  /**
+   * Read-only: a play was paused and not stopped since (#726). `false` while
+   * playing, after `stop()`, at the end of the audio and before any play.
+   * `<daw-stop-button>` starts from it.
+   */
+  get isPaused(): boolean {
+    return this._playedSinceStop && !this._engine.isPlaying;
   }
   get duration(): number {
     return this._engine.duration;
@@ -404,7 +413,15 @@ export class DawPlayerElement extends LitElement {
     this._maybeDispatchReady();
   };
 
+  /**
+   * A play began and neither `stop()` nor the end of the audio came since.
+   * Not cleared by the media element's `pause` event: that event arrives as a
+   * task, after a `stop()` it belongs to.
+   */
+  private _playedSinceStop = false;
+
   private _onPlay = (): void => {
+    this._playedSinceStop = true;
     this._dispatch('daw-play');
     this._anim.start(this._frame);
   };
@@ -416,6 +433,7 @@ export class DawPlayerElement extends LitElement {
   };
 
   private _onEnded = (): void => {
+    this._playedSinceStop = false;
     this._anim.stop();
     this._updatePlayhead(); // snap playhead to end rather than leaving it ≤1 frame short
     this._dispatch('daw-ended');
