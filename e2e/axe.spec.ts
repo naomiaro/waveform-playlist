@@ -64,6 +64,14 @@ function checkList(): void {
       ...named
         .filter((page) => !pages.has(page))
         .map((page) => `names ${page}, which is not an example page`),
+      ...('all' in entry.pages
+        ? named
+            .filter((page) => surfaceOf(page) !== (entry.pages as { all: Surface }).all)
+            .map((page) => `excepts ${page}, which is not a page of that surface`)
+        : []),
+      ...(entry.selectors?.length === 0
+        ? ['has an empty selectors list, which matches nothing']
+        : []),
       ...(entry.colors && entry.rule !== 'color-contrast'
         ? ['has colors but is not color-contrast']
         : []),
@@ -215,41 +223,56 @@ function expectOnlyKnown(name: PageName, findings: readonly Finding[]) {
     .toEqual([]);
 }
 
+/** What a page must show before it counts as drawn. */
+interface DrawnOptions {
+  /** A Docusaurus page: its `h1` is there (React has committed the page shell). */
+  shell: boolean;
+  /** At least one waveform view, editor or player is there. */
+  content: boolean;
+}
+
 /**
- * The page is drawn: no lazy example still shows its fallback, every
- * waveform view is ready, every <daw-editor> holds its declared tracks with
- * its sources settled, and every <daw-player> knows its duration.
+ * The page is drawn: the page shell is committed (Docusaurus pages), no lazy
+ * example still shows its fallback, every waveform view is ready, every
+ * <daw-editor> holds each of its declared <daw-track>s with its sources
+ * settled, and every <daw-player> knows its duration.
  */
-async function waitUntilDrawn(page: Page, expectContent: boolean): Promise<void> {
+async function waitUntilDrawn(page: Page, options: DrawnOptions): Promise<void> {
   await page.waitForFunction(
-    (expectContent) => {
+    ({ shell, content }) => {
+      // Before React's first commit the root is empty, and "no fallback" holds too.
+      if (shell && !document.querySelector('h1')) return false;
       if (document.querySelector('[data-example-fallback]')) return false;
       const views = [...document.querySelectorAll('[data-waveform-state]')];
       const editors = [...document.querySelectorAll('daw-editor')] as unknown as {
         engine?: unknown;
         arrangement?: {
-          getTracks(): unknown[];
+          getTracks(): { id: string }[];
           sources: { getSnapshot(): { isLoading: boolean } };
         };
-        querySelectorAll(selector: string): NodeListOf<Element>;
+        querySelectorAll(selector: string): NodeListOf<Element & { trackId: string }>;
       }[];
       const players = [...document.querySelectorAll('daw-player')] as unknown as {
         duration: number;
       }[];
-      if (expectContent && views.length + editors.length + players.length === 0) return false;
+      if (content && views.length + editors.length + players.length === 0) return false;
+      const holdsDeclaredTracks = (editor: (typeof editors)[number]) => {
+        const ids = new Set(editor.arrangement!.getTracks().map((track) => track.id));
+        return [...editor.querySelectorAll('daw-track')].every((track) => ids.has(track.trackId));
+      };
       return (
         views.every((view) => view.getAttribute('data-waveform-state') === 'ready') &&
         editors.every(
           (editor) =>
             !!editor.engine &&
             !!editor.arrangement &&
-            editor.arrangement.getTracks().length >= editor.querySelectorAll('daw-track').length &&
+            holdsDeclaredTracks(editor) &&
             !editor.arrangement.sources.getSnapshot().isLoading
         ) &&
         players.every((player) => player.duration > 0)
       );
     },
-    expectContent,
+    options,
     { timeout: READY_TIMEOUT_MS }
   );
   await page.waitForTimeout(SETTLE_MS);
@@ -264,7 +287,7 @@ test.describe('axe on the React example pages', REACT_TAGS, () => {
         // The site follows prefers-color-scheme (respectPrefersColorScheme), read on load.
         await page.emulateMedia({ colorScheme: scheme });
         await page.goto(`${baseURL}${name}`, { timeout: READY_TIMEOUT_MS });
-        await waitUntilDrawn(page, !EMPTY_ON_LOAD.includes(name));
+        await waitUntilDrawn(page, { shell: true, content: !EMPTY_ON_LOAD.includes(name) });
         findings.push(...(await scan(page, name, scheme)));
       }
       expectOnlyKnown(name, findings);
@@ -278,7 +301,7 @@ test.describe('axe on the dawcore-native example pages', WEBCOMPONENTS_TAGS, () 
       test.setTimeout(PAGE_TEST_TIMEOUT_MS);
       await page.goto(`${DAWCORE_BASE}/${name}`, { timeout: READY_TIMEOUT_MS });
       // Some pages hold no editor or player (index, automation, metronome).
-      await waitUntilDrawn(page, false);
+      await waitUntilDrawn(page, { shell: false, content: false });
       expectOnlyKnown(name, await scan(page, name, 'page'));
     });
   }
