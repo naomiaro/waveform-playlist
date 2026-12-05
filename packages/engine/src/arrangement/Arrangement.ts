@@ -36,7 +36,9 @@ import type {
 import {
   MIN_CLIP_DURATION_SECONDS,
   clipTimeLimitMessage,
+  clipDurationUnits,
   clipTimeOverLimit,
+  clipTimeSeconds,
   clipTimeUnits,
   isDecidedPanLaw,
   isLoadingClip,
@@ -208,6 +210,24 @@ function insertIndex(index: number | undefined, length: number): number {
     );
   }
   return Math.max(0, Math.min(Math.trunc(index), length));
+}
+
+/**
+ * A clip's start re-derived from its tick, stored as every edit stores it: the
+ * start on the grid, with the clip's length on the grid, so the clip keeps its
+ * length and its end in the source (#1093). The start as the tick's double,
+ * with `duration` kept, can change the length on the grid by a unit, and a
+ * clip that ends on the source-end margin would then run past it.
+ */
+function startFromTick(
+  clip: AudioClip,
+  startTick: number,
+  ticksToSeconds: (tick: number) => number
+): { start: number; duration: number } {
+  return {
+    start: clipTimeSeconds(clipTimeUnits(ticksToSeconds(startTick))),
+    duration: clipTimeSeconds(clipDurationUnits(clip)),
+  };
 }
 
 export class ArrangementImpl implements Arrangement {
@@ -814,9 +834,8 @@ export class ArrangementImpl implements Arrangement {
       for (const clip of track.clips) {
         if (isLoadingClip(clip) || clip.startTick === undefined) continue;
         const times = {
-          start: ticksToSeconds(clip.startTick),
+          ...startFromTick(clip, clip.startTick, ticksToSeconds),
           offset: clip.offset,
-          duration: clip.duration,
         };
         const which = clipTimeOverLimit(times);
         if (which !== null) {
@@ -836,10 +855,12 @@ export class ArrangementImpl implements Arrangement {
         track,
         forLoadedClips((clip) => {
           if (clip.startTick === undefined) return clip;
-          const start = ticksToSeconds(clip.startTick);
           // The same grid time is the same start: a start an edit stored is a
           // grid value, which is seldom the double the tick gives.
-          return clipTimeUnits(start) === clipTimeUnits(clip.start) ? clip : { ...clip, start };
+          const times = startFromTick(clip, clip.startTick, ticksToSeconds);
+          return clipTimeUnits(times.start) === clipTimeUnits(clip.start)
+            ? clip
+            : { ...clip, ...times };
         })
       )
     );

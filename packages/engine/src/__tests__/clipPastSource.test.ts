@@ -8,6 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { clipRunsPastSource, createClipFromSeconds, createTrack } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { createArrangement } from '../index';
+import { splitClip } from '../operations/clipOperations';
 
 const trackOf = (clips: AudioClip[], id = 't'): ClipTrack => ({
   ...createTrack({ name: id, clips }),
@@ -95,10 +96,20 @@ describe('the arrangement refuses a clip that runs past its source (#1093)', () 
     expect(() => createArrangement({ tracks: [trackOf([over])] })).toThrow(RangeError);
     const atMargin = { ...over, duration: 1 + (MARGIN - 1 + 0.2) / U };
     const arrangement = createArrangement({ tracks: [trackOf([atMargin])] });
-    for (const at of [0.25, 0.5, 0.75])
-      arrangement.splitClip('t', arrangement.getTracks()[0].clips.at(-1)!.id, at);
+    for (const at of [0.25, 0.5, 0.75]) {
+      const { clips } = arrangement.getTracks()[0];
+      arrangement.splitClip('t', clips[clips.length - 1].id, at);
+    }
     expect(arrangement.getTracks()[0].clips).toHaveLength(4);
     expect(() => arrangement.setTracks(arrangement.getTracks())).not.toThrow();
+  });
+
+  it('the splitClip operation on a plain-JS clip with a buffer and no sourceDuration reads the buffer', () => {
+    const audioBuffer = { duration: 3, sampleRate: 48000, length: 144000 } as AudioBuffer;
+    const plain = { ...pastSource({ offset: 0, audioBuffer }), sourceDuration: undefined };
+    const { left, right } = splitClip(plain as unknown as AudioClip, 1);
+    expect([left.sourceDuration, right.sourceDuration]).toEqual([3, 3]);
+    expect(right.audioBuffer).toBe(audioBuffer);
   });
 
   it('a clip with no source length at all gets offset + duration, and is taken', () => {

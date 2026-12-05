@@ -3,7 +3,13 @@
  * announces, with a fake time base and no engine (#812).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { clipTimeSeconds, clipTimeUnits, createTrack } from '@waveform-playlist/core';
+import {
+  clipDurationUnits,
+  clipTimeSeconds,
+  clipTimeUnits,
+  createClipFromSeconds,
+  createTrack,
+} from '@waveform-playlist/core';
 import type { ClipTrack } from '@waveform-playlist/core';
 import { ArrangementImpl as Arrangement } from '../arrangement/Arrangement';
 import type { ArrangementChange, ArrangementTimeBase } from '../arrangement/Arrangement';
@@ -693,7 +699,37 @@ describe('Arrangement: recomputeStarts', () => {
 
     arrangement.recomputeStarts();
 
-    expect(loaded(arrangement)[0].clips[0].start).toBe(right);
+    // Stored as an edit stores it: the grid value of the tick's time.
+    expect(loaded(arrangement)[0].clips[0].start).toBe(clipTimeSeconds(clipTimeUnits(right)));
+  });
+
+  it('keeps the length on the grid, so a clip on the source-end margin stays valid (#1093)', () => {
+    const U = 282_240_000;
+    const MARGIN = U / 44100;
+    // 120 bpm at 960 ppqn: tick 1920 is 1 s, on a unit.
+    let ticksPerSecond = (960 * 120) / 60;
+    const arrangement = new Arrangement({
+      timeBase: {
+        ppqn: 960,
+        secondsToTicks: (seconds) => Math.round(seconds * ticksPerSecond),
+        ticksToSeconds: (tick) => tick / ticksPerSecond,
+      },
+    });
+    const onMargin = {
+      ...createClipFromSeconds({ start: 1, offset: 0, duration: 1, sourceDuration: 1 }),
+      id: 'm',
+      startTick: 1920,
+      duration: (U + MARGIN + 0.45) / U,
+    };
+    arrangement.setTracks([{ ...fixture()[0], clips: [onMargin] }]);
+    const units = clipDurationUnits(onMargin);
+    for (const bpm of [100.74, 101.85, 102.22]) {
+      ticksPerSecond = (960 * bpm) / 60;
+      arrangement.recomputeStarts();
+      const held = loaded(arrangement)[0].clips[0];
+      expect(clipDurationUnits(held), String(bpm)).toBe(units);
+      expect(() => arrangement.setTracks(arrangement.getTracks()), String(bpm)).not.toThrow();
+    }
   });
 });
 

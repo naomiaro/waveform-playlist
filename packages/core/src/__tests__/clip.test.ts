@@ -384,6 +384,16 @@ describe('createClipFromSeconds without a duration plays the rest of the source 
       ).toThrow(/^createClipFromTicks: the end in the source/);
     });
 
+    it('reads the length from the start to the end on the grid, as the arrangement does', () => {
+      const U = 282_240_000;
+      // On the margin at start 0; one unit past it at a start between two units.
+      const duration = 1 + (U / 44100 + 0.2) / U;
+      expect(() => createClipFromSeconds({ start: 0, duration, sourceDuration: 1 })).not.toThrow();
+      expect(() => createClipFromSeconds({ start: 0.4 / U, duration, sourceDuration: 1 })).toThrow(
+        RangeError
+      );
+    });
+
     it('reads the source from an audioBuffer before sourceDuration', () => {
       const audioBuffer = { duration: 3, sampleRate: 48000 } as AudioBuffer;
       expect(() =>
