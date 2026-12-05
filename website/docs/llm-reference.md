@@ -60,13 +60,16 @@ interface WebAudioProviderProps {
   onReady?: () => void;
   /** Called when the engine or its adapter cannot be built (e.g. a missing optional
    *  peer, a throwing `createAdapter`, or an invalid `zoomLevels`/`samplesPerPixel`),
-   *  for a build that is still current, when `onReady` throws, and when the engine
-   *  refuses to start a play (play(), or the restart of a seek, a selection, an
-   *  annotation click or a resumed play): the engine's error, after the play has
-   *  ended; play() itself resolves. NOT for a source
+   *  for a build that is still current, and when `onReady` throws. NOT for a source
    *  that fails to load (read useArrangementSources) and NOT for a track the
    *  arrangement refuses (that throws at the call). Read when called. */
   onError?: (err: Error) => void;
+  /** Called when the engine refuses to start a play (play(), or the restart of a seek,
+   *  a setSelection, an annotation click or a play resumed on a rebuilt engine): the
+   *  engine's error, after the play has ended (isPlaying false, cursor at that play's
+   *  start). play() itself resolves. Not for a play a newer request replaced; never
+   *  onError. A throw from it is logged. Read when called. */
+  onPlayRefused?: (error: Error) => void;
   /** SoundFont cache for sample-based MIDI playback. Every adapter is given it when it is built
    *  (one from `createAdapter` through its `setSoundFontCache` method, if it has one) and when it changes. */
   soundFontCache?: SoundFontCache;
@@ -138,7 +141,8 @@ interface MediaElementProviderProps {
   annotationStore?: AnnotationStore;        // the same prop as on WebAudioProvider
   annotationList?: AnnotationListProp;      // the same prop as on WebAudioProvider
   onReady?: () => void;                  // the media element has loaded its metadata; once per player. Pass a stable function
-  onError?: (error: Error) => void;      // player could not be created, the media failed (also mid-playback, which ends playback), or the browser refused a play (after it has ended); the provider adds no URL to the message. Pass a stable function
+  onPlayRefused?: (error: Error) => void; // the browser refused a play (most often no user gesture), after it has ended; not onError. Read when called
+  onError?: (error: Error) => void;      // player could not be created, or the media failed (also mid-playback, which ends playback); the provider adds no URL to the message. Pass a stable function
   /** Supply a custom MediaElementPlayout — skips dynamic import of @waveform-playlist/media-element-playout.
    *  It must implement on() and emit 'loadedmetadata' (without it isReady never turns true).
    *  The provider also listens for 'timeupdate', 'error' and 'playrejected'. */

@@ -223,13 +223,18 @@ export interface WebAudioProviderProps {
   onReady?: () => void;
   /** Called when the engine or its adapter cannot be built (e.g. a missing
    *  optional peer, a throwing `createAdapter`, or an invalid
-   *  `zoomLevels`/`samplesPerPixel`), when `onReady` throws, and when the
-   *  engine refuses to start a play (a `play()`, or the restart of a seek, a
-   *  selection, an annotation click or a resumed play), with the engine's
-   *  error, after the play has ended. A source that fails to load is not
-   *  reported here: see `useArrangementSources`. The provider already logs the
-   *  error; use this to surface it in your UI. */
+   *  `zoomLevels`/`samplesPerPixel`), and when `onReady` throws. A source that
+   *  fails to load is not reported here: see `useArrangementSources`. The
+   *  provider already logs the error; use this to surface it in your UI. */
   onError?: (err: Error) => void;
+  /** Called when the engine refuses to start a play: a `play()`, or the
+   *  restart of a seek, a `setSelection`, an annotation click or a play resumed
+   *  on a rebuilt engine (the audio context cannot start, or the adapter
+   *  throws). Receives the engine's error, after the play has ended
+   *  (`isPlaying` false, the cursor where that play started); the playlist
+   *  still works and the play can be tried again. `play()` itself resolves.
+   *  Not called for a play that a newer request replaced. Read when called. */
+  onPlayRefused?: (error: Error) => void;
   /** SoundFont cache for sample-based MIDI playback. When provided, MIDI clips
    *  use SoundFont samples instead of PolySynth synthesis. Every adapter is
    *  given it when it is built (an adapter from `createAdapter` through its
@@ -285,6 +290,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   trackEffects,
   onReady,
   onError,
+  onPlayRefused,
   soundFontCache,
   sampleRate: sampleRateProp,
   createAdapter,
@@ -370,9 +376,11 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // identity builds nothing.
   const onReadyRef = useRef(onReady);
   const onErrorRef = useRef(onError);
+  const onPlayRefusedRef = useRef(onPlayRefused);
   useLayoutEffect(() => {
     onReadyRef.current = onReady;
     onErrorRef.current = onError;
+    onPlayRefusedRef.current = onPlayRefused;
   });
   const playbackStartTimeRef = useRef<number>(0); // context.currentTime when playback started
   const audioStartPositionRef = useRef<number>(0); // Audio position when playback started
@@ -819,8 +827,8 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // (also to a second call in the same tick: `isPlayingRef` is otherwise
   // written only during render), the cursor state agrees with the time refs
   // the play already moved, and no end or annotation of that play is kept
-  // (#827, #870). Then the refusal is reported (a warning and `onError`),
-  // so the app's `onError` sees the transport stopped.
+  // (#827, #870). Then the refusal is reported (a warning and
+  // `onPlayRefused`), so the app's callback sees the transport stopped.
   const endRefusedPlay = useCallback(
     (err: unknown, position: number) => {
       isPlayingRef.current = false;
@@ -830,7 +838,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       isSelectionPlayRef.current = false;
       setCurrentTime(position);
       annotationPlaybackStopped();
-      reportRefusedPlay(onErrorRef.current, err);
+      reportRefusedPlay(onPlayRefusedRef.current, err);
     },
     [stopAnimationLoop, annotationPlaybackStopped]
   );

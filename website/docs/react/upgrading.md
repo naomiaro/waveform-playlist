@@ -1120,7 +1120,7 @@ What a click, a drag and Play do is in the next entry (the cursor follows the st
 | `onReady` | called when the player object was created | called when the media element has loaded its metadata (it knows its length and can be played and seeked) |
 | A source that cannot be loaded or decoded | nothing | `onError` is called with an `Error` ("Media failed to load (code …)"; the provider does not add the URL to the message, because it may carry a token. The text after the code is the browser's own), and the player never becomes ready |
 | A media error during playback (the network drops) | `isPlaying` stayed `true` with no sound | playback ends where it was (`isPlaying` `false`, cursor kept) and `onError` is called |
-| The browser refuses to start playback (no user gesture, typically for a play from a mount effect or a queued play) | `isPlaying` stayed `true` with no sound | `isPlaying` goes back to `false`, cursor kept, and `onError` is called with the browser's error ([A refused play is reported through `onError`](#a-refused-play-is-reported-through-onerror-play-no-longer-rejects)). Needs `@waveform-playlist/media-element-playout` from the same release (its new `playrejected` event). Not yet in one case with the `audioContext` prop: while that context is suspended the engine waits for it to resume, a browser may leave that pending when there was no user gesture, and `isPlaying` then stays `true` as before (#783) |
+| The browser refuses to start playback (no user gesture, typically for a play from a mount effect or a queued play) | `isPlaying` stayed `true` with no sound | `isPlaying` goes back to `false`, cursor kept, and the new `onPlayRefused` prop is called with the browser's error ([A refused play is reported through `onPlayRefused`](#a-refused-play-is-reported-through-onplayrefused-play-no-longer-rejects)). Needs `@waveform-playlist/media-element-playout` from the same release (its new `playrejected` event). Not yet in one case with the `audioContext` prop: while that context is suspended the engine waits for it to resume, a browser may leave that pending when there was no user gesture, and `isPlaying` then stays `true` as before (#783) |
 | `stop()` while already stopped | cursor to 0 | the cursor does not move, unless playback is paused (then it returns to where playback started; a pause followed by a replacement of the player for the same audio counts as stopped) |
 | `createPlayout` | any object with the playout's methods | must also implement `on()` and emit `loadedmetadata`; without `on()` the provider calls `onError` |
 
@@ -2729,7 +2729,7 @@ In the last release `WebAudioProvider` stopped playback when the cursor reached 
 - **`FastForwardButton` goes to the end of the audio** (`useTimeline().duration` under `WebAudioProvider`, the track's length under `MediaElementProvider`) and is never disabled. `SkipForwardButton` moves past the end of the audio under `WebAudioProvider`.
 - **An annotation edge has no end under the multitrack view:** a drag of the edge, and the edge keys of `<KeyboardShortcuts annotations>`, move it past the audio, and the view widens to it. Under `<MediaElementWaveform />` a dragged edge ends with the audio. `useAnnotationDragHandlers` and `useAnnotationKeyboardControls` keep their `duration` option: the latest an end may be, in seconds, with `Infinity` for no end.
 - **`setRecordingActive(active, trackId)` stays** on `useEditorControls()`. It marks the take's track, which plays muted for the take; it has no part in stopping, since playback does not stop at the end of the audio.
-- **A play the engine refuses to start** (its adapter throws, for a `play()`, or for the restart of a seek, a `setSelection` or a click on an annotation during playback) ends at once: `isPlaying` turns `false`, the cursor is at the position that play started from, no annotation is playing, a console warning is written and `onError` is called ([A refused play is reported through `onError`](#a-refused-play-is-reported-through-onerror-play-no-longer-rejects)).
+- **A play the engine refuses to start** (its adapter throws, for a `play()`, or for the restart of a seek, a `setSelection` or a click on an annotation during playback) ends at once: `isPlaying` turns `false`, the cursor is at the position that play started from, no annotation is playing, a console warning is written and the new `onPlayRefused` prop is called ([A refused play is reported through `onPlayRefused`](#a-refused-play-is-reported-through-onplayrefused-play-no-longer-rejects)).
 - **`MediaElementProvider`'s `playbackRate` prop:** a value that is not a finite number above 0 plays at 1, with one console warning (before: used as given). `undefined` and `null` are 1 without a warning, and a valid value is used as given (it is not clamped to the 0.5–2 of `setPlaybackRate`). `setPlaybackRate` ignores a value that does not convert to a number (before: `NaN` was stored).
 
 A leftover `indefinitePlayback` or `fillViewport` prop is ignored at runtime, and a read of either from a hook is `undefined`; TypeScript reports each of them.
@@ -2758,18 +2758,18 @@ const canFastForward = !indefinitePlayback;
 // After: nothing to read. FastForwardButton is never disabled.
 ```
 
-## A refused play is reported through `onError`; `play()` no longer rejects
+## A refused play is reported through `onPlayRefused`; `play()` no longer rejects
 
-**Packages:** `@waveform-playlist/browser` (both providers).
+**Packages:** `@waveform-playlist/browser` (both providers; new prop `onPlayRefused`).
 
-A play that cannot start now reaches the provider's `onError`, after the play has ended (`isPlaying` is already `false`):
+Both providers take a new prop, `onPlayRefused?: (error: Error) => void`, called after a play that could not start has ended (`isPlaying` is already `false`):
 
-- **Under `WebAudioProvider`:** the engine refuses to start a play (its `init()` throws because the audio context cannot start, or the adapter's `play()` throws), for a `play()` and for the restart of a seek, a `setSelection`, a click on an annotation or a play resumed on a rebuilt engine. `onError` gets the engine's error, and the cursor is where that play started.
-- **Under `MediaElementProvider`:** the browser refuses to start the media element (most often a play without a user gesture). `onError` gets the browser's error, and the cursor stays where it was.
+- **Under `WebAudioProvider`:** the engine refuses to start a play (its `init()` throws because the audio context cannot start, or the adapter's `play()` throws), for a `play()` and for the restart of a seek, a `setSelection`, a click on an annotation or a play resumed on a rebuilt engine. It gets the engine's error, and the cursor is where that play started.
+- **Under `MediaElementProvider`:** the browser refuses to start the media element (most often a play without a user gesture). It gets the browser's error, and the cursor stays where it was.
 
-`play()` resolves in every one of these cases. A throw from your `onError` for a refused play is written to the console and goes no further.
+`play()` resolves in every one of these cases. `onError` is not called for a refused play: it keeps reporting a provider that cannot work, while a refused play can be tried again. A throw from `onPlayRefused` is written to the console and goes no further. The prop is read when it is called, so an inline arrow is fine under both providers.
 
-Before: under `WebAudioProvider` a refused `init()` rejected the promise `play()` returned (and a seek during playback, which calls `play()` without waiting for it, left that rejection unhandled), a refused adapter `play()` wrote only a console warning, and `onError` was not called for any play. Under `MediaElementProvider` a refused play called nothing.
+Before: under `WebAudioProvider` a refused `init()` rejected the promise `play()` returned (and a seek during playback, which calls `play()` without waiting for it, left that rejection unhandled), and a refused adapter `play()` wrote only a console warning. Under `MediaElementProvider` a refused play called nothing.
 
 **Find:** a `try` / `catch` around `await play(…)`, or a `.catch(` on the promise `play()` returns (`play` from `usePlaybackControls()`):
 
@@ -2777,7 +2777,7 @@ Before: under `WebAudioProvider` a refused `init()` rejected the promise `play()
 grep -rnE "play\([^)]*\)\s*\.catch|await play\(" src
 ```
 
-**Replace with:** show the problem from `onError`; `play()` needs no `catch` for it.
+**Replace with:** handle the refusal in `onPlayRefused`; `play()` needs no `catch` for it.
 
 ```tsx
 // Before
@@ -2788,11 +2788,14 @@ try {
 }
 
 // After
-<WebAudioProvider arrangement={arrangement} onError={(err) => showProblem(err.message)}>
+<WebAudioProvider
+  arrangement={arrangement}
+  onPlayRefused={() => showProblem('Playback could not start: press Play to try again')}
+>
   …
 </WebAudioProvider>
 
-await play(); // resolves; a refusal reaches onError
+await play(); // resolves; a refusal reaches onPlayRefused
 ```
 
 ## One owner per exported name: the annotation controls move to the annotations package; re-exports and unused exports are removed
@@ -4599,7 +4602,7 @@ The arrangement refuses a track whose clips do not match its `kind`, a clip stil
 - from the `useCreateArrangement` initializer it is a render error, thrown by the component that calls the hook: the nearest error boundary **above that component** catches it;
 - from `arrangement.addTrack()`, `setTracks()` or `updateTrack()` it is that call's exception, in your handler or effect.
 
-`onError` now means "the engine or its adapter could not be built" (a missing optional peer, a `createAdapter` that throws, invalid `zoomLevels` / `samplesPerPixel`), plus an `onReady` that throws, plus a play the engine refused ([its own entry](#a-refused-play-is-reported-through-onerror-play-no-longer-rejects)). It is called only for a build that is still current: not for one replaced by a newer build or a StrictMode remount, nor after the provider unmounted (before, `onError` was called for those too). A source that fails to load does not call it: read `useArrangementSources(arrangement)`.
+`onError` now means "the engine or its adapter could not be built" (a missing optional peer, a `createAdapter` that throws, invalid `zoomLevels` / `samplesPerPixel`), plus an `onReady` that throws. It is called only for a build that is still current: not for one replaced by a newer build or a StrictMode remount, nor after the provider unmounted (before, `onError` was called for those too). A source that fails to load does not call it: read `useArrangementSources(arrangement)`.
 
 **Find:** `onError` handlers that show a message for a bad track or a duplicate id; places that add tracks without a `try`.
 

@@ -194,9 +194,15 @@ The function is read when it is called: a new function identity (an inline arrow
 
 Called when the engine or its adapter cannot be built, for example a missing optional peer, a `createAdapter` that throws, or an invalid `zoomLevels` / `samplesPerPixel`, and when `onReady` throws. It is called only for a build that is still current: not for one replaced by a newer build or a remount, nor after the provider unmounted. The provider already logs the error; use this to show it in your UI. Like `onReady`, it is read when it is called.
 
-It is also called when the engine refuses to start a play: a `play()`, or the restart of a seek, a `setSelection`, a click on an annotation or a play resumed on a rebuilt engine. The error is the engine's own (the audio context could not start, or the adapter threw), and it arrives after the play has ended: `isPlaying` is already `false` and the cursor is where that play started. `play()` itself resolves. A throw from `onError` is written to the console and goes no further.
-
 It is not called for audio that fails to load: that is in `useArrangementSources(arrangement)`, with its error. A track the arrangement refuses (a duplicate id, a clip of the wrong kind) throws at the call that offered it, not here: see [Where errors land](/docs/react/guides/loading-audio#where-errors-land).
+
+#### `onPlayRefused`
+
+**Type:** `(error: Error) => void`
+
+Called when the engine refuses to start a play: a `play()`, or the restart of a seek, a `setSelection`, a click on an annotation or a play resumed on a rebuilt engine. The error is the engine's own (the audio context could not start, or the adapter threw), and it arrives after the play has ended: `isPlaying` is already `false` and the cursor is where that play started. The playlist still works, and the play can be tried again, for example after a click. `play()` itself resolves. A play that a newer request replaced is not reported. A throw from `onPlayRefused` is written to the console and goes no further. Like `onError`, it is read when it is called.
+
+`onError` is not called for a refused play: it reports a playlist that cannot work.
 
 ### Other options
 
@@ -618,6 +624,8 @@ interface WebAudioProviderProps {
   /** The engine or its adapter could not be built, or onReady threw. Not for a source that
    *  fails to load (see useArrangementSources). The provider already logs the error. */
   onError?: (err: Error) => void;
+  /** The engine refused to start a play, after that play has ended; play() resolves. */
+  onPlayRefused?: (error: Error) => void;
 
   // Advanced
   /** SoundFont cache for sample-based MIDI playback */

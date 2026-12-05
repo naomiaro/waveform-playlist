@@ -151,11 +151,15 @@ export interface MediaElementProviderProps {
   onReady?: () => void;
   /** Called when playout initialization fails (e.g. a missing optional peer,
    *  a throwing `createPlayout`, or an `addTrack` error) and when the media
-   *  element reports an error (a source that cannot be loaded or decoded),
-   *  and when the browser refuses to start a play (most often no user
-   *  gesture), with the browser's error, after the play has ended. The
-   *  provider already logs the error; use this to surface it in your UI. */
+   *  element reports an error (a source that cannot be loaded or decoded).
+   *  The provider already logs the error; use this to surface it in your UI. */
   onError?: (err: Error) => void;
+  /** Called when the browser refuses to start a play (most often a play
+   *  without a user gesture). Receives the browser's error, after the play has
+   *  ended (`isPlaying` false, the cursor where it was); the play can be tried
+   *  again. Read when called: a new function identity does not recreate the
+   *  player. */
+  onPlayRefused?: (error: Error) => void;
   /** Factory for a custom MediaElement playout. When omitted, the bundled engine
    *  (@waveform-playlist/media-element-playout) is dynamically imported. A
    *  custom playout must implement `on()` and emit `loadedmetadata`: the
@@ -207,6 +211,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   audioContext,
   onReady,
   onError,
+  onPlayRefused,
   createPlayout,
   children,
 }) => {
@@ -219,6 +224,13 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   // Read by `seekTo` and `setSelection`, which must know at call time whether
   // playback is running; written together with the state, never by a render.
   const isPlayingRef = useRef(false);
+  // The latest committed callback, read when a refusal arrives: not a
+  // dependency of the init effect, so a new identity does not recreate the
+  // player (as `onReady` and `onError` do).
+  const onPlayRefusedRef = useRef(onPlayRefused);
+  useLayoutEffect(() => {
+    onPlayRefusedRef.current = onPlayRefused;
+  });
   const setIsPlaying = useCallback((playing: boolean) => {
     isPlayingRef.current = playing;
     setIsPlayingState(playing);
@@ -508,7 +520,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         playout.on('playrejected', (refusal) => {
           if (cancelled || !isPlayingRef.current) return;
           restAt(currentTimeRef.current);
-          reportRefusedPlay(onError, refusal);
+          reportRefusedPlay(onPlayRefusedRef.current, refusal);
         });
 
         playout.addTrack({

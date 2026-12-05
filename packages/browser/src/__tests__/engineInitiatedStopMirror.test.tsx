@@ -161,7 +161,7 @@ function mountProvider(
   adapter: FakeAdapter,
   tracks: ClipTrack[],
   annotationStore?: AnnotationStore,
-  onError?: (err: Error) => void
+  callbacks: { onError?: (err: Error) => void; onPlayRefused?: (error: Error) => void } = {}
 ) {
   return render(
     <TestProvider
@@ -169,7 +169,8 @@ function mountProvider(
       sampleRate={SAMPLE_RATE}
       createAdapter={() => adapter}
       annotationStore={annotationStore}
-      onError={onError}
+      onError={callbacks.onError}
+      onPlayRefused={callbacks.onPlayRefused}
     >
       <ProbeChild />
     </TestProvider>
@@ -279,52 +280,89 @@ describe('engine-initiated stop mirror (final-review CRITICAL 1, #608 follow-up)
     expect(adapter.getCurrentTime()).toBe(1);
   });
 
-  it("a refused play is reported through onError, with the engine's error, after the play has ended", async () => {
+  it("a refused play is reported through onPlayRefused with the engine's error, after the play has ended, and not through onError", async () => {
     const adapter = createFakeAdapter();
     const refusal = new Error('no audio');
     adapter.play = () => {
       throw refusal;
     };
     let playingWhenReported: boolean | null = null;
-    const onError = vi.fn(() => {
+    const onPlayRefused = vi.fn(() => {
       playingWhenReported = probe.isPlaying;
     });
-    mountProvider(adapter, [makeTrack('track-a', [makeClip(0, 10, 'clip-a')])], undefined, onError);
+    const onError = vi.fn();
+    mountProvider(adapter, [makeTrack('track-a', [makeClip(0, 10, 'clip-a')])], undefined, {
+      onError,
+      onPlayRefused,
+    });
     await waitFor(() => expect(probe.isReady).toBe(true));
     await act(async () => {
       await probe.play(1);
     });
-    expect(onError).toHaveBeenCalledTimes(1);
-    expect(onError).toHaveBeenCalledWith(refusal);
+    expect(onPlayRefused).toHaveBeenCalledTimes(1);
+    expect(onPlayRefused).toHaveBeenCalledWith(refusal);
     expect(playingWhenReported).toBe(false);
+    expect(onError).not.toHaveBeenCalled();
     expect(probe.isPlaying).toBe(false);
   });
 
-  it('a refused restart (its engine stop throws) is reported through onError', async () => {
+  it('a refused restart (its engine stop throws) is reported through onPlayRefused', async () => {
     const adapter = createFakeAdapter();
-    const onError = vi.fn();
-    mountProvider(adapter, [makeTrack('track-a', [makeClip(0, 10, 'clip-a')])], undefined, onError);
+    const onPlayRefused = vi.fn();
+    mountProvider(adapter, [makeTrack('track-a', [makeClip(0, 10, 'clip-a')])], undefined, {
+      onPlayRefused,
+    });
     await waitFor(() => expect(probe.isReady).toBe(true));
     await act(async () => {
       await probe.play(0);
     });
     adapter.failNextStop();
     act(() => probe.setSelection(2, 3));
-    expect(onError).toHaveBeenCalledTimes(1);
-    expect(onError.mock.calls[0][0]).toBeInstanceOf(Error);
-    expect((onError.mock.calls[0][0] as Error).message).toBe('stop refused');
+    expect(onPlayRefused).toHaveBeenCalledTimes(1);
+    expect(onPlayRefused.mock.calls[0][0]).toBeInstanceOf(Error);
+    expect((onPlayRefused.mock.calls[0][0] as Error).message).toBe('stop refused');
   });
 
-  it('an onError that throws does not undo the end of a refused play', async () => {
+  it('a new onPlayRefused identity is the one called', async () => {
     const adapter = createFakeAdapter();
     adapter.play = () => {
       throw new Error('no audio');
     };
-    const onError = vi.fn(() => {
+    const tracks = [makeTrack('track-a', [makeClip(0, 10, 'clip-a')])];
+    const tree = (onPlayRefused: (error: Error) => void) => (
+      <TestProvider
+        tracks={tracks}
+        sampleRate={SAMPLE_RATE}
+        createAdapter={() => adapter}
+        onPlayRefused={onPlayRefused}
+      >
+        <ProbeChild />
+      </TestProvider>
+    );
+    const first = vi.fn();
+    const second = vi.fn();
+    const view = render(tree(first));
+    await waitFor(() => expect(probe.isReady).toBe(true));
+    view.rerender(tree(second));
+    await act(async () => {
+      await probe.play(1);
+    });
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
+  });
+
+  it('an onPlayRefused that throws does not undo the end of a refused play', async () => {
+    const adapter = createFakeAdapter();
+    adapter.play = () => {
+      throw new Error('no audio');
+    };
+    const onPlayRefused = vi.fn(() => {
       throw new Error('app bug');
     });
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    mountProvider(adapter, [makeTrack('track-a', [makeClip(0, 10, 'clip-a')])], undefined, onError);
+    mountProvider(adapter, [makeTrack('track-a', [makeClip(0, 10, 'clip-a')])], undefined, {
+      onPlayRefused,
+    });
     await waitFor(() => expect(probe.isReady).toBe(true));
     await act(async () => {
       await probe.play(1);
@@ -332,7 +370,7 @@ describe('engine-initiated stop mirror (final-review CRITICAL 1, #608 follow-up)
     expect(probe.isPlaying).toBe(false);
     expect(probe.currentTime).toBe(1);
     expect(consoleError).toHaveBeenCalledWith(
-      '[waveform-playlist] The onError callback threw:',
+      '[waveform-playlist] The onPlayRefused callback threw:',
       expect.objectContaining({ message: 'app bug' })
     );
   });
