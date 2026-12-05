@@ -1,6 +1,10 @@
 import React, { FunctionComponent, useCallback, useRef, useEffect } from 'react';
 import { runAnnotationAction } from '../utils/runAnnotationAction';
-import { annotationProblemMessage, updateAnnotationsIfValid } from '@waveform-playlist/core';
+import {
+  annotationProblemMessage,
+  isTickBasedAnnotation,
+  updateAnnotationsIfValid,
+} from '@waveform-playlist/core';
 import styled from 'styled-components';
 import type {
   AnnotationData,
@@ -137,6 +141,26 @@ const ControlButton = styled.button`
     transform: scale(0.95);
   }
 `;
+
+const TIME_FIELDS = ['start', 'end', 'startTick', 'endTick'] as const;
+
+/**
+ * The id of an annotation that is tick-based before or after the change and
+ * whose times `next` changes, or null.
+ */
+function changedTickBasedTimes(
+  current: readonly AnnotationData[],
+  next: readonly AnnotationData[]
+): string | null {
+  if (next === current) return null;
+  const before = new Map(current.map((a) => [a.id, a]));
+  for (const a of next) {
+    const was = before.get(a.id);
+    if (!was || (!isTickBasedAnnotation(was) && !isTickBasedAnnotation(a))) continue;
+    if (TIME_FIELDS.some((key) => was[key] !== a[key])) return a.id;
+  }
+  return null;
+}
 
 const AnnotationTextContent = styled.div<{ $isEditable?: boolean }>`
   font-size: 14px;
@@ -470,11 +494,31 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
         const id = annotationsRef.current[index]?.id;
         if (id === undefined) return;
         // An action whose list breaks a rule of a list (#960: an overlap, an
-        // end before its start) changes nothing, with a warning.
-        const problem = updateAnnotationsIfValid(store, (current) =>
-          runAnnotationAction(current, id, control, annotationListConfigRef.current || {})
-        );
-        if (problem) {
+        // end before its start) changes nothing, with a warning. So does one
+        // that changes the times of a tick-based annotation: the React editor
+        // edits seconds, and a tick-based annotation's seconds follow its
+        // ticks (#1099 is editing ticks here).
+        const refused = { tickBased: null as string | null };
+        const problem = updateAnnotationsIfValid(store, (current) => {
+          const next = runAnnotationAction(
+            current,
+            id,
+            control,
+            annotationListConfigRef.current || {}
+          );
+          const tickBased = changedTickBasedTimes(current, next);
+          if (tickBased === null) return next;
+          refused.tickBased = tickBased;
+          return current;
+        });
+        if (refused.tickBased !== null) {
+          console.warn(
+            '[waveform-playlist] annotation "' +
+              refused.tickBased +
+              '" is tick-based: the React editor edits seconds-based annotations only. ' +
+              'The change is refused.'
+          );
+        } else if (problem) {
           console.warn(
             '[waveform-playlist] ' + annotationProblemMessage(problem) + ' The change is refused.'
           );

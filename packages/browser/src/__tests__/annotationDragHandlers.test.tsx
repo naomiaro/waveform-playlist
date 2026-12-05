@@ -258,9 +258,14 @@ describe('useAnnotationDragHandlers', () => {
   // #867: with a store, a drag writes only what it moved, by id, onto the
   // store's list as it is at the time of the write.
   describe('with a store', () => {
-    function setupStore(options: { preview?: boolean; store?: AnnotationStoreOptions } = {}) {
+    function setupStore(
+      options: { preview?: boolean; store?: AnnotationStoreOptions; list?: AnnotationData[] } = {}
+    ) {
       const preview = createValueSource<AnnotationData[] | null>(null);
-      const store: AnnotationStore = createAnnotationStore(initial(), options.store);
+      const store: AnnotationStore = createAnnotationStore(
+        options.list ?? initial(),
+        options.store
+      );
       const view = renderHook(() =>
         useAnnotationDragHandlers({
           store,
@@ -480,6 +485,63 @@ describe('useAnnotationDragHandlers', () => {
         else expect(a).toMatchObject({ start: 0, end: 1 });
       }
     );
+
+    const moveB = (store: AnnotationStore, start: number, end: number) =>
+      store.update((c) => c.map((a) => (a.id === 'b' ? { ...a, start, end } : a)));
+    const byId = (store: AnnotationStore, id: string) =>
+      store.getAnnotations().find((a) => a.id === id);
+
+    it('the move after the app moved a carried neighbour lands at once, with no warning', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { run, store } = setupStore();
+      run((h) => h.onDragStart(startEvent(0, 'end')));
+      run((h) => h.onDragMove(moveEvent(0, 'end', 50))); // b is carried to 1.5
+      moveB(store, 6, 7);
+      run((h) => h.onDragMove(moveEvent(0, 'end', 60)));
+      expect(byId(store, 'a')?.end).toBeCloseTo(1.6, 5);
+      expect(byId(store, 'b')).toMatchObject({ start: 6, end: 7 });
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it('Escape leaves a carried neighbour the app moved after the last move where the app put it', () => {
+      const { run, store } = setupStore();
+      run((h) => h.onDragStart(startEvent(0, 'end')));
+      run((h) => h.onDragMove(moveEvent(0, 'end', 50)));
+      moveB(store, 6, 7);
+      run((h) => h.onDragEnd(endEvent(true)));
+      expect(byId(store, 'a')).toMatchObject({ start: 0, end: 1 });
+      expect(byId(store, 'b')).toMatchObject({ start: 6, end: 7 });
+    });
+
+    it('the preview release leaves a carried neighbour the app moved after the last move where the app put it', () => {
+      const { run, store } = setupStore({ preview: true });
+      run((h) => h.onDragStart(startEvent(0, 'end')));
+      run((h) => h.onDragMove(moveEvent(0, 'end', 50)));
+      moveB(store, 6, 7);
+      run((h) => h.onDragEnd(endEvent(false)));
+      expect(byId(store, 'a')?.end).toBeCloseTo(1.5, 5);
+      expect(byId(store, 'b')).toMatchObject({ start: 6, end: 7 });
+    });
+
+    it('a tick-based annotation is not dragged: one warning, and the store keeps its list', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const ticks = [
+        { ...annotation('a', 0, 1), startTick: 0, endTick: 960 },
+        { ...annotation('b', 2, 3), startTick: 1920, endTick: 2880 },
+      ];
+      const { run, store } = setupStore({ list: ticks });
+      const before = store.getAnnotations();
+      run((h) => h.onDragStart(startEvent(0, 'end')));
+      run((h) => h.onDragMove(moveEvent(0, 'end', 50)));
+      run((h) => h.onDragEnd(endEvent(false)));
+      expect(store.getAnnotations()).toBe(before);
+      expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
+        '[waveform-playlist] annotation "a" is tick-based: the React editor edits seconds-based ' +
+          'annotations only. The change is refused.',
+      ]);
+      warn.mockRestore();
+    });
 
     it('without a preview, each move is written and Escape writes the start bounds back by id', () => {
       const { run, store } = setupStore();

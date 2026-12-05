@@ -83,7 +83,7 @@ parseSpectrogramCanvasId(id);
 | `keyboard` | `KeyboardShortcut`, `KeyBinding`, `handleKeyboardEvent`, `matchesKeyBinding` |
 | `shortcuts` | `DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS`, `DEFAULT_UNDO_SHORTCUTS`, `bindShortcuts`, `keyBindingOf`, `remapBindings`, `remapUndoBindings` (the built-in key bindings of both editors, and a remap of them); types `PlaybackShortcutMap`, `SplittingShortcutMap`, `UndoShortcutMap`, `ShortcutBindings`, `ShortcutHandler`, `PlaybackShortcutAction`, `SplittingShortcutAction`, `UndoShortcutAction` |
 | `annotations/store` | `createAnnotationStore`, `updateAnnotationsIfValid`, `AnnotationStore`, `AnnotationStoreOptions` |
-| `annotations/listRules` | `isTickBasedAnnotation`, `annotationOrderKey`, `compareAnnotationOrder`, `annotationEntryProblem`, `annotationProblemMessage`, `AnnotationProblem` — the rules a list of annotations follows, shared by the store and dawcore's `<daw-annotation-track>` |
+| `annotations/listRules` | `isTickBasedAnnotation`, `compareAnnotationOrder`, `annotationEntryProblem`, `annotationProblemMessage`, `AnnotationProblem` — the rules a list of annotations follows, shared by the store and dawcore's `<daw-annotation-track>` |
 | `annotations/bounds` | `applyAnnotationBounds`, `AnnotationBoundsChange` — write `start`/`end` onto annotations by id |
 | `annotations/lookup` | `createAnnotationLookup`, `AnnotationLookup` — per-frame lookups for a playback loop: the annotation the playhead is in (`start <= time < end`, the first in list order) and an annotation by id, cached against the array's identity |
 | `spectrogramCanvasId` | `buildSpectrogramCanvasId`, `parseSpectrogramCanvasId`, `SpectrogramCanvasIdParts`, `SpectrogramCanvasRegistration` |

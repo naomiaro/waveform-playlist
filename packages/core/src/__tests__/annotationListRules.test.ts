@@ -9,7 +9,7 @@ import { updateAnnotationBoundaries } from '../annotations/boundaries';
 import {
   annotationEntryProblem,
   annotationListProblem,
-  annotationOrderKey,
+  compareAnnotationOrder,
   annotationProblemMessage,
   isTickBasedAnnotation,
 } from '../annotations/listRules';
@@ -255,12 +255,26 @@ describe('updateAnnotationsIfValid refuses an edit that breaks a rule, without t
 });
 
 describe('the helpers', () => {
-  it('isTickBasedAnnotation and annotationOrderKey', () => {
+  it('isTickBasedAnnotation and compareAnnotationOrder', () => {
     expect(isTickBasedAnnotation(tick('a', 0, 1))).toBe(true);
     expect(isTickBasedAnnotation({ startTick: 0 })).toBe(false);
     expect(isTickBasedAnnotation({ startTick: 0, endTick: null as unknown as number })).toBe(false);
-    expect(annotationOrderKey(tick('a', 480, 960, 7, 8))).toBe(480);
-    expect(annotationOrderKey(sec('a', 7, 8))).toBe(7);
+    // Ticks for a tick-based annotation, whatever its seconds hold.
+    expect(
+      compareAnnotationOrder(tick('a', 480, 960, 7, 8), tick('b', 960, 1440, 1, 2))
+    ).toBeLessThan(0);
+    expect(compareAnnotationOrder(sec('a', 7, 8), sec('b', 1, 2))).toBeGreaterThan(0);
+    // Starts that touch on the clip-time grid are a tie, broken by the end.
+    expect(compareAnnotationOrder(sec('z', 0.1 + 0.2, 0.1 + 0.2), sec('a', 0.3, 1))).toBeLessThan(
+      0
+    );
+    expect(compareAnnotationOrder(sec('a', 1, 1), sec('b', 1, 1))).toBe(0);
+  });
+
+  it('a zero-length annotation that starts with another on the grid comes first, in decimal seconds too', () => {
+    const z = sec('z', 0.1 + 0.2, 0.1 + 0.2);
+    const store = createAnnotationStore([sec('a', 0.3, 1), z, sec('n', 2, 3)]);
+    expect(ids(store.getAnnotations())).toEqual(['z', 'a', 'n']);
   });
 
   it('annotationEntryProblem: inverted, then the kind, then an overlap with any held one', () => {

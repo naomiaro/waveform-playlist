@@ -3,6 +3,7 @@ import {
   DEFAULT_ANNOTATION_SHORTCUTS,
   annotationProblemMessage,
   bindShortcuts,
+  isTickBasedAnnotation,
   keyBindingOf,
   remapBindings,
   updateAnnotationsIfValid,
@@ -17,6 +18,7 @@ import type {
 import { useAudioSettingsOptional, useZoomOptional } from '../contexts/providerContexts';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { moveAnnotationEnd, moveAnnotationStart } from '../utils/annotationBoundaryKeys';
+import { warnTickBased } from '../utils/annotationTickBased';
 
 const TIME_DELTA = 0.01; // 10ms adjustment per keypress
 
@@ -125,7 +127,25 @@ function writeOrWarn(
   fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]
 ): void {
   if (!store) return;
-  const problem = updateAnnotationsIfValid(store, fn);
+  const refused = { tickBased: null as string | null };
+  const problem = updateAnnotationsIfValid(store, (current) => {
+    const next = fn(current);
+    // A tick-based annotation is not edited here (its seconds follow its ticks).
+    const before = new Map(current.map((a) => [a.id, a]));
+    const changed = next.find((a) => {
+      const was = before.get(a.id);
+      return isTickBasedAnnotation(a) && !!was && (was.start !== a.start || was.end !== a.end);
+    });
+    if (changed) {
+      refused.tickBased = changed.id;
+      return current;
+    }
+    return next;
+  });
+  if (refused.tickBased !== null) {
+    warnTickBased(refused.tickBased);
+    return;
+  }
   if (!problem) return;
   console.warn(
     '[waveform-playlist] ' + annotationProblemMessage(problem) + ' The change is refused.'

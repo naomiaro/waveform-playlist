@@ -17,8 +17,8 @@ export interface AnnotationStore {
    * The current annotations, in time order (by `startTick` in a tick-based
    * list, else by `start`; among annotations that start together, by end, so
    * a zero-length one comes first; equal ones keep the order they were given
-   * in: core's `compareAnnotationOrder`). The same array until a change. Never write to it:
-   * outside production builds it is frozen.
+   * in: core's `compareAnnotationOrder`). The same array until a change.
+   * Never write to it: outside production builds it is frozen.
    */
   getAnnotations(): readonly AnnotationData[];
   /**

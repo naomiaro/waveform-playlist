@@ -161,6 +161,46 @@ describe('AnnotationText: a control whose list breaks a rule of a list (#960)', 
   });
 });
 
+describe('AnnotationText: a control on a tick-based list (#960)', () => {
+  const ticks = (): AnnotationData[] => [
+    { id: 'a', start: 0, end: 1, startTick: 0, endTick: 960, lines: ['first'] },
+    { id: 'b', start: 2, end: 3, startTick: 1920, endTick: 2880, lines: ['second'] },
+  ];
+
+  it('one that changes a time is refused with a warning; one that changes the text is not', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const store = createAnnotationStore(ticks());
+    const before = store.getAnnotations();
+    const shorter: AnnotationAction = {
+      text: '-',
+      title: 'Shorter',
+      action: (annotation) => {
+        annotation.end -= 0.5;
+      },
+    };
+    const shout: AnnotationAction = {
+      text: '!',
+      title: 'Shout',
+      action: (annotation) => {
+        annotation.lines = annotation.lines.map((line) => line.toUpperCase());
+      },
+    };
+    const { getAllByTitle } = renderList(store, {
+      annotations: ticks(),
+      controls: [shorter, shout],
+    });
+    fireEvent.click(getAllByTitle('Shorter')[0]);
+    expect(store.getAnnotations()).toBe(before);
+    expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
+      '[waveform-playlist] annotation "a" is tick-based: the React editor edits seconds-based ' +
+        'annotations only. The change is refused.',
+    ]);
+    fireEvent.click(getAllByTitle('Shout')[0]);
+    expect(store.getAnnotations()[0].lines).toEqual(['FIRST']);
+    warn.mockRestore();
+  });
+});
+
 describe('AnnotationText with nowhere to write', () => {
   it('draws no editable field and no control, whatever editable says', () => {
     const control: AnnotationAction = { text: 'go', title: 'Go', action: vi.fn() };

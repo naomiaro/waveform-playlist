@@ -1,6 +1,7 @@
 import { LitElement, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import {
+  compareAnnotationOrder,
   resolveAnnotationShortcuts,
   matchesKeyBinding,
   keyBelongsToFocusedControl,
@@ -142,19 +143,29 @@ export class DawAnnotationTrackElement extends LitElement {
     return this._owner.view;
   }
 
-  /** The annotations in time order (by start tick in a tick-based track), as fresh mutable copies. */
+  /** The annotations in time order (by start tick in a tick-based track), as
+   *  fresh mutable copies. */
   get annotations(): AnnotationData[] {
     return this._owner.list().map(copyAnnotation);
   }
 
-  /** Child `<daw-annotation>` elements, sorted by their read start. Pending
-   *  and detached children are included, so this does not pair one to one
-   *  with `annotations`. */
+  /** Child `<daw-annotation>` elements, in the store's time order of their
+   *  read times (core's `compareAnnotationOrder`). Pending and detached
+   *  children are included, so this does not pair one to one with
+   *  `annotations`. */
   get annotationElements(): DawAnnotationElement[] {
-    // Each `start` read flushes: read each once, then sort.
+    // Each read flushes: read each element's times once, then sort.
     const children = this.querySelectorAll<DawAnnotationElement>(':scope > daw-annotation');
-    return Array.from(children, (el) => ({ el, start: el.start }))
-      .sort((a, b) => a.start - b.start)
+    return Array.from(children, (el) => ({
+      el,
+      times: {
+        start: el.start,
+        end: el.end,
+        startTick: el.startTick ?? undefined,
+        endTick: el.endTick ?? undefined,
+      },
+    }))
+      .sort((a, b) => compareAnnotationOrder(a.times, b.times))
       .map(({ el }) => el);
   }
 

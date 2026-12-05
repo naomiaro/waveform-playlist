@@ -1,9 +1,11 @@
 import React from 'react';
+import { warnTickBased } from '../utils/annotationTickBased';
 import { flushSync } from 'react-dom';
 import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstract';
 import {
   annotationProblemMessage,
   applyAnnotationBounds,
+  isTickBasedAnnotation,
   updateAnnotationBoundaries,
   updateAnnotationsIfValid,
   type AnnotationBoundsChange,
@@ -228,6 +230,13 @@ export function useAnnotationDragHandlers({
     const snapshot = owner.getAnnotations();
     const annotation =
       data.annotationIndex === undefined ? undefined : snapshot[data.annotationIndex];
+    if (annotation && isTickBasedAnnotation(annotation)) {
+      // The React editor edits seconds; a tick-based annotation's seconds
+      // are a cache of its ticks, so its edges are not dragged (#960).
+      warnTickBased(annotation.id);
+      dragRef.current = null;
+      return;
+    }
     dragRef.current = annotation
       ? {
           store: owner,

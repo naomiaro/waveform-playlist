@@ -99,9 +99,9 @@ function movedEdges(lookup: Lookup): Map<string, EdgeFields> {
   return edges;
 }
 
-/** The first whole tick near `t` whose seconds `fits`: the nearest one, then
- *  the other side, then one further each way (a float conversion can put an
- *  exact tick one ulp across a bound); undefined when none fits. */
+/** The first whole tick near `t` that `fits`: the nearest one, then the
+ *  other side, then one further each way (for when the nearest ticks would
+ *  leave an annotation at zero length); undefined when none fits. */
 function pickTick(t: number, fits: (tick: number) => boolean): number | undefined {
   const floor = Math.floor(t);
   const ceil = Math.ceil(t);
@@ -157,7 +157,7 @@ function withoutEdge(
  * the two meet exactly (#747); with a neighbour it did not carry, the tick
  * rounds toward the dragged annotation instead of crossing the neighbour.
  * The tick leaves the dragged annotation and a carried neighbour longer than
- * zero, and an end goes no later than max(maxSeconds, the core's result).
+ * zero, and an end goes no later than max(maxTicks, the core's result).
  *
  * When no whole tick fits (the room between the dragged annotation's other
  * edge and the core's result is narrower than a tick, or its only tick would

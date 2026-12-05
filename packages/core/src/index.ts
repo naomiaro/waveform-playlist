@@ -25,7 +25,6 @@ export * from './annotations/store';
 // Named, without `annotationListProblem`: the store's own, not exported.
 export {
   isTickBasedAnnotation,
-  annotationOrderKey,
   compareAnnotationOrder,
   annotationEntryProblem,
   annotationProblemMessage,

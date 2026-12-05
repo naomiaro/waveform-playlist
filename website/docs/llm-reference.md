@@ -1118,10 +1118,9 @@ function updateAnnotationsIfValid(
 
 /** Tick-based iff both ticks are set (`null` is unset). */
 function isTickBasedAnnotation(a: { startTick?: number | null; endTick?: number | null }): boolean;
-/** The start an annotation is ordered by: its start tick when tick-based, else its start. */
-function annotationOrderKey(a: Pick<AnnotationData, 'start' | 'end' | 'startTick' | 'endTick'>): number;
-/** The store's order: by `annotationOrderKey`, then by the end (end tick when
- *  tick-based), so a zero-length annotation comes before one that starts with it. */
+/** The store's order: by start, then by end, in the unit the rules judge in
+ *  (ticks when tick-based, the clip-time grid otherwise), so a zero-length
+ *  annotation comes before one that starts with it. */
 function compareAnnotationOrder(
   a: Pick<AnnotationData, 'start' | 'end' | 'startTick' | 'endTick'>,
   b: Pick<AnnotationData, 'start' | 'end' | 'startTick' | 'endTick'>
@@ -1178,7 +1177,7 @@ function useStoredAnnotations(store: AnnotationStore): readonly AnnotationData[]
 ```
 
 - Validation, in every build: the initial list, `set`, `update`'s result and `beforeChange`'s result, each put in time order first. Every annotation needs finite numeric `start` and `end` (and finite ticks, when given); ids are unique; the list is all tick-based (both ticks) or all seconds-based; no annotation ends before it starts (equal is allowed); no two overlap (touching is fine). A tick-based list is judged on its ticks, a seconds-based one on the clip-time grid (an end of `0.1 + 0.2` touches a start of `0.3`). Otherwise a `TypeError` (`[waveform-playlist] Invalid annotations: ` and `annotation "<id>" needs numeric start and end (got <type> and <type>). …`, `two annotations have the id "<id>".`, `annotation "<id>" has a startTick or endTick that is not a number.`, or the sentence of `annotationProblemMessage`) and the store keeps its value.
-- The library's own edits that would break a rule (Escape or a preview release after the app added an annotation where the drag's bounds go, an `AnnotationList` action button) change nothing and warn, every build: `[waveform-playlist] <annotationProblemMessage> The change is refused.` A drag move is computed over the current list and keeps the rules.
+- The library's own edits that would break a rule (Escape or a preview release after the app added an annotation where the drag's bounds go, a drag move after the app moved the dragged annotation, a boundary key, an `AnnotationList` action button) change nothing and warn, every build, once per drag: `[waveform-playlist] <annotationProblemMessage> The change is refused.` A drag move is computed over the current list. A carried neighbour the app moves during a drag is left where the app put it. The React editor edits seconds only: on a tick-based annotation the drag, the boundary keys and an action that changes its times are refused with `[waveform-playlist] annotation "<id>" is tick-based: the React editor edits seconds-based annotations only. The change is refused.` (text and id edits are not).
 - In a development build (`process.env.NODE_ENV` is not `'production'`, unset included; with no `process` at all nothing is frozen) the list, each annotation and its `lines` are frozen, including the objects passed in: an array write (`annotations.sort()`) throws in any code, a field assignment throws in strict code (every module). Copy first: `[...list].sort(…)`.
 - Subscribers are told synchronously after a change; one that throws is warned about and the others are still told.
 - Two `update`s in one tick both land, in either order, whoever makes them (an app write, a drag release, a boundary key, a list edit).
