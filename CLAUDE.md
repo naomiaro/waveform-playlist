@@ -306,7 +306,7 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 - **A script that edits several files stops at the first failed assertion, and the files after it are not edited:** read which file failed and run the rest again. An anchor written before a prettier run can fail after it (an import list reflowed onto several lines): read the formatted file before scripting the next edit.
 - **Scripted edits assert their match count.** `perl -0pi` or python with the number of replacements checked, and the replaced text printed when the anchor is a guess: a cut that ends at the wrong marker duplicates or removes code.
 - **An `import` line can also be text.** Storybook descriptions hold code blocks in template strings (`Waveform.stories.tsx`), and a replace with count 1 can hit that copy and leave the real imports alone. Print the matched line number and check it is code.
-- **A script that rewrites an import list drops a comment inside it** (`// PlayButton, PauseButton, StopButton omitted …` becomes three names). After a codemod over imports, diff for removed `//` lines.
+- **A script that rewrites an import list drops a comment inside it** (`// PlayPauseButton, StopButton omitted …` becomes three names). After a codemod over imports, diff for removed `//` lines.
 - **Stray NUL byte in a source file = silent `Bin` diff** — a 0x00 that sneaks into a `.ts` file (e.g. from a tool edit) makes `git diff --stat` report the file as binary while tsc, prettier, AND vitest all pass silently. Detect with `perl -ne 'print "line $.\n" if /\x00/' <file>` — bash `$'\x00'` CANNOT pass a NUL to grep (it degrades to `grep ""`, matching every line). Fix with `perl -i -pe 's/\x00/ /'`.
 
 #### Dev servers

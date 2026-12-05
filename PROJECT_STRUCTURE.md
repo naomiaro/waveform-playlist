@@ -232,7 +232,7 @@ interface AudioClip {
   │   ├── ClipViewportOrigin.tsx # Clip pixel offset for correct chunk culling
   │   ├── BeatsAndBars.tsx      # BPM, time signature, snap config, scale mode
   │   └── ...                   # Theme, playlist info, device pixel ratio contexts
-  ├── utils/             # Utilities (time formatting, peak rendering); the unit conversions are core's
+  ├── utils/             # Utilities (time formatting, peak rendering, stopUnavailableClicks: the click stop of an aria-disabled button); the unit conversions are core's
   ├── styled/            # Shared styled components
   │   ├── BaseCheckbox.tsx    # BaseCheckboxWrapper, BaseCheckbox, BaseCheckboxLabel
   │   ├── BaseControlButton.tsx # BaseControlButton
@@ -331,6 +331,7 @@ interface AudioClip {
   │   ├── zoomAnchor.ts                 # useZoomAnchor: a zoom keeps the hovering pointer, else the selection, else the cursor, else the centre in place; the committed zoom for the loop
   │   ├── useFrameCallbacks.ts          # frame-callback registry + FrameData
   │   ├── followAnnotations.ts          # annotation step of the animation loop (pure): moves the playing annotation, ends a play of an annotation at its end; never writes the selection
+  │   ├── usePlaybackPhase.ts           # the playback phase (stopped / playing / paused), one value per provider: isPlaying derives from it; PlaybackPhaseContext (internal) lets StopButton be available while paused
   │   ├── useMergedTheme.ts             # the theme prop merged over defaultTheme
   │   ├── useTrimPreview.ts             # the clip trim preview source and the stable function that draws the previewed clip (internal contexts)
   │   ├── dragGuard.ts                  # WebAudioProvider: the drags in progress (a counter), during which undo and redo do nothing (internal DragGuardContext)
@@ -680,7 +681,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `<daw-track>`, `<daw-clip>` — Declarative data elements (children in the light DOM). A `<daw-track>`'s `slot="controls"` content replaces its strip in the controls column (#484): the editor's shadow root uses manual slot assignment (`interactions/controls-rows.ts`: `hasControlsContent`, `assignEditorSlots`, redone after each render), and track elements nested in a `<daw-track>` link to it.
   - `<daw-waveform>` — Chunked canvas rendering with dirty pixel tracking
   - `<daw-playhead>`, `<daw-ruler>`, `<daw-selection>` — Visual overlays
-  - `<daw-transport>`, `<daw-play-button>`, `<daw-pause-button>`, `<daw-stop-button>`, `<daw-record-button>` — Transport controls (find target via `for` attribute)
+  - `<daw-transport>`, `<daw-play-pause-button>`, `<daw-stop-button>`, `<daw-record-button>` — Transport controls (find target via `for` attribute); the buttons follow the target's playback through `controllers/transport-state-controller.ts`
   - `<daw-track-controls>` — The strip of one track, made of the eight track elements below (linked by `trackId` + `editor`; the grip and move buttons only with `track-reordering`). Height-responsive via CSS container queries: on short rows the pan slider drops first, then the volume slider (name + M/S always visible). Requires an explicit height (the editor sets one per track row).
   - `<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`, `<daw-pan-slider>` — One track's control, anywhere on the page (#485): linked by `for` (a `<daw-track>` DOM id), `trackId` + `editor`, or by nesting in a `<daw-track>` (#484), re-resolved on every change that can move the link; draw the editor's state of the track, change it with `editor.updateTrack`. Files: `elements/track-linked-element.ts` (the base of all eight: linking, following, words), `track-control-element.ts` (the mix controls' word, spoken name and `updateTrack`), `track-button-element.ts`, `track-slider-element.ts`, one file per element, `track-control-strings.ts` (`DawTrackControlStrings`, English defaults, the resolver behind `editor.trackControlStrings`).
   - `<daw-track-name>`, `<daw-remove-track-button>`, `<daw-move-track-button>`, `<daw-track-grip>` — The strip's other parts, anywhere on the page (#484), linked like the mix controls: the track's name, and buttons that call `editor.removeTrack` / `editor.reorderTrack` or start the editor's reorder drag (a grip anywhere on the page drags its row by the pointer's movement). Files: `elements/track-action-button-element.ts` (the buttons' base: content slot, spoken name from `trackControlStrings`, enabled state re-read at the click), one file per element; `interactions/track-control-host.ts` (the internal channel the eight elements read and act through).
@@ -817,7 +818,7 @@ WebAudioProvider (Split Contexts for Performance; everything below derived from 
         └─→ trackDragPreview
     ↓
 ├─→ Primitive Components (subscribe to relevant contexts only)
-│   ├─→ PlayButton, PauseButton, StopButton
+│   ├─→ PlayPauseButton, StopButton
 │   ├─→ ZoomInButton, ZoomOutButton
 │   ├─→ MasterVolumeControl, TimeFormatSelect
 │   └─→ Waveform / WaveformEditor, or WaveformRoot with the view's parts
@@ -1510,7 +1511,7 @@ The playlist now provides a **flexible/headless API** using React Context and pr
 **Hybrid Approach:** Provider + Primitives + Composed Parts
 
 - `WebAudioProvider` wraps your app and provides state via context
-- Primitive components (PlayButton, ZoomInButton, etc.) work anywhere inside the provider
+- Primitive components (PlayPauseButton, ZoomInButton, etc.) work anywhere inside the provider
 - The view is composed from parts inside `WaveformRoot`. The children of `WaveformTrackControls` are the control panel of one track, rendered once per track inside that track's context (`useTrack()`); the default panel and its pieces are exported. `Waveform` is the ready-made composition
 - Split context hooks (`useTimeline`, `usePlaybackControls`, `useEditorControls`, etc.) provide direct access to state/methods
 
@@ -1529,7 +1530,7 @@ The playlist now provides a **flexible/headless API** using React Context and pr
 ```typescript
 import {
   WebAudioProvider,
-  PlayButton,
+  PlayPauseButton,
   StopButton,
   WaveformRoot,
   WaveformTimescale,
@@ -1558,7 +1559,7 @@ function MyEditor() {
     <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
       <div className="my-layout">
         <div className="controls">
-          <PlayButton />
+          <PlayPauseButton />
           <StopButton />
           <MasterVolumeControl />
         </div>

@@ -68,8 +68,7 @@ The optional packages are listed under [Packages](#packages); [Installation](htt
 import {
   WebAudioProvider,
   Waveform,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   useCreateArrangement,
 } from '@waveform-playlist/browser';
@@ -82,8 +81,7 @@ function App() {
   return (
     <WebAudioProvider arrangement={arrangement}>
       <div>
-        <PlayButton />
-        <PauseButton />
+        <PlayPauseButton />
         <StopButton />
       </div>
       <Waveform />
@@ -237,8 +235,7 @@ npm install @waveform-playlist/playout tone  # Tone.js (effects, MIDI synths)
 </daw-editor>
 
 <daw-transport for="editor">
-  <daw-play-button></daw-play-button>
-  <daw-pause-button></daw-pause-button>
+  <daw-play-pause-button></daw-play-pause-button>
   <daw-stop-button></daw-stop-button>
   <daw-record-button></daw-record-button>
 </daw-transport>

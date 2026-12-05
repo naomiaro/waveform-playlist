@@ -891,8 +891,7 @@ import {
   WaveformPlayhead,
   WaveformViewOptions,
   AnnotationList,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   KeyboardShortcuts,
   useCreateArrangement,
@@ -941,8 +940,7 @@ function AnnotationsExample() {
         <KeyboardShortcuts playback annotations />
 
         <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
-          <PlayButton />
-          <PauseButton />
+          <PlayPauseButton />
           <StopButton />
         </div>
 

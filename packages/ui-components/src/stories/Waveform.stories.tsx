@@ -23,8 +23,7 @@ import {
   TrackRemoveButton,
   useTrack,
   useCreateArrangement,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   AudioPosition,
   WaveformViewOptions,
@@ -128,8 +127,7 @@ export const EmptyEditor: Story = {
     <EmptyTracksProvider makeTracks={makeOneTrack} samplesPerPixel={1024}>
       <div style={{ padding: '1rem' }}>
         <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
-          <PlayButton />
-          <PauseButton />
+          <PlayPauseButton />
           <StopButton />
           <AudioPosition />
         </div>
@@ -151,8 +149,7 @@ export const MultipleEmptyTracks: Story = {
     <EmptyTracksProvider makeTracks={makeThreeTracks} samplesPerPixel={1024}>
       <div style={{ padding: '1rem' }}>
         <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
-          <PlayButton />
-          <PauseButton />
+          <PlayPauseButton />
           <StopButton />
           <AudioPosition />
         </div>
@@ -174,8 +171,7 @@ export const WithoutTimescale: Story = {
     <EmptyTracksProvider makeTracks={makeTwoTracks} samplesPerPixel={1024}>
       <div style={{ padding: '1rem' }}>
         <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
-          <PlayButton />
-          <PauseButton />
+          <PlayPauseButton />
           <StopButton />
         </div>
         {/* No <WaveformTimescale />: a part is drawn because it is rendered. */}
@@ -386,8 +382,7 @@ export const CustomTrackNames: Story = {
     <EmptyTracksProvider makeTracks={makeBandTracks} samplesPerPixel={1024}>
       <div style={{ padding: '1rem' }}>
         <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
-          <PlayButton />
-          <PauseButton />
+          <PlayPauseButton />
           <StopButton />
           <AudioPosition />
         </div>

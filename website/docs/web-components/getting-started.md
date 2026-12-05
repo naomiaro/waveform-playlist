@@ -51,8 +51,7 @@ npm install @waveform-playlist/worklets
 </daw-editor>
 
 <daw-transport for="editor">
-  <daw-play-button></daw-play-button>
-  <daw-pause-button></daw-pause-button>
+  <daw-play-pause-button></daw-play-pause-button>
   <daw-stop-button></daw-stop-button>
 </daw-transport>
 ```

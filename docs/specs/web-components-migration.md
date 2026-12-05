@@ -57,8 +57,7 @@ React packages without a Web Components equivalent yet: the recording arming sur
 
 <!-- With transport (recording-aware by default) -->
 <daw-transport for="my-editor">
-  <daw-play-button></daw-play-button>
-  <daw-pause-button></daw-pause-button>
+  <daw-play-pause-button></daw-play-pause-button>
   <daw-stop-button></daw-stop-button>
   <daw-record-button></daw-record-button>
   <daw-rewind-button></daw-rewind-button>
@@ -87,9 +86,8 @@ React packages without a Web Components equivalent yet: the recording arming sur
 | `<daw-waveform>`            | Canvas rendering                           | Waveform visualization. Renders peaks to canvas.                                                                                                                                                                                                                            |
 | `<daw-transport>`           | Transport controls container               | Groups transport buttons, links to an editor via `for` attribute.                                                                                                                                                                                                           |
 | `<daw-track-controls>`      | Track mixer strip                          | Shipped composite: the eight track elements below (`<daw-track-name>`, `<daw-remove-track-button>`, the four mix controls, and with `track-reordering` `<daw-track-grip>` and two `<daw-move-track-button>`s; `trackId` + `editor`, no content) for one track, rendered by the editor in the frozen controls column, unless the track's `slot="controls"` content replaces it (#484). A pointerdown or focus in it selects its track (`editor.selectedTrackId`). Its words come from `editor.trackControlStrings`; its parts are forwarded as `track-controls-<part>` (#485, #910, #484). The `daw-track-control` event was removed with #485, and `daw-track-remove`, `daw-track-reorder` and `daw-track-reorder-grab` with #484: the elements call the editor.                    |
-| `<daw-play-button>`         | play()                                     | Triggers playback. If recording is armed, starts overdub recording simultaneously (arming not implemented, #470).                                                                                                                                                           |
-| `<daw-pause-button>`        | pause() / togglePauseRecording()           | Pauses playback. During recording, toggles pause/resume of the worklet capture (Audacity-style). Reflects state via `data-paused` attribute; sync handled by `daw-recording-pause` / `daw-recording-resume` events so the spacebar shortcut and the button stay consistent. |
-| `<daw-stop-button>`         | stop()                                     | Stops playback and recording. Finalizes any in-progress recording into a new clip.                                                                                                                                                                                          |
+| `<daw-play-pause-button>`   | play() / pause() / togglePauseRecording()  | One button for Play and Pause (#726): its label (named slots `play` / `pause`) names what a press does. During recording, pauses and resumes the take (Audacity-style); a paused take shows "Play". Follows the target through `TransportStateController`. If recording is armed, a press while stopped starts overdub recording too (arming not implemented, #470).                  |
+| `<daw-stop-button>`         | stop()                                     | Stops playback and recording. Finalizes any in-progress recording into a new clip. Unavailable (`aria-disabled`) only while stopped (#726).                                                                                                                                 |
 | `<daw-record-button>`       | record()                                   | `record()` and arming not implemented (#470): today it calls `startRecording(editor.recordingStream)` on the selected track. Arms/starts recording on all armed tracks. When clicked during stop, arms the selected track (or first track). When clicked during play, starts overdub on armed tracks.                   |
 | `<daw-rewind-button>`       | seekTo(0)                                  | **Not implemented (#460).** Rewinds playhead to the start of the timeline.                                                                                                                                                                                                  |
 | `<daw-fast-forward-button>` | seekTo(duration)                           | **Not implemented (#460).** Jumps playhead to the end of the audio (the timeline has none).                                                                                                                                                                                 |
@@ -225,7 +223,7 @@ Single source of truth for converting `SnapTo` → tick count. Used by `SnapToGr
 
 <daw-transport for="my-editor">
   <daw-record-button></daw-record-button>
-  <daw-play-button></daw-play-button>
+  <daw-play-pause-button></daw-play-pause-button>
   <daw-stop-button></daw-stop-button>
 </daw-transport>
 ```
@@ -771,8 +769,7 @@ player.moveEffect(effectId: string, newIndex: number): void // not implemented (
 </daw-player>
 
 <daw-transport for="my-player">
-  <daw-play-button></daw-play-button>
-  <daw-pause-button></daw-pause-button>
+  <daw-play-pause-button></daw-play-pause-button>
   <daw-stop-button></daw-stop-button>
   <daw-time-display></daw-time-display>
   <daw-playback-rate></daw-playback-rate>
@@ -793,8 +790,7 @@ player.moveEffect(effectId: string, newIndex: number): void // not implemented (
 
 | Element                     | `<daw-editor>` | `<daw-player>` | Notes                              |
 | --------------------------- | :------------: | :------------: | ---------------------------------- |
-| `<daw-play-button>`         |      Yes       |      Yes       |                                    |
-| `<daw-pause-button>`        |      Yes       |      Yes       |                                    |
+| `<daw-play-pause-button>`   |      Yes       |      Yes       |                                    |
 | `<daw-stop-button>`         |      Yes       |      Yes       |                                    |
 | `<daw-rewind-button>`       |      Yes       |      Yes       |                                    |
 | `<daw-fast-forward-button>` |      Yes       |      Yes       |                                    |
@@ -1933,11 +1929,11 @@ editor.addEventListener('daw-files-load-error', (e) => {
 
 - `aria-hidden="true"` — clips are visual representations within the canvas, not keyboard-navigable in this phase
 
-**Transport buttons** (`<daw-play-button>`, `<daw-stop-button>`, etc.):
+**Transport buttons** (`<daw-play-pause-button>`, `<daw-stop-button>`, etc.):
 
-- Render a native `<button>` in Shadow DOM
-- `aria-label` set automatically ("Play", "Pause", "Stop", etc.)
-- Toggle buttons (`<daw-loop-button>`, `<daw-mute-button>`, `<daw-solo-button>`, `<daw-record-button>`) — `aria-pressed` reflects toggle state
+- Render a native `<button>` in Shadow DOM, named by its slotted text ("Play" / "Pause", "Stop", "Record"; the page can supply its own words)
+- `<daw-play-pause-button>` changes its label, not `aria-pressed` (#726). `<daw-record-button>` marks a take with `data-recording`, not `aria-pressed`. Toggle buttons (`<daw-loop-button>`, `<daw-mute-button>`, `<daw-solo-button>`) — `aria-pressed` reflects toggle state
+- Unavailable: `aria-disabled="true"` on the inner button, never `disabled` (it keeps focus; a press does nothing; Space and Enter go to the shortcuts), and `:state(unavailable)` on the host (#726)
 
 **`<daw-mute-button>`, `<daw-solo-button>` (#485, #910):**
 
@@ -2146,7 +2142,7 @@ editor.clearHistory(): void // not implemented (#466)
 <daw-transport for="my-editor">
   <daw-undo-button></daw-undo-button>
   <daw-redo-button></daw-redo-button>
-  <daw-play-button></daw-play-button>
+  <daw-play-pause-button></daw-play-pause-button>
   <daw-stop-button></daw-stop-button>
 </daw-transport>
 ```

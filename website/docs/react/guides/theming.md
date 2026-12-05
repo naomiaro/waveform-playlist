@@ -258,8 +258,7 @@ This approach allows theme switching without re-rendering the React component tr
 import {
   WebAudioProvider,
   Waveform,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   useCreateArrangement,
 } from '@waveform-playlist/browser';
@@ -308,8 +307,7 @@ function OceanThemedPlaylist() {
       theme={oceanTheme}
     >
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
-        <PlayButton />
-        <PauseButton />
+        <PlayPauseButton />
         <StopButton />
       </div>
       <Waveform />

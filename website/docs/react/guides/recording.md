@@ -751,8 +751,7 @@ import {
   WebAudioProvider,
   Waveform,
   WaveformViewOptions,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   useCreateArrangement,
   useCurrentTime,
@@ -847,8 +846,7 @@ function RecordingExample() {
   return (
     <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
-        <PlayButton />
-        <PauseButton />
+        <PlayPauseButton />
         <StopButton />
         <ExportWavButton label="Export" filename="recording" />
       </div>

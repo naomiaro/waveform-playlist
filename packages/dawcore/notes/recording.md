@@ -49,8 +49,8 @@ Notes of dawcore Package (`@dawcore/components`). Read before changing recording
 
 ## Pause/Resume Event Bus for Multi-Source State Sync
 
-`RecordingController` dispatches `daw-recording-pause` / `daw-recording-resume` so any UI element can sync its visual state when _anything_ triggers a pause toggle (button click, spacebar shortcut, programmatic call). `daw-pause-button` listens to these for its `data-paused` attribute. Add to this pattern when introducing new pause-aware UI.
+`RecordingController` dispatches `daw-recording-pause` / `daw-recording-resume` so any UI element can sync its visual state when _anything_ triggers a pause toggle (button click, spacebar shortcut, programmatic call). `<daw-play-pause-button>` (through `TransportStateController`) listens to these to name its press: a paused take shows "Play". Add to this pattern when introducing new pause-aware UI.
 
 ## `editor.togglePauseRecording()` Is the Unified Pause Toggle
 
-Audacity-style: pauses both worklet capture and (only when running) the playback Transport. Tracks `_wasPlayingDuringRecording` so resume restarts Transport only for overdub sessions. Both `togglePlayPause()` (spacebar) and `daw-pause-button` delegate to this — never duplicate the toggle logic in new UI; route everything through it.
+Audacity-style: pauses both worklet capture and (only when running) the playback Transport. Tracks `_wasPlayingDuringRecording` so resume restarts Transport only for overdub sessions. Both `togglePlayPause()` (spacebar) and `<daw-play-pause-button>` during a take delegate to this — never duplicate the toggle logic in new UI; route everything through it.

@@ -467,7 +467,7 @@ A function that throws or returns no string falls back to its English default, w
 
 Nothing else is an attribute, and the element writes none of its own. A property set before the element is defined is kept.
 
-**Parts and states.** `part="control"` (the inner `<button>` or `<input type="range">`), and on the sliders `part="label"` (the word) and `part="value"` (the readout). `:state(pressed)` on a pressed Mute or Solo (`::part(control)` cannot be combined with an attribute selector, so style a pressed button with `daw-mute-button:state(pressed)::part(control)`), `:state(unlinked)` with no track. A slider is `display: flex` (word and readout, then the input); the strip lays its two sliders on a shared grid.
+**Parts and states.** `part="control"` (the inner `<button>` or `<input type="range">`), and on the sliders `part="label"` (the word) and `part="value"` (the readout). `:state(pressed)` on a pressed Mute or Solo (`::part(control)` cannot be combined with an attribute selector, so style a pressed button with `daw-mute-button:state(pressed)::part(control)`), `:state(unlinked)` with no track, `:state(unavailable)` whenever the control is unavailable (its inner control then has `aria-disabled="true"`). A slider is `display: flex` (word and readout, then the input); the strip lays its two sliders on a shared grid.
 
 **Focus.** The shadow root delegates focus: `element.focus()` focuses the inner control, and a click on the word, the readout or the padding focuses it too, as a click on a `<label>` does. A focused slider keeps every key (see [Focused controls keep their keys](#daw-keyboard-shortcuts)): after a click on its word, `Space` and Undo go to the slider until focus moves. A focused control that becomes disabled (an Undo that removes its track) loses focus to `<body>` (Chromium).
 
@@ -500,7 +500,7 @@ Nothing else is an attribute, and the element writes none of its own. A property
 
 **The grip.** A grip anywhere on the page drags its track's row in the controls column by the pointer's movement; the release moves the track (one undo step), and Escape cancels (see [Undo and Escape During a Drag](#undo-and-escape-during-a-drag)). A grip removed or moved while its drag is in progress (a framework re-render) gets no `pointerup`: it cancels the drag, and the next drag starts as usual. A grip whose link changes during its drag (to another track, editor or `<daw-track>` element, or to none: a change of `for`, `trackId` or `editor`, or the linked `<daw-track>` replaced or removed) cancels it too, in the editor where it began. Turning `track-reordering` off cancels a drag in progress (any value set on `trackReordering` is read as a boolean). An editor in the page with no layout (`display: none`, a closed `<details>`) leaves the grip enabled, and a press on it starts no drag. The grip acts on a pointerdown only: a click or a key press on it does nothing (the move buttons are the keyboard's way).
 
-**Parts, states and focus.** `<daw-track-name>`: `part="name"` (the text, with the name as its `title`). The buttons: `part="control"` (the inner `<button>`), and focus is delegated to it (`element.focus()`). All four have `:state(unlinked)` with no track. A disabled grip or move button is dimmed. They fire no events of their own and do not select the track (the strip does, and a custom controls row does).
+**Parts, states and focus.** `<daw-track-name>`: `part="name"` (the text, with the name as its `title`). The buttons: `part="control"` (the inner `<button>`), and focus is delegated to it (`element.focus()`). All four have `:state(unlinked)` with no track and `:state(unavailable)` while unavailable (its inner button then has `aria-disabled="true"`). An unavailable grip or move button is dimmed. They fire no events of their own and do not select the track (the strip does, and a custom controls row does).
 
 ---
 
@@ -518,21 +518,26 @@ Container for transport buttons. Resolves the target `<daw-editor>` via `for` at
 | --------- | ------ | --------------------------------------- |
 | `for`     | string | ID of the target `<daw-editor>` element |
 
-### `<daw-play-button>`
+### `<daw-play-pause-button>`
 
-Starts playback. Must be inside a `<daw-transport>`.
+One button for Play and Pause. Must be inside a `<daw-transport>`. Its label names what a press does: the `play` slot ("Play") while stopped or paused, the `pause` slot ("Pause") while playing, with no `aria-pressed`. During a recording a press pauses or resumes the take (`togglePauseRecording`), and a paused take shows "Play". It is never unavailable, so focus stays on it and Space or Enter on it toggles playback. It starts from the target's `isPlaying`, `isPaused`, `isRecording` and `isRecordingPaused`, then follows its events.
 
-### `<daw-pause-button>`
-
-Pauses playback, preserving position.
+```html
+<daw-play-pause-button>
+  <span slot="play">Lecture</span>
+  <span slot="pause">Pause</span>
+</daw-play-pause-button>
+```
 
 ### `<daw-stop-button>`
 
-Stops playback and returns to the beginning.
+Stops playback, and a recording, and returns the playhead to where the play began (`<daw-player>`: to the start). Available while playing, while paused and during a recording; while stopped it is unavailable.
 
 ### `<daw-record-button>`
 
-Starts recording on the selected track (`<daw-stop-button>` stops it). Requires `recordingStream` to be set on the editor.
+Starts recording on the selected track (`<daw-stop-button>` stops it). Requires `recordingStream` to be set on the editor. Unavailable against a target that cannot record (`<daw-player>`), with a console warning on the first press.
+
+**Unavailable transport and track controls** carry `aria-disabled="true"` on their inner button (or range), not `disabled`: they keep focus, ignore a press, and their click stops at the inner control, as a disabled button's does. Space and Enter on such a button go to `<daw-keyboard-shortcuts>`, so after clicking Stop, Space plays. The host then has `:state(unavailable)`: style the inner control with `daw-stop-button:state(unavailable)::part(button)` (transport) or `daw-mute-button:state(unavailable)::part(control)` (track controls). CSS takes only pseudo-classes after `::part()`, so `::part(button)[aria-disabled='true']` is not a valid selector, and `::part(button):disabled` no longer matches.
 
 ---
 
@@ -563,7 +568,7 @@ Render-less element that adds keyboard shortcuts to the editor. Must be inside a
 
 **A binding is exact about Ctrl, Cmd and Alt.** `true` must be held; unset or `false` must not be, so the presets and `{ key: 'k' }` are the key alone and leave Cmd+K to the browser. Shift left unset matches either state (Shift changes the key itself: `?`, `{`); Space and S name `shiftKey: false`. The presets are core's `DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS` and `DEFAULT_UNDO_SHORTCUTS`, the bindings React's `<KeyboardShortcuts>` uses. A remapped undo or redo that names neither Ctrl nor Cmd runs with either.
 
-**Focused controls keep their keys.** A shortcut does not fire when the focused control uses the key itself, however it got focus: text fields, sliders, `<select>` and `contenteditable` keep every key; `Escape` closes an open modal dialog; `Space` and `Enter` go to a focused `<button>` or `<summary>`, and `Enter` to a focused link. While a slider or other input has focus no shortcut fires at all, including `S` (split) and undo/redo. A control you clicked still has focus: after clicking M, `Space` toggles M again, and after clicking `<daw-play-button>`, `Space` presses Play again and does not pause. `Space` is play/pause when focus is not on a control (click the timeline, or press `Tab`). The check looks through shadow DOM, so it covers the track control elements (in the strip or on the page) and the transport buttons, and `<daw-annotation-track keyboard-controls>` applies the same rule to its own shortcuts.
+**Focused controls keep their keys.** A shortcut does not fire when the focused control uses the key itself, however it got focus: text fields, sliders, `<select>` and `contenteditable` keep every key; `Escape` closes an open modal dialog; `Space` and `Enter` go to a focused `<button>` or `<summary>`, and `Enter` to a focused link. While a slider or other input has focus no shortcut fires at all, including `S` (split) and undo/redo. A control you clicked still has focus: after clicking M, `Space` toggles M again, and after clicking `<daw-play-pause-button>`, `Space` presses it again, which toggles playback. Space and Enter on a focused control that is unavailable (`aria-disabled="true"`, such as Stop while stopped) go to the shortcuts: after clicking Stop, `Space` plays. `Space` is play/pause when focus is not on a control (click the timeline, or press `Tab`). The check looks through shadow DOM, so it covers the track control elements (in the strip or on the page) and the transport buttons, and `<daw-annotation-track keyboard-controls>` applies the same rule to its own shortcuts.
 
 ## Number Attributes
 
@@ -605,8 +610,7 @@ A number attribute keeps the page's text: no element writes it back, and `getAtt
   └── <daw-selection>           ← Visual, Shadow DOM (auto-generated)
 
 <daw-transport for="editor">    ← Light DOM container
-  ├── <daw-play-button>         ← Walks up to <daw-transport>
-  ├── <daw-pause-button>
+  ├── <daw-play-pause-button>   ← Shadow DOM button; walks up to <daw-transport>
   ├── <daw-stop-button>
   └── <daw-record-button>
 ```
@@ -617,7 +621,7 @@ A number attribute keeps the page's text: no element writes it back, and `getAtt
 
 **The `hidden` attribute** hides `<daw-editor>`, `<daw-track-controls>`, the eight track elements, `<daw-player>` and `<daw-annotation-list>`: each sets `display` on `:host`, which would override the browser's `[hidden] { display: none }`, so each also has `:host([hidden]) { display: none; }` (#848).
 
-**Transport elements** are light DOM. The `<daw-transport>` container resolves the target editor via `document.getElementById(this.getAttribute('for'))`. Button elements walk up to the closest `<daw-transport>` to find their target.
+**Transport elements:** the `<daw-transport>` container is light DOM; each button renders its inner `<button part="button">` in a shadow root. The container resolves the target editor via `document.getElementById(this.getAttribute('for'))`. Button elements walk up to the closest `<daw-transport>` to find their target.
 
 ## Engine Lifecycle
 

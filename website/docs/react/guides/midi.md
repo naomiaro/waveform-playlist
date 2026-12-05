@@ -32,7 +32,7 @@ import { loadMidiTracks } from '@dawcore/midi';
 import {
   WebAudioProvider,
   Waveform,
-  PlayButton,
+  PlayPauseButton,
   StopButton,
   useCreateArrangement,
 } from '@waveform-playlist/browser';
@@ -64,7 +64,7 @@ function MidiPlayer() {
 
   return (
     <WebAudioProvider arrangement={arrangement}>
-      <PlayButton /> <StopButton />
+      <PlayPauseButton /> <StopButton />
       <Waveform />
     </WebAudioProvider>
   );
