@@ -14,6 +14,7 @@ import {
   clipTimeSeconds,
   clipTimeUnits,
   clipTimelineSamples,
+  fitClipToSource,
 } from '../clipTime';
 import { SOURCE_END_TOLERANCE_UNITS } from '../sourceEndTolerance';
 
@@ -383,5 +384,44 @@ describe('clipRunsPastSource (#1093)', () => {
     expect(clipPastSourceMessage({ offset: 2, duration: 10 }, 10)).toBe(
       'the end in the source (offset + duration) is past the end of the source (10 s): offset 2 + duration 10'
     );
+  });
+});
+
+describe('fitClipToSource: the one fit of audioTrack() and of an arriving loading clip', () => {
+  const U = CLIP_TIME_UNITS_PER_SECOND;
+  it('without a duration, the rest of the source after the offset', () => {
+    expect(fitClipToSource({ start: 3, offset: 0.5 }, 2)).toEqual({
+      duration: 1.5,
+      overrunUnits: 0,
+    });
+  });
+  it('a duration that fits is kept as given', () => {
+    expect(fitClipToSource({ start: 3, offset: 0.5, duration: 1 }, 2)).toEqual({
+      duration: 1,
+      overrunUnits: 0,
+    });
+  });
+  it('a duration past the end is cut to it, and the overrun counted in units', () => {
+    expect(fitClipToSource({ start: 3, offset: 0.5, duration: 2 }, 2)).toEqual({
+      duration: 1.5,
+      overrunUnits: 0.5 * U,
+    });
+  });
+  it('the length is counted on the grid from the start, as the end in the source is', () => {
+    // Start and duration each 0.6 of a unit past a unit: the length on the
+    // grid is one second, the unit of the duration alone one unit more. The
+    // clip fits a one-second source and is kept as given.
+    const start = 2 + 0.6 / U;
+    const duration = 1 + 0.6 / U;
+    expect(clipTimeUnits(duration)).toBe(U + 1);
+    expect(clipDurationUnits({ start, duration })).toBe(U);
+    expect(fitClipToSource({ start, offset: 0, duration }, 1)).toEqual({
+      duration,
+      overrunUnits: 0,
+    });
+  });
+  it('null for an offset at or past the end of the source', () => {
+    expect(fitClipToSource({ start: 0, offset: 2 }, 2)).toBeNull();
+    expect(fitClipToSource({ start: 0, offset: 3, duration: 1 }, 2)).toBeNull();
   });
 });

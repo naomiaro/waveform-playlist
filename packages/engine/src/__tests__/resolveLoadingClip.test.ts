@@ -243,6 +243,9 @@ describe('resolveLoadingClip: nothing of the audio is left (#859)', () => {
   it.each([
     ['an offset past the end', { offset: 11 }],
     ['an offset at the end', { offset: 10 }],
+    // The end of the audio is told before the duration is: nothing is left,
+    // not a duration under one sample.
+    ['an offset at the end, with a duration under one sample', { offset: 10, duration: 1e-9 }],
   ])('%s: the clip is to be removed, with the reason', (_label, fields) => {
     const loading = { id: 'c', src: 'a', ...fields } as LoadingClip;
     expect(resolveLoadingClip(loading, TEN_SECONDS())).toEqual({

@@ -21,6 +21,7 @@ import {
   clipTimeSeconds,
   clipTimeUnits,
   createClipFromSeconds,
+  fitClipToSource,
 } from '@waveform-playlist/core';
 import type { AudioClip, LoadingClip } from '@waveform-playlist/core';
 import type { ClipSpan } from '../operations/clipOperations';
@@ -95,9 +96,8 @@ function fieldProblem(loading: LoadingClip): string | null {
 
 /**
  * The clip's duration in seconds against a source `source` seconds long, or
- * what is wrong. Compared on the clip-time grid, the end in the source
- * counted from the parts (`clipSourceEndUnits`): the length is the clip's on
- * the grid, from its start's unit to its end's. `rate` is the buffer's.
+ * what is wrong (`fitClipToSource`, the rule `audioTrack()` fits by too).
+ * `rate` is the buffer's: a cut more than one of its samples long warns.
  */
 function fitDuration(
   loading: LoadingClip,
@@ -106,21 +106,20 @@ function fitDuration(
   source: number,
   rate: number
 ): { seconds: number } | { problem: string } | typeof NOTHING_LEFT {
-  const offsetUnits = clipTimeUnits(offset);
-  const total = clipTimeUnits(source);
-  if (!(offsetUnits < total)) return NOTHING_LEFT;
-  const rest = total - offsetUnits;
   const duration = givenDuration(loading);
-  if (duration === undefined) return { seconds: clipTimeSeconds(rest) };
-  if (clipSourceSamples({ start, offset: 0, duration }, rate).durationSamples < 1) {
+  const fitted = fitClipToSource({ start, offset, duration }, source);
+  if (!fitted) return NOTHING_LEFT;
+  if (
+    duration !== undefined &&
+    clipSourceSamples({ start, offset: 0, duration }, rate).durationSamples < 1
+  ) {
     return { problem: 'duration is shorter than one sample' };
   }
-  const wanted = clipDurationUnits({ start, duration });
   // More than one sample of the buffer past its end.
-  if (wanted > rest + CLIP_TIME_UNITS_PER_SECOND / rate) {
+  if (fitted.overrunUnits > CLIP_TIME_UNITS_PER_SECOND / rate) {
     warnOnce(loading, 'duration runs past the end of the audio and was cut to it');
   }
-  return { seconds: wanted > rest ? clipTimeSeconds(rest) : duration };
+  return { seconds: fitted.duration };
 }
 
 function convert(

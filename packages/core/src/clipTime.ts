@@ -165,6 +165,41 @@ export function clipSourceEndUnits(clip: {
   return clipTimeUnits(clip.offset) + clipDurationUnits(clip);
 }
 
+/** A clip's duration fitted to its source (`fitClipToSource`). */
+export interface ClipSourceFit {
+  /** The duration to build the clip with, in seconds. */
+  duration: number;
+  /** How far the given duration ran past the end of the source, in units (0 when it did not). */
+  overrunUnits: number;
+}
+
+/**
+ * A clip's duration fitted to a source `sourceSeconds` long, on the
+ * clip-time grid: without a `duration`, the rest of the source after the
+ * offset; with one that runs past the end of the source (its length on the
+ * grid, from its start's unit to its end's, against the units left after
+ * the offset's unit: the end in the source as `clipSourceEndUnits` counts
+ * it), the rest of the source, and by how much it ran past; otherwise the
+ * duration as given. Null when the offset is at or past the end of the
+ * source. The one rule of `audioTrack()` and of the arrangement when a
+ * loading clip's audio arrives; each decides what an overrun is worth a
+ * warning and what nothing left means.
+ */
+export function fitClipToSource(
+  clip: { start: number; offset: number; duration?: number },
+  sourceSeconds: number
+): ClipSourceFit | null {
+  const offsetUnits = clipTimeUnits(clip.offset);
+  const sourceUnits = clipTimeUnits(sourceSeconds);
+  if (!(offsetUnits < sourceUnits)) return null;
+  const rest = sourceUnits - offsetUnits;
+  if (clip.duration === undefined) return { duration: clipTimeSeconds(rest), overrunUnits: 0 };
+  const wanted = clipDurationUnits({ start: clip.start, duration: clip.duration });
+  return wanted > rest
+    ? { duration: clipTimeSeconds(rest), overrunUnits: wanted - rest }
+    : { duration: clip.duration, overrunUnits: 0 };
+}
+
 /** Units as a sample count at `rate`. Dividing by units-per-sample keeps the numbers exact. */
 function unitsToSamples(units: number, rate: number): number {
   return Math.round(units / (CLIP_TIME_UNITS_PER_SECOND / rate));

@@ -812,6 +812,11 @@ clipTimeSeconds(units): number;
 clipEndUnits(clip): number;             // The unit of start + duration
 clipDurationUnits(clip): number;        // clipEndUnits(clip) - clipTimeUnits(clip.start)
 clipSourceEndUnits(clip): number;       // The end in the source: clipTimeUnits(clip.offset) + clipDurationUnits(clip), as every edit counts it (not the unit of offset + duration)
+// A clip's duration fitted to a source sourceSeconds long (the rule of audioTrack() and of an arriving loading clip):
+// no duration: the rest after the offset; one past the end (counted as clipSourceEndUnits does): the rest, with
+// overrunUnits, how far it ran past; otherwise as given. Null when the offset is at or past the end.
+interface ClipSourceFit { duration: number; overrunUnits: number }
+fitClipToSource(clip: { start: number; offset: number; duration?: number }, sourceSeconds: number): ClipSourceFit | null;
 // Sample counts are derived where one is needed, at the rate of the thing being indexed:
 clipTimelineSamples(clip, rate): { startSample: number; durationSamples: number };  // On a timeline at a view's or an engine's rate
 clipSourceSamples(clip, rate): { offsetSamples: number; durationSamples: number };  // In the clip's source, at the buffer's or the peaks' rate; clip is { start, offset, duration }, the end is clipSourceEndUnits

@@ -2,13 +2,7 @@ import type { Fade } from './types';
 import type { PanLaw } from './panLaw';
 import type { RenderMode, SpectrogramConfig, ColorMapValue } from './types/spectrogram';
 import { createClipFromSeconds, createTrack } from './types/clip';
-import {
-  clipDurationUnits,
-  clipTimeLimitMessage,
-  clipTimeOverLimit,
-  clipTimeSeconds,
-  clipTimeUnits,
-} from './clipTime';
+import { clipTimeLimitMessage, clipTimeOverLimit, fitClipToSource } from './clipTime';
 import { SOURCE_END_TOLERANCE_UNITS } from './sourceEndTolerance';
 import type {
   AudioClip,
@@ -97,11 +91,9 @@ function defaultName(src: ClipSource | undefined): string {
 }
 
 /**
- * Duration in seconds to build the clip with. An offset at or past the end of
- * the audio throws; a duration that runs past the end is cut to it, with a
- * warning when it is more than a sample past. Compared on the clip-time grid,
- * the end in the source counted from the parts (`clipSourceEndUnits`): the
- * length is the clip's on the grid, from its start's unit to its end's.
+ * Duration in seconds to build the clip with (`fitClipToSource`). An offset
+ * at or past the end of the audio throws; a duration that runs past the end
+ * is cut to it, with a warning when it is more than a sample past.
  */
 function fitToAudio(
   name: string,
@@ -110,20 +102,14 @@ function fitToAudio(
   duration: number | undefined,
   sourceDuration: number
 ): number {
-  const offsetUnits = clipTimeUnits(offset);
-  const sourceUnits = clipTimeUnits(sourceDuration);
-  if (offsetUnits >= sourceUnits) {
-    throw new Error('audioTrack: offset is past the end of the audio');
-  }
-  const remaining = sourceUnits - offsetUnits;
-  if (duration === undefined) return clipTimeSeconds(remaining);
-  const wanted = clipDurationUnits({ start, duration });
-  if (wanted > remaining + SOURCE_END_TOLERANCE_UNITS) {
+  const fitted = fitClipToSource({ start, offset, duration }, sourceDuration);
+  if (!fitted) throw new Error('audioTrack: offset is past the end of the audio');
+  if (fitted.overrunUnits > SOURCE_END_TOLERANCE_UNITS) {
     console.warn(
       `[waveform-playlist] audioTrack: offset + duration of "${name}" runs past the end of the audio; the clip is cut to the end.`
     );
   }
-  return wanted > remaining ? clipTimeSeconds(remaining) : duration;
+  return fitted.duration;
 }
 
 function buildLoadingClip(
