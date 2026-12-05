@@ -1425,6 +1425,17 @@ describe('review round 2 (#782)', () => {
     expect(probe.animation.currentTime).toBe(1);
   });
 
+  it('a pause, a seek, then the same audio in a new player: Stop leaves the cursor where it was moved (#726)', async () => {
+    const { playout, changeTrack } = await mount();
+    await playing(playout(), 1, 4);
+    await act(async () => probe.controls.pause());
+    await act(async () => probe.controls.seekTo(6));
+    await changeTrack({ ...TRACK, name: 'Renamed' });
+    expect(probe.phase).toBe('paused');
+    await act(async () => probe.controls.stop());
+    expect(probe.animation.currentTime).toBe(6);
+  });
+
   it.each([
     ['a new name', { name: 'Renamed' }],
     ['a new fade', { fadeIn: { duration: 0.5 } }],

@@ -382,6 +382,28 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     expect(probe.currentTime).toBe(1);
   });
 
+  it('a seek while paused, then a rebuild: Stop leaves the cursor where it was moved', async () => {
+    const view = await mountReady();
+    await act(async () => {
+      await probe.play(1);
+    });
+    await act(async () => {
+      probe.pause();
+      probe.seekTo(3);
+      await settle();
+    });
+    await act(async () => {
+      view.rerender(<Harness effects={changedEffects} />);
+      await settle();
+    });
+    expect(adapters).toHaveLength(2);
+    await act(async () => {
+      probe.stop();
+      await settle();
+    });
+    expect(probe.currentTime).toBe(3);
+  });
+
   // #688: the transport buttons are `seekTo` only. Until then Rewind and the
   // skips called `play(t)` themselves, which re-pointed the waiting resume;
   // `seekTo` needed a live engine and left the resume at the old position.
