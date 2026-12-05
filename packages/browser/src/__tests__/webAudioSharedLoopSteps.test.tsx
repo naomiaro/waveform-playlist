@@ -5,7 +5,9 @@
 // callbacks get the frame's two times, automatic scroll follows the visual
 // time from the first frame when the prop is set, and an annotation that
 // plays to its end with continuous play off returns the cursor to where
-// playback started.
+// playback started. Also #1086: a pause while nothing plays keeps the
+// cursor where a click or a seek put it (MediaElement's twin is in
+// mediaElementSharedLoop.test.tsx).
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
@@ -149,17 +151,41 @@ afterEach(async () => {
 });
 
 describe('WebAudioProvider loop, shared steps', () => {
-  it('keeps the selected cursor when paused while stopped', async () => {
+  const moveCursor = {
+    setSelection: () => probe.controls.setSelection(4, 4),
+    seekTo: () => probe.controls.seekTo(4),
+  };
+
+  it.each(['setSelection', 'seekTo'] as const)(
+    'keeps the cursor %s put there when paused while stopped (#1086)',
+    async (move) => {
+      const adapter = await mount();
+      act(() => moveCursor[move]());
+      expect(probe.currentTime).toBe(4);
+      expect(adapter.getCurrentTime()).toBe(0);
+
+      act(() => probe.controls.pause());
+
+      expect(probe.currentTime).toBe(4);
+      expect(probe.refs.currentTimeRef.current).toBe(4);
+      expect(probe.refs.visualTimeRef.current).toBe(4);
+    }
+  );
+
+  it('keeps the cursor a seek put there when paused again while paused (#1086)', async () => {
     const adapter = await mount();
-    act(() => probe.controls.setSelection(4, 4));
-    expect(probe.currentTime).toBe(4);
-    expect(adapter.getCurrentTime()).toBe(0);
+    await act(async () => {
+      await probe.controls.play(0);
+    });
+    act(() => probe.controls.pause());
+    expect(probe.isPlaying).toBe(false);
+    act(() => probe.controls.seekTo(4));
+    expect(adapter.getCurrentTime()).not.toBe(4);
 
     act(() => probe.controls.pause());
 
     expect(probe.currentTime).toBe(4);
     expect(probe.refs.currentTimeRef.current).toBe(4);
-    expect(probe.refs.visualTimeRef.current).toBe(4);
   });
 
   it('calls registered frame callbacks with the raw and the visual time of the frame', async () => {
