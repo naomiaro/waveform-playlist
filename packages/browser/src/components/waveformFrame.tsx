@@ -156,7 +156,7 @@ export function useWaveformFrame({
   onClickWhileStopped,
 }: WaveformFrameOptions): ReactElement {
   const theme = useTheme() as WaveformTheme;
-  const { setScrollContainer } = usePlaybackControls();
+  const { registerScrollContainer } = usePlaybackControls();
   const { sampleRate } = useAudioSettings();
   const { waveHeight, barWidth, barGap, roundedBars, progressBarWidth } = viewOptions;
   // The strip exists when a part is drawn in it: rendering the timescale (or
@@ -164,12 +164,20 @@ export function useWaveformFrame({
   const timeScaleHeight = parts.timescaleHeight;
   const { samplesPerPixel } = useZoom();
 
+  // Stable while its inputs are (both are): a new callback would remove the
+  // view and add it again, last (#803). The cleanup reaches React through the
+  // frame, so this is never called with null.
   const handleScrollContainerRef = useCallback(
     (element: HTMLDivElement | null) => {
+      if (!element) return undefined;
       onScrollContainer?.(element);
-      setScrollContainer(element);
+      const unregister = registerScrollContainer(element);
+      return () => {
+        unregister?.();
+        onScrollContainer?.(null);
+      };
     },
-    [onScrollContainer, setScrollContainer]
+    [onScrollContainer, registerScrollContainer]
   );
 
   const tracksFullWidth = Math.floor((displayDuration * sampleRate) / samplesPerPixel);

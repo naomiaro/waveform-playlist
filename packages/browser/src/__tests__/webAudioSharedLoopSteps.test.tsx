@@ -220,7 +220,7 @@ describe('WebAudioProvider loop, shared steps', () => {
     const adapter = await mount(true);
     const container = document.createElement('div');
     Object.defineProperty(container, 'clientWidth', { value: 201 });
-    probe.controls.setScrollContainer(container);
+    probe.controls.registerScrollContainer(container);
 
     await act(async () => {
       await probe.controls.play(0);
@@ -238,7 +238,7 @@ describe('WebAudioProvider loop, shared steps', () => {
     ]);
     const container = document.createElement('div');
     Object.defineProperty(container, 'clientWidth', { value: 201 });
-    probe.controls.setScrollContainer(container);
+    probe.controls.registerScrollContainer(container);
 
     await act(async () => {
       await probe.controls.play(0);
@@ -254,7 +254,7 @@ describe('WebAudioProvider loop, shared steps', () => {
     const adapter = await mount(false);
     const container = document.createElement('div');
     Object.defineProperty(container, 'clientWidth', { value: 201 });
-    probe.controls.setScrollContainer(container);
+    probe.controls.registerScrollContainer(container);
 
     await act(async () => {
       await probe.controls.play(0);

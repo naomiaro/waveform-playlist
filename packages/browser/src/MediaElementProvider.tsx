@@ -310,9 +310,11 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     annotationList,
   });
   const {
-    scrollContainerRef,
-    containerDocument,
-    setScrollContainer,
+    getScrollContainers,
+    registerScrollContainer,
+    getViewNumber,
+    forEachScrollContainer,
+    containerDocuments,
     isAutomaticScroll,
     isAutomaticScrollRef,
     setAutomaticScroll,
@@ -376,8 +378,8 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     []
   );
   const samplesPerPixelRef = useZoomAnchor({
-    scrollContainerRef,
-    containerDocument,
+    forEachScrollContainer,
+    containerDocuments,
     samplesPerPixel,
     sampleRate,
     getTimes: getZoomAnchorTimes,
@@ -762,8 +764,9 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
 
       if (endPlaybackIfDue(time)) return;
 
-      if (isAutomaticScrollRef.current && scrollContainerRef.current) {
-        centrePlayhead(scrollContainerRef.current, time, sampleRate, samplesPerPixelRef.current);
+      if (isAutomaticScrollRef.current) {
+        const first = getScrollContainers()[0];
+        if (first) centrePlayhead(first, time, sampleRate, samplesPerPixelRef.current);
       }
 
       startAnimationFrameLoop(updateTime);
@@ -775,7 +778,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     sampleRate,
     startAnimationFrameLoop,
     isAutomaticScrollRef,
-    scrollContainerRef,
+    getScrollContainers,
     runFrameCallbacks,
     endPlaybackIfDue,
   ]);
@@ -1088,8 +1091,9 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       setSelection,
       setTimeFormat,
       setAutomaticScroll,
-      setScrollContainer,
-      scrollContainerRef,
+      getScrollContainers,
+      registerScrollContainer,
+      getViewNumber,
       setContinuousPlay,
       setAnnotationsEditable,
       setLinkEndpoints,
@@ -1106,8 +1110,9 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       setSelection,
       setTimeFormat,
       setAutomaticScroll,
-      setScrollContainer,
-      scrollContainerRef,
+      getScrollContainers,
+      registerScrollContainer,
+      getViewNumber,
       setContinuousPlay,
       setAnnotationsEditable,
       setLinkEndpoints,

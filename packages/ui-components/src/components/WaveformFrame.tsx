@@ -108,7 +108,14 @@ export interface WaveformFrameProps {
   readonly onTracksMouseDown?: (e: React.MouseEvent<HTMLDivElement>) => void;
   readonly onTracksMouseMove?: (e: React.MouseEvent<HTMLDivElement>) => void;
   readonly onTracksMouseUp?: (e: React.MouseEvent<HTMLDivElement>) => void;
-  readonly scrollContainerRef?: (el: HTMLDivElement | null) => void;
+  /**
+   * Called with the scrolling element when it attaches. It may return a
+   * cleanup, as a React 19 ref callback does: the frame passes it through, so
+   * React calls the cleanup on detach instead of calling this with null
+   * (`usePlaybackControls().registerScrollContainer` returns one). Pass a
+   * stable function: a new one each render detaches and attaches again.
+   */
+  readonly scrollContainerRef?: (el: HTMLDivElement | null) => void | (() => void);
   /** When true, selection is in progress - raises z-index to prevent clip boundary interference */
   readonly isSelecting?: boolean;
   /** Data attribute indicating playlist loading state ('loading' | 'ready') */
@@ -144,7 +151,13 @@ export const WaveformFrame: FunctionComponent<WaveformFrameProps> = ({
   const handleRef = useCallback(
     (el: HTMLDivElement | null) => {
       scrollAreaRef.current = el;
-      scrollContainerRef?.(el);
+      const cleanup = scrollContainerRef?.(el);
+      // Without a cleanup React calls this again with null on detach.
+      if (typeof cleanup !== 'function') return;
+      return () => {
+        scrollAreaRef.current = null;
+        cleanup();
+      };
     },
     [scrollContainerRef]
   );

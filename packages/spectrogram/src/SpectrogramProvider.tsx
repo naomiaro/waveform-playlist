@@ -69,7 +69,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   const { mono, sampleRate: viewSampleRate } = useAudioSettings();
   const { samplesPerPixel } = useZoom();
   const { tracks } = useTimeline();
-  const { scrollContainerRef } = usePlaybackControls();
+  const { getScrollContainers } = usePlaybackControls();
   // The ratio the view's canvases are sized for: the app provider's
   // DevicePixelRatioProvider, which this provider sits under (#998).
   const devicePixelRatio = useDevicePixelRatio();
@@ -276,7 +276,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       channelInfo: { canvasIds: string[]; canvasWidths: number[] },
       clipPixelOffset = 0
     ): ChunkTiers => {
-      const container = scrollContainerRef.current;
+      const container = getScrollContainers()[0];
       return classifyChunkTiers(
         channelInfo,
         clipPixelOffset,
@@ -598,7 +598,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     viewSampleRate,
     spectrogramCanvasVersion,
     devicePixelRatio,
-    scrollContainerRef,
+    getScrollContainers,
     audioKeyOf,
     ensureWorkerPool,
   ]);

@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import {
   DEFAULT_PLAYBACK_SHORTCUTS,
   DEFAULT_SPLITTING_SHORTCUTS,
@@ -85,8 +85,17 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
 }) => {
   const { linkEndpoints, continuousPlay } = useAnnotationOptions();
   const { activeAnnotationId } = useActiveAnnotation();
-  const { annotationStore, setActiveAnnotationId, scrollContainerRef, playAnnotation } =
+  const { annotationStore, setActiveAnnotationId, getScrollContainers, playAnnotation } =
     usePlaybackControls();
+  // TEMPORARY (#803 task 4 replaces it): the first view, in the old option's shape.
+  const scrollContainerRef = useMemo(
+    () => ({
+      get current() {
+        return (getScrollContainers()[0] as HTMLDivElement | undefined) ?? null;
+      },
+    }),
+    [getScrollContainers]
+  );
   const { undo, redo } = useEditorControls();
 
   const { splitClipAtPlayhead } = useClipSplitting();

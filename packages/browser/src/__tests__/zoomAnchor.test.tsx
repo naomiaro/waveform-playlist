@@ -9,7 +9,7 @@
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { render, cleanup, act } from '@testing-library/react';
-import React, { StrictMode, useRef } from 'react';
+import React, { StrictMode, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   anchoredScrollLeft,
@@ -198,6 +198,7 @@ describe('zoomAnchorX: the order', () => {
 });
 
 const laidOut = new WeakSet<HTMLElement>();
+const DOCUMENTS: readonly Document[] = [document];
 const state = {
   element: null as HTMLDivElement | null,
   committed: null as React.RefObject<number> | null,
@@ -205,9 +206,12 @@ const state = {
 };
 const Harness: React.FC<{ spp: number }> = ({ spp }) => {
   const ref = useRef<HTMLDivElement | null>(null);
+  const forEachScrollContainer = useCallback((visit: (element: HTMLElement) => void) => {
+    if (ref.current) visit(ref.current);
+  }, []);
   state.committed = useZoomAnchor({
-    scrollContainerRef: ref,
-    containerDocument: document,
+    forEachScrollContainer,
+    containerDocuments: DOCUMENTS,
     samplesPerPixel: spp,
     sampleRate: 1000,
     getTimes: () => state.times,
@@ -368,25 +372,27 @@ describe('useZoomAnchor with the playlist in an iframe', () => {
   const InFrame: React.FC<{ spp: number; frame: HTMLIFrameElement }> = ({ spp, frame }) => {
     const follow = useScrollFollow(false);
     state.committed = useZoomAnchor({
-      scrollContainerRef: follow.scrollContainerRef,
-      containerDocument: follow.containerDocument,
+      forEachScrollContainer: follow.forEachScrollContainer,
+      containerDocuments: follow.containerDocuments,
       samplesPerPixel: spp,
       sampleRate: 1000,
       getTimes: () => state.times,
     });
-    return createPortal(
-      <div
-        ref={(el) => {
-          if (el && !laidOut.has(el)) {
-            laidOut.add(el);
-            fakeLayout(el);
-          }
-          if (el) state.element = el;
-          follow.setScrollContainer(el);
-        }}
-      />,
-      frame.contentDocument!.body
+    // Stable, as the guide asks (#803): an inline callback in an iframe
+    // re-registers on every render, and this component is also the provider.
+    const register = follow.registerScrollContainer;
+    const ref = useCallback(
+      (el: HTMLDivElement | null) => {
+        if (el && !laidOut.has(el)) {
+          laidOut.add(el);
+          fakeLayout(el);
+        }
+        if (el) state.element = el;
+        return register(el);
+      },
+      [register]
     );
+    return createPortal(<div ref={ref} />, frame.contentDocument!.body);
   };
 
   let frame: HTMLIFrameElement;
@@ -431,26 +437,26 @@ describe('useZoomAnchor with the playlist in an iframe', () => {
     const Late: React.FC<{ spp: number; shown: boolean }> = ({ spp, shown }) => {
       const follow = useScrollFollow(false);
       useZoomAnchor({
-        scrollContainerRef: follow.scrollContainerRef,
-        containerDocument: follow.containerDocument,
+        forEachScrollContainer: follow.forEachScrollContainer,
+        containerDocuments: follow.containerDocuments,
         samplesPerPixel: spp,
         sampleRate: 1000,
         getTimes: () => state.times,
       });
-      if (!shown) return null;
-      return createPortal(
-        <div
-          ref={(el) => {
-            if (el && !laidOut.has(el)) {
-              laidOut.add(el);
-              fakeLayout(el);
-            }
-            if (el) state.element = el;
-            follow.setScrollContainer(el);
-          }}
-        />,
-        frame.contentDocument!.body
+      const register = follow.registerScrollContainer;
+      const ref = useCallback(
+        (el: HTMLDivElement | null) => {
+          if (el && !laidOut.has(el)) {
+            laidOut.add(el);
+            fakeLayout(el);
+          }
+          if (el) state.element = el;
+          return register(el);
+        },
+        [register]
       );
+      if (!shown) return null;
+      return createPortal(<div ref={ref} />, frame.contentDocument!.body);
     };
     const view = render(<Late spp={1000} shown={false} />);
     pointer('pointermove', { clientX: 200, clientY: 100, pointerType: 'mouse' }, document.body);
@@ -543,14 +549,14 @@ describe("the zoom anchor's listeners", () => {
   const Movable: React.FC<{ where: Where }> = ({ where }) => {
     const follow = useScrollFollow(false);
     useZoomAnchor({
-      scrollContainerRef: follow.scrollContainerRef,
-      containerDocument: follow.containerDocument,
+      forEachScrollContainer: follow.forEachScrollContainer,
+      containerDocuments: follow.containerDocuments,
       samplesPerPixel: 1000,
       sampleRate: 1000,
       getTimes: () => NONE,
     });
     if (where === 'none') return null;
-    const container = <div key={where} ref={follow.setScrollContainer} />;
+    const container = <div key={where} ref={follow.registerScrollContainer} />;
     return where === 'page' ? container : createPortal(container, frame.contentDocument!.body);
   };
 
@@ -568,7 +574,6 @@ describe("the zoom anchor's listeners", () => {
     view.rerender(ui('frame'));
     expect(live()).toEqual(ON('frameDoc', 'frameWin'));
     // No container: back on the page, off the iframe's document.
-    // (decided a microtask after the detach).
     await act(async () => {
       view.rerender(ui('none'));
     });
@@ -577,17 +582,19 @@ describe("the zoom anchor's listeners", () => {
     expect(live()).toEqual(ON('frameDoc', 'frameWin'));
     view.unmount();
     expect(live()).toEqual([]);
-    // The unmount detached the container too: its microtask adds nothing.
+    // The unmount detached the container too: nothing is added later.
     await act(async () => {});
     expect(live()).toEqual([]);
   });
 });
 
-// A view that hands its container over through an inline ref callback is
-// detached and attached again on each of its renders (React calls the old
-// function with null and the new one with the element). That is no change of
-// document, and must not run the provider again.
-describe('a container registered through an inline ref callback', () => {
+// A render of a view runs the provider again only when the set of documents
+// the views are in changes (#803). A stable ref callback is not called again
+// on a render. An inline one is (React calls the old cleanup, then the new
+// function): in the page that is no change of document; in an iframe it is
+// two (out to the page's and back), the cost the guide names for an unstable
+// callback (#803, ruling 10).
+describe('renders of a view and the provider', () => {
   let frame: HTMLIFrameElement;
   beforeEach(() => {
     frame = document.createElement('iframe');
@@ -599,42 +606,47 @@ describe('a container registered through an inline ref callback', () => {
   });
 
   it.each([
-    ['in the page', false, React.Fragment],
-    ['in an iframe', true, React.Fragment],
-    ['in an iframe (StrictMode)', true, StrictMode],
-  ])('%s: renders of the view do not render the provider', async (_name, inFrame, Wrapper) => {
-    let providerRenders = 0;
-    let renderView: () => void = () => {};
-    const View: React.FC<{ register: (el: HTMLDivElement | null) => void }> = ({ register }) => {
-      const [, setCount] = React.useState(0);
-      renderView = () => setCount((n) => n + 1);
-      const container = <div ref={(el) => register(el)} />;
-      return inFrame ? createPortal(container, frame.contentDocument!.body) : container;
-    };
-    const Provider: React.FC = () => {
-      providerRenders += 1;
-      const follow = useScrollFollow(false);
-      useZoomAnchor({
-        scrollContainerRef: follow.scrollContainerRef,
-        containerDocument: follow.containerDocument,
-        samplesPerPixel: 1000,
-        sampleRate: 1000,
-        getTimes: () => NONE,
+    ['an inline callback in the page', false, false, React.Fragment],
+    ['a stable callback in an iframe', true, true, React.Fragment],
+    ['a stable callback in an iframe (StrictMode)', true, true, StrictMode],
+  ])(
+    '%s: renders of the view do not render the provider',
+    async (_name, inFrame, stable, Wrapper) => {
+      let providerRenders = 0;
+      let renderView: () => void = () => {};
+      const View: React.FC<{
+        register: (el: HTMLDivElement | null) => (() => void) | undefined;
+      }> = ({ register }) => {
+        const [, setCount] = React.useState(0);
+        renderView = () => setCount((n) => n + 1);
+        const stableRef = useCallback((el: HTMLDivElement | null) => register(el), [register]);
+        const container = <div ref={stable ? stableRef : (el) => register(el)} />;
+        return inFrame ? createPortal(container, frame.contentDocument!.body) : container;
+      };
+      const Provider: React.FC = () => {
+        providerRenders += 1;
+        const follow = useScrollFollow(false);
+        useZoomAnchor({
+          forEachScrollContainer: follow.forEachScrollContainer,
+          containerDocuments: follow.containerDocuments,
+          samplesPerPixel: 1000,
+          sampleRate: 1000,
+          getTimes: () => NONE,
+        });
+        return <View register={follow.registerScrollContainer} />;
+      };
+      await act(async () => {
+        render(
+          <Wrapper>
+            <Provider />
+          </Wrapper>
+        );
       });
-      return <View register={follow.setScrollContainer} />;
-    };
-    await act(async () => {
-      render(
-        <Wrapper>
-          <Provider />
-        </Wrapper>
-      );
-    });
-    providerRenders = 0;
-    // Awaited: the detach is decided in a microtask.
-    for (let i = 0; i < 10; i++) {
-      await act(async () => renderView());
+      providerRenders = 0;
+      for (let i = 0; i < 10; i++) {
+        await act(async () => renderView());
+      }
+      expect(providerRenders).toBe(0);
     }
-    expect(providerRenders).toBe(0);
-  });
+  );
 });

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
 /**
  * Where a zoom change keeps the view (#828). The time at `anchorX` (pixels
@@ -141,20 +141,21 @@ export function zoomStartScrollLeft(
  * suspended transition) does not reach the loop.
  */
 export function useZoomAnchor({
-  scrollContainerRef,
-  containerDocument,
+  forEachScrollContainer,
+  containerDocuments,
   samplesPerPixel,
   sampleRate,
   getTimes,
 }: {
-  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
+  /** Each registered view's scrolling element (`useScrollFollow`). */
+  forEachScrollContainer: (visit: (element: HTMLElement) => void) => void;
   /**
    * The document the container is in (`useScrollFollow`). The listeners are
    * on it and on its window, not on this module's own: a playlist drawn into
    * an iframe gets its pointer and scroll events there, and the coordinates
    * of a pointer in the parent page mean nothing against the container's rect.
    */
-  containerDocument: Document | null;
+  containerDocuments: readonly Document[];
   samplesPerPixel: number;
   sampleRate: number;
   /** Read at the zoom: the provider's selection and cursor, from its refs. */
@@ -165,6 +166,14 @@ export function useZoomAnchor({
   const hoverRef = useRef<{ point: HoverPoint; heardIn: Document } | null>(null);
   const scrolledRef = useRef<{ element: HTMLElement; scrollLeft: number } | null>(null);
   const latestRef = useRef({ sampleRate, getTimes });
+  const containerDocument = containerDocuments[0] ?? null;
+  const firstContainer = useCallback(() => {
+    let first: HTMLElement | null = null;
+    forEachScrollContainer((element) => {
+      first ??= element;
+    });
+    return first as HTMLElement | null;
+  }, [forEachScrollContainer]);
 
   useEffect(() => {
     const view = containerDocument?.defaultView;
@@ -198,14 +207,14 @@ export function useZoomAnchor({
     // Scroll events do not bubble; a capturing listener on the container's
     // document sees the container's, whichever element the container is now.
     const onScroll = (event: Event) => {
-      const element = scrollContainerRef.current;
+      const element = firstContainer();
       if (element && event.target === element) {
         scrolledRef.current = { element, scrollLeft: element.scrollLeft };
       }
     };
     containerDocument.addEventListener('scroll', onScroll, { capture: true, passive: true });
     return () => containerDocument.removeEventListener('scroll', onScroll, { capture: true });
-  }, [scrollContainerRef, containerDocument]);
+  }, [firstContainer, containerDocument]);
 
   // Before the anchor effect below, which reads it (effects run in order).
   useLayoutEffect(() => {
@@ -219,7 +228,7 @@ export function useZoomAnchor({
     const oldSamplesPerPixel = committedRef.current;
     committedRef.current = samplesPerPixel;
     if (oldSamplesPerPixel === samplesPerPixel) return;
-    const container = scrollContainerRef.current;
+    const container = firstContainer();
     if (!container) return;
     const scrollLeft = zoomStartScrollLeft(container, scrolledRef.current);
     const { sampleRate: rate, getTimes: read } = latestRef.current;
@@ -240,7 +249,7 @@ export function useZoomAnchor({
       newSamplesPerPixel: samplesPerPixel,
     });
     scrolledRef.current = { element: container, scrollLeft: container.scrollLeft };
-  }, [samplesPerPixel, scrollContainerRef]);
+  }, [samplesPerPixel, firstContainer]);
 
   return committedRef;
 }

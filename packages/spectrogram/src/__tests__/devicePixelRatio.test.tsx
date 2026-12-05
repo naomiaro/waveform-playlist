@@ -22,7 +22,7 @@ const fake = vi.hoisted(() => ({
   renderChunks: [] as Array<{ canvasIds: string[]; devicePixelRatio: number }>,
   ratio: 1.25,
   registerCanvas: [] as string[],
-  scrollContainerRef: { current: null },
+  scrollContainers: [] as HTMLElement[],
   view: { mono: false, sampleRate: 48000 },
   zoom: { samplesPerPixel: 100 },
 }));
@@ -76,7 +76,7 @@ vi.mock('@waveform-playlist/browser', () => ({
     fake.integration = value;
     return children;
   },
-  usePlaybackControls: () => ({ scrollContainerRef: fake.scrollContainerRef }),
+  usePlaybackControls: () => ({ getScrollContainers: () => fake.scrollContainers }),
   useAudioSettings: () => fake.view,
   useZoom: () => fake.zoom,
   useTimeline: () => fake.timeline,

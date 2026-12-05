@@ -167,17 +167,10 @@ describe('useScrollFollow', () => {
     });
     expect(result.current.isAutomaticScroll).toBe(false);
     expect(result.current.setAutomaticScroll).toBe(before.setAutomaticScroll);
-    expect(result.current.setScrollContainer).toBe(before.setScrollContainer);
-    expect(result.current.scrollContainerRef).toBe(before.scrollContainerRef);
-  });
-
-  it('stores the scroll container in the ref', () => {
-    const { result } = renderHook(() => useScrollFollow(false));
-    const element = document.createElement('div');
-    result.current.setScrollContainer(element);
-    expect(result.current.scrollContainerRef.current).toBe(element);
-    result.current.setScrollContainer(null);
-    expect(result.current.scrollContainerRef.current).toBeNull();
+    expect(result.current.registerScrollContainer).toBe(before.registerScrollContainer);
+    expect(result.current.getScrollContainers).toBe(before.getScrollContainers);
+    expect(result.current.getViewNumber).toBe(before.getViewNumber);
+    expect(result.current.forEachScrollContainer).toBe(before.forEachScrollContainer);
   });
 });
 
