@@ -196,11 +196,11 @@ export interface PlaybackControlsContextValue {
    */
   annotationStore: AnnotationStore | undefined;
   /**
-   * Select an annotation, or `null` for none. Any id is taken, and it is
-   * published only while the annotation store holds it, judged when the
-   * provider renders: a call in the same batch as the `set` (or the new
+   * Select an annotation, or `null` for none. Judged when the provider
+   * renders: a call in the same batch as the `set` (or the new
    * `annotationStore`) that adds the id works, and an id the store does not
-   * hold then selects nothing (a warning in development).
+   * hold then is ignored, the selection staying what it was (a warning in
+   * development), as `<daw-annotation-track>` does.
    */
   setActiveAnnotationId: (id: string | null) => void;
   /**

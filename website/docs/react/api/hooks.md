@@ -837,7 +837,7 @@ interface ActiveAnnotationContextValue {
 | New audio under `MediaElementProvider` (another `source` or `waveformData`) | `null` | `null` |
 | The selected annotation leaves the store (removed, its id changed by `set` or `update`, another store) | `null` | not changed |
 | The store's `rename(from, to)` of the selected annotation | the new id | not changed |
-| `setActiveAnnotationId(id)` with an id the store does not hold when the provider renders | `null` (a warning in development) | not changed |
+| `setActiveAnnotationId(id)` with an id the store does not hold when the provider renders | not changed (a warning in development) | not changed |
 
 The built-in boxes and list rows draw both: the selected look for the selected annotation, a lighter look for the playing one when it is not the selected one, and `aria-current="true"` on the playing one. See [Styling](../guides/annotations.md#styling-annotations) for the theme keys.
 
@@ -913,11 +913,10 @@ interface PlaybackControlsContextValue {
    */
   annotationStore: AnnotationStore | undefined;
   /**
-   * Select an annotation, or `null` for none. Any id is taken, and it is
-   * published only while the store holds it, judged when the provider
+   * Select an annotation, or `null` for none. Judged when the provider
    * renders: a call in the same batch as the `set` that adds the id works,
-   * and an id the store does not hold selects nothing (a warning in
-   * development).
+   * and an id the store does not hold is ignored, the selection staying what
+   * it was (a warning in development).
    */
   setActiveAnnotationId: (id: string | null) => void;
   /**

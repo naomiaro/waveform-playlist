@@ -353,9 +353,9 @@ describe('useAnnotationState', () => {
     });
 
     const WARNING = (id: string) =>
-      `[waveform-playlist] setActiveAnnotationId: no annotation "${id}" in the store; nothing is selected`;
+      `[waveform-playlist] setActiveAnnotationId: no annotation "${id}" in the store; the selection is unchanged`;
 
-    it('a set to an id the store never holds selects nothing and warns once, under StrictMode too', () => {
+    it('a set to an id the store does not hold is ignored, with one warning, under StrictMode too', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const store = createAnnotationStore(ANNOTATIONS);
       const { result } = renderHook(
@@ -364,7 +364,7 @@ describe('useAnnotationState', () => {
       );
       act(() => result.current.setActiveAnnotationId(ANNOTATIONS[0].id));
       act(() => result.current.setActiveAnnotationId('nowhere'));
-      expect(selected(result)).toBeNull();
+      expect(selected(result)).toBe(ANNOTATIONS[0].id);
       expect(warn.mock.calls).toEqual([[WARNING('nowhere')]]);
       // A later commit does not warn again.
       act(() => store.set([ANNOTATIONS[0]]));
@@ -494,6 +494,62 @@ describe('useAnnotationState', () => {
       act(() => swap(storeB));
       expect(latest.current.activeAnnotationValue.activeAnnotationId).toBe('b');
       expect(warn.mock.calls).toEqual([[WARNING('nowhere')]]);
+      warn.mockRestore();
+    });
+
+    it('two sets in one batch: the second, ignored, leaves the first', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result } = setup();
+      act(() => result.current.setActiveAnnotationId('a'));
+      act(() => {
+        result.current.setActiveAnnotationId('c');
+        result.current.setActiveAnnotationId('nowhere');
+      });
+      expect(selected(result)).toBe('c');
+      expect(warn.mock.calls).toEqual([[WARNING('nowhere')]]);
+      warn.mockRestore();
+    });
+
+    it('an ignored id does not keep a selection whose annotation left in the same batch', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result, store } = setup();
+      act(() => result.current.setActiveAnnotationId('b'));
+      act(() => {
+        store.set([ANNOTATIONS[0]]);
+        result.current.setActiveAnnotationId('nowhere');
+      });
+      expect(selected(result)).toBeNull();
+      warn.mockRestore();
+    });
+
+    it('an ignored id keeps the published value', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result } = setup();
+      act(() => result.current.setActiveAnnotationId('a'));
+      const value = result.current.activeAnnotationValue;
+      act(() => result.current.setActiveAnnotationId('nowhere'));
+      expect(result.current.activeAnnotationValue).toBe(value);
+      warn.mockRestore();
+    });
+
+    it('a rename in the same batch as a select reaches the request not yet rendered', () => {
+      const { result, store } = setup();
+      act(() => {
+        result.current.setActiveAnnotationId('b');
+        store.rename('b', 'b2');
+      });
+      expect(selected(result)).toBe('b2');
+    });
+
+    it('an ignored id, with a rename of the selection in the same batch, leaves the new id', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result, store } = setup();
+      act(() => result.current.setActiveAnnotationId('b'));
+      act(() => {
+        result.current.setActiveAnnotationId('nowhere');
+        store.rename('b', 'b2');
+      });
+      expect(selected(result)).toBe('b2');
       warn.mockRestore();
     });
 
