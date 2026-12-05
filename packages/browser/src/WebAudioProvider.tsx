@@ -1164,8 +1164,9 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     // rebuild began leaves isPlaying true until its resume, which was just
     // cancelled. Hold the cursor where it is.
     const engine = engineRef.current;
-    // Get current position from engine (auto-wraps at loop boundaries)
-    const pauseTime = engine ? getPlaybackTime() : currentTimeRef.current;
+    // A stopped selection moves only the cursor. During playback the engine
+    // clock tracks the running position, including loop wraps.
+    const pauseTime = engine?.getState().isPlaying ? getPlaybackTime() : currentTimeRef.current;
 
     // A play of an annotation that is running is paused here: Play from the
     // cursor carries on with it. A pause while already paused changes nothing.

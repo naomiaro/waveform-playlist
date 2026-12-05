@@ -149,6 +149,19 @@ afterEach(async () => {
 });
 
 describe('WebAudioProvider loop, shared steps', () => {
+  it('keeps the selected cursor when paused while stopped', async () => {
+    const adapter = await mount();
+    act(() => probe.controls.setSelection(4, 4));
+    expect(probe.currentTime).toBe(4);
+    expect(adapter.getCurrentTime()).toBe(0);
+
+    act(() => probe.controls.pause());
+
+    expect(probe.currentTime).toBe(4);
+    expect(probe.refs.currentTimeRef.current).toBe(4);
+    expect(probe.refs.visualTimeRef.current).toBe(4);
+  });
+
   it('calls registered frame callbacks with the raw and the visual time of the frame', async () => {
     const adapter = await mount();
     const seen: FrameData[] = [];
