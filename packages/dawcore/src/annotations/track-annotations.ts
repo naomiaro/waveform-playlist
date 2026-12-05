@@ -256,6 +256,8 @@ export class TrackAnnotations extends TrackFlush {
       const leaving = id !== undefined && el.parentElement !== this.host;
       if (leaving && !(mode === 'write' && this.releasing.has(el as AnnotationChild))) {
         keep(el, change);
+      } else if (id === undefined && this.waiting.includes(el as AnnotationChild)) {
+        keep(el, change); // waits to enter here (a judgement's move): a set after the entry
       } else if (id === undefined) this.stashRequest(el, change);
       else {
         const judged = this.withoutDerivedSeconds(el, id, change, final);
@@ -362,14 +364,16 @@ export class TrackAnnotations extends TrackFlush {
    */
   write(
     fn: (current: readonly AnnotationData[]) => readonly AnnotationData[],
-    onRefused: (problem: AnnotationProblem) => void = warnRefusedWrite
+    onRefused: (problem: AnnotationProblem) => void = warnRefusedWrite,
+    { userEdit = true }: { userEdit?: boolean } = {}
   ): AnnotationProblem | null {
     this.flush();
-    // Every pending set lands before the write, also inside a flush (a drag
-    // cancelled by a removal or a rename) and on an element on its way into another
-    // track (a cancel in the release of a move): the write lands last, as after an
-    // Escape.
-    this.applyPendingRequests('write');
+    // Before a user's edit every pending set is judged for good, also inside a flush
+    // (a drag cancelled by a removal or a rename) and on an element on its way into
+    // another track (a cancel in the release of a move): the edit lands last, as
+    // after an Escape. A write that is not an edit (the tempo sweep) lands over what
+    // the flush let in and leaves the rest waiting for the end of the task.
+    if (userEdit) this.applyPendingRequests('write');
     const problem = updateAnnotationsIfValid(this.store, fn);
     if (problem) onRefused(problem);
     return problem;

@@ -804,6 +804,32 @@ describe('<daw-annotation-track>: page sets on live annotations are judged toget
     expect(results).toEqual([expected('set, then move'), expected('move, then set')]);
   });
 
+  it('a same-id swap keeps a handed-over set while a selection listener reads the other track', async () => {
+    const other = make('<daw-annotation id="b" start="5" end="6">B1</daw-annotation>');
+    await flush();
+    host.activeAnnotationId = 'b';
+    await flush();
+    let reads = 0;
+    host.addEventListener('daw-annotation-select', () => {
+      reads++;
+      void other.annotations;
+    });
+    const [, b] = els();
+    const b1 = other.querySelector('daw-annotation') as Probe;
+    b.end = 1.5;
+    b1.end = 5.5;
+    other.appendChild(b);
+    host.appendChild(b1);
+    await flush();
+    await flush();
+    expect(reads).toBeGreaterThan(0);
+    expect(other.annotations.map((x) => [x.id, x.start, x.end, x.lines[0]])).toEqual([
+      ['b', 1, 1.5, 'B'],
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+    other.remove();
+  });
+
   it('two elements of one id swapped between tracks each take their own pending set', async () => {
     const other = make('<daw-annotation id="b" start="5" end="6">B1</daw-annotation>');
     await flush();

@@ -226,8 +226,11 @@ export class AnnotationController implements ReactiveController {
       (id, value) => this._warnUnusable(track, id, value)
     );
     // The values are computed before the write: its callback reads only `current`.
+    // Not a user's edit: the page's waiting sets stay waiting for the end of the task.
     if (derived.size > 0)
-      trackOwner(track).write((current) => withDerivedSeconds(current, derived));
+      trackOwner(track).write((current) => withDerivedSeconds(current, derived), undefined, {
+        userEdit: false,
+      });
   }
 
   /** One warning per annotation: a non-finite or negative result leaves its seconds as they are. */

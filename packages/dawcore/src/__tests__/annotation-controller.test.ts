@@ -57,6 +57,36 @@ describe('AnnotationController', () => {
     vi.restoreAllMocks();
   });
 
+  it("the tempo sweep's write leaves the page's waiting sets waiting for the end of the task (#960)", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ticks = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
+    ticks.innerHTML =
+      '<daw-annotation id="a" start="0" end="1" start-tick="0" end-tick="960">A</daw-annotation>' +
+      '<daw-annotation id="b" start="1" end="2" start-tick="960" end-tick="1920">B</daw-annotation>' +
+      '<daw-annotation id="c" start="2" end="3" start-tick="1920" end-tick="2880">C</daw-annotation>';
+    host.appendChild(ticks);
+    await flush();
+    controller.handleTrackConnected(ticks);
+    await flush();
+    const el = (id: string) =>
+      ticks.querySelector('#' + id) as HTMLElement & { startTick: number; endTick: number };
+    el('a').endTick = 1440; // waits for b to move
+    el('c').startTick = 2880; // lands, and the sweep writes its seconds
+    el('c').endTick = 3840;
+    await Promise.resolve();
+    await Promise.resolve();
+    el('b').startTick = 1920; // makes room for a, later in the same task
+    el('b').endTick = 2880;
+    await flush();
+    await flush();
+    expect(ticks.annotations.map((x) => [x.id, x.startTick, x.endTick, x.end])).toEqual([
+      ['a', 0, 1440, 1.5],
+      ['b', 1920, 2880, 3],
+      ['c', 2880, 3840, 4],
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('registers connected tracks and reports lane height', () => {
     expect(controller.tracks).toEqual([track]);
     expect(controller.totalLaneHeight).toBe(ANNOTATION_LANE_HEIGHT);

@@ -153,7 +153,8 @@ export class DawAnnotationTrackElement extends LitElement {
   /** Child `<daw-annotation>` elements: those of the track's kind (tick-based
    *  or seconds-based, as the store's annotations are; seconds-based while the
    *  store is empty) in the store's time order of their read times (core's
-   *  `compareAnnotationOrder`), then any of the other kind, which the track
+   *  `compareAnnotationOrder`; a read time includes a set that waits for the end
+   *  of the task), then any of the other kind, which the track
    *  refuses, in their own time order. Pending and detached children are
    *  included, so this does not pair one to one with `annotations`. */
   get annotationElements(): DawAnnotationElement[] {
