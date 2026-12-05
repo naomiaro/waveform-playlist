@@ -223,7 +223,6 @@ export function splitClip(clip: AudioClip, at: number): { left: AudioClip; right
     sourceDuration: clip.sourceDuration,
     gain: clip.gain,
     color: clip.color,
-    audioBuffer: clip.audioBuffer,
     waveformData: clip.waveformData,
     src: clip.src,
     midiNotes: clip.midiNotes,
@@ -242,8 +241,11 @@ export function splitClip(clip: AudioClip, at: number): { left: AudioClip; right
       name: clip.name ? `${clip.name} (1)` : undefined,
       fadeIn: clip.fadeIn,
     }),
-    // The factory reads a buffer's own duration; the halves keep the clip's.
+    // The halves keep the clip's source length and buffer. The buffer is not
+    // given to the factory, which would judge the halves against the buffer's
+    // own duration: the arrangement judges them against sourceDuration (#1093).
     sourceDuration: clip.sourceDuration,
+    audioBuffer: clip.audioBuffer,
     id: clip.id,
   };
 
@@ -257,6 +259,7 @@ export function splitClip(clip: AudioClip, at: number): { left: AudioClip; right
       fadeOut: clip.fadeOut,
     }),
     sourceDuration: clip.sourceDuration,
+    audioBuffer: clip.audioBuffer,
   };
 
   return { left, right };

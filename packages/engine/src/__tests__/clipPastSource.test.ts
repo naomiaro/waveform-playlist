@@ -68,6 +68,20 @@ describe('the arrangement refuses a clip that runs past its source (#1093)', () 
     expect((arrangement.getTracks()[0].clips[0] as AudioClip).sourceDuration).toBe(10);
   });
 
+  it('a clip given a sourceDuration longer than its buffer can be split, as before', () => {
+    const audioBuffer = { duration: 3, sampleRate: 48000, length: 144000 } as AudioBuffer;
+    const arrangement = createArrangement({
+      tracks: [trackOf([pastSource({ offset: 2, audioBuffer })])],
+    });
+    arrangement.splitClip('t', 'c', 1);
+    const halves = arrangement.getTracks()[0].clips as AudioClip[];
+    expect(halves.map((h) => [h.offset, h.duration, h.sourceDuration])).toEqual([
+      [2, 1, 10],
+      [3, 1, 10],
+    ]);
+    expect(halves.every((h) => h.audioBuffer === audioBuffer)).toBe(true);
+  });
+
   it('a clip with no source length at all gets offset + duration, and is taken', () => {
     const bare = { ...pastSource(), sourceDuration: undefined } as unknown as AudioClip;
     const arrangement = createArrangement({ tracks: [trackOf([bare])] });

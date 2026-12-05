@@ -140,6 +140,10 @@ describe('a MIDI clip without a duration (#1065)', () => {
     expect(await settled(editor, track.trackId)).toBe('ready');
     expect(clipErrors.map((e) => e.clipId)).toEqual([clip.clipId]);
     expect(clipErrors[0].error).toBeInstanceOf(RangeError);
+    // Without a duration the source is the notes' span, at least 1 s, not the offset.
+    expect(String(clipErrors[0].error)).toMatch(
+      /offset 2 is at or past the end of the source \(1 s\)/
+    );
     expect(clipsOf(editor)).toHaveLength(1);
   });
 });
