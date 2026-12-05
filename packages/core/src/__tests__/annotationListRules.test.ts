@@ -4,7 +4,7 @@
  * time order.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { createAnnotationStore } from '../annotations/store';
+import { createAnnotationStore, updateAnnotationsIfValid } from '../annotations/store';
 import {
   annotationEntryProblem,
   annotationListProblem,
@@ -167,6 +167,47 @@ describe('the store keeps its list in time order (#960)', () => {
     const store = createAnnotationStore([sec('a', 0, 1), sec('b', 1, 2)]);
     store.rename('a', 'z');
     expect(ids(store.getAnnotations())).toEqual(['z', 'b']);
+  });
+});
+
+describe('updateAnnotationsIfValid refuses an edit that breaks a rule, without throwing (#960)', () => {
+  it('returns the rule broken and changes nothing; a valid edit is applied and returns null', () => {
+    const store = createAnnotationStore([sec('a', 0, 1), sec('b', 2, 3)]);
+    const before = store.getAnnotations();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    // Out of order as returned: the overlap is found after ordering.
+    const problem = updateAnnotationsIfValid(store, () => [sec('b', 0.5, 3), sec('a', 0, 1)]);
+    expect(problem).toMatchObject({ rule: 'overlap', other: { id: 'a' }, annotation: { id: 'b' } });
+    expect(store.getAnnotations()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+    expect(updateAnnotationsIfValid(store, (c) => [c[0], sec('b', 1, 3)])).toBeNull();
+    expect(store.getAnnotations().map((a) => [a.start, a.end])).toEqual([
+      [0, 1],
+      [1, 3],
+    ]);
+  });
+
+  it('the same array is no change; a list of the wrong shape still throws', () => {
+    const store = createAnnotationStore([sec('a', 0, 1)]);
+    const listener = vi.fn();
+    store.subscribe(listener);
+    expect(updateAnnotationsIfValid(store, (c) => c)).toBeNull();
+    expect(listener).not.toHaveBeenCalled();
+    expect(() => updateAnnotationsIfValid(store, () => [sec('a', NaN, 1)])).toThrow(TypeError);
+  });
+
+  it("judges the list for an app's own store that does not check it", () => {
+    let list: readonly AnnotationData[] = [sec('a', 0, 1)];
+    const own = {
+      update: (fn: (c: readonly AnnotationData[]) => readonly AnnotationData[]) => {
+        list = fn(list);
+      },
+    };
+    expect(updateAnnotationsIfValid(own, (c) => [...c, sec('b', 2, 1)])?.rule).toBe(
+      'endsBeforeStart'
+    );
+    expect(list).toEqual([sec('a', 0, 1)]);
   });
 });
 

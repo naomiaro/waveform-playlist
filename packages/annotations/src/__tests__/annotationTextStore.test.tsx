@@ -138,6 +138,29 @@ describe('AnnotationText with a store', () => {
   });
 });
 
+describe('AnnotationText: a control whose list breaks a rule of a list (#960)', () => {
+  it('changes nothing and warns, without throwing', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const store = createAnnotationStore(list());
+    const before = store.getAnnotations();
+    const longer: AnnotationAction = {
+      text: '+',
+      title: 'Longer',
+      action: (annotation) => {
+        annotation.end += 1;
+      },
+    };
+    const { getAllByTitle } = renderList(store, { controls: [longer] });
+    expect(() => fireEvent.click(getAllByTitle('Longer')[0])).not.toThrow();
+    expect(store.getAnnotations()).toBe(before);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toMatch(
+      /^\[waveform-playlist\] annotations "a" \(.*\) and "b" \(.*\) overlap; .* The change is refused\.$/
+    );
+    warn.mockRestore();
+  });
+});
+
 describe('AnnotationText with nowhere to write', () => {
   it('draws no editable field and no control, whatever editable says', () => {
     const control: AnnotationAction = { text: 'go', title: 'Go', action: vi.fn() };

@@ -7,8 +7,12 @@
  * The design: `packages/dawcore/notes/elements.md`, "Element Types", the entry "The
  * track owns its annotations".
  */
-import { annotationEntryProblem, annotationProblemMessage } from '@waveform-playlist/core';
-import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
+import {
+  annotationEntryProblem,
+  annotationProblemMessage,
+  updateAnnotationsIfValid,
+} from '@waveform-playlist/core';
+import type { AnnotationData, AnnotationProblem, AnnotationStore } from '@waveform-playlist/core';
 import type { Carried } from './reconcile';
 import { mayStillBeParsing } from './parsing';
 import type { AnnotationChild } from './track-records';
@@ -37,6 +41,10 @@ export function trackOwner(track: Element): TrackAnnotations {
   return owner;
 }
 
+/** The warning for a library write the rules of a list refuse (#960). */
+export function warnRefusedWrite(problem: AnnotationProblem): void {
+  console.warn('[dawcore] ' + annotationProblemMessage(problem) + ' The change is refused.');
+}
 export class TrackAnnotations extends TrackFlush {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private viewSource: readonly AnnotationData[] | null = null;
@@ -184,13 +192,22 @@ export class TrackAnnotations extends TrackFlush {
     }
   }
 
-  /** Library write: flushes first, then one `store.update`; `fn` must use only `current`. */
-  write(fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]): void {
+  /**
+   * Library write: flushes first, then one `store.update`; `fn` must use only
+   * `current`. A list that breaks a rule of a list (#960; an edge dragged over
+   * an annotation the page added during the drag) changes nothing, and
+   * `onRefused` gets the rule broken (by default a console warning).
+   */
+  write(
+    fn: (current: readonly AnnotationData[]) => readonly AnnotationData[],
+    onRefused: (problem: AnnotationProblem) => void = warnRefusedWrite
+  ): void {
     this.flush();
-    this.store.update((current) => {
+    const problem = updateAnnotationsIfValid(this.store, (current) => {
       const next = fn(current);
       return next === current ? current : sortByStart(next);
     });
+    if (problem) onRefused(problem);
   }
 
   /** Synchronous move take-over (element connected into this track while live elsewhere). */

@@ -24,8 +24,8 @@ const tk = (id: string, startTick: number, endTick: number, convert: EdgeConvert
 
 /** The merge args of a ticks run over `origin` (a tick list), with `results` in ticks. */
 function ticksRunArgs(origin: AnnotationData[], convert: EdgeConverters) {
-  const snapshot = origin.map((x) => tickSpaceData(x));
-  return { ...base, convert, current: origin, snapshot, origin, unit: 'ticks' as const };
+  const tickBase = origin.map((x) => tickSpaceData(x));
+  return { ...base, convert, current: origin, base: tickBase, origin, unit: 'ticks' as const };
 }
 
 const base = {
@@ -69,25 +69,6 @@ function secondsRun(
 }
 
 describe('mergeBoundaryEdges', () => {
-  it('a move back to the start writes the snapshot edges back', () => {
-    const snapshot = [a('A', 0, 5), a('B', 5, 10)];
-    // Move 1 moved the shared edge to 6; move 2 computes the snapshot again.
-    const current = [a('A', 0, 6), a('B', 6, 10)];
-    const merged = mergeBoundaryEdges({
-      ...base,
-      current,
-      snapshot,
-      origin: snapshot,
-      results: snapshot,
-      touched: new Set(['A', 'B']),
-      unit: 'seconds',
-    });
-    expect(merged.map((x) => [x.start, x.end])).toEqual([
-      [0, 5],
-      [5, 10],
-    ]);
-  });
-
   it('keeps a page write to another field and another annotation', () => {
     const snapshot = [a('A', 0, 5), a('B', 5, 10), a('C', 10, 15)];
     const results = [a('A', 0, 6), a('B', 6, 10), a('C', 10, 15)];
@@ -96,10 +77,9 @@ describe('mergeBoundaryEdges', () => {
     const merged = mergeBoundaryEdges({
       ...base,
       current,
-      snapshot,
+      base: snapshot,
       origin: snapshot,
       results,
-      touched: new Set(['A']),
       unit: 'seconds',
     });
     expect(merged[0]).toEqual({ ...a('A', 0, 6), lines: ['page text'] });
@@ -113,10 +93,10 @@ describe('mergeBoundaryEdges', () => {
     const origin = [tk('A', 24, 48, convert), tk('B', 48, 72, convert)];
     const args = ticksRunArgs(origin, convert);
     const results = [
-      { ...args.snapshot[0], end: 50.4 },
-      { ...args.snapshot[1], start: 50.4 },
+      { ...args.base[0], end: 50.4 },
+      { ...args.base[1], start: 50.4 },
     ];
-    const merged = mergeBoundaryEdges({ ...args, results, touched: new Set(['A']) });
+    const merged = mergeBoundaryEdges({ ...args, results });
     expect(merged[0]).toEqual(tk('A', 24, 50, convert));
     expect(merged[1]).toEqual(tk('B', 50, 72, convert));
     expect(merged[0].end).toBe(merged[1].start);
@@ -127,8 +107,8 @@ describe('mergeBoundaryEdges', () => {
     const convert = converters(24, 60);
     const origin = [tk('A', 24, 48, convert), tk('B', 48.72, 72, convert)];
     const args = ticksRunArgs(origin, convert);
-    const results = [{ ...args.snapshot[0], end: args.snapshot[1].start }, args.snapshot[1]];
-    const merged = mergeBoundaryEdges({ ...args, results, touched: new Set(['A']) });
+    const results = [{ ...args.base[0], end: args.base[1].start }, args.base[1]];
+    const merged = mergeBoundaryEdges({ ...args, results });
     // Math.round would give tick 49 (2.0417 s), past B's start.
     expect(merged[0].endTick).toBe(48);
     expect(merged[0].end).toBeLessThanOrEqual(merged[1].start);
@@ -139,13 +119,12 @@ describe('mergeBoundaryEdges', () => {
     const convert = converters(24, 60);
     const origin = [tk('A', 0, 23.28, convert), tk('B', 24, 48, convert)];
     const args = ticksRunArgs(origin, convert);
-    const results = [args.snapshot[0], { ...args.snapshot[1], start: args.snapshot[0].end }];
+    const results = [args.base[0], { ...args.base[1], start: args.base[0].end }];
     const merged = mergeBoundaryEdges({
       ...args,
       draggedId: 'B',
       draggedEdge: 'start',
       results,
-      touched: new Set(['B']),
     });
     // Math.round would give tick 23 (0.958 s), before A's end.
     expect(merged[1].startTick).toBe(24);
@@ -157,15 +136,14 @@ describe('mergeBoundaryEdges', () => {
     const origin = [tk('A', 0, 24, convert), tk('B', 24, 48, convert)];
     const args = ticksRunArgs(origin, convert);
     const results = [
-      { ...args.snapshot[0], end: 23.28 },
-      { ...args.snapshot[1], start: 23.28 },
+      { ...args.base[0], end: 23.28 },
+      { ...args.base[1], start: 23.28 },
     ];
     const merged = mergeBoundaryEdges({
       ...args,
       draggedId: 'B',
       draggedEdge: 'start',
       results,
-      touched: new Set(['B']),
     });
     expect(merged[0]).toEqual(tk('A', 0, 23, convert));
     expect(merged[1].start).toBe(merged[0].end);
@@ -176,14 +154,13 @@ describe('mergeBoundaryEdges', () => {
     const origin = [tk('A', 0, 24, convert), tk('B', 24, 48, convert)];
     const args = ticksRunArgs(origin, convert);
     const results = [
-      { ...args.snapshot[0], end: 24.72 },
-      { ...args.snapshot[1], start: 24.72 },
+      { ...args.base[0], end: 24.72 },
+      { ...args.base[1], start: 24.72 },
     ];
     const merged = mergeBoundaryEdges({
       ...args,
       maxSeconds: 1.035,
       results,
-      touched: new Set(['A']),
     });
     // The core gives 1.03 s; tick 25 (1.0417 s) is past 1.035, tick 24 (1 s) is not.
     expect(merged[1].startTick).toBe(24);
@@ -198,9 +175,8 @@ describe('mergeBoundaryEdges', () => {
     const args = {
       ...base,
       current: snapshot,
-      snapshot,
+      base: snapshot,
       origin: snapshot,
-      touched: new Set(['A']),
       unit: 'seconds' as const,
       maxSeconds: 10,
     };
@@ -216,14 +192,13 @@ describe('mergeBoundaryEdges', () => {
     const origin = [tk('A', 288, 312, convert), tk('B', 312, 336, convert)];
     const args = ticksRunArgs(origin, convert);
     const results = [
-      { ...args.snapshot[0], end: 312.72 },
-      { ...args.snapshot[1], start: 312.72 },
+      { ...args.base[0], end: 312.72 },
+      { ...args.base[1], start: 312.72 },
     ];
     const merged = mergeBoundaryEdges({
       ...args,
       maxSeconds: 10,
       results,
-      touched: new Set(['A']),
     });
     expect(merged[0].end).toBeGreaterThan(10);
     expect(merged[0].end).toBe(merged[1].start);
@@ -235,10 +210,10 @@ describe('mergeBoundaryEdges', () => {
     const origin = [tk('A', 4, 5, convert), tk('B', 5, 12, convert)];
     const args = ticksRunArgs(origin, convert);
     const results = [
-      { ...args.snapshot[0], end: 4.48 },
-      { ...args.snapshot[1], start: 4.48 },
+      { ...args.base[0], end: 4.48 },
+      { ...args.base[1], start: 4.48 },
     ];
-    const merged = mergeBoundaryEdges({ ...args, results, touched: new Set(['A']) });
+    const merged = mergeBoundaryEdges({ ...args, results });
     // Tick 4 is A's start; tick 5 is not.
     expect(merged[1].startTick).toBe(5);
     expect(merged[0].end).toBe(merged[1].start);
@@ -251,39 +226,45 @@ describe('mergeBoundaryEdges', () => {
     const origin = [tk('A', 0, 4, convert), tk('B', 4, 5, convert)];
     const args = ticksRunArgs(origin, convert);
     const results = [
-      { ...args.snapshot[0], end: 4.52 },
-      { ...args.snapshot[1], start: 4.52 },
+      { ...args.base[0], end: 4.52 },
+      { ...args.base[1], start: 4.52 },
     ];
     const merged = mergeBoundaryEdges({
       ...args,
       draggedId: 'B',
       draggedEdge: 'start',
       results,
-      touched: new Set(['B']),
     });
     expect(merged[0].endTick).toBe(4);
     expect(merged[1].start).toBe(merged[0].end);
     expect(merged[1].start).toBeLessThan(merged[1].end);
   });
 
-  it('a dragged edge left where it was keeps its drag-start seconds in a ticks run', () => {
-    // The store's seconds were derived at 60 bpm (tick 24 = 1 s); the tempo is now 120.
-    const convert = converters(24, 120);
-    const origin = [a('A', 1, 2, { startTick: 24, endTick: 48 })];
-    const snapshot = origin.map((x) => tickSpaceData(x));
-    const current = [a('A', 1, 2, { startTick: 26, endTick: 48 })];
-    const merged = mergeBoundaryEdges({
-      ...base,
-      convert,
-      draggedEdge: 'start',
-      current,
-      snapshot,
-      origin,
-      results: snapshot,
-      touched: new Set(['A']),
-      unit: 'ticks',
+  it('an edge whose tick comes back to its tick at the gesture start gets its seconds then', () => {
+    // ppqn 24 at 60 bpm. B's start seconds were a stale cache at the start
+    // (tick 24, 1.0004 s); an earlier move left the pair at tick 25.
+    const convert = converters(24, 60);
+    const origin = [tk('A', 0, 24, convert), a('B', 1.0004, 2, { startTick: 24, endTick: 48 })];
+    const current = [tk('A', 0, 25, convert), tk('B', 25, 48, convert)];
+    const args = { ...ticksRunArgs(current, convert), origin };
+    const back = mergeBoundaryEdges({
+      ...args,
+      results: [
+        { ...args.base[0], end: 24 },
+        { ...args.base[1], start: 24 },
+      ],
     });
-    expect(merged).toEqual(origin);
+    expect(back[0]).toMatchObject({ endTick: 24, end: 1 });
+    expect(back[1]).toMatchObject({ startTick: 24, start: 1.0004 });
+    // A tick it did not have then gets the tempo's seconds.
+    const past = mergeBoundaryEdges({
+      ...args,
+      results: [
+        { ...args.base[0], end: 23 },
+        { ...args.base[1], start: 23 },
+      ],
+    });
+    expect(past[1]).toMatchObject({ startTick: 23, start: 23 / 24 });
   });
 
   it('the rounded meet never leaves a carried neighbour at zero length', () => {
@@ -292,10 +273,10 @@ describe('mergeBoundaryEdges', () => {
     const origin = [tk('A', 0, 4, convert), tk('B', 4, 5, convert)];
     const args = ticksRunArgs(origin, convert);
     const results = [
-      { ...args.snapshot[0], end: 4.6 },
-      { ...args.snapshot[1], start: 4.6 },
+      { ...args.base[0], end: 4.6 },
+      { ...args.base[1], start: 4.6 },
     ];
-    const merged = mergeBoundaryEdges({ ...args, results, touched: new Set(['A']) });
+    const merged = mergeBoundaryEdges({ ...args, results });
     expect(merged[1].startTick).toBe(4);
     expect(merged[1].start).toBeLessThan(merged[1].end);
     expect(merged[0].end).toBe(merged[1].start);
@@ -310,8 +291,8 @@ describe('mergeBoundaryEdges', () => {
     const current = [tk('E', 187, 200, convert), tk('F', 200, 284, convert)];
     const args = ticksRunArgs(origin, convert);
     const results = [
-      { ...args.snapshot[0], end: 187.4 },
-      { ...args.snapshot[1], start: 187.4 },
+      { ...args.base[0], end: 187.4 },
+      { ...args.base[1], start: 187.4 },
     ];
     const merged = mergeBoundaryEdges({
       ...args,
@@ -319,96 +300,8 @@ describe('mergeBoundaryEdges', () => {
       maxSeconds: 26.5,
       current,
       results,
-      touched: new Set(['E', 'F']),
     });
     expect(merged).toBe(current);
-  });
-
-  it('a dragged annotation the page made tick-based mid-drag, alone on its track, with no tick that fits, stays', () => {
-    // A seconds run (A 1-1.25 s); the page made A ticks 4-5 (1-1.25 s at ppqn 24
-    // and 10 bpm). With the timeline end at 1 s the core gives A's end its
-    // minimum, 1.1 s (4.4 ticks): tick 4 is A's start, tick 5 is past 1.1.
-    const convert = converters(24, 10);
-    const snapshot = [a('A', 1, 1.25)];
-    const current = [a('A', 1, 1.25, { startTick: 4, endTick: 5 })];
-    const results = secondsRun(snapshot, 0, 1.12, 'end', 1);
-    expect(results[0].end).toBeCloseTo(1.1);
-    const merged = mergeBoundaryEdges({
-      ...base,
-      convert,
-      maxSeconds: 1,
-      current,
-      snapshot,
-      origin: snapshot,
-      results,
-      touched: new Set(['A']),
-      unit: 'seconds',
-    });
-    expect(merged).toBe(current);
-  });
-
-  it('a dragged annotation the page made seconds-based mid-drag, alone on its track, with no tick that fits, keeps the core result', () => {
-    // A ticks run (A ticks 4-5, 1-1.25 s); the page removed A's ticks. The core
-    // gives A's end 4.4 ticks (1.1 s, its minimum), the timeline ends at 1 s.
-    const convert = converters(24, 10);
-    const origin = [tk('A', 4, 5, convert)];
-    const current = [a('A', 1, 1.25)];
-    const args = ticksRunArgs(origin, convert);
-    const results = [{ ...args.snapshot[0], end: 4.4 }];
-    const merged = mergeBoundaryEdges({
-      ...args,
-      maxSeconds: 1,
-      current,
-      results,
-      touched: new Set(['A']),
-    });
-    expect(merged[0]).toEqual(a('A', 1, convert.ticksToSeconds(4.4)));
-  });
-
-  it('the dragged annotation is written even when the caller left it out of touched', () => {
-    const snapshot = [a('A', 0, 5), a('B', 5, 10)];
-    const current = [a('A', 0, 6), a('B', 5, 10)];
-    const merged = mergeBoundaryEdges({
-      ...base,
-      current,
-      snapshot,
-      origin: snapshot,
-      results: snapshot,
-      touched: new Set(),
-      unit: 'seconds',
-    });
-    expect(merged[0]).toEqual(a('A', 0, 5));
-  });
-
-  it('a move back to the start puts the neighbour back to its snapshot', () => {
-    const convert = converters(24, 60);
-    const origin = [tk('A', 0, 24, convert), tk('B', 24, 48, convert)];
-    const current = [tk('A', 0, 25, convert), tk('B', 25, 48, convert)];
-    const args = ticksRunArgs(origin, convert);
-    const merged = mergeBoundaryEdges({
-      ...args,
-      current,
-      results: args.snapshot,
-      touched: new Set(['A', 'B']),
-    });
-    expect(merged).toEqual(origin);
-  });
-
-  it('an edge the result left where it was keeps the snapshot tick after a tempo change', () => {
-    // The store's seconds were derived at 60 bpm (tick 24 = 1 s); the tempo is now 120.
-    const origin = [tk('A', 0, 24, converters(24, 60)), tk('B', 24, 48, converters(24, 60))];
-    const current = [
-      a('A', 0, 1.04, { startTick: 0, endTick: 25 }),
-      a('B', 1.04, 2, { startTick: 25, endTick: 48 }),
-    ];
-    const args = ticksRunArgs(origin, converters(24, 120));
-    const merged = mergeBoundaryEdges({
-      ...args,
-      current,
-      results: args.snapshot,
-      touched: new Set(['A', 'B']),
-    });
-    expect(merged).toEqual(origin);
   });
 
   it('skips an id the current list no longer holds', () => {
@@ -418,10 +311,9 @@ describe('mergeBoundaryEdges', () => {
     const merged = mergeBoundaryEdges({
       ...base,
       current,
-      snapshot,
+      base: snapshot,
       origin: snapshot,
       results,
-      touched: new Set(['A', 'B']),
       unit: 'seconds',
     });
     expect(merged).toEqual([a('A', 0, 6)]);
@@ -434,10 +326,9 @@ describe('mergeBoundaryEdges', () => {
     const merged = mergeBoundaryEdges({
       ...base,
       current,
-      snapshot,
+      base: snapshot,
       origin: snapshot,
       results,
-      touched: new Set(['A', 'B']),
       unit: 'seconds',
     });
     expect(merged).toBe(current);

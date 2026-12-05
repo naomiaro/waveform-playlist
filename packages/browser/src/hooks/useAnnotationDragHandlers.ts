@@ -2,8 +2,10 @@ import React from 'react';
 import { flushSync } from 'react-dom';
 import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstract';
 import {
+  annotationProblemMessage,
   applyAnnotationBounds,
   updateAnnotationBoundaries,
+  updateAnnotationsIfValid,
   type AnnotationBoundsChange,
   type AnnotationData,
   type AnnotationStore,
@@ -57,6 +59,25 @@ interface DragState {
   /** The dragged annotation's bounds when the drag began. */
   start: number;
   end: number;
+  /** A write of this drag was refused (#960) and warned of: one warning per drag. */
+  refusalWarned: boolean;
+}
+
+/**
+ * One write of the drag. A list that breaks a rule of a list (#960: an
+ * annotation the app added where Escape puts an edge back, or under the
+ * preview after the last move) changes nothing, and the drag warns once.
+ */
+function writeDrag(
+  drag: DragState,
+  fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]
+): void {
+  const problem = updateAnnotationsIfValid(drag.store, fn);
+  if (!problem || drag.refusalWarned) return;
+  drag.refusalWarned = true;
+  console.warn(
+    '[waveform-playlist] ' + annotationProblemMessage(problem) + ' The change is refused.'
+  );
 }
 
 /** The drag's touched bounds as a list of changes. */
@@ -187,6 +208,7 @@ export function useAnnotationDragHandlers({
           edge: data.edge,
           start: annotation.start,
           end: annotation.end,
+          refusalWarned: false,
         }
       : null;
   }, []);
@@ -250,7 +272,7 @@ export function useAnnotationDragHandlers({
         preview.publish(updated);
       } else {
         const changes = touchedChanges(drag);
-        drag.store.update((current) => applyAnnotationBounds(current, changes));
+        writeDrag(drag, (current) => applyAnnotationBounds(current, changes));
       }
     },
     [samplesPerPixel, sampleRate, duration, linkEndpoints, preview, abandon]
@@ -271,7 +293,7 @@ export function useAnnotationDragHandlers({
         // them all back, the neighbours it moved included.
         if (event.canceled) {
           const restore = snapshotBounds(drag);
-          drag.store.update((current) => applyAnnotationBounds(current, restore));
+          writeDrag(drag, (current) => applyAnnotationBounds(current, restore));
         }
         return;
       }
@@ -289,7 +311,7 @@ export function useAnnotationDragHandlers({
         // The preview is cleared also when the app's rule throws.
         try {
           const changes = touchedChanges(drag);
-          drag.store.update((current) =>
+          writeDrag(drag, (current) =>
             current.some((a) => a.id === drag.draggedId)
               ? applyAnnotationBounds(current, changes)
               : current

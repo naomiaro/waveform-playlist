@@ -279,6 +279,45 @@ describe('useAnnotationDragHandlers', () => {
     const extra = annotation('x', 8, 9);
     const ids = (list: readonly AnnotationData[]) => list.map((a) => a.id);
 
+    // #960: a write the rules of a list refuse changes nothing and warns once per drag.
+    it('Escape over an annotation the app added where the edge was writes nothing and warns once', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { run, store } = setupStore();
+      run((h) => h.onDragStart(startEvent(2, 'start')));
+      run((h) => h.onDragMove(moveEvent(2, 'start', 50))); // c starts at 3.5
+      store.update((c) => [...c, annotation('x', 3, 3.4)]);
+      expect(() => run((h) => h.onDragEnd(endEvent(true)))).not.toThrow();
+      expect(times(store.getAnnotations())).toEqual([
+        [0, 1],
+        [1, 2],
+        [3, 3.4],
+        [3.5, 4],
+      ]);
+      expect(warn.mock.calls.map((c) => c[0])).toEqual([
+        '[waveform-playlist] annotations "x" (3–3.4) and "c" (3–4) overlap; annotations may touch ' +
+          'but not overlap. The change is refused.',
+      ]);
+      warn.mockRestore();
+    });
+
+    it('a release over an annotation the app added under the preview writes nothing and warns', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { run, store, preview } = setupStore({ preview: true });
+      run((h) => h.onDragStart(startEvent(2, 'start')));
+      run((h) => h.onDragMove(moveEvent(2, 'start', -50))); // the preview starts c at 2.5
+      store.update((c) => [...c, annotation('x', 2.6, 2.9)]);
+      expect(() => run((h) => h.onDragEnd(endEvent(false)))).not.toThrow();
+      expect(times(store.getAnnotations())).toEqual([
+        [0, 1],
+        [1, 2],
+        [2.6, 2.9],
+        [3, 4],
+      ]);
+      expect(preview.source.getSnapshot()).toBeNull();
+      expect(warn).toHaveBeenCalledTimes(1);
+      warn.mockRestore();
+    });
+
     it('a release keeps an annotation added during the drag', () => {
       const { run, store, preview } = setupStore({ preview: true });
       run((h) => h.onDragStart(startEvent(2, 'start')));

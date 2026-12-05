@@ -1,5 +1,6 @@
 import React, { FunctionComponent, useCallback, useRef, useEffect } from 'react';
 import { runAnnotationAction } from '../utils/runAnnotationAction';
+import { annotationProblemMessage, updateAnnotationsIfValid } from '@waveform-playlist/core';
 import styled from 'styled-components';
 import type {
   AnnotationData,
@@ -468,9 +469,16 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
       if (store) {
         const id = annotationsRef.current[index]?.id;
         if (id === undefined) return;
-        store.update((current) =>
+        // An action whose list breaks a rule of a list (#960: an overlap, an
+        // end before its start) changes nothing, with a warning.
+        const problem = updateAnnotationsIfValid(store, (current) =>
           runAnnotationAction(current, id, control, annotationListConfigRef.current || {})
         );
+        if (problem) {
+          console.warn(
+            '[waveform-playlist] ' + annotationProblemMessage(problem) + ' The change is refused.'
+          );
+        }
       }
     },
     [store]

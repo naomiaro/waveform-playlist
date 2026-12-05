@@ -1,6 +1,7 @@
 import type { AnnotationData } from '../types';
 import { freezeAnnotations } from './devFreeze';
 import { annotationListProblem, annotationOrderKey, annotationProblemMessage } from './listRules';
+import type { AnnotationProblem } from './listRules';
 
 /**
  * The owner of a list of annotations. The app makes one and gives it to a
@@ -106,6 +107,29 @@ function inTimeOrder(list: readonly AnnotationData[]): readonly AnnotationData[]
     (a, i) => i === 0 || annotationOrderKey(list[i - 1]) <= annotationOrderKey(a)
   );
   return ordered ? list : [...list].sort((a, b) => annotationOrderKey(a) - annotationOrderKey(b));
+}
+
+/**
+ * One `update` of `store`, unless the list `fn` returns breaks a rule of a
+ * list (#960: one kind, no annotation ending before it starts, no overlap):
+ * then nothing changes and the rule broken is returned, for the caller to
+ * warn with; else null. The editors' own edits write through it, so an edit
+ * the store would refuse (an edge dragged over an annotation the app added
+ * during the drag, an app's annotation control) is refused, not thrown. A
+ * list of the wrong shape still throws, as a throw from `beforeChange` does.
+ */
+export function updateAnnotationsIfValid(
+  store: Pick<AnnotationStore, 'update'>,
+  fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]
+): AnnotationProblem | null {
+  let problem: AnnotationProblem | null = null;
+  store.update((current) => {
+    const next = fn(current);
+    if (next === current) return current;
+    problem = annotationListProblem(inTimeOrder(next));
+    return problem ? current : next;
+  });
+  return problem;
 }
 
 /** The list to store: checked, in time order, and following the rules of `listRules.ts` (#960). */

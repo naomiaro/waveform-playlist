@@ -51,18 +51,17 @@ interface BoundaryKey {
 /** The write that merges the edges the results moved (`mergeBoundaryEdges`). */
 function mergeWrite(
   key: BoundaryKey,
+  /** `key.list` in `unit`: what `results` were computed over. */
   snapshot: readonly AnnotationData[],
   results: readonly AnnotationData[],
   unit: EdgeUnit,
   convert: EdgeConverters
 ): ListWrite {
-  const touched = new Set(edgeChangedIds(snapshot, results));
   return (current) =>
     mergeBoundaryEdges({
       current,
-      snapshot,
+      base: snapshot,
       results,
-      touched,
       draggedId: key.list[key.index].id,
       draggedEdge: key.isStart ? 'start' : 'end',
       unit,
