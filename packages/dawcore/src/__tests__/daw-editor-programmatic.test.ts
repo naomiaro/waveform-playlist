@@ -532,6 +532,38 @@ describe('Phase 1 regression fixes', () => {
     editor.remove();
   });
 
+  it('_applyClipUpdate refused for an overlap leaves the caches as they were, also with no cached range', () => {
+    const editor = setupEditor();
+    const errors: unknown[] = [];
+    editor.addEventListener('daw-clip-error', (e: CustomEvent) => errors.push(e.detail));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fakeBuf = { length: 441000, sampleRate: 44100 } as unknown as AudioBuffer;
+    editor._clipBuffers = new Map([['c1', fakeBuf]]);
+    editor._peakPipeline.generatePeaks = vi.fn().mockReturnValue(new Promise(() => {}));
+    editor._arrangement.addTrack({
+      ...createTrack({ name: 'T', clips: [] }),
+      id: 't1',
+      clips: [
+        { id: 'c1', start: 0, duration: 1, offset: 0, sourceDuration: 10, gain: 1 },
+        { id: 'c2', start: 2, duration: 1, offset: 0, sourceDuration: 10, gain: 1 },
+      ],
+    });
+    // The add's peak sync cached c1's range: take it away, so the change
+    // starts from a clip with none.
+    editor._clipOffsets.delete('c1');
+    const keptPeaks = editor._peaksData;
+    editor._peakPipeline.reextractPeaks = vi
+      .fn()
+      .mockReturnValue(new Map([['c1', { data: [new Int16Array(4)], length: 4, bits: 16 }]]));
+    // A duration of 3 would run into c2.
+    editor._applyClipUpdate('t1', 'c1', { start: 0, duration: 3, offset: 0, gain: 1, name: '' });
+    expect(errors).toHaveLength(1);
+    expect(editor._arrangement.getTracks()[0].clips[0].duration).toBe(1);
+    expect(editor._clipOffsets.has('c1')).toBe(false);
+    expect(editor._peaksData).toBe(keptPeaks);
+    editor.remove();
+  });
+
   it('_applyClipUpdate writes complete PeakData (with bits) into _peaksData', () => {
     const editor = setupEditor();
     const fakeBuf = { length: 96000, sampleRate: 48000 } as unknown as AudioBuffer;

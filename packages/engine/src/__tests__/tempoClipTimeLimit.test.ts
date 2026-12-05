@@ -95,6 +95,14 @@ describe('setTempo refuses a tempo that moves a clip to the limit (#1066)', () =
     expect(startOf()).toBe(start);
   });
 
+  it("with an adapter that has no ticksToSeconds a tempo at a tick is checked (the engine's one tempo)", () => {
+    const { ticksToSeconds: _t, secondsToTicks: _s, previewTempo: _p, ...adapter } = mockAdapter();
+    const { engine, startOf, start } = engineWithFarClip(adapter);
+    expect(() => engine.setTempo(59, 0)).toThrow(RangeError);
+    expect(adapter.setTempo).not.toHaveBeenCalled();
+    expect(startOf()).toBe(start);
+  });
+
   it('with an adapter that has no preview: one tempo is checked, a tempo at a tick is not', () => {
     const { previewTempo: _none, ...adapter } = mockAdapter();
     const { engine } = engineWithFarClip(adapter);
