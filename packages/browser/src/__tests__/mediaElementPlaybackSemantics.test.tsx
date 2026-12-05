@@ -1212,27 +1212,41 @@ describe('review round 1 (#782)', () => {
   });
 
   it('a play the browser refuses does not leave isPlaying true', async () => {
-    const { playout, deliver } = await mount({ holdPlayer: true });
+    const onError = vi.fn();
+    const { playout, deliver } = await mount({ holdPlayer: true, onError });
     await act(async () => {
       await probe.controls.play(3);
     });
     await deliver();
     expect(probe.animation.isPlaying).toBe(true);
 
-    await act(async () => playout().emit('playrejected', new Error('NotAllowedError')));
+    const refusal = new Error('NotAllowedError');
+    await act(async () => playout().emit('playrejected', refusal));
     expect(probe.animation.isPlaying).toBe(false);
     expect(probe.animation.currentTime).toBe(3);
     expect(frames.size).toBe(0);
+    // Reported as under WebAudioProvider: once, with the browser's error.
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith(refusal);
+  });
+
+  it('a refusal while nothing is playing is not reported', async () => {
+    const onError = vi.fn();
+    const { playout } = await mount({ onError });
+    await act(async () => playout().emit('playrejected', new Error('late')));
+    expect(onError).not.toHaveBeenCalled();
   });
 
   it('a refusal reported by a player that was replaced is ignored', async () => {
-    const { playout, changeTrack } = await mount();
+    const onError = vi.fn();
+    const { playout, changeTrack } = await mount({ onError });
     const first = playout();
     await changeTrack(OTHER_TRACK);
     await playing(playout(), 1, 2);
     await act(async () => first.emit('playrejected', new Error('late')));
     await act(async () => first.emit('error', null));
     expect(probe.animation.isPlaying).toBe(true);
+    expect(onError).not.toHaveBeenCalled();
   });
 });
 

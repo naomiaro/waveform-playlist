@@ -542,6 +542,7 @@ Each kind of failure reaches a different place:
 | A track the arrangement refuses, from `arrangement.addTrack()`, `setTracks()` or `updateTrack()` | That call throws: the caller (your handler or effect) catches it. Nothing changed |
 | The engine or its adapter cannot be built | The provider's `onError`, and a console error; the playlist stays in its loading state |
 | `onReady` throws | A console error and `onError`; the playlist is ready all the same |
+| The engine refuses to start a play (the audio context cannot start, or the adapter throws) | A console warning and `onError`, after the play has ended (`isPlaying` is `false`); `play()` resolves |
 
 The arrangement refuses a track whose clips do not match its `kind` (a clip still loading on a MIDI track included), a duplicate track id, two clips with one id on a track, and a track whose clips overlap (clips that touch are accepted). It checks before changing anything.
 

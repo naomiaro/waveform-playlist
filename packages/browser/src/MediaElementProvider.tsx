@@ -19,6 +19,7 @@ import type { FadeConfig, PeakData } from '@waveform-playlist/core';
 import type { ClipPeaks, TrackClipPeaks } from './WebAudioProvider';
 import { useAnimationFrameLoop } from './hooks/useAnimationFrameLoop';
 import { drawnSamplesPerPixel } from './utils/samplesPerPixelProp';
+import { reportRefusedPlay } from './utils/reportRefusedPlay';
 import { playableRate } from './utils/playbackRateProp';
 import { followAnnotations } from './providerInternals/followAnnotations';
 import {
@@ -150,8 +151,10 @@ export interface MediaElementProviderProps {
   onReady?: () => void;
   /** Called when playout initialization fails (e.g. a missing optional peer,
    *  a throwing `createPlayout`, or an `addTrack` error) and when the media
-   *  element reports an error (a source that cannot be loaded or decoded).
-   *  The provider already logs the error; use this to surface it in your UI. */
+   *  element reports an error (a source that cannot be loaded or decoded),
+   *  and when the browser refuses to start a play (most often no user
+   *  gesture), with the browser's error, after the play has ended. The
+   *  provider already logs the error; use this to surface it in your UI. */
   onError?: (err: Error) => void;
   /** Factory for a custom MediaElement playout. When omitted, the bundled engine
    *  (@waveform-playlist/media-element-playout) is dynamically imported. A
@@ -500,9 +503,12 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         });
         // The browser refused to start playback (no user gesture, most often
         // for a play that was queued and started here, outside the click).
-        playout.on('playrejected', () => {
-          if (cancelled) return;
-          if (isPlayingRef.current) restAt(currentTimeRef.current);
+        // Reported as under WebAudioProvider, once the play has ended; a
+        // refusal while nothing plays ended nothing, and says nothing.
+        playout.on('playrejected', (refusal) => {
+          if (cancelled || !isPlayingRef.current) return;
+          restAt(currentTimeRef.current);
+          reportRefusedPlay(onError, refusal);
         });
 
         playout.addTrack({

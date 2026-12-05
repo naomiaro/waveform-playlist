@@ -18,6 +18,7 @@ import { type Fade, type MidiNoteData } from '@waveform-playlist/core';
 import { DevicePixelRatioProvider, type WaveformTheme } from '@waveform-playlist/ui-components';
 import { syncSoundFontCacheToAdapter } from './soundFontSync';
 import type { TrackDragPreview } from './utils/trackOrderPreview';
+import { reportRefusedPlay } from './utils/reportRefusedPlay';
 import { drawnSamplesPerPixel } from './utils/samplesPerPixelProp';
 import type { PanLaw, PeakData } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
@@ -222,9 +223,12 @@ export interface WebAudioProviderProps {
   onReady?: () => void;
   /** Called when the engine or its adapter cannot be built (e.g. a missing
    *  optional peer, a throwing `createAdapter`, or an invalid
-   *  `zoomLevels`/`samplesPerPixel`), and when `onReady` throws. A source that
-   *  fails to load is not reported here: see `useArrangementSources`. The
-   *  provider already logs the error; use this to surface it in your UI. */
+   *  `zoomLevels`/`samplesPerPixel`), when `onReady` throws, and when the
+   *  engine refuses to start a play (a `play()`, or the restart of a seek, a
+   *  selection, an annotation click or a resumed play), with the engine's
+   *  error, after the play has ended. A source that fails to load is not
+   *  reported here: see `useArrangementSources`. The provider already logs the
+   *  error; use this to surface it in your UI. */
   onError?: (err: Error) => void;
   /** SoundFont cache for sample-based MIDI playback. When provided, MIDI clips
    *  use SoundFont samples instead of PolySynth synthesis. Every adapter is
@@ -815,10 +819,10 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // (also to a second call in the same tick: `isPlayingRef` is otherwise
   // written only during render), the cursor state agrees with the time refs
   // the play already moved, and no end or annotation of that play is kept
-  // (#827, #870).
+  // (#827, #870). Then the refusal is reported (a warning and `onError`),
+  // so the app's `onError` sees the transport stopped.
   const endRefusedPlay = useCallback(
     (err: unknown, position: number) => {
-      console.warn('[waveform-playlist] Playback failed to start:', err);
       isPlayingRef.current = false;
       setIsPlaying(false);
       stopAnimationLoop();
@@ -826,6 +830,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       isSelectionPlayRef.current = false;
       setCurrentTime(position);
       annotationPlaybackStopped();
+      reportRefusedPlay(onErrorRef.current, err);
     },
     [stopAnimationLoop, annotationPlaybackStopped]
   );

@@ -194,6 +194,8 @@ The function is read when it is called: a new function identity (an inline arrow
 
 Called when the engine or its adapter cannot be built, for example a missing optional peer, a `createAdapter` that throws, or an invalid `zoomLevels` / `samplesPerPixel`, and when `onReady` throws. It is called only for a build that is still current: not for one replaced by a newer build or a remount, nor after the provider unmounted. The provider already logs the error; use this to show it in your UI. Like `onReady`, it is read when it is called.
 
+It is also called when the engine refuses to start a play: a `play()`, or the restart of a seek, a `setSelection`, a click on an annotation or a play resumed on a rebuilt engine. The error is the engine's own (the audio context could not start, or the adapter threw), and it arrives after the play has ended: `isPlaying` is already `false` and the cursor is where that play started. `play()` itself resolves. A throw from `onError` is written to the console and goes no further.
+
 It is not called for audio that fails to load: that is in `useArrangementSources(arrangement)`, with its error. A track the arrangement refuses (a duplicate id, a clip of the wrong kind) throws at the call that offered it, not here: see [Where errors land](/docs/react/guides/loading-audio#where-errors-land).
 
 ### Other options
