@@ -1,0 +1,14 @@
+---
+'@waveform-playlist/browser': major
+'@waveform-playlist/core': minor
+'@waveform-playlist/ui-components': minor
+'@waveform-playlist/spectrogram': patch
+---
+
+Two views under one provider: every view follows playback, keeps its own zoom anchor and draws its spectrogram (#803).
+
+- **browser (breaking):** `usePlaybackControls()` no longer has `scrollContainerRef` and `setScrollContainer`. It has `getScrollContainers()`, the scrolling element of every view in registration order (one view: `getScrollContainers()[0]`); `registerScrollContainer(element)`, a React 19 ref callback that adds a view and returns its removal (the library's views register themselves; a hand-built view passes a callback that returns its result); and `getViewNumber(element)`, the number the provider gave a view when it first registered. Automatic scroll centres the playhead in every view, each in its own width, and a zoom keeps each view anchored (the pointer anchors the view under it). Removing one view leaves the others following.
+- **browser (breaking):** `useAnnotationKeyboardControls`' `scrollContainerRef` option is replaced by `getScrollContainers`; a navigation key scrolls the annotation into view in each view it is not fully in. `<KeyboardShortcuts>` passes the provider's.
+- **core:** `SpectrogramCanvasRegistration` has optional `viewNumber` and `getScrollContainer`. `buildSpectrogramCanvasId` appends `@${viewNumber}` when given one (a TypeError for one that is not a safe integer of 1 or more), and `parseSpectrogramCanvasId` reads it back. Ids without a view are unchanged.
+- **ui-components:** `SpectrogramChannel` takes `getViewNumber` and `getScrollContainer` (read when a canvas registers; `SmartChannel` passes `spectrogramGetViewNumber` and `spectrogramGetScrollContainer`). `WaveformFrame`'s `scrollContainerRef` may return a cleanup, which the frame passes to React.
+- **spectrogram:** the provider keeps its canvases per view, so a spectrogram track draws in every view, each at its own row height, its on-screen chunks first. A custom `SpectrogramIntegration` may receive registrations with `viewNumber` and canvas ids ending `@N`.
