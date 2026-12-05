@@ -418,7 +418,7 @@ export const KNOWN: readonly KnownViolation[] = [
   {
     rule: 'color-contrast',
     issue: 493,
-    what: "slider label and value parts in the pages' own #c49a6c at opacity 0.6 (3.23 to 3.35:1)",
+    what: "slider label and value parts: the pages' own #c49a6c, drawn at the slider's built-in opacity 0.6 (3.23 to 3.35:1)",
     selectors: ['[part="label"]', '[part="value"]'],
     pages: ['controls-slot.html', 'mixer.html'],
   },
