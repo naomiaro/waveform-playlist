@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import {
   DEFAULT_ANNOTATION_SHORTCUTS,
   changedTickBasedAnnotation,
@@ -58,13 +58,16 @@ interface UseAnnotationKeyboardControlsOptions {
    */
   shortcuts?: AnnotationShortcutMap | null;
   /**
-   * Optional: the scroll container of the waveform. A navigation key (Arrow
+   * Optional: the scrolling elements of the views (the provider's
+   * `usePlaybackControls().getScrollContainers`). A navigation key (Arrow
    * keys, Home, End), or a call of the returned `selectPrevious`,
    * `selectNext`, `selectFirst` or `selectLast`, scrolls the annotation it
-   * selects into view, as does a call of the returned `scrollToAnnotation`;
-   * nothing else scrolls (#824).
+   * selects into view in each view it is not fully in, as does a call of the
+   * returned `scrollToAnnotation`; nothing else scrolls (#824). `null`
+   * entries are skipped. Called when it scrolls; the latest function given is
+   * the one called, so an inline one rebuilds nothing.
    */
-  scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
+  getScrollContainers?: () => readonly (HTMLElement | null)[];
   /** Optional: callback to start playback at a time with optional duration */
   onPlay?: (startTime: number, duration?: number) => void;
   /**
@@ -96,9 +99,9 @@ interface UseAnnotationKeyboardControlsOptions {
  *
  * Respects linkEndpoints and continuousPlay settings.
  *
- * With a `scrollContainerRef`, a navigation key (or a call of a returned
+ * With `getScrollContainers`, a navigation key (or a call of a returned
  * `select…` function) centres the annotation it selects, as far as the scroll
- * range allows, when that annotation is not fully in view. A change
+ * range allows, in each view where that annotation is not fully in view. A change
  * of the active annotation from elsewhere (playback, a click), a boundary
  * key, a store change or a zoom does not scroll (#824).
  *
@@ -159,7 +162,7 @@ export function useAnnotationKeyboardControls({
   enabled = true,
   reservedBindings = NO_BINDINGS,
   shortcuts: shortcutMap,
-  scrollContainerRef,
+  getScrollContainers,
   onPlay,
   samplesPerPixel: samplesPerPixelProp,
   sampleRate: sampleRateProp,
@@ -193,37 +196,40 @@ export function useAnnotationKeyboardControls({
     return annotations.findIndex((a) => a.id === activeAnnotationId);
   }, [annotations, activeAnnotationId]);
 
-  // Scroll waveform to show a specific annotation
+  // Read when a key scrolls: a layout effect, so a key pressed right after a
+  // commit sees this render's function.
+  const getScrollContainersRef = useRef(getScrollContainers);
+  useLayoutEffect(() => {
+    getScrollContainersRef.current = getScrollContainers;
+  });
+
+  // Scroll each view to show a specific annotation
   const scrollToAnnotation = useCallback(
     (annotationId: string) => {
-      if (!scrollContainerRef?.current || !samplesPerPixel || !sampleRate) return;
+      const containers = getScrollContainersRef.current?.();
+      if (!containers || !samplesPerPixel || !sampleRate) return;
 
       const annotation = annotations.find((a) => a.id === annotationId);
       if (!annotation) return;
 
-      const container = scrollContainerRef.current;
-      const containerWidth = container.clientWidth;
-
-      // Calculate pixel positions for annotation start and center
       const startPixel = (annotation.start * sampleRate) / samplesPerPixel;
       const endPixel = (annotation.end * sampleRate) / samplesPerPixel;
       const annotationCenter = (startPixel + endPixel) / 2;
 
-      // Check if annotation is currently visible
-      const scrollLeft = container.scrollLeft;
-      const visibleStart = scrollLeft;
-      const visibleEnd = scrollLeft + containerWidth;
-
-      // If annotation is not fully visible, scroll to center it
-      if (startPixel < visibleStart || endPixel > visibleEnd) {
-        const targetScrollLeft = Math.max(0, annotationCenter - containerWidth / 2);
-        container.scrollTo({
-          left: targetScrollLeft,
-          behavior: 'smooth',
-        });
+      for (const container of containers) {
+        if (!container) continue;
+        const width = container.clientWidth;
+        const visibleStart = container.scrollLeft;
+        // Not fully visible in this view: centre it there.
+        if (startPixel < visibleStart || endPixel > visibleStart + width) {
+          container.scrollTo({
+            left: Math.max(0, annotationCenter - width / 2),
+            behavior: 'smooth',
+          });
+        }
       }
     },
-    [annotations, scrollContainerRef, samplesPerPixel, sampleRate]
+    [annotations, samplesPerPixel, sampleRate]
   );
 
   const moveStartBoundary = useCallback(

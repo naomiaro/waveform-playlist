@@ -35,8 +35,8 @@ function setup({
   scrollLeft = 0,
 }: { activeAnnotationId?: string | null; enabled?: boolean; scrollLeft?: number } = {}) {
   const scrollTo = vi.fn();
-  const container = { clientWidth: 800, scrollLeft, scrollTo } as unknown as HTMLDivElement;
-  const scrollContainerRef = { current: container };
+  const container = { clientWidth: 800, scrollLeft, scrollTo } as unknown as HTMLElement;
+  const getScrollContainers = () => [container];
   const store = createAnnotationStore(list());
   const onActiveAnnotationChange = vi.fn();
   const hook = renderHook(
@@ -48,7 +48,7 @@ function setup({
         duration: 100,
         linkEndpoints: false,
         enabled,
-        scrollContainerRef,
+        getScrollContainers,
         samplesPerPixel: props.samplesPerPixel,
         sampleRate: SAMPLE_RATE,
       }),
@@ -189,4 +189,71 @@ describe('useAnnotationKeyboardControls scrolls on navigation only (#824)', () =
       expect(scrollTo).toHaveBeenCalledWith({ left, behavior: 'smooth' });
     }
   );
+});
+
+// #803: several views under one provider. A navigation key scrolls the
+// annotation into view in each view where it is not fully visible, judged
+// against that view's own width.
+describe('useAnnotationKeyboardControls with several views (#803)', () => {
+  const view = (clientWidth: number, scrollLeft = 0) => ({
+    clientWidth,
+    scrollLeft,
+    scrollTo: vi.fn(),
+  });
+
+  function mount(getScrollContainers?: () => readonly (HTMLElement | null)[]) {
+    const onActiveAnnotationChange = vi.fn();
+    const store = createAnnotationStore(list());
+    const hook = renderHook(
+      ({ get }: { get?: () => readonly (HTMLElement | null)[] }) =>
+        useAnnotationKeyboardControls({
+          store,
+          activeAnnotationId: 'a',
+          onActiveAnnotationChange,
+          duration: 100,
+          linkEndpoints: false,
+          getScrollContainers: get,
+          samplesPerPixel: SAMPLES_PER_PIXEL,
+          sampleRate: SAMPLE_RATE,
+        }),
+      { initialProps: { get: getScrollContainers } }
+    );
+    return { hook, onActiveAnnotationChange };
+  }
+
+  it('scrolls only the view the annotation is not fully in', () => {
+    // `b` is 500-600 px: in the 1000 px view, out of the 300 px one.
+    const narrow = view(300);
+    const wide = view(1000);
+    mount(() => [narrow, wide] as unknown as HTMLElement[]);
+    press('ArrowDown');
+    expect(narrow.scrollTo).toHaveBeenCalledTimes(1);
+    expect(narrow.scrollTo).toHaveBeenCalledWith({ left: 550 - 150, behavior: 'smooth' });
+    expect(wide.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('skips a null entry', () => {
+    const narrow = view(300);
+    mount(() => [null, narrow as unknown as HTMLElement]);
+    press('ArrowDown');
+    expect(narrow.scrollTo).toHaveBeenCalledWith({ left: 400, behavior: 'smooth' });
+  });
+
+  it('reads the latest function, and an inline one does not rebuild the shortcuts', () => {
+    const first = view(300);
+    const second = view(300);
+    const { hook } = mount(() => [first as unknown as HTMLElement]);
+    const shortcuts = hook.result.current.shortcuts;
+    hook.rerender({ get: () => [second as unknown as HTMLElement] });
+    expect(hook.result.current.shortcuts).toBe(shortcuts);
+    press('ArrowDown');
+    expect(first.scrollTo).not.toHaveBeenCalled();
+    expect(second.scrollTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('without the option, a navigation key selects and nothing scrolls', () => {
+    const { onActiveAnnotationChange } = mount();
+    press('ArrowDown');
+    expect(onActiveAnnotationChange).toHaveBeenCalledWith('b');
+  });
 });
