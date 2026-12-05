@@ -3,6 +3,7 @@ import styled from 'styled-components';
 import { MoveUpIcon } from './MoveUpIcon';
 import { GripIcon } from './GripIcon';
 import { MoveDownIcon } from './MoveDownIcon';
+import { stopUnavailableClicks } from '../../utils/stopUnavailableClicks';
 
 /**
  * Vertical flex column. Position-agnostic — the consumer places it via the
@@ -44,11 +45,12 @@ const ChevronButton = styled(RailButton)`
   height: 14px;
   cursor: pointer;
 
-  &:hover:not(:disabled) {
+  &:hover:not(:disabled):not([aria-disabled='true']) {
     background: ${(props) => props.theme.borderColor};
   }
 
-  &:disabled {
+  &:disabled,
+  &[aria-disabled='true'] {
     opacity: 0.15;
     cursor: default;
   }
@@ -68,7 +70,12 @@ const GripButton = styled(RailButton)`
 export interface ReorderRailProps {
   onMoveUp: (e: React.MouseEvent) => void;
   onMoveDown: (e: React.MouseEvent) => void;
+  /**
+   * The move-up button is unavailable: it gets `aria-disabled="true"` and keeps
+   * focus, and a press neither calls `onMoveUp` nor reaches the parents.
+   */
   upDisabled?: boolean;
+  /** The move-down button is unavailable, as `upDisabled`. */
   downDisabled?: boolean;
   /** Attach to the grip element (drag activation surface). */
   gripRef?: React.Ref<HTMLButtonElement>;
@@ -91,7 +98,12 @@ export const ReorderRail: React.FC<ReorderRailProps> = ({
   style,
 }) => (
   <Rail style={style}>
-    <ChevronButton aria-label="Move track up" disabled={upDisabled} onClick={onMoveUp}>
+    <ChevronButton
+      aria-label="Move track up"
+      aria-disabled={upDisabled || undefined}
+      ref={stopUnavailableClicks}
+      onClick={onMoveUp}
+    >
       <MoveUpIcon size={12} />
     </ChevronButton>
     <GripButton
@@ -102,7 +114,12 @@ export const ReorderRail: React.FC<ReorderRailProps> = ({
     >
       <GripIcon size={14} />
     </GripButton>
-    <ChevronButton aria-label="Move track down" disabled={downDisabled} onClick={onMoveDown}>
+    <ChevronButton
+      aria-label="Move track down"
+      aria-disabled={downDisabled || undefined}
+      ref={stopUnavailableClicks}
+      onClick={onMoveDown}
+    >
       <MoveDownIcon size={12} />
     </ChevronButton>
   </Rail>

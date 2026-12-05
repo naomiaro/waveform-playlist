@@ -40,10 +40,10 @@ export class DawTrackGripElement extends TrackActionButtonElement {
         opacity: 0.4;
         touch-action: none;
       }
-      button:hover {
+      button:hover:not([aria-disabled='true']) {
         opacity: 1;
       }
-      button:disabled {
+      button[aria-disabled='true'] {
         opacity: 0.3;
         cursor: default;
       }

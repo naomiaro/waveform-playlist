@@ -7,8 +7,7 @@ import JSZip from 'jszip';
 import { audioTrack, type AudioTrackOptions } from '@waveform-playlist/core';
 import {
   WebAudioProvider,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   LoopButton,
   MasterVolumeControl,
@@ -500,8 +499,7 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
     <>
       <TopBar>
         <ControlsRow>
-          <PlayButton />
-          <PauseButton />
+          <PlayPauseButton />
           <StopButton />
           <LoopButton />
           <ZoomInButton />

@@ -57,7 +57,7 @@
 }
 
 /* Give the transport buttons enough breathing room to read as buttons */
-.transport :is(daw-play-button, daw-pause-button, daw-stop-button, daw-record-button) {
+.transport :is(daw-play-pause-button, daw-stop-button, daw-record-button) {
   min-width: 60px;
 }
 

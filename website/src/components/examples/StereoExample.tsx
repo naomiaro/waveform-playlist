@@ -12,8 +12,7 @@ import React from 'react';
 import styled from 'styled-components';
 import {
   WebAudioProvider,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   AudioPosition,
   WaveformRoot,
@@ -73,8 +72,7 @@ export function StereoExample() {
       theme={theme}
     >
       <Controls>
-        <PlayButton />
-        <PauseButton />
+        <PlayPauseButton />
         <StopButton />
         <AudioPosition />
         <SourceLoadError arrangement={arrangement} />

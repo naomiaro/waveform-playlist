@@ -13,8 +13,7 @@ Import and use the built-in button components:
 
 ```tsx
 import {
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   RewindButton,
   FastForwardButton,
@@ -24,8 +23,7 @@ function Controls() {
   return (
     <div>
       <RewindButton />
-      <PlayButton />
-      <PauseButton />
+      <PlayPauseButton />
       <StopButton />
       <FastForwardButton />
     </div>
@@ -33,7 +31,7 @@ function Controls() {
 }
 ```
 
-These buttons automatically connect to the playlist context and update their state accordingly. Play is disabled while playing; Pause and Stop are disabled unless playing. Rewind, Fast Forward and the two skip buttons call `seekTo`, which never goes below 0 and, during playback, restarts playback at the new position. Under `WebAudioProvider` the timeline has no end, so a finite time past the end of the audio is kept (Skip Forward keeps going); under `MediaElementProvider` the position is held at the end of the audio. Fast Forward goes to the end of the audio and is never disabled. Playback under `WebAudioProvider` runs until Stop or Pause, past the end of the audio too.
+These buttons automatically connect to the playlist context and update their state accordingly. `PlayPauseButton` is one button for Play and Pause: its label names what a press does ("Play" while stopped or paused, "Pause" while playing; supply your own words with `playLabel` and `pauseLabel`). Stop is available while playing and while paused, and unavailable (`aria-disabled="true"`) while stopped. Rewind, Fast Forward and the two skip buttons call `seekTo`, which never goes below 0 and, during playback, restarts playback at the new position. Under `WebAudioProvider` the timeline has no end, so a finite time past the end of the audio is kept (Skip Forward keeps going); under `MediaElementProvider` the position is held at the end of the audio. Fast Forward goes to the end of the audio and is never unavailable. Playback under `WebAudioProvider` runs until Stop or Pause, past the end of the audio too.
 
 ### Which controls work under which provider
 
@@ -41,7 +39,7 @@ The controls read the nearest playlist provider. They are exports of `@waveform-
 
 | Works under | Components |
 | --- | --- |
-| Either provider | `PlayButton`, `PauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox`, and, from `@waveform-playlist/annotations`, `ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` |
+| Either provider | `PlayPauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox`, and, from `@waveform-playlist/annotations`, `ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` |
 | `MediaElementProvider` only | `PlaybackRateSelect` |
 | `WebAudioProvider` only | `LoopButton`, `SetLoopRegionButton`, `ZoomInButton`, `ZoomOutButton`, `MasterVolumeControl`, `KeyboardShortcuts`, `ExportWavButton` (from `@waveform-playlist/browser/tone`) |
 
@@ -60,11 +58,8 @@ function CustomControls() {
 
   return (
     <div>
-      <button onClick={() => play()} disabled={isPlaying}>
-        Play
-      </button>
-      <button onClick={pause} disabled={!isPlaying}>
-        Pause
+      <button onClick={() => (isPlaying ? pause() : play())}>
+        {isPlaying ? 'Pause' : 'Play'}
       </button>
       <button onClick={stop}>
         Stop
@@ -281,7 +276,7 @@ Creates a loop region from the current selection.
 ```
 
 **Behavior:**
-- Disabled when no selection exists and no loop region is set
+- Unavailable (`aria-disabled="true"`) when no selection exists and no loop region is set
 - Shows "Set Loop" when no loop region exists
 - Shows "Clear Loop" when a loop region is set
 - Click to set loop region from selection, or clear existing loop region
@@ -337,8 +332,7 @@ function CustomLoopControls() {
 import {
   WebAudioProvider,
   Waveform,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   SetLoopRegionButton,
   LoopButton,
@@ -355,8 +349,7 @@ function LoopExample() {
   return (
     <WebAudioProvider arrangement={arrangement}>
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
-        <PlayButton />
-        <PauseButton />
+        <PlayPauseButton />
         <StopButton />
         <SetLoopRegionButton />
         <LoopButton />
@@ -476,7 +469,7 @@ While a text field, slider, checkbox or dropdown has focus, no shortcut fires at
 
 How the control got focus makes no difference. A control you clicked still has focus, so it behaves as it would on any other page: after clicking Mute, `Space` toggles Mute again; after picking a value from a dropdown, `Space` opens the dropdown. `Space` is play/pause when focus is not on a control. Click an empty part of the page, or press `Tab`, to move focus off one.
 
-The built-in Play, Pause and Stop buttons are disabled while they do not apply (Play while playing, for example), so focus leaves them when you click them and `Space` keeps working as play/pause.
+The built-in buttons keep focus when you click them. `PlayPauseButton` is never unavailable, so after a click `Space` presses it again, which toggles playback. A built-in button that is unavailable for now (Stop while stopped, Zoom In at its limit) has `aria-disabled="true"` instead of `disabled`: it keeps focus and ignores the press, and `Space` and `Enter` on it go to the shortcuts, so after clicking Stop, `Space` plays.
 
 Elements that are only given a role (`<div role="button">`) are not covered: a shortcut still fires while one has focus.
 
@@ -488,8 +481,7 @@ This applies to every shortcut handled through `useKeyboardShortcuts` / `<Keyboa
 import {
   WebAudioProvider,
   Waveform,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   RewindButton,
   FastForwardButton,
@@ -512,8 +504,7 @@ function FullPlaybackExample() {
     <WebAudioProvider arrangement={arrangement}>
       <div style={{ display: 'flex', gap: '1rem', padding: '1rem' }}>
         <RewindButton />
-        <PlayButton />
-        <PauseButton />
+        <PlayPauseButton />
         <StopButton />
         <FastForwardButton />
         <SetLoopRegionButton />

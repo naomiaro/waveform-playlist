@@ -179,14 +179,14 @@ test.describe('BBC Waveform Data Example', { tag: ['@react', '@peaks'] }, () => 
   });
 
   test.describe('Playback Controls', () => {
-    test('play, pause, stop buttons exist', async ({ page }) => {
+    test('play/pause toggle and stop buttons exist', async ({ page }) => {
       await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
     });
 
-    test('pause and stop are disabled initially', async ({ page }) => {
-      await expect(page.getByRole('button', { name: 'Pause' })).toBeDisabled();
+    test('initially the toggle is named Play and stop is unavailable', async ({ page }) => {
+      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Pause' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Stop' })).toBeDisabled();
     });
 
@@ -205,10 +205,11 @@ test.describe('BBC Waveform Data Example', { tag: ['@react', '@peaks'] }, () => 
       await page.getByRole('button', { name: 'Stop' }).click();
     });
 
-    test('pause and stop are enabled during playback', async ({ page }) => {
+    test('during playback the toggle is named Pause and stop is available', async ({ page }) => {
       await page.getByRole('button', { name: 'Play' }).click();
 
       await expect(page.getByRole('button', { name: 'Pause' })).toBeEnabled();
+      await expect(page.getByRole('button', { name: 'Play' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Stop' })).toBeEnabled();
 
       await page.getByRole('button', { name: 'Stop' }).click();

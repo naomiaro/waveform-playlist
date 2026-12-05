@@ -24,7 +24,7 @@ export const BaseButton = styled.button`
     border-color 0.15s ease-in-out,
     box-shadow 0.15s ease-in-out;
 
-  &:hover:not(:disabled) {
+  &:hover:not(:disabled):not([aria-disabled='true']) {
     background-color: ${(props) => props.theme.buttonHoverBackground};
   }
 
@@ -32,7 +32,8 @@ export const BaseButton = styled.button`
     box-shadow: 0 0 0 2px ${(props) => props.theme.inputFocusBorder}33;
   }
 
-  &:disabled {
+  &:disabled,
+  &[aria-disabled='true'] {
     opacity: 0.6;
     cursor: not-allowed;
   }

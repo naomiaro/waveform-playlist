@@ -342,12 +342,13 @@ test.describe('Media Element Example', { tag: ['@react', '@media-element'] }, ()
       await expect(player.locator('canvas').first()).toBeVisible({ timeout: 30000 });
       const playhead = player.locator('[data-playhead]');
       const selection = player.locator('[data-selection]');
-      const play = page.getByRole('button', { name: /Play/ }).first();
-      const pause = page.getByRole('button', { name: /Pause/ }).first();
+      // The first player's Play/Pause toggle, whatever its name: the page has
+      // three players, so a name locator would find another player's button.
+      const toggle = page.getByRole('button', { name: /^(Play|Pause)$/ }).first();
       const playheadX = () =>
         playhead.evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m41);
 
-      await play.click();
+      await toggle.click();
       await expect(async () => {
         expect(await playheadX()).toBeGreaterThan(5);
       }).toPass({ timeout: 10000 });
@@ -388,9 +389,8 @@ test.describe('Media Element Example', { tag: ['@react', '@media-element'] }, ()
       await expect(async () => {
         expect(await playheadX()).toBeGreaterThan(340);
       }).toPass({ timeout: 3000 });
-      // ...to its end, where playback stops.
-      await expect(play).toBeEnabled({ timeout: 8000 });
-      await expect(pause).toBeDisabled();
+      // ...to its end, where playback stops: the toggle is named Play again.
+      await expect(toggle).toHaveAccessibleName('Play', { timeout: 8000 });
     });
 
     test('during playback a click moves playback there on the release, and Stop returns to it', async ({
@@ -494,28 +494,35 @@ test.describe('Media Element Example', { tag: ['@react', '@media-element'] }, ()
       await page.getByRole('button', { name: 'Stop' }).first().click();
     });
 
-    test('Stop is disabled unless playing; after Pause the cursor stays where it paused', async ({
+    // #726: Stop is unavailable only while stopped; while paused it is
+    // available (it returns the cursor to where playback started).
+    test('Stop is unavailable only while stopped; after Pause the cursor stays where it paused', async ({
       page,
     }) => {
-      const play = page.getByRole('button', { name: 'Play' }).first();
-      const pause = page.getByRole('button', { name: 'Pause' }).first();
+      // The first player's Play/Pause toggle (the page has three players).
+      const toggle = page.getByRole('button', { name: /^(Play|Pause)$/ }).first();
       const stop = page.getByRole('button', { name: 'Stop' }).first();
       const position = page.getByLabel('Audio position').first();
 
-      await expect(play).toBeEnabled();
-      await expect(pause).toBeDisabled();
+      await expect(toggle).toHaveAccessibleName('Play');
       await expect(stop).toBeDisabled();
 
-      await play.click();
+      await toggle.click();
+      await expect(toggle).toHaveAccessibleName('Pause');
       await expect(stop).toBeEnabled();
       await expect(position).not.toHaveText('00:00:00.000', { timeout: 10000 });
-      await pause.click();
-      await expect(stop).toBeDisabled();
-      await expect(play).toBeEnabled();
+      await toggle.click();
+      await expect(toggle).toHaveAccessibleName('Play');
+      await expect(stop).toBeEnabled();
       const paused = await position.textContent();
       expect(paused).not.toBe('00:00:00.000');
       await page.waitForTimeout(300);
       await expect(position).toHaveText(paused ?? '');
+
+      // Stop from the paused state: stopped, so Stop is unavailable again.
+      await stop.click();
+      await expect(stop).toBeDisabled();
+      await expect(toggle).toHaveAccessibleName('Play');
     });
 
     // The library Play button plays a highlighted range and stops at its end
@@ -525,7 +532,8 @@ test.describe('Media Element Example', { tag: ['@react', '@media-element'] }, ()
       const player = page.locator('[data-scroll-container]').first();
       await expect(player.locator('canvas').first()).toBeVisible({ timeout: 30000 });
       await player.scrollIntoViewIfNeeded();
-      const play = page.getByRole('button', { name: 'Play' }).first();
+      // The first player's Play/Pause toggle (the page has three players).
+      const toggle = page.getByRole('button', { name: /^(Play|Pause)$/ }).first();
       const position = page.getByLabel('Audio position').first();
       const playhead = player.locator('[data-playhead]');
       const playheadX = () =>
@@ -560,16 +568,16 @@ test.describe('Media Element Example', { tag: ['@react', '@media-element'] }, ()
       expect(startText).not.toBe('00:00:00.000');
 
       // During playback the playhead is shown and moves through the range.
-      await play.click();
+      await toggle.click();
       await expect(playhead).toHaveCount(1);
       await expect(async () => {
         expect(await playheadX()).toBeGreaterThan(startX + 5);
       }).toPass({ timeout: 10000 });
 
-      // It stops by itself at the end of the range: Play is enabled again, the
+      // It stops by itself at the end of the range: the toggle is named Play again, the
       // playhead is hidden again, and the cursor is back at the start of the
       // selection, not at its end.
-      await expect(play).toBeEnabled({ timeout: 15000 });
+      await expect(toggle).toHaveAccessibleName('Play', { timeout: 15000 });
       await expect(playhead).toHaveCount(0);
       await expect(position).toHaveText(startText ?? '');
 

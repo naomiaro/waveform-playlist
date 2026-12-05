@@ -5,8 +5,7 @@ import { FileDropZone } from '../FileDropZone';
 import { audioTrack, keyBelongsToFocusedControl } from '@waveform-playlist/core';
 import {
   WebAudioProvider,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   RewindButton,
   FastForwardButton,
@@ -388,8 +387,7 @@ const AnnotationsAppContent: React.FC<AnnotationsAppContentProps> = ({
 
         <TopBar>
           <ControlGroup>
-            <PlayButton />
-            <PauseButton />
+            <PlayPauseButton />
             <StopButton />
             <RewindButton />
             <FastForwardButton />

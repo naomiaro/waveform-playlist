@@ -7,8 +7,7 @@ import {
   usePlaybackControls,
   useMediaElementTrack,
   loadWaveformData,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   PlaybackRateSelect,
   AudioPosition,
@@ -121,8 +120,7 @@ function PlaybackControls() {
   return (
     <Controls>
       <ControlGroup>
-        <PlayButton />
-        <PauseButton />
+        <PlayPauseButton />
         <StopButton />
       </ControlGroup>
 

@@ -34,8 +34,9 @@ test.describe('Media Element Annotations Example', REACT_MEDIA_ELEMENT_ANNOTATIO
     await expect(pause).toBeEnabled({ timeout: 10000 });
 
     await page.getByRole('button', { name: 'Stop', exact: true }).click();
-    await expect(play).toBeEnabled();
-    await expect(pause).toBeDisabled();
+    // The one toggle is named Play again: no button is named Pause.
+    await expect(play).toBeVisible();
+    await expect(pause).toHaveCount(0);
   });
 
   // #686: a row of the list did nothing when clicked.
@@ -43,13 +44,15 @@ test.describe('Media Element Annotations Example', REACT_MEDIA_ELEMENT_ANNOTATIO
     await page.getByRole('checkbox', { name: 'Continuous Play', exact: true }).uncheck();
     const play = page.getByRole('button', { name: 'Play', exact: true });
     const pause = page.getByRole('button', { name: 'Pause', exact: true });
-    await expect(pause).toBeDisabled();
+    await expect(play).toBeVisible();
+    await expect(pause).toHaveCount(0);
 
     // The time range of annotation 4 in its row: not a field that can be edited.
     await page.getByText('0:09.240 - 0:11.920').click();
 
-    await expect(pause).toBeEnabled();
-    await expect(play).toBeDisabled();
+    // Playing: the toggle is named Pause, no button is named Play.
+    await expect(pause).toBeVisible();
+    await expect(play).toHaveCount(0);
     // Continuous play is off: playback ends with the annotation (2.68 s long).
     await expect(play).toBeEnabled({ timeout: 10000 });
   });
@@ -65,7 +68,7 @@ test.describe('Media Element Annotations Example', REACT_MEDIA_ELEMENT_ANNOTATIO
     await expect(pause).toBeEnabled({ timeout: 10000 });
 
     await expect(play).toBeEnabled({ timeout: 10000 });
-    await expect(pause).toBeDisabled();
+    await expect(pause).toHaveCount(0);
 
     // The cursor returns to the start of the annotation (#688), not to 0.
     const container = page.locator('[data-scroll-container]').first();

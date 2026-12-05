@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import { makeFakeAdapter, tick } from './helpers/editor-harness';
+import { unavailable } from './helpers/unavailable';
 
 beforeAll(async () => {
   await import('../elements/daw-mute-button');
@@ -33,7 +34,7 @@ describe('nested in a <daw-track> defined after it', () => {
     const editor = document.querySelector('daw-editor') as Any;
     await el.updateComplete;
     const inner = (e: Any): HTMLButtonElement => e.shadowRoot.querySelector('button');
-    expect(inner(el).disabled).toBe(true);
+    expect(unavailable(inner(el))).toBe(true);
 
     await import('../elements/daw-editor');
     await import('../elements/daw-track');
@@ -42,7 +43,7 @@ describe('nested in a <daw-track> defined after it', () => {
     await vi.waitFor(() => expect(editor.tracks).toHaveLength(1));
     await tick(2);
     await el.updateComplete;
-    expect(inner(el).disabled).toBe(false);
+    expect(unavailable(inner(el))).toBe(false);
     inner(el).click();
     expect(editor.tracks[0].muted).toBe(true);
     expect(warn).not.toHaveBeenCalled();

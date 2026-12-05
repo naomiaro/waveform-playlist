@@ -16,8 +16,7 @@ import styled from 'styled-components';
 import { audioTrack } from '@waveform-playlist/core';
 import {
   WebAudioProvider,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   ZoomInButton,
   ZoomOutButton,
@@ -310,8 +309,7 @@ const MobileAnnotationsContent: React.FC = () => {
 
         <Controls>
           <ControlGroup>
-            <PlayButton />
-            <PauseButton />
+            <PlayPauseButton />
             <StopButton />
           </ControlGroup>
 

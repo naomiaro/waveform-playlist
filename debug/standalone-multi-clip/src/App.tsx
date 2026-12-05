@@ -5,8 +5,7 @@ import { createTrack, createClipFromSeconds, type ClipTrack } from '@waveform-pl
 import {
   WebAudioProvider,
   ClipInteractionProvider,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   WaveformRoot,
   WaveformTimescale,
@@ -140,8 +139,7 @@ export function App() {
       >
         <ClipInteractionProvider>
           <Controls>
-            <PlayButton />
-            <PauseButton />
+            <PlayPauseButton />
             <StopButton />
           </Controls>
           <WaveformViewOptions waveHeight={80}>

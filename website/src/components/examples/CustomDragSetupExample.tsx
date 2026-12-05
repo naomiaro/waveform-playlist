@@ -8,8 +8,7 @@ import {
   WebAudioProvider,
   ClipInteractionOptions,
   ClipCollisionModifier,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   AudioPosition,
   useClipDragHandlers,
@@ -177,8 +176,7 @@ export function CustomDragSetupExample() {
       theme={theme}
     >
       <Controls>
-        <PlayButton />
-        <PauseButton />
+        <PlayPauseButton />
         <StopButton />
         <AudioPosition />
         <SourceLoadError arrangement={arrangement} />

@@ -18,7 +18,7 @@ import { audioTrack, createTrack } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
   WebAudioProvider,
-  // PlayButton, PauseButton, StopButton omitted — recording example uses
+  // PlayPauseButton, StopButton omitted — recording example uses
   // custom versions that are disabled during recording
   AudioPosition,
   ClipInteractionProvider,
@@ -330,7 +330,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
     seekTo(0);
   }, [stop, seekTo]);
 
-  // Play with selection/loop awareness (mirrors PlayButton logic)
+  // Play with selection/loop awareness (mirrors PlayPauseButton's play)
   const handlePlay = useCallback(async () => {
     const hasSelection = selectionStart !== selectionEnd && selectionEnd > selectionStart;
     if (hasSelection && !isLoopEnabled) {

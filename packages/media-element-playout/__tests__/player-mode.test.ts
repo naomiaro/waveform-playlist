@@ -510,3 +510,14 @@ describe('a start that waits for a suspended AudioContext', () => {
     vi.restoreAllMocks();
   });
 });
+
+describe('dispose()', () => {
+  it('a playout disposed while playing reports not playing', () => {
+    const playout = new MediaElementPlayout();
+    playout.addTrack({ source: 'a.mp3' });
+    playout.play(undefined, 5);
+    expect(playout.isPlaying).toBe(true);
+    playout.dispose();
+    expect(playout.isPlaying).toBe(false);
+  });
+});

@@ -43,15 +43,16 @@ import {
   useDragGuardOptional,
   useTrimPreviewPeaksOptional,
 } from '../contexts/providerContexts';
+import { ZoomInButton, ZoomOutButton } from '../components/ZoomControls';
 import {
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   RewindButton,
   FastForwardButton,
   SkipBackwardButton,
   SkipForwardButton,
   LoopButton,
+  SetLoopRegionButton,
 } from '../components/PlaybackControls';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts';
 import { resetPlaybackRateWarnings } from '../utils/playbackRateProp';
@@ -751,8 +752,7 @@ describe('the package exports', () => {
 describe('the library controls under MediaElementProvider', () => {
   const CONTROLS = (
     <>
-      <PlayButton />
-      <PauseButton />
+      <PlayPauseButton />
       <StopButton />
       <RewindButton />
       <FastForwardButton />
@@ -767,7 +767,9 @@ describe('the library controls under MediaElementProvider', () => {
   );
   const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 
-  it('Play starts from the cursor; Pause and Stop are disabled unless playing', async () => {
+  const off = (name: string) => button(name).getAttribute('aria-disabled') === 'true';
+
+  it('Play/Pause is one button from the cursor; Stop is unavailable only while stopped (#726)', async () => {
     const readers = makeReaders({ controls: usePlaybackControls, currentTime: useCurrentTime });
     const fake = await mountMediaElement(
       <>
@@ -775,33 +777,81 @@ describe('the library controls under MediaElementProvider', () => {
         {readers.children}
       </>
     );
-    expect(button('Play').disabled).toBe(false);
-    expect(button('Pause').disabled).toBe(true);
-    expect(button('Stop').disabled).toBe(true);
+    const toggle = button('Play');
+    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+    expect(off('Stop')).toBe(true);
+    expect(button('Stop').disabled).toBe(false);
 
     act(() => readers.values.controls.seekTo(3));
     await act(async () => {
-      fireEvent.click(button('Play'));
+      fireEvent.click(toggle);
     });
     expect(fake.play).toHaveBeenLastCalledWith(undefined, 3);
-    expect(button('Play').disabled).toBe(true);
-    expect(button('Pause').disabled).toBe(false);
-    expect(button('Stop').disabled).toBe(false);
+    // The same button, now naming what a press does.
+    expect(button('Pause')).toBe(toggle);
+    expect(toggle.hasAttribute('aria-pressed')).toBe(false);
+    expect(off('Stop')).toBe(false);
 
     fake.time = 5;
     await runFrame();
-    act(() => fireEvent.click(button('Pause')));
-    // After a pause the cursor rests where playback was, and Stop is disabled.
+    act(() => fireEvent.click(toggle));
+    // After a pause the cursor rests where playback was, and Stop stays available.
     expect(readers.values.currentTime.currentTime).toBe(5);
-    expect(button('Stop').disabled).toBe(true);
+    expect(button('Play')).toBe(toggle);
+    expect(off('Stop')).toBe(false);
 
     await act(async () => {
-      fireEvent.click(button('Play'));
+      fireEvent.click(toggle);
     });
     act(() => fireEvent.click(button('Stop')));
     // Stop returns the cursor to where that play started.
     expect(readers.values.currentTime.currentTime).toBe(5);
-    expect(button('Play').disabled).toBe(false);
+    expect(button('Play')).toBe(toggle);
+    expect(off('Stop')).toBe(true);
+  });
+
+  it('a press on Stop while stopped does nothing: the cursor stays (#726)', async () => {
+    const readers = makeReaders({ controls: usePlaybackControls, currentTime: useCurrentTime });
+    await mountMediaElement(
+      <>
+        {CONTROLS}
+        {readers.children}
+      </>
+    );
+    act(() => readers.values.controls.seekTo(3));
+    act(() => fireEvent.click(button('Stop')));
+    // stop() would rest the cursor where the last play began (0).
+    expect(readers.values.currentTime.currentTime).toBe(3);
+  });
+
+  it('a cursor move while paused moves where Stop returns to (#726)', async () => {
+    const readers = makeReaders({ controls: usePlaybackControls, currentTime: useCurrentTime });
+    const fake = await mountMediaElement(
+      <>
+        {CONTROLS}
+        {readers.children}
+      </>
+    );
+    act(() => readers.values.controls.seekTo(3));
+    await act(async () => {
+      fireEvent.click(button('Play'));
+    });
+    fake.time = 5;
+    await runFrame();
+    act(() => fireEvent.click(button('Pause')));
+    act(() => fireEvent.click(button('Rewind')));
+    act(() => fireEvent.click(button('Stop')));
+    expect(readers.values.currentTime.currentTime).toBe(0);
+
+    await act(async () => {
+      fireEvent.click(button('Play'));
+    });
+    fake.time = 4;
+    await runFrame();
+    act(() => fireEvent.click(button('Pause')));
+    act(() => readers.values.controls.seekTo(6));
+    act(() => fireEvent.click(button('Stop')));
+    expect(readers.values.currentTime.currentTime).toBe(6);
   });
 
   it('Play plays the highlighted selection and stops at its end, cursor back at its start', async () => {
@@ -868,7 +918,8 @@ describe('the library controls under MediaElementProvider', () => {
     expect(fake.play).toHaveBeenLastCalledWith(undefined, 5);
     act(() => fireEvent.click(button('Rewind')));
     expect(fake.play).toHaveBeenLastCalledWith(undefined, 0);
-    expect(button('Pause').disabled).toBe(false);
+    // Still playing: the toggle says Pause.
+    expect(button('Pause')).toBeTruthy();
   });
 
   it('AudioPosition shows the cursor in the chosen format and follows playback', async () => {
@@ -1023,7 +1074,7 @@ describe('the library transport under WebAudioProvider', () => {
     render(
       webAudio(
         <>
-          <PlayButton />
+          <PlayPauseButton />
           <RewindButton />
           <FastForwardButton />
           <SkipForwardButton skipAmount={1} />
@@ -1063,6 +1114,193 @@ describe('the library transport under WebAudioProvider', () => {
     });
     await waitFor(() => expect(adapter.play).toHaveBeenCalledTimes(4));
     expect(lastStart()).toBe(0);
+  });
+
+  it('Play/Pause is one button; Stop is available while paused and unavailable while stopped (#726)', async () => {
+    installTimerFrames();
+    const adapter = createFakeAdapter();
+    let isPlayingRenders = 0;
+    const IsPlayingReader: React.FC = () => {
+      useIsPlaying();
+      isPlayingRenders += 1;
+      return null;
+    };
+    const readers = makeReaders({
+      controls: usePlaybackControls,
+      currentTime: useCurrentTime,
+      timeline: useTimeline,
+    });
+    render(
+      webAudio(
+        <>
+          <PlayPauseButton playLabel="Lecture" pauseLabel="Pause" />
+          <StopButton />
+          <IsPlayingReader />
+          {readers.children}
+        </>,
+        adapter
+      )
+    );
+    await waitFor(() => expect(readers.values.timeline.isReady).toBe(true));
+    const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+    const off = (name: string) => button(name).getAttribute('aria-disabled') === 'true';
+    const toggle = button('Lecture');
+    expect(off('Stop')).toBe(true);
+    expect(button('Stop').disabled).toBe(false);
+
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+    await waitFor(() => expect(adapter.play).toHaveBeenCalledTimes(1));
+    expect(button('Pause')).toBe(toggle);
+    expect(off('Stop')).toBe(false);
+
+    act(() => fireEvent.click(toggle));
+    expect(button('Lecture')).toBe(toggle);
+    expect(off('Stop')).toBe(false);
+
+    // Paused to stopped: isPlaying stays false, so its readers do not render.
+    const rendersWhilePaused = isPlayingRenders;
+    act(() => fireEvent.click(button('Stop')));
+    expect(off('Stop')).toBe(true);
+    expect(isPlayingRenders).toBe(rendersWhilePaused);
+
+    // A press on the unavailable Stop does nothing: stop() would move the
+    // cursor back to where the last play began.
+    act(() => readers.values.controls.seekTo(2));
+    act(() => fireEvent.click(button('Stop')));
+    expect(readers.values.currentTime.currentTime).toBe(2);
+  });
+
+  it('a cursor move while paused moves where Stop returns to: Rewind, then Stop, rests at 0 (#726)', async () => {
+    installTimerFrames();
+    const adapter = createFakeAdapter();
+    let clock = 0;
+    (adapter as { getCurrentTime: () => number }).getCurrentTime = () => clock;
+    const readers = makeReaders({
+      controls: usePlaybackControls,
+      currentTime: useCurrentTime,
+      timeline: useTimeline,
+    });
+    render(
+      webAudio(
+        <>
+          <PlayPauseButton />
+          <StopButton />
+          <RewindButton />
+          {readers.children}
+        </>,
+        adapter
+      )
+    );
+    await waitFor(() => expect(readers.values.timeline.isReady).toBe(true));
+    const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+
+    act(() => readers.values.controls.seekTo(3));
+    await act(async () => {
+      fireEvent.click(button('Play'));
+    });
+    await waitFor(() => expect(adapter.play).toHaveBeenCalledTimes(1));
+    clock = 5;
+    act(() => fireEvent.click(button('Pause')));
+    expect(readers.values.currentTime.currentTime).toBe(5);
+
+    act(() => fireEvent.click(button('Rewind')));
+    act(() => fireEvent.click(button('Stop')));
+    // Before #726's ruling 10, Stop went back to where the play began (3).
+    expect(readers.values.currentTime.currentTime).toBe(0);
+
+    // seekTo while paused does the same.
+    await act(async () => {
+      fireEvent.click(button('Play'));
+    });
+    await waitFor(() => expect(adapter.play).toHaveBeenCalledTimes(2));
+    clock = 4;
+    act(() => fireEvent.click(button('Pause')));
+    act(() => readers.values.controls.seekTo(6));
+    act(() => fireEvent.click(button('Stop')));
+    expect(readers.values.currentTime.currentTime).toBe(6);
+  });
+
+  it('ZoomInButton and ZoomOutButton: `disabled` makes them unavailable, and a press then zooms nothing (#726)', async () => {
+    installTimerFrames();
+    const readers = makeReaders({ zoom: useZoom, timeline: useTimeline });
+    render(
+      webAudio(
+        <>
+          <ZoomInButton disabled />
+          <ZoomOutButton />
+          {readers.children}
+        </>
+      )
+    );
+    await waitFor(() => expect(readers.values.timeline.isReady).toBe(true));
+    const zoomIn = screen.getByRole('button', { name: 'Zoom In' }) as HTMLButtonElement;
+    const zoomOut = screen.getByRole('button', { name: 'Zoom Out' }) as HTMLButtonElement;
+    expect(zoomIn.getAttribute('aria-disabled')).toBe('true');
+    expect(zoomIn.disabled).toBe(false);
+    expect(zoomOut.getAttribute('aria-disabled')).toBeNull();
+    const before = readers.values.zoom.samplesPerPixel;
+    act(() => fireEvent.click(zoomIn));
+    expect(readers.values.zoom.samplesPerPixel).toBe(before);
+    act(() => fireEvent.click(zoomOut));
+    expect(readers.values.zoom.samplesPerPixel).toBeGreaterThan(before);
+  });
+
+  it('ZoomOutButton with `disabled` is unavailable and a press zooms nothing (#726)', async () => {
+    installTimerFrames();
+    const readers = makeReaders({ zoom: useZoom, timeline: useTimeline });
+    render(
+      webAudio(
+        <>
+          <ZoomOutButton disabled />
+          {readers.children}
+        </>
+      )
+    );
+    await waitFor(() => expect(readers.values.timeline.isReady).toBe(true));
+    const zoomOut = screen.getByRole('button', { name: 'Zoom Out' }) as HTMLButtonElement;
+    expect(readers.values.zoom.canZoomOut).toBe(true);
+    expect(zoomOut.getAttribute('aria-disabled')).toBe('true');
+    const before = readers.values.zoom.samplesPerPixel;
+    act(() => fireEvent.click(zoomOut));
+    expect(readers.values.zoom.samplesPerPixel).toBe(before);
+  });
+
+  it('SetLoopRegionButton is unavailable without a selection or a loop, and its click stops there (#726)', async () => {
+    installTimerFrames();
+    const readers = makeReaders({
+      controls: usePlaybackControls,
+      loop: useLoop,
+      timeline: useTimeline,
+    });
+    const parentClicks = vi.fn();
+    render(
+      webAudio(
+        <>
+          <div ref={(div) => div?.addEventListener('click', parentClicks)}>
+            <SetLoopRegionButton />
+          </div>
+          {readers.children}
+        </>
+      )
+    );
+    await waitFor(() => expect(readers.values.timeline.isReady).toBe(true));
+    const setLoop = () => screen.getByRole('button', { name: /Loop/ }) as HTMLButtonElement;
+    expect(setLoop().getAttribute('aria-disabled')).toBe('true');
+    expect(setLoop().disabled).toBe(false);
+    act(() => fireEvent.click(setLoop()));
+    expect(parentClicks).not.toHaveBeenCalled();
+    expect(readers.values.loop.loopEnd).toBe(readers.values.loop.loopStart);
+
+    act(() => readers.values.controls.setSelection(1, 3));
+    expect(setLoop().getAttribute('aria-disabled')).toBeNull();
+    act(() => fireEvent.click(setLoop()));
+    expect(parentClicks).toHaveBeenCalledTimes(1);
+    expect(readers.values.loop.loopStart).toBe(1);
+    expect(readers.values.loop.loopEnd).toBe(3);
+    expect(setLoop().textContent).toBe('Clear Loop');
+    expect(setLoop().getAttribute('aria-disabled')).toBeNull();
   });
 });
 
@@ -1221,7 +1459,7 @@ describe('review fixes', () => {
       });
       const fake = await mountMediaElement(
         <>
-          <PlayButton />
+          <PlayPauseButton />
           {readers.children}
         </>
       );

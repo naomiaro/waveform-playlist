@@ -251,7 +251,7 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
         <DownloadAnnotationsButton filename="mine.json" className="dl" />
       );
       const button = getByRole('button', { name: 'Download JSON' }) as HTMLButtonElement;
-      expect(button.disabled).toBe(false);
+      expect(unavailable(button)).toBe(false);
       expect(button.title).toBe('Download the annotations as JSON');
       expect(button.className).toContain('dl');
       fireEvent.click(button);
@@ -265,7 +265,7 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
       expect(revokeObjectURL).toHaveBeenCalledWith('blob:test');
     });
 
-    it('the download button: default filename, children as the label, disabled', async () => {
+    it('the download button: default filename, children as the label, `disabled`', async () => {
       const downloads: string[] = [];
       Object.assign(URL, { createObjectURL: () => 'blob:test', revokeObjectURL: () => {} });
       vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
@@ -283,16 +283,16 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
       fireEvent.click(getByRole('button', { name: 'Enregistrer' }));
       expect(downloads).toEqual(['annotations.json']);
       const off = getByRole('button', { name: 'Off' }) as HTMLButtonElement;
-      expect(off.disabled).toBe(true);
+      expect(unavailable(off)).toBe(true);
       fireEvent.click(off);
       expect(downloads).toEqual(['annotations.json']);
     });
 
-    it('the download button is disabled, and says why, without annotations', async () => {
+    it('the download button is unavailable, and says why, without annotations', async () => {
       const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
       const { getByRole } = await mount(kind, <DownloadAnnotationsButton />, { annotations: [] });
       const button = getByRole('button', { name: 'Download JSON' }) as HTMLButtonElement;
-      expect(button.disabled).toBe(true);
+      expect(unavailable(button)).toBe(true);
       expect(button.title).toBe('No annotations to download');
       fireEvent.click(button);
       expect(click).not.toHaveBeenCalled();
@@ -310,6 +310,9 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
   }
 );
 
+// Unavailable (#726): `aria-disabled="true"`, never `disabled`, so the button keeps focus.
+const unavailable = (button: HTMLElement) =>
+  button.getAttribute('aria-disabled') === 'true' && !(button as HTMLButtonElement).disabled;
 describe('a control written for the controlled form these names had before (#770)', () => {
   // The names stayed and their props changed, so such code still imports.
   const Old = ContinuousPlayCheckbox as unknown as React.FC<{

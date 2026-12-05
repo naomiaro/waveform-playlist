@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react';
-import { BaseControlButton } from '@waveform-playlist/ui-components';
+import { BaseControlButton, stopUnavailableClicks } from '@waveform-playlist/ui-components';
 import {
   useSelection,
   usePlaybackControls,
@@ -9,43 +9,68 @@ import {
   useAudioEnd,
   useLoop,
   useIsPlaying,
+  usePlaybackPhaseContext,
 } from '../contexts/providerContexts';
 import { usePlayFromSelectionOrCursor } from '../hooks/usePlayFromSelectionOrCursor';
 
-// Play, Pause, Stop, Rewind, Fast Forward and the two skips read only what
+// Play/Pause, Stop, Rewind, Fast Forward and the two skips read only what
 // both providers have (#688), so they work under WebAudioProvider and
 // under MediaElementProvider. The loop buttons below are
 // WebAudioProvider only.
+//
+// A button that is unavailable for now carries `aria-disabled="true"`, not
+// `disabled` (#726): it keeps focus, ignores a press, and its click stops at
+// the button (`stopUnavailableClicks`), as a disabled button's does. Space and
+// Enter on it go to the shortcuts (core's focused-control rule).
 
-export const PlayButton: React.FC<{ className?: string }> = ({ className }) => {
-  const { isPlaying } = useIsPlaying();
-  // Shared with the Space shortcut: the selection if one is highlighted, else the cursor.
-  const handleClick = usePlayFromSelectionOrCursor();
+export interface PlayPauseButtonProps {
+  /** The label while stopped or paused, when a press plays. Default: `'Play'` */
+  playLabel?: string;
+  /** The label while playing, when a press pauses. Default: `'Pause'` */
+  pauseLabel?: string;
+  className?: string;
+}
 
-  return (
-    <BaseControlButton onClick={handleClick} disabled={isPlaying} className={className}>
-      Play
-    </BaseControlButton>
-  );
-};
-
-export const PauseButton: React.FC<{ className?: string }> = ({ className }) => {
+/**
+ * One button for Play and Pause (#726). Its label names what a press does:
+ * `playLabel` while stopped or paused, `pauseLabel` while playing (no
+ * `aria-pressed`). It is never unavailable, so focus stays on it and Space or
+ * Enter on it toggles playback. Play is the Space shortcut's play: the
+ * selection if one is highlighted, else from the cursor.
+ */
+export const PlayPauseButton: React.FC<PlayPauseButtonProps> = ({
+  playLabel = 'Play',
+  pauseLabel = 'Pause',
+  className,
+}) => {
   const { isPlaying } = useIsPlaying();
   const { pause } = usePlaybackControls();
+  const play = usePlayFromSelectionOrCursor();
 
   return (
-    <BaseControlButton onClick={pause} disabled={!isPlaying} className={className}>
-      Pause
+    <BaseControlButton onClick={() => (isPlaying ? pause() : play())} className={className}>
+      {isPlaying ? pauseLabel : playLabel}
     </BaseControlButton>
   );
 };
 
+/**
+ * Stops playback and returns the cursor to where the play began. Available
+ * while playing and while paused; unavailable (`aria-disabled`) while stopped
+ * (#726).
+ */
 export const StopButton: React.FC<{ className?: string }> = ({ className }) => {
-  const { isPlaying } = useIsPlaying();
+  const { phase } = usePlaybackPhaseContext();
   const { stop } = usePlaybackControls();
+  const unavailable = phase === 'stopped';
 
   return (
-    <BaseControlButton onClick={stop} disabled={!isPlaying} className={className}>
+    <BaseControlButton
+      ref={stopUnavailableClicks}
+      onClick={() => stop()}
+      aria-disabled={unavailable || undefined}
+      className={className}
+    >
       Stop
     </BaseControlButton>
   );
@@ -156,8 +181,9 @@ export const SetLoopRegionButton: React.FC<{ className?: string }> = ({ classNam
 
   return (
     <BaseControlButton
+      ref={stopUnavailableClicks}
       onClick={handleClick}
-      disabled={!hasValidSelection && !hasLoopRegion}
+      aria-disabled={(!hasValidSelection && !hasLoopRegion) || undefined}
       className={className}
       title={
         hasLoopRegion

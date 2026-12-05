@@ -57,8 +57,7 @@ React packages without a Web Components equivalent yet: the recording arming sur
 
 <!-- With transport (recording-aware by default) -->
 <daw-transport for="my-editor">
-  <daw-play-button></daw-play-button>
-  <daw-pause-button></daw-pause-button>
+  <daw-play-pause-button></daw-play-pause-button>
   <daw-stop-button></daw-stop-button>
   <daw-record-button></daw-record-button>
   <daw-rewind-button></daw-rewind-button>
@@ -87,9 +86,8 @@ React packages without a Web Components equivalent yet: the recording arming sur
 | `<daw-waveform>`            | Canvas rendering                           | Waveform visualization. Renders peaks to canvas.                                                                                                                                                                                                                            |
 | `<daw-transport>`           | Transport controls container               | Groups transport buttons, links to an editor via `for` attribute.                                                                                                                                                                                                           |
 | `<daw-track-controls>`      | Track mixer strip                          | Shipped composite: the eight track elements below (`<daw-track-name>`, `<daw-remove-track-button>`, the four mix controls, and with `track-reordering` `<daw-track-grip>` and two `<daw-move-track-button>`s; `trackId` + `editor`, no content) for one track, rendered by the editor in the frozen controls column, unless the track's `slot="controls"` content replaces it (#484). A pointerdown or focus in it selects its track (`editor.selectedTrackId`). Its words come from `editor.trackControlStrings`; its parts are forwarded as `track-controls-<part>` (#485, #910, #484). The `daw-track-control` event was removed with #485, and `daw-track-remove`, `daw-track-reorder` and `daw-track-reorder-grab` with #484: the elements call the editor.                    |
-| `<daw-play-button>`         | play()                                     | Triggers playback. If recording is armed, starts overdub recording simultaneously (arming not implemented, #470).                                                                                                                                                           |
-| `<daw-pause-button>`        | pause() / togglePauseRecording()           | Pauses playback. During recording, toggles pause/resume of the worklet capture (Audacity-style). Reflects state via `data-paused` attribute; sync handled by `daw-recording-pause` / `daw-recording-resume` events so the spacebar shortcut and the button stay consistent. |
-| `<daw-stop-button>`         | stop()                                     | Stops playback and recording. Finalizes any in-progress recording into a new clip.                                                                                                                                                                                          |
+| `<daw-play-pause-button>`   | play() / pause() / togglePauseRecording()  | One button for Play and Pause (#726): its label (named slots `play` / `pause`) names what a press does. During recording, pauses and resumes the take (Audacity-style); a paused take shows "Play". Follows the target through `TransportStateController`. If recording is armed, a press while stopped starts overdub recording too (arming not implemented, #470).                  |
+| `<daw-stop-button>`         | stop()                                     | Stops playback and recording. Finalizes any in-progress recording into a new clip. Unavailable (`aria-disabled`) only while stopped (#726).                                                                                                                                 |
 | `<daw-record-button>`       | record()                                   | `record()` and arming not implemented (#470): today it calls `startRecording(editor.recordingStream)` on the selected track. Arms/starts recording on all armed tracks. When clicked during stop, arms the selected track (or first track). When clicked during play, starts overdub on armed tracks.                   |
 | `<daw-rewind-button>`       | seekTo(0)                                  | **Not implemented (#460).** Rewinds playhead to the start of the timeline.                                                                                                                                                                                                  |
 | `<daw-fast-forward-button>` | seekTo(duration)                           | **Not implemented (#460).** Jumps playhead to the end of the audio (the timeline has none).                                                                                                                                                                                 |
@@ -102,20 +100,20 @@ React packages without a Web Components equivalent yet: the recording arming sur
 | `<daw-time-signature>`      | editor.timeSignature property              | **Not implemented (#464).** Editable time signature (e.g., `4/4`, `3/4`, `6/8`). Drives ruler subdivisions and snap grid.                                                                                                                                                   |
 | `<daw-snap-to>`             | `editor.snapTo`                            | **Not implemented (#465).** Select for snap granularity. Controls clip drag/trim snapping and `<daw-grid>` line density. See [Snap Subdivisions](#snap-subdivisions).                                                                                                       |
 | `<daw-scale-mode>`          | `editor.scaleMode`                         | **Not implemented (#465).** Select for ruler display mode (`beats`, `temporal`). Switches between bar:beat and minutes:seconds ruler.                                                                                                                                       |
-| `<daw-zoom-in>`             | zoomIn()                                   | **Not implemented (#462).** Zoom in button. Disabled when at maximum zoom.                                                                                                                                                                                                  |
-| `<daw-zoom-out>`            | zoomOut()                                  | **Not implemented (#462).** Zoom out button. Disabled when at minimum zoom.                                                                                                                                                                                                 |
-| `<daw-undo-button>`         | undo()                                     | **Not implemented (#466).** Undo last structural edit. Auto-disables when `canUndo` is false.                                                                                                                                                                               |
-| `<daw-redo-button>`         | redo()                                     | **Not implemented (#466).** Redo last undone edit. Auto-disables when `canRedo` is false.                                                                                                                                                                                   |
+| `<daw-zoom-in>`             | zoomIn()                                   | **Not implemented (#462).** Zoom in button. Unavailable (`aria-disabled`) at maximum zoom.                                                                                                                                                                                  |
+| `<daw-zoom-out>`            | zoomOut()                                  | **Not implemented (#462).** Zoom out button. Unavailable (`aria-disabled`) at minimum zoom.                                                                                                                                                                                 |
+| `<daw-undo-button>`         | undo()                                     | **Not implemented (#466).** Undo last structural edit. Unavailable (`aria-disabled`) while `canUndo` is false.                                                                                                                                                              |
+| `<daw-redo-button>`         | redo()                                     | **Not implemented (#466).** Redo last undone edit. Unavailable (`aria-disabled`) while `canRedo` is false.                                                                                                                                                                  |
 | `<daw-playback-rate>`       | setPlaybackRate()                          | **Not implemented (#476).** Playback speed control. Works with both `<daw-editor>` and `<daw-player>`.                                                                                                                                                                      |
 | `<daw-player>`              | HTMLMediaElement                           | Lightweight single-track player. Uses `<audio>` element internally — no Tone.js, no engine. Supports waveform and transport. Follow-ups include transport compatibility tests (#474), annotations (#477), and effects (#475).                                              |
-| `<daw-mute-button>`         | `updateTrack(id, { muted })`               | Shipped (#485). Linked by `for` (a `<daw-track>` DOM id) or `trackId` + `editor`, anywhere on the page. `aria-pressed`, `:state(pressed)`; disabled during a take on its track. See [Custom Controls and Linking by Id](#custom-controls-and-linking-by-id). |
+| `<daw-mute-button>`         | `updateTrack(id, { muted })`               | Shipped (#485). Linked by `for` (a `<daw-track>` DOM id) or `trackId` + `editor`, anywhere on the page. `aria-pressed`, `:state(pressed)`; unavailable (`aria-disabled`) during a take on its track. See [Custom Controls and Linking by Id](#custom-controls-and-linking-by-id). |
 | `<daw-solo-button>`         | `updateTrack(id, { soloed })`              | Shipped (#485). Linked like `<daw-mute-button>`. `aria-pressed`, `:state(pressed)`. |
 | `<daw-volume-slider>`       | `updateTrack(id, { volume }, { gesture })` / setMasterVolume() | Per track: shipped (#485), linked like `<daw-mute-button>`; one drag is one undo step. Master volume: not implemented (#467); a slider with no `for` and no `trackId` outside any `<daw-track>` is left for it and is unlinked today. |
 | `<daw-pan-slider>`          | `updateTrack(id, { pan }, { gesture })`    | Shipped (#485). Per-track pan, linked like `<daw-mute-button>`; one drag is one undo step. |
 | `<daw-track-name>`          | the track's name                           | Shipped (#484). Linked like `<daw-mute-button>`. Draws the name (`trackControlStrings.untitledTrack` for an empty one), part `name`; text, takes no focus. |
 | `<daw-remove-track-button>` | `removeTrack(id)`                          | Shipped (#484). Linked like `<daw-mute-button>`. Draws its content, else `×`; named by `trackControlStrings.removeTrack` or `label`. |
-| `<daw-move-track-button>`   | `reorderTrack(id, index ∓ 1)`              | Shipped (#484). Linked like `<daw-mute-button>`; `direction="up\|down"`. Disabled while `track-reordering` is off, for a waiting track, and at the ends; the position is read again at the click. |
-| `<daw-track-grip>`          | the editor's reorder drag                  | Shipped (#484). Linked like `<daw-mute-button>`. A pointerdown starts the drag; the row in the controls column follows the pointer's movement, wherever the grip is. A grip removed, moved or relinked mid-drag cancels it. Disabled like the move buttons, the ends excepted, and while its editor is out of the page. |
+| `<daw-move-track-button>`   | `reorderTrack(id, index ∓ 1)`              | Shipped (#484). Linked like `<daw-mute-button>`; `direction="up\|down"`. Unavailable (`aria-disabled`) while `track-reordering` is off, for a waiting track, and at the ends; the position is read again at the click. |
+| `<daw-track-grip>`          | the editor's reorder drag                  | Shipped (#484). Linked like `<daw-mute-button>`. A pointerdown starts the drag; the row in the controls column follows the pointer's movement, wherever the grip is. A grip removed, moved or relinked mid-drag cancels it. Unavailable like the move buttons, the ends excepted, and while its editor is out of the page. |
 | `<daw-vu-meter>`            | Meter worklet                              | **Not implemented (#472).** Level metering (replaces SegmentedVUMeter).                                                                                                                                                                                                     |
 | `<daw-ruler>`               | Time ruler                                 | Renders time ruler above tracks. In beats & bars mode, uses adaptive label density — skips labels at coarse zoom, shows every bar/beat at fine zoom. Shares tick computation with `<daw-grid>`.                                                                             |
 | `<daw-grid>`                | Beat/bar grid                              | Canvas-based background grid behind waveforms. Drawn by the editor in its shadow root in beats & bars scale mode (`scale-mode="beats"`); the page writes no `<daw-grid>`. Chunked rendering with virtual scrolling (same pattern as `<daw-waveform>`). See [Beat & Bar Grid](#beat--bar-grid).                                                                |
@@ -225,7 +223,7 @@ Single source of truth for converting `SnapTo` → tick count. Used by `SnapToGr
 
 <daw-transport for="my-editor">
   <daw-record-button></daw-record-button>
-  <daw-play-button></daw-play-button>
+  <daw-play-pause-button></daw-play-pause-button>
   <daw-stop-button></daw-stop-button>
 </daw-transport>
 ```
@@ -357,6 +355,7 @@ editor.sampleRate: number            // Read-only: the adapter context's rate (w
 editor.arrangement: Arrangement      // The arrangement played. Set one to play it in place of the one the children declare; null goes back (see Element Lifecycle)
 editor.tracks: TrackWithId[]         // {trackId, name, …} for every track incl. element-less (dropped/programmatic); the trackId keys the per-track APIs (addTrackEffect, removeTrack, updateTrack, …)
 editor.isPlaying: boolean            // Playback state
+editor.isPaused: boolean             // Read-only: a play was paused and not stopped since (#726)
 editor.isRecording: boolean          // Recording state (any track recording)
 editor.recordingStream: MediaStream | null  // The mic stream (from getUserMedia) that startRecording() and <daw-record-button> use when none is passed
 editor.armedTrackIds: string[]       // Track IDs with record-armed attribute — not implemented (#470)
@@ -716,6 +715,7 @@ playback-rate    Number    1        Playback speed (0.25–4.0)
 
 ```typescript
 player.isPlaying: boolean            // Read-only: playback state
+player.isPaused: boolean             // Read-only: a play was paused and not stopped since (#726)
 player.currentTime: number           // Current playback position (seconds)
 player.duration: number              // Read-only: total duration (seconds)
 player.volume: number                // Volume (0–1)
@@ -771,8 +771,7 @@ player.moveEffect(effectId: string, newIndex: number): void // not implemented (
 </daw-player>
 
 <daw-transport for="my-player">
-  <daw-play-button></daw-play-button>
-  <daw-pause-button></daw-pause-button>
+  <daw-play-pause-button></daw-play-pause-button>
   <daw-stop-button></daw-stop-button>
   <daw-time-display></daw-time-display>
   <daw-playback-rate></daw-playback-rate>
@@ -793,8 +792,7 @@ player.moveEffect(effectId: string, newIndex: number): void // not implemented (
 
 | Element                     | `<daw-editor>` | `<daw-player>` | Notes                              |
 | --------------------------- | :------------: | :------------: | ---------------------------------- |
-| `<daw-play-button>`         |      Yes       |      Yes       |                                    |
-| `<daw-pause-button>`        |      Yes       |      Yes       |                                    |
+| `<daw-play-pause-button>`   |      Yes       |      Yes       |                                    |
 | `<daw-stop-button>`         |      Yes       |      Yes       |                                    |
 | `<daw-rewind-button>`       |      Yes       |      Yes       |                                    |
 | `<daw-fast-forward-button>` |      Yes       |      Yes       |                                    |
@@ -815,7 +813,7 @@ player.moveEffect(effectId: string, newIndex: number): void // not implemented (
 | `<daw-zoom-in>`             |      Yes       |       No       | Player has fixed zoom              |
 | `<daw-zoom-out>`            |      Yes       |       No       |                                    |
 
-The record button and time-format control disable their inputs when the resolved target lacks a required method. Both are disabled with a `<daw-player>` target. A `pointerdown` on the unsupported control host logs a console warning once per control for that message. #474 tracks tests and an example with a real player, and whether to add time-format support to the player.
+The record button is unavailable (`aria-disabled="true"`, `:state(unavailable)`) and the time-format control disables its select when the resolved target lacks a required method; both with a `<daw-player>` target. A `pointerdown` on the unsupported control host logs a console warning once per control for that message. #474 tracks tests and an example with a real player, and whether to add time-format support to the player.
 
 ---
 
@@ -941,11 +939,11 @@ The four control elements (`<daw-mute-button>`, `<daw-solo-button>`, `<daw-volum
 - **Linking.** In this order: `for` names a `<daw-track>`'s DOM id in the element's own tree, and the editor is the track's `closest('daw-editor')`; `trackId` + `editor` name a track with no element (`for` wins over them, one warning); with no `for` and no `trackId` (`''` and `undefined` count as not set), the nearest `<daw-track>` ancestor, walking up through shadow roots and stopping at a `<daw-editor>` (#484). Inside a `<daw-track>`, `trackId` without `editor` is unlinked with one warning, and `editor` without `trackId` links only when it is that track's editor (else unlinked, one warning naming both); both warnings come after the element's property batch, so `trackId` then `editor` set in one task never warns. The link is resolved again whenever it can change (connect, `moveBefore()`, a change of `for` / `trackId` / `editor`, for `for` an element added, removed or re-id'd in the tree, the definition of `<daw-editor>` / `<daw-track>`), never trusted past those: a `<daw-track>` replaced by one with the same id is followed, one moved to another editor is followed there.
 - **Changing the mix.** A control calls `editor.updateTrack(trackId, partial, { gesture })` (a slider's gesture: one drag or key press is one undo step; mute and solo pass none). There is no event a control fires for the editor to act on: the `daw-track-control` event of the strip was removed with #485. An app's own control does the same: `editor.updateTrack(id, { muted: true })`, and follows the mix with `editor.arrangement.subscribe`.
 - **Following.** The elements keep no copy of the mix: they draw what the editor reports from its arrangement (Undo and Redo included) and redraw when it changes, also while the editor is out of the page. A control linked by `for` remembers the track it last found and follows it through its editor while the track has no `<daw-track>` in the control's tree (an Undo of `removeTrack()`, a reparented editor).
-- **No track.** Disabled, `:state(unlinked)`, no warning while waiting (one when `for` names a defined element that is not a `<daw-track>`, and the two nesting warnings above). A `<daw-track>` in no editor is drawn from its declaration, disabled, for a `for` element and a nested one alike.
+- **No track.** Unavailable (`aria-disabled`), `:state(unlinked)`, no warning while waiting (one when `for` names a defined element that is not a `<daw-track>`, and the two nesting warnings above). A `<daw-track>` in no editor is drawn from its declaration, unavailable, for a `for` element and a nested one alike.
 - **Words.** The element's own (text content, `label`, `formatValue`, `formatValueText`), then the editor's `trackControlStrings`, then English; the spoken name includes the track's name (`Mute, Vocals`). See `packages/dawcore/COMPONENTS.md`, "Track Control Elements".
 - **Selection.** A control on the page does not select its track; the strip and a custom controls row do (pointerdown or focus anywhere in them), through the writable `editor.selectedTrackId`.
 
-**Name, remove and move (#484).** `<daw-track-name>`, `<daw-remove-track-button>`, `<daw-move-track-button direction="up|down">` and `<daw-track-grip>` link the same way (one implementation, `TrackLinkedElement`). The buttons draw their content (a default slot; `×`, `▲` / `▼`, `⠿` otherwise) and are named by `label`, else `trackControlStrings` (`removeTrack`, `moveTrackUp`, `moveTrackDown`, `dragToReorder` of the track's name), never by their content. They call `editor.removeTrack` / `editor.reorderTrack`; the grip's pointerdown starts the editor's reorder drag, whose row follows the pointer's movement, so a grip anywhere on the page works, and a grip removed, moved or relinked mid-drag cancels it. The grip and the move buttons are disabled while `track-reordering` is off and for a track waiting to enter, and the grip while its editor is out of the page; the editor's `trackReordering` setter redraws them and cancels a drag when it turns off. There is no request event: `daw-track-remove`, `daw-track-reorder` and `daw-track-reorder-grab` were removed with #484, so a page starts the library's drag only through a `<daw-track-grip>` (whose content can be any markup).
+**Name, remove and move (#484).** `<daw-track-name>`, `<daw-remove-track-button>`, `<daw-move-track-button direction="up|down">` and `<daw-track-grip>` link the same way (one implementation, `TrackLinkedElement`). The buttons draw their content (a default slot; `×`, `▲` / `▼`, `⠿` otherwise) and are named by `label`, else `trackControlStrings` (`removeTrack`, `moveTrackUp`, `moveTrackDown`, `dragToReorder` of the track's name), never by their content. They call `editor.removeTrack` / `editor.reorderTrack`; the grip's pointerdown starts the editor's reorder drag, whose row follows the pointer's movement, so a grip anywhere on the page works, and a grip removed, moved or relinked mid-drag cancels it. The grip and the move buttons are unavailable while `track-reordering` is off and for a track waiting to enter, and the grip while its editor is out of the page; the editor's `trackReordering` setter redraws them and cancels a drag when it turns off. There is no request event: `daw-track-remove`, `daw-track-reorder` and `daw-track-reorder-grab` were removed with #484, so a page starts the library's drag only through a `<daw-track-grip>` (whose content can be any markup).
 
 **Custom controls of other kinds** (an FX button) need no library contract: they call the editor's methods with the track's id (`trackEl.addEffect(…)`, `editor.removeTrack(trackEl.trackId)` for a delete button of your own), or dispatch their own bubbling, composed events for the app to handle.
 
@@ -1678,17 +1676,17 @@ A page that rendered the attributes from its own copy of the store has two owner
 
 | Situation | Behaviour |
 |---|---|
-| The element is connected before its `<daw-track>` exists, or upgraded before `<daw-editor>` / `<daw-track>` are defined | Unlinked (`:state(unlinked)`), no warning; links when the track appears or the elements are defined (with `<daw-track>` defined and `<daw-editor>` not yet: draws the track's declaration, disabled, until then) |
+| The element is connected before its `<daw-track>` exists, or upgraded before `<daw-editor>` / `<daw-track>` are defined | Unlinked (`:state(unlinked)`), no warning; links when the track appears or the elements are defined (with `<daw-track>` defined and `<daw-editor>` not yet: draws the track's declaration, unavailable, until then) |
 | `for` names a defined element that is not a `<daw-track>` | Unlinked, one warning |
-| `for` names a `<daw-track>` in no `<daw-editor>` | Draws its declaration, disabled; links when the track is put into an editor |
+| `for` names a `<daw-track>` in no `<daw-editor>` | Draws its declaration, unavailable; links when the track is put into an editor |
 | The `<daw-track>` is replaced by a new one with the same id, or moved to another editor | Follows it |
 | The `id` of the linked `<daw-track>` changes | Unlinked, or linked to the element that now has the id |
 | The track waits for the adapter | Draws the declaration; a change goes to it (what the track enters with) |
-| The track is removed, taken away by an Undo, or missing from a swapped-in arrangement | Disabled, unlinked; enabled again with the restored mix when it is back. A `for` control follows the track it remembered when Undo brings it back with no element |
+| The track is removed, taken away by an Undo, or missing from a swapped-in arrangement | Unavailable, unlinked; available again with the restored mix when it is back. A `for` control follows the track it remembered when Undo brings it back with no element |
 | The `<daw-track>` moves within its editor, or the element moves (`moveBefore()`) | Still linked; a slider keeps its gesture |
 | The editor is disconnected | Draws the kept arrangement's mix; a change through one element is drawn by another (a `for` control through the track it remembered) |
-| A take records onto the track | Mute disabled and drawn pressed |
-| A focused control becomes disabled | Focus goes to `<body>` |
+| A take records onto the track | Mute unavailable and drawn pressed |
+| A focused control becomes unavailable | It keeps focus (`aria-disabled`); a control in the editor's strip goes with the strip when its track is removed, and focus goes to `<body>` |
 
 ### `slot="controls"` content and nested controls (#484)
 
@@ -1703,7 +1701,7 @@ A `<daw-track>`'s `slot="controls"` content is its row in the controls column wh
 | The `<daw-track>` is detached (a removal made through the arrangement) | No row; the `<daw-track>` is in the editor's hidden slot, its content not drawn |
 | A handed-in arrangement holds the track's id | The row is the strip; the `<daw-track>` is in the editor's hidden slot, its content not drawn |
 | The `<daw-track>` with content is not a direct child of the editor (inside a page element in it) | The strip; the wrapper, and so the content, is drawn below the rows; the editor warns once |
-| The `<daw-track>` is in no editor | The content is drawn where the element sits; the controls in it draw the declaration, disabled |
+| The `<daw-track>` is in no editor | The content is drawn where the element sits; the controls in it draw the declaration, unavailable |
 | The `<daw-track>` moves to another editor (`append`, `moveBefore()`), or the editor is reparented | The row moves with it (comes back with the editor); nested controls act on it there |
 | The page removes the `<daw-track>`, then Undo | The track comes back with no element: a strip row |
 | `editor.removeTrack(id)` or a remove button in the content | The element and the row go |
@@ -1933,11 +1931,11 @@ editor.addEventListener('daw-files-load-error', (e) => {
 
 - `aria-hidden="true"` — clips are visual representations within the canvas, not keyboard-navigable in this phase
 
-**Transport buttons** (`<daw-play-button>`, `<daw-stop-button>`, etc.):
+**Transport buttons** (`<daw-play-pause-button>`, `<daw-stop-button>`, etc.):
 
-- Render a native `<button>` in Shadow DOM
-- `aria-label` set automatically ("Play", "Pause", "Stop", etc.)
-- Toggle buttons (`<daw-loop-button>`, `<daw-mute-button>`, `<daw-solo-button>`, `<daw-record-button>`) — `aria-pressed` reflects toggle state
+- Render a native `<button>` in Shadow DOM, named by its slotted text ("Play" / "Pause", "Stop", "Record"; the page can supply its own words)
+- `<daw-play-pause-button>` changes its label, not `aria-pressed` (#726). `<daw-record-button>` marks a take with `data-recording`, not `aria-pressed`. Toggle buttons (`<daw-loop-button>`, `<daw-mute-button>`, `<daw-solo-button>`) — `aria-pressed` reflects toggle state
+- Unavailable: `aria-disabled="true"` on the inner button, never `disabled` (it keeps focus; a press does nothing; Space and Enter go to the shortcuts), and `:state(unavailable)` on the host (#726)
 
 **`<daw-mute-button>`, `<daw-solo-button>` (#485, #910):**
 
@@ -2140,13 +2138,13 @@ editor.clearHistory(): void // not implemented (#466)
 
 **Transport elements** (tracked in #466, alongside `daw-undo-state`, `clearHistory()`, and the decision about a direct `editor.undoLimit` getter):
 
-`<daw-undo-button>` and `<daw-redo-button>` auto-wire to the editor via `<daw-transport for="...">`. They reflect disabled state based on `canUndo`/`canRedo`.
+`<daw-undo-button>` and `<daw-redo-button>` auto-wire to the editor via `<daw-transport for="...">`. They are unavailable (`aria-disabled`) while `canUndo`/`canRedo` is false.
 
 ```html
 <daw-transport for="my-editor">
   <daw-undo-button></daw-undo-button>
   <daw-redo-button></daw-redo-button>
-  <daw-play-button></daw-play-button>
+  <daw-play-pause-button></daw-play-pause-button>
   <daw-stop-button></daw-stop-button>
 </daw-transport>
 ```

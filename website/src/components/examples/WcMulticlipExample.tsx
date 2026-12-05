@@ -114,8 +114,7 @@ export default function WcMulticlipExample() {
         ))}
       </daw-editor>
       <daw-transport for="wc-multiclip-editor" class={styles.transport}>
-        <daw-play-button />
-        <daw-pause-button />
+        <daw-play-pause-button />
         <daw-stop-button />
         <span className={styles.zoomGroup}>
           <button onClick={() => handleZoom(-1)}>+</button>

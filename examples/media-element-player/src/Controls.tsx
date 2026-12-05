@@ -1,7 +1,6 @@
 import styled from 'styled-components';
 import {
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   PlaybackRateSelect,
   AudioPosition,
@@ -66,8 +65,7 @@ export function Controls({ preservesPitch, onPreservesPitchChange }: ControlsPro
   return (
     <Bar>
       <Group>
-        <PlayButton />
-        <PauseButton />
+        <PlayPauseButton />
         <StopButton />
       </Group>
 

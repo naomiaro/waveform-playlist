@@ -31,6 +31,7 @@ import { useFrameCallbacks } from './providerInternals/useFrameCallbacks';
 import { centrePlayhead, useScrollFollow } from './providerInternals/useScrollFollow';
 import { useZoomAnchor } from './providerInternals/zoomAnchor';
 import { useMergedTheme } from './providerInternals/useMergedTheme';
+import { usePlaybackPhase } from './providerInternals/usePlaybackPhase';
 import { useTimeFormat } from './hooks/useTimeFormat';
 import { useShallowStable } from './hooks/useShallowStable';
 import {
@@ -43,6 +44,7 @@ import {
   EditorControlsContext,
   EngineRefsContext,
   IsPlayingContext,
+  PlaybackPhaseContext,
   LoopContext,
   MediaElementTrackContext,
   PlaybackControlsContext,
@@ -65,6 +67,7 @@ import {
   UndoRedoContext,
   type CurrentTimeContextValue,
   type IsPlayingContextValue,
+  type PlaybackPhaseContextValue,
   type MediaElementTrackContextValue,
   type PlaybackControlsContextValue,
   type PlaybackRateContextValue,
@@ -223,7 +226,14 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   const initialPlaybackRate = playableRate(playbackRateProp);
 
   // State
-  const [isPlaying, setIsPlayingState] = useState(false);
+  // Stopped, playing or paused (#726): `isPlaying` is derived, and Stop reads the phase.
+  const {
+    phase: playbackPhase,
+    isPlaying,
+    setIsPlaying: setPlaybackPhase,
+    markPaused,
+    endPlayKeepingPause,
+  } = usePlaybackPhase();
   // Read by `seekTo` and `setSelection`, which must know at call time whether
   // playback is running; written together with the state, never by a render.
   const isPlayingRef = useRef(false);
@@ -234,10 +244,18 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   useLayoutEffect(() => {
     onPlayRefusedRef.current = onPlayRefused;
   });
-  const setIsPlaying = useCallback((playing: boolean) => {
-    isPlayingRef.current = playing;
-    setIsPlayingState(playing);
-  }, []);
+  const setIsPlaying = useCallback(
+    (playing: boolean) => {
+      isPlayingRef.current = playing;
+      setPlaybackPhase(playing);
+    },
+    [setPlaybackPhase]
+  );
+  // A pause: a running play becomes paused (Stop stays available).
+  const pausePlayback = useCallback(() => {
+    isPlayingRef.current = false;
+    markPaused();
+  }, [markPaused]);
   const [currentTime, setCurrentTime] = useState(0);
   const [isReady, setIsReady] = useState(false);
   const [playbackRate, setPlaybackRateState] = useState(initialPlaybackRate);
@@ -609,7 +627,9 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       // stopped, whatever replaces it. Left true, the UI showed "playing"
       // with no audio and no loop, and the playhead and progress overlay
       // (drawn at rest only while not playing) stopped following seeks.
-      setIsPlaying(false);
+      // The phase is set below: a pause is kept for the same audio (#726).
+      const wasPlaying = isPlayingRef.current;
+      isPlayingRef.current = false;
       // Whatever replaces this player has its own metadata to load.
       setIsReady(false);
       // A player is on its way again, also after an init that failed.
@@ -622,6 +642,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         // effect, so an effect of a child that restores a saved position for
         // the new audio (`seekTo`, `setActiveAnnotationId`) runs after this
         // and is kept.
+        setIsPlaying(false);
         currentTimeRef.current = 0;
         setCurrentTime(0);
         setActiveAnnotationId(null);
@@ -633,15 +654,21 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         playStartPositionRef.current = 0;
         isSelectionPlayRef.current = false;
       } else {
-        // The same audio (or an unmount): keep the listener's place, and
-        // bring the state up to it. During playback only the ref advances.
-        // That place is also where a Stop leaves the cursor from now on.
+        // The same audio (or an unmount): a play that was running has ended
+        // with its player, and a pause is kept, as WebAudioProvider keeps
+        // one through an engine rebuild (#726): Stop stays available.
+        endPlayKeepingPause();
+        // Keep the listener's place, and bring the state up to it. During
+        // playback only the ref advances.
         setCurrentTime(currentTimeRef.current);
-        // Not while a play is queued: it has set its own play start (the
-        // selection's start for a resumed selection), and it is kept. Nor
-        // while a play of an annotation is paused: its resume returns the
-        // cursor to where that play began.
-        if (pendingPlayRef.current === null && !annotationPlayPausedRef.current) {
+        // A running play came to rest there, so that place is where a Stop
+        // leaves the cursor from now on. A kept pause is not a rest and a
+        // replacement is not a cursor move: Stop still returns to where the
+        // paused play began (#726). A queued play is not running either: it
+        // has set its own play start (the selection's start for a resumed
+        // selection), and it is kept; nor is a paused play of an annotation,
+        // whose resume returns the cursor to where that play began.
+        if (wasPlaying) {
           playStartPositionRef.current = currentTimeRef.current;
         }
       }
@@ -666,6 +693,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     annotationPlaybackStopped,
     annotationPlayPausedRef,
     setIsPlaying,
+    endPlayKeepingPause,
     restAt,
     createPlayout,
   ]);
@@ -863,14 +891,14 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       annotationPlayPausedRef.current = true;
     }
     playoutRef.current.pause();
-    setIsPlaying(false);
+    pausePlayback();
     stopAnimationLoop();
     // The ref too, so the cursor an app reads and the one Play starts from
     // are the same time from here on.
     const pausedAt = playoutRef.current.getCurrentTime();
     currentTimeRef.current = pausedAt;
     setCurrentTime(pausedAt);
-  }, [stopAnimationLoop, setIsPlaying, annotationPlayPausedRef, playEndsWithAnnotationRef]);
+  }, [stopAnimationLoop, pausePlayback, annotationPlayPausedRef, playEndsWithAnnotationRef]);
 
   const stop = useCallback(() => {
     // Cancels a play queued for a player that has not arrived.
@@ -1002,6 +1030,10 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   // Context values. The shared ones are the same context objects the
   // WebAudio provider renders (#688), each holding fields that change together.
   const isPlayingValue: IsPlayingContextValue = useMemo(() => ({ isPlaying }), [isPlaying]);
+  const playbackPhaseValue: PlaybackPhaseContextValue = useMemo(
+    () => ({ phase: playbackPhase }),
+    [playbackPhase]
+  );
   const currentTimeValue: CurrentTimeContextValue = useMemo(() => ({ currentTime }), [currentTime]);
   const settingsValue: DisplaySettingsContextValue = useMemo(
     () => ({ timeFormat, isAutomaticScroll }),
@@ -1141,23 +1173,25 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
                                             <PlaybackRateContext value={playbackRateValue}>
                                               <AnnotationsContext value={annotationsValue}>
                                                 <IsPlayingContext value={isPlayingValue}>
-                                                  <ActiveAnnotationContext
-                                                    value={activeAnnotationValue}
-                                                  >
-                                                    <CurrentTimeContext value={currentTimeValue}>
-                                                      <SelectionContext value={selection}>
-                                                        <SelectedRowContext
-                                                          value={ONLY_ROW_SELECTED}
-                                                        >
-                                                          <RecordingTrackContext value={BLOCKED}>
-                                                            <DragGuardContext value={BLOCKED}>
-                                                              {children}
-                                                            </DragGuardContext>
-                                                          </RecordingTrackContext>
-                                                        </SelectedRowContext>
-                                                      </SelectionContext>
-                                                    </CurrentTimeContext>
-                                                  </ActiveAnnotationContext>
+                                                  <PlaybackPhaseContext value={playbackPhaseValue}>
+                                                    <ActiveAnnotationContext
+                                                      value={activeAnnotationValue}
+                                                    >
+                                                      <CurrentTimeContext value={currentTimeValue}>
+                                                        <SelectionContext value={selection}>
+                                                          <SelectedRowContext
+                                                            value={ONLY_ROW_SELECTED}
+                                                          >
+                                                            <RecordingTrackContext value={BLOCKED}>
+                                                              <DragGuardContext value={BLOCKED}>
+                                                                {children}
+                                                              </DragGuardContext>
+                                                            </RecordingTrackContext>
+                                                          </SelectedRowContext>
+                                                        </SelectionContext>
+                                                      </CurrentTimeContext>
+                                                    </ActiveAnnotationContext>
+                                                  </PlaybackPhaseContext>
                                                 </IsPlayingContext>
                                               </AnnotationsContext>
                                             </PlaybackRateContext>

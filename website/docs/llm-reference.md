@@ -309,7 +309,11 @@ interface PlaybackControlsContextValue {
    */
   play: (startTime?: number, playDuration?: number) => Promise<void>;
   pause: () => void;
-  /** Ends playback and returns the cursor to where playback started. */
+  /**
+   * Ends playback and returns the cursor to where playback started; after a
+   * cursor move while paused (`seekTo`, a click), it leaves the cursor where
+   * it was moved.
+   */
   stop: () => void;
   /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
@@ -551,7 +555,7 @@ interface EditorControlsContextValue {
    *  take overlaps (#579), so the doomed material must not play under the
    *  overdub. The take's mute plays the track muted and is no undo step.
    *  `trackStates` and the track's Mute button show it muted, the built-in
-   *  `<TrackMuteButton />` of that track is disabled, and
+   *  `<TrackMuteButton />` of that track is unavailable (`aria-disabled`), and
    *  `useTrack().isRecording` is true for it, while
    *  `arrangement.getMixer()` keeps the track's own mute: nothing is written
    *  to it, so a mute changed during the take stays after it. One track is
@@ -2397,7 +2401,7 @@ interface DawMoveTrackButtonProps extends TrackControlElementProps {
 // <daw-track-grip>: pointerdown -> the editor's reorder drag (the row follows the pointer's movement).
 // The three buttons draw their content (default slot), else '×' / '▲' '▼' / '⠿'; spoken name and
 // title: `label`, else removeTrack / moveTrackUp / moveTrackDown / dragToReorder(name); content
-// never names them. Part control. Move buttons and grip disabled while editor.trackReordering is
+// never names them. Part control. Move buttons and grip unavailable while editor.trackReordering is
 // false and for a track waiting to enter; move buttons at the ends; the grip while its editor is
 // out of the page (an editor in the page with no layout leaves it enabled and refuses the press).
 // Position and flag read again at the click. A grip removed, moved or relinked mid-drag ends it.
@@ -2866,7 +2870,7 @@ interface UsePlaybackShortcutsOptions {
 function usePlaybackShortcuts(options?: UsePlaybackShortcutsOptions): UsePlaybackShortcutsReturn;
 // WebAudioProvider only: throws when the nearest playlist provider is MediaElementProvider.
 // Default shortcuts: Space (play/pause), Escape (stop), 0 (rewind: seekTo(0))
-// Space starts playback exactly as <PlayButton> does: the highlighted selection (looping off), else from the cursor.
+// Space starts playback exactly as <PlayPauseButton> does when not playing: the highlighted selection (looping off), else from the cursor.
 // With the cursor inside the selection (e.g. paused there) both resume from the cursor to the selection's end.
 // setSelection(start, end) during playback: a range restarts and plays start -> end; a collapsed selection continues open-ended.
 // Pointer on the waveform during playback: nothing before the release. Automatic scroll off: a drag is previewed, then becomes the selection (played);
@@ -2875,6 +2879,7 @@ function usePlaybackShortcuts(options?: UsePlaybackShortcutsOptions): UsePlaybac
 //   - input (every type, incl. range and checkbox), textarea, select, contenteditable: every key
 //   - Escape while a modal <dialog> or [aria-modal="true"] is open
 //   - Space / Enter on a focused <button> or <summary>; Enter (not Space) on a focused <a href>
+//     (not a <button aria-disabled="true">: it uses no keys, so after clicking Stop, Space plays; #726)
 //   - while an input/select/textarea has focus NO shortcut fires (incl. undo, split)
 //   - so after clicking Mute, Space toggles Mute again; Space is play/pause when focus is not on a control
 //   - elements with only an ARIA role (<div role="button">) are NOT covered
@@ -3011,7 +3016,7 @@ interface TrackContextValue {
    * `useRecordingSession`). The track plays muted for the take and `muted` is
    * true, while the track's own mute (`arrangement.getMixer()`) is not
    * changed by the take: a mute set meanwhile stays after it (#843). The
-   * built-in `<TrackMuteButton />` is disabled while this is true; an app's
+   * built-in `<TrackMuteButton />` is unavailable (`aria-disabled`) while this is true; an app's
    * own mute control can do the same, since toggling from `muted` here would
    * set the track's own mute from the take's mute.
    */
@@ -3059,7 +3064,7 @@ interface DefaultTrackControlsProps {
 
 // Pieces without props, each bound to the track whose panel it is rendered in:
 //   TrackName          the name on one line ("Track N" without one); attribute data-track-name
-//   TrackMuteButton    "Mute", aria-pressed; disabled while a take is recorded onto the track
+//   TrackMuteButton    "Mute", aria-pressed; aria-disabled while a take is recorded onto the track
 //   TrackSoloButton    "Solo", aria-pressed
 //   TrackVolumeSlider  0 to 1, aria-label "Volume"
 //   TrackPanSlider     -1 to 1, aria-label "Pan"
@@ -3226,7 +3231,7 @@ interface WaveformPlayheadProps {   // either provider
 // (WebAudioProvider only): the track is marked in the arrangement as the
 // take's (setTrackRecording,
 // #843), which plays it muted and is no undo step: trackStates and its Mute
-// button show it muted, its <TrackMuteButton /> is disabled,
+// button show it muted, its <TrackMuteButton /> is unavailable (aria-disabled),
 // useTrack().isRecording is true, and arrangement.getMixer() keeps the
 // track's own mute (a mute changed during the take stays after it). The
 // take's mute is cleared when the take ends, the track changes, this
@@ -3333,7 +3338,7 @@ const ClipPlaceholderBody: React.FC<ClipPlaceholderBodyProps>;
 
 ```
 Under either provider (from @waveform-playlist/browser):
-         PlayButton, PauseButton, StopButton, RewindButton, FastForwardButton,
+         PlayPauseButton, StopButton, RewindButton, FastForwardButton,
          SkipBackwardButton, SkipForwardButton, ClearAllButton,
          AudioPosition, TimeFormatSelect, SelectionTimeInputs, AutomaticScrollCheckbox,
          AnnotationList (draws nothing without <AnnotationProvider>)
@@ -3408,14 +3413,39 @@ interface PlaybackRateSelectProps {
 // A native <select> with aria-label="Playback speed". A current speed that is not
 // among `rates` is listed as an extra option.
 
-// StopButton is disabled unless playing. RewindButton / FastForwardButton /
+// @waveform-playlist/browser, either provider (#726: replaces PlayButton and PauseButton).
+interface PlayPauseButtonProps {
+  playLabel?: string; // the label while stopped or paused. Default 'Play'
+  pauseLabel?: string; // the label while playing. Default 'Pause'
+  className?: string;
+}
+// One button: a press while playing pauses; otherwise it plays the highlighted selection
+// (looping off), else from the cursor. No aria-pressed: the label names the action.
+// Never unavailable, so it keeps focus and Space/Enter on it toggle playback.
+const PlayPauseButton: React.FC<PlayPauseButtonProps>;
+
+// Unavailable buttons have aria-disabled="true", never disabled (#726): they keep focus, ignore
+// a press, stop their click from bubbling, and Space/Enter on them go to the keyboard shortcuts.
+// Style with [aria-disabled='true']. StopButton: unavailable only while stopped (available
+// while playing and while paused). SetLoopRegionButton: with no selection and no loop region.
+// ZoomInButton / ZoomOutButton ({ className?, disabled? }): at their limit or with disabled.
+// ExportWavButton: while exporting or with no tracks. DownloadAnnotationsButton: with disabled
+// or no annotations. RewindButton / FastForwardButton /
 // SkipBackwardButton / SkipForwardButton call seekTo only: seekTo(0), seekTo(the end of the
 // audio: useTimeline().duration / useMediaElementTrack().duration),
 // seekTo(currentTimeRef.current ± skipAmount) (skipAmount default 5).
-// FastForwardButton is never disabled.
+// FastForwardButton is never unavailable.
+
+// @waveform-playlist/ui-components: the click stop of an aria-disabled button, as a callback
+// ref. A click while aria-disabled="true" stops at the button (stopImmediatePropagation), so
+// neither onClick nor a page's listener on a parent runs; the attribute is read at click time.
+// A listener a parent added for the capture phase still sees the click (it runs before the
+// button's own listener).
+function stopUnavailableClicks(button: HTMLElement | null): (() => void) | undefined;
+// <button aria-disabled={off || undefined} ref={stopUnavailableClicks}>
 ```
 
-All button/control components connect to context automatically. No props required for basic usage. All accept `className` and `style`.
+All button/control components connect to context automatically. No props required for basic usage. The transport, loop, zoom and export buttons accept `className` (no `style`); the track buttons (TrackMuteButton, TrackSoloButton, TrackMenuButton) take no props.
 
 ### ClipInteractionProvider
 

@@ -11,8 +11,7 @@ import React, { useCallback } from 'react';
 import styled from 'styled-components';
 import {
   WebAudioProvider,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   AudioPosition,
   ZoomInButton,
@@ -137,8 +136,7 @@ export function NewTracksExample() {
         >
           <Controls>
             <ControlGroup>
-              <PlayButton />
-              <PauseButton />
+              <PlayPauseButton />
               <StopButton />
             </ControlGroup>
 

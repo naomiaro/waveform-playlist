@@ -105,7 +105,7 @@ import { ButtonGroup, Controls, Header } from '@waveform-playlist/ui-components'
 | `<TrackRemoveButton onRemove />` | a close button at the top left of the slot |
 | `<TrackReorderGrip />` | a drag grip with move-up and move-down buttons at the right edge of the slot |
 
-`Controls`, `Header` and `ButtonGroup` are the layout elements of the default panel, from `@waveform-playlist/ui-components`. The pieces work while a track's audio is still loading, and a value set then is kept. While a take is recorded onto a track, its mute button is disabled (see the [Recording guide](/docs/react/guides/recording)).
+`Controls`, `Header` and `ButtonGroup` are the layout elements of the default panel, from `@waveform-playlist/ui-components`. The pieces work while a track's audio is still loading, and a value set then is kept. While a take is recorded onto a track, its mute button is unavailable (`aria-disabled="true"`; see the [Recording guide](/docs/react/guides/recording)).
 
 To add one control to the default panel, pass it as a child of `<DefaultTrackControls>`. It is drawn inside the panel, below the pan slider:
 

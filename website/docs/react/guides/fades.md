@@ -272,8 +272,7 @@ import React from 'react';
 import {
   WebAudioProvider,
   Waveform,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   useCreateArrangement,
 } from '@waveform-playlist/browser';
@@ -310,8 +309,7 @@ function FadesDemo() {
   return (
     <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
-        <PlayButton />
-        <PauseButton />
+        <PlayPauseButton />
         <StopButton />
       </div>
       <Waveform />

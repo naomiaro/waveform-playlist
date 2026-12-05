@@ -81,14 +81,14 @@ describe('resolveTransportTarget', () => {
     document.body.appendChild(fakeEditor);
     document.body.insertAdjacentHTML(
       'beforeend',
-      '<daw-transport for="ed-1"><daw-play-button></daw-play-button></daw-transport>'
+      '<daw-transport for="ed-1"><daw-play-pause-button></daw-play-pause-button></daw-transport>'
     );
-    const button = document.querySelector('daw-play-button')!;
+    const button = document.querySelector('daw-play-pause-button')!;
     expect(resolveTransportTarget(button)).toBe(fakeEditor);
   });
 
   it('returns null outside a transport or with a dangling id', () => {
-    const orphan = document.createElement('daw-play-button');
+    const orphan = document.createElement('daw-play-pause-button');
     document.body.appendChild(orphan);
     expect(resolveTransportTarget(orphan)).toBeNull();
 

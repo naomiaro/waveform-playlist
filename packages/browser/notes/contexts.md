@@ -23,7 +23,7 @@ Rules when changing these files:
 
 `selectionStart` / `selectionEnd` live in `SelectionContext` (`useSelection()`). They are the only state that changes on every pointer move of a selection drag; in a value with other fields they would re-render every reader of that value per move.
 
-- Call `useSelection()` only in a component that shows or uses the selection: `WaveformSelection`, `WaveformPlayhead`, `SelectionTimeInputs`, `SetLoopRegionButton`, and `usePlayFromSelectionOrCursor` (so `PlayButton` and `KeyboardShortcuts` render per move).
+- Call `useSelection()` only in a component that shows or uses the selection: `WaveformSelection`, `WaveformPlayhead`, `SelectionTimeInputs`, `SetLoopRegionButton`, and `usePlayFromSelectionOrCursor` (so `PlayPauseButton` and `KeyboardShortcuts` render per move).
 - The provider itself still renders per move (selection is its React state); its `children` are stable, so only context consumers follow.
 - The drag (`useSelectionDrag`) takes the anchor from `pressTimeRef` (set at mouse-down), never from `selectionStart`. `selectionStart` is `min(anchor, pointer)`, so it stops being the anchor once the pointer passes left of it: with it as the anchor, a leftward drag selects only the last pointer movement.
 - `MediaElementProvider` renders the same `SelectionContext`, so `useSelection()` works under it; its view uses the same hook, which stores the range ordered. Both views render the same `WaveformSelection`.

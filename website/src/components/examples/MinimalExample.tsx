@@ -12,8 +12,7 @@ import React from 'react';
 import styled from 'styled-components';
 import {
   WebAudioProvider,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   AudioPosition,
   WaveformRoot,
@@ -115,8 +114,7 @@ export function MinimalExample() {
   return (
     <WebAudioProvider arrangement={arrangement} sampleRate={48000} samplesPerPixel={2048} mono theme={{ ...theme, ...gradientTheme }}>
       <Controls>
-        <PlayButton />
-        <PauseButton />
+        <PlayPauseButton />
         <StopButton />
         <AudioPosition />
         <SourceLoadError arrangement={arrangement} />

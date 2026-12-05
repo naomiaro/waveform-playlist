@@ -25,6 +25,7 @@ import type { FrameData } from '../providerInternals/useFrameCallbacks';
 import type { TrackDragPreview } from '../utils/trackOrderPreview';
 import type { TrimPreviewHandle, TrimPreviewPeaksValue } from '../providerInternals/useTrimPreview';
 import type { DragGuard } from '../providerInternals/dragGuard';
+import type { PlaybackPhase } from '../providerInternals/usePlaybackPhase';
 import type { TrackClipPeaks, TrackState } from '../WebAudioProvider';
 
 export type { FrameData };
@@ -55,6 +56,15 @@ type Slot<T> = T | Blocked | null;
  */
 export interface IsPlayingContextValue {
   isPlaying: boolean;
+}
+
+/**
+ * INTERNAL (#726; not exported from the package): where playback is, which
+ * `isPlaying` alone does not tell (paused and stopped are both "not
+ * playing"). `<StopButton />` reads it: Stop is available while paused.
+ */
+export interface PlaybackPhaseContextValue {
+  phase: PlaybackPhase;
 }
 
 /**
@@ -166,7 +176,11 @@ export interface PlaybackControlsContextValue {
    */
   play: (startTime?: number, playDuration?: number) => Promise<void>;
   pause: () => void;
-  /** Ends playback and returns the cursor to where playback started. */
+  /**
+   * Ends playback and returns the cursor to where playback started; after a
+   * cursor move while paused (`seekTo`, a click), it leaves the cursor where
+   * it was moved.
+   */
   stop: () => void;
   /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
@@ -349,7 +363,7 @@ export interface EditorControlsContextValue {
    *  take overlaps (#579), so the doomed material must not play under the
    *  overdub. The take's mute plays the track muted and is no undo step.
    *  `trackStates` and the track's Mute button show it muted, the built-in
-   *  `<TrackMuteButton />` of that track is disabled, and
+   *  `<TrackMuteButton />` of that track is unavailable (`aria-disabled`), and
    *  `useTrack().isRecording` is true for it, while
    *  `arrangement.getMixer()` keeps the track's own mute: nothing is written
    *  to it, so a mute changed during the take stays after it. One track is
@@ -555,6 +569,8 @@ export const TrimPreviewPeaksContext = slot<TrimPreviewPeaksValue>();
  * `ClipInteractionProvider`'s track reorder write it.
  */
 export const DragGuardContext = slot<DragGuard>();
+/** INTERNAL (#726): see {@link PlaybackPhaseContextValue}. Both providers serve it. */
+export const PlaybackPhaseContext = slot<PlaybackPhaseContextValue>();
 /** INTERNAL (#812): see {@link RecordingTrackContextValue}. */
 export const RecordingTrackContext = slot<RecordingTrackContextValue>();
 
@@ -586,6 +602,10 @@ const EITHER = `${WEB_AUDIO} or ${MEDIA_ELEMENT}`;
 
 /** `{ isPlaying }`. Re-renders on play, pause and stop. */
 export const useIsPlaying = () => useSlot(IsPlayingContext, 'useIsPlaying', EITHER);
+
+/** INTERNAL (#726; not exported from the package): `{ phase }`, for `<StopButton />`. */
+export const usePlaybackPhaseContext = () =>
+  useSlot(PlaybackPhaseContext, '<StopButton />', EITHER);
 
 /**
  * Refs and functions that never change identity: `currentTimeRef`,

@@ -5,7 +5,7 @@
  * the `input` events of one drag or one key press, a held key included,
  * are one undo step.
  */
-import { html, css } from 'lit';
+import { html, css, nothing } from 'lit';
 import type { PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
@@ -16,6 +16,18 @@ import { DEFAULT_TRACK_CONTROL_STRINGS } from './track-control-strings';
 import { warnOnce } from '../utils/transport-capability';
 
 type Formatter = (value: number) => string;
+
+/** The keys a range input moves its value with. */
+const RANGE_KEYS = new Set([
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+  'Home',
+  'End',
+  'PageUp',
+  'PageDown',
+]);
 
 export abstract class TrackSliderElement extends TrackControlElement {
   protected abstract readonly _key: 'volume' | 'pan';
@@ -72,7 +84,7 @@ export abstract class TrackSliderElement extends TrackControlElement {
       background: transparent;
       cursor: pointer;
     }
-    input[type='range']:disabled {
+    input[type='range'][aria-disabled='true'] {
       opacity: 0.3;
       cursor: default;
     }
@@ -128,6 +140,24 @@ export abstract class TrackSliderElement extends TrackControlElement {
     const range = this.renderRoot.querySelector<HTMLInputElement>('input');
     this._detachGesture = range ? this._gesture.attach(range) : null;
   }
+
+  /**
+   * Unlinked: the range carries `aria-disabled="true"` and keeps focus
+   * (#726), so the element stops what would move it: the keys a range takes
+   * (`keydown`, default prevented), a pointer starting a drag (`pointerdown`
+   * and `mousedown`, default prevented; the range is focused here, since a
+   * prevented `mousedown` would also keep focus from it), and any `input`
+   * that still arrives is drawn back to the shown value (`_update` refuses it).
+   */
+  private _onKeyDown = (e: KeyboardEvent) => {
+    if (!this._writable && RANGE_KEYS.has(e.key)) e.preventDefault();
+  };
+
+  private _onPress = (e: Event) => {
+    if (this._writable) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLInputElement).focus();
+  };
 
   private _onInput = (e: Event) => {
     const value = Number((e.target as HTMLInputElement).value);
@@ -205,6 +235,11 @@ export abstract class TrackSliderElement extends TrackControlElement {
     return (this._key === 'volume' ? strings.formatVolumeText : strings.formatPanText)(value);
   }
 
+  protected updated(changed: PropertyValues): void {
+    super.updated(changed);
+    this._setState('unavailable', !this._writable);
+  }
+
   render() {
     const state = this._state;
     const value = state ? state.mix[this._key] : this._rest;
@@ -220,7 +255,10 @@ export abstract class TrackSliderElement extends TrackControlElement {
         .value=${live(String(value))}
         aria-label=${this._spokenName(this._key)}
         aria-valuetext=${this._valueText(value)}
-        ?disabled=${!this._writable}
+        aria-disabled=${this._writable ? nothing : 'true'}
+        @keydown=${this._onKeyDown}
+        @pointerdown=${this._onPress}
+        @mousedown=${this._onPress}
         @input=${this._onInput}
       />`;
   }

@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import { makeFakeAdapter, tick } from './helpers/editor-harness';
+import { unavailable } from './helpers/unavailable';
 
 beforeAll(async () => {
   await import('../elements/daw-mute-button');
@@ -37,8 +38,8 @@ describe('upgraded before <daw-editor> is defined', () => {
     await byFor.updateComplete;
     await byId.updateComplete;
     const inner = (el: Any): HTMLButtonElement => el.shadowRoot.querySelector('button');
-    expect(inner(byFor).disabled).toBe(true);
-    expect(inner(byId).disabled).toBe(true);
+    expect(unavailable(inner(byFor))).toBe(true);
+    expect(unavailable(inner(byId))).toBe(true);
     // Tree mutations while undefined: each element still waits once per name.
     document.body.appendChild(document.createElement('span'));
     document.body.appendChild(document.createElement('span'));
@@ -57,12 +58,12 @@ describe('upgraded before <daw-editor> is defined', () => {
     await tick(2);
     await byFor.updateComplete;
     await byId.updateComplete;
-    expect(inner(byFor).disabled).toBe(false);
+    expect(unavailable(inner(byFor))).toBe(false);
     // happy-dom 21 runs no attributeChangedCallback for the attributes of an
     // element parsed before its definition (probed: name "" after upgrade),
     // so the track enters with an empty name here, spoken as "Untitled"; a browser reads name="Kick".
     expect(inner(byFor).getAttribute('aria-label')).toBe('Mute, Untitled');
-    expect(inner(byId).disabled).toBe(false);
+    expect(unavailable(inner(byId))).toBe(false);
     inner(byFor).click();
     expect(editor.tracks[0].muted).toBe(true);
     expect(warn).not.toHaveBeenCalled();
