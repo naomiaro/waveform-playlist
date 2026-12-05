@@ -501,7 +501,9 @@ describe('TrackAnnotations: removals and moves', () => {
       if (first === 'old') a.owner.list();
       expect(b.owner.list()).toEqual([{ id: 'm', start: 5, end: 6, lines: ['moved text'] }]);
       expect(a.owner.list().map((x) => x.id)).toEqual(['k']);
-      expect(order).toEqual(['before m', 'new', 'old']);
+      // The entry (stored values), the old track's removal, then the set made before
+      // the move, judged as a set in the new track.
+      expect(order).toEqual(['before m', 'new', 'old', 'new']);
       expect(ownerOf(el)).toBe(b.owner);
       expect(linkState(b.owner, el)).toBe('live');
     }

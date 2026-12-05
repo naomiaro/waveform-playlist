@@ -398,7 +398,9 @@ describe('<daw-annotation> live (entered in its track)', () => {
     const told = vi.fn();
     other.annotationStore.subscribe(told);
     other.appendChild(a);
-    expect(told).toHaveBeenCalledTimes(1); // taken over at connect, before any read
+    // Taken over at connect, before any read: the entry with its stored values, then
+    // the set made before the move, judged as a set in the new track.
+    expect(told).toHaveBeenCalledTimes(2);
     expect(other.annotations).toEqual([{ id: 'a', start: 1.5, end: 2, lines: ['one'] }]);
     expect(track.annotations.map((x) => x.id)).toEqual(['s']);
     a.end = 2.5; // a request to the store it moved to

@@ -766,6 +766,74 @@ describe('<daw-annotation-track>: page sets on live annotations are judged toget
     other.remove();
   });
 
+  it('a set that breaks a rule in the track the element moves into is refused alone, in either order', async () => {
+    const results: unknown[] = [];
+    for (const order of ['set, then move', 'move, then set']) {
+      document.body.innerHTML = '';
+      warn.mockClear();
+      host = make(
+        '<daw-annotation id="a" start="0" end="1">A</daw-annotation>' +
+          '<daw-annotation id="b" start="1" end="2">B</daw-annotation>'
+      );
+      const other = make('<daw-annotation id="x" start="2.25" end="4">X</daw-annotation>');
+      await flush();
+      const b = host.querySelector('#b') as Probe;
+      if (order === 'set, then move') {
+        b.end = 2.5; // overlaps x in the other track
+        other.appendChild(b);
+      } else {
+        other.appendChild(b);
+        b.end = 2.5;
+      }
+      await flush();
+      await flush(); // the judgement's timer is queued by the end-of-task microtask
+      results.push([
+        order,
+        other.annotations.map((x) => [x.id, x.start, x.end]),
+        warn.mock.calls.map((call: unknown[]) => String(call[0]).replace(/:.*/, '')),
+      ]);
+    }
+    const expected = (order: string) => [
+      order,
+      [
+        ['b', 1, 2],
+        ['x', 2.25, 4],
+      ],
+      ['[dawcore] daw-annotation "b"'],
+    ];
+    expect(results).toEqual([expected('set, then move'), expected('move, then set')]);
+  });
+
+  it('two elements of one id swapped between tracks each take their own pending set', async () => {
+    const other = make('<daw-annotation id="b" start="5" end="6">B1</daw-annotation>');
+    await flush();
+    const [, b] = els();
+    const b1 = other.querySelector('daw-annotation') as Probe;
+    b.end = 1.5;
+    b1.end = 5.5;
+    other.appendChild(b);
+    host.appendChild(b1);
+    let reads = 0;
+    const unsubscribe = other.annotationStore.subscribe(() => {
+      reads++;
+      void other.annotations; // a read while the swap is handed off
+    });
+    await flush();
+    await flush();
+    unsubscribe();
+    expect(reads).toBeGreaterThan(0);
+    expect(other.annotations.map((x) => [x.id, x.start, x.end, x.lines[0]])).toEqual([
+      ['b', 1, 1.5, 'B'],
+    ]);
+    expect(times()).toEqual([
+      ['a', 0, 1],
+      ['c', 2, 3],
+      ['b', 5, 5.5],
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+    other.remove();
+  });
+
   it('a key edit on the old track while a move waits does not judge the moving element there', async () => {
     const other = make('<daw-annotation id="b" start="5" end="6">B1</daw-annotation>');
     host.editable = true;

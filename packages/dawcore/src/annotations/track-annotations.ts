@@ -120,8 +120,8 @@ export class TrackAnnotations extends TrackFlush {
     return this.host;
   }
 
-  /** The linked annotation with the page's pending requests on it: what a move carries
-   *  and a set builds on. */
+  /** The linked annotation with the page's pending requests on it: what the element
+   *  reads and a set builds on (a move carries the stored values, `peek`). */
   protected override linkedData(el: Element): AnnotationData | null {
     const data = super.linkedData(el);
     const pending = this.pendingRequests.get(el);
@@ -232,8 +232,8 @@ export class TrackAnnotations extends TrackFlush {
    * the microtask, and the judgement is scheduled), or changes nothing and warns
    * (mode `judge`, the end of the task, and `write`, before a library write).
    * A request whose element is on its way into another track stays pending until
-   * that track takes the element over, carries it (`linkedData`) and judges it
-   * there; one whose element left into its removal stash changes the stash
+   * that track takes the element over and the request with it (`releasePending`),
+   * judged there as a set; one whose element left into its removal stash changes the stash
    * (judged when it enters again).
    */
   private applyPendingRequests(mode: PendingMode = 'read'): void {
@@ -251,8 +251,8 @@ export class TrackAnnotations extends TrackFlush {
     for (const [el, change] of entries) {
       const id = linkOwners.get(el) === this ? this.links.idOf(el) : undefined;
       // Still linked here but no longer a child: it is on its way into another track,
-      // which takes the request with it (`linkedData`) and judges it there. A write in
-      // its release (a drag's put-back) is put over it here instead.
+      // which takes the request over (`releasePending`) and judges it there as a set.
+      // A write in its release (a drag's put-back) is put over it here instead.
       const leaving = id !== undefined && el.parentElement !== this.host;
       if (leaving && !(mode === 'write' && this.releasing.has(el as AnnotationChild))) {
         keep(el, change);
@@ -375,12 +375,29 @@ export class TrackAnnotations extends TrackFlush {
     return problem;
   }
 
-  /** A move carried the element's pending sets (`linkedData`): they leave with it. */
+  /**
+   * A move carries the stored values; the page's pending sets go to the track the
+   * element went to as sets of their own there, judged as sets: one that breaks a
+   * rule there is refused alone, and the annotation enters.
+   */
   protected override releasePending(el: AnnotationChild): () => void {
     const pending = this.pendingRequests.get(el);
+    if (!pending) return () => {};
     this.pendingRequests.delete(el);
+    const to = hostOwnerOfChild(el);
+    const undo = to && to !== this ? to.adoptRequest(el, pending) : null;
     return () => {
-      if (pending) this.pendingRequests.set(el, pending);
+      undo?.();
+      this.pendingRequests.set(el, pending);
+    };
+  }
+
+  /** Sets handed over by a move (the element is not linked here yet, so it has none here). */
+  private adoptRequest(el: Element, change: AnnotationRequest): () => void {
+    this.pendingRequests.set(el, change);
+    this.queueFlush();
+    return () => {
+      this.pendingRequests.delete(el);
     };
   }
 

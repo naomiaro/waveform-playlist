@@ -138,9 +138,9 @@ export abstract class TrackFlush {
   }
 
   /**
-   * An element's move to another track carried what this track still held for it
-   * besides the store (the page's pending sets): it is let go here. Returns the
-   * put-back for a failed commit.
+   * An element moved to another track: what this track still holds for it besides
+   * the store (the page's pending sets) goes with it. Returns the put-back for a
+   * failed commit.
    */
   protected releasePending(_el: AnnotationChild): () => void {
     return () => {};
@@ -186,15 +186,21 @@ export abstract class TrackFlush {
   /** The element's annotation with a text change not flushed yet (a text that differs
    *  from the one last seen for it), for a move. */
   protected peek(el: AnnotationChild): AnnotationData | null {
-    const data = this.linkedData(el);
+    const data = this.storedData(el);
     const lines = data ? this.links.changedLines(el) : null;
     return data && lines ? { ...data, lines } : data;
   }
 
-  protected linkedData(el: Element): AnnotationData | null {
+  /** The element's annotation as the store holds it. */
+  protected storedData(el: Element): AnnotationData | null {
     const id = this.links.idOf(el);
     if (id === undefined) return null;
     return this.store.getAnnotations().find((a) => a.id === id) ?? null;
+  }
+
+  /** The element's annotation as its reads show it (the store's here). */
+  protected linkedData(el: Element): AnnotationData | null {
+    return this.storedData(el);
   }
 
   protected unlink(el: AnnotationChild): void {
