@@ -158,14 +158,16 @@ describe('addRecordedClip', () => {
   });
 
   it('a take the arrangement refuses reports no dropped tail, only the recording error (#1067)', async () => {
-    const host = makeHost({ _arrangement: arrangementWith([droppedTailClip()]) });
+    // The track already holds a clip with the id the dropped tail gets
+    // (an app can build one), so the carve drops the tail and the
+    // arrangement refuses the track that still holds that id.
+    const takenId = `L-carve-${clipTimeUnits(2)}`;
+    const other = {
+      ...createClipFromSeconds({ start: 10, duration: 1, offset: 0, sourceDuration: 1, gain: 1 }),
+      id: takenId,
+    };
+    const host = makeHost({ _arrangement: arrangementWith([droppedTailClip(), other]) });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    // No state of the arrangement both drops a loading tail and refuses the
-    // track with the take (a MIDI track cannot hold a loading clip): the
-    // refusal is made here, with the error the arrangement would throw.
-    vi.spyOn(host._arrangement, 'updateTrack').mockImplementation(() => {
-      throw new Error('[waveform-playlist] refused');
-    });
     addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
     await vi.waitFor(() => expect(host.dispatchEvent).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0));

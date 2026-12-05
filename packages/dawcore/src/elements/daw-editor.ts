@@ -805,7 +805,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * The clips the arrangement took out by itself because nothing of their
    * audio was left after their offset (#859; `cause: 'noAudioLeft'`),
    * reported with `daw-clip-error` (maintainer, "a"); a `<daw-clip>` of one
-   * stays on the page. A clip a caller named in `updateTrack`'s
+   * stays on the page. A clip a caller listed in `updateTrack`'s
    * `removedClips` (`cause: 'requested'`) is not reported here (#1067,
    * maintainer's ruling 5): an app's own removal fires nothing, and a take
    * reports its dropped tails itself (`addRecordedClip`).
