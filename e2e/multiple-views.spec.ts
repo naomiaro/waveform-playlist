@@ -55,8 +55,13 @@ async function readFollow(page: Page) {
   );
 }
 
-/** Fraction of a canvas's pixels that are bright (a drawn spectrogram, not an empty one). */
-async function brightFraction(page: Page, view: string, rowHeight: number): Promise<number> {
+/**
+ * Number of distinct colours in a canvas of the view, each channel cut to 16
+ * levels. A drawn spectrogram has dozens; a canvas left undrawn shows the
+ * one background colour behind it (black in view 2, the track background in
+ * view 1), so brightness alone cannot tell the two apart.
+ */
+async function colourCount(page: Page, view: string, rowHeight: number): Promise<number> {
   const canvases = page.locator(`${view} [data-scroll-container] canvas`);
   const index = await canvases.evaluateAll(
     (list, height) =>
@@ -75,11 +80,11 @@ async function brightFraction(page: Page, view: string, rowHeight: number): Prom
     const ctx = canvas.getContext('2d')!;
     ctx.drawImage(img, 0, 0);
     const data = ctx.getImageData(0, 0, img.width, img.height).data;
-    let bright = 0;
+    const colours = new Set<number>();
     for (let i = 0; i < data.length; i += 4) {
-      if (data[i] + data[i + 1] + data[i + 2] > 200) bright++;
+      colours.add(((data[i] >> 4) << 8) | ((data[i + 1] >> 4) << 4) | (data[i + 2] >> 4));
     }
-    return bright / (data.length / 4);
+    return colours.size;
   }, shot);
 }
 
@@ -153,8 +158,8 @@ test.describe('Multiple views under one provider', { tag: '@react' }, () => {
       await open(page, baseURL);
       // Row heights: 100 in view 1, 50 in view 2.
       await expect(async () => {
-        expect(await brightFraction(page, COMPOSED, 100)).toBeGreaterThan(0.05);
-        expect(await brightFraction(page, HAND_BUILT, 50)).toBeGreaterThan(0.05);
+        expect(await colourCount(page, COMPOSED, 100)).toBeGreaterThan(20);
+        expect(await colourCount(page, HAND_BUILT, 50)).toBeGreaterThan(20);
       }).toPass({ timeout: 30000 });
     }
   );
