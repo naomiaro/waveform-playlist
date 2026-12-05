@@ -236,6 +236,11 @@ export abstract class TrackSliderElement extends TrackControlElement {
     return (this._key === 'volume' ? strings.formatVolumeText : strings.formatPanText)(value);
   }
 
+  protected updated(changed: PropertyValues): void {
+    super.updated(changed);
+    this._setState('unavailable', !this._writable);
+  }
+
   render() {
     const state = this._state;
     const value = state ? state.mix[this._key] : this._rest;

@@ -1,4 +1,5 @@
 import { html, css, nothing } from 'lit';
+import type { PropertyValues } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { DawTransportButton } from './daw-transport-button';
 import { warnNoTargetOnce, warnUnsupportedOnce } from '../utils/transport-capability';
@@ -49,7 +50,9 @@ export class DawRecordButtonElement extends DawTransportButton {
     this._cleanupListeners();
   }
 
-  protected override updated() {
+  protected override updated(changed: PropertyValues) {
+    // The base sets :state(unavailable) (#726).
+    super.updated(changed);
     // Re-resolve on every render (pointerenter triggers one via the base
     // class) — a target that upgrades/appears after the one-shot
     // connectedCallback rAF would otherwise never get the recording-state
@@ -82,7 +85,7 @@ export class DawRecordButtonElement extends DawTransportButton {
     return html`
       <button
         part="button"
-        aria-disabled=${this.targetSupported ? nothing : 'true'}
+        aria-disabled=${this._unavailable ? 'true' : nothing}
         ?data-recording=${this._isRecording}
         @click=${this._onClick}
       >
@@ -95,7 +98,7 @@ export class DawRecordButtonElement extends DawTransportButton {
     // Unavailable (a target that cannot record, such as <daw-player>): the
     // button keeps focus (`aria-disabled`, #726), so the press is ignored
     // here, explained once, and its click stops at the button.
-    if (!this.targetSupported) {
+    if (this._unavailable) {
       event.stopPropagation();
       warnUnsupportedOnce(this, DawRecordButtonElement.requiredTargetMethods);
       return;

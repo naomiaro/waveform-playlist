@@ -6,18 +6,12 @@
  */
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach, beforeEach } from 'vitest';
 import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
-import { unavailable } from './helpers/unavailable';
+import { installCustomStates, unavailable } from './helpers/unavailable';
 
-const states = new WeakMap<HTMLElement, Set<string>>();
-const proto = HTMLElement.prototype as unknown as { attachInternals?: () => unknown };
-const original = proto.attachInternals;
+let customStates: ReturnType<typeof installCustomStates>;
 
 beforeAll(async () => {
-  proto.attachInternals = function (this: HTMLElement) {
-    const set = new Set<string>();
-    states.set(this, set);
-    return { states: set };
-  };
+  customStates = installCustomStates();
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
   await import('../elements/daw-clip');
@@ -26,7 +20,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
-  proto.attachInternals = original;
+  customStates.restore();
 });
 
 beforeEach(() => {
@@ -323,7 +317,7 @@ describe.each(KINDS)('<$tag>', ({ tag, field, key, english, initial, a, b }) => 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const el = await slider(tag);
     expect(unavailable(input(el))).toBe(true);
-    expect(states.get(el)?.has('unlinked')).toBe(true);
+    expect(customStates.hasState(el, 'unlinked')).toBe(true);
     expect(warn).not.toHaveBeenCalled();
   });
 });
@@ -376,7 +370,7 @@ describe('the English readouts', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await kickEditor();
     const el = await slider('daw-volume-slider');
-    expect(states.get(el)?.has('unlinked')).toBe(true);
+    expect(customStates.hasState(el, 'unlinked')).toBe(true);
     expect(unavailable(input(el))).toBe(true);
     expect(warn).not.toHaveBeenCalled();
   });

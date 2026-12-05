@@ -1,9 +1,15 @@
-import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
-import { unavailable } from './helpers/unavailable';
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
+import { installCustomStates, unavailable } from './helpers/unavailable';
+
+let customStates: ReturnType<typeof installCustomStates>;
 
 beforeAll(async () => {
+  customStates = installCustomStates();
   await import('../elements/daw-record-button');
   await import('../elements/daw-transport');
+});
+afterAll(() => {
+  customStates.restore();
 });
 
 describe('DawRecordButtonElement', () => {

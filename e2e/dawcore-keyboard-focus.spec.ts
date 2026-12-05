@@ -101,9 +101,16 @@ test.describe('dawcore shortcuts and focused shadow-DOM controls', TAGS, () => {
   test('Stop keeps focus once it is unavailable, and Space then plays', async ({ page }) => {
     const stop = page.locator('daw-stop-button button');
     await expect(stop).toHaveAttribute('aria-disabled', 'true');
+    // A page styles the unavailable control through the host's state: CSS
+    // takes no attribute selector after ::part().
+    await page.addStyleTag({
+      content: 'daw-stop-button:state(unavailable)::part(button) { color: rgb(1, 2, 3); }',
+    });
+    await expect(stop).toHaveCSS('color', 'rgb(1, 2, 3)');
     await page.locator('daw-play-pause-button button').click();
     await expect.poll(() => isPlaying(page), { timeout: 10000 }).toBe(true);
     await expect(stop).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(stop).not.toHaveCSS('color', 'rgb(1, 2, 3)');
 
     await stop.click();
     await expect.poll(() => isPlaying(page)).toBe(false);

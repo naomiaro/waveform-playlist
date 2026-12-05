@@ -13,7 +13,7 @@
  * keeps focus (#726).
  */
 import { LitElement, html, css, nothing } from 'lit';
-import type { CSSResultGroup } from 'lit';
+import type { CSSResultGroup, PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { TrackLinkedElement } from './track-linked-element';
 import type { ResolvedTrackControlStrings } from './track-control-strings';
@@ -91,6 +91,11 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
     if (e.type !== this._actionEvent) return;
     this._act(e);
   };
+
+  protected updated(changed: PropertyValues): void {
+    super.updated(changed);
+    this._setState('unavailable', !this._isEnabled);
+  }
 
   render() {
     const name =

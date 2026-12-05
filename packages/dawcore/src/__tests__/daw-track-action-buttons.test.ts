@@ -7,18 +7,12 @@ import { describe, it, expect, vi, beforeAll, afterAll, afterEach, beforeEach } 
 import { createArrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
 import { makeFakeAdapter, mountEditor, stubTrackRowRects, tick } from './helpers/editor-harness';
-import { unavailable } from './helpers/unavailable';
+import { installCustomStates, unavailable } from './helpers/unavailable';
 
-const states = new WeakMap<HTMLElement, Set<string>>();
-const proto = HTMLElement.prototype as unknown as { attachInternals?: () => unknown };
-const original = proto.attachInternals;
+let customStates: ReturnType<typeof installCustomStates>;
 
 beforeAll(async () => {
-  proto.attachInternals = function (this: HTMLElement) {
-    const set = new Set<string>();
-    states.set(this, set);
-    return { states: set };
-  };
+  customStates = installCustomStates();
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
   await import('../elements/daw-clip');
@@ -28,7 +22,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
-  proto.attachInternals = original;
+  customStates.restore();
 });
 
 beforeEach(() => {
@@ -62,7 +56,7 @@ async function place(el: Any, parent: Node = document.body): Promise<Any> {
 }
 
 const inner = (el: Any): HTMLButtonElement => el.shadowRoot.querySelector('button');
-const hasState = (el: Any, name: string) => states.get(el)?.has(name) ?? false;
+const hasState = (el: Any, name: string) => customStates.hasState(el, name);
 
 async function redrawn(el: Any): Promise<void> {
   await tick(2);

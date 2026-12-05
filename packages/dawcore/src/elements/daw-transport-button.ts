@@ -1,4 +1,5 @@
 import { LitElement, css } from 'lit';
+import type { PropertyValues } from 'lit';
 import {
   resolveTransportTarget,
   targetSupports,
@@ -6,6 +7,7 @@ import {
   warnNoTargetOnce,
   warnUnsupportedOnce,
 } from '../utils/transport-capability';
+import { setCustomState } from '../interactions/element-links';
 
 /**
  * Base class for transport button elements.
@@ -40,6 +42,24 @@ export class DawTransportButton extends LitElement {
     const target = this.target;
     if (targetUndetermined(target)) return true;
     return targetSupports(target, required);
+  }
+
+  /**
+   * True while the control is unavailable: its inner button carries
+   * `aria-disabled="true"` and the host `:state(unavailable)` (#726; CSS takes
+   * no attribute selector after `::part()`). By default, a target without the
+   * required methods.
+   */
+  protected get _unavailable(): boolean {
+    return !this.targetSupported;
+  }
+
+  // Guarded: happy-dom and older browsers have no attachInternals.
+  private _internals: ElementInternals | null = this.attachInternals?.() ?? null;
+
+  protected updated(changed: PropertyValues): void {
+    super.updated(changed);
+    setCustomState(this._internals, 'unavailable', this._unavailable);
   }
 
   /** The host's capability listeners, one controller per connection. */

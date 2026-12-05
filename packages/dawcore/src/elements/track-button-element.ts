@@ -77,6 +77,7 @@ export abstract class TrackButtonElement extends TrackControlElement {
     super.updated(changed);
     const state = this._state;
     this._setState('pressed', state !== null && this._pressed(state));
+    this._setState('unavailable', this._unavailable);
   }
 
   render() {

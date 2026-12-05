@@ -13,7 +13,7 @@ import { TransportStateController } from '../controllers/transport-state-control
 export class DawStopButtonElement extends DawTransportButton {
   private readonly _transport = new TransportStateController(this, () => this.target);
 
-  private get _unavailable(): boolean {
+  protected override get _unavailable(): boolean {
     const { phase, recording } = this._transport.state;
     return phase === 'stopped' && !recording;
   }

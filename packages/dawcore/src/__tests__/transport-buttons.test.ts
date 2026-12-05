@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
 import { probeListeners } from './helpers/listener-probe';
+import { installCustomStates, unavailable } from './helpers/unavailable';
 
 // A test that fails before its own cleanup() must not leave a second
 // #test-editor for the next test's <daw-transport for> to resolve to.
@@ -7,11 +8,17 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
+let customStates: ReturnType<typeof installCustomStates>;
+
 beforeAll(async () => {
+  customStates = installCustomStates();
   await import('../elements/daw-transport');
   await import('../elements/daw-play-pause-button');
   await import('../elements/daw-stop-button');
   await import('../elements/daw-record-button');
+});
+afterAll(() => {
+  customStates.restore();
 });
 
 /**
@@ -32,7 +39,7 @@ function createTransport() {
   editor.isRecording = false;
   editor.isRecordingPaused = false;
   // Simulate the editor's togglePauseRecording: dispatches the matching
-  // event so daw-pause-button can sync its data-paused visual state.
+  // event so <daw-play-pause-button> can name its press (a paused take shows Play).
   editor.togglePauseRecording = vi.fn(() => {
     if (editor.isRecordingPaused) {
       editor.isRecordingPaused = false;
@@ -193,6 +200,7 @@ describe('Play/Pause button (#726)', () => {
     await settle();
     expect(inner(toggleBtn).disabled).toBe(false);
     expect(inner(toggleBtn).hasAttribute('aria-disabled')).toBe(false);
+    expect(customStates.hasState(toggleBtn, 'unavailable')).toBe(false);
     cleanup(editor, transport);
   });
 
@@ -275,7 +283,7 @@ describe('Stop button', () => {
   it('is unavailable while stopped, available while playing and while paused (#726)', async () => {
     const { editor, transport, stopBtn } = createTransport();
     await settle();
-    const off = () => inner(stopBtn).getAttribute('aria-disabled') === 'true';
+    const off = () => unavailable(inner(stopBtn));
     expect(off()).toBe(true);
     expect(inner(stopBtn).disabled).toBe(false);
 
@@ -310,7 +318,7 @@ describe('Stop button', () => {
     await settle();
     fire(editor, 'daw-pause');
     await settle();
-    expect(inner(stopBtn).getAttribute('aria-disabled')).toBe('true');
+    expect(unavailable(inner(stopBtn))).toBe(true);
     cleanup(editor, transport);
   });
 
@@ -398,7 +406,7 @@ describe('the state a control keeps across a reconnect and a target swap (#726)'
   it('a reconnect while paused keeps Stop available; a swap to a stopped editor makes it unavailable', async () => {
     const { editor, transport, stopBtn } = createTransport();
     await settle();
-    const off = () => inner(stopBtn).getAttribute('aria-disabled') === 'true';
+    const off = () => unavailable(inner(stopBtn));
     fire(editor, 'daw-play');
     fire(editor, 'daw-pause');
     await settle();
