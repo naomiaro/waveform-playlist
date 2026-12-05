@@ -398,17 +398,17 @@ export class TrackAnnotations extends TrackFlush {
   }
 
   /**
-   * A moved element enters with its stored values; when those break a rule here and
-   * its pending sets (in the old track, or handed over here) make it fit, it enters
-   * with them: only the page's state at the end of the task counts. The sets are
-   * then handed over as usual and change nothing more.
+   * At the end of the task (the judgement), a moved element whose stored values
+   * break a rule here enters with its pending sets in the old track when those make
+   * it fit: the page's state at the end of the task decides. The sets are then
+   * handed over as usual and change nothing more.
    */
   protected override entryValues(
     el: AnnotationChild,
     data: AnnotationData,
-    from: TrackAnnotations | null
+    from: TrackAnnotations
   ): AnnotationData {
-    const pending = (from ?? this).pendingRequests.get(el);
+    const pending = from.pendingRequests.get(el);
     if (!pending) return data;
     const others = this.store.getAnnotations().filter((a) => a.id !== data.id);
     if (annotationEntryProblem(others, data) === null) return data;

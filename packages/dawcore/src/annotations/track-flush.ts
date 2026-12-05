@@ -294,7 +294,10 @@ export abstract class TrackFlush {
       current,
       links: new Map([...this.links.map].filter(([el]) => !moveOuts.includes(el))),
       children: views,
-      carried: this.carriedFor(views.map((v) => v.element)),
+      carried: this.carriedFor(
+        views.map((v) => v.element),
+        mode
+      ),
       detached: this.detached,
       mode,
     });
@@ -371,33 +374,39 @@ export abstract class TrackFlush {
   }
 
   /** Values an unlinked child brings: a live annotation elsewhere (a move), else a stash. */
-  private carriedFor(children: readonly AnnotationChild[]): Map<AnnotationChild, Carried> {
+  private carriedFor(
+    children: readonly AnnotationChild[],
+    mode: Mode
+  ): Map<AnnotationChild, Carried> {
     const carried = new Map<AnnotationChild, Carried>();
     for (const el of children) {
       if (this.links.idOf(el) !== undefined) continue;
       const from = linkOwners.get(el);
       const data = from && from !== this.self ? from.peek(el) : null;
       const stash = stashOf(el);
-      if (data)
-        carried.set(el, { data: this.entryValues(el, data, from ?? null), wasSelected: false });
-      else if (stash) {
+      if (data && from) {
+        // At the end of the task the page's sets may decide the entry (`entryValues`);
+        // before it, a move that does not fit waits with its stored values.
+        const values = mode === 'judge' ? this.entryValues(el, data, from) : data;
+        carried.set(el, { data: values, wasSelected: false });
+      } else if (stash) {
         // The removal stash: a return to the same track selects again.
         const values = stashValues(el, stash);
         const wasSelected = stash.owner === this.self && values.wasSelected;
-        carried.set(el, { data: this.entryValues(el, values.data, null), wasSelected });
+        carried.set(el, { data: values.data, wasSelected });
       }
     }
     return carried;
   }
 
   /**
-   * The values an element that moved here enters with: what its old track holds
-   * (`from`; null for a stash). A hook for what the old track still keeps for it.
+   * The values an element that moved here enters with at the end of the task: what
+   * its old track holds (`from`). A hook for what the old track still keeps for it.
    */
   protected entryValues(
     _el: AnnotationChild,
     data: AnnotationData,
-    _from: TrackAnnotations | null
+    _from: TrackAnnotations
   ): AnnotationData {
     return data;
   }

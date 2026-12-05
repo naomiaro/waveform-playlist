@@ -1663,7 +1663,7 @@ A detached element does not enter by itself when the id becomes free: remove it 
 | changes a live element's text or `id` | A request: the text becomes the annotation's `lines`; an `id` change re-keys the annotation, and several re-keys of one task are judged together |
 | removes a live element | Its annotation leaves the store (a pending or detached element changes no store) |
 | moves a live element within its track | Nothing |
-| moves a live element into another `<daw-annotation-track>` | The annotation moves with its live values; refused when the id is held there or the annotation would break a rule of that list: the annotation is dropped from the old track and the element is detached in the new one (a refused `<daw-clip>` move leaves the clip live) |
+| moves a live element into another `<daw-annotation-track>` | The annotation moves with the values its track holds; its waiting sets go along as sets, judged there (refused alone, or, when its times do not fit there and the sets make them fit at the end of the task, it enters with them); refused when the id is held there or the annotation, with its sets, would break a rule of that list: the annotation is dropped from the old track and the element is detached in the new one (a refused `<daw-clip>` move leaves the clip live) |
 | removes an element and puts it back in a later task | It enters from its declaration (a move inside one task keeps the edits) |
 | removes or reparents the `<daw-annotation-track>` | The track keeps its store and still sees its children change; its lane leaves and returns with it |
 | serialises the markup (`cloneNode`, `outerHTML`, `innerHTML`) | The declaration, not the edits: save from `track.annotations` |

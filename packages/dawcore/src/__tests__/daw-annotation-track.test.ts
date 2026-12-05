@@ -898,6 +898,63 @@ describe('<daw-annotation-track>: page sets on live annotations are judged toget
     expect(results).toEqual([expected('set, then move'), expected('move, then set')]);
   });
 
+  it('a moved annotation is judged on the page state at the end of the task, whatever the order of the steps', async () => {
+    const orders = [
+      ['remove x', 'add y', 'move b'],
+      ['add y', 'move b', 'remove x'],
+      ['move b', 'remove x', 'add y'],
+    ];
+    const results: unknown[] = [];
+    for (const order of orders) {
+      document.body.innerHTML = '';
+      warn.mockClear();
+      host = make(
+        '<daw-annotation id="a" start="0" end="1">A</daw-annotation>' +
+          '<daw-annotation id="b" start="1" end="2">B</daw-annotation>'
+      );
+      const other = make('<daw-annotation id="x" start="1.5" end="3">X</daw-annotation>');
+      await flush();
+      const b = host.querySelector('#b') as Probe;
+      const x = other.querySelector('#x') as Probe;
+      b.start = 5;
+      b.end = 6;
+      for (const step of order) {
+        if (step === 'remove x') x.remove();
+        else if (step === 'move b') other.appendChild(b);
+        else
+          other.insertAdjacentHTML(
+            'afterbegin',
+            '<daw-annotation id="y" start="5.5" end="6.5">Y</daw-annotation>'
+          );
+      }
+      await flush();
+      await flush();
+      results.push([other.annotations.map((v) => [v.id, v.start, v.end]), warn.mock.calls.length]);
+    }
+    // y comes first in the DOM and fits; b's set then breaks a rule and is refused alone.
+    const expected = [
+      [
+        ['b', 1, 2],
+        ['y', 5.5, 6.5],
+      ],
+      1,
+    ];
+    expect(results).toEqual([expected, expected, expected]);
+  });
+
+  it('a moved annotation does not enter with a value the page held only in the middle of the task', async () => {
+    const other = make('<daw-annotation id="x" start="1.5" end="3">X</daw-annotation>');
+    await flush();
+    const [, b] = els();
+    b.end = 1.25;
+    other.appendChild(b);
+    b.end = 1.75; // 1–1.75 overlaps x at the end of the task
+    await flush();
+    await flush();
+    expect(other.annotations.map((v) => v.id)).toEqual(['x']);
+    expect(warn).toHaveBeenCalled();
+  });
+
   it('a key edit on the old track while a move waits does not judge the moving element there', async () => {
     const other = make('<daw-annotation id="b" start="5" end="6">B1</daw-annotation>');
     host.editable = true;
