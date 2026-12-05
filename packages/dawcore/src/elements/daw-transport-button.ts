@@ -74,8 +74,10 @@ export class DawTransportButton extends LitElement {
     // pointer, before its click (which the control ignores) lands.
     this.addEventListener('pointerdown', this._onCapabilityPointerDown, { signal });
     // A target that became resolvable since the last render should
-    // re-evaluate before the click lands.
+    // re-evaluate before the click lands; focus does the same for a keyboard
+    // user, who brings no pointer (#726).
     this.addEventListener('pointerenter', this._onCapabilityPointerEnter, { signal });
+    this.addEventListener('focusin', this._onCapabilityPointerEnter, { signal });
     // The transport `for` id resolves after connect (target may upgrade
     // later) — re-render once it's resolvable so disabled state is accurate.
     requestAnimationFrame(() => {

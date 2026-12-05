@@ -148,6 +148,56 @@ describe('DawPlayerElement — playback wiring', () => {
     expect(el.isPaused).toBe(false);
   });
 
+  it.each([
+    ['playing', false],
+    ['paused', true],
+  ])(
+    'a reparent while %s: one daw-stop, then neither playing nor paused (#726)',
+    async (_label, pause) => {
+      const el = loaded();
+      await el.updateComplete;
+      const audio = el.audioElement! as unknown as MockAudio;
+      el.play();
+      audio.dispatchEvent(new Event('play'));
+      if (pause) {
+        el.pause();
+        audio.dispatchEvent(new Event('pause'));
+      }
+      const stops = vi.fn();
+      el.addEventListener('daw-stop', stops);
+      el.remove();
+      document.body.appendChild(el);
+      await el.updateComplete;
+      expect(stops).toHaveBeenCalledTimes(1);
+      expect(el.isPlaying).toBe(false);
+      expect(el.isPaused).toBe(false);
+    }
+  );
+
+  it('a removal while paused sends daw-stop; a removal after stop() sends nothing (#726)', async () => {
+    const el = loaded();
+    await el.updateComplete;
+    const audio = el.audioElement! as unknown as MockAudio;
+    const stops = vi.fn();
+    el.addEventListener('daw-stop', stops);
+    el.play();
+    audio.dispatchEvent(new Event('play'));
+    el.pause();
+    audio.dispatchEvent(new Event('pause'));
+    el.remove();
+    expect(stops).toHaveBeenCalledTimes(1);
+
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const again = el.audioElement! as unknown as MockAudio;
+    el.play();
+    again.dispatchEvent(new Event('play'));
+    el.stop();
+    expect(stops).toHaveBeenCalledTimes(2);
+    el.remove();
+    expect(stops).toHaveBeenCalledTimes(2);
+  });
+
   it('play() after pause resumes from the paused position, not 0', async () => {
     const el = loaded();
     await el.updateComplete;

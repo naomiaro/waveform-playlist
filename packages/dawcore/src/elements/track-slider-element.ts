@@ -145,22 +145,21 @@ export abstract class TrackSliderElement extends TrackControlElement {
    * Unlinked: the range carries `aria-disabled="true"` and keeps focus
    * (#726), so the element stops what would move it: the keys a range takes
    * (`keydown`, default prevented), a pointer starting a drag (`pointerdown`
-   * and `mousedown`, default prevented), and any `input` that still arrives
-   * is drawn back to the shown value.
+   * and `mousedown`, default prevented; the range is focused here, since a
+   * prevented `mousedown` would also keep focus from it), and any `input`
+   * that still arrives is drawn back to the shown value (`_update` refuses it).
    */
   private _onKeyDown = (e: KeyboardEvent) => {
     if (!this._writable && RANGE_KEYS.has(e.key)) e.preventDefault();
   };
 
   private _onPress = (e: Event) => {
-    if (!this._writable) e.preventDefault();
+    if (this._writable) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLInputElement).focus();
   };
 
   private _onInput = (e: Event) => {
-    if (!this._writable) {
-      this.requestUpdate();
-      return;
-    }
     const value = Number((e.target as HTMLInputElement).value);
     if (Number.isFinite(value)) this._update({ [this._key]: value }, this._gesture.id);
     // A refused change must not stay on the input: draw the stored value (live()).

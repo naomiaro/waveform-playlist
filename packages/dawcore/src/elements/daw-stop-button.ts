@@ -31,6 +31,10 @@ export class DawStopButtonElement extends DawTransportButton {
   }
 
   private _onClick(event: Event) {
+    // The target may have been swapped since the last render (a replaced
+    // editor, a new `for`), and a key press brings no pointerenter: follow
+    // it before deciding (#726).
+    this._transport.sync();
     if (this._unavailable) {
       event.stopPropagation();
       return;

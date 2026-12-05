@@ -245,6 +245,33 @@ describe('Play/Pause button (#726)', () => {
     cleanup(editor, transport);
   });
 
+  it("a press reads the target's getters: a target playing with no event sent is paused (#726)", async () => {
+    const { editor, transport, toggleBtn } = createTransport();
+    await settle();
+    editor.isPlaying = true;
+    inner(toggleBtn).click();
+    expect(editor.pause).toHaveBeenCalledTimes(1);
+    expect(editor.play).not.toHaveBeenCalled();
+    cleanup(editor, transport);
+  });
+
+  it('a press follows a swapped target first: one without getters is read as stopped and played (#726)', async () => {
+    const { editor, transport, toggleBtn } = createTransport();
+    await settle();
+    fire(editor, 'daw-play');
+    await settle();
+    const other = document.createElement('div') as any;
+    other.id = 'other-editor';
+    other.play = vi.fn();
+    other.pause = vi.fn();
+    document.body.appendChild(other);
+    transport.setAttribute('for', 'other-editor');
+    inner(toggleBtn).click();
+    expect(other.play).toHaveBeenCalledTimes(1);
+    expect(other.pause).not.toHaveBeenCalled();
+    cleanup(editor, other, transport);
+  });
+
   it('a pause announced while stopped leaves it saying Play; the end of audio stops it', async () => {
     const { editor, transport, toggleBtn } = createTransport();
     await settle();
@@ -328,6 +355,36 @@ describe('Stop button', () => {
     fireRecordingStart(editor);
     await settle();
     expect(inner(stopBtn).hasAttribute('aria-disabled')).toBe(false);
+    cleanup(editor, transport);
+  });
+
+  it('a recording that fails ends it: unavailable again with no playback (#726)', async () => {
+    const { editor, transport, stopBtn } = createTransport();
+    await settle();
+    fireRecordingStart(editor);
+    await settle();
+    expect(unavailable(inner(stopBtn))).toBe(false);
+    fireRecordingError(editor);
+    await settle();
+    expect(unavailable(inner(stopBtn))).toBe(true);
+    cleanup(editor, transport);
+  });
+
+  it('starts from the target: a target already recording makes it available (#726)', async () => {
+    const editor = Object.assign(document.createElement('div'), {
+      isPlaying: false,
+      isPaused: false,
+      isRecording: true,
+    });
+    editor.id = 'recording-editor';
+    document.body.appendChild(editor);
+    const transport = document.createElement('daw-transport');
+    transport.setAttribute('for', 'recording-editor');
+    document.body.appendChild(transport);
+    const stopBtn = document.createElement('daw-stop-button');
+    transport.append(stopBtn);
+    await settle();
+    expect(unavailable(inner(stopBtn))).toBe(false);
     cleanup(editor, transport);
   });
 
@@ -467,6 +524,114 @@ describe('the state a control keeps across a reconnect and a target swap (#726)'
   });
 });
 
+describe('a control whose target was swapped follows it without a render (#726 review)', () => {
+  function duckEditor(id: string) {
+    const el = document.createElement('div') as any;
+    el.id = id;
+    el.isPlaying = false;
+    el.isPaused = false;
+    el.isRecording = false;
+    el.stop = vi.fn();
+    return el;
+  }
+
+  it('an editor replaced by one with the same id that plays: a click on Stop (no pointer first) stops it', async () => {
+    const { editor, transport, stopBtn } = createTransport();
+    await settle();
+    expect(unavailable(inner(stopBtn))).toBe(true);
+    editor.remove();
+    const replacement = duckEditor('test-editor');
+    document.body.prepend(replacement);
+    fire(replacement, 'daw-play');
+    await settle();
+    // Enter or Space on the focused inner button is a click with no
+    // pointerenter before it.
+    inner(stopBtn).click();
+    expect(replacement.stop).toHaveBeenCalledTimes(1);
+    cleanup(replacement, transport);
+  });
+
+  it('<daw-transport for> moved to a playing editor: a click on Stop stops it', async () => {
+    const { editor, transport, stopBtn } = createTransport();
+    await settle();
+    const other = duckEditor('other-editor');
+    other.isPlaying = true;
+    document.body.appendChild(other);
+    transport.setAttribute('for', 'other-editor');
+    inner(stopBtn).click();
+    expect(other.stop).toHaveBeenCalledTimes(1);
+    expect(editor.stop).not.toHaveBeenCalled();
+    cleanup(editor, other, transport);
+  });
+
+  it('focus on a control renders it again: a keyboard user sees the swapped target', async () => {
+    const { editor, transport, stopBtn, toggleBtn } = createTransport();
+    await settle();
+    const other = duckEditor('other-editor');
+    other.isPlaying = true;
+    document.body.appendChild(other);
+    transport.setAttribute('for', 'other-editor');
+    expect(unavailable(inner(stopBtn))).toBe(true);
+    expect(label(toggleBtn)).toBe('Play');
+    inner(stopBtn).dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));
+    inner(toggleBtn).dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));
+    await stopBtn.updateComplete;
+    await toggleBtn.updateComplete;
+    expect(unavailable(inner(stopBtn))).toBe(false);
+    expect(label(toggleBtn)).toBe('Pause');
+    cleanup(editor, other, transport);
+  });
+
+  it("a swap through no target (A, none, B) is a swap: B without getters does not inherit A's pause", async () => {
+    const a = Object.assign(document.createElement('div'), { isPlaying: false });
+    a.id = 'a-editor';
+    document.body.appendChild(a);
+    const transport = document.createElement('daw-transport');
+    transport.setAttribute('for', 'a-editor');
+    document.body.appendChild(transport);
+    const stopBtn = document.createElement('daw-stop-button') as any;
+    transport.append(stopBtn);
+    await settle();
+    fire(a, 'daw-play');
+    fire(a, 'daw-pause');
+    await stopBtn.updateComplete;
+    expect(unavailable(inner(stopBtn))).toBe(false);
+
+    transport.setAttribute('for', 'nowhere');
+    stopBtn.requestUpdate();
+    await stopBtn.updateComplete;
+
+    const b = Object.assign(document.createElement('div'), { isPlaying: false });
+    b.id = 'b-editor';
+    document.body.appendChild(b);
+    transport.setAttribute('for', 'b-editor');
+    stopBtn.requestUpdate();
+    await stopBtn.updateComplete;
+    await stopBtn.updateComplete;
+    expect(unavailable(inner(stopBtn))).toBe(true);
+    cleanup(a, b, transport);
+  });
+
+  it('a reconnect of the control to the same target through a disconnect still keeps its pause', async () => {
+    const a = Object.assign(document.createElement('div'), { isPlaying: false });
+    a.id = 'a-editor';
+    document.body.appendChild(a);
+    const transport = document.createElement('daw-transport');
+    transport.setAttribute('for', 'a-editor');
+    document.body.appendChild(transport);
+    const stopBtn = document.createElement('daw-stop-button') as any;
+    transport.append(stopBtn);
+    await settle();
+    fire(a, 'daw-play');
+    fire(a, 'daw-pause');
+    stopBtn.remove();
+    transport.append(stopBtn);
+    await settle();
+    expect(unavailable(inner(stopBtn))).toBe(false);
+    cleanup(a, transport);
+  });
+});
+
 describe('late-upgrading target wiring (audit wave 4)', () => {
   it('the toggle routes to togglePauseRecording for a late-appearing editor', async () => {
     const transport = document.createElement('daw-transport') as any;
@@ -551,12 +716,13 @@ describe('listener lifetimes (D8, #848)', () => {
     made.push(transport);
     const button = document.createElement('daw-stop-button');
     const probe = probeListeners(button);
+    // pointerdown, pointerenter and focusin.
     transport.appendChild(button);
-    expect(probe.live()).toBe(2);
+    expect(probe.live()).toBe(3);
     button.remove();
     expect(probe.live()).toBe(0);
     transport.appendChild(button);
-    expect(probe.live()).toBe(2);
+    expect(probe.live()).toBe(3);
     button.remove();
     expect(probe.live()).toBe(0);
   });

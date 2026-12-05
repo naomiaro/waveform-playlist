@@ -297,6 +297,18 @@ describe.each(KINDS)('<$tag>', ({ tag, field, key, english, initial, a, b }) => 
     expect(range.value).toBe(shown);
   });
 
+  it('unlinked: a press still focuses the range, as on an aria-disabled button (#726)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const el = await slider(tag);
+    const range = input(el);
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    range.dispatchEvent(press);
+    // Prevented (no drag), and so the browser would not focus it: the
+    // element does.
+    expect(press.defaultPrevented).toBe(true);
+    expect(el.shadowRoot!.activeElement).toBe(range);
+  });
+
   it('linked: the keys and a pointer press are left to the range', async () => {
     await kickEditor();
     const el = await slider(tag, { for: 'kick' });

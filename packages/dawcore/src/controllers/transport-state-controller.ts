@@ -28,9 +28,11 @@ interface TransportTarget extends HTMLElement {
  *   `daw-stop` and `daw-ended` (the player's end of audio) → stopped.
  * - The recording events set `recording` and `recordingPaused`.
  *
- * The target is resolved again after every render of the host (`hostUpdated`)
- * and one frame after it connects: `<daw-transport for>` may resolve later, and
- * the editor may upgrade after the control (#573). A new target starts from its
+ * The target is resolved again after every render of the host (`hostUpdated`;
+ * `DawTransportButton` renders one frame after it connects, on `pointerenter`
+ * and on `focusin`: `<daw-transport for>` may resolve later, and the editor may
+ * upgrade after the control, #573), and by a control's press (`sync()`), which
+ * may come from a key with no render since a swap. A new target starts from its
  * own `isPlaying`, `isPaused`, `isRecording` and `isRecordingPaused`. A
  * duck-typed target without `isPaused` cannot say it is paused: a reconnect of
  * the control keeps "paused", a swap reads such a target as stopped.
@@ -38,6 +40,12 @@ interface TransportTarget extends HTMLElement {
 export class TransportStateController implements ReactiveController {
   private _state: TransportState = { phase: 'stopped', recording: false, recordingPaused: false };
   private _target: TransportTarget | null = null;
+  /**
+   * The last target attached to, kept across a gap with none and across a
+   * disconnect of the control: A, then none, then B is a swap; A, then a
+   * reconnect, then A again is not.
+   */
+  private _lastTarget: TransportTarget | null = null;
   private _listeners: AbortController | null = null;
 
   constructor(
@@ -49,13 +57,6 @@ export class TransportStateController implements ReactiveController {
 
   get state(): TransportState {
     return this._state;
-  }
-
-  hostConnected(): void {
-    requestAnimationFrame(() => {
-      if (!this._host.isConnected) return;
-      this.sync();
-    });
   }
 
   hostUpdated(): void {
@@ -72,10 +73,11 @@ export class TransportStateController implements ReactiveController {
   sync(): void {
     const target = this._resolveTarget() as TransportTarget | null;
     if (target === this._target) return;
-    const swapped = this._target !== null;
     this._detach();
     if (!target) return;
+    const swapped = this._lastTarget !== null && target !== this._lastTarget;
     this._target = target;
+    this._lastTarget = target;
     // The target's getters are the truth where it has them. Without them a
     // reconnect of the control keeps what it saw, a swap drops it (a replaced
     // editor never sends the events that would clear old state).

@@ -391,11 +391,18 @@ export class DawPlayerElement extends LitElement {
     this._engine.off('pause', this._onPause);
     this._engine.off('ended', this._onEnded);
     this._engine.off('error', this._onError);
+    // A player that was playing or paused stops with its engine, as any
+    // other stop: `daw-stop`, as `<daw-editor>` sends when it is removed or
+    // moved (#726). Its own listeners and the transport controls, which
+    // listen on it, hear it; a reconnect starts stopped, at 0.
+    const wasActive = this._playedSinceStop;
+    this._playedSinceStop = false;
     this._engine.dispose();
     this._engineDisposed = true;
     // The peaks fetch in flight is aborted; a reconnect fetches again.
     this._peaksFetch?.abort();
     this._peaksFetch = null;
+    if (wasActive) this._dispatch('daw-stop');
   }
 
   // --- Private event handlers (arrow fields for stable identity) ---

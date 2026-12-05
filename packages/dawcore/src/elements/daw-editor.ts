@@ -4165,6 +4165,24 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _disposeEngine() {
     const engine = this._engine;
     if (!engine) return;
+    // An engine that was playing or paused is stopped first, as any other
+    // stop: the cursor goes back to where the play began, and `daw-stop` is
+    // sent once, here (#726). The event is dispatched on the editor also when
+    // it is out of the page (a disconnect): its own listeners and the
+    // transport controls, which listen on it, hear it.
+    const wasActive = this._isPlaying || this._paused;
+    let failure: unknown = undefined;
+    if (wasActive) {
+      this._activePlayEndTime = null;
+      this._inConsumerStop = true;
+      try {
+        engine.stop();
+      } catch (err) {
+        failure = err;
+      } finally {
+        this._inConsumerStop = false;
+      }
+    }
     this._paused = false;
     // Let go of it whatever dispose() does: the engine attempts every step of
     // its teardown (the adapter's dispose included) and throws the first error
@@ -4172,7 +4190,19 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // would stop a later build (#934). The throw goes on to the caller, which
     // reports it.
     this._engine = null;
-    engine.dispose();
+    try {
+      engine.dispose();
+    } catch (err) {
+      if (failure === undefined) failure = err;
+    }
+    if (wasActive) {
+      // The engine's 'stop' handler rested the playhead; a stop that threw
+      // did not, and the engine is gone either way.
+      this._isPlaying = false;
+      if (failure !== undefined) this._stopPlayhead();
+      this.dispatchEvent(new CustomEvent('daw-stop', { bubbles: true, composed: true }));
+    }
+    if (failure !== undefined) throw failure;
   }
   // --- File Drop ---
   private _onDragOver = (e: DragEvent) => {
