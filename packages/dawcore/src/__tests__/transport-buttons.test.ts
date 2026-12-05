@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach, type Mock } from 'vitest';
 import { probeListeners } from './helpers/listener-probe';
 import { installCustomStates, unavailable } from './helpers/unavailable';
 
@@ -21,12 +21,33 @@ afterAll(() => {
   customStates.restore();
 });
 
+/** A plain element standing in for a transport target (a test sets the members it uses). */
+type FakeTarget = HTMLElement & {
+  play: Mock;
+  pause: Mock;
+  stop: Mock;
+  startRecording: Mock;
+  stopRecording: Mock;
+  pauseRecording: Mock;
+  resumeRecording: Mock;
+  togglePauseRecording: Mock;
+  recordingStream: unknown;
+  isPlaying: boolean;
+  isPaused: boolean;
+  isRecording: boolean;
+  isRecordingPaused: boolean;
+};
+
+function fakeTarget(): FakeTarget {
+  return document.createElement('div') as unknown as FakeTarget;
+}
+
 /**
  * Helper: create a mock editor target with transport wired up.
  * Returns the editor, transport, and all button elements.
  */
 function createTransport() {
-  const editor = document.createElement('div') as any;
+  const editor = fakeTarget();
   editor.id = 'test-editor';
   editor.play = vi.fn();
   editor.pause = vi.fn();
@@ -260,7 +281,7 @@ describe('Play/Pause button (#726)', () => {
     await settle();
     fire(editor, 'daw-play');
     await settle();
-    const other = document.createElement('div') as any;
+    const other = fakeTarget();
     other.id = 'other-editor';
     other.play = vi.fn();
     other.pause = vi.fn();
@@ -288,7 +309,7 @@ describe('Play/Pause button (#726)', () => {
   });
 
   it('starts from the target: a target already playing shows Pause', async () => {
-    const editor = document.createElement('div') as any;
+    const editor = fakeTarget();
     editor.id = 'already-playing';
     editor.isPlaying = true;
     editor.pause = vi.fn();
@@ -475,7 +496,7 @@ describe('the state a control keeps across a reconnect and a target swap (#726)'
     // No getter says "paused": a reconnect keeps it.
     expect(off()).toBe(false);
 
-    const other = document.createElement('div') as any;
+    const other = fakeTarget();
     other.id = 'other-editor';
     other.isPlaying = false;
     other.isRecording = false;
@@ -526,7 +547,7 @@ describe('the state a control keeps across a reconnect and a target swap (#726)'
 
 describe('a control whose target was swapped follows it without a render (#726 review)', () => {
   function duckEditor(id: string) {
-    const el = document.createElement('div') as any;
+    const el = fakeTarget();
     el.id = id;
     el.isPlaying = false;
     el.isPaused = false;
@@ -641,7 +662,7 @@ describe('late-upgrading target wiring (audit wave 4)', () => {
     transport.appendChild(pauseBtn);
     await new Promise((r) => setTimeout(r, 20));
 
-    const editor = document.createElement('div') as any;
+    const editor = fakeTarget();
     editor.id = 'late-editor-2';
     editor.pause = vi.fn();
     editor.togglePauseRecording = vi.fn();
