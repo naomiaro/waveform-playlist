@@ -39,10 +39,10 @@ export class DawMoveTrackButtonElement extends TrackActionButtonElement {
         padding: 2px 8px;
         text-align: center;
       }
-      button:hover {
+      button:hover:not([aria-disabled='true']) {
         background: rgba(255, 255, 255, 0.12);
       }
-      button:disabled {
+      button[aria-disabled='true'] {
         opacity: 0.3;
         cursor: default;
       }

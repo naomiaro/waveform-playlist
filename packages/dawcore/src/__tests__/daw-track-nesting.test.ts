@@ -8,6 +8,7 @@
  */
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach, beforeEach } from 'vitest';
 import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
+import { unavailable } from './helpers/unavailable';
 
 const states = new WeakMap<HTMLElement, Set<string>>();
 const proto = HTMLElement.prototype as unknown as { attachInternals?: () => unknown };
@@ -317,7 +318,7 @@ describe('where the walk goes', () => {
     const el = await place(make('daw-mute-button'), loose);
     expect(hasState(el, 'unlinked')).toBe(false);
     expect(inner(el).getAttribute('aria-pressed')).toBe('true');
-    expect(inner(el).disabled).toBe(true);
+    expect(unavailable(inner(el))).toBe(true);
   });
 
   it('moved out of the <daw-track>: unlinked', async () => {

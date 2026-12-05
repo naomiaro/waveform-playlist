@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
+import { unavailable } from './helpers/unavailable';
 
 beforeAll(async () => {
   await import('../elements/daw-record-button');
@@ -33,7 +34,7 @@ describe('DawRecordButtonElement', () => {
     await el.updateComplete;
 
     const button = el.shadowRoot?.querySelector('button');
-    expect(button?.disabled).toBe(false);
+    expect(unavailable(button)).toBe(false);
     document.body.removeChild(el);
   });
 });
@@ -68,7 +69,7 @@ describe('daw-record-button capability detection (#474 foundation)', () => {
     await nextFrame();
     await button.updateComplete;
     const inner = button.shadowRoot!.querySelector('button')!;
-    expect(inner.disabled).toBe(false);
+    expect(unavailable(inner)).toBe(false);
   });
 
   it('renders disabled against a target lacking the methods', async () => {
@@ -76,7 +77,19 @@ describe('daw-record-button capability detection (#474 foundation)', () => {
     await nextFrame();
     await button.updateComplete;
     const inner = button.shadowRoot!.querySelector('button')!;
-    expect(inner.disabled).toBe(true);
+    expect(unavailable(inner)).toBe(true);
+  });
+
+  it('against a target lacking the methods, a click starts nothing, warns, and reaches no parent (#726)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const button = mount(() => {});
+    await nextFrame();
+    await button.updateComplete;
+    const parentClicks = vi.fn();
+    document.querySelector('daw-transport')!.addEventListener('click', parentClicks);
+    button.shadowRoot!.querySelector('button')!.click();
+    expect(parentClicks).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it('warns once on first pointer interaction with an unsupported control', async () => {
@@ -102,7 +115,7 @@ describe('daw-record-button capability detection (#474 foundation)', () => {
     await button.updateComplete;
     const inner = button.shadowRoot!.querySelector('button')!;
     // Benefit of the doubt: no latching disabled while the target is missing.
-    expect(inner.disabled).toBe(false);
+    expect(unavailable(inner)).toBe(false);
 
     const startRecording = vi.fn();
     const late = document.createElement('div');
@@ -112,7 +125,7 @@ describe('daw-record-button capability detection (#474 foundation)', () => {
 
     button.dispatchEvent(new Event('pointerenter', { bubbles: true }));
     await button.updateComplete;
-    expect(inner.disabled).toBe(false);
+    expect(unavailable(inner)).toBe(false);
     inner.click();
     expect(startRecording).toHaveBeenCalled();
   });

@@ -1,18 +1,40 @@
-import { html } from 'lit';
+import { html, nothing } from 'lit';
 import { customElement } from 'lit/decorators.js';
 import { DawTransportButton } from './daw-transport-button';
+import { TransportStateController } from '../controllers/transport-state-controller';
 
+/**
+ * Stops playback, and a recording (#726: available while playing, while
+ * paused and during a recording). While stopped it is unavailable: the inner
+ * button gets `aria-disabled="true"`, keeps focus, ignores a press, and the
+ * click stops at it, as a disabled button's does.
+ */
 @customElement('daw-stop-button')
 export class DawStopButtonElement extends DawTransportButton {
+  private readonly _transport = new TransportStateController(this, () => this.target);
+
+  private get _unavailable(): boolean {
+    const { phase, recording } = this._transport.state;
+    return phase === 'stopped' && !recording;
+  }
+
   render() {
     return html`
-      <button part="button" @click=${this._onClick}>
+      <button
+        part="button"
+        aria-disabled=${this._unavailable ? 'true' : nothing}
+        @click=${this._onClick}
+      >
         <slot>Stop</slot>
       </button>
     `;
   }
 
-  private _onClick() {
+  private _onClick(event: Event) {
+    if (this._unavailable) {
+      event.stopPropagation();
+      return;
+    }
     const target = this.target;
     if (!target) {
       console.warn(

@@ -11,8 +11,9 @@ import {
  * Base class for transport button elements.
  * Finds target via closest <daw-transport>. Capability detection is
  * duck-typed (#474): subclasses declare requiredTargetMethods and render
- * `?disabled=${!this.targetSupported}`; targets lacking the methods get a
- * disabled control and a one-time console warning on interaction.
+ * `aria-disabled` from `!this.targetSupported`; targets lacking the methods
+ * get an unavailable control (it keeps focus and ignores a press, #726) and a
+ * one-time console warning on interaction.
  */
 export class DawTransportButton extends LitElement {
   /** Methods the transport target must implement for this control to be
@@ -49,8 +50,8 @@ export class DawTransportButton extends LitElement {
     this._capabilityListeners?.abort();
     this._capabilityListeners = new AbortController();
     const { signal } = this._capabilityListeners;
-    // Disabled inner buttons swallow clicks — listen on the host so an
-    // unsupported control still explains itself on first interaction.
+    // An unsupported control explains itself on the first press of a
+    // pointer, before its click (which the control ignores) lands.
     this.addEventListener('pointerdown', this._onCapabilityPointerDown, { signal });
     // A target that became resolvable since the last render should
     // re-evaluate before the click lands.
@@ -99,10 +100,11 @@ export class DawTransportButton extends LitElement {
       padding: 4px 8px;
       font: inherit;
     }
-    button:hover {
+    button:hover:not([aria-disabled='true']) {
       opacity: 0.8;
     }
-    button:disabled {
+    button:disabled,
+    button[aria-disabled='true'] {
       opacity: 0.4;
       cursor: default;
     }

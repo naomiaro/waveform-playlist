@@ -5,7 +5,7 @@
  * the `input` events of one drag or one key press, a held key included,
  * are one undo step.
  */
-import { html, css } from 'lit';
+import { html, css, nothing } from 'lit';
 import type { PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
@@ -16,6 +16,18 @@ import { DEFAULT_TRACK_CONTROL_STRINGS } from './track-control-strings';
 import { warnOnce } from '../utils/transport-capability';
 
 type Formatter = (value: number) => string;
+
+/** The keys a range input moves its value with. */
+const RANGE_KEYS = new Set([
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+  'Home',
+  'End',
+  'PageUp',
+  'PageDown',
+]);
 
 export abstract class TrackSliderElement extends TrackControlElement {
   protected abstract readonly _key: 'volume' | 'pan';
@@ -72,7 +84,7 @@ export abstract class TrackSliderElement extends TrackControlElement {
       background: transparent;
       cursor: pointer;
     }
-    input[type='range']:disabled {
+    input[type='range'][aria-disabled='true'] {
       opacity: 0.3;
       cursor: default;
     }
@@ -129,7 +141,26 @@ export abstract class TrackSliderElement extends TrackControlElement {
     this._detachGesture = range ? this._gesture.attach(range) : null;
   }
 
+  /**
+   * Unlinked: the range carries `aria-disabled="true"` and keeps focus
+   * (#726), so the element stops what would move it: the keys a range takes
+   * (`keydown`, default prevented), a pointer starting a drag (`pointerdown`
+   * and `mousedown`, default prevented), and any `input` that still arrives
+   * is drawn back to the shown value.
+   */
+  private _onKeyDown = (e: KeyboardEvent) => {
+    if (!this._writable && RANGE_KEYS.has(e.key)) e.preventDefault();
+  };
+
+  private _onPress = (e: Event) => {
+    if (!this._writable) e.preventDefault();
+  };
+
   private _onInput = (e: Event) => {
+    if (!this._writable) {
+      this.requestUpdate();
+      return;
+    }
     const value = Number((e.target as HTMLInputElement).value);
     if (Number.isFinite(value)) this._update({ [this._key]: value }, this._gesture.id);
     // A refused change must not stay on the input: draw the stored value (live()).
@@ -220,7 +251,10 @@ export abstract class TrackSliderElement extends TrackControlElement {
         .value=${live(String(value))}
         aria-label=${this._spokenName(this._key)}
         aria-valuetext=${this._valueText(value)}
-        ?disabled=${!this._writable}
+        aria-disabled=${this._writable ? nothing : 'true'}
+        @keydown=${this._onKeyDown}
+        @pointerdown=${this._onPress}
+        @mousedown=${this._onPress}
         @input=${this._onInput}
       />`;
   }

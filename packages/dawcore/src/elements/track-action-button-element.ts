@@ -8,9 +8,11 @@
  * One action path: `_act` is called from the inner button's event named by
  * `_actionEvent` (`click`, or `pointerdown` for the grip), after the enabled
  * state is read again at that moment (a click behind a redraw that has not
- * happened yet must not act on a track that is gone).
+ * happened yet must not act on a track that is gone). While not enabled the
+ * inner button carries `aria-disabled="true"` rather than `disabled`, so it
+ * keeps focus (#726).
  */
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, nothing } from 'lit';
 import type { CSSResultGroup } from 'lit';
 import { property } from 'lit/decorators.js';
 import { TrackLinkedElement } from './track-linked-element';
@@ -64,10 +66,10 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
         line-height: 1;
         opacity: 0.4;
       }
-      button:hover {
+      button:hover:not([aria-disabled='true']) {
         opacity: 1;
       }
-      button:disabled {
+      button[aria-disabled='true'] {
         opacity: 0.3;
         cursor: default;
       }
@@ -79,8 +81,14 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
   }
 
   private _on = (e: Event) => {
+    if (!this._isEnabled) {
+      // Unavailable (`aria-disabled`, #726): the press is ignored and its click
+      // stops here, as a disabled button's does (a disabled button's
+      // pointerdown still reaches the page, so that is left alone).
+      if (e.type === 'click') e.stopPropagation();
+      return;
+    }
     if (e.type !== this._actionEvent) return;
-    if (!this._isEnabled) return;
     this._act(e);
   };
 
@@ -91,7 +99,7 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
       part="control"
       aria-label=${name}
       title=${name}
-      ?disabled=${!this._isEnabled}
+      aria-disabled=${this._isEnabled ? nothing : 'true'}
       @click=${this._on}
       @pointerdown=${this._on}
     >

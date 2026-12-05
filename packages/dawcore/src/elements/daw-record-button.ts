@@ -1,7 +1,7 @@
-import { html, css } from 'lit';
+import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { DawTransportButton } from './daw-transport-button';
-import { warnNoTargetOnce } from '../utils/transport-capability';
+import { warnNoTargetOnce, warnUnsupportedOnce } from '../utils/transport-capability';
 
 @customElement('daw-record-button')
 export class DawRecordButtonElement extends DawTransportButton {
@@ -82,7 +82,7 @@ export class DawRecordButtonElement extends DawTransportButton {
     return html`
       <button
         part="button"
-        ?disabled=${!this.targetSupported}
+        aria-disabled=${this.targetSupported ? nothing : 'true'}
         ?data-recording=${this._isRecording}
         @click=${this._onClick}
       >
@@ -91,7 +91,15 @@ export class DawRecordButtonElement extends DawTransportButton {
     `;
   }
 
-  private _onClick() {
+  private _onClick(event: Event) {
+    // Unavailable (a target that cannot record, such as <daw-player>): the
+    // button keeps focus (`aria-disabled`, #726), so the press is ignored
+    // here, explained once, and its click stops at the button.
+    if (!this.targetSupported) {
+      event.stopPropagation();
+      warnUnsupportedOnce(this, DawRecordButtonElement.requiredTargetMethods);
+      return;
+    }
     // Start-only — stop is handled by the stop button
     if (this._isRecording) return;
     const target = this.target;

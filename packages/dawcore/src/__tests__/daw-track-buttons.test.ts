@@ -10,6 +10,7 @@ import { describe, it, expect, vi, beforeAll, afterAll, afterEach, beforeEach } 
 import { createArrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
 import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
+import { unavailable } from './helpers/unavailable';
 
 const states = new WeakMap<HTMLElement, Set<string>>();
 const proto = HTMLElement.prototype as unknown as { attachInternals?: () => unknown };
@@ -88,7 +89,7 @@ describe.each(KINDS)('<$tag> linking', ({ tag, field }) => {
     const spy = vi.spyOn(editor, 'updateTrack');
     const el = await place(button(tag, { for: 'kick' }));
     expect(hasState(el, 'unlinked')).toBe(false);
-    expect(inner(el).disabled).toBe(false);
+    expect(unavailable(inner(el))).toBe(false);
     inner(el).click();
     expect(spy).toHaveBeenCalledWith(kickId(editor), { [field]: true }, undefined);
     expect(editor.tracks[0][field]).toBe(true);
@@ -126,7 +127,7 @@ describe.each(KINDS)('<$tag> linking', ({ tag, field }) => {
     const editor: Any = await mountEditor();
     const el = await place(button(tag, { for: 'kick' }));
     expect(hasState(el, 'unlinked')).toBe(true);
-    expect(inner(el).disabled).toBe(true);
+    expect(unavailable(inner(el))).toBe(true);
     const track = document.createElement('daw-track');
     track.id = 'kick';
     track.setAttribute('name', 'Kick');
@@ -135,8 +136,21 @@ describe.each(KINDS)('<$tag> linking', ({ tag, field }) => {
     await vi.waitFor(() => expect(editor.tracks).toHaveLength(1));
     await redrawn(el);
     expect(hasState(el, 'unlinked')).toBe(false);
-    expect(inner(el).disabled).toBe(false);
+    expect(unavailable(inner(el))).toBe(false);
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("unlinked, a click on it reaches no parent, as a disabled button's (#726)", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await mountEditor();
+    const wrap = document.createElement('div');
+    document.body.appendChild(wrap);
+    const el = await place(button(tag, { for: 'kick' }), wrap);
+    const parentClicks = vi.fn();
+    wrap.addEventListener('click', parentClicks);
+    inner(el).click();
+    expect(parentClicks).not.toHaveBeenCalled();
+    wrap.remove();
   });
 
   it('links to a track appended to an editor with no adapter', async () => {
@@ -150,7 +164,7 @@ describe.each(KINDS)('<$tag> linking', ({ tag, field }) => {
     await vi.waitFor(() => expect(editor.tracks).toHaveLength(1));
     await redrawn(el);
     expect(hasState(el, 'unlinked')).toBe(false);
-    expect(inner(el).disabled).toBe(false);
+    expect(unavailable(inner(el))).toBe(false);
   });
 
   it('warns once when for names a defined element that is not a <daw-track>', async () => {
@@ -172,14 +186,14 @@ describe.each(KINDS)('<$tag> linking', ({ tag, field }) => {
     document.body.appendChild(holder);
     const el = await place(button(tag, { for: 'kick' }));
     expect(hasState(el, 'unlinked')).toBe(false);
-    expect(inner(el).disabled).toBe(true);
+    expect(unavailable(inner(el))).toBe(true);
     expect(inner(el).getAttribute('aria-pressed')).toBe('true');
 
     const editor: Any = await mountEditor();
     editor.appendChild(holder.querySelector('#kick'));
     await vi.waitFor(() => expect(editor.tracks).toHaveLength(1));
     await redrawn(el);
-    expect(inner(el).disabled).toBe(false);
+    expect(unavailable(inner(el))).toBe(false);
     expect(inner(el).getAttribute('aria-pressed')).toBe('true');
   });
 
@@ -209,7 +223,7 @@ describe.each(KINDS)('<$tag> linking', ({ tag, field }) => {
     b.appendChild(a.querySelector('#kick'));
     await vi.waitFor(() => expect(b.tracks).toHaveLength(1));
     await redrawn(el);
-    expect(inner(el).disabled).toBe(false);
+    expect(unavailable(inner(el))).toBe(false);
     inner(el).click();
     expect(b.tracks[0][field]).toBe(true);
   });
@@ -226,7 +240,7 @@ describe.each(KINDS)('<$tag> linking', ({ tag, field }) => {
     await redrawn(el);
     expect(editor.querySelector('#kick')).toBeNull();
     expect(hasState(el, 'unlinked')).toBe(false);
-    expect(inner(el).disabled).toBe(false);
+    expect(unavailable(inner(el))).toBe(false);
     inner(el).click();
     expect(editor.tracks[0][field]).toBe(true);
   });
@@ -237,7 +251,7 @@ describe.each(KINDS)('<$tag> linking', ({ tag, field }) => {
     editor.remove();
     await redrawn(el);
     expect(hasState(el, 'unlinked')).toBe(false);
-    expect(inner(el).disabled).toBe(false);
+    expect(unavailable(inner(el))).toBe(false);
     inner(el).click();
     expect(editor.tracks[0][field]).toBe(true);
     document.body.appendChild(editor);
@@ -325,7 +339,7 @@ describe.each(KINDS)('<$tag> linking', ({ tag, field }) => {
     editor.querySelector('#kick').id = 'snare';
     await redrawn(el);
     expect(hasState(el, 'unlinked')).toBe(true);
-    expect(inner(el).disabled).toBe(true);
+    expect(unavailable(inner(el))).toBe(true);
   });
 
   it('warns once when editor is an element that is not a <daw-editor>', async () => {
@@ -361,11 +375,11 @@ describe.each(KINDS)('<$tag> following', ({ tag, field }) => {
     await vi.waitFor(() => expect(editor.tracks).toHaveLength(0));
     await redrawn(el);
     expect(hasState(el, 'unlinked')).toBe(true);
-    expect(inner(el).disabled).toBe(true);
+    expect(unavailable(inner(el))).toBe(true);
     editor.engine.undo();
     await redrawn(el);
     expect(hasState(el, 'unlinked')).toBe(false);
-    expect(inner(el).disabled).toBe(false);
+    expect(unavailable(inner(el))).toBe(false);
   });
 
   it('unlinked after a swap, live after swapping back', async () => {
@@ -380,7 +394,7 @@ describe.each(KINDS)('<$tag> following', ({ tag, field }) => {
     editor.arrangement = own;
     await redrawn(el);
     expect(hasState(el, 'unlinked')).toBe(false);
-    expect(inner(el).disabled).toBe(false);
+    expect(unavailable(inner(el))).toBe(false);
   });
 
   it('two editors: for resolves in its own root and only its editor redraws it', async () => {
@@ -406,7 +420,7 @@ describe.each(KINDS)('<$tag> following', ({ tag, field }) => {
     const editor = await kickEditor(null);
     const one = await place(button(tag, { for: 'kick' }));
     const two = await place(button(tag, { for: 'kick' }));
-    expect(inner(one).disabled).toBe(false);
+    expect(unavailable(inner(one))).toBe(false);
     inner(one).click();
     await redrawn(two);
     expect(inner(two).getAttribute('aria-pressed')).toBe('true');
@@ -429,7 +443,7 @@ describe.each(KINDS)('<$tag> following', ({ tag, field }) => {
     const two = await make();
     editor.remove();
     await redrawn(one);
-    expect(inner(one).disabled).toBe(false);
+    expect(unavailable(inner(one))).toBe(false);
     inner(one).click();
     await redrawn(two);
     expect(inner(two).getAttribute('aria-pressed')).toBe('true');
@@ -639,7 +653,7 @@ describe.each(KINDS)('<$tag> state', ({ tag, field, key }) => {
       const el = await place(button(tag, { for: 'kick' }));
       editor._arrangement.setTrackRecording(kickId(editor), true);
       await redrawn(el);
-      expect(inner(el).disabled).toBe(key === 'mute');
+      expect(unavailable(inner(el))).toBe(key === 'mute');
       if (key === 'mute') expect(inner(el).getAttribute('aria-pressed')).toBe('true');
     }
   );

@@ -18,6 +18,7 @@ vi.mock('../interactions/export-audio', async (importOriginal) => ({
 
 import { exportAudioImpl } from '../interactions/export-audio';
 import { stripControl } from './helpers/editor-harness';
+import { unavailable } from './helpers/unavailable';
 
 beforeAll(async () => {
   await import('../elements/daw-editor');
@@ -133,14 +134,14 @@ describe('<daw-editor> during a take (#843)', () => {
     const { editor, aId, bId } = await makeEditor();
     const muteOf = (id: string): Promise<HTMLButtonElement> =>
       stripControl(editor, id, 'daw-mute-button');
-    expect((await muteOf(aId)).disabled).toBe(false);
+    expect(unavailable(await muteOf(aId))).toBe(false);
 
     await editor.startRecording(makeStream(), { trackId: aId });
-    expect((await muteOf(aId)).disabled).toBe(true);
-    expect((await muteOf(bId)).disabled).toBe(false);
+    expect(unavailable(await muteOf(aId))).toBe(true);
+    expect(unavailable(await muteOf(bId))).toBe(false);
 
     await editor.stopRecording();
-    expect((await muteOf(aId)).disabled).toBe(false);
+    expect(unavailable(await muteOf(aId))).toBe(false);
   });
 
   it("an export during a take leaves the take's track out", async () => {
