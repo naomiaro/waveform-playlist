@@ -6,6 +6,7 @@ import {
   isLoadingClip,
 } from '../types/clip';
 import type { AudioClip, ArrangementTrack, WaveformDataObject } from '../types/clip';
+import { clipDurationUnits, clipTimeUnits } from '../clipTime';
 
 function fakeBuffer(duration: number, sampleRate = 48000): AudioBuffer {
   return {
@@ -311,5 +312,127 @@ describe('isLoadingClip: a clip that names a src and has no audio or notes', () 
   it('a ClipTrack is assignable to ArrangementTrack', () => {
     const t: ArrangementTrack = createTrack({ name: 'x', clips: [] });
     expect(t.clips).toEqual([]);
+  });
+});
+
+describe('createClipFromSeconds without a duration plays the rest of the source (#1065)', () => {
+  it('after an offset, from sourceDuration', () => {
+    const clip = createClipFromSeconds({ start: 0, offset: 1.5, sourceDuration: 4 });
+    expect(clip.duration).toBe(2.5);
+    expect(clip.offset + clip.duration).toBe(clip.sourceDuration);
+  });
+
+  it('after an offset, from the buffer and from the peaks', () => {
+    expect(
+      createClipFromSeconds({ start: 0, offset: 3, audioBuffer: fakeBuffer(10) }).duration
+    ).toBe(7);
+    expect(createClipFromSeconds({ start: 0, offset: 2, waveformData: peaks(8) }).duration).toBe(6);
+  });
+
+  it('the rest is counted on the grid, so the clip ends at the end of its source', () => {
+    // 0.3 - 0.1 is 0.19999999999999998 as doubles; on the grid it is 0.2.
+    const clip = createClipFromSeconds({ start: 0, offset: 0.1, sourceDuration: 0.3 });
+    expect(clip.duration).toBe(0.2);
+    expect(clipTimeUnits(clip.offset) + clipDurationUnits(clip)).toBe(clipTimeUnits(0.3));
+  });
+
+  it.each([
+    ['at', 4],
+    ['past', 5],
+    ['less than a unit before', 4 - 1e-12],
+  ])('an offset %s the end of the source, with no duration, is refused', (_name, offset) => {
+    expect(() => createClipFromSeconds({ start: 0, offset, sourceDuration: 4 })).toThrow(
+      new RangeError(
+        `createClipFromSeconds: offset ${offset} is at or past the end of the source (4 s); ` +
+          'give a duration, or an offset inside the source'
+      )
+    );
+  });
+
+  it('createClipFromTicks names itself when it refuses', () => {
+    expect(() =>
+      createClipFromTicks({ startTick: 0, bpm: 120, ppqn: 960, offset: 5, sourceDuration: 5 })
+    ).toThrow(/^createClipFromTicks: offset 5 is at or past the end of the source/);
+  });
+
+  it('an offset past the source with a duration is left to the arrangement', () => {
+    expect(() =>
+      createClipFromSeconds({ start: 0, offset: 5, duration: 1, sourceDuration: 4 })
+    ).not.toThrow();
+  });
+
+  it('a duration that is given is kept', () => {
+    const clip = createClipFromSeconds({ start: 0, offset: 3, duration: 1, sourceDuration: 10 });
+    expect(clip.duration).toBe(1);
+  });
+
+  it('createClipFromTicks too', () => {
+    const clip = createClipFromTicks({
+      startTick: 0,
+      bpm: 120,
+      ppqn: 960,
+      offset: 1,
+      sourceDuration: 5,
+    });
+    expect(clip.duration).toBe(4);
+  });
+});
+
+describe('clip times end at 2^22 seconds (#1066)', () => {
+  it.each([
+    [
+      'start',
+      { start: 2 ** 22, duration: 1, sourceDuration: 1 },
+      'start must be less than 4194304 seconds (2^22, about 48 days), got 4194304',
+    ],
+    [
+      'offset',
+      { start: 0, offset: 2 ** 22, duration: 1, sourceDuration: 2 ** 24 },
+      'offset must be less than 4194304 seconds (2^22, about 48 days), got 4194304',
+    ],
+    [
+      'end',
+      { start: 2 ** 22 - 1, duration: 1, sourceDuration: 1 },
+      'the end (start + duration) must be less than 4194304 seconds (2^22, about 48 days), got 4194304',
+    ],
+    [
+      'source end',
+      { start: 0, offset: 2 ** 22 - 1, duration: 1, sourceDuration: 2 ** 24 },
+      'the end in the source (offset + duration) must be less than 4194304 seconds (2^22, about 48 days), got 4194304',
+    ],
+    // The end of a default duration: the rest of a source as long as the limit.
+    [
+      'default end',
+      { start: 1, sourceDuration: 2 ** 22 },
+      'the end (start + duration) must be less than 4194304 seconds (2^22, about 48 days), got 4194305',
+    ],
+  ])('refuses a %s at the limit with a RangeError', (_name, options, message) => {
+    expect(() => createClipFromSeconds(options)).toThrow(
+      new RangeError('createClipFromSeconds: ' + message)
+    );
+  });
+
+  it('accepts times just below the limit', () => {
+    const clip = createClipFromSeconds({
+      start: 2 ** 22 - 2,
+      offset: 2 ** 22 - 2,
+      duration: 1,
+      sourceDuration: 2 ** 22,
+    });
+    expect(clip.start + clip.duration).toBe(2 ** 22 - 1);
+  });
+
+  it('createClipFromTicks refuses a tick whose time is at the limit', () => {
+    expect(() =>
+      createClipFromTicks({ startTick: 2 ** 22, bpm: 60, ppqn: 1, duration: 1, sourceDuration: 1 })
+    ).toThrow(
+      new RangeError(
+        'createClipFromTicks: start must be less than 4194304 seconds (2^22, about 48 days), got 4194304'
+      )
+    );
+  });
+
+  it('leaves a value that is not a number to the arrangement', () => {
+    expect(() => createClipFromSeconds({ start: NaN, sourceDuration: 1 })).not.toThrow();
   });
 });

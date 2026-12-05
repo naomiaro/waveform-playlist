@@ -103,7 +103,7 @@ export function App() {
                 clips: cfg.clips.map((c) =>
                   createClipFromSeconds({
                     audioBuffer: fileBuffers.get(c.fileId)!,
-                    startTime: c.startTime,
+                    start: c.startTime,
                     duration: c.duration,
                     offset: c.offset,
                     name: `${cfg.name} ${c.offset}–${c.offset + c.duration}s`,

@@ -270,6 +270,7 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 - `removeMeter(atTick: Tick)` / `clearMeters()`
 - `barToTick(bar): Tick` / `tickToBar(tick: Tick)`
 - `timeToTick(seconds): Tick` / `tickToTime(tick: number)` — `timeToTick` is the integer tick (`TempoMap.secondsToTicks` rounds the exact value once); `tickToTime` accepts an integer or fractional tick position
+- `tickToTimeWithTempo(bpm, atTick?): (tick: number) => number` — `tickToTime` as it would be after `setTempo(bpm, atTick)`, changing nothing (a defaulted `atTick` on a map of several tempos, which `setTempo` refuses, gives the current map's; an invalid bpm or tick throws)
 - `timeToTickExact(seconds): number` — fractional tick position, for sub-tick placement (e.g. a recorded note between ticks before quantising); `tickToTime` accepts it back. The same pairing exists one layer down: `TempoMap.secondsToTicks` / `secondsToTicksExact`, `SampleTimeline.samplesToTicks` / `samplesToTicksExact` (rounding happens once, in the integer variant), and `TempoMap.secondsToBeats` is continuous.
 - `quantizeTick(tick, subdivision, { mode?, strength? }): Tick` — snap a (possibly fractional) tick to the meter grid. `subdivision`: `{ ticks: n }`, `{ note: 8, dotted?, triplet? }` (PPQN-independent), `'bar'` or `'beat'`; `mode`: `'nearest'` (default, ties go up) | `'next'` (ceiling) | `'previous'` (floor) — all idempotent, a tick already on a line stays (unlike Tone's strict `nextSubdivision`; pass `tick + 1` with `'next'` for the following line); `strength` 0–1. A fractional tick within 1e-6 of a line counts as on it. Grid lines restart at each bar line, so odd meters stay aligned. Also exported standalone as `quantizeTick(meterMap, …)`.
 
@@ -319,6 +320,7 @@ Implements `PlayoutAdapter` from `@waveform-playlist/engine`. All methods delega
 - `adapter.masterOutputNode` — Master gain node for parallel taps (analyzers, recorders)
 - `adapter.init()` — Resumes a suspended AudioContext and waits for the hardware pipeline to warm up (Safari needs this before clips scheduled at time 0 play on time)
 - `setTempo(bpm, atTick?)`, `setMeter(numerator, denominator, atTick?)`, `ticksToSeconds(tick)`, `secondsToTicks(seconds)`, `secondsToTicksExact(seconds)` — tempo/meter surface the engine uses for tick-based timeline math
+- `previewTempo(bpm, atTick?)` — `ticksToSeconds` as it would be after `setTempo(bpm, atTick)`, changing nothing (`Transport.tickToTimeWithTempo`): the engine checks a tempo change against the clip-time limit with it
 
 ### Advanced (Low-Level Building Blocks)
 

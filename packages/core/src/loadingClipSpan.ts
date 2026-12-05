@@ -8,7 +8,7 @@
  */
 
 import type { LoadingClip, WaveformDataObject } from './types/clip';
-import { clipTimeSeconds, clipTimeUnits } from './clipTime';
+import { CLIP_TIME_LIMIT_UNITS, clipTimeSeconds, clipTimeUnits } from './clipTime';
 
 /** A loading clip's place on the timeline, in seconds. `end` is null when its length is not known yet. */
 export interface LoadingClipSpan {
@@ -36,32 +36,39 @@ function peaksSeconds(data: WaveformDataObject | undefined): number | undefined 
 }
 
 /**
- * The span of `clip` in seconds, or null when its start is not usable. The
- * end is the grid unit of start + length, as a loaded clip's is, so clips
- * that touch stay touching. When the length cannot be told (no
- * duration and no usable peaks, or a duration, offset or peaks that leave no
- * usable length) `end` is null: the clip still holds its start.
+ * The span of `clip` in seconds, or null when its start is not usable (also
+ * a start at or past `CLIP_TIME_LIMIT_SECONDS`). The end is the grid unit of
+ * start + length, as a loaded clip's is, so clips that touch stay touching.
+ * When the length cannot be told (no duration and no usable peaks, or a
+ * duration, offset or peaks that leave no usable length, an offset or an end
+ * at or past the limit, on the timeline or in the source) `end` is null: the
+ * clip still holds its start.
  */
 export function loadingClipSpan(clip: LoadingClip): LoadingClipSpan | null {
   if (!isTime(clip.start)) return null;
   const start = clip.start ?? 0;
   const startUnits = clipTimeUnits(start);
-  if (!Number.isSafeInteger(startUnits)) return null;
+  if (!(startUnits < CLIP_TIME_LIMIT_UNITS)) return null;
   const unknown: LoadingClipSpan = { start, end: null };
 
   // A null duration is "not given": plain JavaScript or JSON input can carry one.
   const duration = (clip.duration as number | null | undefined) ?? undefined;
   if (!isTime(clip.offset)) return unknown;
+  const offset = clip.offset ?? 0;
+  const offsetUnits = clipTimeUnits(offset);
   if (duration !== undefined && !(Number.isFinite(duration) && duration > 0)) return unknown;
 
   const fileSeconds = peaksSeconds(clip.waveformData);
-  const rest = fileSeconds === undefined ? undefined : fileSeconds - (clip.offset ?? 0);
+  const rest = fileSeconds === undefined ? undefined : fileSeconds - offset;
   const seconds =
     duration === undefined ? rest : rest === undefined ? duration : Math.min(duration, rest);
   if (seconds === undefined) return unknown;
 
   // The end as a loaded clip's is counted (`clipEndUnits`): the unit of start + length.
   const endUnits = clipTimeUnits(start + seconds);
-  if (!Number.isSafeInteger(endUnits) || endUnits - startUnits < 1) return unknown;
+  if (!(endUnits < CLIP_TIME_LIMIT_UNITS) || endUnits - startUnits < 1) return unknown;
+  // The end in the source too, as a loaded clip's is limited (clipTimeOverLimit);
+  // an offset at or past the limit fails here, as the length is a unit or more.
+  if (!(offsetUnits + (endUnits - startUnits) < CLIP_TIME_LIMIT_UNITS)) return unknown;
   return { start, end: clipTimeSeconds(endUnits) };
 }

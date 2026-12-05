@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
+  CLIP_TIME_LIMIT_SECONDS,
+  CLIP_TIME_LIMIT_UNITS,
   CLIP_TIME_UNITS_PER_SECOND,
+  clipTimeOverLimit,
+  clipTimeLimitMessage,
   clipDurationUnits,
   clipEndUnits,
   clipSourceSamples,
@@ -185,5 +189,89 @@ describe('clip times on one grid', () => {
       }
       expect(boundaries).toBeGreaterThan(5000);
     }
+  });
+});
+
+describe('the limit of clip times (#1066)', () => {
+  const U = CLIP_TIME_UNITS_PER_SECOND;
+  // A small seeded generator (mulberry32), so a failure names the same pairs
+  // on every run; its period is far beyond the pairs drawn here.
+  const random = (seed: number) => () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  /**
+   * How many of `count` clips, a start and a duration on the grid with the end
+   * in [low, high) units, read their end back a unit off: an edit stores the
+   * start and the duration, and `clipEndUnits` reads the unit of their sum.
+   */
+  const endsReadBackOff = (low: number, high: number, count: number) => {
+    const next = random(1066);
+    let off = 0;
+    for (let i = 0; i < count; i++) {
+      const end = low + Math.floor(next() * (high - low));
+      const startUnits = Math.floor(next() * end);
+      const start = clipTimeSeconds(startUnits);
+      const duration = clipTimeSeconds(end - startUnits);
+      if (Math.round((start + duration) * U) !== end) off++;
+    }
+    return off;
+  };
+
+  it('is 2^22 seconds, a whole number of units a double holds', () => {
+    expect(CLIP_TIME_LIMIT_SECONDS).toBe(4_194_304);
+    expect(CLIP_TIME_LIMIT_UNITS).toBe(CLIP_TIME_LIMIT_SECONDS * CLIP_TIME_UNITS_PER_SECOND);
+    expect(Number.isSafeInteger(CLIP_TIME_LIMIT_UNITS)).toBe(true);
+  });
+
+  it('below it a clip end stored as start and duration reads back as its unit', () => {
+    expect(endsReadBackOff(0, CLIP_TIME_LIMIT_UNITS, 200_000)).toBe(0);
+    // The last 2^20 units below the limit, where the doubles are coarsest.
+    expect(endsReadBackOff(CLIP_TIME_LIMIT_UNITS - 2 ** 20, CLIP_TIME_LIMIT_UNITS, 200_000)).toBe(
+      0
+    );
+  });
+
+  it('above 2^51 / U seconds (about 7.98 million) an end can read back a unit off', () => {
+    // Why the limit is not higher: there the sum of two doubles can round past
+    // the half unit.
+    const low = Math.ceil(2 ** 51 / U) * U;
+    expect(endsReadBackOff(low, 2 ** 23 * U, 200_000)).toBeGreaterThan(0);
+  });
+
+  it('clipTimeOverLimit names the first time at or past it', () => {
+    const L = CLIP_TIME_LIMIT_SECONDS;
+    expect(clipTimeOverLimit({ start: L, offset: L, duration: 1 })).toBe('start');
+    expect(clipTimeOverLimit({ start: 0, offset: L, duration: 1 })).toBe('offset');
+    expect(clipTimeOverLimit({ start: L - 1, offset: 0, duration: 1 })).toBe('end');
+    expect(clipTimeOverLimit({ start: 0, offset: L - 1, duration: 1 })).toBe('sourceEnd');
+    expect(clipTimeOverLimit({ start: 0, offset: L - 2, duration: 1 })).toBeNull();
+    expect(clipTimeOverLimit({ start: L - 2, offset: L - 2, duration: 1 })).toBeNull();
+    // A time less than a unit below the limit is the limit's unit.
+    expect(clipTimeOverLimit({ start: L - 1e-12, offset: 0, duration: 0 })).toBe('start');
+    expect(clipTimeOverLimit({ start: NaN, offset: 0, duration: 1 })).toBeNull();
+    // The offset is named before the end when both are past it.
+    expect(clipTimeOverLimit({ start: L, offset: 0, duration: 1 })).toBe('start');
+    expect(clipTimeOverLimit({ start: L - 1, offset: L, duration: 2 })).toBe('offset');
+  });
+
+  it('clipTimeLimitMessage says when a value below the limit is the limit on the grid', () => {
+    const L = CLIP_TIME_LIMIT_SECONDS;
+    const at = { start: L, offset: 0, duration: 1 };
+    expect(clipTimeLimitMessage('start', at)).toBe(
+      'start must be less than 4194304 seconds (2^22, about 48 days), got 4194304'
+    );
+    // Less than half a unit below the limit: its unit is the limit's.
+    const hair = { start: L - 5e-10, offset: 0, duration: 1 };
+    expect(clipTimeOverLimit(hair)).toBe('start');
+    expect(clipTimeLimitMessage('start', hair)).toBe(
+      'start must be less than 4194304 seconds (2^22, about 48 days), ' +
+        'got 4194303.9999999995, which is 4194304 on the clip-time grid'
+    );
+    expect(clipTimeLimitMessage('end', { start: L - 1, offset: 0, duration: 1 })).toMatch(
+      /^the end \(start \+ duration\) must be less than .*got 4194304$/
+    );
   });
 });

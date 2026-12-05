@@ -442,6 +442,22 @@ export class EditorEngine {
     if (tick !== undefined) assertNonNegative(tick, 'setTempo: atTick');
     if (bpm === this._bpm && tick === undefined) return;
     if (this._disposed) return;
+    // A change that would move a clip to the limit of clip times or past it is
+    // refused before anything changes (#1066), as an edit would be stopped.
+    // Without the adapter's conversion the engine has one tempo and ignores
+    // the tick (`_ticksToSeconds`), so that preview is exact. With it, the
+    // adapter's preview; one that has none is previewed as a single tempo,
+    // and a tempo at a tick is then not checked.
+    const singleTempo = (t: number) => (t * 60) / (this._ppqn * bpm);
+    const preview = !this._adapter?.ticksToSeconds
+      ? singleTempo
+      : tick === undefined
+        ? (this._adapter.previewTempo?.(bpm) ?? singleTempo)
+        : this._adapter.previewTempo?.(bpm, tick);
+    const overLimit = preview ? this._arrangement.startOverLimitWith(preview) : null;
+    if (overLimit !== null) {
+      throw new RangeError(`[waveform-playlist] setTempo(${bpm}): ${overLimit}`);
+    }
     // Commit only when the adapter accepts (an explicit `false` means refused,
     // e.g. the transport's multi-entry tempo-map guard — #407). Void-returning
     // and absent adapters count as accepted.

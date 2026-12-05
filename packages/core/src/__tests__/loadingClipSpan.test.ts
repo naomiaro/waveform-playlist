@@ -12,6 +12,34 @@ function loading(fields: Partial<LoadingClip>): LoadingClip {
 }
 
 describe('loadingClipSpan', () => {
+  it('a start at or past 2^22 s is not usable, and an end there is unknown (#1066)', () => {
+    expect(loadingClipSpan(loading({ start: 2 ** 22, duration: 1 }))).toBeNull();
+    expect(loadingClipSpan(loading({ start: 2 ** 22 - 1, duration: 1 }))).toEqual({
+      start: 2 ** 22 - 1,
+      end: null,
+    });
+    expect(loadingClipSpan(loading({ start: 2 ** 22 - 2, duration: 1 }))).toEqual({
+      start: 2 ** 22 - 2,
+      end: 2 ** 22 - 1,
+    });
+  });
+
+  it('an offset, or an end in the source, at or past 2^22 s leaves the end unknown (#1066)', () => {
+    const L = 2 ** 22;
+    expect(loadingClipSpan(loading({ start: 0, offset: L, duration: 1 }))).toEqual({
+      start: 0,
+      end: null,
+    });
+    expect(loadingClipSpan(loading({ start: 0, offset: L - 1, duration: 1 }))).toEqual({
+      start: 0,
+      end: null,
+    });
+    expect(loadingClipSpan(loading({ start: 0, offset: L - 2, duration: 1 }))).toEqual({
+      start: 0,
+      end: 1,
+    });
+  });
+
   it('a duration gives the end', () => {
     expect(loadingClipSpan(loading({ start: 1.5, duration: 1 }))).toEqual({ start: 1.5, end: 2.5 });
   });

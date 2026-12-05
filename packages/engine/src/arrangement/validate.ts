@@ -7,6 +7,8 @@ import {
   assertTrackKind,
   clipDurationUnits,
   clipEndUnits,
+  clipTimeLimitMessage,
+  clipTimeOverLimit,
   clipTimeUnits,
   isLoadingClip,
 } from '@waveform-playlist/core';
@@ -162,15 +164,10 @@ export function assertValidLoadedClipNumbers(trackId: string, clip: AudioClip): 
   assertNonNegative(clip.offset, `${prefix}: offset`);
   assertPositiveFinite(clip.duration, `${prefix}: duration`);
   // The grid is where clips are compared: a clip needs a length there, and
-  // its times a whole unit a double can hold.
-  if (
-    !Number.isSafeInteger(clipTimeUnits(clip.start)) ||
-    !Number.isSafeInteger(clipTimeUnits(clip.offset))
-  ) {
-    throw new RangeError(`[waveform-playlist] ${prefix}: start or offset is too large`);
-  }
-  if (!Number.isSafeInteger(clipEndUnits(clip))) {
-    throw new RangeError(`[waveform-playlist] ${prefix}: duration is too large`);
+  // its times below the limit, where every unit is exact in seconds.
+  const overLimit = clipTimeOverLimit(clip);
+  if (overLimit !== null) {
+    throw new RangeError(`[waveform-playlist] ${prefix}: ${clipTimeLimitMessage(overLimit, clip)}`);
   }
   if (clipDurationUnits(clip) < 1) {
     throw new RangeError(

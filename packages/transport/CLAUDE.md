@@ -214,7 +214,7 @@ Thin bridge to `EditorEngine`. Implements all `PlayoutAdapter` methods (required
 
 **`onPlaybackEnded(callback)`:** the adapter subscribes to the transport's **`ended` event** — emitted only by the timer tick's endTime self-stop, right AFTER `stop` (so an `ended` handler sees a stopped transport and may restart it) — and forwards it to the engine's hook. A `stop()` the consumer issues, through the adapter OR directly on `adapter.transport` (examples do this), emits only `stop` and is never reported as completion. The hook is load-bearing: the transport's Worker tick and a consumer's rAF loop run in no fixed order, so a consumer that mirrors `isPlaying` must not rely solely on polling time before the transport's tick — the engine's `stop` event is the signal; dawcore's own time check is the documented fallback for adapters without the hook.
 
-`setTempo(bpm, atTick?)`, `setMeter(numerator, denominator, atTick?)`, `ticksToSeconds(tick)`, `secondsToTicks(seconds)` (integer), `secondsToTicksExact(seconds)` (fractional) — delegate to the underlying Transport. These enable the engine to forward tempo changes and use the adapter's TempoMap for recomputing a clip's `start` from its `startTick`.
+`setTempo(bpm, atTick?)`, `setMeter(numerator, denominator, atTick?)`, `ticksToSeconds(tick)`, `secondsToTicks(seconds)` (integer), `secondsToTicksExact(seconds)` (fractional), `previewTempo(bpm, atTick?)` (the conversion after a tempo change, changing nothing: `Transport.tickToTimeWithTempo`, over an immutable `TempoMap` copy) — delegate to the underlying Transport. These enable the engine to forward tempo changes and use the adapter's TempoMap for recomputing a clip's `start` from its `startTick`.
 
 ## Patterns
 

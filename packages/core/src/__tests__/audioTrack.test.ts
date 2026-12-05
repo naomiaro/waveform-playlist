@@ -138,6 +138,21 @@ describe('audioTrack validation', () => {
       new RegExp(`^audioTrack: .*${name}`)
     );
   });
+  it('a clip time at the limit throws under its own name (#1066)', () => {
+    expect(() => audioTrack({ audioBuffer: buffer, start: 2 ** 22 })).toThrow(
+      new RangeError(
+        'audioTrack: start must be less than 4194304 seconds (2^22, about 48 days), got 4194304'
+      )
+    );
+    // Audio longer than the limit: an offset there, or an end in the source past it.
+    const long = { ...buffer, duration: 2 ** 22 + 10 } as unknown as AudioBuffer;
+    expect(() => audioTrack({ audioBuffer: long, offset: 2 ** 22 })).toThrow(
+      /^audioTrack: offset must be less than 4194304 seconds/
+    );
+    expect(() => audioTrack({ audioBuffer: long, offset: 2 ** 22 - 5 })).toThrow(
+      /^audioTrack: the end in the source \(offset \+ duration\) must be less/
+    );
+  });
 });
 
 describe('audioTrack name', () => {

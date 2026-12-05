@@ -68,7 +68,6 @@ function build(
   const times = { start: span.start, duration: span.end - span.start, offset: clip.offset ?? 0 };
   const { startSample, durationSamples } = clipTimelineSamples(times, rate);
   const { offsetSamples, durationSamples: sourceSamples } = clipSourceSamples(times, rate);
-  if (!Number.isSafeInteger(offsetSamples)) return null;
   const wdata = usableWaveformData(clip);
 
   // Cut from the file's own sample positions, as for a loaded clip drawn

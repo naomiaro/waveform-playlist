@@ -663,7 +663,27 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Changes to `@dawcore/components` a page can observe, made by #1080 (which adds an attribute and breaks nothing), #823, #1072, #1050, #983, #980, #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+Changes to `@dawcore/components` a page can observe, made by #1066, #1065, #1080 (which adds an attribute and breaks nothing), #823, #1072, #1050, #983, #980, #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+
+### Clip times end at 2^22 seconds, and a tempo that would move a clip there is ignored (#1066)
+
+A clip's start, its offset, its end (start + duration) and its end in the source (offset + duration) must be less than 2^22 seconds (4,194,304 s, about 48 days; `CLIP_TIME_LIMIT_SECONDS` from `@waveform-playlist/core`). A MIDI `<daw-clip>` with one at or past it is refused with `daw-clip-error` (a `RangeError` whose message names the time), as an overlap is, and its track enters with its other clips. An audio clip's times are checked when its audio arrives: one at or past the limit then fails to load, with `daw-clip-error` (an `Error` whose message names the clip and the time, `clip "…": start must be less than …`) and `daw-track-error` when no clip of its track has loaded. A change to a loaded `<daw-clip>` that would put a time there (its `start` set to the limit) changes nothing and is reported with `daw-clip-error` (a `RangeError`). A move or a trim stops a grid unit before the limit. A `bpm` at which a clip would start or end at the limit or later is ignored with a console warning, and `editor.bpm` keeps its value.
+
+**Find:** times you compute (positions from a timecode, offsets into long recordings) and `bpm` values you set from input. A real project does not reach the limit; a unit mix-up does (milliseconds passed as seconds reach it after about 1.2 hours).
+
+```bash
+grep -rnE "daw-clip-error|\.bpm\s*=|setAttribute\(['\"]bpm" src
+```
+
+**Replace with:** nothing has to change. The message of the error on `daw-clip-error` names the time and the limit (`… must be less than 4194304 seconds (2^22, about 48 days), got …`).
+
+### A MIDI `<daw-clip>` without a `duration` plays the rest of its notes after its `offset` (#1065)
+
+A MIDI clip with no `duration` attribute used to last the whole span of its notes (at least 1 s), whatever its `offset`, so with an `offset` above 0 it ran that far past its last note. Now it lasts the rest of the span after the `offset`. A MIDI clip with no `duration` and an `offset` at or past the end of the span has no length left: it is refused with `daw-clip-error` (a `RangeError`). An audio `<daw-clip>` without a `duration` already played the rest of its audio after the `offset`.
+
+**Find:** MIDI clips with an `offset` and no `duration`: `grep -rnE --exclude-dir=node_modules "<daw-clip[^>]*offset=" .`, and clips you create from script with `offset` set and no `duration`.
+
+**Replace with:** nothing, if the clip should end with its notes. For the old length, set `duration` to the span of the notes.
 
 ### The playing annotation's box and row carry `aria-current="true"` (#1080)
 

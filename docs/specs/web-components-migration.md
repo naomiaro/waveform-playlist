@@ -572,7 +572,7 @@ When `arm()` is called without a `deviceId`, it uses the default input device. T
 src              String    —        Audio file URL
 peaks-src        String    —        Pre-computed BBC audiowaveform peaks URL (.dat/.json)
 start            Number    0        Position on timeline (seconds)
-duration         Number    —        Clip duration (seconds). Defaults to source length.
+duration         Number    —        Clip duration (seconds). Defaults to the rest of the source after offset.
 offset           Number    0        Start offset within source audio (seconds) — trim start
 gain             Number    1        Clip volume (0.0 to 1.0+)
 name             String    —        Clip label
@@ -1796,7 +1796,7 @@ interface ClipConfig {
   midiChannel?: number;    // 0-indexed, 9 = percussion
   midiProgram?: number;    // 0-127
   start?: number;          // seconds, default 0
-  duration?: number;       // seconds, defaults to source length
+  duration?: number;       // seconds, defaults to the rest of the source after offset
   offset?: number;         // seconds, default 0
   gain?: number;           // 0..1+, default 1
   name?: string;

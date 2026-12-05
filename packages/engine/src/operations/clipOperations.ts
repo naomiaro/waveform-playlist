@@ -10,6 +10,7 @@
 
 import type { AudioClip, LoadingClip } from '@waveform-playlist/core';
 import {
+  CLIP_TIME_LIMIT_UNITS,
   clipDurationUnits,
   clipEndUnits,
   clipTimeSeconds,
@@ -78,9 +79,10 @@ function clampKeepingZero(delta: number, lower: number, upper: number): number {
 }
 
 /**
- * Constrain clip movement delta to prevent overlaps with adjacent clips
- * and going before 0. A clip that already overlaps a neighbour or
- * starts before 0 can move away from it, not further in.
+ * Constrain clip movement delta to prevent overlaps with adjacent clips,
+ * going before 0 and ending at or past `CLIP_TIME_LIMIT_SECONDS`. A clip that
+ * already overlaps a neighbour or starts before 0 can move away from it, not
+ * further in.
  *
  * @param clip - The clip being dragged
  * @param delta - Requested movement in seconds (negative = left, positive = right)
@@ -96,9 +98,9 @@ export function constrainClipDrag(
   clipIndex: number
 ): number {
   const start = clipTimeUnits(clip.start);
-  // Cannot go before 0
+  // Cannot go before 0, nor end at or past the limit of clip times
   let lower = -start;
-  let upper = Number.POSITIVE_INFINITY;
+  let upper = CLIP_TIME_LIMIT_UNITS - 1 - clipEndUnits(clip);
 
   // Cannot overlap previous clip: start + delta >= its end
   if (clipIndex > 0) {
@@ -155,14 +157,21 @@ export function constrainBoundaryTrim(
     if (clipIndex > 0) {
       lower = Math.max(lower, clipEndUnits(sortedClips[clipIndex - 1]) - start);
     }
-    // duration - delta >= minimum
-    return clampKeepingZero(clipTimeUnits(delta), lower, duration - minimum);
+    // duration - delta >= minimum (the end in the source does not move, so the
+    // offset stays below it and below the limit of clip times)
+    const upper = duration - minimum;
+    return clampKeepingZero(clipTimeUnits(delta), lower, upper);
   }
 
   // RIGHT boundary: duration + delta >= minimum
   const lower = minimum - duration;
-  // offset + (duration + delta) <= sourceDuration
-  let upper = clipTimeUnits(clip.sourceDuration) - offset - duration;
+  // offset + (duration + delta) <= sourceDuration, and both ends, on the timeline
+  // and in the source, stay below the limit of clip times
+  let upper = Math.min(
+    clipTimeUnits(clip.sourceDuration) - offset - duration,
+    CLIP_TIME_LIMIT_UNITS - 1 - (start + duration),
+    CLIP_TIME_LIMIT_UNITS - 1 - (offset + duration)
+  );
   // start + (duration + delta) <= the next clip's start
   if (clipIndex < sortedClips.length - 1) {
     const nextClip = sortedClips[clipIndex + 1];

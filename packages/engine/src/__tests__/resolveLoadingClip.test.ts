@@ -153,7 +153,21 @@ describe('resolveLoadingClip: a clip that cannot be made', () => {
     ['a negative start', { start: -1 }, 'start must be a finite number of seconds >= 0, got -1'],
     ['a NaN start', { start: NaN }, 'start must be a finite number of seconds >= 0, got NaN'],
     ['a negative offset', { offset: -1 }, 'offset must be a finite number of seconds >= 0, got -1'],
-    ['a start too large for whole samples', { start: 1e300 }, 'start or offset is too large'],
+    [
+      'a start at 2^22 s',
+      { start: 2 ** 22 },
+      'start must be less than 4194304 seconds (2^22, about 48 days), got 4194304',
+    ],
+    [
+      'a start far past 2^22 s',
+      { start: 1e300 },
+      'start must be less than 4194304 seconds (2^22, about 48 days), got 1e+300',
+    ],
+    [
+      'an offset at 2^22 s',
+      { offset: 2 ** 22 },
+      'offset must be less than 4194304 seconds (2^22, about 48 days), got 4194304',
+    ],
   ])(
     '%s: unusable, with the reason and the clip named, and no warning',
     (_name, fields, reason) => {
@@ -238,8 +252,28 @@ describe('an arrived clip cut at its neighbour ends exactly there (#913)', () =>
     warn.mockRestore();
   });
 
-  it('an end past what the grid holds is not usable, as for a loaded clip', () => {
-    const result = resolveLoadingClip({ id: 'L', src: 'x', start: 31913262 }, TEN_SECONDS());
-    expect(reasonOf(result)).toContain('duration is too large');
+  it('an end at or past 2^22 s is not usable, as for a loaded clip (#1066)', () => {
+    const result = resolveLoadingClip({ id: 'L', src: 'x', start: 2 ** 22 - 5 }, TEN_SECONDS());
+    expect(reasonOf(result)).toBe(
+      'clip "L": the end (start + duration) must be less than 4194304 seconds (2^22, about ' +
+        '48 days), got 4194309'
+    );
+  });
+
+  it('an end in the source at or past 2^22 s, after the rest of a long source, is not usable (#1066)', () => {
+    // A source longer than the limit (a very low rate keeps the fake small).
+    const long = fakeBuffer(1, 2 ** 22 + 100);
+    const result = resolveLoadingClip({ id: 'L', src: 'x', start: 0, offset: 2 ** 22 - 5 }, long);
+    expect(reasonOf(result)).toBe(
+      'clip "L": the end in the source (offset + duration) must be less than 4194304 seconds ' +
+        '(2^22, about 48 days), got 4194404'
+    );
+  });
+
+  it('an end just below 2^22 s is made (#1066)', () => {
+    const made = clipOf(
+      resolveLoadingClip({ id: 'L', src: 'x', start: 2 ** 22 - 11 }, TEN_SECONDS())
+    );
+    expect(made.start + made.duration).toBe(2 ** 22 - 1);
   });
 });

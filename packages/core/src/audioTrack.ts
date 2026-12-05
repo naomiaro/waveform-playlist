@@ -2,7 +2,13 @@ import type { Fade } from './types';
 import type { PanLaw } from './panLaw';
 import type { RenderMode, SpectrogramConfig, ColorMapValue } from './types/spectrogram';
 import { createClipFromSeconds, createTrack } from './types/clip';
-import { CLIP_TIME_UNITS_PER_SECOND, clipTimeSeconds, clipTimeUnits } from './clipTime';
+import {
+  CLIP_TIME_UNITS_PER_SECOND,
+  clipTimeLimitMessage,
+  clipTimeOverLimit,
+  clipTimeSeconds,
+  clipTimeUnits,
+} from './clipTime';
 import type {
   AudioClip,
   ClipSource,
@@ -26,7 +32,7 @@ export interface AudioTrackOptions {
   waveformData?: WaveformDataObject;
   /** Position on the timeline, in seconds. Default 0. */
   start?: number;
-  /** Duration in seconds. Default: the whole source from `offset`. */
+  /** Duration in seconds. Default: the rest of the source after `offset`. */
   duration?: number;
   /** Start within the source, in seconds. Default 0. */
   offset?: number;
@@ -149,6 +155,12 @@ function buildClip(options: AudioTrackOptions, name: string): AudioClip | Loadin
   }
   const sourceDuration = audioBuffer?.duration ?? waveformData?.duration ?? 0;
   const clipSeconds = fitToAudio(name, offset, duration, sourceDuration);
+  // Checked here too, so the error names the function the app called.
+  const times = { start, offset, duration: clipSeconds };
+  const overLimit = clipTimeOverLimit(times);
+  if (overLimit !== null) {
+    throw new RangeError('audioTrack: ' + clipTimeLimitMessage(overLimit, times));
+  }
   const clip = createClipFromSeconds({
     audioBuffer,
     waveformData,

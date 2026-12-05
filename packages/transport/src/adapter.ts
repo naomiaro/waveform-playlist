@@ -220,6 +220,14 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
     return this._transport.tickToTime(tick);
   }
 
+  /** `ticksToSeconds` as it would be after `setTempo(bpm, atTick)` (engine `PlayoutAdapter.previewTempo`). */
+  previewTempo(bpm: number, atTick?: number): (tick: number) => number {
+    return this._transport.tickToTimeWithTempo(
+      bpm,
+      atTick !== undefined ? (atTick as Tick) : undefined
+    );
+  }
+
   secondsToTicks(seconds: number): number {
     return this._transport.timeToTick(seconds) as number;
   }

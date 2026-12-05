@@ -97,9 +97,11 @@ export function clipKindError(
 }
 
 /**
- * A MIDI clip from its descriptor, its times in seconds as declared. Always a
- * clip: no notes or no declared duration give a 1 s placeholder span, so
- * later notes find it.
+ * A MIDI clip from its descriptor, its times in seconds as declared. Its
+ * source spans the notes and at least 1 s, so a clip with no notes yet still
+ * has a place for later notes. Without a declared duration it plays the rest
+ * of that span after its offset; core's factory throws a `RangeError` for an
+ * offset at or past the span's end, or for a time at the clip-time limit.
  */
 export function buildMidiClip(clipDesc: ClipDescriptor): AudioClip {
   const notes = validMidiNotes(clipDesc.midiNotes ?? []);
@@ -109,7 +111,8 @@ export function buildMidiClip(clipDesc: ClipDescriptor): AudioClip {
   const sourceDuration = Math.max(noteSpanSeconds, clipDesc.duration, 1);
   const clip = createClipFromSeconds({
     start: clipDesc.start,
-    duration: clipDesc.duration > 0 ? clipDesc.duration : sourceDuration,
+    // No declared duration: the rest of the notes' span after the offset (core's default).
+    duration: clipDesc.duration > 0 ? clipDesc.duration : undefined,
     offset: clipDesc.offset,
     sourceDuration,
     gain: clipDesc.gain,
@@ -124,7 +127,7 @@ export function buildMidiClip(clipDesc: ClipDescriptor): AudioClip {
 /**
  * The loading clip of an audio clip descriptor (its `clipId` must be set):
  * the source, the times in seconds and the gain. A duration of 0 means the
- * whole source from the offset. Fades are not carried into the arrangement
+ * rest of the source after the offset. Fades are not carried into the arrangement
  * (#489).
  */
 export function buildLoadingClip(clipDesc: ClipDescriptor & { clipId: string }): LoadingClip {
@@ -175,7 +178,7 @@ function isMidiClip(clip: AudioClip | LoadingClip): boolean {
   return 'midiNotes' in clip && clip.midiNotes != null;
 }
 
-/** A clip of the descriptor that was refused for its kind or for an overlap. */
+/** A clip of the descriptor that was refused: for its kind, for an overlap, or for its times. */
 export interface RefusedClip {
   clipId: string;
   error: Error;
@@ -224,7 +227,14 @@ export function buildArrangementTrack(
       refused.push({ clipId: identified.clipId, error: kindError });
       return identified;
     }
-    const clip = isMidi ? buildMidiClip(identified) : buildLoadingClip(identified);
+    let clip: AudioClip | LoadingClip;
+    try {
+      clip = isMidi ? buildMidiClip(identified) : buildLoadingClip(identified);
+    } catch (error) {
+      // A MIDI clip the factory refuses (a time at the limit, an offset past its notes).
+      refused.push({ clipId: identified.clipId, error: error as Error });
+      return identified;
+    }
     const held = heldOf(identified.clipId);
     if (held && isMidiClip(held) !== (descriptor.kind === 'midi')) {
       // Held by another track and of the other kind: the editor refuses to

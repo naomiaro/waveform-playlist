@@ -16,6 +16,8 @@ import {
   clipDurationUnits,
   clipEndUnits,
   clipSourceSamples,
+  clipTimeLimitMessage,
+  clipTimeOverLimit,
   clipTimeSeconds,
   clipTimeUnits,
   createClipFromSeconds,
@@ -130,17 +132,19 @@ function convert(
   if (problem) return problem;
   const start = loading.start ?? 0;
   const offset = loading.offset ?? 0;
-  if (!Number.isSafeInteger(clipTimeUnits(offset)) || !Number.isSafeInteger(clipTimeUnits(start))) {
-    return 'start or offset is too large';
+  // Start and offset first: the length is fitted from the offset.
+  const startOrOffset = clipTimeOverLimit({ start, offset, duration: 0 });
+  if (startOrOffset !== null) {
+    return clipTimeLimitMessage(startOrOffset, { start, offset, duration: 0 });
   }
   const fitted = fitDuration(loading, offset, buffer.duration, rate);
   if (fitted === NOTHING_LEFT) return NOTHING_LEFT;
   if ('problem' in fitted) return fitted.problem;
   // Cut to the end of the audio, less than a unit can be left: no clip.
   if (clipDurationUnits({ start, duration: fitted.seconds }) < 1) return NOTHING_LEFT;
-  if (!Number.isSafeInteger(clipEndUnits({ start, duration: fitted.seconds }))) {
-    return 'duration is too large';
-  }
+  const fittedTimes = { start, offset, duration: fitted.seconds };
+  const end = clipTimeOverLimit(fittedTimes);
+  if (end !== null) return clipTimeLimitMessage(end, fittedTimes);
   return {
     ...createClipFromSeconds({
       audioBuffer: buffer,

@@ -59,6 +59,12 @@ export interface PlayoutAdapter {
   /** Convert ticks to seconds using the adapter's tempo map. Accepts a
    *  fractional tick position (e.g. from secondsToTicksExact). */
   ticksToSeconds?(tick: number): number;
+  /** `ticksToSeconds` as it would be after `setTempo(bpm, atTick)`, changing
+   *  nothing. The engine checks a tempo change with it before making it (a
+   *  clip it would move to 2^22 s or past is refused). Without it, a change
+   *  with no `atTick` is checked at one tempo for the whole timeline, and one
+   *  with an `atTick` is not checked. */
+  previewTempo?(bpm: number, atTick?: number): (tick: number) => number;
   /** Convert seconds to an integer tick using the adapter's tempo map. */
   secondsToTicks?(seconds: number): number;
   /** Convert seconds to a fractional tick position using the adapter's tempo

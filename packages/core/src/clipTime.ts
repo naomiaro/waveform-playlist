@@ -15,12 +15,85 @@
  * common sample rate divides it, so a time that is a whole sample at such a
  * rate is a whole unit, and it comes back as the same sample. Units are
  * whole numbers in doubles. A time in seconds is a double too, and those
- * thin out: from 2^23 s (2,330 hours) on, neighbouring doubles are more than
- * half a unit apart, and a time there is no longer sure of its unit.
+ * thin out. A clip's end is read back from two of them, as the unit of
+ * `start + duration`: from about 7.98 million seconds on (where that times
+ * the units per second passes 2^51, and doubles are half a unit apart) it
+ * can come back a unit late, so clips that touch would overlap. Clip times
+ * (a start, an offset, the end on the timeline and the end in the source)
+ * therefore end at 2^22 s, with room to spare: `CLIP_TIME_LIMIT_SECONDS`.
  */
 
 /** Units of the clip-time grid in one second. */
 export const CLIP_TIME_UNITS_PER_SECOND = 282_240_000;
+
+/**
+ * Clip times end here, in seconds: 2^22 s (4,194,304 s, about 48.5 days). A
+ * clip's `start`, `offset`, end (`start + duration`) and end in the source
+ * (`offset + duration`) must be less than this; a clip with one at or past
+ * it is refused with a `RangeError`, and an edit stops before it. Below it a
+ * clip's end reads back as the exact unit an edit stored. So no clip, and no
+ * position in one, is 2^22 s or more from the start of the timeline or of its
+ * source.
+ */
+export const CLIP_TIME_LIMIT_SECONDS = 2 ** 22;
+
+/** `CLIP_TIME_LIMIT_SECONDS` in units of the grid: a clip time's unit must be less than this. */
+export const CLIP_TIME_LIMIT_UNITS = CLIP_TIME_LIMIT_SECONDS * CLIP_TIME_UNITS_PER_SECOND;
+
+/** Which of a clip's times is at or past `CLIP_TIME_LIMIT_SECONDS`. */
+export type ClipTimeOverLimit = 'start' | 'offset' | 'end' | 'sourceEnd';
+
+/**
+ * The first of a clip's times (`start`, `offset`, its end on the timeline,
+ * `start + duration`, and its end in the source, `offset + duration`) whose
+ * grid unit is at or past the limit, or null when none is. With the end in
+ * the source below the limit, every split half and carved part of the clip
+ * is too. A value that is not a number is not judged here (null for it).
+ */
+export function clipTimeOverLimit(clip: {
+  start: number;
+  offset: number;
+  duration: number;
+}): ClipTimeOverLimit | null {
+  if (clipTimeUnits(clip.start) >= CLIP_TIME_LIMIT_UNITS) return 'start';
+  if (clipTimeUnits(clip.offset) >= CLIP_TIME_LIMIT_UNITS) return 'offset';
+  if (clipEndUnits(clip) >= CLIP_TIME_LIMIT_UNITS) return 'end';
+  if (clipTimeUnits(clip.offset) + clipDurationUnits(clip) >= CLIP_TIME_LIMIT_UNITS) {
+    return 'sourceEnd';
+  }
+  return null;
+}
+
+/**
+ * The sentence for a clip time at or past the limit: what must hold, and the
+ * value given. The check is on the grid, so a value a hair below the limit
+ * that rounds to it is said to be the limit there.
+ */
+export function clipTimeLimitMessage(
+  which: ClipTimeOverLimit,
+  clip: { start: number; offset: number; duration: number }
+): string {
+  const value =
+    which === 'end'
+      ? clip.start + clip.duration
+      : which === 'sourceEnd'
+        ? clip.offset + clip.duration
+        : clip[which];
+  const name =
+    which === 'end'
+      ? 'the end (start + duration)'
+      : which === 'sourceEnd'
+        ? 'the end in the source (offset + duration)'
+        : which;
+  const onTheGrid =
+    value < CLIP_TIME_LIMIT_SECONDS
+      ? `, which is ${CLIP_TIME_LIMIT_SECONDS} on the clip-time grid`
+      : '';
+  return (
+    `${name} must be less than ${CLIP_TIME_LIMIT_SECONDS} seconds (2^22, about 48 days), ` +
+    `got ${String(value)}${onTheGrid}`
+  );
+}
 
 /** The shortest a clip may become through a trim or a split, in seconds. */
 export const MIN_CLIP_DURATION_SECONDS = 0.1;
