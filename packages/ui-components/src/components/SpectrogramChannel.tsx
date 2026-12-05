@@ -76,6 +76,20 @@ export interface SpectrogramChannelProps {
   offsetSamples?: number;
   /** How much of the audio the drawn clip covers, in samples of its audio buffer. See `offsetSamples`. */
   durationSamples?: number;
+  /**
+   * The number of the view this channel is drawn in
+   * (`usePlaybackControls().getViewNumber(scrollElement)`), read when a
+   * canvas registers. It ends the canvas id (`@2`) and is in the
+   * registration, so the same clip can be drawn in several views under one
+   * provider (#803). `undefined`: an id without a view part.
+   */
+  getViewNumber?: () => number | undefined;
+  /**
+   * The view's scrolling element, read when a canvas registers and passed in
+   * the registration: the provider draws the chunks that are on screen in
+   * that view first. Omitted: the provider's first view.
+   */
+  getScrollContainer?: () => HTMLElement | null;
 }
 
 /**
@@ -115,6 +129,8 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
   onCanvasUnregister,
   offsetSamples,
   durationSamples,
+  getViewNumber,
+  getScrollContainer,
 }) => {
   const channelIndex = channelIndexProp ?? index;
   const { canvasRef, canvasMapRef } = useChunkedCanvasRefs();
@@ -124,6 +140,9 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
   const transferredCanvasesRef = useRef<WeakSet<HTMLCanvasElement>>(new WeakSet());
   const onCanvasRegisterRef = useRef(onCanvasRegister);
   const onCanvasUnregisterRef = useRef(onCanvasUnregister);
+  // Read at registration; a new identity registers nothing again.
+  const getViewNumberRef = useRef(getViewNumber);
+  const getScrollContainerRef = useRef(getScrollContainer);
   // Set by a cleanup that released the canvases. When the effects run again on
   // the same component (StrictMode's simulated remount, an <Activity> reveal,
   // Fast Refresh), the generation goes up: it is in the canvas key, so fresh
@@ -143,6 +162,12 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
     onCanvasUnregisterRef.current = onCanvasUnregister;
   }, [onCanvasUnregister]);
 
+  // Before the registration effect below, which reads them (effects run in order).
+  useEffect(() => {
+    getViewNumberRef.current = getViewNumber;
+    getScrollContainerRef.current = getScrollContainer;
+  });
+
   // Clean up stale canvases, then transfer new ones to the spectrogram provider.
   useEffect(() => {
     if (!clipId) return;
@@ -152,6 +177,8 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
 
     const unregister = onCanvasUnregisterRef.current;
     const register = onCanvasRegisterRef.current;
+    const viewNumber = getViewNumberRef.current?.();
+    const viewGetter = getScrollContainerRef.current;
 
     // Step 1: Drop registrations for canvases that have unmounted.
     const remaining = releaseUnmounted(registeredIdsRef.current, canvasMapRef.current, unregister);
@@ -160,7 +187,12 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
     for (const [canvasIdx, canvas] of canvasMapRef.current.entries()) {
       if (transferredCanvasesRef.current.has(canvas)) continue;
 
-      const canvasId = buildSpectrogramCanvasId({ clipId, channelIndex, chunkIndex: canvasIdx });
+      const canvasId = buildSpectrogramCanvasId({
+        clipId,
+        channelIndex,
+        chunkIndex: canvasIdx,
+        ...(viewNumber !== undefined ? { viewNumber } : {}),
+      });
 
       let offscreen: OffscreenCanvas;
       try {
@@ -185,6 +217,8 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
           heightPx: waveHeight,
           ...(offsetSamples !== undefined ? { offsetSamples } : {}),
           ...(durationSamples !== undefined ? { durationSamples } : {}),
+          ...(viewNumber !== undefined ? { viewNumber } : {}),
+          ...(viewGetter ? { getScrollContainer: viewGetter } : {}),
         });
         remaining.add(canvasId);
       } catch (err) {

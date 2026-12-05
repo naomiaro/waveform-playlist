@@ -38,6 +38,7 @@ import {
 } from '../SpectrogramIntegrationContext';
 import {
   RootSeesRecordingPreviewContext,
+  WaveformViewIdentityContext,
   useWaveformExtent,
   useWaveformRows,
 } from './waveformLayoutContext';
@@ -117,6 +118,8 @@ const ClipView = React.memo(function ClipView({
     registerSpectrogramCanvas,
     unregisterSpectrogramCanvas,
   } = use(ClipDisplayContext) as ClipDisplayValue;
+  // Never changes after the view mounts (#803): its canvases register with it.
+  const viewIdentity = use(WaveformViewIdentityContext);
   // The one source of both options (#690): set by `ClipInteractionProvider`
   // or `ClipInteractionOptions` above, never passed down as props.
   const { enabled: interactiveClips, touchOptimized } = useClipInteraction();
@@ -186,6 +189,8 @@ const ClipView = React.memo(function ClipView({
           // it is dragged): its spectrogram canvases register with it.
           spectrogramOffsetSamples={clip.offsetSamples}
           spectrogramDurationSamples={clip.sourceSamples ?? clip.durationSamples}
+          spectrogramGetViewNumber={viewIdentity?.getViewNumber}
+          spectrogramGetScrollContainer={viewIdentity?.getScrollContainer}
         />
       ))}
     </Clip>

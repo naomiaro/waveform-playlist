@@ -16,6 +16,7 @@ import React, {
   Fragment,
   useCallback,
   useMemo,
+  useRef,
   type ReactElement,
   type ReactNode,
 } from 'react';
@@ -39,8 +40,10 @@ import {
   RootSeesRecordingPreviewContext,
   WaveformPartPlaceContext,
   WaveformRowsContext,
+  WaveformViewIdentityContext,
   type WaveformExtentValue,
   type WaveformRowsValue,
+  type WaveformViewIdentity,
 } from './waveformLayoutContext';
 import { sortWaveformParts, WaveformTimescale } from './waveformParts';
 
@@ -156,7 +159,7 @@ export function useWaveformFrame({
   onClickWhileStopped,
 }: WaveformFrameOptions): ReactElement {
   const theme = useTheme() as WaveformTheme;
-  const { registerScrollContainer } = usePlaybackControls();
+  const { registerScrollContainer, getViewNumber } = usePlaybackControls();
   const { sampleRate } = useAudioSettings();
   const { waveHeight, barWidth, barGap, roundedBars, progressBarWidth } = viewOptions;
   // The strip exists when a part is drawn in it: rendering the timescale (or
@@ -167,17 +170,30 @@ export function useWaveformFrame({
   // Stable while its inputs are (both are), so React does not detach and
   // attach the element on each render. The cleanup reaches React through the
   // frame, so this is never called with null.
+  const scrollElementRef = useRef<HTMLDivElement | null>(null);
   const handleScrollContainerRef = useCallback(
     (element: HTMLDivElement | null) => {
       if (!element) return undefined;
+      scrollElementRef.current = element;
       onScrollContainer?.(element);
       const unregister = registerScrollContainer(element);
       return () => {
         unregister?.();
+        scrollElementRef.current = null;
         onScrollContainer?.(null);
       };
     },
     [onScrollContainer, registerScrollContainer]
+  );
+
+  // Getters, not values: a canvas registers in a passive effect of the commit
+  // that mounts the view, before a value set from the ref could reach it.
+  const viewIdentity = useMemo<WaveformViewIdentity>(
+    () => ({
+      getViewNumber: () => getViewNumber(scrollElementRef.current),
+      getScrollContainer: () => scrollElementRef.current,
+    }),
+    [getViewNumber]
   );
 
   const tracksFullWidth = Math.floor((displayDuration * sampleRate) / samplesPerPixel);
@@ -225,37 +241,39 @@ export function useWaveformFrame({
   return (
     <>
       <AutomaticScrollFlag flagRef={automaticScrollRef} />
-      <WaveformViewInfoContext value={viewInfo}>
-        <WaveformExtentContext value={extent}>
-          <WaveformRowsContext value={rows}>
-            <RootSeesRecordingPreviewContext
-              value={parts.tracksOptions.recordingState !== undefined}
-            >
-              <SelectionPreviewContext value={selectionPreview}>
-                <WaveformFrame
-                  className={className}
-                  backgroundColor={
-                    theme.tracksBackgroundColor || waveformColorToCss(theme.waveOutlineColor)
-                  }
-                  timescaleBackgroundColor={theme.timescaleBackgroundColor}
-                  timescaleWidth={tracksFullWidth}
-                  tracksWidth={tracksFullWidth}
-                  controlsWidth={controlsWidth}
-                  onTracksMouseDown={handleMouseDown}
-                  scrollContainerRef={handleScrollContainerRef}
-                  isSelecting={isSelecting}
-                  data-waveform-state={waveformState}
-                  trackControlsSlots={parts.controls}
-                  timescaleGapHeight={timeScaleHeight > 0 ? timeScaleHeight + 1 : 0}
-                  timescale={parts.timescale ?? undefined}
-                >
-                  {parts.content}
-                </WaveformFrame>
-              </SelectionPreviewContext>
-            </RootSeesRecordingPreviewContext>
-          </WaveformRowsContext>
-        </WaveformExtentContext>
-      </WaveformViewInfoContext>
+      <WaveformViewIdentityContext value={viewIdentity}>
+        <WaveformViewInfoContext value={viewInfo}>
+          <WaveformExtentContext value={extent}>
+            <WaveformRowsContext value={rows}>
+              <RootSeesRecordingPreviewContext
+                value={parts.tracksOptions.recordingState !== undefined}
+              >
+                <SelectionPreviewContext value={selectionPreview}>
+                  <WaveformFrame
+                    className={className}
+                    backgroundColor={
+                      theme.tracksBackgroundColor || waveformColorToCss(theme.waveOutlineColor)
+                    }
+                    timescaleBackgroundColor={theme.timescaleBackgroundColor}
+                    timescaleWidth={tracksFullWidth}
+                    tracksWidth={tracksFullWidth}
+                    controlsWidth={controlsWidth}
+                    onTracksMouseDown={handleMouseDown}
+                    scrollContainerRef={handleScrollContainerRef}
+                    isSelecting={isSelecting}
+                    data-waveform-state={waveformState}
+                    trackControlsSlots={parts.controls}
+                    timescaleGapHeight={timeScaleHeight > 0 ? timeScaleHeight + 1 : 0}
+                    timescale={parts.timescale ?? undefined}
+                  >
+                    {parts.content}
+                  </WaveformFrame>
+                </SelectionPreviewContext>
+              </RootSeesRecordingPreviewContext>
+            </WaveformRowsContext>
+          </WaveformExtentContext>
+        </WaveformViewInfoContext>
+      </WaveformViewIdentityContext>
     </>
   );
 }
