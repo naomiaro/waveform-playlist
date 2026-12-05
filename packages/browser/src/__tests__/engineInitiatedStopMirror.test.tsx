@@ -284,8 +284,11 @@ describe('engine-initiated stop mirror (final-review CRITICAL 1, #608 follow-up)
     await act(async () => {
       await probe.play(0);
     });
+    const play = vi.spyOn(adapter, 'play');
     adapter.failNextStop();
     act(() => probe.setSelection(2, 3));
+    // Refused: the engine is not started again.
+    expect(play).not.toHaveBeenCalled();
     expect(probe.isPlaying).toBe(false);
     expect(probe.currentTime).toBe(2);
     // Stop returns to the refused selection play's start, not the replaced play's.

@@ -281,6 +281,35 @@ describe('continuous play and audio rescheduling', () => {
     expect(probe.isPlaying).toBe(false);
     expect(probe.playingAnnotationId).toBeNull();
     expect(probe.activeAnnotationId).toBe('a');
+    // Ends as a refused play: the cursor where it would have restarted (#870).
+    expect(probe.currentTime).toBe(1.5);
+  });
+
+  it('a reschedule whose engine stop throws ends as a refused play (#870)', async () => {
+    const { adapter, setNow } = await mount(false);
+    await act(async () => {
+      probe.playAnnotation(ANNOTATIONS[0]);
+    });
+    await wait(60);
+    setNow(1.5);
+    await wait(40); // let a frame read the new time
+    await waitFor(() => expect(probe.playingAnnotationId).toBe('a'));
+    const stop = adapter.stop;
+    adapter.stop = () => {
+      adapter.stop = stop;
+      throw new Error('stop refused');
+    };
+    const play = vi.spyOn(adapter, 'play');
+
+    await act(async () => {
+      probe.setContinuousPlay(true);
+    });
+    await wait(60);
+
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.playingAnnotationId).toBeNull();
+    expect(probe.currentTime).toBe(1.5);
+    expect(play).not.toHaveBeenCalled();
   });
 
   it('a play(start, duration) that happens to end where an annotation ends keeps its end (#1080)', async () => {

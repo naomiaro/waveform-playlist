@@ -647,19 +647,6 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // setCurrentTimeRefs call synchronously right after this listener, which —
   // as plain refs, not batched state — simply overwrites the mirror's write
   // with no other code observing the transient value in between.
-  // Stops the engine for an immediate restart, without the mirror (see
-  // above). The flag is reset in `finally`: a stop that throws (an adapter's
-  // stop or seek) would otherwise leave the mirror off for every later stop.
-  // The throw goes on to the caller, which ends the play as a refused one.
-  const stopEngineForRestart = useCallback((engine: EditorEngine) => {
-    suppressEngineStopMirrorRef.current = true;
-    try {
-      engine.stop();
-    } finally {
-      suppressEngineStopMirrorRef.current = false;
-    }
-  }, []);
-
   const mirrorEngineStop = useCallback(
     (engine: EditorEngine) => {
       if (suppressEngineStopMirrorRef.current) return;
@@ -809,6 +796,40 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
 
   const stopAnimationLoop = stopAnimationFrameLoop;
 
+  // Stops the engine for an immediate restart, without the stop mirror
+  // (`mirrorEngineStop`). The flag is reset in `finally`: a stop that throws
+  // (an adapter's stop or seek) would otherwise leave the mirror off for
+  // every later stop. The throw goes on to the caller, which ends the play as
+  // a refused one (`endRefusedPlay`).
+  const stopEngineForRestart = useCallback((engine: EditorEngine) => {
+    suppressEngineStopMirrorRef.current = true;
+    try {
+      engine.stop();
+    } finally {
+      suppressEngineStopMirrorRef.current = false;
+    }
+  }, []);
+
+  // A play the engine refused to start (its adapter threw): nothing plays,
+  // so nothing may still say it does. The transport shows stopped at once
+  // (also to a second call in the same tick: `isPlayingRef` is otherwise
+  // written only during render), the cursor state agrees with the time refs
+  // the play already moved, and no end or annotation of that play is kept
+  // (#827, #870).
+  const endRefusedPlay = useCallback(
+    (err: unknown, position: number) => {
+      console.warn('[waveform-playlist] Playback failed to start:', err);
+      isPlayingRef.current = false;
+      setIsPlaying(false);
+      stopAnimationLoop();
+      playbackEndTimeRef.current = null;
+      isSelectionPlayRef.current = false;
+      setCurrentTime(position);
+      annotationPlaybackStopped();
+    },
+    [stopAnimationLoop, annotationPlaybackStopped]
+  );
+
   // Two jobs, during playback only:
   //  - restart the animation loop when playback starts and if its closure
   //    changes, so the running loop always has current values (its
@@ -865,12 +886,9 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       }
     };
 
-    reschedulePlayback().catch((err) => {
-      console.warn('[waveform-playlist] Failed to reschedule playback:', err);
-      setIsPlaying(false);
-      stopAnimationLoop();
-      annotationPlaybackStopped();
-    });
+    // A refused restart (its stop or its play threw) ends as a refused play,
+    // where it would have restarted (#870).
+    reschedulePlayback().catch((err) => endRefusedPlay(err, currentTimeRef.current));
   }, [
     continuousPlay,
     isPlaying,
@@ -881,9 +899,9 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     annotationLookup,
     getAnnotations,
     playEndsWithAnnotationRef,
-    annotationPlaybackStopped,
     engineRef,
     stopEngineForRestart,
+    endRefusedPlay,
   ]);
 
   // Start a play that waited for an engine: playback a rebuild interrupted, or a
@@ -941,26 +959,6 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // Playback controls
   // `endsWithAnnotationId`: the annotation this play is a play OF, which
   // only `playAnnotation` passes.
-  // A play the engine refused to start (its adapter threw): nothing plays,
-  // so nothing may still say it does. The transport shows stopped at once
-  // (also to a second call in the same tick: `isPlayingRef` is otherwise
-  // written only during render), the cursor state agrees with the time refs
-  // the play already moved, and no end or annotation of that play is kept
-  // (#827, #870).
-  const endRefusedPlay = useCallback(
-    (err: unknown, position: number) => {
-      console.warn('[waveform-playlist] Playback failed to start:', err);
-      isPlayingRef.current = false;
-      setIsPlaying(false);
-      stopAnimationLoop();
-      playbackEndTimeRef.current = null;
-      isSelectionPlayRef.current = false;
-      setCurrentTime(position);
-      annotationPlaybackStopped();
-    },
-    [stopAnimationLoop, annotationPlaybackStopped]
-  );
-
   const startPlay = useCallback(
     async (
       startTime: number | undefined,
