@@ -174,6 +174,34 @@ describe('DawPlayerElement — playback wiring', () => {
     }
   );
 
+  // A move in one call (`append`, `insertBefore`, `moveBefore` of a player
+  // already in the page) runs disconnectedCallback after the insertion, while
+  // isConnected is true; happy-dom runs it before, so the order is called
+  // directly.
+  it.each([
+    ['playing', false],
+    ['paused', true],
+  ])(
+    'moved in one call while %s (disconnect runs while connected): one daw-stop, stopped inside it (#726)',
+    async (_label, pause) => {
+      const el = loaded();
+      await el.updateComplete;
+      const audio = el.audioElement! as unknown as MockAudio;
+      el.play();
+      audio.dispatchEvent(new Event('play'));
+      if (pause) {
+        el.pause();
+        audio.dispatchEvent(new Event('pause'));
+      }
+      const seen: Array<[boolean, boolean]> = [];
+      el.addEventListener('daw-stop', () => seen.push([el.isPlaying, el.isPaused]));
+      el.disconnectedCallback();
+      el.connectedCallback();
+      await el.updateComplete;
+      expect(seen).toEqual([[false, false]]);
+    }
+  );
+
   it('a removal while paused sends daw-stop; a removal after stop() sends nothing (#726)', async () => {
     const el = loaded();
     await el.updateComplete;

@@ -137,3 +137,62 @@ test.describe('dawcore shortcuts and focused shadow-DOM controls', TAGS, () => {
     expect(await isPlaying(page)).toBe(false);
   });
 });
+
+// #726: a move of a connected editor in one call runs disconnectedCallback
+// after the insertion, while `isConnected` is true (happy-dom runs it
+// before, so only a browser shows this order). The editor stops once: one
+// `daw-stop`, and its listeners read it stopped.
+test.describe(
+  'dawcore: a playing or paused editor moved in one call',
+  { tag: ['@webcomponents'] },
+  () => {
+    test.beforeEach(async ({ page }) => {
+      await page.goto(`${BASE}/multiclip.html`);
+      await page.waitForFunction(
+        () =>
+          ((document.querySelector('daw-editor') as unknown as { tracks?: unknown[] } | null)
+            ?.tracks?.length ?? 0) >= 4,
+        null,
+        { timeout: 30000 }
+      );
+    });
+
+    for (const how of ['append', 'moveBefore'] as const) {
+      for (const paused of [false, true]) {
+        test(`${how}() while ${paused ? 'paused' : 'playing'}: one daw-stop, stopped inside it`, async ({
+          page,
+        }) => {
+          const toggle = page.locator('daw-play-pause-button button');
+          await toggle.click();
+          await expect.poll(() => isPlaying(page), { timeout: 10000 }).toBe(true);
+          if (paused) {
+            await toggle.click();
+            await expect.poll(() => isPaused(page)).toBe(true);
+          }
+          const seen = await page.evaluate(async (method) => {
+            const editor = document.querySelector('daw-editor') as unknown as HTMLElement & {
+              isPlaying: boolean;
+              isPaused: boolean;
+            };
+            const parent = editor.parentElement as HTMLElement & {
+              moveBefore?: (node: Node, child: Node | null) => void;
+            };
+            const stops: Array<[boolean, boolean]> = [];
+            editor.addEventListener('daw-stop', () =>
+              stops.push([editor.isPlaying, editor.isPaused])
+            );
+            if (method === 'moveBefore') {
+              if (typeof parent.moveBefore !== 'function') return 'no moveBefore';
+              parent.moveBefore(editor, null);
+            } else {
+              parent.append(editor);
+            }
+            await new Promise((resolve) => setTimeout(resolve, 200));
+            return stops;
+          }, how);
+          expect(seen).toEqual([[false, false]]);
+        });
+      }
+    }
+  }
+);

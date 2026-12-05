@@ -92,6 +92,29 @@ describe('daw-editor: disposing a playing or paused engine sends daw-stop (#726)
     expectStopped(editor);
   });
 
+  // A move of a connected element in one call (`append`, `insertBefore`,
+  // `moveBefore` of an element already in the page) runs the reactions after
+  // the insertion: `disconnectedCallback` runs while `isConnected` is true.
+  // happy-dom runs it before the insertion, so the order is called directly.
+  it.each([
+    ['playing', false],
+    ['paused', true],
+  ])(
+    'moved in one call while %s (disconnect runs while connected): one daw-stop, stopped inside it',
+    async (_label, pause) => {
+      const { editor, stops } = await editorWithTrack();
+      const seen: Array<[boolean, boolean]> = [];
+      editor.addEventListener('daw-stop', () => seen.push([editor.isPlaying, editor.isPaused]));
+      await editor.play(1);
+      if (pause) editor.pause();
+      editor.disconnectedCallback();
+      editor.connectedCallback();
+      await tick(2);
+      expect(stops).toHaveLength(1);
+      expect(seen).toEqual([[false, false]]);
+    }
+  );
+
   it('removed after a stop: the stop announced already, the removal sends nothing', async () => {
     const { editor, stops } = await editorWithTrack();
     await editor.play(1);
