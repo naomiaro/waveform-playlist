@@ -903,6 +903,20 @@ describe('the annotation shortcuts read the options of the provider (#686)', () 
     expect(unlinked[0].end).toBeCloseTo(0.98, 5);
     expect(unlinked[1].start).toBeCloseTo(0.99, 5);
   });
+
+  it('Shift+} moves an end past the end of the audio: the multitrack timeline has none (#851)', async () => {
+    const onStoreChange = vi.fn();
+    await mount('WebAudioProvider', <KeyboardShortcuts annotations />, {
+      annotationList: {
+        annotations: [...ANNOTATIONS, { id: 'n4', start: 3, end: SECONDS, lines: ['four'] }],
+      },
+      onStoreChange,
+    });
+    act(() => probe.controls.setActiveAnnotationId('n4'));
+    fireEvent.keyDown(window, { key: '}', shiftKey: true });
+    const moved = onStoreChange.mock.lastCall![0] as AnnotationData[];
+    expect(moved[3].end).toBeCloseTo(SECONDS + 0.01, 5);
+  });
 });
 
 describe("the app's shortcut on an annotation key runs in its place (#823)", () => {

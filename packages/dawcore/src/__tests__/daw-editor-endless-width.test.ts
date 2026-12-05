@@ -45,6 +45,9 @@ describe('_totalWidth: the endless timeline (temporal mode, #851)', () => {
     expect(editor._totalWidth).toBe(0);
     editor._duration = 4;
     expect(editor._totalWidth).toBe(188);
+    // A playhead far out does not draw an endless part without a width.
+    editor._followPlayheadReach(40);
+    expect(editor._totalWidth).toBe(188);
     editor.remove();
   });
 
@@ -67,7 +70,7 @@ describe('_totalWidth: the endless timeline (temporal mode, #851)', () => {
     editor.remove();
   });
 
-  it('runs past the resting playhead after a seek past the audio', () => {
+  it('runs past the playhead it is told of', () => {
     const editor = setupEditor({ viewportWidth: 800 });
     editor._duration = 4;
     editor._followPlayheadReach(40); // 1875 px: floor 2, four widths

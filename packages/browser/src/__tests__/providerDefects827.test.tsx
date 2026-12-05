@@ -53,8 +53,11 @@ vi.mock('../playout/resolveMediaElementPlayout', () => ({
 }));
 
 import { MediaElementProvider } from '../MediaElementProvider';
+import { createAnnotationStore } from '@waveform-playlist/core';
+import { resetPlaybackRateWarnings } from '../utils/playbackRateProp';
 import {
   usePlaybackControls,
+  useActiveAnnotation,
   useCurrentTime,
   useIsPlaying,
   usePlaybackRate,
@@ -144,12 +147,81 @@ describe('the MediaElement provider and a NaN time or speed', () => {
     expect(probe.currentTime).toBe(waveformData.duration);
     expect(mediaElement.created[0].seekTo).toHaveBeenLastCalledWith(waveformData.duration);
   });
+  it('a time or speed that does not convert to a number is ignored, as NaN is (#954)', async () => {
+    render(ui());
+    await waitFor(() => expect(mediaElement.created[0]?.seekTo).toBeDefined());
+    act(() => probe.controls.seekTo(2));
+    act(() => probe.rate.setPlaybackRate(1.5));
+
+    // Plain JavaScript can pass what the types refuse.
+    act(() => probe.controls.seekTo(undefined as unknown as number));
+    act(() => probe.rate.setPlaybackRate(undefined as unknown as number));
+    expect(probe.currentTime).toBe(2);
+    expect(probe.rate.playbackRate).toBe(1.5);
+    expect(mediaElement.created[0].seekTo).toHaveBeenLastCalledWith(2);
+    expect(mediaElement.created[0].setPlaybackRate).toHaveBeenLastCalledWith(1.5);
+  });
+
+  it('a play from a time that is not a finite number, or to a NaN end, plays nothing (#954)', async () => {
+    render(ui());
+    await waitFor(() => expect(mediaElement.created[0]?.play).toBeDefined());
+    act(() => probe.controls.seekTo(2));
+    await act(async () => {
+      await probe.controls.play(Number.NaN);
+      await probe.controls.play(Infinity);
+      await probe.controls.play(1, Number.NaN);
+    });
+    expect(mediaElement.created[0].play).not.toHaveBeenCalled();
+    expect(probe.currentTime).toBe(2);
+  });
+});
+
+describe('the playbackRate prop of the MediaElement provider (#954)', () => {
+  let rate: ReturnType<typeof usePlaybackRate>;
+  const Probe: React.FC = () => {
+    rate = usePlaybackRate();
+    return null;
+  };
+  const mount = (playbackRate: unknown) =>
+    render(
+      <MediaElementProvider track={TRACK} playbackRate={playbackRate as number}>
+        <Probe />
+      </MediaElementProvider>
+    );
+
+  it('plays at 1, with one warning, when it is not a finite number above 0', () => {
+    for (const given of [0, -1, Number.NaN, Infinity, '1.5']) {
+      resetPlaybackRateWarnings();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      mount(given);
+      expect(rate.playbackRate, String(given)).toBe(1);
+      expect(
+        warn.mock.calls.filter(([m]) => String(m).includes('playbackRate')),
+        String(given)
+      ).toHaveLength(1);
+      cleanup();
+      warn.mockRestore();
+    }
+  });
+
+  it('is the default without a warning when it is not given, and used as given when valid', () => {
+    resetPlaybackRateWarnings();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mount(null);
+    expect(rate.playbackRate).toBe(1);
+    cleanup();
+    mount(2.5);
+    expect(rate.playbackRate).toBe(2.5);
+    expect(warn.mock.calls.filter(([m]) => String(m).includes('playbackRate'))).toHaveLength(0);
+  });
 });
 
 describe('the WebAudio provider and a play that throws during a restart', () => {
   interface WebAudioProbe {
     isPlaying: boolean;
     isReady: boolean;
+    currentTime: number;
+    playingAnnotationId: string | null;
     controls: ReturnType<typeof usePlaybackControls>;
   }
 
@@ -158,10 +230,100 @@ describe('the WebAudio provider and a play that throws during a restart', () => 
     probe = {
       isPlaying: useIsPlaying().isPlaying,
       isReady: useTimeline().isReady,
+      currentTime: useCurrentTime().currentTime,
+      playingAnnotationId: useActiveAnnotation().playingAnnotationId,
       controls: usePlaybackControls(),
     };
     return null;
   };
+
+  /** An adapter that plays once and then refuses: every restart throws. */
+  const playsOnce = () => {
+    let plays = 0;
+    const adapter = recordingAdapter();
+    const play = adapter.play;
+    const failing: RecordingAdapter = {
+      ...adapter,
+      play: (...args: unknown[]) => {
+        plays += 1;
+        if (plays > 1) throw new Error('the engine refused to play');
+        (play as (...a: unknown[]) => void)(...args);
+      },
+    };
+    return () => failing;
+  };
+
+  async function mountPlaying() {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const annotationStore = createAnnotationStore([
+      { id: 'z', start: 0.5, end: 1.5, lines: ['z'] },
+    ]);
+    render(
+      <TestProvider
+        arrangement={testArrangement([track('t1', [clip('c1', 0, 2)])])}
+        sampleRate={48000}
+        createAdapter={playsOnce()}
+        annotationStore={annotationStore}
+      >
+        <Probe />
+      </TestProvider>
+    );
+    await waitFor(() => expect(probe.isReady).toBe(true));
+    await act(async () => {
+      await probe.controls.play(0);
+    });
+    expect(probe.isPlaying).toBe(true);
+    return warn;
+  }
+
+  it('a play from a time that is not a finite number, or to a NaN end, plays nothing; a seek to one is ignored (#954)', async () => {
+    const adapter = recordingAdapter();
+    render(
+      <TestProvider
+        arrangement={testArrangement([track('t1', [clip('c1', 0, 2)])])}
+        sampleRate={48000}
+        createAdapter={() => adapter}
+      >
+        <Probe />
+      </TestProvider>
+    );
+    await waitFor(() => expect(probe.isReady).toBe(true));
+    act(() => probe.controls.seekTo(1));
+    act(() => probe.controls.seekTo(undefined as unknown as number));
+    expect(probe.currentTime).toBe(1);
+    await act(async () => {
+      await probe.controls.play(Number.NaN);
+      await probe.controls.play(Infinity);
+      await probe.controls.play(0, Number.NaN);
+    });
+    expect(adapter.count('play')).toBe(0);
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.currentTime).toBe(1);
+  });
+
+  it('a selection made while playing whose restart the engine refuses ends playback at the selection start (#870)', async () => {
+    const warn = await mountPlaying();
+    await act(async () => {
+      probe.controls.setSelection(1, 1.5);
+    });
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.currentTime).toBe(1);
+    expect(warn).toHaveBeenCalledWith(
+      '[waveform-playlist] Playback failed to start:',
+      expect.any(Error)
+    );
+  });
+
+  it('a refused restart of an annotation play leaves the cursor at its start and no annotation playing (#870)', async () => {
+    await mountPlaying();
+    await act(async () => {
+      probe.controls.playAnnotation({ id: 'z', start: 0.5, end: 1.5, lines: ['z'] });
+      await Promise.resolve();
+    });
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.currentTime).toBe(0.5);
+    expect(probe.playingAnnotationId).toBeNull();
+  });
 
   it('isPlaying goes back to false when the engine refuses to play', async () => {
     // The adapter plays once and then refuses: the restart (a seek while

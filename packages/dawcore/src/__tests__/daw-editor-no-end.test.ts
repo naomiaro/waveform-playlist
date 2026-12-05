@@ -128,4 +128,14 @@ describe('daw-editor: no end of the timeline (#851)', () => {
     expect(widthOf()).toBe(3200);
     editor.stop();
   });
+
+  it('runs past the resting playhead after a seek past the audio', async () => {
+    (editor as unknown as { _viewport: { containerWidth: number } })._viewport.containerWidth = 800;
+    const widthOf = () => (editor as unknown as { _totalWidth: number })._totalWidth;
+    expect(widthOf()).toBe(2400);
+    const requestUpdate = vi.spyOn(editor, 'requestUpdate');
+    editor.seekTo(40); // 1875 px: floor 2, four widths
+    expect(requestUpdate).toHaveBeenCalled();
+    expect(widthOf()).toBe(3200);
+  });
 });

@@ -12,7 +12,8 @@ import React from 'react';
 import { TestProvider } from './helpers/arrangementProvider';
 import { Waveform } from '../components/Waveform';
 import { usePlaybackControls } from '../contexts/providerContexts';
-import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
+import { createAnnotationStore } from '@waveform-playlist/core';
+import type { AnnotationStore, ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
@@ -150,11 +151,14 @@ const SeekProbe: React.FC = () => {
   return null;
 };
 
-const App: React.FC<{ tick?: number }> = () => (
+const App: React.FC<{ tick?: number; annotationStore?: AnnotationStore }> = ({
+  annotationStore,
+}) => (
   <TestProvider
     tracks={TRACKS}
     sampleRate={SAMPLE_RATE}
     samplesPerPixel={SAMPLES_PER_PIXEL}
+    annotationStore={annotationStore}
     zoomLevels={[SAMPLES_PER_PIXEL]}
     createAdapter={createAdapter}
   >
@@ -223,6 +227,17 @@ describe('the endless timeline width (#851)', () => {
     // The playhead at 1920 px: floor(1920 / 800) = 2, so four widths.
     act(() => seekTo(secondsAt(1920)));
     await waitFor(() => expect(tracksWidth(container)).toBe('3200px'));
+  });
+
+  it('widens to the end of the furthest annotation, and follows an edit of it', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    containerWidth = 800;
+    // 100 s is 4800 px: past the three widths the right edge asks for.
+    const store = createAnnotationStore([{ id: 'a', start: 90, end: 100, lines: ['a'] }]);
+    const { container } = render(<App annotationStore={store} />);
+    await waitFor(() => expect(tracksWidth(container)).toBe('4800px'));
+    act(() => store.update((list) => list.map((a) => ({ ...a, end: 120 }))));
+    await waitFor(() => expect(tracksWidth(container)).toBe('5760px'));
   });
 
   it('does not read the container width while rendering', () => {
