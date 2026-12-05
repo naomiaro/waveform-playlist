@@ -45,6 +45,9 @@ const TRACKS: ClipTrack[] = [
   } as ClipTrack,
 ];
 
+// What the fake transport's clock says; the provider's frames read it.
+let adapterNow = 0;
+
 function createFakeAdapter(): PlayoutAdapter {
   return {
     audioContext: {
@@ -63,7 +66,7 @@ function createFakeAdapter(): PlayoutAdapter {
     pause() {},
     stop() {},
     seek() {},
-    getCurrentTime: () => 0,
+    getCurrentTime: () => adapterNow,
     isPlaying: () => false,
     setMasterVolume() {},
     setTrackVolume() {},
@@ -146,8 +149,9 @@ const adapter = createFakeAdapter();
 const createAdapter = () => adapter;
 
 let seekTo: (time: number) => void = () => {};
+let play: (start?: number) => Promise<void> = async () => {};
 const SeekProbe: React.FC = () => {
-  seekTo = usePlaybackControls().seekTo;
+  ({ seekTo, play } = usePlaybackControls());
   return null;
 };
 
@@ -227,6 +231,21 @@ describe('the endless timeline width (#851)', () => {
     // The playhead at 1920 px: floor(1920 / 800) = 2, so four widths.
     act(() => seekTo(secondsAt(1920)));
     await waitFor(() => expect(tracksWidth(container)).toBe('3200px'));
+  });
+
+  it('runs past the playhead while it plays, a step at a time', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    containerWidth = 800;
+    adapterNow = 0;
+    const { container } = render(<App />);
+    await waitFor(() => expect(tracksWidth(container)).toBe('2400px'));
+    await act(async () => {
+      await play(0);
+    });
+    // The playhead at 1920 px on the provider's frames: four widths.
+    adapterNow = secondsAt(1920);
+    await waitFor(() => expect(tracksWidth(container)).toBe('3200px'));
+    adapterNow = 0;
   });
 
   it('widens to the end of the furthest annotation, and follows an edit of it', async () => {

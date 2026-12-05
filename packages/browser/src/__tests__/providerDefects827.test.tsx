@@ -193,7 +193,13 @@ describe('the playbackRate prop of the MediaElement provider (#954)', () => {
     for (const given of [0, -1, Number.NaN, Infinity, '1.5']) {
       resetPlaybackRateWarnings();
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      mount(given);
+      const view = mount(given);
+      // The provider reads the prop on every render: one warning all the same.
+      view.rerender(
+        <MediaElementProvider track={TRACK} playbackRate={given as number}>
+          <Probe />
+        </MediaElementProvider>
+      );
       expect(rate.playbackRate, String(given)).toBe(1);
       expect(
         warn.mock.calls.filter(([m]) => String(m).includes('playbackRate')),
@@ -312,6 +318,33 @@ describe('the WebAudio provider and a play that throws during a restart', () => 
       '[waveform-playlist] Playback failed to start:',
       expect.any(Error)
     );
+  });
+
+  it('a refused restart while an annotation plays leaves no annotation playing (#870)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(
+      <TestProvider
+        arrangement={testArrangement([track('t1', [clip('c1', 0, 2)])])}
+        sampleRate={48000}
+        createAdapter={playsOnce()}
+        annotationStore={createAnnotationStore([{ id: 'z', start: 0.5, end: 1.5, lines: ['z'] }])}
+      >
+        <Probe />
+      </TestProvider>
+    );
+    await waitFor(() => expect(probe.isReady).toBe(true));
+    await act(async () => {
+      probe.controls.playAnnotation({ id: 'z', start: 0.5, end: 1.5, lines: ['z'] });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(probe.playingAnnotationId).toBe('z'));
+    // The restart a seek makes is refused.
+    await act(async () => {
+      probe.controls.seekTo(1);
+      await Promise.resolve();
+    });
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.playingAnnotationId).toBeNull();
   });
 
   it('a refused restart of an annotation play leaves the cursor at its start and no annotation playing (#870)', async () => {
