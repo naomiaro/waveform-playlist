@@ -279,8 +279,8 @@ describe('useAnnotationDragHandlers', () => {
     const extra = annotation('x', 8, 9);
     const ids = (list: readonly AnnotationData[]) => list.map((a) => a.id);
 
-    // #960: a write the rules of a list refuse changes nothing and warns once per drag.
-    it('Escape over an annotation the app added where the edge was writes nothing and warns once', () => {
+    // #960: a write the rules of a list refuse changes nothing and warns.
+    it('Escape over an annotation the app added where the edge was writes nothing and warns', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const { run, store } = setupStore();
       run((h) => h.onDragStart(startEvent(2, 'start')));
