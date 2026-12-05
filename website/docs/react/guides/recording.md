@@ -650,7 +650,7 @@ useRecordingSession({ isRecording, trackId: recordingTrackId });
 While a take records, the arrangement marks the track as the one the take is recording onto (`arrangement.setTrackRecording`), which plays it muted for the take, so what it already holds does not play under the punch-in that replaces it:
 
 - the mixer (`useMixer().trackStates`) and the track's Mute button show it muted;
-- the built-in `<TrackMuteButton />` of that track is disabled, and `useTrack().isRecording` is true for it, for a mute control of your own;
+- the built-in `<TrackMuteButton />` of that track is unavailable (`aria-disabled="true"`: it keeps focus and ignores a press), and `useTrack().isRecording` is true for it, for a mute control of your own;
 - the take's mute is not an undo step and does not change the track's own mute: `arrangement.getMixer()` keeps it, so a mute changed on that track during the take (a `setTrackMute`) stays after it;
 - the take's mute is cleared when the take ends or the take's track changes, and when the provider unmounts or is hidden by `<Activity>` while a take is recording.
 
@@ -661,8 +661,8 @@ Edges to know:
 - A take started during the playlist's first load records without playback: `play()` does nothing before the first [ready](/docs/react/guides/loading-audio#ready).
 - An `<Activity>` hide of the component that calls `useRecordingSession` ends the session (the take's mute is cleared). When that component also calls `useIntegratedRecording`, the hide ends the take as well: it is added to its track, and `isRecording` is `false` when the component is shown again. With `isRecording` from a component that was not hidden, the reveal mutes the track again.
 - Removing the take's track during a take as an undo step: the end of the take still clears its take mute, so undoing the removal after the take brings the track back with its own mute. Undone during the take, the track comes back muted until the take ends.
-- A mute control of your own that toggles from the reported value (`setMuted(!muted)`) during a take sets the track's own mute to false, because `muted` is true for the take: the track stays muted for the take and comes out of it unmuted. Disable it while `isRecording`, as the built-in button is.
-- Only the built-in Mute button is disabled. Solo, volume and pan stay enabled.
+- A mute control of your own that toggles from the reported value (`setMuted(!muted)`) during a take sets the track's own mute to false, because `muted` is true for the take: the track stays muted for the take and comes out of it unmuted. Make it unavailable while `isRecording`, as the built-in button is (`aria-disabled`, with `stopUnavailableClicks` from `@waveform-playlist/ui-components` as its `ref`).
+- Only the built-in Mute button is unavailable. Solo, volume and pan stay available.
 
 If `latencyOffset` is omitted from `recordingState`, the preview uses the same auto-computed value as `useIntegratedRecording`.
 

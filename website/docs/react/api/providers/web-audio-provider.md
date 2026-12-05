@@ -470,7 +470,7 @@ interface EditorControlsContextValue {
    *  recordingTrackId, that track is marked in the arrangement as the one the take is recording onto
    *  (setTrackRecording), which plays it muted and is no undo step:
    *  trackStates and the track's Mute button show it muted, the built-in
-   *  <TrackMuteButton /> of that track is disabled and
+   *  <TrackMuteButton /> of that track is unavailable (aria-disabled) and
    *  useTrack().isRecording is true for it, while arrangement.getMixer()
    *  keeps the track's own mute, so a mute changed during the take stays
    *  after it. The take's mute is cleared when the session ends, when the

@@ -483,7 +483,7 @@ Stops playback and returns the cursor to where the last play started.
 
 **Behavior:**
 - Available while playing and while paused, under both providers; unavailable (`aria-disabled="true"`) while stopped
-- After a pause, Stop returns the cursor to where the paused play started
+- After a pause, Stop returns the cursor to where the paused play started, unless the cursor was moved while paused (a click, Rewind, a skip, `seekTo`): then Stop leaves it where it was moved. The same under both providers
 
 ### RewindButton
 
@@ -986,7 +986,7 @@ function FullFeaturedPlaylist() {
 
 ## Styling Components
 
-The buttons take a `className` (no `style`):
+The transport, loop, zoom and export buttons take a `className` (no `style`); the track buttons (`TrackMuteButton`, `TrackSoloButton`, `TrackMenuButton`) take no props:
 
 ```tsx
 <PlayPauseButton className="my-play-button" />

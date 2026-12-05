@@ -50,7 +50,7 @@ export interface TrackContextValue {
    * `useRecordingSession`). The track plays muted for the take and `muted` is
    * true, while the track's own mute (`arrangement.getMixer()`) is not
    * changed by the take: a mute set meanwhile stays after it (#843). The
-   * built-in `<TrackMuteButton />` is disabled while this is true; an app's
+   * built-in `<TrackMuteButton />` is unavailable (`aria-disabled`) while this is true; an app's
    * own mute control can do the same, since toggling from `muted` here would
    * set the track's own mute from the take's mute.
    */

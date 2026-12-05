@@ -551,7 +551,7 @@ interface EditorControlsContextValue {
    *  take overlaps (#579), so the doomed material must not play under the
    *  overdub. The take's mute plays the track muted and is no undo step.
    *  `trackStates` and the track's Mute button show it muted, the built-in
-   *  `<TrackMuteButton />` of that track is disabled, and
+   *  `<TrackMuteButton />` of that track is unavailable (`aria-disabled`), and
    *  `useTrack().isRecording` is true for it, while
    *  `arrangement.getMixer()` keeps the track's own mute: nothing is written
    *  to it, so a mute changed during the take stays after it. One track is
@@ -2370,7 +2370,7 @@ interface DawMoveTrackButtonProps extends TrackControlElementProps {
 // <daw-track-grip>: pointerdown -> the editor's reorder drag (the row follows the pointer's movement).
 // The three buttons draw their content (default slot), else '×' / '▲' '▼' / '⠿'; spoken name and
 // title: `label`, else removeTrack / moveTrackUp / moveTrackDown / dragToReorder(name); content
-// never names them. Part control. Move buttons and grip disabled while editor.trackReordering is
+// never names them. Part control. Move buttons and grip unavailable while editor.trackReordering is
 // false and for a track waiting to enter; move buttons at the ends; the grip while its editor is
 // out of the page (an editor in the page with no layout leaves it enabled and refuses the press).
 // Position and flag read again at the click. A grip removed, moved or relinked mid-drag ends it.
@@ -2984,7 +2984,7 @@ interface TrackContextValue {
    * `useRecordingSession`). The track plays muted for the take and `muted` is
    * true, while the track's own mute (`arrangement.getMixer()`) is not
    * changed by the take: a mute set meanwhile stays after it (#843). The
-   * built-in `<TrackMuteButton />` is disabled while this is true; an app's
+   * built-in `<TrackMuteButton />` is unavailable (`aria-disabled`) while this is true; an app's
    * own mute control can do the same, since toggling from `muted` here would
    * set the track's own mute from the take's mute.
    */
@@ -3032,7 +3032,7 @@ interface DefaultTrackControlsProps {
 
 // Pieces without props, each bound to the track whose panel it is rendered in:
 //   TrackName          the name on one line ("Track N" without one); attribute data-track-name
-//   TrackMuteButton    "Mute", aria-pressed; disabled while a take is recorded onto the track
+//   TrackMuteButton    "Mute", aria-pressed; aria-disabled while a take is recorded onto the track
 //   TrackSoloButton    "Solo", aria-pressed
 //   TrackVolumeSlider  0 to 1, aria-label "Volume"
 //   TrackPanSlider     -1 to 1, aria-label "Pan"
@@ -3199,7 +3199,7 @@ interface WaveformPlayheadProps {   // either provider
 // (WebAudioProvider only): the track is marked in the arrangement as the
 // take's (setTrackRecording,
 // #843), which plays it muted and is no undo step: trackStates and its Mute
-// button show it muted, its <TrackMuteButton /> is disabled,
+// button show it muted, its <TrackMuteButton /> is unavailable (aria-disabled),
 // useTrack().isRecording is true, and arrangement.getMixer() keeps the
 // track's own mute (a mute changed during the take stays after it). The
 // take's mute is cleared when the take ends, the track changes, this
@@ -3407,11 +3407,13 @@ const PlayPauseButton: React.FC<PlayPauseButtonProps>;
 // @waveform-playlist/ui-components: the click stop of an aria-disabled button, as a callback
 // ref. A click while aria-disabled="true" stops at the button (stopImmediatePropagation), so
 // neither onClick nor a page's listener on a parent runs; the attribute is read at click time.
+// A listener a parent added for the capture phase still sees the click (it runs before the
+// button's own listener).
 function stopUnavailableClicks(button: HTMLElement | null): (() => void) | undefined;
 // <button aria-disabled={off || undefined} ref={stopUnavailableClicks}>
 ```
 
-All button/control components connect to context automatically. No props required for basic usage. The buttons accept `className` (no `style`).
+All button/control components connect to context automatically. No props required for basic usage. The transport, loop, zoom and export buttons accept `className` (no `style`); the track buttons (TrackMuteButton, TrackSoloButton, TrackMenuButton) take no props.
 
 ### ClipInteractionProvider
 
