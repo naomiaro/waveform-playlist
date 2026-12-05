@@ -138,7 +138,7 @@ it('audioTrack takes the buffer length over the peaks', () => {
 - Modify: `packages/engine/README.md`, `website/docs/framework-agnostic/engine.md` (where they state a right trim's bound and what the arrangement refuses)
 - Modify: `packages/core/README.md` if it states the order
 - Modify: `packages/engine/CLAUDE.md` (validation paragraph: "the length read from `sourceDuration`, else the buffer's, else the peaks', which is what `_ingest` keeps" → the new order, and `_ingest` always stores it; the MIDI refusal in the list of `TypeError`s)
-- Modify: `website/docs/react/upgrading.md` (one entry: the factory refuses a MIDI clip with an `audioBuffer`, with a Find pattern `grep -rn "midiNotes" | grep audioBuffer` and a before/after)
+- Modify: `website/docs/react/upgrading.md` (two entries, each with a Find pattern and a before/after: the factory refuses a MIDI clip with an `audioBuffer`; a clip's source length is its buffer's, so a hand-built clip whose `sourceDuration` (on `main`: `sourceDurationSamples`) is shorter than its buffer no longer limits a right trim, and nothing replaces that limit (maintainer's ruling (a), 2026-12-05))
 - Modify: `.changeset/clip-past-source.md` (the length's order sentence)
 - Create: `.changeset/clip-source-length-one-owner.md` (`'@waveform-playlist/core': major`, `'@waveform-playlist/engine': major`)
 

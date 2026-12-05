@@ -74,7 +74,7 @@ no kind check.
 - `website/docs/llm-reference.md`: `AudioClip.sourceDuration` comment, the create-clip options, `clipSourceDuration`.
 - `packages/engine/README.md` and `website/docs/framework-agnostic/engine.md`: the rule where they describe what the arrangement refuses and a right trim's bound.
 - `packages/engine/CLAUDE.md`: the validation paragraph ("the length read from `sourceDuration`, else the buffer's …").
-- `website/docs/react/upgrading.md`: the factory refuses a MIDI clip with an `audioBuffer` (the factory is on `main`; the arrangement is not).
+- `website/docs/react/upgrading.md`: the factory refuses a MIDI clip with an `audioBuffer` (the factory is on `main`; the arrangement is not); and a hand-built clip's shorter declared length no longer limits a right trim (on `main` the engine bounds a right trim by the stored `sourceDurationSamples`, so a hand-built shorter value is a limit there). Maintainer's ruling (a), 2026-12-05: accepted, no replacement.
 - Changesets: the text of `clip-past-source.md` (the length's order) for the stable changelog, and a NEW changeset (core, engine), since both #1093 changesets are already versioned on `@next`.
 
 ## Tests
