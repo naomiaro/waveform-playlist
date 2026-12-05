@@ -80,6 +80,33 @@ describe('AnnotationText with a store', () => {
     expect(store.getAnnotations().map((a) => a.id)).toEqual(['a', 'b2']);
   });
 
+  it("an id edit is the store's rename, so subscribers hear it was one (#1083)", () => {
+    const store = createAnnotationStore(list());
+    const heard = vi.fn();
+    store.subscribe(heard);
+    const { getByText } = renderList(store);
+    const label = getByText('b');
+    label.textContent = 'b2';
+    fireEvent.blur(label);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(heard.mock.calls[0][0].renamed).toEqual(new Map([['b', 'b2']]));
+  });
+
+  it("an id edit on a store of the app's own without rename still renames, by update", () => {
+    const inner = createAnnotationStore(list());
+    const own: AnnotationStore = {
+      getAnnotations: () => inner.getAnnotations(),
+      subscribe: (listener) => inner.subscribe(listener),
+      set: (next) => inner.set(next),
+      update: (fn) => inner.update(fn),
+    };
+    const { getByText } = renderList(own);
+    const label = getByText('b');
+    label.textContent = 'b2';
+    fireEvent.blur(label);
+    expect(inner.getAnnotations().map((a) => a.id)).toEqual(['a', 'b2']);
+  });
+
   it('a text edit that beforeChange refuses leaves the field showing the stored text', () => {
     const store = createAnnotationStore(list(), { beforeChange: (_next, current) => current });
     const { getByText } = renderList(store);

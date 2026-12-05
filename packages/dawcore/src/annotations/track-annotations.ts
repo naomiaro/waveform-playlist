@@ -41,10 +41,14 @@ export class TrackAnnotations extends TrackFlush {
   private viewSource: readonly AnnotationData[] | null = null;
   private viewList: readonly AnnotationData[] = [];
 
-  /** The page's view, a frozen array of frozen items, the same until a change. */
-  readonly view: Pick<AnnotationStore, 'getAnnotations' | 'subscribe'> = {
+  /** The page's view, a frozen array of frozen items, the same until a change.
+   *  Its listener gets no argument: the store's `{ renamed }` is always empty
+   *  here (a rename is an element whose id changes). */
+  readonly view: Pick<AnnotationStore, 'getAnnotations'> & {
+    subscribe(listener: () => void): () => void;
+  } = {
     getAnnotations: () => this.frozenView(),
-    subscribe: (listener) => this.store.subscribe(listener),
+    subscribe: (listener) => this.store.subscribe(() => listener()),
   };
 
   constructor(host: HTMLElement) {

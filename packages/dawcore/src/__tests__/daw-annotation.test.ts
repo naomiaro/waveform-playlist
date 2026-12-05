@@ -392,6 +392,15 @@ describe('<daw-annotation> live (entered in its track)', () => {
     expect(other.annotations[0].end).toBe(2.5);
   });
 
+  it("the store view's listener is called with no argument, also for an id change", () => {
+    const told = vi.fn();
+    track.annotationStore.subscribe(told);
+    a.id = 'aa';
+    expect(track.annotations.map((x) => x.id)).toContain('aa');
+    expect(told).toHaveBeenCalled();
+    for (const call of told.mock.calls) expect(call).toEqual([]);
+  });
+
   it('an element read flushes the track it is a child of', () => {
     const told = vi.fn();
     track.annotationStore.subscribe(told);

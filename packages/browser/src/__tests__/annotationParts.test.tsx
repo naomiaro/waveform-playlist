@@ -590,6 +590,14 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
       expect(probe.active.activeAnnotationId).toBe('n2');
     });
 
+    it("a rename through the list's store keeps the annotation selected (#1083)", async () => {
+      await mount(kind, <AnnotationList />);
+      act(() => probe.controls.setActiveAnnotationId('n2'));
+      act(() => lastList().store?.rename?.('n2', 'n2-renamed'));
+      expect(probe.annotations.annotations.map((a) => a.id)).toContain('n2-renamed');
+      expect(probe.active.activeAnnotationId).toBe('n2-renamed');
+    });
+
     it('keeps the click handler across a continuous-play toggle', async () => {
       await mount(kind, <AnnotationList />);
       const before = lastList().onAnnotationClick;

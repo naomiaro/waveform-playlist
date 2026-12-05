@@ -84,7 +84,7 @@ cleanups, passive effects; then async continuations and store notifications.
   before and after (the skill `design-proposals`, "Nothing breaks is a claim
   about behaviour").
 
-- **A consumer does not infer what the owner did from a diff of its state.** A diff of `getTracks()` across notifications reads another subscriber's edit in the same delivery as a removal, and misses an add made from inside a delivery. The owner says what it did, on the change it did it in (`ArrangementChangeInfo.removedClips`).
+- **A consumer does not infer what the owner did from a diff of its state.** A diff of `getTracks()` across notifications reads another subscriber's edit in the same delivery as a removal, and misses an add made from inside a delivery. The owner says what it did, on the change it did it in (`ArrangementChangeInfo.removedClips`; the annotation store's `{ renamed }`, which lets the provider's selection follow a rename that a diff would read as a removal and an add).
 
 ## Run it where both sides are real
 

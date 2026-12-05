@@ -1,4 +1,12 @@
-import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { createAnnotationLookup, createValueSource } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationLookup, AnnotationStore } from '@waveform-playlist/core';
 import type { AnnotationPreviewHandle } from '../hooks/useAnnotationDragHandlers';
@@ -105,6 +113,40 @@ function useFollowedOption(prop: boolean | undefined): [boolean, (value: boolean
 }
 
 /**
+ * The selection as asked for. `seq` tells one call of the setter from the
+ * next (a rename keeps it). A request not yet rendered keeps the one before
+ * it in `previous`: an id the store does not hold at render is ignored, as
+ * if the call had not been made, as `<daw-annotation-track>` ignores it. A
+ * rendered request has no `previous`; `refused` is the id a render ignored.
+ */
+interface SelectionRequest {
+  readonly id: string | null;
+  readonly seq: number;
+  readonly previous?: SelectionRequest;
+  readonly refused?: string;
+}
+const NO_REQUEST: SelectionRequest = { id: null, seq: 0 };
+
+/** The first id along the chain that the store holds, or `null`; a rendered request ends the chain. */
+function resolveRequest(request: SelectionRequest, holds: (id: string) => boolean): string | null {
+  for (let r: SelectionRequest | undefined = request; r; r = r.previous) {
+    if (r.id === null || holds(r.id)) return r.id;
+  }
+  return null;
+}
+
+/** The request with the store's renames applied along its chain; the same object when none applies. */
+function renameRequest(
+  request: SelectionRequest,
+  renamed: ReadonlyMap<string, string>
+): SelectionRequest {
+  const to = request.id !== null ? renamed.get(request.id) : undefined;
+  const previous = request.previous && renameRequest(request.previous, renamed);
+  if (to === undefined && previous === request.previous) return request;
+  return { ...request, id: to ?? request.id, previous };
+}
+
+/**
  * The annotation state of a provider. The two setters that the animation loop
  * depends on (the playing annotation, continuous play) write their ref first
  * and the state second, so a running loop reads the new value on its next
@@ -150,7 +192,71 @@ export function useAnnotationState({
   // Two values with one owner each (#1080). The selection is the user's.
   // The playing annotation is playback's: a projection of the playhead and
   // the store that nothing reads back as input.
-  const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(null);
+  //
+  // The selection: the id asked for, by the user or the app. It is published
+  // only while the store holds it (#1083). One that leaves the store
+  // (removed, another store) is cleared during render, so no commit shows it
+  // and an annotation added later with that id is not selected. An id asked
+  // for that the store does not hold is ignored, as if the call had not been
+  // made, as `<daw-annotation-track>` ignores it. Judged at render, not at the call,
+  // so a select made in the same batch as the change that adds the id (a new
+  // store, a child effect before the parent's `store.set`) is taken.
+  const [request, setRequest] = useState<SelectionRequest>(NO_REQUEST);
+  const activeAnnotationId = resolveRequest(request, (id) => annotations.some((a) => a.id === id));
+  if (request.previous !== undefined || request.id !== activeAnnotationId) {
+    // Settle the request to what this render publishes. Functional and by
+    // identity: it replaces only the request it saw, so an update queued in
+    // another lane (a rename's, below, made in a transition) is kept. The
+    // sequence number stays, so the warning below can tell an ignored id
+    // from a request that has not been rendered yet.
+    const refused = request.id !== activeAnnotationId ? (request.id ?? undefined) : undefined;
+    setRequest((r) =>
+      r === request ? { id: activeAnnotationId, seq: r.seq, ...(refused && { refused }) } : r
+    );
+  }
+
+  // A rename the store reports moves the selection with the annotation. A
+  // layout effect, so the subscription to a new store is made before any
+  // passive effect of the tree runs (a child's effect that renames in it).
+  // A child's LAYOUT effect runs before this one: a rename it makes in a
+  // store given in the same commit is not seen (the store keeps no history
+  // to catch up from), and the selection is cleared as for a removal.
+  useLayoutEffect(() => {
+    if (!annotationStore) return;
+    return annotationStore.subscribe((change) => {
+      const renamed = change?.renamed;
+      if (!renamed || renamed.size === 0) return;
+      setRequest((r) => renameRequest(r, renamed));
+    });
+  }, [annotationStore]);
+
+  // An id that was asked for and ignored at render warns, once, from an
+  // effect. The effect judges only the commit that holds the latest request
+  // asked: a child's effect runs before this one in the same flush, and its
+  // request is rendered in the next commit. The refs are written only by the
+  // setter and this effect.
+  const seqRef = useRef(0);
+  const askedRef = useRef<number | null>(null);
+  const setActiveAnnotationId = useCallback((id: string | null) => {
+    const seq = ++seqRef.current;
+    askedRef.current = id === null ? null : seq;
+    // `null` is always taken, so it needs no fallback (and no settling render).
+    setRequest((r) => (id === null ? { id, seq } : { id, seq, previous: r }));
+  }, []);
+  useEffect(() => {
+    if (askedRef.current === null || askedRef.current !== request.seq) return;
+    askedRef.current = null;
+    if (request.refused === undefined) return;
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        console.warn(
+          `[waveform-playlist] setActiveAnnotationId: no annotation "${request.refused}" in the store; the request is ignored`
+        );
+      }
+    } catch {
+      // No `process` (no bundler): a production page.
+    }
+  });
   const [playingAnnotationId, setPlayingAnnotationIdState] = useState<string | null>(null);
   const playingAnnotationIdRef = useRef<string | null>(null);
   const setPlayingAnnotationId = useCallback((value: string | null) => {
