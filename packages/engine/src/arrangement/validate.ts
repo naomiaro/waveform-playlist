@@ -218,7 +218,7 @@ export function assertValidLoadedClipNumbers(trackId: string, clip: AudioClip): 
   if (clip.sourceDuration != null) {
     assertNonNegative(clip.sourceDuration, `${prefix}: sourceDuration`);
   }
-  // A MIDI clip's source is its notes: nothing plays a buffer it carries (#1096).
+  // A MIDI clip's source is its notes, not a buffer (#1096).
   if (clip.midiNotes != null && clip.audioBuffer != null) {
     throw new TypeError(
       `[waveform-playlist] ${prefix}: a MIDI clip takes no audioBuffer; its notes are its source`

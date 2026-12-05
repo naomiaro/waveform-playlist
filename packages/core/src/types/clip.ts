@@ -442,7 +442,7 @@ function buildClip(options: CreateClipOptionsSeconds, caller: string): AudioClip
     src,
   } = options;
 
-  // A MIDI clip's source is its notes: nothing plays a buffer it carries (#1096).
+  // A MIDI clip's source is its notes, not a buffer (#1096).
   if (midiNotes != null && audioBuffer != null) {
     throw new TypeError(`${caller}: a MIDI clip takes no audioBuffer; its notes are its source`);
   }

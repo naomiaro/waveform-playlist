@@ -123,7 +123,8 @@ export function clipRunsPastSource(
  * `sourceDuration`, else its waveform data's duration; `undefined` when it
  * has none of them. `null` is not given. The value is returned as it is: a
  * caller that needs a usable number checks it. A MIDI clip takes no buffer
- * (its notes are its source), so for one this is its declared length.
+ * (its notes are its source), so for one this is its declared length, else
+ * its peaks'.
  */
 export function clipSourceDuration(clip: {
   audioBuffer?: { duration: number } | null;

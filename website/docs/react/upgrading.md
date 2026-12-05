@@ -355,7 +355,7 @@ const clip = createClipFromSeconds({ audioBuffer, start: 0, duration: 2 });
 
 **Packages:** `@waveform-playlist/core`, `@waveform-playlist/engine`.
 
-A MIDI clip plays its notes; nothing played a buffer it carried, but the factory took the clip's source length from it. Now `createClipFromSeconds` and `createClipFromTicks` throw a `TypeError` for a clip given `midiNotes` and an `audioBuffer` (`createClipFromSeconds: a MIDI clip takes no audioBuffer; its notes are its source`), and the arrangement refuses such a loaded clip (`[waveform-playlist] Track "…", clip "…": a MIDI clip takes no audioBuffer; its notes are its source`). An `audioBuffer` of `null` is not given.
+A MIDI clip plays its notes. A buffer it carried was played as audio by `NativePlayoutAdapter` (the Tone.js adapter played the notes and skipped the buffer), and the factory took the clip's source length from it. Now `createClipFromSeconds` and `createClipFromTicks` throw a `TypeError` for a clip given `midiNotes` and an `audioBuffer` (`createClipFromSeconds: a MIDI clip takes no audioBuffer; its notes are its source`), and the arrangement refuses such a loaded clip: on a `kind: 'midi'` track and in `addClip` with `[waveform-playlist] Track "…", clip "…": a MIDI clip takes no audioBuffer; its notes are its source`; on an audio track `setTracks`, `addTrack` and `updateTrack` refuse it first as a MIDI clip on an audio track. An `audioBuffer` of `null` is not given. To play a rendered MIDI part as audio, put its buffer in an audio clip on an audio track: it plays the same with both adapters.
 
 **Find:** every clip with `midiNotes`, then check each for an `audioBuffer`:
 
