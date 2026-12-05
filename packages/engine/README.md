@@ -341,7 +341,8 @@ interface Arrangement {
   getMixer(): ReadonlyMap<string, TrackMixerValues>;
   // Called with the kind of change: 'set' | 'add' | 'remove' | 'update' | 'reorder' | 'restore' |
   // 'restoreMix' | 'load' | 'mixer' | 'recording' | 'recompute' | 'history'; and removedClips, the
-  // { trackId, clipId } of clips the change took out because nothing of their audio was left (#859)
+  // { trackId, clipId } of clips the change took out because nothing of their audio was left (#859),
+  // and on an 'update' the clips its caller named in updateTrack's removedClips option (#1067)
   subscribe(
     listener: (change: {
       readonly type: ArrangementChangeType;
@@ -359,7 +360,8 @@ interface Arrangement {
   removeClip(trackId: string, clipId: string, options?: RemoveClipOptions): void; // an undo step; undoable: false takes it out of every state
   updateTrack(
     trackId: string,
-    next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack)
+    next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
+    options?: { removedClips?: readonly string[] } // ids of clips the update removed, listed in the change's removedClips
   ): void;
   reorderTrack(trackId: string, toIndex: number): void;
 

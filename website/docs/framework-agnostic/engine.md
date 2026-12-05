@@ -442,7 +442,7 @@ arrangement.canRedo;
 
 `getTracks()` holds each track as it entered: its `volume`, `muted`, `soloed`, `pan` and `panLaw` fields are not updated by the mixer setters. The current values are in `getMixer()`. (`engine.getState().tracks` is the same tracks with the current mix written into those fields and without the clips that are [still loading](#loading-audio).)
 
-A subscriber is called with `{ type, removedClips? }`: the kind of change it was (`ArrangementChangeType` in the [type reference](#typescript)) and, when the change took clips out by itself because nothing of their audio was left after their `offset`, those clips (`{ trackId, clipId }`). It reads what changed from the arrangement itself. A listener that takes no argument works as well. It is called after the engine has made its adapter call for that change. Two changes reach subscribers without the adapter being in step: one made with `skipAdapter`, and the `startTick` assignment when an engine attaches, which subscribers hear before that engine sends its first tracks to its adapter. `getMixer()` is also replaced, without a change of `mixerVersion`, when a track with a new ID enters or entries are dropped, and an undo, a redo or an abort replaces it with the mix of the state it returns to. A subscriber that throws is reported with `console.warn` and does not fail the change. `getTracks()` and `getMixer()` return the same object until it changes, so a subscriber can tell what changed by comparing with what it read last time.
+A subscriber is called with `{ type, removedClips? }`: the kind of change it was (`ArrangementChangeType` in the [type reference](#typescript)) and, when the change took clips out by itself because nothing of their audio was left after their `offset`, those clips (`{ trackId, clipId }`); an `updateTrack(id, next, { removedClips })` lists the clip ids it is given there too, as a take does for the part of a clip still loading that its punch-in left with nothing of its peaks (the `dropped` of `carveTrackClipRange`). It reads what changed from the arrangement itself. A listener that takes no argument works as well. It is called after the engine has made its adapter call for that change. Two changes reach subscribers without the adapter being in step: one made with `skipAdapter`, and the `startTick` assignment when an engine attaches, which subscribers hear before that engine sends its first tracks to its adapter. `getMixer()` is also replaced, without a change of `mixerVersion`, when a track with a new ID enters or entries are dropped, and an undo, a redo or an abort replaces it with the mix of the state it returns to. A subscriber that throws is reported with `console.warn` and does not fail the change. `getTracks()` and `getMixer()` return the same object until it changes, so a subscriber can tell what changed by comparing with what it read last time.
 
 Make track changes from an event handler (or a listener of `arrangement.sources`), not from inside a `subscribe()` or `statechange` listener: two or more track edits made inside one listener run make an engine send its adapter every track at once (`setTracks`), which can interrupt playback (see [Events](#events)). The same rule holds under the React provider: see [Loading Audio](/docs/react/guides/loading-audio#adding-tracks-at-runtime).
 
@@ -1207,8 +1207,11 @@ interface ArrangementChangeInfo {
    * The clips this change took out of the current tracks by itself, because
    * nothing of their audio was left after their `offset`: a clip still
    * loading whose audio arrived (on a 'load'), or one added when its audio
-   * was loaded already (on that 'add', 'update' or 'set'). Absent when there
-   * are none; a clip your code removes is never listed.
+   * was loaded already (on that 'add', 'update' or 'set'). On an 'update',
+   * also the clips its caller named in updateTrack's removedClips option (a
+   * loading clip's tail a punch-in's carveTrackClipRange dropped), part of
+   * that undo step. Absent when there are none; a clip your code removes
+   * without naming it is never listed.
    */
   readonly removedClips?: readonly ArrangementRemovedClip[];
 }
@@ -1253,7 +1256,10 @@ interface Arrangement {
   removeClip(trackId: string, clipId: string, options?: RemoveClipOptions): void;
   updateTrack(
     trackId: string,
-    next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack)
+    next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
+    // ids of clips the update removed, listed in the change's removedClips; an id the
+    // new track still holds throws, before anything changes
+    options?: { removedClips?: readonly string[] }
   ): void;
   reorderTrack(trackId: string, toIndex: number): void;
 

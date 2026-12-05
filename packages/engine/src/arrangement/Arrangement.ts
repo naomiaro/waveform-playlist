@@ -93,6 +93,7 @@ import {
   assertClipsOfTrackKind,
   assertFiniteNumber,
   assertInteger,
+  assertNamedRemovalsGone,
   assertUniqueClipIds,
   assertNoOverlappingClips,
   assertUniqueTrackIds,
@@ -110,6 +111,7 @@ import type {
   Arrangement,
   ArrangementChangeInfo,
   ArrangementRemovedClip,
+  ArrangementUpdateTrackOptions,
   ClipBounds,
   MixerChangeOptions,
   RemoveClipOptions,
@@ -673,10 +675,15 @@ export class ArrangementImpl implements Arrangement {
    * object this track already holds (one taken from `getTracks()`): that
    * one is kept as it is, so states go on sharing it and a listener can see
    * that it did not change.
+   *
+   * `options.removedClips` names clips the update removed that the change
+   * lists in `removedClips` (#1067), with the track's id (its new id, for a
+   * track given one).
    */
   updateTrack(
     trackId: string,
-    next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack)
+    next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
+    options?: ArrangementUpdateTrackOptions
   ): void {
     const current = this._tracks.find((t) => t.id === trackId);
     const byFunction = typeof next === 'function';
@@ -688,6 +695,8 @@ export class ArrangementImpl implements Arrangement {
     assertUniqueClipIds(track);
     assertValidTrackNumbers(track);
     assertNoOverlappingClips(track);
+    const removedIds = options?.removedClips ?? [];
+    assertNamedRemovalsGone(track, removedIds);
     if (track.id !== trackId && this._tracks.some((t) => t.id === track.id)) {
       throw duplicateTrackId(track.id);
     }
@@ -699,6 +708,7 @@ export class ArrangementImpl implements Arrangement {
     // A track that is given a new id takes its mix with it, and the old id's
     // entry goes (the saved state from before keeps it).
     this._mixer = seedMixer(carryMixerEntry(this._mixer, trackId, enriched.id), [enriched]);
+    for (const clipId of removedIds) this._removedNow.push({ trackId: enriched.id, clipId });
     this._tracksVersion++;
     this._emit({ type: 'update', trackId, previous: current });
   }

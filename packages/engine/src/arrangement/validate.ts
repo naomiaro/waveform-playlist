@@ -44,6 +44,29 @@ export function assertUniqueClipIds(track: ArrangementTrack): void {
   }
 }
 
+/**
+ * The clips an `updateTrack` names as removed (#1067) are gone from the new
+ * track: a list of strings, none of them the id of a clip it holds.
+ */
+export function assertNamedRemovalsGone(
+  track: ArrangementTrack,
+  removedClips: readonly string[]
+): void {
+  if (!Array.isArray(removedClips) || removedClips.some((id) => typeof id !== 'string')) {
+    throw new TypeError(
+      '[waveform-playlist] updateTrack: removedClips must be an array of clip ids (strings)'
+    );
+  }
+  const held = new Set(track.clips.map((clip) => clip.id));
+  const kept = removedClips.find((id) => held.has(id));
+  if (kept !== undefined) {
+    throw new Error(
+      `[waveform-playlist] updateTrack: removedClips names clip "${kept}", which track ` +
+        `"${track.id}" still holds`
+    );
+  }
+}
+
 /** Two clips of a track that overlap, by id, in time order. */
 export interface ClipOverlap {
   first: string;

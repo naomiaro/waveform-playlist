@@ -24,6 +24,7 @@ export type {
   RemoveClipOptions,
   RemoveTrackOptions,
   AddClipOptions,
+  ArrangementUpdateTrackOptions,
   AddTrackOptions,
   TrackMixerValues,
 } from './arrangement';

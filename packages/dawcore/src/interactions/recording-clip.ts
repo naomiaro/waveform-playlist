@@ -93,20 +93,24 @@ export function addRecordedClip(
         return;
       }
       host._peaksData = new Map(host._peaksData).set(clip.id, pd);
-      // One undo step, in the function form so the track's loading clips
+      // One undo step, from the track as it is now so its loading clips
       // stay. Punch-in replace (#579): the recorded clip owns [start,
       // start + duration) — carve overlapped content out before
       // inserting (parity with the React provider), a clip still loading in
       // seconds (#859: clips do not overlap, and the arrangement refuses a
-      // track whose clips do).
+      // track whose clips do). A loading tail the carve dropped (less than
+      // a grid unit of its peaks left) is reported with the change (#1067).
+      // A track removed meanwhile changes nothing, as before.
       try {
-        host._arrangement.updateTrack(trackId, (current) => ({
-          ...current,
-          clips: [
-            ...carveTrackClipRange(current.clips, clip.start, clip.start + clip.duration),
-            clip,
-          ],
-        }));
+        const current = host._arrangement.getTracks().find((t) => t.id === trackId);
+        if (current) {
+          const carved = carveTrackClipRange(current.clips, clip.start, clip.start + clip.duration);
+          host._arrangement.updateTrack(
+            trackId,
+            { ...current, clips: [...carved.clips, clip] },
+            { removedClips: carved.dropped.map((c) => c.id) }
+          );
+        }
       } catch (refusal) {
         // The arrangement refused the track with the take (its kind changed
         // during the take, say): the take is lost, and said so as a recording

@@ -875,8 +875,11 @@ interface LoadingClipSpan { start: number; end: number | null }
 loadingClipSpan(clip: LoadingClip): LoadingClipSpan | null;
 
 // Punch-in replace over a track that can hold loading clips (rangeStart, rangeEnd in seconds).
-// Keeps the order of the list.
-carveTrackClipRange(clips, rangeStart, rangeEnd): (AudioClip | LoadingClip)[];
+// Keeps the order of the list. A loading clip's tail left with less than a grid unit of its peaks after its
+// offset is not kept but returned in `dropped`, under its own id (`<id>-carve-<range end in grid units>` when
+// the head is kept, the clip's id otherwise): pass the ids to updateTrack's removedClips (#1067).
+interface CarvedTrackClips { clips: (AudioClip | LoadingClip)[]; dropped: LoadingClip[] }
+carveTrackClipRange(clips, rangeStart, rangeEnd): CarvedTrackClips;
 // Clips on a track cannot overlap: the arrangement refuses a track whose clips do (findClipOverlap, engine).
 
 // AudioClip.src?: ClipSource            // The source the clip was loaded from. createClipFromSeconds
@@ -1954,6 +1957,7 @@ import type {
   MixerChangeOptions,
   AddTrackOptions,
   AddClipOptions,
+  ArrangementUpdateTrackOptions,
   RemoveTrackOptions,
   RemoveClipOptions,
   EngineDisposeOptions,
@@ -2042,6 +2046,12 @@ interface AddClipOptions {
                                   // except one where it would overlap a clip of the track there; an older clip of its id in the track leaves the saved states first
 }
 
+interface ArrangementUpdateTrackOptions {
+  removedClips?: readonly string[]; // Ids of clips the update removed that the change lists in removedClips, with the track's id (#1067):
+                                    // the `dropped` of carveTrackClipRange. An id the new track still holds throws an Error, a list that
+                                    // is not of strings a TypeError, before anything changes
+}
+
 interface RemoveTrackOptions {
   undoable?: boolean;             // false: no undo step, and the track is taken out of every undo and redo state
 }
@@ -2090,7 +2100,9 @@ interface Arrangement {
   // ArrangementChangeInfo = { readonly type: ArrangementChangeType; readonly removedClips?: readonly { trackId: string; clipId: string }[] }
   //   removedClips (#859): the clips the change took out of the current tracks by itself because nothing of
   //   their audio was left after their offset (on a 'load', or on the add/update/set of a clip whose audio was
-  //   loaded already); absent when none; a clip your code removes is never listed
+  //   loaded already), gone from every state; on an 'update', also the clips its caller named in updateTrack's
+  //   removedClips option (#1067), part of that undo step; absent when none; a clip your code removes without
+  //   naming it is never listed
   // ArrangementChangeType = 'set' | 'add' | 'remove' | 'update' | 'reorder' | 'restore' | 'restoreMix' | 'load' | 'mixer' | 'recording' | 'recompute' | 'history'
   readonly tracksVersion: number;                       // Counts changes to the tracks
   readonly mixerVersion: number;                        // Counts the changes of the current mix: the four mixer setters, an undo/redo/abort that brings back other values, the start or end of a take's mute on a current track (not entries added or dropped)
@@ -2107,7 +2119,8 @@ interface Arrangement {
   updateTrack(                                          // Changes nothing for an id no track has (the track object is still checked and may throw; a function is not called). The mix stays; a track given a new id takes its mix with it.
                                                         // In both forms a clip object the track already holds is kept as it is; every other clip is copied
     trackId: string,
-    next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack)
+    next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
+    options?: ArrangementUpdateTrackOptions             // removedClips: clips the update removed, listed in the change (see above)
   ): void;
   reorderTrack(trackId: string, toIndex: number): void;
 
@@ -2456,7 +2469,8 @@ function useIntegratedRecording(
   options?: IntegratedRecordingOptions
 ): UseIntegratedRecordingReturn;
 // Reads the arrangement when a take starts and ends; keeps no copy. The take is added with
-// one arrangement.updateTrack() (take + punch-in carve): one undo step.
+// one arrangement.updateTrack() (take + punch-in carve): one undo step. A loading tail the carve dropped
+// is listed in that change's removedClips (#1067).
 
 interface IntegratedRecordingOptions {
   /** Current playback/cursor position in seconds. Punch-in semantics: the

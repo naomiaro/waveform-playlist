@@ -359,7 +359,7 @@ describe('a clip with nothing of its audio left is removed when the audio arrive
     const take = clip('take', 2 * SECOND, 2 * SECOND);
     arrangement.updateTrack('A', (t) => ({
       ...t,
-      clips: [...carveTrackClipRange(t.clips, 2, 4), take],
+      clips: [...carveTrackClipRange(t.clips, 2, 4).clips, take],
     }));
     expect(clipOf(arrangement, 'A', 'U')).toMatchObject({ start: 4, offset: 1 });
     loads.settle('U.opus', fakeBuffer(0.5));
@@ -535,5 +535,94 @@ describe('subscribers are told which clips a change removed (#859, maintainer)',
     await flush();
     arrangement.updateTrack('A', (t) => ({ ...t, clips: t.clips.filter((c) => c.id !== 'L') }));
     expect(told.mock.calls.map(([info]) => info)).toEqual([{ type: 'load' }, { type: 'update' }]);
+  });
+});
+
+describe("updateTrack's removedClips: the clips an update removed, reported with the change (#1067)", () => {
+  // A loading clip whose length comes from its peaks, and a take whose range
+  // ends two grid units before the clip's end: the tail the carve would keep
+  // has less than a unit of the peaks left, and the carve drops it.
+  const waveformData = { sample_rate: 48000, duration: 10.274555078474805 } as WaveformDataObject;
+  const peaksClip = () =>
+    loading('L', 15.578131028451025, { offset: 0.021211865125223994, waveformData });
+  const RANGE_START = 18.515633475818287;
+  const RANGE_END = 25.83147423823696;
+  const tailId = `L-carve-${clipTimeUnits(RANGE_END)}`;
+
+  it('a take that drops a tail lists it in the change, under its own id', async () => {
+    const { arrangement } = await loadingSetup([track('A', [peaksClip()])]);
+    const changes: unknown[] = [];
+    arrangement.subscribe((change) => changes.push(change));
+    const current = arrangement.getTracks()[0];
+    const carved = carveTrackClipRange(current.clips, RANGE_START, RANGE_END);
+    expect(carved.dropped.map((c) => c.id)).toEqual([tailId]);
+    arrangement.updateTrack(
+      'A',
+      { ...current, clips: carved.clips },
+      { removedClips: carved.dropped.map((c) => c.id) }
+    );
+    expect(changes).toEqual([{ type: 'update', removedClips: [{ trackId: 'A', clipId: tailId }] }]);
+    expect(arrangement.getTracks()[0].clips.map((c) => c.id)).toEqual(['L']);
+    // One undo step: the clip as it was before the take.
+    arrangement.undo();
+    expect(clipOf(arrangement, 'A', 'L')).toMatchObject({ start: 15.578131028451025 });
+  });
+
+  it('the function form takes the option too', async () => {
+    const { arrangement } = await loadingSetup([track('A', [peaksClip()])]);
+    const changes: unknown[] = [];
+    arrangement.subscribe((change) => changes.push(change));
+    arrangement.updateTrack('A', (t) => ({ ...t, clips: [] }), { removedClips: ['L'] });
+    expect(changes).toEqual([{ type: 'update', removedClips: [{ trackId: 'A', clipId: 'L' }] }]);
+  });
+
+  it('an update without the option, or with an empty list, lists nothing', async () => {
+    const { arrangement } = await loadingSetup([track('A', [peaksClip()])]);
+    const changes: unknown[] = [];
+    arrangement.subscribe((change) => changes.push(change));
+    arrangement.updateTrack('A', (t) => ({ ...t, name: 'B' }));
+    arrangement.updateTrack('A', (t) => ({ ...t, name: 'C' }), { removedClips: [] });
+    expect(changes).toEqual([{ type: 'update' }, { type: 'update' }]);
+  });
+
+  it('an id the new track still holds is refused, and nothing changes', async () => {
+    const { arrangement } = await loadingSetup([track('A', [peaksClip()])]);
+    const before = arrangement.getTracks();
+    expect(() =>
+      arrangement.updateTrack('A', (t) => ({ ...t, name: 'B' }), { removedClips: ['L'] })
+    ).toThrow(
+      new Error(
+        '[waveform-playlist] updateTrack: removedClips names clip "L", which track "A" still holds'
+      )
+    );
+    expect(arrangement.getTracks()).toBe(before);
+    expect(arrangement.canUndo).toBe(false);
+  });
+
+  it('a list that is not of strings is refused with a TypeError', async () => {
+    const { arrangement } = await loadingSetup([track('A', [peaksClip()])]);
+    for (const removedClips of ['L', [7], {}] as never[]) {
+      expect(() =>
+        arrangement.updateTrack('A', (t) => ({ ...t, clips: [] }), { removedClips })
+      ).toThrow(TypeError);
+    }
+    expect(arrangement.canUndo).toBe(false);
+  });
+
+  it('a track given a new id lists the removed clips under it', async () => {
+    const { arrangement } = await loadingSetup([track('A', [peaksClip()])]);
+    const changes: unknown[] = [];
+    arrangement.subscribe((change) => changes.push(change));
+    arrangement.updateTrack('A', (t) => ({ ...t, id: 'B', clips: [] }), { removedClips: ['L'] });
+    expect(changes).toEqual([{ type: 'update', removedClips: [{ trackId: 'B', clipId: 'L' }] }]);
+  });
+
+  it('nothing is listed for an id no track has, or an update that changes nothing', async () => {
+    const { arrangement } = await loadingSetup([track('A', [peaksClip()])]);
+    const changes: unknown[] = [];
+    arrangement.subscribe((change) => changes.push(change));
+    arrangement.updateTrack('Z', (t) => ({ ...t, clips: [] }), { removedClips: ['L'] });
+    arrangement.updateTrack('A', (t) => t, { removedClips: ['X'] });
+    expect(changes).toEqual([]);
   });
 });

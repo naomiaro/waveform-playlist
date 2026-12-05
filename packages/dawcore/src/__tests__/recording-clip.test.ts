@@ -1,6 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { addRecordedClip, type RecordingClipHost } from '../interactions/recording-clip';
-import { createClipFromSeconds, createTrack, isLoadingClip } from '@waveform-playlist/core';
+import {
+  clipTimeUnits,
+  createClipFromSeconds,
+  createTrack,
+  isLoadingClip,
+} from '@waveform-playlist/core';
 import type { AudioClip, LoadingClip, PeakData } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
 
@@ -102,6 +107,33 @@ describe('addRecordedClip', () => {
     host._arrangement.undo();
     expect(trackOf(host).clips.map((c) => c.id)).toEqual(['later']);
     expect(host._arrangement.canUndo).toBe(false);
+  });
+
+  it('a loading tail the carve drops is listed in the change as removed, under its own id (#1067)', async () => {
+    // A take over [1 s, 2 s); the clip's peaks end one grid unit after 2 s:
+    // the tail left after the take has less than a unit of them, and the
+    // carve drops it.
+    const loading: LoadingClip = {
+      id: 'L',
+      src: '/l.wav',
+      start: 0.5661378698889166,
+      offset: 1.0236433413811028,
+      waveformData: { sample_rate: RATE, duration: 2.4575054751194543 } as never,
+    };
+    const host = makeHost({ _arrangement: arrangementWith([loading]) });
+    const changes: unknown[] = [];
+    host._arrangement.subscribe((change) => changes.push(change));
+    addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
+    await vi.waitFor(() => expect(changes).toHaveLength(1));
+
+    const tailId = `L-carve-${clipTimeUnits(2)}`;
+    expect(changes).toEqual([
+      { type: 'update', removedClips: [{ trackId: 't1', clipId: tailId }] },
+    ]);
+    expect(trackOf(host).clips.map((c) => c.id)).toEqual(['L', expect.any(String)]);
+    // One undo step: the loading clip whole again.
+    host._arrangement.undo();
+    expect(trackOf(host).clips).toEqual([loading]);
   });
 
   it('does not orphan a _peaksData entry when the track was removed during peak generation', async () => {

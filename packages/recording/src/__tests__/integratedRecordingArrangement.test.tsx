@@ -142,6 +142,39 @@ describe('a take is an edit of the arrangement (#812)', () => {
     });
   });
 
+  it('a loading clip that came back during the take and has less than a unit of its peaks after it is reported as removed (#1067)', async () => {
+    const arrangement = arrangementOf([track('track-1')]);
+    const rendered = await mount(arrangement);
+    const changes: unknown[] = [];
+    arrangement.subscribe((change) => changes.push(change));
+    let started = false;
+    await act(async () => {
+      started = await rendered.result.current.startRecording();
+    });
+    expect(started).toBe(true);
+    // A clip still loading enters during the take (an undo brings one back),
+    // inside the take's range [0, 1024 samples), with its peaks ending one
+    // grid unit after the take ends: carved at the take's end, nothing of
+    // its peaks is left, and the carve drops it.
+    const loading: LoadingClip = {
+      id: 'L',
+      src: '/l.wav',
+      start: 0.007087933891452848,
+      offset: 0.1042700563557446,
+      waveformData: { sample_rate: RATE, duration: 0.11851545999268359 } as never,
+    };
+    act(() => arrangement.updateTrack('track-1', (t) => ({ ...t, clips: [loading] })));
+    changes.length = 0;
+    act(() => pushSamples(1024));
+    await act(async () => {
+      await rendered.result.current.stopRecording();
+    });
+    expect(clipsOf(arrangement, 'track-1').map((c) => c.id)).not.toContain('L');
+    expect(changes).toEqual([
+      { type: 'update', removedClips: [{ trackId: 'track-1', clipId: 'L' }] },
+    ]);
+  });
+
   it('a take on a track the app added to an empty arrangement lands on it, and undo removes the take and not the track', async () => {
     const arrangement = arrangementOf([]);
     const rendered = await mount(arrangement, 'new-track');

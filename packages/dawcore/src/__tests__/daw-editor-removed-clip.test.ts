@@ -74,6 +74,21 @@ describe('a clip with nothing of its audio left is reported (#859)', () => {
     expect(errors.map((e) => e.message)).toEqual([expect.stringMatching(REMOVED)]);
   });
 
+  it('a clip an update names in removedClips fires daw-clip-error (#1067: a tail a take dropped)', async () => {
+    stubFetch({ '/a.wav': 'ok' });
+    const fake = makeFakeAdapter();
+    fake.holdDecode('/a.wav');
+    const { ed, errors } = await setup(
+      '<daw-track name="T"><daw-clip src="/a.wav"></daw-clip></daw-track>',
+      fake
+    );
+    const trackId = ed._arrangement.getTracks()[0].id;
+    ed._arrangement.updateTrack(trackId, (t: any) => ({ ...t, clips: [] }), {
+      removedClips: ['tail-carve-1'],
+    });
+    expect(errors).toEqual([{ clipId: 'tail-carve-1', message: expect.stringMatching(REMOVED) }]);
+  });
+
   it('a clip an app removes is not reported', async () => {
     stubFetch({ '/a.wav': 'ok' });
     const fake = makeFakeAdapter();

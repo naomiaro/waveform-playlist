@@ -63,6 +63,22 @@ export interface AddTrackOptions {
   undoable?: boolean;
 }
 
+/**
+ * Options of the arrangement's `updateTrack` (named apart from dawcore's
+ * `UpdateTrackOptions`, the options of `<daw-editor>`'s `updateTrack`).
+ */
+export interface ArrangementUpdateTrackOptions {
+  /**
+   * The ids of clips this update removes that the change should list in
+   * `removedClips` (#1067): the tails a `carveTrackClipRange` dropped
+   * (`dropped`), which never reach the track, so that whoever reports a
+   * removed clip reports them too. Each id is listed with this track's id; one
+   * the new track still holds is refused (an `Error`, before anything
+   * changes). An update that changes nothing lists nothing.
+   */
+  removedClips?: readonly string[];
+}
+
 /** Options of `addClip`. */
 export interface AddClipOptions {
   /**
@@ -129,8 +145,11 @@ export interface ArrangementChangeInfo {
    * their audio was left after their `offset` (#859): a clip still loading
    * whose audio arrived (on a `'load'`), or one added when its audio was
    * loaded already (on that `'add'`, `'update'` or `'set'`). They are gone
-   * from every state, not as an undo step. Absent when there are none; a
-   * clip the app removes is never listed.
+   * from every state, not as an undo step. An `'update'` also lists the
+   * clips its caller named in `updateTrack`'s `removedClips` option (#1067:
+   * a loading clip's tail that a take's carve dropped); those are part of
+   * the update's undo step. Absent when there are none; a clip the app
+   * removes without naming it is never listed.
    */
   readonly removedClips?: readonly ArrangementRemovedClip[];
 }
@@ -208,11 +227,13 @@ export interface Arrangement {
    * Changes nothing for an id no track has (a track object is still checked
    * and may throw; a function is not called). The mixer fields of the new
    * track are not read: use the setters. A track that is given a new id
-   * takes its mix with it.
+   * takes its mix with it. `options.removedClips`: clips the update removed
+   * that the change lists in `removedClips` (see `ArrangementUpdateTrackOptions`).
    */
   updateTrack(
     trackId: string,
-    next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack)
+    next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
+    options?: ArrangementUpdateTrackOptions
   ): void;
   /**
    * Move a track to another place in the order. `toIndex` is an integer: one

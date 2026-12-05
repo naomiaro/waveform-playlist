@@ -106,16 +106,25 @@ export function takeNotSaved(trackId: string, refusal: unknown): Error {
   );
 }
 
+/** The track with a take added, and the clips the carve dropped. */
+export interface TrackWithTake {
+  track: ArrangementTrack;
+  /** For `arrangement.updateTrack(…, { removedClips })`: reported as removed. */
+  removedClips: string[];
+}
+
 /**
  * The track with the take added: the take owns [start, start + duration) and
  * the clips it overlaps are trimmed, removed or split (#579). A clip that is
  * still loading (one an undo brought back during the take) is carved in
  * seconds (#859: clips do not overlap, and the arrangement refuses a track
- * whose clips do).
+ * whose clips do). A loading tail the carve dropped (less than a grid unit
+ * of its peaks left, #1067) is named in `removedClips`.
  */
-export function withTake(track: ArrangementTrack, take: AudioClip): ArrangementTrack {
+export function withTake(track: ArrangementTrack, take: AudioClip): TrackWithTake {
+  const carved = carveTrackClipRange(track.clips, take.start, take.start + take.duration);
   return {
-    ...track,
-    clips: [...carveTrackClipRange(track.clips, take.start, take.start + take.duration), take],
+    track: { ...track, clips: [...carved.clips, take] },
+    removedClips: carved.dropped.map((clip) => clip.id),
   };
 }
