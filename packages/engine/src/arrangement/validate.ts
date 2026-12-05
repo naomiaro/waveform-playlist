@@ -45,18 +45,27 @@ export function assertUniqueClipIds(track: ArrangementTrack): void {
 }
 
 /**
- * The clips an `updateTrack` names as removed (#1067) are gone from the new
- * track: a list of strings, none of them the id of a clip it holds.
+ * The list of clips an `updateTrack` names as removed (#1067), checked
+ * before anything else, in every form of the call: an array of strings, no
+ * id twice (each would be listed, and reported, once per mention).
  */
-export function assertNamedRemovalsGone(
-  track: ArrangementTrack,
-  removedClips: readonly string[]
-): void {
+export function assertRemovedClipIdList(removedClips: readonly string[]): void {
   if (!Array.isArray(removedClips) || removedClips.some((id) => typeof id !== 'string')) {
     throw new TypeError(
       '[waveform-playlist] updateTrack: removedClips must be an array of clip ids (strings)'
     );
   }
+  const twice = removedClips.find((id, i) => removedClips.indexOf(id) !== i);
+  if (twice !== undefined) {
+    throw new Error(`[waveform-playlist] updateTrack: removedClips names clip "${twice}" twice`);
+  }
+}
+
+/** The clips an `updateTrack` names as removed are gone from the new track. */
+export function assertNamedRemovalsGone(
+  track: ArrangementTrack,
+  removedClips: readonly string[]
+): void {
   const held = new Set(track.clips.map((clip) => clip.id));
   const kept = removedClips.find((id) => held.has(id));
   if (kept !== undefined) {

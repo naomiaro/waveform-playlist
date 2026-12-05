@@ -13,6 +13,7 @@ export type {
   Arrangement,
   ArrangementChangeInfo,
   ArrangementRemovedClip,
+  ArrangementRemovedClipCause,
   ArrangementChangeType,
   ArrangementSourceState,
   ArrangementSourcesValue,

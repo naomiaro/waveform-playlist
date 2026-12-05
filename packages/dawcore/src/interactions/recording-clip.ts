@@ -11,16 +11,12 @@ import {
 } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type { PeakPipeline } from '../workers/peakPipeline';
-import type { DawErrorDetail, DawRecordingClipAddDetail, DawRecordingErrorDetail } from '../events';
-
-/**
- * The loading tails a take's carve dropped (#1067), named while the take's
- * update is delivered, so the editor reports them with their own message.
- */
-export interface TakeDropped {
-  readonly trackId: string;
-  readonly clipIds: ReadonlySet<string>;
-}
+import type {
+  DawClipErrorDetail,
+  DawErrorDetail,
+  DawRecordingClipAddDetail,
+  DawRecordingErrorDetail,
+} from '../events';
 
 export interface RecordingClipHost {
   readonly samplesPerPixel: number;
@@ -36,8 +32,6 @@ export interface RecordingClipHost {
   _peaksData: Map<string, PeakData>;
   _clipBuffers: Map<string, AudioBuffer>;
   _clipOffsets: Map<string, { offsetSamples: number; durationSamples: number }>;
-  /** Set by `addRecordedClip` only while its update is delivered (`TakeDropped`). */
-  _takeDropped: TakeDropped | null;
   /** Raise the editor zoom floor (recording worker-caches peaks at the
    * pipeline base scale like any other load — the floor must cover them). */
   _raiseZoomFloor(scale: number): void;
@@ -117,17 +111,23 @@ export function addRecordedClip(
         if (current) {
           const carved = carveTrackClipRange(current.clips, clip.start, clip.start + clip.duration);
           const removedClips = carved.dropped.map((c) => c.id);
-          // The change is delivered inside updateTrack, where the editor's
-          // subscriber reads the mark to pick the message.
-          host._takeDropped = { trackId, clipIds: new Set(removedClips) };
-          try {
-            host._arrangement.updateTrack(
-              trackId,
-              { ...current, clips: [...carved.clips, clip] },
-              { removedClips }
-            );
-          } finally {
-            host._takeDropped = null;
+          host._arrangement.updateTrack(
+            trackId,
+            { ...current, clips: [...carved.clips, clip] },
+            { removedClips }
+          );
+          // The arrangement lists them as named; the take reports them
+          // itself, with what happened (#1067, maintainer's ruling 5).
+          if (host.isConnected) {
+            for (const clipId of removedClips) {
+              host.dispatchEvent(
+                new CustomEvent<DawClipErrorDetail>('daw-clip-error', {
+                  bubbles: true,
+                  composed: true,
+                  detail: { trackId, clipId, error: droppedByTake(clipId) },
+                })
+              );
+            }
           }
         }
       } catch (refusal) {
@@ -187,6 +187,19 @@ export function addRecordedClip(
         );
       }
     });
+}
+
+/**
+ * The error of a loading clip's tail a take dropped (#1067): after the
+ * punch-in, less than a grid unit of its peaks was left after its offset.
+ */
+function droppedByTake(clipId: string): Error {
+  return new Error(
+    'clip "' +
+      clipId +
+      '": a recording covered the rest of this clip\'s audio (its peaks end where the take ends); ' +
+      'the part after the take is removed'
+  );
 }
 
 /** Drop the caches a recorded clip that never entered the arrangement left. */

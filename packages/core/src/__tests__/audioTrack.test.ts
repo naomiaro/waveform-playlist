@@ -198,6 +198,17 @@ describe('audioTrack follow-ups', () => {
     expect('panLaw' in audioTrack({ audioBuffer: buffer })).toBe(false);
   });
 
+  it('a length of the audio that is not a usable number throws its own error', () => {
+    // NaN, an infinity or a negative length (waveformData from plain JSON):
+    // not an offset past the end.
+    for (const length of [NaN, Infinity, -1]) {
+      const data = { ...peaks, duration: length } as typeof peaks;
+      expect(() => audioTrack({ waveformData: data })).toThrow(
+        `audioTrack: the length of the audio must be a finite number of seconds, 0 or more, got ${length}`
+      );
+    }
+  });
+
   it('throws when offset is at or past the end of the audio', () => {
     expect(() => audioTrack({ audioBuffer: buffer, offset: 2 })).toThrow(
       'audioTrack: offset is past the end of the audio'

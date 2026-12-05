@@ -502,7 +502,7 @@ describe('subscribers are told which clips a change removed (#859, maintainer)',
     await flush();
     expect(told).toHaveBeenCalledWith({
       type: 'load',
-      removedClips: [{ trackId: 'A', clipId: 'L' }],
+      removedClips: [{ trackId: 'A', clipId: 'L', cause: 'noAudioLeft' }],
     });
   });
 
@@ -521,7 +521,7 @@ describe('subscribers are told which clips a change removed (#859, maintainer)',
     expect(told).toHaveBeenCalledTimes(1);
     expect(told).toHaveBeenCalledWith({
       type: 'update',
-      removedClips: [{ trackId: 'A', clipId: 'G' }],
+      removedClips: [{ trackId: 'A', clipId: 'G', cause: 'noAudioLeft' }],
     });
   });
 
@@ -561,7 +561,9 @@ describe("updateTrack's removedClips: the clips an update removed, reported with
       { ...current, clips: carved.clips },
       { removedClips: carved.dropped.map((c) => c.id) }
     );
-    expect(changes).toEqual([{ type: 'update', removedClips: [{ trackId: 'A', clipId: tailId }] }]);
+    expect(changes).toEqual([
+      { type: 'update', removedClips: [{ trackId: 'A', clipId: tailId, cause: 'named' }] },
+    ]);
     expect(arrangement.getTracks()[0].clips.map((c) => c.id)).toEqual(['L']);
     // One undo step: the clip as it was before the take.
     arrangement.undo();
@@ -573,7 +575,9 @@ describe("updateTrack's removedClips: the clips an update removed, reported with
     const changes: unknown[] = [];
     arrangement.subscribe((change) => changes.push(change));
     arrangement.updateTrack('A', (t) => ({ ...t, clips: [] }), { removedClips: ['L'] });
-    expect(changes).toEqual([{ type: 'update', removedClips: [{ trackId: 'A', clipId: 'L' }] }]);
+    expect(changes).toEqual([
+      { type: 'update', removedClips: [{ trackId: 'A', clipId: 'L', cause: 'named' }] },
+    ]);
   });
 
   it('an update without the option, or with an empty list, lists nothing', async () => {
@@ -614,7 +618,30 @@ describe("updateTrack's removedClips: the clips an update removed, reported with
     const changes: unknown[] = [];
     arrangement.subscribe((change) => changes.push(change));
     arrangement.updateTrack('A', (t) => ({ ...t, id: 'B', clips: [] }), { removedClips: ['L'] });
-    expect(changes).toEqual([{ type: 'update', removedClips: [{ trackId: 'B', clipId: 'L' }] }]);
+    expect(changes).toEqual([
+      { type: 'update', removedClips: [{ trackId: 'B', clipId: 'L', cause: 'named' }] },
+    ]);
+  });
+
+  it('an id named twice is refused, and nothing changes', async () => {
+    const { arrangement } = await loadingSetup([track('A', [peaksClip()])]);
+    const before = arrangement.getTracks();
+    expect(() =>
+      arrangement.updateTrack('A', (t) => ({ ...t, clips: [] }), { removedClips: ['X', 'X'] })
+    ).toThrow(new Error('[waveform-playlist] updateTrack: removedClips names clip "X" twice'));
+    expect(arrangement.getTracks()).toBe(before);
+    expect(arrangement.canUndo).toBe(false);
+  });
+
+  it('a list that is not of strings is refused in every form, also one that changes nothing', async () => {
+    const { arrangement } = await loadingSetup([track('A', [peaksClip()])]);
+    const bad = { removedClips: [1] as never };
+    expect(() => arrangement.updateTrack('Z', (t) => t, bad)).toThrow(TypeError);
+    expect(() => arrangement.updateTrack('A', (t) => t, bad)).toThrow(TypeError);
+    expect(() => arrangement.updateTrack('A', arrangement.getTracks()[0], bad)).toThrow(TypeError);
+    expect(() => arrangement.updateTrack('Z', (t) => t, { removedClips: ['X', 'X'] })).toThrow(
+      'twice'
+    );
   });
 
   it('nothing is listed for an id no track has, or an update that changes nothing', async () => {

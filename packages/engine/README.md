@@ -340,13 +340,17 @@ interface Arrangement {
   getTracks(): readonly ArrangementTrack[];
   getMixer(): ReadonlyMap<string, TrackMixerValues>;
   // Called with the kind of change: 'set' | 'add' | 'remove' | 'update' | 'reorder' | 'restore' |
-  // 'restoreMix' | 'load' | 'mixer' | 'recording' | 'recompute' | 'history'; and removedClips, the
-  // { trackId, clipId } of clips the change took out because nothing of their audio was left (#859),
-  // and on an 'update' the clips its caller named in updateTrack's removedClips option (#1067)
+  // 'restoreMix' | 'load' | 'mixer' | 'recording' | 'recompute' | 'history'; and removedClips:
+  // cause 'noAudioLeft', clips the change took out because nothing of their audio was left (#859);
+  // cause 'named', on an 'update', the clips its caller named in updateTrack's removedClips option (#1067)
   subscribe(
     listener: (change: {
       readonly type: ArrangementChangeType;
-      readonly removedClips?: readonly { readonly trackId: string; readonly clipId: string }[];
+      readonly removedClips?: readonly {
+        readonly trackId: string;
+        readonly clipId: string;
+        readonly cause: 'noAudioLeft' | 'named';
+      }[];
     }) => void
   ): () => void;
   readonly tracksVersion: number;
@@ -361,7 +365,9 @@ interface Arrangement {
   updateTrack(
     trackId: string,
     next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
-    options?: { removedClips?: readonly string[] } // ids of clips the update removed, listed in the change's removedClips
+    // ids of clips the update removed, listed in the change's removedClips (cause 'named'); a list
+    // that is not of strings, an id named twice or one the new track holds throws, changing nothing
+    options?: { removedClips?: readonly string[] }
   ): void;
   reorderTrack(trackId: string, toIndex: number): void;
 

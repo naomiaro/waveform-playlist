@@ -141,6 +141,12 @@ function buildClip(options: AudioTrackOptions, name: string): AudioClip | Loadin
     throw new Error('audioTrack: give src, audioBuffer or waveformData');
   }
   const sourceDuration = audioBuffer?.duration ?? waveformData?.duration ?? 0;
+  // Not an offset past the end: a length that cannot be measured against.
+  if (!(Number.isFinite(sourceDuration) && sourceDuration >= 0)) {
+    throw new Error(
+      `audioTrack: the length of the audio must be a finite number of seconds, 0 or more, got ${sourceDuration}`
+    );
+  }
   const clipSeconds = fitToAudio(name, start, offset, duration, sourceDuration);
   // Checked here too, so the error names the function the app called.
   const times = { start, offset, duration: clipSeconds };

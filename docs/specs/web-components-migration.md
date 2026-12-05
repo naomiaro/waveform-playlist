@@ -496,7 +496,7 @@ editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise
 'daw-track-removed'; // Track removed (DOM removal / removeTrack / controls): detail: {trackId} — fired after editor.tracks reflects the removal
 'daw-track-error'; // Track failed to load: detail: {trackId, error}
 'daw-clip-ready'; // Clip finished loading: detail: {trackId, clipId}
-'daw-clip-error'; // Clip failed to load, was refused, or a change to it was (the other kind, it would overlap a clip of its track: #859, a time at the clip-time limit: #1066, an audio clip run past its audio: #1093), or was removed by the arrangement when its audio arrived (nothing of it left after its offset; its <daw-clip> stays): detail: {trackId, clipId, error}
+'daw-clip-error'; // Clip failed to load, was refused, or a change to it was (the other kind, it would overlap a clip of its track: #859, a time at the clip-time limit: #1066, an audio clip run past its audio: #1093), or was removed by the arrangement when its audio arrived (nothing of it left after its offset; its <daw-clip> stays), or was the part of a clip still loading that a take dropped (less than a grid unit of its peaks left after the take: #1067): detail: {trackId, clipId, error}
 // Clip edits the user made (notifications, sent after the arrangement changed)
 'daw-clip-move'; // A clip drag was released and moved the clip: detail: {trackId, clipId, delta} — the delta applied, in seconds
 'daw-clip-trim'; // A boundary drag was released with a non-zero delta: detail: {trackId, clipId, boundary: 'left' | 'right', delta} (seconds)

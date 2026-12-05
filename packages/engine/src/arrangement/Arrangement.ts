@@ -94,6 +94,7 @@ import {
   assertFiniteNumber,
   assertInteger,
   assertNamedRemovalsGone,
+  assertRemovedClipIdList,
   assertUniqueClipIds,
   assertNoOverlappingClips,
   assertUniqueTrackIds,
@@ -685,6 +686,9 @@ export class ArrangementImpl implements Arrangement {
     next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
     options?: ArrangementUpdateTrackOptions
   ): void {
+    // The list is checked first, so that a bad one throws in every form.
+    const removedIds = options?.removedClips ?? [];
+    assertRemovedClipIdList(removedIds);
     const current = this._tracks.find((t) => t.id === trackId);
     const byFunction = typeof next === 'function';
     if (byFunction && !current) return;
@@ -695,7 +699,6 @@ export class ArrangementImpl implements Arrangement {
     assertUniqueClipIds(track);
     assertValidTrackNumbers(track);
     assertNoOverlappingClips(track);
-    const removedIds = options?.removedClips ?? [];
     assertNamedRemovalsGone(track, removedIds);
     if (track.id !== trackId && this._tracks.some((t) => t.id === track.id)) {
       throw duplicateTrackId(track.id);
@@ -708,7 +711,9 @@ export class ArrangementImpl implements Arrangement {
     // A track that is given a new id takes its mix with it, and the old id's
     // entry goes (the saved state from before keeps it).
     this._mixer = seedMixer(carryMixerEntry(this._mixer, trackId, enriched.id), [enriched]);
-    for (const clipId of removedIds) this._removedNow.push({ trackId: enriched.id, clipId });
+    for (const clipId of removedIds) {
+      this._removedNow.push({ trackId: enriched.id, clipId, cause: 'named' });
+    }
     this._tracksVersion++;
     this._emit({ type: 'update', trackId, previous: current });
   }
@@ -1319,7 +1324,9 @@ export class ArrangementImpl implements Arrangement {
     const gone = track ? track.clips.filter((c) => clips.has(c)) : [];
     if (gone.length > 0) {
       this._tracks = purged.current.tracks;
-      for (const clip of gone) this._removedNow.push({ trackId, clipId: clip.id });
+      for (const clip of gone) {
+        this._removedNow.push({ trackId, clipId: clip.id, cause: 'noAudioLeft' });
+      }
     }
   }
 

@@ -36,7 +36,6 @@ function makeHost(overrides: Partial<RecordingClipHost> = {}): RecordingClipHost
       getCachedScale: vi.fn(() => 0),
     } as unknown as RecordingClipHost['_peakPipeline'],
     _raiseZoomFloor: vi.fn(),
-    _takeDropped: null,
     dispatchEvent: vi.fn(() => true),
     ...overrides,
   } as RecordingClipHost;
@@ -123,22 +122,29 @@ describe('addRecordedClip', () => {
     };
     const host = makeHost({ _arrangement: arrangementWith([loading]) });
     const changes: unknown[] = [];
-    // What the editor's subscriber reads to pick the message: the ids this
-    // take dropped, set only while its update is delivered.
-    const marks: unknown[] = [];
-    host._arrangement.subscribe((change) => {
-      changes.push(change);
-      marks.push(host._takeDropped);
-    });
+    host._arrangement.subscribe((change) => changes.push(change));
     addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
     await vi.waitFor(() => expect(changes).toHaveLength(1));
 
     const tailId = `L-carve-${clipTimeUnits(2)}`;
     expect(changes).toEqual([
-      { type: 'update', removedClips: [{ trackId: 't1', clipId: tailId }] },
+      { type: 'update', removedClips: [{ trackId: 't1', clipId: tailId, cause: 'named' }] },
     ]);
-    expect(marks).toEqual([{ trackId: 't1', clipIds: new Set([tailId]) }]);
-    expect(host._takeDropped).toBeNull();
+    // The take reports its own drop, with its own message (#1067 ruling 5).
+    const clipErrors = (host.dispatchEvent as ReturnType<typeof vi.fn>).mock.calls
+      .map(([event]) => event as CustomEvent)
+      .filter((event) => event.type === 'daw-clip-error')
+      .map((event) => ({ ...event.detail, error: String(event.detail.error.message) }));
+    expect(clipErrors).toEqual([
+      {
+        trackId: 't1',
+        clipId: tailId,
+        error:
+          'clip "' +
+          tailId +
+          '": a recording covered the rest of this clip\'s audio (its peaks end where the take ends); the part after the take is removed',
+      },
+    ]);
     expect(trackOf(host).clips.map((c) => c.id)).toEqual(['L', expect.any(String)]);
     // One undo step: the loading clip whole again.
     host._arrangement.undo();

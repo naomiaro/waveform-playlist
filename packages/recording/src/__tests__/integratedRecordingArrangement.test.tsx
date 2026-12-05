@@ -171,7 +171,7 @@ describe('a take is an edit of the arrangement (#812)', () => {
     });
     expect(clipsOf(arrangement, 'track-1').map((c) => c.id)).not.toContain('L');
     expect(changes).toEqual([
-      { type: 'update', removedClips: [{ trackId: 'track-1', clipId: 'L' }] },
+      { type: 'update', removedClips: [{ trackId: 'track-1', clipId: 'L', cause: 'named' }] },
     ]);
   });
 

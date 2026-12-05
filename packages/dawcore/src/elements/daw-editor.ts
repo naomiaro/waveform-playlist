@@ -107,7 +107,6 @@ import {
   type MidiLoadResult,
 } from '../interactions/midi-loader';
 import { addRecordedClip } from '../interactions/recording-clip';
-import type { TakeDropped } from '../interactions/recording-clip';
 import { splitAtPlayhead as performSplitAtPlayhead } from '../interactions/split-handler';
 import { syncPeaksForChangedClips } from '../interactions/clip-peak-sync';
 import {
@@ -803,27 +802,22 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     };
   }
   /**
-   * The clips a change took out (`removedClips`), reported with
-   * `daw-clip-error` (maintainer, "a"); a `<daw-clip>` of one stays on the
-   * page. A loading tail this editor's own take dropped (#1067, named by
-   * `_takeDropped` while the take's update is delivered) gets
-   * `droppedByTake` (maintainer, 2026-12-05); any other, a clip the
-   * arrangement removed because nothing of its audio was left after its
-   * offset (#859), `removedOnArrival`.
+   * The clips the arrangement took out by itself because nothing of their
+   * audio was left after their offset (#859; `cause: 'noAudioLeft'`),
+   * reported with `daw-clip-error` (maintainer, "a"); a `<daw-clip>` of one
+   * stays on the page. A clip a caller named in `updateTrack`'s
+   * `removedClips` (`cause: 'named'`) is not reported here (#1067,
+   * maintainer's ruling 5): an app's own removal fires nothing, and a take
+   * reports its dropped tails itself (`addRecordedClip`).
    */
   private _reportRemovedClips(removed: readonly ArrangementRemovedClip[]): void {
-    const dropped = this._takeDropped;
-    for (const { trackId, clipId } of removed) {
-      const byTake = dropped !== null && dropped.trackId === trackId && dropped.clipIds.has(clipId);
+    for (const { trackId, clipId, cause } of removed) {
+      if (cause !== 'noAudioLeft') continue;
       this.dispatchEvent(
         new CustomEvent<DawClipErrorDetail>('daw-clip-error', {
           bubbles: true,
           composed: true,
-          detail: {
-            trackId,
-            clipId,
-            error: byTake ? droppedByTake(clipId) : removedOnArrival(clipId),
-          },
+          detail: { trackId, clipId, error: removedOnArrival(clipId) },
         })
       );
     }
@@ -1203,8 +1197,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _peaksCache = new Map<string, Promise<import('waveform-data').default>>();
   _clipBuffers = new Map<string, AudioBuffer>();
   _clipOffsets = new Map<string, { offsetSamples: number; durationSamples: number }>();
-  /** @internal The tails the take being added dropped, while its update is delivered (recording-clip.ts). */
-  _takeDropped: TakeDropped | null = null;
   _peakPipeline = new PeakPipeline();
   /** Coarsest scale from pre-computed peaks — zoom cannot go finer than this. 0 = no limit. */
   private _minSamplesPerPixel = 0;
@@ -1261,11 +1253,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return this._renderSpp;
   }
   /**
-   * Re-extract peaks for a clip at new times (seconds) from cached
-   * WaveformData: the part of its audio from its offset to its end in the
-   * source, counted from the start, the offset and the duration (#1064).
+   * @internal The trim drag's peaks (`ClipPointerHost`): re-extract peaks for
+   * a clip at new times (seconds) from cached WaveformData, the part of its
+   * audio from its offset to its end in the source, counted from the start,
+   * the offset and the duration (#1064). Was the public `reextractClipPeaks`.
    */
-  reextractClipPeaks(
+  _reextractClipPeaks(
     clipId: string,
     times: { start: number; offset: number; duration: number }
   ): PeakData | null {
@@ -3298,7 +3291,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       if (buffer) {
         this._clipOffsets.set(clipId, clipSourceSamples(updatedClip, buffer.sampleRate));
       }
-      const peaks = this.reextractClipPeaks(clipId, updatedClip);
+      const peaks = this._reextractClipPeaks(clipId, updatedClip);
       if (peaks) {
         this._peaksData = new Map(this._peaksData).set(clipId, peaks);
       }
@@ -4656,7 +4649,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       const stopWatching = watched.subscribe((info) => {
         if (settled) return;
         // The arrangement removed it by itself (#859): its change says so.
-        if (info.removedClips?.some((c) => c.trackId === trackId && c.clipId === clipId)) {
+        if (
+          info.removedClips?.some(
+            (c) => c.cause === 'noAudioLeft' && c.trackId === trackId && c.clipId === clipId
+          )
+        ) {
           settled = true;
           cleanup();
           reject(removedOnArrival(clipId));
@@ -5846,19 +5843,6 @@ declare global {
   interface HTMLElementTagNameMap {
     'daw-editor': DawEditorElement;
   }
-}
-
-/**
- * The error of a loading clip's tail a take dropped (#1067): after the
- * punch-in, less than a grid unit of its peaks was left after its offset.
- */
-function droppedByTake(clipId: string): Error {
-  return new Error(
-    'clip "' +
-      clipId +
-      '": a recording covered the rest of this clip\'s audio (its peaks end where the take ends); ' +
-      'the part after the take is removed'
-  );
 }
 
 /** The error of a clip the arrangement removed because nothing of its audio was left (#859). */

@@ -106,33 +106,7 @@ describe('a clip with nothing of its audio left is reported (#859)', () => {
     expect(errors[0].message).not.toMatch(REMOVED);
   });
 
-  it("the take's message only for the ids the take named, on the take's track", async () => {
-    stubFetch({ '/a.wav': 'ok' });
-    const fake = makeFakeAdapter();
-    fake.holdDecode('/a.wav');
-    const { ed, errors } = await setup(
-      '<daw-track name="T"><daw-clip src="/a.wav"></daw-clip></daw-track>',
-      fake
-    );
-    const trackId = ed._arrangement.getTracks()[0].id;
-    // The mark addRecordedClip sets around its update, set here by hand.
-    ed._takeDropped = { trackId, clipIds: new Set(['X']) };
-    ed._arrangement.updateTrack(trackId, (t: any) => ({ ...t, name: 'U' }), {
-      removedClips: ['X', 'Y'],
-    });
-    ed._takeDropped = { trackId: 'another-track', clipIds: new Set(['Z']) };
-    ed._arrangement.updateTrack(trackId, (t: any) => ({ ...t, name: 'V' }), {
-      removedClips: ['Z'],
-    });
-    ed._takeDropped = null;
-    expect(errors).toEqual([
-      { clipId: 'X', message: expect.stringMatching(DROPPED) },
-      { clipId: 'Y', message: expect.stringMatching(REMOVED) },
-      { clipId: 'Z', message: expect.stringMatching(REMOVED) },
-    ]);
-  });
-
-  it('a clip an update names in removedClips outside a take keeps the arrival message', async () => {
+  it("an app's own removal named in removedClips fires no daw-clip-error (#1067 ruling 5)", async () => {
     stubFetch({ '/a.wav': 'ok' });
     const fake = makeFakeAdapter();
     fake.holdDecode('/a.wav');
@@ -144,7 +118,35 @@ describe('a clip with nothing of its audio left is reported (#859)', () => {
     ed._arrangement.updateTrack(trackId, (t: any) => ({ ...t, clips: [] }), {
       removedClips: ['tail-carve-1'],
     });
-    expect(errors).toEqual([{ clipId: 'tail-carve-1', message: expect.stringMatching(REMOVED) }]);
+    expect(ed._arrangement.getTracks()[0].clips).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  it('addClip of a clip an app removes by naming it rejects as removed, not with the arrival error', async () => {
+    stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
+    const fake = makeFakeAdapter();
+    fake.holdDecode('/b.wav');
+    const { ed, errors } = await setup(
+      '<daw-track name="T"><daw-clip src="/a.wav"></daw-clip></daw-track>',
+      fake
+    );
+    await settle(ed);
+    const trackId = ed._arrangement.getTracks()[0].id;
+    const added = ed.addClip(trackId, { src: '/b.wav', start: 20 });
+    added.catch(() => {});
+    let clipId = '';
+    await vi.waitFor(() => {
+      const clip = ed._arrangement.getTracks()[0].clips.find((c: any) => c.src === '/b.wav');
+      expect(clip).toBeDefined();
+      clipId = clip.id;
+    });
+    ed._arrangement.updateTrack(
+      trackId,
+      (t: any) => ({ ...t, clips: t.clips.filter((c: any) => c.id !== clipId) }),
+      { removedClips: [clipId] }
+    );
+    await expect(added).rejects.toThrow('was removed before its audio loaded');
+    expect(errors).toEqual([]);
   });
 
   it('a clip an app removes is not reported', async () => {

@@ -72,9 +72,11 @@ export interface ArrangementUpdateTrackOptions {
    * The ids of clips this update removes that the change should list in
    * `removedClips` (#1067): the tails a `carveTrackClipRange` dropped
    * (`dropped`), which never reach the track, so that whoever reports a
-   * removed clip reports them too. Each id is listed with this track's id; one
-   * the new track still holds is refused (an `Error`, before anything
-   * changes). An update that changes nothing lists nothing.
+   * removed clip can. Each id is listed with this track's id and
+   * `cause: 'named'`. Refused before anything changes, in every form of the
+   * call: a list that is not of strings (a `TypeError`), an id named twice or
+   * one the new track still holds (an `Error`). An update that changes
+   * nothing lists nothing.
    */
   removedClips?: readonly string[];
 }
@@ -131,10 +133,19 @@ export type ArrangementChangeType =
   | 'recompute'
   | 'history';
 
-/** A clip the arrangement took out of the current tracks by itself (#859). */
+/**
+ * Why a clip is listed in `removedClips`: `'noAudioLeft'`, the arrangement
+ * took it out by itself because nothing of its audio was left after its
+ * offset (#859); `'named'`, the caller of `updateTrack` named it in the
+ * `removedClips` option (#1067: a punch-in's dropped tail).
+ */
+export type ArrangementRemovedClipCause = 'noAudioLeft' | 'named';
+
+/** A clip a change took out of the current tracks and lists (#859, #1067). */
 export interface ArrangementRemovedClip {
   readonly trackId: string;
   readonly clipId: string;
+  readonly cause: ArrangementRemovedClipCause;
 }
 
 /** What a `subscribe` listener is told about a change. */
@@ -148,8 +159,8 @@ export interface ArrangementChangeInfo {
    * from every state, not as an undo step. An `'update'` also lists the
    * clips its caller named in `updateTrack`'s `removedClips` option (#1067:
    * a loading clip's tail that a take's carve dropped); those are part of
-   * the update's undo step. Absent when there are none; a clip the app
-   * removes without naming it is never listed.
+   * the update's undo step. Each entry's `cause` says which. Absent when
+   * there are none; a clip the app removes without naming it is never listed.
    */
   readonly removedClips?: readonly ArrangementRemovedClip[];
 }
@@ -185,7 +196,7 @@ export interface Arrangement {
   /**
    * Be told after every change (tracks, mix or history), once per change, in
    * the order the changes were made, with the kind of change it was and the
-   * clips it took out by itself (`removedClips`). Read what changed from the
+   * clips it took out (`removedClips`). Read what changed from the
    * arrangement itself. Returns a function that stops
    * it. A listener that throws is reported with `console.warn` and does not
    * fail the change.

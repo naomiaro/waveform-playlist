@@ -34,7 +34,7 @@ export interface ClipEngineContract {
   ): number;
 }
 
-/** Peak data returned by reextractClipPeaks for imperative waveform updates. */
+/** Peak data returned by _reextractClipPeaks for imperative waveform updates. */
 export interface ClipPeakSlice {
   data: ArrayLike<number>[];
   length: number;
@@ -67,7 +67,7 @@ export interface ClipPointerHost {
    * Re-extract peaks for a clip at new times (seconds) from cached
    * WaveformData: its end in the source is counted from all three (#1064).
    */
-  reextractClipPeaks(
+  _reextractClipPeaks(
     clipId: string,
     times: { start: number; offset: number; duration: number }
   ): ClipPeakSlice | null;
@@ -492,7 +492,7 @@ export class ClipPointerHandler {
    *  Returns true if peaks were successfully updated. */
   private _updateWaveformPeaks(start: number, offset: number, duration: number): boolean {
     if (!this._clipContainer || !(duration > 0)) return false;
-    const peakSlice = this._host.reextractClipPeaks(this._clipId, { start, offset, duration });
+    const peakSlice = this._host._reextractClipPeaks(this._clipId, { start, offset, duration });
     if (!peakSlice) return false;
 
     const waveforms = this._clipContainer.querySelectorAll('daw-waveform');

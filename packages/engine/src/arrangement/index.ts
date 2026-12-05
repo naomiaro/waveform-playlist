@@ -5,6 +5,7 @@ export type {
   Arrangement,
   ArrangementChangeInfo,
   ArrangementRemovedClip,
+  ArrangementRemovedClipCause,
   ArrangementChangeType,
   ClipBounds,
   CreateArrangementOptions,
