@@ -1245,6 +1245,21 @@ describe('review round 1 (#782)', () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
+  it('a play retried from inside onPlayRefused starts: the refused play has already ended', async () => {
+    let retried: Promise<void> | null = null;
+    const onPlayRefused = vi.fn(() => {
+      retried = probe.controls.play(5);
+    });
+    const { playout } = await mount({ onPlayRefused });
+    await playing(playout(), 1, 2);
+    await act(async () => {
+      playout().emit('playrejected', new Error('NotAllowedError'));
+      await retried;
+    });
+    expect(onPlayRefused).toHaveBeenCalledTimes(1);
+    expect(probe.animation.isPlaying).toBe(true);
+  });
+
   it('a new onPlayRefused is the one called, and does not recreate the player', async () => {
     const first = vi.fn();
     const { playout, setOnPlayRefused, playerCount } = await mount({ onPlayRefused: first });

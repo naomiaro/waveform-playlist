@@ -1,26 +1,36 @@
 /**
- * Reports a play the engine or the browser refused, under both providers:
- * a console warning, then the provider's `onPlayRefused` with the refusal
- * itself (the adapter's or the browser's error; a value that is not an
- * `Error` is wrapped in one). Not `onError`: that one reports a provider that
- * cannot work, and a refused play can be tried again (maintainer). The caller
- * has already ended the play, so the callback sees the transport stopped.
+ * Hands a play the engine or the browser refused to the provider's
+ * `onPlayRefused`, under both providers, as an `Error`: the refusal itself
+ * when it is one, else an `Error` whose message is the refusal as text (or a
+ * fixed message for a value that has no text). Not `onError`: that one reports
+ * a failure of the provider itself, and a refused play can be tried again
+ * (maintainer). The caller has already ended the play in the provider's own
+ * state, so a `play()` from the callback starts a new play; the `isPlaying`
+ * that components read turns false with the next render.
  *
- * A throw from `onPlayRefused` is logged and goes no further. The callers are
- * `catch` blocks, effect `.catch` handlers and the player's event listeners,
- * where it would reject a `play()` that has already ended, or break the
- * player's event delivery.
+ * The caller writes its own warning (the MediaElement player warns for a
+ * refusal it reports). Nothing here throws: a throw from `onPlayRefused` is
+ * logged. Its callers are `catch` blocks, `.catch` handlers and the player's
+ * listeners, where a throw would escape a `setSelection`, reject an ended
+ * `play()` or become an unhandled rejection.
  */
 export function reportRefusedPlay(
   onPlayRefused: ((error: Error) => void) | undefined,
   refusal: unknown
 ): void {
-  console.warn('[waveform-playlist] Playback failed to start:', refusal);
   if (!onPlayRefused) return;
-  const error = refusal instanceof Error ? refusal : new Error(String(refusal));
   try {
-    onPlayRefused(error);
+    onPlayRefused(refusal instanceof Error ? refusal : new Error(describe(refusal)));
   } catch (callbackError) {
     console.error('[waveform-playlist] The onPlayRefused callback threw:', callbackError);
+  }
+}
+
+function describe(refusal: unknown): string {
+  try {
+    return String(refusal);
+  } catch {
+    // A value with no text (`Object.create(null)`, a throwing `toString`).
+    return 'Playback was refused';
   }
 }

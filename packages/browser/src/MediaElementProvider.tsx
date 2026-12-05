@@ -155,10 +155,11 @@ export interface MediaElementProviderProps {
    *  The provider already logs the error; use this to surface it in your UI. */
   onError?: (err: Error) => void;
   /** Called when the browser refuses to start a play (most often a play
-   *  without a user gesture). Receives the browser's error, after the play has
-   *  ended (`isPlaying` false, the cursor where it was); the play can be tried
-   *  again. Read when called: a new function identity does not recreate the
-   *  player. */
+   *  without a user gesture). Receives the browser's error after the provider
+   *  has ended the play in its own state: a `play()` from the callback starts
+   *  a new play, and the `isPlaying` components read turns false with the
+   *  next render. The cursor stays where it was. Read when called: a new
+   *  function identity does not recreate the player. */
   onPlayRefused?: (error: Error) => void;
   /** Factory for a custom MediaElement playout. When omitted, the bundled engine
    *  (@waveform-playlist/media-element-playout) is dynamically imported. A

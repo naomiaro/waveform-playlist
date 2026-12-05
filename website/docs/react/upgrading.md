@@ -2762,20 +2762,22 @@ const canFastForward = !indefinitePlayback;
 
 **Packages:** `@waveform-playlist/browser` (both providers; new prop `onPlayRefused`).
 
-Both providers take a new prop, `onPlayRefused?: (error: Error) => void`, called after a play that could not start has ended (`isPlaying` is already `false`):
+Both providers take a new prop, `onPlayRefused?: (error: Error) => void`, called with the refusal when a play cannot start:
 
-- **Under `WebAudioProvider`:** the engine refuses to start a play (its `init()` throws because the audio context cannot start, or the adapter's `play()` throws), for a `play()` and for the restart of a seek, a `setSelection`, a click on an annotation or a play resumed on a rebuilt engine. It gets the engine's error, and the cursor is where that play started.
-- **Under `MediaElementProvider`:** the browser refuses to start the media element (most often a play without a user gesture). It gets the browser's error, and the cursor stays where it was.
+- **Under `WebAudioProvider`:** the engine refuses to start a play: a `play()`; the restart of a seek, a `setSelection` or a click on an annotation during playback; continuous play switched on during playback; or a play resumed on a rebuilt engine. The error is the engine's own: the audio context cannot start (the engine's `init()` throws), or the adapter throws (its `play()`, or its `stop()` or `seek()` before a restart). The cursor is where that play started.
+- **Under `MediaElementProvider`:** the browser refuses to start the media element (most often a play without a user gesture). The error is the browser's own, and the cursor stays where it was.
 
-`play()` resolves in every one of these cases. `onError` is not called for a refused play: it keeps reporting a provider that cannot work, while a refused play can be tried again. A throw from `onPlayRefused` is written to the console and goes no further. The prop is read when it is called, so an inline arrow is fine under both providers.
+It is called after the provider has ended the play in its own state, so a `play()` called from the callback starts a new play; the `isPlaying` that components read turns `false` with the next render. `play()` resolves in every one of these cases. `onError` is not called for a refused play: it reports failures of the provider itself (an engine or player that cannot be built, a throwing `onReady`, a media error), while a refused play can be tried again. A throw from `onPlayRefused` is written to the console and goes no further. The prop is read when it is called, so an inline arrow is fine under both providers.
 
-Before: under `WebAudioProvider` a refused `init()` rejected the promise `play()` returned (and a seek during playback, which calls `play()` without waiting for it, left that rejection unhandled), and a refused adapter `play()` wrote only a console warning. Under `MediaElementProvider` a refused play called nothing.
+Before, under `WebAudioProvider`: a refused `init()`, or an adapter `stop()` or `seek()` that threw before the play, rejected the promise `play()` returned (and a seek during playback, which calls `play()` without waiting for it, left that rejection unhandled); a refused adapter `play()` wrote only a console warning. Under `MediaElementProvider` a refused play called nothing.
 
-**Find:** a `try` / `catch` around `await play(…)`, or a `.catch(` on the promise `play()` returns (`play` from `usePlaybackControls()`):
+**Find:** a `try` / `catch` around `await play(…)`, or a `.catch(` or `.then(` on the promise `play()` returns (`play` from `usePlaybackControls()`):
 
 ```bash
-grep -rnE "play\([^)]*\)\s*\.catch|await play\(" src
+grep -rnE "play\(.*\)\s*\.(catch|then)\(|await play\(" src
 ```
+
+It does not see a `play` renamed in a destructuring (`const { play: start } = usePlaybackControls()`) or a `.catch(` on the next line: read the callers of `play` as well.
 
 **Replace with:** handle the refusal in `onPlayRefused`; `play()` needs no `catch` for it.
 

@@ -198,7 +198,7 @@ Called when the player could not be created (a missing optional peer, a throwing
 
 **Type:** `(error: Error) => void`
 
-Called when the browser refuses to start a play, most often a play without a user gesture (a play from a mount effect, or one queued until the player arrived). The error is the browser's own, and it arrives after the play has ended: `isPlaying` is already `false` and the cursor is where it was. The play can be tried again, for example after a click. A refusal while nothing is playing is not reported. A throw from `onPlayRefused` is written to the console and goes no further. It is read when it is called: unlike `onReady` and `onError`, a new function identity does not recreate the player.
+Called when the browser refuses to start a play, most often a play without a user gesture (a play from a mount effect, or one queued until the player arrived). The error is the browser's own. It is called after the provider has ended the play in its own state, so a `play()` called from the callback starts a new play; the `isPlaying` that components read turns `false` with the next render. The cursor stays where it was, and the play can be tried again, for example after a click. A refusal while nothing is playing is not reported. A throw from `onPlayRefused` is written to the console and goes no further. It is read when it is called: unlike `onReady` and `onError`, a new function identity does not recreate the player.
 
 `onError` is not called for a refused play.
 

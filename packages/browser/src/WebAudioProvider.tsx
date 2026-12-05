@@ -227,13 +227,17 @@ export interface WebAudioProviderProps {
    *  fails to load is not reported here: see `useArrangementSources`. The
    *  provider already logs the error; use this to surface it in your UI. */
   onError?: (err: Error) => void;
-  /** Called when the engine refuses to start a play: a `play()`, or the
-   *  restart of a seek, a `setSelection`, an annotation click or a play resumed
-   *  on a rebuilt engine (the audio context cannot start, or the adapter
-   *  throws). Receives the engine's error, after the play has ended
-   *  (`isPlaying` false, the cursor where that play started); the playlist
-   *  still works and the play can be tried again. `play()` itself resolves.
-   *  Not called for a play that a newer request replaced. Read when called. */
+  /** Called when the engine refuses to start a play: a `play()`; the restart
+   *  of a seek, a `setSelection` or an annotation click during playback;
+   *  continuous play switched on during playback; or a play resumed on a
+   *  rebuilt engine. The cause is the audio context that cannot start
+   *  (`init()` throws) or the adapter (its `play()`, or its `stop()` or
+   *  `seek()` before a restart). Receives the engine's error after the
+   *  provider has ended the play in its own state: a `play()` from the
+   *  callback starts a new play, and the `isPlaying` components read turns
+   *  false with the next render. The cursor is where that play started; the
+   *  playlist still works. `play()` itself resolves. Not called for a play
+   *  that a newer request replaced. Read when called. */
   onPlayRefused?: (error: Error) => void;
   /** SoundFont cache for sample-based MIDI playback. When provided, MIDI clips
    *  use SoundFont samples instead of PolySynth synthesis. Every adapter is
@@ -827,8 +831,8 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // (also to a second call in the same tick: `isPlayingRef` is otherwise
   // written only during render), the cursor state agrees with the time refs
   // the play already moved, and no end or annotation of that play is kept
-  // (#827, #870). Then the refusal is reported (a warning and
-  // `onPlayRefused`), so the app's callback sees the transport stopped.
+  // (#827, #870). The warning and `onPlayRefused` come last, so a play the
+  // app starts from that callback is not ended by this one.
   const endRefusedPlay = useCallback(
     (err: unknown, position: number) => {
       isPlayingRef.current = false;
@@ -838,6 +842,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       isSelectionPlayRef.current = false;
       setCurrentTime(position);
       annotationPlaybackStopped();
+      console.warn('[waveform-playlist] Playback failed to start:', err);
       reportRefusedPlay(onPlayRefusedRef.current, err);
     },
     [stopAnimationLoop, annotationPlaybackStopped]
@@ -1081,11 +1086,11 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       // position — see suppressEngineStopMirrorRef declaration.
       try {
         stopEngineForRestart(engine);
+        engine.seek(actualStartTime);
       } catch (err) {
         endRefusedPlay(err, actualStartTime);
         return;
       }
-      engine.seek(actualStartTime);
       stopAnimationLoop();
 
       // Record timing for accurate position tracking using the adapter's AudioContext
@@ -1356,11 +1361,11 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
         replaceBoundedPlay();
         try {
           stopEngineForRestart(engineRef.current);
+          engineRef.current.seek(start);
         } catch (err) {
           endRefusedPlay(err, start);
           return;
         }
-        engineRef.current.seek(start);
         // This is a new play: say when and where it started, as `play()` does.
         // `useEngineRefs()` hands these two to consumers (a custom readout or
         // playhead), and until 2026-11 they kept describing the play this one
