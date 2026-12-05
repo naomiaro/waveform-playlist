@@ -178,8 +178,9 @@ export class DawAnnotationElement extends LitElement {
 
   /**
    * One set of a number; a refused value changes nothing (#980). While live it
-   * is a request to the track the element is linked to, judged with the page's
-   * other sets at the track's next flush (no flush here). It changes the
+   * is a request to the track the element is linked to, judged with the task's
+   * other sets (landed at the track's next flush when it fits, refused only at the
+   * end of the task; no flush here). It changes the
    * declaration when it comes from the attribute, when the element is not
    * live, and when the element is not a direct child of a track: a set right
    * after a removal stays in the declaration, and is also a request so that a

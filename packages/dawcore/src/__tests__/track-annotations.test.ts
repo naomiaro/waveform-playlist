@@ -163,17 +163,21 @@ describe('TrackAnnotations: requests and library writes', () => {
     expect(owner.list()[0].endTick).toBe(20);
   });
 
-  it('a request that would break a rule of the list changes nothing and warns (#960)', () => {
+  it('a request that would break a rule of the list changes nothing and warns at the end of the task (#960)', async () => {
     const a = ann('a', 1, 2);
     const b = ann('b', 3, 4);
     const { owner } = track(a, b);
     const before = owner.list();
-    // Each request is read on its own (a read judges the requests made since the last).
+    const task = () => new Promise((r) => setTimeout(r, 0));
+    // Each request in a task of its own: a read keeps it waiting, the judgement refuses it.
     owner.request(a, { end: 3.5 });
     expect(owner.list()).toBe(before);
+    expect(warn).not.toHaveBeenCalled();
+    await task();
     owner.request(a, { start: 2.5 });
-    expect(owner.list()).toBe(before);
+    await task();
     owner.request(b, { startTick: 0, endTick: 960 });
+    await task();
     expect(owner.list()).toBe(before);
     expect(warn.mock.calls.map(([text]) => text)).toEqual([
       '[dawcore] daw-annotation "a": annotations "b" (3–4) and "a" (1–3.5) overlap; annotations may touch but not overlap. The change is refused.',

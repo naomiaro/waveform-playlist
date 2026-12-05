@@ -65,6 +65,13 @@ interface DrawnTrack extends HTMLElement {
   _isDrawnByEditor?: boolean;
 }
 
+/**
+ * When pending sets are judged: a read or the microtask lands what fits and keeps
+ * the rest waiting; the end-of-task judgement and a library write refuse what still
+ * breaks a rule (a write also lands a leaving element's sets here, under it).
+ */
+type PendingMode = 'read' | 'judge' | 'write';
+
 export class TrackAnnotations extends TrackFlush {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private viewSource: readonly AnnotationData[] | null = null;
@@ -92,7 +99,10 @@ export class TrackAnnotations extends TrackFlush {
     this.store.subscribe(() => updates.schedule());
     registerJudgementPort(this, {
       begin: () => this.beginJudging(),
-      judgeFlush: () => this.runFlush('judge'),
+      judgeFlush: () => {
+        this.runFlush('judge');
+        this.applyPendingRequests('judge');
+      },
       end: () => this.endJudging(),
       related: () => this.related(),
       blockedMoves: (judged) => this.blockedMoves(judged),
@@ -118,7 +128,7 @@ export class TrackAnnotations extends TrackFlush {
     return data && pending ? applyRequest(data, pending) : data;
   }
 
-  /** Read flush, then the page's pending number sets on live elements, judged together. */
+  /** Read flush, then the page's pending number sets on live elements that fit. */
   override flush(): void {
     super.flush();
     this.applyPendingRequests();
@@ -193,12 +203,12 @@ export class TrackAnnotations extends TrackFlush {
   }
 
   /**
-   * A page request on a live element: kept with the element's other requests of
-   * this task and judged at the next flush (a read, or the microtask at the end
-   * of the task), with every other element's requests, after that flush's
-   * renames, removals and entries. A framework that reuses nodes rewrites them
-   * one property at a time, through states that break the rules; only what the
-   * page holds at the end counts. On an element that waits with a stash here,
+   * A page request on a live element: kept with the element's other requests and
+   * landed at the next flush (a read, or the microtask) when it fits, with every
+   * other element's requests, after that flush's renames, removals and entries;
+   * one that does not fit waits, and only the end-of-task judgement refuses it. A
+   * framework that reuses nodes rewrites them one property at a time, through
+   * states that break the rules; only what the page holds at the end counts. On an element that waits with a stash here,
    * it changes the stash. No-op otherwise.
    */
   request(el: Element, change: AnnotationRequest): void {
@@ -218,30 +228,65 @@ export class TrackAnnotations extends TrackFlush {
   /**
    * The pending requests (#960): all at once when the list they give follows
    * the rules; otherwise one element at a time in document order, each judged
-   * against the list as it stands, and a refused one changes nothing and warns.
+   * against the list as it stands. A refused one waits (mode `read`: a read or
+   * the microtask, and the judgement is scheduled), or changes nothing and warns
+   * (mode `judge`, the end of the task, and `write`, before a library write).
    * A request whose element is on its way into another track stays pending until
    * that track takes the element over, carries it (`linkedData`) and judges it
    * there; one whose element left into its removal stash changes the stash
    * (judged when it enters again).
    */
-  private applyPendingRequests(beforeWrite = false): void {
-    if ((this.flushing && !beforeWrite) || this.pendingRequests.size === 0) return;
+  private applyPendingRequests(mode: PendingMode = 'read'): void {
+    if ((this.flushing && mode !== 'write') || this.pendingRequests.size === 0) return;
     const order = new Map(Array.from(this.host.children, (child, i) => [child as Element, i]));
     const rank = (el: Element) => order.get(el) ?? Number.MAX_SAFE_INTEGER;
     const entries = [...this.pendingRequests].sort(([a], [b]) => rank(a) - rank(b));
     this.pendingRequests.clear();
+    const final = mode !== 'read';
     const requests: PendingRequest[] = [];
+    const elementOf = new Map<string, Element>();
+    const keep = (el: Element, change: AnnotationRequest) => {
+      this.pendingRequests.set(el, change);
+    };
     for (const [el, change] of entries) {
       const id = linkOwners.get(el) === this ? this.links.idOf(el) : undefined;
       // Still linked here but no longer a child: it is on its way into another track,
-      // which takes the request with it (`linkedData`) and judges it there.
-      // Before a write it lands here: the write is put over it.
-      if (id !== undefined && el.parentElement !== this.host && !beforeWrite) {
-        this.pendingRequests.set(el, change);
+      // which takes the request with it (`linkedData`) and judges it there. A write in
+      // its release (a drag's put-back) is put over it here instead.
+      const leaving = id !== undefined && el.parentElement !== this.host;
+      if (leaving && !(mode === 'write' && this.releasing.has(el as AnnotationChild))) {
+        keep(el, change);
       } else if (id === undefined) this.stashRequest(el, change);
-      else requests.push({ id, change: this.withoutDerivedSeconds(el, id, change) });
+      else {
+        const judged = this.withoutDerivedSeconds(el, id, change, final);
+        if (judged === null) keep(el, change);
+        else {
+          requests.push({ id, change: judged });
+          elementOf.set(id, el);
+        }
+      }
     }
-    if (requests.length === 0) return;
+    if (requests.length > 0)
+      this.landRequests(requests, final, (id) => {
+        const el = elementOf.get(id);
+        const original = el ? entries.find(([e]) => e === el)?.[1] : undefined;
+        if (el && original) keep(el, original);
+      });
+    // What does not fit yet waits for the end of the task (a later microtask of the
+    // same task may still make room); the judgement refuses what still breaks a rule.
+    if (this.pendingRequests.size > 0 && !final) this.scheduleJudgement();
+  }
+
+  /**
+   * The requests all at once when the list they give follows the rules; otherwise
+   * one at a time (`applyRequestsInTurn`). A refused one is handed to `wait` until
+   * the end of the task, or, when `final`, changes nothing and warns.
+   */
+  private landRequests(
+    requests: readonly PendingRequest[],
+    final: boolean,
+    wait: (id: string) => void
+  ): void {
     const current = this.store.getAnnotations();
     const whole = applyRequests(current, requests);
     if (whole === current) return;
@@ -251,13 +296,16 @@ export class TrackAnnotations extends TrackFlush {
     }
     const { next, refused } = applyRequestsInTurn(current, requests);
     for (const { id, problem } of refused) {
-      console.warn(
-        '[dawcore] daw-annotation "' +
-          id +
-          '": ' +
-          annotationProblemMessage(problem) +
-          ' The change is refused.'
-      );
+      if (!final) wait(id);
+      else {
+        console.warn(
+          '[dawcore] daw-annotation "' +
+            id +
+            '": ' +
+            annotationProblemMessage(problem) +
+            ' The change is refused.'
+        );
+      }
     }
     if (next !== current && updateAnnotationsIfValid(this.store, () => next) === null) noteChange();
   }
@@ -274,18 +322,23 @@ export class TrackAnnotations extends TrackFlush {
   /**
    * In an editor the seconds of a tick-based annotation follow its ticks: the
    * request's `start`/`end` are dropped, with one warning per element, when the
-   * annotation is tick-based once the whole request is applied (judged here, at
-   * the flush, so the order of the element's sets does not matter).
+   * annotation is tick-based once the whole request is applied, judged at the end
+   * of the task (`final`), so the order of the element's sets does not matter;
+   * before it, null: the request waits.
    */
   private withoutDerivedSeconds(
     el: Element,
     id: string,
-    change: AnnotationRequest
-  ): AnnotationRequest {
+    change: AnnotationRequest,
+    final: boolean
+  ): AnnotationRequest | null {
     if (change.start === undefined && change.end === undefined) return change;
     if ((this.host as DrawnTrack)._isDrawnByEditor !== true) return change;
     const held = this.store.getAnnotations().find((a) => a.id === id);
     if (!held || !isTickBasedAnnotation(applyRequest(held, change))) return change;
+    // Before the end of the task a later set (a tick set to null) may still make the
+    // seconds the annotation's own: the whole request waits.
+    if (!final) return null;
     if (!warnedDerivedSeconds.has(el)) {
       warnedDerivedSeconds.add(el);
       console.warn(
@@ -316,7 +369,7 @@ export class TrackAnnotations extends TrackFlush {
     // cancelled by a removal or a rename) and on an element on its way into another
     // track (a cancel in the release of a move): the write lands last, as after an
     // Escape.
-    this.applyPendingRequests(true);
+    this.applyPendingRequests('write');
     const problem = updateAnnotationsIfValid(this.store, fn);
     if (problem) onRefused(problem);
     return problem;
@@ -366,6 +419,7 @@ export class TrackAnnotations extends TrackFlush {
     );
     this.judging = false;
     const changed = changedDuringJudgement(this);
+    // A set made during the judgement queued its own flush, which schedules the next.
     if (changed || this.waiting.length > 0 || this.moveOuts.length > 0) this.scheduleJudgement();
   }
 

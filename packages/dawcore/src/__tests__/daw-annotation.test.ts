@@ -257,11 +257,14 @@ describe('<daw-annotation> live (entered in its track)', () => {
     expect(a.hasAttribute('start-tick')).toBe(false);
   });
 
-  it('seconds set on a tick-based annotation in an editor is refused with a warning; outside an editor it is a request', () => {
+  it('seconds set on a tick-based annotation in an editor is refused with a warning; outside an editor it is a request', async () => {
     const t = child(ticks, 't');
     ticks._isDrawnByEditor = true;
     t.start = 3.5;
     t.setAttribute('end', '5');
+    // Until the end of the task a tick set may still make the seconds its own.
+    expect(t.start).toBe(3.5);
+    await flush();
     expect(t.start).toBe(3);
     expect(t.end).toBe(4);
     const derived = warn.mock.calls.filter((call) =>

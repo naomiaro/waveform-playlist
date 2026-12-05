@@ -670,22 +670,22 @@ Changes to `@dawcore/components` a page can observe, made by #960, #1093, #1066,
 The annotations of a `<daw-annotation-track>` follow three rules: all tick-based (both `start-tick` and `end-tick`) or all seconds-based, none ending before it starts (equal is allowed), and no two overlapping (touching is fine). A tick-based track is judged on its ticks, a seconds-based one on the clip-time grid. Before, nothing checked them, and a tempo change could make a mixed track overlap (the tempo moves only tick-based annotations).
 
 - A declared `<daw-annotation>` that would break a rule does not enter: it is detached (`:state(detached)`), with one warning that names the rule, as an element with a duplicate `id` is. The children are judged in DOM order.
-- A page set of `start`, `end`, `startTick` or `endTick` on a live annotation no longer lands at once: the sets are judged together when the current script finishes (a microtask, so an `await` between two sets splits them), or at the next read of the track or of one of its elements (a read sees them). When the list they give follows the rules, they all land. Otherwise each element's sets are judged in document order against the list as it stands, again after a pass that let one land, and those that still break a rule change nothing and warn (`… The change is refused.`); each pass goes in document order, so of two elements whose sets conflict directly the earlier one's land. So a framework that reuses nodes and rewrites them one property at a time lands what it holds at the end; a move past a neighbour is both times set together, in either order; a track changes kind when every annotation gets its ticks together (read the times before setting: a read in between judges the sets made so far). In an editor the seconds of a tick-based annotation are refused with a warning as before, judged with the element's tick sets, so `startTick = null` and a `start` set land in either order. A set on a removed element goes with it and is judged when it enters again. Before, each set landed at once, also when it broke a rule.
+- A page set of `start`, `end`, `startTick` or `endTick` on a live annotation no longer lands at once: the sets of a task are judged together, and only the end of the task refuses. A read of the track or of one of its elements (and the microtask after the page's script) lands the sets that fit and leaves the rest waiting: until the end of the task the element reads what the page set while the track's list keeps the old value, and a later set in the same task can still make room. At the end of the task the sets that still break a rule change nothing and warn (`… The change is refused.`). When the list the sets give follows the rules, they all land at once; otherwise each element's sets are judged in document order against the list as it stands, again after a pass that let one land, so of two elements whose sets conflict directly the earlier one's land (a set that waits for a later element's move can lose its room to one judged meanwhile). So a framework that reuses nodes and rewrites them one property at a time lands what it holds at the end of the task; a move past a neighbour is both times set in one task, in either order; a track changes kind when every annotation gets its ticks in one task. In an editor the seconds of a tick-based annotation are refused with a warning as before, judged at the end of the task with the element's tick sets, so `startTick = null` and a `start` set land in either order. A drag, a key or another edit of the editor judges the waiting sets for good before it writes. A set on a removed element goes with it and is judged when it enters again. Before, each set landed at once, also when it broke a rule.
 - An edge drag works out each move over the track's current list, as the React editor does: an annotation the page adds in the edge's path during the drag stops the edge (before, the drag ran over its start-time snapshot and could overlap it), and with `link-endpoints` an edge that reaches a separated neighbour carries it. An Escape or a cancel whose put-back edges would overlap an annotation that entered during the drag (one the page added, or a waiting child that the drag made room for) writes nothing and warns.
 
-**Find:** markup or data with overlapping annotations (overlapping speakers in a transcription), tracks that mix annotations with and without ticks, code that moves an annotation with a read between its `start` and `end` sets, and listeners that expect a drag to pass through an annotation added during it.
+**Find:** markup or data with overlapping annotations (overlapping speakers in a transcription), tracks that mix annotations with and without ticks, code that moves an annotation over two tasks (an `await` of a timer or a fetch between its `start` and `end` sets), and listeners that expect a drag to pass through an annotation added during it.
 
-**Replace with:** one kind per track (split overlapping or mixed annotations into separate `<daw-annotation-track>`s), and every read before the sets:
+**Replace with:** one kind per track (split overlapping or mixed annotations into separate `<daw-annotation-track>`s), and both times of a move in one task:
 
 ```javascript
-// Before: moving b (2–3) to 4 with its length; the read of annEl.end after
-// the first set judges start = 4 alone, which ends before it starts
+// Before: moving b (2–3) to 4–5 over two tasks; at the end of the first,
+// start = 4 alone ends before it starts and is refused
 annEl.start = 4;
-annEl.end = 4 + (annEl.end - 2);
-// After: read first, then set both
-const length = annEl.end - annEl.start;
+await new Promise((resolve) => setTimeout(resolve));
+annEl.end = 5;
+// After: both in one task, in either order
 annEl.start = 4;
-annEl.end = 4 + length;
+annEl.end = 5;
 ```
 
 ### A change that would run an audio `<daw-clip>` past its audio is refused (#1093)

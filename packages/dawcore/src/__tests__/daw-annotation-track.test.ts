@@ -554,7 +554,8 @@ describe('<daw-annotation-track>: page sets on live annotations are judged toget
     expect(host.annotations.map((a) => a.id)).toEqual(['a', 'b', 'c']);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await flush(); // the end-of-task judgement of what a test left pending
     host.remove();
     warn.mockRestore();
   });
@@ -592,7 +593,7 @@ describe('<daw-annotation-track>: page sets on live annotations are judged toget
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('when the whole batch breaks a rule, each element is judged in document order and only the breaking one is refused', () => {
+  it('when the whole batch breaks a rule, each element is judged in document order and only the breaking one is refused', async () => {
     const [a, b] = els();
     b.end = 3.5; // overlaps c whatever a does
     a.end = 0.5;
@@ -601,12 +602,14 @@ describe('<daw-annotation-track>: page sets on live annotations are judged toget
       ['b', 1, 2],
       ['c', 2, 3],
     ]);
+    expect(warn).not.toHaveBeenCalled(); // refused only at the end of the task
+    await flush();
     expect(warn.mock.calls.map((c: unknown[]) => String(c[0]))).toEqual([
       '[dawcore] daw-annotation "b": annotations "c" (2–3) and "b" (1–3.5) overlap; annotations may touch but not overlap. The change is refused.',
     ]);
   });
 
-  it('two sets that each fit alone but not together: the earlier element in the document lands', () => {
+  it('two sets that each fit alone but not together: the earlier element in the document lands', async () => {
     const [a, b] = els();
     b.start = 5.5;
     b.end = 6.5;
@@ -617,8 +620,34 @@ describe('<daw-annotation-track>: page sets on live annotations are judged toget
       ['c', 2, 3],
       ['a', 5, 6],
     ]);
+    await flush();
+    expect(times()).toEqual([
+      ['b', 1, 2],
+      ['c', 2, 3],
+      ['a', 5, 6],
+    ]);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0][0])).toMatch(/^\[dawcore\] daw-annotation "b": .* overlap; /);
+  });
+
+  it('a set that does not fit at a read waits, and lands when a later microtask of the task makes room', async () => {
+    const [, b, c] = els();
+    b.end = 2.5; // overlaps c until c moves
+    expect(times()).toEqual([
+      ['a', 0, 1],
+      ['b', 1, 2],
+      ['c', 2, 3],
+    ]);
+    expect(b.end).toBe(2.5); // the element reads what the page set while it waits
+    await Promise.resolve();
+    c.start = 2.5;
+    await flush();
+    expect(times()).toEqual([
+      ['a', 0, 1],
+      ['b', 1, 2.5],
+      ['c', 2.5, 3],
+    ]);
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('a track turns tick-based when every annotation gets its ticks in one task', () => {
@@ -674,7 +703,7 @@ describe('<daw-annotation-track>: page sets on live annotations are judged toget
     other.remove();
   });
 
-  it('a set refused in one pass is judged again once another set has moved out of its way', () => {
+  it('a set refused in one pass is judged again once another set has moved out of its way', async () => {
     const d = document.createElement('daw-annotation') as Probe;
     d.id = 'd';
     d.setAttribute('start', '3');
@@ -693,6 +722,8 @@ describe('<daw-annotation-track>: page sets on live annotations are judged toget
       ['d', 3, 4],
       ['b', 5, 6],
     ]);
+    expect(warn).not.toHaveBeenCalled(); // refused only at the end of the task
+    await flush();
     expect(warn.mock.calls.map((call: unknown[]) => String(call[0]))).toEqual([
       '[dawcore] daw-annotation "c": annotations "d" (3–4) and "c" (2.5–3.5) overlap; annotations may touch but not overlap. The change is refused.',
     ]);
@@ -735,6 +766,27 @@ describe('<daw-annotation-track>: page sets on live annotations are judged toget
     other.remove();
   });
 
+  it('a key edit on the old track while a move waits does not judge the moving element there', async () => {
+    const other = make('<daw-annotation id="b" start="5" end="6">B1</daw-annotation>');
+    host.editable = true;
+    await flush();
+    host.activeAnnotationId = 'a';
+    await flush();
+    const [, b] = els();
+    b.end = 2.5; // overlaps c here; fits in the other track once its "b" is renamed
+    other.appendChild(b); // waits: the other track holds the id
+    host.moveStartBoundary(10);
+    other.querySelector('daw-annotation')!.id = 'bx';
+    await flush();
+    await flush();
+    expect(other.annotations.map((x) => [x.id, x.start, x.end])).toEqual([
+      ['b', 1, 2.5],
+      ['bx', 5, 6],
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+    other.remove();
+  });
+
   it('a set carried into another track is not applied again when the element comes back', () => {
     const other = make('');
     const [, b] = els();
@@ -752,7 +804,7 @@ describe('<daw-annotation-track>: page sets on live annotations are judged toget
     other.remove();
   });
 
-  it('a set refused after several passes warns with the rule it broke last', () => {
+  it('a set refused after several passes warns with the rule it broke last', async () => {
     const d = document.createElement('daw-annotation') as Probe;
     d.id = 'd';
     d.setAttribute('start', '2.25');
@@ -768,6 +820,8 @@ describe('<daw-annotation-track>: page sets on live annotations are judged toget
       ['d', 2.25, 2.75],
       ['b', 6, 7],
     ]);
+    expect(warn).not.toHaveBeenCalled(); // refused only at the end of the task
+    await flush();
     expect(warn.mock.calls.map((call: unknown[]) => String(call[0]))).toEqual([
       expect.stringContaining('"d" (2.25–2.75)'),
     ]);
