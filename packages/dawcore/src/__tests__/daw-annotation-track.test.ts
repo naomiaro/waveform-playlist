@@ -33,6 +33,32 @@ describe('<daw-annotation-track>', () => {
     expect(track.annotations.map((a) => a.id)).toEqual(['a', 'b', 'c']);
   });
 
+  it('annotationElements: the track kind in the store order (grid ties by end), then the other kind (#960)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const other = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
+    // z starts with a on the clip-time grid (0.1 + 0.2 is 0.30000000000000004)
+    // and is zero-length, so the store holds it first. t and p are tick-based
+    // in a seconds track: refused, and placed after the track's kind, by their
+    // ticks (compared with the others' grid units, t's 0 ticks would sort first).
+    other.innerHTML = `
+      <daw-annotation id="b" start="2" end="3">b</daw-annotation>
+      <daw-annotation id="p" start-tick="9600" end-tick="10560">p</daw-annotation>
+      <daw-annotation id="a" start="0.3" end="1">a</daw-annotation>
+      <daw-annotation id="t" start-tick="0" end-tick="480">t</daw-annotation>
+    `;
+    const z = document.createElement('daw-annotation');
+    z.id = 'z';
+    z.setAttribute('start', String(0.1 + 0.2));
+    z.setAttribute('end', String(0.1 + 0.2));
+    other.appendChild(z);
+    document.body.appendChild(other);
+    await flush();
+    expect(other.annotations.map((x) => x.id)).toEqual(['z', 'a', 'b']);
+    expect(other.annotationElements.map((el) => el.id)).toEqual(['z', 'a', 'b', 't', 'p']);
+    other.remove();
+    warn.mockRestore();
+  });
+
   it('draws neither itself nor its <daw-annotation> children, and writes no style (#976)', () => {
     expect(getComputedStyle(track).display).toBe('none');
     expect(track.hasAttribute('style')).toBe(false);

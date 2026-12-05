@@ -201,6 +201,61 @@ describe('AnnotationText: a control on a tick-based list (#960)', () => {
   });
 });
 
+describe('AnnotationText: a control that changes the kind or only the ticks (#960)', () => {
+  const tickMessage = (id: string) =>
+    '[waveform-playlist] annotation "' +
+    id +
+    '" is tick-based: the React editor edits seconds-based annotations only. The change is refused.';
+  const run = (initial: AnnotationData[], action: AnnotationAction['action']) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const store = createAnnotationStore(initial);
+    const before = store.getAnnotations();
+    const control: AnnotationAction = { text: 'x', title: 'Do', action };
+    const { getAllByTitle } = renderList(store, { annotations: initial, controls: [control] });
+    fireEvent.click(getAllByTitle('Do')[0]);
+    const result = {
+      same: store.getAnnotations() === before,
+      warnings: warn.mock.calls.map((c) => String(c[0])),
+    };
+    warn.mockRestore();
+    return result;
+  };
+  const ticks = (): AnnotationData[] => [
+    { id: 'a', start: 0, end: 1, startTick: 0, endTick: 960, lines: ['first'] },
+    { id: 'b', start: 2, end: 3, startTick: 1920, endTick: 2880, lines: ['second'] },
+  ];
+
+  it('one that makes every annotation tick-based is refused as a tick-based edit', () => {
+    expect(
+      run(list(), (_annotation, _index, all) => {
+        all.forEach((a) => {
+          a.startTick = a.start * 960;
+          a.endTick = a.end * 960;
+        });
+      })
+    ).toEqual({ same: true, warnings: [tickMessage('a')] });
+  });
+
+  it('one that drops the ticks of a tick-based annotation is refused as a tick-based edit', () => {
+    expect(
+      run(ticks(), (_annotation, _index, all) => {
+        all.forEach((a) => {
+          delete a.startTick;
+          delete a.endTick;
+        });
+      })
+    ).toEqual({ same: true, warnings: [tickMessage('a')] });
+  });
+
+  it('one that changes only the ticks is refused', () => {
+    expect(
+      run(ticks(), (annotation) => {
+        annotation.endTick = 480;
+      })
+    ).toEqual({ same: true, warnings: [tickMessage('a')] });
+  });
+});
+
 describe('AnnotationText with nowhere to write', () => {
   it('draws no editable field and no control, whatever editable says', () => {
     const control: AnnotationAction = { text: 'go', title: 'Go', action: vi.fn() };

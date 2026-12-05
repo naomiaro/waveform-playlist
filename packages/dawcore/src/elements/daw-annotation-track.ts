@@ -2,6 +2,7 @@ import { LitElement, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import {
   compareAnnotationOrder,
+  isTickBasedAnnotation,
   resolveAnnotationShortcuts,
   matchesKeyBinding,
   keyBelongsToFocusedControl,
@@ -149,23 +150,33 @@ export class DawAnnotationTrackElement extends LitElement {
     return this._owner.list().map(copyAnnotation);
   }
 
-  /** Child `<daw-annotation>` elements, in the store's time order of their
-   *  read times (core's `compareAnnotationOrder`). Pending and detached
-   *  children are included, so this does not pair one to one with
-   *  `annotations`. */
+  /** Child `<daw-annotation>` elements: those of the track's kind (tick-based
+   *  or seconds-based, as the store's annotations are; seconds-based while the
+   *  store is empty) in the store's time order of their read times (core's
+   *  `compareAnnotationOrder`), then any of the other kind, which the track
+   *  refuses, in their own time order. Pending and detached children are
+   *  included, so this does not pair one to one with `annotations`. */
   get annotationElements(): DawAnnotationElement[] {
     // Each read flushes: read each element's times once, then sort.
     const children = this.querySelectorAll<DawAnnotationElement>(':scope > daw-annotation');
-    return Array.from(children, (el) => ({
-      el,
-      times: {
+    const first = this._owner.list()[0];
+    const trackTicks = first !== undefined && isTickBasedAnnotation(first);
+    const read = Array.from(children, (el) => {
+      const times = {
         start: el.start,
         end: el.end,
         startTick: el.startTick ?? undefined,
         endTick: el.endTick ?? undefined,
-      },
-    }))
-      .sort((a, b) => compareAnnotationOrder(a.times, b.times))
+      };
+      return { el, times, otherKind: isTickBasedAnnotation(times) !== trackTicks };
+    });
+    // Two kinds are never compared with each other: ticks and seconds are not
+    // one scale (a detached element's seconds need not follow its ticks).
+    return read
+      .sort(
+        (a, b) =>
+          Number(a.otherKind) - Number(b.otherKind) || compareAnnotationOrder(a.times, b.times)
+      )
       .map(({ el }) => el);
   }
 

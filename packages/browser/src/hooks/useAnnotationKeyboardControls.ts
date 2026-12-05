@@ -3,7 +3,6 @@ import {
   DEFAULT_ANNOTATION_SHORTCUTS,
   annotationProblemMessage,
   bindShortcuts,
-  isTickBasedAnnotation,
   keyBindingOf,
   remapBindings,
   updateAnnotationsIfValid,
@@ -18,7 +17,7 @@ import type {
 import { useAudioSettingsOptional, useZoomOptional } from '../contexts/providerContexts';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { moveAnnotationEnd, moveAnnotationStart } from '../utils/annotationBoundaryKeys';
-import { warnTickBased } from '../utils/annotationTickBased';
+import { changedTickBasedTimes, warnTickBased } from '../utils/annotationTickBased';
 
 const TIME_DELTA = 0.01; // 10ms adjustment per keypress
 
@@ -131,16 +130,10 @@ function writeOrWarn(
   const problem = updateAnnotationsIfValid(store, (current) => {
     const next = fn(current);
     // A tick-based annotation is not edited here (its seconds follow its ticks).
-    const before = new Map(current.map((a) => [a.id, a]));
-    const changed = next.find((a) => {
-      const was = before.get(a.id);
-      return isTickBasedAnnotation(a) && !!was && (was.start !== a.start || was.end !== a.end);
-    });
-    if (changed) {
-      refused.tickBased = changed.id;
-      return current;
-    }
-    return next;
+    const tickBased = changedTickBasedTimes(current, next);
+    if (tickBased === null) return next;
+    refused.tickBased = tickBased;
+    return current;
   });
   if (refused.tickBased !== null) {
     warnTickBased(refused.tickBased);

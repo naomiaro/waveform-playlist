@@ -524,6 +524,33 @@ describe('useAnnotationDragHandlers', () => {
       expect(byId(store, 'b')).toMatchObject({ start: 6, end: 7 });
     });
 
+    it.each([
+      ['a move, then Escape', true],
+      ['a move, then the release', false],
+    ])(
+      'a list the app turns tick-based during the drag is not written: %s, one warning',
+      (_label, canceled) => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { run, store } = setupStore();
+        run((h) => h.onDragStart(startEvent(0, 'end')));
+        run((h) => h.onDragMove(moveEvent(0, 'end', -20))); // a ends at 0.8
+        store.set(
+          store
+            .getAnnotations()
+            .map((a) => ({ ...a, startTick: a.start * 960, endTick: a.end * 960 }))
+        );
+        const converted = store.getAnnotations();
+        run((h) => h.onDragMove(moveEvent(0, 'end', -40)));
+        run((h) => h.onDragEnd(endEvent(canceled)));
+        expect(store.getAnnotations()).toBe(converted);
+        expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
+          '[waveform-playlist] annotation "a" is tick-based: the React editor edits seconds-based ' +
+            'annotations only. The change is refused.',
+        ]);
+        warn.mockRestore();
+      }
+    );
+
     it('a tick-based annotation is not dragged: one warning, and the store keeps its list', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const ticks = [

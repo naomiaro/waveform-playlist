@@ -1,5 +1,5 @@
 import React from 'react';
-import { warnTickBased } from '../utils/annotationTickBased';
+import { changedTickBasedTimes, warnTickBased } from '../utils/annotationTickBased';
 import { flushSync } from 'react-dom';
 import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstract';
 import {
@@ -82,7 +82,23 @@ function writeDrag(
   drag: DragState,
   fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]
 ): boolean {
-  const problem = updateAnnotationsIfValid(drag.store, fn);
+  // A drag begun on a seconds-based list can meet a tick-based one, when the
+  // app converts the list during the drag: its times are not written either.
+  const refused = { tickBased: null as string | null };
+  const problem = updateAnnotationsIfValid(drag.store, (current) => {
+    const next = fn(current);
+    const tickBased = changedTickBasedTimes(current, next);
+    if (tickBased === null) return next;
+    refused.tickBased = tickBased;
+    return current;
+  });
+  if (refused.tickBased !== null) {
+    if (!drag.warned) {
+      drag.warned = true;
+      warnTickBased(refused.tickBased);
+    }
+    return false;
+  }
   if (!problem) return true;
   if (!drag.warned) {
     drag.warned = true;
