@@ -1,7 +1,8 @@
 /** What a track's observer reports, and the track's children. Internal. */
+import { annotationProblemMessage } from '@waveform-playlist/core';
 import type { AnnotationData } from '@waveform-playlist/core';
 import { mayStillBeParsing } from './parsing';
-import type { ChildView } from './reconcile';
+import type { ChildView, EntryRefusal } from './reconcile';
 
 /** What the track needs from a `<daw-annotation>` child (the element implements it; tests use a stub). */
 export interface AnnotationChild extends HTMLElement {
@@ -91,23 +92,26 @@ function describeHolder(host: Element, holder: Element): string {
   return 'position ' + (annotationChildren(host).indexOf(holder as AnnotationChild) + 1);
 }
 
-/** The judgement's warnings: one per refused element, one per refused re-key target. */
+/**
+ * The judgement's warnings: one per refused element (its id held, or a rule of
+ * the list broken), one per refused re-key target.
+ */
 export class RefusalWarnings {
   private readonly entries = new Set<Element>();
   private readonly rekeys = new WeakMap<Element, string>();
 
   constructor(private readonly host: Element) {}
 
-  entry(element: Element, id: string, heldBy: Element): void {
+  entry(element: Element, id: string, reason: EntryRefusal<Element>): void {
     if (this.entries.has(element)) return;
     this.entries.add(element);
-    console.warn(
-      '[dawcore] daw-annotation "' +
-        id +
-        '": another <daw-annotation> in this track holds the id ("' +
-        describeHolder(this.host, heldBy) +
-        '") — not entered'
-    );
+    const why =
+      'heldBy' in reason
+        ? 'another <daw-annotation> in this track holds the id ("' +
+          describeHolder(this.host, reason.heldBy) +
+          '")'
+        : annotationProblemMessage(reason.problem);
+    console.warn('[dawcore] daw-annotation "' + id + '": ' + why + ' — not entered');
   }
 
   /** The element left the track: a later refusal warns again. */

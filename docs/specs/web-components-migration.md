@@ -286,7 +286,7 @@ editor.armedTrackIds.forEach((id) => {
 | Element                  | Package    | Responsibilities                                                                                                                                                                                                     |
 | ------------------------ | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `<daw-annotation-track>` | components | Timeline row containing draggable annotation boxes. Owns its annotations in a store (#983). Children are `<daw-annotation>` elements that declare them. Attributes: `editable`, `link-endpoints`, `continuous-play`, `keyboard-controls`, `box-label`, `name`, `height`.       |
-| `<daw-annotation>`       | components | Declares one annotation: `start`, `end` (seconds) attributes, optional `start-tick`, `end-tick` (musical position) attributes, `id`, and text content, none of which the library writes. Drawn as a box in the track from the track's store. The track sorts its annotations by `start`; none may overlap or end before it starts (not checked).                                        |
+| `<daw-annotation>`       | components | Declares one annotation: `start`, `end` (seconds) attributes, optional `start-tick`, `end-tick` (musical position) attributes, `id`, and text content, none of which the library writes. Drawn as a box in the track from the track's store. The track keeps its annotations in time order (by start tick in a tick-based track); they are all of one kind, and none may overlap or end before it starts: a child or a set that would break a rule is refused with a warning.                                        |
 | `<daw-annotation-list>`  | components | Scrollable text panel. Links to a `<daw-annotation-track>` via `for` attribute and reads its store — no duplicate data. `time-display` (`'time'` default \| `'bars'`) switches the times column between clock times and bar.beat ranges. |
 
 ```html
@@ -653,7 +653,7 @@ height             Number    32       Lane height in whole pixels, read as <canv
 ```typescript
 annotationTrack.activeAnnotationId: string | null                  // Currently selected annotation
 annotationTrack.annotationShortcuts: AnnotationShortcutMap | null  // Key remapping (null = defaults)
-annotationTrack.annotations: AnnotationData[]                      // Live annotations in start order (fresh copies)
+annotationTrack.annotations: AnnotationData[]                      // Live annotations in time order (fresh copies)
 annotationTrack.annotationStore: Pick<AnnotationStore, 'getAnnotations'> & { subscribe(listener: () => void): () => void }  // Read-only store view
 annotationTrack.annotationElements: DawAnnotationElement[]         // Child elements (pending and detached ones too)
 ```
@@ -1652,18 +1652,18 @@ The editor reads its children again when it is put back in the page (a `<daw-tra
 |---|---|---|---|
 | **pending** | Not a direct child of a defined `<daw-annotation-track>`, or waiting to enter | The declaration | Changes the declaration: what it enters with |
 | **live** | It entered its track's store | The store | A request to the store: synchronous for the number attributes and properties, at the next flush for text and `id`; the attribute and text keep what the page wrote, and a refused value changes nothing |
-| **detached** | A direct child of a track that refused it (another element holds its id; at entry or on a move) | The declaration | Changes the declaration only; one warning; `:state(detached)` |
+| **detached** | A direct child of a track that refused it (another element holds its id, or it would break a rule of the list; at entry or on a move) | The declaration | Changes the declaration only; one warning; `:state(detached)` |
 
-A detached element does not enter by itself when the id becomes free: remove it and add it again. An element's reads flush the track first, so the page sees its own changes in the same task; a refusal is final at the end of the task, not before.
+A detached element does not enter by itself when the id becomes free: remove it and add it again. An element's reads flush the track first, so the page sees its own changes in the same task; a refusal (of an entry, an id or a number set) is final at the end of the task, not before.
 
 | The page… | Result |
 |---|---|
-| parses or appends a `<daw-annotation>` inside a track | It enters the store from its declaration, in start order; refused (detached, one warning) when another element of the track holds its id |
-| sets `start` / `end` / `startTick` / `endTick` on a live element, as an attribute or a property | A request: the annotation changes; a property set writes no attribute. In an editor the seconds of a tick-based annotation are derived from its ticks, so a set of them is refused with a warning |
+| parses or appends a `<daw-annotation>` inside a track | It enters the store from its declaration, in time order; refused (detached, one warning) when another element of the track holds its id, or when it would break a rule of the list (another kind, an overlap, an end before its start) |
+| sets `start` / `end` / `startTick` / `endTick` on a live element, as an attribute or a property | A request, judged with the task's other sets: a read lands those that fit, the rest wait until the end of the task; a property set writes no attribute. When the sets together break a rule, each element's are judged in document order (again after a pass that let one land), and those that still break it at the end of the task change nothing, with a warning. In an editor the seconds of a tick-based annotation are derived from its ticks, so a set of them is refused with a warning (judged with the element's tick sets) |
 | changes a live element's text or `id` | A request: the text becomes the annotation's `lines`; an `id` change re-keys the annotation, and several re-keys of one task are judged together |
 | removes a live element | Its annotation leaves the store (a pending or detached element changes no store) |
 | moves a live element within its track | Nothing |
-| moves a live element into another `<daw-annotation-track>` | The annotation moves with its live values; refused when the id is held there: the annotation is dropped from the old track and the element is detached in the new one (a refused `<daw-clip>` move leaves the clip live) |
+| moves a live element into another `<daw-annotation-track>` | The annotation moves with the values its track holds; its waiting sets go along as sets, judged there (refused alone, or, when its times do not fit there and the sets make them fit at the end of the task, it enters with them); refused when the id is held there or the annotation, with its sets, would break a rule of that list: the annotation is dropped from the old track and the element is detached in the new one (a refused `<daw-clip>` move leaves the clip live) |
 | removes an element and puts it back in a later task | It enters from its declaration (a move inside one task keeps the edits) |
 | removes or reparents the `<daw-annotation-track>` | The track keeps its store and still sees its children change; its lane leaves and returns with it |
 | serialises the markup (`cloneNode`, `outerHTML`, `innerHTML`) | The declaration, not the edits: save from `track.annotations` |

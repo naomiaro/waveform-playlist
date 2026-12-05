@@ -351,8 +351,13 @@ describe('<daw-annotation-list>', () => {
         n,
       ])
     );
-    track.querySelector('#a')!.setAttribute('start', '3');
-    track.querySelector('#a')!.setAttribute('end', '4');
+    // A replaced element: one edge at a time, a cannot cross b (#960).
+    const movedA = document.createElement('daw-annotation');
+    movedA.id = 'a';
+    movedA.setAttribute('start', '5');
+    movedA.setAttribute('end', '6');
+    movedA.textContent = 'First line';
+    track.querySelector('#a')!.replaceWith(movedA);
     await flush();
     await list.updateComplete;
     const after = [...list.shadowRoot!.querySelectorAll<HTMLElement>('.annotation-row-text')];

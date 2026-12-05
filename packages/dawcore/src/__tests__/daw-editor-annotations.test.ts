@@ -238,7 +238,7 @@ describe('<daw-editor> annotation lanes', () => {
     const editor = await makeEditor(1, { 'indefinite-playback': '' });
     editor.innerHTML +=
       '<daw-annotation-track id="lane" editable link-endpoints>' +
-      '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
+      '<daw-annotation id="a" start-tick="1920" end-tick="5760">A</daw-annotation>' +
       '<daw-annotation id="b" start-tick="5760" end-tick="9600">B</daw-annotation>' +
       '</daw-annotation-track>';
     await flush();
@@ -265,15 +265,16 @@ describe('<daw-editor> annotation lanes', () => {
         true
       );
 
-    // bpm: a seconds drag that carries the tick-based b (120 BPM, ppqn 960: 3 s = 5760 ticks).
+    // bpm: a drag of a's end that carries b (a track is one kind, #960;
+    // 120 BPM, ppqn 960: 1 s = 1920 ticks).
     dragAEnd();
-    expect(track.annotations[1].start).toBe(track.annotations[0].end);
+    expect(track.annotations[1].startTick).toBe(track.annotations[0].endTick);
     editor.bpm = 60;
     await editor.updateComplete;
     await flush();
     expect(drag.isActive).toBe(false);
     expect(track.annotations).toMatchObject([
-      { id: 'a', start: 1, end: 3 },
+      { id: 'a', startTick: 1920, endTick: 5760, start: 2, end: 6 },
       { id: 'b', startTick: 5760, endTick: 9600, start: 6, end: 10 },
     ]);
     noneInverted();
@@ -283,7 +284,12 @@ describe('<daw-editor> annotation lanes', () => {
     dragAEnd();
     editor.ppqn = 480;
     expect(drag.isActive).toBe(false);
-    expect(track.annotations[0]).toMatchObject({ start: 1, end: 3 });
+    expect(track.annotations[0]).toMatchObject({
+      startTick: 1920,
+      endTick: 5760,
+      start: 4,
+      end: 12,
+    });
     expect(track.annotations[1]).toMatchObject({ start: 12, end: 20 });
     noneInverted();
 
@@ -292,7 +298,12 @@ describe('<daw-editor> annotation lanes', () => {
     dragAEnd();
     editor.ticksToSeconds = (t: number) => t / 480;
     expect(drag.isActive).toBe(false);
-    expect(track.annotations[0]).toMatchObject({ start: 1, end: 3 });
+    expect(track.annotations[0]).toMatchObject({
+      startTick: 1920,
+      endTick: 5760,
+      start: 4,
+      end: 12,
+    });
     editor.remove();
   });
 
@@ -304,7 +315,7 @@ describe('<daw-editor> annotation lanes', () => {
     await editor.updateComplete;
     editor.innerHTML +=
       '<daw-annotation-track id="lane" editable link-endpoints>' +
-      '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
+      '<daw-annotation id="a" start-tick="1920" end-tick="5760">A</daw-annotation>' +
       '<daw-annotation id="b" start-tick="5760" end-tick="9600">B</daw-annotation>' +
       '</daw-annotation-track>';
     await flush();
@@ -322,13 +333,13 @@ describe('<daw-editor> annotation lanes', () => {
       preventDefault() {},
     });
     drag.onPointerDown(pointer(500), track);
-    drag._onPointerMove(pointer(547)); // about +1 s: a's end carries the tick-based b
-    expect(track.annotations[1].start).toBe(track.annotations[0].end);
+    drag._onPointerMove(pointer(547)); // about +1 s: a's end carries b
+    expect(track.annotations[1].startTick).toBe(track.annotations[0].endTick);
     editor.bpm = 240;
-    // At once: the drag is cancelled, then b's seconds follow its ticks at 240 BPM.
+    // At once: the drag is cancelled, then the seconds follow the ticks at 240 BPM.
     expect(drag.isActive).toBe(false);
     expect(track.annotations).toMatchObject([
-      { id: 'a', start: 1, end: 3 },
+      { id: 'a', startTick: 1920, endTick: 5760, start: 0.5, end: 1.5 },
       { id: 'b', startTick: 5760, endTick: 9600, start: 1.5, end: 2.5 },
     ]);
     drag._onPointerMove(pointer(560)); // ignored

@@ -1,5 +1,6 @@
 /** Pure list helpers of `TrackAnnotations`. Internal. */
-import type { AnnotationData } from '@waveform-playlist/core';
+import { annotationEntryProblem } from '@waveform-playlist/core';
+import type { AnnotationData, AnnotationProblem } from '@waveform-playlist/core';
 
 /** An annotation's lines from its text: trimmed and split at newlines; `['']` for no text. */
 export function textToLines(text: string): string[] {
@@ -40,12 +41,10 @@ export function applyRequest(a: AnnotationData, change: AnnotationRequest): Anno
   return patchTick(next, 'endTick', change.endTick);
 }
 
-/** A new array sorted by start (stable): the order of every read. */
-export function sortByStart(list: readonly AnnotationData[]): AnnotationData[] {
-  return [...list].sort((a, b) => a.start - b.start);
-}
-
-/** `list` with the annotation of `id` replaced by `fn(it)`, sorted; `list` when unchanged. */
+/**
+ * `list` with the annotation of `id` replaced by `fn(it)`, in place; `list`
+ * when unchanged. Not sorted: the store puts every list it takes in time order.
+ */
 export function replaceById(
   list: readonly AnnotationData[],
   id: string,
@@ -55,7 +54,7 @@ export function replaceById(
   if (index < 0) return list;
   const replaced = fn(list[index]);
   if (replaced === list[index]) return list;
-  return sortByStart(list.map((a, i) => (i === index ? replaced : a)));
+  return list.map((a, i) => (i === index ? replaced : a));
 }
 
 /** A fresh, mutable copy (`track.annotations`, the select event's detail). */
@@ -68,4 +67,68 @@ export function frozenList(list: readonly AnnotationData[]): readonly Annotation
   return Object.freeze(
     list.map((a) => Object.freeze({ ...a, lines: Object.freeze([...a.lines]) }) as AnnotationData)
   );
+}
+
+/** A page's requests on one live annotation, gathered over a task. */
+export interface PendingRequest {
+  id: string;
+  change: AnnotationRequest;
+}
+
+/** Every request applied to `current` at once; `current` when none changes anything. */
+export function applyRequests(
+  current: readonly AnnotationData[],
+  requests: readonly PendingRequest[]
+): readonly AnnotationData[] {
+  let next = current;
+  for (const { id, change } of requests)
+    next = replaceById(next, id, (a) => applyRequest(a, change));
+  return next;
+}
+
+/**
+ * The requests one at a time, in their order: each is judged against the list
+ * as it stands (`current` with the accepted ones), and one whose annotation
+ * would break a rule there waits. The waiting ones are judged again, in their
+ * order, after a pass that accepted something (a set can fit once another has
+ * moved out of its way); those still waiting when a pass accepts nothing are
+ * refused, each with the rule it broke last. Each pass goes in document order, so
+ * of two requests that conflict directly the earlier one lands; a request that
+ * waits for a later one's move can lose its room to a request judged meanwhile. Every accepted step keeps a list that follows the
+ * rules, so `next` does too.
+ */
+export function applyRequestsInTurn(
+  current: readonly AnnotationData[],
+  requests: readonly PendingRequest[]
+): {
+  next: readonly AnnotationData[];
+  refused: Array<{ id: string; problem: AnnotationProblem }>;
+} {
+  let next = current;
+  let waiting = requests;
+  const problems = new Map<string, AnnotationProblem>();
+  for (let accepted = true; accepted && waiting.length > 0; ) {
+    accepted = false;
+    const left: PendingRequest[] = [];
+    for (const request of waiting) {
+      const held = next.find((a) => a.id === request.id);
+      if (!held) continue;
+      const changed = applyRequest(held, request.change);
+      if (changed === held) continue;
+      const problem = annotationEntryProblem(
+        next.filter((a) => a.id !== request.id),
+        changed
+      );
+      if (problem) {
+        problems.set(request.id, problem);
+        left.push(request);
+      } else {
+        next = replaceById(next, request.id, () => changed);
+        accepted = true;
+      }
+    }
+    waiting = left;
+  }
+  const refused = waiting.map(({ id }) => ({ id, problem: problems.get(id) as AnnotationProblem }));
+  return { next, refused };
 }

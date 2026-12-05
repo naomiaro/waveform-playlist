@@ -323,7 +323,8 @@ test.describe('dawcore annotation store', { tag: ['@webcomponents', '@annotation
         told += 1;
       });
       to.moveBefore(chorus, null);
-      // Before any read: the move was taken over at connectedMoveCallback.
+      // Before any read, taken over at connectedMoveCallback: the entry with its
+      // stored values, then the set made before the move, judged as a set there.
       const toldAtMove = told;
       return {
         toldAtMove,
@@ -335,7 +336,7 @@ test.describe('dawcore annotation store', { tag: ['@webcomponents', '@annotation
       };
     });
     expect(result).toEqual({
-      toldAtMove: 1,
+      toldAtMove: 2,
       moved: { id: expect.any(String), start: 13, end: 20, lines: ['Chorus, moved'] },
       leftInFrom: false,
       otherIds: ['o1'],
@@ -382,27 +383,35 @@ test.describe('dawcore annotation store', { tag: ['@webcomponents', '@annotation
     });
   });
 
-  test('a tick-based neighbour carried by a seconds drag meets the dragged edge exactly', async ({
+  test('a track turned tick-based in one task: a carried neighbour meets the dragged edge on a whole tick', async ({
     page,
   }) => {
+    const warnings = collectWarnings(page);
     await openAnnotationsPage(page);
-    // Verse 1 (4–12 s) becomes tick-based; Intro (0–4 s) stays in seconds.
-    // The editor's private _secondsToTicks / _ticksToSeconds are the only way
-    // to compute a tick at the page's bpm and ppqn (the adapter's); the
-    // drag's math uses the same two functions.
+    // Every section gets its ticks in one task: the sets are judged together
+    // at the end of the task, so the track changes kind without passing
+    // through a mixed list. The editor's private _secondsToTicks /
+    // _ticksToSeconds are the only way to compute a tick at the page's bpm
+    // and ppqn (the adapter's); the drag's math uses the same two functions.
     const startTick = await page.evaluate(() => {
       const editor = document.getElementById('editor') as EditorProbe;
-      const verse = document.querySelectorAll('#sections > daw-annotation')[1] as AnnotationProbe;
-      const tick = Math.round(editor._secondsToTicks(4));
-      verse.startTick = tick;
-      verse.endTick = Math.round(editor._secondsToTicks(12));
-      return tick;
+      const all = [...document.querySelectorAll('#sections > daw-annotation')] as AnnotationProbe[];
+      // Read every time first: a read flushes, which would judge the sets made so far.
+      const ticks = all.map((el) =>
+        [el.start, el.end].map((t) => Math.round(editor._secondsToTicks(t)))
+      );
+      all.forEach((el, i) => {
+        el.startTick = ticks[i][0];
+        el.endTick = ticks[i][1];
+      });
+      return ticks[1][0];
     });
     await expect.poll(async () => (await sections(page))[1].startTick).toBe(startTick);
     const before = await sections(page);
-    expect(before[0].end).toBe(before[1].start);
+    expect(before.every((s) => s.startTick != null && s.endTick != null)).toBe(true);
+    expect(before[0].endTick).toBe(before[1].startTick);
 
-    // Intro's end edge, a fractional distance right: a seconds drag that
+    // Intro's end edge, a fractional distance right: a tick drag that
     // carries Verse 1's start (link-endpoints).
     await dragEdge(page, before[0].id, 'end', 30.37);
 
@@ -413,7 +422,9 @@ test.describe('dawcore annotation store', { tag: ['@webcomponents', '@annotation
       after[1].startTick as number
     );
     expect(Number.isInteger(after[1].startTick)).toBe(true);
+    expect(after[0].endTick).toBe(after[1].startTick);
     expect(after[1].start).toBe(tickSeconds);
     expect(after[0].end).toBe(after[1].start);
+    expect(warnings).toEqual([]);
   });
 });

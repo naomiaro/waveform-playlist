@@ -7,18 +7,24 @@
  * The design: `packages/dawcore/notes/elements.md`, "Element Types", the entry "The
  * track owns its annotations".
  */
-import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
+import {
+  annotationEntryProblem,
+  annotationProblemMessage,
+  isTickBasedAnnotation,
+  updateAnnotationsIfValid,
+} from '@waveform-playlist/core';
+import type { AnnotationData, AnnotationProblem, AnnotationStore } from '@waveform-playlist/core';
 import type { Carried } from './reconcile';
 import { mayStillBeParsing } from './parsing';
 import type { AnnotationChild } from './track-records';
-import { applyRequest, frozenList, replaceById, sortByStart } from './track-patch';
-import type { AnnotationRequest } from './track-patch';
+import { applyRequest, applyRequests, applyRequestsInTurn, frozenList } from './track-patch';
+import type { AnnotationRequest, PendingRequest } from './track-patch';
 import { UpdateDispatcher } from './track-events';
 import { TrackFlush } from './track-flush';
 import type { IdsChange, Result } from './track-flush';
 import { changedDuringJudgement, registerJudgementPort, runJudgement } from './track-judgement';
 import { detachedBy, dropStashes, forgetStash, hostOwnerOfChild } from './track-registry';
-import { hostOwners, keepStash } from './track-registry';
+import { hostOwners, keepStash, noteChange } from './track-registry';
 import { linkOwners, stashOf, stashValues, stashedElements, waitingStash } from './track-registry';
 
 export type { AnnotationChild } from './track-records';
@@ -36,10 +42,43 @@ export function trackOwner(track: Element): TrackAnnotations {
   return owner;
 }
 
+/** The warning for a library write the rules of a list refuse (#960). */
+export function warnRefusedWrite(problem: AnnotationProblem): void {
+  console.warn('[dawcore] ' + annotationProblemMessage(problem) + ' The change is refused.');
+}
+/**
+ * A page set on an element that is in no track and waits with a removal stash:
+ * the stash takes it too, so the element enters again with what the page holds
+ * (its declaration took the set as well).
+ */
+export function requestOnStash(el: Element, change: AnnotationRequest): void {
+  const stash = stashOf(el);
+  if (!stash) return;
+  const data = applyRequest(stash.carried.data, change);
+  keepStash(stash.owner, el, { ...stash.carried, data }, stash.text);
+}
+
+/** Elements already warned that their seconds follow their ticks in an editor. */
+const warnedDerivedSeconds = new WeakSet<Element>();
+
+/** A track an editor draws: there a tick-based annotation's seconds follow its ticks. */
+interface DrawnTrack extends HTMLElement {
+  _isDrawnByEditor?: boolean;
+}
+
+/**
+ * When pending sets are judged: a read or the microtask lands what fits and keeps
+ * the rest waiting; the end-of-task judgement and a library write refuse what still
+ * breaks a rule (a write also lands a leaving element's sets here, under it).
+ */
+type PendingMode = 'read' | 'judge' | 'write';
+
 export class TrackAnnotations extends TrackFlush {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private viewSource: readonly AnnotationData[] | null = null;
   private viewList: readonly AnnotationData[] = [];
+  /** The page's number sets on live elements since the last flush, merged per element. */
+  private readonly pendingRequests = new Map<Element, AnnotationRequest>();
 
   /** The page's view, a frozen array of frozen items, the same until a change.
    *  Its listener gets no argument: the store's `{ renamed }` is always empty
@@ -61,7 +100,10 @@ export class TrackAnnotations extends TrackFlush {
     this.store.subscribe(() => updates.schedule());
     registerJudgementPort(this, {
       begin: () => this.beginJudging(),
-      judgeFlush: () => this.runFlush('judge'),
+      judgeFlush: () => {
+        this.runFlush('judge');
+        this.applyPendingRequests('judge');
+      },
       end: () => this.endJudging(),
       related: () => this.related(),
       blockedMoves: (judged) => this.blockedMoves(judged),
@@ -79,9 +121,24 @@ export class TrackAnnotations extends TrackFlush {
     return this.host;
   }
 
+  /** The linked annotation with the page's pending requests on it: what the element
+   *  reads and a set builds on (a move carries the stored values, `peek`). */
+  protected override linkedData(el: Element): AnnotationData | null {
+    const data = super.linkedData(el);
+    const pending = this.pendingRequests.get(el);
+    return data && pending ? applyRequest(data, pending) : data;
+  }
+
+  /** Read flush, then the page's pending number sets on live elements that fit. */
+  override flush(): void {
+    super.flush();
+    this.applyPendingRequests();
+  }
+
   // --- Reads ---
 
-  /** Flush, then the list sorted by start (the store's frozen array). */
+  /** Flush, then the list in time order (`compareAnnotationOrder`; the store's
+   *  frozen array). */
   list(): readonly AnnotationData[] {
     this.flush();
     return this.store.getAnnotations();
@@ -146,11 +203,19 @@ export class TrackAnnotations extends TrackFlush {
     this.queueFlush();
   }
 
-  /** A page request on a live element (synchronous, does NOT flush). No-op otherwise. */
+  /**
+   * A page request on a live element: kept with the element's other requests and
+   * landed at the next flush (a read, or the microtask) when it fits, with every
+   * other element's requests, after that flush's renames, removals and entries;
+   * one that does not fit waits, and only the end-of-task judgement refuses it. A
+   * framework that reuses nodes rewrites them one property at a time, through
+   * states that break the rules; only what the page holds at the end counts. On an element that waits with a stash here,
+   * it changes the stash. No-op otherwise.
+   */
   request(el: Element, change: AnnotationRequest): void {
-    const id = linkOwners.get(el) === this ? this.links.idOf(el) : undefined;
-    if (id !== undefined) {
-      this.store.update((current) => replaceById(current, id, (a) => applyRequest(a, change)));
+    if (linkOwners.get(el) === this && this.links.idOf(el) !== undefined) {
+      this.pendingRequests.set(el, { ...this.pendingRequests.get(el), ...change });
+      this.queueFlush();
       return;
     }
     const stash = waitingStash(el);
@@ -161,13 +226,203 @@ export class TrackAnnotations extends TrackFlush {
     }
   }
 
-  /** Library write: flushes first, then one `store.update`; `fn` must use only `current`. */
-  write(fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]): void {
+  /**
+   * The pending requests (#960): all at once when the list they give follows
+   * the rules; otherwise one element at a time in document order, each judged
+   * against the list as it stands. A refused one waits (mode `read`: a read or
+   * the microtask, and the judgement is scheduled), or changes nothing and warns
+   * (mode `judge`, the end of the task, and `write`, before a library write).
+   * A request whose element is on its way into another track stays pending until
+   * that track takes the element over and the request with it (`releasePending`),
+   * judged there as a set; one whose element left into its removal stash changes the stash
+   * (judged when it enters again).
+   */
+  private applyPendingRequests(mode: PendingMode = 'read'): void {
+    if ((this.flushing && mode !== 'write') || this.pendingRequests.size === 0) return;
+    const order = new Map(Array.from(this.host.children, (child, i) => [child as Element, i]));
+    const rank = (el: Element) => order.get(el) ?? Number.MAX_SAFE_INTEGER;
+    const entries = [...this.pendingRequests].sort(([a], [b]) => rank(a) - rank(b));
+    this.pendingRequests.clear();
+    const final = mode !== 'read';
+    const requests: PendingRequest[] = [];
+    const elementOf = new Map<string, Element>();
+    const keep = (el: Element, change: AnnotationRequest) => {
+      this.pendingRequests.set(el, change);
+    };
+    for (const [el, change] of entries) {
+      const id = linkOwners.get(el) === this ? this.links.idOf(el) : undefined;
+      // Still linked here but no longer a child: it is on its way into another track,
+      // which takes the request over (`releasePending`) and judges it there as a set.
+      // A write in its release (a drag's put-back) is put over it here instead.
+      const leaving = id !== undefined && el.parentElement !== this.host;
+      if (leaving && !(mode === 'write' && this.releasing.has(el as AnnotationChild))) {
+        keep(el, change);
+      } else if (id === undefined && this.waiting.includes(el as AnnotationChild)) {
+        keep(el, change); // waits to enter here (a judgement's move): a set after the entry
+      } else if (id === undefined) this.stashRequest(el, change);
+      else {
+        const judged = this.withoutDerivedSeconds(el, id, change, final);
+        if (judged === null) keep(el, change);
+        else {
+          requests.push({ id, change: judged });
+          elementOf.set(id, el);
+        }
+      }
+    }
+    if (requests.length > 0)
+      this.landRequests(requests, final, (id) => {
+        const el = elementOf.get(id);
+        const original = el ? entries.find(([e]) => e === el)?.[1] : undefined;
+        if (el && original) keep(el, original);
+      });
+    // What does not fit yet waits for the end of the task (a later microtask of the
+    // same task may still make room); the judgement refuses what still breaks a rule.
+    if (this.pendingRequests.size > 0 && !final) this.scheduleJudgement();
+  }
+
+  /**
+   * The requests all at once when the list they give follows the rules; otherwise
+   * one at a time (`applyRequestsInTurn`). A refused one is handed to `wait` until
+   * the end of the task, or, when `final`, changes nothing and warns.
+   */
+  private landRequests(
+    requests: readonly PendingRequest[],
+    final: boolean,
+    wait: (id: string) => void
+  ): void {
+    const current = this.store.getAnnotations();
+    const whole = applyRequests(current, requests);
+    if (whole === current) return;
+    if (updateAnnotationsIfValid(this.store, () => whole) === null) {
+      noteChange();
+      return;
+    }
+    const { next, refused } = applyRequestsInTurn(current, requests);
+    for (const { id, problem } of refused) {
+      if (!final) wait(id);
+      else {
+        console.warn(
+          '[dawcore] daw-annotation "' +
+            id +
+            '": ' +
+            annotationProblemMessage(problem) +
+            ' The change is refused.'
+        );
+      }
+    }
+    if (next !== current && updateAnnotationsIfValid(this.store, () => next) === null) noteChange();
+  }
+
+  /**
+   * A pending request whose element is no longer linked here. One that moved into
+   * another track took its pending sets with it (`linkedData`), so only a removal
+   * stash this track keeps takes the request.
+   */
+  private stashRequest(el: Element, change: AnnotationRequest): void {
+    if (stashOf(el)?.owner === this) requestOnStash(el, change);
+  }
+
+  /**
+   * In an editor the seconds of a tick-based annotation follow its ticks: the
+   * request's `start`/`end` are dropped, with one warning per element, when the
+   * annotation is tick-based once the whole request is applied, judged at the end
+   * of the task (`final`), so the order of the element's sets does not matter;
+   * before it, null: the request waits.
+   */
+  private withoutDerivedSeconds(
+    el: Element,
+    id: string,
+    change: AnnotationRequest,
+    final: boolean
+  ): AnnotationRequest | null {
+    if (change.start === undefined && change.end === undefined) return change;
+    if ((this.host as DrawnTrack)._isDrawnByEditor !== true) return change;
+    const held = this.store.getAnnotations().find((a) => a.id === id);
+    if (!held || !isTickBasedAnnotation(applyRequest(held, change))) return change;
+    // Before the end of the task a later set (a tick set to null) may still make the
+    // seconds the annotation's own: the whole request waits.
+    if (!final) return null;
+    if (!warnedDerivedSeconds.has(el)) {
+      warnedDerivedSeconds.add(el);
+      console.warn(
+        '[dawcore] daw-annotation "' +
+          id +
+          '": start/end of a tick-based annotation are derived from start-tick/end-tick in an editor — set startTick/endTick'
+      );
+    }
+    const ticks: AnnotationRequest = { ...change };
+    delete ticks.start;
+    delete ticks.end;
+    return ticks;
+  }
+
+  /**
+   * Library write: flushes first, then one `store.update`; `fn` must use only
+   * `current`. A list that breaks a rule of a list (#960; an edge dragged over
+   * an annotation the page added during the drag) changes nothing, and
+   * `onRefused` gets the rule broken (by default a console warning). Returns
+   * that rule, or null when the write landed (or changed nothing).
+   */
+  write(
+    fn: (current: readonly AnnotationData[]) => readonly AnnotationData[],
+    onRefused: (problem: AnnotationProblem) => void = warnRefusedWrite,
+    { userEdit = true }: { userEdit?: boolean } = {}
+  ): AnnotationProblem | null {
     this.flush();
-    this.store.update((current) => {
-      const next = fn(current);
-      return next === current ? current : sortByStart(next);
-    });
+    // Before a user's edit every pending set is judged for good, also inside a flush
+    // (a drag cancelled by a removal or a rename) and on an element on its way into
+    // another track (a cancel in the release of a move): the edit lands last, as
+    // after an Escape. A write that is not an edit (the tempo sweep) lands over what
+    // the flush let in and leaves the rest waiting for the end of the task.
+    if (userEdit) this.applyPendingRequests('write');
+    const problem = updateAnnotationsIfValid(this.store, fn);
+    if (problem) onRefused(problem);
+    return problem;
+  }
+
+  /**
+   * A move carries the stored values; the page's pending sets go to the track the
+   * element went to as sets of their own there, judged as sets: one that breaks a
+   * rule there is refused alone, and the annotation enters.
+   */
+  protected override releasePending(el: AnnotationChild): () => void {
+    const pending = this.pendingRequests.get(el);
+    if (!pending) return () => {};
+    this.pendingRequests.delete(el);
+    const to = hostOwnerOfChild(el);
+    const undo = to && to !== this ? to.adoptRequest(el, pending) : null;
+    return () => {
+      undo?.();
+      this.pendingRequests.set(el, pending);
+    };
+  }
+
+  /**
+   * At the end of the task (the judgement), a moved element whose stored values
+   * break a rule here enters with its pending sets in the old track when those make
+   * it fit: the page's state at the end of the task decides. The sets are then
+   * handed over as usual and change nothing more.
+   */
+  protected override entryValues(
+    el: AnnotationChild,
+    data: AnnotationData,
+    from: TrackAnnotations
+  ): AnnotationData {
+    const pending = from.pendingRequests.get(el);
+    if (!pending) return data;
+    const others = this.store.getAnnotations().filter((a) => a.id !== data.id);
+    if (annotationEntryProblem(others, data) === null) return data;
+    const withSets = applyRequest(data, pending);
+    return annotationEntryProblem(others, withSets) === null ? withSets : data;
+  }
+
+  /** Sets handed over by a move (the element is not linked here yet, so it has none here). */
+  private adoptRequest(el: Element, change: AnnotationRequest): () => void {
+    this.pendingRequests.set(el, change);
+    this.queueFlush();
+    return () => {
+      this.pendingRequests.delete(el);
+    };
   }
 
   /** Synchronous move take-over (element connected into this track while live elsewhere). */
@@ -205,6 +460,7 @@ export class TrackAnnotations extends TrackFlush {
     );
     this.judging = false;
     const changed = changedDuringJudgement(this);
+    // A set made during the judgement queued its own flush, which schedules the next.
     if (changed || this.waiting.length > 0 || this.moveOuts.length > 0) this.scheduleJudgement();
   }
 
@@ -255,14 +511,14 @@ export class TrackAnnotations extends TrackFlush {
 
   /** Detach and warn for refused entries (a refused move also drops the annotation). */
   protected judgeRefusals(result: Result): void {
-    for (const { element, id, heldBy } of result.refused) {
+    for (const { element, id, reason } of result.refused) {
       // One refusing track at a time: an earlier refuser forgets the element.
       const previous = detachedBy.get(element);
       if (previous && previous !== this) previous.clearDetached(element);
       this.detached.add(element);
       detachedBy.set(element, this);
       element._setDetached(true);
-      this.warnings.entry(element, id, heldBy);
+      this.warnings.entry(element, id, reason);
       const from = linkOwners.get(element);
       if (from && from !== this) from.releaseTo(element);
       forgetStash(element);

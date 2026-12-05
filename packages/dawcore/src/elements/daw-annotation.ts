@@ -8,10 +8,10 @@ import {
   type DataNumberSpec,
 } from '../utils/html-numbers';
 import { setCustomState } from '../interactions/element-links';
-import { ownerForHost, ownerOf } from '../annotations/track-annotations';
-import type { AnnotationRequest, TrackAnnotations } from '../annotations/track-annotations';
+import { ownerForHost, ownerOf, requestOnStash } from '../annotations/track-annotations';
+import type { AnnotationRequest } from '../annotations/track-annotations';
 import { copyAnnotation, textToLines } from '../annotations/track-patch';
-import { isTickBased as hasBothTicks } from '../annotations/boundary-merge';
+import { isTickBasedAnnotation as hasBothTicks } from '@waveform-playlist/core';
 import { generateAnnotationId } from '../annotations/generated-id';
 
 const time = (attribute: string): DataNumberSpec => ({
@@ -62,11 +62,6 @@ function requestOf(key: DataKey, value: number | null): AnnotationRequest {
     case 'endTick':
       return { endTick: value };
   }
-}
-
-/** What the element reads of its track (the editor's controller sets it). */
-interface DrawnTrack extends HTMLElement {
-  _isDrawnByEditor?: boolean;
 }
 
 /**
@@ -183,11 +178,14 @@ export class DawAnnotationElement extends LitElement {
 
   /**
    * One set of a number; a refused value changes nothing (#980). While live it
-   * is a synchronous request to the store the element is linked to (no flush).
-   * It changes the declaration when it comes from the attribute, when the
-   * element is not live, and when the element is not a direct child of
-   * a track: a set right after a removal stays in the declaration, and is
-   * also a request so that a move through a fragment in this task carries it.
+   * is a request to the track the element is linked to, judged with the task's
+   * other sets (landed at the track's next flush when it fits, refused only at the
+   * end of the task; no flush here). It changes the
+   * declaration when it comes from the attribute, when the element is not
+   * live, and when the element is not a direct child of a track: a set right
+   * after a removal stays in the declaration, and is also a request so that a
+   * move through a fragment in this task carries it. On an element in no track
+   * that waits with a removal stash, the stash takes it too.
    */
   private _setNumber(key: DataKey, given: unknown, fromAttribute: boolean): void {
     const value = requestedNumber(given, SPECS[key]);
@@ -196,12 +194,14 @@ export class DawAnnotationElement extends LitElement {
     // No target while live: a take-over in progress yields the link (inside a flush).
     const target = owner?.requestTarget(this) ?? null;
     if (fromAttribute || !target || !this._inTrack()) this._declare(key, value);
-    if (!owner || !target) return;
-    const seconds = key === 'start' || key === 'end';
-    if (seconds && this._secondsAreDerived(owner, target)) return;
+    if (!owner) {
+      requestOnStash(this, requestOf(key, value));
+      return;
+    }
+    if (!target) return;
     owner.request(this, requestOf(key, value));
     // updated() checks the half state once the task's sets are in.
-    if (!seconds) this.requestUpdate();
+    if (key !== 'start' && key !== 'end') this.requestUpdate();
   }
 
   /** A direct child of a `<daw-annotation-track>` (one with an owner). */
@@ -219,24 +219,6 @@ export class DawAnnotationElement extends LitElement {
       // updated() warns about a half-declared pair.
       this.requestUpdate();
     }
-  }
-
-  private _warnedDerivedSeconds = false;
-
-  /** In an editor the seconds of a live tick-based annotation follow its ticks: a seconds
-   *  set is refused with a warning. */
-  private _secondsAreDerived(owner: TrackAnnotations, target: AnnotationData): boolean {
-    const track = owner.trackElement as DrawnTrack;
-    if (!hasBothTicks(target) || track._isDrawnByEditor !== true) return false;
-    if (!this._warnedDerivedSeconds) {
-      this._warnedDerivedSeconds = true;
-      console.warn(
-        '[dawcore] daw-annotation "' +
-          target.id +
-          '": start/end of a tick-based annotation are derived from start-tick/end-tick in an editor — set startTick/endTick'
-      );
-    }
-    return true;
   }
 
   /** Tick-based iff both ticks are set (authority rule). */

@@ -15,7 +15,9 @@ const list = (): AnnotationData[] => [
   { id: 'a', start: 0, end: 1, lines: ['first'] },
   { id: 'b', start: 1, end: 2, lines: ['second'] },
 ];
-const inserted: AnnotationData = { id: 'x', start: 5, end: 6, lines: ['inserted'] };
+// Zero length at 0, given first: the store keeps it before a (in time order,
+// stably), so the insert moves every row down by one (#960).
+const inserted: AnnotationData = { id: 'x', start: 0, end: 0, lines: ['inserted'] };
 
 afterEach(() => cleanup());
 
@@ -133,6 +135,124 @@ describe('AnnotationText with a store', () => {
       fireEvent.click(secondRowButton);
     });
     expect(store.getAnnotations().map((a) => a.id)).toEqual(['x', 'a']);
+  });
+});
+
+describe('AnnotationText: a control whose list breaks a rule of a list (#960)', () => {
+  it('changes nothing and warns, without throwing', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const store = createAnnotationStore(list());
+    const before = store.getAnnotations();
+    const longer: AnnotationAction = {
+      text: '+',
+      title: 'Longer',
+      action: (annotation) => {
+        annotation.end += 1;
+      },
+    };
+    const { getAllByTitle } = renderList(store, { controls: [longer] });
+    expect(() => fireEvent.click(getAllByTitle('Longer')[0])).not.toThrow();
+    expect(store.getAnnotations()).toBe(before);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toMatch(
+      /^\[waveform-playlist\] annotations "a" \(.*\) and "b" \(.*\) overlap; .* The change is refused\.$/
+    );
+    warn.mockRestore();
+  });
+});
+
+describe('AnnotationText: a control on a tick-based list (#960)', () => {
+  const ticks = (): AnnotationData[] => [
+    { id: 'a', start: 0, end: 1, startTick: 0, endTick: 960, lines: ['first'] },
+    { id: 'b', start: 2, end: 3, startTick: 1920, endTick: 2880, lines: ['second'] },
+  ];
+
+  it('one that changes a time is refused with a warning; one that changes the text is not', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const store = createAnnotationStore(ticks());
+    const before = store.getAnnotations();
+    const shorter: AnnotationAction = {
+      text: '-',
+      title: 'Shorter',
+      action: (annotation) => {
+        annotation.end -= 0.5;
+      },
+    };
+    const shout: AnnotationAction = {
+      text: '!',
+      title: 'Shout',
+      action: (annotation) => {
+        annotation.lines = annotation.lines.map((line) => line.toUpperCase());
+      },
+    };
+    const { getAllByTitle } = renderList(store, {
+      annotations: ticks(),
+      controls: [shorter, shout],
+    });
+    fireEvent.click(getAllByTitle('Shorter')[0]);
+    expect(store.getAnnotations()).toBe(before);
+    expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
+      '[waveform-playlist] annotation "a" is tick-based: the React editor edits seconds-based ' +
+        'annotations only. The change is refused.',
+    ]);
+    fireEvent.click(getAllByTitle('Shout')[0]);
+    expect(store.getAnnotations()[0].lines).toEqual(['FIRST']);
+    warn.mockRestore();
+  });
+});
+
+describe('AnnotationText: a control that changes the kind or only the ticks (#960)', () => {
+  const tickMessage = (id: string) =>
+    '[waveform-playlist] annotation "' +
+    id +
+    '" is tick-based: the React editor edits seconds-based annotations only. The change is refused.';
+  const run = (initial: AnnotationData[], action: AnnotationAction['action']) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const store = createAnnotationStore(initial);
+    const before = store.getAnnotations();
+    const control: AnnotationAction = { text: 'x', title: 'Do', action };
+    const { getAllByTitle } = renderList(store, { annotations: initial, controls: [control] });
+    fireEvent.click(getAllByTitle('Do')[0]);
+    const result = {
+      same: store.getAnnotations() === before,
+      warnings: warn.mock.calls.map((c) => String(c[0])),
+    };
+    warn.mockRestore();
+    return result;
+  };
+  const ticks = (): AnnotationData[] => [
+    { id: 'a', start: 0, end: 1, startTick: 0, endTick: 960, lines: ['first'] },
+    { id: 'b', start: 2, end: 3, startTick: 1920, endTick: 2880, lines: ['second'] },
+  ];
+
+  it('one that makes every annotation tick-based is refused as a tick-based edit', () => {
+    expect(
+      run(list(), (_annotation, _index, all) => {
+        all.forEach((a) => {
+          a.startTick = a.start * 960;
+          a.endTick = a.end * 960;
+        });
+      })
+    ).toEqual({ same: true, warnings: [tickMessage('a')] });
+  });
+
+  it('one that drops the ticks of a tick-based annotation is refused as a tick-based edit', () => {
+    expect(
+      run(ticks(), (_annotation, _index, all) => {
+        all.forEach((a) => {
+          delete a.startTick;
+          delete a.endTick;
+        });
+      })
+    ).toEqual({ same: true, warnings: [tickMessage('a')] });
+  });
+
+  it('one that changes only the ticks is refused', () => {
+    expect(
+      run(ticks(), (annotation) => {
+        annotation.endTick = 480;
+      })
+    ).toEqual({ same: true, warnings: [tickMessage('a')] });
   });
 });
 

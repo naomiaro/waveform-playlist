@@ -57,6 +57,36 @@ describe('AnnotationController', () => {
     vi.restoreAllMocks();
   });
 
+  it("the tempo sweep's write leaves the page's waiting sets waiting for the end of the task (#960)", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ticks = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
+    ticks.innerHTML =
+      '<daw-annotation id="a" start="0" end="1" start-tick="0" end-tick="960">A</daw-annotation>' +
+      '<daw-annotation id="b" start="1" end="2" start-tick="960" end-tick="1920">B</daw-annotation>' +
+      '<daw-annotation id="c" start="2" end="3" start-tick="1920" end-tick="2880">C</daw-annotation>';
+    host.appendChild(ticks);
+    await flush();
+    controller.handleTrackConnected(ticks);
+    await flush();
+    const el = (id: string) =>
+      ticks.querySelector('#' + id) as HTMLElement & { startTick: number; endTick: number };
+    el('a').endTick = 1440; // waits for b to move
+    el('c').startTick = 2880; // lands, and the sweep writes its seconds
+    el('c').endTick = 3840;
+    await Promise.resolve();
+    await Promise.resolve();
+    el('b').startTick = 1920; // makes room for a, later in the same task
+    el('b').endTick = 2880;
+    await flush();
+    await flush();
+    expect(ticks.annotations.map((x) => [x.id, x.startTick, x.endTick, x.end])).toEqual([
+      ['a', 0, 1440, 1.5],
+      ['b', 1920, 2880, 3],
+      ['c', 2880, 3840, 4],
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('registers connected tracks and reports lane height', () => {
     expect(controller.tracks).toEqual([track]);
     expect(controller.totalLaneHeight).toBe(ANNOTATION_LANE_HEIGHT);
@@ -99,11 +129,13 @@ describe('AnnotationController', () => {
     expect(host.requestUpdate).toHaveBeenCalled();
   });
 
-  it("requests a host update on a change of the track's store (#983)", () => {
+  it("requests a host update on a change of the track's store (#983)", async () => {
     host.requestUpdate.mockClear();
     const el = track.querySelector('daw-annotation')! as HTMLElement & { end: number };
     el.end = 5;
-    // The subscription runs synchronously in the store's commit.
+    // The set lands at the end of the task (a microtask); the subscription runs
+    // synchronously in the store's commit.
+    await Promise.resolve();
     expect(host.requestUpdate).toHaveBeenCalled();
   });
 
@@ -133,8 +165,8 @@ describe('AnnotationController', () => {
 
   it('the sweep skips NaN with a warning and does not loop', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    // 960 ticks give NaN, 480 give -1; anything else is 960 ticks per second.
-    host._ticksToSeconds = vi.fn((t: number) => (t === 960 ? NaN : t === 480 ? -1 : t / 960));
+    // 960 ticks give NaN, 4800 give -1; anything else is 960 ticks per second.
+    host._ticksToSeconds = vi.fn((t: number) => (t === 960 ? NaN : t === 4800 ? -1 : t / 960));
     const tickEl = (id: string, startTick: number, endTick: number) => {
       const el = document.createElement('daw-annotation') as HTMLElement & {
         start: number;
@@ -147,9 +179,10 @@ describe('AnnotationController', () => {
       el.setAttribute('end-tick', String(endTick));
       return el;
     };
-    const t = tickEl('t', 1920, 960); // only the end is unusable
-    const u = tickEl('u', 480, 2880); // only the start is unusable
-    track.append(t, u);
+    const t = tickEl('t', 0, 960); // only the end is unusable
+    const u = tickEl('u', 4800, 5760); // only the start is unusable
+    // In place of the seconds-based fixture: a track is all of one kind (#960).
+    track.replaceChildren(t, u);
     await flush();
     const commits = vi.fn();
     const off = track.annotationStore.subscribe(commits);
@@ -174,7 +207,7 @@ describe('AnnotationController', () => {
     };
     tickEl.setAttribute('start-tick', '960');
     tickEl.setAttribute('end-tick', '2880');
-    track.appendChild(tickEl);
+    track.replaceChildren(tickEl); // a track is all of one kind (#960)
     await flush();
     controller.deriveSecondsCaches();
     expect(tickEl.start).toBe(1); // 960 / 960
@@ -195,7 +228,7 @@ describe('AnnotationController', () => {
     };
     tickEl.setAttribute('start-tick', '960');
     tickEl.setAttribute('end-tick', '1920');
-    track.appendChild(tickEl);
+    track.replaceChildren(tickEl); // a track is all of one kind (#960)
     await flush();
     controller.deriveSecondsCaches();
     expect(tickEl.start).toBe(1);
