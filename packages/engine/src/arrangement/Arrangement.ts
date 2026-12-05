@@ -37,6 +37,7 @@ import {
   MIN_CLIP_DURATION_SECONDS,
   clipTimeLimitMessage,
   clipDurationUnits,
+  clipSourceDuration,
   clipSourceEndUnits,
   clipTimeOverLimit,
   clipTimeSeconds,
@@ -191,15 +192,19 @@ export interface ArrangementVersions {
 type ChangeListener = (change: ArrangementChange, at: ArrangementVersions) => void;
 
 /**
- * The source length, in seconds, of a clip that carries none (#985): as the
- * clip factory works it out (the buffer's duration, else the waveform
- * data's), else up to the clip's end in the source, counted from the parts
- * as the edits count it (`clipSourceEndUnits`, #1064).
+ * The source length, in seconds, the arrangement stores on a clip it takes:
+ * from its one owner, as the clip factory reads it (core's
+ * `clipSourceDuration`: the buffer's duration, else the declared
+ * `sourceDuration`, else the waveform data's; #1096), else, for a clip with
+ * none of them or peaks of no usable length (#985), up to the clip's end in
+ * the source, counted from the parts as the edits count it
+ * (`clipSourceEndUnits`, #1064).
  */
 function sourceLengthOf(clip: AudioClip): number {
-  if (clip.audioBuffer) return clip.audioBuffer.duration;
-  const fromPeaks = clip.waveformData ? clip.waveformData.duration : NaN;
-  return Number.isFinite(fromPeaks) ? fromPeaks : clipTimeSeconds(clipSourceEndUnits(clip));
+  const length = clipSourceDuration(clip);
+  return length !== undefined && Number.isFinite(length)
+    ? length
+    : clipTimeSeconds(clipSourceEndUnits(clip));
 }
 
 /**
@@ -940,14 +945,15 @@ export class ArrangementImpl implements Arrangement {
         if (held?.has(clip)) return clip;
         // A clip that is still loading gets its tick when its audio arrives.
         if (isLoadingClip(clip)) return { ...clip };
-        // gain and sourceDuration are required by AudioClip, but a clip
-        // built without the clip factory may lack them (undefined or null): it
-        // gets a gain of 1 and the source length the factory works out, else
-        // the part it plays, so playback and a right trim read numbers (#985).
+        // gain is required by AudioClip, but a clip built without the clip
+        // factory may lack it (undefined or null): it gets 1 (#985). The
+        // source length is always the one its owner gives (the buffer, else
+        // the declared length, else the peaks, else the part it plays), so
+        // the stored sourceDuration never disagrees with the audio (#1096).
         return {
           ...clip,
           gain: clip.gain ?? 1,
-          sourceDuration: clip.sourceDuration ?? sourceLengthOf(clip),
+          sourceDuration: sourceLengthOf(clip),
           startTick: clip.startTick ?? this._tickAt(clip.start),
           // A fade that is null (plain JavaScript, JSON) is no fade.
           ...(clip.fadeIn === null ? { fadeIn: undefined } : {}),

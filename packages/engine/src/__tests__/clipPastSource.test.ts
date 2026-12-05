@@ -53,11 +53,15 @@ describe('the arrangement refuses a clip that runs past its source (#1093)', () 
     expect(arrangement.getTracks()[0].clips).toEqual([]);
   });
 
-  it('reads the source as the arrangement will hold it: sourceDuration, the audio, the peaks', () => {
+  it('reads the source from its owner: the audio, sourceDuration, the peaks (#1096)', () => {
     const audioBuffer = { duration: 3, sampleRate: 48000, length: 144000 } as AudioBuffer;
     const fromAudio = { ...pastSource({ offset: 2, audioBuffer }), sourceDuration: undefined };
     expect(() =>
       createArrangement({ tracks: [trackOf([fromAudio as unknown as AudioClip])] })
+    ).toThrow(/past the end of the source \(3 s\)/);
+    // A declared length longer than the audio is not the source: the audio is.
+    expect(() =>
+      createArrangement({ tracks: [trackOf([pastSource({ offset: 2, audioBuffer })])] })
     ).toThrow(/past the end of the source \(3 s\)/);
 
     const waveformData = { duration: 4, sample_rate: 48000 } as AudioClip['waveformData'];
@@ -67,26 +71,54 @@ describe('the arrangement refuses a clip that runs past its source (#1093)', () 
     ).toThrow(/past the end of the source \(4 s\)/);
   });
 
-  it('a given sourceDuration is the length judged, as the arrangement keeps it over the audio', () => {
+  it("a declared length beside a buffer is replaced by the buffer's, longer or shorter", () => {
     const audioBuffer = { duration: 3, sampleRate: 48000, length: 144000 } as AudioBuffer;
-    const arrangement = createArrangement({
-      tracks: [trackOf([pastSource({ offset: 2, audioBuffer })])],
-    });
-    expect((arrangement.getTracks()[0].clips[0] as AudioClip).sourceDuration).toBe(10);
+    const longer = pastSource({ offset: 0, duration: 2, audioBuffer });
+    const shorter = { ...pastSource({ offset: 0, duration: 1, audioBuffer }), sourceDuration: 2 };
+    for (const clip of [longer, shorter]) {
+      const arrangement = createArrangement({ tracks: [trackOf([clip])] });
+      expect((arrangement.getTracks()[0].clips[0] as AudioClip).sourceDuration).toBe(3);
+    }
   });
 
-  it('a clip given a sourceDuration longer than its buffer can be split, as before', () => {
+  it("the halves of a split carry the buffer's length", () => {
     const audioBuffer = { duration: 3, sampleRate: 48000, length: 144000 } as AudioBuffer;
     const arrangement = createArrangement({
-      tracks: [trackOf([pastSource({ offset: 2, audioBuffer })])],
+      tracks: [trackOf([pastSource({ offset: 0, duration: 3, audioBuffer })])],
     });
     arrangement.splitClip('t', 'c', 1);
     const halves = arrangement.getTracks()[0].clips as AudioClip[];
     expect(halves.map((h) => [h.offset, h.duration, h.sourceDuration])).toEqual([
-      [2, 1, 10],
-      [3, 1, 10],
+      [0, 1, 3],
+      [1, 2, 3],
     ]);
     expect(halves.every((h) => h.audioBuffer === audioBuffer)).toBe(true);
+  });
+
+  it('a null sourceDuration beside a buffer', () => {
+    const audioBuffer = { duration: 3, sampleRate: 48000, length: 144000 } as AudioBuffer;
+    const clip = { ...pastSource({ offset: 0, audioBuffer }), sourceDuration: null };
+    const arrangement = createArrangement({ tracks: [trackOf([clip as unknown as AudioClip])] });
+    expect((arrangement.getTracks()[0].clips[0] as AudioClip).sourceDuration).toBe(3);
+  });
+
+  it('without a buffer the declared length is kept', () => {
+    const waveformData = { duration: 4, sample_rate: 48000 } as AudioClip['waveformData'];
+    const clip = pastSource({ offset: 0, duration: 2, sourceDuration: 3, waveformData });
+    const arrangement = createArrangement({ tracks: [trackOf([clip])] });
+    expect((arrangement.getTracks()[0].clips[0] as AudioClip).sourceDuration).toBe(3);
+  });
+
+  it("undo restores the buffer's length", () => {
+    const audioBuffer = { duration: 3, sampleRate: 48000, length: 144000 } as AudioBuffer;
+    const arrangement = createArrangement({
+      tracks: [trackOf([pastSource({ offset: 0, duration: 2, audioBuffer })])],
+    });
+    arrangement.trimClip('t', 'c', 'right', -0.5);
+    arrangement.undo();
+    const clip = arrangement.getTracks()[0].clips[0] as AudioClip;
+    expect([clip.duration, clip.sourceDuration]).toEqual([2, 3]);
+    expect(() => arrangement.setTracks(arrangement.getTracks())).not.toThrow();
   });
 
   it('at a start between two units, the length is read as an edit reads it, so a split passes', () => {
@@ -149,6 +181,70 @@ describe('the arrangement refuses a clip that runs past its source (#1093)', () 
   });
 });
 
+describe('a right trim stops at the end of the audio (#1096)', () => {
+  const audioBuffer = { duration: 3, sampleRate: 48000, length: 144000 } as AudioBuffer;
+
+  it('when the declared length is longer', () => {
+    const clip = pastSource({ offset: 0.5, duration: 1, audioBuffer });
+    const arrangement = createArrangement({ tracks: [trackOf([clip])] });
+    expect(arrangement.constrainTrimDelta('t', 'c', 'right', 6)).toBe(1.5);
+    arrangement.trimClip('t', 'c', 'right', 6);
+    const edited = arrangement.getTracks()[0].clips[0] as AudioClip;
+    expect([edited.offset + edited.duration, edited.sourceDuration]).toEqual([3, 3]);
+  });
+
+  it('when the declared length is shorter', () => {
+    const clip = pastSource({ offset: 0.5, duration: 1, sourceDuration: 2, audioBuffer });
+    const arrangement = createArrangement({ tracks: [trackOf([clip])] });
+    arrangement.trimClip('t', 'c', 'right', 6);
+    const edited = arrangement.getTracks()[0].clips[0] as AudioClip;
+    expect(edited.offset + edited.duration).toBe(3);
+  });
+});
+
+describe('a MIDI clip takes no audioBuffer (#1096)', () => {
+  const audioBuffer = { duration: 3, sampleRate: 48000, length: 144000 } as AudioBuffer;
+  const midiTrack = (clips: AudioClip[]): ClipTrack => ({
+    ...createTrack({ name: 't', kind: 'midi', clips }),
+    id: 't',
+  });
+  const midiClip = (fields: Partial<AudioClip> = {}): AudioClip => ({
+    ...createClipFromSeconds({ start: 0, duration: 2, sourceDuration: 4, midiNotes: [] }),
+    id: 'c',
+    ...fields,
+  });
+  const REFUSAL = new TypeError(
+    '[waveform-playlist] Track "t", clip "c": a MIDI clip takes no audioBuffer; its notes are its source'
+  );
+
+  it('is refused on every way in', () => {
+    const withBuffer = midiClip({ audioBuffer });
+    expect(() => createArrangement({ tracks: [midiTrack([withBuffer])] })).toThrow(REFUSAL);
+    const arrangement = createArrangement();
+    expect(() => arrangement.setTracks([midiTrack([withBuffer])])).toThrow(REFUSAL);
+    expect(() => arrangement.addTrack(midiTrack([withBuffer]))).toThrow(REFUSAL);
+    arrangement.addTrack(midiTrack([]));
+    expect(() => arrangement.updateTrack('t', (t) => ({ ...t, clips: [withBuffer] }))).toThrow(
+      REFUSAL
+    );
+    expect(() => arrangement.addClip('t', withBuffer)).toThrow(REFUSAL);
+  });
+
+  it('addClip of a MIDI clip with a buffer changes nothing', () => {
+    const arrangement = createArrangement({ tracks: [midiTrack([])] });
+    const before = arrangement.getTracks();
+    expect(() => arrangement.addClip('t', midiClip({ audioBuffer }))).toThrow(TypeError);
+    expect(arrangement.getTracks()).toBe(before);
+    expect(arrangement.canUndo).toBe(false);
+  });
+
+  it('a null audioBuffer on a MIDI clip is not given', () => {
+    const clip = midiClip({ audioBuffer: null as unknown as undefined });
+    const arrangement = createArrangement({ tracks: [midiTrack([clip])] });
+    expect((arrangement.getTracks()[0].clips[0] as AudioClip).sourceDuration).toBe(4);
+  });
+});
+
 describe('no edit makes a clip that runs past its source (#1093)', () => {
   // A small seeded generator (mulberry32), so a failure names the same steps on every run.
   const random = (seed: number) => () => {
@@ -196,6 +292,52 @@ describe('no edit makes a clip that runs past its source (#1093)', () => {
       }
       // What the arrangement holds, given to it again, is taken.
       expect(() => arrangement.setTracks(arrangement.getTracks())).not.toThrow();
+    }
+  });
+
+  it('random edits of clips declared longer than their buffer never run past the buffer (#1096)', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const next = random(seed);
+      const clips = [0, 1, 2].map((i) => {
+        const seconds = 5 + next() * 20;
+        const audioBuffer = {
+          duration: seconds,
+          sampleRate: 48000,
+          length: Math.round(seconds * 48000),
+        } as AudioBuffer;
+        const offset = next() * (seconds - 1);
+        return {
+          ...createClipFromSeconds({
+            start: i * 40 + next() * 3,
+            offset,
+            duration: seconds - offset,
+            audioBuffer,
+          }),
+          // What #1096's probe gave each clip: a declared length past its audio.
+          sourceDuration: seconds + 2,
+          id: `c${i}`,
+        };
+      });
+      const arrangement = createArrangement({ tracks: [trackOf(clips)] });
+      for (let step = 0; step < 60; step++) {
+        const held = arrangement.getTracks()[0].clips as AudioClip[];
+        const clip = held[Math.floor(next() * held.length)];
+        const pick = next();
+        if (pick < 0.3) {
+          arrangement.trimClip('t', clip.id, 'right', (next() - 0.2) * 30);
+        } else if (pick < 0.55) {
+          arrangement.trimClip('t', clip.id, 'left', (next() - 0.8) * 30);
+        } else if (pick < 0.8) {
+          arrangement.splitClip('t', clip.id, clip.start + next() * clip.duration);
+        } else {
+          arrangement.moveClip('t', clip.id, (next() - 0.5) * 10);
+        }
+        for (const c of arrangement.getTracks()[0].clips as AudioClip[]) {
+          expect(clipRunsPastSource(c, c.audioBuffer!.duration), `seed ${seed}, step ${step}`).toBe(
+            false
+          );
+        }
+      }
     }
   });
 });
