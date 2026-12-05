@@ -112,6 +112,7 @@
     "lows-engine-midi",
     "media-element-annotation-items",
     "media-element-fade-config",
+    "media-element-onready-throw",
     "media-element-playback-rules",
     "media-element-playrejected",
     "media-element-single-loop-and-selection",
