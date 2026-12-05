@@ -36,6 +36,7 @@ function makeHost(overrides: Partial<RecordingClipHost> = {}): RecordingClipHost
       getCachedScale: vi.fn(() => 0),
     } as unknown as RecordingClipHost['_peakPipeline'],
     _raiseZoomFloor: vi.fn(),
+    _takeDropped: null,
     dispatchEvent: vi.fn(() => true),
     ...overrides,
   } as RecordingClipHost;
@@ -122,7 +123,13 @@ describe('addRecordedClip', () => {
     };
     const host = makeHost({ _arrangement: arrangementWith([loading]) });
     const changes: unknown[] = [];
-    host._arrangement.subscribe((change) => changes.push(change));
+    // What the editor's subscriber reads to pick the message: the ids this
+    // take dropped, set only while its update is delivered.
+    const marks: unknown[] = [];
+    host._arrangement.subscribe((change) => {
+      changes.push(change);
+      marks.push(host._takeDropped);
+    });
     addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
     await vi.waitFor(() => expect(changes).toHaveLength(1));
 
@@ -130,6 +137,8 @@ describe('addRecordedClip', () => {
     expect(changes).toEqual([
       { type: 'update', removedClips: [{ trackId: 't1', clipId: tailId }] },
     ]);
+    expect(marks).toEqual([{ trackId: 't1', clipIds: new Set([tailId]) }]);
+    expect(host._takeDropped).toBeNull();
     expect(trackOf(host).clips.map((c) => c.id)).toEqual(['L', expect.any(String)]);
     // One undo step: the loading clip whole again.
     host._arrangement.undo();

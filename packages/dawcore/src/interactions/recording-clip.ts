@@ -13,6 +13,15 @@ import type { Arrangement } from '@waveform-playlist/engine';
 import type { PeakPipeline } from '../workers/peakPipeline';
 import type { DawErrorDetail, DawRecordingClipAddDetail, DawRecordingErrorDetail } from '../events';
 
+/**
+ * The loading tails a take's carve dropped (#1067), named while the take's
+ * update is delivered, so the editor reports them with their own message.
+ */
+export interface TakeDropped {
+  readonly trackId: string;
+  readonly clipIds: ReadonlySet<string>;
+}
+
 export interface RecordingClipHost {
   readonly samplesPerPixel: number;
   /** Render-space samples-per-pixel — tick-derived in beats mode. Finalized
@@ -27,6 +36,8 @@ export interface RecordingClipHost {
   _peaksData: Map<string, PeakData>;
   _clipBuffers: Map<string, AudioBuffer>;
   _clipOffsets: Map<string, { offsetSamples: number; durationSamples: number }>;
+  /** Set by `addRecordedClip` only while its update is delivered (`TakeDropped`). */
+  _takeDropped: TakeDropped | null;
   /** Raise the editor zoom floor (recording worker-caches peaks at the
    * pipeline base scale like any other load — the floor must cover them). */
   _raiseZoomFloor(scale: number): void;
@@ -105,11 +116,19 @@ export function addRecordedClip(
         const current = host._arrangement.getTracks().find((t) => t.id === trackId);
         if (current) {
           const carved = carveTrackClipRange(current.clips, clip.start, clip.start + clip.duration);
-          host._arrangement.updateTrack(
-            trackId,
-            { ...current, clips: [...carved.clips, clip] },
-            { removedClips: carved.dropped.map((c) => c.id) }
-          );
+          const removedClips = carved.dropped.map((c) => c.id);
+          // The change is delivered inside updateTrack, where the editor's
+          // subscriber reads the mark to pick the message.
+          host._takeDropped = { trackId, clipIds: new Set(removedClips) };
+          try {
+            host._arrangement.updateTrack(
+              trackId,
+              { ...current, clips: [...carved.clips, clip] },
+              { removedClips }
+            );
+          } finally {
+            host._takeDropped = null;
+          }
         }
       } catch (refusal) {
         // The arrangement refused the track with the take (its kind changed

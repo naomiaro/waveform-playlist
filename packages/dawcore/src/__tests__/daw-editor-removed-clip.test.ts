@@ -46,6 +46,8 @@ async function setup(html: string, fake = makeFakeAdapter()) {
 }
 
 const REMOVED = /its offset is at or past the end of its audio; the clip is removed/;
+const DROPPED =
+  /a recording covered the rest of this clip's audio \(its peaks end where the take ends\); the part after the take is removed/;
 
 describe('a clip with nothing of its audio left is reported (#859)', () => {
   it('a declared <daw-clip> removed when its audio arrives fires daw-clip-error', async () => {
@@ -74,7 +76,63 @@ describe('a clip with nothing of its audio left is reported (#859)', () => {
     expect(errors.map((e) => e.message)).toEqual([expect.stringMatching(REMOVED)]);
   });
 
-  it('a clip an update names in removedClips fires daw-clip-error (#1067: a tail a take dropped)', async () => {
+  it("a loading tail the editor's own take dropped fires daw-clip-error with its own message (#1067)", async () => {
+    stubFetch({ '/a.wav': 'ok', '/l.wav': 'ok' });
+    const fake = makeFakeAdapter();
+    fake.holdDecode('/l.wav');
+    const { ed, errors } = await setup(
+      '<daw-track name="T"><daw-clip src="/a.wav" start="10"></daw-clip></daw-track>',
+      fake
+    );
+    await settle(ed);
+    const trackId = ed._arrangement.getTracks()[0].id;
+    // A clip still loading whose peaks end one grid unit after 2 s, and a
+    // take over [1 s, 2 s): the tail after the take has less than a unit of
+    // its peaks left, and the take's carve drops it.
+    const loading = {
+      id: 'L',
+      src: '/l.wav',
+      start: 0.5661378698889166,
+      offset: 1.0236433413811028,
+      waveformData: { sample_rate: 48000, duration: 2.4575054751194543 },
+    };
+    ed._arrangement.updateTrack(trackId, (t: any) => ({ ...t, clips: [...t.clips, loading] }));
+    const buffer = { length: 48000, numberOfChannels: 1, sampleRate: 48000, duration: 1 };
+    ed._addRecordedClip(trackId, buffer, 1, 1, 0);
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+    expect(errors).toEqual([
+      { clipId: 'L-carve-564480000', message: expect.stringMatching(DROPPED) },
+    ]);
+    expect(errors[0].message).not.toMatch(REMOVED);
+  });
+
+  it("the take's message only for the ids the take named, on the take's track", async () => {
+    stubFetch({ '/a.wav': 'ok' });
+    const fake = makeFakeAdapter();
+    fake.holdDecode('/a.wav');
+    const { ed, errors } = await setup(
+      '<daw-track name="T"><daw-clip src="/a.wav"></daw-clip></daw-track>',
+      fake
+    );
+    const trackId = ed._arrangement.getTracks()[0].id;
+    // The mark addRecordedClip sets around its update, set here by hand.
+    ed._takeDropped = { trackId, clipIds: new Set(['X']) };
+    ed._arrangement.updateTrack(trackId, (t: any) => ({ ...t, name: 'U' }), {
+      removedClips: ['X', 'Y'],
+    });
+    ed._takeDropped = { trackId: 'another-track', clipIds: new Set(['Z']) };
+    ed._arrangement.updateTrack(trackId, (t: any) => ({ ...t, name: 'V' }), {
+      removedClips: ['Z'],
+    });
+    ed._takeDropped = null;
+    expect(errors).toEqual([
+      { clipId: 'X', message: expect.stringMatching(DROPPED) },
+      { clipId: 'Y', message: expect.stringMatching(REMOVED) },
+      { clipId: 'Z', message: expect.stringMatching(REMOVED) },
+    ]);
+  });
+
+  it('a clip an update names in removedClips outside a take keeps the arrival message', async () => {
     stubFetch({ '/a.wav': 'ok' });
     const fake = makeFakeAdapter();
     fake.holdDecode('/a.wav');
