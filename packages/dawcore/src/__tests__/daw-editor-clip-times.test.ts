@@ -144,6 +144,31 @@ describe('a MIDI clip without a duration (#1065)', () => {
   });
 });
 
+describe("a MIDI clip's source covers its window (#1093)", () => {
+  it('a declared offset and duration past the notes give a source as long as the window', async () => {
+    const { editor, clipErrors } = makeEditor();
+    const clip = midiClipEl(0, 4);
+    clip.setAttribute('offset', '1');
+    const track = midiTrack(clip);
+    editor.appendChild(track);
+    expect(await settled(editor, track.trackId)).toBe('ready');
+    expect(clipErrors).toEqual([]);
+    expect(clipsOf(editor)[0]).toMatchObject({ offset: 1, duration: 4, sourceDuration: 5 });
+  });
+
+  it('an offset set on a clip longer than its notes is taken, and the source grows with it', async () => {
+    const { editor, clipErrors } = makeEditor();
+    const clip = midiClipEl(0, 4); // the notes end at 0.5 s
+    const track = midiTrack(clip);
+    editor.appendChild(track);
+    await settled(editor, track.trackId);
+    expect(clipsOf(editor)[0].sourceDuration).toBe(4);
+    clip.offset = 0.25;
+    expect(clipErrors).toEqual([]);
+    expect(clipsOf(editor)[0]).toMatchObject({ offset: 0.25, duration: 4, sourceDuration: 4.25 });
+  });
+});
+
 describe('a MIDI clip at the limit of clip times (#1066)', () => {
   it('a declared clip that starts at the limit is refused; the track enters with the rest', async () => {
     const { editor, clipErrors } = makeEditor();

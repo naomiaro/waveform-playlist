@@ -248,6 +248,28 @@ createClipFromSeconds({ audioBuffer, start: 0, offset: 2 }); // a 10 s buffer
 createClipFromSeconds({ audioBuffer, start: 0, offset: 2, duration: audioBuffer.duration });
 ```
 
+## `createClipFromSeconds` refuses a `duration` that runs past the source
+
+**Packages:** `@waveform-playlist/core`, `@waveform-playlist/engine`.
+
+A clip plays a part of its source. `createClipFromSeconds` and `createClipFromTicks` used to accept a `duration` whose end in the source (`offset + duration`) ran past the end of the source, and the arrangement took such a clip: it played silence past the end of its audio. Now both factories throw a `RangeError` for it: `createClipFromSeconds: the end in the source (offset + duration) is past the end of the source (10 s): offset 2 + duration 10; give a shorter duration, or none to play the rest of the source`. The arrangement refuses such a loaded clip built by hand with the same sentence (`[waveform-playlist] Track "…", clip "…": the end in the source …`); there the source's length is the clip's `sourceDuration`, else its buffer's duration, else its waveform data's. Up to a sample at 44100 Hz past the end is accepted, so a `duration` computed in seconds as the source's length less the `offset` is taken. `audioTrack()` and a clip still loading are unchanged: they cut a `duration` that runs past the audio to it, with a console warning.
+
+**Find:** every call, then check each `duration` against the source's length less the `offset`, including options built in a variable:
+
+```bash
+grep -rnwE 'createClipFrom(Seconds|Ticks)' src
+```
+
+**Replace with:** a `duration` that fits, or none for the rest of the source:
+
+```typescript
+// Before: 10 s from a 10 s buffer at offset 2, the last 2 s silent
+createClipFromSeconds({ audioBuffer, start: 0, offset: 2, duration: 10 });
+
+// After: the rest of the audio, 8 s
+createClipFromSeconds({ audioBuffer, start: 0, offset: 2 });
+```
+
 ## React 19 is required
 
 **Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`, `spectrogram`, `recording`. (`@waveform-playlist/midi` is no longer published, and its replacement `@dawcore/midi` has no `react` peer dependency: see [`@waveform-playlist/midi` is replaced by `@dawcore/midi`](#waveform-playlistmidi-is-replaced-by-dawcoremidi).)

@@ -532,6 +532,36 @@ describe('Phase 1 regression fixes', () => {
     editor.remove();
   });
 
+  it('an audio clip offset that runs it past its audio changes nothing and is reported (#1093)', () => {
+    const editor = setupEditor();
+    const errors: Array<{ clipId: string; error: unknown }> = [];
+    editor.addEventListener('daw-clip-error', (e: CustomEvent) => errors.push(e.detail));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    editor._clipBuffers = new Map([
+      ['c1', { length: 441000, sampleRate: 44100 } as unknown as AudioBuffer],
+    ]);
+    editor._peakPipeline.reextractPeaks = vi.fn().mockReturnValue(new Map());
+    editor._arrangement.addTrack({
+      ...createTrack({ name: 'T', clips: [] }),
+      id: 't1',
+      clips: [{ id: 'c1', start: 0, duration: 4, offset: 0, sourceDuration: 10, gain: 1 }],
+    });
+    editor._applyClipUpdate('t1', 'c1', { start: 0, duration: 4, offset: 7, gain: 1, name: '' });
+    expect(errors.map((e) => e.clipId)).toEqual(['c1']);
+    expect(errors[0].error).toBeInstanceOf(RangeError);
+    expect(String(errors[0].error)).toMatch(/past the end of the source \(10 s\)/);
+    expect(editor._arrangement.getTracks()[0].clips[0].offset).toBe(0);
+    // A duration that runs it past its audio is refused the same way.
+    editor._applyClipUpdate('t1', 'c1', { start: 0, duration: 11, offset: 0, gain: 1, name: '' });
+    expect(errors.map((e) => e.clipId)).toEqual(['c1', 'c1']);
+    expect(editor._arrangement.getTracks()[0].clips[0].duration).toBe(4);
+    // Inside the audio it is taken.
+    editor._applyClipUpdate('t1', 'c1', { start: 0, duration: 4, offset: 6, gain: 1, name: '' });
+    expect(editor._arrangement.getTracks()[0].clips[0].offset).toBe(6);
+    expect(errors).toHaveLength(2);
+    editor.remove();
+  });
+
   it('_applyClipUpdate refused for an overlap leaves the caches as they were, also with no cached range', () => {
     const editor = setupEditor();
     const errors: unknown[] = [];

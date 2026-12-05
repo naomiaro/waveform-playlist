@@ -780,8 +780,9 @@ createClipFromTicks(options: /* the same without start, plus */ {
   startTick: number; ticksToSeconds?: (tick: number) => number; bpm?: number; ppqn?: number;
 }): AudioClip;
 // Both throw a RangeError, beginning with their own name, for a start, an offset, an end or an end in
-// the source at or past CLIP_TIME_LIMIT_SECONDS, and, with no duration, for an offset at or past the
-// end of the source (no length left).
+// the source at or past CLIP_TIME_LIMIT_SECONDS; with no duration, for an offset at or past the end
+// of the source (no length left); and for a given duration whose end in the source (offset + duration)
+// runs past the end of the source by more than a sample at 44100 Hz (#1093).
 
 // Clip times are compared on one grid: whole units, 282,240,000 per second (every common sample rate
 // divides it). Doubles in seconds cannot be compared exactly; units can. An edit computes in units and
@@ -792,6 +793,8 @@ CLIP_TIME_LIMIT_SECONDS: 4_194_304;     // 2^22 (about 48 days): clip times are 
 CLIP_TIME_LIMIT_UNITS: number;          // CLIP_TIME_LIMIT_SECONDS * CLIP_TIME_UNITS_PER_SECOND
 clipTimeOverLimit(clip): 'start' | 'offset' | 'end' | 'sourceEnd' | null;  // The first at or past the limit (end: start + duration; sourceEnd: offset + duration; type ClipTimeOverLimit)
 clipTimeLimitMessage(which, clip): string;  // The text of the RangeError for it
+clipRunsPastSource(clip, sourceDuration): boolean;  // offset + duration, on the grid, past the end of the source by more than a sample at 44100 Hz
+clipPastSourceMessage(clip, sourceDuration): string;  // The text of the RangeError for it
 clipTimeUnits(seconds): number;         // Math.round(seconds * CLIP_TIME_UNITS_PER_SECOND)
 clipTimeSeconds(units): number;
 clipEndUnits(clip): number;             // The unit of start + duration

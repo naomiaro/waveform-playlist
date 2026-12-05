@@ -355,10 +355,64 @@ describe('createClipFromSeconds without a duration plays the rest of the source 
     ).toThrow(/^createClipFromTicks: offset 5 is at or past the end of the source/);
   });
 
-  it('an offset past the source with a duration is left to the arrangement', () => {
-    expect(() =>
-      createClipFromSeconds({ start: 0, offset: 5, duration: 1, sourceDuration: 4 })
-    ).not.toThrow();
+  describe('a given duration that runs past the source is refused (#1093)', () => {
+    it('throws a RangeError naming the factory and the numbers', () => {
+      expect(() =>
+        createClipFromSeconds({ start: 0, offset: 2, duration: 10, sourceDuration: 10 })
+      ).toThrow(
+        new RangeError(
+          'createClipFromSeconds: the end in the source (offset + duration) is past the end of ' +
+            'the source (10 s): offset 2 + duration 10; give a shorter duration, or none to play ' +
+            'the rest of the source'
+        )
+      );
+      expect(() =>
+        createClipFromSeconds({ start: 0, offset: 5, duration: 1, sourceDuration: 4 })
+      ).toThrow(RangeError);
+    });
+
+    it('createClipFromTicks names itself', () => {
+      expect(() =>
+        createClipFromTicks({
+          startTick: 0,
+          bpm: 120,
+          ppqn: 960,
+          offset: 1,
+          duration: 4,
+          sourceDuration: 4,
+        })
+      ).toThrow(/^createClipFromTicks: the end in the source/);
+    });
+
+    it('reads the source from an audioBuffer before sourceDuration', () => {
+      const audioBuffer = { duration: 3, sampleRate: 48000 } as AudioBuffer;
+      expect(() =>
+        createClipFromSeconds({ audioBuffer, start: 0, duration: 4, sourceDuration: 10 })
+      ).toThrow(/past the end of the source \(3 s\)/);
+    });
+
+    it('a duration that ends at the source end, or a sample at 44100 Hz past it, is kept', () => {
+      const atEnd = createClipFromSeconds({ start: 0, offset: 2, duration: 8, sourceDuration: 10 });
+      expect(atEnd.duration).toBe(8);
+      // The source's length less the offset, computed in seconds: rounding
+      // stays inside the margin.
+      const source = 10.000020833;
+      const offset = 2.1;
+      expect(
+        createClipFromSeconds({
+          start: 0.123456789,
+          offset,
+          duration: source - offset,
+          sourceDuration: source,
+        }).duration
+      ).toBe(source - offset);
+      expect(() =>
+        createClipFromSeconds({ start: 0, offset: 2, duration: 8 + 1 / 44100, sourceDuration: 10 })
+      ).not.toThrow();
+      expect(() =>
+        createClipFromSeconds({ start: 0, offset: 2, duration: 8 + 2 / 44100, sourceDuration: 10 })
+      ).toThrow(RangeError);
+    });
   });
 
   it('a duration that is given is kept', () => {

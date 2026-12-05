@@ -190,6 +190,8 @@ Declares a clip within a track. Must be a direct child of `<daw-track>`.
 
 A number attribute that is invalid draws its default or is ignored: see [Number Attributes](#number-attributes).
 
+A clip plays a part of its source. An audio clip declared with an `offset + duration` past the end of its audio is cut to the audio when it loads, with a console warning. A change to a loaded audio clip that would run it past its audio (its `offset` or `duration` set) changes nothing and is reported with `daw-clip-error` (a `RangeError`). A MIDI clip's source spans its notes, its window (`offset + duration`) and at least 1 s, so a MIDI clip may run past its last note, and a change of its `offset` or `duration` never runs it past its source.
+
 **JS-only properties:**
 
 | Property    | Type                     | Description                                                                                                                                                                                                                                            |

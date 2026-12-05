@@ -99,16 +99,19 @@ export function clipKindError(
 /**
  * A MIDI clip from its descriptor, its times in seconds as declared. Its
  * source spans the notes and at least 1 s, so a clip with no notes yet still
- * has a place for later notes. Without a declared duration it plays the rest
- * of that span after its offset; core's factory throws a `RangeError` for an
- * offset at or past the span's end, or for a time at the clip-time limit.
+ * has a place for later notes, and it covers the clip's window
+ * (`offset + duration`), so a clip may run past its last note (#1093).
+ * Without a declared duration it plays the rest of that span after its
+ * offset; core's factory throws a `RangeError` for an offset at or past the
+ * span's end, or for a time at the clip-time limit.
  */
 export function buildMidiClip(clipDesc: ClipDescriptor): AudioClip {
   const notes = validMidiNotes(clipDesc.midiNotes ?? []);
   const noteSpanSeconds = notes.length
     ? notes.reduce((max, n) => Math.max(max, n.time + n.duration), 0)
     : 0;
-  const sourceDuration = Math.max(noteSpanSeconds, clipDesc.duration, 1);
+  const window = clipDesc.duration > 0 ? clipDesc.offset + clipDesc.duration : 0;
+  const sourceDuration = Math.max(noteSpanSeconds, window, 1);
   const clip = createClipFromSeconds({
     start: clipDesc.start,
     // No declared duration: the rest of the notes' span after the offset (core's default).
