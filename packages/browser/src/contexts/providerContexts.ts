@@ -202,18 +202,19 @@ export interface PlaybackControlsContextValue {
   /**
    * The scrolling element of every view under the provider, in the order they
    * registered (a view hidden in an `<Activity>` and shown again, or removed
-   * and added again, goes last). One view: `getScrollContainers()[0]`. A frozen
-   * array, the same one until a view joins or leaves. Stable identity.
+   * and mounted again, goes last). One view: `getScrollContainers()[0]`. A
+   * frozen array, the same one until a view joins or leaves. Stable identity.
    */
   getScrollContainers: () => readonly HTMLElement[];
   /**
    * Adds a view's scrolling element and returns the function that removes it;
    * `null` returns `undefined`. It is a React 19 ref callback, so a view built
-   * from parts passes it, or a stable callback that returns its result, as the
-   * scroll element's ref (ui-components' `WaveformFrame` takes one as
+   * from parts passes it, or a callback that returns its result, as the scroll
+   * element's ref (ui-components' `WaveformFrame` takes one as
    * `scrollContainerRef`). Every registered view follows playback and keeps
-   * its zoom anchor on its own. A callback whose identity changes each render
-   * removes and adds the view again each render, which moves it last. The
+   * its zoom anchor on its own. A removal takes the element out of the list at
+   * once and is settled a microtask later: an element registered again before
+   * then (an inline callback's next render, StrictMode) keeps its place. The
    * library's views register themselves. Stable identity.
    */
   registerScrollContainer: (element: HTMLElement | null) => (() => void) | undefined;

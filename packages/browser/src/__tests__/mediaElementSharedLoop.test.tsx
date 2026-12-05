@@ -769,6 +769,22 @@ describe('MediaElement playback runs one animation loop', () => {
     expect(container.scrollLeft).toBe(150);
     await act(async () => probe.controls.stop());
   });
+
+  it('automatic scroll centres the playhead in every view, each in its own width (#803)', async () => {
+    const { playout } = await mount({ automaticScroll: true });
+    const first = document.querySelector('[data-scroll-container]') as HTMLElement;
+    Object.defineProperty(first, 'clientWidth', { value: 101, configurable: true });
+    const second = document.createElement('div');
+    Object.defineProperty(second, 'clientWidth', { value: 201, configurable: true });
+    probe.controls.registerScrollContainer(second);
+
+    await act(async () => probe.controls.play());
+    playout.time = 4.013; // 200.65 px; minus 50.5 = 150.15, minus 100.5 = 100.15
+    await runFrame();
+    expect(first.scrollLeft).toBe(150);
+    expect(second.scrollLeft).toBe(100);
+    await act(async () => probe.controls.stop());
+  });
 });
 
 describe('MediaElement annotation playback goes through the shared loop step', () => {

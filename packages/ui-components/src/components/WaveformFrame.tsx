@@ -112,8 +112,8 @@ export interface WaveformFrameProps {
    * Called with the scrolling element when it attaches. It may return a
    * cleanup, as a React 19 ref callback does: the frame passes it through, so
    * React calls the cleanup on detach instead of calling this with null
-   * (`usePlaybackControls().registerScrollContainer` returns one). Pass a
-   * stable function: a new one each render detaches and attaches again.
+   * (`usePlaybackControls().registerScrollContainer` returns one). A new
+   * function each render detaches and attaches the element again.
    */
   readonly scrollContainerRef?: (el: HTMLDivElement | null) => void | (() => void);
   /** When true, selection is in progress - raises z-index to prevent clip boundary interference */

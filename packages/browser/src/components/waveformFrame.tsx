@@ -125,7 +125,7 @@ export interface WaveformFrameOptions {
   waveformState: 'ready' | 'loading';
   /** Width of the controls column in pixels; 0 draws none. */
   controlsWidth: number;
-  /** Also told the scroll container (the frame registers it with the provider itself). Must be stable. */
+  /** Also told the scroll container (the frame registers it with the provider itself). Keep it stable: a new function re-attaches the element. */
   onScrollContainer?: (element: HTMLDivElement | null) => void;
   /** See `useSelectionDrag`. */
   onPress?: UseSelectionDragOptions['onPress'];
@@ -164,8 +164,8 @@ export function useWaveformFrame({
   const timeScaleHeight = parts.timescaleHeight;
   const { samplesPerPixel } = useZoom();
 
-  // Stable while its inputs are (both are): a new callback would remove the
-  // view and add it again, last (#803). The cleanup reaches React through the
+  // Stable while its inputs are (both are), so React does not detach and
+  // attach the element on each render. The cleanup reaches React through the
   // frame, so this is never called with null.
   const handleScrollContainerRef = useCallback(
     (element: HTMLDivElement | null) => {

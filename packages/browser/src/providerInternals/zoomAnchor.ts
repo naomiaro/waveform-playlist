@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 /**
  * Where a zoom change keeps the view (#828). The time at `anchorX` (pixels
@@ -120,21 +120,19 @@ function hitTest(container: HTMLElement, x: number, y: number): Element | null {
  * just before the zoom has not fired its scroll event yet, so the live value
  * is used whenever it is not at the clamp.
  */
-export function zoomStartScrollLeft(
-  container: HTMLElement,
-  recorded: { element: HTMLElement; scrollLeft: number } | null
-): number {
+export function zoomStartScrollLeft(container: HTMLElement, recorded: number | undefined): number {
   const live = container.scrollLeft;
-  if (!recorded || recorded.element !== container) return live;
+  if (recorded === undefined) return live;
   const maxScroll = container.scrollWidth - container.clientWidth;
-  const clamped = live >= maxScroll - 1 && recorded.scrollLeft > live;
-  return clamped ? recorded.scrollLeft : live;
+  const clamped = live >= maxScroll - 1 && recorded > live;
+  return clamped ? recorded : live;
 }
 
 /**
- * Keeps the view anchored across a zoom change, for both providers
- * (`zoomAnchorX` gives the order). Touch input does not hover, so a touch
- * clears the pointer.
+ * Keeps each registered view anchored across a zoom change, for both
+ * providers (`zoomAnchorX` gives the order, per view: the pointer counts only
+ * for the view under it, #803). Touch input does not hover, so a touch clears
+ * the pointer.
  *
  * Returns the committed zoom level as a ref, for the animation loop: it is
  * written in a layout effect, so a render that React throws away (a
@@ -150,8 +148,8 @@ export function useZoomAnchor({
   /** Each registered view's scrolling element (`useScrollFollow`). */
   forEachScrollContainer: (visit: (element: HTMLElement) => void) => void;
   /**
-   * The document the container is in (`useScrollFollow`). The listeners are
-   * on it and on its window, not on this module's own: a playlist drawn into
+   * The documents the views are in (`useScrollFollow`). The listeners are on
+   * each and on its window, not on this module's own: a playlist drawn into
    * an iframe gets its pointer and scroll events there, and the coordinates
    * of a pointer in the parent page mean nothing against the container's rect.
    */
@@ -164,57 +162,56 @@ export function useZoomAnchor({
   const committedRef = useRef(samplesPerPixel);
   // With the document it was heard in: its coordinates are that document's.
   const hoverRef = useRef<{ point: HoverPoint; heardIn: Document } | null>(null);
-  const scrolledRef = useRef<{ element: HTMLElement; scrollLeft: number } | null>(null);
+  // Each view's position from its last scroll event or this hook's last write.
+  const scrolledRef = useRef<WeakMap<HTMLElement, number>>(new WeakMap());
   const latestRef = useRef({ sampleRate, getTimes });
-  const containerDocument = containerDocuments[0] ?? null;
-  const firstContainer = useCallback(() => {
-    let first: HTMLElement | null = null;
-    forEachScrollContainer((element) => {
-      first ??= element;
+
+  useEffect(() => {
+    const detach = containerDocuments.map((containerDocument) => {
+      const view = containerDocument.defaultView;
+      if (!view) return () => {};
+      const onMove = (event: PointerEvent) => {
+        hoverRef.current =
+          event.pointerType === 'touch'
+            ? null
+            : { point: { x: event.clientX, y: event.clientY }, heardIn: containerDocument };
+      };
+      const onDown = (event: PointerEvent) => {
+        if (event.pointerType === 'touch') hoverRef.current = null;
+      };
+      // The pointer left the window (an iframe's, for a playlist drawn in
+      // one): nothing is hovered.
+      const onOut = (event: PointerEvent) => {
+        if (event.relatedTarget === null) hoverRef.current = null;
+      };
+      view.addEventListener('pointermove', onMove, { passive: true });
+      view.addEventListener('pointerdown', onDown, { passive: true });
+      containerDocument.addEventListener('pointerout', onOut, { passive: true });
+      return () => {
+        view.removeEventListener('pointermove', onMove);
+        view.removeEventListener('pointerdown', onDown);
+        containerDocument.removeEventListener('pointerout', onOut);
+      };
     });
-    return first as HTMLElement | null;
-  }, [forEachScrollContainer]);
+    return () => detach.forEach((undo) => undo());
+  }, [containerDocuments]);
 
   useEffect(() => {
-    const view = containerDocument?.defaultView;
-    if (!containerDocument || !view) return;
-    const onMove = (event: PointerEvent) => {
-      hoverRef.current =
-        event.pointerType === 'touch'
-          ? null
-          : { point: { x: event.clientX, y: event.clientY }, heardIn: containerDocument };
-    };
-    const onDown = (event: PointerEvent) => {
-      if (event.pointerType === 'touch') hoverRef.current = null;
-    };
-    // The pointer left the window (an iframe's, for a playlist drawn in one):
-    // nothing is hovered.
-    const onOut = (event: PointerEvent) => {
-      if (event.relatedTarget === null) hoverRef.current = null;
-    };
-    view.addEventListener('pointermove', onMove, { passive: true });
-    view.addEventListener('pointerdown', onDown, { passive: true });
-    containerDocument.addEventListener('pointerout', onOut, { passive: true });
-    return () => {
-      view.removeEventListener('pointermove', onMove);
-      view.removeEventListener('pointerdown', onDown);
-      containerDocument.removeEventListener('pointerout', onOut);
-    };
-  }, [containerDocument]);
-
-  useEffect(() => {
-    if (!containerDocument) return;
-    // Scroll events do not bubble; a capturing listener on the container's
-    // document sees the container's, whichever element the container is now.
+    // Scroll events do not bubble; a capturing listener on each document sees
+    // its views', whichever elements the views are now.
     const onScroll = (event: Event) => {
-      const element = firstContainer();
-      if (element && event.target === element) {
-        scrolledRef.current = { element, scrollLeft: element.scrollLeft };
-      }
+      forEachScrollContainer((element) => {
+        if (event.target === element) scrolledRef.current.set(element, element.scrollLeft);
+      });
     };
-    containerDocument.addEventListener('scroll', onScroll, { capture: true, passive: true });
-    return () => containerDocument.removeEventListener('scroll', onScroll, { capture: true });
-  }, [firstContainer, containerDocument]);
+    containerDocuments.forEach((d) =>
+      d.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    );
+    return () =>
+      containerDocuments.forEach((d) =>
+        d.removeEventListener('scroll', onScroll, { capture: true })
+      );
+  }, [forEachScrollContainer, containerDocuments]);
 
   // Before the anchor effect below, which reads it (effects run in order).
   useLayoutEffect(() => {
@@ -228,28 +225,29 @@ export function useZoomAnchor({
     const oldSamplesPerPixel = committedRef.current;
     committedRef.current = samplesPerPixel;
     if (oldSamplesPerPixel === samplesPerPixel) return;
-    const container = firstContainer();
-    if (!container) return;
-    const scrollLeft = zoomStartScrollLeft(container, scrolledRef.current);
     const { sampleRate: rate, getTimes: read } = latestRef.current;
+    const times = read();
     const hovered = hoverRef.current;
-    container.scrollLeft = anchoredScrollLeft({
-      scrollLeft,
-      anchorX: zoomAnchorX({
-        container,
-        // A pointer heard in another document (the page's, before a container
-        // in an iframe registered) says nothing about this container.
-        hover: hovered?.heardIn === container.ownerDocument ? hovered.point : null,
+    forEachScrollContainer((container) => {
+      const scrollLeft = zoomStartScrollLeft(container, scrolledRef.current.get(container));
+      container.scrollLeft = anchoredScrollLeft({
         scrollLeft,
-        samplesPerPixel: oldSamplesPerPixel,
-        sampleRate: rate,
-        times: read(),
-      }),
-      oldSamplesPerPixel,
-      newSamplesPerPixel: samplesPerPixel,
+        anchorX: zoomAnchorX({
+          container,
+          // A pointer heard in another document (the page's, before a view
+          // in an iframe registered) says nothing about this view.
+          hover: hovered?.heardIn === container.ownerDocument ? hovered.point : null,
+          scrollLeft,
+          samplesPerPixel: oldSamplesPerPixel,
+          sampleRate: rate,
+          times,
+        }),
+        oldSamplesPerPixel,
+        newSamplesPerPixel: samplesPerPixel,
+      });
+      scrolledRef.current.set(container, container.scrollLeft);
     });
-    scrolledRef.current = { element: container, scrollLeft: container.scrollLeft };
-  }, [samplesPerPixel, firstContainer]);
+  }, [samplesPerPixel, forEachScrollContainer]);
 
   return committedRef;
 }

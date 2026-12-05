@@ -378,21 +378,23 @@ describe('useZoomAnchor with the playlist in an iframe', () => {
       sampleRate: 1000,
       getTimes: () => state.times,
     });
-    // Stable, as the guide asks (#803): an inline callback in an iframe
-    // re-registers on every render, and this component is also the provider.
-    const register = follow.registerScrollContainer;
-    const ref = useCallback(
-      (el: HTMLDivElement | null) => {
-        if (el && !laidOut.has(el)) {
-          laidOut.add(el);
-          fakeLayout(el);
-        }
-        if (el) state.element = el;
-        return register(el);
-      },
-      [register]
+    // An inline callback, in the component that is also the provider: each
+    // render detaches and attaches the container again, which must not
+    // render this component again (#803: it looped when a removal was not
+    // deferred).
+    return createPortal(
+      <div
+        ref={(el) => {
+          if (el && !laidOut.has(el)) {
+            laidOut.add(el);
+            fakeLayout(el);
+          }
+          if (el) state.element = el;
+          return follow.registerScrollContainer(el);
+        }}
+      />,
+      frame.contentDocument!.body
     );
-    return createPortal(<div ref={ref} />, frame.contentDocument!.body);
   };
 
   let frame: HTMLIFrameElement;
@@ -443,20 +445,20 @@ describe('useZoomAnchor with the playlist in an iframe', () => {
         sampleRate: 1000,
         getTimes: () => state.times,
       });
-      const register = follow.registerScrollContainer;
-      const ref = useCallback(
-        (el: HTMLDivElement | null) => {
-          if (el && !laidOut.has(el)) {
-            laidOut.add(el);
-            fakeLayout(el);
-          }
-          if (el) state.element = el;
-          return register(el);
-        },
-        [register]
-      );
       if (!shown) return null;
-      return createPortal(<div ref={ref} />, frame.contentDocument!.body);
+      return createPortal(
+        <div
+          ref={(el) => {
+            if (el && !laidOut.has(el)) {
+              laidOut.add(el);
+              fakeLayout(el);
+            }
+            if (el) state.element = el;
+            return follow.registerScrollContainer(el);
+          }}
+        />,
+        frame.contentDocument!.body
+      );
     };
     const view = render(<Late spp={1000} shown={false} />);
     pointer('pointermove', { clientX: 200, clientY: 100, pointerType: 'mouse' }, document.body);
@@ -573,7 +575,8 @@ describe("the zoom anchor's listeners", () => {
     expect(live()).toEqual(ON('doc', 'win'));
     view.rerender(ui('frame'));
     expect(live()).toEqual(ON('frameDoc', 'frameWin'));
-    // No container: back on the page, off the iframe's document.
+    // No container: back on the page, off the iframe's document
+    // (decided a microtask after the detach).
     await act(async () => {
       view.rerender(ui('none'));
     });
@@ -582,19 +585,18 @@ describe("the zoom anchor's listeners", () => {
     expect(live()).toEqual(ON('frameDoc', 'frameWin'));
     view.unmount();
     expect(live()).toEqual([]);
-    // The unmount detached the container too: nothing is added later.
+    // The unmount detached the container too: its microtask adds nothing.
     await act(async () => {});
     expect(live()).toEqual([]);
   });
 });
 
-// A render of a view runs the provider again only when the set of documents
-// the views are in changes (#803). A stable ref callback is not called again
-// on a render. An inline one is (React calls the old cleanup, then the new
-// function): in the page that is no change of document; in an iframe it is
-// two (out to the page's and back), the cost the guide names for an unstable
-// callback (#803, ruling 10).
-describe('renders of a view and the provider', () => {
+// A view that hands its container over through an inline ref callback is
+// detached and attached again on each of its renders (React calls the old
+// cleanup and then the new function). That is no change of document, and must
+// not run the provider again (#803: a removal is settled a microtask later,
+// and an attach in between keeps the element registered).
+describe('a container registered through an inline ref callback', () => {
   let frame: HTMLIFrameElement;
   beforeEach(() => {
     frame = document.createElement('iframe');
@@ -606,9 +608,10 @@ describe('renders of a view and the provider', () => {
   });
 
   it.each([
-    ['an inline callback in the page', false, false, React.Fragment],
-    ['a stable callback in an iframe', true, true, React.Fragment],
-    ['a stable callback in an iframe (StrictMode)', true, true, StrictMode],
+    ['in the page', false, false, React.Fragment],
+    ['in an iframe', true, false, React.Fragment],
+    ['in an iframe (StrictMode)', true, false, StrictMode],
+    ['in an iframe, stable callback', true, true, React.Fragment],
   ])(
     '%s: renders of the view do not render the provider',
     async (_name, inFrame, stable, Wrapper) => {
@@ -649,4 +652,99 @@ describe('renders of a view and the provider', () => {
       expect(providerRenders).toBe(0);
     }
   );
+});
+
+// #803: several views under one provider. Each registered view keeps its own
+// anchor at a zoom: the one under the pointer anchors on it, the others on the
+// selection, the cursor or their centre, each from its own scroll position.
+describe('useZoomAnchor with several views', () => {
+  const views = { a: null as HTMLDivElement | null, b: null as HTMLDivElement | null };
+  let frame: HTMLIFrameElement;
+  beforeEach(() => {
+    frame = document.createElement('iframe');
+    document.body.appendChild(frame);
+    frame.contentDocument!.elementFromPoint = () => hitTest.element;
+  });
+  afterEach(() => {
+    cleanup();
+    frame.remove();
+    state.times = NONE;
+  });
+
+  const View: React.FC<{
+    name: 'a' | 'b';
+    register: (el: HTMLElement | null) => (() => void) | undefined;
+    scrollLeft: number;
+  }> = ({ name, register, scrollLeft }) => {
+    const ref = useCallback(
+      (el: HTMLDivElement | null) => {
+        if (el && !laidOut.has(el)) {
+          laidOut.add(el);
+          fakeLayout(el, scrollLeft);
+        }
+        if (el) views[name] = el;
+        return register(el);
+      },
+      [name, register, scrollLeft]
+    );
+    return <div ref={ref} />;
+  };
+
+  const TwoViews: React.FC<{ spp: number; bInFrame?: boolean; bScrollLeft?: number }> = ({
+    spp,
+    bInFrame = false,
+    bScrollLeft = 1000,
+  }) => {
+    const follow = useScrollFollow(false);
+    useZoomAnchor({
+      forEachScrollContainer: follow.forEachScrollContainer,
+      containerDocuments: follow.containerDocuments,
+      samplesPerPixel: spp,
+      sampleRate: 1000,
+      getTimes: () => state.times,
+    });
+    const b = <View name="b" register={follow.registerScrollContainer} scrollLeft={bScrollLeft} />;
+    return (
+      <>
+        <View name="a" register={follow.registerScrollContainer} scrollLeft={1000} />
+        {bInFrame ? createPortal(b, frame.contentDocument!.body) : b}
+      </>
+    );
+  };
+
+  it('the view under the pointer anchors on it, the other on the cursor', () => {
+    const view = render(<TwoViews spp={1000} />);
+    hitTest.element = views.b;
+    pointer('pointermove', { clientX: 200, clientY: 100, pointerType: 'mouse' }, views.b!);
+    state.times = { selectionStart: 0, selectionEnd: 0, cursorTime: 1300 };
+    view.rerender(<TwoViews spp={500} />);
+    // b: content pixel 1100 at 1000 spp is 2200 at 500 spp, minus the anchor 100.
+    expect(views.b!.scrollLeft).toBe(2100);
+    // a: the cursor, 1300 s at anchor 300: 2600 - 300.
+    expect(views.a!.scrollLeft).toBe(2300);
+  });
+
+  it('a zoom out anchors each view from its own scroll position before the clamp', () => {
+    const view = render(<TwoViews spp={500} />);
+    act(() => {
+      views.a!.scrollLeft = 1422;
+      views.a!.dispatchEvent(new Event('scroll'));
+    });
+    layout.maxScroll = 1000;
+    view.rerender(<TwoViews spp={1000} />);
+    // a: from its recorded 1422, 811 - 200. b: from its own 1000, 600 - 200.
+    expect(views.a!.scrollLeft).toBe(611);
+    expect(views.b!.scrollLeft).toBe(400);
+  });
+
+  it('a mouse over a view in an iframe is heard while another view is in the page', () => {
+    const view = render(<TwoViews spp={1000} bInFrame />);
+    expect(views.b!.ownerDocument).toBe(frame.contentDocument);
+    hitTest.element = views.b;
+    pointer('pointermove', { clientX: 200, clientY: 100, pointerType: 'mouse' }, views.b!);
+    view.rerender(<TwoViews spp={500} bInFrame />);
+    expect(views.b!.scrollLeft).toBe(2100);
+    // a: nothing on screen, its centre: 2400 - 200.
+    expect(views.a!.scrollLeft).toBe(2200);
+  });
 });

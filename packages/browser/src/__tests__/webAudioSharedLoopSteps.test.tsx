@@ -232,6 +232,46 @@ describe('WebAudioProvider loop, shared steps', () => {
     await act(async () => probe.controls.stop());
   });
 
+  it('automatic scroll centres the playhead in every view, each in its own width (#803)', async () => {
+    const adapter = await mount(true);
+    const narrow = document.createElement('div');
+    const wide = document.createElement('div');
+    Object.defineProperty(narrow, 'clientWidth', { value: 201 });
+    Object.defineProperty(wide, 'clientWidth', { value: 401 });
+    probe.controls.registerScrollContainer(narrow);
+    probe.controls.registerScrollContainer(wide);
+
+    await act(async () => {
+      await probe.controls.play(0);
+    });
+    act(() => adapter.setNow(5.013));
+    await waitFor(() => expect(probe.refs.currentTimeRef.current).toBe(5.013));
+    // 446.53 px: minus 100.5 = 346.03, minus 200.5 = 246.03
+    expect(narrow.scrollLeft).toBe(346);
+    expect(wide.scrollLeft).toBe(246);
+    await act(async () => probe.controls.stop());
+  });
+
+  it('automatic scroll goes on in the other view when one is removed mid-play (#803)', async () => {
+    const adapter = await mount(true);
+    const first = document.createElement('div');
+    const second = document.createElement('div');
+    Object.defineProperty(first, 'clientWidth', { value: 201 });
+    Object.defineProperty(second, 'clientWidth', { value: 201 });
+    const removeFirst = probe.controls.registerScrollContainer(first);
+    probe.controls.registerScrollContainer(second);
+
+    await act(async () => {
+      await probe.controls.play(0);
+    });
+    removeFirst?.();
+    act(() => adapter.setNow(5.013));
+    await waitFor(() => expect(probe.refs.currentTimeRef.current).toBe(5.013));
+    expect(second.scrollLeft).toBe(346);
+    expect(first.scrollLeft).toBe(0);
+    await act(async () => probe.controls.stop());
+  });
+
   it('automatic scroll follows the playhead on an empty timeline too (#851)', async () => {
     const adapter = await mount(true, [
       { id: 't1', name: 't1', clips: [] } as unknown as ClipTrack,

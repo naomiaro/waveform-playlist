@@ -32,26 +32,60 @@ const Reader: React.FC = () => {
 };
 const READER = <Reader />;
 
+// By identity: `toEqual` compares DOM nodes with `isEqualNode`, so two empty
+// elements are equal in either order.
+function expectSame<T>(actual: readonly T[], expected: readonly T[]) {
+  expect(actual.length).toBe(expected.length);
+  expected.forEach((element, i) => expect(actual[i]).toBe(element));
+}
+
 const scrollElements = (root: HTMLElement) =>
   Array.from(root.querySelectorAll<HTMLElement>('[data-scroll-container]'));
 
 describe('useScrollFollow: the registry (#803)', () => {
-  it('lists elements in registration order and numbers each one once', () => {
+  it('lists elements in registration order and numbers each one once', async () => {
     const { result } = renderHook(() => useScrollFollow(true));
     const a = document.createElement('div');
     const b = document.createElement('div');
     const removeA = result.current.registerScrollContainer(a);
     result.current.registerScrollContainer(b);
-    expect(result.current.getScrollContainers()).toEqual([a, b]);
+    expectSame(result.current.getScrollContainers(), [a, b]);
     expect(result.current.getViewNumber(a)).toBe(1);
     expect(result.current.getViewNumber(b)).toBe(2);
 
     removeA?.();
-    expect(result.current.getScrollContainers()).toEqual([b]);
-    // Registered again: last, with the number it had.
+    // Out of the list at once.
+    expectSame(result.current.getScrollContainers(), [b]);
+    await act(async () => {});
+    // Registered again in a later task: last, with the number it had.
     result.current.registerScrollContainer(a);
-    expect(result.current.getScrollContainers()).toEqual([b, a]);
+    expectSame(result.current.getScrollContainers(), [b, a]);
     expect(result.current.getViewNumber(a)).toBe(1);
+  });
+
+  it('keeps the place of an element removed and registered again in the same task', () => {
+    // What React does with a ref callback whose identity changed (an inline
+    // one), and in StrictMode: the old cleanup, then the new callback.
+    const { result } = renderHook(() => useScrollFollow(true));
+    const a = document.createElement('div');
+    const b = document.createElement('div');
+    const removeA = result.current.registerScrollContainer(a);
+    result.current.registerScrollContainer(b);
+    removeA?.();
+    result.current.registerScrollContainer(a);
+    expectSame(result.current.getScrollContainers(), [a, b]);
+  });
+
+  it('visits only listed elements in forEachScrollContainer', () => {
+    const { result } = renderHook(() => useScrollFollow(true));
+    const a = document.createElement('div');
+    const b = document.createElement('div');
+    const removeA = result.current.registerScrollContainer(a);
+    result.current.registerScrollContainer(b);
+    removeA?.();
+    const visited: HTMLElement[] = [];
+    result.current.forEachScrollContainer((element) => visited.push(element));
+    expectSame(visited, [b]);
   });
 
   it('keeps one entry, in its first place, for an element registered twice', () => {
@@ -61,10 +95,10 @@ describe('useScrollFollow: the registry (#803)', () => {
     const removeA1 = result.current.registerScrollContainer(a);
     result.current.registerScrollContainer(b);
     const removeA2 = result.current.registerScrollContainer(a);
-    expect(result.current.getScrollContainers()).toEqual([a, b]);
+    expectSame(result.current.getScrollContainers(), [a, b]);
     removeA1?.();
     removeA2?.();
-    expect(result.current.getScrollContainers()).toEqual([b]);
+    expectSame(result.current.getScrollContainers(), [b]);
   });
 
   it('returns undefined for null, and no number for null or an element never registered', () => {
@@ -85,23 +119,23 @@ describe('useScrollFollow: the registry (#803)', () => {
     expect(result.current.getScrollContainers()).not.toBe(first);
   });
 
-  it('does not render when views in the same document register and leave', () => {
+  it('does not render when views in the same document register and leave', async () => {
     let renders = 0;
     const { result } = renderHook(() => {
       renders++;
       return useScrollFollow(true);
     });
     const before = renders;
-    act(() => {
+    await act(async () => {
       const removeA = result.current.registerScrollContainer(document.createElement('div'));
       result.current.registerScrollContainer(document.createElement('div'));
       removeA?.();
     });
     expect(renders).toBe(before);
-    expect(result.current.containerDocuments).toEqual([document]);
+    expectSame(result.current.containerDocuments, [document]);
   });
 
-  it('follows the documents the views are in, and goes back to the page with none', () => {
+  it('follows the documents the views are in, and goes back to the page with none', async () => {
     const { result } = renderHook(() => useScrollFollow(true));
     const frame = document.createElement('iframe');
     document.body.appendChild(frame);
@@ -111,9 +145,37 @@ describe('useScrollFollow: the registry (#803)', () => {
     act(() => {
       remove = result.current.registerScrollContainer(inFrame);
     });
-    expect(result.current.containerDocuments).toEqual([otherDocument]);
-    act(() => remove?.());
-    expect(result.current.containerDocuments).toEqual([document]);
+    expectSame(result.current.containerDocuments, [otherDocument]);
+    // Settled a microtask after the removal.
+    await act(async () => remove?.());
+    expectSame(result.current.containerDocuments, [document]);
+    frame.remove();
+  });
+});
+
+describe('useScrollFollow: an inline ref callback in an iframe (#803)', () => {
+  it('does not render the provider when the view leaves and comes back in one task', async () => {
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders++;
+      return useScrollFollow(true);
+    });
+    const frame = document.createElement('iframe');
+    document.body.appendChild(frame);
+    const inFrame = frame.contentDocument!.createElement('div');
+    let remove: (() => void) | undefined;
+    await act(async () => {
+      remove = result.current.registerScrollContainer(inFrame);
+    });
+    const before = renders;
+    for (let i = 0; i < 5; i++) {
+      await act(async () => {
+        remove?.();
+        remove = result.current.registerScrollContainer(inFrame);
+      });
+    }
+    expect(renders).toBe(before);
+    expectSame(result.current.getScrollContainers(), [inFrame]);
     frame.remove();
   });
 });
@@ -130,12 +192,12 @@ describe('views register under WebAudioProvider (#803)', () => {
       ),
     });
     const [first, second] = scrollElements(container);
-    expect(controls.getScrollContainers()).toEqual([first, second]);
+    expectSame(controls.getScrollContainers(), [first, second]);
     expect(controls.getViewNumber(first)).toBe(1);
     expect(controls.getViewNumber(second)).toBe(2);
   });
 
-  it('keeps the other view when one unmounts, and puts a remounted one last with a new number', () => {
+  it('keeps the other view when one unmounts, and puts a remounted one last with a new number', async () => {
     const view = (showFirst: boolean) => (
       <>
         {READER}
@@ -145,16 +207,16 @@ describe('views register under WebAudioProvider (#803)', () => {
     );
     const result = renderWithArrangement([], { children: view(true) });
     const second = scrollElements(result.container)[1];
-    act(() => result.update({ children: view(false) }));
-    expect(controls.getScrollContainers()).toEqual([second]);
+    await act(async () => result.update({ children: view(false) }));
+    expectSame(controls.getScrollContainers(), [second]);
 
-    act(() => result.update({ children: view(true) }));
+    await act(async () => result.update({ children: view(true) }));
     const remounted = scrollElements(result.container)[0];
-    expect(controls.getScrollContainers()).toEqual([second, remounted]);
+    expectSame(controls.getScrollContainers(), [second, remounted]);
     expect(controls.getViewNumber(remounted)).toBe(3);
 
-    act(() => result.update({ children: READER }));
-    expect(controls.getScrollContainers()).toEqual([]);
+    await act(async () => result.update({ children: READER }));
+    expectSame(controls.getScrollContainers(), []);
   });
 
   it('changes no context value when a second view registers', () => {
@@ -196,10 +258,10 @@ describe('views register under WebAudioProvider (#803)', () => {
       ),
     });
     const [first, second] = scrollElements(container);
-    expect(controls.getScrollContainers()).toEqual([first, second]);
+    expectSame(controls.getScrollContainers(), [first, second]);
   });
 
-  it('leaves a view hidden in <Activity> out, and puts it last with its number when shown', () => {
+  it('leaves a view hidden in <Activity> out, and puts it last with its number when shown', async () => {
     const view = (mode: 'visible' | 'hidden') => (
       <>
         {READER}
@@ -211,10 +273,10 @@ describe('views register under WebAudioProvider (#803)', () => {
     );
     const result = renderWithArrangement([], { children: view('visible') });
     const [first, second] = scrollElements(result.container);
-    act(() => result.update({ children: view('hidden') }));
-    expect(controls.getScrollContainers()).toEqual([second]);
-    act(() => result.update({ children: view('visible') }));
-    expect(controls.getScrollContainers()).toEqual([second, first]);
+    await act(async () => result.update({ children: view('hidden') }));
+    expectSame(controls.getScrollContainers(), [second]);
+    await act(async () => result.update({ children: view('visible') }));
+    expectSame(controls.getScrollContainers(), [second, first]);
     expect(controls.getViewNumber(first)).toBe(1);
   });
 });
@@ -237,7 +299,7 @@ describe('a view built from ui-components WaveformFrame (#803)', () => {
     return <WaveformFrame scrollContainerRef={(element) => registerScrollContainer(element)} />;
   };
 
-  it('registers with a stable callback and leaves on unmount', () => {
+  it('registers with a stable callback and leaves on unmount', async () => {
     const result = renderWithArrangement([], {
       children: (
         <>
@@ -247,12 +309,12 @@ describe('a view built from ui-components WaveformFrame (#803)', () => {
       ),
     });
     const [element] = scrollElements(result.container);
-    expect(controls.getScrollContainers()).toEqual([element]);
-    act(() => result.update({ children: READER }));
-    expect(controls.getScrollContainers()).toEqual([]);
+    expectSame(controls.getScrollContainers(), [element]);
+    await act(async () => result.update({ children: READER }));
+    expectSame(controls.getScrollContainers(), []);
   });
 
-  it('with an inline callback, moves last on a render and keeps its number', () => {
+  it('with an inline callback, keeps its place and number across renders', async () => {
     const { container } = renderWithArrangement([], {
       children: (
         <>
@@ -263,9 +325,9 @@ describe('a view built from ui-components WaveformFrame (#803)', () => {
       ),
     });
     const [inline, stable] = scrollElements(container);
-    expect(controls.getScrollContainers()).toEqual([inline, stable]);
-    act(() => rerenderInline());
-    expect(controls.getScrollContainers()).toEqual([stable, inline]);
+    expectSame(controls.getScrollContainers(), [inline, stable]);
+    await act(async () => rerenderInline());
+    expectSame(controls.getScrollContainers(), [inline, stable]);
     expect(controls.getViewNumber(inline)).toBe(1);
   });
 });
@@ -311,7 +373,7 @@ describe('views register under MediaElementProvider (#803)', () => {
       </MediaElementProvider>
     );
     const [first, second] = scrollElements(container);
-    expect(controls.getScrollContainers()).toEqual([first, second]);
+    expectSame(controls.getScrollContainers(), [first, second]);
     expect(controls.getViewNumber(second)).toBe(2);
   });
 });

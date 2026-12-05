@@ -766,8 +766,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       // playhead. Also on an empty timeline (a first take): the view is drawn
       // ahead of the playhead whatever the audio's length (#851).
       if (isAutomaticScrollRef.current) {
-        const first = getScrollContainers()[0];
-        if (first) centrePlayhead(first, visualTime, sr, spp);
+        forEachScrollContainer((element) => centrePlayhead(element, visualTime, sr, spp));
       }
 
       // Check if we've reached the playback end time (for selection playback)
@@ -813,7 +812,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     annotationPlaybackStopped,
     continuousPlayRef,
     isAutomaticScrollRef,
-    getScrollContainers,
+    forEachScrollContainer,
     runFrameCallbacks,
     engineRef,
   ]);

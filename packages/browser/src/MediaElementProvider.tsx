@@ -765,8 +765,8 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       if (endPlaybackIfDue(time)) return;
 
       if (isAutomaticScrollRef.current) {
-        const first = getScrollContainers()[0];
-        if (first) centrePlayhead(first, time, sampleRate, samplesPerPixelRef.current);
+        const spp = samplesPerPixelRef.current;
+        forEachScrollContainer((element) => centrePlayhead(element, time, sampleRate, spp));
       }
 
       startAnimationFrameLoop(updateTime);
@@ -778,7 +778,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     sampleRate,
     startAnimationFrameLoop,
     isAutomaticScrollRef,
-    getScrollContainers,
+    forEachScrollContainer,
     runFrameCallbacks,
     endPlaybackIfDue,
   ]);

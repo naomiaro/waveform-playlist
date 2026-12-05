@@ -50,8 +50,8 @@ function pageDocuments(): readonly Document[] {
 }
 
 /** The distinct documents of the elements, in order; the page's when there are none. */
-function documentsOf(elements: ReadonlySet<HTMLElement>): readonly Document[] {
-  if (elements.size === 0) return pageDocuments();
+function documentsOf(elements: readonly HTMLElement[]): readonly Document[] {
+  if (elements.length === 0) return pageDocuments();
   const documents: Document[] = [];
   for (const element of elements) {
     if (!documents.includes(element.ownerDocument)) documents.push(element.ownerDocument);
@@ -66,12 +66,22 @@ const sameDocuments = (a: readonly Document[], b: readonly Document[]) =>
  * The views' scrolling elements and the automatic-scroll setting of a
  * provider. Every view under the provider registers its element (#803); the
  * registry, the numbers and the cached list are refs, so a view joining or
- * leaving changes no context value. Views pass a stable ref callback: when
- * its identity changes, React calls the old cleanup and then the new
- * callback, and the view goes last.
+ * leaving changes no context value.
+ *
+ * A removal takes the element out of the list at once, and out of the
+ * registry (and the documents) a microtask later. React detaches and attaches
+ * an element in one commit when a ref callback's identity changes (an inline
+ * callback), in StrictMode and on a move; the element registered again before
+ * the microtask keeps its place, and nothing renders. Settling the documents
+ * at once would render the provider twice per such commit (out to the page's
+ * document and back, for a view in an iframe), and endlessly where the view
+ * renders with the provider.
  */
 export function useScrollFollow(initialAutomaticScroll: boolean): ScrollFollow {
   const elementsRef = useRef<Set<HTMLElement>>(new Set());
+  // Removed, not yet settled: out of the list, still in `elementsRef`.
+  const leavingRef = useRef<Set<HTMLElement>>(new Set());
+  const settleQueuedRef = useRef(false);
   const listRef = useRef<readonly HTMLElement[] | null>(null);
   const numbersRef = useRef<WeakMap<HTMLElement, number>>(new WeakMap());
   const lastNumberRef = useRef(0);
@@ -83,19 +93,33 @@ export function useScrollFollow(initialAutomaticScroll: boolean): ScrollFollow {
   const [isAutomaticScroll, setIsAutomaticScroll] = useState(initialAutomaticScroll);
   const isAutomaticScrollRef = useRef<boolean>(initialAutomaticScroll);
 
-  // Set state only when the documents differ: a functional update that
-  // returns the same value still renders the provider once.
+  const getScrollContainers = useCallback(() => {
+    if (!listRef.current) {
+      const leaving = leavingRef.current;
+      listRef.current = Object.freeze(
+        [...elementsRef.current].filter((element) => !leaving.has(element))
+      );
+    }
+    return listRef.current;
+  }, []);
+
+  // Of the listed elements (not those leaving). Set state only when the
+  // documents differ: a functional update that returns the same value still
+  // renders the provider once.
   const updateDocuments = useCallback(() => {
-    const next = documentsOf(elementsRef.current);
+    const next = documentsOf(getScrollContainers());
     if (sameDocuments(next, documentsRef.current)) return;
     documentsRef.current = next;
     setContainerDocuments(next);
-  }, []);
+  }, [getScrollContainers]);
 
-  const getScrollContainers = useCallback(() => {
-    if (!listRef.current) listRef.current = Object.freeze([...elementsRef.current]);
-    return listRef.current;
-  }, []);
+  const settleRemovals = useCallback(() => {
+    settleQueuedRef.current = false;
+    if (leavingRef.current.size === 0) return;
+    for (const element of leavingRef.current) elementsRef.current.delete(element);
+    leavingRef.current.clear();
+    updateDocuments();
+  }, [updateDocuments]);
 
   const registerScrollContainer = useCallback(
     (element: HTMLElement | null) => {
@@ -104,18 +128,23 @@ export function useScrollFollow(initialAutomaticScroll: boolean): ScrollFollow {
         lastNumberRef.current += 1;
         numbersRef.current.set(element, lastNumberRef.current);
       }
-      if (!elementsRef.current.has(element)) {
+      if (leavingRef.current.delete(element)) {
+        listRef.current = null;
+      } else if (!elementsRef.current.has(element)) {
         elementsRef.current.add(element);
         listRef.current = null;
         updateDocuments();
       }
       return () => {
-        if (!elementsRef.current.delete(element)) return;
+        if (!elementsRef.current.has(element) || leavingRef.current.has(element)) return;
+        leavingRef.current.add(element);
         listRef.current = null;
-        updateDocuments();
+        if (settleQueuedRef.current) return;
+        settleQueuedRef.current = true;
+        queueMicrotask(settleRemovals);
       };
     },
-    [updateDocuments]
+    [updateDocuments, settleRemovals]
   );
 
   const getViewNumber = useCallback(
@@ -124,7 +153,10 @@ export function useScrollFollow(initialAutomaticScroll: boolean): ScrollFollow {
   );
 
   const forEachScrollContainer = useCallback((visit: (element: HTMLElement) => void) => {
-    elementsRef.current.forEach(visit);
+    const leaving = leavingRef.current;
+    elementsRef.current.forEach((element) => {
+      if (!leaving.has(element)) visit(element);
+    });
   }, []);
 
   const setAutomaticScroll = useCallback((enabled: boolean) => {
