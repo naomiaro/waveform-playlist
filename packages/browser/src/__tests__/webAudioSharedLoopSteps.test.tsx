@@ -177,15 +177,17 @@ describe('WebAudioProvider loop, shared steps', () => {
     await act(async () => {
       await probe.controls.play(0);
     });
+    expect(probe.isPlaying).toBe(true);
     act(() => probe.controls.pause());
     expect(probe.isPlaying).toBe(false);
     act(() => probe.controls.seekTo(4));
-    expect(adapter.getCurrentTime()).not.toBe(4);
+    expect(adapter.getCurrentTime()).toBe(0);
 
     act(() => probe.controls.pause());
 
     expect(probe.currentTime).toBe(4);
     expect(probe.refs.currentTimeRef.current).toBe(4);
+    expect(probe.refs.visualTimeRef.current).toBe(4);
   });
 
   it('calls registered frame callbacks with the raw and the visual time of the frame', async () => {
