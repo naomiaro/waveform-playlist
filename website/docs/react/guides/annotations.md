@@ -62,9 +62,9 @@ function AnnotatedPlaylist() {
 
 The store still holds the annotations and `useAnnotations()` still returns them.
 
-`start` and `end` must be finite numbers (seconds), and no two annotations may have the same `id`. The store checks every annotation it is given, in every build, and throws a `TypeError` for a list that breaks either rule (see [What the store refuses](#what-the-store-refuses)). Convert Aeneas fragments with [`parseAeneas`](#aeneas-format) first.
+`start` and `end` must be finite numbers (seconds), no two annotations may have the same `id`, and the list follows the rules in [What a List Must Be](#what-a-list-must-be) (no overlaps, none ending before it starts, one kind). The store checks every list it is given, in every build, and throws a `TypeError` for one that breaks a rule (see [What the store refuses](#what-the-store-refuses)). Convert Aeneas fragments with [`parseAeneas`](#aeneas-format) first.
 
-Keep the list in time order, without overlaps: see [What a List Must Be](#what-a-list-must-be).
+The store keeps the list in time order: `getAnnotations()` returns it sorted by start, whatever order it was given in.
 
 ## Annotation Structure
 
@@ -84,13 +84,21 @@ interface AnnotationData {
 
 | Rule | Checked by the store |
 |------|----------------------|
-| Every `start` and `end` is a finite number (seconds). | Yes: a `TypeError` (see [What the Store Refuses](#what-the-store-refuses)) |
+| Every `start` and `end` is a finite number (seconds); a `startTick` or `endTick` that is given is a finite number. | Yes: a `TypeError` (see [What the Store Refuses](#what-the-store-refuses)) |
 | No two annotations have the same `id`. | Yes: a `TypeError` |
-| No annotation ends before it starts (a start equal to its end is allowed). | No |
-| The annotations are in time order, by `start`. | No |
-| No two annotations overlap. They may touch: one's `end` equal to the next one's `start`. | No |
+| The annotations are all tick-based (both `startTick` and `endTick` set) or all seconds-based. One tick alone is seconds-based. | Yes: a `TypeError` |
+| No annotation ends before it starts (a start equal to its end is allowed). | Yes: a `TypeError` |
+| No two annotations overlap. They may touch: one's `end` equal to the next one's `start`. | Yes: a `TypeError` |
 
-An edge drag and the boundary keys take an annotation's neighbours from its place in the list, so a list that breaks one of the last three rules gets edits that stop at or move the wrong annotation, or leave one ending before it starts. Sort the list before you give it to the store, and keep it sorted when you insert. An annotation may be shorter than the 0.1 s minimum of an edge drag (loaded that way).
+A tick-based list is judged on its ticks (its seconds are a cache an editor derives from them); a seconds-based list is judged on the clip-time grid, so annotations laid end to end in decimal seconds (an end of `0.1 + 0.2`, the next start `0.3`) touch. Order is not a rule: the store sorts each list it is given by start (by `startTick` in a tick-based list), keeping the given order of annotations that start together. An annotation may be shorter than the 0.1 s minimum of an edge drag (loaded that way).
+
+The library's own edits keep the list valid: an edge drag and the boundary keys stop at a neighbour, or carry it with linked endpoints. An edit of the library whose list would break a rule (Escape putting an edge back where your app added an annotation during the drag, an action button whose action makes two annotations overlap) changes nothing and writes a console warning that names the rule, in every build:
+
+```text
+[waveform-playlist] annotations "x" (3–3.4) and "c" (3–4) overlap; annotations may touch but not overlap. The change is refused.
+```
+
+Your own edits can do the same with `updateAnnotationsIfValid(store, fn)` from `@waveform-playlist/core`: one `update`, unless the list `fn` returns breaks a rule. Then nothing changes and it returns the rule broken (an `AnnotationProblem`; `annotationProblemMessage(problem)` is the sentence above without the prefix); otherwise `null`. A list of the wrong shape (a `start` that is not a number, two annotations with one id) still throws.
 
 ## The Annotation Store
 
@@ -244,11 +252,15 @@ Return `current` to refuse; do not throw. A throw from `beforeChange` reaches th
 
 ### What the Store Refuses
 
-Every list the store is given (the initial list, `set`, what `update`'s function returns, what `beforeChange` returns) is checked: each annotation has a finite numeric `start` and `end`, and no two annotations have the same `id`. A list that fails either check throws a `TypeError` from the call, and the store keeps its value. The store does not check the order of the list, overlaps, or that no annotation ends before it starts (see [What a List Must Be](#what-a-list-must-be)):
+Every list the store is given (the initial list, `set`, what `update`'s function returns, what `beforeChange` returns) is put in time order and checked against the rules in [What a List Must Be](#what-a-list-must-be). A list that breaks one throws a `TypeError` from the call, and the store keeps its value. `beforeChange` gets the proposed list already in time order and checked:
 
 ```text
 [waveform-playlist] Invalid annotations: annotation "f001" needs numeric start and end (got string and string). Parse text formats first, e.g. parseAeneas() from @waveform-playlist/annotations.
+[waveform-playlist] Invalid annotations: annotation "f001" has a startTick or endTick that is not a number.
 [waveform-playlist] Invalid annotations: two annotations have the id "3".
+[waveform-playlist] Invalid annotations: annotation "b" is seconds-based and "a" is tick-based; the annotations of a list are all tick-based (startTick and endTick) or all seconds-based.
+[waveform-playlist] Invalid annotations: annotation "b" ends before it starts (2–1.5).
+[waveform-playlist] Invalid annotations: annotations "a" (0–1.5) and "b" (1–2) overlap; annotations may touch but not overlap.
 ```
 
 The id field of the annotation list writes nothing for a duplicate id and shows the stored id again (see [AnnotationList](#annotationlist)).
@@ -258,6 +270,8 @@ The id field of the annotation list writes nothing for a duplicate id and shows 
 While an edge is dragged, the boxes and the list show the store's current list with the drag's moves on top. A change made elsewhere during the drag (a live feed that adds annotations, a text edit, a `set`) is drawn at once, and each move of the pointer is worked out over that current list: a neighbour your app moved during the drag stops the edge, or is carried by it, from where it is now, and with `linkEndpoints` on an edge dragged into a neighbour still carries it along (see [Linked Endpoints](#linked-endpoints)).
 
 The drag keeps the `start` and `end` of every annotation it has touched, the dragged one and each neighbour it moved, also one moved back to where it was. On release it writes those bounds, found by id in the store's list as it is then; nothing else is written, so an annotation added during the drag stays, and so does any other edit made elsewhere, except to the `start` and `end` of an annotation the drag has touched: those are the drag's.
+
+A write of the drag whose list would break a rule changes nothing and warns (see [What a List Must Be](#what-a-list-must-be)): Escape without `preview`, when your app added an annotation where an edge was, and a release with `preview`, when your app added an annotation under the drag's bounds after the last move. A move cannot break a rule: it is worked out over the current list.
 
 The drag ends and writes nothing more, its preview cleared, when the dragged annotation is removed from the store (a "clear all" included), when the provider is given another store, or when the component that drags unmounts. Without `preview` the moves already written stay.
 
@@ -402,7 +416,7 @@ While `editable` is on, the text and the id of a default row can be edited in pl
 
 #### Action Buttons
 
-An action is called with the annotation, its index, the annotations, and the provider's `{ linkEndpoints, continuousPlay }`. The array and the annotations it holds (with their `lines`) are copies of the store's list as it is when the button is pressed, so the action changes them in place; the list then writes the result to the store. `index` is the annotation's position in that list. Annotations the action did not change keep their objects.
+An action is called with the annotation, its index, the annotations, and the provider's `{ linkEndpoints, continuousPlay }`. The array and the annotations it holds (with their `lines`) are copies of the store's list as it is when the button is pressed, so the action changes them in place; the list then writes the result to the store. `index` is the annotation's position in that list. Annotations the action did not change keep their objects. A result that breaks a rule of a list (an end moved past the next annotation's start, or before its own start) is not written, and a console warning names the rule (see [What a List Must Be](#what-a-list-must-be)); keep an action inside its neighbours, as the example below does.
 
 ```tsx
 import type { AnnotationAction } from '@waveform-playlist/core';
@@ -413,9 +427,17 @@ const annotationActions: AnnotationAction[] = [
     text: '+',
     title: 'Move the end 10 ms later',
     action: (annotation, index, annotations, opts) => {
-      annotation.end += 0.01;
+      // Up to the next annotation's start; with linked endpoints, carrying
+      // that start no further than the next annotation's end.
       const next = annotations[index + 1];
-      if (opts.linkEndpoints && next) next.start += 0.01;
+      const room = !next
+        ? Infinity
+        : opts.linkEndpoints
+          ? next.end - next.start
+          : next.start - annotation.end;
+      const delta = Math.min(0.01, room);
+      annotation.end += delta;
+      if (opts.linkEndpoints && next) next.start += delta;
     },
   },
   {

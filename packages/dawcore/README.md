@@ -663,7 +663,28 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Changes to `@dawcore/components` a page can observe, made by #1066, #1065, #1080 (which adds an attribute and breaks nothing), #823, #1072, #1050, #983, #980, #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+Changes to `@dawcore/components` a page can observe, made by #960, #1066, #1065, #1080 (which adds an attribute and breaks nothing), #823, #1072, #1050, #983, #980, #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+
+### An annotation track's list is one kind, with no overlap; a refused edit warns, and a drag stops at what the page added (#960)
+
+The annotations of a `<daw-annotation-track>` follow three rules: all tick-based (both `start-tick` and `end-tick`) or all seconds-based, none ending before it starts (equal is allowed), and no two overlapping (touching is fine). A tick-based track is judged on its ticks, a seconds-based one on the clip-time grid. Before, nothing checked them, and a tempo change could make a mixed track overlap (the tempo moves only tick-based annotations).
+
+- A declared `<daw-annotation>` that would break a rule does not enter: it is detached (`:state(detached)`), with one warning that names the rule, as an element with a duplicate `id` is. The children are judged in DOM order.
+- A page set of `start`, `end`, `startTick` or `endTick` on a live annotation whose result breaks a rule changes nothing and warns (`… The change is refused.`). To move an annotation, set the far edge first. Making one annotation tick-based (or seconds-based) is refused while the track holds others of the old kind.
+- An edge drag works out each move over the track's current list, as the React editor does: an annotation the page adds in the edge's path during the drag stops the edge (before, the drag ran over its start-time snapshot and could overlap it), and with `link-endpoints` an edge that reaches a separated neighbour carries it. An Escape or a cancel whose put-back edges would overlap an annotation the page added during the drag writes nothing and warns.
+
+**Find:** markup or data with overlapping annotations (overlapping speakers in a transcription), tracks that mix annotations with and without ticks, code that moves an annotation by setting `start` before `end`, and listeners that expect a drag to pass through an annotation added during it.
+
+**Replace with:** one kind per track (split overlapping or mixed annotations into separate `<daw-annotation-track>`s), and the far edge first:
+
+```javascript
+// Before: moving b (2–3) to 4–5 set start first; 4 > 3 now ends before it starts
+annEl.start = 4;
+annEl.end = 5;
+// After
+annEl.end = 5;
+annEl.start = 4;
+```
 
 ### Clip times end at 2^22 seconds, and a tempo that would move a clip there is ignored (#1066)
 

@@ -1027,24 +1027,28 @@ Removed (#812) from `@waveform-playlist/browser/tone`: `useAudioTracks`, `useDyn
 
 ## Annotation Store
 
-*`createAnnotationStore`, `applyAnnotationBounds`, `createAnnotationLookup` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)*
+*`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `applyAnnotationBounds`, `createAnnotationLookup` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)*
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
 ```typescript
 interface AnnotationStore {
-  /** The current annotations. The same array until a change. Never write to
-   *  it: outside production builds it is frozen. */
+  /** The current annotations, in time order (by `startTick` in a tick-based
+   *  list, else by `start`; annotations that start together keep the order
+   *  they were given in). The same array until a change. Never write to it:
+   *  outside production builds it is frozen. */
   getAnnotations(): readonly AnnotationData[];
   /** Be told after every change, with what it was (`renamed` is empty for `set` and `update`).
    *  A store of the app's own may call the listener with nothing: no rename. Returns the
    *  function that unsubscribes. */
   subscribe(listener: (change?: AnnotationStoreChange) => void): () => void;
-  /** Replace the annotations. */
+  /** Replace the annotations. Stored in time order; a list that breaks a rule
+   *  (below) throws a TypeError and changes nothing. */
   set(annotations: readonly AnnotationData[]): void;
   /** `fn` gets the current array and returns the next. Applied before `update`
    *  returns, so the next call's `current` already holds it. Returning
-   *  `current` changes nothing. */
+   *  `current` changes nothing. The list returned is stored in time order and
+   *  checked as `set` checks it. */
   update(fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]): void;
   /** Give the annotation `from` the id `to` (place, times and text kept) and tell subscribers
    *  it was a rename, so the selection follows it. Nothing changes for an unknown `from`, an
@@ -1060,8 +1064,9 @@ interface AnnotationStoreChange {
 }
 
 interface AnnotationStoreOptions {
-  /** The app's rule for every change: gets the proposed list and the current
-   *  one, returns the list to store: `next` to accept, `current` to refuse
+  /** The app's rule for every change: gets the proposed list (in time order,
+   *  checked) and the current one, returns the list to store (put in time
+   *  order and checked too): `next` to accept, `current` to refuse
    *  (nobody is told), or another list to adjust. Not called for the initial
    *  list. A throw from it reaches the caller of `set` / `update`, and the
    *  store keeps its value. */
@@ -1089,6 +1094,36 @@ function applyAnnotationBounds(
   current: readonly AnnotationData[],
   changes: readonly AnnotationBoundsChange[]
 ): readonly AnnotationData[];
+
+/** The first rule an annotation breaks, with the annotation it breaks it against. */
+type AnnotationProblem =
+  | { rule: 'endsBeforeStart'; annotation: AnnotationData }
+  | { rule: 'mixed'; annotation: AnnotationData; other: AnnotationData }
+  | { rule: 'overlap'; annotation: AnnotationData; other: AnnotationData };
+
+/** One `update` of `store`, unless the list `fn` returns breaks a rule of a
+ *  list (one kind, none ending before it starts, no overlap): then nothing
+ *  changes and the rule broken is returned; else null. A list of the wrong
+ *  shape still throws, as a throw from `beforeChange` does. The editors' own
+ *  edits write through it and warn with the problem. */
+function updateAnnotationsIfValid(
+  store: Pick<AnnotationStore, 'update'>,
+  fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]
+): AnnotationProblem | null;
+
+/** Tick-based iff both ticks are set (`null` is unset). */
+function isTickBasedAnnotation(a: { startTick?: number | null; endTick?: number | null }): boolean;
+/** The start an annotation is ordered by: its start tick when tick-based, else its start. */
+function annotationOrderKey(a: Pick<AnnotationData, 'start' | 'end' | 'startTick' | 'endTick'>): number;
+/** The rule `candidate` would break if added to `held` (a list that follows
+ *  the rules), or null. Mixed is reported before an overlap. */
+function annotationEntryProblem(
+  held: readonly AnnotationData[],
+  candidate: AnnotationData
+): AnnotationProblem | null;
+/** The sentence for a problem: which annotations, their times, and the rule
+ *  (`annotations "a" (0–1.5) and "b" (1–2) overlap; annotations may touch but not overlap.`). */
+function annotationProblemMessage(problem: AnnotationProblem): string;
 
 /**
  * Per-frame annotation lookups for a playback loop: the annotation the
@@ -1131,13 +1166,13 @@ function useCreateAnnotationStore(
 function useStoredAnnotations(store: AnnotationStore): readonly AnnotationData[];
 ```
 
-- Validation, in every build: the initial list, `set`, `update`'s result and `beforeChange`'s result. Every annotation needs finite numeric `start` and `end`; ids are unique. Otherwise a `TypeError` (`[waveform-playlist] Invalid annotations: annotation "<id>" needs numeric start and end (got <type> and <type>). …` / `… two annotations have the id "<id>".`) and the store keeps its value.
+- Validation, in every build: the initial list, `set`, `update`'s result and `beforeChange`'s result, each put in time order first. Every annotation needs finite numeric `start` and `end` (and finite ticks, when given); ids are unique; the list is all tick-based (both ticks) or all seconds-based; no annotation ends before it starts (equal is allowed); no two overlap (touching is fine). A tick-based list is judged on its ticks, a seconds-based one on the clip-time grid (an end of `0.1 + 0.2` touches a start of `0.3`). Otherwise a `TypeError` (`[waveform-playlist] Invalid annotations: ` and `annotation "<id>" needs numeric start and end (got <type> and <type>). …`, `two annotations have the id "<id>".`, or the sentence of `annotationProblemMessage`) and the store keeps its value.
+- The library's own edits that would break a rule (Escape or a preview release after the app added an annotation where the drag's bounds go, an `AnnotationList` action button) change nothing and warn, every build: `[waveform-playlist] <annotationProblemMessage> The change is refused.` A drag move is computed over the current list and keeps the rules.
 - In a development build (`process.env.NODE_ENV` is not `'production'`, unset included; with no `process` at all nothing is frozen) the list, each annotation and its `lines` are frozen, including the objects passed in: an array write (`annotations.sort()`) throws in any code, a field assignment throws in strict code (every module). Copy first: `[...list].sort(…)`.
 - Subscribers are told synchronously after a change; one that throws is warned about and the others are still told.
 - Two `update`s in one tick both land, in either order, whoever makes them (an app write, a drag release, a boundary key, a list edit).
 - What the library writes: an edge drag keeps the `start`/`end` of every annotation it touched (also one moved back) and works out each move over the store's current list with them on top (a neighbour moved elsewhere stops the edge, or is carried by it, from where it is now). With the preview, the release writes the touched bounds, by id, onto the store's list as it is then (an annotation added during the drag stays, and so does any other edit made elsewhere, except to the `start` and `end` of an annotation the drag has touched: those are the drag's; Escape writes nothing); without it every move writes them and Escape writes the drag-start bounds back. The drag ends, writing nothing more and clearing its preview, when the dragged annotation is removed (also "clear all"), when the provider is given another store, or on unmount. During a drag with the preview, the boxes and the list show the store's current list with the drag's bounds on top. Boundary keys find the active annotation by id when the key is pressed; a key at a clamp changes nothing and tells nobody. List text, id and action edits find their row by id; a blur with unchanged text tells nobody.
 - `beforeChange` is not called when the proposed list is the current array, nor for a list that fails validation (validation runs first).
-- Not checked by the store, and expected by the edge drag and the boundary keys (which take an annotation's neighbours from its place in the list): annotations in time order by `start`, none overlapping (touching is fine), none ending before it starts.
 - Saving: `store.subscribe(() => save(store.getAnnotations()))`, or `useStoredAnnotations(store)` read in an effect.
 
 ```tsx

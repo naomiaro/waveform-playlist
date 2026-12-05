@@ -13,7 +13,7 @@ Used by nearly every `@waveform-playlist/*` and `@dawcore/*` package (`engine`, 
 - **Peaks generation** — real-time min/max peak extraction during recording
 - **Musical time** — PPQN tick math, bar/beat conversion, time-signature meter detection, grid snapping
 - **Keyboard shortcuts** — a framework-agnostic shortcut matcher shared by the React and Web Components layers
-- **Annotation store** — `createAnnotationStore`, the one owner of a list of annotations that both React providers take as `annotationStore`: `set` / `update` apply at once, `rename(from, to)` gives an annotation a new id and tells subscribers it was a rename (so the selection follows it), every list is checked for finite times and unique ids (not for order, overlaps or an end before its start), and an optional `beforeChange` rule can accept, refuse or adjust each change
+- **Annotation store** — `createAnnotationStore`, the one owner of a list of annotations that both React providers take as `annotationStore`: `set` / `update` apply at once, `rename(from, to)` gives an annotation a new id and tells subscribers it was a rename (so the selection follows it), every list is put in time order and checked for finite times, unique ids, one kind (all tick-based or all seconds-based), no annotation ending before it starts and no overlap (a `TypeError` otherwise; `updateAnnotationsIfValid` returns the rule broken instead of throwing), and an optional `beforeChange` rule can accept, refuse or adjust each change
 - **Spectrogram canvas-ID contract** — canonical build/parse helpers for the `${clipId}-ch${n}-chunk${m}` canvas ID format shared by the worker pool and rendering layers
 - **HTTP range support probing** — detect whether an audio host supports byte-range seeking
 
@@ -82,7 +82,8 @@ parseSpectrogramCanvasId(id);
 | `loadingClipSpan` | `loadingClipSpan`, `LoadingClipSpan` — where a clip still loading lies, in seconds (its length from `duration` or peaks, or unknown) |
 | `keyboard` | `KeyboardShortcut`, `KeyBinding`, `handleKeyboardEvent`, `matchesKeyBinding` |
 | `shortcuts` | `DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS`, `DEFAULT_UNDO_SHORTCUTS`, `bindShortcuts`, `keyBindingOf`, `remapBindings`, `remapUndoBindings` (the built-in key bindings of both editors, and a remap of them); types `PlaybackShortcutMap`, `SplittingShortcutMap`, `UndoShortcutMap`, `ShortcutBindings`, `ShortcutHandler`, `PlaybackShortcutAction`, `SplittingShortcutAction`, `UndoShortcutAction` |
-| `annotations/store` | `createAnnotationStore`, `AnnotationStore`, `AnnotationStoreOptions` |
+| `annotations/store` | `createAnnotationStore`, `updateAnnotationsIfValid`, `AnnotationStore`, `AnnotationStoreOptions` |
+| `annotations/listRules` | `isTickBasedAnnotation`, `annotationOrderKey`, `annotationEntryProblem`, `annotationProblemMessage`, `AnnotationProblem` — the rules a list of annotations follows, shared by the store and dawcore's `<daw-annotation-track>` |
 | `annotations/bounds` | `applyAnnotationBounds`, `AnnotationBoundsChange` — write `start`/`end` onto annotations by id |
 | `annotations/lookup` | `createAnnotationLookup`, `AnnotationLookup` — per-frame lookups for a playback loop: the annotation the playhead is in (`start <= time < end`, the first in list order) and an annotation by id, cached against the array's identity |
 | `spectrogramCanvasId` | `buildSpectrogramCanvasId`, `parseSpectrogramCanvasId`, `SpectrogramCanvasIdParts`, `SpectrogramCanvasRegistration` |

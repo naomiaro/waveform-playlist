@@ -5265,22 +5265,27 @@ annotationStore?.update((current) =>
 );
 ```
 
-## Invalid annotations throw at the store; duplicate ids are refused
+## Invalid annotations throw at the store: duplicate ids, overlaps, inverted and mixed lists; the store sorts
 
 **Packages:** `@waveform-playlist/core`, `@waveform-playlist/browser`, `@waveform-playlist/annotations`.
 
-The store checks every list it is given, in every build: the initial list, `set`, what `update`'s function returns and what `beforeChange` returns. Each annotation needs a `start` and an `end` that are finite numbers, and no two annotations may have the same `id`. A list that fails throws a `TypeError` from the call, and the store keeps its value:
+The store checks every list it is given, in every build: the initial list, `set`, what `update`'s function returns and what `beforeChange` returns. Each annotation needs a `start` and an `end` that are finite numbers (and ticks that are finite numbers, when given), no two annotations may have the same `id`, the list is all tick-based (both `startTick` and `endTick`) or all seconds-based, no annotation ends before it starts (equal is allowed), and no two overlap (touching is fine). A tick-based list is judged on its ticks. A list that fails throws a `TypeError` from the call, and the store keeps its value:
 
 ```text
 [waveform-playlist] Invalid annotations: annotation "f001" needs numeric start and end (got string and string). Parse text formats first, e.g. parseAeneas() from @waveform-playlist/annotations.
 [waveform-playlist] Invalid annotations: two annotations have the id "3".
+[waveform-playlist] Invalid annotations: annotations "a" (0–1.5) and "b" (1–2) overlap; annotations may touch but not overlap.
 ```
 
-Before, a development build checked only the first annotation, logged a console error and showed no annotations; a production build checked nothing; and two annotations with one id were accepted, by the provider and by the id field of the list. Now a throw from the `useCreateAnnotationStore` initializer is a render error, caught by the nearest error boundary above the component that calls the hook; a throw from `set` or `update` is that call's exception, in your handler or effect. An action button whose `action` leaves an invalid list throws out of the click.
+Before, a development build checked only the first annotation, logged a console error and showed no annotations; a production build checked nothing; and two annotations with one id, two that overlap, one ending before it starts, or a list out of order were accepted, by the provider and by the id field of the list. On such a list an edge drag or a boundary key could stop at or move the wrong annotation. Now a throw from the `useCreateAnnotationStore` initializer is a render error, caught by the nearest error boundary above the component that calls the hook; a throw from `set` or `update` is that call's exception, in your handler or effect.
+
+The store keeps the list in time order: `getAnnotations()`, `useAnnotations().annotations`, the list's rows and the `annotations` an action gets are sorted by start (by `startTick` in a tick-based list), whatever order the app gave; annotations that start together keep the given order. An app that showed its annotations in its own order sorts a copy for display.
+
+The library's own edits that would break a rule change nothing and write a console warning (`[waveform-playlist] annotations "x" (3–3.4) and "c" (3–4) overlap; annotations may touch but not overlap. The change is refused.`): an action button whose `action` returns such a list, Escape on an edge drag that would put an edge back over an annotation the app added during the drag, and a preview release onto one added after the last move. The same check is `updateAnnotationsIfValid(store, fn)` in core, for an app's own edits: it returns the rule broken instead of throwing.
 
 The id field of the list refuses a duplicate id: nothing is written and the field shows the stored id again.
 
-**Find:** annotations loaded from a file or a server; Aeneas fragments (`begin`/`end` strings) passed without `parseAeneas`; lists that can hold two annotations with one id (ids made from a time or a counter).
+**Find:** annotations loaded from a file or a server; Aeneas fragments (`begin`/`end` strings) passed without `parseAeneas`; lists that can hold two annotations with one id (ids made from a time or a counter); lists that can hold overlapping annotations (a transcription with overlapping speakers) or mix annotations with and without ticks; `action` functions that move an edge; code that reads `getAnnotations()` in an order of its own.
 
 **Replace with:** parse first, give every annotation its own id, and catch the throw where the list comes from outside your code:
 
