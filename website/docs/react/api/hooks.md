@@ -480,9 +480,10 @@ function usePlaybackRate(): PlaybackRateContextValue;
 
 interface PlaybackRateContextValue {
   /** The speed `setPlaybackRate` set last (0.5 to 2), or the provider's `playbackRate`
-   *  prop as given (the provider does not clamp it). */
+   *  prop (not clamped; one that is not a finite number above 0 plays at 1). */
   playbackRate: number;
-  /** Clamped to 0.5–2; NaN is ignored. Stable identity. */
+  /** Clamped to 0.5–2; a value that does not convert to a number (NaN,
+   *  `undefined`) is ignored. Stable identity. */
   setPlaybackRate: (rate: number) => void;
 }
 ```
@@ -825,7 +826,7 @@ interface ActiveAnnotationContextValue {
 | Written by | a click on a box or a list row (`playAnnotation`), the selection keys of `<KeyboardShortcuts annotations>`, `setActiveAnnotationId(id)` from `usePlaybackControls()` | playback only; there is no setter |
 | During playback | does not change | follows the playhead: the annotation it is in, `null` in a gap |
 | Pause | kept | kept |
-| Stop, the end of the audio or the timeline, a play that reaches its own end | kept | `null` |
+| Stop, a play with a length that reaches its end, the end of the audio under `MediaElementProvider` | kept | `null` |
 | `seekTo`, `setSelection` | kept | follows the playhead while playing |
 | New audio under `MediaElementProvider` (another `source` or `waveformData`) | `null` | `null` |
 | The selected annotation leaves the store (removed, its id changed by `set` or `update`, another store) | `null` | not changed |
@@ -866,7 +867,9 @@ function usePlaybackControls(): PlaybackControlsContextValue;
 interface PlaybackControlsContextValue {
   /**
    * Starts playback at `startTime` (default: the cursor). With `playDuration`
-   * it stops by itself after that many seconds of audio. Without it, playback
+   * it stops by itself after that many seconds of audio, and the cursor
+   * returns to where the play began (the selection's start for the
+   * selection), under both providers. Without it, playback
    * under WebAudioProvider runs until it is stopped or paused, past the end of
    * the audio too (the timeline has no end); under MediaElementProvider it
    * stops at the end of the audio. A start that is not a finite number, or a
@@ -1035,7 +1038,7 @@ interface EditorControlsContextValue {
    *  calls it for the length of a take; overdub flows should also call it
    *  eagerly (before `play()`), so the material the take replaces does not
    *  play before the hook's effect has run. Playback runs past the end of
-   *  the audio with or without a session: the timeline has no end. */
+   *  the audio with or without a session: the timeline has no end (#851). */
   setRecordingActive: (active: boolean, recordingTrackId?: string | null) => void;
 }
 ```

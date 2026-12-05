@@ -936,7 +936,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   // onPlaybackEnded hook (Tone, and native since #636) report their
   // endTime self-stop through the engine's `stop` event; this watermark is
   // the fallback check in the _startPlayhead loop for adapters without the
-  // hook, same pattern as the whole-track _duration check.
+  // hook.
   _activePlayEndTime: number | null = null;
   @property({ attribute: false })
   set adapter(value: PlayoutAdapter | null) {
@@ -2705,24 +2705,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // `existed` gate: the MutationObserver fires this for never-registered
     // <daw-track> churn too (element added+removed before its deferred
     // connect) — that must not rewind the user's cursor on an empty timeline.
-    if (existed && this._arrangement.getTracks().length === 0) {
-      if (this._engine) {
-        // The editor rewinds to 0 when the last track goes away — the engine
-        // must follow (engine.removeTrack never touches time), or the next
-        // play() resumes from the stale position while the display shows 0.
-        // Stop first if rolling: an empty timeline has nothing to play, and
-        // without it isPlaying stays true with a dead playhead RAF. Suppress
-        // the stop settle — the final resting position is 0, dispatched by
-        // _stopPlayhead below.
-        if (this._isPlaying) {
-          this._withSeekSuppression(() => this._engine!.stop());
-          // Announce like every other stop path — transport UIs key on
-          // daw-play/daw-stop, and editor.stop() (the usual dispatcher) is
-          // bypassed here.
-          this.dispatchEvent(new CustomEvent('daw-stop', { bubbles: true, composed: true }));
-        }
-        this._engine.seek(0);
-      }
+    // Stopped, the editor rewinds to 0 when the last track goes away, and the
+    // engine follows (engine.removeTrack never touches time), or the next
+    // play() would resume from the stale position while the display shows 0.
+    // Playing, nothing happens: the timeline has no end, so an empty one
+    // plays on until stop() or pause() (#851), as the React editor does.
+    if (existed && !this._isPlaying && this._arrangement.getTracks().length === 0) {
+      this._engine?.seek(0);
       this._currentTime = 0;
       this._stopPlayhead();
     }
@@ -4146,8 +4135,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Fires synchronously from EditorEngine.stop() (see engine CLAUDE.md
     // "Bounded playback" / #608) — reached via EITHER a consumer-initiated
     // stop (editor.stop(), or a seek-adjacent stop+reschedule guarded by
-    // _inSeekTransition — pointer-handler seek, seekTo, splitAtPlayhead,
-    // empty-timeline rewind) OR the engine's OWN bounded-playback
+    // _inSeekTransition — pointer-handler seek, seekTo, splitAtPlayhead)
+    // OR the engine's OWN bounded-playback
     // completion path: an adapter (Tone, native) reports `onPlaybackEnded` for a
     // duration-limited play(start, end) (selection/annotation playback),
     // and the engine calls `this.stop()` internally from a queued
@@ -4906,8 +4895,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
   }
   /** Run `fn` with the stop-settle daw-timeupdate suppressed. Every
-   * stop-adjacent code path that immediately re-positions (seek, split,
-   * empty-timeline rewind) must use this — engine.stop() rewinds to the
+   * stop-adjacent code path that immediately re-positions (seek, split)
+   * must use this — engine.stop() rewinds to the
    * play-start position and the settle would leak a backward-jumping
    * daw-timeupdate to consumers (CLAUDE.md seek-while-playing invariant).
    * The `finally` is load-bearing: a wedged true silently drops every

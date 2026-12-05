@@ -754,14 +754,11 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
           engineRef.current.stop();
         }
         setIsPlaying(false);
-        // The selection finishing returns the cursor to the selection's start,
-        // the same as when the engine ends the play itself (see the stop
-        // mirror): which of the two notices the end first is a race on the
-        // Tone path, and they must not disagree. Other bounded plays leave the
-        // cursor at their end.
-        const endCursor = isSelectionPlayRef.current
-          ? playStartPositionRef.current
-          : playbackEndTimeRef.current;
+        // A play that ends by itself returns the cursor to where it began (the
+        // selection's start for the selection), the same as when the engine
+        // ends the play itself (see the stop mirror): which of the two notices
+        // the end first is a race on the Tone path, and they must not disagree.
+        const endCursor = playStartPositionRef.current;
         setCurrentTimeRefs(endCursor);
         setCurrentTime(endCursor);
         playbackEndTimeRef.current = null; // Clear the end time

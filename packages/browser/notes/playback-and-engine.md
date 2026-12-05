@@ -40,7 +40,7 @@ const selectTrack = useCallback((index: number) => {
 }, []); // Stable function - no dependencies
 ```
 
-**Applied in:** `WaveformRoot` (`selectTrack` reads `tracksRef`), `ClipInteractionProvider` (the track selection on drag start; its modifiers' `getTracks` reads `arrangement.getTracks()`, clips still loading included), and in the provider for `isPlayingRef`, `durationRef`, `trackEffectsRef` and `soundFontCacheRef`. The provider has no `tracksRef`: code that changes tracks (`useClipDragHandlers`, `useClipSplitting`, `useArrangementEditing`) calls the arrangement, and reads `arrangement.getTracks()` when it runs. The effects hooks keep their state in an `EffectsRack` store read at call time (see "Audio Effects Architecture").
+**Applied in:** `WaveformRoot` (`selectTrack` reads `tracksRef`), `ClipInteractionProvider` (the track selection on drag start; its modifiers' `getTracks` reads `arrangement.getTracks()`, clips still loading included), and in the provider for `isPlayingRef`, `trackEffectsRef` and `soundFontCacheRef`. The provider has no `tracksRef`: code that changes tracks (`useClipDragHandlers`, `useClipSplitting`, `useArrangementEditing`) calls the arrangement, and reads `arrangement.getTracks()` when it runs. The effects hooks keep their state in an `EffectsRack` store read at call time (see "Audio Effects Architecture").
 
 ## Smooth Playback Animation Pattern
 
@@ -182,7 +182,7 @@ The provider does not compare `tracks` arrays and has no incremental or full-reb
 
 ## Stop Before Clear
 
-Call `stop()` before removing every track. Removing a track builds no engine and makes no stop call of its own: the adapter disposes the removed track (its sources are stopped) and the transport keeps running. `isPlaying` stays true and the transport rolls on in silence, also when every track is removed: the timeline has no end (`providerOnArrangement.test.tsx`, "removing a track during playback makes one `adapter.removeTrack`, builds no engine and keeps `isPlaying` (#798)", which removes one of two tracks). Use `ClearAllButton` (exported from `@waveform-playlist/browser`), which calls `usePlaybackControls().stop()` and then its `onClearAll` prop; the app's `onClearAll` empties the arrangement (for example `arrangement.setTracks([])`).
+Call `stop()` before removing every track. Removing a track builds no engine and makes no stop call of its own: the adapter disposes the removed track (its sources are stopped) and the transport keeps running. `isPlaying` stays true and the transport rolls on in silence, also when every track is removed: the timeline has no end (`providerOnArrangement.test.tsx`, "removing a track during playback makes one `adapter.removeTrack`, builds no engine and keeps `isPlaying` (#798)", which removes one of two tracks). `<daw-editor>` does the same: removing its last track during playback sends no `daw-stop` and does not rewind; removing it while stopped rewinds to 0. Use `ClearAllButton` (exported from `@waveform-playlist/browser`), which calls `usePlaybackControls().stop()` and then its `onClearAll` prop; the app's `onClearAll` empties the arrangement (for example `arrangement.setTracks([])`).
 
 ## `handleStop` During Recording: Use `pause()` Not `stop()`
 

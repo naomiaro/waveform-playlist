@@ -156,7 +156,9 @@ export interface AnnotationOptionsContextValue {
 export interface PlaybackControlsContextValue {
   /**
    * Starts playback at `startTime` (default: the cursor). With `playDuration`
-   * it stops by itself after that many seconds of audio. Without it, playback
+   * it stops by itself after that many seconds of audio, and the cursor
+   * returns to where the play began (the selection's start for the
+   * selection), under both providers. Without it, playback
    * under WebAudioProvider runs until it is stopped or paused, past the end of
    * the audio too (the timeline has no end); under MediaElementProvider it
    * stops at the end of the audio. A start that is not a finite number, or a
@@ -474,9 +476,10 @@ export interface RecordingTrackContextValue {
 /** The playback speed and its setter (#688). Changes when the speed does. */
 export interface PlaybackRateContextValue {
   /** The speed `setPlaybackRate` set last (0.5 to 2), or the provider's `playbackRate`
-   *  prop as given (the provider does not clamp it). */
+   *  prop (not clamped; one that is not a finite number above 0 plays at 1). */
   playbackRate: number;
-  /** Clamped to 0.5–2; NaN is ignored. Stable identity. */
+  /** Clamped to 0.5–2; a value that does not convert to a number (NaN,
+   *  `undefined`) is ignored. Stable identity. */
   setPlaybackRate: (rate: number) => void;
 }
 

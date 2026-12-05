@@ -26,6 +26,7 @@ import {
   useEditorControls,
   useTimeline,
   useIsPlaying,
+  useCurrentTime,
 } from '../contexts/providerContexts';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
@@ -109,6 +110,7 @@ function createFakeAdapter(): FakeAdapter {
 interface Probe {
   isPlaying: boolean;
   isReady: boolean;
+  currentTime: number;
   play: (startTime?: number, playDuration?: number) => Promise<void>;
   setRecordingActive: (active: boolean, recordingTrackId?: string | null) => void;
 }
@@ -120,9 +122,11 @@ const ProbeChild: React.FC = () => {
   const { play } = usePlaybackControls();
   const { setRecordingActive } = useEditorControls();
   const { isReady } = useTimeline();
+  const { currentTime } = useCurrentTime();
   probe = {
     isPlaying,
     isReady,
+    currentTime,
     play,
     setRecordingActive,
   };
@@ -219,6 +223,24 @@ describe('no stop at the end of the audio (#851)', () => {
       adapter.setNow(1.6);
     });
     await waitFor(() => expect(probe.isPlaying).toBe(false));
+  });
+
+  it('a play with a length that ends by itself returns the cursor to its start', async () => {
+    const adapter = createFakeAdapter();
+    const trackA = makeTrack('track-a', [makeClip(0, 10, 'clip-a')]);
+    mountProvider(adapter, [trackA]);
+    await waitFor(() => expect(probe.isReady).toBe(true));
+
+    await act(async () => {
+      await probe.play(2, 1.5);
+    });
+    await act(async () => {
+      adapter.setNow(3.6);
+    });
+    await waitFor(() => expect(probe.isPlaying).toBe(false));
+    // As the selection and an annotation do, and as the engine's own stop
+    // does: not at the end of the play.
+    expect(probe.currentTime).toBe(2);
   });
 });
 

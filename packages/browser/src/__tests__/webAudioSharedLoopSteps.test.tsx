@@ -123,13 +123,13 @@ const ProbeChild: React.FC = () => {
   return null;
 };
 
-async function mount(automaticScroll = false) {
+async function mount(automaticScroll = false, tracks: ClipTrack[] = TRACKS) {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   const adapter = createFakeAdapter();
   const createAdapter = () => adapter;
   render(
     <TestProvider
-      tracks={TRACKS}
+      tracks={tracks}
       sampleRate={SAMPLE_RATE}
       samplesPerPixel={SAMPLES_PER_PIXEL}
       createAdapter={createAdapter}
@@ -228,6 +228,24 @@ describe('WebAudioProvider loop, shared steps', () => {
     act(() => adapter.setNow(5.013));
     await waitFor(() => expect(probe.refs.currentTimeRef.current).toBe(5.013));
     // (5.013 - 0.25) s * 93.75 px/s = 446.53 px; minus 100.5 = 346.03
+    expect(container.scrollLeft).toBe(346);
+    await act(async () => probe.controls.stop());
+  });
+
+  it('automatic scroll follows the playhead on an empty timeline too (#851)', async () => {
+    const adapter = await mount(true, [
+      { id: 't1', name: 't1', clips: [] } as unknown as ClipTrack,
+    ]);
+    const container = document.createElement('div');
+    Object.defineProperty(container, 'clientWidth', { value: 201 });
+    probe.controls.setScrollContainer(container);
+
+    await act(async () => {
+      await probe.controls.play(0);
+    });
+    act(() => adapter.setNow(5.013));
+    await waitFor(() => expect(probe.refs.currentTimeRef.current).toBe(5.013));
+    // As with audio: (5.013 - 0.25) s * 93.75 px/s - 100.5 = 346.03
     expect(container.scrollLeft).toBe(346);
     await act(async () => probe.controls.stop());
   });

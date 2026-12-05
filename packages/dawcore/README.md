@@ -11,7 +11,7 @@ Framework-agnostic Web Components for multi-track audio editing. Drop `<daw-edit
 - **Keyboard shortcuts** — Play/pause, split, undo/redo via `<daw-keyboard-shortcuts>`
 - **Undo/redo** — Full transaction-based undo with Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z; mixer moves are undo steps too (one per slider drag, click, attribute update or `updateTrack` call). What the page adds (`<daw-track>`, `<daw-clip>`, `addTrack()`, `addClip()`) is not an undo step unless asked (`{ undoable: true }`); a file drop, `loadFiles()` and `loadMidi()` are one step per call (none with `{ undoable: false }`)
 - **File drop** — Drag audio files onto the editor to add tracks (enable with the `file-drop` attribute)
-- **Recording** — Live mic recording with waveform preview (full clip chrome incl. header while capturing), pause/resume, cancelable clip creation; takes land at the playhead and replace overlapped clip content (punch-in), the recorded-over track plays muted during the take, and the end-of-timeline auto-stop is suppressed so takes run past existing audio
+- **Recording** — Live mic recording with waveform preview (full clip chrome incl. header while capturing), pause/resume, cancelable clip creation; takes land at the playhead and replace overlapped clip content (punch-in), the recorded-over track plays muted during the take, and takes run past existing audio (the timeline has no end)
 - **Pre-computed peaks** — Instant waveform rendering from `.dat` files before audio decodes
 - **MIDI tracks** — Declarative or programmatic MIDI clips render as piano-roll. Playback via the Tone.js adapter. See [MIDI Tracks](#midi-tracks).
 - **MIDI file loading** — `editor.loadMidi(urlOrFile)` parses a `.mid` file into piano-roll tracks via the optional `@dawcore/midi` peer
@@ -394,7 +394,7 @@ A recorded take has no `<daw-clip>` element; its engine clip id is the `clipId` 
 
 `daw-recording-clip-add` is not guaranteed after every `daw-recording-complete`: it is skipped when you cancel the complete event, when peak generation for the take fails (`daw-error` with `operation: 'recording-peaks'`), and when the track was removed in the meantime.
 
-During a take the editor shows the live preview with full clip chrome (header label from `RecordingOptions.clipName`, default "Recording…"), mutes the recorded track for the take (punch-in replaces whatever the take overlaps, so the doomed material never plays under the overdub: the track plays muted, its controls and `editor.tracks` show it muted, and an `exportAudio()` during the take leaves it out; the take's mute is not an undo step and does not change the track's own mute, so a mute changed during the take stays after it), and suppresses the end-of-timeline auto-stop so the take can run past existing audio.
+During a take the editor shows the live preview with full clip chrome (header label from `RecordingOptions.clipName`, default "Recording…"), mutes the recorded track for the take (punch-in replaces whatever the take overlaps, so the doomed material never plays under the overdub: the track plays muted, its controls and `editor.tracks` show it muted, and an `exportAudio()` during the take leaves it out; the take's mute is not an undo step and does not change the track's own mute, so a mute changed during the take stays after it). Playback does not stop at the end of the audio, so a take runs past existing audio.
 
 ## Single-Track Player
 
@@ -668,6 +668,7 @@ Changes to `@dawcore/components` a page can observe, made by #851, #960, #1093, 
 `<daw-editor>` has no `indefinite-playback` and no `fill-viewport` attribute, and no `indefinitePlayback` or `fillViewport` property. What they switched on is how every editor behaves now:
 
 - Playback rolls until `stop()` or `pause()`, past the end of the audio and in an editor with no tracks too. It used to stop at the end of the audio, with `daw-stop`, unless `indefinite-playback` was set or a take was recording. A play with an end, `play(start, end)` (a selection, a played annotation with continuous play off), still stops there. `daw-stop` no longer fires at the end of the audio.
+- Removing the last track during playback no longer stops playback: no `daw-stop`, no rewind, playback goes on until `stop()` or `pause()`. Removing it while stopped still moves the cursor to 0.
 - The editor always fills its area: the controls column, the ruler (with `timescale`), the selection and the playhead are drawn with no tracks. Before, an editor with no tracks drew none of them unless one of the two attributes was set (in beats mode it drew the ruler, the selection and the playhead).
 - The timeline is drawn past the audio: one to two visible widths past the further of the visible right edge and the playhead, in steps of one visible width, and in temporal mode at least to the end of the furthest annotation. It grows only beyond the visible right edge, so scrolling right always finds more timeline. Before, it ended with the audio and the annotations, or filled the visible width with `fill-viewport`.
 - Annotation boundary edits (a drag, the boundary keys, `moveStartBoundary` and `moveEndBoundary`) have no end. Before, they stopped at the end of the audio unless `indefinite-playback` was set.
@@ -678,7 +679,7 @@ Changes to `@dawcore/components` a page can observe, made by #851, #960, #1093, 
 grep -rnE --exclude-dir=node_modules "indefinite-playback|fill-viewport|indefinitePlayback|fillViewport|daw-stop" .
 ```
 
-**Replace with:** remove the attributes. A page that wants playback to end with its audio plays a range, which stops at its end:
+**Replace with:** remove the attributes. A page that wants playback to end with its audio plays a range, which stops at its end and returns the cursor to `start`, as the removed stop did:
 
 ```javascript
 // Before: <daw-editor> stopped at the end of the audio by itself

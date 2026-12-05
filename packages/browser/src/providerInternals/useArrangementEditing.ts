@@ -71,19 +71,16 @@ function clearRecordingTracks(arrangement: Arrangement, keep: string | null = nu
 }
 
 /**
- * Recording session state. While active:
- * 1. the animation loop's end-of-audio auto-stop is suppressed, so overdub
- *    playback runs past the end of existing material (#589/#590);
- * 2. the track the take is recording onto is marked in the arrangement
- *    (`setTrackRecording`, #843): punch-in replaces whatever the take
- *    overlaps (#579), so that material must not play under the overdub. The
- *    take's mute is outside the history: the track plays and shows as muted
- *    while `getMixer()` keeps its own mute, which nothing writes, so a mute
- *    changed during the take stays after it. React records onto one track
- *    at a time: marking one clears every other.
+ * Recording session state. While active, the track the take is recording
+ * onto is marked in the arrangement (`setTrackRecording`, #843): punch-in
+ * replaces whatever the take overlaps (#579), so that material must not play
+ * under the overdub. The take's mute is outside the history: the track plays
+ * and shows as muted while `getMixer()` keeps its own mute, which nothing
+ * writes, so a mute changed during the take stays after it. React records
+ * onto one track at a time: marking one clears every other.
  * Called by useRecordingSession for the length of a take; overdub flows also
- * call it eagerly before play(), because a render round-trip loses the race
- * against the first animation frame (play() does nothing before the first
+ * call it eagerly before play(), so the material the take replaces does not
+ * play before the hook's effect has run (play() does nothing before the first
  * ready, so a take started during the first load records without playback).
  * The provider also clears it in its own cleanup (below) when a track is
  * still recording.

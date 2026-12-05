@@ -170,7 +170,7 @@ interface IsPlayingContextValue {
 ```typescript
 /**
  * Where the cursor rests, in seconds: the position playback starts from. It
- * changes on a seek, a pause, a stop (including playback reaching the end) and
+ * changes on a seek, a pause, a stop (including a play with an end reaching it) and
  * a selection whose start moves; it does NOT advance during playback (read
  * `currentTimeRef`, or register a frame callback, for that). Apart from the
  * other values so that a component reading `isPlaying` or a ref is not
@@ -290,7 +290,9 @@ interface AnnotationListProp {
 interface PlaybackControlsContextValue {
   /**
    * Starts playback at `startTime` (default: the cursor). With `playDuration`
-   * it stops by itself after that many seconds of audio. Without it, playback
+   * it stops by itself after that many seconds of audio, and the cursor
+   * returns to where the play began (the selection's start for the
+   * selection), under both providers. Without it, playback
    * under WebAudioProvider runs until it is stopped or paused, past the end of
    * the audio too (the timeline has no end); under MediaElementProvider it
    * stops at the end of the audio. A start that is not a finite number, or a
@@ -549,7 +551,7 @@ interface EditorControlsContextValue {
    *  calls it for the length of a take; overdub flows should also call it
    *  eagerly (before `play()`), so the material the take replaces does not
    *  play before the hook's effect has run. Playback runs past the end of
-   *  the audio with or without a session: the timeline has no end. */
+   *  the audio with or without a session: the timeline has no end (#851). */
   setRecordingActive: (active: boolean, recordingTrackId?: string | null) => void;
 }
 ```
@@ -698,9 +700,10 @@ Each throws under `WebAudioProvider`, also when that provider is nested inside a
 /** The playback speed and its setter (#688). Changes when the speed does. */
 interface PlaybackRateContextValue {
   /** The speed `setPlaybackRate` set last (0.5 to 2), or the provider's `playbackRate`
-   *  prop as given (the provider does not clamp it). */
+   *  prop (not clamped; one that is not a finite number above 0 plays at 1). */
   playbackRate: number;
-  /** Clamped to 0.5–2; NaN is ignored. Stable identity. */
+  /** Clamped to 0.5–2; a value that does not convert to a number (NaN,
+   *  `undefined`) is ignored. Stable identity. */
   setPlaybackRate: (rate: number) => void;
 }
 ```
@@ -1706,7 +1709,9 @@ function useAnnotationKeyboardControls(options: {
   store: AnnotationStore | undefined;
   activeAnnotationId: string | null;
   onActiveAnnotationChange?: (id: string | null) => void; // without it the selection keys are off
-  /** How far an end may be moved, in seconds; `Infinity` for no end (`<KeyboardShortcuts>` passes it, #851). */
+  /** How far an end may be moved, in seconds; `Infinity` for no end
+   *  (`<KeyboardShortcuts annotations>` passes it: the multitrack timeline has
+   *  no end, #851). */
   duration: number;
   linkEndpoints: boolean;
   continuousPlay?: boolean; // default false

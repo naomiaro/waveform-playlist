@@ -15,7 +15,7 @@ Meter levels and recording progress no longer go through React state (#695). The
 - `useRecording` returns `progress` (a `RecordingProgressSource` holding `duration` and `peaks`) instead of `duration` and `peaks`. The deprecated, always-0 `level` and `peakLevel` are removed.
 - `useIntegratedRecording` returns `meter` and `progress` instead of `duration`, `level`, `peakLevel`, `levels`, `peakLevels`, `rmsLevels` and `recordingPeaks`.
 
-**Breaking, `@waveform-playlist/browser`:** the `recordingState` prop of `<Waveform>` and `PlaylistVisualization` takes `progress` instead of `durationSamples` and `peaks`. While a take runs past the end of the timeline, the displayed timeline now grows in 10-second steps instead of every frame.
+**Breaking, `@waveform-playlist/browser`:** the `recordingState` prop of `<Waveform>` and `PlaylistVisualization` takes `progress` instead of `durationSamples` and `peaks`. While a take runs past the end of the audio, the displayed timeline grows in 10-second steps (within the endless width) instead of every frame.
 
 **New:**
 

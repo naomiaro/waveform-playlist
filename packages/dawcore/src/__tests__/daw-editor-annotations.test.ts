@@ -235,7 +235,7 @@ describe('<daw-editor> annotation lanes', () => {
   });
 
   it('a tempo change during a drag cancels it before the sweep', async () => {
-    const editor = await makeEditor(1, { 'indefinite-playback': '' });
+    const editor = await makeEditor(1);
     editor.innerHTML +=
       '<daw-annotation-track id="lane" editable link-endpoints>' +
       '<daw-annotation id="a" start-tick="1920" end-tick="5760">A</daw-annotation>' +
@@ -310,7 +310,6 @@ describe('<daw-editor> annotation lanes', () => {
   it('a bpm set during a drag on an editor without an engine cancels it and sweeps', async () => {
     // No adapter: no engine, so no statechange.
     const editor = document.createElement('daw-editor') as Awaited<ReturnType<typeof makeEditor>>;
-    editor.setAttribute('indefinite-playback', '');
     document.body.appendChild(editor);
     await editor.updateComplete;
     editor.innerHTML +=
@@ -352,7 +351,6 @@ describe('<daw-editor> annotation lanes', () => {
 
   it('a track removed from the editor during a drag on it cancels the drag; later moves write nothing', async () => {
     const editor = document.createElement('daw-editor') as Awaited<ReturnType<typeof makeEditor>>;
-    editor.setAttribute('indefinite-playback', '');
     document.body.appendChild(editor);
     await editor.updateComplete;
     editor.innerHTML +=

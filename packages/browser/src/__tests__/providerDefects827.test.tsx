@@ -320,6 +320,23 @@ describe('the WebAudio provider and a play that throws during a restart', () => 
     );
   });
 
+  it('after a refused restart, a second seek in the same tick only moves the cursor (#870)', async () => {
+    const warn = await mountPlaying();
+    await act(async () => {
+      probe.controls.seekTo(1);
+      // isPlaying has not rendered false yet: the provider must already know
+      // nothing plays, or this seek asks the engine to play again.
+      probe.controls.seekTo(1.2);
+      await Promise.resolve();
+    });
+    const refusals = warn.mock.calls.filter(
+      (call) => call[0] === '[waveform-playlist] Playback failed to start:'
+    );
+    expect(refusals).toHaveLength(1);
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.currentTime).toBe(1.2);
+  });
+
   it('a refused restart while an annotation plays leaves no annotation playing (#870)', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     render(

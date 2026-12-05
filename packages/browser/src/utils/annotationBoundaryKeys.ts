@@ -12,8 +12,8 @@ function unlessUnchanged(
 /**
  * Move the start of `list[index]` by `delta` seconds, as the `[` and `]` keys
  * do. The rules are core's `updateAnnotationBoundaries`, the ones an edge drag
- * follows (#748), except the upper limit: the keys get the end of the audio,
- * a drag the end of the drawn timeline (#801). Clamped to 0 and to the
+ * follows (#748), with the upper limit the caller gives (`Infinity` from
+ * `<KeyboardShortcuts>`: the multitrack timeline has no end). Clamped to 0 and to the
  * minimum duration before the end; with linked endpoints the touching
  * previous end moves with it and stops at that annotation's minimum duration;
  * otherwise the previous annotation's end is a hard stop.

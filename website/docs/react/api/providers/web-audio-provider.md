@@ -219,7 +219,7 @@ Array of zoom levels in samples per pixel.
 Auto-scroll to keep the playhead centered during playback. This is the initial value: afterwards the provider owns the setting, which `usePlaybackControls().setAutomaticScroll()` (or the `AutomaticScrollCheckbox`) changes, and a later change of the prop is not followed. While it is on, a drag on the waveform during playback does not select a range: the press and its release seek to where the press landed.
 
 :::note The timeline has no end (matched with dawcore)
-Playback runs until an explicit `stop()` or `pause()`: past the end of the audio, and on an empty timeline too. A play with a length, `play(start, duration)` (selection playback, a play of an annotation with continuous play off), stops at its end. The multitrack view always fills its scroll container and is drawn one to two container widths ahead of the visible right edge and of the playhead, and automatic scroll follows the playhead on an empty timeline too. `<daw-editor>` behaves the same.
+Playback runs until an explicit `stop()` or `pause()`: past the end of the audio, and on an empty timeline too. A play with a length, `play(start, duration)` (selection playback, a play of an annotation with continuous play off), stops at its end and returns the cursor to where that play started. The multitrack view always fills its scroll container and is drawn one to two container widths ahead of the visible right edge and of the playhead, and automatic scroll follows the playhead on an empty timeline too. Removing the last track during playback does not stop it. `<daw-editor>` plays, stops and draws its timeline by the same rules; it has no automatic scroll.
 :::
 
 #### `sampleRate`

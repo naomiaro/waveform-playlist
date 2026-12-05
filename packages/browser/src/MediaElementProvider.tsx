@@ -526,19 +526,14 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         });
 
         // The audio played to its end. The cursor returns to where playback
-        // started, as on Stop. A bounded play that is not the selection rests
-        // at its own end instead: the loop below does the same when it sees
-        // the end first, and which of the two does is a race.
+        // started, as on Stop, and as when a bounded play reaches its own end
+        // (the loop below): every play that ends by itself rests where it
+        // began, under both providers (#851).
         playout.setOnPlaybackComplete(() => {
           // The element's `ended` also arrives after the loop or `timeupdate`
           // has already ended a range that reaches the end of the audio;
           // that rest stands.
           if (cancelled || !isPlayingRef.current) return;
-          const boundedEnd = playbackEndTimeRef.current;
-          if (boundedEnd !== null && !isSelectionPlayRef.current) {
-            restAt(Math.min(boundedEnd, waveformData.duration));
-            return;
-          }
           restAt(playStartPositionRef.current);
         });
 
@@ -679,11 +674,11 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       }
 
       // A bounded play (`play(start, duration)`, the selection) has reached
-      // its end. The selection returns the cursor to its start; any other
-      // range leaves it at the end.
+      // its end: the cursor returns to where it began (the selection's start
+      // for the selection), as under WebAudioProvider (#851).
       const endTime = playbackEndTimeRef.current;
       if (endTime !== null && time >= endTime) {
-        restAt(isSelectionPlayRef.current ? playStartPositionRef.current : endTime);
+        restAt(playStartPositionRef.current);
         return true;
       }
       return false;

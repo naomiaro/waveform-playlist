@@ -86,6 +86,53 @@ describe('daw-editor: no end of the timeline (#851)', () => {
     editor.remove();
   });
 
+  // A play with an end still stops there. With an adapter that does not
+  // report its own end (no onPlaybackEnded, as this mock), the editor stops
+  // it from inside its frame loop.
+  it('a play with an end stops in the frame that passes it, and fires daw-stop', async () => {
+    const stops: string[] = [];
+    editor.addEventListener('daw-stop', () => stops.push('daw-stop'));
+    await editor.play(0, 1.5);
+    setPosition(1.0);
+    stepFrame();
+    expect(editor.isPlaying).toBe(true);
+    setPosition(1.6);
+    stepFrame();
+    expect(editor.isPlaying).toBe(false);
+    expect(stops).toHaveLength(1);
+  });
+
+  it('asks for no more frames after the in-frame stop of a play with an end', async () => {
+    await editor.play(0, 1.5);
+    setPosition(1.6);
+    stepFrame();
+    expect(editor.isPlaying).toBe(false);
+    // The stopped loop must not have re-queued itself.
+    expect(rafCallbacks).toHaveLength(0);
+  });
+
+  it('dispatches no daw-timeupdate after daw-stop in the frame that stops a play with an end', async () => {
+    // The frame that passes the end calls this.stop() from inside the
+    // playback loop's own getTime() callback (playback-animation-controller.ts).
+    // stop() dispatches its own settle daw-timeupdate as part of daw-stop's
+    // flush; the frame must not dispatch a second, stale one afterwards:
+    // consumers (the annotation lane's and list's "playing" highlight) rely on
+    // daw-stop being the last word for this flush.
+    const events: string[] = [];
+    editor.addEventListener('daw-stop', () => events.push('daw-stop'));
+    editor.addEventListener('daw-timeupdate', () => events.push('daw-timeupdate'));
+    await editor.play(0, 1.5);
+    setPosition(1.0);
+    stepFrame();
+    events.length = 0;
+    setPosition(1.6);
+    stepFrame();
+    expect(editor.isPlaying).toBe(false);
+    const stopIndex = events.indexOf('daw-stop');
+    expect(stopIndex).toBeGreaterThanOrEqual(0);
+    expect(events.slice(stopIndex + 1)).not.toContain('daw-timeupdate');
+  });
+
   it('rolls past the end of the audio until an explicit stop; daw-stop fires on the stop', async () => {
     const stops: string[] = [];
     editor.addEventListener('daw-stop', () => stops.push('daw-stop'));
@@ -107,7 +154,8 @@ describe('daw-editor: no end of the timeline (#851)', () => {
 
   it('asks for a render when the playhead crosses a step of the endless end, not on every frame', async () => {
     // 800 px visible at 1024 samples per pixel and 48000 Hz: one step is
-    // 800 px, 17.0667 s; the end starts two widths out (1600 px).
+    // 800 px, 17.0667 s. The end starts three widths out (2400 px), two past
+    // the visible right edge, and moves when the playhead passes 1600 px.
     (editor as unknown as { _viewport: { containerWidth: number } })._viewport.containerWidth = 800;
     await editor.play();
     const widthOf = () => (editor as unknown as { _totalWidth: number })._totalWidth;

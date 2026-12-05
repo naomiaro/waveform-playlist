@@ -329,7 +329,7 @@ describe('play(start, duration)', () => {
     expect(result).toBeInstanceOf(Promise);
   });
 
-  it('plays the range and stops, leaving the cursor at its end', async () => {
+  it('plays the range and stops, returning the cursor to its start (#851)', async () => {
     const { playout } = await mount();
     await act(async () => {
       await probe.controls.play(2, 3);
@@ -343,8 +343,8 @@ describe('play(start, duration)', () => {
     playout().time = 5.01;
     await runFrame();
     expect(probe.animation.isPlaying).toBe(false);
-    expect(probe.animation.currentTime).toBe(5);
-    expect(playout().getCurrentTime()).toBe(5);
+    expect(probe.animation.currentTime).toBe(2);
+    expect(playout().getCurrentTime()).toBe(2);
     expect(frames.size).toBe(0);
 
     // The end belongs to that play only: the next one runs on.
@@ -672,16 +672,19 @@ describe('Play before the player exists is queued', () => {
     expect(probe.animation.currentTime).toBe(3);
   });
 
-  it('a queued range keeps its end', async () => {
+  it('a queued range keeps its end, and returns to its start there', async () => {
     const { playout, deliver } = await mount({ holdPlayer: true });
     await act(async () => {
       await probe.controls.play(1, 2);
     });
     await deliver();
+    playout().time = 2.9;
+    await runFrame();
+    expect(probe.animation.isPlaying).toBe(true);
     playout().time = 3;
     await runFrame();
     expect(probe.animation.isPlaying).toBe(false);
-    expect(probe.animation.currentTime).toBe(3);
+    expect(probe.animation.currentTime).toBe(1);
   });
 
   it.each(['stop', 'pause'] as const)('%s cancels it', async (action) => {
@@ -765,7 +768,7 @@ describe('ends of playback, the cases a mutation run found untested', () => {
     expect(probe.animation.currentTime).toBe(5);
   });
 
-  it('a range that runs past the end of the audio rests at the end of the audio', async () => {
+  it('a range that runs past the end of the audio returns to its start when the audio ends', async () => {
     const { playout } = await mount();
     await act(async () => {
       await probe.controls.play(6, 5);
@@ -775,7 +778,7 @@ describe('ends of playback, the cases a mutation run found untested', () => {
 
     await act(async () => playout().complete?.());
     expect(probe.animation.isPlaying).toBe(false);
-    expect(probe.animation.currentTime).toBe(SECONDS);
+    expect(probe.animation.currentTime).toBe(6);
   });
 
   it('Stop clears the playing annotation and keeps the selection (#1080)', async () => {
@@ -828,11 +831,12 @@ describe('ends of playback, the cases a mutation run found untested', () => {
 
 describe('what counts as playing the selection', () => {
   // The selection is 2 to 5. Only a play that starts inside it and ends at
-  // its end returns the cursor to its start; any other range rests at its end.
+  // its end returns the cursor to the selection's start; any other range
+  // returns it to its own start.
   it.each([
-    { name: 'starts before the selection', start: 1, duration: 4, restsAt: 5 },
+    { name: 'starts before the selection', start: 1, duration: 4, restsAt: 1 },
     { name: 'starts at the end of the selection', start: 5, duration: 0, restsAt: 5 },
-    { name: 'ends inside the selection', start: 3, duration: 1, restsAt: 4 },
+    { name: 'ends inside the selection', start: 3, duration: 1, restsAt: 3 },
     { name: 'starts inside and ends at its end', start: 3, duration: 2, restsAt: 2 },
   ])('a play that $name rests at $restsAt', async ({ start, duration, restsAt }) => {
     const { playout } = await mount();
@@ -943,8 +947,8 @@ describe('a hidden tab: no animation frames, the media element still reports its
 
     await act(async () => playout().emit('timeupdate', 5.2));
     expect(probe.animation.isPlaying).toBe(false);
-    expect(probe.animation.currentTime).toBe(5);
-    expect(playout().getCurrentTime()).toBe(5);
+    expect(probe.animation.currentTime).toBe(2);
+    expect(playout().getCurrentTime()).toBe(2);
     expect(frames.size).toBe(0);
   });
 
@@ -1107,7 +1111,7 @@ describe('review round 1 (#782)', () => {
     expect(second.play).toHaveBeenCalledExactlyOnceWith(undefined, 2);
   });
 
-  it('a range that ends at the end of the audio rests at its end: the ended event after it changes nothing', async () => {
+  it('a range that ends at the end of the audio returns to its start: the ended event after it changes nothing', async () => {
     const { playout } = await mount({
       annotationList: { annotations: TO_THE_END, isContinuousPlay: true },
     });
@@ -1124,11 +1128,11 @@ describe('review round 1 (#782)', () => {
       playout().emit('timeupdate', SECONDS);
     });
     expect(probe.animation.isPlaying).toBe(false);
-    expect(probe.animation.currentTime).toBe(SECONDS);
+    expect(probe.animation.currentTime).toBe(6);
     await act(async () => playout().complete?.());
 
-    expect(probe.animation.currentTime).toBe(SECONDS);
-    expect(probe.animation.currentTimeRef.current).toBe(SECONDS);
+    expect(probe.animation.currentTime).toBe(6);
+    expect(probe.animation.currentTimeRef.current).toBe(6);
     expect(probe.state.playingAnnotationId).toBeNull();
   });
 
@@ -1139,11 +1143,13 @@ describe('review round 1 (#782)', () => {
     });
     playout().time = 5;
     await runFrame();
-    expect(probe.animation.currentTime).toBe(5);
+    expect(probe.animation.currentTime).toBe(2);
+    // Moved while stopped: that is the resting place now.
+    await act(async () => probe.controls.seekTo(4));
 
     await act(async () => probe.controls.stop());
-    expect(probe.animation.currentTime).toBe(5);
-    expect(playout().getCurrentTime()).toBe(5);
+    expect(probe.animation.currentTime).toBe(4);
+    expect(playout().getCurrentTime()).toBe(4);
   });
 
   it('Stop after a pause still returns to the play start (a pause is not a rest)', async () => {
