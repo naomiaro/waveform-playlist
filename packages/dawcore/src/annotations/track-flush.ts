@@ -378,15 +378,28 @@ export abstract class TrackFlush {
       const from = linkOwners.get(el);
       const data = from && from !== this.self ? from.peek(el) : null;
       const stash = stashOf(el);
-      if (data) carried.set(el, { data, wasSelected: false });
+      if (data)
+        carried.set(el, { data: this.entryValues(el, data, from ?? null), wasSelected: false });
       else if (stash) {
         // The removal stash: a return to the same track selects again.
         const values = stashValues(el, stash);
         const wasSelected = stash.owner === this.self && values.wasSelected;
-        carried.set(el, { data: values.data, wasSelected });
+        carried.set(el, { data: this.entryValues(el, values.data, null), wasSelected });
       }
     }
     return carried;
+  }
+
+  /**
+   * The values an element that moved here enters with: what its old track holds
+   * (`from`; null for a stash). A hook for what the old track still keeps for it.
+   */
+  protected entryValues(
+    _el: AnnotationChild,
+    data: AnnotationData,
+    _from: TrackAnnotations | null
+  ): AnnotationData {
+    return data;
   }
 
   /** The removal stash: a removal a read applies keeps the values until the judgement. */

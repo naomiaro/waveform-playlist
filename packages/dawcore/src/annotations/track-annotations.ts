@@ -8,6 +8,7 @@
  * track owns its annotations".
  */
 import {
+  annotationEntryProblem,
   annotationProblemMessage,
   isTickBasedAnnotation,
   updateAnnotationsIfValid,
@@ -394,6 +395,25 @@ export class TrackAnnotations extends TrackFlush {
       undo?.();
       this.pendingRequests.set(el, pending);
     };
+  }
+
+  /**
+   * A moved element enters with its stored values; when those break a rule here and
+   * its pending sets (in the old track, or handed over here) make it fit, it enters
+   * with them: only the page's state at the end of the task counts. The sets are
+   * then handed over as usual and change nothing more.
+   */
+  protected override entryValues(
+    el: AnnotationChild,
+    data: AnnotationData,
+    from: TrackAnnotations | null
+  ): AnnotationData {
+    const pending = (from ?? this).pendingRequests.get(el);
+    if (!pending) return data;
+    const others = this.store.getAnnotations().filter((a) => a.id !== data.id);
+    if (annotationEntryProblem(others, data) === null) return data;
+    const withSets = applyRequest(data, pending);
+    return annotationEntryProblem(others, withSets) === null ? withSets : data;
   }
 
   /** Sets handed over by a move (the element is not linked here yet, so it has none here). */

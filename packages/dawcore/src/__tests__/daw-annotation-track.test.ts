@@ -860,6 +860,44 @@ describe('<daw-annotation-track>: page sets on live annotations are judged toget
     other.remove();
   });
 
+  it('a set that makes a move fit lets the annotation enter, in either order', async () => {
+    const results: unknown[] = [];
+    for (const order of ['set, then move', 'move, then set']) {
+      document.body.innerHTML = '';
+      warn.mockClear();
+      host = make(
+        '<daw-annotation id="a" start="0" end="1">A</daw-annotation>' +
+          '<daw-annotation id="b" start="1" end="2">B</daw-annotation>'
+      );
+      const other = make('<daw-annotation id="x" start="1.5" end="3">X</daw-annotation>');
+      await flush();
+      const b = host.querySelector('#b') as Probe;
+      if (order === 'set, then move') {
+        b.end = 1.25; // b's stored 1–2 overlaps x; 1–1.25 fits
+        other.appendChild(b);
+      } else {
+        other.appendChild(b);
+        b.end = 1.25;
+      }
+      await flush();
+      await flush();
+      results.push([
+        order,
+        other.annotations.map((x) => [x.id, x.start, x.end]),
+        warn.mock.calls.length,
+      ]);
+    }
+    const expected = (order: string) => [
+      order,
+      [
+        ['b', 1, 1.25],
+        ['x', 1.5, 3],
+      ],
+      0,
+    ];
+    expect(results).toEqual([expected('set, then move'), expected('move, then set')]);
+  });
+
   it('a key edit on the old track while a move waits does not judge the moving element there', async () => {
     const other = make('<daw-annotation id="b" start="5" end="6">B1</daw-annotation>');
     host.editable = true;
