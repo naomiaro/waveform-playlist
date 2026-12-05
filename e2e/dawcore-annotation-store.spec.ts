@@ -323,7 +323,8 @@ test.describe('dawcore annotation store', { tag: ['@webcomponents', '@annotation
         told += 1;
       });
       to.moveBefore(chorus, null);
-      // Before any read: the move was taken over at connectedMoveCallback.
+      // Before any read, taken over at connectedMoveCallback: the entry with its
+      // stored values, then the set made before the move, judged as a set there.
       const toldAtMove = told;
       return {
         toldAtMove,
@@ -335,7 +336,7 @@ test.describe('dawcore annotation store', { tag: ['@webcomponents', '@annotation
       };
     });
     expect(result).toEqual({
-      toldAtMove: 1,
+      toldAtMove: 2,
       moved: { id: expect.any(String), start: 13, end: 20, lines: ['Chorus, moved'] },
       leftInFrom: false,
       otherIds: ['o1'],
