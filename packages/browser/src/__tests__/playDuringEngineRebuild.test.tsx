@@ -144,7 +144,6 @@ function Harness({ effects }: { effects: EffectsFunction }) {
       arrangement={arrangement}
       effects={effects}
       sampleRate={SAMPLE_RATE}
-      indefinitePlayback
       annotationStore={ANNOTATION_STORE}
       createAdapter={() => {
         const adapter = createFakeAdapter();

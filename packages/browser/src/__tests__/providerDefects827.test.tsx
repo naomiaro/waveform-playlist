@@ -134,8 +134,9 @@ describe('the MediaElement provider and a NaN time or speed', () => {
   });
 
   it('a seek to Infinity still means the end of the audio', async () => {
-    // Fast Forward asks for Infinity, which is a position (the end), not a
-    // broken number: it must be clamped to the duration, not ignored.
+    // Under this provider Infinity is a position (the end of the audio), not a
+    // broken number: it is clamped to the duration, not ignored. The WebAudio
+    // provider, whose timeline has no end, ignores it (#851).
     render(ui());
     await waitFor(() => expect(mediaElement.created[0]?.seekTo).toBeDefined());
 
@@ -182,12 +183,7 @@ describe('the WebAudio provider and a play that throws during a restart', () => 
 
     const arrangement = testArrangement([track('t1', [clip('c1', 0, 2)])]);
     render(
-      <TestProvider
-        arrangement={arrangement}
-        sampleRate={48000}
-        indefinitePlayback
-        createAdapter={createAdapter}
-      >
+      <TestProvider arrangement={arrangement} sampleRate={48000} createAdapter={createAdapter}>
         <Probe />
       </TestProvider>
     );

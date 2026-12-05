@@ -156,15 +156,21 @@ export interface AnnotationOptionsContextValue {
 export interface PlaybackControlsContextValue {
   /**
    * Starts playback at `startTime` (default: the cursor). With `playDuration`
-   * it stops by itself after that many seconds of audio.
+   * it stops by itself after that many seconds of audio. Without it, playback
+   * under WebAudioProvider runs until it is stopped or paused, past the end of
+   * the audio too (the timeline has no end); under MediaElementProvider it
+   * stops at the end of the audio. A start that is not a finite number, or a
+   * `playDuration` that leaves the end NaN, plays nothing.
    */
   play: (startTime?: number, playDuration?: number) => Promise<void>;
   pause: () => void;
   /** Ends playback and returns the cursor to where playback started. */
   stop: () => void;
-  /** Moves the cursor, held between 0 and the end of the audio. Under WebAudioProvider a
-   *  finite time past the end is kept with `indefinitePlayback` or during a recording
-   *  session. During playback, playback restarts there. */
+  /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
+   *  from 0 on is kept, past the end of the audio included, and a time that is not a
+   *  finite number (NaN, an infinity) changes nothing. Under MediaElementProvider it is
+   *  held between 0 and the length of the audio (an infinity is its end), and NaN changes
+   *  nothing. During playback, playback restarts there. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
@@ -240,13 +246,6 @@ export interface AudioSettingsContextValue {
    * MediaElement provider.
    */
   mono: boolean;
-  /**
-   * Whether playback continues past the end of the audio instead of stopping
-   * there. On the provider because its animation loop and `seekTo` follow it;
-   * the multitrack root also draws the timeline as wide as its container
-   * then. Always false under the MediaElement provider.
-   */
-  indefinitePlayback: boolean;
 }
 
 /**
@@ -640,7 +639,7 @@ export const usePlaybackControls = () =>
   useSlot(PlaybackControlsContext, 'usePlaybackControls', EITHER);
 
 /**
- * `{ sampleRate, mono, indefinitePlayback }`: what the provider was
+ * `{ sampleRate, mono }`: what the provider was
  * configured with that a view also reads. Re-renders on a prop change.
  */
 export const useAudioSettings = () => useSlot(AudioSettingsContext, 'useAudioSettings', EITHER);
@@ -739,6 +738,20 @@ export const useMediaElementTrack = () =>
  */
 export const useWebAudioProviderOnly = (hookName: string): void => {
   useSlot(EditorControlsContext, hookName, WEB_AUDIO);
+};
+
+/**
+ * INTERNAL (not exported from the package): the end of the loaded audio
+ * under either provider (`useTimeline().duration` or
+ * `useMediaElementTrack().duration`), 0 with no provider above. Where Fast
+ * Forward goes.
+ */
+export const useAudioEnd = (): number => {
+  const timeline = use(TimelineContext);
+  const track = use(MediaElementTrackContext);
+  if (timeline && timeline !== BLOCKED) return timeline.duration;
+  if (track && track !== BLOCKED) return track.duration;
+  return 0;
 };
 
 /**

@@ -64,10 +64,9 @@ export class DawRulerElement extends LitElement {
       });
       this._tickData = null;
     } else if (this.duration > 0 || this.totalWidth > 0) {
-      // Cover the larger of natural duration and viewport-floored width.
-      // When indefinite-playback is set, totalWidth can exceed the natural
-      // duration's width — use that to keep ruler ticks across the full
-      // visible area instead of only the audible portion.
+      // Cover the larger of the natural duration and the drawn width: the
+      // timeline is drawn past the audio (#851), and the ticks run across
+      // all of it, not only the audible portion.
       const widthDerivedDuration = (this.totalWidth * this.samplesPerPixel) / this.sampleRate;
       const effectiveDuration = Math.max(this.duration, widthDerivedDuration);
       this._musicalTickData = null;

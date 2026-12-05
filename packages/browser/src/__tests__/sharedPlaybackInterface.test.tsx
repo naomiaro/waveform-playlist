@@ -54,6 +54,7 @@ import {
   LoopButton,
 } from '../components/PlaybackControls';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts';
+import { resetPlaybackRateWarnings } from '../utils/playbackRateProp';
 import { usePlaybackShortcuts } from '../hooks/usePlaybackShortcuts';
 import {
   AudioPosition,
@@ -228,7 +229,7 @@ const SHARED_FIELDS: Record<keyof typeof SHARED, string[]> = {
     'stop',
   ],
   refs: ['currentTimeRef', 'registerFrameCallback', 'unregisterFrameCallback', 'visualTimeRef'],
-  view: ['indefinitePlayback', 'mono', 'sampleRate'],
+  view: ['mono', 'sampleRate'],
   settings: ['isAutomaticScroll', 'timeFormat'],
   zoom: ['canZoomIn', 'canZoomOut', 'samplesPerPixel'],
 };
@@ -348,17 +349,12 @@ const installTimerFrames = () => {
   globalThis.cancelAnimationFrame = (id: number) => clearTimeout(id);
 };
 
-const webAudio = (
-  children: React.ReactNode,
-  adapter = createFakeAdapter(),
-  props: { indefinitePlayback?: boolean } = {}
-) => (
+const webAudio = (children: React.ReactNode, adapter = createFakeAdapter()) => (
   <TestProvider
     tracks={WEB_AUDIO_TRACKS}
     sampleRate={48000}
     samplesPerPixel={1024}
     createAdapter={() => adapter}
-    {...props}
   >
     {children}
   </TestProvider>
@@ -386,7 +382,6 @@ describe('the shared hooks under MediaElementProvider', () => {
     const readers = makeReaders(SHARED);
     await mountMediaElement(readers.children);
     expect(readers.values.view.mono).toBe(false);
-    expect(readers.values.view.indefinitePlayback).toBe(false);
     expect(readers.values.view.sampleRate).toBe(SAMPLE_RATE);
     expect(readers.values.zoom).toEqual({
       samplesPerPixel: 882,
@@ -1146,8 +1141,8 @@ describe('review fixes', () => {
     }
   });
 
-  describe('seekTo past the end of the audio under WebAudioProvider (4 s of audio)', () => {
-    async function mountWebAudio(props: { indefinitePlayback?: boolean } = {}) {
+  describe('seekTo past the end of the audio under WebAudioProvider (4 s of audio, #851)', () => {
+    async function mountWebAudio() {
       installTimerFrames();
       const readers = makeReaders({
         controls: usePlaybackControls,
@@ -1162,9 +1157,7 @@ describe('review fixes', () => {
             <SkipForwardButton skipAmount={5} />
             <FastForwardButton />
             {readers.children}
-          </>,
-          createFakeAdapter(),
-          props
+          </>
         )
       );
       await waitFor(() => expect(readers.values.timeline.isReady).toBe(true));
@@ -1173,52 +1166,49 @@ describe('review fixes', () => {
     const click = (name: string) =>
       act(() => fireEvent.click(screen.getByRole('button', { name })));
 
-    it('is clamped to the end by default; Skip Forward stops there and Fast Forward goes there', async () => {
+    it('is honoured: Skip Backward from 30 s lands at 25 s, Skip Forward keeps going', async () => {
       const readers = await mountWebAudio();
-      act(() => readers.values.controls.seekTo(30));
-      expect(readers.values.currentTime.currentTime).toBe(4);
-      act(() => readers.values.controls.seekTo(1));
-      click('Skip Forward');
-      expect(readers.values.currentTime.currentTime).toBe(4);
-      const fastForward = screen.getByRole('button', { name: 'Fast Forward' }) as HTMLButtonElement;
-      expect(fastForward.disabled).toBe(false);
-      act(() => readers.values.controls.seekTo(1));
-      click('Fast Forward');
-      expect(readers.values.currentTime.currentTime).toBe(4);
-    });
-
-    it('is honoured with indefinitePlayback, so Skip Backward from 30 s lands at 25 s', async () => {
-      const readers = await mountWebAudio({ indefinitePlayback: true });
       act(() => readers.values.controls.seekTo(30));
       expect(readers.values.currentTime.currentTime).toBe(30);
       click('Skip Backward');
       expect(readers.values.currentTime.currentTime).toBe(25);
-      // There is no finite end: Skip Forward keeps going.
       click('Skip Forward');
       click('Skip Forward');
       expect(readers.values.currentTime.currentTime).toBe(35);
-      // ...and Fast Forward has nowhere to go: the button is disabled.
-      expect(
-        (screen.getByRole('button', { name: 'Fast Forward' }) as HTMLButtonElement).disabled
-      ).toBe(true);
-      // From code, an infinite time still means the end of the audio.
-      act(() => readers.values.controls.seekTo(Infinity));
-      expect(readers.values.currentTime.currentTime).toBe(4);
       // Never before the start.
       act(() => readers.values.controls.seekTo(-3));
       expect(readers.values.currentTime.currentTime).toBe(0);
     });
 
-    it('is honoured during a recording session, and clamped again after it', async () => {
+    it('Fast Forward goes to the end of the audio, from before it and from past it', async () => {
+      const readers = await mountWebAudio();
+      const fastForward = screen.getByRole('button', { name: 'Fast Forward' }) as HTMLButtonElement;
+      expect(fastForward.disabled).toBe(false);
+      act(() => readers.values.controls.seekTo(1));
+      click('Fast Forward');
+      expect(readers.values.currentTime.currentTime).toBe(4);
+      act(() => readers.values.controls.seekTo(30));
+      click('Fast Forward');
+      expect(readers.values.currentTime.currentTime).toBe(4);
+    });
+
+    it('a time that is not a finite number is ignored, Infinity as NaN', async () => {
+      const readers = await mountWebAudio();
+      act(() => readers.values.controls.seekTo(2));
+      act(() => readers.values.controls.seekTo(Infinity));
+      expect(readers.values.currentTime.currentTime).toBe(2);
+      act(() => readers.values.controls.seekTo(Number.NaN));
+      expect(readers.values.currentTime.currentTime).toBe(2);
+      act(() => readers.values.controls.seekTo(-Infinity));
+      expect(readers.values.currentTime.currentTime).toBe(2);
+    });
+
+    it('a recording session changes nothing about it', async () => {
       const readers = await mountWebAudio();
       act(() => readers.values.editor.setRecordingActive(true));
-      act(() => readers.values.controls.seekTo(30));
-      expect(readers.values.currentTime.currentTime).toBe(30);
-      click('Skip Backward');
-      expect(readers.values.currentTime.currentTime).toBe(25);
       act(() => readers.values.editor.setRecordingActive(false));
       act(() => readers.values.controls.seekTo(30));
-      expect(readers.values.currentTime.currentTime).toBe(4);
+      expect(readers.values.currentTime.currentTime).toBe(30);
     });
   });
 
@@ -1321,7 +1311,9 @@ describe('review fixes', () => {
     expect(fakes[2].rate).toBe(0.75);
   });
 
-  it('a playbackRate that is not a number does not loop the provider', async () => {
+  it('a playbackRate that is not a number plays at 1, with one warning, and does not loop the provider (#954)', async () => {
+    resetPlaybackRateWarnings();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const readers = makeReaders({ rate: usePlaybackRate });
     render(
       <MediaElementProvider
@@ -1332,8 +1324,9 @@ describe('review fixes', () => {
         {readers.children}
       </MediaElementProvider>
     );
-    expect(readers.values.rate.playbackRate).toBeNaN();
+    expect(readers.values.rate.playbackRate).toBe(1);
     expect(readers.renders.rate).toBeLessThan(5);
+    expect(warn.mock.calls.filter(([m]) => String(m).includes('playbackRate NaN'))).toHaveLength(1);
   });
 
   it("a child's effect that sets the speed in the commit of a prop change wins, for select and player", async () => {

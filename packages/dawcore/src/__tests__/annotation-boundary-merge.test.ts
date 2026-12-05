@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import { updateAnnotationBoundaries } from '@waveform-playlist/core';
 import type { AnnotationData } from '@waveform-playlist/core';
 import { mergeBoundaryEdges, edgeChangedIds, tickSpaceData } from '../annotations/boundary-merge';
 import type { EdgeConverters } from '../annotations/boundary-merge';
@@ -32,7 +31,6 @@ const base = {
   draggedId: 'A',
   draggedEdge: 'end' as const,
   convert: converters(960, 120),
-  maxSeconds: Infinity,
 };
 
 describe('edgeChangedIds', () => {
@@ -49,24 +47,6 @@ describe('tickSpaceData', () => {
     expect(tickSpaceData(data)).toEqual({ ...data, start: 24, end: 48 });
   });
 });
-
-/** A seconds-unit run: the snapshot is the store list at drag start. */
-function secondsRun(
-  snapshot: AnnotationData[],
-  index: number,
-  newTime: number,
-  edge: 'start' | 'end',
-  duration = Infinity
-): AnnotationData[] {
-  return updateAnnotationBoundaries({
-    annotationIndex: index,
-    newTime,
-    isDraggingStart: edge === 'start',
-    annotations: snapshot,
-    duration,
-    linkEndpoints: true,
-  });
-}
 
 describe('mergeBoundaryEdges', () => {
   it('keeps a page write to another field and another annotation', () => {
@@ -160,59 +140,13 @@ describe('mergeBoundaryEdges', () => {
     expect(merged[1].start).toBe(merged[0].end);
   });
 
-  it('the timeline clamp takes back only what the rounding added, and the edges still meet', () => {
+  it('an end has no limit but its neighbour: the timeline has no end (#851)', () => {
     const convert = converters(24, 60);
-    const origin = [tk('A', 0, 24, convert), tk('B', 24, 48, convert)];
+    const origin = [tk('A', 0, 24, convert)];
     const args = ticksRunArgs(origin, convert);
-    const results = [
-      { ...args.base[0], end: 24.72 },
-      { ...args.base[1], start: 24.72 },
-    ];
-    const merged = mergeBoundaryEdges({
-      ...args,
-      maxSeconds: 1.035,
-      results,
-    });
-    // The core gives 1.03 s; tick 25 (1.0417 s) is past 1.035, tick 24 (1 s) is not.
-    expect(merged[1].startTick).toBe(24);
-    expect(merged[0].end).toBe(1);
-    expect(merged[0].end).toBe(merged[1].start);
-  });
-
-  it('an annotation past the timeline end keeps the core result, end drag and start drag', () => {
-    const snapshot = [a('A', 12, 13)];
-    const endResults = secondsRun(snapshot, 0, 12.5, 'end', 10);
-    expect(endResults[0].end).toBeCloseTo(12.1);
-    const args = {
-      ...base,
-      current: snapshot,
-      base: snapshot,
-      origin: snapshot,
-      unit: 'seconds' as const,
-      maxSeconds: 10,
-    };
-    expect(mergeBoundaryEdges({ ...args, results: endResults })[0]).toEqual(endResults[0]);
-    const startResults = secondsRun(snapshot, 0, 12.5, 'start', 10);
-    expect(startResults[0].start).toBe(12.5);
-    const merged = mergeBoundaryEdges({ ...args, draggedEdge: 'start', results: startResults });
-    expect(merged[0]).toEqual(a('A', 12.5, 13));
-  });
-
-  it('an annotation past the timeline end meeting its neighbour is not pulled back', () => {
-    const convert = converters(24, 60);
-    const origin = [tk('A', 288, 312, convert), tk('B', 312, 336, convert)];
-    const args = ticksRunArgs(origin, convert);
-    const results = [
-      { ...args.base[0], end: 312.72 },
-      { ...args.base[1], start: 312.72 },
-    ];
-    const merged = mergeBoundaryEdges({
-      ...args,
-      maxSeconds: 10,
-      results,
-    });
-    expect(merged[0].end).toBeGreaterThan(10);
-    expect(merged[0].end).toBe(merged[1].start);
+    const merged = mergeBoundaryEdges({ ...args, results: [{ ...args.base[0], end: 9000.4 }] });
+    expect(merged[0].endTick).toBe(9000);
+    expect(merged[0].end).toBe(convert.ticksToSeconds(9000));
   });
 
   it('the rounded meet never leaves the dragged annotation at zero length', () => {
@@ -293,25 +227,20 @@ describe('mergeBoundaryEdges', () => {
     expect(merged[0].end).toBe(merged[1].start);
   });
 
-  it('a tick that would leave the dragged annotation at zero length goes to the no-fit case: the current pair stays', () => {
-    // ppqn 24 at 10 bpm, timeline end 26.5 s. E is ticks 187-212 (46.75-53 s); an
-    // earlier move left the pair at tick 200. The core gives E's end 187.4 ticks
-    // (46.85 s, its minimum): tick 187 is E's start, tick 188 (47 s) past 46.85.
+  it('an end the core put before the current start finds no tick: the current pair stays', () => {
+    // ppqn 24 at 10 bpm. E is ticks 187-212 at the gesture start; a write in
+    // between moved the pair to E 190-200, F 200-284. The core gives E's end
+    // 187.4 ticks (its minimum over the start list): every tick it tries (187,
+    // 188, 186, 189) is before E's current start.
     const convert = converters(24, 10);
     const origin = [tk('E', 187, 212, convert), tk('F', 212, 284, convert)];
-    const current = [tk('E', 187, 200, convert), tk('F', 200, 284, convert)];
+    const current = [tk('E', 190, 200, convert), tk('F', 200, 284, convert)];
     const args = ticksRunArgs(origin, convert);
     const results = [
       { ...args.base[0], end: 187.4 },
       { ...args.base[1], start: 187.4 },
     ];
-    const merged = mergeBoundaryEdges({
-      ...args,
-      draggedId: 'E',
-      maxSeconds: 26.5,
-      current,
-      results,
-    });
+    const merged = mergeBoundaryEdges({ ...args, draggedId: 'E', current, results });
     expect(merged).toBe(current);
   });
 

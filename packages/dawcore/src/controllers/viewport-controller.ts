@@ -39,6 +39,13 @@ export class ViewportController implements ReactiveController {
     host.addController(this);
   }
 
+  /** The scroll container's scrollLeft at the last update: on attach, on a
+   *  width change, and on a scroll of at least the threshold since the one
+   *  before. 0 before a container is attached. */
+  get scrollLeft(): number {
+    return this._lastScrollLeft;
+  }
+
   /** CSS selector for the scroll container inside the host's Shadow DOM. */
   scrollSelector = '';
 

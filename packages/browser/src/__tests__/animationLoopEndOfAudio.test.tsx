@@ -1,22 +1,18 @@
 // @vitest-environment jsdom
 //
-// End-of-audio playback semantics in the WebAudioProvider animation
-// loop (issues #589 / #590 — semantics matched with dawcore's <daw-editor>):
+// End-of-audio playback in the WebAudioProvider animation loop. The
+// timeline has no end (#851, as dawcore's <daw-editor>):
 //
-// 1. Default: playback auto-stops at the end of the timeline (player style)
-//    and the cursor returns to the play-start position.
-// 2. `indefinitePlayback` opts out — the transport rolls until an explicit
-//    stop/pause (DAW style, = dawcore's `indefinite-playback` attribute).
-// 3. An active recording session suppresses the auto-stop so overdub
-//    playback runs past the end of existing material. Consumers call
-//    setRecordingActive eagerly (before play()) — a render round-trip loses
-//    the race against the first animation frame on an empty timeline.
-// 4. setRecordingActive(active, recordingTrackId) also marks the track in the
+// 1. Playback does not stop at the end of the audio: the transport rolls
+//    until an explicit stop or pause, on an empty timeline too.
+// 2. A recording session changes nothing about that: its end does not stop
+//    playback either.
+// 3. setRecordingActive(active, recordingTrackId) marks the track in the
 //    arrangement as the take's track (#843), which plays it muted (punch-in
 //    replaces its overlapped content — the doomed material must not play
 //    under the take); on release the track plays with its own mute again.
-// 5. Explicit ends still stop: selection playback passes a playDuration and
-//    stops at its end regardless.
+// 4. Explicit ends still stop: selection playback passes a playDuration and
+//    stops at its end.
 //
 // The provider is mounted with an injected fake adapter (createAdapter) whose
 // clock the test controls directly — no Tone.js, no real audio.
@@ -133,18 +129,9 @@ const ProbeChild: React.FC = () => {
   return null;
 };
 
-function mountProvider(
-  adapter: FakeAdapter,
-  tracks: ClipTrack[],
-  opts: { indefinitePlayback?: boolean } = {}
-) {
+function mountProvider(adapter: FakeAdapter, tracks: ClipTrack[]) {
   return render(
-    <TestProvider
-      tracks={tracks}
-      sampleRate={SAMPLE_RATE}
-      createAdapter={() => adapter}
-      indefinitePlayback={opts.indefinitePlayback}
-    >
+    <TestProvider tracks={tracks} sampleRate={SAMPLE_RATE} createAdapter={() => adapter}>
       <ProbeChild />
     </TestProvider>
   );
@@ -152,7 +139,7 @@ function mountProvider(
 
 const settle = (ms = 120) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-describe('end-of-audio auto-stop semantics', () => {
+describe('no stop at the end of the audio (#851)', () => {
   beforeEach(() => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -165,27 +152,10 @@ describe('end-of-audio auto-stop semantics', () => {
     vi.restoreAllMocks();
   });
 
-  it('auto-stops at the end of the timeline by default (player style)', async () => {
+  it('rolls past the end of the audio until an explicit stop', async () => {
     const adapter = createFakeAdapter();
     const trackA = makeTrack('track-a', [makeClip(0, 2, 'clip-a')]);
     mountProvider(adapter, [trackA]);
-    await waitFor(() => expect(probe.isReady).toBe(true));
-
-    await act(async () => {
-      await probe.play(0);
-    });
-    expect(probe.isPlaying).toBe(true);
-
-    await act(async () => {
-      adapter.setNow(2.1);
-    });
-    await waitFor(() => expect(probe.isPlaying).toBe(false));
-  });
-
-  it('indefinitePlayback rolls past the end until explicit stop (DAW style)', async () => {
-    const adapter = createFakeAdapter();
-    const trackA = makeTrack('track-a', [makeClip(0, 2, 'clip-a')]);
-    mountProvider(adapter, [trackA], { indefinitePlayback: true });
     await waitFor(() => expect(probe.isReady).toBe(true));
 
     await act(async () => {
@@ -198,7 +168,22 @@ describe('end-of-audio auto-stop semantics', () => {
     expect(probe.isPlaying).toBe(true);
   });
 
-  it('an active recording session suppresses the auto-stop (overdub past the end)', async () => {
+  it('rolls on an empty timeline (duration 0)', async () => {
+    const adapter = createFakeAdapter();
+    mountProvider(adapter, [makeTrack('track-a', [])]);
+    await waitFor(() => expect(probe.isReady).toBe(true));
+
+    await act(async () => {
+      await probe.play(0);
+    });
+    await act(async () => {
+      adapter.setNow(5);
+      await settle();
+    });
+    expect(probe.isPlaying).toBe(true);
+  });
+
+  it('the end of a recording session past the audio does not stop playback', async () => {
     const adapter = createFakeAdapter();
     const trackA = makeTrack('track-a', [makeClip(0, 2, 'clip-a')]);
     mountProvider(adapter, [trackA]);
@@ -212,39 +197,11 @@ describe('end-of-audio auto-stop semantics', () => {
       adapter.setNow(5);
       await settle();
     });
-    expect(probe.isPlaying).toBe(true);
-
-    // Session ends — the auto-stop applies again on the next frames.
     await act(async () => {
       probe.setRecordingActive(false);
-    });
-    await waitFor(() => expect(probe.isPlaying).toBe(false));
-  });
-
-  it('keeps a recording session alive on an empty timeline (duration 0, first take)', async () => {
-    // The first take records into an empty timeline: play() starts with
-    // duration 0, so the very first frame satisfies time >= duration. The
-    // eager setRecordingActive(true) (called before play, like the recording
-    // example's overdub handler) must keep the transport running.
-    const adapter = createFakeAdapter();
-    const emptyTrack = makeTrack('track-a', []);
-    mountProvider(adapter, [emptyTrack]);
-    await waitFor(() => expect(probe.isReady).toBe(true));
-
-    await act(async () => {
-      probe.setRecordingActive(true, 'track-a');
-      await probe.play(0);
-    });
-    await act(async () => {
-      adapter.setNow(5);
       await settle();
     });
     expect(probe.isPlaying).toBe(true);
-
-    await act(async () => {
-      probe.setRecordingActive(false);
-    });
-    await waitFor(() => expect(probe.isPlaying).toBe(false));
   });
 
   it('still stops at an explicit playDuration end (selection playback)', async () => {

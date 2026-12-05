@@ -65,11 +65,12 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
   height = DEFAULT_ANNOTATION_BOXES_HEIGHT,
 }: WaveformAnnotationBoxesProps) {
   const rowHeight = resolveRowHeight(height);
-  // An edge can be dragged as far as the timeline is drawn, not only as far as
-  // there is audio: annotations may mark what is not recorded yet (chords, a
-  // lyric sheet), on an empty timeline or past the end of a take (maintainer's
-  // choice, #686). Under the MediaElement root the two lengths are the same.
-  const { tracksFullWidth: width, displayDuration } = useWaveformExtent('The annotation boxes');
+  // An edge is not held to the audio: annotations may mark what is not
+  // recorded yet (chords, a lyric sheet), on an empty timeline or past the end
+  // of a take (maintainer's choice, #686). Under the multitrack root it has no
+  // end at all, and the view widens to the furthest annotation (#851); under
+  // the MediaElement root it ends with the audio, as that timeline does.
+  const { tracksFullWidth: width, annotationEdgeEnd } = useWaveformExtent('The annotation boxes');
   const integration = use(AnnotationIntegrationContext);
   const { annotations } = useAnnotations();
   const { editable, linkEndpoints } = useAnnotationOptions();
@@ -88,7 +89,7 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
     preview: annotationPreview,
     samplesPerPixel,
     sampleRate,
-    duration: displayDuration,
+    duration: annotationEdgeEnd,
     linkEndpoints,
   });
 

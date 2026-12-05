@@ -134,7 +134,7 @@ const ProbeChild: React.FC = () => {
 const ANNOTATION_STORE = createAnnotationStore(ANNOTATIONS);
 
 // The row takes its width from the root of the view (#685); there is no root here.
-const EXTENT = { displayDuration: 60, tracksFullWidth: 2000 };
+const EXTENT = { displayDuration: 60, tracksFullWidth: 2000, annotationEdgeEnd: 60 };
 
 type LabelFn = React.ComponentProps<typeof WaveformAnnotationBoxes>['getLabel'];
 

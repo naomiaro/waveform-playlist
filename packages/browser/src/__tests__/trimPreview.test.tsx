@@ -599,7 +599,7 @@ function renderHandlers(
     // An open trim follows changes of the tracks (#859); these never change.
     subscribe: () => () => {},
   };
-  const view = { sampleRate: SAMPLE_RATE, mono: false, indefinitePlayback: false };
+  const view = { sampleRate: SAMPLE_RATE, mono: false };
   const zoom = { samplesPerPixel: SPP, canZoomIn: false, canZoomOut: false };
   const wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     <ArrangementContext value={engine as unknown as Arrangement}>

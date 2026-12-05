@@ -957,7 +957,7 @@ describe('a play of an annotation, the cases a review found untested (#1080)', (
     expect(probe.playingAnnotationId).toBeNull();
   });
 
-  it('the timeline ending inside an annotation clears the playing annotation', async () => {
+  it('playback rolls past the end of the audio inside an annotation, which keeps playing (#851)', async () => {
     const { setNow, annotationStore } = await mount(true);
     await act(async () => {
       annotationStore.update((list) => [...list, { id: 'z', start: 9, end: 11, lines: ['end'] }]);
@@ -970,8 +970,10 @@ describe('a play of an annotation, the cases a review found untested (#1080)', (
     await wait(40);
     await waitFor(() => expect(probe.playingAnnotationId).toBe('z'));
 
+    // The audio ends at 10 s; the timeline does not.
     setNow(10.1);
-    await waitFor(() => expect(probe.isPlaying).toBe(false));
-    expect(probe.playingAnnotationId).toBeNull();
+    await wait(60);
+    expect(probe.isPlaying).toBe(true);
+    expect(probe.playingAnnotationId).toBe('z');
   });
 });

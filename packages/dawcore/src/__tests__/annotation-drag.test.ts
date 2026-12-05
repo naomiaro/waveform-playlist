@@ -13,7 +13,6 @@ function makeHost() {
   return {
     effectiveSampleRate: 48000,
     _renderSpp: 480, // 100px per second — round numbers for assertions
-    _annotationClampDuration: 100,
     seekTo: vi.fn(),
     scaleMode: 'temporal',
     ticksPerPixel: 10,

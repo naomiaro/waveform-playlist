@@ -227,7 +227,7 @@ describe('each hook returns its own group of fields (#768)', () => {
     const keys = (name: HookName) => Object.keys(values[name] as object).sort();
 
     // The options of one view are `<WaveformViewOptions>` (#689), not here.
-    expect(keys('view')).toEqual(['indefinitePlayback', 'mono', 'sampleRate']);
+    expect(keys('view')).toEqual(['mono', 'sampleRate']);
     expect(keys('settings')).toEqual(['isAutomaticScroll', 'timeFormat']);
     expect(keys('zoom')).toEqual(['canZoomIn', 'canZoomOut', 'samplesPerPixel']);
     expect(keys('timeline')).toEqual(['duration', 'isReady', 'peaksDataArray', 'tracks'].sort());

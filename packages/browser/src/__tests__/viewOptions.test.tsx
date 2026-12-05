@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // #689: the options that only affect how a view draws (`waveHeight`,
-// `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`, `fillViewport`)
+// `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`)
 // have one home, `<WaveformViewOptions>`, under both providers. The roots
 // resolve them and publish them once, in ui-components' `WaveformViewInfoContext`.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
@@ -421,7 +421,7 @@ describe('WaveformViewOptions (#689)', () => {
       await act(async () => {});
     });
 
-    it('the six option props left on the provider are ignored, and the audio settings value does not carry them', async () => {
+    it('the option props left on the provider are ignored, and the audio settings value does not carry them', async () => {
       await mount(
         () => (
           <Root>
@@ -436,7 +436,6 @@ describe('WaveformViewOptions (#689)', () => {
           barGap: 9,
           roundedBars: true,
           progressBarWidth: 9,
-          fillViewport: true,
         }
       );
       expect(drawn(seen.view)).toEqual({
@@ -446,7 +445,7 @@ describe('WaveformViewOptions (#689)', () => {
         roundedBars: false,
         progressBarWidth: 1,
       });
-      expect(Object.keys(view).sort()).toEqual(['indefinitePlayback', 'mono', 'sampleRate']);
+      expect(Object.keys(view).sort()).toEqual(['mono', 'sampleRate']);
     });
 
     it('a changed option renders the view and not a reader of the provider value', async () => {
@@ -497,7 +496,7 @@ describe('WaveformViewOptions (#689)', () => {
       };
       const VIEW = <RootLike />;
       const { rerender } = await mount(() => (
-        <WaveformViewOptions waveHeight={70} barWidth={2} fillViewport={false}>
+        <WaveformViewOptions waveHeight={70} barWidth={2}>
           {VIEW}
         </WaveformViewOptions>
       ));
@@ -687,82 +686,29 @@ describe('WaveformViewOptions (#689)', () => {
     expect(new Set(rowHeights())).toEqual(new Set(['45px']));
   });
 
-  it('`fillViewport` extends the multitrack timeline to its container; the MediaElement root ignores it', async () => {
+  it('the multitrack timeline fills its container and runs past it; the MediaElement timeline is as long as its audio (#851)', async () => {
     const width = vi
       .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
       .mockImplementation(function (this: HTMLElement) {
         return this.hasAttribute('data-scroll-container') ? 1200 : 0;
       });
     await mountMultitrack(() => (
-      <WaveformViewOptions fillViewport>
-        <WaveformRoot>
-          <WaveformTracks />
-        </WaveformRoot>
-      </WaveformViewOptions>
-    ));
-    // One second of audio at 1024 samples per pixel is 46 px; the container is 1200.
-    expect(tracksWidth()).toBe('1200px');
-    cleanup();
-    // Inherited through options that say nothing about it, and switched off below.
-    await mountMultitrack(() => (
-      <WaveformViewOptions fillViewport>
-        <WaveformViewOptions waveHeight={50}>
-          <WaveformRoot>
-            <WaveformTracks />
-          </WaveformRoot>
-        </WaveformViewOptions>
-      </WaveformViewOptions>
-    ));
-    expect(tracksWidth()).toBe('1200px');
-    cleanup();
-    await mountMultitrack(() => (
-      <WaveformViewOptions fillViewport>
-        <WaveformViewOptions fillViewport={false}>
-          <WaveformRoot>
-            <WaveformTracks />
-          </WaveformRoot>
-        </WaveformViewOptions>
-      </WaveformViewOptions>
-    ));
-    expect(tracksWidth()).toBe('46px');
-    cleanup();
-    await mountMultitrack(() => (
       <WaveformRoot>
         <WaveformTracks />
       </WaveformRoot>
     ));
-    expect(tracksWidth()).toBe('46px');
+    // One second of audio at 1024 samples per pixel is 46 px; the container is
+    // 1200, so the right edge is one width in and the end is three widths.
+    await waitFor(() => expect(tracksWidth()).toBe('3600px'));
     cleanup();
     await mountMediaElement(() => (
-      <WaveformViewOptions fillViewport>
-        <MediaElementWaveformRoot>
-          <WaveformTracks />
-        </MediaElementWaveformRoot>
-      </WaveformViewOptions>
+      <MediaElementWaveformRoot>
+        <WaveformTracks />
+      </MediaElementWaveformRoot>
     ));
     // Eight seconds at 44100 Hz and 1000 samples per pixel.
     expect(tracksWidth()).toBe('352px');
     width.mockRestore();
-  });
-
-  it('`fillViewport` switched on later widens the timeline', async () => {
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
-      this: HTMLElement
-    ) {
-      return this.hasAttribute('data-scroll-container') ? 1200 : 0;
-    });
-    let fill = false;
-    const { rerender } = await mountMultitrack(() => (
-      <WaveformViewOptions fillViewport={fill}>
-        <WaveformRoot>
-          <WaveformTracks />
-        </WaveformRoot>
-      </WaveformViewOptions>
-    ));
-    expect(tracksWidth()).toBe('46px');
-    fill = true;
-    await act(async () => rerender());
-    expect(tracksWidth()).toBe('1200px');
   });
 
   it('the rows of a multitrack view are laid out with the row height', async () => {
@@ -813,8 +759,8 @@ describe('WaveformViewOptions (#689)', () => {
     expect(labels.map((canvas) => canvas.style.height)).toEqual(['64px']);
   });
 
-  it('the audio settings value follows `mono` and `indefinitePlayback` on the provider', async () => {
-    let props: Record<string, unknown> = { mono: true, indefinitePlayback: false };
+  it('the audio settings value follows `mono` on the provider', async () => {
+    let props: Record<string, unknown> = { mono: true };
     const adapter = createFakeAdapter();
     const createAdapter = () => adapter as unknown as PlayoutAdapter;
     vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -833,31 +779,10 @@ describe('WaveformViewOptions (#689)', () => {
     ready = false;
     const result = render(ui());
     await waitFor(() => expect(ready).toBe(true));
-    expect([view.mono, view.indefinitePlayback]).toEqual([true, false]);
-    props = { mono: true, indefinitePlayback: true };
+    expect(view.mono).toBe(true);
+    props = { mono: false };
     await act(async () => result.rerender(ui()));
-    expect([view.mono, view.indefinitePlayback]).toEqual([true, true]);
-    props = { mono: false, indefinitePlayback: true };
-    await act(async () => result.rerender(ui()));
-    expect([view.mono, view.indefinitePlayback]).toEqual([false, true]);
-  });
-
-  it('`indefinitePlayback` on the provider still implies the filled layout', async () => {
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
-      this: HTMLElement
-    ) {
-      return this.hasAttribute('data-scroll-container') ? 1200 : 0;
-    });
-    await mountMultitrack(
-      () => (
-        <WaveformRoot>
-          <WaveformTracks />
-        </WaveformRoot>
-      ),
-      { indefinitePlayback: true }
-    );
-    expect(tracksWidth()).toBe('1200px');
-    expect(view.indefinitePlayback).toBe(true);
+    expect(view.mono).toBe(false);
   });
 });
 

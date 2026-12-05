@@ -124,7 +124,7 @@ function withPendingSource() {
   const loads = fakeLoads();
   const view = renderWithArrangement(
     [track('A', [clip('a1', 0, 4)]), track('B', [loading('LB', { duration: 2 })])],
-    { children: CHILDREN, loadSource: loads.loadSource, indefinitePlayback: true }
+    { children: CHILDREN, loadSource: loads.loadSource }
   );
   return { loads, view };
 }
@@ -235,7 +235,7 @@ describe('Play before the first ready (#812)', () => {
   });
 
   it('an empty arrangement is ready when its engine is attached and plays', async () => {
-    const view = renderWithArrangement([], { children: CHILDREN, indefinitePlayback: true });
+    const view = renderWithArrangement([], { children: CHILDREN });
     await ready();
     await act(async () => {
       await probe.controls.play(0);
@@ -266,7 +266,6 @@ describe('Play before the first ready (#812)', () => {
       children: CHILDREN,
       loadSource: loads.loadSource,
       effects: effectsA,
-      indefinitePlayback: true,
     });
     await ready();
     // A file is added and stays pending through the rebuild.
@@ -370,7 +369,6 @@ describe('Play before the first ready (#812)', () => {
           <PlayWhenReady />
         </>
       ),
-      indefinitePlayback: true,
     });
     await ready();
     await settle();
@@ -382,7 +380,6 @@ describe('Play before the first ready (#812)', () => {
 
     const fromOnReady = renderWithArrangement([track('A', [clip('a1', 0, 4)])], {
       children: CHILDREN,
-      indefinitePlayback: true,
       onReady: () => void probe.controls.play(0),
     });
     await ready();
@@ -411,7 +408,6 @@ describe('Play before the first ready (#812)', () => {
           <PlayWhenReadyInLayout />
         </>
       ),
-      indefinitePlayback: true,
     });
     await ready();
     await settle();
@@ -434,7 +430,6 @@ describe('Play before the first ready (#812)', () => {
           arrangement={arrangement}
           sampleRate={RATE}
           createAdapter={factory.createAdapter}
-          indefinitePlayback
         >
           <ProbeChild />
         </TestProvider>

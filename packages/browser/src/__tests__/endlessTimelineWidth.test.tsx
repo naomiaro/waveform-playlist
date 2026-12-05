@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
 //
-// With `fillViewport` (or `indefinitePlayback`) the timeline is at least as wide
-// as the scroll container. The container width is tracked with a ResizeObserver:
-// it is known before the first paint and follows a container resize, instead of
-// being read from the DOM during render.
+// The multitrack timeline has no end (#851): it is drawn one to two container
+// widths past the further of the visible right edge and the playhead, in steps
+// of one container width (core's `endlessTimelineEnd`), and never narrower than
+// the audio. The container width is tracked with a ResizeObserver and the right
+// edge with scroll events, never read from the DOM during render.
 import './jsdom-polyfills'; // must be first
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, act, cleanup, waitFor } from '@testing-library/react';
 import React from 'react';
 import { TestProvider } from './helpers/arrangementProvider';
 import { Waveform } from '../components/Waveform';
-import { WaveformViewOptions } from '../components/WaveformViewOptions';
+import { usePlaybackControls } from '../contexts/providerContexts';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
@@ -143,22 +144,35 @@ afterEach(async () => {
 const adapter = createFakeAdapter();
 const createAdapter = () => adapter;
 
-const App: React.FC<{ fillViewport?: boolean; indefinitePlayback?: boolean; tick?: number }> = ({
-  fillViewport = false,
-  indefinitePlayback = false,
-}) => (
+let seekTo: (time: number) => void = () => {};
+const SeekProbe: React.FC = () => {
+  seekTo = usePlaybackControls().seekTo;
+  return null;
+};
+
+const App: React.FC<{ tick?: number }> = () => (
   <TestProvider
     tracks={TRACKS}
     sampleRate={SAMPLE_RATE}
     samplesPerPixel={SAMPLES_PER_PIXEL}
+    zoomLevels={[SAMPLES_PER_PIXEL]}
     createAdapter={createAdapter}
-    indefinitePlayback={indefinitePlayback}
   >
-    <WaveformViewOptions fillViewport={fillViewport}>
-      <Waveform />
-    </WaveformViewOptions>
+    <SeekProbe />
+    <Waveform />
   </TestProvider>
 );
+
+/** One second is 48 px here (1000 samples per pixel at 48000). */
+const secondsAt = (px: number) => (px * SAMPLES_PER_PIXEL) / SAMPLE_RATE;
+
+function scrollTo(container: HTMLElement, scrollLeft: number) {
+  const scroll = container.querySelector('[data-scroll-container]') as HTMLElement;
+  Object.defineProperty(scroll, 'scrollLeft', { configurable: true, value: scrollLeft });
+  act(() => {
+    scroll.dispatchEvent(new Event('scroll'));
+  });
+}
 
 /** Width of the tracks area: the first descendant of the scroll container that sets one. */
 function tracksWidth(container: HTMLElement): string {
@@ -167,43 +181,56 @@ function tracksWidth(container: HTMLElement): string {
   return sized?.style.width ?? '';
 }
 
-describe.each([
-  ['fillViewport', { fillViewport: true }],
-  ['indefinitePlayback', { indefinitePlayback: true }],
-] as const)('timeline width with %s', (_name, flags) => {
-  it('fills the container on the first commit and follows a container resize', async () => {
+describe('the endless timeline width (#851)', () => {
+  it('runs two widths past the visible right edge, and follows a container resize', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     containerWidth = 800;
-    const { container } = render(<App {...flags} />);
-    // No waiting: the width is applied in a layout effect, before the first paint.
-    expect(tracksWidth(container)).toBe('800px');
+    const { container } = render(<App />);
+    // The right edge (800 px) is one width in: the end is three widths.
+    await waitFor(() => expect(tracksWidth(container)).toBe('2400px'));
 
     resizeContainerTo(1200);
-    expect(tracksWidth(container)).toBe('1200px');
+    await waitFor(() => expect(tracksWidth(container)).toBe('3600px'));
 
-    // Narrower than the audio: the audio's own width wins.
+    // Narrower than the audio still runs past it, in steps of the width.
     resizeContainerTo(20);
-    expect(tracksWidth(container)).toBe('48px');
-    await waitFor(() => expect(container.querySelector('[data-waveform-state]')).not.toBeNull());
+    await waitFor(() => expect(tracksWidth(container)).toBe('60px'));
+  });
+
+  it('grows a step when the right edge crosses one, and shrinks back off screen', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    containerWidth = 800;
+    const { container } = render(<App />);
+    await waitFor(() => expect(tracksWidth(container)).toBe('2400px'));
+
+    // Right edge at 1500 px: still in the step that ends at 2400 px.
+    scrollTo(container, 700);
+    expect(tracksWidth(container)).toBe('2400px');
+    // Right edge at 2500 px: floor(2500 / 800) = 3, so five widths.
+    scrollTo(container, 1700);
+    await waitFor(() => expect(tracksWidth(container)).toBe('4000px'));
+    // Back at the start: the part past the screen goes again.
+    scrollTo(container, 0);
+    await waitFor(() => expect(tracksWidth(container)).toBe('2400px'));
+  });
+
+  it('runs past the playhead, also where it rests after a seek past the audio', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    containerWidth = 800;
+    const { container } = render(<App />);
+    await waitFor(() => expect(tracksWidth(container)).toBe('2400px'));
+
+    // The playhead at 1920 px: floor(1920 / 800) = 2, so four widths.
+    act(() => seekTo(secondsAt(1920)));
+    await waitFor(() => expect(tracksWidth(container)).toBe('3200px'));
   });
 
   it('does not read the container width while rendering', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     containerWidth = 800;
-    const { rerender } = render(<App {...flags} />);
+    const { rerender } = render(<App />);
     const readsAfterMount = clientWidthReads;
-    for (let tick = 0; tick < 5; tick++) rerender(<App {...flags} tick={tick} />);
+    for (let tick = 0; tick < 5; tick++) rerender(<App tick={tick} />);
     expect(clientWidthReads).toBe(readsAfterMount);
-  });
-});
-
-describe('timeline width without fillViewport', () => {
-  it('is the audio width and does not observe the container for it', () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    containerWidth = 800;
-    const { container } = render(<App />);
-    expect(tracksWidth(container)).toBe('48px');
-    resizeContainerTo(1200);
-    expect(tracksWidth(container)).toBe('48px');
   });
 });

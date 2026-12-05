@@ -19,6 +19,12 @@ export interface WaveformExtentValue {
   displayDuration: number;
   /** The same length in pixels at the current zoom. */
   tracksFullWidth: number;
+  /**
+   * How far an annotation edge may be moved, in seconds: no end under the
+   * multitrack root (`Infinity`, #851), the length of the audio under the
+   * MediaElement root, whose timeline is as long as its audio.
+   */
+  annotationEdgeEnd: number;
 }
 
 /** What the view needs to know of a track to draw its row. */

@@ -100,7 +100,7 @@ const INTEGRATION = {
 const ANNOTATION_STORE = createAnnotationStore([{ id: 'n1', start: 0, end: 1, lines: ['one'] }]);
 
 // The row takes its width from the root of the view (#685); there is no root here.
-const EXTENT = { displayDuration: 60, tracksFullWidth: 2000 };
+const EXTENT = { displayDuration: 60, tracksFullWidth: 2000, annotationEdgeEnd: 60 };
 
 let isReady = false;
 const ReadyProbe: React.FC = () => {

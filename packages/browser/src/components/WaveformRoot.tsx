@@ -33,6 +33,7 @@ import { getTrackChannelCount } from './visualizationLayout';
 import type { WaveformRow, WaveformRowsValue } from './waveformLayoutContext';
 import { useWaveformFrame, useWaveformParts } from './waveformFrame';
 import { useResolvedViewOptions } from './WaveformViewOptions';
+import { EndlessTimelineTracker, useEndlessTimeline } from './endlessTimeline';
 
 // Default duration in seconds for empty tracks (used for recording workflow)
 const DEFAULT_EMPTY_TRACK_DURATION = 60;
@@ -62,7 +63,10 @@ export interface WaveformRootProps {
  * `isPlaying`), on every change of the timeline, the zoom, the view settings,
  * the reorder preview, the spectrogram integration and the theme, on a
  * recording layout step, on a 10-second step of a trim dragged past the end
- * of the timeline, and whenever the component that composes it renders.
+ * of the timeline, when the endless timeline's end moves a step (one
+ * container width, when the visible right edge or the playhead crosses a
+ * step, #851) or the furthest annotation end moves, and whenever the
+ * component that composes it renders.
  * None of that renders a part by itself: the
  * parts are `children`, whose elements are the same as on the previous render
  * unless the component that composed them rendered too, and each part follows
@@ -72,9 +76,9 @@ export interface WaveformRootProps {
  */
 export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children }) => {
   const { setSelectedTrackId, setCurrentTime } = useEditorControls();
-  const { sampleRate, mono, indefinitePlayback } = useAudioSettings();
+  const { sampleRate, mono } = useAudioSettings();
   const viewOptions = useResolvedViewOptions();
-  const { waveHeight, fillViewport } = viewOptions;
+  const { waveHeight } = viewOptions;
   const { samplesPerPixel } = useZoom();
   const { peaksDataArray, tracks, duration, isReady } = useTimeline();
   const { trackDragPreview } = useTrackReorderPreview();
@@ -135,25 +139,30 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
   // The frame hands over the scroll container (a state setter: stable).
   const [scrollContainerElement, setScrollContainerElement] = useState<HTMLDivElement | null>(null);
 
-  // Fill the visible scroll container when requested — indefinitePlayback
-  // implies it (endless playback needs an endless-looking timeline);
-  // fillViewport requests the layout alone.
-  const fillsContainer = indefinitePlayback || fillViewport;
-
   // The container's width is state, measured in a layout effect (so the first
   // paint already fills it) and kept current by a ResizeObserver. Reading
   // clientWidth in the render body instead forced layout on every render while
   // recording, was 0 on the first render and never followed a container resize.
   const [scrollContainerWidth, setScrollContainerWidth] = useState(0);
   useLayoutEffect(() => {
-    if (!fillsContainer || !scrollContainerElement) return;
+    if (!scrollContainerElement) return;
     const measure = () => setScrollContainerWidth(scrollContainerElement.clientWidth);
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(scrollContainerElement);
     return () => observer.disconnect();
-  }, [fillsContainer, scrollContainerElement]);
+  }, [scrollContainerElement]);
+
+  // The timeline has no end (#851): it is drawn past the audio, one to two
+  // container widths ahead of the visible right edge and of the playhead, and
+  // to the end of the furthest annotation (`useEndlessTimeline`).
+  const endless = useEndlessTimeline(
+    scrollContainerElement,
+    scrollContainerWidth,
+    samplesPerPixel,
+    sampleRate
+  );
 
   // Calculate dimensions. `duration` is derived from `tracks` in the provider,
   // so it is already current in this render. It is the loaded audio; a clip
@@ -165,10 +174,7 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
     placeholdersEndSeconds
   );
 
-  if (fillsContainer) {
-    const minContainerDuration = (scrollContainerWidth * samplesPerPixel) / sampleRate;
-    displayDuration = Math.max(displayDuration, minContainerDuration);
-  }
+  displayDuration = Math.max(displayDuration, endless.endSeconds);
 
   if (recordingProgress) {
     // Grows in steps, not with every frame of the take (#695).
@@ -274,6 +280,7 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
     viewOptions,
     parts,
     displayDuration,
+    annotationEdgeEnd: Infinity,
     rows,
     waveformState: isReady ? 'ready' : 'loading',
     controlsWidth: parts.controlsWidth,
@@ -299,6 +306,7 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
   return (
     <>
       {frame}
+      <EndlessTimelineTracker store={endless.store} />
       {spectrogram?.SettingsModal &&
         typeof document !== 'undefined' &&
         createPortal(

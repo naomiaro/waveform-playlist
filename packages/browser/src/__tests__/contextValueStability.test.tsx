@@ -227,18 +227,6 @@ const ControlsProbeChild: React.FC = () => {
   return null;
 };
 
-// When set, the child below seeks there from a layout effect of the commit in
-// which `duration` changes: before the provider's own effects have run.
-let seekFromLayoutEffect: { target: number } | null = null;
-const LayoutSeekChild: React.FC = () => {
-  const { seekTo } = usePlaybackControls();
-  const { duration } = useTimeline();
-  React.useLayoutEffect(() => {
-    if (seekFromLayoutEffect && duration === 2) seekTo(seekFromLayoutEffect.target);
-  }, [duration, seekTo]);
-  return null;
-};
-
 const TRACKS = [makeTrack('track-1'), makeTrack('track-2')];
 
 // One set of elements for every render of the wrapper, as when a parent passes
@@ -256,7 +244,6 @@ const CHILDREN = (
     <TrimProbeChild />
     <ArrangementProbeChild />
     <RecordingTrackProbeChild />
-    <LayoutSeekChild />
   </>
 );
 
@@ -266,7 +253,6 @@ async function mount({ inlineProps = false } = {}) {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'log').mockImplementation(() => {});
   adapterTime = 0;
-  seekFromLayoutEffect = null;
   const adapter = createFakeAdapter();
   const createAdapter = () => adapter;
   const arrangement = testArrangement(TRACKS);
@@ -816,7 +802,7 @@ describe('the controls value does not follow the timeline length or the time for
     expect(probe.editor).toBe(editorBefore);
   });
 
-  it('a seekTo captured before the timeline grew clamps to the new end', async () => {
+  it('a seekTo captured before the timeline changed seeks past its end: there is none (#851)', async () => {
     const { setTracks } = await mount();
     const { seekTo } = probe.controls;
 
@@ -824,50 +810,14 @@ describe('the controls value does not follow the timeline length or the time for
       setTracks(LONGER_TRACKS);
     });
     await waitFor(() => expect(probe.timeline.duration).toBe(2));
-
-    await act(async () => {
-      seekTo(1.5);
-    });
-    expect(currentTimeProbe.currentTime).toBe(1.5);
 
     await act(async () => {
       seekTo(5);
     });
-    expect(currentTimeProbe.currentTime).toBe(2);
+    expect(currentTimeProbe.currentTime).toBe(5);
   });
 
-  it('a seekTo captured before the timeline shrank clamps to the new end', async () => {
-    const { setTracks } = await mount();
-    await act(async () => {
-      setTracks(LONGER_TRACKS);
-    });
-    await waitFor(() => expect(probe.timeline.duration).toBe(2));
-    const { seekTo } = probe.controls;
-
-    await act(async () => {
-      setTracks(TRACKS);
-    });
-    await waitFor(() => expect(probe.timeline.duration).toBe(1));
-
-    await act(async () => {
-      seekTo(1.5);
-    });
-    expect(currentTimeProbe.currentTime).toBe(1);
-  });
-
-  it('a seekTo called from a layout effect of the commit that brings the new duration clamps to it', async () => {
-    const { setTracks } = await mount();
-    seekFromLayoutEffect = { target: 1.5 };
-
-    await act(async () => {
-      setTracks(LONGER_TRACKS);
-    });
-    await waitFor(() => expect(probe.timeline.duration).toBe(2));
-
-    expect(currentTimeProbe.currentTime).toBe(1.5);
-  });
-
-  it('playback keeps running to the new end when a longer track is appended (no rebuild, no loop restart)', async () => {
+  it('playback keeps running when a longer track is appended (no rebuild, no loop restart)', async () => {
     const { adapter, arrangement } = await mount();
     const addTrack = vi.spyOn(adapter, 'addTrack');
     const setTracksOnAdapter = vi.spyOn(adapter, 'setTracks');
@@ -886,38 +836,11 @@ describe('the controls value does not follow the timeline length or the time for
     expect(setTracksOnAdapter).not.toHaveBeenCalled();
     expect((adapter.play as ReturnType<typeof vi.fn>).mock.calls.length).toBe(playCalls);
 
-    adapterTime = 1.5;
+    // Past the old end and the new one: playback rolls on (#851).
+    adapterTime = 2.1;
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
     });
     expect(probe.isPlaying).toBe(true);
-
-    adapterTime = 2.1;
-    await waitFor(() => expect(probe.isPlaying).toBe(false));
-  });
-
-  it('playback that is running when the timeline grows stops at the new end, not the old one', async () => {
-    const { setTracks } = await mount();
-    await act(async () => {
-      await probe.controls.play(0);
-    });
-    expect(probe.isPlaying).toBe(true);
-
-    await act(async () => {
-      setTracks(LONGER_TRACKS);
-    });
-    await waitFor(() => expect(probe.timeline.duration).toBe(2));
-    await waitFor(() => expect(probe.isPlaying).toBe(true));
-
-    // Past the old end (1 s), before the new one (2 s): several frames pass
-    // and playback is still running.
-    adapterTime = 1.5;
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    });
-    expect(probe.isPlaying).toBe(true);
-
-    adapterTime = 2.1;
-    await waitFor(() => expect(probe.isPlaying).toBe(false));
   });
 });

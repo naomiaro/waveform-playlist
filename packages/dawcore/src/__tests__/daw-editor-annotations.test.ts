@@ -129,8 +129,8 @@ describe('<daw-editor> annotation lanes', () => {
     editor.remove();
   });
 
-  it('extends the temporal-mode timeline width to cover an annotation past the audio, and keeps working with indefinite-playback set', async () => {
-    const editor = await makeEditor(1, { 'indefinite-playback': '' });
+  it('extends the temporal-mode timeline width to cover an annotation past the audio', async () => {
+    const editor = await makeEditor(1);
     const annotationEnd = 1000; // seconds — far past the short MIDI-clip duration
     editor.innerHTML += `<daw-annotation-track><daw-annotation start="0" end="${annotationEnd}">x</daw-annotation></daw-annotation-track>`;
     await flush();

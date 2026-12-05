@@ -20,7 +20,6 @@ import { DRAG_THRESHOLD } from './constants';
 export interface AnnotationDragHost {
   effectiveSampleRate: number;
   _renderSpp: number;
-  _annotationClampDuration: number;
   seekTo(time: number): void;
   scaleMode: string;
   ticksPerPixel: number;
@@ -228,7 +227,6 @@ export class AnnotationDragHandler {
    * kind, #960), and a result over it follows the rules of a list.
    */
   private _move(drag: DragState, edge: 'start' | 'end', deltaPx: number): void {
-    const maxSeconds = this._host._annotationClampDuration;
     const convert = this._convert;
     let moved: readonly string[] = [];
     const problem = trackOwner(drag.track).write(
@@ -250,7 +248,6 @@ export class AnnotationDragHandler {
           draggedEdge: edge,
           unit,
           convert,
-          maxSeconds,
           origin: drag.origin,
         });
       },
@@ -288,14 +285,14 @@ export class AnnotationDragHandler {
         this._host.ppqn
       );
     }
-    const clamp = this._host._annotationClampDuration;
     return updateAnnotationBoundaries(
       {
         annotationIndex: index,
         newTime: newTick,
         isDraggingStart: edge === 'start',
         annotations: [...base],
-        duration: clamp === Infinity ? Infinity : this._host._secondsToTicks(clamp),
+        // The timeline has no end (#851).
+        duration: Infinity,
         linkEndpoints: drag.track.linkEndpoints,
       },
       {
@@ -319,7 +316,7 @@ export class AnnotationDragHandler {
       newTime: drag.edgeStart.seconds + deltaSeconds,
       isDraggingStart: edge === 'start',
       annotations: [...base],
-      duration: this._host._annotationClampDuration,
+      duration: Infinity,
       linkEndpoints: drag.track.linkEndpoints,
     });
   }

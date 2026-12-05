@@ -6,7 +6,7 @@ import {
   useEditorControls,
   useTimeline,
   usePlaybackRefs,
-  useAudioSettings,
+  useAudioEnd,
   useLoop,
   useIsPlaying,
 } from '../contexts/providerContexts';
@@ -67,14 +67,13 @@ export const RewindButton: React.FC<{ className?: string }> = ({ className }) =>
 
 export const FastForwardButton: React.FC<{ className?: string }> = ({ className }) => {
   const { seekTo } = usePlaybackControls();
-  // A provider with `indefinitePlayback` has no end to go to: its transport
-  // runs on past the audio (never set under the MediaElement provider).
-  const { indefinitePlayback } = useAudioSettings();
-  // An infinite time is the end of the audio.
-  const handleClick = () => seekTo(Infinity);
+  // To the end of the loaded audio, under either provider (#851: the
+  // multitrack timeline has no end of its own to go to).
+  const audioEnd = useAudioEnd();
+  const handleClick = () => seekTo(audioEnd);
 
   return (
-    <BaseControlButton onClick={handleClick} disabled={indefinitePlayback} className={className}>
+    <BaseControlButton onClick={handleClick} className={className}>
       Fast Forward
     </BaseControlButton>
   );

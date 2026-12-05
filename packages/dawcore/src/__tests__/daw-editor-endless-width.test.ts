@@ -7,77 +7,94 @@ beforeAll(async () => {
   await import('../elements/daw-ruler');
 });
 
-function setupEditor(opts: { indefinite?: boolean; viewportWidth?: number } = {}) {
+function setupEditor(opts: { viewportWidth?: number } = {}) {
   const editor = document.createElement('daw-editor') as any;
   editor.adapter = { audioContext: { state: 'running', sampleRate: 48000 } };
-  if (opts.indefinite) editor.setAttribute('indefinite-playback', '');
   document.body.appendChild(editor);
   // Stub viewport's containerWidth — bypasses async ResizeObserver attach
   editor._viewport.containerWidth = opts.viewportWidth ?? 800;
   return editor;
 }
 
-describe('indefinite-playback attribute', () => {
-  it('reflects to indefinitePlayback property', () => {
+describe('the removed attributes (#851)', () => {
+  it('indefinite-playback and fill-viewport are no properties of the editor', () => {
     const editor = document.createElement('daw-editor') as any;
-    expect(editor.indefinitePlayback).toBe(false);
-    editor.setAttribute('indefinite-playback', '');
-    expect(editor.indefinitePlayback).toBe(true);
+    expect('indefinitePlayback' in editor).toBe(false);
+    expect('fillViewport' in editor).toBe(false);
   });
 });
 
-describe('_totalWidth viewport floor (temporal mode)', () => {
-  it('returns natural width when indefinite-playback is off', () => {
-    const editor = setupEditor({ indefinite: false, viewportWidth: 800 });
-    editor._duration = 4; // 4s × 48000 / 1024 = 187.5 → 188px
-    expect(editor._totalWidth).toBe(188);
+describe('_totalWidth: the endless timeline (temporal mode, #851)', () => {
+  it('runs two widths past the visible right edge when the audio is shorter', () => {
+    const editor = setupEditor({ viewportWidth: 800 });
+    editor._duration = 4; // natural = 188px; right edge 800 px: three widths
+    expect(editor._totalWidth).toBe(2400);
     editor.remove();
   });
 
-  it('floors at containerWidth when indefinite-playback is on and natural is shorter', () => {
-    const editor = setupEditor({ indefinite: true, viewportWidth: 800 });
-    editor._duration = 4; // natural = 188px, viewport = 800px
-    expect(editor._totalWidth).toBe(800);
-    editor.remove();
-  });
-
-  it('uses natural width when it exceeds containerWidth', () => {
-    const editor = setupEditor({ indefinite: true, viewportWidth: 800 });
+  it('uses natural width when it exceeds the endless end', () => {
+    const editor = setupEditor({ viewportWidth: 800 });
     editor._duration = 60; // 60s × 48000 / 1024 = 2812.5 → 2813px
     expect(editor._totalWidth).toBe(2813);
     editor.remove();
   });
 
-  it('returns 0 with no duration and no viewport when indefinite is off', () => {
-    const editor = setupEditor({ indefinite: false, viewportWidth: 0 });
+  it('returns the natural width while no viewport width is known', () => {
+    const editor = setupEditor({ viewportWidth: 0 });
     editor._duration = 0;
     expect(editor._totalWidth).toBe(0);
+    editor._duration = 4;
+    expect(editor._totalWidth).toBe(188);
     editor.remove();
   });
 
-  it('fills viewport when duration is 0 and indefinite is on', () => {
-    const editor = setupEditor({ indefinite: true, viewportWidth: 1200 });
+  it('fills and runs past the viewport when duration is 0', () => {
+    const editor = setupEditor({ viewportWidth: 1200 });
     editor._duration = 0;
-    expect(editor._totalWidth).toBe(1200);
+    expect(editor._totalWidth).toBe(3600);
+    editor.remove();
+  });
+
+  it('grows a step when the scroll position crosses one, and shrinks back', () => {
+    const editor = setupEditor({ viewportWidth: 800 });
+    editor._duration = 4;
+    editor._viewport._lastScrollLeft = 700; // right edge 1500 px: same step
+    expect(editor._totalWidth).toBe(2400);
+    editor._viewport._lastScrollLeft = 1700; // right edge 2500 px: floor 3, five widths
+    expect(editor._totalWidth).toBe(4000);
+    editor._viewport._lastScrollLeft = 0;
+    expect(editor._totalWidth).toBe(2400);
+    editor.remove();
+  });
+
+  it('runs past the resting playhead after a seek past the audio', () => {
+    const editor = setupEditor({ viewportWidth: 800 });
+    editor._duration = 4;
+    editor._followPlayheadReach(40); // 1875 px: floor 2, four widths
+    expect(editor._totalWidth).toBe(3200);
+    editor.remove();
+  });
+
+  it('in beats mode runs past the 32-bar floor in pixels of the beat scale', () => {
+    const editor = setupEditor({ viewportWidth: 20000 });
+    editor.scaleMode = 'beats';
+    editor._duration = 0;
+    const [num] = editor.timeSignature;
+    const floor = Math.ceil((32 * num * editor.ppqn) / editor.ticksPerPixel);
+    expect(editor._totalWidth).toBe(Math.max(floor, 60000));
     editor.remove();
   });
 });
 
-describe('controls-column placeholder', () => {
-  it('renders an empty controls column when indefinite-playback is set with no tracks', async () => {
-    const editor = setupEditor({ indefinite: true, viewportWidth: 800 });
+describe('the editor always fills its area (#851)', () => {
+  it('renders an empty controls column and the playhead with no tracks', async () => {
+    const editor = setupEditor({ viewportWidth: 800 });
     await editor.updateComplete;
     const col = editor.shadowRoot.querySelector('.controls-column');
     expect(col).not.toBeNull();
     // Empty state has no <daw-track-controls> children
     expect(col.querySelectorAll('daw-track-controls').length).toBe(0);
-    editor.remove();
-  });
-
-  it('does not render the controls column when neither tracks nor indefinite-playback', async () => {
-    const editor = setupEditor({ indefinite: false, viewportWidth: 800 });
-    await editor.updateComplete;
-    expect(editor.shadowRoot.querySelector('.controls-column')).toBeNull();
+    expect(editor.shadowRoot.querySelector('daw-playhead')).not.toBeNull();
     editor.remove();
   });
 });
