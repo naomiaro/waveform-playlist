@@ -718,6 +718,61 @@ describe('<daw-annotation-track>: page sets on live annotations are judged toget
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('a set made just before a move into another track is carried and judged there', () => {
+    const other = make('<daw-annotation id="x" start="10" end="11">X</daw-annotation>');
+    const [, b] = els();
+    b.end = 2.5; // overlaps c here, fits in the other track
+    other.appendChild(b);
+    expect(other.annotations.map((a) => [a.id, a.start, a.end])).toEqual([
+      ['b', 1, 2.5],
+      ['x', 10, 11],
+    ]);
+    expect(times()).toEqual([
+      ['a', 0, 1],
+      ['c', 2, 3],
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+    other.remove();
+  });
+
+  it('a set carried into another track is not applied again when the element comes back', () => {
+    const other = make('');
+    const [, b] = els();
+    b.end = 1.5;
+    other.appendChild(b);
+    expect(other.annotations.map((a) => [a.id, a.start, a.end])).toEqual([['b', 1, 1.5]]);
+    b.end = 1.75;
+    host.appendChild(b);
+    expect(times()).toEqual([
+      ['a', 0, 1],
+      ['b', 1, 1.75],
+      ['c', 2, 3],
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+    other.remove();
+  });
+
+  it('a set refused after several passes warns with the rule it broke last', () => {
+    const d = document.createElement('daw-annotation') as Probe;
+    d.id = 'd';
+    d.setAttribute('start', '2.25');
+    d.setAttribute('end', '2.75');
+    host.querySelector('#c')!.remove();
+    host.appendChild(d);
+    const [a, b] = els();
+    a.end = 2.5; // overlaps b, then, once b has gone, d
+    b.start = 6;
+    b.end = 7;
+    expect(times()).toEqual([
+      ['a', 0, 1],
+      ['d', 2.25, 2.75],
+      ['b', 6, 7],
+    ]);
+    expect(warn.mock.calls.map((call: unknown[]) => String(call[0]))).toEqual([
+      expect.stringContaining('"d" (2.25–2.75)'),
+    ]);
+  });
+
   it('a set on an element the track has seen removed goes with it when it comes back before the judgement', () => {
     const [, b] = els();
     b.remove();

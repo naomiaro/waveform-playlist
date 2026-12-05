@@ -219,12 +219,13 @@ export class TrackAnnotations extends TrackFlush {
    * The pending requests (#960): all at once when the list they give follows
    * the rules; otherwise one element at a time in document order, each judged
    * against the list as it stands, and a refused one changes nothing and warns.
-   * A request whose element moved into another track went with it (`linkedData`);
-   * one whose element left into its removal stash changes the stash (judged when
-   * it enters again).
+   * A request whose element is on its way into another track stays pending until
+   * that track takes the element over, carries it (`linkedData`) and judges it
+   * there; one whose element left into its removal stash changes the stash
+   * (judged when it enters again).
    */
-  private applyPendingRequests(force = false): void {
-    if ((this.flushing && !force) || this.pendingRequests.size === 0) return;
+  private applyPendingRequests(beforeWrite = false): void {
+    if ((this.flushing && !beforeWrite) || this.pendingRequests.size === 0) return;
     const order = new Map(Array.from(this.host.children, (child, i) => [child as Element, i]));
     const rank = (el: Element) => order.get(el) ?? Number.MAX_SAFE_INTEGER;
     const entries = [...this.pendingRequests].sort(([a], [b]) => rank(a) - rank(b));
@@ -232,7 +233,12 @@ export class TrackAnnotations extends TrackFlush {
     const requests: PendingRequest[] = [];
     for (const [el, change] of entries) {
       const id = linkOwners.get(el) === this ? this.links.idOf(el) : undefined;
-      if (id === undefined) this.stashRequest(el, change);
+      // Still linked here but no longer a child: it is on its way into another track,
+      // which takes the request with it (`linkedData`) and judges it there.
+      // Before a write it lands here: the write is put over it.
+      if (id !== undefined && el.parentElement !== this.host && !beforeWrite) {
+        this.pendingRequests.set(el, change);
+      } else if (id === undefined) this.stashRequest(el, change);
       else requests.push({ id, change: this.withoutDerivedSeconds(el, id, change) });
     }
     if (requests.length === 0) return;
@@ -306,12 +312,23 @@ export class TrackAnnotations extends TrackFlush {
     onRefused: (problem: AnnotationProblem) => void = warnRefusedWrite
   ): AnnotationProblem | null {
     this.flush();
-    // Inside a flush (a drag cancelled by a removal or a rename) the page's pending
-    // sets land first here too, as they do before an Escape: the write lands last.
-    if (this.flushing) this.applyPendingRequests(true);
+    // Every pending set lands before the write, also inside a flush (a drag
+    // cancelled by a removal or a rename) and on an element on its way into another
+    // track (a cancel in the release of a move): the write lands last, as after an
+    // Escape.
+    this.applyPendingRequests(true);
     const problem = updateAnnotationsIfValid(this.store, fn);
     if (problem) onRefused(problem);
     return problem;
+  }
+
+  /** A move carried the element's pending sets (`linkedData`): they leave with it. */
+  protected override releasePending(el: AnnotationChild): () => void {
+    const pending = this.pendingRequests.get(el);
+    this.pendingRequests.delete(el);
+    return () => {
+      if (pending) this.pendingRequests.set(el, pending);
+    };
   }
 
   /** Synchronous move take-over (element connected into this track while live elsewhere). */

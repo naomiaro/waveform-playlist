@@ -1654,7 +1654,7 @@ The editor reads its children again when it is put back in the page (a `<daw-tra
 | **live** | It entered its track's store | The store | A request to the store: synchronous for the number attributes and properties, at the next flush for text and `id`; the attribute and text keep what the page wrote, and a refused value changes nothing |
 | **detached** | A direct child of a track that refused it (another element holds its id, or it would break a rule of the list; at entry or on a move) | The declaration | Changes the declaration only; one warning; `:state(detached)` |
 
-A detached element does not enter by itself when the id becomes free: remove it and add it again. An element's reads flush the track first, so the page sees its own changes in the same task; a refusal is final at the end of the task, not before.
+A detached element does not enter by itself when the id becomes free: remove it and add it again. An element's reads flush the track first, so the page sees its own changes in the same task; the refusal of an entry or an id is final at the end of the task, not before (a number set is judged at the next read, or when the page's script finishes).
 
 | The page… | Result |
 |---|---|

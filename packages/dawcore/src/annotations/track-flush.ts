@@ -129,10 +129,21 @@ export abstract class TrackFlush {
     const moveOuts = this.moveOuts;
     this.links.unlink(el);
     this.moveOuts = this.moveOuts.filter((e) => e !== el);
+    const restorePending = this.releasePending(el);
     return () => {
       restoreLinks();
       this.moveOuts = moveOuts;
+      restorePending();
     };
+  }
+
+  /**
+   * An element's move to another track carried what this track still held for it
+   * besides the store (the page's pending sets): it is let go here. Returns the
+   * put-back for a failed commit.
+   */
+  protected releasePending(_el: AnnotationChild): () => void {
+    return () => {};
   }
 
   /** After the taking track's commit: the yielded annotation leaves (new, then old). */
@@ -143,7 +154,10 @@ export abstract class TrackFlush {
 
   /** One commit removing the annotations of elements that moved to other tracks. */
   protected removeMoved(moved: readonly AnnotationChild[], ids: ReadonlySet<string>): void {
-    for (const el of moved) this.unlink(el);
+    for (const el of moved) {
+      this.unlink(el);
+      this.releasePending(el);
+    }
     this.moveOuts = this.moveOuts.filter((el) => !moved.includes(el));
     this.removeIds(ids);
   }

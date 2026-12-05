@@ -92,8 +92,9 @@ export function applyRequests(
  * would break a rule there waits. The waiting ones are judged again, in their
  * order, after a pass that accepted something (a set can fit once another has
  * moved out of its way); those still waiting when a pass accepts nothing are
- * refused, each with the rule it broke last. Of two requests that cannot both
- * land, the earlier one does. Every accepted step keeps a list that follows the
+ * refused, each with the rule it broke last. Each pass goes in document order, so
+ * of two requests that conflict directly the earlier one lands; a request that
+ * waits for a later one's move can lose its room to a request judged meanwhile. Every accepted step keeps a list that follows the
  * rules, so `next` does too.
  */
 export function applyRequestsInTurn(
