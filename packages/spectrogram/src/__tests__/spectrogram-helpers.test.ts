@@ -42,12 +42,29 @@ describe('extractChunkNumber', () => {
 
 describe('parseCanvasId', () => {
   it('parses clip id and channel index', () => {
-    expect(parseCanvasId('myclip-ch0-chunk5')).toEqual({ clipId: 'myclip', channelIndex: 0 });
-    expect(parseCanvasId('clip-ch2-chunk10')).toEqual({ clipId: 'clip', channelIndex: 2 });
+    expect(parseCanvasId('myclip-ch0-chunk5')).toEqual({
+      clipId: 'myclip',
+      channelIndex: 0,
+      viewKey: 0,
+    });
+    expect(parseCanvasId('clip-ch2-chunk10')).toEqual({
+      clipId: 'clip',
+      channelIndex: 2,
+      viewKey: 0,
+    });
   });
 
   it('keeps hyphens in the clip id (greedy match)', () => {
-    expect(parseCanvasId('a-b-c-ch1-chunk0')).toEqual({ clipId: 'a-b-c', channelIndex: 1 });
+    expect(parseCanvasId('a-b-c-ch1-chunk0')).toEqual({
+      clipId: 'a-b-c',
+      channelIndex: 1,
+      viewKey: 0,
+    });
+    expect(parseCanvasId('clip-ch1-chunk3@2')).toEqual({
+      clipId: 'clip',
+      channelIndex: 1,
+      viewKey: 2,
+    });
   });
 
   it('returns null when the id does not match', () => {

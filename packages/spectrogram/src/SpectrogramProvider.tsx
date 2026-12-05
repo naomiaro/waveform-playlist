@@ -20,6 +20,7 @@ import {
 import {
   extractChunkNumber,
   parseCanvasId,
+  viewKey as viewKeyOf,
   presentChunkIndices,
   groupContiguousIndices,
   classifyChunkTiers,
@@ -29,9 +30,19 @@ import {
   mapsDiffer,
   registeredClipRange,
   resolveClipRange,
+  type ChannelChunkInfo,
   type ChunkTiers,
   type RegisteredAudioRange,
 } from './spectrogram-helpers';
+
+/**
+ * One view's canvases of a clip (#803): by channel, with the getter for the
+ * view's scrolling element its latest canvas registered with.
+ */
+interface ViewCanvases {
+  getScrollContainer?: () => HTMLElement | null;
+  channels: Map<number, ChannelChunkInfo>;
+}
 import { createAudioKeyOf, spectrogramAudio, channelData } from './audioRegistration';
 import { useStableByContent } from './useStableByContent';
 import { spectrogramMenuItems } from './components';
@@ -77,10 +88,10 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   // (#814): the setters below change the track, and everything here reads it.
   const arrangement = useArrangement();
 
-  // OffscreenCanvas registry for worker-rendered spectrograms
-  const spectrogramCanvasRegistryRef = useRef<
-    Map<string, Map<number, { canvasIds: string[]; canvasWidths: number[] }>>
-  >(new Map());
+  // OffscreenCanvas registry for worker-rendered spectrograms: by clip, then
+  // by view (its number, 0 without one), then by channel. One clip drawn in
+  // two views has a set of canvases in each (#803).
+  const spectrogramCanvasRegistryRef = useRef<Map<string, Map<number, ViewCanvases>>>(new Map());
   // The height each canvas registered with, by canvas id. The row height is an
   // option of the view (#689), so this provider, which sits above the views,
   // learns it from the canvases: a view draws at its own height, and in
@@ -99,10 +110,12 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   const spectrogramGenerationRef = useRef(0);
   const prevCanvasVersionRef = useRef(0);
   const prevDevicePixelRatioRef = useRef(devicePixelRatio);
-  // The clips the latest pass set out to draw and has not finished. A newer
-  // pass replaces it (a new look, a canvas registered, a new ratio) and draws
-  // these too, or what the replaced pass was asked to draw is lost.
-  const unfinishedClipIdsRef = useRef<ReadonlySet<string>>(new Set());
+  // The clips the latest pass set out to draw and has not finished, with the
+  // views each is unfinished in. A newer pass replaces it (a new look, a
+  // canvas registered, a new ratio) and draws these too, or what the replaced
+  // pass was asked to draw is lost. Per view: a clip drawn in one view and
+  // not yet in another is unfinished (#803).
+  const unfinishedRef = useRef<ReadonlyMap<string, ReadonlySet<number>>>(new Map());
   const backgroundRenderAbortRef = useRef<{ aborted: boolean } | null>(null);
   // One key per AudioBuffer: clips that share a buffer share its registration.
   const [audioKeyOf] = useState(createAudioKeyOf);
@@ -187,7 +200,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     // Nothing new to draw: the pass in flight, if any, goes on. A render that
     // changes nothing here (a mixer move gives new tracks) must not restart it.
     if (!configChanged && !canvasVersionChanged && !ratioChanged) return;
-    const unfinishedClipIds = unfinishedClipIdsRef.current;
+    const unfinished = unfinishedRef.current;
 
     if (configChanged) {
       prevSpectrogramConfigRef.current = currentKeys;
@@ -209,6 +222,9 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     // A clip whose FFT the worker already has costs a cache hit, not an FFT.
     const clipsToRender: Array<{
       clipId: string;
+      /** The view these canvases are in (`viewKey`), and its canvases. */
+      viewKey: number;
+      view: ViewCanvases;
       /** The key the clip's audio is registered under: one per AudioBuffer. */
       audioKey: string;
       channelDataArrays: Float32Array[];
@@ -230,7 +246,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       const hasRegisteredCanvases =
         (canvasVersionChanged || ratioChanged) &&
         track.clips.some((clip) => spectrogramCanvasRegistryRef.current.has(clip.id));
-      const leftUnfinished = track.clips.some((clip) => unfinishedClipIds.has(clip.id));
+      const leftUnfinished = track.clips.some((clip) => unfinished.has(clip.id));
       if (!trackConfigChanged && !hasRegisteredCanvases && !leftUnfinished) return;
 
       const cfg = track.spectrogramConfig ?? spectrogramConfig ?? {};
@@ -238,45 +254,60 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
 
       for (const clip of track.clips) {
         if (!clip.audioBuffer) continue;
+        const views = spectrogramCanvasRegistryRef.current.get(clip.id);
+        if (!views) continue;
 
         const monoFlag = mono || clip.audioBuffer.numberOfChannels === 1;
-        // The part of the buffer the clip plays, in the buffer's own samples.
-        const { offsetSamples, durationSamples } = resolveClipRange(
-          clipSourceSamples(clip, clip.audioBuffer.sampleRate),
-          registeredClipRange(
-            spectrogramCanvasRegistryRef.current.get(clip.id),
-            canvasRangesRef.current
-          )
-        );
-
-        clipsToRender.push({
-          clipId: clip.id,
-          audioKey: audioKeyOf(clip.audioBuffer),
-          channelDataArrays: channelData(clip.audioBuffer),
-          config: cfg,
-          sampleRate: clip.audioBuffer.sampleRate,
-          offsetSamples,
-          durationSamples,
-          // Where the clip starts on the view's timeline (samples at the provider's rate).
-          clipStartSample: clipTimelineSamples(clip, viewSampleRate).startSample,
-          monoFlag,
-          colorMap: cm,
-        });
+        const sourceRange = clipSourceSamples(clip, clip.audioBuffer.sampleRate);
+        // Where the clip starts on the views' timeline (samples at the provider's rate).
+        const clipStartSample = clipTimelineSamples(clip, viewSampleRate).startSample;
+        for (const [key, view] of views) {
+          // The part of the buffer this view draws the clip for, in the
+          // buffer's own samples: a view draws a trim being dragged before the
+          // tracks have it (#812), and another view may not.
+          const { offsetSamples, durationSamples } = resolveClipRange(
+            sourceRange,
+            registeredClipRange(view.channels, canvasRangesRef.current)
+          );
+          clipsToRender.push({
+            clipId: clip.id,
+            viewKey: key,
+            view,
+            audioKey: audioKeyOf(clip.audioBuffer),
+            channelDataArrays: channelData(clip.audioBuffer),
+            config: cfg,
+            sampleRate: clip.audioBuffer.sampleRate,
+            offsetSamples,
+            durationSamples,
+            clipStartSample,
+            monoFlag,
+            colorMap: cm,
+          });
+        }
       }
     });
 
-    unfinishedClipIdsRef.current = new Set(clipsToRender.map((item) => item.clipId));
+    const nextUnfinished = new Map<string, Set<number>>();
+    for (const { clipId, viewKey } of clipsToRender) {
+      const views = nextUnfinished.get(clipId) ?? new Set<number>();
+      views.add(viewKey);
+      nextUnfinished.set(clipId, views);
+    }
+    unfinishedRef.current = nextUnfinished;
     if (clipsToRender.length === 0) return;
 
     // Three-tier chunk classification:
     // - viewportIndices: chunks intersecting the exact viewport (phase 1a — fast first paint)
     // - bufferIndices: chunks in the 1.5× overscan buffer but outside viewport (phase 1b)
     // - remainingIndices: chunks outside the buffer (phase 2 — background batches)
+    // The view's own element (its getter, read now: a canvas registers
+    // before its view's element may be known), else the provider's first view.
     const getVisibleChunkRange = (
       channelInfo: { canvasIds: string[]; canvasWidths: number[] },
-      clipPixelOffset = 0
+      clipPixelOffset: number,
+      view: ViewCanvases
     ): ChunkTiers => {
-      const container = getScrollContainers()[0];
+      const container = view.getScrollContainer?.() ?? getScrollContainers()[0];
       return classifyChunkTiers(
         channelInfo,
         clipPixelOffset,
@@ -476,8 +507,8 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
         if (spectrogramGenerationRef.current !== generation || abortToken.aborted) return;
 
         try {
-          const clipCanvasInfo = spectrogramCanvasRegistryRef.current.get(item.clipId);
-          if (clipCanvasInfo && clipCanvasInfo.size > 0) {
+          const clipCanvasInfo = item.view.channels;
+          if (clipCanvasInfo.size > 0) {
             const numChannels = item.monoFlag ? 1 : item.channelDataArrays.length;
             const clipPixelOffset = Math.floor(item.clipStartSample / samplesPerPixel);
 
@@ -496,7 +527,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
             for (let ch = 0; ch < numChannels; ch++) {
               const channelInfo = clipCanvasInfo.get(ch);
               if (!channelInfo) continue;
-              const range = getVisibleChunkRange(channelInfo, clipPixelOffset);
+              const range = getVisibleChunkRange(channelInfo, clipPixelOffset, item.view);
               channelRanges.push({ ch, channelInfo, ...range });
             }
 
@@ -575,11 +606,15 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
             `[waveform-playlist] Spectrogram worker error for clip ${item.clipId}: ${err instanceof Error ? err.message : String(err)}`
           );
         }
-        // Done (or failed with a warning): a newer pass need not draw it again.
+        // Done (or failed with a warning) in this view: a newer pass need
+        // not draw it there again.
         if (spectrogramGenerationRef.current === generation) {
-          unfinishedClipIdsRef.current = new Set(
-            [...unfinishedClipIdsRef.current].filter((id) => id !== item.clipId)
-          );
+          const next = new Map(unfinishedRef.current);
+          const views = new Set(next.get(item.clipId));
+          views.delete(item.viewKey);
+          if (views.size === 0) next.delete(item.clipId);
+          else next.set(item.clipId, views);
+          unfinishedRef.current = next;
         }
       }
     };
@@ -657,7 +692,13 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       if (!registry.has(reg.clipId)) {
         registry.set(reg.clipId, new Map());
       }
-      const perClip = registry.get(reg.clipId)!;
+      const views = registry.get(reg.clipId)!;
+      const key = viewKeyOf(reg.viewNumber);
+      const view: ViewCanvases = views.get(key) ?? { channels: new Map() };
+      // The latest registration's getter: one view, one element.
+      if (reg.getScrollContainer) view.getScrollContainer = reg.getScrollContainer;
+      views.set(key, view);
+      const perClip = view.channels;
       const entry = perClip.get(reg.channelIndex) ?? { canvasIds: [], canvasWidths: [] };
       const existingIdx = entry.canvasIds.indexOf(reg.canvasId);
       if (existingIdx >= 0) {
@@ -686,14 +727,17 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       }
     }
 
-    // Canvas IDs follow the format `${clipId}-ch${channelIndex}-chunk${n}`.
+    // Canvas IDs follow the format `${clipId}-ch${channelIndex}-chunk${n}`,
+    // with `@${viewNumber}` after it under several views.
     const parsed = parseCanvasId(canvasId);
     if (!parsed) return;
-    const { clipId, channelIndex } = parsed;
+    const { clipId, channelIndex, viewKey } = parsed;
 
     const registry = spectrogramCanvasRegistryRef.current;
-    const perClip = registry.get(clipId);
-    if (!perClip) return;
+    const views = registry.get(clipId);
+    const view = views?.get(viewKey);
+    if (!views || !view) return;
+    const perClip = view.channels;
     const entry = perClip.get(channelIndex);
     if (!entry) return;
     const idx = entry.canvasIds.indexOf(canvasId);
@@ -705,6 +749,9 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       perClip.delete(channelIndex);
     }
     if (perClip.size === 0) {
+      views.delete(viewKey);
+    }
+    if (views.size === 0) {
       registry.delete(clipId);
     }
     setSpectrogramCanvasVersion((v) => v + 1);
