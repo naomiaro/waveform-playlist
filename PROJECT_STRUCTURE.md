@@ -1606,6 +1606,8 @@ See `website/src/components/examples/` for 20 complete examples covering minimal
 
 **Areas:** every test carries a surface tag (`@react` or `@webcomponents`) and optional feature tags, named after the GitHub area labels. `e2e/areas.ts` maps each area to the dev servers and the routes it needs; `playwright.config.ts` (test filter, servers) and `e2e/global-setup.ts` (route warm-up) read the selection from it, and `scripts/e2e/check-areas.mjs` checks the tags of the listed suite and the pages the specs open against it.
 
+**Accessibility scan:** `e2e/axe.spec.ts` runs axe-core (`@axe-core/playwright`, WCAG 2.2 AA and best practices) on every React example page (the routes of `react` in `e2e/areas.ts`, light and dark colour scheme) and every dawcore-native page (`examples/dawcore-native/*.html`, fixtures left out). `e2e/axe-known.ts` lists the violations the pages have today, each against its open issue; a violation no entry matches, or an entry that matches nothing on a page it names, fails the page's test.
+
 ### Data Attributes
 
 | Attribute | Purpose |

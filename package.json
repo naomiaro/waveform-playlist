@@ -34,6 +34,7 @@
     "example:react-starter": "vite --config examples/react-starter/vite.config.ts"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@changesets/cli": "^2.31.0",
     "@eslint-react/eslint-plugin": "^5.30.2",
     "@eslint/js": "^9.39.4",
