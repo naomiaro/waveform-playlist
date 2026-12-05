@@ -122,8 +122,9 @@ The table has one row per line below. A line that does not apply says why.
 - **axe** is not installed yet; the maintainer has approved adding
   `@axe-core/playwright`. GOV.UK runs it on every example of every component
   and USWDS on every Storybook story. On this editor's example pages it finds
-  missing names (`aria-command-name`), nested controls, text contrast, target
-  size and deprecated attributes. It does not find a faint or missing focus
+  missing names (`aria-command-name`), nested controls, text contrast and
+  target size, and lists deprecated attributes (`aria-grabbed`) among the
+  results it asks a person to review. It does not find a faint or missing focus
   ring, state shown by colour alone, drag without an alternative, missing
   announcements, focus lost after a removal, or ten controls with one name.
   Automated tools find about 30% of issues (GDS study, cited in GOV.UK's

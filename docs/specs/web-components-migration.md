@@ -1927,7 +1927,7 @@ editor.addEventListener('daw-files-load-error', (e) => {
 - `role="group"`
 - `aria-label` derived from `name` attribute (e.g., "Vocals")
 - `aria-roledescription="audio track"`
-- Selection state: not `aria-selected`, which WAI-ARIA does not allow on `role="group"`; how the selected track is shown and exposed is decided in #1116
+- Selection state: not `aria-selected`, which WAI-ARIA does not allow on `role="group"`; how the selected track is shown and exposed is open in #1116
 
 **`<daw-clip>`:**
 
@@ -1989,7 +1989,7 @@ editor.addEventListener('daw-files-load-error', (e) => {
 
 - Track: `role="list"`, annotations: `role="listitem"`
 - `aria-label` from text content and time range (e.g., "First line, 0.0 to 2.5 seconds")
-- Selection state: not `aria-selected`, which WAI-ARIA does not allow on `role="listitem"`; the selectable annotation widget (and its roles) is decided in #723
+- Selection state: not `aria-selected`, which WAI-ARIA does not allow on `role="listitem"`; #723 decided the selectable annotation widget, and its roles are left to that widget's design
 - `aria-current="true"` on the lane box and on the `<daw-annotation-list>` row of the annotation the playhead is in while playing (the elements that carry the `playing` class); kept on pause, removed on stop. The selection and the playing annotation are separate: playback never changes `activeAnnotationId`
 
 ### Keyboard Navigation
