@@ -53,6 +53,7 @@
     "canvas-sizes-rounded",
     "click-below-both-track",
     "clip-default-duration-and-time-limit",
+    "clip-past-source",
     "clip-times-are-seconds",
     "clips-do-not-overlap",
     "context-value-stability",
