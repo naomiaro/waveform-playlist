@@ -46,6 +46,29 @@ export function assertUniqueClipIds(track: ArrangementTrack): void {
 }
 
 /**
+ * Clip ids are unique across the arrangement, not only within a track
+ * (#1034): a cache keyed by clip id (React's `derivePeaks`, dawcore's peaks)
+ * would otherwise hold one entry for two clips. A clip keeps its id when it
+ * moves to another track, so it leaves its track before it enters the other.
+ * `others` are the tracks `track` would sit beside.
+ */
+export function assertClipIdsNotHeldElsewhere(
+  track: ArrangementTrack,
+  others: readonly ArrangementTrack[]
+): void {
+  const ids = new Set(track.clips.map((clip) => clip.id));
+  for (const other of others) {
+    const held = other.clips.find((clip) => ids.has(clip.id));
+    if (held) {
+      throw new Error(
+        `[waveform-playlist] Track "${track.id}" has clip id "${held.id}", which track ` +
+          `"${other.id}" already holds. Clip ids must be unique in an arrangement.`
+      );
+    }
+  }
+}
+
+/**
  * The list of clips an `updateTrack` names as removed (#1067), checked
  * before anything else, in every form of the call: an array of strings, no
  * id twice (each would be listed, and reported, once per mention).

@@ -550,6 +550,8 @@ describe('a change to loading clips only is not sent to the adapter', () => {
   it('a clip object held by ANOTHER track is copied when it is put on this one', () => {
     const { arrangement, engine } = setup(true);
     const ofB = arrangement.getTracks()[1].clips[0] as AudioClip;
+    // A clip id is on one track only (#1034): the clip leaves B first.
+    arrangement.updateTrack('B', (t) => ({ ...t, clips: t.clips.filter((c) => c !== ofB) }));
     const a = arrangement.getTracks()[0];
     arrangement.updateTrack('A', {
       ...a,

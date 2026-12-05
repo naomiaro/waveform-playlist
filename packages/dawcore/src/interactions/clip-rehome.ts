@@ -5,6 +5,7 @@
  * (its times, its audio), in one undo step. On `dev` the new track took the
  * clip and the old one kept it.
  */
+import { assertClipsOfTrackKind, assertNoOverlappingClips } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type { TrackKind } from '@waveform-playlist/core';
 import { clipKindError } from './track-entry';
@@ -41,6 +42,18 @@ export function moveClipToTrack(
   const isMidi = 'midiNotes' in clip && clip.midiNotes != null;
   const kindError = clipKindError(to.name || 'Untitled', toKind, isMidi, clip.name || clipId);
   if (kindError) return kindError;
+  // The clip leaves its track before it enters the other (a clip id is on one
+  // track only, #1034), so what could refuse the entry is checked here, with
+  // the engine's own checks, before anything changes: a refusal must change
+  // nothing, also inside the app's transaction (a put-back would leave it a
+  // step). The kind is the track's, which the caller's `toKind` may not be.
+  try {
+    const entered = { ...to, clips: [...to.clips, clip] };
+    assertClipsOfTrackKind(entered);
+    assertNoOverlappingClips(entered);
+  } catch (err) {
+    return err instanceof Error ? err : new Error(String(err));
+  }
   // Joined, not replaced, when the app has a transaction open.
   const own = arrangement.inTransaction !== true;
   if (own) arrangement.beginTransaction();
@@ -59,11 +72,10 @@ export function moveClipToTrack(
     }
   };
   try {
-    // The add first: it is the one that can be refused (an overlap), and then
-    // nothing has changed, also inside the app's transaction, which must not
-    // be aborted. A clip id on two tracks for a moment is allowed.
-    update(toTrackId, (t) => ({ ...t, clips: [...t.clips, clip] }));
+    // The remove first: the arrangement refuses a clip id that another track
+    // holds (#1034), so the clip is never on two tracks, not for a moment.
     update(fromTrackId, (t) => ({ ...t, clips: t.clips.filter((c) => c.id !== clipId) }));
+    update(toTrackId, (t) => ({ ...t, clips: [...t.clips, clip] }));
   } catch (err) {
     if (own) arrangement.abortTransaction();
     return err instanceof Error ? err : new Error(String(err));

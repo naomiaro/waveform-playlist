@@ -4220,18 +4220,18 @@ engine.setTrackVolume(trackId, automationValue, { undoable: false });
 
 For a recording mute, use `engine.setTrackRecording(trackId, true)` and `false` instead of `setTrackMute`: nothing to remember and set back. Code that kept an earlier mix to set it back after an undo can go: the undo does it.
 
-### Duplicate track ids, and duplicate clip ids within a track, throw
+### Duplicate track ids and duplicate clip ids throw
 
 `setTracks()`, `addTrack()` and `updateTrack(id, track)` now throw an `Error` whose message starts with `[waveform-playlist]`, before changing anything, for:
 
 - two tracks with the same id (`setTracks`), a track whose id another track has (`addTrack`), or a track given a new id that another track has (`updateTrack`);
-- two clips with the same id on one track. The same clip id on two different tracks is accepted.
+- two clips with the same id, on one track or on two tracks (`setTracks`), or a clip whose id another track already holds (`addTrack`, `updateTrack` and `addClip`). Clip ids are unique in the arrangement: a cache keyed by clip id, such as the peaks the React editor derives, would otherwise hold one entry for two clips. A clip keeps its id when it moves to another track: take it off its track before you put it on the other (`<daw-editor>` does so when a `<daw-clip>` moves to another `<daw-track>`).
 
 Before, such tracks were accepted. Under `WebAudioProvider` the arrangement refuses them at the call that offers them, as for a track of the wrong kind (see [A refused track throws at the call](#a-refused-track-throws-at-the-call-onerror-is-for-an-engine-that-cannot-be-built)).
 
-**Find:** places that build track or clip ids by hand (an index, a file name, a copied clip that keeps its id), and saved projects.
+**Find:** places that build track or clip ids by hand (an index, a file name, a copied clip that keeps its id), ids that are unique per track only (such as `clip-0` on every track), and saved projects.
 
-**Replace with:** an id per track and, within a track, per clip. `createTrack()`, `createClipFromSeconds()` and `createClipFromTicks()` of `@waveform-playlist/core` generate a new id on every call.
+**Replace with:** an id per track, and an id per clip across all tracks (for example `${trackId}-${index}`). `createTrack()`, `createClipFromSeconds()` and `createClipFromTicks()` of `@waveform-playlist/core` generate a new id on every call.
 
 ```typescript
 // Before: a duplicated clip keeps its id
