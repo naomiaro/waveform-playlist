@@ -75,6 +75,8 @@ For measuring a page from an ad-hoc script or an MCP browser (render counts, aud
 
 ## Assertions that do not flake
 
+- **A readiness wait tests for something present, not only for something gone.** "No loading fallback" is also true before React's first commit, when `#__docusaurus` is still empty: wait for the page shell (the `h1`) first, then for the fallback to be gone. Every Docusaurus example renders `createLazyExample`'s default fallback, which carries `data-example-fallback`, until its chunk has loaded (`waitUntilDrawn` in `e2e/axe.spec.ts`).
+- **A `<daw-editor>` is loaded when its arrangement holds each declared track, by id:** every `<daw-track>`'s `trackId` among `editor.arrangement.getTracks()` ids, and `arrangement.sources.getSnapshot().isLoading` false. A count compared with `>=` passes early when tracks added by script make up the number.
 - **A scroll-range test also asserts the scroll position stayed.** When content grows or shrinks around a scroll, the browser clamps `scrollLeft` to the new range without an event a test sees: after scrolling to the end, assert both the new width and that `scrollLeft` is what was set (`e2e/dawcore-endless-timeline.spec.ts`).
 
 - **A test that "a change redraws the editor" needs an editor that has stopped rendering.** While `<daw-editor>` is still rendering for loading, that render draws the change, and the test passes against source in which nothing redraws on it. Wait for the tracks to enter and the sources to settle (`dawcore-loading.spec.ts`), then until the editor's `update` has not run for 300 ms (`waitForQuietEditor` in `e2e/dawcore-annotation-lane-height.spec.ts`), and run the spec against the old source to see it fail.
