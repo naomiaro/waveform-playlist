@@ -310,7 +310,7 @@ createClipFromSeconds({ audioBuffer, start: 0, offset: 2 });
 
 **Packages:** `@waveform-playlist/core`, `@waveform-playlist/engine`.
 
-A clip plays a part of its source. `createClipFromSeconds` and `createClipFromTicks` used to accept a `duration` whose end in the source (`offset + duration`) ran past the end of the source, and the engine took such a clip: it played silence past the end of its audio. Now both factories throw a `RangeError` for it: `createClipFromSeconds: the end in the source (offset + duration) is past the end of the source (10 s): offset 2 + duration 10; give a shorter duration, or none to play the rest of the source`. The arrangement refuses such a loaded clip built by hand with the same sentence (`[waveform-playlist] Track "…", clip "…": the end in the source …`); there the source's length is the clip's `sourceDuration`, else its buffer's duration, else its waveform data's. Up to a sample at 44100 Hz past the end is accepted, so a `duration` computed in seconds as the source's length less the `offset` is taken. `audioTrack()` and a clip still loading (both new in this major) cut a `duration` that runs past the audio to it, with a console warning, instead of throwing.
+A clip plays a part of its source. `createClipFromSeconds` and `createClipFromTicks` used to accept a `duration` whose end in the source (`offset + duration`) ran past the end of the source, and the engine took such a clip: it played silence past the end of its audio. Now both factories throw a `RangeError` for it: `createClipFromSeconds: the end in the source (offset + duration) is past the end of the source (10 s): offset 2 + duration 10; give a shorter duration, or none to play the rest of the source`. The arrangement refuses such a loaded clip built by hand with the same sentence (`[waveform-playlist] Track "…", clip "…": the end in the source …`); there the source's length is its buffer's duration when it has one, else its `sourceDuration`, else its waveform data's (see [a clip's source length is its buffer's](#a-clips-source-length-is-its-buffers)). Up to a sample at 44100 Hz past the end is accepted, so a `duration` computed in seconds as the source's length less the `offset` is taken. `audioTrack()` and a clip still loading (both new in this major) cut a `duration` that runs past the audio to it, with a console warning, instead of throwing.
 
 **Find:** every call, then check each `duration` against the source's length less the `offset`, including options built in a variable:
 
@@ -326,6 +326,50 @@ createClipFromSeconds({ audioBuffer, start: 0, offset: 2, duration: 10 });
 
 // After: the rest of the audio, 8 s
 createClipFromSeconds({ audioBuffer, start: 0, offset: 2 });
+```
+
+## A clip's source length is its buffer's
+
+**Packages:** `@waveform-playlist/core`, `@waveform-playlist/engine`.
+
+A clip that has an `audioBuffer` has the buffer as its source. `createClipFromSeconds` always ignored a `sourceDuration` given beside a buffer, but a clip built by hand, or changed after the factory, could carry a `sourceDuration` that disagreed with its buffer, and the engine bounded a right trim by that number. Now the arrangement stores the buffer's duration as the `sourceDuration` of every clip it takes (core's `clipSourceDuration`: the buffer, else `sourceDuration`, else the peaks). A shorter length set by hand no longer limits a right trim: the edge reaches the end of the audio, and nothing replaces that limit. A longer one no longer lets a trim run into silence, and a clip whose end in the source runs past its buffer is refused (the entry above).
+
+**Find:** every `sourceDuration` your code sets, then check each one that sits beside an `audioBuffer`:
+
+```bash
+grep -rnwE 'sourceDuration' src
+```
+
+**Replace with:** the clip's `duration` for how much of the audio it plays:
+
+```typescript
+// Before: a 3 s buffer; a right trim stopped at 2 s
+const clip = { ...createClipFromSeconds({ audioBuffer, start: 0, duration: 2 }), sourceDuration: 2 };
+
+// After: the clip plays 2 s; a right trim can reach the end of the audio (3 s)
+const clip = createClipFromSeconds({ audioBuffer, start: 0, duration: 2 });
+```
+
+## A MIDI clip takes no `audioBuffer`
+
+**Packages:** `@waveform-playlist/core`, `@waveform-playlist/engine`.
+
+A MIDI clip plays its notes; nothing played a buffer it carried, but the factory took the clip's source length from it. Now `createClipFromSeconds` and `createClipFromTicks` throw a `TypeError` for a clip given `midiNotes` and an `audioBuffer` (`createClipFromSeconds: a MIDI clip takes no audioBuffer; its notes are its source`), and the arrangement refuses such a loaded clip (`[waveform-playlist] Track "…", clip "…": a MIDI clip takes no audioBuffer; its notes are its source`). An `audioBuffer` of `null` is not given.
+
+**Find:** every clip with `midiNotes`, then check each for an `audioBuffer`:
+
+```bash
+grep -rnwE 'midiNotes' src
+```
+
+**Replace with:** the notes and the length of their source:
+
+```typescript
+// Before
+createClipFromSeconds({ start: 0, midiNotes, audioBuffer });
+
+// After
+createClipFromSeconds({ start: 0, midiNotes, sourceDuration: 4 });
 ```
 
 ## React 19 is required
