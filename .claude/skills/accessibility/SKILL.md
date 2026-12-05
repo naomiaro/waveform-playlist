@@ -5,21 +5,18 @@ description: Use when building, changing or reviewing anything a user operates o
 
 # Accessibility
 
-The target is **WCAG 2.2 AA**, the level the GOV.UK Design System meets. The
-sources are the GOV.UK Design System, the USWDS accessibility tests, the
-WCAG Understanding pages and the WAI-ARIA Authoring Practices (APG), cloned in
-`~/Code/a11y-sources/` and indexed in XERJ as `a11y`. `sources.md` (next to
-this file) says where each one is and how to print a criterion's Intent.
-Quote a criterion from its Understanding page, not from memory. Where the
-clones do not exist (another machine, a cloud session), read the page at its
-address in [References](#references) and cite the URL.
+The target is **WCAG 2.2 AA**, the level the GOV.UK Design System aims to
+meet. The sources are the GOV.UK Design System, the USWDS accessibility tests,
+the WCAG Understanding pages and the WAI-ARIA Authoring Practices (APG); their
+addresses are in [References](#references). Quote a criterion from its
+Understanding page, with the URL, not from memory.
 
 Before filing or reporting a finding, search the open issues:
 `gh issue list --label accessibility --state open`. A finding on a subject
 that has an issue goes into that issue's body.
 
-Neither design system covers sliders that speak a value, toggle buttons,
-canvas, drag alternatives or keyboard shortcuts. For those, use the APG
+Neither design system covers toggle buttons, canvas, drag alternatives or
+keyboard shortcuts (USWDS's range slider does cover a spoken value). For those, use the APG
 pattern and the WCAG Understanding page.
 
 ## When a finding contradicts a recorded decision
@@ -30,7 +27,7 @@ Before reporting a finding, or building a fix for it, search the decisions:
 the behaviour belongs to. If the behaviour you would change is written there
 as a decision, the finding is **a question to the maintainer**, not a defect
 and not a fix. Put it as: the decision (file and line), the source that argues
-against it (URL or `sources.md` path, with the criterion), and what a user
+against it (its URL, with the criterion), and what a user
 experiences. Example: `keyBelongsToFocusedControl` leaves `role="button"`
 divs (dnd-kit clip headers) out on purpose, so Space on a focused clip header
 plays (`packages/browser/notes/selection-and-shortcuts.md`); the APG button
@@ -40,23 +37,23 @@ how the transport buttons hold focus.
 
 ## Rules for this editor
 
-| Part                                             | Rule                                                                                                                                                                                                                                                                                                                                                                                                      | WCAG                  | Source                               |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | ------------------------------------ |
-| Toggle (mute, solo, loop, arm)                   | A native `<button>` with `aria-pressed`. The name does not change with the state. The other pattern is a label that names what pressing does, with no `aria-pressed`: the Play/Pause button ("Play" / "Pause", #726). Do not mix the two on one button.                                                                                                                                                   | 4.1.2                 | APG button pattern                   |
-| Unavailable button                               | `aria-disabled="true"`, not `disabled`, for a button unavailable because of state; it ignores activation and its click does not bubble, and focus stays on it (#726, decided; `dev` still has `disabled` until it is built). Say why it is unavailable: #1105. Native `disabled` stays on selects and checkboxes.                                                                                         | 2.4.3, 4.1.2          | GOV.UK button, USWDS button          |
-| Per-track control                                | The name includes the track and starts with the visible word: `Mute, Vocals`. dawcore's naming order is in `packages/dawcore/COMPONENTS.md`. Ten controls all named "Mute" cannot be told apart in a screen reader's list.                                                                                                                                                                                | 2.4.6, 2.5.3          | WCAG label-in-name                   |
-| Icon-only button                                 | The name comes from an `aria-label` prop with an English default (skill `translatable-strings`). The icon gets `aria-hidden="true"`. `title` is not a name and does not appear on keyboard focus or touch, so a tooltip that matters is a real tooltip (next row).                                                                                                                                        | 1.1.1, 4.1.2          | USWDS icon tests                     |
-| Tooltip                                          | Appears on hover AND focus, closes with Escape without moving focus, and stays open while the pointer is over it. Nothing essential only in a tooltip.                                                                                                                                                                                                                                                    | 1.4.13                | USWDS tooltip tests                  |
-| Slider (volume, pan, rate)                       | A native `<input type="range">`. Give it `aria-valuetext` when the raw number is not what a person says ("75%", "Left 30", "Centre", "1:05 of 3:20"). `min`/`max` match the visible limits. One drag or one held key is one undo step (`createMixerGesture`).                                                                                                                                             | 4.1.2, 1.3.1          | APG slider, USWDS range-slider tests |
-| Focus ring                                       | Draw it with `outline` on `:focus-visible`, at least 3:1 against what is next to it. Never `outline: none` with only a `box-shadow` ring: forced-colours mode removes `box-shadow`, so the ring is gone. A focused control is not hidden under a sticky header or panel.                                                                                                                                  | 2.4.7, 1.4.11, 2.4.11 | GOV.UK focus states                  |
-| Colour and state                                 | Text at least 4.5:1, control borders, thumbs and pressed fills at least 3:1, in BOTH themes. Colours come from the theme (`wfpl-theme.ts`, dawcore's `--daw-*` properties), never a literal in a component (#818). State shown by more than colour: a muted button and an armed button both red differ by text or fill shape, and the difference survives forced colours (Record's state does not: #481). | 1.4.3, 1.4.11, 1.4.1  | GOV.UK colour                        |
-| Target size                                      | Each pointer target at least 24×24 CSS px, or its 24 px circle touches no other target's. Trim handles, reorder chevrons and close buttons are the usual failures.                                                                                                                                                                                                                                        | 2.5.8                 | WCAG target-size-minimum             |
-| Drag (clip move/trim, reorder, scrub, selection) | Another way with a single pointer that is not a drag: buttons, a click, or a time field. A keyboard path alone does not meet 2.5.7. Track reorder (grip + "Move track up/down") is the precedent. A dnd-kit activator must not announce keyboard instructions that no sensor supports.                                                                                                                    | 2.5.7, 2.1.1          | WCAG dragging-movements              |
-| Keyboard shortcut                                | A built-in key that is a printable character (`s`, `0`, `[`) is off until the app turns its group on, and remappable: core's `DEFAULT_*_SHORTCUTS`, `<KeyboardShortcuts>` / `<daw-keyboard-shortcuts>` remap props. A new built-in key keeps both, or works only while its widget has focus (the annotation keys, #723). Shortcuts yield to the focused control (`keyBelongsToFocusedControl`).           | 2.1.4                 | WCAG character-key-shortcuts         |
-| Announcement                                     | A result the user did not move focus to (export done, split, load failed) goes to a live region. The region is in the DOM before the message arrives: one polite and one assertive region per editor. No "Loading…" and nothing per frame. A time readout that changes during playback is `role="timer"` or `aria-live="off"`, read when the user asks. `assertive` only for failures.                    | 4.1.3                 | WCAG status-messages, APG alert      |
-| Canvas (waveform, ruler, piano roll)             | `aria-hidden`. Information only the canvas shows (clip bounds, selection, position) also exists as text or a control.                                                                                                                                                                                                                                                                                     | 1.1.1, 1.3.1          | —                                    |
-| Motion                                           | Animated reorder and scroll follow `prefers-reduced-motion`.                                                                                                                                                                                                                                                                                                                                              | 2.3.3                 | —                                    |
-| Shadow DOM (dawcore)                             | A native control inside the shadow root, with `delegatesFocus` on the host. ARIA set through `ElementInternals` is invisible to some automated tools: check the accessibility tree.                                                                                                                                                                                                                       | 4.1.2                 | modern-web-guidance                  |
+| Part                                             | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | WCAG                  | Source                                                     |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- | ---------------------------------------------------------- |
+| Toggle (mute, solo, loop, arm)                   | A native `<button>` with `aria-pressed`. The name does not change with the state. The other pattern is a label that names what pressing does, with no `aria-pressed`: the Play/Pause button #726 decided (`PlayPauseButton`, `<daw-play-pause-button>`; not built yet, `dev` still has separate Play and Pause). Do not mix the two on one button.                                                                                                                                                                                                                                               | 4.1.2                 | APG button pattern                                         |
+| Unavailable button                               | `aria-disabled="true"`, not `disabled`, for a button unavailable because of state or because of the app's own `disabled` prop. It ignores activation, its click does not bubble, focus stays on it, and Space and Enter on it go to the shortcuts (core's `activates()` treats it like `disabled`). Decided in #726; not built yet: `dev` still uses `disabled`, and `activates()` checks only `disabled`. Saying why a button is unavailable is open: #1105 (needs a design). Native `disabled` stays on selects and checkboxes.                                                                | 2.4.3, 4.1.2          | GOV.UK button, USWDS button                                |
+| Per-track control                                | The name includes the track and starts with the visible word: `Mute, Vocals`. dawcore's naming order is in `packages/dawcore/COMPONENTS.md`. Ten controls all named "Mute" cannot be told apart in a screen reader's list.                                                                                                                                                                                                                                                                                                                                                                       | 2.4.6, 2.5.3          | WCAG label-in-name                                         |
+| Icon-only button                                 | The name comes from an `aria-label` prop with an English default (skill `translatable-strings`). The icon gets `aria-hidden="true"`. `title` is only a last-resort name (used when nothing else names the element) and does not appear on keyboard focus or touch. A `title` prop (skill `translatable-strings`) is fine as an extra hint; text a user needs goes in the name or a real tooltip (next row).                                                                                                                                                                                      | 1.1.1, 4.1.2          | USWDS icon tests                                           |
+| Tooltip                                          | Appears on hover AND focus. Dismissible: Escape closes it without moving hover or focus. Hoverable: the pointer can move onto it without it closing. Persistent: it stays until hover or focus leaves, the user dismisses it, or its information is no longer valid. Nothing essential only in a tooltip.                                                                                                                                                                                                                                                                                        | 1.4.13                | USWDS tooltip tests                                        |
+| Slider (volume, pan, rate)                       | A native `<input type="range">`. Give it `aria-valuetext` when the raw number is not what a person says ("75%", "Left 30", "Centre", "1:05 of 3:20"). `min`/`max` match the visible limits. One drag or one held key is one undo step (`createMixerGesture`).                                                                                                                                                                                                                                                                                                                                    | 4.1.2, 1.3.1          | APG slider, USWDS range-slider tests                       |
+| Focus ring                                       | Draw it with `outline` on `:focus-visible`, at least 3:1 against what is next to it. Never `outline: none` with only a `box-shadow` ring: forced-colours mode removes `box-shadow`, so the ring is gone. A focused control is not hidden under a sticky header or panel.                                                                                                                                                                                                                                                                                                                         | 2.4.7, 1.4.11, 2.4.11 | GOV.UK focus states, modern-web-guidance (`accessibility`) |
+| Colour and state                                 | Text at least 4.5:1, control borders, thumbs and pressed fills at least 3:1, in BOTH themes. Colours come from the theme (`wfpl-theme.ts`, dawcore's `--daw-*` properties), never a literal in a component (#818). State shown by more than colour: a muted button and an armed button both red differ by text or fill shape, and the difference survives forced colours (Record's state does not: #481).                                                                                                                                                                                        | 1.4.3, 1.4.11, 1.4.1  | GOV.UK colour                                              |
+| Target size                                      | Each pointer target at least 24×24 CSS px, or a 24 px circle centred on it intersects no other target and no other undersized target's circle. Trim handles, reorder chevrons and close buttons are the usual failures.                                                                                                                                                                                                                                                                                                                                                                          | 2.5.8                 | WCAG target-size-minimum                                   |
+| Drag (clip move/trim, reorder, scrub, selection) | Another way with a single pointer that is not a drag: buttons, a click, or a time field. A keyboard path alone does not meet 2.5.7. Track reorder (grip + "Move track up/down") is the precedent. A dnd-kit activator must not announce keyboard instructions that no sensor supports.                                                                                                                                                                                                                                                                                                           | 2.5.7, 2.1.1          | WCAG dragging-movements                                    |
+| Keyboard shortcut                                | A built-in key that is a printable character (`s`, `0`, `[`) is off until the app turns its group on, and remappable through core's `DEFAULT_*_SHORTCUTS` and the `<KeyboardShortcuts>` / `<daw-keyboard-shortcuts>` remap props, so an app can give its users a way to turn the key off or remap it (2.1.4 asks for a mechanism the user has; the props alone are the developer's). Otherwise the key works only while its widget has focus: #723 decided this for the annotation keys, which are still global on `dev`. Shortcuts yield to the focused control (`keyBelongsToFocusedControl`). | 2.1.4                 | WCAG character-key-shortcuts                               |
+| Announcement                                     | A result the user did not move focus to (export done, split, load failed) goes to a live region. The region is in the DOM before the message arrives: one polite and one assertive region per editor. No "Loading…" and nothing per frame. A time readout that changes during playback is `role="timer"` or `aria-live="off"`, read when the user asks. `assertive` only for failures.                                                                                                                                                                                                           | 4.1.3                 | WCAG status-messages, APG alert                            |
+| Canvas (waveform, ruler, piano roll)             | `aria-hidden`. Information only the canvas shows (clip bounds, selection, position) also exists as text or a control.                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | 1.1.1, 1.3.1          | —                                                          |
+| Motion                                           | Animated reorder and scroll follow `prefers-reduced-motion`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 2.3.3                 | —                                                          |
+| Shadow DOM (dawcore)                             | A native control inside the shadow root, with `delegatesFocus` on the host. Check names and states in the accessibility tree, which shows what crosses the shadow boundary.                                                                                                                                                                                                                                                                                                                                                                                                                      | 4.1.2                 | modern-web-guidance                                        |
 
 ## Acceptance criteria go in the PR text
 
@@ -75,21 +72,21 @@ same of its contributors). For each row, give the criterion and the status:
 The table has one row per line below. A line that does not apply says why.
 
 ```markdown
-| Check                                                                                              | WCAG                 | Status |
-| -------------------------------------------------------------------------------------------------- | -------------------- | ------ |
-| General: text contrast ≥ 4.5:1, both themes                                                        | 1.4.3                |        |
-| General: borders, thumbs, pressed fills, focus ring ≥ 3:1                                          | 1.4.11               |        |
-| General: state not shown by colour alone                                                           | 1.4.1                |        |
-| General: every pointer target ≥ 24×24 px or spaced                                                 | 2.5.8                |        |
-| Zoom: usable at 200% text size and at 400% zoom (1280 px wide)                                     | 1.4.4, 1.4.10        |        |
-| Keyboard: every action reachable and operable, no trap                                             | 2.1.1, 2.1.2         |        |
-| Keyboard: focus visible, in a sensible order, not hidden under other content                       | 2.4.7, 2.4.3, 2.4.11 |        |
-| Keyboard: shortcuts yield to the focused control; new character keys off by default and remappable | 2.1.4                |        |
-| Screen reader: role, name and state or value announced                                             | 4.1.2                |        |
-| Screen reader: changes announced without moving focus                                              | 4.1.3                |        |
-| Voice control: the visible word is in the name ("click Mute")                                      | 2.5.3                |        |
-| Pointer: a single-pointer way that is not a drag                                                   | 2.5.7                |        |
-| Forced colours: focus ring and states still visible                                                | 1.4.11               |        |
+| Check                                                                                              | WCAG                           | Status |
+| -------------------------------------------------------------------------------------------------- | ------------------------------ | ------ |
+| General: text contrast ≥ 4.5:1, both themes                                                        | 1.4.3                          |        |
+| General: borders, thumbs, pressed fills, focus ring ≥ 3:1                                          | 1.4.11                         |        |
+| General: state not shown by colour alone                                                           | 1.4.1                          |        |
+| General: every pointer target ≥ 24×24 px or spaced                                                 | 2.5.8                          |        |
+| Zoom: usable at 200% text size and at 400% zoom (1280 px wide)                                     | 1.4.4, 1.4.10                  |        |
+| Keyboard: every action reachable and operable, no trap                                             | 2.1.1, 2.1.2                   |        |
+| Keyboard: focus visible, in a sensible order, not hidden under other content                       | 2.4.7, 2.4.3, 2.4.11           |        |
+| Keyboard: shortcuts yield to the focused control; new character keys off by default and remappable | 2.1.4                          |        |
+| Screen reader: role, name and state or value announced                                             | 4.1.2                          |        |
+| Screen reader: changes announced without moving focus                                              | 4.1.3                          |        |
+| Voice control: the visible word is in the name ("click Mute")                                      | 2.5.3                          |        |
+| Pointer: a single-pointer way that is not a drag                                                   | 2.5.7                          |        |
+| Forced colours: focus ring and states still visible                                                | — (GOV.UK tests display modes) |        |
 ```
 
 ## Tools
@@ -98,8 +95,10 @@ The table has one row per line below. A line that does not apply says why.
   `toMatchAriaSnapshot` for roles and names, `boundingBox()` for target size,
   `emulateMedia({ forcedColors: 'active' })`, and `reducedMotion`. In headless
   Chromium the forced-colours emulation also applies the forced palette:
-  `box-shadow` reads `none` and the author's background is replaced. Tag the
-  test `@accessibility` (skill `e2e-playwright`).
+  `box-shadow` reads `none` and the author's background is replaced. Add the
+  feature tag `@accessibility` next to the test's one surface tag
+  (`{ tag: ['@react', '@accessibility'] }`) and the page to
+  `accessibility.routes` in `e2e/areas.ts` (skill `e2e-playwright`).
 - **chrome-devtools MCP**: the accessibility tree (`take_snapshot`) and
   `lighthouse_audit` (skill `browser-probes`).
 - **Measuring a rendered control** (contrast, ring, size):
@@ -112,20 +111,23 @@ The table has one row per line below. A line that does not apply says why.
     a `page.screenshot()`, draw it into a canvas in the page and read
     `getImageData` (no PNG decoder is installed), at a point inside the
     viewport and off any text or waveform.
-  - Measure on an example page or a story that has the theme: a Storybook
-    story without a `ThemeProvider` renders `undefined33` as an invalid
-    colour.
+  - Measure on an example page or a Storybook story (Storybook's decorator
+    supplies the theme). A component mounted with no `ThemeProvider` (a bare
+    test mount) renders `undefined33` as an invalid colour.
   - dawcore controls are inside shadow roots: walk `shadowRoot` to reach the
     native `<button>` or `<input>`.
   - A role or landmark is read from the accessibility tree
     (`locator.ariaSnapshot()`), not from the markup: a `<header>` inside
     `<main>` is not a banner.
-- **axe is not installed** in this repository. GOV.UK runs it on every example
-  of every component and USWDS on every Storybook story; ui-components has
-  Storybook. Adding `@axe-core/playwright` is a dependency for the maintainer
-  to decide (skill `dependency-updates`). Automated tools find about 30% of
-  issues (GDS study, cited in GOV.UK's accessibility strategy): a clean axe
-  run is never the whole table.
+- **axe** is not installed yet; the maintainer has approved adding
+  `@axe-core/playwright`. GOV.UK runs it on every example of every component
+  and USWDS on every Storybook story. On this editor's example pages it finds
+  missing names (`aria-command-name`), nested controls, text contrast, target
+  size and deprecated attributes. It does not find a faint or missing focus
+  ring, state shown by colour alone, drag without an alternative, missing
+  announcements, focus lost after a removal, or ten controls with one name.
+  Automated tools find about 30% of issues (GDS study, cited in GOV.UK's
+  accessibility strategy): a clean axe run is never the whole table.
 - **Not available to an agent**: speech output, voice control, Windows High
   Contrast and NVDA. VoiceOver with Safari is on the maintainer's Mac. Write
   those rows as `not run` or as a step for the maintainer, never as passed.
@@ -140,14 +142,15 @@ The table has one row per line below. A line that does not apply says why.
   editors (#1111), track control names (#1109), the selected track shown by
   a tint (#1116), dnd-kit's attributes on clips and handles (#1112). Build
   the new control to the rules and leave the old ones to their issues.
-- An ARIA state on a role that does not take it: `aria-selected` exists only
-  on `gridcell`, `option`, `row` and `tab`, and `aria-pressed` makes any
-  button a toggle. Check the attribute's "Used in Roles" in WAI-ARIA 1.2
-  (References) before writing it.
+- An ARIA state on a role that does not take it: `aria-selected` is allowed
+  on `gridcell`, `option`, `row`, `tab` and the roles that inherit it
+  (`columnheader`, `rowheader`, `treeitem`), not on `group` or `listitem`;
+  and `aria-pressed` makes any button a toggle. Check both "Used in Roles"
+  and "Inherits into Roles" in WAI-ARIA 1.2 (References) before writing it.
 - A test plan with keyboard and screen reader but no zoom, voice control or
   forced colours.
 - Reporting a recorded decision as a bug and offering a fix (section above).
-- `title` used as the only name or the only tooltip.
+- `title` used as the only name, or the only place for text a user needs.
 - A live region added at the moment of the message: screen readers miss it.
 - Announcing the playhead every frame, or "Loading…".
 - A keyboard path offered as the answer to 2.5.7.
@@ -163,26 +166,27 @@ The table has one row per line below. A line that does not apply says why.
 - [WCAG 2.2](https://www.w3.org/TR/WCAG22/), the normative text.
 - [Understanding WCAG 2.2](https://www.w3.org/WAI/WCAG22/Understanding/): one page per criterion; its Intent section says what passes, what fails and the exceptions.
 
-| Criterion                           | Understanding page                                                                                        | Local file in `~/Code/a11y-sources/wcag/understanding/` |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| 1.4.1 Use of Color                  | [use-of-color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html)                             | `20/use-of-color.html`                                  |
-| 1.4.3 Contrast (Minimum)            | [contrast-minimum](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)                     | `20/contrast-minimum.html`                              |
-| 1.4.11 Non-text Contrast            | [non-text-contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)                   | `21/non-text-contrast.html`                             |
-| 1.4.13 Content on Hover or Focus    | [content-on-hover-or-focus](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html)   | `21/content-on-hover-or-focus.html`                     |
-| 2.1.4 Character Key Shortcuts       | [character-key-shortcuts](https://www.w3.org/WAI/WCAG22/Understanding/character-key-shortcuts.html)       | `21/character-key-shortcuts.html`                       |
-| 2.4.7 Focus Visible                 | [focus-visible](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html)                           | `20/focus-visible.html`                                 |
-| 2.4.11 Focus Not Obscured (Minimum) | [focus-not-obscured-minimum](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html) | `22/focus-not-obscured-minimum.html`                    |
-| 2.5.3 Label in Name                 | [label-in-name](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)                           | `21/label-in-name.html`                                 |
-| 2.5.7 Dragging Movements            | [dragging-movements](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)                 | `22/dragging-movements.html`                            |
-| 2.5.8 Target Size (Minimum)         | [target-size-minimum](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)               | `22/target-size-minimum.html`                           |
-| 4.1.2 Name, Role, Value             | [name-role-value](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html)                       | `20/name-role-value.html`                               |
-| 4.1.3 Status Messages               | [status-messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)                       | `21/status-messages.html`                               |
+| Criterion                           | Understanding page                                                                                        |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| 1.4.1 Use of Color                  | [use-of-color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html)                             |
+| 1.4.3 Contrast (Minimum)            | [contrast-minimum](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)                     |
+| 1.4.11 Non-text Contrast            | [non-text-contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)                   |
+| 1.4.13 Content on Hover or Focus    | [content-on-hover-or-focus](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html)   |
+| 2.1.4 Character Key Shortcuts       | [character-key-shortcuts](https://www.w3.org/WAI/WCAG22/Understanding/character-key-shortcuts.html)       |
+| 2.4.7 Focus Visible                 | [focus-visible](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html)                           |
+| 2.4.11 Focus Not Obscured (Minimum) | [focus-not-obscured-minimum](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html) |
+| 2.5.3 Label in Name                 | [label-in-name](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html)                           |
+| 2.5.7 Dragging Movements            | [dragging-movements](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)                 |
+| 2.5.8 Target Size (Minimum)         | [target-size-minimum](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)               |
+| 4.1.2 Name, Role, Value             | [name-role-value](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html)                       |
+| 4.1.3 Status Messages               | [status-messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)                       |
 
-Any other criterion: the same address with its page name, the same name as its file in the clone.
+Any other criterion: the same address with its page name.
 
 ### WAI-ARIA
 
-- [WAI-ARIA 1.2](https://www.w3.org/TR/wai-aria-1.2/): each role's allowed states and properties, and each attribute's "Used in Roles".
+- [WAI-ARIA 1.2](https://www.w3.org/TR/wai-aria-1.2/): each role's allowed states and properties, and each attribute's "Used in Roles" and "Inherits into Roles".
+- [Accessible Name and Description Computation 1.2](https://www.w3.org/TR/accname-1.2/): where a name comes from, in order (`title` last).
 
 ### WAI-ARIA Authoring Practices (APG)
 
@@ -210,5 +214,5 @@ Any other criterion: the same address with its page name, the same name as its f
 
 - `packages/browser/notes/selection-and-shortcuts.md`, "Shortcuts Yield to the Focused Control": which keys a focused control keeps.
 - `packages/dawcore/COMPONENTS.md`: the spoken names and values of dawcore's track controls, focus delegation.
-- `docs/specs/web-components-migration.md`, "Accessibility": the plan for dawcore (roles, live announcements, keyboard navigation), epic #456.
+- `docs/specs/web-components-migration.md`, "Accessibility": the plan for dawcore (roles, live announcements, keyboard navigation), epic #456. Check each attribute it plans against WAI-ARIA before building it.
 - Open issues: `gh issue list --label accessibility --state open`.
