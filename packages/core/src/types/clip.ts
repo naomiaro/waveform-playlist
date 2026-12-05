@@ -15,6 +15,7 @@ import type { PanLaw } from '../panLaw';
 import {
   clipPastSourceMessage,
   clipRunsPastSource,
+  clipSourceDuration,
   clipTimeLimitMessage,
   clipTimeOverLimit,
   clipTimeSeconds,
@@ -297,7 +298,10 @@ export interface CreateClipOptionsSeconds {
   fadeOut?: Fade;
   /** Pre-computed waveform data from waveform-data.js (e.g., from BBC audiowaveform) */
   waveformData?: WaveformDataObject;
-  /** Length of the source in seconds - required if neither audioBuffer nor waveformData is given */
+  /**
+   * Length of the source in seconds - required if neither audioBuffer nor waveformData is given.
+   * Ignored when `audioBuffer` is given: the buffer is the source (#1096).
+   */
   sourceDuration?: number;
   /** MIDI note data — passed through to the created AudioClip */
   midiNotes?: MidiNoteData[];
@@ -388,6 +392,8 @@ export interface CreateTrackOptions {
  * `offset` is at or past the end of the source (the clip would have no
  * length), and when a given `duration` runs past the end of the source
  * (`offset + duration`, more than a sample at 44100 Hz past it).
+ * @throws TypeError for a MIDI clip (`midiNotes`) given an `audioBuffer`: its
+ * notes are its source.
  */
 export function createClipFromSeconds(options: CreateClipOptionsSeconds): AudioClip {
   return buildClip(options, 'createClipFromSeconds');
@@ -429,8 +435,17 @@ function buildClip(options: CreateClipOptionsSeconds, caller: string): AudioClip
     src,
   } = options;
 
-  // The source's length: audioBuffer > explicit option > waveformData
-  const sourceDuration = audioBuffer?.duration ?? options.sourceDuration ?? waveformData?.duration;
+  // A MIDI clip's source is its notes: nothing plays a buffer it carries (#1096).
+  if (midiNotes != null && audioBuffer != null) {
+    throw new TypeError(`${caller}: a MIDI clip takes no audioBuffer; its notes are its source`);
+  }
+  // The source's length, from its one owner: the buffer, else the declared
+  // length, else the peaks (#1096).
+  const sourceDuration = clipSourceDuration({
+    audioBuffer,
+    sourceDuration: options.sourceDuration,
+    waveformData,
+  });
   if (sourceDuration === undefined) {
     throw new Error(
       `${caller}: sourceDuration is required when audioBuffer is not provided (can use waveformData.duration)`
