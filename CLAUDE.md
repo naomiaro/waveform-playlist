@@ -392,11 +392,11 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 
 **When the design we choose differs from a contributor's PR, the work is a PR of ours, and theirs is closed with a note (maintainer, 2026-12-05).** Port their test cases into ours, credit them with a `Co-authored-by:` line in the squash message, and close their PR after ours merges, with a note that names ours, says what of theirs it carries, and has no closing keyword. This holds also when their PR allows maintainer pushes: the two rules below are for a contributor's PR whose design we keep.
 
-**A comment posted on a pull request from the maintainer's account ends with the line `— Naomi's Claude` (maintainer, 2026-12-05):** PR comments, review text and closing notes. Issue comments go out from the same account and are signed the same way; a PR or issue body ends with the Claude Code attribution line instead.
-
 **An outside contributor's PR is changed on the contributor's branch** when the PR allows it (`gh pr view <n> --json maintainerCanModify`): a worktree on a local branch of the PR's head, `git merge origin/dev` for a newer `dev` (never a rebase or a force-push), and `git push https://github.com/<owner>/<fork>.git <local>:<head-branch>`.
 
 **What an outside contributor's PR still needs, we add ourselves, and it merges as one PR (maintainer, 2026-12-03).** Report the review's findings to the maintainer; do not post a review that asks the contributor for the changes (a submitted review cannot be deleted: its text can be replaced, and one that approves or requests changes can be dismissed). When the PR does not allow maintainer pushes (`maintainerCanModify` is `false`), do not wait for the contributor: a branch of ours from the PR's head (`git fetch origin pull/<n>/head:pr-<n>`), `git merge origin/dev`, our commits on top, our own PR (its body carries the closing keyword for the issue), a squash whose message has a `Co-authored-by:` line for the contributor, and then their PR closed with a note that names ours and has no closing keyword in it.
+
+**A comment posted on a pull request from the maintainer's account ends with the line `— Naomi's Claude` (maintainer, 2026-12-05):** PR comments, review text and closing notes. Issue comments go out from the same account and are signed the same way; a PR or issue body ends with the Claude Code attribution line instead.
 
 ### E2E Testing with Playwright
 
