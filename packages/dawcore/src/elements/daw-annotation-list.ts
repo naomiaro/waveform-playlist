@@ -7,7 +7,7 @@ import type { DawAnnotationTrackElement } from './daw-annotation-track';
 import type { IdsChange } from '../annotations/track-flush';
 import { ownerForHost } from '../annotations/track-annotations';
 import { textToLines } from '../annotations/track-patch';
-import { isTickBased } from '../annotations/boundary-merge';
+import { isTickBasedAnnotation as isTickBased } from '@waveform-playlist/core';
 import type { DawAnnotationSelectDetail, DawTimeUpdateDetail } from '../events';
 import { editorNotDefinedYet, hostEditorOf, whenEditorDefined } from '../utils/host-editor';
 

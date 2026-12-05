@@ -8,7 +8,7 @@ import { annotationLaneHeight } from '../utils/annotation-lane-height';
 import { derivedSeconds, withDerivedSeconds } from '../annotations/seconds-sweep';
 import { isGeneratedAnnotationId } from '../annotations/generated-id';
 import { trackOwner } from '../annotations/track-annotations';
-import { isTickBased } from '../annotations/boundary-merge';
+import { isTickBasedAnnotation as isTickBased } from '@waveform-playlist/core';
 
 /** A box's label: the text, nothing, or the id (the 1-based position for a generated id). */
 function boxLabelText(mode: string, a: AnnotationData, index: number): string {

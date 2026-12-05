@@ -18,7 +18,8 @@ function ann(id: string, start: number, end: number, text = id): AnnotationData 
 function child(
   element: Node,
   requestedId: string,
-  declared: AnnotationData = ann(requestedId, 0, 1),
+  // Zero length: defaults never overlap one another, or an annotation from 0 (#960).
+  declared: AnnotationData = ann(requestedId, 0, 0),
   mayBeParsing = false
 ): ChildView<Node> {
   return { element, requestedId, declared, mayBeParsing };
@@ -296,8 +297,8 @@ describe('reconcile', () => {
     const judge = reconcile(input({ ...base, mode: 'judge' }));
     expect(judge.waiting).toEqual([]);
     expect(judge.refused).toEqual([
-      { element: n2, id: 'a', heldBy: n1 },
-      { element: n4, id: 'b', heldBy: n3 },
+      { element: n2, id: 'a', reason: { heldBy: n1 } },
+      { element: n4, id: 'b', reason: { heldBy: n3 } },
     ]);
     expect(ids(judge.next)).toEqual(['a', 'b']);
   });
@@ -394,12 +395,79 @@ describe('reconcile', () => {
     const [n1, n2, n3] = [node('N1'), node('N2'), node('N3')];
     const result = reconcile(
       input({
-        current: [ann('a', 1, 2)],
+        // All three start at 1 and have no length, so none overlaps (#960).
+        current: [ann('a', 1, 1)],
         links: new Map([[n1, 'a']]),
-        children: [child(n3, 'c', ann('c', 1, 3)), child(n1, 'a'), child(n2, 'b', ann('b', 1, 4))],
+        children: [child(n3, 'c', ann('c', 1, 1)), child(n1, 'a'), child(n2, 'b', ann('b', 1, 1))],
       })
     );
     expect(ids(result.next)).toEqual(['a', 'c', 'b']);
+  });
+
+  it('an entry that breaks a rule of the list waits in read mode and is refused in judge mode (#960)', () => {
+    const [n1, n2, n3, n4] = [node('N1'), node('N2'), node('N3'), node('N4')];
+    const tick = (id: string, startTick: number, endTick: number) => ({
+      ...ann(id, 0, 0),
+      startTick,
+      endTick,
+    });
+    const base = {
+      current: [ann('a', 0, 2)],
+      links: new Map([[n1, 'a']]),
+      children: [
+        child(n1, 'a'),
+        child(n2, 'over', ann('over', 1, 3)),
+        child(n3, 'back', ann('back', 5, 4)),
+        child(n4, 'ticks', tick('ticks', 0, 960)),
+      ],
+    };
+    const read = reconcile(input({ ...base, mode: 'read' }));
+    expect(read.waiting).toEqual([n2, n3, n4]);
+    expect(read.next).toBe(base.current);
+
+    const judge = reconcile(input({ ...base, mode: 'judge' }));
+    expect(
+      judge.refused.map((r) => [r.id, 'problem' in r.reason && r.reason.problem.rule])
+    ).toEqual([
+      ['over', 'overlap'],
+      ['back', 'endsBeforeStart'],
+      ['ticks', 'mixed'],
+    ]);
+    expect(judge.next).toBe(base.current);
+  });
+
+  it('entries are judged in DOM order against what entered before them (#960)', () => {
+    const [n1, n2, n3] = [node('N1'), node('N2'), node('N3')];
+    const result = reconcile(
+      input({
+        mode: 'judge',
+        children: [
+          child(n1, 'b', ann('b', 2, 4)),
+          child(n2, 'a', ann('a', 0, 2)),
+          child(n3, 'c', ann('c', 3, 5)),
+        ],
+      })
+    );
+    // b entered first; a touches it; c overlaps b.
+    expect(ids(result.next)).toEqual(['a', 'b']);
+    expect(result.refused).toMatchObject([
+      { element: n3, id: 'c', reason: { problem: { rule: 'overlap', other: { id: 'b' } } } },
+    ]);
+  });
+
+  it('a carried annotation that breaks a rule is refused like a declared one (#960)', () => {
+    const [n1, n2] = [node('N1'), node('N2')];
+    const result = reconcile(
+      input({
+        mode: 'judge',
+        current: [ann('a', 0, 2)],
+        links: new Map([[n1, 'a']]),
+        children: [child(n1, 'a'), child(n2, 'm')],
+        carried: new Map([[n2, { data: ann('m', 1, 2), wasSelected: false }]]),
+      })
+    );
+    expect(result.refused).toMatchObject([{ element: n2, id: 'm' }]);
+    expect(ids(result.next)).toEqual(['a']);
   });
 
   it('an annotation no link names keeps its id; an entry asking for it waits in both modes', () => {

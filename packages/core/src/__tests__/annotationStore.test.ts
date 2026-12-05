@@ -2,7 +2,9 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createAnnotationStore } from '../annotations/store';
 import type { AnnotationData } from '../types';
 
-const note = (id: string, start = 0, end = 1): AnnotationData => ({
+// Zero length by default: annotations that start and end at one point do not
+// overlap (#960), so a list of defaults is valid.
+const note = (id: string, start = 0, end = start): AnnotationData => ({
   id,
   start,
   end,

@@ -241,7 +241,7 @@ describe('AnnotationDragHandler', () => {
     expect(down.stopPropagation).not.toHaveBeenCalled();
   });
 
-  it("a drag writes by id across a mid-drag reorder, and keeps the page's request (#609)", () => {
+  it("a drag writes by id across a mid-drag insert, and keeps the page's request (#609)", () => {
     // Extend the fake lane with a box for "b" whose start-edge boundary we'll
     // drag — the existing beforeEach lane only wires "a".
     lane.insertAdjacentHTML(
@@ -264,11 +264,16 @@ describe('AnnotationDragHandler', () => {
     const bEl = track.querySelector('#b') as AnnotationEl;
     expect(bEl.start).toBeCloseTo(3.5);
 
-    // The page moves a past b during the drag, so the store's start order is
-    // now [b, a], flipped versus the drag-start snapshot order [a, b].
-    aEl.start = 6;
-    aEl.end = 7;
-    expect(track.annotations.map((a) => a.id)).toEqual(['b', 'a']);
+    // The page inserts an annotation before a and changes a during the drag,
+    // so the store's indices shift versus the drag-start snapshot [a, b]. (A
+    // list that does not overlap cannot reorder one edge at a time, #960.)
+    const first = document.createElement('daw-annotation') as AnnotationEl;
+    first.id = 'n';
+    first.setAttribute('start', '0');
+    first.setAttribute('end', '0.5');
+    track.prepend(first);
+    aEl.end = 2.5;
+    expect(track.annotations.map((a) => a.id)).toEqual(['n', 'a', 'b']);
 
     handler._onPointerMove(fakePointer(bBoundary, 380)); // -> 3.8 s
     // Core math runs on the FROZEN drag-start snapshot, and the results are
@@ -276,7 +281,8 @@ describe('AnnotationDragHandler', () => {
     // the page's values.
     expect(bEl.start).toBeCloseTo(3.8);
     expect(bEl.end).toBeCloseTo(5); // b's end never touched by this drag
-    expect(track.annotations.find((a) => a.id === 'a')).toMatchObject({ start: 6, end: 7 });
+    expect(track.annotations.find((a) => a.id === 'a')).toMatchObject({ start: 1, end: 2.5 });
+    expect(track.annotations.find((a) => a.id === 'n')).toMatchObject({ start: 0, end: 0.5 });
 
     handler._onPointerUp(fakePointer(bBoundary, 380));
   });
@@ -301,22 +307,22 @@ describe('AnnotationDragHandler', () => {
 
   it('a move back to the start restores the edges', async () => {
     host.scaleMode = 'beats'; // 10 ticks per px; 960 ticks per second
-    // a is tick-based (1–3 s); b's start (3.0004 s) is linked to a's end in
-    // tick space (both 2880 ticks) but is not on the tick grid.
+    // Both tick-based (a track is one kind, #960); b's start is linked to a's
+    // end (both 2880 ticks), and its seconds (3.0004 s) are a stale cache.
     const t = await trackWithLane(
       '<daw-annotation id="a" start="1" end="3" start-tick="960" end-tick="2880">A</daw-annotation>' +
-        '<daw-annotation id="b" start="3.0004" end="5">B</daw-annotation>',
+        '<daw-annotation id="b" start="3.0004" end="5" start-tick="2880" end-tick="4800">B</daw-annotation>',
       [['a', 'end']]
     );
     t.track.linkEndpoints = true;
     handler.onPointerDown(fakePointer(t.boundary('a'), 288), t.track);
     handler._onPointerMove(fakePointer(t.boundary('a'), 336)); // +480 ticks
     expect(t.data('a')?.endTick).toBe(3360);
-    expect(t.data('b')?.start).toBeCloseTo(3.5);
+    expect(t.data('b')?.startTick).toBe(3360);
     handler._onPointerMove(fakePointer(t.boundary('a'), 288)); // back
     expect(t.data('a')).toMatchObject({ start: 1, end: 3, startTick: 960, endTick: 2880 });
     // Written back from the store's values at drag start, not through ticks.
-    expect(t.data('b')).toMatchObject({ start: 3.0004, end: 5 });
+    expect(t.data('b')).toMatchObject({ start: 3.0004, end: 5, startTick: 2880, endTick: 4800 });
     handler._onPointerUp(fakePointer(t.boundary('a'), 288));
   });
 

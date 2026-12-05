@@ -3,15 +3,11 @@ import {
   annotationMinDurationTicks,
   snapTickToGrid,
   updateAnnotationBoundaries,
+  isTickBasedAnnotation as isTickBased,
 } from '@waveform-playlist/core';
 import type { AnnotationData, SnapTo, MeterEntry } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
-import {
-  edgeChangedIds,
-  isTickBased,
-  mergeBoundaryEdges,
-  tickSpaceData,
-} from '../annotations/boundary-merge';
+import { edgeChangedIds, mergeBoundaryEdges, tickSpaceData } from '../annotations/boundary-merge';
 import type { EdgeConverters, EdgeUnit } from '../annotations/boundary-merge';
 import { trackOwner } from '../annotations/track-annotations';
 import { DRAG_THRESHOLD } from './constants';

@@ -7,6 +7,7 @@
  * The design: `packages/dawcore/notes/elements.md`, "Element Types", the entry "The
  * track owns its annotations".
  */
+import { annotationEntryProblem, annotationProblemMessage } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
 import type { Carried } from './reconcile';
 import { mayStillBeParsing } from './parsing';
@@ -146,11 +147,33 @@ export class TrackAnnotations extends TrackFlush {
     this.queueFlush();
   }
 
-  /** A page request on a live element (synchronous, does NOT flush). No-op otherwise. */
+  /**
+   * A page request on a live element (synchronous, does NOT flush). No-op otherwise.
+   * A change that would break a rule of the list (#960: end before start, a list
+   * that mixes tick-based and seconds-based annotations, an overlap) changes
+   * nothing and warns, as a refused `<daw-clip>` change does.
+   */
   request(el: Element, change: AnnotationRequest): void {
     const id = linkOwners.get(el) === this ? this.links.idOf(el) : undefined;
     if (id !== undefined) {
-      this.store.update((current) => replaceById(current, id, (a) => applyRequest(a, change)));
+      const current = this.store.getAnnotations();
+      const index = current.findIndex((a) => a.id === id);
+      if (index < 0) return;
+      const changed = applyRequest(current[index], change);
+      if (changed === current[index]) return;
+      const others = current.filter((_, i) => i !== index);
+      const problem = annotationEntryProblem(others, changed);
+      if (problem) {
+        console.warn(
+          '[dawcore] daw-annotation "' +
+            id +
+            '": ' +
+            annotationProblemMessage(problem) +
+            ' The change is refused.'
+        );
+        return;
+      }
+      this.store.update((list) => replaceById(list, id, () => changed));
       return;
     }
     const stash = waitingStash(el);
@@ -255,14 +278,14 @@ export class TrackAnnotations extends TrackFlush {
 
   /** Detach and warn for refused entries (a refused move also drops the annotation). */
   protected judgeRefusals(result: Result): void {
-    for (const { element, id, heldBy } of result.refused) {
+    for (const { element, id, reason } of result.refused) {
       // One refusing track at a time: an earlier refuser forgets the element.
       const previous = detachedBy.get(element);
       if (previous && previous !== this) previous.clearDetached(element);
       this.detached.add(element);
       detachedBy.set(element, this);
       element._setDetached(true);
-      this.warnings.entry(element, id, heldBy);
+      this.warnings.entry(element, id, reason);
       const from = linkOwners.get(element);
       if (from && from !== this) from.releaseTo(element);
       forgetStash(element);

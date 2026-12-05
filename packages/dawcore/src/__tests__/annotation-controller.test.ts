@@ -133,8 +133,8 @@ describe('AnnotationController', () => {
 
   it('the sweep skips NaN with a warning and does not loop', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    // 960 ticks give NaN, 480 give -1; anything else is 960 ticks per second.
-    host._ticksToSeconds = vi.fn((t: number) => (t === 960 ? NaN : t === 480 ? -1 : t / 960));
+    // 960 ticks give NaN, 4800 give -1; anything else is 960 ticks per second.
+    host._ticksToSeconds = vi.fn((t: number) => (t === 960 ? NaN : t === 4800 ? -1 : t / 960));
     const tickEl = (id: string, startTick: number, endTick: number) => {
       const el = document.createElement('daw-annotation') as HTMLElement & {
         start: number;
@@ -147,9 +147,10 @@ describe('AnnotationController', () => {
       el.setAttribute('end-tick', String(endTick));
       return el;
     };
-    const t = tickEl('t', 1920, 960); // only the end is unusable
-    const u = tickEl('u', 480, 2880); // only the start is unusable
-    track.append(t, u);
+    const t = tickEl('t', 0, 960); // only the end is unusable
+    const u = tickEl('u', 4800, 5760); // only the start is unusable
+    // In place of the seconds-based fixture: a track is all of one kind (#960).
+    track.replaceChildren(t, u);
     await flush();
     const commits = vi.fn();
     const off = track.annotationStore.subscribe(commits);
@@ -174,7 +175,7 @@ describe('AnnotationController', () => {
     };
     tickEl.setAttribute('start-tick', '960');
     tickEl.setAttribute('end-tick', '2880');
-    track.appendChild(tickEl);
+    track.replaceChildren(tickEl); // a track is all of one kind (#960)
     await flush();
     controller.deriveSecondsCaches();
     expect(tickEl.start).toBe(1); // 960 / 960
@@ -195,7 +196,7 @@ describe('AnnotationController', () => {
     };
     tickEl.setAttribute('start-tick', '960');
     tickEl.setAttribute('end-tick', '1920');
-    track.appendChild(tickEl);
+    track.replaceChildren(tickEl); // a track is all of one kind (#960)
     await flush();
     controller.deriveSecondsCaches();
     expect(tickEl.start).toBe(1);

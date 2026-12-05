@@ -15,7 +15,9 @@ const list = (): AnnotationData[] => [
   { id: 'a', start: 0, end: 1, lines: ['first'] },
   { id: 'b', start: 1, end: 2, lines: ['second'] },
 ];
-const inserted: AnnotationData = { id: 'x', start: 5, end: 6, lines: ['inserted'] };
+// Zero length at 0, given first: the store keeps it before a (in time order,
+// stably), so the insert moves every row down by one (#960).
+const inserted: AnnotationData = { id: 'x', start: 0, end: 0, lines: ['inserted'] };
 
 afterEach(() => cleanup());
 

@@ -137,20 +137,46 @@ describe('TrackAnnotations: entry and reads', () => {
 });
 
 describe('TrackAnnotations: requests and library writes', () => {
-  it('request changes the linked annotation and keeps start order; a null tick removes it', () => {
+  it('request changes the linked annotation and keeps start order', () => {
     const a = ann('a', 1, 2);
     const b = ann('b', 3, 4);
     const { owner } = track(a, b);
     owner.list();
-    owner.request(a, { startTick: 10, endTick: 20 });
+    // Both edges in one request: a moves past b without crossing it.
     owner.request(a, { start: 5, end: 6 });
     expect(owner.list()).toEqual([
       { id: 'b', start: 3, end: 4, lines: ['text'] },
-      { id: 'a', start: 5, end: 6, startTick: 10, endTick: 20, lines: ['text'] },
+      { id: 'a', start: 5, end: 6, lines: ['text'] },
+    ]);
+  });
+
+  it('request sets and removes ticks; a null tick removes it', () => {
+    const a = ann('a', 1, 2);
+    const { owner } = track(a);
+    owner.list();
+    owner.request(a, { startTick: 10, endTick: 20 });
+    expect(owner.list()).toEqual([
+      { id: 'a', start: 1, end: 2, startTick: 10, endTick: 20, lines: ['text'] },
     ]);
     owner.request(a, { startTick: null });
-    expect('startTick' in owner.list()[1]).toBe(false);
-    expect(owner.list()[1].endTick).toBe(20);
+    expect('startTick' in owner.list()[0]).toBe(false);
+    expect(owner.list()[0].endTick).toBe(20);
+  });
+
+  it('a request that would break a rule of the list changes nothing and warns (#960)', () => {
+    const a = ann('a', 1, 2);
+    const b = ann('b', 3, 4);
+    const { owner } = track(a, b);
+    const before = owner.list();
+    owner.request(a, { end: 3.5 });
+    owner.request(a, { start: 2.5 });
+    owner.request(b, { startTick: 0, endTick: 960 });
+    expect(owner.list()).toBe(before);
+    expect(warn.mock.calls.map(([text]) => text)).toEqual([
+      '[dawcore] daw-annotation "a": annotations "b" (3–4) and "a" (1–3.5) overlap; annotations may touch but not overlap. The change is refused.',
+      '[dawcore] daw-annotation "a": annotation "a" ends before it starts (2.5–2). The change is refused.',
+      '[dawcore] daw-annotation "b": annotation "b" is tick-based and "a" is seconds-based; the annotations of a list are all tick-based (startTick and endTick) or all seconds-based. The change is refused.',
+    ]);
   });
 
   it('request does not flush, and is a no-op for an element that is not live here', () => {
@@ -261,8 +287,8 @@ describe('TrackAnnotations: ids and the judgement', () => {
   it('node reuse in one task re-keys without warning', () => {
     useTimers();
     const n1 = ann('a', 0, 1, 'A');
-    const n2 = ann('b', 1, 2, 'B');
-    const n3 = ann('c', 2, 3, 'C');
+    const n2 = ann('b', 2, 3, 'B');
+    const n3 = ann('c', 4, 5, 'C');
     const { owner } = track(n1, n2, n3);
     owner.list();
     owner.selectedId = 'b';
@@ -273,13 +299,15 @@ describe('TrackAnnotations: ids and the judgement', () => {
     owner.request(n1, { start: 1, end: 2 });
     n1.textContent = 'B';
     n2.id = 'c';
-    owner.request(n2, { start: 2, end: 3 });
+    // Into gaps: a request is judged against the list as it stands (#960).
+    owner.request(n2, { end: 4 });
+    owner.request(n2, { start: 3 });
     n2.textContent = 'C';
     n3.remove();
 
     expect(owner.list()).toEqual([
       { id: 'b', start: 1, end: 2, lines: ['B'] },
-      { id: 'c', start: 2, end: 3, lines: ['C'] },
+      { id: 'c', start: 3, end: 4, lines: ['C'] },
     ]);
     expect(owner.liveData(n1)?.id).toBe('b');
     expect(ownerOf(n3)).toBeNull();
@@ -424,10 +452,10 @@ describe('TrackAnnotations: removals and moves', () => {
     b.host.append(el);
     expect(linkState(b.owner, el)).toBe('live');
     expect(ownerOf(el)).toBe(a.owner);
-    a.owner.request(el, { start: 7 });
+    a.owner.request(el, { start: 7, end: 8 });
     expect(b.owner.liveData(el)?.start).toBe(7);
     holder.remove();
-    expect(b.owner.list()).toEqual([{ id: 'm', start: 7, end: 6, lines: ['one'] }]);
+    expect(b.owner.list()).toEqual([{ id: 'm', start: 7, end: 8, lines: ['one'] }]);
   });
 
   it('after the judgement a removed element enters from its declaration', () => {

@@ -271,37 +271,7 @@ describe('<daw-annotation-track>', () => {
     editor.remove();
   });
 
-  it('mixed track: tick-space edit converts a seconds neighbor for link math and writes it back in seconds', async () => {
-    const editor = document.createElement('daw-editor');
-    document.body.appendChild(editor);
-    Object.assign(editor, {
-      _secondsToTicks: (s: number) => Math.round(s * 960),
-      _ticksToSeconds: (t: number) => t / 960,
-      ppqn: 960,
-    });
-    Object.defineProperty(editor, '_annotationClampDuration', { get: () => Infinity });
-    const track2 = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
-    track2.editable = true;
-    track2.linkEndpoints = true;
-    track2.innerHTML =
-      '<daw-annotation id="sec" start="0" end="1">s</daw-annotation>' +
-      '<daw-annotation id="tick" start-tick="960" end-tick="1920" start="1" end="2">t</daw-annotation>';
-    editor.appendChild(track2);
-    await flush();
-    track2.activeAnnotationId = 'tick';
-    track2.moveStartBoundary(-500); // tick.start 960→480; linked neighbor sec.end follows
-    const tickEl = track2.querySelector('#tick') as HTMLElement & { startTick: number | null };
-    const secEl = track2.querySelector('#sec') as HTMLElement & {
-      end: number;
-      startTick: number | null;
-    };
-    expect(tickEl.startTick).toBe(480);
-    expect(secEl.end).toBeCloseTo(0.5); // written back in ITS unit (seconds)
-    expect(secEl.startTick).toBeNull(); // never gained tick attrs
-    editor.remove();
-  });
-
-  it('a seconds edge carrying a linked tick-based neighbour writes its ticks, and the edges meet', async () => {
+  it('an edge carrying a linked neighbour moves both to one whole tick, and the edges meet', async () => {
     const editor = document.createElement('daw-editor');
     document.body.appendChild(editor);
     Object.assign(editor, {
@@ -314,20 +284,20 @@ describe('<daw-annotation-track>', () => {
     track2.editable = true;
     track2.linkEndpoints = true;
     track2.innerHTML =
-      '<daw-annotation id="sec" start="0" end="1">s</daw-annotation>' +
+      '<daw-annotation id="first" start-tick="0" end-tick="24" start="0" end="1">s</daw-annotation>' +
       '<daw-annotation id="tick" start-tick="24" end-tick="48" start="1" end="2">t</daw-annotation>';
     editor.appendChild(track2);
     await flush();
-    track2.activeAnnotationId = 'sec';
-    track2.moveEndBoundary(10); // 1.01 s is 24.24 ticks: the pair meets on tick 24
-    const [sec, tick] = track2.annotations;
-    expect(tick.startTick).toBe(24);
-    expect(sec.end).toBe(tick.start);
+    track2.activeAnnotationId = 'first';
+    track2.moveEndBoundary(10); // 1.01 s is 24.24 ticks: the pair stays on tick 24
+    const [first, tick] = track2.annotations;
+    expect([first.endTick, tick.startTick]).toEqual([24, 24]);
+    expect(first.end).toBe(tick.start);
     track2.moveEndBoundary(30); // 1.03 s is 24.72 ticks: tick 25
-    const [sec2, tick2] = track2.annotations;
-    expect(tick2.startTick).toBe(25);
+    const [first2, tick2] = track2.annotations;
+    expect([first2.endTick, tick2.startTick]).toEqual([25, 25]);
     expect(tick2.start).toBe(25 / 24);
-    expect(sec2.end).toBe(tick2.start);
+    expect(first2.end).toBe(tick2.start);
     expect(track2.querySelector('#tick')!.getAttribute('start-tick')).toBe('24');
     editor.remove();
   });

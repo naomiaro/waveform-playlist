@@ -1,4 +1,5 @@
 /** Pure list helpers of `TrackAnnotations`. Internal. */
+import { annotationOrderKey } from '@waveform-playlist/core';
 import type { AnnotationData } from '@waveform-playlist/core';
 
 /** An annotation's lines from its text: trimmed and split at newlines; `['']` for no text. */
@@ -40,9 +41,12 @@ export function applyRequest(a: AnnotationData, change: AnnotationRequest): Anno
   return patchTick(next, 'endTick', change.endTick);
 }
 
-/** A new array sorted by start (stable): the order of every read. */
+/**
+ * A new array in time order (stable), as the store keeps it: by start tick in a
+ * tick-based list, by start otherwise (core's `annotationOrderKey`).
+ */
 export function sortByStart(list: readonly AnnotationData[]): AnnotationData[] {
-  return [...list].sort((a, b) => a.start - b.start);
+  return [...list].sort((a, b) => annotationOrderKey(a) - annotationOrderKey(b));
 }
 
 /** `list` with the annotation of `id` replaced by `fn(it)`, sorted; `list` when unchanged. */

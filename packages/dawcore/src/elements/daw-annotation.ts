@@ -11,7 +11,7 @@ import { setCustomState } from '../interactions/element-links';
 import { ownerForHost, ownerOf } from '../annotations/track-annotations';
 import type { AnnotationRequest, TrackAnnotations } from '../annotations/track-annotations';
 import { copyAnnotation, textToLines } from '../annotations/track-patch';
-import { isTickBased as hasBothTicks } from '../annotations/boundary-merge';
+import { isTickBasedAnnotation as hasBothTicks } from '@waveform-playlist/core';
 import { generateAnnotationId } from '../annotations/generated-id';
 
 const time = (attribute: string): DataNumberSpec => ({

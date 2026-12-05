@@ -1,5 +1,6 @@
 import type { AnnotationData } from '../types';
 import { freezeAnnotations } from './devFreeze';
+import { annotationListProblem, annotationOrderKey, annotationProblemMessage } from './listRules';
 
 /**
  * The owner of a list of annotations. The app makes one and gives it to a
@@ -8,8 +9,10 @@ import { freezeAnnotations } from './devFreeze';
  */
 export interface AnnotationStore {
   /**
-   * The current annotations. The same array until a change. Never write to
-   * it: outside production builds it is frozen.
+   * The current annotations, in time order (by `startTick` in a tick-based
+   * list, else by `start`; annotations that start together keep the order
+   * they were given in). The same array until a change. Never write to it:
+   * outside production builds it is frozen.
    */
   getAnnotations(): readonly AnnotationData[];
   /**
@@ -18,12 +21,17 @@ export interface AnnotationStore {
    * listener with nothing: no rename. Returns the function that unsubscribes.
    */
   subscribe(listener: (change?: AnnotationStoreChange) => void): () => void;
-  /** Replace the annotations. */
+  /**
+   * Replace the annotations. The list is stored in time order; a list that
+   * breaks a rule (see `createAnnotationStore`) throws a `TypeError` and
+   * changes nothing.
+   */
   set(annotations: readonly AnnotationData[]): void;
   /**
    * Change the annotations: `fn` gets the current array and returns the next.
    * The change is applied before `update` returns, so the next call's
-   * `current` already holds it. Returning `current` changes nothing.
+   * `current` already holds it. Returning `current` changes nothing. The
+   * list returned is stored in time order and checked as `set` checks it.
    */
   update(fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]): void;
   /**
@@ -50,8 +58,9 @@ const NO_RENAMES: ReadonlyMap<string, string> = new Map();
 
 export interface AnnotationStoreOptions {
   /**
-   * The app's rule for every change. Gets the proposed list and the current
-   * one, returns the list to store: `next` to accept, `current` to refuse,
+   * The app's rule for every change. Gets the proposed list (in time order,
+   * checked) and the current one, returns the list to store (which is put in
+   * time order and checked too): `next` to accept, `current` to refuse,
    * or another list to adjust (e.g. clamp an edge so it does not overlap).
    * Not called for the initial list. A throw from it reaches the caller of
    * `set` or `update`, and the store keeps its value.
@@ -68,45 +77,71 @@ function invalid(message: string): TypeError {
   return new TypeError('[waveform-playlist] Invalid annotations: ' + message);
 }
 
-/** Every annotation has numeric `start` and `end`, and the ids are unique. */
-function validateAnnotations(list: readonly AnnotationData[]): void {
+/** A tick that is given (not undefined or null) is a finite number. */
+const badTick = (tick: number | undefined) => tick != null && !Number.isFinite(tick);
+
+/** Every annotation has numeric `start` and `end` (and ticks, when given), and the ids are unique. */
+function validateShape(list: readonly AnnotationData[]): void {
   if (!Array.isArray(list)) throw invalid('expected an array.');
   const seen = new Set<string>();
   for (const annotation of list) {
-    const { id, start, end } = annotation ?? ({} as AnnotationData);
+    const { id, start, end, startTick, endTick } = annotation ?? ({} as AnnotationData);
     if (!Number.isFinite(start) || !Number.isFinite(end)) {
       throw invalid(
         `annotation "${String(id)}" needs numeric start and end (got ${typeof start} and ${typeof end}). ` +
           'Parse text formats first, e.g. parseAeneas() from @waveform-playlist/annotations.'
       );
     }
+    if (badTick(startTick) || badTick(endTick)) {
+      throw invalid(`annotation "${String(id)}" has a startTick or endTick that is not a number.`);
+    }
     if (seen.has(id)) throw invalid(`two annotations have the id "${id}".`);
     seen.add(id);
   }
 }
 
+/** `list` in time order (stable): `list` itself when it already is. */
+function inTimeOrder(list: readonly AnnotationData[]): readonly AnnotationData[] {
+  const ordered = list.every(
+    (a, i) => i === 0 || annotationOrderKey(list[i - 1]) <= annotationOrderKey(a)
+  );
+  return ordered ? list : [...list].sort((a, b) => annotationOrderKey(a) - annotationOrderKey(b));
+}
+
+/** The list to store: checked, in time order, and following the rules of `listRules.ts` (#960). */
+function prepare(list: readonly AnnotationData[]): readonly AnnotationData[] {
+  validateShape(list);
+  const ordered = inTimeOrder(list);
+  const problem = annotationListProblem(ordered);
+  if (problem) throw invalid(annotationProblemMessage(problem));
+  return ordered;
+}
+
 /**
- * Make an annotation store holding `initial` (empty when absent). Throws a
- * `TypeError` for an invalid list: an annotation without numeric `start` and
- * `end`, or two with one id.
+ * Make an annotation store holding `initial` (empty when absent), in time
+ * order. Throws a `TypeError` for an invalid list, here and from `set` and
+ * `update`: an annotation without numeric `start` and `end`, a `startTick` or
+ * `endTick` that is given and not a finite number, two with one id, a list
+ * that mixes tick-based annotations (both ticks set) with seconds-based ones,
+ * an annotation that ends before it starts, or two that overlap (touching is
+ * allowed). A tick-based list is judged on its ticks, a seconds-based one on
+ * the clip-time grid (#960).
  */
 export function createAnnotationStore(
   initial: readonly AnnotationData[] = [],
   options: AnnotationStoreOptions = {}
 ): Required<AnnotationStore> {
-  validateAnnotations(initial);
-  let annotations = freezeAnnotations(initial);
+  let annotations = freezeAnnotations(prepare(initial));
   const listeners = new Set<{ listener: (change?: AnnotationStoreChange) => void }>();
   const { beforeChange } = options;
 
   const commit = (proposed: readonly AnnotationData[], rename?: readonly [string, string]) => {
     if (proposed === annotations) return;
-    validateAnnotations(proposed);
-    let next = proposed;
+    let next = prepare(proposed);
     if (beforeChange) {
-      next = beforeChange(proposed, annotations);
-      if (next === annotations) return;
-      if (next !== proposed) validateAnnotations(next);
+      const adjusted = beforeChange(next, annotations);
+      if (adjusted === annotations) return;
+      if (adjusted !== next) next = prepare(adjusted);
     }
     annotations = freezeAnnotations(next);
     const renamed =

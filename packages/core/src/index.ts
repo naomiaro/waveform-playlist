@@ -22,6 +22,14 @@ export * from './enumerateMicrophones';
 export * from './annotations/boundaries';
 export * from './annotations/shortcuts';
 export * from './annotations/store';
+// Named: `annotationListProblem` is the store's.
+export {
+  isTickBasedAnnotation,
+  annotationOrderKey,
+  annotationEntryProblem,
+  annotationProblemMessage,
+} from './annotations/listRules';
+export type { AnnotationProblem } from './annotations/listRules';
 export * from './annotations/bounds';
 export * from './annotations/lookup';
 export * from './panStage';

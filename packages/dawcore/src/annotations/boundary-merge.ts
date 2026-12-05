@@ -1,4 +1,5 @@
 import type { AnnotationData } from '@waveform-playlist/core';
+import { isTickBasedAnnotation as isTickBased } from '@waveform-playlist/core';
 
 /** The unit of a boundary-math run: seconds, or ticks (see `tickSpaceData`). */
 export type EdgeUnit = 'seconds' | 'ticks';
@@ -19,12 +20,6 @@ const EDGE_KEYS = ['start', 'end', 'startTick', 'endTick'] as const;
 const TICK_KEY = { start: 'startTick', end: 'endTick' } as const;
 
 type ById = ReadonlyMap<string, AnnotationData>;
-
-/** Tick-based iff both ticks are set (the authority rule): the store's optional
- *  ticks or an element's declared ones (`null` when unset). */
-export function isTickBased(a: { startTick?: number | null; endTick?: number | null }): boolean {
-  return a.startTick != null && a.endTick != null;
-}
 
 /**
  * An annotation in tick space: a tick-based one puts its ticks in start/end;

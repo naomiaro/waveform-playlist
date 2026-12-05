@@ -328,7 +328,8 @@ describe('useAnnotationDragHandlers', () => {
       run((h) => h.onDragStart(startEvent(2, 'start')));
       run((h) => h.onDragMove(moveEvent(2, 'start', 20)));
       act(() => {
-        store.update((c) => [annotation('first', 0, 0.5), ...c]);
+        // In the gap between b and c: annotations do not overlap (#960).
+        store.update((c) => [annotation('first', 2, 2.5), ...c]);
       });
       // c is now at index 3 of what is drawn.
       run((h) => h.onDragMove(moveEvent(3, 'start', 30)));
@@ -338,7 +339,7 @@ describe('useAnnotationDragHandlers', () => {
       expect(byId.c.start).toBeCloseTo(3.3, 5);
       expect(byId.b.start).toBe(1);
       expect(byId.b.end).toBe(2);
-      expect(byId.first.start).toBe(0);
+      expect(byId.first.start).toBe(2);
       expect(preview.source.getSnapshot()).toBeNull();
     });
 

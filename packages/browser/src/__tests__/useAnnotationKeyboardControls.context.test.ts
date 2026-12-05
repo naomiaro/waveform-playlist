@@ -77,14 +77,16 @@ describe('useAnnotationKeyboardControls with a store', () => {
       })
     );
     act(() => {
-      store.update((c) => [{ id: 'x', start: 0.2, end: 0.5, lines: ['x'] }, ...c]);
+      // In the gap between a and b: annotations do not overlap, and the store
+      // keeps them in time order (#960).
+      store.update((c) => [{ id: 'x', start: 1.2, end: 1.5, lines: ['x'] }, ...c]);
       result.current.moveStartBoundary(0.01);
     });
     const byId = Object.fromEntries(store.getAnnotations().map((a) => [a.id, a]));
-    expect(Object.keys(byId)).toEqual(['x', 'a', 'b']);
+    expect(Object.keys(byId)).toEqual(['a', 'x', 'b']);
     expect(byId.b.start).toBeCloseTo(2.01, 5);
     expect(byId.a.start).toBe(0);
-    expect(byId.x.start).toBe(0.2);
+    expect(byId.x.start).toBe(1.2);
   });
 
   it('a key for an annotation that is no longer in the store does nothing', () => {
