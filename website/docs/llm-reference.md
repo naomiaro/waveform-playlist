@@ -327,7 +327,7 @@ interface PlaybackControlsContextValue {
   annotationPreview: AnnotationPreviewHandle;
   /**
    * The provider's `annotationStore` prop, or `undefined` without one: the
-   * owner of the annotations. Change them with its `set` and `update`. Its
+   * owner of the annotations. Change them with its `set`, `update` and `rename`. Its
    * identity changes only when the prop does.
    */
   annotationStore: AnnotationStore | undefined;

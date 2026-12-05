@@ -268,4 +268,17 @@ describe('rename (#1083)', () => {
     expect(ids(other.getAnnotations())).toEqual(['z']);
     expect(listener.mock.calls[0][0].renamed.size).toBe(0);
   });
+
+  it('a rule that keeps the old id beside the new one is not a rename', () => {
+    // The annotation `from` is still there: following the new id would move
+    // a selection away from it.
+    const store = createAnnotationStore([note('a'), note('b', 1, 2)], {
+      beforeChange: (next, current) => [...current, { ...next[1], start: 3, end: 4 }],
+    });
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.rename('b', 'b2');
+    expect(ids(store.getAnnotations())).toEqual(['a', 'b', 'b2']);
+    expect(listener.mock.calls[0][0].renamed.size).toBe(0);
+  });
 });

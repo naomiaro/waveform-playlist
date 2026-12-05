@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { createAnnotationLookup, createValueSource } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationLookup, AnnotationStore } from '@waveform-playlist/core';
 import type { AnnotationPreviewHandle } from '../hooks/useAnnotationDragHandlers';
@@ -111,6 +119,17 @@ function useFollowedOption(prop: boolean | undefined): [boolean, (value: boolean
  * frame, before React has rendered. Every function and the preview keep their
  * identity.
  */
+/**
+ * What `setActiveAnnotationId` asked for. `seq` tells one call from the next
+ * (a rename keeps it); `refused` is the id a render found the store without.
+ */
+interface SelectionRequest {
+  readonly id: string | null;
+  readonly seq: number;
+  readonly refused?: string;
+}
+const NO_REQUEST: SelectionRequest = { id: null, seq: 0 };
+
 const NO_ANNOTATIONS: readonly AnnotationData[] = Object.freeze([]);
 const noSubscription = () => () => {};
 const noAnnotations = () => NO_ANNOTATIONS;
@@ -158,42 +177,53 @@ export function useAnnotationState({
   // render, not at the call, so a select made in the same batch as the change
   // that adds the id (a new store, a child effect before the parent's
   // `store.set`) is taken.
-  const [requestedId, setRequestedId] = useState<string | null>(null);
+  const [request, setRequest] = useState<SelectionRequest>(NO_REQUEST);
+  const requestedId = request.id;
   const requestedHeld = requestedId !== null && annotations.some((a) => a.id === requestedId);
   if (requestedId !== null && !requestedHeld) {
-    // Functional: it clears only the id it saw, so an update queued in
-    // another lane (a rename's, below, made in a transition) is kept.
-    setRequestedId((id) => (id === requestedId ? null : id));
+    // Functional and by identity: it replaces only the request it saw, so an
+    // update queued in another lane (a rename's, below, made in a transition)
+    // is kept. The sequence number stays, so the warning below can tell this
+    // refusal from a request that has not been rendered yet.
+    setRequest((r) => (r === request ? { id: null, seq: r.seq, refused: requestedId } : r));
   }
   const activeAnnotationId = requestedHeld ? requestedId : null;
 
-  // A rename the store reports moves the selection with the annotation.
-  useEffect(() => {
+  // A rename the store reports moves the selection with the annotation. A
+  // layout effect, so the subscription to a new store is made before any
+  // passive effect of the tree runs (a child's effect that renames in it).
+  useLayoutEffect(() => {
     if (!annotationStore) return;
     return annotationStore.subscribe((change) => {
       const renamed = change?.renamed;
       if (!renamed || renamed.size === 0) return;
-      setRequestedId((id) => (id !== null ? (renamed.get(id) ?? id) : id));
+      setRequest((r) => {
+        const to = r.id !== null ? renamed.get(r.id) : undefined;
+        return to === undefined ? r : { id: to, seq: r.seq };
+      });
     });
   }, [annotationStore]);
 
-  // An id that was asked for and never published warns, from an effect so a
-  // StrictMode double render warns once. The ref is written only by the
+  // An id that was asked for and refused at render warns, once, from an
+  // effect. The effect judges only the commit that holds the latest request
+  // asked: a child's effect runs before this one in the same flush, and its
+  // request is rendered in the next commit. The refs are written only by the
   // setter and this effect.
-  const askedRef = useRef<string | null>(null);
+  const seqRef = useRef(0);
+  const askedRef = useRef<number | null>(null);
   const setActiveAnnotationId = useCallback((id: string | null) => {
-    askedRef.current = id;
-    setRequestedId(id);
+    const seq = ++seqRef.current;
+    askedRef.current = id === null ? null : seq;
+    setRequest({ id, seq });
   }, []);
   useEffect(() => {
-    const asked = askedRef.current;
-    if (asked === null) return;
+    if (askedRef.current === null || askedRef.current !== request.seq) return;
     askedRef.current = null;
-    if (asked === activeAnnotationId) return;
+    if (request.refused === undefined) return;
     try {
       if (process.env.NODE_ENV !== 'production') {
         console.warn(
-          `[waveform-playlist] setActiveAnnotationId: no annotation "${asked}" in the store; nothing is selected`
+          `[waveform-playlist] setActiveAnnotationId: no annotation "${request.refused}" in the store; nothing is selected`
         );
       }
     } catch {

@@ -4992,7 +4992,7 @@ arrangement.addTrack(createTrack({ name: 'Synth Lead', kind: 'midi', clips: [cli
 
 **Packages:** `@waveform-playlist/browser` (major), `@waveform-playlist/core` (additions). Both providers.
 
-The providers no longer take the annotations from your state and hand changes back (#867). They take an **annotation store**, an `AnnotationStore` from `@waveform-playlist/core` that you make with `useCreateAnnotationStore` from `@waveform-playlist/browser`. The store owns the annotations; the provider publishes what it holds and writes nothing back. An edge drag, a boundary key, a text, id or action-button edit in the list and your own code each change the store, with `set(list)` or `update(fn)`, and every change applies to the store's list as it is at the moment of the call. Before, the library built each change from the annotations of the last render and handed the whole array to `onAnnotationsChange`, so two changes in one tick lost one (two `setAnnotations(fn)` calls, or an annotation your app added in the same tick as a drag release).
+The providers no longer take the annotations from your state and hand changes back (#867). They take an **annotation store**, an `AnnotationStore` from `@waveform-playlist/core` that you make with `useCreateAnnotationStore` from `@waveform-playlist/browser`. The store owns the annotations; the provider publishes what it holds and writes nothing back. An edge drag, a boundary key, a text, id or action-button edit in the list and your own code each change the store, with `set(list)`, `update(fn)` or `rename(from, to)` (the list's id edit), and every change applies to the store's list as it is at the moment of the call. Before, the library built each change from the annotations of the last render and handed the whole array to `onAnnotationsChange`, so two changes in one tick lost one (two `setAnnotations(fn)` calls, or an annotation your app added in the same tick as a drag release).
 
 What goes with it:
 
@@ -5829,7 +5829,7 @@ The hooks take the same maps: `usePlaybackShortcuts({ playbackShortcuts })` and 
 grep -rnE "[aA]ctiveAnnotationId|useActiveAnnotation\(|ActiveAnnotationContextValue" src
 ```
 
-For each reader, decide which of the two it meant. A call of `setActiveAnnotationId` with an id the store never holds now selects nothing. A rename your code makes with `set` or `update` now clears the selection; make it with `store.rename(from, to)` to keep it. Code that shows "what is playing now" (a caption, a karaoke line, a now-playing label) meant the playing annotation. Code that edits, deletes or moves "the current annotation" meant the selection.
+For each reader, decide which of the two it meant. A call of `setActiveAnnotationId` with an id the store does not hold when the provider next renders now selects nothing, also when the store adds the id later (after an `await` that loads the annotations, for example): select after the `set`, or in the same batch. A rename your code makes with `set` or `update` now clears the selection; make it with `store.rename(from, to)` to keep it. Code that shows "what is playing now" (a caption, a karaoke line, a now-playing label) meant the playing annotation. Code that edits, deletes or moves "the current annotation" meant the selection.
 
 Then the plays that relied on an annotation's end stopping them, and the stops that relied on the selection being cleared. `play` and `stop` are matched as whole words, so the pattern also finds them destructured (`const { stop } = usePlaybackControls()`) and passed as a handler (`onClick={stop}`):
 

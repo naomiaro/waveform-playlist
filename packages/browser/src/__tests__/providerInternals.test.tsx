@@ -5,7 +5,7 @@
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import React from 'react';
-import { renderHook, act, cleanup } from '@testing-library/react';
+import { renderHook, render, act, cleanup } from '@testing-library/react';
 import {
   createAnnotationLookup,
   createAnnotationStore,
@@ -213,6 +213,8 @@ describe('useFrameCallbacks', () => {
     expect(other).not.toHaveBeenCalled();
   });
 });
+
+type State = ReturnType<typeof useAnnotationState>;
 
 describe('useAnnotationState', () => {
   it("publishes the store's annotations, and getAnnotations reads the store when called", () => {
@@ -437,6 +439,115 @@ describe('useAnnotationState', () => {
       act(() => result.current.setActiveAnnotationId('b'));
       act(() => inner.rename('b', 'b2'));
       expect(selected(result)).toBeNull();
+    });
+
+    /** A provider-like host whose child selects from its own effect, as an app restoring a saved selection does. */
+    function mountWithChild(
+      store: AnnotationStore,
+      childEffect: (state: State, annotationStore: AnnotationStore) => void
+    ) {
+      const latest: { current: State | null } = { current: null };
+      function Child({
+        state,
+        annotationStore,
+      }: {
+        state: State;
+        annotationStore: AnnotationStore;
+      }) {
+        React.useEffect(() => childEffect(state, annotationStore), [annotationStore]); // eslint-disable-line react-hooks/exhaustive-deps
+        return null;
+      }
+      function Host({ annotationStore }: { annotationStore: AnnotationStore }) {
+        const state = useAnnotationState({ annotationStore, annotationList: undefined });
+        latest.current = state;
+        return <Child state={state} annotationStore={annotationStore} />;
+      }
+      const view = render(<Host annotationStore={store} />);
+      return {
+        latest: latest as { current: State },
+        swap: (next: AnnotationStore) => view.rerender(<Host annotationStore={next} />),
+      };
+    }
+
+    it("a child's effect that selects a held id on mount is taken, without a warning", () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { latest } = mountWithChild(createAnnotationStore(ANNOTATIONS), (state) =>
+        state.setActiveAnnotationId('b')
+      );
+      expect(latest.current.activeAnnotationValue.activeAnnotationId).toBe('b');
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it("a refused id warns once, also when a child's effect selects in a later commit", () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const storeB = createAnnotationStore(ANNOTATIONS);
+      const { latest, swap } = mountWithChild(
+        createAnnotationStore(ANNOTATIONS),
+        (state, store) => {
+          if (store === storeB) state.setActiveAnnotationId('b');
+        }
+      );
+      act(() => latest.current.setActiveAnnotationId('nowhere'));
+      // The swap's commit still holds the refused request; the child asks for
+      // 'b' in the same flush, before the warning effect runs.
+      act(() => swap(storeB));
+      expect(latest.current.activeAnnotationValue.activeAnnotationId).toBe('b');
+      expect(warn.mock.calls).toEqual([[WARNING('nowhere')]]);
+      warn.mockRestore();
+    });
+
+    it('a set in a transition, with a sync update committed first, warns nothing', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result } = setup();
+      act(() => {
+        React.startTransition(() => result.current.setActiveAnnotationId('b'));
+        result.current.setPlayingAnnotationId('a');
+      });
+      expect(selected(result)).toBe('b');
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it('a set repeated with the same id, then a removal, warns nothing', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result, store } = setup();
+      act(() => result.current.setActiveAnnotationId('a'));
+      act(() => result.current.setActiveAnnotationId('a'));
+      act(() => store.set([ANNOTATIONS[1]]));
+      expect(selected(result)).toBeNull();
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it("a rename by a child's effect right after a store swap moves the selection", () => {
+      const storeB = createAnnotationStore(ANNOTATIONS);
+      const { latest, swap } = mountWithChild(
+        createAnnotationStore(ANNOTATIONS),
+        (_state, store) => {
+          if (store === storeB) storeB.rename('b', 'b2');
+        }
+      );
+      act(() => {
+        swap(storeB);
+        latest.current.setActiveAnnotationId('b');
+      });
+      expect(latest.current.activeAnnotationValue.activeAnnotationId).toBe('b2');
+    });
+
+    it('after a store swap, a rename in the old store moves nothing and one in the new store does', () => {
+      const old = createAnnotationStore(ANNOTATIONS);
+      const next = createAnnotationStore(ANNOTATIONS);
+      const { result, rerender } = renderHook(
+        ({ store }) => useAnnotationState({ annotationStore: store, annotationList: undefined }),
+        { initialProps: { store: old }, wrapper: React.StrictMode }
+      );
+      rerender({ store: next });
+      act(() => result.current.setActiveAnnotationId('b'));
+      act(() => old.rename('b', 'bx'));
+      expect(selected(result)).toBe('b');
+      act(() => next.rename('b', 'b2'));
+      expect(selected(result)).toBe('b2');
     });
 
     it('without a store nothing can be selected', () => {

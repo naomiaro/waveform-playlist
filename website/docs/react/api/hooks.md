@@ -646,7 +646,7 @@ function LoadingStatus() {
 
 ## Annotation Store Hooks
 
-An `AnnotationStore` (type from `@waveform-playlist/core`) owns the annotations. Both providers take one as their `annotationStore` prop, publish what it holds and write nothing back; every change, the library's and yours, is a call to its `set(list)` or `update(fn)`. These hooks are in the core entry of `@waveform-playlist/browser`. The store itself, `beforeChange`, what it refuses and how to save the annotations are in the [Annotations guide](/docs/react/guides/annotations#the-annotation-store).
+An `AnnotationStore` (type from `@waveform-playlist/core`) owns the annotations. Both providers take one as their `annotationStore` prop, publish what it holds and write nothing back; every change, the library's and yours, is a call to its `set(list)`, `update(fn)` or `rename(from, to)`. These hooks are in the core entry of `@waveform-playlist/browser`. The store itself, `beforeChange`, what it refuses and how to save the annotations are in the [Annotations guide](/docs/react/guides/annotations#the-annotation-store).
 
 ### useCreateAnnotationStore
 
@@ -908,7 +908,7 @@ interface PlaybackControlsContextValue {
   annotationPreview: AnnotationPreviewHandle;
   /**
    * The provider's `annotationStore` prop, or `undefined` without one: the
-   * owner of the annotations. Change them with its `set` and `update`. Its
+   * owner of the annotations. Change them with its `set`, `update` and `rename`. Its
    * identity changes only when the prop does.
    */
   annotationStore: AnnotationStore | undefined;

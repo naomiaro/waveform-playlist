@@ -109,6 +109,11 @@ interface AnnotationStore {
   /** Give an annotation a new id, and say it was a rename (the selection follows it). */
   rename?(from: string, to: string): void;
 }
+
+interface AnnotationStoreChange {
+  /** Old id to new id, for each annotation `rename` gave a new id; empty for `set` and `update`. */
+  readonly renamed: ReadonlyMap<string, string>;
+}
 ```
 
 Rename an annotation with `rename(from, to)`, not with `set` or `update`: a new id in a list is a removal and an add to everything that follows an annotation by its id, and the selection is cleared. The stores made by `useCreateAnnotationStore` and `createAnnotationStore` have `rename`; a store of your own may leave it out.
@@ -139,7 +144,7 @@ The list is the same array until the annotations change. Never write to it: it i
 
 ### Changing It
 
-`set(list)` replaces the annotations; `update(fn)` calls `fn` with the current list and stores what it returns. Both apply before they return: the next `getAnnotations()`, and the `current` of the next `update`, already hold the change. An `update` whose `fn` returns `current` itself changes nothing and tells nobody.
+`set(list)` replaces the annotations; `update(fn)` calls `fn` with the current list and stores what it returns; `rename(from, to)` gives one annotation a new id (see above). All three apply before they return: the next `getAnnotations()`, and the `current` of the next `update`, already hold the change. An `update` whose `fn` returns `current` itself changes nothing and tells nobody.
 
 ```tsx
 // Load a file
@@ -201,7 +206,7 @@ A subscriber that throws is reported with a console warning; the other subscribe
 
 ### Your Rules for Every Change: `beforeChange`
 
-`beforeChange(next, current)` is called for every `set` and `update`, the library's included (an edge release, a boundary key, a text, id or action-button edit in the list). It gets the proposed list and the current one, and returns the list to store:
+`beforeChange(next, current)` is called for every `set`, `update` and `rename`, the library's included (an edge release, a boundary key, a text or action-button edit in the list, and its id edit, which is a `rename`). A rule that refuses a rename refuses it whole; one that returns a list without the new id in place of the old makes it a removal and an add, and the selection is cleared. It gets the proposed list and the current one, and returns the list to store:
 
 - `next` stores the change;
 - `current` refuses it: nothing changes and no subscriber is told;

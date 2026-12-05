@@ -133,8 +133,12 @@ export class DawAnnotationTrackElement extends LitElement {
 
   /** The store's annotations, read-only: `getAnnotations()` (a frozen array,
    *  the same until a change) and `subscribe()`. The page changes annotations
-   *  through the `<daw-annotation>` elements. */
-  get annotationStore(): Pick<AnnotationStore, 'getAnnotations' | 'subscribe'> {
+   *  through the `<daw-annotation>` elements. The listener gets no argument:
+   *  a page follows an element's id change through the element, and the
+   *  track's selection follows it by itself. */
+  get annotationStore(): Pick<AnnotationStore, 'getAnnotations'> & {
+    subscribe(listener: () => void): () => void;
+  } {
     return this._owner.view;
   }
 

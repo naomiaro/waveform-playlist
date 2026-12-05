@@ -654,7 +654,7 @@ height             Number    32       Lane height in whole pixels, read as <canv
 annotationTrack.activeAnnotationId: string | null                  // Currently selected annotation
 annotationTrack.annotationShortcuts: AnnotationShortcutMap | null  // Key remapping (null = defaults)
 annotationTrack.annotations: AnnotationData[]                      // Live annotations in start order (fresh copies)
-annotationTrack.annotationStore: Pick<AnnotationStore, 'getAnnotations' | 'subscribe'>  // Read-only store view
+annotationTrack.annotationStore: Pick<AnnotationStore, 'getAnnotations'> & { subscribe(listener: () => void): () => void }  // Read-only store view
 annotationTrack.annotationElements: DawAnnotationElement[]         // Child elements (pending and detached ones too)
 ```
 
