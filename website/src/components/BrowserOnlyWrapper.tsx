@@ -25,10 +25,12 @@ export function BrowserOnlyWrapper({
 /**
  * Higher-order component for lazy loading browser-only example components.
  * Use this when the component module itself accesses browser APIs at import time.
+ * The default fallback carries `data-example-fallback`: e2e/axe.spec.ts waits for
+ * it to be gone before reading the page.
  */
 export function createLazyExample<P extends object>(
   importFn: () => Promise<{ default: React.ComponentType<P> }>,
-  fallback: React.ReactNode = <div style={{ padding: '2rem', textAlign: 'center' }}>Loading...</div>
+  fallback: React.ReactNode = <div data-example-fallback style={{ padding: '2rem', textAlign: 'center' }}>Loading...</div>
 ): React.FC<P> {
   const LazyComponent = lazy(importFn);
 

@@ -47,48 +47,43 @@ export const SURFACE_SERVER: Readonly<Record<(typeof SURFACES)[number], ServerNa
   webcomponents: 'dawcore-native',
 };
 
+/** Every page of the Docusaurus examples (`website/src/pages/examples`, the index left out). */
+const REACT_ROUTES: readonly string[] = [
+  '/examples/annotations',
+  '/examples/beats-and-bars',
+  '/examples/custom-drag-setup',
+  '/examples/effects',
+  '/examples/fades',
+  '/examples/flexible-api',
+  '/examples/media-element',
+  '/examples/media-element-annotations',
+  '/examples/midi',
+  '/examples/midi-split',
+  '/examples/minimal',
+  '/examples/mir-spectrogram',
+  '/examples/mobile-annotations',
+  '/examples/mobile-multi-clip',
+  '/examples/multi-clip',
+  '/examples/newtracks',
+  '/examples/recording',
+  '/examples/stem-tracks',
+  '/examples/stereo',
+  '/examples/styling',
+  '/examples/wam-effects',
+  '/examples/waveform-data',
+  '/examples/wc-basic',
+  '/examples/wc-multiclip',
+  '/examples/wc-player',
+];
+
 export const AREAS: Readonly<Record<string, Area>> = {
   // Surfaces
-  react: {
-    servers: ['website'],
-    routes: [
-      '/examples/annotations',
-      '/examples/custom-drag-setup',
-      '/examples/effects',
-      '/examples/fades',
-      '/examples/flexible-api',
-      '/examples/media-element',
-      '/examples/media-element-annotations',
-      '/examples/midi',
-      '/examples/midi-split',
-      '/examples/minimal',
-      '/examples/mir-spectrogram',
-      '/examples/mobile-annotations',
-      '/examples/mobile-multi-clip',
-      '/examples/multi-clip',
-      '/examples/newtracks',
-      '/examples/recording',
-      '/examples/stem-tracks',
-      '/examples/styling',
-      '/examples/wam-effects',
-      '/examples/waveform-data',
-    ],
-  },
+  react: { servers: ['website'], routes: REACT_ROUTES },
   webcomponents: { servers: ['dawcore-native'], routes: [] },
 
   // Features
-  accessibility: {
-    servers: ['website', 'dawcore-native'],
-    routes: [
-      '/examples/annotations',
-      '/examples/flexible-api',
-      '/examples/mir-spectrogram',
-      '/examples/mobile-multi-clip',
-      '/examples/multi-clip',
-      '/examples/stem-tracks',
-      '/examples/waveform-data',
-    ],
-  },
+  // e2e/axe.spec.ts opens every example page (it reads AREAS.react.routes).
+  accessibility: { servers: ['website', 'dawcore-native'], routes: REACT_ROUTES },
   annotations: {
     servers: ['website', 'dawcore-native'],
     routes: [
