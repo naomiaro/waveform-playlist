@@ -12,7 +12,7 @@
  * Also the value of `RecordingTrackContext`: which track a take is recording
  * onto, read from the arrangement's `recordingTrackIds`.
  */
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { DecidedPanLaw } from '@waveform-playlist/core';
 import type { Arrangement, MixerChangeOptions } from '@waveform-playlist/engine';
 import type { DragGuard } from './dragGuard';
@@ -52,8 +52,6 @@ export interface ArrangementEditing {
   undo: () => void;
   redo: () => void;
   setRecordingActive: (active: boolean, recordingTrackId?: string | null) => void;
-  /** True while a recording session is active: the animation loop and `seekTo` read it. */
-  recordingActiveRef: React.RefObject<boolean>;
   /** The value of `RecordingTrackContext`; a new object only when the take's track changes. */
   recordingTrack: RecordingTrackContextValue;
 }
@@ -94,10 +92,8 @@ function clearRecordingTracks(arrangement: Arrangement, keep: string | null = nu
  * no copy and renders `recordingTrackId` from it with `useSyncExternalStore`.
  */
 function useRecordingActive(arrangement: Arrangement) {
-  const recordingActiveRef = useRef(false);
   const setRecordingActive = useCallback(
     (active: boolean, recordingTrackId?: string | null) => {
-      recordingActiveRef.current = active;
       if (active && recordingTrackId) {
         clearRecordingTracks(arrangement, recordingTrackId);
         arrangement.setTrackRecording(recordingTrackId, true); // the same value changes nothing
@@ -130,7 +126,7 @@ function useRecordingActive(arrangement: Arrangement) {
     getRecordingTrackId
   );
   const recordingTrack = useMemo(() => ({ recordingTrackId }), [recordingTrackId]);
-  return { setRecordingActive, recordingActiveRef, recordingTrack };
+  return { setRecordingActive, recordingTrack };
 }
 
 export function useArrangementEditing(
@@ -181,8 +177,7 @@ export function useArrangementEditing(
   const redo = useCallback(() => {
     if (!dragGuard.active) arrangement.redo();
   }, [arrangement, dragGuard]);
-  const { setRecordingActive, recordingActiveRef, recordingTrack } =
-    useRecordingActive(arrangement);
+  const { setRecordingActive, recordingTrack } = useRecordingActive(arrangement);
   return {
     setTrackMute,
     setTrackSolo,
@@ -193,7 +188,6 @@ export function useArrangementEditing(
     undo,
     redo,
     setRecordingActive,
-    recordingActiveRef,
     recordingTrack,
   };
 }

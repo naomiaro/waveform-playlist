@@ -231,14 +231,6 @@ export interface WebAudioProviderProps {
    *  given it when it is built (an adapter from `createAdapter` through its
    *  `setSoundFontCache` method, if it has one) and when it changes. */
   soundFontCache?: SoundFontCache;
-  /** Disable the automatic stop when the cursor reaches the end of the
-   *  longest track — the transport rolls until an explicit stop/pause
-   *  (DAW-style). The multitrack view then draws the timeline as wide as its
-   *  container, as `<WaveformViewOptions fillViewport>` does. Recording
-   *  sessions suppress the auto-stop automatically, so most recording UIs
-   *  don't need this. A provider option, not a view option: the animation
-   *  loop and `seekTo` follow it. */
-  indefinitePlayback?: boolean;
   /** Requested AudioContext sample rate, default Tone.js adapter only: passed to
    *  playout's `configureGlobalContext`, which keeps an existing context's rate
    *  and which Tone.js 15.1.22 ignores (warning when the rates differ). The provider uses the
@@ -290,7 +282,6 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   onReady,
   onError,
   soundFontCache,
-  indefinitePlayback = false,
   sampleRate: sampleRateProp,
   createAdapter,
   children,
@@ -352,8 +343,6 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
 
   // Refs
   // Ref for animation loop access (avoids adding the prop to useCallback deps)
-  const indefinitePlaybackRef = useRef(indefinitePlayback);
-  indefinitePlaybackRef.current = indefinitePlayback;
   const isPlayingRef = useRef<boolean>(false);
   isPlayingRef.current = isPlaying;
   const playStartPositionRef = useRef<number>(0);
@@ -532,14 +521,6 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     placeholderSampleRate: isSampleRateKnown ? sampleRate : null,
   });
   const { tracks, duration } = view;
-  // The animation loop and `seekTo` read the timeline end from here, so that
-  // neither changes identity when it moves: `seekTo` and `play` are in the
-  // controls value, which must not follow `duration` (#767). Written during
-  // render, like `isPlayingRef`, so that a child that calls `seekTo` from a
-  // layout effect of the same commit already gets the new end.
-  const durationRef = useRef(duration);
-  durationRef.current = duration;
-
   const { isReady, refusePlayBeforeFirstReady } = useReadyOnce({
     isEngineAttached,
     arrangement,
@@ -561,7 +542,6 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // through the arrangement, engine or not.
   const [dragGuard] = useState(createDragGuard);
   const editing = useArrangementEditing(arrangement, dragGuard);
-  const { recordingActiveRef } = editing;
 
   // Cross-hook concern: reads selection refs to set loop region
   const setLoopRegionFromSelection = useCallback(() => {
@@ -760,8 +740,10 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
         return;
       }
 
-      // Automatic scroll: the shared visual time, so it lines up with the playhead.
-      if (isAutomaticScrollRef.current && scrollContainerRef.current && durationRef.current > 0) {
+      // Automatic scroll: the shared visual time, so it lines up with the
+      // playhead. Also on an empty timeline (a first take): the view is drawn
+      // ahead of the playhead whatever the audio's length (#851).
+      if (isAutomaticScrollRef.current && scrollContainerRef.current) {
         centrePlayhead(scrollContainerRef.current, visualTime, sr, spp);
       }
 
@@ -791,28 +773,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       // Transport.seconds auto-wraps at loop boundaries, so getPlaybackTime() returns
       // the correct position without manual detection here.
 
-      // Auto-stop at the end of the timeline (player-style default), unless:
-      // - indefinitePlayback: the transport rolls until an explicit
-      //   stop/pause (DAW-style, matching dawcore's indefinite-playback), or
-      // - a recording session is active: overdub playback must run past the
-      //   end of existing material (#589/#590).
-      // Explicit ends (selection playback, annotation boundaries) are
-      // handled above regardless.
-      if (
-        time >= durationRef.current &&
-        !indefinitePlaybackRef.current &&
-        !recordingActiveRef.current
-      ) {
-        // Stop playback - inline to avoid circular dependency
-        if (engineRef.current) {
-          engineRef.current.stop();
-        }
-        setIsPlaying(false);
-        setCurrentTimeRefs(playStartPositionRef.current);
-        setCurrentTime(playStartPositionRef.current);
-        annotationPlaybackStopped();
-        return;
-      }
+      // No stop at the end of the audio: playback rolls on until Stop (#851).
       startAnimationFrameLoop(updateTime);
     };
     startAnimationFrameLoop(updateTime);
@@ -834,7 +795,6 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     scrollContainerRef,
     runFrameCallbacks,
     engineRef,
-    recordingActiveRef,
   ]);
 
   const stopAnimationLoop = stopAnimationFrameLoop;
@@ -842,8 +802,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // Two jobs, during playback only:
   //  - restart the animation loop when playback starts and if its closure
   //    changes, so the running loop always has current values (its
-  //    dependencies are stable today; the timeline end is read from
-  //    `durationRef`, so a duration change does not restart it);
+  //    dependencies are stable today);
   //  - when continuous play is switched ON, reschedule the audio without an end,
   //    so it runs past the annotation it was bounded to.
   // The reschedule is tied to that false -> true transition, not to the current
@@ -973,6 +932,26 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // Playback controls
   // `endsWithAnnotationId`: the annotation this play is a play OF, which
   // only `playAnnotation` passes.
+  // A play the engine refused to start (its adapter threw): nothing plays,
+  // so nothing may still say it does. The transport shows stopped at once
+  // (also to a second call in the same tick: `isPlayingRef` is otherwise
+  // written only during render), the cursor state agrees with the time refs
+  // the play already moved, and no end or annotation of that play is kept
+  // (#827, #870).
+  const endRefusedPlay = useCallback(
+    (err: unknown, position: number) => {
+      console.warn('[waveform-playlist] Playback failed to start:', err);
+      isPlayingRef.current = false;
+      setIsPlaying(false);
+      stopAnimationLoop();
+      playbackEndTimeRef.current = null;
+      isSelectionPlayRef.current = false;
+      setCurrentTime(position);
+      annotationPlaybackStopped();
+    },
+    [stopAnimationLoop, annotationPlaybackStopped]
+  );
+
   const startPlay = useCallback(
     async (
       startTime: number | undefined,
@@ -983,6 +962,11 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       // queued (#812): no ref, no request id, no pending resume is touched.
       if (refusePlayBeforeFirstReady()) return;
       const actualStartTime = startTime ?? currentTimeRef.current;
+      // A start that is not a finite time, or a length that leaves the end
+      // NaN, plays nothing and changes nothing (#954). The computed values
+      // are tested: from plain JavaScript an argument can be anything.
+      if (!Number.isFinite(actualStartTime)) return;
+      if (playDuration !== undefined && Number.isNaN(actualStartTime + playDuration)) return;
       // An open-ended play from the cursor (the Play button, Space, `play()`)
       // while a play of an annotation is paused carries on with that play:
       // it still ends at the annotation's end (maintainer, #1080). A Stop, a
@@ -1112,16 +1096,12 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       try {
         engine.play(actualStartTime, endTime);
       } catch (err) {
-        console.warn('[waveform-playlist] Playback failed to start:', err);
-        // The play never started, so the UI must not keep saying it is
-        // playing. The engine.stop() above is suppressed (the mirror would
-        // otherwise clear the flag before the seek that follows it), so
-        // nothing else turns isPlaying off on this path: a restart that
-        // throws — a seek or an annotation click while playing — would
-        // leave the transport showing playback that is not running (#827).
-        setIsPlaying(false);
-        stopAnimationLoop();
-        annotationPlaybackStopped();
+        // The engine.stop() above is suppressed (the mirror would otherwise
+        // clear the flag before the seek that follows it), so nothing else
+        // turns isPlaying off on this path: a restart that throws — a seek
+        // or an annotation click while playing — would leave the transport
+        // showing playback that is not running (#827).
+        endRefusedPlay(err, actualStartTime);
         return;
       }
       setIsPlaying(true);
@@ -1130,7 +1110,6 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     [
       playEndsWithAnnotationRef,
       annotationPlayPausedRef,
-      annotationPlaybackStopped,
       continuousPlayRef,
       annotationLookup,
       getAnnotations,
@@ -1146,6 +1125,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       audioInitializedRef,
       bumpEngineEpoch,
       refusePlayBeforeFirstReady,
+      endRefusedPlay,
     ]
   );
 
@@ -1220,15 +1200,12 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // Seek to a specific time - works whether playing or stopped
   const seekTo = useCallback(
     (time: number) => {
-      // Clamp to the audio. Where the transport may run past its end (an
-      // `indefinitePlayback` provider, a recording session) a finite time
-      // past the end is a valid position: Skip Backward from 30 s over 10 s
-      // of material must land at 25 s, not at 10 s. An infinite one
-      // (Fast Forward) still means the end of the audio.
-      const pastEndAllowed =
-        Number.isFinite(time) && (indefinitePlaybackRef.current || recordingActiveRef.current);
-      const upperLimit = pastEndAllowed ? Infinity : durationRef.current;
-      const clampedTime = Math.max(0, Math.min(time, upperLimit));
+      // The timeline has no end (#851): any finite time from 0 on is a
+      // position, past the audio included. A time that is not a finite
+      // number (NaN, an infinity, or `undefined` from plain JavaScript)
+      // changes nothing, as `<daw-editor>.seekTo` (#954).
+      if (!Number.isFinite(time)) return;
+      const clampedTime = Math.max(0, time);
 
       // Update the current time state
       setCurrentTimeRefs(clampedTime);
@@ -1245,7 +1222,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
         play(clampedTime);
       }
     },
-    [play, setCurrentTimeRefs, recordingActiveRef, annotationPlayPausedRef]
+    [play, setCurrentTimeRefs, annotationPlayPausedRef]
   );
 
   // Selection — wraps hook setter with playback side-effects (provider concern).
@@ -1328,7 +1305,12 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
         // replaced.
         playbackStartTimeRef.current = getAudioContextTime();
         audioStartPositionRef.current = start;
-        engineRef.current.play(start, endTime);
+        try {
+          engineRef.current.play(start, endTime);
+        } catch (err) {
+          // The stop above is suppressed, as in startPlay (#870).
+          endRefusedPlay(err, start);
+        }
       }
     },
     [
@@ -1340,6 +1322,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       getAudioContextTime,
       engineRef,
       pendingResumeRef,
+      endRefusedPlay,
     ]
   );
 
@@ -1555,9 +1538,8 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     () => ({
       sampleRate,
       mono,
-      indefinitePlayback,
     }),
-    [sampleRate, mono, indefinitePlayback]
+    [sampleRate, mono]
   );
 
   const settingsValue: DisplaySettingsContextValue = useMemo(
