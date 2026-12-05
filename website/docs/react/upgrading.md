@@ -332,12 +332,13 @@ createClipFromSeconds({ audioBuffer, start: 0, offset: 2 });
 
 **Packages:** `@waveform-playlist/core`, `@waveform-playlist/engine`.
 
-A clip that has an `audioBuffer` has the buffer as its source. `createClipFromSeconds` always ignored a `sourceDuration` given beside a buffer, but a clip built by hand, or changed after the factory, could carry a `sourceDuration` that disagreed with its buffer, and the engine bounded a right trim by that number. Now the arrangement stores the buffer's duration as the `sourceDuration` of every clip it takes (core's `clipSourceDuration`: the buffer, else `sourceDuration`, else the peaks). A shorter length set by hand no longer limits a right trim: the edge reaches the end of the audio, and nothing replaces that limit. A longer one no longer lets a trim run into silence, and a clip whose end in the source runs past its buffer is refused (the entry above).
+A clip that has an `audioBuffer` has the buffer as its source. `createClipFromSeconds` always ignored a `sourceDuration` given beside a buffer, but a clip built by hand, or changed after the factory, could carry a `sourceDuration` that disagreed with its buffer, and the engine bounded a right trim by that number. Now the arrangement stores the buffer's duration as the `sourceDuration` of every clip it takes (core's `clipSourceDuration`: the buffer, else `sourceDuration`, else the peaks). A shorter length set by hand no longer limits a right trim: the edge reaches the end of the audio, and nothing replaces that limit. A longer one no longer lets a trim run into silence, and a clip whose end in the source runs past its buffer is refused (the entry above). That includes a clip made from `waveformData` alone and given its `audioBuffer` later: its `duration` defaulted to the peaks' length, which is usually some samples longer than the decoded audio, so it is now refused. Build it again with the buffer (`createClipFromSeconds({ audioBuffer, waveformData, start })`), or give the arrangement a loading clip (`audioTrack({ src, waveformData })`), which is fitted to the audio when it arrives.
 
-**Find:** every `sourceDuration` your code sets, then check each one that sits beside an `audioBuffer`:
+**Find:** every `sourceDuration` your code sets, then check each one that sits beside an `audioBuffer`; and every place your code adds an `audioBuffer` to a clip that already exists:
 
 ```bash
 grep -rnwE 'sourceDuration' src
+grep -rnwE 'audioBuffer' src
 ```
 
 **Replace with:** the clip's `duration` for how much of the audio it plays:

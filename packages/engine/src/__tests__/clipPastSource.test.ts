@@ -109,6 +109,21 @@ describe('the arrangement refuses a clip that runs past its source (#1093)', () 
     expect((arrangement.getTracks()[0].clips[0] as AudioClip).sourceDuration).toBe(3);
   });
 
+  it('peaks of no usable length: the clip stores its end in the source', () => {
+    for (const duration of [NaN, Infinity]) {
+      const waveformData = { duration, sample_rate: 48000 } as AudioClip['waveformData'];
+      const clip = {
+        ...pastSource({ offset: 1, duration: 2, waveformData }),
+        sourceDuration: undefined,
+      };
+      const arrangement = createArrangement({ tracks: [trackOf([clip as unknown as AudioClip])] });
+      expect((arrangement.getTracks()[0].clips[0] as AudioClip).sourceDuration).toBe(3);
+      arrangement.trimClip('t', 'c', 'right', 5);
+      expect(arrangement.getTracks()[0].clips[0].duration).toBe(2);
+      expect(() => arrangement.setTracks(arrangement.getTracks())).not.toThrow();
+    }
+  });
+
   it("undo restores the buffer's length", () => {
     const audioBuffer = { duration: 3, sampleRate: 48000, length: 144000 } as AudioBuffer;
     const arrangement = createArrangement({

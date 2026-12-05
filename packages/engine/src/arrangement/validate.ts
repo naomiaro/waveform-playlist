@@ -193,9 +193,9 @@ export function assertValidPan(pan: number, context: string): void {
  * read from its owner (core's `clipSourceDuration`: the buffer, else
  * `sourceDuration`, else the peaks; #1096). A MIDI clip that carries an
  * `audioBuffer` is refused with a `TypeError`: its notes are its source. An optional
- * field that is undefined or null is not given: the arrangement fills in gain,
- * sourceDuration and startTick when the clip enters, and a fade that is
- * not given is no fade. A clip in the shape from before clip times were
+ * field that is undefined or null is not given: the arrangement fills in gain
+ * and startTick, and stores sourceDuration from its owner, when the clip
+ * enters, and a fade that is not given is no fade. A clip in the shape from before clip times were
  * seconds (sample counts, no `start`) is refused here, by its missing `start`.
  */
 export function assertValidLoadedClipNumbers(trackId: string, clip: AudioClip): void {

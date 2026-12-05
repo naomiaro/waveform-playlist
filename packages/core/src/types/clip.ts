@@ -62,17 +62,22 @@ export interface WaveformDataObject {
  * and derive sample counts where a rate is known (`clipTimelineSamples`,
  * `clipSourceSamples`), never by dividing or multiplying by a rate yourself.
  *
- * Clips can be created with just waveformData (for instant visual rendering)
- * and have audioBuffer added later when audio finishes loading.
+ * Clips can be created with just waveformData (for instant visual rendering).
+ * To draw peaks while the audio loads, give the arrangement a loading clip
+ * (`audioTrack({ src, waveformData })`): it is fitted to the audio when that
+ * arrives. A clip built from peaks alone and given its `audioBuffer` later
+ * keeps the peaks' length, usually some samples past the decoded audio, and
+ * the arrangement refuses it as running past its source.
  */
 export interface AudioClip {
   /** Unique identifier for this clip */
   id: string;
 
   /**
-   * The audio buffer containing the audio data.
-   * Optional for peaks-first rendering - can be added later.
-   * Required for playback and editing operations.
+   * The audio buffer containing the audio data, and the clip's source: when
+   * it is given, the source's length is its duration.
+   * Optional for peaks-first rendering (see `audioTrack({ src, waveformData })`).
+   * Required for playback.
    */
   audioBuffer?: AudioBuffer;
 
@@ -96,9 +101,11 @@ export interface AudioClip {
   offset: number;
 
   /**
-   * Length of the whole source audio, in seconds (the bound of a trim).
-   * With an `audioBuffer` it is the buffer's duration; an arrangement fills
-   * a missing one from the buffer or the peaks.
+   * Length of the whole source, in seconds (the bound of a right trim). With
+   * an `audioBuffer` it is the buffer's duration: an arrangement stores the
+   * buffer's over any declared one, and fills a missing one from the peaks,
+   * else the clip's end in the source (core's `clipSourceDuration`). A
+   * declared value is still checked as a number of 0 or more.
    */
   sourceDuration: number;
 

@@ -810,7 +810,7 @@ CLIP_TIME_LIMIT_SECONDS: 4_194_304;     // 2^22 (about 48 days): clip times are 
 CLIP_TIME_LIMIT_UNITS: number;          // CLIP_TIME_LIMIT_SECONDS * CLIP_TIME_UNITS_PER_SECOND
 clipTimeOverLimit(clip): 'start' | 'offset' | 'end' | 'sourceEnd' | null;  // The first at or past the limit (end: start + duration; sourceEnd: offset + duration, as clipSourceEndUnits counts it; type ClipTimeOverLimit)
 clipTimeLimitMessage(which, clip): string;  // The text of the RangeError for it
-clipSourceDuration(clip): number | undefined;  // The source's length from its one owner: audioBuffer.duration, else sourceDuration, else waveformData.duration (null is not given); what the factories and the arrangement store
+clipSourceDuration(clip): number | undefined;  // The source's length from its one owner: audioBuffer.duration, else sourceDuration, else waveformData.duration (null is not given); what the factories store; the arrangement stores it, else the clip's end in the source
 clipRunsPastSource(clip, sourceDuration): boolean;  // clipSourceEndUnits(clip) past the end of the source by more than a sample at 44100 Hz
 clipPastSourceMessage(clip, sourceDuration): string;  // The text of the RangeError for it
 clipTimeUnits(seconds): number;         // Math.round(seconds * CLIP_TIME_UNITS_PER_SECOND)
