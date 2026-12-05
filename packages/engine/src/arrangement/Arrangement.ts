@@ -846,7 +846,11 @@ export class ArrangementImpl implements Arrangement {
     return null;
   }
 
-  /** Re-derive `start` from `startTick` for every clip that has one (after a tempo change). */
+  /**
+   * Re-derive `start` from `startTick` for every clip that has one (after a tempo
+   * change), with the clip's length on the grid (`startFromTick`): `duration` can
+   * change by less than a grid unit.
+   */
   recomputeStarts(): void {
     if (!this._timeBase) return;
     const { ticksToSeconds } = this._timeBase;

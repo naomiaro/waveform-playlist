@@ -5,6 +5,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   clipDurationUnits,
+  clipTimeOverLimit,
   clipTimeSeconds,
   clipTimeUnits,
   createClipFromSeconds,
@@ -689,9 +690,11 @@ describe('Arrangement: recomputeStarts', () => {
   });
 
   it('replaces a clip whose start is one grid unit from its tick', () => {
-    const base = timeBase();
+    // 97 bpm: tick 960's time is between two grid units.
+    const base = timeBase((960 * 97) / 60);
     const arrangement = new Arrangement({ timeBase: base });
     const right = base.ticksToSeconds(960);
+    expect(clipTimeSeconds(clipTimeUnits(right))).not.toBe(right);
     const off = clipTimeSeconds(clipTimeUnits(right) + 1);
     arrangement.setTracks([
       { ...fixture()[0], clips: [{ ...clip('a1', 0), startTick: 960, start: off }] },
@@ -730,6 +733,53 @@ describe('Arrangement: recomputeStarts', () => {
       expect(clipDurationUnits(held), String(bpm)).toBe(units);
       expect(() => arrangement.setTracks(arrangement.getTracks()), String(bpm)).not.toThrow();
     }
+  });
+
+  it('keeps the length on the grid for a clip that entered at a start between two units', () => {
+    const U = 282_240_000;
+    const MARGIN = U / 44100;
+    let ticksPerSecond = (960 * 120) / 60;
+    const arrangement = new Arrangement({
+      timeBase: {
+        ppqn: 960,
+        secondsToTicks: (seconds) => Math.round(seconds * ticksPerSecond),
+        ticksToSeconds: (tick) => tick / ticksPerSecond,
+      },
+    });
+    // Its length on the grid is on the margin; its duration's own unit is one past.
+    const between = {
+      ...createClipFromSeconds({ start: 1, offset: 0, duration: 1, sourceDuration: 1 }),
+      id: 'm',
+      startTick: 1920,
+      start: 1 + 0.7 / U,
+      duration: (U + MARGIN + 0.6) / U,
+    };
+    expect(clipTimeUnits(between.duration)).toBe(clipDurationUnits(between) + 1);
+    arrangement.setTracks([{ ...fixture()[0], clips: [between] }]);
+    for (const bpm of [100.74, 101.85, 102.22, 133.3]) {
+      ticksPerSecond = (960 * bpm) / 60;
+      arrangement.recomputeStarts();
+      const held = loaded(arrangement)[0].clips[0];
+      expect(clipDurationUnits(held), String(bpm)).toBe(U + MARGIN);
+      expect(() => arrangement.setTracks(arrangement.getTracks()), String(bpm)).not.toThrow();
+    }
+  });
+
+  it('startOverLimitWith reads the times recomputeStarts would store', () => {
+    // Found by search: at this start the stored times end at the limit, while
+    // the tick's double with the duration kept would end a unit before it.
+    const tickTime = 4194300.6187194223;
+    const arrangement = new Arrangement({ timeBase: timeBase() });
+    const near = {
+      ...createClipFromSeconds({ start: 2, offset: 0, duration: 1, sourceDuration: 10 }),
+      id: 'n',
+      startTick: 960,
+      start: 2.5549644382324166,
+      duration: 3.3812805752226605,
+    };
+    arrangement.setTracks([{ ...fixture()[0], clips: [near] }]);
+    expect(clipTimeOverLimit({ start: tickTime, offset: 0, duration: near.duration })).toBeNull();
+    expect(arrangement.startOverLimitWith(() => tickTime)).toMatch(/clip "n"/);
   });
 });
 
