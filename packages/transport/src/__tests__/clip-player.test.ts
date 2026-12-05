@@ -150,7 +150,7 @@ describe('ClipPlayer', () => {
     expect(events.length).toBe(0);
   });
 
-  it('a MIDI clip plays its notes, never a buffer it carries (#1096)', () => {
+  it("a MIDI clip's buffer is never played (#1096)", () => {
     const clip = makeClip({ durationSamples: 96000, midiNotes: [] });
     const track = makeTrack([clip], { kind: 'midi' });
     const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
