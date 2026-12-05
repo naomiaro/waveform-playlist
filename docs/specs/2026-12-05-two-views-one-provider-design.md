@@ -22,7 +22,7 @@ The only stored copy that feeds a write to its owner is the zoom recorder, as to
 
 - Removed: `scrollContainerRef`, `setScrollContainer` (both on `main`: upgrade entry).
 - `getScrollContainers(): readonly HTMLElement[]` — a frozen array, cached until the set changes; registration order.
-- `registerScrollContainer(element: HTMLElement | null): (() => void) | undefined` — adds the element and returns its removal; `null` returns `undefined`. A valid React 19 ref callback. Pass a stable callback (ruling 10): when a ref callback's identity changes, React calls the old cleanup and then the new callback, so an unstable one moves its view to the end on every render (and, for a view in an iframe, renders the provider once more). Registering an element that is registered keeps its place; a removal is idempotent. Stable identity.
+- `registerScrollContainer(element: HTMLElement | null): (() => void) | undefined` — adds the element and returns its removal; `null` returns `undefined`. A valid React 19 ref callback. A removal takes the element out of the list at once and is settled a microtask later (ruling 10, revised): an element registered again before then (an inline callback's next render, StrictMode, a move) keeps its place and renders nothing. Registering an element that is registered keeps its place; a removal is idempotent. Stable identity.
 - `getViewNumber(element: HTMLElement | null): number | undefined` — the number the provider gave the element when it first registered (1, 2, …, never reused, kept for the element's life, so an unstable callback keeps its number and an `<Activity>` reveal of the same element too); `undefined` for an element never registered with this provider, and for `null`. Stable identity.
 
 **browser, `useAnnotationKeyboardControls`:** option `scrollContainerRef` replaced by `getScrollContainers?: () => readonly (HTMLElement | null)[]`, read through a latest-value ref written in a layout effect (an inline function does not rebuild the installed shortcuts). A navigation key (and the returned `select…` / `scrollToAnnotation`) scrolls the annotation into view in each returned element, judged per element; `null` entries are skipped. `<KeyboardShortcuts>` passes the provider's `getScrollContainers`.
@@ -38,7 +38,7 @@ The only stored copy that feeds a write to its owner is the zoom recorder, as to
 
 ## Inside the providers
 
-- `useScrollFollow`: the `Set`, the numbers, `getScrollContainers` (cached frozen array), `registerScrollContainer`, `getViewNumber`, `forEachScrollContainer` (internal), `containerDocuments` (`[pageDocument]` when empty, none on the server). Today's microtask goes (ruling 10).
+- `useScrollFollow`: the `Set`, the numbers, `getScrollContainers` (cached frozen array), `registerScrollContainer`, `getViewNumber`, `forEachScrollContainer` (internal), `containerDocuments` (of the listed elements; `[pageDocument]` when empty, none on the server). A removal hides the element from the list at once and settles the registry and the documents in a microtask; a re-registration before then keeps the place (ruling 10, revised).
 - The animation loops: `forEachScrollContainer((el) => centrePlayhead(el, …))`.
 - `useZoomAnchor`: hover listeners in each document of `containerDocuments` (a hover is stored with the document it was heard in); the scroll recorder is a `WeakMap<HTMLElement, number>`; the layout effect anchors each registered element (the pointer counts only for the element under it). The committed-zoom ref is unchanged.
 - browser's `useWaveformFrame`: one stable ref callback that writes the identity ref, calls the root's `onScrollContainer`, and returns `registerScrollContainer(el)` combined with `onScrollContainer(null)`.
@@ -59,8 +59,8 @@ The only stored copy that feeds a write to its owner is the zoom recorder, as to
 | A view removed and restored (new element) | — | goes last; new number | guide |
 | `<Activity>` hide/show | — | out of the registry while hidden (no follow, no anchor); goes last on the reveal; same number | upgrade, one line |
 | StrictMode | — | order kept (`add A, add B, remove A, remove B, add A, add B`) | — |
-| Hand-built view from ui-components' `WaveformFrame` | `setScrollContainer` | a stable `scrollContainerRef` returning `registerScrollContainer(el)`; spectrogram rows get `getViewNumber` / `getScrollContainer` | upgrade + `composing-the-view.md` |
-| Hand-built view with an unstable callback | — | moves last on every render; keeps its number; in an iframe, one more provider render per view render | guide |
+| Hand-built view from ui-components' `WaveformFrame` | `setScrollContainer` | a `scrollContainerRef` returning `registerScrollContainer(el)`; spectrogram rows get `getViewNumber` / `getScrollContainer` | upgrade + `composing-the-view.md` |
+| Hand-built view with an unstable callback | — | keeps its place and number; no provider render (removal settled a microtask later) | — |
 | Two hand-built views whose rows pass no `getViewNumber` | — | same canvas ids, spectrogram in one only (as today) | guide |
 | One element registered by two callers | — | one entry; the first removal removes it for both | — |
 | App with `identifierPrefix` | — | unaffected (no `useId()` in ids) | — |
@@ -70,12 +70,12 @@ The only stored copy that feeds a write to its owner is the zoom recorder, as to
 
 ## Example page
 
-`/examples/multiple-views`: spectrogram tracks under one `WebAudioProvider`; view 1 composed from browser's parts under `WaveformRoot`; view 2 hand-built from ui-components' `WaveformFrame` (its `ScrollViewportProvider` is built in; timescale; `PlayheadWithMarker` or `registerFrameCallback` for a playhead that moves; click to seek; `SpectrogramChannel` rows with `getViewNumber` / `getScrollContainer`; a stable ref callback) at another row height; a button that removes and restores view 1. Social image `img/social/example-multiple-views.png`. Seven places (root `CLAUDE.md`). e2e: follow in both, removal, spectrogram pixels in both, zoom anchor in both.
+`/examples/multiple-views`: spectrogram tracks under one `WebAudioProvider`; view 1 composed from browser's parts under `WaveformRoot`; view 2 hand-built from ui-components' `WaveformFrame` (its `ScrollViewportProvider` is built in; timescale; `PlayheadWithMarker` or `registerFrameCallback` for a playhead that moves; click to seek; `SpectrogramChannel` rows with `getViewNumber` / `getScrollContainer`) at another row height; a button that removes and restores view 1. Social image `img/social/example-multiple-views.png`. Seven places (root `CLAUDE.md`). e2e: follow in both, removal, spectrogram pixels in both, zoom anchor in both.
 
 ## Doc surface
 
 - `upgrading.md`: a new entry for the scroll value (`getScrollContainers`, `registerScrollContainer`, `getViewNumber`), one for the annotation option; the old tables of the provider-split entries; the older sentence at `:1952` ("follows the root that mounted last").
-- `composing-the-view.md`: the "Two limits … #803" section (`:245-248`, `:313`) becomes the guide for several views and for a hand-built view (stable callback, view numbers, spectrogram rows).
+- `composing-the-view.md`: the "Two limits … #803" section (`:245-248`, `:313`) becomes the guide for several views and for a hand-built view (the ref callback, view numbers, spectrogram rows).
 - `llm-reference.md` (`:3294` the limits, `:3726-3733` the registration and `SpectrogramChannel` props, the `PlaybackControls` interface), `hooks.md`, `web-audio-provider.md`, `media-element-provider.md`, `media-element-playout.md`, the annotations guide, `llms.txt`.
 - Package notes: browser `notes/contexts.md`, `notes/provider-internals.md`, `notes/view-parts.md:97`, `notes/playback-and-engine.md:132`; spectrogram `CLAUDE.md`; core `README.md:17,55` and `CLAUDE.md:34`; ui-components `CLAUDE.md:205`; `PROJECT_STRUCTURE.md`; root README demo table.
 - Pending changesets whose text becomes wrong: `.changeset/view-options.md:22`, `.changeset/shared-hooks-and-controls.md` (both in `pre.json`: the edit corrects the stable changelog only). New changeset: browser, core, ui-components, spectrogram.

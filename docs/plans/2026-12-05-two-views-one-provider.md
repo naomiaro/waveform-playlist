@@ -61,11 +61,11 @@
   - `registerScrollContainer(null)` → `undefined`; `getViewNumber(null)` and of an unregistered element → `undefined`;
   - `getScrollContainers()` frozen, same array until the set changes;
   - provider render count unchanged when a second view in the same document registers (count with a child that calls `usePlaybackControls()`), and the context value keeps its identity;
-  - a hand-built `<WaveformFrame scrollContainerRef={stableCallback}>` registers and its unmount removes it; an inline callback moves it last on a re-render and keeps its number;
+  - a hand-built `<WaveformFrame scrollContainerRef={stableCallback}>` registers and its unmount removes it; an inline callback keeps its place and number across re-renders (ruling 10, revised);
   - `<StrictMode>` keeps the order; `<Activity mode="hidden">` removes it, `"visible"` re-adds it last with the same number;
   - `WaveformFrame`: a prop returning a cleanup → cleanup once on unmount and the prop not called with `null`; a prop returning nothing → called with `null` on unmount.
 - [ ] **Step 2:** run → FAIL.
-- [ ] **Step 3:** Implement per the spec ("Inside the providers"); drop the microtask; update all compile-breaking readers minimally (Task 3 does them properly).
+- [ ] **Step 3:** Implement per the spec ("Inside the providers"); a removal settles in a microtask (ruling 10, revised); update all compile-breaking readers minimally (Task 3 does them properly).
 - [ ] **Step 4:** PASS; whole browser and ui-components suites; build both.
 - [ ] **Step 5:** Commit `feat(browser)!: views register their scroll element; getScrollContainers lists them`.
 
@@ -118,7 +118,7 @@
 - Modify: every file in the spec's "Doc surface"
 
 - [ ] **Step 1:** `git grep -n -E 'scrollContainerRef|setScrollContainer|#803|mounted last' -- website packages docs .changeset PROJECT_STRUCTURE.md README.md examples` → only upgrade "Before" text remains.
-- [ ] **Step 2:** Upgrade entries (Find: `grep -rnwE 'scrollContainerRef|setScrollContainer'`): one view `getScrollContainers()[0]`; a hand-built view with a stable callback; leftover reads `undefined`; `<Activity>` line. Annotation option entry. `composing-the-view.md` section for several views and hand-built views.
+- [ ] **Step 2:** Upgrade entries (Find: `grep -rnwE 'scrollContainerRef|setScrollContainer'`): one view `getScrollContainers()[0]`; a hand-built view's `scrollContainerRef`; leftover reads `undefined`; `<Activity>` line. Annotation option entry. `composing-the-view.md` section for several views and hand-built views.
 - [ ] **Step 3:** `pnpm --filter website build` → success; heading ids checked in `website/build`.
 - [ ] **Step 4:** Commit `docs: two views under one provider; upgrade entries`.
 
