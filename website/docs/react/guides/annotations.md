@@ -335,7 +335,7 @@ What each option does:
 | Option | On |
 |--------|----|
 | `editable` | The boxes show a handle on each edge, and an edge can be dragged. In the list, the text and the id of a row can be edited in place, and the `actions` buttons are shown. |
-| `linkEndpoints` | See [Linked Endpoints](#linked-endpoints) for the edge drag. The boundary shortcuts read it too, and follow the same rules as a drag (their upper limit is the end of the audio): with it on, a nudged edge moves the touching edge of the neighbour with it, and stops at a neighbour it does not touch. It is also handed to list actions. |
+| `linkEndpoints` | See [Linked Endpoints](#linked-endpoints) for the edge drag. The boundary shortcuts read it too, and follow the same rules as a drag (they have no upper limit: the multitrack timeline has no end): with it on, a nudged edge moves the touching edge of the neighbour with it, and stops at a neighbour it does not touch. It is also handed to list actions. |
 | `continuousPlay` | A clicked annotation plays from its start and playback runs on. Off: playback ends where the annotation ends. The option is about a play of an annotation only (a click on its box or row, Enter, `playAnnotation`): a play started any other way is never cut at an annotation's end. |
 
 ### The Selected Annotation and the Playing One
@@ -348,7 +348,7 @@ import { useActiveAnnotation } from '@waveform-playlist/browser';
 const { activeAnnotationId, playingAnnotationId } = useActiveAnnotation();
 ```
 
-- **`activeAnnotationId` is the selection.** The user writes it (a click on a box or a list row, the selection keys) and so does your code (`setActiveAnnotationId(id)` from `usePlaybackControls()`). Playback never changes it. Stop, the end of the audio or the timeline, `seekTo` and `setSelection` leave it as it is. Under `MediaElementProvider`, new audio (another `source` or `waveformData`) sets it to `null`. It always names an annotation the store holds: it becomes `null` when that annotation leaves the store, follows it through the store's `rename`, and an id given to `setActiveAnnotationId` that the store does not hold (judged when the provider renders, so the same batch as the `set` that adds it is fine) is ignored, as if the call had not been made.
+- **`activeAnnotationId` is the selection.** The user writes it (a click on a box or a list row, the selection keys) and so does your code (`setActiveAnnotationId(id)` from `usePlaybackControls()`). Playback never changes it. Stop, playback ending by itself (the end of a range; under `MediaElementProvider` the end of the audio), `seekTo` and `setSelection` leave it as it is. Under `MediaElementProvider`, new audio (another `source` or `waveformData`) sets it to `null`. It always names an annotation the store holds: it becomes `null` when that annotation leaves the store, follows it through the store's `rename`, and an id given to `setActiveAnnotationId` that the store does not hold (judged when the provider renders, so the same batch as the `set` that adds it is fine) is ignored, as if the call had not been made.
 - **`playingAnnotationId` is the annotation the playhead is in while playing** (`start <= time < end`). It is `null` in a gap between annotations, it is kept on pause, and it is `null` once playback stops (Stop, playback ending by itself, and under `WebAudioProvider` a start that throws or an engine that cannot be rebuilt during playback). Only playback writes it: there is no setter. The frames of a running play work it out, so a seek while paused does not move it until playback runs again. Under `MediaElementProvider`, a player replaced for the same audio (the track renamed, for example) stops playback and leaves it as a pause does.
 
 The boxes and the list draw both. The selected box and row have the active look. The playing box and row have `aria-current="true"` and, when they are not also the selected ones, a lighter look of their own; a box or row that is both shows the selected look. The colours are theme keys, see [Styling Annotations](#styling-annotations).
@@ -403,7 +403,7 @@ The row of annotation boxes. It is a part of the view: a child of `WaveformRoot`
 
 A click on a box selects its annotation and plays it from its start. The box of the selected annotation has the active look; the box the playhead is in while playing has `aria-current="true"` and, when it is not the selected one, a lighter look.
 
-The part wires the drag of the edges itself: it has its own `DragDropProvider` around the row. While the `editable` option is on, an edge can be dragged. The boxes and the list follow the drag as it moves, and the store is written once, on release (see [Changes During an Edge Drag](#changes-during-an-edge-drag)). Escape cancels the drag and puts back every annotation it moved. An edge can be dragged as far as the timeline is drawn, which can be past the end of the audio (an empty timeline is drawn 60 seconds long; a recording and a view that fills its container draw past the audio too), so annotations can mark what is not recorded yet. You do not call `useAnnotationDragHandlers` for it, and a `DragDropProvider` of your own around the view does not receive the drag of an annotation edge.
+The part wires the drag of the edges itself: it has its own `DragDropProvider` around the row. While the `editable` option is on, an edge can be dragged. The boxes and the list follow the drag as it moves, and the store is written once, on release (see [Changes During an Edge Drag](#changes-during-an-edge-drag)). Escape cancels the drag and puts back every annotation it moved. Under the multitrack view an edge has no end: it can be dragged past the end of the audio, on an empty timeline too, and the view widens to the furthest annotation, so annotations can mark what is not recorded yet. Under `<MediaElementWaveform />` an edge ends with the audio, as that timeline does. You do not call `useAnnotationDragHandlers` for it, and a `DragDropProvider` of your own around the view does not receive the drag of an annotation edge.
 
 By default the drag starts after the pointer has moved 1 px. With `<ClipInteractionOptions touchOptimized>` (or `<ClipInteractionProvider touchOptimized>`) above the view, a touch must be held 250 ms first, so a swipe can scroll the page:
 
@@ -592,7 +592,7 @@ const {
   store,                      // AnnotationStore | undefined (usePlaybackControls().annotationStore)
   activeAnnotationId,         // string | null
   onActiveAnnotationChange,   // (id: string | null) => void (optional; without it the selection keys are off)
-  duration,                   // number
+  duration,                   // number: the latest an end may be, in seconds; Infinity for no end
   linkEndpoints,              // boolean
   continuousPlay,             // boolean (optional, default false)
   enabled,                    // boolean (optional, default true)
@@ -640,7 +640,7 @@ function MyAnnotationBoxes({ duration }: { duration: number }) {
     preview: annotationPreview,          // shows the drag without writing to the store per move
     samplesPerPixel,
     sampleRate,                          // default 48000; pass the provider's
-    duration,                            // seconds; an edge does not go past it
+    duration,                            // seconds; an edge does not go past it (Infinity: no end)
     linkEndpoints,
   });
 

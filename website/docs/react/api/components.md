@@ -272,7 +272,6 @@ import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playl
 | `barGap` | `number` | `0` | Space in pixels between two bars |
 | `roundedBars` | `boolean` | `false` | Draw bars with rounded caps (radius `barWidth / 2`). Most visible with `barWidth` of 3 or more and a `barGap` above 0 |
 | `progressBarWidth` | `number` | `barWidth + barGap` | Width in pixels of the playhead line |
-| `fillViewport` | `boolean` | `false` | Draw the timeline at least as wide as its scroll container when the audio is shorter. `WaveformRoot` only: `MediaElementWaveformRoot` ignores it, because a MediaElement timeline is as long as its audio |
 | `children` | `ReactNode` | - | The tree the options apply to |
 
 The type is `WaveformViewOptionsProps`.
@@ -302,9 +301,11 @@ The type is `WaveformViewOptionsProps`.
 
 `null` for an option means "left out".
 
-**Reading the values.** A component drawn inside a root reads the resolved `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth` with `useWaveformViewInfo()` from `@waveform-playlist/ui-components`. `useAudioSettings()` does not have them, and `fillViewport` has no reader.
+**Reading the values.** A component drawn inside a root reads the resolved `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth` with `useWaveformViewInfo()` from `@waveform-playlist/ui-components`. `useAudioSettings()` does not have them.
 
-`mono`, `indefinitePlayback` and `theme` stay on the provider: the provider computes the peaks with `mono`, its animation loop and `seekTo` follow `indefinitePlayback`, and the theme is also read by controls drawn outside a view. With `indefinitePlayback` on, `WaveformRoot` draws the timeline as wide as its container, as `fillViewport` does.
+`mono` and `theme` stay on the provider: the provider computes the peaks with `mono`, and the theme is also read by controls drawn outside a view.
+
+**The length of the timeline is not an option.** `WaveformRoot` (so `<Waveform />` and `<WaveformEditor />`) always fills its scroll container and has no end: it is drawn one to two container widths past the further of the visible right edge and the playhead, in steps of one container width, and at least to the end of the furthest annotation (an empty timeline is at least 60 s). Only the scroll range grows, never what is on screen, and scrolling back left shrinks only what is off screen. `MediaElementWaveformRoot` is as long as its audio.
 
 ### Where a Part Must Be
 
@@ -499,7 +500,7 @@ Moves the cursor to the start: `seekTo(0)`. During playback, playback restarts t
 
 ### FastForwardButton
 
-Moves the cursor to the end of the audio: `seekTo(Infinity)`, which the provider clamps. Disabled under a `WebAudioProvider` with `indefinitePlayback`, where the transport has no end.
+Moves the cursor to the end of the audio: `seekTo` with the length of the audio (`useTimeline().duration` under `WebAudioProvider`, the track's length under `MediaElementProvider`). Never disabled. During playback, playback restarts there.
 
 ```tsx
 <FastForwardButton />
@@ -507,7 +508,7 @@ Moves the cursor to the end of the audio: `seekTo(Infinity)`, which the provider
 
 ### SkipBackwardButton and SkipForwardButton
 
-Move the cursor back or forward by `skipAmount` seconds from the current playback position, clamped to the audio. Under a `WebAudioProvider` with `indefinitePlayback`, and during a recording session, the position is not clamped at the end of the audio: Skip Forward keeps going. During playback, playback restarts at the new position.
+Move the cursor back or forward by `skipAmount` seconds from the current playback position, never below 0. Under `WebAudioProvider` the timeline has no end, so Skip Forward keeps going past the end of the audio; under `MediaElementProvider` it stops at the end of the audio. During playback, playback restarts at the new position.
 
 ```tsx
 <SkipBackwardButton />

@@ -6,7 +6,7 @@ const SPECTROGRAM = { tag: '@spectrogram' };
 
 /**
  * The options that only affect how a view draws are `<WaveformViewOptions>`
- * (#689): row height, bar style, playhead width, the filled layout. These
+ * (#689): row height, bar style, playhead width. These
  * tests read what is drawn on pages that set them, under both providers.
  */
 
@@ -76,22 +76,37 @@ test.describe('View options', { tag: '@react' }, () => {
     }).toPass();
   });
 
-  test('fillViewport draws an empty timeline as wide as its container', async ({
+  test('an empty multitrack timeline fills its container and runs on as it is scrolled (#851)', async ({
     page,
     baseURL,
   }) => {
     await page.goto(`${baseURL}/examples/recording`);
     const scroll = page.locator('[data-scroll-container]');
     await expect(scroll).toBeVisible({ timeout: 30000 });
-    await expect(async () => {
-      const { container, content } = await scroll.evaluate((element) => ({
+    const measure = () =>
+      scroll.evaluate((element) => ({
         container: element.clientWidth,
-        content: (element.firstElementChild as HTMLElement).getBoundingClientRect().width,
+        content: Math.round(
+          (element.firstElementChild as HTMLElement).getBoundingClientRect().width
+        ),
       }));
+    // At the start the right edge is one width in: the timeline is three widths.
+    await expect(async () => {
+      const { container, content } = await measure();
       expect(container).toBeGreaterThan(300);
-      // Sixty seconds of empty timeline at this page's zoom is narrower than
-      // the container; the option widens it.
-      expect(Math.round(content)).toBeGreaterThanOrEqual(container);
+      expect(content).toBeGreaterThanOrEqual(3 * container - 1);
+    }).toPass();
+    // Scrolled to its end, it grows by a width, out of view, and the scroll
+    // position is kept (the browser did not clamp it).
+    const { content: before } = await measure();
+    const scrolledTo = await scroll.evaluate((element) => {
+      element.scrollLeft = element.scrollWidth - element.clientWidth;
+      return element.scrollLeft;
+    });
+    await expect(async () => {
+      const { container, content } = await measure();
+      expect(content).toBeGreaterThanOrEqual(before + container - 1);
+      expect(await scroll.evaluate((element) => element.scrollLeft)).toBe(scrolledTo);
     }).toPass();
   });
 

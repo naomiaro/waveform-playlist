@@ -492,8 +492,6 @@ Core orchestrator. Attributes:
 | `bar-width` / `bar-gap` | number | `1` / `0` | Waveform bar rendering style |
 | `rounded-bars` | boolean | `false` | Pill-shaped bar caps (radius `bar-width / 2`) |
 | `gain-scaled-waveforms` | boolean | `false` | Draw each clip's waveform scaled by its `gain` (clamped to the channel height) instead of at source level |
-| `indefinite-playback` | boolean | `false` | Disable the end-of-timeline auto-stop — roll until explicit stop (DAW style). Implies `fill-viewport` |
-| `fill-viewport` | boolean | `false` | Keep ruler/timeline filling the viewport even when audio is shorter (layout only) |
 | `track-reordering` | boolean | `false` | Show the reorder grip and move buttons in each track's strip, and enable every `<daw-track-grip>` / `<daw-move-track-button>` linked to the editor; turning it off cancels a reorder drag in progress |
 | `scale-mode` | string | `'temporal'` | `'temporal'` (seconds) or `'beats'` (tick-linear grid) |
 | `ticks-per-pixel` | number | `24` | Zoom level in beats mode |
@@ -663,7 +661,31 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Changes to `@dawcore/components` a page can observe, made by #960, #1093, #1066, #1065, #1080 (which adds an attribute and breaks nothing), #823, #1072, #1050, #983, #980, #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+Changes to `@dawcore/components` a page can observe, made by #851, #960, #1093, #1066, #1065, #1080 (which adds an attribute and breaks nothing), #823, #1072, #1050, #983, #980, #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+
+### The timeline has no end: `indefinite-playback` and `fill-viewport` are removed (#851)
+
+`<daw-editor>` has no `indefinite-playback` and no `fill-viewport` attribute, and no `indefinitePlayback` or `fillViewport` property. What they switched on is how every editor behaves now:
+
+- Playback rolls until `stop()` or `pause()`, past the end of the audio and in an editor with no tracks too. It used to stop at the end of the audio, with `daw-stop`, unless `indefinite-playback` was set or a take was recording. A play with an end, `play(start, end)` (a selection, a played annotation with continuous play off), still stops there. `daw-stop` no longer fires at the end of the audio.
+- The editor always fills its area: the controls column, the ruler (with `timescale`), the selection and the playhead are drawn with no tracks. Before, an editor with no tracks drew none of them unless one of the two attributes was set (in beats mode it drew the ruler, the selection and the playhead).
+- The timeline is drawn past the audio: one to two visible widths past the further of the visible right edge and the playhead, in steps of one visible width, and in temporal mode at least to the end of the furthest annotation. It grows only beyond the visible right edge, so scrolling right always finds more timeline. Before, it ended with the audio and the annotations, or filled the visible width with `fill-viewport`.
+- Annotation boundary edits (a drag, the boundary keys, `moveStartBoundary` and `moveEndBoundary`) have no end. Before, they stopped at the end of the audio unless `indefinite-playback` was set.
+
+**Find:** the attributes and properties, and `daw-stop` listeners that wait for the end of the audio:
+
+```bash
+grep -rnE --exclude-dir=node_modules "indefinite-playback|fill-viewport|indefinitePlayback|fillViewport|daw-stop" .
+```
+
+**Replace with:** remove the attributes. A page that wants playback to end with its audio plays a range, which stops at its end:
+
+```javascript
+// Before: <daw-editor> stopped at the end of the audio by itself
+editor.play(start);
+// After
+editor.play(start, editor.duration);
+```
 
 ### An annotation track's list is one kind, with no overlap; a refused edit warns, and a drag stops at what the page added (#960)
 

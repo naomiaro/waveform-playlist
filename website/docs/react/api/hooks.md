@@ -108,7 +108,7 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 | [`useAnnotationOptions()`](#useannotationoptions) | `editable`, `linkEndpoints`, `continuousPlay` | one of the three options changing value (a toggle, or a field of the `annotationList` prop taking a value the option does not have) |
 | [`usePlaybackControls()`](#useplaybackcontrols) | `play`, `pause`, `stop`, `seekTo`, `setSelection`, the annotation store, and the annotation, scroll and time-format setters | a new `annotationStore` prop; under `MediaElementProvider` also a track whose waveform data has another sample rate |
 | [`usePlaybackRefs()`](#useplaybackrefs) | `currentTimeRef`, `visualTimeRef`, `registerFrameCallback`, `unregisterFrameCallback` | never |
-| [`useAudioSettings()`](#useaudiosettings) | `sampleRate`, `mono`, `indefinitePlayback` | a provider prop change |
+| [`useAudioSettings()`](#useaudiosettings) | `sampleRate`, `mono` | a provider prop change |
 | [`useDisplaySettings()`](#usedisplaysettings) | `timeFormat`, `isAutomaticScroll` | the user changing either setting |
 | [`useZoom()`](#usezoom) | `samplesPerPixel`, `canZoomIn`, `canZoomOut` | a zoom |
 
@@ -155,17 +155,10 @@ interface AudioSettingsContextValue {
    * MediaElement provider.
    */
   mono: boolean;
-  /**
-   * Whether playback continues past the end of the audio instead of stopping
-   * there. On the provider because its animation loop and `seekTo` follow it;
-   * the multitrack root also draws the timeline as wide as its container
-   * then. Always false under the MediaElement provider.
-   */
-  indefinitePlayback: boolean;
 }
 ```
 
-The options that only affect how a view draws (`waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`, `fillViewport`) are not in this value: a leftover read of one is `undefined`. They are props of [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions). A component drawn inside a root reads the values the root resolved with `useWaveformViewInfo()` from `@waveform-playlist/ui-components`:
+The options that only affect how a view draws (`waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`) are not in this value: a leftover read of one is `undefined`. They are props of [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions). A component drawn inside a root reads the values the root resolved with `useWaveformViewInfo()` from `@waveform-playlist/ui-components`:
 
 ```typescript
 import { useWaveformViewInfo } from '@waveform-playlist/ui-components';
@@ -174,7 +167,7 @@ const { waveHeight, barWidth, barGap, roundedBars, progressBarWidth } = useWavef
 // also: sampleRate, samplesPerPixel, timeScaleHeight
 ```
 
-Outside a root `useWaveformViewInfo()` returns its defaults, not the options of a `<WaveformViewOptions>` above. `fillViewport` has no reader.
+Outside a root `useWaveformViewInfo()` returns its defaults, not the options of a `<WaveformViewOptions>` above.
 
 ### useDisplaySettings
 
@@ -763,7 +756,7 @@ Available under either provider.
 
 ## useCurrentTime
 
-Where the cursor rests, in seconds: the position playback starts from. It changes on a seek (`seekTo`; under `WebAudioProvider` also `setCurrentTime`), a pause, a stop (including playback reaching the end) and a selection whose start moves. It does **not** advance during playback; for a live position read `currentTimeRef` or register a frame callback, both from `usePlaybackRefs()`.
+Where the cursor rests, in seconds: the position playback starts from. It changes on a seek (`seekTo`; under `WebAudioProvider` also `setCurrentTime`), a pause, a stop (including playback that ends by itself: the end of a range, and under `MediaElementProvider` the end of the audio) and a selection whose start moves. It does **not** advance during playback; for a live position read `currentTimeRef` or register a frame callback, both from `usePlaybackRefs()`.
 
 It has its own context so that a component reading `isPlaying` (`useIsPlaying()`) or a ref (`usePlaybackRefs()`) is not re-rendered by every seek, nor by every pointer move of a selection drag to the left.
 
@@ -873,15 +866,21 @@ function usePlaybackControls(): PlaybackControlsContextValue;
 interface PlaybackControlsContextValue {
   /**
    * Starts playback at `startTime` (default: the cursor). With `playDuration`
-   * it stops by itself after that many seconds of audio.
+   * it stops by itself after that many seconds of audio. Without it, playback
+   * under WebAudioProvider runs until it is stopped or paused, past the end of
+   * the audio too (the timeline has no end); under MediaElementProvider it
+   * stops at the end of the audio. A start that is not a finite number, or a
+   * `playDuration` that leaves the end NaN, plays nothing.
    */
   play: (startTime?: number, playDuration?: number) => Promise<void>;
   pause: () => void;
   /** Ends playback and returns the cursor to where playback started. */
   stop: () => void;
-  /** Moves the cursor, held between 0 and the end of the audio. Under WebAudioProvider a
-   *  finite time past the end is kept with `indefinitePlayback` or during a recording
-   *  session. During playback, playback restarts there. */
+  /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
+   *  from 0 on is kept, past the end of the audio included, and a time that is not a
+   *  finite number (NaN, an infinity) changes nothing. Under MediaElementProvider it is
+   *  held between 0 and the length of the audio (an infinity is its end), and NaN changes
+   *  nothing. During playback, playback restarts there. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
@@ -1021,11 +1020,9 @@ interface EditorControlsContextValue {
   redo: () => void;
 
   // Recording
-  /** Mark a recording session active/inactive. While active: (1) the
-   *  end-of-audio auto-stop is suppressed so overdub playback runs past the
-   *  end of existing material, and (2) with a `recordingTrackId`, that track
-   *  is marked in the arrangement as the one the take is recording onto
-   *  (`setTrackRecording`): punch-in recording replaces whatever the take
+  /** Mark a recording session active/inactive. While active with a
+   *  `recordingTrackId`, that track is marked in the arrangement as the one
+   *  the take is recording onto (`setTrackRecording`): punch-in recording replaces whatever the take
    *  overlaps, so the doomed material must not play under the overdub. The
    *  take's mute plays the track muted and is no undo step. `trackStates`
    *  and the track's Mute button show it muted, the built-in
@@ -1036,7 +1033,9 @@ interface EditorControlsContextValue {
    *  recorded onto at a time: naming one clears any other, and
    *  `setRecordingActive(false)` clears every track. `useRecordingSession`
    *  calls it for the length of a take; overdub flows should also call it
-   *  eagerly (before `play()`). */
+   *  eagerly (before `play()`), so the material the take replaces does not
+   *  play before the hook's effect has run. Playback runs past the end of
+   *  the audio with or without a session: the timeline has no end. */
   setRecordingActive: (active: boolean, recordingTrackId?: string | null) => void;
 }
 ```
@@ -1454,7 +1453,7 @@ function ElapsedTime({ progress }: { progress: RecordingProgressSource }) {
 
 ### useRecordingSession
 
-`WebAudioProvider` only. Tells the playlist that a take is being recorded into a track, for as long as `isRecording` is true. The provider then keeps playback running past the end of the audio and marks the track in the arrangement as the one the take is recording onto (`arrangement.setTrackRecording`), which plays it muted for the take, so what it already holds does not play under a punch-in that replaces it. `useMixer().trackStates` and the track's Mute button show it muted, its built-in `<TrackMuteButton />` is disabled and `useTrack().isRecording` is true for it. The take's mute is no undo step and does not change the track's own mute (`arrangement.getMixer()`), so a mute changed during the take stays after it. The take's mute is cleared when the take ends, the track changes or the component unmounts; the provider also clears it when it unmounts itself. An `<Activity>` hide of the component ends the session the same way. When the component also calls `useIntegratedRecording`, that hide ends the take too (it is added to its track), so `isRecording` is `false` at the reveal; with `isRecording` from elsewhere still `true`, the reveal mutes the track again.
+`WebAudioProvider` only. Tells the playlist that a take is being recorded into a track, for as long as `isRecording` is true. The provider then marks the track in the arrangement as the one the take is recording onto (`arrangement.setTrackRecording`), which plays it muted for the take, so what it already holds does not play under a punch-in that replaces it. `useMixer().trackStates` and the track's Mute button show it muted, its built-in `<TrackMuteButton />` is disabled and `useTrack().isRecording` is true for it. The take's mute is no undo step and does not change the track's own mute (`arrangement.getMixer()`), so a mute changed during the take stays after it. The take's mute is cleared when the take ends, the track changes or the component unmounts; the provider also clears it when it unmounts itself. An `<Activity>` hide of the component ends the session the same way. When the component also calls `useIntegratedRecording`, that hide ends the take too (it is added to its track), so `isRecording` is `false` at the reveal; with `isRecording` from elsewhere still `true`, the reveal mutes the track again.
 
 ```typescript
 function useRecordingSession(options: RecordingSessionOptions): void;
@@ -1576,7 +1575,7 @@ function useAnnotationDragHandlers(options: {
   store: AnnotationStore | undefined; // usePlaybackControls().annotationStore
   samplesPerPixel: number;
   sampleRate?: number; // default 48000; pass the provider's
-  duration: number;
+  duration: number; // how far an end may be moved, in seconds; Infinity for no end
   linkEndpoints: boolean;
   preview?: AnnotationPreviewHandle;
 }): { onDragStart; onDragMove; onDragEnd };

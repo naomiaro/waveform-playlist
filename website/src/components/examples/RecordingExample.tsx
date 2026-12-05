@@ -701,7 +701,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
 
       {/* Waveform */}
       <ClipInteractionProvider>
-        <WaveformViewOptions waveHeight={100} barWidth={1} barGap={0} fillViewport>
+        <WaveformViewOptions waveHeight={100} barWidth={1} barGap={0}>
           <WaveformRoot>
             <WaveformTimescale />
             <WaveformLoopRegion />

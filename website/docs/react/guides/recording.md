@@ -611,8 +611,8 @@ const { isRecording, progress, recordingTrackId, ... } =
     latencyOffset: LATENCY,
   });
 
-// While the take runs: playback continues past the end of the audio, and the
-// take's track plays muted (a punch-in replaces what it holds).
+// While the take runs, the take's track plays muted (a punch-in replaces
+// what it holds).
 useRecordingSession({ isRecording, trackId: recordingTrackId });
 
 <WaveformRoot>

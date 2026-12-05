@@ -90,7 +90,7 @@ export interface SelectionContextValue {
 
 /**
  * Where the cursor rests, in seconds: the position playback starts from. It
- * changes on a seek, a pause, a stop (including playback reaching the end) and
+ * changes on a seek, a pause, a stop (including a play with an end reaching it) and
  * a selection whose start moves; it does NOT advance during playback (read
  * `currentTimeRef`, or register a frame callback, for that). Apart from the
  * other values so that a component reading `isPlaying` or a ref is not
@@ -341,10 +341,8 @@ export interface EditorControlsContextValue {
   redo: () => void;
 
   // Recording
-  /** Mark a recording session active/inactive. While active: (1) the
-   *  end-of-audio auto-stop is suppressed so overdub playback runs past the
-   *  end of existing material, and (2) with a `recordingTrackId`, that track
-   *  is marked in the arrangement as the one the take is recording onto
+  /** Mark a recording session active/inactive. While active with a
+   *  `recordingTrackId`, that track is marked in the arrangement as the one the take is recording onto
    *  (`setTrackRecording`, #843): punch-in recording replaces whatever the
    *  take overlaps (#579), so the doomed material must not play under the
    *  overdub. The take's mute plays the track muted and is no undo step.
@@ -356,7 +354,9 @@ export interface EditorControlsContextValue {
    *  recorded onto at a time: naming one clears any other, and
    *  `setRecordingActive(false)` clears every track. `useRecordingSession`
    *  calls it for the length of a take; overdub flows should also call it
-   *  eagerly (before `play()`). */
+   *  eagerly (before `play()`), so the material the take replaces does not
+   *  play before the hook's effect has run. Playback runs past the end of
+   *  the audio with or without a session: the timeline has no end (#851). */
   setRecordingActive: (active: boolean, recordingTrackId?: string | null) => void;
 }
 

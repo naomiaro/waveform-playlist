@@ -147,13 +147,12 @@ function withoutEdge(
  * the two meet exactly (#747); with a neighbour it did not carry, the tick
  * rounds toward the dragged annotation instead of crossing the neighbour.
  * The tick leaves the dragged annotation and a carried neighbour longer than
- * zero, and an end goes no later than max(maxTicks, the core's result).
+ * zero. The timeline sets no limit: it has no end (#851).
  *
- * When no whole tick fits (the room between the dragged annotation's other
- * edge and the core's result is narrower than a tick, or its only tick would
- * leave an annotation at zero length: past the timeline end at a very slow
- * tempo), the dragged edge and the carried neighbour's edge keep their
- * current values.
+ * When no whole tick near the core's result fits (a write since the gesture
+ * began moved the dragged annotation's other edge past it, or its only tick
+ * would leave an annotation at zero length), the dragged edge and the carried
+ * neighbour's edge keep their current values.
  */
 function settleDraggedEdge(
   edges: ReadonlyMap<string, EdgeFields>,

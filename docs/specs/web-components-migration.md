@@ -328,8 +328,6 @@ wave-height          Number    128      Height of each channel in px (a track's 
 timescale            Boolean   false    Show time ruler
 mono                 Boolean   false    Mono waveform rendering
 automatic-scroll     Boolean   false    Follow playhead — not implemented (#468)
-indefinite-playback  Boolean   false    Disable end-of-timeline auto-stop (DAW-style roll until explicit stop). Implies fill-viewport
-fill-viewport        Boolean   false    Fill viewport when shorter than visible width (layout only) — lets the ruler render before any audio is loaded
 bar-width            Number    1        Waveform bar width
 bar-gap              Number    0        Waveform bar gap
 rounded-bars         Boolean   false    Pill-shaped bar caps (radius bar-width/2)
@@ -347,6 +345,8 @@ bpm                  Number    120      Tempo; display/grid only while both tick
 ppqn                 Number    960      Ticks per quarter note; replaced by a valid adapter.ppqn when the engine is built
 eager-resume         String    —        Resume the AudioContext on the first pointerdown/keydown: bare attribute = on the editor, "document", or a CSS selector
 ```
+
+The timeline has no end (#851): playback rolls until `stop()` or `pause()` (a `play(start, end)` stops at its end), the editor always fills its area (the ruler with `timescale`, the controls column and the playhead are drawn with no tracks), and the timeline is drawn one to two visible widths past the further of the visible right edge and the playhead (core's `endlessTimelineEnd`, in pixels). There is no attribute for a stop at the end of the audio or for the filled layout.
 
 **Properties (JS only):**
 
@@ -1579,7 +1579,7 @@ annotationTrack.moveEndBoundary(deltaMs: number): void
 
 - Auto-scrolls to center the active annotation on keyboard selection change
 - Respects `link-endpoints` — a moved edge moves the touching edge of its neighbour, and stops where that neighbour reaches its minimum duration; without it (and for a neighbour that does not touch), a neighbour's edge is a hard stop. Annotations further along never move (#748)
-- Boundary constraints: minimum 0.1s duration for seconds-based annotations, end cannot exceed timeline duration (except that an annotation starting less than its minimum duration before it, or after it, keeps its minimum duration) — unless `<daw-editor indefinite-playback>` is set, which lifts the end bound entirely (DAW-style unbounded timeline) so annotations may extend past the audio. In temporal mode (not beats mode) the timeline width also extends to cover the furthest annotation end, keeping such annotations reachable/scrollable regardless of `indefinite-playback`. Tick-based annotations use a tick-space minimum duration instead: `max(1, round(ppqn / 32))` ticks (a 128th note, floored at 1 tick so it's never zero even at very low PPQN) — boundary math runs entirely in tick space (`ANNOTATION_LINK_THRESHOLD_TICKS` link threshold) so edits stay tempo-independent.
+- Boundary constraints: minimum 0.1s duration for seconds-based annotations, no end bound (the timeline has none, #851), so annotations may extend past the audio. In temporal mode (not beats mode) the timeline width also extends to cover the furthest annotation end, keeping such annotations reachable/scrollable. Tick-based annotations use a tick-space minimum duration instead: `max(1, round(ppqn / 32))` ticks (a 128th note, floored at 1 tick so it's never zero even at very low PPQN) — boundary math runs entirely in tick space (`ANNOTATION_LINK_THRESHOLD_TICKS` link threshold) so edits stay tempo-independent.
 - In `scale-mode="beats"` with `snapTo` set to anything other than `'off'`, dragging a tick-based annotation's boundary snaps the target tick to the grid (`snapTickToGrid`) before applying boundary/link math — same snap behavior as clip drag. Seconds-based annotations and non-drag boundary edits (`moveStartBoundary`/`moveEndBoundary`) never snap.
 - Navigation shortcuts always active; boundary editing requires `editable` attribute
 - `selectNext`/`selectPrevious` with no active selection jump to the first/last annotation respectively rather than a no-op (see [Navigation with no active selection](#daw-annotation-track-api))

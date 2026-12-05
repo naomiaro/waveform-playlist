@@ -208,13 +208,13 @@ import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playl
 | `barGap` | `0` | space in pixels between two bars |
 | `roundedBars` | `false` | bars with rounded caps (radius `barWidth / 2`) |
 | `progressBarWidth` | `barWidth + barGap` | width in pixels of the playhead line |
-| `fillViewport` | `false` | the timeline is drawn at least as wide as its scroll container when the audio is shorter. `WaveformRoot` only; `MediaElementWaveformRoot` ignores it |
 
 - It works under either provider, and it may sit **above** the provider, also above several: one element styles every player on a page.
 - It goes above a root, not inside one: a root reads the options above itself. Written among a root's children it does nothing for that root (and the parts inside it are not recognised), with one warning in development.
 - A prop that is left out is taken from the `<WaveformViewOptions>` above, then from the defaults. `0` and `false` count as values. Nest one to change a single option for part of the tree. A nested one cannot return an option to its default: write the value.
 - Values that cannot be drawn are corrected, each with one warning in development: a `waveHeight` or `barWidth` that is not above 0 is replaced by the default; a `barGap` that is `NaN` is replaced by 0; a `barGap` that would put the next bar less than one pixel on is raised until the step is one pixel; a `progressBarWidth` that is not above 0 is replaced by `barWidth + barGap`.
-- `mono`, `indefinitePlayback` and `theme` are provider props. The provider computes the peaks with `mono`; its animation loop and `seekTo` follow `indefinitePlayback` (and `WaveformRoot` then draws the timeline as wide as its container, as `fillViewport` does); the theme is also read by controls outside a view.
+- `mono` and `theme` are provider props. The provider computes the peaks with `mono`; the theme is also read by controls outside a view.
+- The length of the timeline is not an option. `WaveformRoot` always fills its scroll container and has no end: it is drawn one to two container widths past the further of the visible right edge and the playhead, and at least to the end of the furthest annotation. `MediaElementWaveformRoot` is as long as its audio.
 
 The props are in the [Components reference](/docs/react/api/components#waveformviewoptions).
 
@@ -332,7 +332,7 @@ In development a part that is not where it can work says so once in the console,
 
 ## Recording
 
-`<WaveformRecordingPreview>` draws the take while it is recorded. It only draws: call `useRecordingSession` so that the provider mutes what the take's track already holds and keeps playback running past the end of the audio. See the [Recording guide](/docs/react/guides/recording#keeping-preview-and-clip-in-sync).
+`<WaveformRecordingPreview>` draws the take while it is recorded. It only draws: call `useRecordingSession` so that the provider mutes what the take's track already holds. See the [Recording guide](/docs/react/guides/recording#keeping-preview-and-clip-in-sync).
 
 ## Upgrading
 

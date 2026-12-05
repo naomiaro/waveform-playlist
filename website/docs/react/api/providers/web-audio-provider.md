@@ -94,7 +94,7 @@ The zoom level the provider starts at. Higher values show more audio, lower valu
 | 2048 | Overview |
 | 4096+ | Long files |
 
-`waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth` and `fillViewport` are props of [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions), not of the provider. A leftover one on the provider is a compile error in TypeScript and is ignored in plain JavaScript (the defaults are drawn). See the [upgrade guide](/docs/react/upgrading#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers).
+`waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth` are props of [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions), not of the provider. A leftover one on the provider is a compile error in TypeScript and is ignored in plain JavaScript (the defaults are drawn). See the [upgrade guide](/docs/react/upgrading#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers).
 
 The time ruler and the column of track controls are not provider props. They are parts of the view: `<Waveform />` draws both (the column 200 px wide), and a composition has them when it renders `<WaveformTimescale />` and `<WaveformTrackControls width={180} />`. See [Composing the View](/docs/react/guides/composing-the-view).
 
@@ -218,15 +218,8 @@ Array of zoom levels in samples per pixel.
 
 Auto-scroll to keep the playhead centered during playback. This is the initial value: afterwards the provider owns the setting, which `usePlaybackControls().setAutomaticScroll()` (or the `AutomaticScrollCheckbox`) changes, and a later change of the prop is not followed. While it is on, a drag on the waveform during playback does not select a range: the press and its release seek to where the press landed.
 
-#### `indefinitePlayback`
-
-**Type:** `boolean`
-**Default:** `false`
-
-Disables the automatic stop at the end of the longest track: the transport rolls until an explicit stop or pause. The multitrack view then draws the timeline as wide as its container, as `<WaveformViewOptions fillViewport>` does. It is a provider option and not a view option because the provider's animation loop and `seekTo` follow it. Recording sessions suppress the automatic stop themselves, so most recording UIs do not need it.
-
-:::note End-of-timeline behavior (matched with dawcore)
-By default playback **auto-stops** at the end of the timeline and the cursor returns to the play-start position (player style). `indefinitePlayback` opts out — the transport rolls until an explicit `stop()`/`pause()` (DAW style; same semantics as `<daw-editor indefinite-playback>`). Active recording sessions suppress the auto-stop automatically so punch-in takes can run past the end of existing audio. Selection and annotation playback stop at their explicit ends regardless.
+:::note The timeline has no end (matched with dawcore)
+Playback runs until an explicit `stop()` or `pause()`: past the end of the audio, and on an empty timeline too. A play with a length, `play(start, duration)` (selection playback, a play of an annotation with continuous play off), stops at its end. The multitrack view always fills its scroll container and is drawn one to two container widths ahead of the visible right edge and of the playhead, and automatic scroll follows the playhead on an empty timeline too. `<daw-editor>` behaves the same.
 :::
 
 #### `sampleRate`
@@ -402,9 +395,11 @@ interface PlaybackControlsContextValue {
   pause: () => void;
   /** Ends playback and returns the cursor to where playback started. */
   stop: () => void;
-  /** Moves the cursor, held between 0 and the end of the audio. Under WebAudioProvider a
-   *  finite time past the end is kept with `indefinitePlayback` or during a recording
-   *  session. During playback, playback restarts there. */
+  /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
+   *  from 0 on is kept, past the end of the audio included, and a time that is not a
+   *  finite number (NaN, an infinity) changes nothing. Under MediaElementProvider it is
+   *  held between 0 and the length of the audio (an infinity is its end), and NaN changes
+   *  nothing. During playback, playback restarts there. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
@@ -463,10 +458,8 @@ interface EditorControlsContextValue {
   /** The arrangement's history, engine or not. Does nothing during a clip or track drag (#848). */
   undo: () => void;
   redo: () => void;
-  /** Mark a recording session active/inactive. While active: (1) the
-   *  end-of-audio auto-stop is suppressed so overdub playback runs past the
-   *  end of existing material, and (2) with a recordingTrackId, that track
-   *  is marked in the arrangement as the one the take is recording onto
+  /** Mark a recording session active/inactive. While active with a
+   *  recordingTrackId, that track is marked in the arrangement as the one the take is recording onto
    *  (setTrackRecording), which plays it muted and is no undo step:
    *  trackStates and the track's Mute button show it muted, the built-in
    *  <TrackMuteButton /> of that track is disabled and
@@ -489,13 +482,10 @@ interface AudioSettingsContextValue {
   sampleRate: number;
   /** Whether tracks are drawn and analysed as one channel. Always false under the MediaElement provider. */
   mono: boolean;
-  /** Whether playback continues past the end of the audio instead of stopping there.
-   *  Always false under the MediaElement provider. */
-  indefinitePlayback: boolean;
 }
 ```
 
-The view options (`waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`, `fillViewport`) are not in this value. They are set with `<WaveformViewOptions>`; a component drawn inside a root reads the resolved values with `useWaveformViewInfo()` from `@waveform-playlist/ui-components` (all but `fillViewport`, which has no reader).
+The view options (`waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`) are not in this value. They are set with `<WaveformViewOptions>`; a component drawn inside a root reads the resolved values with `useWaveformViewInfo()` from `@waveform-playlist/ui-components`.
 
 ### Display settings (useDisplaySettings)
 
@@ -630,12 +620,6 @@ interface WebAudioProviderProps {
   // Advanced
   /** SoundFont cache for sample-based MIDI playback */
   soundFontCache?: SoundFontCache;
-  /** Disable automatic stop when the cursor reaches the end of the longest
-   *  track — the transport rolls until explicit stop (DAW style, = dawcore's
-   *  indefinite-playback). The multitrack view then draws the timeline as wide
-   *  as its container, as <WaveformViewOptions fillViewport> does. Recording
-   *  sessions suppress the auto-stop automatically. */
-  indefinitePlayback?: boolean;
   /** Desired AudioContext sample rate. Pre-computed peaks (.dat) render
    *  instantly when they match; peaks at another rate are drawn scaled to fill the clip. Read at build time. */
   sampleRate?: number;

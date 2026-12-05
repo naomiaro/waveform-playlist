@@ -5305,8 +5305,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       // Bounded playback (selection/annotation via play(start, end)): an
       // adapter with the onPlaybackEnded hook reports its endTime self-stop
       // through the engine's `stop` event; this check is the fallback for
-      // adapters without it. Checked before the whole-track duration bound
-      // below.
+      // adapters without it.
       if (
         this._activePlayEndTime !== null &&
         !this.isRecording &&
