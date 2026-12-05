@@ -1,5 +1,6 @@
 /** Pure list helpers of `TrackAnnotations`. Internal. */
-import type { AnnotationData } from '@waveform-playlist/core';
+import { annotationEntryProblem } from '@waveform-playlist/core';
+import type { AnnotationData, AnnotationProblem } from '@waveform-playlist/core';
 
 /** An annotation's lines from its text: trimmed and split at newlines; `['']` for no text. */
 export function textToLines(text: string): string[] {
@@ -66,4 +67,51 @@ export function frozenList(list: readonly AnnotationData[]): readonly Annotation
   return Object.freeze(
     list.map((a) => Object.freeze({ ...a, lines: Object.freeze([...a.lines]) }) as AnnotationData)
   );
+}
+
+/** A page's requests on one live annotation, gathered over a task. */
+export interface PendingRequest {
+  id: string;
+  change: AnnotationRequest;
+}
+
+/** Every request applied to `current` at once; `current` when none changes anything. */
+export function applyRequests(
+  current: readonly AnnotationData[],
+  requests: readonly PendingRequest[]
+): readonly AnnotationData[] {
+  let next = current;
+  for (const { id, change } of requests)
+    next = replaceById(next, id, (a) => applyRequest(a, change));
+  return next;
+}
+
+/**
+ * The requests one at a time, in their order: each is judged against the list
+ * as it stands (`current` with the earlier accepted ones), and one whose
+ * annotation would break a rule there is refused. Every accepted step keeps a
+ * list that follows the rules, so `next` does too.
+ */
+export function applyRequestsInTurn(
+  current: readonly AnnotationData[],
+  requests: readonly PendingRequest[]
+): {
+  next: readonly AnnotationData[];
+  refused: Array<{ id: string; problem: AnnotationProblem }>;
+} {
+  let next = current;
+  const refused: Array<{ id: string; problem: AnnotationProblem }> = [];
+  for (const { id, change } of requests) {
+    const held = next.find((a) => a.id === id);
+    if (!held) continue;
+    const changed = applyRequest(held, change);
+    if (changed === held) continue;
+    const problem = annotationEntryProblem(
+      next.filter((a) => a.id !== id),
+      changed
+    );
+    if (problem) refused.push({ id, problem });
+    else next = replaceById(next, id, () => changed);
+  }
+  return { next, refused };
 }

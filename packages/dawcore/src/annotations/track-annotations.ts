@@ -7,23 +7,19 @@
  * The design: `packages/dawcore/notes/elements.md`, "Element Types", the entry "The
  * track owns its annotations".
  */
-import {
-  annotationEntryProblem,
-  annotationProblemMessage,
-  updateAnnotationsIfValid,
-} from '@waveform-playlist/core';
+import { annotationProblemMessage, updateAnnotationsIfValid } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationProblem, AnnotationStore } from '@waveform-playlist/core';
 import type { Carried } from './reconcile';
 import { mayStillBeParsing } from './parsing';
 import type { AnnotationChild } from './track-records';
-import { applyRequest, frozenList, replaceById } from './track-patch';
-import type { AnnotationRequest } from './track-patch';
+import { applyRequest, applyRequests, applyRequestsInTurn, frozenList } from './track-patch';
+import type { AnnotationRequest, PendingRequest } from './track-patch';
 import { UpdateDispatcher } from './track-events';
 import { TrackFlush } from './track-flush';
 import type { IdsChange, Result } from './track-flush';
 import { changedDuringJudgement, registerJudgementPort, runJudgement } from './track-judgement';
 import { detachedBy, dropStashes, forgetStash, hostOwnerOfChild } from './track-registry';
-import { hostOwners, keepStash } from './track-registry';
+import { hostOwners, keepStash, noteChange } from './track-registry';
 import { linkOwners, stashOf, stashValues, stashedElements, waitingStash } from './track-registry';
 
 export type { AnnotationChild } from './track-records';
@@ -49,6 +45,8 @@ export class TrackAnnotations extends TrackFlush {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private viewSource: readonly AnnotationData[] | null = null;
   private viewList: readonly AnnotationData[] = [];
+  /** The page's number sets on live elements since the last flush, merged per element. */
+  private readonly pendingRequests = new Map<Element, AnnotationRequest>();
 
   /** The page's view, a frozen array of frozen items, the same until a change.
    *  Its listener gets no argument: the store's `{ renamed }` is always empty
@@ -86,6 +84,20 @@ export class TrackAnnotations extends TrackFlush {
   /** The `<daw-annotation-track>` this owner belongs to. */
   get trackElement(): HTMLElement {
     return this.host;
+  }
+
+  /** The linked annotation with the page's pending requests on it: what a move carries
+   *  and a set builds on. */
+  protected override linkedData(el: Element): AnnotationData | null {
+    const data = super.linkedData(el);
+    const pending = this.pendingRequests.get(el);
+    return data && pending ? applyRequest(data, pending) : data;
+  }
+
+  /** Read flush, then the page's pending number sets on live elements, judged together. */
+  override flush(): void {
+    super.flush();
+    this.applyPendingRequests();
   }
 
   // --- Reads ---
@@ -157,32 +169,18 @@ export class TrackAnnotations extends TrackFlush {
   }
 
   /**
-   * A page request on a live element (synchronous, does NOT flush). No-op otherwise.
-   * A change that would break a rule of the list (#960: end before start, a list
-   * that mixes tick-based and seconds-based annotations, an overlap) changes
-   * nothing and warns, as a refused `<daw-clip>` change does.
+   * A page request on a live element: kept with the element's other requests of
+   * this task and judged at the next flush (a read, or the microtask at the end
+   * of the task), with every other element's requests, after that flush's
+   * renames, removals and entries. A framework that reuses nodes rewrites them
+   * one property at a time, through states that break the rules; only what the
+   * page holds at the end counts. On an element that waits with a stash here,
+   * it changes the stash. No-op otherwise.
    */
   request(el: Element, change: AnnotationRequest): void {
-    const id = linkOwners.get(el) === this ? this.links.idOf(el) : undefined;
-    if (id !== undefined) {
-      const current = this.store.getAnnotations();
-      const index = current.findIndex((a) => a.id === id);
-      if (index < 0) return;
-      const changed = applyRequest(current[index], change);
-      if (changed === current[index]) return;
-      const others = current.filter((_, i) => i !== index);
-      const problem = annotationEntryProblem(others, changed);
-      if (problem) {
-        console.warn(
-          '[dawcore] daw-annotation "' +
-            id +
-            '": ' +
-            annotationProblemMessage(problem) +
-            ' The change is refused.'
-        );
-        return;
-      }
-      this.store.update((list) => replaceById(list, id, () => changed));
+    if (linkOwners.get(el) === this && this.links.idOf(el) !== undefined) {
+      this.pendingRequests.set(el, { ...this.pendingRequests.get(el), ...change });
+      this.queueFlush();
       return;
     }
     const stash = waitingStash(el);
@@ -191,6 +189,60 @@ export class TrackAnnotations extends TrackFlush {
       const data = applyRequest(values.data, change);
       keepStash(this, el, { ...values, data }, el.textContent ?? '');
     }
+  }
+
+  /**
+   * The pending requests (#960): all at once when the list they give follows
+   * the rules; otherwise one element at a time in document order, each judged
+   * against the list as it stands, and a refused one changes nothing and warns.
+   * A request whose element left before the flush goes where the element went:
+   * the track it moved into, or the removal stash it waits with (judged when it
+   * enters again).
+   */
+  private applyPendingRequests(): void {
+    if (this.flushing || this.pendingRequests.size === 0) return;
+    const order = new Map(Array.from(this.host.children, (child, i) => [child as Element, i]));
+    const rank = (el: Element) => order.get(el) ?? Number.MAX_SAFE_INTEGER;
+    const entries = [...this.pendingRequests].sort(([a], [b]) => rank(a) - rank(b));
+    this.pendingRequests.clear();
+    const requests: PendingRequest[] = [];
+    for (const [el, change] of entries) {
+      const id = linkOwners.get(el) === this ? this.links.idOf(el) : undefined;
+      if (id === undefined) this.forwardRequest(el, change);
+      else requests.push({ id, change });
+    }
+    if (requests.length === 0) return;
+    const current = this.store.getAnnotations();
+    const whole = applyRequests(current, requests);
+    if (whole === current) return;
+    if (updateAnnotationsIfValid(this.store, () => whole) === null) {
+      noteChange();
+      return;
+    }
+    const { next, refused } = applyRequestsInTurn(current, requests);
+    for (const { id, problem } of refused) {
+      console.warn(
+        '[dawcore] daw-annotation "' +
+          id +
+          '": ' +
+          annotationProblemMessage(problem) +
+          ' The change is refused.'
+      );
+    }
+    if (next !== current && updateAnnotationsIfValid(this.store, () => next) === null) noteChange();
+  }
+
+  /** A pending request whose element is no longer linked here. */
+  private forwardRequest(el: Element, change: AnnotationRequest): void {
+    const owner = linkOwners.get(el);
+    if (owner && owner !== this) {
+      owner.request(el, change);
+      return;
+    }
+    const stash = stashOf(el);
+    if (stash?.owner !== this) return;
+    const data = applyRequest(stash.carried.data, change);
+    keepStash(this, el, { ...stash.carried, data }, stash.text);
   }
 
   /**

@@ -99,11 +99,13 @@ describe('AnnotationController', () => {
     expect(host.requestUpdate).toHaveBeenCalled();
   });
 
-  it("requests a host update on a change of the track's store (#983)", () => {
+  it("requests a host update on a change of the track's store (#983)", async () => {
     host.requestUpdate.mockClear();
     const el = track.querySelector('daw-annotation')! as HTMLElement & { end: number };
     el.end = 5;
-    // The subscription runs synchronously in the store's commit.
+    // The set lands at the end of the task (a microtask); the subscription runs
+    // synchronously in the store's commit.
+    await Promise.resolve();
     expect(host.requestUpdate).toHaveBeenCalled();
   });
 

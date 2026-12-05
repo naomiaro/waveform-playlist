@@ -388,10 +388,13 @@ describe('<daw-annotation-track>: the store owns the annotations (#983)', () => 
     const listener = vi.fn();
     const unsubscribe = store.subscribe(listener);
     childEl('a').end = 1.5;
-    expect(listener).toHaveBeenCalledTimes(1);
+    // The set lands at the next read (or at the end of the task).
+    expect(listener).not.toHaveBeenCalled();
     expect(store.getAnnotations()[0].end).toBe(1.5);
+    expect(listener).toHaveBeenCalledTimes(1);
     unsubscribe();
     childEl('a').end = 1;
+    expect(store.getAnnotations()[0].end).toBe(1);
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
@@ -518,5 +521,135 @@ describe('<daw-annotation-track>: listeners of a connection (D8, #848)', () => {
     expect(onDocument.live()).toBe(1);
     el.remove();
     expect(onDocument.live()).toBe(0);
+  });
+});
+
+describe('<daw-annotation-track>: page sets on live annotations are judged together (#960)', () => {
+  type Probe = HTMLElement & {
+    start: number;
+    end: number;
+    startTick: number | null;
+    endTick: number | null;
+  };
+  let host: DawAnnotationTrackElement;
+  let warn: ReturnType<typeof vi.spyOn>;
+
+  function make(html: string): DawAnnotationTrackElement {
+    const t = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
+    t.innerHTML = html;
+    document.body.appendChild(t);
+    return t;
+  }
+  const els = () => [...host.querySelectorAll('daw-annotation')] as Probe[];
+  const times = () => host.annotations.map((a) => [a.id, a.start, a.end]);
+
+  beforeEach(async () => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    host = make(
+      '<daw-annotation id="a" start="0" end="1">A</daw-annotation>' +
+        '<daw-annotation id="b" start="1" end="2">B</daw-annotation>' +
+        '<daw-annotation id="c" start="2" end="3">C</daw-annotation>'
+    );
+    await flush();
+    expect(host.annotations.map((a) => a.id)).toEqual(['a', 'b', 'c']);
+  });
+
+  afterEach(() => {
+    host.remove();
+    warn.mockRestore();
+  });
+
+  it('a node-reusing re-key passes through overlaps and lands whole, with no warning', () => {
+    const [n1, n2, n3] = els();
+    n1.id = 'b';
+    n1.start = 1;
+    n1.end = 2;
+    n1.textContent = 'B';
+    n2.id = 'c';
+    n2.start = 2;
+    n2.end = 3;
+    n2.textContent = 'C';
+    n3.remove();
+    expect(times()).toEqual([
+      ['b', 1, 2],
+      ['c', 2, 3],
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('a set is seen by a read in the same task, and lands at the end of the task without one', async () => {
+    const [a, b] = els();
+    b.end = 1.5;
+    expect(b.end).toBe(1.5);
+    const listener = vi.fn();
+    const unsubscribe = host.annotationStore.subscribe(listener);
+    a.end = 0.5;
+    expect(listener).not.toHaveBeenCalled();
+    await Promise.resolve(); // no read: the end-of-task flush lands it
+    expect(listener).toHaveBeenCalledTimes(1);
+    unsubscribe();
+    expect(host.annotationStore.getAnnotations().map((x) => x.end)).toEqual([0.5, 1.5, 3]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('when the whole batch breaks a rule, each element is judged in document order and only the breaking one is refused', () => {
+    const [a, b] = els();
+    b.end = 3.5; // overlaps c whatever a does
+    a.end = 0.5;
+    expect(times()).toEqual([
+      ['a', 0, 0.5],
+      ['b', 1, 2],
+      ['c', 2, 3],
+    ]);
+    expect(warn.mock.calls.map((c: unknown[]) => String(c[0]))).toEqual([
+      '[dawcore] daw-annotation "b": annotations "c" (2–3) and "b" (1–3.5) overlap; annotations may touch but not overlap. The change is refused.',
+    ]);
+  });
+
+  it('two sets that each fit alone but not together: the earlier element in the document lands', () => {
+    const [a, b] = els();
+    b.start = 5.5;
+    b.end = 6.5;
+    a.start = 5;
+    a.end = 6;
+    expect(times()).toEqual([
+      ['b', 1, 2],
+      ['c', 2, 3],
+      ['a', 5, 6],
+    ]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toMatch(/^\[dawcore\] daw-annotation "b": .* overlap; /);
+  });
+
+  it('a track turns tick-based when every annotation gets its ticks in one task', () => {
+    els().forEach((el, i) => {
+      el.startTick = i * 960;
+      el.endTick = (i + 1) * 960;
+    });
+    expect(host.annotations.map((a) => [a.id, a.startTick, a.endTick])).toEqual([
+      ['a', 0, 960],
+      ['b', 960, 1920],
+      ['c', 1920, 2880],
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('a set after remove(), before the track has seen it, goes with the element and is judged when it enters again', async () => {
+    const [, b] = els();
+    b.remove();
+    b.start = 6;
+    b.end = 7; // overlaps nothing at 6–7; in the old place, 6–2 would end before it starts
+    await flush();
+    expect(times()).toEqual([
+      ['a', 0, 1],
+      ['c', 2, 3],
+    ]);
+    host.appendChild(b);
+    expect(times()).toEqual([
+      ['a', 0, 1],
+      ['c', 2, 3],
+      ['b', 6, 7],
+    ]);
+    expect(warn).not.toHaveBeenCalled();
   });
 });

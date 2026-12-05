@@ -168,8 +168,11 @@ describe('TrackAnnotations: requests and library writes', () => {
     const b = ann('b', 3, 4);
     const { owner } = track(a, b);
     const before = owner.list();
+    // Each request is read on its own (a read judges the requests made since the last).
     owner.request(a, { end: 3.5 });
+    expect(owner.list()).toBe(before);
     owner.request(a, { start: 2.5 });
+    expect(owner.list()).toBe(before);
     owner.request(b, { startTick: 0, endTick: 960 });
     expect(owner.list()).toBe(before);
     expect(warn.mock.calls.map(([text]) => text)).toEqual([
