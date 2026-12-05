@@ -60,6 +60,7 @@ a field to state with two owners gives the field two owners.
 ## The order of events
 
 - **When a listener must tell apart why one event happened, put the reason on the event.** A field the caller sets around a call (`_takeDropped` around `updateTrack`, read by the subscriber the call delivers to) couples the listener to the delivery order: it holds only while delivery is synchronous and not already in progress. A `cause` on the event (`ArrangementRemovedClip.cause: 'noAudioLeft' | 'requested'`) holds in any order, and the caller reports its own reasons after the call returns.
+
 For every row that is written from more than one place, or across a callback,
 a promise or an effect, write the sequence both ways round: A writes then B,
 B writes then A. For each step say what value each place holds.
