@@ -768,8 +768,8 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     });
     expect(probe.isPlaying).toBe(false);
     expect(probe.currentTime).toBe(0.7);
-    // One each: the resume play(2.5) replaced, play(2.5), and the play
-    // seekTo(0.7) started while playing; the pause made the last two obsolete.
+    // One each: the resume play(2.5) replaced, play(2.5), which the play
+    // seekTo(0.7) started made obsolete, and that play, which the pause did.
     const replaced = vi
       .mocked(console.warn)
       .mock.calls.filter(
