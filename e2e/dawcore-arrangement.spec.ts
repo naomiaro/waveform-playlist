@@ -237,7 +237,7 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
     expect(
       await page.evaluate(() => document.querySelector('daw-track')!.matches(':state(detached)'))
     ).toBe(true);
-    await page.locator('daw-play-button').first().click();
+    await page.locator('daw-play-pause-button').first().click();
     await expect
       .poll(() =>
         page.evaluate(

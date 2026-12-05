@@ -2,8 +2,7 @@ import styled from 'styled-components';
 import {
   WebAudioProvider,
   Waveform,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   AudioPosition,
   ZoomInButton,
@@ -140,8 +139,7 @@ export function App() {
         theme={theme}
       >
         <Controls>
-          <PlayButton />
-          <PauseButton />
+          <PlayPauseButton />
           <StopButton />
           <ZoomInButton />
           <ZoomOutButton />

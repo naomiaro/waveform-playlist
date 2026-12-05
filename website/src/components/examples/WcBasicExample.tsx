@@ -12,8 +12,7 @@ declare global {
       'daw-clip': any;
       'daw-keyboard-shortcuts': any;
       'daw-transport': any;
-      'daw-play-button': any;
-      'daw-pause-button': any;
+      'daw-play-pause-button': any;
       'daw-stop-button': any;
     }
   }
@@ -55,8 +54,7 @@ export default function WcBasicExample() {
         ))}
       </daw-editor>
       <daw-transport for="wc-basic-editor" class={styles.transport}>
-        <daw-play-button />
-        <daw-pause-button />
+        <daw-play-pause-button />
         <daw-stop-button />
       </daw-transport>
     </>

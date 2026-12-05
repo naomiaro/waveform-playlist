@@ -615,7 +615,7 @@ export function FlexibleApiExample() {
             <Text size="2" color="gray">
               This example demonstrates the <strong>flexible hooks API</strong> - using individual hooks to build
               completely custom controls with Radix UI components. Instead of using pre-built components like
-              <code>PlayButton</code> or <code>AudioPosition</code>, this example shows:
+              <code>PlayPauseButton</code> or <code>AudioPosition</code>, this example shows:
             </Text>
             <ul style={{ margin: 0, paddingLeft: '1.5rem' }}>
               <li><Text size="2" color="gray"><code>usePlaybackControls()</code> - Get <code>play</code>, <code>pause</code>, <code>stop</code> functions; <code>useEditorControls()</code> - Get the mixer, zoom and loop setters</Text></li>

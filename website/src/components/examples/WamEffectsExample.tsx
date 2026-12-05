@@ -8,8 +8,7 @@ import {
 } from '@waveform-playlist/playout';
 import {
   WebAudioProvider,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   LoopButton,
   ZoomInButton,
@@ -552,8 +551,7 @@ const WamControls: React.FC<WamControlsProps> = ({
   return (
     <>
       <TransportBar>
-        <PlayButton />
-        <PauseButton />
+        <PlayPauseButton />
         <StopButton />
         <LoopButton />
         <ZoomInButton />
