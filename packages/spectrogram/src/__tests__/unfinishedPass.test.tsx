@@ -125,10 +125,10 @@ function tracks(fftSizes: { t1: number; t2: number }) {
       clips: [
         {
           id: clipId,
-          startSample: 0,
-          offsetSamples: 0,
-          durationSamples: SAMPLE_RATE * 3,
-          sampleRate: SAMPLE_RATE,
+          start: 0,
+          duration: 3,
+          offset: 0,
+          sourceDuration: 4,
           audioBuffer: buffer(clipId),
         },
       ],

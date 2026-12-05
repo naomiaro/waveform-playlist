@@ -107,10 +107,10 @@ function makeTrack(clip: Partial<AudioClip>): ClipTrack {
     clips: [
       {
         id: 'c1',
-        startSample: 0,
-        offsetSamples: SAMPLE_RATE,
-        durationSamples: SAMPLE_RATE,
-        sampleRate: SAMPLE_RATE,
+        start: 0,
+        duration: 1,
+        offset: 1,
+        sourceDuration: 4,
         audioBuffer,
         ...clip,
       } as AudioClip,
