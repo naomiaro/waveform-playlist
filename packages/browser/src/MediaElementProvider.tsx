@@ -232,6 +232,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     isPlaying,
     setIsPlaying: setPlaybackPhase,
     markPaused,
+    endPlayKeepingPause,
   } = usePlaybackPhase();
   // Read by `seekTo` and `setSelection`, which must know at call time whether
   // playback is running; written together with the state, never by a render.
@@ -626,7 +627,8 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       // stopped, whatever replaces it. Left true, the UI showed "playing"
       // with no audio and no loop, and the playhead and progress overlay
       // (drawn at rest only while not playing) stopped following seeks.
-      setIsPlaying(false);
+      // The phase is set below: a pause is kept for the same audio (#726).
+      isPlayingRef.current = false;
       // Whatever replaces this player has its own metadata to load.
       setIsReady(false);
       // A player is on its way again, also after an init that failed.
@@ -639,6 +641,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         // effect, so an effect of a child that restores a saved position for
         // the new audio (`seekTo`, `setActiveAnnotationId`) runs after this
         // and is kept.
+        setIsPlaying(false);
         currentTimeRef.current = 0;
         setCurrentTime(0);
         setActiveAnnotationId(null);
@@ -650,9 +653,13 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         playStartPositionRef.current = 0;
         isSelectionPlayRef.current = false;
       } else {
-        // The same audio (or an unmount): keep the listener's place, and
-        // bring the state up to it. During playback only the ref advances.
-        // That place is also where a Stop leaves the cursor from now on.
+        // The same audio (or an unmount): a play that was running has ended
+        // with its player, and a pause is kept, as WebAudioProvider keeps
+        // one through an engine rebuild (#726): Stop stays available.
+        endPlayKeepingPause();
+        // Keep the listener's place, and bring the state up to it. During
+        // playback only the ref advances. That place is also where a Stop
+        // leaves the cursor from now on.
         setCurrentTime(currentTimeRef.current);
         // Not while a play is queued: it has set its own play start (the
         // selection's start for a resumed selection), and it is kept. Nor
@@ -683,6 +690,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     annotationPlaybackStopped,
     annotationPlayPausedRef,
     setIsPlaying,
+    endPlayKeepingPause,
     restAt,
     createPlayout,
   ]);

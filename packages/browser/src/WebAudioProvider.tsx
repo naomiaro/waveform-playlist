@@ -1291,9 +1291,15 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       // transport buttons are `seekTo` only, and used to do this themselves).
       if (isPlayingRef.current) {
         play(clampedTime);
+      } else if (pendingResumeRef.current === null) {
+        // Stopped or paused: the cursor was moved here, so a later Stop
+        // leaves it here (#726), as a click does (setSelection). A play
+        // queued behind an engine rebuild keeps its own start.
+        isSelectionPlayRef.current = false;
+        playStartPositionRef.current = clampedTime;
       }
     },
-    [play, setCurrentTimeRefs, annotationPlayPausedRef]
+    [play, setCurrentTimeRefs, annotationPlayPausedRef, pendingResumeRef]
   );
 
   // Selection — wraps hook setter with playback side-effects (provider concern).

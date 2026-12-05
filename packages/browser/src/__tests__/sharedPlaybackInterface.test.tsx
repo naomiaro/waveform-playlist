@@ -52,6 +52,7 @@ import {
   SkipBackwardButton,
   SkipForwardButton,
   LoopButton,
+  SetLoopRegionButton,
 } from '../components/PlaybackControls';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts';
 import { resetPlaybackRateWarnings } from '../utils/playbackRateProp';
@@ -823,6 +824,36 @@ describe('the library controls under MediaElementProvider', () => {
     expect(readers.values.currentTime.currentTime).toBe(3);
   });
 
+  it('a cursor move while paused moves where Stop returns to (#726)', async () => {
+    const readers = makeReaders({ controls: usePlaybackControls, currentTime: useCurrentTime });
+    const fake = await mountMediaElement(
+      <>
+        {CONTROLS}
+        {readers.children}
+      </>
+    );
+    act(() => readers.values.controls.seekTo(3));
+    await act(async () => {
+      fireEvent.click(button('Play'));
+    });
+    fake.time = 5;
+    await runFrame();
+    act(() => fireEvent.click(button('Pause')));
+    act(() => fireEvent.click(button('Rewind')));
+    act(() => fireEvent.click(button('Stop')));
+    expect(readers.values.currentTime.currentTime).toBe(0);
+
+    await act(async () => {
+      fireEvent.click(button('Play'));
+    });
+    fake.time = 4;
+    await runFrame();
+    act(() => fireEvent.click(button('Pause')));
+    act(() => readers.values.controls.seekTo(6));
+    act(() => fireEvent.click(button('Stop')));
+    expect(readers.values.currentTime.currentTime).toBe(6);
+  });
+
   it('Play plays the highlighted selection and stops at its end, cursor back at its start', async () => {
     const readers = makeReaders({
       controls: usePlaybackControls,
@@ -1141,6 +1172,56 @@ describe('the library transport under WebAudioProvider', () => {
     expect(readers.values.currentTime.currentTime).toBe(2);
   });
 
+  it('a cursor move while paused moves where Stop returns to: Rewind, then Stop, rests at 0 (#726)', async () => {
+    installTimerFrames();
+    const adapter = createFakeAdapter();
+    let clock = 0;
+    (adapter as { getCurrentTime: () => number }).getCurrentTime = () => clock;
+    const readers = makeReaders({
+      controls: usePlaybackControls,
+      currentTime: useCurrentTime,
+      timeline: useTimeline,
+    });
+    render(
+      webAudio(
+        <>
+          <PlayPauseButton />
+          <StopButton />
+          <RewindButton />
+          {readers.children}
+        </>,
+        adapter
+      )
+    );
+    await waitFor(() => expect(readers.values.timeline.isReady).toBe(true));
+    const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+
+    act(() => readers.values.controls.seekTo(3));
+    await act(async () => {
+      fireEvent.click(button('Play'));
+    });
+    await waitFor(() => expect(adapter.play).toHaveBeenCalledTimes(1));
+    clock = 5;
+    act(() => fireEvent.click(button('Pause')));
+    expect(readers.values.currentTime.currentTime).toBe(5);
+
+    act(() => fireEvent.click(button('Rewind')));
+    act(() => fireEvent.click(button('Stop')));
+    // Before #726's ruling 10, Stop went back to where the play began (3).
+    expect(readers.values.currentTime.currentTime).toBe(0);
+
+    // seekTo while paused does the same.
+    await act(async () => {
+      fireEvent.click(button('Play'));
+    });
+    await waitFor(() => expect(adapter.play).toHaveBeenCalledTimes(2));
+    clock = 4;
+    act(() => fireEvent.click(button('Pause')));
+    act(() => readers.values.controls.seekTo(6));
+    act(() => fireEvent.click(button('Stop')));
+    expect(readers.values.currentTime.currentTime).toBe(6);
+  });
+
   it('ZoomInButton and ZoomOutButton: `disabled` makes them unavailable, and a press then zooms nothing (#726)', async () => {
     installTimerFrames();
     const readers = makeReaders({ zoom: useZoom, timeline: useTimeline });
@@ -1164,6 +1245,62 @@ describe('the library transport under WebAudioProvider', () => {
     expect(readers.values.zoom.samplesPerPixel).toBe(before);
     act(() => fireEvent.click(zoomOut));
     expect(readers.values.zoom.samplesPerPixel).toBeGreaterThan(before);
+  });
+
+  it('ZoomOutButton with `disabled` is unavailable and a press zooms nothing (#726)', async () => {
+    installTimerFrames();
+    const readers = makeReaders({ zoom: useZoom, timeline: useTimeline });
+    render(
+      webAudio(
+        <>
+          <ZoomOutButton disabled />
+          {readers.children}
+        </>
+      )
+    );
+    await waitFor(() => expect(readers.values.timeline.isReady).toBe(true));
+    const zoomOut = screen.getByRole('button', { name: 'Zoom Out' }) as HTMLButtonElement;
+    expect(readers.values.zoom.canZoomOut).toBe(true);
+    expect(zoomOut.getAttribute('aria-disabled')).toBe('true');
+    const before = readers.values.zoom.samplesPerPixel;
+    act(() => fireEvent.click(zoomOut));
+    expect(readers.values.zoom.samplesPerPixel).toBe(before);
+  });
+
+  it('SetLoopRegionButton is unavailable without a selection or a loop, and its click stops there (#726)', async () => {
+    installTimerFrames();
+    const readers = makeReaders({
+      controls: usePlaybackControls,
+      loop: useLoop,
+      timeline: useTimeline,
+    });
+    const parentClicks = vi.fn();
+    render(
+      webAudio(
+        <>
+          <div ref={(div) => div?.addEventListener('click', parentClicks)}>
+            <SetLoopRegionButton />
+          </div>
+          {readers.children}
+        </>
+      )
+    );
+    await waitFor(() => expect(readers.values.timeline.isReady).toBe(true));
+    const setLoop = () => screen.getByRole('button', { name: /Loop/ }) as HTMLButtonElement;
+    expect(setLoop().getAttribute('aria-disabled')).toBe('true');
+    expect(setLoop().disabled).toBe(false);
+    act(() => fireEvent.click(setLoop()));
+    expect(parentClicks).not.toHaveBeenCalled();
+    expect(readers.values.loop.loopEnd).toBe(readers.values.loop.loopStart);
+
+    act(() => readers.values.controls.setSelection(1, 3));
+    expect(setLoop().getAttribute('aria-disabled')).toBeNull();
+    act(() => fireEvent.click(setLoop()));
+    expect(parentClicks).toHaveBeenCalledTimes(1);
+    expect(readers.values.loop.loopStart).toBe(1);
+    expect(readers.values.loop.loopEnd).toBe(3);
+    expect(setLoop().textContent).toBe('Clear Loop');
+    expect(setLoop().getAttribute('aria-disabled')).toBeNull();
   });
 });
 

@@ -19,6 +19,7 @@ import {
   useMediaElementTrack,
   useActiveAnnotation,
   useSelection,
+  usePlaybackPhaseContext,
 } from '../contexts/providerContexts';
 import { ComposedMediaElementWaveform } from './testCompositions';
 
@@ -94,6 +95,8 @@ let probe: {
   data: ReturnType<typeof useMediaElementTrack>;
   state: ReturnType<typeof useActiveAnnotation>;
   selection: ReturnType<typeof useSelection>;
+  /** Stopped, playing or paused (#726): what `<StopButton />` reads. */
+  phase: ReturnType<typeof usePlaybackPhaseContext>['phase'];
 };
 let firstRender: { duration: number; peaks: number; isReady: boolean } | null;
 // Every playing annotation a render showed, while a test asks for it.
@@ -110,6 +113,7 @@ const ProbeChild: React.FC = () => {
     data: useMediaElementTrack(),
     state: useActiveAnnotation(),
     selection: useSelection(),
+    phase: usePlaybackPhaseContext().phase,
   };
   playingSeen?.push(probe.state.playingAnnotationId);
   if (firstRender === null) {
@@ -197,6 +201,8 @@ async function mount(options: MountOptions = {}) {
   const annotationStore = createAnnotationStore(storeStart);
   // The callback in force; `setOnPlayRefused` renders again with another one.
   let onPlayRefused = options.onPlayRefused;
+  // The pitch setting in force; `setPreservesPitch` renders again with another one.
+  let preservesPitch: boolean | undefined;
   const tree = (track = TRACK) => (
     <MediaElementProvider
       track={track}
@@ -205,6 +211,7 @@ async function mount(options: MountOptions = {}) {
       onReady={options.onReady}
       onError={options.onError}
       onPlayRefused={onPlayRefused}
+      preservesPitch={preservesPitch}
       annotationStore={annotationStore}
       annotationList={annotationOptions}
       automaticScroll={options.automaticScroll}
@@ -240,6 +247,12 @@ async function mount(options: MountOptions = {}) {
     /** Render again (same track) with another `onPlayRefused`. */
     setOnPlayRefused: async (next: (error: Error) => void) => {
       onPlayRefused = next;
+      view.rerender(tree());
+      await act(async () => {});
+    },
+    /** Render again (same track) with another `preservesPitch`. */
+    setPreservesPitch: async (next: boolean) => {
+      preservesPitch = next;
       view.rerender(tree());
       await act(async () => {});
     },
@@ -1409,6 +1422,50 @@ describe('review round 2 (#782)', () => {
     await changeTrack({ ...TRACK, name: 'Renamed' });
     await act(async () => probe.controls.stop());
     expect(probe.animation.currentTime).toBe(4);
+  });
+
+  it.each([
+    ['a new name', { name: 'Renamed' }],
+    ['a new fade', { fadeIn: { duration: 0.5 } }],
+  ])(
+    'a pause, then the same audio in a new player (%s): still paused, Stop available (#726)',
+    async (_label, change) => {
+      const { playout, changeTrack } = await mount();
+      await playing(playout(), 1, 4);
+      await act(async () => probe.controls.pause());
+      expect(probe.phase).toBe('paused');
+      await changeTrack({ ...TRACK, ...change });
+      expect(probe.phase).toBe('paused');
+      expect(probe.animation.isPlaying).toBe(false);
+      await act(async () => probe.controls.stop());
+      expect(probe.phase).toBe('stopped');
+    }
+  );
+
+  it('a pause, then preservesPitch changed: still paused (#726)', async () => {
+    const { playout, setPreservesPitch } = await mount();
+    await playing(playout(), 1, 4);
+    await act(async () => probe.controls.pause());
+    const before = playout();
+    await setPreservesPitch(false);
+    // A new player was made for the same audio.
+    expect(playout()).not.toBe(before);
+    expect(probe.phase).toBe('paused');
+  });
+
+  it('the same audio in a new player during playback: stopped, not paused (#726)', async () => {
+    const { playout, changeTrack } = await mount();
+    await playing(playout(), 1, 4);
+    await changeTrack({ ...TRACK, name: 'Renamed' });
+    expect(probe.phase).toBe('stopped');
+  });
+
+  it('a pause, then new audio: stopped (#726)', async () => {
+    const { playout, changeTrack } = await mount();
+    await playing(playout(), 1, 4);
+    await act(async () => probe.controls.pause());
+    await changeTrack({ ...TRACK, source: 'other.mp3' });
+    expect(probe.phase).toBe('stopped');
   });
 });
 

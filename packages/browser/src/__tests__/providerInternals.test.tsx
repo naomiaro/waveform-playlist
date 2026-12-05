@@ -691,12 +691,29 @@ describe('usePlaybackPhase (#726)', () => {
     expect(result.current.phase).toBe('paused');
   });
 
-  it('the two setters keep their identity', () => {
+  it('endPlayKeepingPause: playing becomes stopped, paused and stopped stay', () => {
     const { result } = renderHook(() => usePlaybackPhase());
-    const { setIsPlaying, markPaused } = result.current;
+    act(() => result.current.endPlayKeepingPause());
+    expect(result.current.phase).toBe('stopped');
+
+    act(() => result.current.setIsPlaying(true));
+    act(() => result.current.markPaused());
+    act(() => result.current.endPlayKeepingPause());
+    expect(result.current.phase).toBe('paused');
+
+    act(() => result.current.setIsPlaying(true));
+    act(() => result.current.endPlayKeepingPause());
+    expect(result.current.phase).toBe('stopped');
+  });
+
+  it('the setters keep their identity', () => {
+    const { result } = renderHook(() => usePlaybackPhase());
+    const { setIsPlaying, markPaused, endPlayKeepingPause } = result.current;
     act(() => setIsPlaying(true));
     act(() => markPaused());
+    act(() => endPlayKeepingPause());
     expect(result.current.setIsPlaying).toBe(setIsPlaying);
     expect(result.current.markPaused).toBe(markPaused);
+    expect(result.current.endPlayKeepingPause).toBe(endPlayKeepingPause);
   });
 });

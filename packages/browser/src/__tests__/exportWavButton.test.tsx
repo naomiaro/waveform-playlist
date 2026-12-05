@@ -69,6 +69,19 @@ describe('ExportWavButton', () => {
     expect(unavailable(button)).toBe(false);
   });
 
+  it('while it exports, a click starts nothing and reaches no parent (#726)', async () => {
+    fake.isExporting = true;
+    const parentClicks = vi.fn();
+    render(
+      <div ref={(div) => div?.addEventListener('click', parentClicks)}>
+        <ExportWavButton />
+      </div>
+    );
+    await click();
+    expect(fake.calls).toHaveLength(0);
+    expect(parentClicks).not.toHaveBeenCalled();
+  });
+
   it('shows the busy label the app gave while it exports', () => {
     fake.isExporting = true;
     const { getByRole, rerender } = render(

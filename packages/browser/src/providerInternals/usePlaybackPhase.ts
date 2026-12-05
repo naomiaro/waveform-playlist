@@ -18,6 +18,11 @@ export interface PlaybackPhaseState {
    * and one while paused changes nothing.
    */
   markPaused: () => void;
+  /**
+   * A running play ends (`stopped`) and a pause is kept: `<MediaElementProvider>`
+   * replacing its player for the same audio (#726).
+   */
+  endPlayKeepingPause: () => void;
 }
 
 /**
@@ -34,8 +39,17 @@ export function usePlaybackPhase(): PlaybackPhaseState {
   const markPaused = useCallback(() => {
     setPhase((previous) => (previous === 'playing' ? 'paused' : previous));
   }, []);
+  const endPlayKeepingPause = useCallback(() => {
+    setPhase((previous) => (previous === 'playing' ? 'stopped' : previous));
+  }, []);
   return useMemo(
-    () => ({ phase, isPlaying: phase === 'playing', setIsPlaying, markPaused }),
-    [phase, setIsPlaying, markPaused]
+    () => ({
+      phase,
+      isPlaying: phase === 'playing',
+      setIsPlaying,
+      markPaused,
+      endPlayKeepingPause,
+    }),
+    [phase, setIsPlaying, markPaused, endPlayKeepingPause]
   );
 }
