@@ -192,7 +192,7 @@ Called when the media element has loaded its metadata: it knows its length and c
 
 **Type:** `(error: Error) => void`
 
-Called when the player could not be created (a missing optional peer, a throwing `createPlayout`, an error from the engine's `addTrack`) and when the media element reports an error (a source that cannot be loaded or decoded, or a network failure during playback, which also ends playback), and when `onReady` throws (a console error too; the player is ready all the same). The provider does not put the source URL in the message. The provider also logs a warning. Pass a stable function.
+Called when the player could not be created (a missing optional peer, a throwing `createPlayout`, an error from the engine's `addTrack`) and when the media element reports an error (a source that cannot be loaded or decoded, or a network failure during playback, which also ends playback), and when `onReady` throws. The provider does not put the source URL in the message. The provider also logs each of them: a warning, or a console error for a throwing `onReady` (the player is ready all the same). Pass a stable function.
 
 #### `onPlayRefused`
 
