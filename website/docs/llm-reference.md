@@ -210,8 +210,9 @@ interface ActiveAnnotationContextValue {
   /**
    * The selection: the annotation the user chose (a click, a selection key)
    * or the app set (`setActiveAnnotationId`). Playback never changes it, and
-   * neither does Stop. The same meaning as `activeAnnotationId` of
-   * `<daw-annotation-track>`.
+   * neither does Stop. It names an annotation the store holds: `null` once
+   * that annotation leaves the store. The same meaning as `activeAnnotationId`
+   * of `<daw-annotation-track>`.
    */
   activeAnnotationId: string | null;
   /**
@@ -223,7 +224,7 @@ interface ActiveAnnotationContextValue {
 }
 ```
 
-- `activeAnnotationId` is written by a click on a box or a list row (`playAnnotation`), the selection keys of `<KeyboardShortcuts annotations>` and `setActiveAnnotationId`. Stop, the end of the audio or the timeline, a bounded play reaching its end, `seekTo` and `setSelection` leave it. Under `MediaElementProvider` new audio (another `source` or `waveformData`) sets both values to `null`.
+- `activeAnnotationId` is written by a click on a box or a list row (`playAnnotation`), the selection keys of `<KeyboardShortcuts annotations>` and `setActiveAnnotationId`. Stop, the end of the audio or the timeline, a bounded play reaching its end, `seekTo` and `setSelection` leave it. Under `MediaElementProvider` new audio (another `source` or `waveformData`) sets both values to `null`. When the selected annotation leaves the store (removed, its id changed by `set` or `update`, another store), it becomes `null`; after the store's `rename(from, to)` (what the editable list's id edit calls) it is the new id. `setActiveAnnotationId(id)` is judged at the provider's next render: a call in the same batch as the change that adds the id is taken, and an id the store does not hold then is ignored, as if the call had not been made (a warning in development), as `<daw-annotation-track>` ignores one.
 - `playingAnnotationId`: with annotations that overlap, the first one in list order that holds the playhead. There is no setter.
 - With continuous play off, a play ends at an annotation's end only when it is a play of that annotation: `playAnnotation(annotation)`, or Enter in `<KeyboardShortcuts annotations>`. A plain play (`play()`, `play(start)`, `play(start, duration)`) is never cut at an annotation's end, with or without a selected annotation. A play of an annotation that is paused and resumed from the cursor (`play()`, or `play(cursor)`, which the Play button and Space call when no range is highlighted) is still that play: it ends at the annotation's end, and the cursor returns to where the play of the annotation began. A play from another position or with a duration is plain. A Stop, a `seekTo` or a `setSelection`, during it or while it is paused, ends the play of the annotation, and continuous play switched on while it is running takes its end away for the rest of the play.
 - The box and the row of the playing annotation carry `aria-current="true"`. The selected look is the active colours; a playing box or row that is not selected has a lighter look (theme keys `annotationBoxPlayingBackground`, `annotationTextItemPlayingBackground`, both optional); one that is both shows the selected look.
@@ -326,10 +327,12 @@ interface PlaybackControlsContextValue {
   annotationPreview: AnnotationPreviewHandle;
   /**
    * The provider's `annotationStore` prop, or `undefined` without one: the
-   * owner of the annotations. Change them with its `set` and `update`. Its
+   * owner of the annotations. Change them with its `set`, `update` and `rename`. Its
    * identity changes only when the prop does.
    */
   annotationStore: AnnotationStore | undefined;
+  /** Select an annotation, or null. Judged when the provider renders: an id the store does not hold
+   *  then is ignored, as if the call had not been made (a warning in development). */
   setActiveAnnotationId: (id: string | null) => void;
   /**
    * What a click on an annotation does (its box, or its row in the list): the
@@ -1033,14 +1036,27 @@ interface AnnotationStore {
   /** The current annotations. The same array until a change. Never write to
    *  it: outside production builds it is frozen. */
   getAnnotations(): readonly AnnotationData[];
-  /** Be told after every change. Returns the function that unsubscribes. */
-  subscribe(listener: () => void): () => void;
+  /** Be told after every change, with what it was (`renamed` is empty for `set` and `update`).
+   *  A store of the app's own may call the listener with nothing: no rename. Returns the
+   *  function that unsubscribes. */
+  subscribe(listener: (change?: AnnotationStoreChange) => void): () => void;
   /** Replace the annotations. */
   set(annotations: readonly AnnotationData[]): void;
   /** `fn` gets the current array and returns the next. Applied before `update`
    *  returns, so the next call's `current` already holds it. Returning
    *  `current` changes nothing. */
   update(fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]): void;
+  /** Give the annotation `from` the id `to` (place, times and text kept) and tell subscribers
+   *  it was a rename, so the selection follows it. Nothing changes for an unknown `from`, an
+   *  empty `to`, `to === from`, or a `to` another annotation has. Goes through `beforeChange`.
+   *  Optional for a store of the app's own: the editable list then renames with `update`, and
+   *  the selection is cleared. A rename made with `set` or `update` is a removal and an add. */
+  rename?(from: string, to: string): void;
+}
+
+interface AnnotationStoreChange {
+  /** Old id to new id, for each annotation `rename` gave a new id. */
+  readonly renamed: ReadonlyMap<string, string>;
 }
 
 interface AnnotationStoreOptions {
@@ -1059,7 +1075,7 @@ interface AnnotationStoreOptions {
 function createAnnotationStore(
   initial?: readonly AnnotationData[], // default []
   options?: AnnotationStoreOptions
-): AnnotationStore;
+): Required<AnnotationStore>; // rename included
 
 interface AnnotationBoundsChange {
   id: string;
@@ -1108,7 +1124,7 @@ function createAnnotationLookup<T extends TimedAnnotation>(): AnnotationLookup<T
 function useCreateAnnotationStore(
   init?: () => readonly AnnotationData[],
   options?: AnnotationStoreOptions
-): AnnotationStore;
+): Required<AnnotationStore>; // rename included
 
 /** The store's list; re-renders on a change. REQUIRED argument: works above
  *  the provider too. Never write to what it returns. */

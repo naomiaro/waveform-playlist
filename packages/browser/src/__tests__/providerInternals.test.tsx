@@ -4,11 +4,13 @@
 // `src/providerInternals`, and is tested here without a provider.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { renderHook, act, cleanup } from '@testing-library/react';
+import React from 'react';
+import { renderHook, render, act, cleanup } from '@testing-library/react';
 import {
   createAnnotationLookup,
   createAnnotationStore,
   type AnnotationData,
+  type AnnotationStore,
 } from '@waveform-playlist/core';
 import { followAnnotations } from '../providerInternals/followAnnotations';
 import { centrePlayhead } from '../providerInternals/useScrollFollow';
@@ -212,6 +214,8 @@ describe('useFrameCallbacks', () => {
   });
 });
 
+type State = ReturnType<typeof useAnnotationState>;
+
 describe('useAnnotationState', () => {
   it("publishes the store's annotations, and getAnnotations reads the store when called", () => {
     const store = createAnnotationStore(ANNOTATIONS);
@@ -282,8 +286,9 @@ describe('useAnnotationState', () => {
   });
 
   it('the selection and the playing annotation are two values (#1080)', () => {
+    const store = createAnnotationStore(ANNOTATIONS);
     const { result } = renderHook(() =>
-      useAnnotationState({ annotationStore: undefined, annotationList: undefined })
+      useAnnotationState({ annotationStore: store, annotationList: undefined })
     );
     act(() => {
       result.current.setActiveAnnotationId('a');
@@ -309,6 +314,315 @@ describe('useAnnotationState', () => {
     expect(cleared).not.toBe(value);
     act(() => result.current.annotationPlaybackStopped());
     expect(result.current.activeAnnotationValue).toBe(cleared);
+  });
+
+  describe('the selection names an annotation the store holds (#1083)', () => {
+    const setup = (annotationStore = createAnnotationStore(ANNOTATIONS)) => {
+      const hook = renderHook(
+        ({ store }) => useAnnotationState({ annotationStore: store, annotationList: undefined }),
+        { initialProps: { store: annotationStore } }
+      );
+      return { ...hook, store: annotationStore };
+    };
+    const selected = (r: { current: ReturnType<typeof useAnnotationState> }) =>
+      r.current.activeAnnotationValue.activeAnnotationId;
+
+    it('removing the selected annotation clears it, and one added later with its id is not selected', () => {
+      const { result, store } = setup();
+      act(() => result.current.setActiveAnnotationId(ANNOTATIONS[1].id));
+      expect(selected(result)).toBe(ANNOTATIONS[1].id);
+      act(() => store.set([ANNOTATIONS[0]]));
+      expect(selected(result)).toBeNull();
+      act(() => store.set(ANNOTATIONS));
+      expect(selected(result)).toBeNull();
+    });
+
+    it('removing another annotation keeps the selection and the published value', () => {
+      const { result, store } = setup();
+      act(() => result.current.setActiveAnnotationId(ANNOTATIONS[0].id));
+      const value = result.current.activeAnnotationValue;
+      act(() => store.set([ANNOTATIONS[0]]));
+      expect(result.current.activeAnnotationValue).toBe(value);
+    });
+
+    it('another store without the selected id clears it', () => {
+      const { result, rerender } = setup();
+      act(() => result.current.setActiveAnnotationId(ANNOTATIONS[0].id));
+      rerender({ store: createAnnotationStore([ANNOTATIONS[1]]) });
+      expect(selected(result)).toBeNull();
+    });
+
+    const WARNING = (id: string) =>
+      `[waveform-playlist] setActiveAnnotationId: no annotation "${id}" in the store; the request is ignored`;
+
+    it('a set to an id the store does not hold is ignored, with one warning, under StrictMode too', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const store = createAnnotationStore(ANNOTATIONS);
+      const { result } = renderHook(
+        () => useAnnotationState({ annotationStore: store, annotationList: undefined }),
+        { wrapper: React.StrictMode }
+      );
+      act(() => result.current.setActiveAnnotationId(ANNOTATIONS[0].id));
+      act(() => result.current.setActiveAnnotationId('nowhere'));
+      expect(selected(result)).toBe(ANNOTATIONS[0].id);
+      expect(warn.mock.calls).toEqual([[WARNING('nowhere')]]);
+      // A later commit does not warn again.
+      act(() => store.set([ANNOTATIONS[0]]));
+      expect(warn).toHaveBeenCalledTimes(1);
+      warn.mockRestore();
+    });
+
+    it('a set made before the add in the same batch is taken, without a warning', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result, store } = setup(createAnnotationStore([ANNOTATIONS[0]]));
+      act(() => {
+        result.current.setActiveAnnotationId(ANNOTATIONS[1].id);
+        store.set(ANNOTATIONS);
+      });
+      expect(selected(result)).toBe(ANNOTATIONS[1].id);
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it('a set made with a new store in the same batch reads the new store', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result, rerender } = setup(createAnnotationStore([ANNOTATIONS[0]]));
+      const select = result.current.setActiveAnnotationId;
+      act(() => {
+        rerender({ store: createAnnotationStore([ANNOTATIONS[2]]) });
+        select(ANNOTATIONS[2].id);
+      });
+      expect(selected(result)).toBe(ANNOTATIONS[2].id);
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it('after a new store has rendered, a set reads it', () => {
+      const { result, rerender } = setup(createAnnotationStore([ANNOTATIONS[0]]));
+      rerender({ store: createAnnotationStore([ANNOTATIONS[2]]) });
+      act(() => result.current.setActiveAnnotationId(ANNOTATIONS[2].id));
+      expect(selected(result)).toBe(ANNOTATIONS[2].id);
+    });
+
+    it("the store's rename moves the selection; a rename by update clears it", () => {
+      const { result, store } = setup();
+      act(() => result.current.setActiveAnnotationId('b'));
+      act(() => store.rename('b', 'b2'));
+      expect(selected(result)).toBe('b2');
+      act(() => store.rename('a', 'a2'));
+      expect(selected(result)).toBe('b2');
+      act(() => store.update((list) => list.map((a) => (a.id === 'b2' ? { ...a, id: 'b3' } : a))));
+      expect(selected(result)).toBeNull();
+    });
+
+    it('a rename in a transition ends with the annotation selected', () => {
+      const { result, store } = setup();
+      act(() => result.current.setActiveAnnotationId('b'));
+      // React renders the store's change in the sync lane and the rename's
+      // update to the selection in the transition: one render in between has
+      // the new list and no selection, and the transition's render has both.
+      act(() => React.startTransition(() => store.rename('b', 'b2')));
+      expect(selected(result)).toBe('b2');
+    });
+
+    it("a rename by a store of the app's own that reports none clears the selection", () => {
+      const inner = createAnnotationStore(ANNOTATIONS);
+      const own: AnnotationStore = {
+        getAnnotations: () => inner.getAnnotations(),
+        subscribe: (listener) => inner.subscribe(() => listener()),
+        set: (list) => inner.set(list),
+        update: (fn) => inner.update(fn),
+      };
+      const { result } = renderHook(() =>
+        useAnnotationState({ annotationStore: own, annotationList: undefined })
+      );
+      act(() => result.current.setActiveAnnotationId('b'));
+      act(() => inner.rename('b', 'b2'));
+      expect(selected(result)).toBeNull();
+    });
+
+    /** A provider-like host whose child selects from its own effect, as an app restoring a saved selection does. */
+    function mountWithChild(
+      store: AnnotationStore,
+      childEffect: (state: State, annotationStore: AnnotationStore) => void
+    ) {
+      const latest: { current: State | null } = { current: null };
+      function Child({
+        state,
+        annotationStore,
+      }: {
+        state: State;
+        annotationStore: AnnotationStore;
+      }) {
+        React.useEffect(() => childEffect(state, annotationStore), [annotationStore]); // eslint-disable-line react-hooks/exhaustive-deps
+        return null;
+      }
+      function Host({ annotationStore }: { annotationStore: AnnotationStore }) {
+        const state = useAnnotationState({ annotationStore, annotationList: undefined });
+        latest.current = state;
+        return <Child state={state} annotationStore={annotationStore} />;
+      }
+      const view = render(<Host annotationStore={store} />);
+      return {
+        latest: latest as { current: State },
+        swap: (next: AnnotationStore) => view.rerender(<Host annotationStore={next} />),
+      };
+    }
+
+    it("a child's effect that selects a held id on mount is taken, without a warning", () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { latest } = mountWithChild(createAnnotationStore(ANNOTATIONS), (state) =>
+        state.setActiveAnnotationId('b')
+      );
+      expect(latest.current.activeAnnotationValue.activeAnnotationId).toBe('b');
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it("a refused id warns once, also when a child's effect selects in a later commit", () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const storeB = createAnnotationStore(ANNOTATIONS);
+      const { latest, swap } = mountWithChild(
+        createAnnotationStore(ANNOTATIONS),
+        (state, store) => {
+          if (store === storeB) state.setActiveAnnotationId('b');
+        }
+      );
+      act(() => latest.current.setActiveAnnotationId('nowhere'));
+      // The swap's commit still holds the refused request; the child asks for
+      // 'b' in the same flush, before the warning effect runs.
+      act(() => swap(storeB));
+      expect(latest.current.activeAnnotationValue.activeAnnotationId).toBe('b');
+      expect(warn.mock.calls).toEqual([[WARNING('nowhere')]]);
+      warn.mockRestore();
+    });
+
+    it('two sets in one batch: the second, ignored, leaves the first', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result } = setup();
+      act(() => result.current.setActiveAnnotationId('a'));
+      act(() => {
+        result.current.setActiveAnnotationId('c');
+        result.current.setActiveAnnotationId('nowhere');
+      });
+      expect(selected(result)).toBe('c');
+      expect(warn.mock.calls).toEqual([[WARNING('nowhere')]]);
+      warn.mockRestore();
+    });
+
+    it('an ignored id does not keep a selection whose annotation left in the same batch', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result, store } = setup();
+      act(() => result.current.setActiveAnnotationId('b'));
+      act(() => {
+        store.set([ANNOTATIONS[0]]);
+        result.current.setActiveAnnotationId('nowhere');
+      });
+      expect(selected(result)).toBeNull();
+      warn.mockRestore();
+    });
+
+    it('a rendered select drops the one before it: removing it does not bring the older one back', () => {
+      const { result, store } = setup();
+      act(() => result.current.setActiveAnnotationId('a'));
+      act(() => result.current.setActiveAnnotationId('b'));
+      act(() => store.set([ANNOTATIONS[0]]));
+      expect(selected(result)).toBeNull();
+    });
+
+    it('an ignored id keeps the published value', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result } = setup();
+      act(() => result.current.setActiveAnnotationId('a'));
+      const value = result.current.activeAnnotationValue;
+      act(() => result.current.setActiveAnnotationId('nowhere'));
+      expect(result.current.activeAnnotationValue).toBe(value);
+      warn.mockRestore();
+    });
+
+    it('a rename in the same batch as a select reaches the request not yet rendered', () => {
+      const { result, store } = setup();
+      act(() => {
+        result.current.setActiveAnnotationId('b');
+        store.rename('b', 'b2');
+      });
+      expect(selected(result)).toBe('b2');
+    });
+
+    it('an ignored id, with a rename of the selection in the same batch, leaves the new id', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result, store } = setup();
+      act(() => result.current.setActiveAnnotationId('b'));
+      act(() => {
+        result.current.setActiveAnnotationId('nowhere');
+        store.rename('b', 'b2');
+      });
+      expect(selected(result)).toBe('b2');
+      warn.mockRestore();
+    });
+
+    it('a set in a transition, with a sync update committed first, warns nothing', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result } = setup();
+      act(() => {
+        React.startTransition(() => result.current.setActiveAnnotationId('b'));
+        result.current.setPlayingAnnotationId('a');
+      });
+      expect(selected(result)).toBe('b');
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it('a set repeated with the same id, then a removal, warns nothing', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result, store } = setup();
+      act(() => result.current.setActiveAnnotationId('a'));
+      act(() => result.current.setActiveAnnotationId('a'));
+      act(() => store.set([ANNOTATIONS[1]]));
+      expect(selected(result)).toBeNull();
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it("a rename by a child's effect right after a store swap moves the selection", () => {
+      const storeB = createAnnotationStore(ANNOTATIONS);
+      const { latest, swap } = mountWithChild(
+        createAnnotationStore(ANNOTATIONS),
+        (_state, store) => {
+          if (store === storeB) storeB.rename('b', 'b2');
+        }
+      );
+      act(() => {
+        swap(storeB);
+        latest.current.setActiveAnnotationId('b');
+      });
+      expect(latest.current.activeAnnotationValue.activeAnnotationId).toBe('b2');
+    });
+
+    it('after a store swap, a rename in the old store moves nothing and one in the new store does', () => {
+      const old = createAnnotationStore(ANNOTATIONS);
+      const next = createAnnotationStore(ANNOTATIONS);
+      const { result, rerender } = renderHook(
+        ({ store }) => useAnnotationState({ annotationStore: store, annotationList: undefined }),
+        { initialProps: { store: old }, wrapper: React.StrictMode }
+      );
+      rerender({ store: next });
+      act(() => result.current.setActiveAnnotationId('b'));
+      act(() => old.rename('b', 'bx'));
+      expect(selected(result)).toBe('b');
+      act(() => next.rename('b', 'b2'));
+      expect(selected(result)).toBe('b2');
+    });
+
+    it('without a store nothing can be selected', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { result } = renderHook(() =>
+        useAnnotationState({ annotationStore: undefined, annotationList: undefined })
+      );
+      act(() => result.current.setActiveAnnotationId('a'));
+      expect(selected(result)).toBeNull();
+      warn.mockRestore();
+    });
   });
 });
 

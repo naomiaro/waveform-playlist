@@ -646,7 +646,7 @@ function LoadingStatus() {
 
 ## Annotation Store Hooks
 
-An `AnnotationStore` (type from `@waveform-playlist/core`) owns the annotations. Both providers take one as their `annotationStore` prop, publish what it holds and write nothing back; every change, the library's and yours, is a call to its `set(list)` or `update(fn)`. These hooks are in the core entry of `@waveform-playlist/browser`. The store itself, `beforeChange`, what it refuses and how to save the annotations are in the [Annotations guide](/docs/react/guides/annotations#the-annotation-store).
+An `AnnotationStore` (type from `@waveform-playlist/core`) owns the annotations. Both providers take one as their `annotationStore` prop, publish what it holds and write nothing back; every change, the library's and yours, is a call to its `set(list)`, `update(fn)` or `rename(from, to)`. These hooks are in the core entry of `@waveform-playlist/browser`. The store itself, `beforeChange`, what it refuses and how to save the annotations are in the [Annotations guide](/docs/react/guides/annotations#the-annotation-store).
 
 ### useCreateAnnotationStore
 
@@ -812,7 +812,9 @@ interface ActiveAnnotationContextValue {
   /**
    * The selection: the annotation the user chose (a click, a selection key)
    * or the app set (`setActiveAnnotationId`). Playback never changes it, and
-   * neither does Stop. The same meaning as `activeAnnotationId` of
+   * neither does Stop. It names an annotation the store holds: `null` once
+   * that annotation leaves the store, and the new id after the store's
+   * `rename`. The same meaning as `activeAnnotationId` of
    * `<daw-annotation-track>`.
    */
   activeAnnotationId: string | null;
@@ -833,6 +835,9 @@ interface ActiveAnnotationContextValue {
 | Stop, the end of the audio or the timeline, a play that reaches its own end | kept | `null` |
 | `seekTo`, `setSelection` | kept | follows the playhead while playing |
 | New audio under `MediaElementProvider` (another `source` or `waveformData`) | `null` | `null` |
+| The selected annotation leaves the store (removed, its id changed by `set` or `update`, another store) | `null` | not changed |
+| The store's `rename(from, to)` of the selected annotation | the new id | not changed |
+| `setActiveAnnotationId(id)` with an id the store does not hold when the provider renders | not changed (a warning in development) | not changed |
 
 The built-in boxes and list rows draw both: the selected look for the selected annotation, a lighter look for the playing one when it is not the selected one, and `aria-current="true"` on the playing one. See [Styling](../guides/annotations.md#styling-annotations) for the theme keys.
 
@@ -903,10 +908,16 @@ interface PlaybackControlsContextValue {
   annotationPreview: AnnotationPreviewHandle;
   /**
    * The provider's `annotationStore` prop, or `undefined` without one: the
-   * owner of the annotations. Change them with its `set` and `update`. Its
+   * owner of the annotations. Change them with its `set`, `update` and `rename`. Its
    * identity changes only when the prop does.
    */
   annotationStore: AnnotationStore | undefined;
+  /**
+   * Select an annotation, or `null` for none. Judged when the provider
+   * renders: a call in the same batch as the `set` that adds the id works,
+   * and an id the store does not hold is ignored, as if the call had not been
+   * made (a warning in development).
+   */
   setActiveAnnotationId: (id: string | null) => void;
   /**
    * What a click on an annotation does (its box, or its row in the list): the

@@ -441,7 +441,12 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
       if (store) {
         if (id === undefined) return;
         // An empty id and one another annotation has are refused (#867).
-        if (trimmedId && trimmedId !== id) {
+        // `rename` tells the store's subscribers it was a rename, so the
+        // selection follows the annotation (#1083); a store of the app's own
+        // without it gets a removal and an add.
+        if (trimmedId && trimmedId !== id && store.rename) {
+          store.rename(id, trimmedId);
+        } else if (trimmedId && trimmedId !== id) {
           store.update((current) => {
             const at = current.findIndex((a) => a.id === id);
             if (at < 0 || current.some((a) => a.id === trimmedId)) return current;

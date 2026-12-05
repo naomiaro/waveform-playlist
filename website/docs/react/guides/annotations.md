@@ -100,14 +100,23 @@ The store is the one place the annotations are kept. The provider, the boxes, th
 interface AnnotationStore {
   /** The current annotations. The same array until a change. Never write to it. */
   getAnnotations(): readonly AnnotationData[];
-  /** Be told after every change. Returns the function that unsubscribes. */
-  subscribe(listener: () => void): () => void;
+  /** Be told after every change; `change.renamed` lists the ids `rename` changed. */
+  subscribe(listener: (change?: AnnotationStoreChange) => void): () => void;
   /** Replace the annotations. */
   set(annotations: readonly AnnotationData[]): void;
   /** Change the annotations: `fn` gets the current array and returns the next. */
   update(fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]): void;
+  /** Give an annotation a new id, and say it was a rename (the selection follows it). */
+  rename?(from: string, to: string): void;
+}
+
+interface AnnotationStoreChange {
+  /** Old id to new id, for each annotation `rename` gave a new id; empty for `set` and `update`. */
+  readonly renamed: ReadonlyMap<string, string>;
 }
 ```
+
+Rename an annotation with `rename(from, to)`, not with `set` or `update`: a new id in a list is a removal and an add to everything that follows an annotation by its id, and the selection is cleared. The stores made by `useCreateAnnotationStore` and `createAnnotationStore` have `rename`; a store of your own may leave it out.
 
 The type is exported by `@waveform-playlist/core`.
 
@@ -135,7 +144,7 @@ The list is the same array until the annotations change. Never write to it: it i
 
 ### Changing It
 
-`set(list)` replaces the annotations; `update(fn)` calls `fn` with the current list and stores what it returns. Both apply before they return: the next `getAnnotations()`, and the `current` of the next `update`, already hold the change. An `update` whose `fn` returns `current` itself changes nothing and tells nobody.
+`set(list)` replaces the annotations; `update(fn)` calls `fn` with the current list and stores what it returns; `rename(from, to)` gives one annotation a new id (see above). All three apply before they return: the next `getAnnotations()`, and the `current` of the next `update`, already hold the change. An `update` whose `fn` returns `current` itself changes nothing and tells nobody.
 
 ```tsx
 // Load a file
@@ -197,7 +206,7 @@ A subscriber that throws is reported with a console warning; the other subscribe
 
 ### Your Rules for Every Change: `beforeChange`
 
-`beforeChange(next, current)` is called for every `set` and `update`, the library's included (an edge release, a boundary key, a text, id or action-button edit in the list). It gets the proposed list and the current one, and returns the list to store:
+`beforeChange(next, current)` is called for every `set`, `update` and `rename`, the library's included (an edge release, a boundary key, a text or action-button edit in the list, and its id edit, which is a `rename`). A rule that refuses a rename refuses it whole; one that returns a list without the new id in place of the old is not reported as a rename: the selection is cleared if the list no longer holds the old id, and stays if it does. It gets the proposed list and the current one, and returns the list to store:
 
 - `next` stores the change;
 - `current` refuses it: nothing changes and no subscriber is told;
@@ -304,7 +313,7 @@ import { useActiveAnnotation } from '@waveform-playlist/browser';
 const { activeAnnotationId, playingAnnotationId } = useActiveAnnotation();
 ```
 
-- **`activeAnnotationId` is the selection.** The user writes it (a click on a box or a list row, the selection keys) and so does your code (`setActiveAnnotationId(id)` from `usePlaybackControls()`). Playback never changes it. Stop, the end of the audio or the timeline, `seekTo` and `setSelection` leave it as it is. Under `MediaElementProvider`, new audio (another `source` or `waveformData`) sets it to `null`.
+- **`activeAnnotationId` is the selection.** The user writes it (a click on a box or a list row, the selection keys) and so does your code (`setActiveAnnotationId(id)` from `usePlaybackControls()`). Playback never changes it. Stop, the end of the audio or the timeline, `seekTo` and `setSelection` leave it as it is. Under `MediaElementProvider`, new audio (another `source` or `waveformData`) sets it to `null`. It always names an annotation the store holds: it becomes `null` when that annotation leaves the store, follows it through the store's `rename`, and an id given to `setActiveAnnotationId` that the store does not hold (judged when the provider renders, so the same batch as the `set` that adds it is fine) is ignored, as if the call had not been made.
 - **`playingAnnotationId` is the annotation the playhead is in while playing** (`start <= time < end`; with annotations that overlap, the first one in list order). It is `null` in a gap between annotations, it is kept on pause, and it is `null` once playback stops (Stop, playback ending by itself, and under `WebAudioProvider` a start that throws or an engine that cannot be rebuilt during playback). Only playback writes it: there is no setter. The frames of a running play work it out, so a seek while paused does not move it until playback runs again. Under `MediaElementProvider`, a player replaced for the same audio (the track renamed, for example) stops playback and leaves it as a pause does.
 
 The boxes and the list draw both. The selected box and row have the active look. The playing box and row have `aria-current="true"` and, when they are not also the selected ones, a lighter look of their own; a box or row that is both shows the selected look. The colours are theme keys, see [Styling Annotations](#styling-annotations).

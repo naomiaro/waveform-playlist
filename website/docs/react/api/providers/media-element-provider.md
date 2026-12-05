@@ -154,7 +154,7 @@ Theme keys to change. The provider merges the object over `defaultTheme` (`{ ...
 
 **Type:** `AnnotationStore` (from `@waveform-playlist/core`)
 
-The owner of the annotations. Make it with `useCreateAnnotationStore` and change the annotations with its methods, `set(list)` and `update(fn)`. The provider publishes what the store holds (`useAnnotations()`) and writes nothing back; the edge drag, the boundary keys and the list's text, id and action edits write to the store. The same prop on both providers, and the same store works under either.
+The owner of the annotations. Make it with `useCreateAnnotationStore` and change the annotations with its methods, `set(list)`, `update(fn)` and `rename(from, to)`. The provider publishes what the store holds (`useAnnotations()`) and writes nothing back; the edge drag, the boundary keys and the list's text, id and action edits write to the store. The same prop on both providers, and the same store works under either.
 
 Without it there are no annotations: `useAnnotations().annotations` is `[]`, and the provider makes no store of its own. `usePlaybackControls().annotationStore` is this prop, or `undefined`.
 
@@ -203,7 +203,7 @@ Called when the player could not be created (a missing optional peer, a throwing
 | `useIsPlaying()` | `isPlaying` |
 | `useCurrentTime()` | `currentTime`: where the cursor rests. It does not advance during playback |
 | `useSelection()` | `selectionStart`, `selectionEnd` |
-| `useActiveAnnotation()` | `activeAnnotationId` (the selection; playback and Stop do not change it), `playingAnnotationId` (the annotation the playhead is in while playing; read-only). New audio sets both to `null` |
+| `useActiveAnnotation()` | `activeAnnotationId` (the selection; playback and Stop do not change it), `playingAnnotationId` (the annotation the playhead is in while playing; read-only). New audio sets both to `null`; the selection is also `null` once its annotation leaves the store |
 | `useAnnotations()` | `annotations` |
 | `useAnnotationOptions()` | `editable`, `linkEndpoints`, `continuousPlay` |
 | `usePlaybackControls()` | `play`, `pause`, `stop`, `seekTo`, `setSelection`, `setTimeFormat`, `setAutomaticScroll`, `setScrollContainer`, `scrollContainerRef`, `setContinuousPlay`, `setAnnotationsEditable`, `setLinkEndpoints`, `annotationPreview`, `annotationStore`, `setActiveAnnotationId`, `playAnnotation` |

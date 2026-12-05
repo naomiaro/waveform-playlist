@@ -12,8 +12,12 @@ export interface AnnotationStore {
    * it: outside production builds it is frozen.
    */
   getAnnotations(): readonly AnnotationData[];
-  /** Be told after every change. Returns the function that unsubscribes. */
-  subscribe(listener: () => void): () => void;
+  /**
+   * Be told after every change, with what the change was (`renamed` is empty
+   * for a change by `set` or `update`). A store of the app's own may call the
+   * listener with nothing: no rename. Returns the function that unsubscribes.
+   */
+  subscribe(listener: (change?: AnnotationStoreChange) => void): () => void;
   /** Replace the annotations. */
   set(annotations: readonly AnnotationData[]): void;
   /**
@@ -22,7 +26,27 @@ export interface AnnotationStore {
    * `current` already holds it. Returning `current` changes nothing.
    */
   update(fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]): void;
+  /**
+   * Give the annotation `from` the id `to`, keeping its place, times and
+   * text, and tell subscribers it was a rename (`change.renamed`), so what
+   * follows an annotation by its id (the selection) can follow it. Changes
+   * nothing when `from` is not held, `to` is empty or equal to `from`, or
+   * another annotation has `to`. `beforeChange` sees it as any change; if the
+   * list it returns does not hold `to` in place of `from`, it is not a rename.
+   * A rename made with `set` or `update` is a removal and an add. Optional
+   * for a store of the app's own: the library's list renames with `update`
+   * where it is missing, and the selection is then cleared.
+   */
+  rename?(from: string, to: string): void;
 }
+
+/** What a change of an annotation store was, given to its subscribers. */
+export interface AnnotationStoreChange {
+  /** Old id to new id, for each annotation `rename` gave a new id. */
+  readonly renamed: ReadonlyMap<string, string>;
+}
+
+const NO_RENAMES: ReadonlyMap<string, string> = new Map();
 
 export interface AnnotationStoreOptions {
   /**
@@ -37,6 +61,8 @@ export interface AnnotationStoreOptions {
     current: readonly AnnotationData[]
   ) => readonly AnnotationData[];
 }
+
+const holds = (list: readonly AnnotationData[], id: string) => list.some((a) => a.id === id);
 
 function invalid(message: string): TypeError {
   return new TypeError('[waveform-playlist] Invalid annotations: ' + message);
@@ -67,13 +93,13 @@ function validateAnnotations(list: readonly AnnotationData[]): void {
 export function createAnnotationStore(
   initial: readonly AnnotationData[] = [],
   options: AnnotationStoreOptions = {}
-): AnnotationStore {
+): Required<AnnotationStore> {
   validateAnnotations(initial);
   let annotations = freezeAnnotations(initial);
-  const listeners = new Set<{ listener: () => void }>();
+  const listeners = new Set<{ listener: (change?: AnnotationStoreChange) => void }>();
   const { beforeChange } = options;
 
-  const commit = (proposed: readonly AnnotationData[]) => {
+  const commit = (proposed: readonly AnnotationData[], rename?: readonly [string, string]) => {
     if (proposed === annotations) return;
     validateAnnotations(proposed);
     let next = proposed;
@@ -83,10 +109,13 @@ export function createAnnotationStore(
       if (next !== proposed) validateAnnotations(next);
     }
     annotations = freezeAnnotations(next);
+    const renamed =
+      rename && holds(next, rename[1]) && !holds(next, rename[0]) ? new Map([rename]) : NO_RENAMES;
+    const change: AnnotationStoreChange = { renamed };
     for (const entry of [...listeners]) {
       if (!listeners.has(entry)) continue;
       try {
-        entry.listener();
+        entry.listener(change);
       } catch (error) {
         console.warn('[waveform-playlist] Error in an annotation store subscriber:', error);
       }
@@ -108,6 +137,13 @@ export function createAnnotationStore(
     },
     update(fn) {
       commit(fn(annotations));
+    },
+    rename(from, to) {
+      const at = annotations.findIndex((a) => a.id === from);
+      if (at < 0 || !to || to === from || holds(annotations, to)) return;
+      const next = [...annotations];
+      next[at] = { ...annotations[at], id: to };
+      commit(next, [from, to]);
     },
   };
 }

@@ -110,7 +110,9 @@ export interface ActiveAnnotationContextValue {
   /**
    * The selection: the annotation the user chose (a click, a selection key)
    * or the app set (`setActiveAnnotationId`). Playback never changes it, and
-   * neither does Stop. The same meaning as `activeAnnotationId` of
+   * neither does Stop. It names an annotation the store holds: `null` once
+   * that annotation leaves the store, and the new id after the store's
+   * `rename` (#1083). The same meaning as `activeAnnotationId` of
    * `<daw-annotation-track>`.
    */
   activeAnnotationId: string | null;
@@ -189,10 +191,17 @@ export interface PlaybackControlsContextValue {
   annotationPreview: AnnotationPreviewHandle;
   /**
    * The provider's `annotationStore` prop, or `undefined` without one: the
-   * owner of the annotations. Change them with its `set` and `update`. Its
+   * owner of the annotations. Change them with its `set`, `update` and `rename`. Its
    * identity changes only when the prop does.
    */
   annotationStore: AnnotationStore | undefined;
+  /**
+   * Select an annotation, or `null` for none. Judged when the provider
+   * renders: a call in the same batch as the `set` (or the new
+   * `annotationStore`) that adds the id works, and an id the store does not
+   * hold then is ignored, as if the call had not been made (a warning in
+   * development), as `<daw-annotation-track>` does.
+   */
   setActiveAnnotationId: (id: string | null) => void;
   /**
    * What a click on an annotation does (its box, or its row in the list): the

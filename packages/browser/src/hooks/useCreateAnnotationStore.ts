@@ -22,7 +22,7 @@ import type {
 export function useCreateAnnotationStore(
   init?: () => readonly AnnotationData[],
   options?: AnnotationStoreOptions
-): AnnotationStore {
+): Required<AnnotationStore> {
   const beforeChange = options?.beforeChange;
   const ruleRef = useRef(beforeChange);
   // Written after commit, so a render React throws away never sets the rule.

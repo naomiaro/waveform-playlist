@@ -148,7 +148,7 @@ Like `effects`, this prop is used by the default Tone.js adapter only. With `cre
 
 **Type:** `AnnotationStore` (from `@waveform-playlist/core`)
 
-The owner of the annotations. Make it with `useCreateAnnotationStore` and change the annotations with its methods, `set(list)` and `update(fn)`. The provider publishes what the store holds (`useAnnotations()`) and writes nothing back; the edge drag, the boundary keys and the list's text, id and action edits write to the store. The same prop on both providers, and the same store works under either.
+The owner of the annotations. Make it with `useCreateAnnotationStore` and change the annotations with its methods, `set(list)`, `update(fn)` and `rename(from, to)`. The provider publishes what the store holds (`useAnnotations()`) and writes nothing back; the edge drag, the boundary keys and the list's text, id and action edits write to the store. The same prop on both providers, and the same store works under either.
 
 Without it there are no annotations: `useAnnotations().annotations` is `[]`, and the provider makes no store of its own. `usePlaybackControls().annotationStore` is this prop, or `undefined`.
 
@@ -331,7 +331,8 @@ Changes on a seek, a pause, a stop and a selection whose start moves. For a live
 ```typescript
 interface ActiveAnnotationContextValue {
   /** The selection: written by the user (a click, a selection key) and by
-   *  `setActiveAnnotationId`. Playback and Stop never change it. */
+   *  `setActiveAnnotationId`. Playback and Stop never change it. It names an
+   *  annotation the store holds (`null` once that leaves the store). */
   activeAnnotationId: string | null;
   /** The annotation the playhead is in while playing, `null` in a gap. Kept
    *  on pause, `null` once playback stops. Read-only. */

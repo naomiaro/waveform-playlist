@@ -33,6 +33,7 @@ import {
   useTrimPreviewOptional,
   useTrimPreviewPeaksOptional,
 } from '../contexts/providerContexts';
+import { createAnnotationStore } from '@waveform-playlist/core';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
@@ -269,9 +270,12 @@ async function mount({ inlineProps = false } = {}) {
   const adapter = createFakeAdapter();
   const createAdapter = () => adapter;
   const arrangement = testArrangement(TRACKS);
+  // One annotation, so a selection has something to name (#1083).
+  const annotationStore = createAnnotationStore([{ id: 'n1', start: 0, end: 0.5, lines: ['n1'] }]);
   const Wrapper: React.FC = () => (
     <TestProvider
       arrangement={arrangement}
+      annotationStore={annotationStore}
       sampleRate={SAMPLE_RATE}
       createAdapter={createAdapter}
       {...(inlineProps ? { theme: { playheadColor: 'red' } } : {})}
