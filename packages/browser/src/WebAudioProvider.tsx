@@ -1090,11 +1090,26 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       // Ensure AudioContext is resumed (requires user gesture, no-op after first call).
       // Guarded by ref so subsequent plays skip the await entirely.
       if (!audioInitializedRef.current) {
-        await engine.init();
+        // A refused init() is judged as a finished one is, below: an obsolete
+        // request ends with nothing, one whose engine was replaced goes to
+        // the replacement (a disposed engine may refuse for that reason
+        // alone), and only then is it this play's refusal.
+        let initError: { cause: unknown } | null = null;
+        try {
+          await engine.init();
+        } catch (err) {
+          initError = { cause: err };
+        }
         if (playRequestIdRef.current !== requestId) {
           // stop(), pause() or a newer play() happened while init() was
           // pending. This request is obsolete — starting it now would play
           // after the user's Stop, or over their newer request.
+          if (initError) {
+            console.warn(
+              '[waveform-playlist] Playback failed to start on a replaced request:',
+              initError.cause
+            );
+          }
           return;
         }
         if (engineRef.current !== engine) {
@@ -1109,6 +1124,10 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
           } else if (engineBuildInFlightRef.current) {
             pendingResumeRef.current = { position: actualStartTime, endTime };
           }
+          return;
+        }
+        if (initError) {
+          endRefusedPlay(initError.cause, actualStartTime);
           return;
         }
         audioInitializedRef.current = true;

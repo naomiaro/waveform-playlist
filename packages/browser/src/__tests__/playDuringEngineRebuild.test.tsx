@@ -666,6 +666,119 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     expect(adapters[2].playCalls).toHaveLength(1);
   });
 
+  /** Rebuild to engine B with B's init() held open; returns B's refusal. */
+  async function rebuildWithRefusableInit(view: {
+    rerender: (ui: React.ReactElement) => void;
+  }): Promise<(err: Error) => void> {
+    let refuse!: (err: Error) => void;
+    nextInitGate = new Promise<void>((_, reject) => {
+      refuse = reject;
+    });
+    nextInitGate.catch(() => {});
+    await act(async () => {
+      view.rerender(<Harness effects={changedEffects} />);
+      await settle();
+    });
+    expect(adapters).toHaveLength(2);
+    return refuse;
+  }
+
+  it('a seek while the rebuilt engine inits ends as a refused play when that init is refused (#870)', async () => {
+    const view = await mountReady();
+    await act(async () => {
+      await probe.play(1);
+    });
+    const refuseB = await rebuildWithRefusableInit(view);
+    act(() => probe.seekTo(2));
+    await act(async () => {
+      refuseB(new Error('no audio context'));
+      await settle();
+    });
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.currentTime).toBe(2);
+    expect(probe.playingAnnotationId).toBeNull();
+    expect(console.warn).toHaveBeenCalledWith(
+      '[waveform-playlist] Playback failed to start:',
+      expect.any(Error)
+    );
+  });
+
+  it('a play while the rebuilt engine inits ends as a refused play when that init is refused (#870)', async () => {
+    const view = await mountReady();
+    await act(async () => {
+      await probe.play(1);
+    });
+    const refuseB = await rebuildWithRefusableInit(view);
+    let playPromise!: Promise<void>;
+    act(() => {
+      playPromise = probe.play(3);
+    });
+    await act(async () => {
+      refuseB(new Error('no audio context'));
+      await playPromise;
+      await settle();
+    });
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.currentTime).toBe(3);
+  });
+
+  it('a first play whose init is refused ends as a refused play (#870)', async () => {
+    await mountReady();
+    adapters[0].init = async () => {
+      throw new Error('no audio context');
+    };
+    await act(async () => {
+      await probe.play(1);
+    });
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.currentTime).toBe(1);
+  });
+
+  it('a refused init while the next engine is still being built leaves the resume to it', async () => {
+    const view = await mountReady();
+    await act(async () => {
+      await probe.play(1);
+    });
+    const refuseB = await rebuildWithRefusableInit(view);
+    // Rebuild 2 → engine C, held in its build: no engine, the resume waits.
+    let openC!: () => void;
+    buildGate = new Promise<void>((resolve) => {
+      openC = resolve;
+    });
+    act(() => {
+      view.rerender(<Harness effects={changedAgainEffects} />);
+    });
+    await act(async () => {
+      refuseB(new Error('disposed'));
+      await settle();
+    });
+    await act(async () => {
+      openC();
+      await settle();
+    });
+    expect(adapters[2].playCalls).toHaveLength(1);
+    expect(probe.isPlaying).toBe(true);
+  });
+
+  it('a refused init after a pause took the waiting resume changes nothing', async () => {
+    const view = await mountReady();
+    await act(async () => {
+      await probe.play(1);
+    });
+    const refuseB = await rebuildWithRefusableInit(view);
+    act(() => probe.pause());
+    await act(async () => {
+      refuseB(new Error('no audio context'));
+      await settle();
+    });
+    expect(probe.isPlaying).toBe(false);
+    // The pause ended it; the refusal is not reported as a refused play.
+    expect(console.warn).not.toHaveBeenCalledWith(
+      '[waveform-playlist] Playback failed to start:',
+      expect.anything()
+    );
+  });
+
   it('a resume whose new engine refuses to play ends as a refused play at its position (#870)', async () => {
     const view = await mountReady();
     await act(async () => {
