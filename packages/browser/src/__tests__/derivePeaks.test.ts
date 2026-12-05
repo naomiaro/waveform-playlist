@@ -289,6 +289,28 @@ describe('derivePeaks', () => {
     expect(record.sourceSamples).toBe(88200);
   });
 
+  it("ends the source samples at the clip's end in the source counted from its parts (#1064)", () => {
+    const U = 282_240_000;
+    // From a start 0.45 of a unit past 1 s, an offset 0.3 of a unit past
+    // 0.5 s (sample 24,000) and a duration 0.1 of a unit past 94,082,939
+    // units: counted from the parts the end in the source is 235,202,940
+    // units, half a sample past sample 40,000, so sample 40,001. The unit of
+    // offset + duration, and the parts from a start of 0, give 40,000.
+    const clip = makeClip('a', {
+      audioBuffer: makeBuffer(),
+      start: 1 + 0.45 / U,
+      offset: 0.5 + 0.3 / U,
+      duration: (94_082_939 + 0.1) / U,
+    });
+    const { result } = derivePeaks(
+      [makeTrack('t1', [clip])],
+      { ...OPTIONS, getGeneratedWaveformData: () => undefined },
+      EMPTY_PEAKS_CACHE
+    );
+    expect(result[0][0].offsetSamples).toBe(24_000);
+    expect(result[0][0].sourceSamples).toBe(16_001);
+  });
+
   it('fills the box of a clip whose buffer is at another rate than the view', () => {
     // 400 bins of 256 samples at 44100: the worker's data for a 44100 buffer.
     const buffer = { numberOfChannels: 1, sampleRate: 44100 } as unknown as AudioBuffer;

@@ -173,6 +173,40 @@ describe("a MIDI clip's source covers its window (#1093)", () => {
   });
 });
 
+describe("a MIDI clip's source ends at its end in the source, counted from the parts (#1064)", () => {
+  // A start 0.45 of a unit past 2 s, an offset 0.3 of a unit past a whole
+  // number and a duration 0.1 of a unit past 4 s: the length on the grid is
+  // 4 s and one unit (the end, 0.55 past, rounds up; the start rounds down),
+  // so the end in the source is one unit past the whole number. The unit of
+  // offset + duration (0.4 past), and the parts from a start of 0, are not.
+  const U = 282_240_000;
+  const START = 2 + 0.45 / U;
+  const DURATION = 4 + 0.1 / U;
+  const units = (seconds: number) => Math.round(seconds * U);
+
+  it('on entry', async () => {
+    const { editor, clipErrors } = makeEditor();
+    const clip = midiClipEl(START, DURATION);
+    clip.setAttribute('offset', String(1 + 0.3 / U));
+    const track = midiTrack(clip);
+    editor.appendChild(track);
+    expect(await settled(editor, track.trackId)).toBe('ready');
+    expect(clipErrors).toEqual([]);
+    expect(units(clipsOf(editor)[0].sourceDuration)).toBe(5 * U + 1);
+  });
+
+  it('when its offset changes', async () => {
+    const { editor, clipErrors } = makeEditor();
+    const clip = midiClipEl(START, DURATION);
+    const track = midiTrack(clip);
+    editor.appendChild(track);
+    await settled(editor, track.trackId);
+    clip.offset = 0.25 + 0.3 / U;
+    expect(clipErrors).toEqual([]);
+    expect(units(clipsOf(editor)[0].sourceDuration)).toBe(4.25 * U + 1);
+  });
+});
+
 describe('a MIDI clip at the limit of clip times (#1066)', () => {
   it('a declared clip that starts at the limit is refused; the track enters with the rest', async () => {
     const { editor, clipErrors } = makeEditor();

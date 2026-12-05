@@ -121,6 +121,31 @@ describe('resolveLoadingClip: a clip that can be made', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it("reads the clip's end in the source from its parts, as the edits do (#1064)", () => {
+    const U = CLIP_TIME_UNITS_PER_SECOND;
+    // 0.3 of a unit past 10 s from a start 0.4 of a unit in: the duration's
+    // own unit is the end of the buffer, the length on the grid one unit
+    // more, so the clip is cut to the buffer's 10 s.
+    const loading: LoadingClip = { id: 'c', src: 'a', start: 0.4 / U, duration: 10 + 0.3 / U };
+    expect(clipTimeUnits(loading.duration as number)).toBe(10 * U);
+    expect(clipDurationUnits({ start: 0.4 / U, duration: 10 + 0.3 / U })).toBe(10 * U + 1);
+    expect(clipOf(resolveLoadingClip(loading, TEN_SECONDS())).duration).toBe(10);
+  });
+
+  it('counts the one sample a duration must reach on the length on the grid (#1064)', () => {
+    const U = CLIP_TIME_UNITS_PER_SECOND;
+    // At 48000 Hz a sample is 5,880 units. 2,939.7 units of duration are
+    // 2,940 as a unit by themselves (half a sample, rounded up to one); from
+    // a start 0.6 of a unit in, the length on the grid is 2,939, under half a
+    // sample: the clip plays no sample of its source.
+    const loading: LoadingClip = { id: 'c', src: 'a', start: 0.6 / U, duration: 2939.7 / U };
+    expect(clipTimeUnits(loading.duration as number)).toBe(2940);
+    expect(clipDurationUnits({ start: 0.6 / U, duration: 2939.7 / U })).toBe(2939);
+    expect(reasonOf(resolveLoadingClip(loading, fakeBuffer(48000, 48000)))).toBe(
+      'clip "c": duration is shorter than one sample'
+    );
+  });
+
   it('does not write to the loading clip', () => {
     const loading: LoadingClip = Object.freeze({ id: 'c', src: 'a', start: 1, duration: 2 });
     expect(clipOf(resolveLoadingClip(loading, TEN_SECONDS())).start).toBe(1);

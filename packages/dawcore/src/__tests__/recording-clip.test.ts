@@ -191,6 +191,43 @@ describe('addRecordedClip: a take in seconds', () => {
     const take = trackOf(host).clips[0] as AudioClip;
     expect(take).toMatchObject({ start: 1, duration: 0.9, offset: 0, sourceDuration: 0.9 });
   });
+
+  it("the take's part of the buffer ends where its end in the source is, counted from the parts (#1064)", async () => {
+    const U = 282_240_000;
+    const host = makeHost({ _arrangement: arrangementWith() });
+    const buf = makeBuffer(96000);
+    const made: AudioBufferOptions[] = [];
+    vi.stubGlobal(
+      'AudioBuffer',
+      class {
+        length: number;
+        sampleRate: number;
+        numberOfChannels: number;
+        duration: number;
+        constructor(options: AudioBufferOptions) {
+          made.push(options);
+          this.length = options.length;
+          this.sampleRate = options.sampleRate;
+          this.numberOfChannels = options.numberOfChannels ?? 1;
+          this.duration = options.length / options.sampleRate;
+        }
+        copyToChannel() {}
+      }
+    );
+    try {
+      // From a start 0.45 of a unit past 1 s, an offset 0.3 of a unit past
+      // 0.5 s (sample 24,000) and a duration 0.1 of a unit past 94,082,939
+      // units: counted from the parts the end in the source is 235,202,940
+      // units, half a sample past sample 40,000 (5,880 units a sample), so
+      // sample 40,001. The unit of offset + duration, and the parts counted
+      // from a start of 0, are a unit less: sample 40,000.
+      addRecordedClip(host, 't1', buf, 1 + 0.45 / U, (94_082_939 + 0.1) / U, 0.5 + 0.3 / U);
+      await vi.waitFor(() => expect(trackOf(host).clips).toHaveLength(1));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(made).toEqual([{ numberOfChannels: 1, length: 16_001, sampleRate: RATE }]);
+  });
 });
 
 describe('addRecordedClip zoom floor (audit wave 5 review)', () => {

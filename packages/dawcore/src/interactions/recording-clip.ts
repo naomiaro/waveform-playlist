@@ -48,7 +48,7 @@ export function addRecordedClip(
 ) {
   // The part of the buffer the take is, in the buffer's own samples.
   const { offsetSamples, durationSamples: durSamples } = clipSourceSamples(
-    { offset, duration },
+    { start, offset, duration },
     buf.sampleRate
   );
   // Slice off latency samples so peaks and playback only cover the audible portion

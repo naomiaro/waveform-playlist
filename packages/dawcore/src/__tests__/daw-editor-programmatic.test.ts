@@ -452,7 +452,7 @@ describe('Phase 1 regression fixes', () => {
     editor._peakPipeline.reextractPeaks = vi
       .fn()
       .mockReturnValue(new Map([['c1', { data: [new Int16Array(0)], length: 0, bits: 16 }]]));
-    const result = editor.reextractClipPeaks('c1', 0, 96000);
+    const result = editor.reextractClipPeaks('c1', { start: 0, offset: 0, duration: 2 });
     expect(result).toEqual({ data: [expect.any(Int16Array)], length: 0, bits: 16 });
     expect(result.bits).toBe(16);
     editor.remove();
@@ -463,9 +463,29 @@ describe('Phase 1 regression fixes', () => {
     const fakeBuf = { length: 88200, sampleRate: 44100 } as unknown as AudioBuffer;
     editor._clipBuffers = new Map([['c1', fakeBuf]]);
     editor._peakPipeline.reextractPeaks = vi.fn().mockReturnValue(new Map());
-    editor.reextractClipPeaks('c1', 0.5, 1);
+    editor.reextractClipPeaks('c1', { start: 0, offset: 0.5, duration: 1 });
     expect(editor._peakPipeline.reextractPeaks.mock.calls[0][3]).toEqual(
       new Map([['c1', { offsetSamples: 22050, durationSamples: 44100 }]])
+    );
+    editor.remove();
+  });
+
+  it('reextractClipPeaks counts the end in the source from the parts, as the edits do (#1064)', () => {
+    const U = 282_240_000;
+    const editor = setupEditor();
+    const fakeBuf = { length: 96000, sampleRate: 48000 } as unknown as AudioBuffer;
+    editor._clipBuffers = new Map([['c1', fakeBuf]]);
+    editor._peakPipeline.reextractPeaks = vi.fn().mockReturnValue(new Map());
+    // Counted from the parts the end in the source is half a sample past
+    // sample 40,000, so 40,001; the unit of offset + duration, and the parts
+    // from a start of 0, give 40,000 (recording-clip.test.ts has the sums).
+    editor.reextractClipPeaks('c1', {
+      start: 1 + 0.45 / U,
+      offset: 0.5 + 0.3 / U,
+      duration: (94_082_939 + 0.1) / U,
+    });
+    expect(editor._peakPipeline.reextractPeaks.mock.calls[0][3]).toEqual(
+      new Map([['c1', { offsetSamples: 24_000, durationSamples: 16_001 }]])
     );
     editor.remove();
   });

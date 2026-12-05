@@ -37,6 +37,7 @@ import {
   MIN_CLIP_DURATION_SECONDS,
   clipTimeLimitMessage,
   clipDurationUnits,
+  clipSourceEndUnits,
   clipTimeOverLimit,
   clipTimeSeconds,
   clipTimeUnits,
@@ -189,12 +190,13 @@ type ChangeListener = (change: ArrangementChange, at: ArrangementVersions) => vo
 /**
  * The source length, in seconds, of a clip that carries none (#985): as the
  * clip factory works it out (the buffer's duration, else the waveform
- * data's), else the part the clip plays.
+ * data's), else up to the clip's end in the source, counted from the parts
+ * as the edits count it (`clipSourceEndUnits`, #1064).
  */
 function sourceLengthOf(clip: AudioClip): number {
   if (clip.audioBuffer) return clip.audioBuffer.duration;
   const fromPeaks = clip.waveformData ? clip.waveformData.duration : NaN;
-  return Number.isFinite(fromPeaks) ? fromPeaks : clip.offset + clip.duration;
+  return Number.isFinite(fromPeaks) ? fromPeaks : clipTimeSeconds(clipSourceEndUnits(clip));
 }
 
 /**

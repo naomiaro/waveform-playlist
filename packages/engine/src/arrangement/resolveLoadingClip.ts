@@ -95,10 +95,13 @@ function fieldProblem(loading: LoadingClip): string | null {
 
 /**
  * The clip's duration in seconds against a source `source` seconds long, or
- * what is wrong. Compared on the clip-time grid; `rate` is the buffer's.
+ * what is wrong. Compared on the clip-time grid, the end in the source
+ * counted from the parts (`clipSourceEndUnits`): the length is the clip's on
+ * the grid, from its start's unit to its end's. `rate` is the buffer's.
  */
 function fitDuration(
   loading: LoadingClip,
+  start: number,
   offset: number,
   source: number,
   rate: number
@@ -109,10 +112,10 @@ function fitDuration(
   const rest = total - offsetUnits;
   const duration = givenDuration(loading);
   if (duration === undefined) return { seconds: clipTimeSeconds(rest) };
-  if (clipSourceSamples({ offset: 0, duration }, rate).durationSamples < 1) {
+  if (clipSourceSamples({ start, offset: 0, duration }, rate).durationSamples < 1) {
     return { problem: 'duration is shorter than one sample' };
   }
-  const wanted = clipTimeUnits(duration);
+  const wanted = clipDurationUnits({ start, duration });
   // More than one sample of the buffer past its end.
   if (wanted > rest + CLIP_TIME_UNITS_PER_SECOND / rate) {
     warnOnce(loading, 'duration runs past the end of the audio and was cut to it');
@@ -137,7 +140,7 @@ function convert(
   if (startOrOffset !== null) {
     return clipTimeLimitMessage(startOrOffset, { start, offset, duration: 0 });
   }
-  const fitted = fitDuration(loading, offset, buffer.duration, rate);
+  const fitted = fitDuration(loading, start, offset, buffer.duration, rate);
   if (fitted === NOTHING_LEFT) return NOTHING_LEFT;
   if ('problem' in fitted) return fitted.problem;
   // Cut to the end of the audio, less than a unit can be left: no clip.

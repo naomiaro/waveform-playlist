@@ -3,6 +3,7 @@ import type { PanLaw } from './panLaw';
 import type { RenderMode, SpectrogramConfig, ColorMapValue } from './types/spectrogram';
 import { createClipFromSeconds, createTrack } from './types/clip';
 import {
+  clipDurationUnits,
   clipTimeLimitMessage,
   clipTimeOverLimit,
   clipTimeSeconds,
@@ -98,10 +99,13 @@ function defaultName(src: ClipSource | undefined): string {
 /**
  * Duration in seconds to build the clip with. An offset at or past the end of
  * the audio throws; a duration that runs past the end is cut to it, with a
- * warning when it is more than a sample past. Compared on the clip-time grid.
+ * warning when it is more than a sample past. Compared on the clip-time grid,
+ * the end in the source counted from the parts (`clipSourceEndUnits`): the
+ * length is the clip's on the grid, from its start's unit to its end's.
  */
 function fitToAudio(
   name: string,
+  start: number,
   offset: number,
   duration: number | undefined,
   sourceDuration: number
@@ -113,7 +117,7 @@ function fitToAudio(
   }
   const remaining = sourceUnits - offsetUnits;
   if (duration === undefined) return clipTimeSeconds(remaining);
-  const wanted = clipTimeUnits(duration);
+  const wanted = clipDurationUnits({ start, duration });
   if (wanted > remaining + SOURCE_END_TOLERANCE_UNITS) {
     console.warn(
       `[waveform-playlist] audioTrack: offset + duration of "${name}" runs past the end of the audio; the clip is cut to the end.`
@@ -151,7 +155,7 @@ function buildClip(options: AudioTrackOptions, name: string): AudioClip | Loadin
     throw new Error('audioTrack: give src, audioBuffer or waveformData');
   }
   const sourceDuration = audioBuffer?.duration ?? waveformData?.duration ?? 0;
-  const clipSeconds = fitToAudio(name, offset, duration, sourceDuration);
+  const clipSeconds = fitToAudio(name, start, offset, duration, sourceDuration);
   // Checked here too, so the error names the function the app called.
   const times = { start, offset, duration: clipSeconds };
   const overLimit = clipTimeOverLimit(times);

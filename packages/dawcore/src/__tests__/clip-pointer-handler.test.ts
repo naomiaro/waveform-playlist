@@ -594,11 +594,11 @@ describe('ClipPointerHandler', () => {
 
       // Original offset=0, duration=48000 (from mock engine), delta=+30720
       // Right trim: offset unchanged, duration = 48000 + 30720 = 78720
-      expect(reextractClipPeaks).toHaveBeenCalledWith(
-        'clip-1',
-        expect.closeTo(0, 9),
-        expect.closeTo(78720 / 48000, 9)
-      );
+      expect(reextractClipPeaks).toHaveBeenCalledWith('clip-1', {
+        start: 0,
+        offset: expect.closeTo(0, 9),
+        duration: expect.closeTo(78720 / 48000, 9),
+      });
     });
 
     it('calls reextractClipPeaks with correct offset/duration during left trim', () => {
@@ -617,12 +617,14 @@ describe('ClipPointerHandler', () => {
       localHandler.onPointerMove(pointerEvent('pointermove', { clientX: 220 }));
 
       // Original offset=0, duration=48000, delta=+20480
-      // Left trim: offset = 0 + 20480 = 20480, duration = 48000 - 20480 = 27520
-      expect(reextractClipPeaks).toHaveBeenCalledWith(
-        'clip-1',
-        expect.closeTo(20480 / 48000, 9),
-        expect.closeTo(27520 / 48000, 9)
-      );
+      // Left trim: offset = 0 + 20480 = 20480, duration = 48000 - 20480 = 27520,
+      // and the start moves with the edge (the end in the source is counted
+      // from the start, the offset and the duration: #1064)
+      expect(reextractClipPeaks).toHaveBeenCalledWith('clip-1', {
+        start: expect.closeTo(20480 / 48000, 9),
+        offset: expect.closeTo(20480 / 48000, 9),
+        duration: expect.closeTo(27520 / 48000, 9),
+      });
     });
 
     it('sets peaks and length on waveform elements during trim', () => {
@@ -851,11 +853,11 @@ describe('ClipPointerHandler', () => {
         sourceDuration: 4,
       });
       localHandler.onPointerMove(pointerEvent('pointermove', { clientX: 150 }));
-      expect(reextract).toHaveBeenCalledWith(
-        'clip-1',
-        expect.closeTo(0, 9),
-        expect.closeTo((96000 + 50 * 1024) / 48000, 9)
-      );
+      expect(reextract).toHaveBeenCalledWith('clip-1', {
+        start: 0,
+        offset: expect.closeTo(0, 9),
+        duration: expect.closeTo((96000 + 50 * 1024) / 48000, 9),
+      });
     });
   });
 
@@ -931,17 +933,21 @@ describe('ClipPointerHandler', () => {
       localHandler.tryHandle(boundary, pointerEvent('pointerdown', { clientX: 100 }));
       localHandler.onPointerMove(pointerEvent('pointermove', { clientX: 150 }));
       // Drag preview re-extracted at the NEW duration (48000 + 50*1024)
-      expect(reextract).toHaveBeenCalledWith(
-        'clip-1',
-        expect.closeTo(0, 9),
-        expect.closeTo((48000 + 50 * 1024) / 48000, 9)
-      );
+      expect(reextract).toHaveBeenCalledWith('clip-1', {
+        start: 0,
+        offset: expect.closeTo(0, 9),
+        duration: expect.closeTo((48000 + 50 * 1024) / 48000, 9),
+      });
 
       reextract.mockClear();
       localHandler.onPointerCancel(pointerEvent('pointercancel', { clientX: 150 }));
 
       // Restore re-extracts at the original bounds from the mock getClipBounds
-      expect(reextract).toHaveBeenCalledWith('clip-1', expect.closeTo(0, 9), expect.closeTo(1, 9));
+      expect(reextract).toHaveBeenCalledWith('clip-1', {
+        start: 0,
+        offset: expect.closeTo(0, 9),
+        duration: expect.closeTo(1, 9),
+      });
     });
 
     it('cancel with no active drag is a no-op', () => {

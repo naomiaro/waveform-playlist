@@ -803,17 +803,18 @@ CLIP_TIME_UNITS_PER_SECOND: 282_240_000;
 MIN_CLIP_DURATION_SECONDS: 0.1;         // The shortest a clip may become through a trim or a split
 CLIP_TIME_LIMIT_SECONDS: 4_194_304;     // 2^22 (about 48 days): clip times are below it (a clip's end reads back as its exact grid unit)
 CLIP_TIME_LIMIT_UNITS: number;          // CLIP_TIME_LIMIT_SECONDS * CLIP_TIME_UNITS_PER_SECOND
-clipTimeOverLimit(clip): 'start' | 'offset' | 'end' | 'sourceEnd' | null;  // The first at or past the limit (end: start + duration; sourceEnd: offset + duration; type ClipTimeOverLimit)
+clipTimeOverLimit(clip): 'start' | 'offset' | 'end' | 'sourceEnd' | null;  // The first at or past the limit (end: start + duration; sourceEnd: offset + duration, as clipSourceEndUnits counts it; type ClipTimeOverLimit)
 clipTimeLimitMessage(which, clip): string;  // The text of the RangeError for it
-clipRunsPastSource(clip, sourceDuration): boolean;  // offset + duration, on the grid, past the end of the source by more than a sample at 44100 Hz
+clipRunsPastSource(clip, sourceDuration): boolean;  // clipSourceEndUnits(clip) past the end of the source by more than a sample at 44100 Hz
 clipPastSourceMessage(clip, sourceDuration): string;  // The text of the RangeError for it
 clipTimeUnits(seconds): number;         // Math.round(seconds * CLIP_TIME_UNITS_PER_SECOND)
 clipTimeSeconds(units): number;
 clipEndUnits(clip): number;             // The unit of start + duration
 clipDurationUnits(clip): number;        // clipEndUnits(clip) - clipTimeUnits(clip.start)
+clipSourceEndUnits(clip): number;       // The end in the source: clipTimeUnits(clip.offset) + clipDurationUnits(clip), as every edit counts it (not the unit of offset + duration)
 // Sample counts are derived where one is needed, at the rate of the thing being indexed:
 clipTimelineSamples(clip, rate): { startSample: number; durationSamples: number };  // On a timeline at a view's or an engine's rate
-clipSourceSamples(clip, rate): { offsetSamples: number; durationSamples: number };  // In the clip's source, at the buffer's or the peaks' rate
+clipSourceSamples(clip, rate): { offsetSamples: number; durationSamples: number };  // In the clip's source, at the buffer's or the peaks' rate; clip is { start, offset, duration }, the end is clipSourceEndUnits
 // Each end is rounded from its own time and the length is their difference: clips that touch in seconds touch in samples.
 
 createTrack(options: { name: string; kind?: TrackKind /* default 'audio' */; clips?: AudioClip[]; /* … */ }): ClipTrack;
