@@ -16,6 +16,6 @@ Breaking:
 Also visible:
 
 - A trimmed edge stops at a neighbouring clip during the drag (each move is constrained after snapping); before, the constraint was applied on release only. The committed result is the same.
-- While a trim is dragged past the end of the timeline, the view is as wide as the previewed end rounded up to the next 10 seconds; after the release it is the exact new duration.
+- While a trim is dragged past the end of the audio, the view is at least as wide as the previewed end rounded up to the next 10 seconds; after the release it is at least the new duration.
 - A spectrogram follows the trim: during the drag, after the release and after Escape. A spectrogram canvas registers with the range of the audio it is drawn for: `SpectrogramCanvasRegistration` (core) has optional `offsetSamples` and `durationSamples`, `SpectrogramChannel` takes them as optional props (and `SmartChannel` as `spectrogramOffsetSamples` / `spectrogramDurationSamples`) and mounts new canvases when they change, and `SpectrogramProvider` draws each clip for the range its canvases registered with, or the clip's own when a registration has none. The view's canvases register with the range they are drawn for, so a change of the range at the same pixel width (a sub-pixel trim, an undo of one) now redraws too; before, only a change of the width did.
 - A trim follows the track it started on, by id, if the track's row changes during the drag (a reorder). A clip move whose `clipId` is not in the track is dropped with a console warning.

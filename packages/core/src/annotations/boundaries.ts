@@ -25,6 +25,7 @@ export interface AnnotationBoundaryUpdate {
   newTime: number;
   isDraggingStart: boolean;
   annotations: readonly AnnotationData[];
+  /** The latest an end may be, in seconds; `Infinity` for no end. */
   duration: number;
   linkEndpoints: boolean;
 }

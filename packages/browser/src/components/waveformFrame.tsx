@@ -118,6 +118,8 @@ export interface WaveformFrameOptions {
   parts: WaveformPartsByPlace;
   /** Length of the drawn timeline in seconds. */
   displayDuration: number;
+  /** See `WaveformExtentValue.annotationEdgeEnd`. */
+  annotationEdgeEnd: number;
   /** Memoized by the root: the tracks part and the controls part follow it. */
   rows: WaveformRowsValue;
   waveformState: 'ready' | 'loading';
@@ -145,6 +147,7 @@ export function useWaveformFrame({
   viewOptions,
   parts,
   displayDuration,
+  annotationEdgeEnd,
   rows,
   waveformState,
   controlsWidth,
@@ -207,8 +210,8 @@ export function useWaveformFrame({
   );
 
   const extent = useMemo<WaveformExtentValue>(
-    () => ({ displayDuration, tracksFullWidth }),
-    [displayDuration, tracksFullWidth]
+    () => ({ displayDuration, tracksFullWidth, annotationEdgeEnd }),
+    [displayDuration, tracksFullWidth, annotationEdgeEnd]
   );
 
   return (

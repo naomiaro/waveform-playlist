@@ -27,7 +27,7 @@ export interface SmartScaleProps {
   /**
    * Length of the timeline the scale covers, in milliseconds. A prop and not a
    * field of `WaveformViewInfoContext` (#768): the length changes on every pointer
-   * move of a trim at the end of the timeline, and every channel and track
+   * move of a trim at the end of the audio, and every channel and track
    * reads that context.
    */
   readonly durationMs: number;

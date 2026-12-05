@@ -101,7 +101,9 @@ describe('the tracks part draws a placeholder record as a placeholder', () => {
       <ThemeProvider theme={defaultTheme}>
         <DragDropProvider>
           <ClipInteractionOptions enabled>
-            <WaveformExtentContext value={{ displayDuration: 4, tracksFullWidth: 400 }}>
+            <WaveformExtentContext
+              value={{ displayDuration: 4, tracksFullWidth: 400, annotationEdgeEnd: 4 }}
+            >
               <WaveformRowsContext value={rows}>
                 <WaveformTracks>
                   <WaveformClipHeaders />
@@ -170,7 +172,9 @@ describe('a placeholder without peaks draws its body', () => {
       <ThemeProvider theme={defaultTheme}>
         <DragDropProvider>
           <ClipInteractionOptions enabled>
-            <WaveformExtentContext value={{ displayDuration: 6, tracksFullWidth: 600 }}>
+            <WaveformExtentContext
+              value={{ displayDuration: 6, tracksFullWidth: 600, annotationEdgeEnd: 6 }}
+            >
               <WaveformRowsContext value={rows}>
                 <WaveformTracks>{showClipHeaders ? <WaveformClipHeaders /> : null}</WaveformTracks>
               </WaveformRowsContext>

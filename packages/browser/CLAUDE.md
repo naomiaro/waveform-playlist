@@ -77,7 +77,7 @@ Read before changing the annotation list, the annotation boxes, their edge drag,
 
 ### Playback, the engine's lifetime and loading: `notes/playback-and-engine.md`
 
-Read before changing how the provider builds, rebuilds or disposes the engine, how the arrangement's tracks reach it, ready, play / pause / stop / seek, the animation loop, or the end of the timeline.
+Read before changing how the provider builds, rebuilds or disposes the engine, how the arrangement's tracks reach it, ready, play / pause / stop / seek, the animation loop, or the timeline's lack of an end.
 
 - Shared Animation Frame Loop Hook
 - Playlist Loading Detection
@@ -89,7 +89,7 @@ Read before changing how the provider builds, rebuilds or disposes the engine, h
 - Engine State Subscription Pattern
 - SoundFont Late-Load Wiring
 - Error Handling in Playback Callbacks
-- End-of-Timeline Semantics (indefinitePlayback, fillViewport, setRecordingActive)
+- The Timeline Has No End (setRecordingActive)
 - Per-Track Things That Are Not Plain Data Go Through a Provider Prop
 - Rewind / Seek Without Playback
 - Stop Before Clear
@@ -156,7 +156,7 @@ In the project skill `react-patterns` (they are not specific to this package): "
 | Drags in progress (undo and redo do nothing meanwhile) | the provider | one `createDragGuard()` counter (`providerInternals/dragGuard.ts`), not React state | `useClipDragHandlers` (clip move, trim) and `ClipInteractionProvider` (track reorder) begin it at dragstart and end it at dragend and on unmount; `useArrangementEditing`'s `undo` / `redo` read it. Nothing re-renders on it |
 | The engine's lifetime (`engineRef`, `adapterRef`) | the provider | the build effect of `useEngineLifetime` | Nobody else builds or disposes. Built on mount, for a new `effects` function and for other zoom levels; never for a track change |
 | `isReady` and "ready has fired" | the provider | `useReadyOnce` (state `hasBeenReady`, refs `firedRef` and `firstReadyRef`) over `isEngineAttached` of `useEngineLifetime` | Nobody. Read as `useTimeline().isReady` |
-| The take's mute: which track a take is recording onto | the arrangement (`recordingTrackIds`, outside the history) | the arrangement; the provider keeps only `recordingActiveRef` (whether a session is active) | `setRecordingActive` calls `arrangement.setTrackRecording` (one track at a time; `false` clears every recording id). `RecordingTrackContext` reads the set with `useSyncExternalStore`; `trackStates` derives `muted: stored \|\| recording`. The stored mute is never written by a take, so nothing is remembered or written back |
+| The take's mute: which track a take is recording onto | the arrangement (`recordingTrackIds`, outside the history) | the arrangement; the provider keeps no copy | `setRecordingActive` calls `arrangement.setTrackRecording` (one track at a time; `false` clears every recording id). `RecordingTrackContext` reads the set with `useSyncExternalStore`; `trackStates` derives `muted: stored \|\| recording`. The stored mute is never written by a take, so nothing is remembered or written back |
 | Selection, loop, zoom, master volume, selected track | the provider | State and refs in the hooks `useSelectionState`, `useLoopState`, `useZoomControls`, `useMasterVolume`, `useSelectedTrack`. The engine there is holds what it was given, as the adapter does: a new engine is given the values when it is built (zoom in its constructor, from the ref `useZoomControls` writes; the rest in `seed`), and nothing is read back from an engine. `useSelectedTrack` clears the id when its track leaves the arrangement | The hooks' setters, engine or not. A call on the engine itself (`useEngineRefs().playoutRef.current.setSelection(…)`) does not reach the provider |
 | `isPlaying`, the cursor position | the provider | React state and refs in `WebAudioProvider.tsx` | `play`, `pause`, `stop`, `seekTo`, `setSelection`, the animation loop, the engine-stop mirror |
 
@@ -166,7 +166,7 @@ Derived during render and never written back (`providerInternals/useArrangementV
 - The arrangement outlives every engine and the provider itself: an engine rebuild, a StrictMode remount and an `<Activity>` hide keep tracks, mix and history.
 - A track the arrangement refuses throws at the call that offered it (`addTrack`, the `useCreateArrangement` initializer); `onError` is for an engine or adapter that cannot be built, and for an `onReady` that throws. A failed source is in `useArrangementSources`, not in `onError`.
 - An arrangement's methods are class methods: wrap them before handing one to React (`(listener) => arrangement.subscribe(listener)`), as the three hooks do.
-- Where each piece is described: `notes/provider-internals.md` (the hooks), `notes/playback-and-engine.md` ("Playlist Loading Detection", "The Engine Is Disposed on Unmount", "Engine State Subscription Pattern", "End-of-Timeline Semantics"), `notes/clip-drag-and-snap.md` (the trim preview), `notes/track-controls-and-reorder.md` (the mix), `notes/peaks.md` (placeholder records), and `packages/engine/CLAUDE.md`, "The arrangement owns the tracks".
+- Where each piece is described: `notes/provider-internals.md` (the hooks), `notes/playback-and-engine.md` ("Playlist Loading Detection", "The Engine Is Disposed on Unmount", "Engine State Subscription Pattern", "The Timeline Has No End"), `notes/clip-drag-and-snap.md` (the trim preview), `notes/track-controls-and-reorder.md` (the mix), `notes/peaks.md` (placeholder records), and `packages/engine/CLAUDE.md`, "The arrangement owns the tracks".
 
 ## Optional Playout Engines
 

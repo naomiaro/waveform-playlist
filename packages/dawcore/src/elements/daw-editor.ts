@@ -40,6 +40,7 @@ import {
   isDecidedPanLaw,
   isLoadingClip,
   trackKind,
+  endlessTimelineEnd,
 } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
 import type { DawTrackElement } from './daw-track';
@@ -454,23 +455,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   private _clipHeaderHeight = 20;
   @property({ type: Boolean, attribute: 'interactive-clips' }) interactiveClips = false;
-  /**
-   * Disable the end-of-timeline auto-stop — the transport rolls until an
-   * explicit stop/pause (DAW style). Implies the fill-viewport layout.
-   * Recording sessions suppress the auto-stop automatically, so recording
-   * UIs usually want `fill-viewport` instead. Parity with the React
-   * provider's `indefinitePlayback` prop.
-   */
-  @property({ type: Boolean, attribute: 'indefinite-playback' }) indefinitePlayback = false;
-  /**
-   * When true, the timeline fills the visible viewport even if total clip
-   * duration is less (layout only — playback still auto-stops at the end).
-   * Lets the ruler render before any audio is loaded — useful for empty
-   * editors and recording UIs. In beats mode the 32-bar floor already
-   * provides this; this attribute controls the temporal mode. Parity with
-   * the React provider's `fillViewport` prop.
-   */
-  @property({ type: Boolean, attribute: 'fill-viewport' }) fillViewport = false;
   /**
    * Enable vertical track reordering UI: grip + move up/down buttons on each
    * track's controls (the strip's, and every `<daw-track-grip>` /
@@ -952,7 +936,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   // onPlaybackEnded hook (Tone, and native since #636) report their
   // endTime self-stop through the engine's `stop` event; this watermark is
   // the fallback check in the _startPlayhead loop for adapters without the
-  // hook, same pattern as the whole-track _duration check.
+  // hook.
   _activePlayEndTime: number | null = null;
   @property({ attribute: false })
   set adapter(value: PlayoutAdapter | null) {
@@ -1558,34 +1542,61 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
     return (ticks * 60) / (this.bpm * this.ppqn);
   }
-  /** Clamp limit for annotation boundary edits. indefinite-playback removes the
-   * end-of-timeline bound — annotations may extend past the audio (DAW-style
-   * unbounded timeline); the shared boundary math treats Infinity as "no end cap". */
-  get _annotationClampDuration(): number {
-    return this.indefinitePlayback ? Infinity : this._duration;
+  /**
+   * The playhead's time the drawn width was last asked to reach: the playing
+   * time on every frame, the resting cursor after a stop, a pause or a seek
+   * (`_followPlayheadReach`). A plain field: the editor renders when the
+   * endless end it gives moves a step, not on every frame.
+   */
+  private _playheadReachSeconds = 0;
+  /** The endless end the last render drew to, in pixels. */
+  private _drawnEndlessEnd = 0;
+  /**
+   * Where the endless timeline is drawn to (#851), in pixels at the current
+   * scale: one to two visible widths past the further of the visible right
+   * edge and the playhead, in steps of one visible width (core's
+   * `endlessTimelineEnd`, the React view's rule). The visible right edge is
+   * the viewport controller's, current to its scroll threshold, which is far
+   * less than the width the end runs past it. In pixels because a zoom here
+   * keeps the scroll position in pixels: the end stays past the right edge at
+   * any scale.
+   */
+  private _endlessEnd(): number {
+    const { scrollLeft, containerWidth } = this._viewport;
+    // No width measured yet (before the scroll area is attached, or a hidden
+    // editor): no endless part, so a playing editor does not render per frame.
+    if (!(containerWidth > 0)) return 0;
+    const t = this._playheadReachSeconds;
+    const playhead =
+      this.scaleMode === 'beats'
+        ? this._secondsToTicks(t) / this.ticksPerPixel
+        : (t * this.effectiveSampleRate) / this.samplesPerPixel;
+    return endlessTimelineEnd(Math.max(scrollLeft + containerWidth, playhead), containerWidth);
+  }
+  /** Follows the playhead: a render only when the endless end moves a step. */
+  private _followPlayheadReach(seconds: number): void {
+    this._playheadReachSeconds = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+    if (this._endlessEnd() !== this._drawnEndlessEnd) this.requestUpdate();
   }
   private get _totalWidth(): number {
+    const endlessEnd = this._endlessEnd();
+    this._drawnEndlessEnd = endlessEnd;
     if (this.scaleMode === 'beats') {
       const contentTicks = this._secondsToTicks(this._duration);
       // Floor at 32 bars so the grid is always visible — DAW convention.
       const [num] = this.timeSignature;
       const minTicks = 32 * num * this.ppqn;
-      return Math.ceil(Math.max(contentTicks, minTicks) / this.ticksPerPixel);
+      return Math.max(Math.ceil(Math.max(contentTicks, minTicks) / this.ticksPerPixel), endlessEnd);
     }
-    // Extend past the natural (clip-derived) duration to cover annotations
-    // that reach beyond the audio — DAW-style unbounded timeline (temporal
-    // mode only; beats-mode annotation extent is a documented limitation).
-    const naturalDuration = Math.max(this._duration, this._annotations.maxAnnotationEndSeconds);
-    const naturalWidth = Math.ceil(
-      (naturalDuration * this.effectiveSampleRate) / this.samplesPerPixel
+    // The timeline has no end (#851): past the audio and past annotations
+    // that reach beyond it (temporal mode only; beats-mode annotation extent
+    // is a documented limitation), to the endless end. That fills the
+    // visible area too, and lets the ruler render before any audio is loaded.
+    const contentDuration = Math.max(this._duration, this._annotations.maxAnnotationEndSeconds);
+    const contentWidth = Math.ceil(
+      (contentDuration * this.effectiveSampleRate) / this.samplesPerPixel
     );
-    if (this.indefinitePlayback || this.fillViewport) {
-      // Fill the visible viewport when natural duration is shorter — lets the
-      // ruler render before any audio is loaded. ViewportController exposes
-      // the scroll-area's clientWidth (updated on attach + ResizeObserver).
-      return Math.max(naturalWidth, this._viewport.containerWidth);
-    }
-    return naturalWidth;
+    return Math.max(contentWidth, endlessEnd);
   }
   /** The beats grid's height with no tracks: what is left of the scroll area
    *  below the annotation lanes (the grid starts at `totalLaneHeight`), so the
@@ -2447,9 +2458,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Keep selectors truthful so the controller can distinguish "intentionally
     // not rendered" from "selector broken" (it warns on the latter when scrolled).
     this._scrollSync.xTargetSelector = this._showRuler ? '.ruler-content' : '';
-    this._scrollSync.yTargetSelector = this._showControls ? '.controls-column' : '';
+    this._scrollSync.yTargetSelector = '.controls-column';
     this._scrollSync.wheelForwardSelector = [
-      this._showControls ? '.controls-viewport' : '',
+      '.controls-viewport',
       this._showRuler ? '.ruler-viewport' : '',
     ]
       .filter(Boolean)
@@ -2694,24 +2705,13 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // `existed` gate: the MutationObserver fires this for never-registered
     // <daw-track> churn too (element added+removed before its deferred
     // connect) — that must not rewind the user's cursor on an empty timeline.
-    if (existed && this._arrangement.getTracks().length === 0) {
-      if (this._engine) {
-        // The editor rewinds to 0 when the last track goes away — the engine
-        // must follow (engine.removeTrack never touches time), or the next
-        // play() resumes from the stale position while the display shows 0.
-        // Stop first if rolling: an empty timeline has nothing to play, and
-        // without it isPlaying stays true with a dead playhead RAF. Suppress
-        // the stop settle — the final resting position is 0, dispatched by
-        // _stopPlayhead below.
-        if (this._isPlaying) {
-          this._withSeekSuppression(() => this._engine!.stop());
-          // Announce like every other stop path — transport UIs key on
-          // daw-play/daw-stop, and editor.stop() (the usual dispatcher) is
-          // bypassed here.
-          this.dispatchEvent(new CustomEvent('daw-stop', { bubbles: true, composed: true }));
-        }
-        this._engine.seek(0);
-      }
+    // Stopped, the editor rewinds to 0 when the last track goes away, and the
+    // engine follows (engine.removeTrack never touches time), or the next
+    // play() would resume from the stale position while the display shows 0.
+    // Playing, nothing happens: the timeline has no end, so an empty one
+    // plays on until stop() or pause() (#851), as the React editor does.
+    if (existed && !this._isPlaying && this._arrangement.getTracks().length === 0) {
+      this._engine?.seek(0);
       this._currentTime = 0;
       this._stopPlayhead();
     }
@@ -4135,8 +4135,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Fires synchronously from EditorEngine.stop() (see engine CLAUDE.md
     // "Bounded playback" / #608) — reached via EITHER a consumer-initiated
     // stop (editor.stop(), or a seek-adjacent stop+reschedule guarded by
-    // _inSeekTransition — pointer-handler seek, seekTo, splitAtPlayhead,
-    // empty-timeline rewind) OR the engine's OWN bounded-playback
+    // _inSeekTransition — pointer-handler seek, seekTo, splitAtPlayhead)
+    // OR the engine's OWN bounded-playback
     // completion path: an adapter (Tone, native) reports `onPlaybackEnded` for a
     // duration-limited play(start, end) (selection/annotation playback),
     // and the engine calls `this.stop()` internally from a queued
@@ -4895,8 +4895,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
   }
   /** Run `fn` with the stop-settle daw-timeupdate suppressed. Every
-   * stop-adjacent code path that immediately re-positions (seek, split,
-   * empty-timeline rewind) must use this — engine.stop() rewinds to the
+   * stop-adjacent code path that immediately re-positions (seek, split)
+   * must use this — engine.stop() rewinds to the
    * play-start position and the settle would leak a backward-jumping
    * daw-timeupdate to consumers (CLAUDE.md seek-while-playing invariant).
    * The `finally` is load-bearing: a wedged true silently drops every
@@ -5290,14 +5290,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // adapters, 0 native), held at the play-start position during the
     // pre-roll window. Without the subtraction the playhead leads audio by
     // ~100ms with the Tone adapter.
-    // Runs even when the playhead element isn't rendered (empty/indefinite
-    // editors) so daw-timeupdate consumers still get frames.
     this._playbackAnimation.start(() => {
       // Bounded playback (selection/annotation via play(start, end)): an
       // adapter with the onPlaybackEnded hook reports its endTime self-stop
       // through the engine's `stop` event; this check is the fallback for
-      // adapters without it. Checked before the whole-track duration bound
-      // below.
+      // adapters without it.
       if (
         this._activePlayEndTime !== null &&
         !this.isRecording &&
@@ -5307,23 +5304,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         const t = this._currentTime;
         return Number.isFinite(t) ? Math.max(0, t) : 0;
       }
-      // Auto-stop at the end of the timeline (player-style default — parity
-      // with the React provider's animation loop). `indefinite-playback`
-      // opts out (DAW-style: roll until explicit stop), and an active
-      // recording session must run past the end of existing material
-      // (punch-in takes land beyond the current duration). Raw engine time
-      // is the boundary check, matching React's loop.
-      if (
-        !this.indefinitePlayback &&
-        !this.isRecording &&
-        engine.getCurrentTime() >= this._duration
-      ) {
-        this.stop();
-        // stop() rewinds to the play-start position via the engine 'stop'
-        // handler; settle this frame on that resting position.
-        const t = this._currentTime;
-        return Number.isFinite(t) ? Math.max(0, t) : 0;
-      }
+      // No stop at the end of the audio: playback rolls on until Stop, and
+      // the timeline is drawn ahead of the playhead (#851).
+      this._followPlayheadReach(engine.getCurrentTime());
       return engine.getAudibleTime();
     });
   }
@@ -5334,26 +5317,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // Storage (`_currentTime`) is already raw, so play() resumes correctly.
     const t = this._currentTime;
     const visualTime = Number.isFinite(t) ? Math.max(0, t) : 0;
+    this._followPlayheadReach(visualTime);
     this._playbackAnimation.stop(visualTime, { dispatch: !this._inSeekTransition });
   }
   private _getPlayhead(): DawPlayheadElement | null {
     return this.shadowRoot?.querySelector('daw-playhead') as DawPlayheadElement | null;
   }
 
-  /** True when the controls column should be rendered (and its selector is valid). */
-  private get _showControls(): boolean {
-    return this._getOrderedTracks().length > 0 || this.indefinitePlayback || this.fillViewport;
-  }
-
-  /** True when the ruler header band should be rendered (and its selector is valid). */
+  /** True when the ruler header band should be rendered (and its selector is
+   *  valid). The editor always fills its area, empty or not (#851). */
   private get _showRuler(): boolean {
-    return (
-      (this._getOrderedTracks().length > 0 ||
-        this.scaleMode === 'beats' ||
-        this.indefinitePlayback ||
-        this.fillViewport) &&
-      this.timescale
-    );
+    return this.timescale;
   }
 
   /**
@@ -5564,13 +5538,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       };
     });
 
-    const showControls = this._showControls;
     const showRuler = this._showRuler;
 
     return html`
       ${showRuler
         ? html`<div class="header-row" style="height: ${RULER_HEIGHT}px;">
-            ${showControls ? html`<div class="ruler-gap"></div>` : ''}
+            <div class="ruler-gap"></div>
             <div class="ruler-viewport" @pointerdown=${this._pointer.onPointerDown}>
               <div
                 class="ruler-content"
@@ -5592,28 +5565,26 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           </div>`
         : ''}
       <div class="body">
-        ${showControls
-          ? html`<div class="controls-viewport">
-              <div class="controls-column">
-                ${this._annotations.tracks.map(
-                  (track) =>
-                    html`<div
-                      class="annotation-lane-spacer"
-                      style="height: ${this._annotations.laneHeight(track)}px;"
-                    >
-                      <span class="annotation-lane-name">${track.name}</span>
-                    </div>`
-                )}
-                ${repeat(
-                  orderedTracks,
-                  // Keyed by track: a swap or an outside reorder must not hand
-                  // a row (and a slider gesture held in it) to another track.
-                  (t) => t.trackId,
-                  (t) => this._renderControlsRow(t, this._hasCustomRow(t.trackId))
-                )}
-              </div>
-            </div>`
-          : ''}
+        <div class="controls-viewport">
+          <div class="controls-column">
+            ${this._annotations.tracks.map(
+              (track) =>
+                html`<div
+                  class="annotation-lane-spacer"
+                  style="height: ${this._annotations.laneHeight(track)}px;"
+                >
+                  <span class="annotation-lane-name">${track.name}</span>
+                </div>`
+            )}
+            ${repeat(
+              orderedTracks,
+              // Keyed by track: a swap or an outside reorder must not hand
+              // a row (and a slider gesture held in it) to another track.
+              (t) => t.trackId,
+              (t) => this._renderControlsRow(t, this._hasCustomRow(t.trackId))
+            )}
+          </div>
+        </div>
         <div class="scroll-area">
           <div
             class="timeline ${this._dragOver ? 'drag-over' : ''}"
@@ -5644,13 +5615,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                     : this._emptyGridHeight}
                 ></daw-grid>`
               : ''}
-            ${orderedTracks.length > 0 ||
-            this.scaleMode === 'beats' ||
-            this.indefinitePlayback ||
-            this.fillViewport
-              ? html`<daw-selection .startPx=${selStartPx} .endPx=${selEndPx}></daw-selection>
-                  <daw-playhead></daw-playhead>`
-              : ''}
+            <daw-selection .startPx=${selStartPx} .endPx=${selEndPx}></daw-selection>
+            <daw-playhead></daw-playhead>
             ${repeat(
               orderedTracks,
               (t) => t.trackId,

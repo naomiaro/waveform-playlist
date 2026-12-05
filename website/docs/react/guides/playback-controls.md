@@ -33,7 +33,7 @@ function Controls() {
 }
 ```
 
-These buttons automatically connect to the playlist context and update their state accordingly. Play is disabled while playing; Pause and Stop are disabled unless playing. Rewind, Fast Forward and the two skip buttons call `seekTo`, which holds the position between 0 and the end of the audio (a finite time past the end is kept with `indefinitePlayback` or during a recording session; Fast Forward goes to the end) and, during playback, restarts playback at the new position.
+These buttons automatically connect to the playlist context and update their state accordingly. Play is disabled while playing; Pause and Stop are disabled unless playing. Rewind, Fast Forward and the two skip buttons call `seekTo`, which never goes below 0 and, during playback, restarts playback at the new position. Under `WebAudioProvider` the timeline has no end, so a finite time past the end of the audio is kept (Skip Forward keeps going); under `MediaElementProvider` the position is held at the end of the audio. Fast Forward goes to the end of the audio and is never disabled. Playback under `WebAudioProvider` runs until Stop or Pause, past the end of the audio too.
 
 ### Which controls work under which provider
 

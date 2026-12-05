@@ -49,8 +49,8 @@ export class PlaybackAnimationController {
     this._animation.start(() => {
       const time = getTime();
       // getTime() (the editor's frame callback) can call this.stop() mid-
-      // frame on auto-stop paths (end-of-timeline, bounded play(start, end)
-      // annotation playback) — stop() already dispatched its own settle
+      // frame on the stop of a play with an end (play(start, end), the
+      // selection's and an annotation's) — stop() already dispatched its own settle
       // daw-timeupdate synchronously before returning here. Skip this
       // frame's position/dispatch entirely so that settle event isn't
       // immediately followed by a stale trailing one (which would, e.g.,

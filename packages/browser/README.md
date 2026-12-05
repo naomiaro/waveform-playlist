@@ -10,7 +10,7 @@ React components, hooks, and context providers for building a multitrack Web Aud
 - **Split context providers** — `WebAudioProvider` (multitrack, Tone.js-backed) and `MediaElementProvider` (single-track, `<audio>`-backed with pitch-preserving playback rate)
 - **Focused context hooks** — one hook per group of fields that change together (`useIsPlaying`, `useCurrentTime`, `useSelection`, `useAnnotations`, `usePlaybackControls`, `usePlaybackRefs`, `useAudioSettings`, `useTimeline`, `useMixer`, `useLoop`, `useEditorControls` and more), so a component re-renders only for the group it reads, not on every pointer move, slider step or annotation boundary
 - **Audio effects** — 20 Tone.js effects (reverb, delay, modulation, filter, distortion, dynamics, spatial) with runtime parameter control, master and per-track chains, plus WAM 2.0 plugin hosting
-- **Recording** — pairs with `@waveform-playlist/recording` for mic input, overdubbing, and live waveform preview; punch-in takes replace overlapped content, and `useRecordingSession({ isRecording, trackId })` (or `setRecordingActive(active, recordingTrackId)` directly) suppresses the end-of-timeline auto-stop and mutes the recorded-over track for the take (its Mute button shows it and is disabled; the track's own mute is not changed, so a mute set during the take stays)
+- **Recording** — pairs with `@waveform-playlist/recording` for mic input, overdubbing, and live waveform preview; punch-in takes replace overlapped content, and `useRecordingSession({ isRecording, trackId })` (or `setRecordingActive(active, recordingTrackId)` directly) mutes the recorded-over track for the take (its Mute button shows it and is disabled; the track's own mute is not changed, so a mute set during the take stays)
 - **Annotations & spectrogram** — optional integration contexts for `@waveform-playlist/annotations` and `@waveform-playlist/spectrogram`. Under either provider, `<WaveformAnnotationBoxes>` (a part of the view; it wires the drag of the box edges itself) and `<AnnotationList>` (the text list, anywhere under the provider) draw the annotations
 - **WAV export** — render the full mix (including effects) offline to a downloadable WAV file
 - **MediaElement player mode** — a lightweight single-track player with pitch-preserving speed control, for podcast/audiobook-style use cases that don't need multitrack mixing
@@ -75,7 +75,9 @@ function MyEditor() {
 }
 ```
 
-`<WaveformViewOptions>` sets the options that only affect how a view draws (`waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`, `fillViewport`) for every view below it. They are not provider props. It works under either provider and may sit above the provider, also above several.
+`<WaveformViewOptions>` sets the options that only affect how a view draws (`waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`) for every view below it. They are not provider props. It works under either provider and may sit above the provider, also above several.
+
+The multitrack timeline has no end: under `WebAudioProvider` playback runs until it is stopped or paused, past the end of the audio, and the view always fills its scroll container and is drawn ahead of the visible right edge and of the playhead. A `<MediaElementWaveform />` is as long as its audio.
 
 Prefer a lightweight single-track player instead? Use `MediaElementProvider` with `@waveform-playlist/media-element-playout` — no Tone.js, no AudioBuffer decoding, and pitch-preserving playback rate out of the box.
 
@@ -95,7 +97,7 @@ Under either provider:
 | `useAnnotationOptions` | `editable`, `linkEndpoints`, `continuousPlay`: the three annotation options. They start from the provider's `annotationList` prop and follow it | one of the three options changing value (a toggle, or a field of the `annotationList` prop taking a value the option does not have) |
 | `usePlaybackControls` | Actions — `play`, `pause`, `stop`, `seekTo`, `setSelection`, and the annotation, scroll and time-format setters | a new `annotationStore` prop; under `MediaElementProvider` also a track whose waveform data has another sample rate |
 | `usePlaybackRefs` | `currentTimeRef` (the live position), `visualTimeRef` (the position to draw), `registerFrameCallback()` / `unregisterFrameCallback()` for 60fps-driven UI (playhead, progress bars) | never |
-| `useAudioSettings` | What the provider was configured with that a view also reads: `sampleRate`, `mono`, `indefinitePlayback`. The view options are not here: inside a view, `useWaveformViewInfo()` from `@waveform-playlist/ui-components` has the resolved `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth` | a provider prop change |
+| `useAudioSettings` | What the provider was configured with that a view also reads: `sampleRate`, `mono`. The view options are not here: inside a view, `useWaveformViewInfo()` from `@waveform-playlist/ui-components` has the resolved `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth` | a provider prop change |
 | `useDisplaySettings` | `timeFormat`, `isAutomaticScroll` | the user changing either setting |
 | `useZoom` | `samplesPerPixel`, `canZoomIn`, `canZoomOut` | a zoom |
 

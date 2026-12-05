@@ -267,7 +267,7 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
   it('removing a track during playback makes one `adapter.removeTrack`, builds no engine and keeps `isPlaying` (#798)', async () => {
     const view = renderWithArrangement(
       [track('A', [clip('a1', 0, 4)]), track('B', [clip('b1', 0, 4)])],
-      { children: CHILDREN, indefinitePlayback: true }
+      { children: CHILDREN }
     );
     await ready();
     await act(async () => {
@@ -293,7 +293,6 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
     const loads = fakeLoads();
     const view = renderWithArrangement([track('A', [clip('a1', 0, 4)])], {
       children: CHILDREN,
-      indefinitePlayback: true,
       loadSource: loads.loadSource,
     });
     await ready();
@@ -536,7 +535,7 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
     expect(peaksDataArray[0].length).toBeGreaterThan(tracks[0].clips.length);
   });
 
-  it('a click on a placeholder beyond the loaded audio puts the cursor where the click was; the view covers the placeholder; Play from there stops at `duration`', async () => {
+  it('a click on a placeholder beyond the loaded audio puts the cursor where the click was; the view covers the placeholder; Play from there rolls on (#851)', async () => {
     const view = renderWithArrangement([track('A', [clip('a1', 0, 1)])], {
       children: (
         <>
@@ -577,10 +576,13 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
     await act(async () => {
       await probe.controls.play();
     });
-    // The play did start (from the click), then stopped at the loaded audio's end.
+    // The play started from the click, past the loaded audio's end, and does
+    // not stop there: the timeline has no end.
     expect(view.factory.latest().count('play')).toBe(1);
-    await waitFor(() => expect(probe.isPlaying).toBe(false));
-    expect(probe.currentTime).toBeCloseTo(clickTime, 6);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+    expect(probe.isPlaying).toBe(true);
   });
 
   it('under <Waveform /> (no clip headers) a loading clip with a `duration` and no peaks draws its body, as wide as the clip', async () => {
@@ -725,7 +727,6 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
     const view = renderWithArrangement([track('A', [clip('a1', 0, 4)])], {
       children: CHILDREN,
       effects: effectsA,
-      indefinitePlayback: true,
       onError,
     });
     await ready();

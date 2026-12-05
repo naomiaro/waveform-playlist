@@ -19,6 +19,7 @@ import type { FadeConfig, PeakData } from '@waveform-playlist/core';
 import type { ClipPeaks, TrackClipPeaks } from './WebAudioProvider';
 import { useAnimationFrameLoop } from './hooks/useAnimationFrameLoop';
 import { drawnSamplesPerPixel } from './utils/samplesPerPixelProp';
+import { playableRate } from './utils/playbackRateProp';
 import { followAnnotations } from './providerInternals/followAnnotations';
 import {
   useAnnotationState,
@@ -105,8 +106,9 @@ export interface MediaElementProviderProps {
   samplesPerPixel?: number;
   /** Playback rate (default 1). Not clamped by the provider: the bundled
    *  engine is created at it as given, while `setPlaybackRate` clamps to
-   *  0.5–2. The user's `setPlaybackRate` overrides it; a later change of this
-   *  prop overrides that, until they choose again. */
+   *  0.5–2. A value that is not a finite number above 0 plays at 1, with a
+   *  warning. The user's `setPlaybackRate` overrides it; a later change of
+   *  this prop overrides that, until they choose again. */
   playbackRate?: number;
   /** Whether to preserve pitch when changing playback rate (default: true).
    *  Set to false when using an external pitch processor like SoundTouch. */
@@ -193,7 +195,7 @@ function dataSamplesPerPixel(data: WaveformDataObject): number {
 export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   track,
   samplesPerPixel: samplesPerPixelProp,
-  playbackRate: initialPlaybackRate = 1,
+  playbackRate: playbackRateProp,
   preservesPitch = true,
   automaticScroll = false,
   theme: userThemeProp,
@@ -206,6 +208,8 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   children,
 }) => {
   const mergedTheme = useMergedTheme(userThemeProp);
+  // The speed the prop asks for, or 1 for one that cannot be played (#954).
+  const initialPlaybackRate = playableRate(playbackRateProp);
 
   // State
   const [isPlaying, setIsPlayingState] = useState(false);
@@ -224,8 +228,6 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   // the state here, during render (the "derive state from a prop" pattern),
   // so the speed select never shows a speed other than the one playing.
   const [ratePropSeen, setRatePropSeen] = useState(initialPlaybackRate);
-  // `Object.is`: a NaN prop (a failed parse in the consumer) must compare
-  // equal to itself, or this would set state on every render.
   if (!Object.is(ratePropSeen, initialPlaybackRate)) {
     setRatePropSeen(initialPlaybackRate);
     setPlaybackRateState(initialPlaybackRate);
@@ -524,19 +526,14 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         });
 
         // The audio played to its end. The cursor returns to where playback
-        // started, as on Stop. A bounded play that is not the selection rests
-        // at its own end instead: the loop below does the same when it sees
-        // the end first, and which of the two does is a race.
+        // started, as on Stop, and as when a bounded play reaches its own end
+        // (the loop below): every play that ends by itself rests where it
+        // began, under both providers (#851).
         playout.setOnPlaybackComplete(() => {
           // The element's `ended` also arrives after the loop or `timeupdate`
           // has already ended a range that reaches the end of the audio;
           // that rest stands.
           if (cancelled || !isPlayingRef.current) return;
-          const boundedEnd = playbackEndTimeRef.current;
-          if (boundedEnd !== null && !isSelectionPlayRef.current) {
-            restAt(Math.min(boundedEnd, waveformData.duration));
-            return;
-          }
           restAt(playStartPositionRef.current);
         });
 
@@ -677,11 +674,11 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       }
 
       // A bounded play (`play(start, duration)`, the selection) has reached
-      // its end. The selection returns the cursor to its start; any other
-      // range leaves it at the end.
+      // its end: the cursor returns to where it began (the selection's start
+      // for the selection), as under WebAudioProvider (#851).
       const endTime = playbackEndTimeRef.current;
       if (endTime !== null && time >= endTime) {
-        restAt(isSelectionPlayRef.current ? playStartPositionRef.current : endTime);
+        restAt(playStartPositionRef.current);
         return true;
       }
       return false;
@@ -750,6 +747,11 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     ) => {
       const actualStartTime = startTime ?? currentTimeRef.current;
       const endTime = playDuration !== undefined ? actualStartTime + playDuration : undefined;
+      // A start that is not a finite time, or a length that leaves the end
+      // NaN, plays nothing and changes nothing (#954), as under
+      // WebAudioProvider.
+      if (!Number.isFinite(actualStartTime)) return;
+      if (endTime !== undefined && Number.isNaN(endTime)) return;
 
       const playout = playoutRef.current;
       // No player and none on its way (the init failed): nothing to do.
@@ -857,14 +859,13 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
 
   const seekTo = useCallback(
     (time: number) => {
-      // NaN is not a position: it would go into the time ref, into the state
-      // and into the player, and nothing would come back. It is ignored.
-      // Infinity is a position — the end of the audio (Fast Forward asks for
-      // it, and the clamp below turns it into the track's duration) — so only
-      // NaN is rejected here.
-      if (Number.isNaN(time)) return;
+      // Held between 0 and the length of the audio (an infinity is its
+      // end). A time that leaves the clamp NaN (NaN itself, or `undefined`
+      // from plain JavaScript) is not a position: it would go into the time
+      // ref, into the state and into the player. It is ignored (#954).
       const trackDuration = latestAudioRef.current.waveformData.duration;
       const clampedTime = Math.max(0, Math.min(time, trackDuration));
+      if (Number.isNaN(clampedTime)) return;
       currentTimeRef.current = clampedTime;
       setCurrentTime(clampedTime);
 
@@ -962,12 +963,12 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   );
 
   const setPlaybackRate = useCallback((rate: number) => {
-    // NaN is not a speed: it would go into the ref, into the state and into
-    // the player, and the clamp below would pass it on unchanged (every
-    // comparison with NaN is false). It is ignored. An infinite rate is
-    // clamped to the upper bound by the same clamp as any other speed.
-    if (Number.isNaN(rate)) return;
+    // A rate that leaves the clamp NaN (NaN itself, or `undefined` from
+    // plain JavaScript) is not a speed: it would go into the ref, into the
+    // state and into the player. It is ignored (#954). An infinite rate is
+    // clamped to the upper bound like any other speed.
     const clampedRate = Math.max(0.5, Math.min(2.0, rate));
+    if (Number.isNaN(clampedRate)) return;
     playbackRateRef.current = clampedRate;
     setPlaybackRateState(clampedRate);
     if (playoutRef.current) {
@@ -1062,10 +1063,10 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     ]
   );
 
-  // A single track, zoomed by the `samplesPerPixel` prop only: the two
-  // provider modes and both zoom directions are always off.
+  // A single track, zoomed by the `samplesPerPixel` prop only: `mono` and
+  // both zoom directions are always off.
   const viewValue: AudioSettingsContextValue = useMemo(
-    () => ({ sampleRate, mono: false, indefinitePlayback: false }),
+    () => ({ sampleRate, mono: false }),
     [sampleRate]
   );
   const zoomValue: ZoomContextValue = useMemo(

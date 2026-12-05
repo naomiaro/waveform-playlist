@@ -20,7 +20,6 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import {
   useActiveAnnotation,
   useIsPlaying,
-  useTimeline,
   useAnnotationOptions,
   usePlaybackControls,
   useEditorControls,
@@ -84,7 +83,6 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
   undoShortcuts,
   annotationShortcuts,
 }) => {
-  const { duration } = useTimeline();
   const { linkEndpoints, continuousPlay } = useAnnotationOptions();
   const { activeAnnotationId } = useActiveAnnotation();
   const { annotationStore, setActiveAnnotationId, scrollContainerRef, playAnnotation } =
@@ -114,7 +112,8 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
     store: annotationStore,
     activeAnnotationId,
     onActiveAnnotationChange: setActiveAnnotationId,
-    duration,
+    // The multitrack timeline has no end (#851).
+    duration: Infinity,
     linkEndpoints,
     continuousPlay,
     scrollContainerRef,

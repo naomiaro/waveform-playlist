@@ -174,7 +174,6 @@ export function BeatsAndBarsExample() {
       mono
       automaticScroll
       theme={theme}
-      indefinitePlayback
     >
       <BeatsAndBarsProvider bpm={bpm} timeSignature={timeSignature} snapTo={snapTo} scaleMode={scaleMode}>
         <ClipInteractionProvider snap={snap}>

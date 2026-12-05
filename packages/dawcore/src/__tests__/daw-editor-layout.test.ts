@@ -102,12 +102,11 @@ describe('<daw-editor> frozen-panes layout', () => {
     editor.remove();
   });
 
-  it('renders the ruler gap only when controls are shown', async () => {
+  it('renders the ruler gap with and without tracks: the controls column is always there (#851)', async () => {
     const editor = await makeEditor(1, { timescale: '' });
     expect(editor.shadowRoot!.querySelector('.header-row .ruler-gap')).not.toBeNull();
     editor.remove();
 
-    // beats mode + no tracks → ruler without gap (timeline is full-width too)
     const empty = document.createElement('daw-editor') as any;
     empty.adapter = makeMockAdapter();
     empty.setAttribute('timescale', '');
@@ -115,7 +114,7 @@ describe('<daw-editor> frozen-panes layout', () => {
     document.body.appendChild(empty);
     await empty.updateComplete;
     expect(empty.shadowRoot!.querySelector('.header-row')).not.toBeNull();
-    expect(empty.shadowRoot!.querySelector('.header-row .ruler-gap')).toBeNull();
+    expect(empty.shadowRoot!.querySelector('.header-row .ruler-gap')).not.toBeNull();
     empty.remove();
   });
 

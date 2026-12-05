@@ -201,34 +201,14 @@ describe('<daw-annotation-track>', () => {
     expect(track.annotations[2].end).toBeCloseTo(6.25);
   });
 
-  it('moveEndBoundary is unclamped past the natural duration when the host editor reports Infinity (indefinite-playback)', () => {
+  it('moveEndBoundary runs past the audio in an editor: the timeline has no end (#851)', () => {
     const editor = document.createElement('daw-editor');
     document.body.appendChild(editor);
-    // Shadow the accessor for this instance only — emulates
-    // indefinite-playback without exercising the full editor lifecycle.
-    Object.defineProperty(editor, '_annotationClampDuration', {
-      value: Infinity,
-      configurable: true,
-    });
     editor.appendChild(track);
     track.editable = true;
     track.activeAnnotationId = 'c'; // last annotation, end=6
     track.moveEndBoundary(100000); // +100s
-    expect(track.annotations[2].end).toBeCloseTo(106);
-    editor.remove();
-  });
-
-  it("moveEndBoundary stops at the host editor's timeline length", () => {
-    // A fake editor with the clamp only: the clamp is read on its own, not
-    // through the tempo lookup a tick-based edit needs (#981).
-    const editor = document.createElement('daw-editor');
-    document.body.appendChild(editor);
-    Object.defineProperty(editor, '_annotationClampDuration', { value: 8, configurable: true });
-    editor.appendChild(track);
-    track.editable = true;
-    track.activeAnnotationId = 'c'; // last annotation, end=6
-    track.moveEndBoundary(100000); // +100s
-    expect(track.annotations[2].end).toBe(8);
+    expect(track.annotations[2].end).toBe(106);
     editor.remove();
   });
 
@@ -273,7 +253,6 @@ describe('<daw-annotation-track>', () => {
       _ticksToSeconds: (t: number) => t / 960,
       ppqn: 960,
     });
-    Object.defineProperty(editor, '_annotationClampDuration', { get: () => Infinity });
     const track2 = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
     track2.editable = true;
     track2.innerHTML =
@@ -299,7 +278,6 @@ describe('<daw-annotation-track>', () => {
       _ticksToSeconds: (t: number) => t / 960,
       ppqn: 960,
     });
-    Object.defineProperty(editor, '_annotationClampDuration', { get: () => Infinity });
     const track2 = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
     track2.editable = true;
     track2.innerHTML =
@@ -321,7 +299,6 @@ describe('<daw-annotation-track>', () => {
       _ticksToSeconds: (t: number) => t / 24,
       ppqn: 24,
     });
-    Object.defineProperty(editor, '_annotationClampDuration', { get: () => Infinity });
     const track2 = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
     track2.editable = true;
     track2.linkEndpoints = true;

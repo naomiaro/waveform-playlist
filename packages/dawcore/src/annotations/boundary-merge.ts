@@ -54,7 +54,6 @@ interface MergeBoundaryArgs {
   unit: EdgeUnit;
   /** The tempo conversions; read in a ticks run only. */
   convert: EdgeConverters;
-  maxSeconds: number;
   /** The store's list when the gesture began: an edge whose tick comes back to
    *  its tick there gets its seconds there (no round trip through the tempo). */
   origin: readonly AnnotationData[];
@@ -109,21 +108,12 @@ function pickTick(t: number, fits: (tick: number) => boolean): number | undefine
 }
 
 /** [lo, hi] in ticks for the dragged edge: not past `ownLimit` (its own
- *  other edge), not past `nbLimit` (the near edge of a neighbour it did not
- *  carry, the far edge of one it carried), and an end no later than
- *  max(maxTicks, the core's result): the clamp takes back only what the
- *  rounding added (#748). In ticks, the unit the store judges a tick list in
- *  (#960), so the choice holds whatever the seconds hold. */
-function edgeBounds(
-  key: EdgeKey,
-  ownLimit: number,
-  nbLimit: number | undefined,
-  coreTick: number,
-  maxTicks: number
-): [number, number] {
-  if (key === 'end') {
-    return [ownLimit, Math.min(nbLimit ?? Infinity, Math.max(maxTicks, coreTick))];
-  }
+ *  other edge) and not past `nbLimit` (the near edge of a neighbour it did
+ *  not carry, the far edge of one it carried). No end of the timeline: it has
+ *  none (#851). In ticks, the unit the store judges a tick list in (#960), so
+ *  the choice holds whatever the seconds hold. */
+function edgeBounds(key: EdgeKey, ownLimit: number, nbLimit: number | undefined): [number, number] {
+  if (key === 'end') return [ownLimit, nbLimit ?? Infinity];
   return [nbLimit ?? -Infinity, ownLimit];
 }
 
@@ -157,13 +147,12 @@ function withoutEdge(
  * the two meet exactly (#747); with a neighbour it did not carry, the tick
  * rounds toward the dragged annotation instead of crossing the neighbour.
  * The tick leaves the dragged annotation and a carried neighbour longer than
- * zero, and an end goes no later than max(maxTicks, the core's result).
+ * zero. The timeline sets no limit: it has no end (#851).
  *
- * When no whole tick fits (the room between the dragged annotation's other
- * edge and the core's result is narrower than a tick, or its only tick would
- * leave an annotation at zero length: past the timeline end at a very slow
- * tempo), the dragged edge and the carried neighbour's edge keep their
- * current values.
+ * When no whole tick near the core's result fits (a write since the gesture
+ * began moved the dragged annotation's other edge past it, or its only tick
+ * would leave an annotation at zero length), the dragged edge and the carried
+ * neighbour's edge keep their current values.
  */
 function settleDraggedEdge(
   edges: ReadonlyMap<string, EdgeFields>,
@@ -186,9 +175,7 @@ function settleDraggedEdge(
 
   const ownLimit = edgeTick(edges, dragged, meetKey);
   const nbLimit = nbNow ? edgeTick(edges, nbNow, carried ? key : meetKey) : undefined;
-  const maxTicks =
-    args.maxSeconds === Infinity ? Infinity : args.convert.secondsToTicks(args.maxSeconds);
-  const [lo, hi] = edgeBounds(key, ownLimit, nbLimit, result, maxTicks);
+  const [lo, hi] = edgeBounds(key, ownLimit, nbLimit);
   const nbFar = carried ? nbLimit : undefined;
   const fits = (tick: number) => tick >= lo && tick <= hi && tick !== ownLimit && tick !== nbFar;
   const tick = pickTick(result, fits);

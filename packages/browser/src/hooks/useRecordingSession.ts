@@ -10,8 +10,8 @@ export interface RecordingSessionOptions {
 
 /**
  * Tells the playlist that a take is being recorded into a track, for as long
- * as `isRecording` is true (#685). The provider then keeps playback running
- * past the end of the audio and marks the track in the arrangement as the
+ * as `isRecording` is true (#685). The provider then marks the track in the
+ * arrangement as the
  * one the take is recording onto (`setTrackRecording`, #843), which plays it
  * muted for the take, so what it already holds does not play under a
  * punch-in that replaces it (`trackStates` shows the track muted, its
@@ -32,8 +32,8 @@ export interface RecordingSessionOptions {
  *
  * A handler that starts playback together with the recording should also call
  * `setRecordingActive(true, trackId)` (from `useEditorControls()`) before
- * `play()`: this effect runs after the render that follows, which is too late
- * for the first animation frame. `play()` does nothing before the playlist's
+ * `play()`: this effect runs after the render that follows, so until then the
+ * material the take replaces would play. `play()` does nothing before the playlist's
  * first ready (`useTimeline().isReady`), so a take started during the
  * first load records without playback.
  */

@@ -36,7 +36,6 @@ interface AnnotationHostEditor extends HTMLElement {
   requestUpdate(): void;
   play(startTime?: number, endTime?: number): Promise<void>;
   seekTo(time: number): void;
-  _annotationClampDuration: number;
   _secondsToTicks(seconds: number): number;
   _ticksToSeconds(ticks: number): number;
   ppqn: number;
@@ -277,7 +276,6 @@ export class DawAnnotationTrackElement extends LitElement {
       isStart,
       deltaMs,
       linkEndpoints: this.linkEndpoints,
-      maxSeconds: this._timelineDuration(),
       convert: editorConverters(editor),
       ppqn: editor?.ppqn ?? 0,
     });
@@ -297,14 +295,6 @@ export class DawAnnotationTrackElement extends LitElement {
     if (id === null) return null;
     const active = this._owner.list().find((a) => a.id === id);
     return active ? copyAnnotation(active) : null;
-  }
-
-  /** Where a boundary edit stops: the editor's timeline length, none
-   *  without an editor (or one not defined yet, #981). */
-  private _timelineDuration(): number {
-    const editor = this.closest('daw-editor') as Partial<AnnotationHostEditor> | null;
-    const duration = editor?._annotationClampDuration;
-    return typeof duration === 'number' ? duration : Infinity;
   }
 
   /** The editor around this track, if it has `method`; null when there is

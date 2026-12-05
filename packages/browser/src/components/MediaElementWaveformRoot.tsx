@@ -53,7 +53,8 @@ export const MediaElementWaveformRoot: React.FC<MediaElementWaveformRootProps> =
 }) => {
   const { setSelection } = usePlaybackControls();
   const { duration, peaksDataArray } = useMediaElementTrack();
-  // `fillViewport` is not read here: this timeline is as long as its audio.
+  // This timeline is as long as its audio: it neither fills its container
+  // nor runs on past the audio, as the multitrack root does (#851).
   const viewOptions = useResolvedViewOptions();
   const { waveHeight } = viewOptions;
 
@@ -117,6 +118,7 @@ export const MediaElementWaveformRoot: React.FC<MediaElementWaveformRootProps> =
     viewOptions,
     parts,
     displayDuration: duration,
+    annotationEdgeEnd: duration,
     rows,
     // The waveform is drawn from the provider's first render: it does not
     // wait for the player (`useMediaElementTrack().isReady` is that).

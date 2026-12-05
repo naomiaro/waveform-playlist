@@ -81,7 +81,9 @@ describe('WaveformAnnotationBoxes on a store that starts empty', () => {
           annotationStore={store}
           annotationList={{ editable: true }}
         >
-          <WaveformExtentContext value={{ displayDuration: 60, tracksFullWidth: 6000 }}>
+          <WaveformExtentContext
+            value={{ displayDuration: 60, tracksFullWidth: 6000, annotationEdgeEnd: 60 }}
+          >
             <WaveformAnnotationBoxes />
           </WaveformExtentContext>
         </TestProvider>
@@ -128,7 +130,9 @@ describe('WaveformAnnotationBoxes on a store that starts empty', () => {
           annotationStore={store}
           annotationList={{ editable: true }}
         >
-          <WaveformExtentContext value={{ displayDuration: 60, tracksFullWidth: 6000 }}>
+          <WaveformExtentContext
+            value={{ displayDuration: 60, tracksFullWidth: 6000, annotationEdgeEnd: 60 }}
+          >
             <WaveformAnnotationBoxes />
           </WaveformExtentContext>
         </TestProvider>

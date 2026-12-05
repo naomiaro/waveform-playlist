@@ -33,6 +33,9 @@ interface UseAnnotationKeyboardControlsOptions {
   activeAnnotationId: string | null;
   /** Callback to set the active annotation ID for selection */
   onActiveAnnotationChange?: (id: string | null) => void;
+  /** How far an end may be moved, in seconds; `Infinity` for no end
+   *  (`<KeyboardShortcuts annotations>` passes it: the multitrack timeline has
+   *  no end, #851). */
   duration: number;
   linkEndpoints: boolean;
   /** Whether continuous play is enabled (affects playback duration) */

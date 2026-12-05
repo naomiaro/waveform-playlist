@@ -90,7 +90,7 @@ export interface SelectionContextValue {
 
 /**
  * Where the cursor rests, in seconds: the position playback starts from. It
- * changes on a seek, a pause, a stop (including playback reaching the end) and
+ * changes on a seek, a pause, a stop (including a play with an end reaching it) and
  * a selection whose start moves; it does NOT advance during playback (read
  * `currentTimeRef`, or register a frame callback, for that). Apart from the
  * other values so that a component reading `isPlaying` or a ref is not
@@ -156,15 +156,23 @@ export interface AnnotationOptionsContextValue {
 export interface PlaybackControlsContextValue {
   /**
    * Starts playback at `startTime` (default: the cursor). With `playDuration`
-   * it stops by itself after that many seconds of audio.
+   * it stops by itself after that many seconds of audio, and the cursor
+   * returns to where the play began (the selection's start for the
+   * selection), under both providers. Without it, playback
+   * under WebAudioProvider runs until it is stopped or paused, past the end of
+   * the audio too (the timeline has no end); under MediaElementProvider it
+   * stops at the end of the audio. A start that is not a finite number, or a
+   * `playDuration` that leaves the end NaN, plays nothing.
    */
   play: (startTime?: number, playDuration?: number) => Promise<void>;
   pause: () => void;
   /** Ends playback and returns the cursor to where playback started. */
   stop: () => void;
-  /** Moves the cursor, held between 0 and the end of the audio. Under WebAudioProvider a
-   *  finite time past the end is kept with `indefinitePlayback` or during a recording
-   *  session. During playback, playback restarts there. */
+  /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
+   *  from 0 on is kept, past the end of the audio included, and a time that is not a
+   *  finite number (NaN, an infinity) changes nothing. Under MediaElementProvider it is
+   *  held between 0 and the length of the audio (an infinity is its end), and NaN changes
+   *  nothing. During playback, playback restarts there. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
@@ -240,13 +248,6 @@ export interface AudioSettingsContextValue {
    * MediaElement provider.
    */
   mono: boolean;
-  /**
-   * Whether playback continues past the end of the audio instead of stopping
-   * there. On the provider because its animation loop and `seekTo` follow it;
-   * the multitrack root also draws the timeline as wide as its container
-   * then. Always false under the MediaElement provider.
-   */
-  indefinitePlayback: boolean;
 }
 
 /**
@@ -342,10 +343,8 @@ export interface EditorControlsContextValue {
   redo: () => void;
 
   // Recording
-  /** Mark a recording session active/inactive. While active: (1) the
-   *  end-of-audio auto-stop is suppressed so overdub playback runs past the
-   *  end of existing material, and (2) with a `recordingTrackId`, that track
-   *  is marked in the arrangement as the one the take is recording onto
+  /** Mark a recording session active/inactive. While active with a
+   *  `recordingTrackId`, that track is marked in the arrangement as the one the take is recording onto
    *  (`setTrackRecording`, #843): punch-in recording replaces whatever the
    *  take overlaps (#579), so the doomed material must not play under the
    *  overdub. The take's mute plays the track muted and is no undo step.
@@ -357,7 +356,9 @@ export interface EditorControlsContextValue {
    *  recorded onto at a time: naming one clears any other, and
    *  `setRecordingActive(false)` clears every track. `useRecordingSession`
    *  calls it for the length of a take; overdub flows should also call it
-   *  eagerly (before `play()`). */
+   *  eagerly (before `play()`), so the material the take replaces does not
+   *  play before the hook's effect has run. Playback runs past the end of
+   *  the audio with or without a session: the timeline has no end (#851). */
   setRecordingActive: (active: boolean, recordingTrackId?: string | null) => void;
 }
 
@@ -475,9 +476,10 @@ export interface RecordingTrackContextValue {
 /** The playback speed and its setter (#688). Changes when the speed does. */
 export interface PlaybackRateContextValue {
   /** The speed `setPlaybackRate` set last (0.5 to 2), or the provider's `playbackRate`
-   *  prop as given (the provider does not clamp it). */
+   *  prop (not clamped; one that is not a finite number above 0 plays at 1). */
   playbackRate: number;
-  /** Clamped to 0.5–2; NaN is ignored. Stable identity. */
+  /** Clamped to 0.5–2; a value that does not convert to a number (NaN,
+   *  `undefined`) is ignored. Stable identity. */
   setPlaybackRate: (rate: number) => void;
 }
 
@@ -640,7 +642,7 @@ export const usePlaybackControls = () =>
   useSlot(PlaybackControlsContext, 'usePlaybackControls', EITHER);
 
 /**
- * `{ sampleRate, mono, indefinitePlayback }`: what the provider was
+ * `{ sampleRate, mono }`: what the provider was
  * configured with that a view also reads. Re-renders on a prop change.
  */
 export const useAudioSettings = () => useSlot(AudioSettingsContext, 'useAudioSettings', EITHER);
@@ -739,6 +741,20 @@ export const useMediaElementTrack = () =>
  */
 export const useWebAudioProviderOnly = (hookName: string): void => {
   useSlot(EditorControlsContext, hookName, WEB_AUDIO);
+};
+
+/**
+ * INTERNAL (not exported from the package): the end of the loaded audio
+ * under either provider (`useTimeline().duration` or
+ * `useMediaElementTrack().duration`), 0 with no provider above. Where Fast
+ * Forward goes.
+ */
+export const useAudioEnd = (): number => {
+  const timeline = use(TimelineContext);
+  const track = use(MediaElementTrackContext);
+  if (timeline && timeline !== BLOCKED) return timeline.duration;
+  if (track && track !== BLOCKED) return track.duration;
+  return 0;
 };
 
 /**

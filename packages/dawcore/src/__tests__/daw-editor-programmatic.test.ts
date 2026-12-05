@@ -1043,7 +1043,7 @@ describe('removeTrack timeline sync (audit wave 2)', () => {
     editor.remove();
   });
 
-  it('removing the last track during playback stops the engine (isPlaying not stranded)', async () => {
+  it('removing the last track during playback plays on: the timeline has no end (#851)', async () => {
     const { editor } = await setupLoadingEditor();
     const trackId = await editor.addTrack({ name: 'T', clips: [{ src: '/a.opus' }] });
     await settle(editor);
@@ -1051,6 +1051,7 @@ describe('removeTrack timeline sync (audit wave 2)', () => {
     editor.engine.play(0);
     expect(editor._isPlaying).toBe(true);
     const stop = vi.spyOn(editor.engine, 'stop');
+    const seek = vi.spyOn(editor.engine, 'seek');
 
     const events: string[] = [];
     editor.addEventListener('daw-stop', (e: Event) => events.push(e.type));
@@ -1058,12 +1059,12 @@ describe('removeTrack timeline sync (audit wave 2)', () => {
     editor.removeTrack(trackId);
     await vi.waitFor(() => expect(editor._extras.has(trackId)).toBe(false));
 
-    // An empty timeline has nothing to play — leaving the transport rolling
-    // strands isPlaying=true with a dead playhead RAF. Transport UIs key on
-    // daw-play/daw-stop, so this stop must be announced like every other
-    // stop path (editor.stop() is otherwise the only daw-stop dispatcher).
-    expect(stop).toHaveBeenCalled();
-    expect(events).toContain('daw-stop');
+    // An empty timeline plays on until stop() or pause(), as in the React
+    // editor: no stop, no daw-stop, no rewind.
+    expect(stop).not.toHaveBeenCalled();
+    expect(seek).not.toHaveBeenCalled();
+    expect(events).toEqual([]);
+    expect(editor._isPlaying).toBe(true);
     editor.remove();
   });
 

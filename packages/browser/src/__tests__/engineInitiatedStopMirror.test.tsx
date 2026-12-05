@@ -4,9 +4,9 @@
 // #608 follow-up): EditorEngine now stops ITSELF (via a queued microtask) when
 // a bounded play(start, end) completes on an adapter that reports onPlaybackEnded
 // (the Tone path). That self-stop rewinds the engine's own current time to
-// playStartPosition BEFORE the rAF loop's own end-of-playback checks
-// (`time >= playbackEndTimeRef` / `time >= duration`) can ever observe it — so
-// those checks never fire, and without a mirror React `isPlaying` stays `true`
+// playStartPosition BEFORE the rAF loop's own end-of-playback check
+// (`time >= playbackEndTimeRef`) can ever observe it — so that check never
+// fires, and without a mirror React `isPlaying` stays `true`
 // forever with the playhead frozen at the rewound position.
 //
 // The fix subscribes the provider to the engine's 'stop' event and mirrors it
@@ -24,8 +24,14 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import { TestProvider } from './helpers/arrangementProvider';
-import { usePlaybackControls, useTimeline, useIsPlaying } from '../contexts/providerContexts';
-import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
+import {
+  usePlaybackControls,
+  useTimeline,
+  useIsPlaying,
+  useCurrentTime,
+} from '../contexts/providerContexts';
+import type { ClipTrack, AudioClip, AnnotationStore } from '@waveform-playlist/core';
+import { createAnnotationStore } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
 // jsdom only provides requestAnimationFrame with pretendToBeVisual — polyfill
@@ -63,6 +69,8 @@ interface FakeAdapter extends PlayoutAdapter {
   setNow(seconds: number): void;
   /** Simulates the Tone adapter's scheduleOnce completion firing (#608). */
   triggerPlaybackEnded(): void;
+  /** The next stop() throws, as an adapter whose transport refuses would. */
+  failNextStop(): void;
 }
 
 // Mirrors the onPlaybackEnded-capable fake adapter pattern from the engine/
@@ -70,6 +78,7 @@ interface FakeAdapter extends PlayoutAdapter {
 function createFakeAdapter(): FakeAdapter {
   let now = 0;
   let endedCallback: (() => void) | null = null;
+  let stopFails = false;
   return {
     audioContext: {
       currentTime: 0,
@@ -85,7 +94,11 @@ function createFakeAdapter(): FakeAdapter {
     updateTrack() {},
     play() {},
     pause() {},
-    stop() {},
+    stop() {
+      if (!stopFails) return;
+      stopFails = false;
+      throw new Error('stop refused');
+    },
     seek(time: number) {
       now = time;
     },
@@ -107,13 +120,20 @@ function createFakeAdapter(): FakeAdapter {
     triggerPlaybackEnded() {
       endedCallback?.();
     },
+    failNextStop() {
+      stopFails = true;
+    },
   };
 }
 
 interface Probe {
   isPlaying: boolean;
   isReady: boolean;
+  currentTime: number;
   play: (startTime?: number, playDuration?: number) => Promise<void>;
+  pause: () => void;
+  stop: () => void;
+  playAnnotation: ReturnType<typeof usePlaybackControls>['playAnnotation'];
   setSelection: (start: number, end: number) => void;
 }
 
@@ -121,20 +141,34 @@ let probe: Probe;
 
 const ProbeChild: React.FC = () => {
   const { isPlaying } = useIsPlaying();
-  const { play, setSelection } = usePlaybackControls();
+  const { play, pause, stop, playAnnotation, setSelection } = usePlaybackControls();
   const { isReady } = useTimeline();
+  const { currentTime } = useCurrentTime();
   probe = {
     isPlaying,
     isReady,
+    currentTime,
     play,
+    pause,
+    stop,
+    playAnnotation,
     setSelection,
   };
   return null;
 };
 
-function mountProvider(adapter: FakeAdapter, tracks: ClipTrack[]) {
+function mountProvider(
+  adapter: FakeAdapter,
+  tracks: ClipTrack[],
+  annotationStore?: AnnotationStore
+) {
   return render(
-    <TestProvider tracks={tracks} sampleRate={SAMPLE_RATE} createAdapter={() => adapter}>
+    <TestProvider
+      tracks={tracks}
+      sampleRate={SAMPLE_RATE}
+      createAdapter={() => adapter}
+      annotationStore={annotationStore}
+    >
       <ProbeChild />
     </TestProvider>
   );
@@ -183,6 +217,84 @@ describe('engine-initiated stop mirror (final-review CRITICAL 1, #608 follow-up)
     // The adapter clock never advanced past the bound — proves this stop was
     // NOT caught by the rAF loop's own end-time detection.
     expect(adapter.getCurrentTime()).toBeLessThan(1.5);
+  });
+
+  it('returns a resumed annotation play to the annotation start when the engine ends it (#851)', async () => {
+    const adapter = createFakeAdapter();
+    const z = { id: 'z', start: 0.5, end: 1.5, lines: ['z'] };
+    mountProvider(
+      adapter,
+      [makeTrack('track-a', [makeClip(0, 10, 'clip-a')])],
+      createAnnotationStore([z])
+    );
+    await waitFor(() => expect(probe.isReady).toBe(true));
+    await act(async () => {
+      probe.playAnnotation(z);
+      await flushEngineMicrotask();
+    });
+    act(() => adapter.setNow(1));
+    act(() => probe.pause());
+    // Resumed: still the play of z, now from 1 s. The engine ends it, and
+    // rewinds to 1 s, where ITS play began.
+    await act(async () => {
+      await probe.play();
+    });
+    expect(probe.isPlaying).toBe(true);
+    await act(async () => {
+      adapter.triggerPlaybackEnded();
+      await flushEngineMicrotask();
+    });
+    await waitFor(() => expect(probe.isPlaying).toBe(false));
+    // Where the play began, as the frame loop's end puts it.
+    expect(probe.currentTime).toBe(0.5);
+    expect(adapter.getCurrentTime()).toBe(0.5);
+  });
+
+  it('a restart whose engine stop throws ends as a refused play, and the mirror listens again', async () => {
+    const adapter = createFakeAdapter();
+    mountProvider(adapter, [makeTrack('track-a', [makeClip(0, 10, 'clip-a')])]);
+    await waitFor(() => expect(probe.isReady).toBe(true));
+    await act(async () => {
+      await probe.play(0);
+    });
+    expect(probe.isPlaying).toBe(true);
+
+    adapter.failNextStop();
+    await act(async () => {
+      await probe.play(1);
+    });
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.currentTime).toBe(1);
+    expect(console.warn).toHaveBeenCalledWith(
+      '[waveform-playlist] Playback failed to start:',
+      expect.any(Error)
+    );
+
+    // Stop reaches the mirror, which moves the engine to where the refused
+    // play began (the engine's own play began at 0).
+    act(() => probe.stop());
+    expect(probe.currentTime).toBe(1);
+    expect(adapter.getCurrentTime()).toBe(1);
+  });
+
+  it('a selection made while playing whose engine stop throws ends as a refused play', async () => {
+    const adapter = createFakeAdapter();
+    mountProvider(adapter, [makeTrack('track-a', [makeClip(0, 10, 'clip-a')])]);
+    await waitFor(() => expect(probe.isReady).toBe(true));
+    await act(async () => {
+      await probe.play(0);
+    });
+    const play = vi.spyOn(adapter, 'play');
+    adapter.failNextStop();
+    act(() => probe.setSelection(2, 3));
+    // Refused: the engine is not started again.
+    expect(play).not.toHaveBeenCalled();
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.currentTime).toBe(2);
+    // Stop returns to the refused selection play's start, not the replaced play's.
+    act(() => probe.stop());
+    expect(probe.currentTime).toBe(2);
+    expect(adapter.getCurrentTime()).toBe(2);
   });
 
   it('does not wedge isPlaying=false when a provider-initiated restart races the mirror', async () => {

@@ -231,14 +231,6 @@ export interface WebAudioProviderProps {
    *  given it when it is built (an adapter from `createAdapter` through its
    *  `setSoundFontCache` method, if it has one) and when it changes. */
   soundFontCache?: SoundFontCache;
-  /** Disable the automatic stop when the cursor reaches the end of the
-   *  longest track — the transport rolls until an explicit stop/pause
-   *  (DAW-style). The multitrack view then draws the timeline as wide as its
-   *  container, as `<WaveformViewOptions fillViewport>` does. Recording
-   *  sessions suppress the auto-stop automatically, so most recording UIs
-   *  don't need this. A provider option, not a view option: the animation
-   *  loop and `seekTo` follow it. */
-  indefinitePlayback?: boolean;
   /** Requested AudioContext sample rate, default Tone.js adapter only: passed to
    *  playout's `configureGlobalContext`, which keeps an existing context's rate
    *  and which Tone.js 15.1.22 ignores (warning when the rates differ). The provider uses the
@@ -290,7 +282,6 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   onReady,
   onError,
   soundFontCache,
-  indefinitePlayback = false,
   sampleRate: sampleRateProp,
   createAdapter,
   children,
@@ -352,8 +343,6 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
 
   // Refs
   // Ref for animation loop access (avoids adding the prop to useCallback deps)
-  const indefinitePlaybackRef = useRef(indefinitePlayback);
-  indefinitePlaybackRef.current = indefinitePlayback;
   const isPlayingRef = useRef<boolean>(false);
   isPlayingRef.current = isPlaying;
   const playStartPositionRef = useRef<number>(0);
@@ -532,14 +521,6 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     placeholderSampleRate: isSampleRateKnown ? sampleRate : null,
   });
   const { tracks, duration } = view;
-  // The animation loop and `seekTo` read the timeline end from here, so that
-  // neither changes identity when it moves: `seekTo` and `play` are in the
-  // controls value, which must not follow `duration` (#767). Written during
-  // render, like `isPlayingRef`, so that a child that calls `seekTo` from a
-  // layout effect of the same commit already gets the new end.
-  const durationRef = useRef(duration);
-  durationRef.current = duration;
-
   const { isReady, refusePlayBeforeFirstReady } = useReadyOnce({
     isEngineAttached,
     arrangement,
@@ -561,7 +542,6 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // through the arrangement, engine or not.
   const [dragGuard] = useState(createDragGuard);
   const editing = useArrangementEditing(arrangement, dragGuard);
-  const { recordingActiveRef } = editing;
 
   // Cross-hook concern: reads selection refs to set loop region
   const setLoopRegionFromSelection = useCallback(() => {
@@ -646,23 +626,24 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // EditorEngine self-stops when a bounded play(start, end) completes on
   // an adapter that reports onPlaybackEnded (Tone) — see engine CLAUDE.md
   // "onPlaybackEnded hook". That self-stop rewinds the engine's own current
-  // time to playStartPosition BEFORE the rAF loop's own end-of-playback
+  // time to its playStartPosition BEFORE the rAF loop's own end-of-playback
   // checks (below) can observe it, so the loop's `time >= playbackEndTimeRef`
-  // / `time >= duration` comparisons never fire — React isPlaying stays
-  // true and the loop spins forever at the rewound position. Mirroring the
-  // engine's 'stop' event makes React authoritative-from-engine for ANY
-  // engine-initiated stop, closing that race. The engine already rewound
-  // its own time (`_currentTime = _playStartPosition`) — we only mirror
-  // that into React's refs/state, we never seek() again here.
+  // comparison never fires — React isPlaying would stay true and the loop
+  // spin forever at the rewound position. Mirroring the engine's 'stop'
+  // event makes React follow ANY engine-initiated stop, closing that race.
+  // The mirror rests the cursor at `playStartPositionRef`, where the play
+  // began, and seeks the engine there: the engine rewound to where ITS play
+  // began, which for a play resumed part-way (the selection, an annotation
+  // paused and resumed) is the resume point (#851).
   //
   // Suppressed via suppressEngineStopMirrorRef around provider-initiated
   // engine.stop() calls that immediately seek/restart playback (play(),
   // setSelection, reschedulePlayback) — those already set the correct target
   // position themselves; an unguarded mirror would clobber it mid-transition
   // with the pre-restart position. Stop paths that terminate playback
-  // (stop(), the rAF loop's own annotation/selection/duration-end branches)
+  // (stop(), the rAF loop's own annotation-end and bounded-end branches)
   // don't need suppression: they either write the identical value the
-  // mirror would (both read _playStartPosition), or run their own
+  // mirror would (all read playStartPositionRef), or run their own
   // setCurrentTimeRefs call synchronously right after this listener, which —
   // as plain refs, not batched state — simply overwrites the mirror's write
   // with no other code observing the transient value in between.
@@ -671,14 +652,13 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       if (suppressEngineStopMirrorRef.current) return;
       setIsPlaying(false);
       stopAnimationFrameLoop();
-      // The engine rewound to where its play began. For the selection,
-      // return to the selection start instead (see play()): a play that
-      // resumed part-way must not leave the cursor inside the selection.
-      let stoppedAt = engine.getCurrentTime();
-      if (isSelectionPlayRef.current) {
-        stoppedAt = playStartPositionRef.current;
-        engine.seek(stoppedAt);
-      }
+      // A play that ends by itself returns the cursor to where it began, as
+      // the loop's own end does (#851). Not the engine's position: the engine
+      // rewound to where ITS play began, which for a play resumed part-way
+      // (the selection, an annotation paused and resumed) is the resume
+      // point, so the engine is moved to the same place.
+      const stoppedAt = playStartPositionRef.current;
+      engine.seek(stoppedAt);
       setCurrentTimeRefs(stoppedAt);
       setCurrentTime(stoppedAt);
       annotationPlaybackStopped();
@@ -760,8 +740,10 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
         return;
       }
 
-      // Automatic scroll: the shared visual time, so it lines up with the playhead.
-      if (isAutomaticScrollRef.current && scrollContainerRef.current && durationRef.current > 0) {
+      // Automatic scroll: the shared visual time, so it lines up with the
+      // playhead. Also on an empty timeline (a first take): the view is drawn
+      // ahead of the playhead whatever the audio's length (#851).
+      if (isAutomaticScrollRef.current && scrollContainerRef.current) {
         centrePlayhead(scrollContainerRef.current, visualTime, sr, spp);
       }
 
@@ -772,14 +754,11 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
           engineRef.current.stop();
         }
         setIsPlaying(false);
-        // The selection finishing returns the cursor to the selection's start,
-        // the same as when the engine ends the play itself (see the stop
-        // mirror): which of the two notices the end first is a race on the
-        // Tone path, and they must not disagree. Other bounded plays leave the
-        // cursor at their end.
-        const endCursor = isSelectionPlayRef.current
-          ? playStartPositionRef.current
-          : playbackEndTimeRef.current;
+        // A play that ends by itself returns the cursor to where it began (the
+        // selection's start for the selection), the same as when the engine
+        // ends the play itself (see the stop mirror): which of the two notices
+        // the end first is a race on the Tone path, and they must not disagree.
+        const endCursor = playStartPositionRef.current;
         setCurrentTimeRefs(endCursor);
         setCurrentTime(endCursor);
         playbackEndTimeRef.current = null; // Clear the end time
@@ -791,28 +770,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       // Transport.seconds auto-wraps at loop boundaries, so getPlaybackTime() returns
       // the correct position without manual detection here.
 
-      // Auto-stop at the end of the timeline (player-style default), unless:
-      // - indefinitePlayback: the transport rolls until an explicit
-      //   stop/pause (DAW-style, matching dawcore's indefinite-playback), or
-      // - a recording session is active: overdub playback must run past the
-      //   end of existing material (#589/#590).
-      // Explicit ends (selection playback, annotation boundaries) are
-      // handled above regardless.
-      if (
-        time >= durationRef.current &&
-        !indefinitePlaybackRef.current &&
-        !recordingActiveRef.current
-      ) {
-        // Stop playback - inline to avoid circular dependency
-        if (engineRef.current) {
-          engineRef.current.stop();
-        }
-        setIsPlaying(false);
-        setCurrentTimeRefs(playStartPositionRef.current);
-        setCurrentTime(playStartPositionRef.current);
-        annotationPlaybackStopped();
-        return;
-      }
+      // No stop at the end of the audio: playback rolls on until Stop (#851).
       startAnimationFrameLoop(updateTime);
     };
     startAnimationFrameLoop(updateTime);
@@ -834,16 +792,48 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     scrollContainerRef,
     runFrameCallbacks,
     engineRef,
-    recordingActiveRef,
   ]);
 
   const stopAnimationLoop = stopAnimationFrameLoop;
 
+  // Stops the engine for an immediate restart, without the stop mirror
+  // (`mirrorEngineStop`). The flag is reset in `finally`: a stop that throws
+  // (an adapter's stop or seek) would otherwise leave the mirror off for
+  // every later stop. The throw goes on to the caller, which ends the play as
+  // a refused one (`endRefusedPlay`).
+  const stopEngineForRestart = useCallback((engine: EditorEngine) => {
+    suppressEngineStopMirrorRef.current = true;
+    try {
+      engine.stop();
+    } finally {
+      suppressEngineStopMirrorRef.current = false;
+    }
+  }, []);
+
+  // A play the engine refused to start (its adapter threw): nothing plays,
+  // so nothing may still say it does. The transport shows stopped at once
+  // (also to a second call in the same tick: `isPlayingRef` is otherwise
+  // written only during render), the cursor state agrees with the time refs
+  // the play already moved, and no end or annotation of that play is kept
+  // (#827, #870).
+  const endRefusedPlay = useCallback(
+    (err: unknown, position: number) => {
+      console.warn('[waveform-playlist] Playback failed to start:', err);
+      isPlayingRef.current = false;
+      setIsPlaying(false);
+      stopAnimationLoop();
+      playbackEndTimeRef.current = null;
+      isSelectionPlayRef.current = false;
+      setCurrentTime(position);
+      annotationPlaybackStopped();
+    },
+    [stopAnimationLoop, annotationPlaybackStopped]
+  );
+
   // Two jobs, during playback only:
   //  - restart the animation loop when playback starts and if its closure
   //    changes, so the running loop always has current values (its
-  //    dependencies are stable today; the timeline end is read from
-  //    `durationRef`, so a duration change does not restart it);
+  //    dependencies are stable today);
   //  - when continuous play is switched ON, reschedule the audio without an end,
   //    so it runs past the annotation it was bounded to.
   // The reschedule is tied to that false -> true transition, not to the current
@@ -868,9 +858,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
           // Stop current playout (which may have duration limit + pause callback).
           // Suppressed: this immediately restarts playback below — see
           // suppressEngineStopMirrorRef declaration.
-          suppressEngineStopMirrorRef.current = true;
-          engineRef.current.stop();
-          suppressEngineStopMirrorRef.current = false;
+          stopEngineForRestart(engineRef.current);
           stopAnimationLoop();
 
           const timeNow = getAudioContextTime();
@@ -898,12 +886,9 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       }
     };
 
-    reschedulePlayback().catch((err) => {
-      console.warn('[waveform-playlist] Failed to reschedule playback:', err);
-      setIsPlaying(false);
-      stopAnimationLoop();
-      annotationPlaybackStopped();
-    });
+    // A refused restart (its stop or its play threw) ends as a refused play,
+    // where it would have restarted (#870).
+    reschedulePlayback().catch((err) => endRefusedPlay(err, currentTimeRef.current));
   }, [
     continuousPlay,
     isPlaying,
@@ -914,60 +899,72 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     annotationLookup,
     getAnnotations,
     playEndsWithAnnotationRef,
-    annotationPlaybackStopped,
     engineRef,
+    stopEngineForRestart,
+    endRefusedPlay,
   ]);
 
   // Start a play that waited for an engine: playback a rebuild interrupted, or a
   // play() asked for while one was being built (#675). Runs when a freshly
   // built engine is assigned (and when play() asks for another run).
   useEffect(() => {
+    // engineRef is null while a rebuild is in flight — the pending play
+    // stays queued until the run triggered by engineEpoch.
+    const engine = engineRef.current;
+    const request = pendingResumeRef.current;
+    if (!request || !engine) return;
+    // Set once the request is taken off the slot, just before engine.play().
+    let started = false;
+
     const resumePlayback = async () => {
-      // engineRef is null while a rebuild is in flight — the pending play
-      // stays queued until the run triggered by engineEpoch.
-      const engine = engineRef.current;
-      const request = pendingResumeRef.current;
-      if (request && engine) {
-        if (!audioInitializedRef.current) {
-          // The request STAYS in the slot across this await, so whatever
-          // happens meanwhile is unambiguous: stop()/pause()/a newer play()
-          // replace or clear it, and if the engine is replaced, the new
-          // engine's own run of this effect finds it still waiting.
-          await engine.init();
-          if (engineRef.current !== engine || pendingResumeRef.current !== request) {
-            return;
-          }
-          audioInitializedRef.current = true;
+      if (!audioInitializedRef.current) {
+        // The request STAYS in the slot across this await, so whatever
+        // happens meanwhile is unambiguous: stop()/pause()/a newer play()
+        // replace or clear it, and if the engine is replaced, the new
+        // engine's own run of this effect finds it still waiting.
+        await engine.init();
+        if (engineRef.current !== engine || pendingResumeRef.current !== request) {
+          return;
         }
-
-        // Read the request only now: setSelection may have re-pointed it (in
-        // place, keeping its identity) while init() was pending.
-        const { position, endTime } = request;
-        playbackStartTimeRef.current = getAudioContextTime();
-        audioStartPositionRef.current = position;
-
-        pendingResumeRef.current = null;
-        engine.play(position, endTime);
-        setIsPlaying(true);
-        startAnimationLoop();
+        audioInitializedRef.current = true;
       }
+
+      // Read the request only now: setSelection may have re-pointed it (in
+      // place, keeping its identity) while init() was pending.
+      const { position, endTime } = request;
+      playbackStartTimeRef.current = getAudioContextTime();
+      audioStartPositionRef.current = position;
+
+      pendingResumeRef.current = null;
+      started = true;
+      engine.play(position, endTime);
+      setIsPlaying(true);
+      startAnimationLoop();
     };
 
     resumePlayback().catch((err) => {
-      console.warn('[waveform-playlist] Failed to resume playback on the new engine:', err);
-      setIsPlaying(false);
-      stopAnimationLoop();
-      annotationPlaybackStopped();
+      // A refusal is this request's only while it is still the one waiting
+      // (or was just started) on the current engine: after a Stop, a newer
+      // play or a newer engine took over, the refusal changes nothing.
+      const ours =
+        engineRef.current === engine && (started || pendingResumeRef.current === request);
+      if (!ours) {
+        console.warn('[waveform-playlist] Playback failed to start on a replaced request:', err);
+        return;
+      }
+      // Ended as a refused play (#870), and taken off the slot: left there,
+      // the next rebuild would start it with no Play pressed.
+      pendingResumeRef.current = null;
+      endRefusedPlay(err, request.position);
     });
   }, [
     engineEpoch,
     startAnimationLoop,
-    stopAnimationLoop,
     getAudioContextTime,
     engineRef,
     pendingResumeRef,
     audioInitializedRef,
-    annotationPlaybackStopped,
+    endRefusedPlay,
   ]);
 
   // Playback controls
@@ -983,6 +980,11 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       // queued (#812): no ref, no request id, no pending resume is touched.
       if (refusePlayBeforeFirstReady()) return;
       const actualStartTime = startTime ?? currentTimeRef.current;
+      // A start that is not a finite time, or a length that leaves the end
+      // NaN, plays nothing and changes nothing (#954). The computed values
+      // are tested: from plain JavaScript an argument can be anything.
+      if (!Number.isFinite(actualStartTime)) return;
+      if (playDuration !== undefined && Number.isNaN(actualStartTime + playDuration)) return;
       // An open-ended play from the cursor (the Play button, Space, `play()`)
       // while a play of an annotation is paused carries on with that play:
       // it still ends at the annotation's end (maintainer, #1080). A Stop, a
@@ -1064,9 +1066,12 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       // preventing the cursor flash.
       // Suppressed: seek()+play() below immediately re-establish the correct
       // position — see suppressEngineStopMirrorRef declaration.
-      suppressEngineStopMirrorRef.current = true;
-      engine.stop();
-      suppressEngineStopMirrorRef.current = false;
+      try {
+        stopEngineForRestart(engine);
+      } catch (err) {
+        endRefusedPlay(err, actualStartTime);
+        return;
+      }
       engine.seek(actualStartTime);
       stopAnimationLoop();
 
@@ -1085,11 +1090,26 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       // Ensure AudioContext is resumed (requires user gesture, no-op after first call).
       // Guarded by ref so subsequent plays skip the await entirely.
       if (!audioInitializedRef.current) {
-        await engine.init();
+        // A refused init() is judged as a finished one is, below: an obsolete
+        // request ends with a warning only, one whose engine was replaced goes to
+        // the replacement (a disposed engine may refuse for that reason
+        // alone), and only then is it this play's refusal.
+        let initError: { cause: unknown } | null = null;
+        try {
+          await engine.init();
+        } catch (err) {
+          initError = { cause: err };
+        }
         if (playRequestIdRef.current !== requestId) {
           // stop(), pause() or a newer play() happened while init() was
           // pending. This request is obsolete — starting it now would play
           // after the user's Stop, or over their newer request.
+          if (initError) {
+            console.warn(
+              '[waveform-playlist] Playback failed to start on a replaced request:',
+              initError.cause
+            );
+          }
           return;
         }
         if (engineRef.current !== engine) {
@@ -1106,31 +1126,31 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
           }
           return;
         }
+        if (initError) {
+          endRefusedPlay(initError.cause, actualStartTime);
+          return;
+        }
         audioInitializedRef.current = true;
       }
 
       try {
         engine.play(actualStartTime, endTime);
       } catch (err) {
-        console.warn('[waveform-playlist] Playback failed to start:', err);
-        // The play never started, so the UI must not keep saying it is
-        // playing. The engine.stop() above is suppressed (the mirror would
-        // otherwise clear the flag before the seek that follows it), so
-        // nothing else turns isPlaying off on this path: a restart that
-        // throws — a seek or an annotation click while playing — would
-        // leave the transport showing playback that is not running (#827).
-        setIsPlaying(false);
-        stopAnimationLoop();
-        annotationPlaybackStopped();
+        // The engine.stop() above is suppressed (the mirror would otherwise
+        // clear the flag before the seek that follows it), so nothing else
+        // turns isPlaying off on this path: a restart that throws — a seek
+        // or an annotation click while playing — would leave the transport
+        // showing playback that is not running (#827).
+        endRefusedPlay(err, actualStartTime);
         return;
       }
       setIsPlaying(true);
       startAnimationLoop();
     },
     [
+      stopEngineForRestart,
       playEndsWithAnnotationRef,
       annotationPlayPausedRef,
-      annotationPlaybackStopped,
       continuousPlayRef,
       annotationLookup,
       getAnnotations,
@@ -1146,6 +1166,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       audioInitializedRef,
       bumpEngineEpoch,
       refusePlayBeforeFirstReady,
+      endRefusedPlay,
     ]
   );
 
@@ -1200,10 +1221,10 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
 
     // No engine while a rebuild is in flight — the UI state still resets
     // (see pause()).
+    // The engine's 'stop' reaches the stop mirror, which moves the engine to
+    // where the play began (the engine itself rewinds to where ITS play
+    // began: the resume point for a play resumed part-way).
     engineRef.current?.stop();
-    // The engine rewinds to where ITS play began; for a selection resumed
-    // part-way that is not the selection start. Keep the two in step.
-    if (isSelectionPlayRef.current) engineRef.current?.seek(playStartPositionRef.current);
     setIsPlaying(false);
     stopAnimationLoop();
 
@@ -1223,15 +1244,12 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // Seek to a specific time - works whether playing or stopped
   const seekTo = useCallback(
     (time: number) => {
-      // Clamp to the audio. Where the transport may run past its end (an
-      // `indefinitePlayback` provider, a recording session) a finite time
-      // past the end is a valid position: Skip Backward from 30 s over 10 s
-      // of material must land at 25 s, not at 10 s. An infinite one
-      // (Fast Forward) still means the end of the audio.
-      const pastEndAllowed =
-        Number.isFinite(time) && (indefinitePlaybackRef.current || recordingActiveRef.current);
-      const upperLimit = pastEndAllowed ? Infinity : durationRef.current;
-      const clampedTime = Math.max(0, Math.min(time, upperLimit));
+      // The timeline has no end (#851): any finite time from 0 on is a
+      // position, past the audio included. A time that is not a finite
+      // number (NaN, an infinity, or `undefined` from plain JavaScript)
+      // changes nothing, as `<daw-editor>.seekTo` (#954).
+      if (!Number.isFinite(time)) return;
+      const clampedTime = Math.max(0, time);
 
       // Update the current time state
       setCurrentTimeRefs(clampedTime);
@@ -1248,7 +1266,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
         play(clampedTime);
       }
     },
-    [play, setCurrentTimeRefs, recordingActiveRef, annotationPlayPausedRef]
+    [play, setCurrentTimeRefs, annotationPlayPausedRef]
   );
 
   // Selection — wraps hook setter with playback side-effects (provider concern).
@@ -1320,21 +1338,32 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
         // position — see suppressEngineStopMirrorRef declaration. Unguarded,
         // the mirror would also flip isPlaying to false with nothing here to
         // set it back true (isPlaying was already true on entry to this branch).
-        suppressEngineStopMirrorRef.current = true;
-        engineRef.current.stop();
-        suppressEngineStopMirrorRef.current = false;
-        engineRef.current.seek(start);
+        // The new play's start first: a refused stop or play ends it, and a
+        // later Stop returns to where it began, not to the play it replaced.
         replaceBoundedPlay();
+        try {
+          stopEngineForRestart(engineRef.current);
+        } catch (err) {
+          endRefusedPlay(err, start);
+          return;
+        }
+        engineRef.current.seek(start);
         // This is a new play: say when and where it started, as `play()` does.
         // `useEngineRefs()` hands these two to consumers (a custom readout or
         // playhead), and until 2026-11 they kept describing the play this one
         // replaced.
         playbackStartTimeRef.current = getAudioContextTime();
         audioStartPositionRef.current = start;
-        engineRef.current.play(start, endTime);
+        try {
+          engineRef.current.play(start, endTime);
+        } catch (err) {
+          // The stop above is suppressed, as in startPlay (#870).
+          endRefusedPlay(err, start);
+        }
       }
     },
     [
+      stopEngineForRestart,
       setSelectionEngine,
       annotationPlayPausedRef,
       setCurrentTimeRefs,
@@ -1343,6 +1372,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       getAudioContextTime,
       engineRef,
       pendingResumeRef,
+      endRefusedPlay,
     ]
   );
 
@@ -1558,9 +1588,8 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     () => ({
       sampleRate,
       mono,
-      indefinitePlayback,
     }),
-    [sampleRate, mono, indefinitePlayback]
+    [sampleRate, mono]
   );
 
   const settingsValue: DisplaySettingsContextValue = useMemo(

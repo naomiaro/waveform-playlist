@@ -28,12 +28,6 @@ export interface WaveformViewOptionsValue {
   roundedBars?: boolean;
   /** Width in pixels of the playhead line. Default: `barWidth + barGap` */
   progressBarWidth?: number;
-  /**
-   * Draw the timeline at least as wide as its scroll container when the audio
-   * is shorter. `WaveformRoot` only: a MediaElement timeline is as long as
-   * its audio. Default: false
-   */
-  fillViewport?: boolean;
 }
 
 export interface WaveformViewOptionsProps extends WaveformViewOptionsValue {
@@ -64,7 +58,6 @@ export const WaveformViewOptions: React.FC<WaveformViewOptionsProps> = ({
   barGap: ownBarGap,
   roundedBars: ownRoundedBars,
   progressBarWidth: ownProgressBarWidth,
-  fillViewport: ownFillViewport,
 }) => {
   const above = use(WaveformViewOptionsContext);
   const waveHeight = ownWaveHeight ?? above.waveHeight;
@@ -72,12 +65,11 @@ export const WaveformViewOptions: React.FC<WaveformViewOptionsProps> = ({
   const barGap = ownBarGap ?? above.barGap;
   const roundedBars = ownRoundedBars ?? above.roundedBars;
   const progressBarWidth = ownProgressBarWidth ?? above.progressBarWidth;
-  const fillViewport = ownFillViewport ?? above.fillViewport;
-  // Memoized on the six values: the component that renders this usually
+  // Memoized on the five values: the component that renders this usually
   // holds the tracks and renders whenever they change.
   const value = useMemo<WaveformViewOptionsValue>(
-    () => ({ waveHeight, barWidth, barGap, roundedBars, progressBarWidth, fillViewport }),
-    [waveHeight, barWidth, barGap, roundedBars, progressBarWidth, fillViewport]
+    () => ({ waveHeight, barWidth, barGap, roundedBars, progressBarWidth }),
+    [waveHeight, barWidth, barGap, roundedBars, progressBarWidth]
   );
   return <WaveformViewOptionsContext value={value}>{children}</WaveformViewOptionsContext>;
 };
@@ -89,7 +81,6 @@ export interface ResolvedViewOptions {
   barGap: number;
   roundedBars: boolean;
   progressBarWidth: number;
-  fillViewport: boolean;
 }
 
 const isPositive = (value: number) => value > 0;
@@ -111,7 +102,6 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
   let barWidth = options.barWidth ?? DEFAULT_BAR_WIDTH;
   let barGap = options.barGap ?? DEFAULT_BAR_GAP;
   const roundedBars = options.roundedBars ?? false;
-  const fillViewport = options.fillViewport ?? false;
 
   if (!isPositive(waveHeight)) {
     try {
@@ -185,5 +175,5 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
 
   // A new object on every call: the roots read its fields, and the frame
   // memoizes what it publishes on those values, so nothing follows its identity.
-  return { waveHeight, barWidth, barGap, roundedBars, progressBarWidth, fillViewport };
+  return { waveHeight, barWidth, barGap, roundedBars, progressBarWidth };
 }

@@ -702,13 +702,14 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
       expect(boxProps.n1.editable).toBe(true);
     });
 
-    it('wires the edge drag itself: preview, real sample rate, drawn length, link endpoints', async () => {
+    it('wires the edge drag itself: preview, real sample rate, edge end, link endpoints', async () => {
       await mount(kind, view(kind, <WaveformAnnotationBoxes />), {
         annotationList: { annotations: ANNOTATIONS, linkEndpoints: true },
       });
       expect(lastDrag().preview).toBe(probe.controls.annotationPreview);
       expect(lastDrag().sampleRate).toBe(SAMPLE_RATE);
-      expect(lastDrag().duration).toBe(SECONDS);
+      // No end under the multitrack root (#851); the audio's under MediaElement.
+      expect(lastDrag().duration).toBe(kind === 'WebAudioProvider' ? Infinity : SECONDS);
       expect(lastDrag().linkEndpoints).toBe(true);
       expect(lastDrag().store).toBe(probe.controls.annotationStore);
       act(() => probe.controls.setLinkEndpoints(false));
@@ -852,21 +853,21 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
   }
 );
 
-describe('how far the edge of an annotation can be dragged (#686)', () => {
-  it('to the end of the drawn timeline, also where that is past the audio', async () => {
-    // Four seconds of audio in a timeline drawn 60 s long (a view that fills
-    // its container, a take being recorded): given through the extent.
+describe('how far the edge of an annotation can be dragged (#686, #851)', () => {
+  it('to the edge end the root publishes, not to the drawn length', async () => {
     await mount(
       'WebAudioProvider',
-      <WaveformExtentContext value={{ displayDuration: 60, tracksFullWidth: 3000 }}>
+      <WaveformExtentContext
+        value={{ displayDuration: 60, tracksFullWidth: 3000, annotationEdgeEnd: 40 }}
+      >
         <WaveformAnnotationBoxes />
       </WaveformExtentContext>
     );
     expect(lastWrapper().width).toBe(3000);
-    expect(lastDrag().duration).toBe(60);
+    expect(lastDrag().duration).toBe(40);
   });
 
-  it('multitrack, no audio: over the 60 s that an empty timeline is drawn', async () => {
+  it('multitrack, no audio: no end, over the 60 s that an empty timeline is drawn', async () => {
     const { container } = await mount(
       'WebAudioProvider',
       view('WebAudioProvider', <WaveformAnnotationBoxes />),
@@ -875,7 +876,7 @@ describe('how far the edge of an annotation can be dragged (#686)', () => {
     expect(container.querySelectorAll('[data-box]')).toHaveLength(3);
     expect(lastWrapper().width).toBe(60 * 50);
     // Not 0, which would collapse every dragged edge.
-    expect(lastDrag().duration).toBe(60);
+    expect(lastDrag().duration).toBe(Infinity);
   });
 });
 
@@ -901,6 +902,20 @@ describe('the annotation shortcuts read the options of the provider (#686)', () 
     const unlinked = onStoreChange.mock.lastCall![0] as AnnotationData[];
     expect(unlinked[0].end).toBeCloseTo(0.98, 5);
     expect(unlinked[1].start).toBeCloseTo(0.99, 5);
+  });
+
+  it('Shift+} moves an end past the end of the audio: the multitrack timeline has none (#851)', async () => {
+    const onStoreChange = vi.fn();
+    await mount('WebAudioProvider', <KeyboardShortcuts annotations />, {
+      annotationList: {
+        annotations: [...ANNOTATIONS, { id: 'n4', start: 3, end: SECONDS, lines: ['four'] }],
+      },
+      onStoreChange,
+    });
+    act(() => probe.controls.setActiveAnnotationId('n4'));
+    fireEvent.keyDown(window, { key: '}', shiftKey: true });
+    const moved = onStoreChange.mock.lastCall![0] as AnnotationData[];
+    expect(moved[3].end).toBeCloseTo(SECONDS + 0.01, 5);
   });
 });
 

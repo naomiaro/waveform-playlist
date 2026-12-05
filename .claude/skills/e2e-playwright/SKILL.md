@@ -74,6 +74,8 @@ For measuring a page from an ad-hoc script or an MCP browser (render counts, aud
 
 ## Assertions that do not flake
 
+- **A scroll-range test also asserts the scroll position stayed.** When content grows or shrinks around a scroll, the browser clamps `scrollLeft` to the new range without an event a test sees: after scrolling to the end, assert both the new width and that `scrollLeft` is what was set (`e2e/dawcore-endless-timeline.spec.ts`).
+
 - **A test that "a change redraws the editor" needs an editor that has stopped rendering.** While `<daw-editor>` is still rendering for loading, that render draws the change, and the test passes against source in which nothing redraws on it. Wait for the tracks to enter and the sources to settle (`dawcore-loading.spec.ts`), then until the editor's `update` has not run for 300 ms (`waitForQuietEditor` in `e2e/dawcore-annotation-lane-height.spec.ts`), and run the spec against the old source to see it fail.
 - **An element a test appends to `<body>` on a dawcore example page moves while tracks load.** `multiclip.html`'s `#log` sits below the editor and grows with each event; under 8 workers it pushes an appended element 14–94 px between `boundingBox()` and `mouse.down()`, and the press hits a `DIV`. Give such an element `position: fixed`. To judge a flake: `--repeat-each=30 --workers=8` on both commits (a serial run hides it), and log the pointerdown's `composedPath()[0]` before blaming the code.
 - Always `await expect(locator).toBeVisible()` before `boundingBox()` — returns null if element isn't laid out

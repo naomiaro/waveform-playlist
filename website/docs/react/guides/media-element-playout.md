@@ -245,7 +245,7 @@ The key insight: `Tone.Gain.input` is a native `GainNode`, so `outputNode.connec
 The controls follow the same rules as `WebAudioProvider`'s:
 
 - `stop()`, the audio reaching its end, and a play of an annotation reaching that annotation's end with continuous play off all return the cursor to where playback started. `seekTo(0)` rewinds.
-- `play(start, duration)` plays a range and stops; the cursor rests at the end of the range. No annotation cuts it short, selected or not.
+- `play(start, duration)` plays a range and stops; the cursor returns to where the range began, as under `WebAudioProvider`. No annotation cuts it short, selected or not.
 - Only a play of an annotation ends at an annotation's end, and only with continuous play off: `playAnnotation(annotation)`, which is what a click on a box or a list row calls. Paused and resumed from the cursor (`play()`; the Play button and Space when no range is highlighted, since they play a highlighted range instead), it is still that play and ends at the annotation's end; a play from another position (`play(start)`) is a plain play. A Stop, a `seekTo` or a `setSelection`, during that play or while it is paused, ends the play of the annotation: what plays after it is not cut. Continuous play switched on while it is running takes the end away for the rest of that play.
 - The selected annotation (`activeAnnotationId`) is not changed by playback, by `stop()` or by the audio ending. The playing one (`playingAnnotationId`) follows the playhead, is kept on pause and is `null` once playback stops. New audio (another `source` or `waveformData`) sets both to `null`, and the selected one becomes `null` when its annotation leaves the store; a player replaced for the same audio (the track renamed, for example) stops playback and keeps both, as a pause does.
 - `play()` called before the player exists is queued and starts when the player arrives. Do not wait for `isReady` before enabling Play.
@@ -271,7 +271,7 @@ The controls follow the same rules as `WebAudioProvider`'s:
 | `useAnnotationOptions()` | one of the three annotation options changing value (a toggle, or a field of the `annotationList` prop taking a value the option does not have) | `editable`, `linkEndpoints`, `continuousPlay` |
 | `usePlaybackControls()` | a new `annotationStore` prop, or a track whose waveform data has another sample rate | `play`, `pause`, `stop`, `seekTo`, `setSelection`, `setTimeFormat`, `setAutomaticScroll`, `setScrollContainer`, `scrollContainerRef`, `setContinuousPlay`, `setAnnotationsEditable`, `setLinkEndpoints`, `annotationPreview`, `annotationStore`, `setActiveAnnotationId`, `playAnnotation` |
 | `usePlaybackRefs()` | never | `currentTimeRef` (advances during playback), `visualTimeRef` (the same ref here), `registerFrameCallback`, `unregisterFrameCallback` |
-| `useAudioSettings()` | a provider prop change | `sampleRate` (`mono` and `indefinitePlayback` are always `false` here) |
+| `useAudioSettings()` | a provider prop change | `sampleRate` (`mono` is always `false` here) |
 | `useDisplaySettings()` | the user changing either setting | `timeFormat`, `isAutomaticScroll` |
 | `useZoom()` | a zoom level change | `samplesPerPixel` (`canZoomIn` and `canZoomOut` are always `false` here) |
 | `usePlaybackRate()` | the speed changing | `playbackRate`, `setPlaybackRate` |

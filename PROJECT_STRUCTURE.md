@@ -92,6 +92,7 @@ waveform-playlist/
 - **Used by:** All other packages
 - **Utilities:**
   - `clipTime.ts` — the clip-time grid: `CLIP_TIME_UNITS_PER_SECOND`, `MIN_CLIP_DURATION_SECONDS`, `clipTimeUnits`, `clipTimeSeconds`, `clipEndUnits`, `clipDurationUnits`, and the two derivations of sample counts, `clipTimelineSamples` (a view's or an engine's rate) and `clipSourceSamples` (a buffer's or the peaks' rate)
+  - `endlessTimeline.ts` — `endlessTimelineEnd(reach, visible)`: where a multitrack timeline is drawn to past what it holds, one to two visible widths past the reach (the further of the visible right edge and the playhead), in steps of one visible width. Unit-free (seconds or pixels); both editors draw to the larger of it and what the timeline holds
   - `clipTimeHelpers.ts` — `trackChannelCount`, `clipPixelWidth` (the pixel width of a clip from its samples of the view)
   - `dBUtils.ts` — `dBToNormalized`, `normalizedToDb`, `gainToNormalized` (dB ↔ 0-1 conversions for VU meters)
   - `valueSource.ts` — `ValueSource<T>` (`subscribe` + `getSnapshot`), `createValueSource()`, `MeterLevels`/`MeterSource`, `RecordingProgress`/`RecordingProgressSource`, `silentMeterLevels()` (values that change ~60 times a second and are kept out of UI state)
@@ -391,7 +392,8 @@ interface AudioClip {
   │   ├── AnnotationList.tsx            # The annotation text list (both providers); not a part of a root
   │   ├── MediaElementWaveformRoot.tsx  # Root of the MediaElement view: one row, as long as the audio
   │   ├── waveformFrame.tsx             # What both roots share (internal): parts by place, scrolling frame, layout values, selection drag
-  │   ├── WaveformViewOptions.tsx       # View options (row height, bar style, playhead width, fillViewport): the context the roots resolve them from
+  │   ├── WaveformViewOptions.tsx       # View options (row height, bar style, playhead width): the context the roots resolve them from
+  │   ├── endlessTimeline.tsx           # The multitrack root's endless part (internal): the reach store, useEndlessTimeline, EndlessTimelineTracker (playhead, annotations' end)
   │   ├── MediaElementWaveform.tsx      # Ready-made composition for the MediaElement provider
   │   ├── ContextualControls.tsx        # Context-aware wrappers
   │   └── index.tsx                     # Component exports
@@ -403,7 +405,8 @@ interface AudioClip {
   │   ├── stableTemplate.ts             # Keeps the controls part's children while a new render hands it equal ones
   │   ├── derivePeaks.ts                # Peaks per clip, derived during render
   │   ├── placeholderPeaks.ts           # The drawing record (isPlaceholder) of a clip that is still loading
-  │   └── loadedTracks.ts               # An arrangement's tracks without their loading clips (what the provider publishes as tracks)
+  │   ├── loadedTracks.ts               # An arrangement's tracks without their loading clips (what the provider publishes as tracks)
+  │   └── playbackRateProp.ts           # MediaElementProvider's playbackRate prop: not a finite number above 0 plays at 1, with one warning
   ├── playout/                           # Optional-engine resolution (#510)
   │   ├── resolvePlayoutAdapter.ts       # Dynamic-imports @waveform-playlist/playout + tone
   │   └── resolveMediaElementPlayout.ts  # Dynamic-imports @waveform-playlist/media-element-playout
@@ -801,7 +804,7 @@ WebAudioProvider (Split Contexts for Performance; everything below derived from 
     ├─→ PlaylistControlsContext (stable functions)
     │   └─→ play(), pause(), zoomIn(), setSelection(), etc.
     ├─→ AudioSettingsContext (prop changes)
-    │   └─→ sampleRate, mono, indefinitePlayback
+    │   └─→ sampleRate, mono
     ├─→ DisplaySettingsContext (the user changing a setting)
     │   └─→ timeFormat, isAutomaticScroll
     ├─→ ZoomContext (a zoom)
@@ -879,7 +882,7 @@ Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus 
    - The value never changes
 
 9. **AudioSettingsContext** (`useAudioSettings()`) - What the provider was configured with that a view also reads
-   - `sampleRate`, `mono`, `indefinitePlayback` (the last two always false under the MediaElement provider). Row height, bar style, playhead width and `fillViewport` are `<WaveformViewOptions>`; a root resolves them and publishes them in ui-components' `WaveformViewInfoContext`
+   - `sampleRate`, `mono` (always false under the MediaElement provider). Row height, bar style and playhead width are `<WaveformViewOptions>`; a root resolves them and publishes them in ui-components' `WaveformViewInfoContext`
    - Changes on a prop change, not on a settings click
 
 10. **DisplaySettingsContext** (`useDisplaySettings()`) - The two settings a user toggles
@@ -1070,7 +1073,6 @@ export interface EditorControlsContextValue {
 export interface AudioSettingsContextValue {
   sampleRate: number;
   mono: boolean;
-  indefinitePlayback: boolean;       // Whether playback continues past end of audio
 }
 
 // 4a. The two settings a user toggles

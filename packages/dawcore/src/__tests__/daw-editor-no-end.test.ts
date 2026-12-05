@@ -1,14 +1,7 @@
-// End-of-timeline auto-stop semantics on <daw-editor> (parity with the React
-// provider — issues #589/#590/#593):
-//
-// 1. Default: playback auto-stops when the playhead reaches the end of the
-//    timeline (player style); the engine's stop rewinds to the play-start
-//    position and `daw-stop` fires.
-// 2. `indefinite-playback` opts out — the transport rolls until an explicit
-//    stop/pause (DAW style; previously this attribute was layout-only
-//    because no auto-stop existed at all).
-// 3. An active recording session suppresses the auto-stop so overdub
-//    playback runs past the end of existing material.
+// <daw-editor>'s timeline has no end (#851, as the React provider's):
+// playback rolls past the end of the audio until an explicit stop or pause,
+// and the timeline is drawn ahead of the playhead, a render per step of the
+// endless end (core's `endlessTimelineEnd`), not per frame.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import '../index';
 import type { DawEditorElement } from '../elements/daw-editor';
@@ -44,7 +37,7 @@ function makeMockAdapter() {
   return { adapter, setPosition: (t: number) => (position = t) };
 }
 
-describe('daw-editor end-of-timeline auto-stop', () => {
+describe('daw-editor: no end of the timeline (#851)', () => {
   let editor: DawEditorElement;
   let setPosition: (t: number) => void;
   let rafCallbacks: FrameRequestCallback[];
@@ -93,91 +86,104 @@ describe('daw-editor end-of-timeline auto-stop', () => {
     editor.remove();
   });
 
-  it('auto-stops at the end of the timeline by default and fires daw-stop', async () => {
+  // A play with an end still stops there. With an adapter that does not
+  // report its own end (no onPlaybackEnded, as this mock), the editor stops
+  // it from inside its frame loop.
+  it('a play with an end stops in the frame that passes it, and fires daw-stop', async () => {
     const stops: string[] = [];
     editor.addEventListener('daw-stop', () => stops.push('daw-stop'));
-
-    await editor.play();
-    expect(editor.isPlaying).toBe(true);
-
-    // Inside the timeline: keeps playing.
+    await editor.play(0, 1.5);
     setPosition(1.0);
     stepFrame();
     expect(editor.isPlaying).toBe(true);
-    expect(stops).toHaveLength(0);
-
-    // Past the 2s end: auto-stops, daw-stop fires, cursor back at play start.
-    setPosition(2.1);
+    setPosition(1.6);
     stepFrame();
     expect(editor.isPlaying).toBe(false);
     expect(stops).toHaveLength(1);
-    expect(editor.currentTime).toBe(0);
   });
 
-  it('does not reschedule zombie frames after the in-frame auto-stop', async () => {
-    await editor.play();
-    setPosition(2.1);
+  it('asks for no more frames after the in-frame stop of a play with an end', async () => {
+    await editor.play(0, 1.5);
+    setPosition(1.6);
     stepFrame();
     expect(editor.isPlaying).toBe(false);
     // The stopped loop must not have re-queued itself.
     expect(rafCallbacks).toHaveLength(0);
   });
 
-  it('does not dispatch a trailing daw-timeupdate after daw-stop in the same auto-stop flush', async () => {
-    // The frame that crosses the end-of-timeline boundary calls this.stop()
-    // from inside the playback loop's own getTime() callback (see
-    // playback-animation-controller.ts). stop() synchronously dispatches its
-    // own settle daw-timeupdate as part of daw-stop's flush; the rAF wrapper
-    // must not dispatch a second, stale one for that same frame afterward —
-    // consumers (e.g. the annotation lane/list "playing" highlight) rely on
+  it('dispatches no daw-timeupdate after daw-stop in the frame that stops a play with an end', async () => {
+    // The frame that passes the end calls this.stop() from inside the
+    // playback loop's own getTime() callback (playback-animation-controller.ts).
+    // stop() dispatches its own settle daw-timeupdate as part of daw-stop's
+    // flush; the frame must not dispatch a second, stale one afterwards:
+    // consumers (the annotation lane's and list's "playing" highlight) rely on
     // daw-stop being the last word for this flush.
     const events: string[] = [];
     editor.addEventListener('daw-stop', () => events.push('daw-stop'));
     editor.addEventListener('daw-timeupdate', () => events.push('daw-timeupdate'));
-
-    await editor.play();
-
-    // Inside the timeline: normal per-frame timeupdate, no stop yet.
+    await editor.play(0, 1.5);
     setPosition(1.0);
     stepFrame();
-    expect(events).not.toContain('daw-stop');
-
     events.length = 0;
-
-    // Past the 2s end: triggers the in-frame auto-stop.
-    setPosition(2.1);
+    setPosition(1.6);
     stepFrame();
-
     expect(editor.isPlaying).toBe(false);
     const stopIndex = events.indexOf('daw-stop');
     expect(stopIndex).toBeGreaterThanOrEqual(0);
-    // No daw-timeupdate may follow daw-stop within this flush.
     expect(events.slice(stopIndex + 1)).not.toContain('daw-timeupdate');
   });
 
-  it('indefinite-playback rolls past the end until explicit stop (DAW style)', async () => {
-    editor.setAttribute('indefinite-playback', '');
-    await editor.updateComplete;
+  it('rolls past the end of the audio until an explicit stop; daw-stop fires on the stop', async () => {
+    const stops: string[] = [];
+    editor.addEventListener('daw-stop', () => stops.push('daw-stop'));
 
     await editor.play();
+    setPosition(2.1);
+    stepFrame();
     setPosition(30);
     stepFrame();
-    stepFrame();
     expect(editor.isPlaying).toBe(true);
+    expect(stops).toHaveLength(0);
+    // The loop keeps asking for frames.
+    expect(rafCallbacks.length).toBeGreaterThan(0);
 
     editor.stop();
     expect(editor.isPlaying).toBe(false);
+    expect(stops).toHaveLength(1);
   });
 
-  it('an active recording session suppresses the auto-stop', async () => {
-    // Simulate an in-progress recording session (RecordingController owns the
-    // real getter; the frame check must consult it).
-    Object.defineProperty(editor, 'isRecording', { value: true, configurable: true });
-
+  it('asks for a render when the playhead crosses a step of the endless end, not on every frame', async () => {
+    // 800 px visible at 1024 samples per pixel and 48000 Hz: one step is
+    // 800 px, 17.0667 s. The end starts three widths out (2400 px), two past
+    // the visible right edge, and moves when the playhead passes 1600 px.
+    (editor as unknown as { _viewport: { containerWidth: number } })._viewport.containerWidth = 800;
     await editor.play();
-    setPosition(5);
+    const widthOf = () => (editor as unknown as { _totalWidth: number })._totalWidth;
+    expect(widthOf()).toBe(2400);
+    const requestUpdate = vi.spyOn(editor, 'requestUpdate');
+    const secondsAt = (px: number) => (px * 1024) / 48000;
+
+    setPosition(secondsAt(500));
     stepFrame();
+    setPosition(secondsAt(1500));
     stepFrame();
-    expect(editor.isPlaying).toBe(true);
+    // Still inside the first step past the visible right edge (800 px).
+    expect(requestUpdate).not.toHaveBeenCalled();
+
+    setPosition(secondsAt(1700));
+    stepFrame();
+    expect(requestUpdate).toHaveBeenCalledTimes(1);
+    expect(widthOf()).toBe(3200);
+    editor.stop();
+  });
+
+  it('runs past the resting playhead after a seek past the audio', async () => {
+    (editor as unknown as { _viewport: { containerWidth: number } })._viewport.containerWidth = 800;
+    const widthOf = () => (editor as unknown as { _totalWidth: number })._totalWidth;
+    expect(widthOf()).toBe(2400);
+    const requestUpdate = vi.spyOn(editor, 'requestUpdate');
+    editor.seekTo(40); // 1875 px: floor 2, four widths
+    expect(requestUpdate).toHaveBeenCalled();
+    expect(widthOf()).toBe(3200);
   });
 });

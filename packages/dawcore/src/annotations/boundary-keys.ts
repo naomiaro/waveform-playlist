@@ -41,8 +41,6 @@ interface BoundaryKey {
   isStart: boolean;
   deltaMs: number;
   linkEndpoints: boolean;
-  /** The timeline's end in seconds (`Infinity` for none). */
-  maxSeconds: number;
   /** The editor's tempo; null outside an editor. */
   convert: EdgeConverters | null;
   ppqn: number;
@@ -66,7 +64,6 @@ function mergeWrite(
       draggedEdge: key.isStart ? 'start' : 'end',
       unit,
       convert,
-      maxSeconds: key.maxSeconds,
       origin: key.list,
     });
 }
@@ -74,7 +71,7 @@ function mergeWrite(
 /** Tick space: neighbours converted in; the ms delta converted at the
  *  edge's local tempo (correct under variable-tempo callbacks). */
 function tickKeyWrite(key: BoundaryKey, convert: EdgeConverters): ListWrite {
-  const { list, index, isStart, deltaMs, maxSeconds } = key;
+  const { list, index, isStart, deltaMs } = key;
   const snapshot = list.map(tickSpaceData);
   const edgeTick = isStart ? snapshot[index].start : snapshot[index].end;
   const edgeSeconds = convert.ticksToSeconds(edgeTick);
@@ -86,7 +83,8 @@ function tickKeyWrite(key: BoundaryKey, convert: EdgeConverters): ListWrite {
       newTime: edgeTick + deltaTicks,
       isDraggingStart: isStart,
       annotations: snapshot,
-      duration: maxSeconds === Infinity ? Infinity : convert.secondsToTicks(maxSeconds),
+      // The timeline has no end (#851).
+      duration: Infinity,
       linkEndpoints: key.linkEndpoints,
     },
     {
@@ -105,7 +103,7 @@ function secondsKeyWrite(key: BoundaryKey): ListWrite {
     newTime: value + deltaMs / 1000,
     isDraggingStart: isStart,
     annotations: [...list],
-    duration: key.maxSeconds,
+    duration: Infinity,
     linkEndpoints: key.linkEndpoints,
   });
   if (key.convert) return mergeWrite(key, list, results, 'seconds', key.convert);

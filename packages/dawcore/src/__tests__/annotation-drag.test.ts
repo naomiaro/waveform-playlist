@@ -13,7 +13,6 @@ function makeHost() {
   return {
     effectiveSampleRate: 48000,
     _renderSpp: 480, // 100px per second — round numbers for assertions
-    _annotationClampDuration: 100,
     seekTo: vi.fn(),
     scaleMode: 'temporal',
     ticksPerPixel: 10,
@@ -125,6 +124,17 @@ describe('AnnotationDragHandler', () => {
     expect(track.annotations[0].end).toBeCloseTo(2.5);
     handler._onPointerUp(fakePointer(boundary, 250));
     expect(track.annotations[0].end).toBeCloseTo(2.5);
+  });
+
+  it('a dragged end has no upper limit: the timeline has no end (#851)', async () => {
+    const lone = await trackWithLane(
+      '<daw-annotation id="z" start="1" end="3">Z</daw-annotation>',
+      [['z', 'end']]
+    );
+    handler.onPointerDown(fakePointer(lone.boundary('z'), 300), lone.track); // end = 3 s
+    handler._onPointerMove(fakePointer(lone.boundary('z'), 100300)); // +1000 s
+    handler._onPointerUp(fakePointer(lone.boundary('z'), 100300));
+    expect(lone.data('z')!.end).toBeCloseTo(1003);
   });
 
   it("a linked drag stops at the neighbour's minimum duration and follows the pointer back (#748)", () => {

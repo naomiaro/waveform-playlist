@@ -194,7 +194,7 @@ A placeholder is dimmed (theme key `placeholderClipOpacity`, 0.5 by default), ha
 
 No placeholder is drawn until the provider has a sample rate: from mount at the provider's `sampleRate` prop when you pass it (a request: when the first adapter's context runs at another rate, placeholders are drawn again at that rate), otherwise once its first adapter exists. If the adapter can never be built (a missing optional peer, a `createAdapter` that throws) and no `sampleRate` prop is given, no placeholder is ever drawn. Pass `sampleRate` if placeholders must appear whatever happens to the engine. A placeholder's position and length are at the provider's sample rate, also when its peaks file was made at another rate.
 
-`duration` in `useTimeline()` counts loaded audio only. The view is drawn wide enough for a placeholder that ends later. A click on such a placeholder past the end of the loaded audio puts the cursor there; Play from there starts and stops at once, because the position is past the end of the loaded audio, and the cursor stays where it was. `seekTo` clamps to the loaded audio (a finite time past its end is kept with `indefinitePlayback` or during a recording session).
+`duration` in `useTimeline()` counts loaded audio only. The view is drawn wide enough for a placeholder that ends later. A click on such a placeholder past the end of the loaded audio puts the cursor there; Play from there plays on from that position, because the timeline has no end. `seekTo` keeps a finite time past the end of the loaded audio too.
 
 ### Immediate Mode (Progressive Loading)
 

@@ -831,7 +831,7 @@ All of them are exported from `@waveform-playlist/browser`. The first group work
 
 | Hook | Returns | The component re-renders on |
 | --- | --- | --- |
-| `useAudioSettings()` (either provider) | `sampleRate`, `mono`, `indefinitePlayback` | a provider prop change (and once when the real sample rate is known) |
+| `useAudioSettings()` (either provider) | `sampleRate`, `mono` | a provider prop change (and once when the real sample rate is known) |
 | `useDisplaySettings()` (either provider) | `timeFormat`, `isAutomaticScroll` | the user changing either setting |
 | `useZoom()` (either provider) | `samplesPerPixel`, `canZoomIn`, `canZoomOut` | a zoom |
 | `useIsPlaying()` (either provider) | `isPlaying` | play, pause, stop |
@@ -886,8 +886,8 @@ From `usePlaylistState()`:
 | `selectedTrackId` | `useSelectedTrackId()` |
 | `canUndo`, `canRedo` | `useUndoRedo()` |
 | `isAutomaticScroll` | `useDisplaySettings()` |
-| `indefinitePlayback` | `useAudioSettings()` |
-| `fillViewport` | a prop of `<WaveformViewOptions>` (no reader) |
+| `indefinitePlayback` | removed: see [the multitrack timeline has no end](#the-multitrack-timeline-has-no-end-indefiniteplayback-and-fillviewport-are-removed) |
+| `fillViewport` | removed: see [the multitrack timeline has no end](#the-multitrack-timeline-has-no-end-indefiniteplayback-and-fillviewport-are-removed) |
 
 From `usePlaybackAnimation()`:
 
@@ -994,7 +994,7 @@ The "After" above is the mechanical translation, and it re-renders as often as t
 
 This affects you only if you render `WaveformViewInfoContext` or `<SmartScale>` yourself. The roots of the view (`<WaveformRoot>`, `<MediaElementWaveformRoot>` and the compositions built on them) do it for you and need no change.
 
-The context value no longer has a `duration` field. Every channel and track reads `WaveformViewInfoContext`, and the displayed length changes when a clip operation moves the end of the timeline, and in steps of 10 seconds while a trim is dragged past it. `<SmartScale>` now takes the length as a required prop, `durationMs`, in milliseconds (the unit the removed field had).
+The context value no longer has a `duration` field. Every channel and track reads `WaveformViewInfoContext`, and the displayed length changes when a clip operation moves the end of the audio past what is drawn, when the multitrack view's endless part moves a step (see [the multitrack timeline has no end](#the-multitrack-timeline-has-no-end-indefiniteplayback-and-fillviewport-are-removed)), and in steps of 10 seconds while a trim is dragged past it. `<SmartScale>` now takes the length as a required prop, `durationMs`, in milliseconds (the unit the removed field had).
 
 **Find:** `duration` in a value passed to `WaveformViewInfoContext.Provider`; `duration` read from `useWaveformViewInfo()` or `useContext(WaveformViewInfoContext)`; every `<SmartScale`.
 
@@ -1110,7 +1110,7 @@ What a click, a drag and Play do is in the next entry (the cursor follows the st
 | `stop()` | cursor to 0 | cursor back to where playback started |
 | The audio plays to its end | cursor to 0 | cursor back to where playback started. The selected annotation stays selected, as it does on `stop()` (see [the annotation selection and the playing annotation are two values](#the-annotation-selection-and-the-playing-annotation-are-two-values)) |
 | A play of an annotation (a click on it, `playAnnotation`) reaches the annotation's end with continuous play off | the provider wrote no position: the playhead showed what the media element reported after rewinding (0 was observed) while `currentTime` kept its old value | cursor back to where playback started (the annotation's start when it was clicked), and `currentTime` agrees |
-| `play` | `(startTime?) => void` | `(startTime?, playDuration?) => Promise<void>`; with `playDuration` it stops by itself and leaves the cursor at the end of the range (one exception below). The promise resolves as soon as the play has been handed to the player or queued, not when sound starts |
+| `play` | `(startTime?) => void` | `(startTime?, playDuration?) => Promise<void>`; with `playDuration` it stops by itself and returns the cursor to where the range began (the selection's start for the selection, below). The promise resolves as soon as the play has been handed to the player or queued, not when sound starts |
 | `play()` before the player exists | did nothing | queued: starts when the player arrives, also when it was called from a mount effect. `stop()`, `pause()`, new audio and a player that fails to arrive cancel it; a replacement of the player for the same audio keeps it. `isPlaying` stays `false` until the player has arrived and been started. The cursor ref (`currentTimeRef`) is at the queued start position from the moment of the call; the `currentTime` state follows when the play is cancelled or a seek is made (not when it starts: during playback only the ref advances), and the cursor stays there if the play is cancelled |
 | `seekTo(t)` during playback | moved the media element | restarts playback at `t`, so the track's fades are scheduled again; a range that was playing becomes an open-ended play |
 | A drag on the waveform while stopped | highlighted a range, the cursor stayed | highlights a range and moves the cursor to its start |
@@ -1126,7 +1126,7 @@ What a click, a drag and Play do is in the next entry (the cursor follows the st
 
 **Where playback started** is the `startTime` of the last `play()`, or the cursor when it was called without one; for selection playback it is the start of the selection. A `seekTo` or a click on the waveform replaces it with the new position, during playback as well as while stopped. Wherever playback comes to rest by itself (the end of a range, of an annotation or of the audio, an error) is the new starting point too, so a `stop()` while stopped does not move the cursor. A `stop()` while a play is queued cancels it and leaves the cursor at that play's starting point (the start of the selection for a queued selection playback). To go back to the beginning, call `seekTo(0)`.
 
-**Ranges.** A range rests at its own end, with one exception. No annotation cuts a range short, selected or not: only a play of an annotation ends at an annotation's end (see [the annotation selection and the playing annotation are two values](#the-annotation-selection-and-the-playing-annotation-are-two-values)). The annotation keyboard controls (`useAnnotationKeyboardControls` with `onPlay: play`) play a real range: their duration argument used to be ignored. The exception is selection playback: a `play(start, duration)` that starts inside the highlighted range and ends at its end stops there and returns the cursor to the START of the selection, also when it was resumed part-way after a pause, and continuous play has no effect on it. The shared Play button plays the selection this way. `play()` without a duration is open-ended from the cursor, selection or not.
+**Ranges.** A range that ends by itself returns the cursor to where it began, as under `WebAudioProvider`. No annotation cuts a range short, selected or not: only a play of an annotation ends at an annotation's end (see [the annotation selection and the playing annotation are two values](#the-annotation-selection-and-the-playing-annotation-are-two-values)). The annotation keyboard controls (`useAnnotationKeyboardControls` with `onPlay: play`) play a real range: their duration argument used to be ignored. Selection playback is one case of it with its own start: a `play(start, duration)` that starts inside the highlighted range and ends at its end stops there and returns the cursor to the START of the selection, also when it was resumed part-way after a pause, and continuous play has no effect on it. The shared Play button plays the selection this way. `play()` without a duration is open-ended from the cursor, selection or not.
 
 **In a hidden tab** animation frames stop while the audio goes on. A range and an annotation are still ended there, from the media element's `timeupdate` event. Browsers fire it about four times a second of real time, so the stop can be late by that much (more audio at a higher playback rate). This path is covered by unit tests that fire the event with no animation frame; it has not been checked in a really hidden tab.
 
@@ -1216,7 +1216,7 @@ Under either provider:
 | `useAnnotationOptions()` | `editable`, `linkEndpoints`, `continuousPlay` |
 | `usePlaybackControls()` | `play`, `pause`, `stop`, `seekTo`, `setSelection`, `setTimeFormat`, `setAutomaticScroll`, `setScrollContainer`, `scrollContainerRef`, `setContinuousPlay`, `setAnnotationsEditable`, `setLinkEndpoints`, `annotationPreview`, `annotationStore`, `setActiveAnnotationId`, `playAnnotation` |
 | `usePlaybackRefs()` | `currentTimeRef`, `visualTimeRef`, `registerFrameCallback`, `unregisterFrameCallback` |
-| `useAudioSettings()` | `sampleRate`, `mono`, `indefinitePlayback` (the last two are always `false` under `MediaElementProvider`) |
+| `useAudioSettings()` | `sampleRate`, `mono` (always `false` under `MediaElementProvider`) |
 | `useDisplaySettings()` | `timeFormat`, `isAutomaticScroll` |
 | `useZoom()` | `samplesPerPixel`, `canZoomIn`, `canZoomOut` (the last two are always `false` under `MediaElementProvider`) |
 
@@ -1474,13 +1474,13 @@ Under either provider: `PlayButton`, `PauseButton`, `StopButton`, `RewindButton`
 ### Behaviour
 
 - **`StopButton` is disabled unless playback is running, under both providers.** Before: no library Stop button worked under `MediaElementProvider`, and the hand-built Stop on the MediaElement example pages was always enabled. Now: after Pause, `StopButton` is disabled and the cursor stays at the pause point. `stop()` called from code after a pause still returns the cursor to where playback started.
-- **`RewindButton`, `FastForwardButton`, `SkipBackwardButton` and `SkipForwardButton` call only `seekTo`.** Before: each called `setCurrentTime(t)` and then, when playing, `play(t)`; Fast Forward and Skip Forward read `duration` from `useTimeline()` to clamp. Now: `seekTo(0)`, `seekTo(Infinity)` and `seekTo(currentTimeRef.current ± skipAmount)`. `seekTo` clamps (see the next item for `WebAudioProvider`) and, during playback, restarts playback at the new position.
+- **`RewindButton`, `FastForwardButton`, `SkipBackwardButton` and `SkipForwardButton` call only `seekTo`.** Before: each called `setCurrentTime(t)` and then, when playing, `play(t)`; Fast Forward and Skip Forward read `duration` from `useTimeline()` to clamp. Now: `seekTo(0)`, `seekTo(end of the audio)` (`useTimeline().duration` under `WebAudioProvider`, the track's `duration` under `MediaElementProvider`) and `seekTo(currentTimeRef.current ± skipAmount)`. `seekTo` holds the time at 0 or later (under `MediaElementProvider` also at the length of the audio; see the next item for `WebAudioProvider`) and, during playback, restarts playback at the new position.
 - **The `0` shortcut is `seekTo(0)`.** Before: `rewindToStart` of `usePlaybackShortcuts()` (the `0` key of the hook and of `<KeyboardShortcuts playback>`) called `setCurrentTime(0)` and then, when playing, `play(0)`. Now: it calls `seekTo(0)`, as `RewindButton` does.
-- **`seekTo` under `WebAudioProvider` accepts a position past the end of the audio in two modes.** Before: `seekTo(t)` always clamped `t` to 0…the length of the timeline. `SkipBackwardButton` did not go through it: it called `setCurrentTime(Math.max(0, currentTimeRef.current - skipAmount))`, and `setCurrentTime` does not clamp. Now: with the `indefinitePlayback` prop, or during a recording session (after `setRecordingActive(true)`, until `setRecordingActive(false)`), a finite `t` past the end of the audio is kept as it is. `seekTo(Infinity)` still means the end of the audio, in every mode. The result is never below 0. Otherwise `seekTo` clamps to the audio as before. So `seekTo` called from your code in those two modes can now put the cursor past the end, and Skip Backward from a position past the end lands where it did before this change (from 30 s over 10 s of audio, at 25 s). `SkipForwardButton` changes in those two modes: before, it stopped at the end of the audio (`Math.min(duration, …)`); now each press moves the cursor on by `skipAmount`, past the end, because there the transport has no end. `FastForwardButton` is disabled under a provider with `indefinitePlayback` (before: enabled, and it jumped to the end of the audio); it is not disabled by a recording session.
+- **`seekTo` under `WebAudioProvider` keeps a position past the end of the audio.** Before: `seekTo(t)` clamped `t` to 0…the length of the timeline. `SkipBackwardButton` did not go through it: it called `setCurrentTime(Math.max(0, currentTimeRef.current - skipAmount))`, and `setCurrentTime` does not clamp. Now: the timeline has no end (see [the multitrack timeline has no end](#the-multitrack-timeline-has-no-end-indefiniteplayback-and-fillviewport-are-removed)), so any finite `t` from 0 on is kept, past the end of the audio included, and a `t` that is not a finite number (`NaN`, `Infinity`, `-Infinity`, or `undefined` from plain JavaScript) changes nothing. So `seekTo` called from your code can put the cursor past the end, and Skip Backward from a position past the end lands `skipAmount` earlier (from 30 s over 10 s of audio, at 25 s with the default 5). `SkipForwardButton` changes too: before, it stopped at the end of the audio (`Math.min(duration, …)`); now each press moves the cursor on by `skipAmount`, past the end. `FastForwardButton` goes to the end of the audio and is never disabled.
 - **`seekTo` under `WebAudioProvider` during playback, while the engine is being rebuilt.** Before: the cursor moved, and `play` was not called because there was no engine. Now: `seekTo` calls `play(t)` whenever playback is running, and `play` re-points the play that is waiting for the rebuilt engine to the new position. The re-pointed play is open-ended: if the waiting play was a selection or another range, its end is dropped, as for any `seekTo` during playback.
 - **`PlayButton` under `MediaElementProvider` plays a highlighted selection as a range.** Before: no library Play button worked there, and a hand-built one calling `play()` played open-ended from the cursor. Now: as under `WebAudioProvider`, with a selection highlighted the button plays it and stops at its end (resuming from the cursor when the cursor is inside the selection), and plays from the cursor otherwise. There is no loop under `MediaElementProvider`.
 - **`setSelection` under `MediaElementProvider` orders and clamps its two times.** Before: `setSelection` was not public under this provider, and the provider stored the two times as it was given them (the drag on the waveform passed them ordered). Now: `usePlaybackControls().setSelection(a, b)` works there; the smaller time is the start, and both are clamped to 0…the length of the audio (the `duration` of the track's waveform data); a call with a time that is NaN (or, from plain JavaScript, a value that does not convert to a number, such as `undefined`) changes nothing. `SelectionTimeInputs` works under this provider now, and a typed time can be past the end or after the other one; after the call the highlight, the cursor and what Play plays are one range. Two consequences: `setSelection(5, 100)` on 30 s of audio stores 5 to 30, so a following `play(5, 95)` is not recognised as playing the selection (it plays to the end of the audio and rests there; `play(5, 25)` is the selection); and a selection that is kept while the track changes to shorter audio is not clamped again until the next call.
-- **A replaced `MediaElementProvider` player keeps the speed the user chose.** The provider replaces its player when the track or certain props change. Before: every new player ran at the speed of the `playbackRate` prop, while `playbackRate` in the provider's state (what a speed select shows) kept the speed chosen with `setPlaybackRate`. Now the latest instruction wins, for the audio and for the state alike: a new player is set to the speed last chosen with `setPlaybackRate` (which `PlaybackRateSelect` calls), and a `playbackRate` prop that changes after mount replaces that choice (the state takes the prop's value) until the user chooses again. Before, a changed prop changed the audio's speed and left the state at the old value. The bundled engine is created at the prop's speed, as before, and is told a speed with `setPlaybackRate` only when the current one differs from that prop (after a choice of the user). **A custom `createPlayout` is now told the current speed on every new player** (before: the provider told a custom player a speed only after the user had chosen one, and the prop never reached it): a speed set inside your factory is replaced by the prop's (default 1), so pass the speed as the prop. The provider's `setPlaybackRate` clamps to 0.5–2; the provider does not clamp the prop (the bundled engine's own setter clamps to 0.25–4, its constructor does not; a custom `createPlayout` that returns the package's `MediaElementPlayout` is told the speed through that setter, so there a prop outside 0.25–4 plays clamped while `usePlaybackRate()` shows the prop). Two orderings to know: a prop change and a `setPlaybackRate` call in the same event handler leave the prop's speed, whichever came first; and a child that answers a prop change by setting a speed must do so in a `useEffect`, not a `useLayoutEffect` (a child's layout effect runs before the provider records the new prop, so its speed shows in the select but the new player gets the prop's).
+- **A replaced `MediaElementProvider` player keeps the speed the user chose.** The provider replaces its player when the track or certain props change. Before: every new player ran at the speed of the `playbackRate` prop, while `playbackRate` in the provider's state (what a speed select shows) kept the speed chosen with `setPlaybackRate`. Now the latest instruction wins, for the audio and for the state alike: a new player is set to the speed last chosen with `setPlaybackRate` (which `PlaybackRateSelect` calls), and a `playbackRate` prop that changes after mount replaces that choice (the state takes the prop's value) until the user chooses again. Before, a changed prop changed the audio's speed and left the state at the old value. The bundled engine is created at the prop's speed, as before, and is told a speed with `setPlaybackRate` only when the current one differs from that prop (after a choice of the user). **A custom `createPlayout` is now told the current speed on every new player** (before: the provider told a custom player a speed only after the user had chosen one, and the prop never reached it): a speed set inside your factory is replaced by the prop's (default 1), so pass the speed as the prop. The provider's `setPlaybackRate` clamps to 0.5–2, and ignores a value that does not convert to a number (`NaN`, or `undefined` from plain JavaScript); the provider does not clamp the prop, and plays a prop that is not a finite number above 0 at 1, with one console warning (`undefined` and `null` are 1 without a warning) (the bundled engine's own setter clamps to 0.25–4, its constructor does not; a custom `createPlayout` that returns the package's `MediaElementPlayout` is told the speed through that setter, so there a prop outside 0.25–4 plays clamped while `usePlaybackRate()` shows the prop). Two orderings to know: a prop change and a `setPlaybackRate` call in the same event handler leave the prop's speed, whichever came first; and a child that answers a prop change by setting a speed must do so in a `useEffect`, not a `useLayoutEffect` (a child's layout effect runs before the provider records the new prop, so its speed shows in the select but the new player gets the prop's).
 - **Nested providers.** Before: the hooks of the two providers were different functions, so a `usePlaylist*` hook inside a `MediaElementProvider` that was itself inside a `WebAudioProvider` read the outer provider. Now: a shared hook reads the nearest provider, and a hook the nearest provider does not serve throws, for example: "useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it". The same holds the other way round for `usePlaybackRate()` and `useMediaElementTrack()`.
 - **A shared hook outside any provider.** Before: "useIsPlaying must be used within WebAudioProvider". Now: "useIsPlaying must be used within WebAudioProvider or MediaElementProvider". A hook that only one provider serves names that provider.
 - **`MediaElementProvider` has a time format.** Before: none. Now: `useDisplaySettings().timeFormat` and `usePlaybackControls().setTimeFormat`, default `'hh:mm:ss.uuu'`, read by `AudioPosition` and `TimeFormatSelect`.
@@ -1856,7 +1856,7 @@ then apply each row that matches. The annotation props of the last release's `<W
 
 The same holds for the two annotation elements here.
 
-**6. A recording.** The view used to tell the provider that a take was running: for as long as `recordingState.isRecording` was true, the provider kept playback running past the end of the audio and muted what the take's track already held. `<WaveformRecordingPreview>` only draws the take. Call the hook in the component that calls `useIntegratedRecording` (it must be under `WebAudioProvider`):
+**6. A recording.** The view used to tell the provider that a take was running: for as long as `recordingState.isRecording` was true, the provider muted what the take's track already held, and kept playback running past the end of the audio (it now always does: [the timeline has no end](#the-multitrack-timeline-has-no-end-indefiniteplayback-and-fillviewport-are-removed)). `<WaveformRecordingPreview>` only draws the take. Call the hook in the component that calls `useIntegratedRecording` (it must be under `WebAudioProvider`):
 
 ```tsx
 import { useRecordingSession } from '@waveform-playlist/browser';
@@ -1865,7 +1865,7 @@ const { isRecording, recordingTrackId } = useIntegratedRecording(/* … */);
 useRecordingSession({ isRecording, trackId: recordingTrackId });
 ```
 
-Without it a punch-in plays the old audio of the take's track under the take, and a take on an empty timeline stops playback at once. The type of the `recordingState` prop is exported as `WaveformRecordingState`.
+Without it a punch-in plays the old audio of the take's track under the take. The type of the `recordingState` prop is exported as `WaveformRecordingState`.
 
 **7. `useAudioSettings()`.** Search for `controls` and `timeScaleHeight` next to `useAudioSettings()` (also a destructuring: `const { sampleRate, controls } = useAudioSettings()`), and replace each read. The fields are `undefined` now, so `controls.show` throws at the moment the code runs, which may be inside an effect or a handler and not on first render.
 
@@ -1910,14 +1910,14 @@ In development a part that is not where it can work says so once in the console 
 | The fades of the clip in `useMediaElementTrack().peaksDataArray` (the hook's own `fadeIn` / `fadeOut` were removed later: [see below](#usemediaelementtrack-fadein-and-fadeout-are-removed)) | the object of the latest `track` prop | the first object seen while `duration` and `type` are the same, so the hook's value no longer changes on every render of a parent that writes the fade inline |
 | A composition with `<WaveformLoopRegion />` and no `<WaveformTimescale />` | (not possible) | the 30 px strip is there for the loop region alone |
 | `<WaveformTimescale>` switched off and on beside a `<WaveformLoopRegion>` | (not possible) | the loop region stays mounted |
-| A take being recorded, without `useRecordingSession` | the take's track was muted for the take, and playback ran past the end of the audio | neither |
+| A take being recorded, without `useRecordingSession` | the take's track was muted for the take, and playback ran past the end of the audio | the take's track is not muted. Playback runs past the end of the audio with or without the hook ([the timeline has no end](#the-multitrack-timeline-has-no-end-indefiniteplayback-and-fillviewport-are-removed)) |
 | A fade written inline on a MediaElement `track` that is built on every render | the player was disposed and created again on every render of the provider's parent (playback stopped, the media loaded again) | compared by value: nothing happens while `duration` and `type` are the same |
 | A render of the component that renders `<Waveform />`, `<WaveformEditor />` or `<MediaElementWaveform />` | rendered the tracks part (not its rows) | does not: the composition hands the root the same elements each time |
 
 ### What to check after the replacement
 
 - Every page that had no ruler or no controls column and still renders `<Waveform />` or `<MediaElementWaveform />`: it has them now.
-- A recording: mute state of the take's track during a take, and that playback continues on an empty timeline.
+- A recording: mute state of the take's track during a take.
 - Code that wrapped `<Waveform>` to add its own props for the removed ones: it can render the composition directly.
 
 ## Track controls are composed from pieces bound to a track; the mixer setters take a track id
@@ -2507,8 +2507,8 @@ const { onDragStart, onDragMove, onDragEnd } = useAnnotationDragHandlers({
 | The last annotation is removed while one of its edges is being dragged | `MediaElementProvider`: the drag was cancelled. `WebAudioProvider`: whatever your own wiring did | the drag is cancelled and the removal stays, under both providers (read from the code, not tried in a browser) |
 | The list with no annotations, rendered on its own | an empty box (as high as `height`) | nothing |
 | The list without `<AnnotationProvider>` | threw (also `<Waveform />` and `<MediaElementWaveform />` with annotations) | draws nothing; one development warning |
-| How far an edge can be dragged under `WebAudioProvider` | with your own wiring: as far as the `duration` you gave `useAnnotationDragHandlers` (the examples gave the audio's length: 0 on an empty timeline, where a dragged edge collapsed) | as far as the timeline is drawn, under both roots: past the end of the audio where the timeline is longer (an empty timeline's 60 s, a recording, a view that fills its container). Under `MediaElementProvider` the drawn timeline is the audio, as before |
-| The boundary shortcuts of `<KeyboardShortcuts annotations>` (`Shift+[`, `Shift+]`) | stop at the end of the audio | unchanged, and now reachable in a new way: an end that was dragged past the audio is pulled back to the end of the audio by one press (to the start plus 0.1 s when the annotation starts less than 0.1 s before the end of the audio, or after it), and on an empty timeline one press sets the end to the start plus 0.1 s. Drag the edge there. Tracked in #801 |
+| How far an edge can be dragged under `WebAudioProvider` | with your own wiring: as far as the `duration` you gave `useAnnotationDragHandlers` (the examples gave the audio's length: 0 on an empty timeline, where a dragged edge collapsed) | without an end under `WebAudioProvider`: past the end of the audio, also on an empty timeline, and the view widens to it ([the timeline has no end](#the-multitrack-timeline-has-no-end-indefiniteplayback-and-fillviewport-are-removed)). Under `MediaElementProvider` to the end of the audio, as before |
+| The boundary shortcuts of `<KeyboardShortcuts annotations>` (`Shift+[`, `Shift+]`) | stop at the end of the audio | no end: an end moves past the end of the audio, as a dragged one does, also on an empty timeline ([the timeline has no end](#the-multitrack-timeline-has-no-end-indefiniteplayback-and-fillviewport-are-removed)) |
 | A theme with its own `annotationBoxBorder` | ignored: the border of a box, and the glow of the active box, were a fixed `#ff9800` | applied to both. The dark default of the key changed from `#c49a6c` to `#ff9800`, so the default themes draw what they drew |
 | The tints and glows of the active list row, an edited field and the active box | fixed `rgba()` colours | `color-mix()` of the theme colour. In a browser without `color-mix()` (Safari before 16.2, Chrome before 111, Firefox before 113) they are not drawn; the active row keeps its edge and the active box its border |
 | A view with a `<WaveformAnnotationBoxes />` and annotations, under `WebAudioProvider` | no drag provider of the library's for annotations | the part's own `DragDropProvider` around the row (nothing is mounted while there are no annotations or no `<AnnotationProvider>`) |
@@ -2524,7 +2524,7 @@ Not changed by this entry: `useAnnotationDragHandlers`, `useAnnotationsWithPrevi
 
 **Packages:** `@waveform-playlist/browser` (major), `@waveform-playlist/ui-components` (major: the shape of `WaveformViewInfoContext`), `@waveform-playlist/spectrogram`. Both providers.
 
-The row height, the bar style, the playhead width and the filled layout are no longer props of `WebAudioProvider` and `MediaElementProvider`. One component sets them, for every waveform root below it, under either provider:
+The row height, the bar style and the playhead width are no longer props of `WebAudioProvider` and `MediaElementProvider`. One component sets them, for every waveform root below it, under either provider:
 
 ```tsx
 import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playlist/browser';
@@ -2538,13 +2538,13 @@ import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playl
 
 `<WaveformViewOptions>` may sit below the provider, above it, or above several providers. A prop that is left out is taken from the `<WaveformViewOptions>` above it, and from the defaults when there is none (`0` and `false` are values, not "left out"). It goes above a root, not among a root's children. The roots, the parts and the three ready-made views (`<Waveform />`, `<WaveformEditor />`, `<MediaElementWaveform />`) take none of these options.
 
-`mono`, `indefinitePlayback` and `theme` stay on the provider. The provider computes the peaks with `mono`. Its animation loop and `seekTo` follow `indefinitePlayback` (the multitrack root also draws the timeline as wide as its container then, as `fillViewport` does). The theme is read by the transport controls, the checkboxes and the annotation list too, which are drawn outside a view.
+`mono` and `theme` stay on the provider. The provider computes the peaks with `mono`. `fillViewport` is not a view option: it is removed, because the multitrack view always fills its container (see [the multitrack timeline has no end](#the-multitrack-timeline-has-no-end-indefiniteplayback-and-fillviewport-are-removed)). The theme is read by the transport controls, the checkboxes and the annotation list too, which are drawn outside a view.
 
 ### New exports
 
 | Export | Is |
 | --- | --- |
-| `<WaveformViewOptions>` (`@waveform-playlist/browser`) | the view options. Props: `waveHeight` (pixels of one channel of a track; default 80), `barWidth` (default 1), `barGap` (default 0), `roundedBars` (default `false`), `progressBarWidth` (pixels of the playhead line; default `barWidth + barGap`), `fillViewport` (default `false`; `WaveformRoot` only, `MediaElementWaveformRoot` ignores it), `children`. Type: `WaveformViewOptionsProps` |
+| `<WaveformViewOptions>` (`@waveform-playlist/browser`) | the view options. Props: `waveHeight` (pixels of one channel of a track; default 80), `barWidth` (default 1), `barGap` (default 0), `roundedBars` (default `false`), `progressBarWidth` (pixels of the playhead line; default `barWidth + barGap`), `children`. Type: `WaveformViewOptionsProps` |
 | `<WaveformTimescale height>` | height in pixels of the timescale strip (default 30). The root reads it from the element. The first `<WaveformTimescale>` among the root's children decides; a strip with only a `<WaveformLoopRegion>` is 30 px |
 | `WaveformViewInfo` (`@waveform-playlist/ui-components`) | the type of the `useWaveformViewInfo()` value |
 | `DEFAULT_WAVE_HEIGHT`, `DEFAULT_BAR_WIDTH`, `DEFAULT_BAR_GAP` (`@waveform-playlist/ui-components`) | 80, 1, 0 |
@@ -2559,23 +2559,22 @@ import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playl
 | `barGap` on both providers | `<WaveformViewOptions barGap>` |
 | `roundedBars` on both providers | `<WaveformViewOptions roundedBars>` |
 | `progressBarWidth` on both providers | `<WaveformViewOptions progressBarWidth>` |
-| `fillViewport` on `WebAudioProvider` | `<WaveformViewOptions fillViewport>` |
+| `fillViewport` on `WebAudioProvider` | nothing: see [the multitrack timeline has no end](#the-multitrack-timeline-has-no-end-indefiniteplayback-and-fillviewport-are-removed) |
 | `useAudioSettings().waveHeight` | inside a root: `useWaveformViewInfo().waveHeight` from `@waveform-playlist/ui-components` |
 | `useAudioSettings().barWidth` | inside a root: `useWaveformViewInfo().barWidth` |
 | `useAudioSettings().barGap` | inside a root: `useWaveformViewInfo().barGap` |
 | `useAudioSettings().roundedBars` | inside a root: `useWaveformViewInfo().roundedBars` |
 | `useAudioSettings().progressBarWidth` | inside a root: `useWaveformViewInfo().progressBarWidth` |
-| `useAudioSettings().fillViewport` | nothing reads it back: keep the value where you pass it to `<WaveformViewOptions>` |
 | `useWaveformViewInfo().controls` (`@waveform-playlist/ui-components`) | nothing: no component read it. The width of the controls column is the `width` you give `<WaveformTrackControls>` |
 | `useWaveformViewInfo().zoomLevels` | nothing: no component read it. The zoom levels are the provider's `zoomLevels` prop |
 
-`useAudioSettings()` is now `{ sampleRate, mono, indefinitePlayback }`.
+`useAudioSettings()` is now `{ sampleRate, mono }`.
 
 Removed names do not throw and have no shim. In plain JavaScript a leftover provider prop is ignored and a leftover field read is `undefined`; TypeScript reports each of them.
 
 ### Find and replace
 
-**Find:** `waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth` or `fillViewport` on `<WebAudioProvider>` or `<MediaElementProvider>`.
+**Find:** `waveHeight`, `barWidth`, `barGap`, `roundedBars` or `progressBarWidth` on `<WebAudioProvider>` or `<MediaElementProvider>`.
 
 **Replace with:** the same props on a `<WaveformViewOptions>` around the view, or around the provider.
 
@@ -2589,14 +2588,13 @@ Removed names do not throw and have no shim. In plain JavaScript a leftover prov
   barWidth={3}
   barGap={1}
   roundedBars
-  fillViewport
 >
   <Waveform />
 </WebAudioProvider>
 
 // After (`arrangement` replaces `tracks`: see the arrangement entry below)
 <WebAudioProvider arrangement={arrangement} mono theme={theme}>
-  <WaveformViewOptions waveHeight={100} barWidth={3} barGap={1} roundedBars fillViewport>
+  <WaveformViewOptions waveHeight={100} barWidth={3} barGap={1} roundedBars>
     <Waveform />
   </WaveformViewOptions>
 </WebAudioProvider>
@@ -2628,7 +2626,7 @@ Several players with the same options need one element:
 
 **Replace with:** if the row must stay 100 px tall, `<WaveformViewOptions waveHeight={100}>` around it. The default is 80 under both providers now.
 
-**Find:** `waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth` or `fillViewport` next to `useAudioSettings(`, including destructurings (`const { sampleRate, waveHeight } = useAudioSettings()`).
+**Find:** `waveHeight`, `barWidth`, `barGap`, `roundedBars` or `progressBarWidth` next to `useAudioSettings(`, including destructurings (`const { sampleRate, waveHeight } = useAudioSettings()`).
 
 **Replace with:** in a component drawn inside a root (a child of the root that is not a part, a custom playhead, a panel of the track controls), `useWaveformViewInfo()` of `@waveform-playlist/ui-components`:
 
@@ -2688,8 +2686,8 @@ Outside a root `useWaveformViewInfo()` returns its defaults, not the options of 
 
 | | Before | Now |
 | --- | --- | --- |
-| One of the six props left on a provider in plain JavaScript | applied | ignored: the defaults are drawn (80 px rows, bars 1 px wide with no gap and square ends, a playhead line 1 px wide, a timeline that does not fill its container) |
-| `waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`, `fillViewport` read from `useAudioSettings()` in plain JavaScript | the provider's values | `undefined` |
+| One of the five props left on a provider in plain JavaScript | applied | ignored: the defaults are drawn (80 px rows, bars 1 px wide with no gap and square ends, a playhead line 1 px wide) |
+| `waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth` read from `useAudioSettings()` in plain JavaScript | the provider's values | `undefined` |
 | `waveHeight` under `MediaElementProvider` when none is set | 100 | 80, the one default under both providers. Add `<WaveformViewOptions waveHeight={100}>` to look as before |
 | A change of one of the options | changed the value of `useAudioSettings()`: every reader of that hook rendered | renders the roots below that `<WaveformViewOptions>` and what reads `useWaveformViewInfo()` in them. The value of `useAudioSettings()` does not change |
 | A spectrogram in "both" mode (spectrogram above waveform, each half a row tall) | the worker rendered the spectrogram at the full row height into a canvas half a row tall | the worker renders at the height the canvas has: half the row. `SpectrogramProvider` no longer reads a row height; it uses the height each canvas registered with |
@@ -2709,13 +2707,56 @@ Outside a root `useWaveformViewInfo()` returns its defaults, not the options of 
 | The timescale strip appears, disappears or changes height | rendered the readers of `useWaveformViewInfo()` | the same, and those now include the tracks part (`<WaveformTracks>`) and the default playhead |
 | The row height changes while a spectrogram is shown | the canvases stayed mounted | `SpectrogramChannel` mounts new canvases at the new height and registers them again (`onCanvasRegister`); they show the theme's spectrogram background until the worker has drawn them |
 
-Not changed: `theme`, `samplesPerPixel` and `automaticScroll` on both providers; `mono`, `indefinitePlayback`, `zoomLevels` and `sampleRate` on `WebAudioProvider`; `useAudioSettings().sampleRate`, `.mono` and `.indefinitePlayback`; `useWaveformViewInfo().sampleRate`, `.samplesPerPixel`, `.waveHeight`, `.timeScaleHeight`, `.barWidth` and `.barGap`. The empty timeline is still 60 s long and a timeline being recorded still grows in steps of 10 s; both are fixed values ([#804](https://github.com/naomiaro/waveform-playlist/issues/804)).
+Not changed: `theme`, `samplesPerPixel` and `automaticScroll` on both providers; `mono`, `zoomLevels` and `sampleRate` on `WebAudioProvider`; `useAudioSettings().sampleRate` and `.mono`; `useWaveformViewInfo().sampleRate`, `.samplesPerPixel`, `.waveHeight`, `.timeScaleHeight`, `.barWidth` and `.barGap`. The multitrack timeline is at least 60 s long when it holds no audio, and at least 10 to 20 s past a take being recorded, moving in steps of 10 s; both are fixed values ([#804](https://github.com/naomiaro/waveform-playlist/issues/804)). It is drawn further as it is scrolled or played ([the timeline has no end](#the-multitrack-timeline-has-no-end-indefiniteplayback-and-fillviewport-are-removed)).
 
 ### What to check after the replacement
 
-1. Search the whole project (examples and tests too) for `waveHeight=`, `barWidth=`, `barGap=`, `roundedBars`, `progressBarWidth=` and `fillViewport`: each remaining match must be on a `<WaveformViewOptions>`.
+1. Search the whole project (examples and tests too) for `waveHeight=`, `barWidth=`, `barGap=`, `roundedBars` and `progressBarWidth=`: each remaining match must be on a `<WaveformViewOptions>`. A remaining `fillViewport` is removed (see [the multitrack timeline has no end](#the-multitrack-timeline-has-no-end-indefiniteplayback-and-fillviewport-are-removed)).
 2. Every MediaElement player whose provider had no `waveHeight`: each channel is drawn 80 px tall where it was 100.
-3. Every destructuring of `useAudioSettings()`: only `sampleRate`, `mono` and `indefinitePlayback` exist.
+3. Every destructuring of `useAudioSettings()`: only `sampleRate` and `mono` exist.
+
+## The multitrack timeline has no end: `indefinitePlayback` and `fillViewport` are removed
+
+**Packages:** `@waveform-playlist/browser` (both providers), `@waveform-playlist/core` (new export `endlessTimelineEnd`).
+
+In the last release `WebAudioProvider` stopped playback when the cursor reached the end of the audio, unless its `indefinitePlayback` prop was set or a recording session was active, and its `fillViewport` prop drew the timeline as wide as its scroll container. `usePlaylistState()` returned both values. The multitrack timeline now has no end, and both props are removed:
+
+- **Playback under `WebAudioProvider` runs until it is stopped or paused,** past the end of the audio, and on an empty timeline too: removing every track during playback no longer stops it. A play with a length, `play(start, duration)` (a selection, a play of an annotation with continuous play off), still stops at its end, and the cursor goes back to where that play began (the selection's start for selection playback, also one resumed part-way) (before: a play with a length could leave the cursor at its end). `MediaElementProvider` still stops at the end of its audio, and its plays with a length return the cursor to where they began too.
+- **The multitrack view always fills its scroll container and is drawn past the audio.** `<Waveform />`, `<WaveformEditor />` and any view composed on `WaveformRoot` are drawn one to two container widths past the further of the visible right edge and the playhead, in steps of one container width, and at least to the end of the furthest annotation. Only the scroll range grows, never what is on screen, and scrolling back left shrinks only what is off screen, so scrolling right always finds more timeline. The `<MediaElementWaveform />` timeline is as long as its audio. The rule is exported by `@waveform-playlist/core` as `endlessTimelineEnd(reach, visible)`: both arguments and the result in one unit (seconds, or pixels at the current scale), `reach` the further of the visible right edge and the playhead.
+- **Automatic scroll follows the playhead on an empty timeline too.** Before: it stopped while the timeline held no audio.
+- **`seekTo(t)` under `WebAudioProvider` keeps any finite time from 0 on,** past the end of the audio included, and a time that is not a finite number (`NaN`, `Infinity`, `-Infinity`, or `undefined` from plain JavaScript) changes nothing. Under `MediaElementProvider` it is held between 0 and the length of the audio (`Infinity` is the end), and a time that does not convert to a number (`NaN`, `undefined`) changes nothing. Before, under both providers, `seekTo(NaN)` put `NaN` into the cursor.
+- **`play(start, duration)` with a `start` that is not a finite number, or a `duration` that leaves the end `NaN`, plays nothing,** under both providers.
+- **`FastForwardButton` goes to the end of the audio** (`useTimeline().duration` under `WebAudioProvider`, the track's length under `MediaElementProvider`) and is never disabled. `SkipForwardButton` moves past the end of the audio under `WebAudioProvider`.
+- **An annotation edge has no end under the multitrack view:** a drag of the edge, and the edge keys of `<KeyboardShortcuts annotations>`, move it past the audio, and the view widens to it. Under `<MediaElementWaveform />` a dragged edge ends with the audio. `useAnnotationDragHandlers` and `useAnnotationKeyboardControls` keep their `duration` option: the latest an end may be, in seconds, with `Infinity` for no end.
+- **`setRecordingActive(active, trackId)` stays** on `useEditorControls()`. It marks the take's track, which plays muted for the take; it has no part in stopping, since playback does not stop at the end of the audio.
+- **A play the engine refuses to start** (its adapter throws, for a `play()`, or for the restart of a seek, a `setSelection` or a click on an annotation during playback) ends at once: `isPlaying` turns `false`, the cursor is at the position that play started from, no annotation is playing, and a console warning is written.
+- **`MediaElementProvider`'s `playbackRate` prop:** a value that is not a finite number above 0 plays at 1, with one console warning (before: used as given). `undefined` and `null` are 1 without a warning, and a valid value is used as given (it is not clamped to the 0.5–2 of `setPlaybackRate`). `setPlaybackRate` ignores a value that does not convert to a number (before: `NaN` was stored).
+
+A leftover `indefinitePlayback` or `fillViewport` prop is ignored at runtime, and a read of either from a hook is `undefined`; TypeScript reports each of them.
+
+**Find:** `indefinitePlayback` and `fillViewport`: props of `<WebAudioProvider>`, fields read from `usePlaylistState()`, and their destructurings.
+
+**Replace with:** delete them. A reader of `indefinitePlayback` gets what was `true`: playback never stops at the end of the audio. Code that relied on the stop at the end of the audio plays with a length instead: `play(start, duration - start)`, with `duration` from `useTimeline()` and a `start` before it. It stops at the end of the audio and puts the cursor back at `start`, as the removed stop did.
+
+```tsx
+// Before
+<WebAudioProvider tracks={tracks} indefinitePlayback fillViewport>
+  <Waveform />
+</WebAudioProvider>
+
+// After (`arrangement` replaces `tracks`: see the arrangement entry below)
+<WebAudioProvider arrangement={arrangement}>
+  <Waveform />
+</WebAudioProvider>
+```
+
+```tsx
+// Before
+const { indefinitePlayback } = usePlaylistState();
+const canFastForward = !indefinitePlayback;
+
+// After: nothing to read. FastForwardButton is never disabled.
+```
 
 ## One owner per exported name: the annotation controls move to the annotations package; re-exports and unused exports are removed
 
@@ -4449,7 +4490,7 @@ In the last release these four values and `onTracksChange` were on `usePlaylistD
 - **`onTracksChange` is removed.** It is on no hook; a leftover read from the value is `undefined`, and calling it throws a `TypeError`. Change tracks through the arrangement (`useArrangement()`).
 - **`tracks` is `readonly ClipTrack[]` and holds loaded clips only.** It is the arrangement's tracks without the clips whose audio is still loading. A track whose clips are all loaded is the arrangement's own object, frozen outside production builds; a track that holds a clip still loading is a copy without that clip. Do not write to either. Every track is there, also while all its clips load.
 - **`peaksDataArray` can hold placeholder records.** A clip still loading that has a `duration` or `waveformData` has a record with `isPlaceholder: true` in its track's row, and no clip in `tracks`. So below the track, the two arrays do not line up: find a record by `clipId`. At track level they still do: `tracks[i]`, `peaksDataArray[i]` and `useMixer().trackStates[i]` are the same track.
-- **`duration` counts loaded audio only**, and equals the engine's. The view is drawn wide enough for a placeholder that ends later; `seekTo` holds the time at `duration` or before (a finite time past it is kept with `indefinitePlayback` or during a recording session).
+- **`duration` counts loaded audio only**, and equals the engine's. The view is drawn wide enough for a placeholder that ends later; `seekTo` keeps a finite time past `duration` (the timeline has no end: see [the multitrack timeline has no end](#the-multitrack-timeline-has-no-end-indefiniteplayback-and-fillviewport-are-removed)).
 - **An export renders what has loaded.** `ExportWavButton` and `useExportWav().exportWav(tracks, trackStates)` with these `tracks` render the loaded clips; a clip still loading is left out.
 - **Read-only parameters (not breaking).** `useExportWav().exportWav(tracks, trackStates, options?)` now takes `readonly ClipTrack[]` and `readonly TrackState[]`, and `ClipCollisionModifier.configure({ tracks })` takes `readonly ClipTrack[]` (or a function returning one), so these `tracks` can be passed as they are; a mutable array is still accepted.
 
@@ -4736,7 +4777,7 @@ In the last release a trim changed the tracks on every pointer move: `useClipDra
 
 The preview is internal to the library. `useClipDragHandlers` and the clip view read it themselves; there is no exported hook or context to read or write it.
 
-- **The width follows a trim dragged past the end.** While the previewed end is past the end of the timeline, the view is as wide as that end rounded up to the next 10 seconds; after the release the width is the exact new duration. The recording layout's own rule is unchanged. When the stepped width shrinks (on the release, or when the edge is dragged back inside), a view scrolled into the spare area is moved back by the browser.
+- **The width follows a trim dragged past the end.** While the previewed end is past the end of the audio, the view is at least as wide as that end rounded up to the next 10 seconds; after the release it is at least the exact new duration. The recording layout's own rule is unchanged. The multitrack view is also drawn past the audio, always beyond the visible right edge (see [the multitrack timeline has no end](#the-multitrack-timeline-has-no-end-indefiniteplayback-and-fillviewport-are-removed)), so a width that shrinks on the release, or when the edge is dragged back inside, shrinks only what is off screen.
 - **A trimmed edge stops at a neighbouring clip during the drag.** Each move is constrained by `arrangement.constrainTrimDelta`, after the edge has been snapped to the grid. Before, the snapped edge was drawn without that constraint and the engine applied it on release, so with snapping on an edge could be drawn past a neighbour. The committed result is the same.
 - **With no engine attached** (before the first build, during a rebuild) the trim is kept, and the next engine plays it.
 
@@ -5876,7 +5917,7 @@ The hooks take the same maps: `usePlaybackShortcuts({ playbackShortcuts })` and 
 
 `activeAnnotationId` used to do two jobs: it was the annotation the user selected, and playback wrote it too. With continuous play on, playback moved it to the annotation the playhead was in (`null` in a gap); with continuous play off, playback set it to the annotation under the playhead when none was active, and left an active one alone. Stop and the end of the audio cleared it. So with continuous play on, a selection made during playback was overwritten on the next frame, and a Stop left nothing selected. They are now two values of `useActiveAnnotation()`, under both providers:
 
-- **`activeAnnotationId` is the selection only.** The user writes it (a click on a box or a list row, the selection keys of `<KeyboardShortcuts annotations>`) and your code does (`setActiveAnnotationId(id)`). Playback never writes it. `stop()`, the end of the audio or the timeline, `seekTo` and `setSelection` leave it. Under `MediaElementProvider`, new audio (another `source` or `waveformData`) still sets it to `null`.
+- **`activeAnnotationId` is the selection only.** The user writes it (a click on a box or a list row, the selection keys of `<KeyboardShortcuts annotations>`) and your code does (`setActiveAnnotationId(id)`). Playback never writes it. `stop()`, the end of a range, the end of the audio under `MediaElementProvider`, `seekTo` and `setSelection` leave it. Under `MediaElementProvider`, new audio (another `source` or `waveformData`) still sets it to `null`.
 - **The selection names an annotation the store holds.** When the selected annotation leaves the annotation store (removed, its id changed by `set` or `update`, or another store given), `activeAnnotationId` becomes `null`, and an annotation added later with the old id is not selected. A rename made with the store's new `rename(from, to)`, which the editable list's id edit calls, keeps the annotation selected under its new id. `setActiveAnnotationId(id)` is judged when the provider renders: a call in the same batch as the change that adds the id (a `set`, a new `annotationStore`) is taken, and an id the store does not hold then is ignored, as if the call had not been made, with a warning in development. Before, any id was stored, nothing was drawn as selected, and an annotation added later with it became selected. `<daw-annotation-track>` also clears its selection when the annotation leaves, follows an element whose id changes, and ignores an id it does not hold; it judges the id when it is set, so a select before the element that adds the id is ignored there.
 - **`playingAnnotationId` is new: the annotation the playhead is in while playing** (`start <= time < end`). `null` in a gap, kept on pause, `null` once playback stops (Stop, playback ending by itself, and under `WebAudioProvider` a start that throws or an engine that cannot be rebuilt during playback). It is read-only: there is no setter. It is worked out by the frames of a running play, so a seek while paused does not move it; the next frame of playback does. Under `MediaElementProvider`, new audio sets it to `null` too, and a player replaced for the same audio (the track renamed, for example), which stops playback, leaves it as a pause does.
 - **With continuous play off, only a play of an annotation ends at an annotation's end:** `playAnnotation(annotation)` (what a click on a box or a row calls) and Enter in `<KeyboardShortcuts annotations>` (which now calls `playAnnotation` for the selected annotation). A plain play (the Play button, Space, `play()`, `play(start)`, `play(start, duration)`) is never cut at an annotation's end, whether or not an annotation is selected.

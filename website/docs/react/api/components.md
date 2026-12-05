@@ -235,7 +235,7 @@ The row of annotation boxes, under either root. It needs the `AnnotationProvider
 
 A click on a box selects its annotation (`activeAnnotationId`) and plays it from its start; with continuous play off, playback ends where the annotation ends. The selected box has the active look. The box the playhead is in while playing (`playingAnnotationId`) has `aria-current="true"` and, when it is not the selected one, a lighter background (theme key `annotationBoxPlayingBackground`, optional).
 
-The part has its own `DragDropProvider` around the row and wires the drag of the edges itself. An edge can be dragged while the provider's `editable` option is on; whether it takes the edge it touches along is the provider's `linkEndpoints` option. The moves are shown as they happen and the provider's annotation store is written once, on release: the `start` and `end` of the annotations the drag touched, found by id in the store's list as it is then. A drag whose annotation is removed from the store meanwhile ends and writes nothing. An edge can be dragged as far as the timeline is drawn, which can be past the end of the audio. A `DragDropProvider` of your own above the view, `ClipInteractionProvider` included, does not receive the drag of an annotation edge.
+The part has its own `DragDropProvider` around the row and wires the drag of the edges itself. An edge can be dragged while the provider's `editable` option is on; whether it takes the edge it touches along is the provider's `linkEndpoints` option. The moves are shown as they happen and the provider's annotation store is written once, on release: the `start` and `end` of the annotations the drag touched, found by id in the store's list as it is then. A drag whose annotation is removed from the store meanwhile ends and writes nothing. Under the multitrack view an edge has no end: it can be dragged past the end of the audio, and the view widens to it. Under `<MediaElementWaveform />` it ends with the audio. A `DragDropProvider` of your own above the view, `ClipInteractionProvider` included, does not receive the drag of an annotation edge.
 
 The drag starts after 1 px of pointer travel. With `touchOptimized` on a `ClipInteractionOptions` or `ClipInteractionProvider` above, a touch must be held 250 ms first.
 
@@ -272,7 +272,6 @@ import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playl
 | `barGap` | `number` | `0` | Space in pixels between two bars |
 | `roundedBars` | `boolean` | `false` | Draw bars with rounded caps (radius `barWidth / 2`). Most visible with `barWidth` of 3 or more and a `barGap` above 0 |
 | `progressBarWidth` | `number` | `barWidth + barGap` | Width in pixels of the playhead line |
-| `fillViewport` | `boolean` | `false` | Draw the timeline at least as wide as its scroll container when the audio is shorter. `WaveformRoot` only: `MediaElementWaveformRoot` ignores it, because a MediaElement timeline is as long as its audio |
 | `children` | `ReactNode` | - | The tree the options apply to |
 
 The type is `WaveformViewOptionsProps`.
@@ -302,9 +301,11 @@ The type is `WaveformViewOptionsProps`.
 
 `null` for an option means "left out".
 
-**Reading the values.** A component drawn inside a root reads the resolved `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth` with `useWaveformViewInfo()` from `@waveform-playlist/ui-components`. `useAudioSettings()` does not have them, and `fillViewport` has no reader.
+**Reading the values.** A component drawn inside a root reads the resolved `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth` with `useWaveformViewInfo()` from `@waveform-playlist/ui-components`. `useAudioSettings()` does not have them.
 
-`mono`, `indefinitePlayback` and `theme` stay on the provider: the provider computes the peaks with `mono`, its animation loop and `seekTo` follow `indefinitePlayback`, and the theme is also read by controls drawn outside a view. With `indefinitePlayback` on, `WaveformRoot` draws the timeline as wide as its container, as `fillViewport` does.
+`mono` and `theme` stay on the provider: the provider computes the peaks with `mono`, and the theme is also read by controls drawn outside a view.
+
+**The length of the timeline is not an option.** `WaveformRoot` (so `<Waveform />` and `<WaveformEditor />`) always fills its scroll container and has no end: it is drawn one to two container widths past the further of the visible right edge and the playhead, in steps of one container width, and at least to the end of the furthest annotation (an empty timeline is at least 60 s). Only the scroll range grows, never what is on screen, and scrolling back left shrinks only what is off screen. `MediaElementWaveformRoot` is as long as its audio.
 
 ### Where a Part Must Be
 
@@ -499,7 +500,7 @@ Moves the cursor to the start: `seekTo(0)`. During playback, playback restarts t
 
 ### FastForwardButton
 
-Moves the cursor to the end of the audio: `seekTo(Infinity)`, which the provider clamps. Disabled under a `WebAudioProvider` with `indefinitePlayback`, where the transport has no end.
+Moves the cursor to the end of the audio: `seekTo` with the length of the audio (`useTimeline().duration` under `WebAudioProvider`, the track's length under `MediaElementProvider`). Never disabled. During playback, playback restarts there.
 
 ```tsx
 <FastForwardButton />
@@ -507,7 +508,7 @@ Moves the cursor to the end of the audio: `seekTo(Infinity)`, which the provider
 
 ### SkipBackwardButton and SkipForwardButton
 
-Move the cursor back or forward by `skipAmount` seconds from the current playback position, clamped to the audio. Under a `WebAudioProvider` with `indefinitePlayback`, and during a recording session, the position is not clamped at the end of the audio: Skip Forward keeps going. During playback, playback restarts at the new position.
+Move the cursor back or forward by `skipAmount` seconds from the current playback position, never below 0. Under `WebAudioProvider` the timeline has no end, so Skip Forward keeps going past the end of the audio; under `MediaElementProvider` it stops at the end of the audio. During playback, playback restarts at the new position.
 
 ```tsx
 <SkipBackwardButton />
