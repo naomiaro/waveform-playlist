@@ -153,7 +153,7 @@ Implements `SchedulerListener<ClipEvent>`. `generate(fromTick, toTick)` uses `cl
 
 **Fades:** `consume()` schedules them with core's `scheduleLiveClipFades` (`scheduleClipFades`, the function every other player and export uses, wrapped for a live context), on the per-source gain node. A fade belongs to the clip, not to the source: the event carries the fade types, how far into the clip the source starts (`clipElapsed`, seconds) and the clip's whole length (`clipDuration`, seconds), so a start mid-clip continues a fade and a source cut at the loop end keeps its fade-out at the clip's own end. The four event fields (`fadeInType`, `fadeOutType`, `clipElapsed`, `clipDuration`) are optional (linear, 0, and `duration` after the elapsed part). `now` is the context's `currentTime`: a `when` already past (a play or seek lands up to half a tick back) starts the envelope now, as the source does; without it the browser moves a late value curve into the event after it and throws. A schedule the browser still refuses is caught in `scheduleLiveClipFades` (in Chromium `currentTime` advances within one task: 0.24 to 0.32 across an 80 ms loop on a live context in a Chromium 158 run, though by the spec it holds still; so the read can be older than the time the browser clamps a late value curve to, which is read, not run): it is scheduled once more from a clean param with `currentTime` read again, and if that is refused too, a warning, and the clip plays at its gain without fades, so one clip cannot stop `play()` or the rest of a pass.
 
-**Skips:** Clips whose `duration` is not above 0, or missing `audioBuffer` (peaks-first rendering).
+**Skips:** Clips whose `duration` is not above 0, missing `audioBuffer` (peaks-first rendering), or MIDI clips (`midiNotes != null`: a MIDI clip's source is its notes, and the transport plays no MIDI; the Tone adapter's filter is the same).
 
 **Per-track updates:** `updateTrack(trackId, track)` silences only that track's active sources, letting the next scheduler tick re-generate.
 
@@ -292,6 +292,7 @@ When a clip starts before `loopEnd` and extends past it, `generate()` clamps the
 - **Empty tracks** (`clips: []`): `generate()` returns `[]`. TrackNode still exists for volume/pan/solo state.
 - **Zero-length clips** (`duration: 0`): skipped in `generate()`.
 - **Missing `audioBuffer`** (peaks-first): skipped in `generate()`. Once backfilled via `updateTrack()`, subsequent windows include it.
+- **A MIDI clip** (`midiNotes != null`) is skipped in `generate()` and `onPositionJump()`, also when it carries an `audioBuffer` (which the arrangement refuses; a transport used on its own gets no such check).
 
 ### Effects Compatibility
 

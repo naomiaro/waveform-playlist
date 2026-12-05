@@ -65,9 +65,9 @@ export interface WaveformDataObject {
  * Clips can be created with just waveformData (for instant visual rendering).
  * To draw peaks while the audio loads, give the arrangement a loading clip
  * (`audioTrack({ src, waveformData })`): it is fitted to the audio when that
- * arrives. A clip built from peaks alone and given its `audioBuffer` later
- * keeps the peaks' length, usually some samples past the decoded audio, and
- * the arrangement refuses it as running past its source.
+ * arrives. A clip built from peaks alone without a `duration` plays the
+ * peaks' length, usually some samples past the decoded audio; given its
+ * `audioBuffer` later, the arrangement refuses it as running past its source.
  */
 export interface AudioClip {
   /** Unique identifier for this clip */
@@ -77,7 +77,7 @@ export interface AudioClip {
    * The audio buffer containing the audio data, and the clip's source: when
    * it is given, the source's length is its duration.
    * Optional for peaks-first rendering (see `audioTrack({ src, waveformData })`).
-   * Required for playback.
+   * Required for an audio clip to play (a MIDI clip has none: it plays its notes).
    */
   audioBuffer?: AudioBuffer;
 
@@ -102,10 +102,12 @@ export interface AudioClip {
 
   /**
    * Length of the whole source, in seconds (the bound of a right trim). With
-   * an `audioBuffer` it is the buffer's duration: an arrangement stores the
-   * buffer's over any declared one, and fills a missing one from the peaks,
-   * else the clip's end in the source (core's `clipSourceDuration`). A
-   * declared value is still checked as a number of 0 or more.
+   * an `audioBuffer` it is the buffer's duration (an arrangement stores it
+   * over any declared one); without one, a declared value is kept, else the
+   * peaks', else the clip's end in the source (core's `clipSourceDuration`).
+   * The arrangement checks a declared value, also beside a buffer, as a finite
+   * number of 0 or more; the factory ignores one given beside a buffer
+   * without checking it.
    */
   sourceDuration: number;
 
