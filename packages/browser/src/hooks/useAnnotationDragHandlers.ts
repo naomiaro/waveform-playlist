@@ -1,9 +1,14 @@
 import React from 'react';
+import { warnTickBased } from '../utils/annotationTickBased';
 import { flushSync } from 'react-dom';
 import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstract';
 import {
+  annotationProblemMessage,
+  changedTickBasedAnnotation,
   applyAnnotationBounds,
+  isTickBasedAnnotation,
   updateAnnotationBoundaries,
+  updateAnnotationsIfValid,
   type AnnotationBoundsChange,
   type AnnotationData,
   type AnnotationStore,
@@ -52,11 +57,75 @@ interface DragState {
    * to where it was, so the next write and Escape include it.
    */
   touched: Map<string, AnnotationBoundsChange>;
+  /**
+   * For each touched neighbour, the bounds the store held for it when the drag
+   * last wrote it (or, before any write, when the drag first moved it). A
+   * store that holds other bounds means the app moved it: the drag lets it go.
+   */
+  seen: Map<string, { start: number; end: number }>;
+  /** A refused write of this drag has warned: the drag warns once, not on every move. */
+  warned: boolean;
   draggedId: string;
   edge: 'start' | 'end';
   /** The dragged annotation's bounds when the drag began. */
   start: number;
   end: number;
+}
+
+/**
+ * One write of the drag. A list that breaks a rule of a list (#960: an
+ * annotation the app added where Escape puts an edge back, or under the
+ * preview after the last move, or over the dragged annotation after the app
+ * moved it) changes nothing, with one warning per drag. Returns whether the
+ * write landed.
+ */
+function writeDrag(
+  drag: DragState,
+  fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]
+): boolean {
+  // A drag begun on a seconds-based list can meet a tick-based one, when the
+  // app converts the list during the drag: its times are not written either.
+  const refused = { tickBased: null as string | null };
+  const problem = updateAnnotationsIfValid(drag.store, (current) => {
+    const next = fn(current);
+    const tickBased = changedTickBasedAnnotation(current, next);
+    if (tickBased === null) return next;
+    refused.tickBased = tickBased;
+    return current;
+  });
+  if (refused.tickBased !== null) {
+    if (!drag.warned) {
+      drag.warned = true;
+      warnTickBased(refused.tickBased);
+    }
+    return false;
+  }
+  if (!problem) return true;
+  if (!drag.warned) {
+    drag.warned = true;
+    console.warn(
+      '[waveform-playlist] ' + annotationProblemMessage(problem) + ' The change is refused.'
+    );
+  }
+  return false;
+}
+
+/**
+ * Lets go of every touched neighbour the app moved or removed since the drag
+ * last wrote it: the next move meets it where the app put it, and Escape and
+ * the release leave it there (a neighbour the app moved is met "from where it
+ * is now", maintainer, 2026-11-24). The dragged annotation stays touched.
+ */
+function releaseAppMoved(drag: DragState): void {
+  const now = new Map(drag.store.getAnnotations().map((a) => [a.id, a]));
+  for (const id of [...drag.touched.keys()]) {
+    if (id === drag.draggedId) continue;
+    const held = now.get(id);
+    const seen = drag.seen.get(id);
+    if (held && seen && held.start === seen.start && held.end === seen.end) continue;
+    drag.touched.delete(id);
+    drag.seen.delete(id);
+  }
 }
 
 /** The drag's touched bounds as a list of changes. */
@@ -178,11 +247,20 @@ export function useAnnotationDragHandlers({
     const snapshot = owner.getAnnotations();
     const annotation =
       data.annotationIndex === undefined ? undefined : snapshot[data.annotationIndex];
+    if (annotation && isTickBasedAnnotation(annotation)) {
+      // The React editor edits seconds; a tick-based annotation's seconds
+      // are a cache of its ticks, so its edges are not dragged (#960).
+      warnTickBased(annotation.id);
+      dragRef.current = null;
+      return;
+    }
     dragRef.current = annotation
       ? {
           store: owner,
           snapshot,
           touched: new Map(),
+          seen: new Map(),
+          warned: false,
           draggedId: annotation.id,
           edge: data.edge,
           start: annotation.start,
@@ -215,6 +293,7 @@ export function useAnnotationDragHandlers({
       // dragged into a separated neighbour carries it along once they touch,
       // because the carried neighbour stays in `touched`). The dragged annotation is found
       // by id: an insert before it shifts its index.
+      releaseAppMoved(drag);
       const base = shownDuringDrag(drag);
       const annotationIndex = base.findIndex((a) => a.id === drag.draggedId);
       if (annotationIndex < 0) {
@@ -238,6 +317,9 @@ export function useAnnotationDragHandlers({
           was.start !== annotation.start ||
           was.end !== annotation.end
         ) {
+          if (!drag.touched.has(annotation.id)) {
+            drag.seen.set(annotation.id, { start: was.start, end: was.end });
+          }
           drag.touched.set(annotation.id, {
             id: annotation.id,
             start: annotation.start,
@@ -250,7 +332,11 @@ export function useAnnotationDragHandlers({
         preview.publish(updated);
       } else {
         const changes = touchedChanges(drag);
-        drag.store.update((current) => applyAnnotationBounds(current, changes));
+        if (writeDrag(drag, (current) => applyAnnotationBounds(current, changes))) {
+          for (const change of changes) {
+            drag.seen.set(change.id, { start: change.start, end: change.end });
+          }
+        }
       }
     },
     [samplesPerPixel, sampleRate, duration, linkEndpoints, preview, abandon]
@@ -270,8 +356,9 @@ export function useAnnotationDragHandlers({
         // The moves were written as they happened; a cancelled drag takes
         // them all back, the neighbours it moved included.
         if (event.canceled) {
+          releaseAppMoved(drag);
           const restore = snapshotBounds(drag);
-          drag.store.update((current) => applyAnnotationBounds(current, restore));
+          writeDrag(drag, (current) => applyAnnotationBounds(current, restore));
         }
         return;
       }
@@ -288,8 +375,9 @@ export function useAnnotationDragHandlers({
         // dragged annotation is gone, the release does nothing (#867).
         // The preview is cleared also when the app's rule throws.
         try {
+          releaseAppMoved(drag);
           const changes = touchedChanges(drag);
-          drag.store.update((current) =>
+          writeDrag(drag, (current) =>
             current.some((a) => a.id === drag.draggedId)
               ? applyAnnotationBounds(current, changes)
               : current

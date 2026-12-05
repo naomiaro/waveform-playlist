@@ -129,10 +129,21 @@ export abstract class TrackFlush {
     const moveOuts = this.moveOuts;
     this.links.unlink(el);
     this.moveOuts = this.moveOuts.filter((e) => e !== el);
+    const restorePending = this.releasePending(el);
     return () => {
       restoreLinks();
       this.moveOuts = moveOuts;
+      restorePending();
     };
+  }
+
+  /**
+   * An element moved to another track: what this track still holds for it besides
+   * the store (the page's pending sets) goes with it. Returns the put-back for a
+   * failed commit.
+   */
+  protected releasePending(_el: AnnotationChild): () => void {
+    return () => {};
   }
 
   /** After the taking track's commit: the yielded annotation leaves (new, then old). */
@@ -143,7 +154,10 @@ export abstract class TrackFlush {
 
   /** One commit removing the annotations of elements that moved to other tracks. */
   protected removeMoved(moved: readonly AnnotationChild[], ids: ReadonlySet<string>): void {
-    for (const el of moved) this.unlink(el);
+    for (const el of moved) {
+      this.unlink(el);
+      this.releasePending(el);
+    }
     this.moveOuts = this.moveOuts.filter((el) => !moved.includes(el));
     this.removeIds(ids);
   }
@@ -172,15 +186,21 @@ export abstract class TrackFlush {
   /** The element's annotation with a text change not flushed yet (a text that differs
    *  from the one last seen for it), for a move. */
   protected peek(el: AnnotationChild): AnnotationData | null {
-    const data = this.linkedData(el);
+    const data = this.storedData(el);
     const lines = data ? this.links.changedLines(el) : null;
     return data && lines ? { ...data, lines } : data;
   }
 
-  protected linkedData(el: Element): AnnotationData | null {
+  /** The element's annotation as the store holds it. */
+  protected storedData(el: Element): AnnotationData | null {
     const id = this.links.idOf(el);
     if (id === undefined) return null;
     return this.store.getAnnotations().find((a) => a.id === id) ?? null;
+  }
+
+  /** The element's annotation as its reads show it (the store's here). */
+  protected linkedData(el: Element): AnnotationData | null {
+    return this.storedData(el);
   }
 
   protected unlink(el: AnnotationChild): void {
@@ -274,7 +294,10 @@ export abstract class TrackFlush {
       current,
       links: new Map([...this.links.map].filter(([el]) => !moveOuts.includes(el))),
       children: views,
-      carried: this.carriedFor(views.map((v) => v.element)),
+      carried: this.carriedFor(
+        views.map((v) => v.element),
+        mode
+      ),
       detached: this.detached,
       mode,
     });
@@ -351,15 +374,22 @@ export abstract class TrackFlush {
   }
 
   /** Values an unlinked child brings: a live annotation elsewhere (a move), else a stash. */
-  private carriedFor(children: readonly AnnotationChild[]): Map<AnnotationChild, Carried> {
+  private carriedFor(
+    children: readonly AnnotationChild[],
+    mode: Mode
+  ): Map<AnnotationChild, Carried> {
     const carried = new Map<AnnotationChild, Carried>();
     for (const el of children) {
       if (this.links.idOf(el) !== undefined) continue;
       const from = linkOwners.get(el);
       const data = from && from !== this.self ? from.peek(el) : null;
       const stash = stashOf(el);
-      if (data) carried.set(el, { data, wasSelected: false });
-      else if (stash) {
+      if (data && from) {
+        // At the end of the task the page's sets may decide the entry (`entryValues`);
+        // before it, a move that does not fit waits with its stored values.
+        const values = mode === 'judge' ? this.entryValues(el, data, from) : data;
+        carried.set(el, { data: values, wasSelected: false });
+      } else if (stash) {
         // The removal stash: a return to the same track selects again.
         const values = stashValues(el, stash);
         const wasSelected = stash.owner === this.self && values.wasSelected;
@@ -367,6 +397,18 @@ export abstract class TrackFlush {
       }
     }
     return carried;
+  }
+
+  /**
+   * The values an element that moved here enters with at the end of the task: what
+   * its old track holds (`from`). A hook for what the old track still keeps for it.
+   */
+  protected entryValues(
+    _el: AnnotationChild,
+    data: AnnotationData,
+    _from: TrackAnnotations
+  ): AnnotationData {
+    return data;
   }
 
   /** The removal stash: a removal a read applies keeps the values until the judgement. */

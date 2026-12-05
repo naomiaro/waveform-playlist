@@ -241,7 +241,7 @@ describe('AnnotationDragHandler', () => {
     expect(down.stopPropagation).not.toHaveBeenCalled();
   });
 
-  it("a drag writes by id across a mid-drag reorder, and keeps the page's request (#609)", () => {
+  it("a drag writes by id across a mid-drag insert, and keeps the page's request (#609)", () => {
     // Extend the fake lane with a box for "b" whose start-edge boundary we'll
     // drag — the existing beforeEach lane only wires "a".
     lane.insertAdjacentHTML(
@@ -264,11 +264,16 @@ describe('AnnotationDragHandler', () => {
     const bEl = track.querySelector('#b') as AnnotationEl;
     expect(bEl.start).toBeCloseTo(3.5);
 
-    // The page moves a past b during the drag, so the store's start order is
-    // now [b, a], flipped versus the drag-start snapshot order [a, b].
-    aEl.start = 6;
-    aEl.end = 7;
-    expect(track.annotations.map((a) => a.id)).toEqual(['b', 'a']);
+    // The page inserts an annotation before a and changes a during the drag,
+    // so the store's indices shift versus the drag-start snapshot [a, b]. (A
+    // list that does not overlap cannot reorder one edge at a time, #960.)
+    const first = document.createElement('daw-annotation') as AnnotationEl;
+    first.id = 'n';
+    first.setAttribute('start', '0');
+    first.setAttribute('end', '0.5');
+    track.prepend(first);
+    aEl.end = 2.5;
+    expect(track.annotations.map((a) => a.id)).toEqual(['n', 'a', 'b']);
 
     handler._onPointerMove(fakePointer(bBoundary, 380)); // -> 3.8 s
     // Core math runs on the FROZEN drag-start snapshot, and the results are
@@ -276,7 +281,8 @@ describe('AnnotationDragHandler', () => {
     // the page's values.
     expect(bEl.start).toBeCloseTo(3.8);
     expect(bEl.end).toBeCloseTo(5); // b's end never touched by this drag
-    expect(track.annotations.find((a) => a.id === 'a')).toMatchObject({ start: 6, end: 7 });
+    expect(track.annotations.find((a) => a.id === 'a')).toMatchObject({ start: 1, end: 2.5 });
+    expect(track.annotations.find((a) => a.id === 'n')).toMatchObject({ start: 0, end: 0.5 });
 
     handler._onPointerUp(fakePointer(bBoundary, 380));
   });
@@ -301,23 +307,147 @@ describe('AnnotationDragHandler', () => {
 
   it('a move back to the start restores the edges', async () => {
     host.scaleMode = 'beats'; // 10 ticks per px; 960 ticks per second
-    // a is tick-based (1–3 s); b's start (3.0004 s) is linked to a's end in
-    // tick space (both 2880 ticks) but is not on the tick grid.
+    // Both tick-based (a track is one kind, #960); b's start is linked to a's
+    // end (both 2880 ticks), and its seconds (3.0004 s) are a stale cache.
     const t = await trackWithLane(
       '<daw-annotation id="a" start="1" end="3" start-tick="960" end-tick="2880">A</daw-annotation>' +
-        '<daw-annotation id="b" start="3.0004" end="5">B</daw-annotation>',
+        '<daw-annotation id="b" start="3.0004" end="5" start-tick="2880" end-tick="4800">B</daw-annotation>',
       [['a', 'end']]
     );
     t.track.linkEndpoints = true;
     handler.onPointerDown(fakePointer(t.boundary('a'), 288), t.track);
     handler._onPointerMove(fakePointer(t.boundary('a'), 336)); // +480 ticks
     expect(t.data('a')?.endTick).toBe(3360);
-    expect(t.data('b')?.start).toBeCloseTo(3.5);
+    expect(t.data('b')?.startTick).toBe(3360);
     handler._onPointerMove(fakePointer(t.boundary('a'), 288)); // back
     expect(t.data('a')).toMatchObject({ start: 1, end: 3, startTick: 960, endTick: 2880 });
     // Written back from the store's values at drag start, not through ticks.
-    expect(t.data('b')).toMatchObject({ start: 3.0004, end: 5 });
+    expect(t.data('b')).toMatchObject({ start: 3.0004, end: 5, startTick: 2880, endTick: 4800 });
     handler._onPointerUp(fakePointer(t.boundary('a'), 288));
+  });
+
+  it('an annotation the page added in the path during a drag stops the edge, as in React (#960)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const t = await trackWithLane('<daw-annotation id="b" start="3" end="5">B</daw-annotation>', [
+      ['b', 'end'],
+    ]);
+    handler.onPointerDown(fakePointer(t.boundary('b'), 500), t.track);
+    handler._onPointerMove(fakePointer(t.boundary('b'), 600)); // 6 s
+    const n = document.createElement('daw-annotation');
+    n.id = 'n';
+    n.setAttribute('start', '6.5');
+    n.setAttribute('end', '7');
+    t.track.append(n);
+    handler._onPointerMove(fakePointer(t.boundary('b'), 680)); // 6.8 s: stops at n
+    expect(t.data('b')).toMatchObject({ start: 3, end: 6.5 });
+    expect(t.data('n')).toMatchObject({ start: 6.5, end: 7 });
+    handler._onPointerMove(fakePointer(t.boundary('b'), 640)); // 6.4 s
+    expect(t.data('b')?.end).toBeCloseTo(6.4);
+    handler._onPointerUp(fakePointer(t.boundary('b'), 640));
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('an edge dragged into a separated neighbour carries it along once they touch, as in React', async () => {
+    const t = await trackWithLane(
+      '<daw-annotation id="b" start="1" end="2">B</daw-annotation>' +
+        '<daw-annotation id="c" start="3" end="4">C</daw-annotation>',
+      [['b', 'end']]
+    );
+    t.track.linkEndpoints = true;
+    handler.onPointerDown(fakePointer(t.boundary('b'), 200), t.track);
+    for (let px = 210; px <= 330; px += 10)
+      handler._onPointerMove(fakePointer(t.boundary('b'), px));
+    expect(t.data('b')?.end).toBeCloseTo(3.3, 5);
+    expect(t.data('c')?.start).toBe(t.data('b')?.end);
+    handler._onPointerUp(fakePointer(t.boundary('b'), 330));
+  });
+
+  it('an annotation alone on its track that the page made tick-based mid-drag is moved in ticks from its start edge, and a cancel keeps it', async () => {
+    // Host: 960 ticks per second, temporal scale, 100 px per second.
+    const t = await trackWithLane('<daw-annotation id="b" start="3" end="5">B</daw-annotation>', [
+      ['b', 'end'],
+    ]);
+    handler.onPointerDown(fakePointer(t.boundary('b'), 500), t.track);
+    handler._onPointerMove(fakePointer(t.boundary('b'), 600)); // 6 s
+    t.element('b').startTick = 2880;
+    t.element('b').endTick = 5760;
+    expect(t.data('b')).toMatchObject({ startTick: 2880, endTick: 5760 });
+    handler._onPointerMove(fakePointer(t.boundary('b'), 650)); // 5 s + 1.5 s: tick 6240
+    expect(t.data('b')).toMatchObject({ startTick: 2880, endTick: 6240, end: 6.5 });
+    // A cancel leaves it as it is: its seconds at drag start would not match its ticks.
+    handler._onPointerCancel(fakePointer(t.boundary('b'), 650));
+    expect(t.data('b')).toMatchObject({ startTick: 2880, endTick: 6240, start: 3, end: 6.5 });
+  });
+
+  it('a cancel whose restore would overlap an annotation the page added writes nothing and warns (#960)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const t = await trackWithLane('<daw-annotation id="b" start="3" end="5">B</daw-annotation>', [
+      ['b', 'end'],
+    ]);
+    handler.onPointerDown(fakePointer(t.boundary('b'), 500), t.track);
+    handler._onPointerMove(fakePointer(t.boundary('b'), 400)); // 4 s
+    const n = document.createElement('daw-annotation');
+    n.id = 'n';
+    n.setAttribute('start', '4.5');
+    n.setAttribute('end', '5');
+    t.track.append(n);
+    handler._onPointerCancel(fakePointer(t.boundary('b'), 400));
+    expect(handler.isActive).toBe(false);
+    expect(t.data('b')).toMatchObject({ start: 3, end: 4 });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toMatch(/"b" \(3–5\) and "n" \(4\.5–5\) overlap/);
+    warn.mockRestore();
+  });
+
+  // A move is computed over the current list, so a refusal is not reachable
+  // from markup alone: these stub the owner's write to run the move and then
+  // refuse it, as the store would for a list that breaks a rule.
+  function refuseWrites(t: { track: DawAnnotationTrackElement }) {
+    const owner = trackOwner(t.track);
+    return vi.spyOn(owner, 'write').mockImplementation((fn, onRefused) => {
+      const current = owner.list();
+      const next = fn(current);
+      const problem = { rule: 'endsBeforeStart' as const, annotation: next[0] ?? current[0] };
+      onRefused?.(problem);
+      return problem;
+    });
+  }
+
+  it('a drag warns once, however many of its writes are refused (#960)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const t = await trackWithLane('<daw-annotation id="b" start="3" end="5">B</daw-annotation>', [
+      ['b', 'end'],
+    ]);
+    handler.onPointerDown(fakePointer(t.boundary('b'), 500), t.track);
+    const refused = refuseWrites(t);
+    for (const px of [510, 520, 530]) handler._onPointerMove(fakePointer(t.boundary('b'), px));
+    handler._onPointerCancel(fakePointer(t.boundary('b'), 530));
+    expect(refused).toHaveBeenCalledTimes(3);
+    expect(warn).toHaveBeenCalledTimes(1);
+    refused.mockRestore();
+    warn.mockRestore();
+  });
+
+  it('a refused move touches nothing: the cancel leaves a neighbour as the page set it (#960)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const t = await trackWithLane(
+      '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
+        '<daw-annotation id="b" start="3" end="5">B</daw-annotation>',
+      [['a', 'end']]
+    );
+    t.track.linkEndpoints = true;
+    handler.onPointerDown(fakePointer(t.boundary('a'), 300), t.track);
+    // This move would carry b's start along, had it landed.
+    const refused = refuseWrites(t);
+    handler._onPointerMove(fakePointer(t.boundary('a'), 350));
+    refused.mockRestore();
+    expect(t.data('b')).toMatchObject({ start: 3, end: 5 });
+    t.element('b').end = 6;
+    handler._onPointerCancel(fakePointer(t.boundary('a'), 350));
+    expect(t.data('a')).toMatchObject({ start: 1, end: 3 });
+    expect(t.data('b')).toMatchObject({ start: 3, end: 6 });
+    warn.mockRestore();
   });
 
   it('a page text change during a drag survives the next move and the cancel', async () => {
@@ -391,6 +521,33 @@ describe('AnnotationDragHandler', () => {
     handler._onPointerMove(fakePointer(t.boundary('a'), 220));
     expect(handler.isActive).toBe(false);
     expect(t.track.annotations).toEqual([{ id: 'a', start: 1, end: 3, lines: ['A'] }]);
+  });
+
+  it('a page set during a drag is put back by the cancel whatever cancels it: Escape, or a removal in the same task (#960)', async () => {
+    const results: Array<[number, number] | undefined> = [];
+    for (const how of ['escape', 'removal']) {
+      const t = await trackWithLane(
+        '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
+          '<daw-annotation id="b" start="4" end="5">B</daw-annotation>',
+        [['a', 'end']]
+      );
+      handler.onPointerDown(fakePointer(t.boundary('a'), 300), t.track);
+      handler._onPointerMove(fakePointer(t.boundary('a'), 250));
+      t.element('a').start = 1.5;
+      if (how === 'escape') handler.cancel();
+      else {
+        t.element('b').remove();
+        handler._onPointerMove(fakePointer(t.boundary('a'), 220));
+      }
+      expect(handler.isActive).toBe(false);
+      const a = t.data('a');
+      results.push(a && [a.start, a.end]);
+      document.body.innerHTML = '';
+    }
+    expect(results).toEqual([
+      [1, 3],
+      [1, 3],
+    ]);
   });
 
   it('a rename in the same task as a move cancels the drag before the move: the move is not written', async () => {

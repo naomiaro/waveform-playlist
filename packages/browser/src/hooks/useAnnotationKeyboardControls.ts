@@ -1,9 +1,12 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import {
   DEFAULT_ANNOTATION_SHORTCUTS,
+  changedTickBasedAnnotation,
+  annotationProblemMessage,
   bindShortcuts,
   keyBindingOf,
   remapBindings,
+  updateAnnotationsIfValid,
 } from '@waveform-playlist/core';
 import type {
   AnnotationData,
@@ -15,6 +18,7 @@ import type {
 import { useAudioSettingsOptional, useZoomOptional } from '../contexts/providerContexts';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { moveAnnotationEnd, moveAnnotationStart } from '../utils/annotationBoundaryKeys';
+import { warnTickBased } from '../utils/annotationTickBased';
 
 const TIME_DELTA = 0.01; // 10ms adjustment per keypress
 
@@ -113,6 +117,35 @@ const leaveAlone = () => {};
 const noSubscription = () => () => {};
 const noAnnotations = () => NO_ANNOTATIONS;
 
+/**
+ * A boundary key's write: refused with a warning when the list it would make
+ * breaks a rule of the store (#960), as the drag and the annotation controls
+ * are, instead of a throw out of the key handler.
+ */
+function writeOrWarn(
+  store: AnnotationStore | undefined,
+  fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]
+): void {
+  if (!store) return;
+  const refused = { tickBased: null as string | null };
+  const problem = updateAnnotationsIfValid(store, (current) => {
+    const next = fn(current);
+    // A tick-based annotation is not edited here (its seconds follow its ticks).
+    const tickBased = changedTickBasedAnnotation(current, next);
+    if (tickBased === null) return next;
+    refused.tickBased = tickBased;
+    return current;
+  });
+  if (refused.tickBased !== null) {
+    warnTickBased(refused.tickBased);
+    return;
+  }
+  if (!problem) return;
+  console.warn(
+    '[waveform-playlist] ' + annotationProblemMessage(problem) + ' The change is refused.'
+  );
+}
+
 export function useAnnotationKeyboardControls({
   store,
   activeAnnotationId,
@@ -192,7 +225,7 @@ export function useAnnotationKeyboardControls({
 
   const moveStartBoundary = useCallback(
     (delta: number) => {
-      store?.update((current) => {
+      writeOrWarn(store, (current) => {
         const index = current.findIndex((a) => a.id === activeAnnotationId);
         return index < 0 ? current : moveAnnotationStart(current, index, delta, { linkEndpoints });
       });
@@ -202,7 +235,7 @@ export function useAnnotationKeyboardControls({
 
   const moveEndBoundary = useCallback(
     (delta: number) => {
-      store?.update((current) => {
+      writeOrWarn(store, (current) => {
         const index = current.findIndex((a) => a.id === activeAnnotationId);
         return index < 0
           ? current

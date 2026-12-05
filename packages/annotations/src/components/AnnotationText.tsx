@@ -1,5 +1,10 @@
 import React, { FunctionComponent, useCallback, useRef, useEffect } from 'react';
 import { runAnnotationAction } from '../utils/runAnnotationAction';
+import {
+  annotationProblemMessage,
+  changedTickBasedAnnotation,
+  updateAnnotationsIfValid,
+} from '@waveform-playlist/core';
 import styled from 'styled-components';
 import type {
   AnnotationData,
@@ -468,9 +473,36 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
       if (store) {
         const id = annotationsRef.current[index]?.id;
         if (id === undefined) return;
-        store.update((current) =>
-          runAnnotationAction(current, id, control, annotationListConfigRef.current || {})
-        );
+        // An action whose list breaks a rule of a list (#960: an overlap, an
+        // end before its start) changes nothing, with a warning. So does one
+        // that changes the times of a tick-based annotation: the React editor
+        // edits seconds, and a tick-based annotation's seconds follow its
+        // ticks (#1099 is editing ticks here).
+        const refused = { tickBased: null as string | null };
+        const problem = updateAnnotationsIfValid(store, (current) => {
+          const next = runAnnotationAction(
+            current,
+            id,
+            control,
+            annotationListConfigRef.current || {}
+          );
+          const tickBased = changedTickBasedAnnotation(current, next);
+          if (tickBased === null) return next;
+          refused.tickBased = tickBased;
+          return current;
+        });
+        if (refused.tickBased !== null) {
+          console.warn(
+            '[waveform-playlist] annotation "' +
+              refused.tickBased +
+              '" is tick-based: the React editor edits seconds-based annotations only. ' +
+              'The change is refused.'
+          );
+        } else if (problem) {
+          console.warn(
+            '[waveform-playlist] ' + annotationProblemMessage(problem) + ' The change is refused.'
+          );
+        }
       }
     },
     [store]

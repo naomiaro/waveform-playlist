@@ -663,7 +663,30 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Changes to `@dawcore/components` a page can observe, made by #1093, #1066, #1065, #1080 (which adds an attribute and breaks nothing), #823, #1072, #1050, #983, #980, #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+Changes to `@dawcore/components` a page can observe, made by #960, #1093, #1066, #1065, #1080 (which adds an attribute and breaks nothing), #823, #1072, #1050, #983, #980, #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+
+### An annotation track's list is one kind, with no overlap; a refused edit warns, and a drag stops at what the page added (#960)
+
+The annotations of a `<daw-annotation-track>` follow three rules: all tick-based (both `start-tick` and `end-tick`) or all seconds-based, none ending before it starts (equal is allowed), and no two overlapping (touching is fine). A tick-based track is judged on its ticks, a seconds-based one on the clip-time grid. Before, nothing checked them, and a tempo change could make a mixed track overlap (the tempo moves only tick-based annotations).
+
+- A declared `<daw-annotation>` that would break a rule does not enter: it is detached (`:state(detached)`), with one warning that names the rule, as an element with a duplicate `id` is. The children are judged in DOM order.
+- A page set of `start`, `end`, `startTick` or `endTick` on a live annotation no longer lands at once: the sets of a task are judged together, and only the end of the task refuses. A read of the track or of one of its elements (and the microtask after the page's script) lands the sets that fit and leaves the rest waiting: until the end of the task the element reads what the page set while the track's list keeps the old value, and a later set in the same task can still make room. At the end of the task the sets that still break a rule change nothing and warn (`… The change is refused.`). When the list the sets give follows the rules, they all land at once; otherwise each element's sets are judged in document order against the list as it stands, again after a pass that let one land, so of two elements whose sets conflict directly the earlier one's land (a set that waits for a later element's move can lose its room to one judged meanwhile). So a framework that reuses nodes and rewrites them one property at a time lands what it holds at the end of the task; a move past a neighbour is both times set in one task, in either order; a track changes kind when every annotation gets its ticks in one task. In an editor the seconds of a tick-based annotation are refused with a warning as before, judged at the end of the task with the element's tick sets, so `startTick = null` and a `start` set land in either order. A user's edit (a drag, a boundary key or `moveStartBoundary` / `moveEndBoundary`, a text edit in `<daw-annotation-list>`) judges the waiting sets for good before it writes. A set made before or after a move into another track goes along as a set and is judged there: it is refused alone when it breaks a rule there, and when the annotation's times do not fit there but the set makes them fit at the end of the task, the annotation enters with it. A set on a removed element goes with it and is judged when it enters again. Before, each set landed at once, also when it broke a rule.
+- An edge drag works out each move over the track's current list, as the React editor does: an annotation the page adds in the edge's path during the drag stops the edge (before, the drag ran over its start-time snapshot and could overlap it), and with `link-endpoints` an edge that reaches a separated neighbour carries it. An Escape or a cancel whose put-back edges would overlap an annotation that entered during the drag (one the page added, or a waiting child that the drag made room for) writes nothing and warns.
+
+**Find:** markup or data with overlapping annotations (overlapping speakers in a transcription), tracks that mix annotations with and without ticks, code that moves an annotation over two tasks (an `await` of a fetch, or of a timer that fires after the track's own end-of-task timer, between its `start` and `end` sets), and listeners that expect a drag to pass through an annotation added during it.
+
+**Replace with:** one kind per track (split overlapping or mixed annotations into separate `<daw-annotation-track>`s), and both times of a move in one task:
+
+```javascript
+// Before: moving b (2–3) to 4–5 over two tasks; at the end of the first,
+// start = 4 alone ends before it starts and is refused
+annEl.start = 4;
+await fetch(url);
+annEl.end = 5;
+// After: both in one task, in either order
+annEl.start = 4;
+annEl.end = 5;
+```
 
 ### A change that would run an audio `<daw-clip>` past its audio is refused (#1093)
 
@@ -699,7 +722,7 @@ A MIDI clip with no `duration` attribute used to last the whole span of its note
 
 ### The playing annotation's box and row carry `aria-current="true"` (#1080)
 
-While the editor plays, the box in the lane (`.annotation-box.playing`) and the row of `<daw-annotation-list>` (`.annotation-row.playing`) of the annotation the playhead is in now also have `aria-current="true"`. This adds an attribute and removes nothing. The attribute is kept on pause and removed on stop, as the `playing` class is. Nothing else changes for a page: which annotation is the playing one (`start <= time < end`, the first in list order), the `playing` class, `--daw-annotation-playing-background` and `activeAnnotationId` are as before.
+While the editor plays, the box in the lane (`.annotation-box.playing`) and the row of `<daw-annotation-list>` (`.annotation-row.playing`) of the annotation the playhead is in now also have `aria-current="true"`. This adds an attribute and removes nothing. The attribute is kept on pause and removed on stop, as the `playing` class is. Nothing else changes for a page: which annotation is the playing one (`start <= time < end`), the `playing` class, `--daw-annotation-playing-background` and `activeAnnotationId` are as before.
 
 **Find:** a stylesheet or a test of yours that selects `[aria-current]` inside the editor's or the list's shadow root: `grep -rnE --exclude-dir=node_modules "aria-current" .`
 
@@ -796,7 +819,7 @@ Also look for code that serialises a `<daw-annotation-track>` (`outerHTML`, `inn
 | `annEl.getAttribute('start')`, `'end'`, `'start-tick'`, `'end-tick'` | `annEl.start`, `annEl.end`, `annEl.startTick`, `annEl.endTick` |
 | `annEl.textContent`, or the text of the list | `annEl.toAnnotationData().lines`, or `track.annotations` |
 | the id an element ended up with | `annEl.annotationId` |
-| all the annotations | `track.annotations` (a fresh copy in start order), or `track.annotationStore.getAnnotations()` (a frozen array that stays the same until a change) |
+| all the annotations | `track.annotations` (a fresh copy in time order), or `track.annotationStore.getAnnotations()` (a frozen array that stays the same until a change) |
 | a change (a `MutationObserver` on the attributes, or `daw-annotation-update`) | `track.annotationStore.subscribe(listener)`; `daw-annotation-update` still fires, now also for a text change |
 
 To save, read `track.annotations`; to restore, render `<daw-annotation>` elements from the saved list. The store has no write side for a page: a page changes annotations through the elements (an attribute or property set, a text change, an `id` change, adding, removing or moving an element). Render the attributes once: an app that copies the store into its own state and renders it back into `start` and `end` sends the previous value back as a request while the user drags.

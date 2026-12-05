@@ -60,20 +60,16 @@ const annotationActions = [
     text: '−',
     title: 'Reduce annotation end by 0.010s',
     action: (annotation: any, i: number, annotations: any[], opts: any) => {
-      const delta = 0.010;
+      // Never past the annotation's own start: the store refuses an
+      // annotation that ends before it starts.
+      const delta = Math.min(0.010, annotation.end - annotation.start);
       annotation.end -= delta;
 
       if (opts.linkEndpoints) {
         const next = annotations[i + 1];
         if (next) {
           next.start -= delta;
-          if (next.begin !== undefined) {
-            next.begin = next.start.toString();
-          }
         }
-      }
-      if (annotation.begin !== undefined) {
-        annotation.begin = annotation.end.toString();
       }
     }
   },
@@ -81,20 +77,20 @@ const annotationActions = [
     text: '+',
     title: 'Increase annotation end by 0.010s',
     action: (annotation: any, i: number, annotations: any[], opts: any) => {
-      const delta = 0.010;
+      // Annotations may touch but not overlap: the end stops at the next
+      // annotation's start, or, with linked endpoints, carries that start
+      // no further than the next annotation's end.
+      const next = annotations[i + 1];
+      const room = !next
+        ? Infinity
+        : opts.linkEndpoints
+          ? next.end - next.start
+          : next.start - annotation.end;
+      const delta = Math.min(0.010, room);
       annotation.end += delta;
 
-      if (opts.linkEndpoints) {
-        const next = annotations[i + 1];
-        if (next) {
-          next.start += delta;
-          if (next.begin !== undefined) {
-            next.begin = next.start.toString();
-          }
-        }
-      }
-      if (annotation.begin !== undefined) {
-        annotation.begin = annotation.end.toString();
+      if (opts.linkEndpoints && next) {
+        next.start += delta;
       }
     }
   },
@@ -108,15 +104,11 @@ const annotationActions = [
         id: 'annotation_' + Date.now(),
         start: annotation.end - halfDuration,
         end: annotation.end,
-        begin: (annotation.end - halfDuration).toString(),
         lines: ['----'],
         language: 'en',
       });
 
       annotation.end = annotation.start + halfDuration;
-      if (annotation.begin !== undefined) {
-        annotation.begin = annotation.end.toString();
-      }
     }
   },
   {
@@ -308,7 +300,6 @@ const AnnotationsAppContent: React.FC<AnnotationsAppContentProps> = ({
         id: 'annotation_' + Date.now(),
         start: gap.start,
         end: endTime,
-        begin: gap.start.toFixed(3),
         lines: ['New annotation'],
         language: 'en',
       };

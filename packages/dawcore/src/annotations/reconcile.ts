@@ -1,4 +1,5 @@
-import type { AnnotationData } from '@waveform-playlist/core';
+import { annotationEntryProblem, compareAnnotationOrder } from '@waveform-playlist/core';
+import type { AnnotationData, AnnotationProblem } from '@waveform-playlist/core';
 import { finalId, resolveRekeys } from './rekeys';
 import type { Slot } from './rekeys';
 
@@ -33,7 +34,7 @@ export interface ReconcileInput<E> {
 }
 
 export interface ReconcileResult<E> {
-  /** Sorted by start (stable), a new array; `current` itself when nothing changed. */
+  /** In time order (core's `compareAnnotationOrder`, stable), a new array; `current` itself when nothing changed. */
   next: readonly AnnotationData[];
   links: Map<E, string>;
   /** Old id → new id, for the re-keys that were applied. */
@@ -47,13 +48,23 @@ export interface ReconcileResult<E> {
   removed: Set<string>;
   /** Left for a later flush (conflicts in 'read', children that may be parsing), DOM order. */
   waiting: E[];
-  /** 'judge' only: entries refused because their id is held; the caller detaches them. */
-  refused: Array<{ element: E; id: string; heldBy: E }>;
+  /**
+   * 'judge' only: entries refused because their id is held or they break a rule of
+   * the list; the caller detaches them. In 'read' they wait.
+   */
+  refused: Array<{ element: E; id: string; reason: EntryRefusal<E> }>;
   /** Re-keys refused; the element stays linked under its old id (in both modes). */
   refusedRekeys: Array<{ element: E; wanted: string; heldBy: E }>;
   /** Ids of carried annotations that entered and were selected where they came from. */
   selectedCarriedIds: string[];
 }
+
+/**
+ * Why an entry was refused: another element holds its id, or it breaks a rule of
+ * the list (#960: it ends before it starts, mixes tick-based and seconds-based
+ * annotations, or overlaps one).
+ */
+export type EntryRefusal<E> = { heldBy: E } | { problem: AnnotationProblem };
 
 /** Who holds an id after the re-keys: an element, or an annotation no link names. */
 type Holder<E> = { element?: E };
@@ -64,6 +75,8 @@ type Holder<E> = { element?: E };
  * caller commits `next` once.
  *
  * - An entry takes its id from `requestedId` and its other fields from `declared`.
+ *   It enters only when the list stays valid (core's `annotationEntryProblem`
+ *   against what is kept and what entered before it, in DOM order).
  *   A carried element enters under its carried id even when its `requestedId`
  *   differs; that re-key is a later flush's (it is linked by then).
  * - The re-keys follow the procedure literally: the DOM-order tie-break for a shared
@@ -167,6 +180,8 @@ function enterChildren<E>(
 ): Entered<E> {
   const holders = new Map(slotHolders);
   const linked = new Set(slots.map((s) => s.element));
+  // What the list holds so far: the kept annotations, then each entry.
+  const held: AnnotationData[] = slots.map((s) => s.annotation);
   const entered: Entered<E> = {
     data: [],
     links: new Map(),
@@ -186,13 +201,23 @@ function enterChildren<E>(
     const holder = holders.get(data.id);
     if (holder) {
       if (input.mode === 'judge' && holder.element !== undefined) {
-        entered.refused.push({ element, id: data.id, heldBy: holder.element });
+        entered.refused.push({ element, id: data.id, reason: { heldBy: holder.element } });
+      } else {
+        entered.waiting.push(element);
+      }
+      continue;
+    }
+    const problem = annotationEntryProblem(held, data);
+    if (problem) {
+      if (input.mode === 'judge') {
+        entered.refused.push({ element, id: data.id, reason: { problem } });
       } else {
         entered.waiting.push(element);
       }
       continue;
     }
     holders.set(data.id, { element });
+    held.push(data);
     entered.data.push(data);
     entered.links.set(element, data.id);
     if (carried?.wasSelected) entered.selectedCarriedIds.push(data.id);
@@ -206,7 +231,7 @@ function declaredEntry<E>(child: ChildView<E>): AnnotationData {
   return declared.id === requestedId ? declared : { ...declared, id: requestedId };
 }
 
-/** Step 4: kept annotations (renamed ones as new objects), then entries; stable sort by start. */
+/** Step 4: kept annotations (renamed ones as new objects), then entries; stable, in time order. */
 function buildNext<E>(
   slots: readonly Slot<E>[],
   accepted: ReadonlySet<Slot<E>>,
@@ -215,5 +240,5 @@ function buildNext<E>(
   const kept = slots.map((s) =>
     accepted.has(s) ? { ...s.annotation, id: s.wanted } : s.annotation
   );
-  return [...kept, ...entries].sort((a, b) => a.start - b.start);
+  return [...kept, ...entries].sort(compareAnnotationOrder);
 }

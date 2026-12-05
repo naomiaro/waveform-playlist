@@ -6,10 +6,11 @@
 import {
   ANNOTATION_LINK_THRESHOLD_TICKS,
   annotationMinDurationTicks,
+  isTickBasedAnnotation as isTickBased,
   updateAnnotationBoundaries,
 } from '@waveform-playlist/core';
 import type { AnnotationData } from '@waveform-playlist/core';
-import { edgeChangedIds, isTickBased, mergeBoundaryEdges, tickSpaceData } from './boundary-merge';
+import { edgeChangedIds, mergeBoundaryEdges, tickSpaceData } from './boundary-merge';
 import type { EdgeConverters, EdgeUnit } from './boundary-merge';
 import { withSeconds } from './seconds-sweep';
 
@@ -50,18 +51,17 @@ interface BoundaryKey {
 /** The write that merges the edges the results moved (`mergeBoundaryEdges`). */
 function mergeWrite(
   key: BoundaryKey,
+  /** `key.list` in `unit`: what `results` were computed over. */
   snapshot: readonly AnnotationData[],
   results: readonly AnnotationData[],
   unit: EdgeUnit,
   convert: EdgeConverters
 ): ListWrite {
-  const touched = new Set(edgeChangedIds(snapshot, results));
   return (current) =>
     mergeBoundaryEdges({
       current,
-      snapshot,
+      base: snapshot,
       results,
-      touched,
       draggedId: key.list[key.index].id,
       draggedEdge: key.isStart ? 'start' : 'end',
       unit,
@@ -75,7 +75,7 @@ function mergeWrite(
  *  edge's local tempo (correct under variable-tempo callbacks). */
 function tickKeyWrite(key: BoundaryKey, convert: EdgeConverters): ListWrite {
   const { list, index, isStart, deltaMs, maxSeconds } = key;
-  const snapshot = list.map((a) => tickSpaceData(a, convert));
+  const snapshot = list.map(tickSpaceData);
   const edgeTick = isStart ? snapshot[index].start : snapshot[index].end;
   const edgeSeconds = convert.ticksToSeconds(edgeTick);
   const deltaTicks =

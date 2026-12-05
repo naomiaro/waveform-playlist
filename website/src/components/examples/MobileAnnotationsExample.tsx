@@ -166,20 +166,17 @@ const mobileAnnotationActions = [
     text: '−',
     title: 'Shrink',
     action: (annotation: any) => {
-      annotation.end -= 0.1; // Larger increment for touch
-      if (annotation.begin !== undefined) {
-        annotation.begin = annotation.end.toString();
-      }
+      // Larger increment for touch; never past the annotation's own start.
+      annotation.end -= Math.min(0.1, annotation.end - annotation.start);
     }
   },
   {
     text: '+',
     title: 'Extend',
-    action: (annotation: any) => {
-      annotation.end += 0.1; // Larger increment for touch
-      if (annotation.begin !== undefined) {
-        annotation.begin = annotation.end.toString();
-      }
+    action: (annotation: any, i: number, annotations: any[]) => {
+      // Larger increment for touch; annotations may touch but not overlap.
+      const next = annotations[i + 1];
+      annotation.end += Math.min(0.1, next ? next.start - annotation.end : Infinity);
     }
   },
 ];

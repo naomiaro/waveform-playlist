@@ -270,6 +270,7 @@ describe('<daw-annotation start> / <daw-annotation end> write no attribute (#983
     const track = make('daw-annotation-track');
     const el = document.createElement('daw-annotation') as unknown as El;
     el.setAttribute('start', '2');
+    el.setAttribute('end', '4'); // an end before the start is refused (#960)
     track.appendChild(el);
     await new Promise((r) => setTimeout(r, 0));
     const events: Event[] = [];

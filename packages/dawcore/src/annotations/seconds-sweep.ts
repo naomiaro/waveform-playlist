@@ -3,7 +3,7 @@
  * derived from its ticks by the editor's tempo. Internal.
  */
 import type { AnnotationData } from '@waveform-playlist/core';
-import { isTickBased } from './boundary-merge';
+import { isTickBasedAnnotation as isTickBased } from '@waveform-playlist/core';
 
 /** The seconds derived for one annotation, with the ticks they were derived from. */
 interface DerivedSeconds {

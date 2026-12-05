@@ -665,7 +665,7 @@ interface AnnotationStoreOptions {
 }
 ```
 
-Makes one store per component instance and returns the same one on every render. `init` is read on the first render only. An initializer whose list the store refuses (an annotation without finite numeric `start` and `end`, two annotations with one id) throws out of the render, to the nearest error boundary above the component that calls the hook. Under StrictMode the initializer runs twice and one result is kept.
+Makes one store per component instance and returns the same one on every render. `init` is read on the first render only. An initializer whose list the store refuses (an annotation without finite numeric `start` and `end`, two annotations with one id, two that overlap, one ending before it starts, or a list that mixes tick-based and seconds-based annotations; see [What a List Must Be](../guides/annotations.md#what-a-list-must-be)) throws out of the render, to the nearest error boundary above the component that calls the hook. Under StrictMode the initializer runs twice and one result is kept.
 
 `options.beforeChange` is followed: the store calls the function passed on the most recent committed render, so a rule that reads your component's state sees its current value. It is not called for the initial list.
 
@@ -830,7 +830,7 @@ interface ActiveAnnotationContextValue {
 | | `activeAnnotationId` (the selection) | `playingAnnotationId` |
 | --- | --- | --- |
 | Written by | a click on a box or a list row (`playAnnotation`), the selection keys of `<KeyboardShortcuts annotations>`, `setActiveAnnotationId(id)` from `usePlaybackControls()` | playback only; there is no setter |
-| During playback | does not change | follows the playhead: the annotation it is in (with annotations that overlap, the first one in list order), `null` in a gap |
+| During playback | does not change | follows the playhead: the annotation it is in, `null` in a gap |
 | Pause | kept | kept |
 | Stop, the end of the audio or the timeline, a play that reaches its own end | kept | `null` |
 | `seekTo`, `setSelection` | kept | follows the playhead while playing |
