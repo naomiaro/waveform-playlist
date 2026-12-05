@@ -44,6 +44,23 @@ describe('daw-editor: disposing a playing or paused engine sends daw-stop (#726)
     expect(stopCalls[stopCalls.length - 1]).toBeLessThan(dispose.mock.invocationCallOrder[0]);
   });
 
+  it('removed while playing with an adapter whose stop throws: still one daw-stop, isPlaying false', async () => {
+    const { editor, adapter, stops } = await editorWithTrack();
+    await editor.play(1);
+    (adapter.stop as Mock).mockImplementation(() => {
+      throw new Error('the transport refused to stop');
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    editor.remove();
+    expect(stops).toHaveLength(1);
+    expectStopped(editor);
+    // The disconnect reports the throw and lets go of the engine.
+    expect(warn.mock.calls.map((call) => String(call[0]))).toContainEqual(
+      expect.stringContaining('the transport refused to stop')
+    );
+    expect(editor.engine).toBeNull();
+  });
+
   it('moved while playing (remove, then append): one daw-stop', async () => {
     const { editor, stops } = await editorWithTrack();
     await editor.play(1);
