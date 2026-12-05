@@ -40,9 +40,10 @@ test.describe('Mobile Annotations Example', { tag: ['@react', '@annotations'] },
   });
 
   test.describe('Playback Controls', () => {
-    test('play, pause, and stop buttons exist', async ({ page }) => {
+    test('play/pause toggle and stop buttons exist', async ({ page }) => {
+      // Stopped: the one toggle is named Play; no button is named Pause.
       await expect(page.getByRole('button', { name: /play/i })).toBeVisible();
-      await expect(page.getByRole('button', { name: /pause/i })).toBeVisible();
+      await expect(page.getByRole('button', { name: /pause/i })).toHaveCount(0);
       await expect(page.getByRole('button', { name: /stop/i })).toBeVisible();
     });
 

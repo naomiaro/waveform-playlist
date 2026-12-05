@@ -652,15 +652,20 @@ test.describe('dawcore: custom track-controls rows (#484)', { tag: '@webcomponen
     await expect(async () => {
       expectInside(await rectOf(page, '#loose-content'), await rectOf(page, '#loose'));
     }).toPass({ timeout: 5000 });
+    // Unavailable is aria-disabled, not disabled (#726): the button keeps focus.
     await expect
       .poll(() =>
-        page.evaluate(
-          () =>
-            document.querySelector('#loose daw-mute-button')!.shadowRoot?.querySelector('button')
-              ?.disabled
-        )
+        page.evaluate(() => {
+          const button = document
+            .querySelector('#loose daw-mute-button')!
+            .shadowRoot?.querySelector('button');
+          return {
+            ariaDisabled: button?.getAttribute('aria-disabled'),
+            disabled: button?.disabled,
+          };
+        })
       )
-      .toBe(true);
+      .toEqual({ ariaDisabled: 'true', disabled: false });
   });
 
   test('two slot="controls" children are both drawn in the row, in DOM order', async ({ page }) => {

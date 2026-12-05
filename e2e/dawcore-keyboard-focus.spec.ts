@@ -21,6 +21,20 @@ const isPlaying = (page: Page) =>
     () => (document.querySelector('daw-editor') as unknown as { isPlaying: boolean }).isPlaying
   );
 
+const isPaused = (page: Page) =>
+  page.evaluate(
+    () => (document.querySelector('daw-editor') as unknown as { isPaused: boolean }).isPaused
+  );
+
+/** The focused element inside the shadow root of `host`: the host must be `document.activeElement`. */
+const focusedIn = (page: Page, host: string) =>
+  page.evaluate((selector) => {
+    const element = document.querySelector(selector);
+    if (!element || document.activeElement !== element) return null;
+    const inner = element.shadowRoot?.activeElement;
+    return inner ? inner.tagName : null;
+  }, host);
+
 test.describe('dawcore shortcuts and focused shadow-DOM controls', TAGS, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`${BASE}/multiclip.html`);
@@ -61,6 +75,48 @@ test.describe('dawcore shortcuts and focused shadow-DOM controls', TAGS, () => {
     await expect(mute).toHaveAttribute('aria-pressed', 'true');
     await page.waitForTimeout(800);
     expect(await isPlaying(page)).toBe(false);
+  });
+
+  // #726: one Play/Pause button whose name says what a press does.
+  test('the Play/Pause toggle keeps focus and its name follows playback; Space on it pauses', async ({
+    page,
+  }) => {
+    const toggle = page.locator('daw-play-pause-button button');
+    await expect(toggle).toHaveAccessibleName('Play');
+
+    await toggle.click();
+    await expect.poll(() => isPlaying(page), { timeout: 10000 }).toBe(true);
+    await expect(toggle).toHaveAccessibleName('Pause');
+    await expect(toggle).toBeFocused();
+    expect(await focusedIn(page, 'daw-play-pause-button')).toBe('BUTTON');
+
+    await page.keyboard.press('Space');
+    await expect.poll(() => isPaused(page)).toBe(true);
+    expect(await isPlaying(page)).toBe(false);
+    await expect(toggle).toHaveAccessibleName('Play');
+    expect(await focusedIn(page, 'daw-play-pause-button')).toBe('BUTTON');
+  });
+
+  // #726: an unavailable button keeps focus and passes Space to the shortcuts.
+  test('Stop keeps focus once it is unavailable, and Space then plays', async ({ page }) => {
+    const stop = page.locator('daw-stop-button button');
+    await expect(stop).toHaveAttribute('aria-disabled', 'true');
+    await page.locator('daw-play-pause-button button').click();
+    await expect.poll(() => isPlaying(page), { timeout: 10000 }).toBe(true);
+    await expect(stop).not.toHaveAttribute('aria-disabled', 'true');
+
+    await stop.click();
+    await expect.poll(() => isPlaying(page)).toBe(false);
+    expect(await isPaused(page)).toBe(false);
+    await expect(stop).toHaveAttribute('aria-disabled', 'true');
+    await expect(stop).toBeFocused();
+    expect(await focusedIn(page, 'daw-stop-button')).toBe('BUTTON');
+
+    // Space on the focused, unavailable Stop is the shortcut's play/pause.
+    await page.keyboard.press('Space');
+    await expect.poll(() => isPlaying(page), { timeout: 10000 }).toBe(true);
+    expect(await focusedIn(page, 'daw-stop-button')).toBe('BUTTON');
+    await expect(stop).not.toHaveAttribute('aria-disabled', 'true');
   });
 
   test('Space on a focused slider does not play', async ({ page }) => {
