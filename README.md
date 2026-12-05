@@ -126,6 +126,7 @@ This is the next API. The stable equivalent is in the [stable Getting Started](h
 | [Fades](https://naomiaro.github.io/waveform-playlist/next/examples/fades) | Fade in/out with configurable curves |
 | [Stereo](https://naomiaro.github.io/waveform-playlist/next/examples/stereo) | Stereo waveform rendering and pan controls |
 | [Spectrogram](https://naomiaro.github.io/waveform-playlist/next/examples/mir-spectrogram) | FFT-based spectrogram visualization |
+| [Multiple Views](https://naomiaro.github.io/waveform-playlist/next/examples/multiple-views) | Two views under one provider: both follow playback and draw the spectrogram; one built from ui-components parts |
 | [Media Element](https://naomiaro.github.io/waveform-playlist/next/examples/media-element) | HTMLMediaElement playout with playback rate; `?t=8` puts the first player's cursor at 8 seconds |
 | [Media Element Annotations](https://naomiaro.github.io/waveform-playlist/next/examples/media-element-annotations) | Time-synced annotations on streamed audio with pre-computed peaks |
 | [Styling](https://naomiaro.github.io/waveform-playlist/next/examples/styling) | Bar width, gaps, rounded bars, gradients, and theme colors |

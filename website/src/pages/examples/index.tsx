@@ -23,6 +23,7 @@ import {
   MetronomeIcon,
   PlugsConnectedIcon,
   ScissorsIcon,
+  SquareSplitVerticalIcon,
 } from '@phosphor-icons/react';
 import styles from './examples.module.css';
 
@@ -181,6 +182,13 @@ const examples = [
     path: 'mir-spectrogram',
     category: 'tools',
     icon: <WaveformIcon weight="light" aria-hidden="true" />,
+  },
+  {
+    title: 'Multiple Views',
+    description: 'One playlist. Two views. Both follow.',
+    path: 'multiple-views',
+    category: 'advanced',
+    icon: <SquareSplitVerticalIcon weight="light" aria-hidden="true" />,
   },
 ];
 

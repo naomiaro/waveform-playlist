@@ -116,7 +116,7 @@ test('the table holds the eleven label names', () => {
 
 test('react lists every example route a test opens, sorted, minimal included', () => {
   const routes = AREAS.react.routes;
-  assert.equal(routes.length, 20);
+  assert.equal(routes.length, 21);
   assert.ok(routes.includes('/examples/minimal'));
   assert.deepEqual([...routes], [...routes].sort());
 });
