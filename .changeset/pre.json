@@ -200,6 +200,7 @@
     "visualization-memo-boundaries",
     "wam-gui-fallback-no-element",
     "wav-export-milestone-label",
-    "waveform-parts-public"
+    "waveform-parts-public",
+    "webaudio-idle-pause"
   ]
 }
