@@ -5,6 +5,7 @@ export type {
   Arrangement,
   ArrangementChangeInfo,
   ArrangementRemovedClip,
+  ArrangementRemovedClipCause,
   ArrangementChangeType,
   ClipBounds,
   CreateArrangementOptions,
@@ -12,6 +13,7 @@ export type {
   RemoveClipOptions,
   RemoveTrackOptions,
   AddClipOptions,
+  ArrangementUpdateTrackOptions,
   AddTrackOptions,
 } from './types';
 export type { TrackMixerValues } from './mixer';

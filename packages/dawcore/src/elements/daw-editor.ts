@@ -113,6 +113,7 @@ import {
   buildArrangementTrack,
   buildLoadingClip,
   buildMidiClip,
+  midiSourceSeconds,
   clipKindError,
   clipOverlapError,
   clipSourceOf,
@@ -777,7 +778,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     });
     let tracksVersion = arrangement.tracksVersion;
     const stopTracks = arrangement.subscribe((info) => {
-      if (info.removedClips) this._reportRemovedOnArrival(info.removedClips);
+      if (info.removedClips) this._reportRemovedClips(info.removedClips);
       if (info.type === 'remove' || info.type === 'restore' || info.type === 'update') {
         this._clearSelectionIfUnlisted();
       }
@@ -802,12 +803,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   }
   /**
    * The clips the arrangement took out by itself because nothing of their
-   * audio was left after their offset (#859, maintainer's choice "remove"),
-   * as its change says (`removedClips`), reported with `daw-clip-error`
-   * (maintainer, "a"). Their `<daw-clip>` stays on the page.
+   * audio was left after their offset (#859; `cause: 'noAudioLeft'`),
+   * reported with `daw-clip-error` (maintainer, "a"); a `<daw-clip>` of one
+   * stays on the page. A clip a caller listed in `updateTrack`'s
+   * `removedClips` (`cause: 'requested'`) is not reported here (#1067,
+   * maintainer's ruling 5): an app's own removal fires nothing, and a take
+   * reports its dropped tails itself (`addRecordedClip`).
    */
-  private _reportRemovedOnArrival(removed: readonly ArrangementRemovedClip[]): void {
-    for (const { trackId, clipId } of removed) {
+  private _reportRemovedClips(removed: readonly ArrangementRemovedClip[]): void {
+    for (const { trackId, clipId, cause } of removed) {
+      if (cause !== 'noAudioLeft') continue;
       this.dispatchEvent(
         new CustomEvent<DawClipErrorDetail>('daw-clip-error', {
           bubbles: true,
@@ -1256,16 +1261,19 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     return this._renderSpp;
   }
   /**
-   * Re-extract peaks for a clip at a new offset and duration (seconds of its
-   * audio) from cached WaveformData.
+   * @internal The trim drag's peaks (`ClipPointerHost`): re-extract peaks for
+   * a clip at new times (seconds) from cached WaveformData, the part of its
+   * audio from its offset to its end in the source, counted from the start,
+   * the offset and the duration (#1064). Was the public `reextractClipPeaks`.
    */
-  reextractClipPeaks(clipId: string, offset: number, duration: number): PeakData | null {
+  _reextractClipPeaks(
+    clipId: string,
+    times: { start: number; offset: number; duration: number }
+  ): PeakData | null {
     const buf = this._clipBuffers.get(clipId);
     if (!buf) return null;
     const singleClipBuffers = new Map([[clipId, buf]]);
-    const singleClipOffsets = new Map([
-      [clipId, clipSourceSamples({ offset, duration }, buf.sampleRate)],
-    ]);
+    const singleClipOffsets = new Map([[clipId, clipSourceSamples(times, buf.sampleRate)]]);
     const result = this._peakPipeline.reextractPeaks(
       singleClipBuffers,
       this._renderSpp,
@@ -3231,15 +3239,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
         return;
       }
       const notes = validMidiNotes(clipEl.midiNotes ?? []);
-      const noteSpanSeconds = notes.length
-        ? notes.reduce((max, n) => Math.max(max, n.time + n.duration), 0)
-        : 0;
       // Duration 0 (the attribute removed) keeps the clip's length, as for
       // an audio clip: the default length is taken only when a clip enters.
       const duration = clipEl.duration > 0 ? clipEl.duration : oldClip.duration;
       // The source covers the clip's window, so an offset change never runs
       // a MIDI clip past it (#1093); an audio clip's source is its audio.
-      const sourceDuration = Math.max(noteSpanSeconds, clipEl.offset + duration, 1);
+      const sourceDuration = midiSourceSeconds(notes, {
+        start: clipEl.start,
+        offset: clipEl.offset,
+        duration,
+      });
 
       const updatedClip: AudioClip = {
         ...oldClip,
@@ -3290,7 +3299,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       if (buffer) {
         this._clipOffsets.set(clipId, clipSourceSamples(updatedClip, buffer.sampleRate));
       }
-      const peaks = this.reextractClipPeaks(clipId, updatedClip.offset, updatedClip.duration);
+      const peaks = this._reextractClipPeaks(clipId, updatedClip);
       if (peaks) {
         this._peaksData = new Map(this._peaksData).set(clipId, peaks);
       }
@@ -4679,7 +4688,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       const stopWatching = watched.subscribe((info) => {
         if (settled) return;
         // The arrangement removed it by itself (#859): its change says so.
-        if (info.removedClips?.some((c) => c.trackId === trackId && c.clipId === clipId)) {
+        if (
+          info.removedClips?.some(
+            (c) => c.cause === 'noAudioLeft' && c.trackId === trackId && c.clipId === clipId
+          )
+        ) {
           settled = true;
           cleanup();
           reject(removedOnArrival(clipId));

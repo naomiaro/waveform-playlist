@@ -495,7 +495,7 @@ editor.loadFiles(files: File[] | FileList, options?: EditorCallOptions): Promise
 'daw-track-removed'; // Track removed (DOM removal / removeTrack / controls): detail: {trackId} — fired after editor.tracks reflects the removal
 'daw-track-error'; // Track failed to load: detail: {trackId, error}
 'daw-clip-ready'; // Clip finished loading: detail: {trackId, clipId}
-'daw-clip-error'; // Clip failed to load, was refused, or a change to it was (the other kind, it would overlap a clip of its track: #859, a time at the clip-time limit: #1066, an audio clip run past its audio: #1093), or was removed by the arrangement when its audio arrived (nothing of it left after its offset; its <daw-clip> stays): detail: {trackId, clipId, error}
+'daw-clip-error'; // Clip failed to load, was refused, or a change to it was (the other kind, it would overlap a clip of its track: #859, a time at the clip-time limit: #1066, an audio clip run past its audio: #1093), or was removed by the arrangement when its audio arrived (nothing of it left after its offset; its <daw-clip> stays), or was the part of a clip still loading that a take dropped (less than a grid unit of its peaks left after the take: #1067): detail: {trackId, clipId, error}
 // Clip edits the user made (notifications, sent after the arrangement changed)
 'daw-clip-move'; // A clip drag was released and moved the clip: detail: {trackId, clipId, delta} — the delta applied, in seconds
 'daw-clip-trim'; // A boundary drag was released with a non-zero delta: detail: {trackId, clipId, boundary: 'left' | 'right', delta} (seconds)
@@ -1925,7 +1925,7 @@ editor.addEventListener('daw-files-load-error', (e) => {
 - `role="group"`
 - `aria-label` derived from `name` attribute (e.g., "Vocals")
 - `aria-roledescription="audio track"`
-- `aria-selected` reflects track selection state
+- Selection state: not `aria-selected`, which WAI-ARIA does not allow on `role="group"`; how the selected track is shown and exposed is open in #1116
 
 **`<daw-clip>`:**
 
@@ -1987,7 +1987,7 @@ editor.addEventListener('daw-files-load-error', (e) => {
 
 - Track: `role="list"`, annotations: `role="listitem"`
 - `aria-label` from text content and time range (e.g., "First line, 0.0 to 2.5 seconds")
-- `aria-selected` reflects active annotation state
+- Selection state: not `aria-selected`, which WAI-ARIA does not allow on `role="listitem"`; #723 decided the selectable annotation widget, and its roles are left to that widget's design
 - `aria-current="true"` on the lane box and on the `<daw-annotation-list>` row of the annotation the playhead is in while playing (the elements that carry the `playing` class); kept on pause, removed on stop. The selection and the playing annotation are separate: playback never changes `activeAnnotationId`
 
 ### Keyboard Navigation

@@ -659,7 +659,7 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Changes to `@dawcore/components` a page can observe, made by #726, #851, #960, #1093, #1066, #1065, #1080 (which adds an attribute and breaks nothing), #823, #1072, #1050, #983, #980, #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+Changes to `@dawcore/components` a page can observe, made by #726, #1064, #851, #960, #1093, #1066, #1065, #1080 (which adds an attribute and breaks nothing), #823, #1072, #1050, #983, #980, #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
 
 ### Play and Pause are one button, `<daw-play-pause-button>`; unavailable controls use `aria-disabled` (#726)
 
@@ -702,6 +702,18 @@ daw-record-button:state(unavailable)::part(button) { opacity: 0.4; }
 ```
 
 A script that read an inner control's `disabled` reads `getAttribute('aria-disabled') === 'true'`, or the host's `matches(':state(unavailable)')`.
+
+### `editor.reextractClipPeaks` is removed (#1064)
+
+`<daw-editor>` no longer has a `reextractClipPeaks` method. No documentation ever named it: it served the editor's own trim drag, which still redraws the waveform as before. Nothing replaces it.
+
+**Find:**
+
+```bash
+grep -rn "reextractClipPeaks" src
+```
+
+**Replace with:** remove the call.
 
 ### The timeline has no end: `indefinite-playback` and `fill-viewport` are removed (#851)
 

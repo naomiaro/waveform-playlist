@@ -2,12 +2,7 @@ import type { Fade } from './types';
 import type { PanLaw } from './panLaw';
 import type { RenderMode, SpectrogramConfig, ColorMapValue } from './types/spectrogram';
 import { createClipFromSeconds, createTrack } from './types/clip';
-import {
-  clipTimeLimitMessage,
-  clipTimeOverLimit,
-  clipTimeSeconds,
-  clipTimeUnits,
-} from './clipTime';
+import { clipTimeLimitMessage, clipTimeOverLimit, fitClipToSource } from './clipTime';
 import { SOURCE_END_TOLERANCE_UNITS } from './sourceEndTolerance';
 import type {
   AudioClip,
@@ -96,30 +91,25 @@ function defaultName(src: ClipSource | undefined): string {
 }
 
 /**
- * Duration in seconds to build the clip with. An offset at or past the end of
- * the audio throws; a duration that runs past the end is cut to it, with a
- * warning when it is more than a sample past. Compared on the clip-time grid.
+ * Duration in seconds to build the clip with (`fitClipToSource`). An offset
+ * at or past the end of the audio throws; a duration that runs past the end
+ * is cut to it, with a warning when it is more than a sample past.
  */
 function fitToAudio(
   name: string,
+  start: number,
   offset: number,
   duration: number | undefined,
   sourceDuration: number
 ): number {
-  const offsetUnits = clipTimeUnits(offset);
-  const sourceUnits = clipTimeUnits(sourceDuration);
-  if (offsetUnits >= sourceUnits) {
-    throw new Error('audioTrack: offset is past the end of the audio');
-  }
-  const remaining = sourceUnits - offsetUnits;
-  if (duration === undefined) return clipTimeSeconds(remaining);
-  const wanted = clipTimeUnits(duration);
-  if (wanted > remaining + SOURCE_END_TOLERANCE_UNITS) {
+  const fitted = fitClipToSource({ start, offset, duration }, sourceDuration);
+  if (!fitted) throw new Error('audioTrack: offset is past the end of the audio');
+  if (fitted.overrunUnits > SOURCE_END_TOLERANCE_UNITS) {
     console.warn(
       `[waveform-playlist] audioTrack: offset + duration of "${name}" runs past the end of the audio; the clip is cut to the end.`
     );
   }
-  return wanted > remaining ? clipTimeSeconds(remaining) : duration;
+  return fitted.duration;
 }
 
 function buildLoadingClip(
@@ -151,7 +141,13 @@ function buildClip(options: AudioTrackOptions, name: string): AudioClip | Loadin
     throw new Error('audioTrack: give src, audioBuffer or waveformData');
   }
   const sourceDuration = audioBuffer?.duration ?? waveformData?.duration ?? 0;
-  const clipSeconds = fitToAudio(name, offset, duration, sourceDuration);
+  // Not an offset past the end: a length that cannot be measured against.
+  if (!(Number.isFinite(sourceDuration) && sourceDuration >= 0)) {
+    throw new Error(
+      `audioTrack: the length of the audio must be a finite number of seconds, 0 or more, got ${sourceDuration}`
+    );
+  }
+  const clipSeconds = fitToAudio(name, start, offset, duration, sourceDuration);
   // Checked here too, so the error names the function the app called.
   const times = { start, offset, duration: clipSeconds };
   const overLimit = clipTimeOverLimit(times);

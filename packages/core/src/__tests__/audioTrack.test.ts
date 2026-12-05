@@ -1,7 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import { audioTrack } from '../audioTrack';
 import { isLoadingClip } from '../types/clip';
-import { clipSourceSamples, clipTimelineSamples } from '../clipTime';
+import {
+  CLIP_TIME_UNITS_PER_SECOND,
+  clipDurationUnits,
+  clipSourceSamples,
+  clipTimeUnits,
+  clipTimelineSamples,
+} from '../clipTime';
 import type { AudioClip, LoadingClip, WaveformDataObject } from '../types/clip';
 import type { SpectrogramConfig } from '../types/spectrogram';
 
@@ -192,6 +198,17 @@ describe('audioTrack follow-ups', () => {
     expect('panLaw' in audioTrack({ audioBuffer: buffer })).toBe(false);
   });
 
+  it('a length of the audio that is not a usable number throws its own error', () => {
+    // NaN, an infinity or a negative length (waveformData from plain JSON):
+    // not an offset past the end.
+    for (const length of [NaN, Infinity, -1]) {
+      const data = { ...peaks, duration: length } as typeof peaks;
+      expect(() => audioTrack({ waveformData: data })).toThrow(
+        `audioTrack: the length of the audio must be a finite number of seconds, 0 or more, got ${length}`
+      );
+    }
+  });
+
   it('throws when offset is at or past the end of the audio', () => {
     expect(() => audioTrack({ audioBuffer: buffer, offset: 2 })).toThrow(
       'audioTrack: offset is past the end of the audio'
@@ -231,6 +248,19 @@ describe('audioTrack follow-ups', () => {
     } finally {
       warn.mockRestore();
     }
+  });
+
+  it("reads the clip's end in the source from its parts, as the edits do (#1064)", () => {
+    const U = CLIP_TIME_UNITS_PER_SECOND;
+    // 0.3 of a unit past 2 s from a start 0.4 of a unit in: the duration's
+    // own unit is the end of the 2 s buffer, the length on the grid (from the
+    // start's unit to the end's) is one unit more, so the clip is cut to 2 s.
+    const start = 0.4 / U;
+    const duration = 2 + 0.3 / U;
+    expect(clipTimeUnits(duration)).toBe(2 * U);
+    expect(clipDurationUnits({ start, duration })).toBe(2 * U + 1);
+    const clip = audioTrack({ audioBuffer: buffer, start, duration }).clips[0] as AudioClip;
+    expect(clip.duration).toBe(2);
   });
 
   it('cuts a duration that runs past the audio to the end, with one warning', () => {

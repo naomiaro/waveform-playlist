@@ -85,7 +85,7 @@ function createMockHost(
       events.push(event);
       return true;
     }),
-    reextractClipPeaks: vi.fn().mockReturnValue(null),
+    _reextractClipPeaks: vi.fn().mockReturnValue(null),
     isMidiClip: vi.fn().mockReturnValue(false),
     events,
     ...overrides,
@@ -543,7 +543,7 @@ describe('ClipPointerHandler', () => {
       const mockPeaks = { data: [new Int16Array(10)], length: 10 };
       const localHost = createMockHost(engine, {
         shadowRoot: shadow,
-        reextractClipPeaks: vi.fn().mockReturnValue(mockPeaks),
+        _reextractClipPeaks: vi.fn().mockReturnValue(mockPeaks),
       });
       const localHandler = new ClipPointerHandler(localHost);
 
@@ -564,7 +564,7 @@ describe('ClipPointerHandler', () => {
 
       const localHost = createMockHost(engine, {
         shadowRoot: shadow,
-        reextractClipPeaks: vi.fn().mockReturnValue(null),
+        _reextractClipPeaks: vi.fn().mockReturnValue(null),
       });
       const localHandler = new ClipPointerHandler(localHost);
 
@@ -577,14 +577,14 @@ describe('ClipPointerHandler', () => {
       expect(waveform.style.left).toBe('-20px');
     });
 
-    it('calls reextractClipPeaks with correct offset/duration during right trim', () => {
+    it('calls _reextractClipPeaks with correct offset/duration during right trim', () => {
       const shadowHost = document.createElement('div');
       const shadow = shadowHost.attachShadow({ mode: 'open' });
       const container = makeClipContainer('clip-1');
       shadow.appendChild(container);
 
-      const reextractClipPeaks = vi.fn().mockReturnValue(null);
-      const localHost = createMockHost(engine, { shadowRoot: shadow, reextractClipPeaks });
+      const _reextractClipPeaks = vi.fn().mockReturnValue(null);
+      const localHost = createMockHost(engine, { shadowRoot: shadow, _reextractClipPeaks });
       const localHandler = new ClipPointerHandler(localHost);
 
       const el = makeBoundaryEl('clip-1', 'track-1', 'right');
@@ -594,21 +594,21 @@ describe('ClipPointerHandler', () => {
 
       // Original offset=0, duration=48000 (from mock engine), delta=+30720
       // Right trim: offset unchanged, duration = 48000 + 30720 = 78720
-      expect(reextractClipPeaks).toHaveBeenCalledWith(
-        'clip-1',
-        expect.closeTo(0, 9),
-        expect.closeTo(78720 / 48000, 9)
-      );
+      expect(_reextractClipPeaks).toHaveBeenCalledWith('clip-1', {
+        start: 0,
+        offset: expect.closeTo(0, 9),
+        duration: expect.closeTo(78720 / 48000, 9),
+      });
     });
 
-    it('calls reextractClipPeaks with correct offset/duration during left trim', () => {
+    it('calls _reextractClipPeaks with correct offset/duration during left trim', () => {
       const shadowHost = document.createElement('div');
       const shadow = shadowHost.attachShadow({ mode: 'open' });
       const container = makeClipContainer('clip-1');
       shadow.appendChild(container);
 
-      const reextractClipPeaks = vi.fn().mockReturnValue(null);
-      const localHost = createMockHost(engine, { shadowRoot: shadow, reextractClipPeaks });
+      const _reextractClipPeaks = vi.fn().mockReturnValue(null);
+      const localHost = createMockHost(engine, { shadowRoot: shadow, _reextractClipPeaks });
       const localHandler = new ClipPointerHandler(localHost);
 
       const el = makeBoundaryEl('clip-1', 'track-1', 'left');
@@ -617,12 +617,14 @@ describe('ClipPointerHandler', () => {
       localHandler.onPointerMove(pointerEvent('pointermove', { clientX: 220 }));
 
       // Original offset=0, duration=48000, delta=+20480
-      // Left trim: offset = 0 + 20480 = 20480, duration = 48000 - 20480 = 27520
-      expect(reextractClipPeaks).toHaveBeenCalledWith(
-        'clip-1',
-        expect.closeTo(20480 / 48000, 9),
-        expect.closeTo(27520 / 48000, 9)
-      );
+      // Left trim: offset = 0 + 20480 = 20480, duration = 48000 - 20480 = 27520,
+      // and the start moves with the edge (the end in the source is counted
+      // from the start, the offset and the duration: #1064)
+      expect(_reextractClipPeaks).toHaveBeenCalledWith('clip-1', {
+        start: expect.closeTo(20480 / 48000, 9),
+        offset: expect.closeTo(20480 / 48000, 9),
+        duration: expect.closeTo(27520 / 48000, 9),
+      });
     });
 
     it('sets peaks and length on waveform elements during trim', () => {
@@ -635,7 +637,7 @@ describe('ClipPointerHandler', () => {
       const mockPeaks = { data: [mockPeaksData], length: 42 };
       const localHost = createMockHost(engine, {
         shadowRoot: shadow,
-        reextractClipPeaks: vi.fn().mockReturnValue(mockPeaks),
+        _reextractClipPeaks: vi.fn().mockReturnValue(mockPeaks),
       });
       const localHandler = new ClipPointerHandler(localHost);
 
@@ -838,7 +840,7 @@ describe('ClipPointerHandler', () => {
       shadow.appendChild(container);
       const reextract = vi.fn().mockReturnValue(null);
       const localHandler = new ClipPointerHandler(
-        createMockHost(engine, { shadowRoot: shadow, reextractClipPeaks: reextract })
+        createMockHost(engine, { shadowRoot: shadow, _reextractClipPeaks: reextract })
       );
       localHandler.tryHandle(
         makeBoundaryEl('clip-1', 'track-1', 'right'),
@@ -851,11 +853,11 @@ describe('ClipPointerHandler', () => {
         sourceDuration: 4,
       });
       localHandler.onPointerMove(pointerEvent('pointermove', { clientX: 150 }));
-      expect(reextract).toHaveBeenCalledWith(
-        'clip-1',
-        expect.closeTo(0, 9),
-        expect.closeTo((96000 + 50 * 1024) / 48000, 9)
-      );
+      expect(reextract).toHaveBeenCalledWith('clip-1', {
+        start: 0,
+        offset: expect.closeTo(0, 9),
+        duration: expect.closeTo((96000 + 50 * 1024) / 48000, 9),
+      });
     });
   });
 
@@ -924,24 +926,28 @@ describe('ClipPointerHandler', () => {
       const reextract = vi.fn().mockReturnValue(slice);
       const localHost = createMockHost(engine, {
         shadowRoot: shadow,
-        reextractClipPeaks: reextract,
+        _reextractClipPeaks: reextract,
       });
       const localHandler = new ClipPointerHandler(localHost);
       const boundary = makeBoundaryEl('clip-1', 'track-1', 'right');
       localHandler.tryHandle(boundary, pointerEvent('pointerdown', { clientX: 100 }));
       localHandler.onPointerMove(pointerEvent('pointermove', { clientX: 150 }));
       // Drag preview re-extracted at the NEW duration (48000 + 50*1024)
-      expect(reextract).toHaveBeenCalledWith(
-        'clip-1',
-        expect.closeTo(0, 9),
-        expect.closeTo((48000 + 50 * 1024) / 48000, 9)
-      );
+      expect(reextract).toHaveBeenCalledWith('clip-1', {
+        start: 0,
+        offset: expect.closeTo(0, 9),
+        duration: expect.closeTo((48000 + 50 * 1024) / 48000, 9),
+      });
 
       reextract.mockClear();
       localHandler.onPointerCancel(pointerEvent('pointercancel', { clientX: 150 }));
 
       // Restore re-extracts at the original bounds from the mock getClipBounds
-      expect(reextract).toHaveBeenCalledWith('clip-1', expect.closeTo(0, 9), expect.closeTo(1, 9));
+      expect(reextract).toHaveBeenCalledWith('clip-1', {
+        start: 0,
+        offset: expect.closeTo(0, 9),
+        duration: expect.closeTo(1, 9),
+      });
     });
 
     it('cancel with no active drag is a no-op', () => {

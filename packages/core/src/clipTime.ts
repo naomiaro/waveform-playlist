@@ -47,8 +47,9 @@ export type ClipTimeOverLimit = 'start' | 'offset' | 'end' | 'sourceEnd';
 
 /**
  * The first of a clip's times (`start`, `offset`, its end on the timeline,
- * `start + duration`, and its end in the source, `offset + duration`) whose
- * grid unit is at or past the limit, or null when none is. With the end in
+ * `start + duration`, and its end in the source, `offset + duration`
+ * counted from the parts as `clipSourceEndUnits` counts it) whose grid unit
+ * is at or past the limit, or null when none is. With the end in
  * the source below the limit, every split half and carved part of the clip
  * is too. A value that is not a number is not judged here (null for it).
  */
@@ -60,7 +61,7 @@ export function clipTimeOverLimit(clip: {
   if (clipTimeUnits(clip.start) >= CLIP_TIME_LIMIT_UNITS) return 'start';
   if (clipTimeUnits(clip.offset) >= CLIP_TIME_LIMIT_UNITS) return 'offset';
   if (clipEndUnits(clip) >= CLIP_TIME_LIMIT_UNITS) return 'end';
-  if (clipTimeUnits(clip.offset) + clipDurationUnits(clip) >= CLIP_TIME_LIMIT_UNITS) {
+  if (clipSourceEndUnits(clip) >= CLIP_TIME_LIMIT_UNITS) {
     return 'sourceEnd';
   }
   return null;
@@ -99,11 +100,12 @@ export function clipTimeLimitMessage(
 
 /**
  * Whether a clip's end in its source runs past the end of the source by more
- * than one sample at 44100 Hz (#1093). The end in the source is read as
- * `clipTimeOverLimit` reads it: the offset's unit plus the clip's length on
- * the grid (`clipDurationUnits`, from its start to its end), the length every
- * edit (a trim, a split, a carve) computes with, so an edit of a clip that
- * passes gives parts that pass. Rounding stays inside the margin: a duration
+ * than one sample at 44100 Hz (#1093). The end in the source is
+ * `clipSourceEndUnits`, as `clipTimeOverLimit` and `clipSourceSamples` read
+ * it: the offset's unit plus the clip's length on the grid
+ * (`clipDurationUnits`, from its start to its end), the length every edit (a
+ * trim, a split, a carve) computes with, so an edit of a clip that passes
+ * gives parts that pass. Rounding stays inside the margin: a duration
  * computed in seconds as the source's length less the offset. A source
  * length that is not a number is not judged here: a comparison with NaN is
  * false.
@@ -112,10 +114,7 @@ export function clipRunsPastSource(
   clip: { start: number; offset: number; duration: number },
   sourceDuration: number
 ): boolean {
-  return (
-    clipTimeUnits(clip.offset) + clipDurationUnits(clip) >
-    clipTimeUnits(sourceDuration) + SOURCE_END_TOLERANCE_UNITS
-  );
+  return clipSourceEndUnits(clip) > clipTimeUnits(sourceDuration) + SOURCE_END_TOLERANCE_UNITS;
 }
 
 /** The sentence for a clip that runs past its source: what must hold, and the values given. */
@@ -152,6 +151,57 @@ export function clipDurationUnits(clip: { start: number; duration: number }): nu
   return clipEndUnits(clip) - clipTimeUnits(clip.start);
 }
 
+/**
+ * Where a clip ends in its source, in units: the unit of its offset plus its
+ * length on the grid (`clipDurationUnits`), as every edit (a trim, a split, a
+ * carve) counts it (#1064). Not the unit of `offset + duration`: for an
+ * offset between two units that can be a unit off, and pick another sample.
+ */
+export function clipSourceEndUnits(clip: {
+  start: number;
+  offset: number;
+  duration: number;
+}): number {
+  return clipTimeUnits(clip.offset) + clipDurationUnits(clip);
+}
+
+/** A clip's duration fitted to its source (`fitClipToSource`). */
+export interface ClipSourceFit {
+  /** The duration to build the clip with, in seconds. */
+  duration: number;
+  /** How far the given duration ran past the end of the source, in units (0 when it did not). */
+  overrunUnits: number;
+}
+
+/**
+ * A clip's duration fitted to a source `sourceSeconds` long, on the
+ * clip-time grid: without a `duration`, the rest of the source after the
+ * offset; with one that runs past the end of the source (its length on the
+ * grid, from its start's unit to its end's, against the units left after
+ * the offset's unit: the end in the source as `clipSourceEndUnits` counts
+ * it), the rest of the source, and by how much it ran past; otherwise the
+ * duration as given. A clip built with "the rest" ends in its source at the
+ * source's end to within one grid unit (at large starts its length on the
+ * grid can be a unit more or less than the units left). Null when the offset is at
+ * or past the end of the source. The one rule of `audioTrack()` and of the arrangement when a
+ * loading clip's audio arrives; each decides what an overrun is worth a
+ * warning and what nothing left means.
+ */
+export function fitClipToSource(
+  clip: { start: number; offset: number; duration?: number },
+  sourceSeconds: number
+): ClipSourceFit | null {
+  const offsetUnits = clipTimeUnits(clip.offset);
+  const sourceUnits = clipTimeUnits(sourceSeconds);
+  if (!(offsetUnits < sourceUnits)) return null;
+  const rest = sourceUnits - offsetUnits;
+  if (clip.duration === undefined) return { duration: clipTimeSeconds(rest), overrunUnits: 0 };
+  const wanted = clipDurationUnits({ start: clip.start, duration: clip.duration });
+  return wanted > rest
+    ? { duration: clipTimeSeconds(rest), overrunUnits: wanted - rest }
+    : { duration: clip.duration, overrunUnits: 0 };
+}
+
 /** Units as a sample count at `rate`. Dividing by units-per-sample keeps the numbers exact. */
 function unitsToSamples(units: number, rate: number): number {
   return Math.round(units / (CLIP_TIME_UNITS_PER_SECOND / rate));
@@ -174,13 +224,15 @@ export function clipTimelineSamples(
 /**
  * Which samples of its source a clip plays, for a source at `rate` (an
  * `AudioBuffer`'s rate, or the rate of pre-computed peaks). Each end is
- * rounded from its own time.
+ * rounded from its own time; the end is `clipSourceEndUnits`, counted from
+ * the parts as the edits count it, so the parts of an edited clip meet in
+ * their source at every rate.
  */
 export function clipSourceSamples(
-  clip: { offset: number; duration: number },
+  clip: { start: number; offset: number; duration: number },
   rate: number
 ): { offsetSamples: number; durationSamples: number } {
   const offsetSamples = unitsToSamples(clipTimeUnits(clip.offset), rate);
-  const endSample = unitsToSamples(clipTimeUnits(clip.offset + clip.duration), rate);
+  const endSample = unitsToSamples(clipSourceEndUnits(clip), rate);
   return { offsetSamples, durationSamples: endSample - offsetSamples };
 }

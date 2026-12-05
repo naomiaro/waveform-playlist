@@ -306,7 +306,8 @@ export function useIntegratedRecording(
 
       // Read from the arrangement now, after the stop handshake (which can
       // take more than a second): an edit made meanwhile is in its tracks.
-      if (!arrangement.getTracks().some((t) => t.id === trackId)) {
+      const target = arrangement.getTracks().find((t) => t.id === trackId);
+      if (!target) {
         const err = new Error(
           `Recording completed but track "${trackId}" no longer exists. The recorded audio could not be saved.`
         );
@@ -360,9 +361,13 @@ export function useIntegratedRecording(
         name: `Recording ${new Date().toLocaleTimeString()}`,
       };
 
-      // One edit, one undo step: the take, and the carve of what it overlaps.
+      // One edit, one undo step: the take, and the carve of what it overlaps
+      // (`target` is current: nothing since it was read can change the
+      // arrangement). The loading tails the carve dropped are reported with
+      // the change, as removed clips (#1067).
       try {
-        arrangement.updateTrack(trackId, (track) => withTake(track, newClip));
+        const { track, removedClips } = withTake(target, newClip);
+        arrangement.updateTrack(trackId, track, { removedClips });
       } catch (err) {
         // The arrangement refused the track (its kind changed during the take,
         // or its clips would overlap: #859).

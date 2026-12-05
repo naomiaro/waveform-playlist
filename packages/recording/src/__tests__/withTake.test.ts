@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
+import { clipTimeUnits, createClipFromSeconds, createTrack } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
 import { withTake } from '../hooks/takeTarget';
 
@@ -29,13 +29,37 @@ describe('withTake: the take owns its range (#579, #859)', () => {
     const loading: LoadingClip = { id: 'L', src: 'l.opus', start: 1, duration: 2 };
     const take = clip('take', 2 * RATE, 2 * RATE);
     const result = withTake(track([loading]), take);
-    expect(result.clips).toEqual([{ ...loading, duration: 1 }, take]);
+    expect(result).toEqual({
+      track: track([{ ...loading, duration: 1 }, take]),
+      removedClips: [],
+    });
   });
 
   it('keeps the order of the clips it does not remove, the take last', () => {
     const a = clip('a', 0, RATE);
     const later: LoadingClip = { id: 'L', src: 'l.opus', start: 5 };
     const take = clip('take', RATE, RATE);
-    expect(withTake(track([later, a]), take).clips).toEqual([later, a, take]);
+    expect(withTake(track([later, a]), take).track.clips).toEqual([later, a, take]);
+  });
+
+  it('a loading tail with less than a grid unit of its peaks left is dropped and listed (#1067)', () => {
+    // The peaks end 1 to 3 grid units after the take's end: the tail the
+    // carve would keep has no length that can be told, so it is dropped, and
+    // the arrangement is told its id with the update.
+    const loading: LoadingClip = {
+      id: 'L',
+      src: 'l.opus',
+      start: 15.578131028451025,
+      offset: 0.021211865125223994,
+      waveformData: { sample_rate: 48000, duration: 10.274555078474805 } as never,
+    };
+    const take = {
+      ...clip('take', 0, RATE),
+      start: 18.515633475818287,
+      duration: 25.83147423823696 - 18.515633475818287,
+    };
+    const result = withTake(track([loading]), take);
+    expect(result.track.clips.map((c) => c.id)).toEqual(['L', 'take']);
+    expect(result.removedClips).toEqual([`L-carve-${clipTimeUnits(take.start + take.duration)}`]);
   });
 });
