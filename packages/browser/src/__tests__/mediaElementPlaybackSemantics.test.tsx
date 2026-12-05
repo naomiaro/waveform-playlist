@@ -1136,7 +1136,7 @@ describe('review round 1 (#782)', () => {
     expect(probe.state.playingAnnotationId).toBeNull();
   });
 
-  it('Stop pressed while stopped does not go back to the start of a range that played out', async () => {
+  it('a seek while stopped after a range played out is where Stop goes', async () => {
     const { playout } = await mount();
     await act(async () => {
       await probe.controls.play(2, 3);
@@ -1185,6 +1185,21 @@ describe('review round 1 (#782)', () => {
     expect(probe.animation.isPlaying).toBe(false);
     expect(probe.animation.currentTime).toBe(3);
     expect(frames.size).toBe(0);
+  });
+
+  it('Stop after a media error ended playback keeps the cursor where the error left it', async () => {
+    const { playout } = await mount({ onError: vi.fn() });
+    await act(async () => {
+      await probe.controls.play(2, 3);
+    });
+    playout().time = 4;
+    await runFrame();
+    await act(async () => playout().emit('error', { code: 2, message: 'network' }));
+    expect(probe.animation.currentTime).toBe(4);
+
+    // Where playback came to rest is where Stop leaves it: not the old play start.
+    await act(async () => probe.controls.stop());
+    expect(probe.animation.currentTime).toBe(4);
   });
 
   it('a media error while stopped does not touch the cursor or the player', async () => {

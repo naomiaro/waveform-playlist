@@ -48,8 +48,8 @@ describe('PlaybackAnimationController', () => {
   });
 
   it('does not dispatch a trailing daw-timeupdate for a frame whose getTime() callback called stop() mid-frame', () => {
-    // Mirrors the editor's auto-stop paths (end-of-timeline, bounded
-    // play(start, end)): the frame callback (`getTime`) itself calls
+    // Mirrors the editor's stop of a play with an end (play(start, end)):
+    // the frame callback (`getTime`) itself calls
     // controller.stop(finalTime), which synchronously dispatches its own
     // settle daw-timeupdate. The rAF wrapper must not dispatch a second,
     // stale one for the same frame afterward.

@@ -7,7 +7,7 @@ import { RECORDING_EXTENT_STEP_SECONDS } from './useRecordingLayout';
 
 /**
  * How far the view is extended at a time while a trim is dragged past the
- * end of the timeline: the previewed end rounded UP to the next multiple (0 to
+ * end of the audio: the previewed end rounded UP to the next multiple (0 to
  * 10 seconds spare; not the recording layout's 10 to 20).
  */
 const TRIM_EXTENT_STEP_SECONDS = RECORDING_EXTENT_STEP_SECONDS;
@@ -53,7 +53,7 @@ export function usePreviewedClipPeaks(clip: ClipPeaks, trackId: string): ClipPea
 }
 
 /**
- * Where the view must end for a trim dragged past the end of the timeline, in
+ * Where the view must end for a trim dragged past the end of the audio, in
  * seconds: the previewed end rounded up to the next 10 seconds, or 0 when no
  * trim is dragged or it ends within `durationSeconds`. A selector that returns
  * the stepped number, so the caller renders once per step and not per move.

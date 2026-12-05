@@ -826,7 +826,7 @@ interface ActiveAnnotationContextValue {
 | Written by | a click on a box or a list row (`playAnnotation`), the selection keys of `<KeyboardShortcuts annotations>`, `setActiveAnnotationId(id)` from `usePlaybackControls()` | playback only; there is no setter |
 | During playback | does not change | follows the playhead: the annotation it is in, `null` in a gap |
 | Pause | kept | kept |
-| Stop, a play with a length that reaches its end, the end of the audio under `MediaElementProvider` | kept | `null` |
+| Stop, a play that reaches its own end (a play with a length, a play of an annotation), the end of the audio under `MediaElementProvider` | kept | `null` |
 | `seekTo`, `setSelection` | kept | follows the playhead while playing |
 | New audio under `MediaElementProvider` (another `source` or `waveformData`) | `null` | `null` |
 | The selected annotation leaves the store (removed, its id changed by `set` or `update`, another store) | `null` | not changed |

@@ -506,7 +506,7 @@ describe('a trim previews in the view (#812)', () => {
     });
   });
 
-  it('a right trim past the end of the timeline widens the view to the next 10 seconds, once per step', async () => {
+  it('a right trim past the end of the audio widens the view to the next 10 seconds, once per step', async () => {
     await mount();
     expect(counts.scaleDurationMs).toBe(3000);
     dispatch('onDragStart', trimEvent(0, 'right'));

@@ -651,14 +651,13 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       if (suppressEngineStopMirrorRef.current) return;
       setIsPlaying(false);
       stopAnimationFrameLoop();
-      // The engine rewound to where its play began. For the selection,
-      // return to the selection start instead (see play()): a play that
-      // resumed part-way must not leave the cursor inside the selection.
-      let stoppedAt = engine.getCurrentTime();
-      if (isSelectionPlayRef.current) {
-        stoppedAt = playStartPositionRef.current;
-        engine.seek(stoppedAt);
-      }
+      // A play that ends by itself returns the cursor to where it began, as
+      // the loop's own end does (#851). Not the engine's position: the engine
+      // rewound to where ITS play began, which for a play resumed part-way
+      // (the selection, an annotation paused and resumed) is the resume
+      // point, so the engine is moved to the same place.
+      const stoppedAt = playStartPositionRef.current;
+      engine.seek(stoppedAt);
       setCurrentTimeRefs(stoppedAt);
       setCurrentTime(stoppedAt);
       annotationPlaybackStopped();

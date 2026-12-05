@@ -257,7 +257,7 @@ describe('live recording preview (#695)', () => {
     expect(counts.clipDuration['recording-preview']).toBe(Math.floor((0.5 + 5 / 60) * SAMPLE_RATE));
   });
 
-  it('past the end of the timeline, the rows re-render once per step, not per frame', async () => {
+  it('past the end of the audio, the rows re-render once per step, not per frame', async () => {
     // The three clips end at 1 s; 30 s of take is far past the displayed end.
     const { publish } = await mountRecording(progressAt(30));
     const widthBefore = counts.trackWidth.t1;

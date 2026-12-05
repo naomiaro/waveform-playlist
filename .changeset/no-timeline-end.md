@@ -10,6 +10,6 @@
 - `seekTo` under `WebAudioProvider` keeps a finite time past the end of the audio (never below 0) and ignores a time that is not a finite number, `Infinity` included (under `MediaElementProvider` `Infinity` is still the end of the audio). `FastForwardButton` is never disabled and seeks to the end of the audio.
 - An annotation edge, dragged or moved with the keys, has no end under the multitrack view; under `<MediaElementWaveform />` it ends with the audio. `duration: Infinity` gives no end in `useAnnotationDragHandlers` and `useAnnotationKeyboardControls`.
 - Automatic scroll follows the playhead on an empty timeline too.
-- `MediaElementProvider`: a play with a length that ends by itself returns the cursor to where it began, as under `WebAudioProvider`; it rested at its end.
+- `MediaElementProvider`: a play with a length that ends by itself returns the cursor to where it began, as under `WebAudioProvider` (in earlier `@next` builds it rested at its end).
 - `useEditorControls().setRecordingActive` only marks the take's track (it plays muted during the take); it has nothing to stop any more.
 - core: `endlessTimelineEnd(reach, visible)`, the rule both editors draw by.
