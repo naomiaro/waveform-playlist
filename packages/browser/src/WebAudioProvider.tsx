@@ -626,23 +626,24 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // EditorEngine self-stops when a bounded play(start, end) completes on
   // an adapter that reports onPlaybackEnded (Tone) — see engine CLAUDE.md
   // "onPlaybackEnded hook". That self-stop rewinds the engine's own current
-  // time to playStartPosition BEFORE the rAF loop's own end-of-playback
+  // time to its playStartPosition BEFORE the rAF loop's own end-of-playback
   // checks (below) can observe it, so the loop's `time >= playbackEndTimeRef`
-  // / `time >= duration` comparisons never fire — React isPlaying stays
-  // true and the loop spins forever at the rewound position. Mirroring the
-  // engine's 'stop' event makes React authoritative-from-engine for ANY
-  // engine-initiated stop, closing that race. The engine already rewound
-  // its own time (`_currentTime = _playStartPosition`) — we only mirror
-  // that into React's refs/state, we never seek() again here.
+  // comparison never fires — React isPlaying would stay true and the loop
+  // spin forever at the rewound position. Mirroring the engine's 'stop'
+  // event makes React follow ANY engine-initiated stop, closing that race.
+  // The mirror rests the cursor at `playStartPositionRef`, where the play
+  // began, and seeks the engine there: the engine rewound to where ITS play
+  // began, which for a play resumed part-way (the selection, an annotation
+  // paused and resumed) is the resume point (#851).
   //
   // Suppressed via suppressEngineStopMirrorRef around provider-initiated
   // engine.stop() calls that immediately seek/restart playback (play(),
   // setSelection, reschedulePlayback) — those already set the correct target
   // position themselves; an unguarded mirror would clobber it mid-transition
   // with the pre-restart position. Stop paths that terminate playback
-  // (stop(), the rAF loop's own annotation/selection/duration-end branches)
+  // (stop(), the rAF loop's own annotation-end and bounded-end branches)
   // don't need suppression: they either write the identical value the
-  // mirror would (both read _playStartPosition), or run their own
+  // mirror would (all read playStartPositionRef), or run their own
   // setCurrentTimeRefs call synchronously right after this listener, which —
   // as plain refs, not batched state — simply overwrites the mirror's write
   // with no other code observing the transient value in between.
@@ -1176,10 +1177,10 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
 
     // No engine while a rebuild is in flight — the UI state still resets
     // (see pause()).
+    // The engine's 'stop' reaches the stop mirror, which moves the engine to
+    // where the play began (the engine itself rewinds to where ITS play
+    // began: the resume point for a play resumed part-way).
     engineRef.current?.stop();
-    // The engine rewinds to where ITS play began; for a selection resumed
-    // part-way that is not the selection start. Keep the two in step.
-    if (isSelectionPlayRef.current) engineRef.current?.seek(playStartPositionRef.current);
     setIsPlaying(false);
     stopAnimationLoop();
 

@@ -4,9 +4,9 @@
 // #608 follow-up): EditorEngine now stops ITSELF (via a queued microtask) when
 // a bounded play(start, end) completes on an adapter that reports onPlaybackEnded
 // (the Tone path). That self-stop rewinds the engine's own current time to
-// playStartPosition BEFORE the rAF loop's own end-of-playback checks
-// (`time >= playbackEndTimeRef` / `time >= duration`) can ever observe it — so
-// those checks never fire, and without a mirror React `isPlaying` stays `true`
+// playStartPosition BEFORE the rAF loop's own end-of-playback check
+// (`time >= playbackEndTimeRef`) can ever observe it — so that check never
+// fires, and without a mirror React `isPlaying` stays `true`
 // forever with the playhead frozen at the rewound position.
 //
 // The fix subscribes the provider to the engine's 'stop' event and mirrors it
