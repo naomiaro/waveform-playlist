@@ -264,7 +264,8 @@ engine.play(startTime?: number, endTime?: number): void;
 // Pause at current position
 engine.pause(): void;
 
-// Stop and return to the position playback started from
+// Stop and return to the position playback started from,
+// or to where a seek() while stopped or paused moved it
 engine.stop(): void;
 
 // Seek to a time position (any non-negative value — plays silence beyond audio)

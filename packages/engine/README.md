@@ -62,7 +62,7 @@ engine.on('statechange', (state) => {
 engine.play(); // resumes from current position
 engine.seek(5); // seek to 5 seconds
 engine.pause();
-engine.stop(); // returns to the position playback started from
+engine.stop(); // returns to the position playback started from, or to where a seek() while stopped or paused moved it
 
 // Clip editing (all undoable, all emit statechange)
 engine.moveClip('track-1', track.clips[0].id, 1); // shift 1 s right (seconds)
