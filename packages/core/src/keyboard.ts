@@ -97,7 +97,9 @@ function ownsAllKeys(element: Element): boolean {
  * Does `key` activate this native control? Buttons and `<summary>` take Space
  * and Enter; a link takes Enter only (Space on a link scrolls the page, so
  * yielding it would lose the shortcut for nothing). A disabled button takes
- * neither.
+ * neither, and nor does a button marked `aria-disabled="true"`: it keeps
+ * focus while it is unavailable and ignores a press, so the key goes to the
+ * shortcuts (#726: after Stop, Space plays).
  *
  * ARIA-role widgets (`role="button"` on a div) are left out on purpose: whether
  * they respond to a key is up to their own script, and yielding to one that
@@ -107,7 +109,12 @@ function ownsAllKeys(element: Element): boolean {
 function activates(element: Element, key: string): boolean {
   if (key !== ' ' && key !== 'Enter') return false;
   const tag = element.tagName;
-  if (tag === 'BUTTON') return (element as HTMLButtonElement).disabled !== true;
+  if (tag === 'BUTTON') {
+    return (
+      (element as HTMLButtonElement).disabled !== true &&
+      element.getAttribute('aria-disabled') !== 'true'
+    );
+  }
   if (tag === 'SUMMARY') return true;
   return key === 'Enter' && (tag === 'A' || tag === 'AREA') && element.hasAttribute('href');
 }

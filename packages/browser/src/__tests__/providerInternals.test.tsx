@@ -18,6 +18,7 @@ import { useScrollFollow } from '../providerInternals/useScrollFollow';
 import { useFrameCallbacks } from '../providerInternals/useFrameCallbacks';
 import { useAnnotationState } from '../providerInternals/useAnnotationState';
 import { useMergedTheme } from '../providerInternals/useMergedTheme';
+import { usePlaybackPhase } from '../providerInternals/usePlaybackPhase';
 
 const ANNOTATIONS: AnnotationData[] = [
   { id: 'a', start: 0, end: 1, lines: ['a'] },
@@ -645,5 +646,74 @@ describe('useMergedTheme', () => {
 
     rerender({ color: 'blue' });
     expect(result.current.playheadColor).toBe('blue');
+  });
+});
+
+describe('usePlaybackPhase (#726)', () => {
+  it('starts stopped; play, pause and stop move it, isPlaying derived', () => {
+    const { result } = renderHook(() => usePlaybackPhase());
+    expect(result.current.phase).toBe('stopped');
+    expect(result.current.isPlaying).toBe(false);
+
+    act(() => result.current.setIsPlaying(true));
+    expect(result.current.phase).toBe('playing');
+    expect(result.current.isPlaying).toBe(true);
+
+    act(() => result.current.markPaused());
+    expect(result.current.phase).toBe('paused');
+    expect(result.current.isPlaying).toBe(false);
+
+    // Every end of playback but a pause is a stop, also from paused.
+    act(() => result.current.setIsPlaying(false));
+    expect(result.current.phase).toBe('stopped');
+  });
+
+  it('a pause while stopped stays stopped, and one while paused changes nothing', () => {
+    const { result } = renderHook(() => usePlaybackPhase());
+    act(() => result.current.markPaused());
+    expect(result.current.phase).toBe('stopped');
+
+    act(() => result.current.setIsPlaying(true));
+    act(() => result.current.markPaused());
+    const paused = result.current;
+    act(() => result.current.markPaused());
+    expect(result.current.phase).toBe('paused');
+    // No new state: the value keeps its identity.
+    expect(result.current).toBe(paused);
+  });
+
+  it('a pause in the same batch as a play reads the play (functional update)', () => {
+    const { result } = renderHook(() => usePlaybackPhase());
+    act(() => {
+      result.current.setIsPlaying(true);
+      result.current.markPaused();
+    });
+    expect(result.current.phase).toBe('paused');
+  });
+
+  it('endPlayKeepingPause: playing becomes stopped, paused and stopped stay', () => {
+    const { result } = renderHook(() => usePlaybackPhase());
+    act(() => result.current.endPlayKeepingPause());
+    expect(result.current.phase).toBe('stopped');
+
+    act(() => result.current.setIsPlaying(true));
+    act(() => result.current.markPaused());
+    act(() => result.current.endPlayKeepingPause());
+    expect(result.current.phase).toBe('paused');
+
+    act(() => result.current.setIsPlaying(true));
+    act(() => result.current.endPlayKeepingPause());
+    expect(result.current.phase).toBe('stopped');
+  });
+
+  it('the setters keep their identity', () => {
+    const { result } = renderHook(() => usePlaybackPhase());
+    const { setIsPlaying, markPaused, endPlayKeepingPause } = result.current;
+    act(() => setIsPlaying(true));
+    act(() => markPaused());
+    act(() => endPlayKeepingPause());
+    expect(result.current.setIsPlaying).toBe(setIsPlaying);
+    expect(result.current.markPaused).toBe(markPaused);
+    expect(result.current.endPlayKeepingPause).toBe(endPlayKeepingPause);
   });
 });

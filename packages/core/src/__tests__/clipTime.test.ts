@@ -9,10 +9,12 @@ import {
   clipPastSourceMessage,
   clipDurationUnits,
   clipEndUnits,
+  clipSourceEndUnits,
   clipSourceSamples,
   clipTimeSeconds,
   clipTimeUnits,
   clipTimelineSamples,
+  fitClipToSource,
 } from '../clipTime';
 import { SOURCE_END_TOLERANCE_UNITS } from '../sourceEndTolerance';
 
@@ -34,14 +36,19 @@ function generator(seed: number): () => number {
 }
 
 /** Random splits, boundary trims and moves of one clip, each computed in units. */
-function editedTrack(random: () => number, enter: (t: number) => number, steps: number): Times[] {
+function editedTrack(
+  random: () => number,
+  enter: (t: number) => number,
+  steps: number,
+  enterOffset: (t: number) => number = enter
+): Times[] {
   const seconds = clipTimeSeconds;
   const units = clipTimeUnits;
   let clips: Times[] = [
     {
       start: enter(random() * 3000),
       duration: enter(60 + random() * 3000),
-      offset: enter(random() * 5),
+      offset: enterOffset(random() * 5),
     },
   ];
   for (let step = 0; step < steps; step++) {
@@ -141,11 +148,11 @@ describe('clip times on one grid', () => {
   });
 
   it("derives the samples of a source from the clip's offset and duration", () => {
-    expect(clipSourceSamples({ offset: 0.5, duration: 1 }, 48000)).toEqual({
+    expect(clipSourceSamples({ start: 0, offset: 0.5, duration: 1 }, 48000)).toEqual({
       offsetSamples: 24000,
       durationSamples: 48000,
     });
-    expect(clipSourceSamples({ offset: 0.5, duration: 1 }, 44100)).toEqual({
+    expect(clipSourceSamples({ start: 0, offset: 0.5, duration: 1 }, 44100)).toEqual({
       offsetSamples: 22050,
       durationSamples: 44100,
     });
@@ -153,10 +160,68 @@ describe('clip times on one grid', () => {
 
   it("a source's length is its rounded end minus its rounded offset, not the duration rounded alone", () => {
     // 0.4 of a sample in, 0.4 of a sample long: the end (0.8) is sample 1.
-    expect(clipSourceSamples({ offset: 0.4 / 44100, duration: 0.4 / 44100 }, 44100)).toEqual({
+    expect(
+      clipSourceSamples({ start: 0, offset: 0.4 / 44100, duration: 0.4 / 44100 }, 44100)
+    ).toEqual({
       offsetSamples: 0,
       durationSamples: 1,
     });
+  });
+
+  it('counts the end in the source from the parts, as the edits count it (#1064)', () => {
+    const U = CLIP_TIME_UNITS_PER_SECOND;
+    // An offset half a unit past 147,002,186 units, a start on a sample at
+    // 48000 Hz and a length of 93,110,553 units. Counted from the parts the
+    // end in the source is 240,112,740 units, half a sample past sample
+    // 40,835 (5,880 units a sample), so sample 40,836; the unit of
+    // offset + duration is one less, and that is sample 40,835.
+    const left = {
+      start: 86_998 / 48000,
+      offset: (147_002_186 + 0.5) / U,
+      duration: 93_110_553 / U,
+    };
+    expect(clipTimeUnits(left.offset)).toBe(147_002_187);
+    expect(clipDurationUnits(left)).toBe(93_110_553);
+    expect(clipTimeUnits(left.offset + left.duration)).toBe(240_112_739);
+    expect(clipSourceEndUnits(left)).toBe(240_112_740);
+    expect(clipSourceSamples(left, 48000)).toEqual({
+      offsetSamples: 25_000,
+      durationSamples: 15_836,
+    });
+    // The right half of a split there starts in its source where the left
+    // half ends, as splitClip writes its offset.
+    const right = {
+      start: clipTimeSeconds(clipEndUnits(left)),
+      offset: clipTimeSeconds(clipTimeUnits(left.offset) + clipDurationUnits(left)),
+      duration: 1,
+    };
+    expect(clipSourceSamples(right, 48000).offsetSamples).toBe(40_836);
+  });
+
+  it('the parts of an edited clip meet in their source at every rate (#1064)', () => {
+    // Offsets half a unit between two units, where the unit of offset +
+    // duration and the parts disagree most often.
+    const halfUnit = (t: number) =>
+      (Math.floor(t * CLIP_TIME_UNITS_PER_SECOND) + 0.5) / CLIP_TIME_UNITS_PER_SECOND;
+    const random = generator(24681357);
+    let boundaries = 0;
+    for (let track = 0; track < 300; track++) {
+      const clips = editedTrack(random, (t) => Math.round(t * 48000) / 48000, 40, halfUnit);
+      for (let index = 0; index + 1 < clips.length; index++) {
+        const left = clips[index];
+        const right = clips[index + 1];
+        boundaries++;
+        expect(clipSourceEndUnits(left)).toBe(clipTimeUnits(right.offset));
+        // A rate of one sample per unit shows every unit the two counts
+        // differ by; at the common rates only those at a half sample show.
+        for (const rate of [44100, 48000, 96000, 47999, CLIP_TIME_UNITS_PER_SECOND]) {
+          const a = clipSourceSamples(left, rate);
+          const b = clipSourceSamples(right, rate);
+          expect(a.offsetSamples + a.durationSamples, `at ${rate}`).toBe(b.offsetSamples);
+        }
+      }
+    }
+    expect(boundaries).toBeGreaterThan(2000);
   });
 
   it('rounds each end and subtracts, so a length is the rounded end minus the rounded start', () => {
@@ -319,5 +384,44 @@ describe('clipRunsPastSource (#1093)', () => {
     expect(clipPastSourceMessage({ offset: 2, duration: 10 }, 10)).toBe(
       'the end in the source (offset + duration) is past the end of the source (10 s): offset 2 + duration 10'
     );
+  });
+});
+
+describe('fitClipToSource: the one fit of audioTrack() and of an arriving loading clip', () => {
+  const U = CLIP_TIME_UNITS_PER_SECOND;
+  it('without a duration, the rest of the source after the offset', () => {
+    expect(fitClipToSource({ start: 3, offset: 0.5 }, 2)).toEqual({
+      duration: 1.5,
+      overrunUnits: 0,
+    });
+  });
+  it('a duration that fits is kept as given', () => {
+    expect(fitClipToSource({ start: 3, offset: 0.5, duration: 1 }, 2)).toEqual({
+      duration: 1,
+      overrunUnits: 0,
+    });
+  });
+  it('a duration past the end is cut to it, and the overrun counted in units', () => {
+    expect(fitClipToSource({ start: 3, offset: 0.5, duration: 2 }, 2)).toEqual({
+      duration: 1.5,
+      overrunUnits: 0.5 * U,
+    });
+  });
+  it('the length is counted on the grid from the start, as the end in the source is', () => {
+    // Start and duration each 0.6 of a unit past a unit: the length on the
+    // grid is one second, the unit of the duration alone one unit more. The
+    // clip fits a one-second source and is kept as given.
+    const start = 2 + 0.6 / U;
+    const duration = 1 + 0.6 / U;
+    expect(clipTimeUnits(duration)).toBe(U + 1);
+    expect(clipDurationUnits({ start, duration })).toBe(U);
+    expect(fitClipToSource({ start, offset: 0, duration }, 1)).toEqual({
+      duration,
+      overrunUnits: 0,
+    });
+  });
+  it('null for an offset at or past the end of the source', () => {
+    expect(fitClipToSource({ start: 0, offset: 2 }, 2)).toBeNull();
+    expect(fitClipToSource({ start: 0, offset: 3, duration: 1 }, 2)).toBeNull();
   });
 });

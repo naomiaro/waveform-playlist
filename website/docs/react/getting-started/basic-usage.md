@@ -16,8 +16,7 @@ import {
   WebAudioProvider,
   Waveform,
   WaveformViewOptions,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   useCreateArrangement,
 } from '@waveform-playlist/browser';
@@ -33,8 +32,7 @@ function App() {
   return (
     <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
-        <PlayButton />
-        <PauseButton />
+        <PlayPauseButton />
         <StopButton />
       </div>
       <WaveformViewOptions waveHeight={128}>
@@ -99,8 +97,7 @@ Pre-built button components connect to the playlist context:
 
 ```tsx
 import {
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   RewindButton,
   FastForwardButton,
@@ -144,8 +141,7 @@ import {
 function Controls() {
   return (
     <div>
-      <PlayButton />
-      <PauseButton />
+      <PlayPauseButton />
       <StopButton />
       <MasterVolumeControl />
       <AudioPosition />
@@ -161,8 +157,7 @@ import {
   WebAudioProvider,
   Waveform,
   WaveformViewOptions,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   RewindButton,
   FastForwardButton,
@@ -186,8 +181,7 @@ function MyEditor() {
     <WebAudioProvider arrangement={arrangement} samplesPerPixel={1024}>
       <div style={{ display: 'flex', gap: '0.5rem', padding: '1rem' }}>
         <RewindButton />
-        <PlayButton />
-        <PauseButton />
+        <PlayPauseButton />
         <StopButton />
         <FastForwardButton />
         <ZoomInButton />

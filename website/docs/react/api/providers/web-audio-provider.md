@@ -401,7 +401,11 @@ Either provider. The actions both providers have, and the annotation store. The 
 interface PlaybackControlsContextValue {
   play: (startTime?: number, playDuration?: number) => Promise<void>;
   pause: () => void;
-  /** Ends playback and returns the cursor to where playback started. */
+  /**
+   * Ends playback and returns the cursor to where playback started; after a
+   * cursor move while paused (`seekTo`, a click), it leaves the cursor where
+   * it was moved.
+   */
   stop: () => void;
   /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
@@ -470,7 +474,7 @@ interface EditorControlsContextValue {
    *  recordingTrackId, that track is marked in the arrangement as the one the take is recording onto
    *  (setTrackRecording), which plays it muted and is no undo step:
    *  trackStates and the track's Mute button show it muted, the built-in
-   *  <TrackMuteButton /> of that track is disabled and
+   *  <TrackMuteButton /> of that track is unavailable (aria-disabled) and
    *  useTrack().isRecording is true for it, while arrangement.getMixer()
    *  keeps the track's own mute, so a mute changed during the take stays
    *  after it. The take's mute is cleared when the session ends, when the

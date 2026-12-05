@@ -226,6 +226,64 @@ A clip's `start`, its `offset`, its end (`start + duration`) and its end in the 
 
 **Find:** times you compute: clip positions from a timecode, and offsets into long recordings. A real project does not reach the limit; a unit mix-up does. For example, milliseconds passed as seconds reach it after about 1.2 hours.
 
+## Play and Pause are one button: `PlayPauseButton`
+
+**Packages:** `@waveform-playlist/browser`.
+
+Apply this entry before the ones below it: **the rest of this page uses `PlayPauseButton`**.
+
+`PlayButton` and `PauseButton` are removed. `PlayPauseButton` is one button whose label names what a press does: "Play" while stopped or paused, "Pause" while playing (no `aria-pressed`). A press while not playing plays the highlighted selection (with the loop off), else from the cursor, as `PlayButton` did, with one difference: when the cursor is inside the selection (after a pause part-way through it), it plays from the cursor to the selection's end, where `PlayButton` started again at the selection's start. A press while playing pauses. Before, Play was disabled while playing and Pause while not playing, so a clicked button lost focus. Now the button is never unavailable and keeps focus: after a click, `Space` or `Enter` presses it again and toggles playback.
+
+**Find:**
+
+```bash
+grep -rnwE 'PlayButton|PauseButton' src
+```
+
+**Replace with:** one `PlayPauseButton` where the pair was. Its labels are props, for translation:
+
+```tsx
+// Before
+<PlayButton />
+<PauseButton />
+// After
+<PlayPauseButton />
+<PlayPauseButton playLabel="Lecture" pauseLabel="Pause" />
+```
+
+A test that finds the buttons by name finds "Pause" only while playing and "Play" only while stopped or paused: wait for the name to change instead of for one button to become disabled.
+
+## Unavailable buttons use `aria-disabled`, and Stop is available while paused
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`, `core`.
+
+A built-in button that is unavailable for now has `aria-disabled="true"` instead of `disabled`: `StopButton` while stopped, `SetLoopRegionButton` with no selection and no loop region, `ZoomInButton` / `ZoomOutButton` at their limit or with `disabled`, `ExportWavButton` while it exports or with no tracks, `DownloadAnnotationsButton` with `disabled` or with no annotations, and the move buttons of the reorder grip (`<TrackReorderGrip />`, and ui-components' `ReorderRail` with `upDisabled` / `downDisabled`) at the first and the last track. It keeps focus, a press does nothing, and its click stops at the button, as a disabled button's does (a listener a parent added for the capture phase still sees it). `Space` and `Enter` on it go to the keyboard shortcuts, so after clicking Stop, `Space` plays.
+
+`StopButton` is now available while paused too; it is unavailable only while stopped. Before, it was disabled whenever playback was not running, so a paused playlist could not be stopped with it. A cursor move while paused (a click, Rewind, a skip, `seekTo`) moves where Stop returns the cursor: Stop then leaves it where it was moved, under both providers. Before (the last stable release), `stop()` under `WebAudioProvider` after a pause (from code or the Escape shortcut: `StopButton` was disabled while paused) sent the cursor back to where the play began, after a click or a `seekTo` while paused too. Under `MediaElementProvider`, a pause is kept through a replacement of the player for the same audio (a new `name`, fade or `preservesPitch`); the replacement does not move where Stop returns (where the paused play began, or where the cursor was moved while paused), as an engine rebuild under `WebAudioProvider` does not.
+
+**Find:** styles and tests that look for the `disabled` state of these buttons:
+
+```bash
+grep -rnE ":disabled|toBeDisabled|toBeEnabled|\.disabled\b|\[disabled\]" src
+```
+
+**Replace with:** in CSS, `[aria-disabled='true']`; keep hover styles off it with `:not([aria-disabled='true'])`:
+
+```tsx
+// Before
+const MyStop = styled(StopButton)`
+  &:disabled { opacity: 0.4; }
+`;
+// After
+const MyStop = styled(StopButton)`
+  &[aria-disabled='true'] { opacity: 0.4; }
+`;
+```
+
+In tests: Playwright's `toBeDisabled()` counts `aria-disabled`, but its `click()` waits for the button to become enabled, so a test that clicks an unavailable button on purpose passes `{ force: true }`. `toBeDisabled()` of `@testing-library/jest-dom` checks only `disabled`: assert `toHaveAttribute('aria-disabled', 'true')`. A test that expected Stop to be disabled after a pause now expects it available.
+
+A button of your own that uses `aria-disabled` can stop its clicks the same way with `stopUnavailableClicks` from `@waveform-playlist/ui-components`, as a ref: `<button aria-disabled={off || undefined} ref={stopUnavailableClicks}>`. React handles clicks at its root, so `event.stopPropagation()` in `onClick` does not stop a listener a page added to a parent element.
+
 ## `createClipFromSeconds` without a `duration` plays the rest of the source after `offset`
 
 **Packages:** `@waveform-playlist/core`.
@@ -1121,10 +1179,10 @@ What a click, a drag and Play do is in the next entry (the cursor follows the st
 | A source that cannot be loaded or decoded | nothing | `onError` is called with an `Error` ("Media failed to load (code …)"; the provider does not add the URL to the message, because it may carry a token. The text after the code is the browser's own), and the player never becomes ready |
 | A media error during playback (the network drops) | `isPlaying` stayed `true` with no sound | playback ends where it was (`isPlaying` `false`, cursor kept) and `onError` is called |
 | The browser refuses to start playback (no user gesture, typically for a play from a mount effect or a queued play) | `isPlaying` stayed `true` with no sound | `isPlaying` goes back to `false`, cursor kept, and the new `onPlayRefused` prop is called with the browser's error ([A refused play is reported through `onPlayRefused`](#a-refused-play-is-reported-through-onplayrefused-play-no-longer-rejects)). Needs `@waveform-playlist/media-element-playout` from the same release (its new `playrejected` event). Not yet in one case with the `audioContext` prop: while that context is suspended the engine waits for it to resume, a browser may leave that pending when there was no user gesture, and `isPlaying` then stays `true` as before (#783) |
-| `stop()` while already stopped | cursor to 0 | the cursor does not move, unless playback is paused (then it returns to where playback started; a pause followed by a replacement of the player for the same audio counts as stopped) |
+| `stop()` while already stopped | cursor to 0 | the cursor does not move. While paused it returns to where playback started, or stays where the cursor was moved while paused (`seekTo`, a click). A pause is kept through a replacement of the player for the same audio (a new `name`, fade or `preservesPitch`); the replacement does not move where Stop returns (where the paused play began, or where the cursor was moved while paused) |
 | `createPlayout` | any object with the playout's methods | must also implement `on()` and emit `loadedmetadata`; without `on()` the provider calls `onError` |
 
-**Where playback started** is the `startTime` of the last `play()`, or the cursor when it was called without one; for selection playback it is the start of the selection. A `seekTo` or a click on the waveform replaces it with the new position, during playback as well as while stopped. Wherever playback comes to rest by itself (the end of a range, of an annotation or of the audio, an error) is the new starting point too, so a `stop()` while stopped does not move the cursor. A `stop()` while a play is queued cancels it and leaves the cursor at that play's starting point (the start of the selection for a queued selection playback). To go back to the beginning, call `seekTo(0)`.
+**Where playback started** is the `startTime` of the last `play()`, or the cursor when it was called without one; for selection playback it is the start of the selection. A `seekTo` or a click on the waveform replaces it with the new position, during playback as well as while stopped or paused. Wherever playback comes to rest by itself (the end of a range, of an annotation or of the audio, an error, a replacement of the player during playback) is the new starting point too, so a `stop()` while stopped does not move the cursor. A `stop()` while a play is queued cancels it and leaves the cursor at that play's starting point (the start of the selection for a queued selection playback). To go back to the beginning, call `seekTo(0)`.
 
 **Ranges.** A range that ends by itself returns the cursor to where it began, as under `WebAudioProvider`. No annotation cuts a range short, selected or not: only a play of an annotation ends at an annotation's end (see [the annotation selection and the playing annotation are two values](#the-annotation-selection-and-the-playing-annotation-are-two-values)). The annotation keyboard controls (`useAnnotationKeyboardControls` with `onPlay: play`) play a real range: their duration argument used to be ignored. Selection playback is one case of it with its own start: a `play(start, duration)` that starts inside the highlighted range and ends at its end stops there and returns the cursor to the START of the selection, also when it was resumed part-way after a pause, and continuous play has no effect on it. The shared Play button plays the selection this way. `play()` without a duration is open-ended from the cursor, selection or not.
 
@@ -1413,8 +1471,7 @@ function Controls() {
 
 // After
 import {
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   AudioPosition,
   PlaybackRateSelect,
@@ -1423,8 +1480,7 @@ import {
 function Controls() {
   return (
     <div>
-      <PlayButton />
-      <PauseButton />
+      <PlayPauseButton />
       <StopButton />
       <AudioPosition />
       <PlaybackRateSelect />
@@ -1463,7 +1519,7 @@ function Info() {
 
 ### Which controls work where
 
-Under either provider: `PlayButton`, `PauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox`, `AnnotationList`, and the four annotation controls of `@waveform-playlist/annotations` (`ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox`, `DownloadAnnotationsButton`; see [One owner per exported name](#one-owner-per-exported-name-the-annotation-controls-move-to-the-annotations-package-re-exports-and-unused-exports-are-removed)).
+Under either provider: `PlayPauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox`, `AnnotationList`, and the four annotation controls of `@waveform-playlist/annotations` (`ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox`, `DownloadAnnotationsButton`; see [One owner per exported name](#one-owner-per-exported-name-the-annotation-controls-move-to-the-annotations-package-re-exports-and-unused-exports-are-removed)).
 
 `MediaElementProvider` only: `PlaybackRateSelect`.
 
@@ -1473,12 +1529,12 @@ Under either provider: `PlayButton`, `PauseButton`, `StopButton`, `RewindButton`
 
 ### Behaviour
 
-- **`StopButton` is disabled unless playback is running, under both providers.** Before: no library Stop button worked under `MediaElementProvider`, and the hand-built Stop on the MediaElement example pages was always enabled. Now: after Pause, `StopButton` is disabled and the cursor stays at the pause point. `stop()` called from code after a pause still returns the cursor to where playback started.
+- **`StopButton` works under both providers, and is unavailable only while stopped.** Before: no library Stop button worked under `MediaElementProvider`, and the hand-built Stop on the MediaElement example pages was always enabled. Now: it is available while playing and while paused, and unavailable (`aria-disabled="true"`) while stopped (see [the `aria-disabled` entry](#unavailable-buttons-use-aria-disabled-and-stop-is-available-while-paused)). After Pause the cursor stays at the pause point until Stop, which returns it to where playback started, or leaves it where a move while paused put it.
 - **`RewindButton`, `FastForwardButton`, `SkipBackwardButton` and `SkipForwardButton` call only `seekTo`.** Before: each called `setCurrentTime(t)` and then, when playing, `play(t)`; Fast Forward and Skip Forward read `duration` from `useTimeline()` to clamp. Now: `seekTo(0)`, `seekTo(end of the audio)` (`useTimeline().duration` under `WebAudioProvider`, the track's `duration` under `MediaElementProvider`) and `seekTo(currentTimeRef.current ± skipAmount)`. `seekTo` holds the time at 0 or later (under `MediaElementProvider` also at the length of the audio; see the next item for `WebAudioProvider`) and, during playback, restarts playback at the new position.
 - **The `0` shortcut is `seekTo(0)`.** Before: `rewindToStart` of `usePlaybackShortcuts()` (the `0` key of the hook and of `<KeyboardShortcuts playback>`) called `setCurrentTime(0)` and then, when playing, `play(0)`. Now: it calls `seekTo(0)`, as `RewindButton` does.
 - **`seekTo` under `WebAudioProvider` keeps a position past the end of the audio.** Before: `seekTo(t)` clamped `t` to 0…the length of the timeline. `SkipBackwardButton` did not go through it: it called `setCurrentTime(Math.max(0, currentTimeRef.current - skipAmount))`, and `setCurrentTime` does not clamp. Now: the timeline has no end (see [the multitrack timeline has no end](#the-multitrack-timeline-has-no-end-indefiniteplayback-and-fillviewport-are-removed)), so any finite `t` from 0 on is kept, past the end of the audio included, and a `t` that is not a finite number (`NaN`, `Infinity`, `-Infinity`, or `undefined` from plain JavaScript) changes nothing. So `seekTo` called from your code can put the cursor past the end, and Skip Backward from a position past the end lands `skipAmount` earlier (from 30 s over 10 s of audio, at 25 s with the default 5). `SkipForwardButton` changes too: before, it stopped at the end of the audio (`Math.min(duration, …)`); now each press moves the cursor on by `skipAmount`, past the end. `FastForwardButton` goes to the end of the audio and is never disabled.
 - **`seekTo` under `WebAudioProvider` during playback, while the engine is being rebuilt.** Before: the cursor moved, and `play` was not called because there was no engine. Now: `seekTo` calls `play(t)` whenever playback is running, and `play` re-points the play that is waiting for the rebuilt engine to the new position. The re-pointed play is open-ended: if the waiting play was a selection or another range, its end is dropped, as for any `seekTo` during playback.
-- **`PlayButton` under `MediaElementProvider` plays a highlighted selection as a range.** Before: no library Play button worked there, and a hand-built one calling `play()` played open-ended from the cursor. Now: as under `WebAudioProvider`, with a selection highlighted the button plays it and stops at its end (resuming from the cursor when the cursor is inside the selection), and plays from the cursor otherwise. There is no loop under `MediaElementProvider`.
+- **`PlayPauseButton` under `MediaElementProvider` plays a highlighted selection as a range.** Before: no library Play button worked there, and a hand-built one calling `play()` played open-ended from the cursor. Now: as under `WebAudioProvider`, with a selection highlighted the button plays it and stops at its end (resuming from the cursor when the cursor is inside the selection), and plays from the cursor otherwise. There is no loop under `MediaElementProvider`.
 - **`setSelection` under `MediaElementProvider` orders and clamps its two times.** Before: `setSelection` was not public under this provider, and the provider stored the two times as it was given them (the drag on the waveform passed them ordered). Now: `usePlaybackControls().setSelection(a, b)` works there; the smaller time is the start, and both are clamped to 0…the length of the audio (the `duration` of the track's waveform data); a call with a time that is NaN (or, from plain JavaScript, a value that does not convert to a number, such as `undefined`) changes nothing. `SelectionTimeInputs` works under this provider now, and a typed time can be past the end or after the other one; after the call the highlight, the cursor and what Play plays are one range. Two consequences: `setSelection(5, 100)` on 30 s of audio stores 5 to 30, so a following `play(5, 95)` is not recognised as playing the selection (it plays to the end of the audio and rests there; `play(5, 25)` is the selection); and a selection that is kept while the track changes to shorter audio is not clamped again until the next call.
 - **A replaced `MediaElementProvider` player keeps the speed the user chose.** The provider replaces its player when the track or certain props change. Before: every new player ran at the speed of the `playbackRate` prop, while `playbackRate` in the provider's state (what a speed select shows) kept the speed chosen with `setPlaybackRate`. Now the latest instruction wins, for the audio and for the state alike: a new player is set to the speed last chosen with `setPlaybackRate` (which `PlaybackRateSelect` calls), and a `playbackRate` prop that changes after mount replaces that choice (the state takes the prop's value) until the user chooses again. Before, a changed prop changed the audio's speed and left the state at the old value. The bundled engine is created at the prop's speed, as before, and is told a speed with `setPlaybackRate` only when the current one differs from that prop (after a choice of the user). **A custom `createPlayout` is now told the current speed on every new player** (before: the provider told a custom player a speed only after the user had chosen one, and the prop never reached it): a speed set inside your factory is replaced by the prop's (default 1), so pass the speed as the prop. The provider's `setPlaybackRate` clamps to 0.5–2, and ignores a value that does not convert to a number (`NaN`, or `undefined` from plain JavaScript); the provider does not clamp the prop, and plays a prop that is not a finite number above 0 at 1, with one console warning (`undefined` and `null` are 1 without a warning) (the bundled engine's own setter clamps to 0.25–4, its constructor does not; a custom `createPlayout` that returns the package's `MediaElementPlayout` is told the speed through that setter, so there a prop outside 0.25–4 plays clamped while `usePlaybackRate()` shows the prop). Two orderings to know: a prop change and a `setPlaybackRate` call in the same event handler leave the prop's speed, whichever came first; and a child that answers a prop change by setting a speed must do so in a `useEffect`, not a `useLayoutEffect` (a child's layout effect runs before the provider records the new prop, so its speed shows in the select but the new player gets the prop's).
 - **Nested providers.** Before: the hooks of the two providers were different functions, so a `usePlaylist*` hook inside a `MediaElementProvider` that was itself inside a `WebAudioProvider` read the outer provider. Now: a shared hook reads the nearest provider, and a hook the nearest provider does not serve throws, for example: "useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it". The same holds the other way round for `usePlaybackRate()` and `useMediaElementTrack()`.
@@ -2078,7 +2134,7 @@ function MyTrackPanel() {
 </WaveformTrackControls>
 ```
 
-`useTrack()` always returns a value: `name` is "Track N" (N is the position, from 1) for a track without a name. While a track's audio is still loading, its panel is drawn and works: the values are the arrangement's mix for the track and a value set then is kept, so a panel needs no loading case (the `if (!state) return null` of the "Before" goes). While a take is recorded onto the track, `isRecording` is true: the built-in mute button is disabled then, and a mute control of your own can do the same. The props a panel took from the closure of `renderTrackControls` (a callback, a manager object) are props of the element among the children now; keep them stable (see the behaviour table).
+`useTrack()` always returns a value: `name` is "Track N" (N is the position, from 1) for a track without a name. While a track's audio is still loading, its panel is drawn and works: the values are the arrangement's mix for the track and a value set then is kept, so a panel needs no loading case (the `if (!state) return null` of the "Before" goes). While a take is recorded onto the track, `isRecording` is true: the built-in mute button is unavailable then (`aria-disabled="true"`), and a mute control of your own can do the same. The props a panel took from the closure of `renderTrackControls` (a callback, a manager object) are props of the element among the children now; keep them stable (see the behaviour table).
 
 Where the panel was the default one rebuilt by hand with one change, compose it from the pieces:
 
@@ -2211,7 +2267,7 @@ There is no `ref` for the item any more: the element that moves is the slot the 
 | The element a reorder drag moves | the element you gave `ref` from `SortableTrackControls` | the slot the part draws; your grip only starts the drag |
 | Children written inline | (the equivalent: an unstable `renderTrackControls` or `onRemoveTrack` rendered every panel on each render of your component) | the part compares the children with the previous ones (element types, keys and props, `children` recursively, `style` one level deep) and keeps the previous ones while they are equal, so inline children cost nothing while their props are stable. A function or an object written inline as a prop (other than `style`) makes every panel render on each render of the component that composes the view |
 | `useTrack()` outside the children of `<WaveformTrackControls>` | (new) | throws `useTrack must be used within <WaveformTrackControls>…`. For a mixer strip elsewhere on the page use `useMixer()` and the id setters of `useEditorControls()`. Under `MediaElementProvider` those two throw as well: it has one track and no mixer |
-| A track whose audio is still loading | the default panel's controls were disabled | the panel works: the values are the arrangement's mix for the track, a value set then is kept, and every piece is enabled. While a take is recorded onto a track its mute button is disabled (`useTrack().isRecording`) |
+| A track whose audio is still loading | the default panel's controls were disabled | the panel works: the values are the arrangement's mix for the track, a value set then is kept, and every piece is enabled. While a take is recorded onto a track its mute button is unavailable, `aria-disabled="true"` (`useTrack().isRecording`) |
 | `<DefaultTrackControls>` | drew the close button and the grip itself, from props of the part | has neither. `<TrackRemoveButton>` places itself at the top left of the slot and `<TrackReorderGrip>` at its right edge; the default panel makes room for the grip on both sides (CSS `:has()`) |
 | The size of a custom panel | the slot, as now | the slot is as wide as the column (`width` of the part) and as tall as the track's row, with `overflow: hidden`. Fill it with `height: 100%`; do not compute the row height |
 | Selecting a track | changed the background of the two slots concerned without rendering their default panels, and called `renderTrackControls` for every track | renders the pieces of the two panels concerned (the one that stops being selected and the one that becomes selected): `isSelected` is in the value of `useTrack()` |
@@ -3109,7 +3165,7 @@ const [snapTo, setSnapTo] = useState<BeatsAndBarsSnapTo>('beat');
 | A custom object passed to `AnnotationIntegrationProvider` (now `AnnotationIntegrationContext`) with its own four control entries | browser's four controls rendered your components | the four entries are not read by anything. In TypeScript an object literal written where the `AnnotationIntegration` type is expected is an excess-property error when it has them (an object built in an untyped variable first is not) |
 | `children` of `DownloadAnnotationsButton` | browser's button did not pass it on: the label was always "Download JSON" | the label (default "Download JSON") |
 | `title` on `DownloadAnnotationsButton` | not taken: the tooltip was "No annotations to download" without annotations and "Download the annotations as JSON" with them | given, it is the tooltip in both cases; left out, the same two sentences |
-| `disabled` on `DownloadAnnotationsButton` | browser's button did not take it: disabled only while there were no annotations | disables the button; it is also disabled while there are no annotations |
+| `disabled` on `DownloadAnnotationsButton` | browser's button did not take it: disabled only while there were no annotations | makes the button unavailable (`aria-disabled="true"`); it is also unavailable while there are no annotations |
 | `children` of the three checkboxes | not taken: the labels were fixed | the label (defaults "Continuous Play", "Link Endpoints", "Editable Annotations") |
 | `disabled` on the three checkboxes | the controlled `ContinuousPlayCheckbox` and `LinkEndpointsCheckbox` of `@waveform-playlist/annotations` took it; `EditableCheckbox` and browser's three did not | all three take it: the input is disabled and a click changes nothing |
 | `children={null}` on a checkbox | not taken | counts as not given, like leaving it out: the default label is drawn. Only `null` and `undefined` do: `false` or `''` (as from `{condition && 'Label'}`) draws an empty label, and the input then has no accessible name. On `DownloadAnnotationsButton` only `undefined` is "not given": `null` draws an empty button |
@@ -3226,7 +3282,7 @@ A shortcut no longer fires for a key that the focused control uses itself. This 
 </button>
 ```
 
-Do this only where it helps pointer users and the button is still reachable with `Tab`; a keyboard user who pressed the button loses their place when it blurs. The built-in Play, Pause and Stop buttons need nothing: they are disabled while they do not apply, so focus leaves them on click.
+Do this only where it helps pointer users and the button is still reachable with `Tab`; a keyboard user who pressed the button loses their place when it blurs. The built-in buttons need nothing: after a click on `PlayPauseButton`, Space presses it again and toggles playback, and a built-in button that is unavailable (`aria-disabled="true"`, such as Stop after it stopped playback) lets Space and Enter through to the shortcuts.
 
 If you call `handleKeyboardEvent` yourself, the rule is applied for you. For your own key listeners, `keyBelongsToFocusedControl(event)` from `@waveform-playlist/core` answers the same question.
 
@@ -4389,7 +4445,7 @@ setTracks(tracks: readonly PlayoutTrack[]): void {
 
 **Packages:** `@waveform-playlist/browser`.
 
-The provider no longer takes a tracks array from your state and hands changes back. It takes an **arrangement**, an `Arrangement` from `@waveform-playlist/engine` that you make with `useCreateArrangement` from `@waveform-playlist/browser`. The arrangement owns the tracks and their clips, the mix (volume, mute, solo, pan by track id), the undo history and the loading of the audio the clips name. The provider derives everything it publishes from it and writes nothing back, except the mark on the track a take records onto (`setTrackRecording`, see [the take's track entry](#the-track-a-take-records-onto-shows-muted-during-the-take-and-its-mute-button-is-disabled)). A clip move, trim or split, a reorder, an undo and a recorded take each change the arrangement, and you read the tracks there.
+The provider no longer takes a tracks array from your state and hands changes back. It takes an **arrangement**, an `Arrangement` from `@waveform-playlist/engine` that you make with `useCreateArrangement` from `@waveform-playlist/browser`. The arrangement owns the tracks and their clips, the mix (volume, mute, solo, pan by track id), the undo history and the loading of the audio the clips name. The provider derives everything it publishes from it and writes nothing back, except the mark on the track a take records onto (`setTrackRecording`, see [the take's track entry](#the-track-a-take-records-onto-shows-muted-during-the-take-and-its-mute-button-is-unavailable)). A clip move, trim or split, a reorder, an undo and a recorded take each change the arrangement, and you read the tracks there.
 
 What goes with it:
 
@@ -4654,7 +4710,7 @@ A track whose clips overlap is refused like the tracks above: `createArrangement
 
 Clips that touch (one ends at the time where the next starts, compared on the clip-time grid) are accepted. A clip still loading counts where its length is known (a `duration`, or `waveformData`), and a clip of unknown length counts at its start: no other clip may start where it starts or cover that point. Before, overlapping clips were accepted, played on top of each other, and a move of 0 pixels next to one could commit a negative start.
 
-Moves and trims stop at a clip still loading, as they stop at a loaded one. When the audio of a clip of unknown length arrives and runs into the next clip, the clip ends where the next one starts, with a warning (`its audio ran into clip "…" and was cut where it starts`). A clip still loading whose `offset` is at or past the end of its audio is removed when the audio arrives, with a warning, and not as an undo step; before, it stayed loading and its source showed as failed (`clip "<id>": offset is at or past the end of the audio`). To tell the user, read the change that removed it: `arrangement.subscribe((change) => change.removedClips?.forEach(({ trackId, clipId }) => …))`. A take does not start on a track that holds a clip still loading; when an Undo during the take brings one back, the take trims, removes or splits it in seconds where its length is known; one of unknown length that starts under the take is removed when the next clip starts at or before the take's end (it starts at the take's end otherwise), and one that starts before the take is kept and cut where the next clip (at the latest, the take) starts when its audio arrives.
+Moves and trims stop at a clip still loading, as they stop at a loaded one. When the audio of a clip of unknown length arrives and runs into the next clip, the clip ends where the next one starts, with a warning (`its audio ran into clip "…" and was cut where it starts`). A clip still loading whose `offset` is at or past the end of its audio is removed when the audio arrives, with a warning, and not as an undo step; before, it stayed loading and its source showed as failed (`clip "<id>": offset is at or past the end of the audio`). To tell the user, read the change that removed it: `arrangement.subscribe((change) => change.removedClips?.filter((c) => c.cause === 'noAudioLeft').forEach(({ trackId, clipId }) => …))`. A take does not start on a track that holds a clip still loading; when an Undo during the take brings one back, the take trims, removes or splits it in seconds where its length is known; one of unknown length that starts under the take is removed when the next clip starts at or before the take's end (it starts at the take's end otherwise), and one that starts before the take is kept and cut where the next clip (at the latest, the take) starts when its audio arrives. A part after the take that its peaks leave with less than one grid unit (1/282,240,000 s) of audio is removed with the take and listed in that change's `removedClips` with `cause: 'requested'`, under its own id (`<id>-carve-<take's end in grid units>` when the part before the take is kept).
 
 Clips that touch in seconds touch in samples wherever a sample count is derived (`clipTimelineSamples`, `clipSourceSamples`: each end is rounded from its own time). Before, a duration was rounded by itself, and about one boundary in eight between back-to-back clips overlapped by one sample.
 
@@ -4980,7 +5036,7 @@ const arrangement = useArrangement(); // under WebAudioProvider; or the one you 
 const recording = useIntegratedRecording(arrangement, selectedTrackId, { currentTime });
 ```
 
-## The track a take records onto shows muted during the take, and its Mute button is disabled
+## The track a take records onto shows muted during the take, and its Mute button is unavailable
 
 **Packages:** `@waveform-playlist/browser`, `@waveform-playlist/engine`.
 
@@ -4988,7 +5044,7 @@ While a take records onto a track (`useRecordingSession`, or `setRecordingActive
 
 - `useMixer().trackStates` and the track's Mute button show it muted during the take: its `muted` is the track's own mute or the take's mute;
 - `arrangement.getMixer()` holds the track's own mute, which the take does not change: a mute set on that track during the take stays after it, and the mute from before the take is not written back (there is nothing to write back);
-- the built-in `<TrackMuteButton />` of that track is disabled during the take; solo, volume and pan stay enabled;
+- the built-in `<TrackMuteButton />` of that track is unavailable (`aria-disabled="true"`) during the take; solo, volume and pan stay available;
 - `useTrack().isRecording` is true for that track, for a mute control of your own;
 - the take's mute is cleared when the take ends or the take's track changes, and when the provider unmounts or is hidden by `<Activity>` while a take is recording. One track is recorded onto at a time: naming one clears any other.
 
@@ -5978,7 +6034,7 @@ For each reader, decide which of the two it meant. A call of `setActiveAnnotatio
 Then the plays that relied on an annotation's end stopping them, and the stops that relied on the selection being cleared. `play` and `stop` are matched as whole words, so the pattern also finds them destructured (`const { stop } = usePlaybackControls()`) and passed as a handler (`onClick={stop}`):
 
 ```bash
-grep -rnE "(^|[^A-Za-z])(play|stop)([^A-Za-z]|$)|PlayButton|StopButton|[cC]ontinuousPlay|<KeyboardShortcuts" src
+grep -rnE "(^|[^A-Za-z])(play|stop)([^A-Za-z]|$)|PlayPauseButton|StopButton|[cC]ontinuousPlay|<KeyboardShortcuts" src
 ```
 
 Then the custom rows and boxes, an annotation integration of your own, and the theme keys of the active look:

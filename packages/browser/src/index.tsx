@@ -91,8 +91,7 @@ export type {
 } from './hooks';
 
 export {
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   RewindButton,
   FastForwardButton,
@@ -146,7 +145,7 @@ export type {
 export { useTrackReorderHandle } from './hooks/useTrackReorderHandle';
 export type { TrackReorderHandle } from './hooks/useTrackReorderHandle';
 export type { KeyboardShortcutsProps } from './components/KeyboardShortcuts';
-export type { ClearAllButtonProps } from './components/PlaybackControls';
+export type { ClearAllButtonProps, PlayPauseButtonProps } from './components/PlaybackControls';
 export type { WaveformProps, WaveformEditorProps } from './components/Waveform';
 export type { WaveformRootProps } from './components/WaveformRoot';
 export type { MediaElementWaveformRootProps } from './components/MediaElementWaveformRoot';

@@ -25,8 +25,7 @@ import {
   MediaElementProvider,
   MediaElementWaveform,
   WaveformViewOptions,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   AudioPosition,
   PlaybackRateSelect,
@@ -62,8 +61,7 @@ function MyPlayer() {
 function PlaybackControls() {
   return (
     <div>
-      <PlayButton />
-      <PauseButton />
+      <PlayPauseButton />
       <StopButton />
       <AudioPosition />
       <PlaybackRateSelect />
@@ -88,8 +86,7 @@ function CustomControls() {
 
   return (
     <div>
-      <button onClick={() => play()} disabled={isPlaying}>Play</button>
-      <button onClick={() => pause()} disabled={!isPlaying}>Pause</button>
+      <button onClick={() => (isPlaying ? pause() : play())}>{isPlaying ? 'Pause' : 'Play'}</button>
       <button onClick={() => setPlaybackRate(0.5)} disabled={playbackRate === 0.5}>0.5x</button>
       <button onClick={() => setPlaybackRate(1)} disabled={playbackRate === 1}>1x</button>
       <button onClick={() => setPlaybackRate(2)} disabled={playbackRate === 2}>2x</button>
@@ -244,15 +241,15 @@ The key insight: `Tone.Gain.input` is a native `GainNode`, so `outputNode.connec
 
 The controls follow the same rules as `WebAudioProvider`'s:
 
-- `stop()`, the audio reaching its end, and a play of an annotation reaching that annotation's end with continuous play off all return the cursor to where playback started. `seekTo(0)` rewinds.
+- `stop()`, the audio reaching its end, and a play of an annotation reaching that annotation's end with continuous play off all return the cursor to where playback started; after a cursor move while paused (`seekTo`, a click), `stop()` leaves the cursor where it was moved. `seekTo(0)` rewinds.
 - `play(start, duration)` plays a range and stops; the cursor returns to where the range began, as under `WebAudioProvider`. No annotation cuts it short, selected or not.
 - Only a play of an annotation ends at an annotation's end, and only with continuous play off: `playAnnotation(annotation)`, which is what a click on a box or a list row calls. Paused and resumed from the cursor (`play()`; the Play button and Space when no range is highlighted, since they play a highlighted range instead), it is still that play and ends at the annotation's end; a play from another position (`play(start)`) is a plain play. A Stop, a `seekTo` or a `setSelection`, during that play or while it is paused, ends the play of the annotation: what plays after it is not cut. Continuous play switched on while it is running takes the end away for the rest of that play.
 - The selected annotation (`activeAnnotationId`) is not changed by playback, by `stop()` or by the audio ending. The playing one (`playingAnnotationId`) follows the playhead, is kept on pause and is `null` once playback stops. New audio (another `source` or `waveformData`) sets both to `null`, and the selected one becomes `null` when its annotation leaves the store; a player replaced for the same audio (the track renamed, for example) stops playback and keeps both, as a pause does.
 - `play()` called before the player exists is queued and starts when the player arrives. Do not wait for `isReady` before enabling Play.
 - If the media fails during playback, or the browser refuses to start playback (no user gesture), `isPlaying` goes back to `false`; a refused play is passed to the provider's `onPlayRefused`, a media error to `onError`. One case is not detected yet: with the `audioContext` prop, while that context is still suspended and the browser leaves its resume pending ([#783](https://github.com/naomiaro/waveform-playlist/issues/783)).
 - `seekTo(time)` during playback restarts playback at `time`. A `stop()` while already stopped does not move the cursor.
-- `PlayButton` plays a highlighted selection as a range and stops at its end; with no selection it plays from the cursor. There is no loop under this provider.
-- `StopButton` is disabled unless playback is running. After Pause the cursor stays at the pause point; `stop()` called from code then still returns it to where playback started.
+- `PlayPauseButton` plays a highlighted selection as a range and stops at its end; with no selection it plays from the cursor. There is no loop under this provider.
+- `StopButton` is available while playing and while paused, and unavailable (`aria-disabled="true"`) while stopped. After Pause the cursor stays at the pause point until Stop, which returns it to where playback started; a cursor move while paused (a click, Rewind, a skip, `seekTo`) moves that point, so Stop then leaves the cursor where it was moved, as under `WebAudioProvider`.
 - The library installs no keyboard shortcuts under this provider: `KeyboardShortcuts` and `usePlaybackShortcuts()` need `WebAudioProvider` and throw here. `useKeyboardShortcuts()` (it reads no context) and `useAnnotationKeyboardControls()` can be called here by your own component.
 - A drag on the waveform highlights a range and moves the cursor to its start. During playback nothing happens until the release: a click moves playback there, and a drag selects a range and plays it (with automatic scroll on, a drag is a seek to where it was pressed).
 - `duration` is the length from the track's waveform data and is known from the first render. `isReady` (and the `onReady` prop) tell you that the media element has loaded; `onError` tells you that it could not.

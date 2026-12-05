@@ -13,6 +13,7 @@ export type {
   Arrangement,
   ArrangementChangeInfo,
   ArrangementRemovedClip,
+  ArrangementRemovedClipCause,
   ArrangementChangeType,
   ArrangementSourceState,
   ArrangementSourcesValue,
@@ -24,6 +25,7 @@ export type {
   RemoveClipOptions,
   RemoveTrackOptions,
   AddClipOptions,
+  ArrangementUpdateTrackOptions,
   AddTrackOptions,
   TrackMixerValues,
 } from './arrangement';

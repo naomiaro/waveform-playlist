@@ -1102,9 +1102,43 @@ describe('EditorEngine', () => {
       expect(() => engine.play(5.0)).toThrow('Transport failure');
       // currentTime should be restored to pre-play value, not left at 5.0
       expect(engine.getState().currentTime).toBe(2.0);
-      // stop() should return to original position, not the failed play position
+      // stop() returns to where the cursor was before the failed play (the
+      // seek while stopped moved it there), not to the failed play's start.
       engine.stop();
-      expect(engine.getState().currentTime).toBe(0);
+      expect(engine.getState().currentTime).toBe(2.0);
+      engine.dispose();
+    });
+
+    it('a seek while paused moves where stop() returns to (#726)', () => {
+      const adapter = createMockAdapter();
+      (adapter.getCurrentTime as ReturnType<typeof vi.fn>).mockReturnValue(4.0);
+      const engine = new EditorEngine({ adapter });
+      engine.play(3.0);
+      engine.pause();
+      expect(engine.getState().currentTime).toBe(4.0);
+      engine.seek(8.0);
+      engine.stop();
+      expect(engine.getState().currentTime).toBe(8.0);
+      expect(adapter.seek).toHaveBeenLastCalledWith(8.0);
+      engine.dispose();
+    });
+
+    it('a seek while stopped moves where stop() returns to (#726)', () => {
+      const engine = new EditorEngine();
+      engine.play(3.0);
+      engine.stop();
+      engine.seek(6.0);
+      engine.stop();
+      expect(engine.getState().currentTime).toBe(6.0);
+      engine.dispose();
+    });
+
+    it('a seek while playing leaves where stop() returns to', () => {
+      const engine = new EditorEngine();
+      engine.play(3.0);
+      engine.seek(6.0);
+      engine.stop();
+      expect(engine.getState().currentTime).toBe(3.0);
       engine.dispose();
     });
 

@@ -2,8 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 
 beforeAll(async () => {
   await import('../elements/daw-transport');
-  await import('../elements/daw-play-button');
-  await import('../elements/daw-pause-button');
+  await import('../elements/daw-play-pause-button');
   await import('../elements/daw-stop-button');
 });
 
@@ -38,8 +37,10 @@ describe('DawTransportElement', () => {
 
 describe('Transport buttons', () => {
   it('all buttons are registered', () => {
-    expect(customElements.get('daw-play-button')).toBeDefined();
-    expect(customElements.get('daw-pause-button')).toBeDefined();
+    expect(customElements.get('daw-play-pause-button')).toBeDefined();
+    // Replaced by the toggle (#726).
+    expect(customElements.get('daw-play-button')).toBeUndefined();
+    expect(customElements.get('daw-pause-button')).toBeUndefined();
     expect(customElements.get('daw-stop-button')).toBeDefined();
   });
 });

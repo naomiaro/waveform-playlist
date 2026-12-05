@@ -1,0 +1,76 @@
+import { html } from 'lit';
+import { customElement } from 'lit/decorators.js';
+import { DawTransportButton } from './daw-transport-button';
+import { TransportStateController } from '../controllers/transport-state-controller';
+
+/**
+ * One button for Play and Pause (#726). Its label names what a press does:
+ * the `play` slot ("Play") while stopped or paused, the `pause` slot
+ * ("Pause") while playing; no `aria-pressed`. During a recording it pauses
+ * and resumes the take (`togglePauseRecording`), and a paused take shows
+ * "Play". It is never unavailable, so focus stays on it and Space or Enter on
+ * it toggles playback.
+ *
+ * ```html
+ * <daw-play-pause-button>
+ *   <span slot="play">Lecture</span>
+ *   <span slot="pause">Pause</span>
+ * </daw-play-pause-button>
+ * ```
+ */
+@customElement('daw-play-pause-button')
+export class DawPlayPauseButtonElement extends DawTransportButton {
+  private readonly _transport = new TransportStateController(this, () => this.target);
+
+  /** True when a press pauses (playing, or a take that is not paused). */
+  private get _pausing(): boolean {
+    const { phase, recording, recordingPaused } = this._transport.state;
+    return recording ? !recordingPaused : phase === 'playing';
+  }
+
+  render() {
+    return html`
+      <button part="button" @click=${this._onClick}>
+        ${this._pausing
+          ? html`<slot name="pause">Pause</slot>`
+          : html`<slot name="play">Play</slot>`}
+      </button>
+    `;
+  }
+
+  private _onClick() {
+    const target = this.target;
+    if (!target) {
+      console.warn(
+        '[dawcore] <daw-play-pause-button> has no target. Check <daw-transport for="..."> references a valid <daw-editor> id.'
+      );
+      return;
+    }
+    // Make sure the state listeners exist for a target found only now
+    // (a programmatic click that no render preceded).
+    this._transport.sync();
+    // The target's own getters decide where it has them (a press does what
+    // the target is ready for); a duck-typed target without them is read from
+    // its events.
+    const state = this._transport.state;
+    const recording =
+      typeof target.isRecording === 'boolean' ? target.isRecording : state.recording;
+    const playing =
+      typeof target.isPlaying === 'boolean' ? target.isPlaying : state.phase === 'playing';
+    if (recording && typeof target.togglePauseRecording === 'function') {
+      // Mid-recording, pause the TAKE: pausing only the transport would leave
+      // the worklet capturing. The recording events update the label.
+      target.togglePauseRecording();
+    } else if (playing) {
+      target.pause();
+    } else {
+      target.play();
+    }
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'daw-play-pause-button': DawPlayPauseButtonElement;
+  }
+}

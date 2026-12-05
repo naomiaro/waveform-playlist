@@ -3,8 +3,7 @@ import React from 'react';
 import {
   WebAudioProvider,
   useCreateArrangement,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   RewindButton,
   FastForwardButton,
@@ -58,8 +57,7 @@ export default meta;
 export const AllControls: StoryObj = {
   render: () => (
     <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-      <PlayButton />
-      <PauseButton />
+      <PlayPauseButton />
       <StopButton />
       <RewindButton />
       <FastForwardButton />
@@ -74,8 +72,7 @@ export const AllControls: StoryObj = {
 export const PlayPauseStop: StoryObj = {
   render: () => (
     <div style={{ display: 'flex', gap: '0.5rem' }}>
-      <PlayButton />
-      <PauseButton />
+      <PlayPauseButton />
       <StopButton />
     </div>
   ),

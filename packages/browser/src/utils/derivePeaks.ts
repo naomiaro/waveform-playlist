@@ -59,6 +59,7 @@ export interface PeakInputs {
   durationSamples: number;
   viewRate: number;
   /** The clip's times in seconds: what the slices are taken from. */
+  start: number;
   offset: number;
   duration: number;
   samplesPerPixel: number;
@@ -96,7 +97,7 @@ export const EMPTY_PEAKS_CACHE: PeaksCache = {
  * scaled by the same ratio so the peaks fill the clip's box.
  */
 export function extractClipPeaks(
-  clip: Pick<AudioClip, 'offset' | 'duration'>,
+  clip: Pick<AudioClip, 'start' | 'offset' | 'duration'>,
   waveformData: WaveformData,
   view: { samplesPerPixel: number; sampleRate: number; mono: boolean }
 ): PeakData {
@@ -117,7 +118,7 @@ export function extractClipPeaks(
 
 /** The slice rule for a clip drawn from its own pre-computed peaks (path A). */
 export function extractFromOwnWaveformData(
-  clip: Pick<AudioClip, 'offset' | 'duration'>,
+  clip: Pick<AudioClip, 'start' | 'offset' | 'duration'>,
   waveformData: WaveformData,
   view: { samplesPerPixel: number; sampleRate: number; mono: boolean }
 ): PeakData | undefined {
@@ -130,7 +131,7 @@ export function extractFromOwnWaveformData(
 }
 
 function extractFromGenerated(
-  clip: Pick<AudioClip, 'offset' | 'duration'>,
+  clip: Pick<AudioClip, 'start' | 'offset' | 'duration'>,
   generated: WaveformData,
   view: { samplesPerPixel: number; sampleRate: number; mono: boolean }
 ): PeakData | undefined {
@@ -230,6 +231,7 @@ export function clipPeaksFor(
     startSample: onTimeline.startSample,
     durationSamples: onTimeline.durationSamples,
     viewRate,
+    start: clip.start,
     offset: clip.offset,
     duration: clip.duration,
     samplesPerPixel: options.samplesPerPixel,

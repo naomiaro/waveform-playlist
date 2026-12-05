@@ -9,6 +9,7 @@ import { createMixerGesture } from '@waveform-playlist/core';
 import {
   Button,
   CloseButton,
+  stopUnavailableClicks,
   ReorderRail,
   Slider,
   SliderWrapper,
@@ -39,10 +40,11 @@ export const TrackName: React.FC = () => {
 };
 
 /**
- * Mutes and unmutes the track. Disabled while a take is recorded onto the
- * track (`useTrack().isRecording`): the take plays the track muted and
- * the button shows it pressed, so a click would set the track's own mute
- * from the take's mute (#812, #843).
+ * Mutes and unmutes the track. Unavailable (`aria-disabled`) while a take is
+ * recorded onto the track (`useTrack().isRecording`): the take plays the
+ * track muted and the button shows it pressed, so a click would set the
+ * track's own mute from the take's mute (#812, #843). It keeps focus, a press
+ * is ignored, and the click stops at the button (#726).
  */
 export const TrackMuteButton: React.FC = () => {
   const { muted, setMuted, isRecording } = useTrack();
@@ -50,7 +52,8 @@ export const TrackMuteButton: React.FC = () => {
     <Button
       $variant={muted ? 'danger' : 'outline'}
       aria-pressed={muted}
-      disabled={isRecording}
+      aria-disabled={isRecording || undefined}
+      ref={stopUnavailableClicks}
       onClick={() => setMuted(!muted)}
     >
       Mute

@@ -354,6 +354,56 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     expect(probe.isPlaying).toBe(true);
   });
 
+  // #726 ruling 13: a rebuild is not a cursor move.
+  it('a rebuild while paused keeps the pause place, and Stop returns to where the paused play began', async () => {
+    const view = await mountReady();
+    await act(async () => {
+      await probe.play(1);
+    });
+    adapters[0].seek(4); // the fake clock: the play has reached 4 s
+    await act(async () => {
+      probe.pause();
+      await settle();
+    });
+    expect(probe.currentTime).toBe(4);
+
+    await act(async () => {
+      view.rerender(<Harness effects={changedEffects} />);
+      await settle();
+    });
+    expect(adapters).toHaveLength(2);
+    expect(adapters[1].playCalls).toEqual([]);
+    expect(probe.currentTime).toBe(4);
+
+    await act(async () => {
+      probe.stop();
+      await settle();
+    });
+    expect(probe.currentTime).toBe(1);
+  });
+
+  it('a seek while paused, then a rebuild: Stop leaves the cursor where it was moved', async () => {
+    const view = await mountReady();
+    await act(async () => {
+      await probe.play(1);
+    });
+    await act(async () => {
+      probe.pause();
+      probe.seekTo(3);
+      await settle();
+    });
+    await act(async () => {
+      view.rerender(<Harness effects={changedEffects} />);
+      await settle();
+    });
+    expect(adapters).toHaveLength(2);
+    await act(async () => {
+      probe.stop();
+      await settle();
+    });
+    expect(probe.currentTime).toBe(3);
+  });
+
   // #688: the transport buttons are `seekTo` only. Until then Rewind and the
   // skips called `play(t)` themselves, which re-pointed the waiting resume;
   // `seekTo` needed a live engine and left the resume at the old position.
@@ -377,6 +427,27 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     expect(adapters[1].playCalls).toHaveLength(1);
     expect(adapters[1].playCalls[0].startTime).toBe(3);
     expect(probe.isPlaying).toBe(true);
+  });
+
+  // #726: a seek while not playing moves where Stop returns, except while a
+  // play waits for the rebuilt engine: that play keeps its own start.
+  it('seekTo while a play waits for the rebuilt engine: Stop returns to where that play began', async () => {
+    const view = await mountReady();
+    const finishBuild = startGatedRebuild(view);
+    await act(async () => {
+      await probe.play(1);
+      probe.seekTo(3);
+      finishBuild();
+      await settle();
+    });
+    expect(adapters[1].playCalls).toHaveLength(1);
+    expect(adapters[1].playCalls[0].startTime).toBe(1);
+    expect(probe.isPlaying).toBe(true);
+    await act(async () => {
+      probe.stop();
+      await settle();
+    });
+    expect(probe.currentTime).toBe(1);
   });
 
   it('seekTo while stopped during a rebuild starts nothing', async () => {

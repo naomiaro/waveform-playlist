@@ -21,6 +21,20 @@ const isPlaying = (page: Page) =>
     () => (document.querySelector('daw-editor') as unknown as { isPlaying: boolean }).isPlaying
   );
 
+const isPaused = (page: Page) =>
+  page.evaluate(
+    () => (document.querySelector('daw-editor') as unknown as { isPaused: boolean }).isPaused
+  );
+
+/** The focused element inside the shadow root of `host`: the host must be `document.activeElement`. */
+const focusedIn = (page: Page, host: string) =>
+  page.evaluate((selector) => {
+    const element = document.querySelector(selector);
+    if (!element || document.activeElement !== element) return null;
+    const inner = element.shadowRoot?.activeElement;
+    return inner ? inner.tagName : null;
+  }, host);
+
 test.describe('dawcore shortcuts and focused shadow-DOM controls', TAGS, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`${BASE}/multiclip.html`);
@@ -63,6 +77,55 @@ test.describe('dawcore shortcuts and focused shadow-DOM controls', TAGS, () => {
     expect(await isPlaying(page)).toBe(false);
   });
 
+  // #726: one Play/Pause button whose name says what a press does.
+  test('the Play/Pause toggle keeps focus and its name follows playback; Space on it pauses', async ({
+    page,
+  }) => {
+    const toggle = page.locator('daw-play-pause-button button');
+    await expect(toggle).toHaveAccessibleName('Play');
+
+    await toggle.click();
+    await expect.poll(() => isPlaying(page), { timeout: 10000 }).toBe(true);
+    await expect(toggle).toHaveAccessibleName('Pause');
+    await expect(toggle).toBeFocused();
+    expect(await focusedIn(page, 'daw-play-pause-button')).toBe('BUTTON');
+
+    await page.keyboard.press('Space');
+    await expect.poll(() => isPaused(page)).toBe(true);
+    expect(await isPlaying(page)).toBe(false);
+    await expect(toggle).toHaveAccessibleName('Play');
+    expect(await focusedIn(page, 'daw-play-pause-button')).toBe('BUTTON');
+  });
+
+  // #726: an unavailable button keeps focus and passes Space to the shortcuts.
+  test('Stop keeps focus once it is unavailable, and Space then plays', async ({ page }) => {
+    const stop = page.locator('daw-stop-button button');
+    await expect(stop).toHaveAttribute('aria-disabled', 'true');
+    // A page styles the unavailable control through the host's state: CSS
+    // takes no attribute selector after ::part().
+    await page.addStyleTag({
+      content: 'daw-stop-button:state(unavailable)::part(button) { color: rgb(1, 2, 3); }',
+    });
+    await expect(stop).toHaveCSS('color', 'rgb(1, 2, 3)');
+    await page.locator('daw-play-pause-button button').click();
+    await expect.poll(() => isPlaying(page), { timeout: 10000 }).toBe(true);
+    await expect(stop).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(stop).not.toHaveCSS('color', 'rgb(1, 2, 3)');
+
+    await stop.click();
+    await expect.poll(() => isPlaying(page)).toBe(false);
+    expect(await isPaused(page)).toBe(false);
+    await expect(stop).toHaveAttribute('aria-disabled', 'true');
+    await expect(stop).toBeFocused();
+    expect(await focusedIn(page, 'daw-stop-button')).toBe('BUTTON');
+
+    // Space on the focused, unavailable Stop is the shortcut's play/pause.
+    await page.keyboard.press('Space');
+    await expect.poll(() => isPlaying(page), { timeout: 10000 }).toBe(true);
+    expect(await focusedIn(page, 'daw-stop-button')).toBe('BUTTON');
+    await expect(stop).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
   test('Space on a focused slider does not play', async ({ page }) => {
     const slider = page.getByRole('slider', { name: 'Volume, Kick', exact: true });
     await expect(slider).toBeVisible();
@@ -74,3 +137,62 @@ test.describe('dawcore shortcuts and focused shadow-DOM controls', TAGS, () => {
     expect(await isPlaying(page)).toBe(false);
   });
 });
+
+// #726: a move of a connected editor in one call runs disconnectedCallback
+// after the insertion, while `isConnected` is true (happy-dom runs it
+// before, so only a browser shows this order). The editor stops once: one
+// `daw-stop`, and its listeners read it stopped.
+test.describe(
+  'dawcore: a playing or paused editor moved in one call',
+  { tag: ['@webcomponents'] },
+  () => {
+    test.beforeEach(async ({ page }) => {
+      await page.goto(`${BASE}/multiclip.html`);
+      await page.waitForFunction(
+        () =>
+          ((document.querySelector('daw-editor') as unknown as { tracks?: unknown[] } | null)
+            ?.tracks?.length ?? 0) >= 4,
+        null,
+        { timeout: 30000 }
+      );
+    });
+
+    for (const how of ['append', 'moveBefore'] as const) {
+      for (const paused of [false, true]) {
+        test(`${how}() while ${paused ? 'paused' : 'playing'}: one daw-stop, stopped inside it`, async ({
+          page,
+        }) => {
+          const toggle = page.locator('daw-play-pause-button button');
+          await toggle.click();
+          await expect.poll(() => isPlaying(page), { timeout: 10000 }).toBe(true);
+          if (paused) {
+            await toggle.click();
+            await expect.poll(() => isPaused(page)).toBe(true);
+          }
+          const seen = await page.evaluate(async (method) => {
+            const editor = document.querySelector('daw-editor') as unknown as HTMLElement & {
+              isPlaying: boolean;
+              isPaused: boolean;
+            };
+            const parent = editor.parentElement as HTMLElement & {
+              moveBefore?: (node: Node, child: Node | null) => void;
+            };
+            const stops: Array<[boolean, boolean]> = [];
+            editor.addEventListener('daw-stop', () =>
+              stops.push([editor.isPlaying, editor.isPaused])
+            );
+            if (method === 'moveBefore') {
+              if (typeof parent.moveBefore !== 'function') return 'no moveBefore';
+              parent.moveBefore(editor, null);
+            } else {
+              parent.append(editor);
+            }
+            await new Promise((resolve) => setTimeout(resolve, 200));
+            return stops;
+          }, how);
+          expect(seen).toEqual([[false, false]]);
+        });
+      }
+    }
+  }
+);

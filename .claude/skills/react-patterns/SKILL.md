@@ -43,6 +43,7 @@ The conventions (React 19, `use()`, one source per option, boolean props) are in
 
 ## Odds
 
+- **`event.stopPropagation()` in a React `onClick` does not stop a page's native listener on a parent element.** React handles clicks at its root, after the native event has bubbled through every parent. A button that must stop its own click before the page sees it (an `aria-disabled` button, as a native disabled button's click reaches no listener) adds a native listener on the button itself, from a stable callback ref: `stopUnavailableClicks` in ui-components (`stopImmediatePropagation` while `aria-disabled="true"`, the attribute read at click time).
 - **A function handed to `Array.prototype.map` gets the index as its second argument.** `states.map(apply)` with `apply(tracks, isCurrent = false)` reads index 1 as `true`. Give such a function one parameter, or return two named functions (`{ current, stored }` in `arrangement/sources.ts`).
 
 ## From the browser package

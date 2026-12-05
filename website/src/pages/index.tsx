@@ -304,7 +304,7 @@ function CodeExample() {
           </div>
           <div className="col col--6">
             <pre className={styles.codeBlock}>
-              <code>{`import { WebAudioProvider, Waveform, PlayButton, useCreateArrangement }
+              <code>{`import { WebAudioProvider, Waveform, PlayPauseButton, useCreateArrangement }
   from '@waveform-playlist/browser';
 import { audioTrack } from '@waveform-playlist/core';
 
@@ -315,7 +315,7 @@ function App() {
 
   return (
     <WebAudioProvider arrangement={arrangement}>
-      <PlayButton />
+      <PlayPauseButton />
       <Waveform />
     </WebAudioProvider>
   );

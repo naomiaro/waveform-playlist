@@ -19,8 +19,7 @@ import {
   WebAudioProvider,
   ClipInteractionProvider,
   loadWaveformData,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   ZoomInButton,
   ZoomOutButton,
@@ -264,8 +263,7 @@ export function MobileMultiClipExample() {
           <ClipInteractionProvider touchOptimized>
             <Controls>
               <ControlGroup>
-                <PlayButton />
-                <PauseButton />
+                <PlayPauseButton />
                 <StopButton />
               </ControlGroup>
               <ControlGroup>

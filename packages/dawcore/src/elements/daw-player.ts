@@ -162,12 +162,11 @@ export class DawPlayerElement extends LitElement {
     // aborted, #848): fetch them again.
     if (rebuilt && this.peaksSrc && !this._peaksSettled) void this._loadPeaks();
     if (rebuilt && this.src) {
+      // The fresh engine is at 0, and _loadSource puts the playhead there.
+      // NOTE: _loadSource re-arms daw-ready, so consumers see a second
+      // daw-ready after a reparent (it IS a new load cycle; position/metadata
+      // reset).
       this._loadSource();
-      // The fresh engine is at 0 but the playhead kept its imperatively-set
-      // px from before the reparent — snap it back so they agree. NOTE:
-      // _loadSource re-arms daw-ready, so consumers see a second daw-ready
-      // after a reparent (it IS a new load cycle; position/metadata reset).
-      this._playhead?.setPosition(0);
     }
   }
 
@@ -296,9 +295,22 @@ export class DawPlayerElement extends LitElement {
     // existing peaks remain valid; _loadPeaks resets it when peaks-src changes.
     this._metadataLoaded = false;
     this._readyDispatched = false;
+    // New audio ends a play that was running or paused, as any other stop:
+    // one `daw-stop`, and neither playing nor paused after it (#726). The
+    // first src (no play yet) and a reload after a reconnect (the disconnect
+    // ended the play) send nothing.
+    const wasActive = this._playedSinceStop;
+    this._playedSinceStop = false;
     const track = this._engine.setSource({ source: this.src });
     this._trackId = track.id;
     this._engine.setPlaybackRate(this._playbackRate);
+    // The new audio starts at 0. Not _updatePlayhead(): the new duration is
+    // not known until its metadata arrives.
+    this._playhead?.setPosition(0);
+    if (wasActive) {
+      this._anim.stop();
+      this._dispatch('daw-stop');
+    }
   }
 
   // --- Transport methods ---
@@ -312,6 +324,7 @@ export class DawPlayerElement extends LitElement {
     this._engine.pause();
   }
   stop(): void {
+    this._playedSinceStop = false;
     this._engine.stop();
     this._anim.stop();
     this._updatePlayhead();
@@ -337,6 +350,14 @@ export class DawPlayerElement extends LitElement {
   // --- Properties ---
   get isPlaying(): boolean {
     return this._engine.isPlaying;
+  }
+  /**
+   * Read-only: a play was paused and not stopped since (#726). `false` while
+   * playing, after `stop()`, at the end of the audio and before any play.
+   * `<daw-stop-button>` starts from it.
+   */
+  get isPaused(): boolean {
+    return this._playedSinceStop && !this._engine.isPlaying;
   }
   get duration(): number {
     return this._engine.duration;
@@ -382,11 +403,19 @@ export class DawPlayerElement extends LitElement {
     this._engine.off('pause', this._onPause);
     this._engine.off('ended', this._onEnded);
     this._engine.off('error', this._onError);
+    // A player that was playing or paused stops with its engine, as any
+    // other stop: `daw-stop`, as `<daw-editor>` sends when it is removed or
+    // moved (#726). Its own listeners and the transport controls, which
+    // listen on it, hear it; a reconnect starts stopped, at 0. A disposed
+    // engine reports not playing, so the listeners read the player stopped.
+    const wasActive = this._playedSinceStop;
+    this._playedSinceStop = false;
     this._engine.dispose();
     this._engineDisposed = true;
     // The peaks fetch in flight is aborted; a reconnect fetches again.
     this._peaksFetch?.abort();
     this._peaksFetch = null;
+    if (wasActive) this._dispatch('daw-stop');
   }
 
   // --- Private event handlers (arrow fields for stable identity) ---
@@ -404,7 +433,15 @@ export class DawPlayerElement extends LitElement {
     this._maybeDispatchReady();
   };
 
+  /**
+   * A play began and neither `stop()` nor the end of the audio came since.
+   * Not cleared by the media element's `pause` event: that event arrives as a
+   * task, after a `stop()` it belongs to.
+   */
+  private _playedSinceStop = false;
+
   private _onPlay = (): void => {
+    this._playedSinceStop = true;
     this._dispatch('daw-play');
     this._anim.start(this._frame);
   };
@@ -416,6 +453,7 @@ export class DawPlayerElement extends LitElement {
   };
 
   private _onEnded = (): void => {
+    this._playedSinceStop = false;
     this._anim.stop();
     this._updatePlayhead(); // snap playhead to end rather than leaving it ≤1 frame short
     this._dispatch('daw-ended');

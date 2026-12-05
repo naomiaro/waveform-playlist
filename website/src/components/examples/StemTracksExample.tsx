@@ -4,8 +4,7 @@ import styled from 'styled-components';
 import {
   WebAudioProvider,
   ClipInteractionProvider,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   AudioPosition,
   ZoomInButton,
@@ -139,8 +138,7 @@ export function StemTracksExample() {
           <KeyboardShortcuts playback undo />
           <Controls>
             <ControlGroup>
-              <PlayButton />
-              <PauseButton />
+              <PlayPauseButton />
               <StopButton />
               <SourceLoadError arrangement={arrangement} />
             </ControlGroup>

@@ -6,7 +6,13 @@
  * Pure functions; the editor
  * calls the arrangement.
  */
-import { createClipFromSeconds, createTrack, isDecidedPanLaw } from '@waveform-playlist/core';
+import {
+  clipSourceEndUnits,
+  clipTimeSeconds,
+  createClipFromSeconds,
+  createTrack,
+  isDecidedPanLaw,
+} from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
   AudioClip,
@@ -97,21 +103,32 @@ export function clipKindError(
 }
 
 /**
- * A MIDI clip from its descriptor, its times in seconds as declared. Its
- * source spans the notes and at least 1 s, so a clip with no notes yet still
- * has a place for later notes, and it covers the clip's window
- * (`offset + duration`), so a clip may run past its last note (#1093).
- * Without a declared duration it plays the rest of that span after its
- * offset; core's factory throws a `RangeError` for an offset at or past the
- * span's end, or for a time at the clip-time limit.
+ * The length of a MIDI clip's source, in seconds. It spans the notes and at
+ * least 1 s, so a clip with no notes yet still has a place for later notes,
+ * and it covers the clip's window up to its end in the source, counted from
+ * the parts as the edits count it (core's `clipSourceEndUnits`, #1064), so a
+ * clip may run past its last note (#1093). `window` is null for a clip with
+ * no duration yet. The one rule for a clip that enters and one that changes.
+ */
+export function midiSourceSeconds(
+  notes: readonly MidiNoteData[],
+  window: { start: number; offset: number; duration: number } | null
+): number {
+  const noteSpanSeconds = notes.reduce((max, n) => Math.max(max, n.time + n.duration), 0);
+  const windowEnd = window ? clipTimeSeconds(clipSourceEndUnits(window)) : 0;
+  return Math.max(noteSpanSeconds, windowEnd, 1);
+}
+
+/**
+ * A MIDI clip from its descriptor, its times in seconds as declared, its
+ * source as long as `midiSourceSeconds` says. Without a declared duration it
+ * plays the rest of that span after its offset; core's factory throws a
+ * `RangeError` for an offset at or past the span's end, or for a time at the
+ * clip-time limit.
  */
 export function buildMidiClip(clipDesc: ClipDescriptor): AudioClip {
   const notes = validMidiNotes(clipDesc.midiNotes ?? []);
-  const noteSpanSeconds = notes.length
-    ? notes.reduce((max, n) => Math.max(max, n.time + n.duration), 0)
-    : 0;
-  const window = clipDesc.duration > 0 ? clipDesc.offset + clipDesc.duration : 0;
-  const sourceDuration = Math.max(noteSpanSeconds, window, 1);
+  const sourceDuration = midiSourceSeconds(notes, clipDesc.duration > 0 ? clipDesc : null);
   const clip = createClipFromSeconds({
     start: clipDesc.start,
     // No declared duration: the rest of the notes' span after the offset (core's default).

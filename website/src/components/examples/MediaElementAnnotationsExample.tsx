@@ -10,8 +10,7 @@ import {
   WaveformSelection,
   WaveformPlayhead,
   AnnotationList,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   loadWaveformData,
   WaveformViewOptions,
@@ -56,8 +55,7 @@ const Controls = styled.div`
 function Transport() {
   return (
     <Controls>
-      <PlayButton />
-      <PauseButton />
+      <PlayPauseButton />
       <StopButton />
       <ContinuousPlayCheckbox />
       <EditableCheckbox />

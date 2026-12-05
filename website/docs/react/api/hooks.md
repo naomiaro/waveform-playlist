@@ -877,7 +877,11 @@ interface PlaybackControlsContextValue {
    */
   play: (startTime?: number, playDuration?: number) => Promise<void>;
   pause: () => void;
-  /** Ends playback and returns the cursor to where playback started. */
+  /**
+   * Ends playback and returns the cursor to where playback started; after a
+   * cursor move while paused (`seekTo`, a click), it leaves the cursor where
+   * it was moved.
+   */
   stop: () => void;
   /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
@@ -1029,7 +1033,7 @@ interface EditorControlsContextValue {
    *  overlaps, so the doomed material must not play under the overdub. The
    *  take's mute plays the track muted and is no undo step. `trackStates`
    *  and the track's Mute button show it muted, the built-in
-   *  `<TrackMuteButton />` of that track is disabled, and
+   *  `<TrackMuteButton />` of that track is unavailable (`aria-disabled`), and
    *  `useTrack().isRecording` is true for it, while
    *  `arrangement.getMixer()` keeps the track's own mute: nothing is written
    *  to it, so a mute changed during the take stays after it. One track is
@@ -1110,7 +1114,7 @@ interface TrackContextValue {
    * `useRecordingSession`). The track plays muted for the take and `muted` is
    * true, while the track's own mute (`arrangement.getMixer()`) is not
    * changed by the take: a mute set meanwhile stays after it. The built-in
-   * `<TrackMuteButton />` is disabled while this is true; an app's own mute
+   * `<TrackMuteButton />` is unavailable (`aria-disabled`) while this is true; an app's own mute
    * control can do the same, since toggling from `muted` here would set the
    * track's own mute from the take's mute.
    */
@@ -1456,7 +1460,7 @@ function ElapsedTime({ progress }: { progress: RecordingProgressSource }) {
 
 ### useRecordingSession
 
-`WebAudioProvider` only. Tells the playlist that a take is being recorded into a track, for as long as `isRecording` is true. The provider then marks the track in the arrangement as the one the take is recording onto (`arrangement.setTrackRecording`), which plays it muted for the take, so what it already holds does not play under a punch-in that replaces it. `useMixer().trackStates` and the track's Mute button show it muted, its built-in `<TrackMuteButton />` is disabled and `useTrack().isRecording` is true for it. The take's mute is no undo step and does not change the track's own mute (`arrangement.getMixer()`), so a mute changed during the take stays after it. The take's mute is cleared when the take ends, the track changes or the component unmounts; the provider also clears it when it unmounts itself. An `<Activity>` hide of the component ends the session the same way. When the component also calls `useIntegratedRecording`, that hide ends the take too (it is added to its track), so `isRecording` is `false` at the reveal; with `isRecording` from elsewhere still `true`, the reveal mutes the track again.
+`WebAudioProvider` only. Tells the playlist that a take is being recorded into a track, for as long as `isRecording` is true. The provider then marks the track in the arrangement as the one the take is recording onto (`arrangement.setTrackRecording`), which plays it muted for the take, so what it already holds does not play under a punch-in that replaces it. `useMixer().trackStates` and the track's Mute button show it muted, its built-in `<TrackMuteButton />` is unavailable (`aria-disabled="true"`) and `useTrack().isRecording` is true for it. The take's mute is no undo step and does not change the track's own mute (`arrangement.getMixer()`), so a mute changed during the take stays after it. The take's mute is cleared when the take ends, the track changes or the component unmounts; the provider also clears it when it unmounts itself. An `<Activity>` hide of the component ends the session the same way. When the component also calls `useIntegratedRecording`, that hide ends the take too (it is added to its track), so `isRecording` is `false` at the reveal; with `isRecording` from elsewhere still `true`, the reveal mutes the track again.
 
 ```typescript
 function useRecordingSession(options: RecordingSessionOptions): void;

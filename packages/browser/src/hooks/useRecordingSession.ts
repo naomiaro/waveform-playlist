@@ -15,7 +15,8 @@ export interface RecordingSessionOptions {
  * one the take is recording onto (`setTrackRecording`, #843), which plays it
  * muted for the take, so what it already holds does not play under a
  * punch-in that replaces it (`trackStates` shows the track muted, its
- * built-in Mute button is disabled and `useTrack().isRecording` is true).
+ * built-in Mute button is unavailable (`aria-disabled`) and
+ * `useTrack().isRecording` is true).
  * The track's own mute is not written, so a mute changed during the take
  * stays after it. The take's mute is cleared when the take ends, the track
  * changes or the component unmounts; the provider also clears it in its own

@@ -118,14 +118,56 @@ test.describe('Shortcuts and focused controls', { tag: ['@react', '@accessibilit
       const mute = page.getByRole('button', { name: 'Mute' }).first();
       await mute.click();
       await expect(mute).toHaveAttribute('aria-pressed', 'true');
-      // Clicking the Play button starts playback; it is disabled while playing,
-      // so focus returns to the page.
+      // Clicking the Play/Pause toggle starts playback and moves focus off
+      // Mute onto the toggle (#726), so Space pauses through it.
       await page.getByRole('button', { name: 'Play', exact: true }).first().click();
       await expectPlaying(page);
 
       await page.keyboard.press('Space');
       await expect(page.getByRole('button', { name: 'Play', exact: true }).first()).toBeEnabled();
       await expect(mute).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    // #726: one Play/Pause button whose name says what a press does.
+    test('the Play/Pause toggle keeps focus and its name follows playback; Space on it pauses', async ({
+      page,
+    }) => {
+      const play = page.getByRole('button', { name: 'Play', exact: true });
+      await expect(play).toHaveCount(1);
+      // Mark the element, so the checks below are about the same button.
+      await play.evaluate((el) => el.setAttribute('data-e2e-toggle', ''));
+      const toggle = page.locator('[data-e2e-toggle]');
+
+      await play.click();
+      await expectPlaying(page);
+      await expect(toggle).toHaveAccessibleName('Pause');
+      await expect(toggle).toBeFocused();
+      await expect(page.getByRole('button', { name: 'Play', exact: true })).toHaveCount(0);
+
+      await page.keyboard.press('Space');
+      await expect(toggle).toHaveAccessibleName('Play');
+      await expect(toggle).toBeFocused();
+      await expectNotPlaying(page);
+    });
+
+    // #726: an unavailable button keeps focus and passes Space to the shortcuts.
+    test('Stop keeps focus once it is unavailable, and Space then plays', async ({ page }) => {
+      const stop = page.getByRole('button', { name: 'Stop', exact: true });
+      await page.getByRole('button', { name: 'Play', exact: true }).click();
+      await expectPlaying(page);
+      await expect(stop).not.toHaveAttribute('aria-disabled', 'true');
+
+      await stop.click();
+      await expect(stop).toHaveAttribute('aria-disabled', 'true');
+      await expect(stop).toBeFocused();
+      await expectNotPlaying(page);
+
+      // Space on the focused, unavailable Stop is the shortcut's play/pause.
+      await page.keyboard.press('Space');
+      await expectPlaying(page);
+      await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+      await expect(stop).toBeFocused();
+      await expect(stop).toBeEnabled();
     });
   });
 });

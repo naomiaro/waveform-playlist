@@ -5,7 +5,13 @@
  * clip it holds makes one.
  */
 import { describe, it, expect } from 'vitest';
-import { clipRunsPastSource, createClipFromSeconds, createTrack } from '@waveform-playlist/core';
+import {
+  CLIP_TIME_UNITS_PER_SECOND,
+  clipRunsPastSource,
+  clipTimeUnits,
+  createClipFromSeconds,
+  createTrack,
+} from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { createArrangement } from '../index';
 import { splitClip } from '../operations/clipOperations';
@@ -115,6 +121,18 @@ describe('the arrangement refuses a clip that runs past its source (#1093)', () 
   it('a clip with no source length at all gets offset + duration, and is taken', () => {
     const bare = { ...pastSource(), sourceDuration: undefined } as unknown as AudioClip;
     const arrangement = createArrangement({ tracks: [trackOf([bare])] });
+    expect((arrangement.getTracks()[0].clips[0] as AudioClip).sourceDuration).toBe(11);
+  });
+
+  it('a clip with no source length gets its end in the source counted from the parts (#1064)', () => {
+    const U = CLIP_TIME_UNITS_PER_SECOND;
+    // 0.3 of a unit past 9 s and past 2 s: the unit of their sum is one past
+    // 11 s, the parts (the offset's unit and the length on the grid) are 11 s.
+    const offset = 9 + 0.3 / U;
+    const duration = 2 + 0.3 / U;
+    expect(clipTimeUnits(offset + duration)).toBe(11 * U + 1);
+    const bare = { ...pastSource({ offset, duration }), sourceDuration: undefined };
+    const arrangement = createArrangement({ tracks: [trackOf([bare as unknown as AudioClip])] });
     expect((arrangement.getTracks()[0].clips[0] as AudioClip).sourceDuration).toBe(11);
   });
 

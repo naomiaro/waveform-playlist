@@ -6,8 +6,7 @@ import {
   WebAudioProvider,
   ClipInteractionProvider,
   KeyboardShortcuts,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   LoopButton,
   ZoomInButton,
@@ -180,8 +179,7 @@ export function BeatsAndBarsExample() {
           <KeyboardShortcuts playback clipSplitting undo />
           <Controls>
             <ControlGroup>
-              <PlayButton />
-              <PauseButton />
+              <PlayPauseButton />
               <StopButton />
               <LoopButton />
               <SourceLoadError arrangement={arrangement} />

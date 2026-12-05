@@ -8,8 +8,7 @@ import styled from 'styled-components';
 import {
   WebAudioProvider,
   Waveform,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   AudioPosition,
   AutomaticScrollCheckbox,
@@ -250,8 +249,7 @@ export function App() {
         automaticScroll
       >
         <Controls>
-          <PlayButton />
-          <PauseButton />
+          <PlayPauseButton />
           <StopButton />
           <AudioPosition />
           <AutomaticScrollCheckbox />

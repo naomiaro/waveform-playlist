@@ -1,5 +1,5 @@
 import React from 'react';
-import { BaseControlButton } from '@waveform-playlist/ui-components';
+import { BaseControlButton, stopUnavailableClicks } from '@waveform-playlist/ui-components';
 import { useTimeline, useMixer } from '../contexts/providerContexts';
 import {
   useExportWav,
@@ -98,9 +98,12 @@ export const ExportWavButton: React.FC<ExportWavButtonProps> = ({
   const buttonLabel = isExporting ? exportingLabel : label;
 
   return (
+    // Unavailable while exporting or with no tracks: `aria-disabled`, so it
+    // keeps focus; a press is ignored and its click stops here (#726).
     <BaseControlButton
+      ref={stopUnavailableClicks}
       onClick={handleExport}
-      disabled={isExporting || tracks.length === 0}
+      aria-disabled={isExporting || tracks.length === 0 || undefined}
       className={className}
     >
       {buttonLabel}

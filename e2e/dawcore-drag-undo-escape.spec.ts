@@ -174,7 +174,7 @@ test.describe('dawcore: undo and Escape during a drag (#848)', { tag: '@webcompo
     const canUndoBefore = await page.evaluate(
       () => (document.querySelector('daw-editor') as unknown as EditorProbe).canUndo
     );
-    await page.locator('daw-play-button button').click();
+    await page.locator('daw-play-pause-button button').click();
     await expect.poll(() => isPlaying(page), { timeout: 10000 }).toBe(true);
 
     const p = await pressHeader(page);

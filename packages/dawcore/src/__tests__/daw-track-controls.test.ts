@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterEach, beforeEach, vi } from 'vitest';
 import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
+import { unavailable } from './helpers/unavailable';
 
 beforeAll(async () => {
   await import('../elements/daw-editor');
@@ -273,8 +274,8 @@ describe('DawTrackControlsElement', () => {
     await settleStrips(strips);
     expect(strips).toHaveLength(2);
     expect(nameOf(strips[0]).textContent).toBe('Kick');
-    expect(control(inStrip(strips[0], 'daw-remove-track-button')).disabled).toBe(false);
-    expect(control(inStrip(strips[0], 'daw-mute-button')).disabled).toBe(false);
+    expect(unavailable(control(inStrip(strips[0], 'daw-remove-track-button')))).toBe(false);
+    expect(unavailable(control(inStrip(strips[0], 'daw-mute-button')))).toBe(false);
     control(inStrip(strips[0], 'daw-mute-button')).click();
     expect(editor.tracks[0].muted).toBe(true);
   });
@@ -298,11 +299,11 @@ describe('DawTrackControlsElement', () => {
     editor._arrangement.setTrackRecording(editor.tracks[0].trackId, true);
     await settleStrips(strips);
     const mute = control(inStrip(strips[0], 'daw-mute-button'));
-    expect(mute.disabled).toBe(true);
+    expect(unavailable(mute)).toBe(true);
     expect(mute.getAttribute('aria-pressed')).toBe('true');
     editor._arrangement.setTrackRecording(editor.tracks[0].trackId, false);
     await settleStrips(strips);
-    expect(mute.disabled).toBe(false);
+    expect(unavailable(mute)).toBe(false);
   });
 
   it('displays volume percentage and pan as L/C/R', async () => {
@@ -336,7 +337,7 @@ describe('DawTrackControlsElement', () => {
     expect(nameOf(el).textContent).toBe('');
     for (const tag of ['daw-remove-track-button', 'daw-move-track-button', 'daw-track-grip']) {
       const btn = control(inStrip(el, tag));
-      expect(btn.disabled, tag).toBe(true);
+      expect(unavailable(btn), tag).toBe(true);
       btn.click();
       btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
     }
@@ -420,16 +421,16 @@ describe('DawTrackControlsElement', () => {
 
     it('move up is disabled at index 0, move down at the last index', async () => {
       const { editor, strips } = await editorWithStrips('track-reordering');
-      expect(moveButton(strips[0], 'up').disabled).toBe(true);
-      expect(moveButton(strips[0], 'down').disabled).toBe(false);
-      expect(moveButton(strips[1], 'up').disabled).toBe(false);
-      expect(moveButton(strips[1], 'down').disabled).toBe(true);
+      expect(unavailable(moveButton(strips[0], 'up'))).toBe(true);
+      expect(unavailable(moveButton(strips[0], 'down'))).toBe(false);
+      expect(unavailable(moveButton(strips[1], 'up'))).toBe(false);
+      expect(unavailable(moveButton(strips[1], 'down'))).toBe(true);
 
       editor.reorderTrack(editor.tracks[0].trackId, 1);
       await settleStrips(strips);
       const kick = stripOf(editor, 'Kick');
-      expect(moveButton(kick, 'up').disabled).toBe(false);
-      expect(moveButton(kick, 'down').disabled).toBe(true);
+      expect(unavailable(moveButton(kick, 'up'))).toBe(false);
+      expect(unavailable(moveButton(kick, 'down'))).toBe(true);
     });
 
     it("the grip's pointerdown begins the editor's reorder drag of its track", async () => {

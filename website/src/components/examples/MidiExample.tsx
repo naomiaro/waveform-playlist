@@ -10,8 +10,7 @@ import React from 'react';
 import styled from 'styled-components';
 import {
   WebAudioProvider,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   ClearAllButton,
   AudioPosition,
@@ -329,8 +328,7 @@ export function MidiExample() {
         >
           <KeyboardShortcuts playback />
           <Controls>
-            <PlayButton />
-            <PauseButton />
+            <PlayPauseButton />
             <StopButton />
             <AudioPosition />
             <ToggleGroup>

@@ -5,8 +5,7 @@ import type WaveformData from 'waveform-data';
 import {
   WebAudioProvider,
   Waveform,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   AudioPosition,
   ZoomInButton,
@@ -235,8 +234,7 @@ export function WaveformDataExample() {
         >
           <Controls>
             <ControlGroup>
-              <PlayButton />
-              <PauseButton />
+              <PlayPauseButton />
               <StopButton />
             </ControlGroup>
 

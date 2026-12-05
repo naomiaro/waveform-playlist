@@ -12,8 +12,7 @@ Pre-built React components for building audio applications.
 ```tsx
 import {
   Waveform,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   // ... other components
 } from '@waveform-playlist/browser';
@@ -25,7 +24,7 @@ The controls on this page read the nearest playlist provider. They are exports o
 
 | Works under | Components |
 | --- | --- |
-| Either provider | `PlayButton`, `PauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox`, `AnnotationList` (it draws nothing without `<AnnotationProvider>`), and, from `@waveform-playlist/annotations`, `ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` |
+| Either provider | `PlayPauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox`, `AnnotationList` (it draws nothing without `<AnnotationProvider>`), and, from `@waveform-playlist/annotations`, `ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` |
 | `MediaElementProvider` only | `PlaybackRateSelect` |
 | `WebAudioProvider` only | `LoopButton`, `SetLoopRegionButton`, `ZoomInButton`, `ZoomOutButton`, `MasterVolumeControl`, `KeyboardShortcuts`, `ExportWavButton`, and, among the children of `<WaveformTrackControls>`, `DefaultTrackControls` and the [track control pieces](#track-controls) |
 
@@ -222,7 +221,7 @@ Under `MediaElementWaveformRoot` it draws nothing.
 |------|------|-------------|
 | `recordingState` | `WaveformRecordingState` | The take: `isRecording`, `trackId`, `startSample`, `progress` (from `useIntegratedRecording` / `useRecording`), `bits`, optional `latencyOffset` |
 
-It only draws the take. Call [`useRecordingSession`](/docs/react/api/hooks#userecordingsession) so the provider mutes the take's track for the take (the mixer shows it muted and its `<TrackMuteButton />` is disabled until the take ends). See the [Recording guide](/docs/react/guides/recording).
+It only draws the take. Call [`useRecordingSession`](/docs/react/api/hooks#userecordingsession) so the provider mutes the take's track for the take (the mixer shows it muted and its `<TrackMuteButton />` is unavailable until the take ends). See the [Recording guide](/docs/react/guides/recording).
 
 #### WaveformAnnotationBoxes
 
@@ -454,41 +453,37 @@ const GlowingPlayhead = ({ position, color = '#ff0000' }) => (
 
 ## Playback Buttons
 
-### PlayButton
+### PlayPauseButton
 
-Starts playback from the current cursor position, or plays the highlighted selection.
+One button for Play and Pause. Its label names what a press does: "Play" while stopped or paused, "Pause" while playing (no `aria-pressed`). A press while not playing starts playback from the cursor, or plays the highlighted selection; a press while playing pauses.
 
 ```tsx
-<PlayButton />
+<PlayPauseButton />
+<PlayPauseButton playLabel="Lecture" pauseLabel="Pause" />
 ```
 
+**Props:**
+- `playLabel` (default `'Play'`): the label while stopped or paused
+- `pauseLabel` (default `'Pause'`): the label while playing
+- `className`
+
 **Behavior:**
-- Disabled during playback
-- With a selection highlighted (and, under `WebAudioProvider`, looping off) it plays the selection and stops at its end. If the cursor is inside the selection, it resumes from the cursor
+- Never unavailable, so focus stays on it after a click: Space or Enter presses it again and toggles playback
+- With a selection highlighted (and, under `WebAudioProvider`, looping off) a press plays the selection and stops at its end. If the cursor is inside the selection, it resumes from the cursor
 - Otherwise it plays from the cursor
 - Works the same way under `MediaElementProvider`, which has no loop
 
-### PauseButton
-
-Pauses playback, maintaining cursor position.
-
-```tsx
-<PauseButton />
-```
-
-**Behavior:**
-- Disabled when not playing
-
 ### StopButton
 
-Stops playback and returns the cursor to where playback started.
+Stops playback and returns the cursor to where the last play started.
 
 ```tsx
 <StopButton />
 ```
 
 **Behavior:**
-- Disabled when not playing, under both providers. After Pause it is disabled and the cursor stays at the pause point
+- Available while playing and while paused, under both providers; unavailable (`aria-disabled="true"`) while stopped
+- After a pause, Stop returns the cursor to where the paused play started, unless the cursor was moved while paused (a click, Rewind, a skip, `seekTo`): then Stop leaves it where it was moved. The same under both providers
 
 ### RewindButton
 
@@ -527,7 +522,7 @@ Creates a loop region from the current selection, or clears an existing loop reg
 ```
 
 **Behavior:**
-- Disabled when no selection exists and no loop region is set
+- Unavailable (`aria-disabled="true"`) when no selection exists and no loop region is set
 - Shows "Set Loop" when no loop region exists
 - Shows "Clear Loop" when a loop region is set
 - Click to toggle between setting and clearing the loop region
@@ -565,7 +560,7 @@ Decreases samplesPerPixel for more detail.
 ```
 
 **Behavior:**
-- Disabled at minimum zoom (128 spp)
+- Unavailable (`aria-disabled="true"`) at minimum zoom (128 spp), and when you pass `disabled`
 
 ### ZoomOutButton
 
@@ -576,7 +571,7 @@ Increases samplesPerPixel for wider view.
 ```
 
 **Behavior:**
-- Disabled at maximum zoom (8192 spp)
+- Unavailable (`aria-disabled="true"`) at maximum zoom (8192 spp), and when you pass `disabled`
 
 ---
 
@@ -694,7 +689,7 @@ import { LinkEndpointsCheckbox, EditableCheckbox } from '@waveform-playlist/anno
 
 The three annotation checkboxes take `disabled`, `children`, the label (default "Continuous Play", "Link Endpoints" and "Editable Annotations"), and a `className`, set on the element that wraps the input and its label. The `id` of each input is generated, so the same checkbox can be rendered twice on a page.
 
-`DownloadAnnotationsButton` (also `@waveform-playlist/annotations`, either provider) downloads the provider's annotations as an array of Aeneas fragments. Props: `filename` (default `annotations.json`), `children` (the label, default "Download JSON"), `title` (the tooltip), `disabled`, `className`. It is also disabled while there are no annotations.
+`DownloadAnnotationsButton` (also `@waveform-playlist/annotations`, either provider) downloads the provider's annotations as an array of Aeneas fragments. Props: `filename` (default `annotations.json`), `children` (the label, default "Download JSON"), `title` (the tooltip), `disabled`, `className`. It is unavailable (`aria-disabled="true"`) while `disabled` is set and while there are no annotations.
 
 ### AutomaticScrollCheckbox
 
@@ -724,7 +719,7 @@ import {
 } from '@waveform-playlist/browser';
 ```
 
-The pieces work while a track's audio is still loading: the values are the arrangement's mix, and a change made then is kept. While a take is recorded onto a track (`useTrack().isRecording`), its mute button is disabled and shown pressed: the take plays the track muted, while its own mute is left as it is. Every change the pieces make is an undo step: a click on mute or solo is one, and a drag of `<TrackVolumeSlider />` or `<TrackPanSlider />`, or a held arrow key on it, is one.
+The pieces work while a track's audio is still loading: the values are the arrangement's mix, and a change made then is kept. While a take is recorded onto a track (`useTrack().isRecording`), its mute button is unavailable (`aria-disabled="true"`) and shown pressed: the take plays the track muted, while its own mute is left as it is. Every change the pieces make is an undo step: a click on mute or solo is one, and a drag of `<TrackVolumeSlider />` or `<TrackPanSlider />`, or a held arrow key on it, is one.
 
 ### DefaultTrackControls
 
@@ -751,7 +746,7 @@ The track's name on one line, cut off with an ellipsis; "Track N" (N is the posi
 
 ### TrackMuteButton and TrackSoloButton
 
-Toggle buttons labelled "Mute" and "Solo", with `aria-pressed`. No props. Each click is an undo step. The mute button is disabled, and pressed, while a take is recorded onto the track.
+Toggle buttons labelled "Mute" and "Solo", with `aria-pressed`. No props. Each click is an undo step. The mute button is unavailable (`aria-disabled="true"`), and pressed, while a take is recorded onto the track.
 
 ### TrackVolumeSlider
 
@@ -777,7 +772,7 @@ Pass a function that keeps its identity (`useCallback`, or a hook's stable funct
 
 ### TrackReorderGrip
 
-A drag grip with a move-up and a move-down button, at the right edge of the track's slot (it positions itself). No props. The default panel makes room for it on both sides when the grip is rendered beside the panel, as a sibling (CSS `:has()`). The buttons work with no other setup; dragging needs a `ClipInteractionProvider` above the view. The up button is disabled for the first track, the down button for the last. Neither the grip nor the buttons select the track. The element around them has the attribute `data-track-reorder-grip`.
+A drag grip with a move-up and a move-down button, at the right edge of the track's slot (it positions itself). No props. The default panel makes room for it on both sides when the grip is rendered beside the panel, as a sibling (CSS `:has()`). The buttons work with no other setup; dragging needs a `ClipInteractionProvider` above the view. The up button is unavailable (`aria-disabled="true"`) for the first track, the down button for the last. Neither the grip nor the buttons select the track. The element around them has the attribute `data-track-reorder-grip`.
 
 A reorder is committed with `useEditorControls().reorderTrack(trackId, toIndex)`: an undo step of the arrangement, which the view and the engine follow.
 
@@ -829,7 +824,7 @@ Export the playlist to a WAV file.
 
 **Behavior:**
 - Shows `exportingLabel` while it exports, without a percentage: `useExportWav().progress` moves in milestones and does not follow the render
-- Disabled while it exports, and when the playlist has no tracks. A track whose audio is still loading counts as a track: the export then renders the clips that have loaded
+- Unavailable (`aria-disabled="true"`) while it exports, and when the playlist has no tracks. A track whose audio is still loading counts as a track: the export then renders the clips that have loaded
 - Automatically triggers download when complete
 - Clip fades are always exported. Effects are exported when their functions are given: leave out `effectsFunction` and `createOfflineTrackEffects` for an export without effects.
 - The mix is every audible track: a muted track is left out, soloed or not, and when a track is soloed only soloed tracks are heard. It has two channels when any audible track is stereo (a stereo clip or the stereo pan law), else one.
@@ -911,8 +906,7 @@ import {
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   RewindButton,
   FastForwardButton,
@@ -941,8 +935,7 @@ function FullFeaturedPlaylist() {
       {/* Transport Controls */}
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
         <RewindButton />
-        <PlayButton />
-        <PauseButton />
+        <PlayPauseButton />
         <StopButton />
         <FastForwardButton />
         <SetLoopRegionButton />
@@ -993,17 +986,16 @@ function FullFeaturedPlaylist() {
 
 ## Styling Components
 
-All components accept standard React props including `className` and `style`:
+The transport, loop, zoom and export buttons take a `className` (no `style`); the track buttons (`TrackMuteButton`, `TrackSoloButton`, `TrackMenuButton`) take no props:
 
 ```tsx
-<PlayButton className="my-play-button" />
-<PlayButton style={{ backgroundColor: 'green' }} />
+<PlayPauseButton className="my-play-button" />
 ```
 
-For consistent styling, use the theme system or wrap components:
+For consistent styling, use the theme system or wrap components. A button that is unavailable for now (Stop while stopped, Zoom In at its limit) has `aria-disabled="true"`, not `disabled`: it keeps focus and ignores a press, and Space or Enter on it goes to the keyboard shortcuts. Style it with `[aria-disabled='true']`:
 
 ```tsx
-const StyledPlayButton = styled(PlayButton)`
+const StyledStopButton = styled(StopButton)`
   background: #0066cc;
   color: white;
   border: none;
@@ -1011,11 +1003,11 @@ const StyledPlayButton = styled(PlayButton)`
   border-radius: 4px;
   cursor: pointer;
 
-  &:hover {
+  &:hover:not([aria-disabled='true']) {
     background: #0055aa;
   }
 
-  &:disabled {
+  &[aria-disabled='true'] {
     background: #cccccc;
     cursor: not-allowed;
   }

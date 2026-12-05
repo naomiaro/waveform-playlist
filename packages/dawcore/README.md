@@ -74,8 +74,7 @@ npm install @dawcore/faust @dawcore/wam  # in-browser Faust compilation (addFaus
 </daw-editor>
 
 <daw-transport for="editor">
-  <daw-play-button></daw-play-button>
-  <daw-pause-button></daw-pause-button>
+  <daw-play-pause-button></daw-play-pause-button>
   <daw-stop-button></daw-stop-button>
 </daw-transport>
 ```
@@ -361,8 +360,7 @@ const result = await editor.loadFiles(fileList);
 </daw-editor>
 
 <daw-transport for="editor">
-  <daw-play-button></daw-play-button>
-  <daw-pause-button></daw-pause-button>
+  <daw-play-pause-button></daw-play-pause-button>
   <daw-stop-button></daw-stop-button>
   <daw-record-button></daw-record-button>
 </daw-transport>
@@ -501,7 +499,7 @@ Core orchestrator. Attributes:
 
 An invalid number attribute draws its default or is ignored, with a warning; the attribute keeps the page's text ([Number Attributes](./COMPONENTS.md#number-attributes)).
 
-JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrangement the editor plays: its own, whose content the `<daw-track>` children declare, or one the app hands in with `editor.arrangement = createArrangement({ tracks })`, played alone until `null`; the adapter is kept across the swap), `recordingStream`, `bpm`, `ppqn`, `timeSignature`, `meterEntries`, `secondsToTicks` / `ticksToSeconds` (variable-tempo callbacks), `spectrogramConfig`, `spectrogramColorMap`, `selectedTrackId` (writable: an id `editor.tracks` lists selects it and fires `daw-track-select`; `null` clears it; the editor keeps it across a new adapter or a reparent), `trackControlStrings` (every word the track controls draw or speak; see [Track control elements](#track-control-elements)). Read-only: `engine`, `audioContext` (from the adapter), `tracks`, `selection`, `currentTime`, `canUndo` / `canRedo`, `isRecording`.
+JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrangement the editor plays: its own, whose content the `<daw-track>` children declare, or one the app hands in with `editor.arrangement = createArrangement({ tracks })`, played alone until `null`; the adapter is kept across the swap), `recordingStream`, `bpm`, `ppqn`, `timeSignature`, `meterEntries`, `secondsToTicks` / `ticksToSeconds` (variable-tempo callbacks), `spectrogramConfig`, `spectrogramColorMap`, `selectedTrackId` (writable: an id `editor.tracks` lists selects it and fires `daw-track-select`; `null` clears it; the editor keeps it across a new adapter or a reparent), `trackControlStrings` (every word the track controls draw or speak; see [Track control elements](#track-control-elements)). Read-only: `engine`, `audioContext` (from the adapter), `tracks`, `selection`, `currentTime`, `canUndo` / `canRedo`, `isPlaying`, `isPaused` (a play was paused and not stopped since), `isRecording`, `isRecordingPaused`.
 
 Methods:
 
@@ -527,7 +525,7 @@ Visual element for MIDI note rendering. Mounted automatically for the clips of a
 
 ### `<daw-transport for="editor-id">`
 
-Container that resolves target editor. Children: `<daw-play-button>`, `<daw-pause-button>`, `<daw-stop-button>`, `<daw-record-button>`, `<daw-time-display>`, `<daw-time-format>`.
+Container that resolves target editor. Children: `<daw-play-pause-button>`, `<daw-stop-button>`, `<daw-record-button>`, `<daw-time-display>`, `<daw-time-format>`.
 
 ### `<daw-track-controls>`
 
@@ -544,7 +542,7 @@ The strip of one track in the editor, made of the eight track elements below lin
 <daw-editor><daw-track id="vox" name="Vocals" src="/vox.opus"></daw-track></daw-editor>
 ```
 
-`for` names a `<daw-track>` by DOM id; for a track with no element set `trackId` and `editor` from JavaScript; with neither, an element inside a `<daw-track>` links to that track (through shadow roots). A change is a call of `editor.updateTrack` (one slider drag or key press is one undo step, each click is one); the element draws what the editor reports, so it follows Undo and Redo, and is disabled with `:state(unlinked)` while it has no track. Mute is disabled during a take on its track. Words, in order: the element's text content (the visible word), `label` (the spoken name), `formatValue` / `formatValueText` (a slider's readout and spoken value); then the editor's `trackControlStrings`; then English (`M`, `S`, `Volume`, `Pan`; spoken `Mute, Vocals`, `Volume, Vocals`; `L30` read out, `Left 30` spoken). Parts: `control`, and `label` and `value` on the sliders; `:state(pressed)` on a pressed button. `element.focus()` and a click on a slider's word focus the inner control. On a light page set your own colours through `::part` (#493). Full reference: [COMPONENTS.md](./COMPONENTS.md#track-control-elements).
+`for` names a `<daw-track>` by DOM id; for a track with no element set `trackId` and `editor` from JavaScript; with neither, an element inside a `<daw-track>` links to that track (through shadow roots). A change is a call of `editor.updateTrack` (one slider drag or key press is one undo step, each click is one); the element draws what the editor reports, so it follows Undo and Redo, and is unavailable (`aria-disabled="true"`, `:state(unavailable)`) with `:state(unlinked)` while it has no track. Mute is unavailable during a take on its track. Words, in order: the element's text content (the visible word), `label` (the spoken name), `formatValue` / `formatValueText` (a slider's readout and spoken value); then the editor's `trackControlStrings`; then English (`M`, `S`, `Volume`, `Pan`; spoken `Mute, Vocals`, `Volume, Vocals`; `L30` read out, `Left 30` spoken). Parts: `control`, and `label` and `value` on the sliders; `:state(pressed)` on a pressed button. `element.focus()` and a click on a slider's word focus the inner control. On a light page set your own colours through `::part` (#493). Full reference: [COMPONENTS.md](./COMPONENTS.md#track-control-elements).
 
 ```javascript
 editor.trackControlStrings = {
@@ -557,7 +555,7 @@ editor.trackControlStrings = {
 };
 ```
 
-`<daw-track-name>`, `<daw-remove-track-button>`, `<daw-move-track-button direction="up|down">` and `<daw-track-grip>` link the same way: the track's name (`untitledTrack` for an empty one), a button that calls `editor.removeTrack`, one that calls `editor.reorderTrack` one place up or down, and a grip whose pointerdown starts the editor's reorder drag (the row in the controls column follows the pointer's movement, wherever the grip is). The buttons draw their content (an `<svg>`, a word), else `×`, `▲` / `▼`, `⠿`; their spoken name and title come from `label`, else `trackControlStrings` (`removeTrack`, `moveTrackUp`, `moveTrackDown`, `dragToReorder`), not from the content. The grip and move buttons are disabled while `track-reordering` is off, for a track waiting to enter, (the move buttons) at the ends, and (the grip) while the editor is out of the page. Parts: `name` on `<daw-track-name>`, `control` on the buttons. Full reference: [COMPONENTS.md](./COMPONENTS.md#name-remove-and-move).
+`<daw-track-name>`, `<daw-remove-track-button>`, `<daw-move-track-button direction="up|down">` and `<daw-track-grip>` link the same way: the track's name (`untitledTrack` for an empty one), a button that calls `editor.removeTrack`, one that calls `editor.reorderTrack` one place up or down, and a grip whose pointerdown starts the editor's reorder drag (the row in the controls column follows the pointer's movement, wherever the grip is). The buttons draw their content (an `<svg>`, a word), else `×`, `▲` / `▼`, `⠿`; their spoken name and title come from `label`, else `trackControlStrings` (`removeTrack`, `moveTrackUp`, `moveTrackDown`, `dragToReorder`), not from the content. The grip and move buttons are unavailable while `track-reordering` is off, for a track waiting to enter, (the move buttons) at the ends, and (the grip) while the editor is out of the page. Parts: `name` on `<daw-track-name>`, `control` on the buttons. Full reference: [COMPONENTS.md](./COMPONENTS.md#name-remove-and-move).
 
 ### Custom controls rows (`slot="controls"`)
 
@@ -598,11 +596,11 @@ Standalone single-track player — see [Single-Track Player](#single-track-playe
 
 Attributes: `src`, `peaks-src`, `wave-height` (default `128`), `timescale`, `mono`, `bar-width` (default `1`), `bar-gap` (default `0`), `rounded-bars`, `playback-rate` (default `1`, clamped `0.25`–`4`; text that is no number plays at `1`). An invalid number draws the default, with a warning ([Number Attributes](./COMPONENTS.md#number-attributes)).
 
-Properties: `isPlaying`, `duration`, `currentTime` (get/set), `volume` (get/set), `audioElement` (underlying `HTMLAudioElement | null`).
+Properties: `isPlaying`, `isPaused` (a play was paused and not stopped since), `duration`, `currentTime` (get/set), `volume` (get/set), `audioElement` (underlying `HTMLAudioElement | null`).
 
 Methods: `play()`, `pause()`, `stop()`, `seekTo(time)`, `setPlaybackRate(rate)`, `setVolume(volume)`.
 
-Events: `daw-ready`, `daw-play`, `daw-pause`, `daw-stop`, `daw-timeupdate` (`{ time }`), `daw-ended`, `daw-error` (`{ operation, error }`).
+Events: `daw-ready`, `daw-play`, `daw-pause`, `daw-stop`, `daw-timeupdate` (`{ time }`), `daw-ended`, `daw-error` (`{ operation, error }`). A player given a new `src`, removed or moved while playing or paused sends `daw-stop` and is stopped after it.
 
 ## Events
 
@@ -612,7 +610,7 @@ const editor = document.getElementById('editor');
 // Playback
 editor.addEventListener('daw-play', () => {});
 editor.addEventListener('daw-pause', () => {});
-editor.addEventListener('daw-stop', () => {});
+editor.addEventListener('daw-stop', () => {}); // also when a playing or paused editor is removed, moved or handed a new arrangement
 editor.addEventListener('daw-seek', (e) => console.log(e.detail.time));
 
 // Selection & tracks
@@ -661,7 +659,62 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Changes to `@dawcore/components` a page can observe, made by #851, #960, #1093, #1066, #1065, #1080 (which adds an attribute and breaks nothing), #823, #1072, #1050, #983, #980, #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+Changes to `@dawcore/components` a page can observe, made by #726, #1064, #851, #960, #1093, #1066, #1065, #1080 (which adds an attribute and breaks nothing), #823, #1072, #1050, #983, #980, #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+
+### Play and Pause are one button, `<daw-play-pause-button>`; unavailable controls use `aria-disabled` (#726)
+
+- **`<daw-play-button>` and `<daw-pause-button>` are removed.** `<daw-play-pause-button>` is one button whose label names what a press does: "Play" while stopped or paused, "Pause" while playing (no `aria-pressed`). Supply your own words in the named slots `play` and `pause`. During a recording a press pauses or resumes the take, and a paused take shows "Play". The class exports `DawPlayButtonElement` and `DawPauseButtonElement` are replaced by `DawPlayPauseButtonElement`.
+- **Focus stays on it:** after a click, Space or Enter presses it again and toggles playback. Before, `<daw-play-button>` also kept focus, so Space pressed Play again (in 0.0.38, `<daw-keyboard-shortcuts>` took Space and paused instead).
+- **`<daw-stop-button>` is available while paused** (and during a recording); it is unavailable only while stopped. Before, it was never unavailable.
+- **A cursor move while paused moves where `<daw-editor>`'s Stop returns the cursor:** after a click on the timeline, the rewind shortcut or `seekTo()` while paused, `editor.stop()` leaves the cursor where it was moved. Before, it went back to where the play began. `<daw-player>`'s Stop still goes to the start.
+- **Removing or moving a playing or paused editor stops it:** `<daw-editor>` sends one `daw-stop`, and `isPlaying` and `isPaused` become `false`, when it is removed from the page or moved while playing or paused. Before, the audio stopped with no event.
+- **`<daw-player>` ends its play on a new `src`, a removal or a move:** while playing or paused it sends one `daw-stop`, and `isPlaying` and `isPaused` become `false`. The first `src` sends nothing. Before, a new `src` and a removal sent no event. Every new `src` also puts the playhead at 0, where the new audio starts; before, it stayed where it was until the next play.
+- **Controls that are unavailable use `aria-disabled="true"` on their inner control instead of `disabled`:** `<daw-stop-button>` while stopped, `<daw-record-button>` against a target that cannot record, the track buttons, sliders, grip and move/remove buttons with no track, a track the editor cannot change, or a state that blocks them. They keep focus and ignore a press. A button's click stops at its inner control; an unavailable slider refuses keys, pointer and input, and its click still bubbles. Space and Enter on one go to `<daw-keyboard-shortcuts>`, so after clicking Stop, Space plays. Their inner control's `disabled` property is now always `false`; `<daw-time-format>`'s select still uses `disabled`.
+- **Styling:** the host has `:state(unavailable)` while the control is unavailable. `::part(button):disabled` no longer matches, and an attribute selector after `::part()` is not valid CSS.
+- **New read-only `isPaused`** on `<daw-editor>` and `<daw-player>`: `true` after a pause of a running play, until the next play or stop.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "daw-play-button|daw-pause-button|DawPlayButtonElement|DawPauseButtonElement|::part\((button|control)\):disabled|button:disabled|\.disabled" .
+```
+
+**Replace with:**
+
+```html
+<!-- Before -->
+<daw-transport for="editor">
+  <daw-play-button></daw-play-button>
+  <daw-pause-button></daw-pause-button>
+  <daw-stop-button></daw-stop-button>
+</daw-transport>
+<!-- After -->
+<daw-transport for="editor">
+  <daw-play-pause-button></daw-play-pause-button>
+  <daw-stop-button></daw-stop-button>
+</daw-transport>
+```
+
+```css
+/* Before */
+daw-record-button::part(button):disabled { opacity: 0.4; }
+/* After */
+daw-record-button:state(unavailable)::part(button) { opacity: 0.4; }
+```
+
+A script that read an inner control's `disabled` reads `getAttribute('aria-disabled') === 'true'`, or the host's `matches(':state(unavailable)')`.
+
+### `editor.reextractClipPeaks` is removed (#1064)
+
+`<daw-editor>` no longer has a `reextractClipPeaks` method. No documentation ever named it: it served the editor's own trim drag, which still redraws the waveform as before. Nothing replaces it.
+
+**Find:**
+
+```bash
+grep -rn "reextractClipPeaks" src
+```
+
+**Replace with:** remove the call.
 
 ### The timeline has no end: `indefinite-playback` and `fill-viewport` are removed (#851)
 
@@ -996,7 +1049,7 @@ The package exported parts of `<daw-editor>`'s own wiring: the handlers and cont
 | `RecordingController`, `RecordingSession`                                                           | `editor.startRecording()` / `stopRecording()` and the `daw-recording-*` events                                                                                                                                                                                                 |
 | `SpectrogramController`                                                                             | `render-mode="spectrogram"` on a `<daw-track>`, and the editor's spectrogram properties                                                                                                                                                                                        |
 | `ExportAudioHost`                                                                                   | `editor.exportAudio(options)`                                                                                                                                                                                                                                                  |
-| `DawTransportButton`, `resolveTransportTarget`, `targetSupports`, `warnOnce`, `warnUnsupportedOnce` | `<daw-play-button>`, `<daw-pause-button>`, `<daw-stop-button>` and `<daw-record-button>` inside `<daw-transport for>`; for a button of your own, call the editor's `play()`, `pause()`, `stop()`                                                                               |
+| `DawTransportButton`, `resolveTransportTarget`, `targetSupports`, `warnOnce`, `warnUnsupportedOnce` | `<daw-play-pause-button>`, `<daw-stop-button>` and `<daw-record-button>` inside `<daw-transport for>`; for a button of your own, call the editor's `play()`, `pause()`, `stop()`                                                                               |
 | `TIME_DISPLAY_FORMATS`, `isTimeDisplayFormat`, `formatDisplayTime`                                  | `<daw-time-display>` and `<daw-time-format>`, or `editor.timeFormat` (the type `TimeDisplayFormat` stays exported)                                                                                                                                                             |
 | `parseDisplayTime`                                                                                  | nothing in dawcore (it is removed); `parseTime` from `@waveform-playlist/ui-components` reads text by the same rule, with `'hh:mm:ss.uuu'` for dawcore's `'hh:mm:ss.sss'` (that package needs `react`, `react-dom` and `styled-components`)                                    |
 | `isDomClip`                                                                                         | `clip.kind === 'dom'` on an entry of `editor.tracks[i].clips`                                                                                                                                                                                                                  |
@@ -1088,7 +1141,7 @@ strip.trackId = id;
 strip.editor = editor;
 ```
 
-A strip with no `trackId` + `editor` and no `<daw-track>` around it draws no name and its controls disabled. To lay a track's controls out yourself, use the elements (`<daw-track-name>`, `<daw-mute-button>`, …) with `for` or `trackId` + `editor` instead of a strip, or put them (or a strip) in the track's `slot="controls"` content, where they link by nesting (see [Custom controls rows](#custom-controls-rows-slotcontrols)).
+A strip with no `trackId` + `editor` and no `<daw-track>` around it draws no name and its controls unavailable (`aria-disabled="true"`). To lay a track's controls out yourself, use the elements (`<daw-track-name>`, `<daw-mute-button>`, …) with `for` or `trackId` + `editor` instead of a strip, or put them (or a strip) in the track's `slot="controls"` content, where they link by nesting (see [Custom controls rows](#custom-controls-rows-slotcontrols)).
 
 ### A track with no name stores an empty name (#484)
 

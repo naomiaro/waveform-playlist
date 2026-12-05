@@ -3,8 +3,7 @@ import React, { useCallback } from 'react';
 import styled from 'styled-components';
 import {
   WebAudioProvider,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   RewindButton,
   AudioPosition,
@@ -154,8 +153,7 @@ export function MirSpectrogramExample() {
             <KeyboardShortcuts playback />
             <ControlBar>
               <RewindButton />
-              <PlayButton />
-              <PauseButton />
+              <PlayPauseButton />
               <StopButton />
               <AudioPosition />
               <ZoomInButton />

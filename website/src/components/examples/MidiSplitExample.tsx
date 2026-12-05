@@ -12,8 +12,7 @@ import React from 'react';
 import styled from 'styled-components';
 import {
   WebAudioProvider,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   AudioPosition,
   KeyboardShortcuts,
@@ -104,8 +103,7 @@ export function MidiSplitExample() {
     >
       <KeyboardShortcuts playback clipSplitting undo />
       <Controls>
-        <PlayButton />
-        <PauseButton />
+        <PlayPauseButton />
         <StopButton />
         <UndoRedoButtons />
         <AudioPosition />

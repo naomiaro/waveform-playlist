@@ -1,4 +1,5 @@
 import { LitElement, css } from 'lit';
+import type { PropertyValues } from 'lit';
 import {
   resolveTransportTarget,
   targetSupports,
@@ -6,13 +7,15 @@ import {
   warnNoTargetOnce,
   warnUnsupportedOnce,
 } from '../utils/transport-capability';
+import { setCustomState } from '../interactions/element-links';
 
 /**
  * Base class for transport button elements.
  * Finds target via closest <daw-transport>. Capability detection is
  * duck-typed (#474): subclasses declare requiredTargetMethods and render
- * `?disabled=${!this.targetSupported}`; targets lacking the methods get a
- * disabled control and a one-time console warning on interaction.
+ * `aria-disabled` from `!this.targetSupported`; targets lacking the methods
+ * get an unavailable control (it keeps focus and ignores a press, #726) and a
+ * one-time console warning on interaction.
  */
 export class DawTransportButton extends LitElement {
   /** Methods the transport target must implement for this control to be
@@ -41,6 +44,24 @@ export class DawTransportButton extends LitElement {
     return targetSupports(target, required);
   }
 
+  /**
+   * True while the control is unavailable: its inner button carries
+   * `aria-disabled="true"` and the host `:state(unavailable)` (#726; CSS takes
+   * no attribute selector after `::part()`). By default, a target without the
+   * required methods.
+   */
+  protected get _unavailable(): boolean {
+    return !this.targetSupported;
+  }
+
+  // Guarded: happy-dom and older browsers have no attachInternals.
+  private _internals: ElementInternals | null = this.attachInternals?.() ?? null;
+
+  protected updated(changed: PropertyValues): void {
+    super.updated(changed);
+    setCustomState(this._internals, 'unavailable', this._unavailable);
+  }
+
   /** The host's capability listeners, one controller per connection. */
   private _capabilityListeners: AbortController | null = null;
 
@@ -49,12 +70,14 @@ export class DawTransportButton extends LitElement {
     this._capabilityListeners?.abort();
     this._capabilityListeners = new AbortController();
     const { signal } = this._capabilityListeners;
-    // Disabled inner buttons swallow clicks — listen on the host so an
-    // unsupported control still explains itself on first interaction.
+    // An unsupported control explains itself on the first press of a
+    // pointer, before its click (which the control ignores) lands.
     this.addEventListener('pointerdown', this._onCapabilityPointerDown, { signal });
     // A target that became resolvable since the last render should
-    // re-evaluate before the click lands.
+    // re-evaluate before the click lands; focus does the same for a keyboard
+    // user, who brings no pointer (#726).
     this.addEventListener('pointerenter', this._onCapabilityPointerEnter, { signal });
+    this.addEventListener('focusin', this._onCapabilityPointerEnter, { signal });
     // The transport `for` id resolves after connect (target may upgrade
     // later) — re-render once it's resolvable so disabled state is accurate.
     requestAnimationFrame(() => {
@@ -99,10 +122,11 @@ export class DawTransportButton extends LitElement {
       padding: 4px 8px;
       font: inherit;
     }
-    button:hover {
+    button:hover:not([aria-disabled='true']) {
       opacity: 0.8;
     }
-    button:disabled {
+    button:disabled,
+    button[aria-disabled='true'] {
       opacity: 0.4;
       cursor: default;
     }

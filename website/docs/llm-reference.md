@@ -309,7 +309,11 @@ interface PlaybackControlsContextValue {
    */
   play: (startTime?: number, playDuration?: number) => Promise<void>;
   pause: () => void;
-  /** Ends playback and returns the cursor to where playback started. */
+  /**
+   * Ends playback and returns the cursor to where playback started; after a
+   * cursor move while paused (`seekTo`, a click), it leaves the cursor where
+   * it was moved.
+   */
   stop: () => void;
   /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
@@ -551,7 +555,7 @@ interface EditorControlsContextValue {
    *  take overlaps (#579), so the doomed material must not play under the
    *  overdub. The take's mute plays the track muted and is no undo step.
    *  `trackStates` and the track's Mute button show it muted, the built-in
-   *  `<TrackMuteButton />` of that track is disabled, and
+   *  `<TrackMuteButton />` of that track is unavailable (`aria-disabled`), and
    *  `useTrack().isRecording` is true for it, while
    *  `arrangement.getMixer()` keeps the track's own mute: nothing is written
    *  to it, so a mute changed during the take stays after it. One track is
@@ -803,17 +807,24 @@ CLIP_TIME_UNITS_PER_SECOND: 282_240_000;
 MIN_CLIP_DURATION_SECONDS: 0.1;         // The shortest a clip may become through a trim or a split
 CLIP_TIME_LIMIT_SECONDS: 4_194_304;     // 2^22 (about 48 days): clip times are below it (a clip's end reads back as its exact grid unit)
 CLIP_TIME_LIMIT_UNITS: number;          // CLIP_TIME_LIMIT_SECONDS * CLIP_TIME_UNITS_PER_SECOND
-clipTimeOverLimit(clip): 'start' | 'offset' | 'end' | 'sourceEnd' | null;  // The first at or past the limit (end: start + duration; sourceEnd: offset + duration; type ClipTimeOverLimit)
+clipTimeOverLimit(clip): 'start' | 'offset' | 'end' | 'sourceEnd' | null;  // The first at or past the limit (end: start + duration; sourceEnd: offset + duration, as clipSourceEndUnits counts it; type ClipTimeOverLimit)
 clipTimeLimitMessage(which, clip): string;  // The text of the RangeError for it
-clipRunsPastSource(clip, sourceDuration): boolean;  // offset + duration, on the grid, past the end of the source by more than a sample at 44100 Hz
+clipRunsPastSource(clip, sourceDuration): boolean;  // clipSourceEndUnits(clip) past the end of the source by more than a sample at 44100 Hz
 clipPastSourceMessage(clip, sourceDuration): string;  // The text of the RangeError for it
 clipTimeUnits(seconds): number;         // Math.round(seconds * CLIP_TIME_UNITS_PER_SECOND)
 clipTimeSeconds(units): number;
 clipEndUnits(clip): number;             // The unit of start + duration
 clipDurationUnits(clip): number;        // clipEndUnits(clip) - clipTimeUnits(clip.start)
+clipSourceEndUnits(clip): number;       // The end in the source: clipTimeUnits(clip.offset) + clipDurationUnits(clip), as every edit counts it (not the unit of offset + duration)
+// A clip's duration fitted to a source sourceSeconds long (the rule of audioTrack() and of an arriving loading clip):
+// no duration: the rest after the offset; one past the end (counted as clipSourceEndUnits does): the rest, with
+// overrunUnits, how far it ran past; otherwise as given. Null when the offset is at or past the end. A clip built
+// with "the rest" ends in its source at the source's end to within one grid unit (at large starts, a unit past it or short of it).
+interface ClipSourceFit { duration: number; overrunUnits: number }
+fitClipToSource(clip: { start: number; offset: number; duration?: number }, sourceSeconds: number): ClipSourceFit | null;
 // Sample counts are derived where one is needed, at the rate of the thing being indexed:
 clipTimelineSamples(clip, rate): { startSample: number; durationSamples: number };  // On a timeline at a view's or an engine's rate
-clipSourceSamples(clip, rate): { offsetSamples: number; durationSamples: number };  // In the clip's source, at the buffer's or the peaks' rate
+clipSourceSamples(clip, rate): { offsetSamples: number; durationSamples: number };  // In the clip's source, at the buffer's or the peaks' rate; clip is { start, offset, duration }, the end is clipSourceEndUnits
 // Each end is rounded from its own time and the length is their difference: clips that touch in seconds touch in samples.
 
 createTrack(options: { name: string; kind?: TrackKind /* default 'audio' */; clips?: AudioClip[]; /* … */ }): ClipTrack;
@@ -874,8 +885,11 @@ interface LoadingClipSpan { start: number; end: number | null }
 loadingClipSpan(clip: LoadingClip): LoadingClipSpan | null;
 
 // Punch-in replace over a track that can hold loading clips (rangeStart, rangeEnd in seconds).
-// Keeps the order of the list.
-carveTrackClipRange(clips, rangeStart, rangeEnd): (AudioClip | LoadingClip)[];
+// Keeps the order of the list. A loading clip's tail left with less than a grid unit of its peaks after its
+// offset is not kept but returned in `dropped`, under its own id (`<id>-carve-<range end in grid units>` when
+// the head is kept, the clip's id otherwise): pass the ids to updateTrack's removedClips (#1067).
+interface CarvedTrackClips { clips: (AudioClip | LoadingClip)[]; dropped: LoadingClip[] }
+carveTrackClipRange(clips, rangeStart, rangeEnd): CarvedTrackClips;
 // Clips on a track cannot overlap: the arrangement refuses a track whose clips do (findClipOverlap, engine).
 
 // AudioClip.src?: ClipSource            // The source the clip was loaded from. createClipFromSeconds
@@ -1953,6 +1967,9 @@ import type {
   MixerChangeOptions,
   AddTrackOptions,
   AddClipOptions,
+  ArrangementUpdateTrackOptions,
+  ArrangementRemovedClip,
+  ArrangementRemovedClipCause,
   RemoveTrackOptions,
   RemoveClipOptions,
   EngineDisposeOptions,
@@ -2041,6 +2058,14 @@ interface AddClipOptions {
                                   // except one where it would overlap a clip of the track there; an older clip of its id in the track leaves the saved states first
 }
 
+interface ArrangementUpdateTrackOptions {
+  removedClips?: readonly string[]; // Ids of clips the update removed that the change lists in removedClips, with the track's id and
+                                    // cause 'requested' (#1067): the `dropped` of carveTrackClipRange. Before anything changes, a list that is
+                                    // not of strings throws a `TypeError` and an id listed twice an `Error`, in every form of the call;
+                                    // an id the new track still holds throws an `Error` in every form but one, a function given an id
+                                    // no track has (no track, so nothing holds it).
+}
+
 interface RemoveTrackOptions {
   undoable?: boolean;             // false: no undo step, and the track is taken out of every undo and redo state
 }
@@ -2086,10 +2111,15 @@ interface Arrangement {
   getTracks(): readonly ArrangementTrack[];             // Loaded clips (AudioClip) and clips still loading (LoadingClip; isLoadingClip). The same array until the tracks change. A track's mixer fields are the values it entered with
   getMixer(): ReadonlyMap<string, TrackMixerValues>;    // Current volume, mute, solo, pan by track id (the stored mute: the take's track's is not forced). The same Map until a value changes, an entry is added or dropped, or an undo, a redo or an abort brings back another state's
   subscribe(listener: (change: ArrangementChangeInfo) => void): () => void; // Once per change (tracks, mix or history), in order, with the kind of change; returns the function that stops it
-  // ArrangementChangeInfo = { readonly type: ArrangementChangeType; readonly removedClips?: readonly { trackId: string; clipId: string }[] }
-  //   removedClips (#859): the clips the change took out of the current tracks by itself because nothing of
-  //   their audio was left after their offset (on a 'load', or on the add/update/set of a clip whose audio was
-  //   loaded already); absent when none; a clip your code removes is never listed
+  // ArrangementChangeInfo = { readonly type: ArrangementChangeType; readonly removedClips?: readonly ArrangementRemovedClip[] }
+  // ArrangementRemovedClip = { readonly trackId: string; readonly clipId: string; readonly cause: ArrangementRemovedClipCause }
+  // ArrangementRemovedClipCause = 'noAudioLeft' | 'requested'
+  //   removedClips: cause 'noAudioLeft' (#859), the clips the change took out of the current tracks by itself because
+  //   nothing of their audio was left after their offset (on a 'load', or on the add/update/set of a clip whose audio
+  //   was loaded already), gone from every state; cause 'requested' (#1067), on an 'update', the clips its caller listed in
+  //   updateTrack's removedClips option, part of that undo step; absent when none; a clip your code removes without
+  //   listing it there never is. `<daw-editor>` reports the `'noAudioLeft'` entries as `daw-clip-error`; a take of its
+  //   own reports the tails it dropped, with its own message; ids an app requests fire nothing.
   // ArrangementChangeType = 'set' | 'add' | 'remove' | 'update' | 'reorder' | 'restore' | 'restoreMix' | 'load' | 'mixer' | 'recording' | 'recompute' | 'history'
   readonly tracksVersion: number;                       // Counts changes to the tracks
   readonly mixerVersion: number;                        // Counts the changes of the current mix: the four mixer setters, an undo/redo/abort that brings back other values, the start or end of a take's mute on a current track (not entries added or dropped)
@@ -2106,7 +2136,8 @@ interface Arrangement {
   updateTrack(                                          // Changes nothing for an id no track has (the track object is still checked and may throw; a function is not called). The mix stays; a track given a new id takes its mix with it.
                                                         // In both forms a clip object the track already holds is kept as it is; every other clip is copied
     trackId: string,
-    next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack)
+    next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
+    options?: ArrangementUpdateTrackOptions             // removedClips: clips the update removed, listed in the change (see above)
   ): void;
   reorderTrack(trackId: string, toIndex: number): void;
 
@@ -2370,7 +2401,7 @@ interface DawMoveTrackButtonProps extends TrackControlElementProps {
 // <daw-track-grip>: pointerdown -> the editor's reorder drag (the row follows the pointer's movement).
 // The three buttons draw their content (default slot), else '×' / '▲' '▼' / '⠿'; spoken name and
 // title: `label`, else removeTrack / moveTrackUp / moveTrackDown / dragToReorder(name); content
-// never names them. Part control. Move buttons and grip disabled while editor.trackReordering is
+// never names them. Part control. Move buttons and grip unavailable while editor.trackReordering is
 // false and for a track waiting to enter; move buttons at the ends; the grip while its editor is
 // out of the page (an editor in the page with no layout leaves it enabled and refuses the press).
 // Position and flag read again at the click. A grip removed, moved or relinked mid-drag ends it.
@@ -2455,7 +2486,8 @@ function useIntegratedRecording(
   options?: IntegratedRecordingOptions
 ): UseIntegratedRecordingReturn;
 // Reads the arrangement when a take starts and ends; keeps no copy. The take is added with
-// one arrangement.updateTrack() (take + punch-in carve): one undo step.
+// one arrangement.updateTrack() (take + punch-in carve): one undo step. A loading tail the carve dropped
+// is listed in that change's removedClips, with cause 'requested' (#1067).
 
 interface IntegratedRecordingOptions {
   /** Current playback/cursor position in seconds. Punch-in semantics: the
@@ -2838,7 +2870,7 @@ interface UsePlaybackShortcutsOptions {
 function usePlaybackShortcuts(options?: UsePlaybackShortcutsOptions): UsePlaybackShortcutsReturn;
 // WebAudioProvider only: throws when the nearest playlist provider is MediaElementProvider.
 // Default shortcuts: Space (play/pause), Escape (stop), 0 (rewind: seekTo(0))
-// Space starts playback exactly as <PlayButton> does: the highlighted selection (looping off), else from the cursor.
+// Space starts playback exactly as <PlayPauseButton> does when not playing: the highlighted selection (looping off), else from the cursor.
 // With the cursor inside the selection (e.g. paused there) both resume from the cursor to the selection's end.
 // setSelection(start, end) during playback: a range restarts and plays start -> end; a collapsed selection continues open-ended.
 // Pointer on the waveform during playback: nothing before the release. Automatic scroll off: a drag is previewed, then becomes the selection (played);
@@ -2847,6 +2879,7 @@ function usePlaybackShortcuts(options?: UsePlaybackShortcutsOptions): UsePlaybac
 //   - input (every type, incl. range and checkbox), textarea, select, contenteditable: every key
 //   - Escape while a modal <dialog> or [aria-modal="true"] is open
 //   - Space / Enter on a focused <button> or <summary>; Enter (not Space) on a focused <a href>
+//     (not a <button aria-disabled="true">: it uses no keys, so after clicking Stop, Space plays; #726)
 //   - while an input/select/textarea has focus NO shortcut fires (incl. undo, split)
 //   - so after clicking Mute, Space toggles Mute again; Space is play/pause when focus is not on a control
 //   - elements with only an ARIA role (<div role="button">) are NOT covered
@@ -2983,7 +3016,7 @@ interface TrackContextValue {
    * `useRecordingSession`). The track plays muted for the take and `muted` is
    * true, while the track's own mute (`arrangement.getMixer()`) is not
    * changed by the take: a mute set meanwhile stays after it (#843). The
-   * built-in `<TrackMuteButton />` is disabled while this is true; an app's
+   * built-in `<TrackMuteButton />` is unavailable (`aria-disabled`) while this is true; an app's
    * own mute control can do the same, since toggling from `muted` here would
    * set the track's own mute from the take's mute.
    */
@@ -3031,7 +3064,7 @@ interface DefaultTrackControlsProps {
 
 // Pieces without props, each bound to the track whose panel it is rendered in:
 //   TrackName          the name on one line ("Track N" without one); attribute data-track-name
-//   TrackMuteButton    "Mute", aria-pressed; disabled while a take is recorded onto the track
+//   TrackMuteButton    "Mute", aria-pressed; aria-disabled while a take is recorded onto the track
 //   TrackSoloButton    "Solo", aria-pressed
 //   TrackVolumeSlider  0 to 1, aria-label "Volume"
 //   TrackPanSlider     -1 to 1, aria-label "Pan"
@@ -3198,7 +3231,7 @@ interface WaveformPlayheadProps {   // either provider
 // (WebAudioProvider only): the track is marked in the arrangement as the
 // take's (setTrackRecording,
 // #843), which plays it muted and is no undo step: trackStates and its Mute
-// button show it muted, its <TrackMuteButton /> is disabled,
+// button show it muted, its <TrackMuteButton /> is unavailable (aria-disabled),
 // useTrack().isRecording is true, and arrangement.getMixer() keeps the
 // track's own mute (a mute changed during the take stays after it). The
 // take's mute is cleared when the take ends, the track changes, this
@@ -3305,7 +3338,7 @@ const ClipPlaceholderBody: React.FC<ClipPlaceholderBodyProps>;
 
 ```
 Under either provider (from @waveform-playlist/browser):
-         PlayButton, PauseButton, StopButton, RewindButton, FastForwardButton,
+         PlayPauseButton, StopButton, RewindButton, FastForwardButton,
          SkipBackwardButton, SkipForwardButton, ClearAllButton,
          AudioPosition, TimeFormatSelect, SelectionTimeInputs, AutomaticScrollCheckbox,
          AnnotationList (draws nothing without <AnnotationProvider>)
@@ -3380,14 +3413,39 @@ interface PlaybackRateSelectProps {
 // A native <select> with aria-label="Playback speed". A current speed that is not
 // among `rates` is listed as an extra option.
 
-// StopButton is disabled unless playing. RewindButton / FastForwardButton /
+// @waveform-playlist/browser, either provider (#726: replaces PlayButton and PauseButton).
+interface PlayPauseButtonProps {
+  playLabel?: string; // the label while stopped or paused. Default 'Play'
+  pauseLabel?: string; // the label while playing. Default 'Pause'
+  className?: string;
+}
+// One button: a press while playing pauses; otherwise it plays the highlighted selection
+// (looping off), else from the cursor. No aria-pressed: the label names the action.
+// Never unavailable, so it keeps focus and Space/Enter on it toggle playback.
+const PlayPauseButton: React.FC<PlayPauseButtonProps>;
+
+// Unavailable buttons have aria-disabled="true", never disabled (#726): they keep focus, ignore
+// a press, stop their click from bubbling, and Space/Enter on them go to the keyboard shortcuts.
+// Style with [aria-disabled='true']. StopButton: unavailable only while stopped (available
+// while playing and while paused). SetLoopRegionButton: with no selection and no loop region.
+// ZoomInButton / ZoomOutButton ({ className?, disabled? }): at their limit or with disabled.
+// ExportWavButton: while exporting or with no tracks. DownloadAnnotationsButton: with disabled
+// or no annotations. RewindButton / FastForwardButton /
 // SkipBackwardButton / SkipForwardButton call seekTo only: seekTo(0), seekTo(the end of the
 // audio: useTimeline().duration / useMediaElementTrack().duration),
 // seekTo(currentTimeRef.current ± skipAmount) (skipAmount default 5).
-// FastForwardButton is never disabled.
+// FastForwardButton is never unavailable.
+
+// @waveform-playlist/ui-components: the click stop of an aria-disabled button, as a callback
+// ref. A click while aria-disabled="true" stops at the button (stopImmediatePropagation), so
+// neither onClick nor a page's listener on a parent runs; the attribute is read at click time.
+// A listener a parent added for the capture phase still sees the click (it runs before the
+// button's own listener).
+function stopUnavailableClicks(button: HTMLElement | null): (() => void) | undefined;
+// <button aria-disabled={off || undefined} ref={stopUnavailableClicks}>
 ```
 
-All button/control components connect to context automatically. No props required for basic usage. All accept `className` and `style`.
+All button/control components connect to context automatically. No props required for basic usage. The transport, loop, zoom and export buttons accept `className` (no `style`); the track buttons (TrackMuteButton, TrackSoloButton, TrackMenuButton) take no props.
 
 ### ClipInteractionProvider
 

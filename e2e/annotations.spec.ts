@@ -30,12 +30,15 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
     await page.getByRole('checkbox', { name: 'Continuous Play', exact: true }).uncheck();
     const play = page.getByRole('button', { name: 'Play', exact: true });
     const pause = page.getByRole('button', { name: 'Pause', exact: true });
-    await expect(pause).toBeDisabled();
+    // Stopped: the one toggle is named Play, no button is named Pause.
+    await expect(play).toBeVisible();
+    await expect(pause).toHaveCount(0);
 
     // The page starts with Editable on: the text of a row is a field.
     await page.getByText('But as the riper should by time decease,').click();
     await page.waitForTimeout(500);
-    await expect(pause).toBeDisabled();
+    await expect(play).toBeVisible();
+    await expect(pause).toHaveCount(0);
     await page.keyboard.press('Escape');
 
     // The time range of annotation 4 is not a field.
@@ -297,9 +300,10 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
   });
 
   test.describe('Playback Controls', () => {
-    test('play, pause, stop buttons exist', async ({ page }) => {
+    test('play/pause toggle and stop buttons exist', async ({ page }) => {
+      // Stopped: the toggle is named Play; there is no separate Pause button.
       await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Pause' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
     });
 

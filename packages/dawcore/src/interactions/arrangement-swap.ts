@@ -11,6 +11,7 @@ export interface ArrangementSwapHost {
   readonly _handedIn: Arrangement | null;
   readonly isRecording: boolean;
   readonly isPlaying: boolean;
+  readonly isPaused: boolean;
   /** The arrangement played now (handed-in ?? own). */
   readonly _arrangement: Arrangement;
   _cancelDrags(): boolean;
@@ -58,7 +59,9 @@ export function swapArrangement(host: ArrangementSwapHost, next: Arrangement | n
     return;
   }
   host._cancelDrags();
-  if (host.isPlaying) host.stop();
+  // A playing or paused engine is stopped, as any other stop: `daw-stop`
+  // (#726). The engine released below is not stopped again.
+  if (host.isPlaying || host.isPaused) host.stop();
   const before = host._arrangement.getTracks().map((t) => t.id);
   host._releaseEngine();
   host._playArrangement(next);

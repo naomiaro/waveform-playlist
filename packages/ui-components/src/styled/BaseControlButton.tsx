@@ -18,7 +18,7 @@ export const BaseControlButton = styled.button`
   font-weight: 500;
   transition: background-color 0.15s ease-in-out;
 
-  &:hover:not(:disabled) {
+  &:hover:not(:disabled):not([aria-disabled='true']) {
     background: ${(props) => props.theme.buttonHoverBackground || '#0056b3'};
   }
 
@@ -27,7 +27,8 @@ export const BaseControlButton = styled.button`
     box-shadow: 0 0 0 2px ${(props) => props.theme.buttonBackground || '#007bff'}66;
   }
 
-  &:disabled {
+  &:disabled,
+  &[aria-disabled='true'] {
     background: #6c757d;
     cursor: not-allowed;
     opacity: 0.6;

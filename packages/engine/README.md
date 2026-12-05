@@ -62,7 +62,7 @@ engine.on('statechange', (state) => {
 engine.play(); // resumes from current position
 engine.seek(5); // seek to 5 seconds
 engine.pause();
-engine.stop(); // returns to the position playback started from
+engine.stop(); // returns to the position playback started from, or to where a seek() while stopped or paused moved it
 
 // Clip editing (all undoable, all emit statechange)
 engine.moveClip('track-1', track.clips[0].id, 1); // shift 1 s right (seconds)
@@ -340,12 +340,17 @@ interface Arrangement {
   getTracks(): readonly ArrangementTrack[];
   getMixer(): ReadonlyMap<string, TrackMixerValues>;
   // Called with the kind of change: 'set' | 'add' | 'remove' | 'update' | 'reorder' | 'restore' |
-  // 'restoreMix' | 'load' | 'mixer' | 'recording' | 'recompute' | 'history'; and removedClips, the
-  // { trackId, clipId } of clips the change took out because nothing of their audio was left (#859)
+  // 'restoreMix' | 'load' | 'mixer' | 'recording' | 'recompute' | 'history'; and removedClips:
+  // cause 'noAudioLeft', clips the change took out because nothing of their audio was left (#859);
+  // cause 'requested', on an 'update', the clips its caller listed in updateTrack's removedClips option (#1067)
   subscribe(
     listener: (change: {
       readonly type: ArrangementChangeType;
-      readonly removedClips?: readonly { readonly trackId: string; readonly clipId: string }[];
+      readonly removedClips?: readonly {
+        readonly trackId: string;
+        readonly clipId: string;
+        readonly cause: 'noAudioLeft' | 'requested';
+      }[];
     }) => void
   ): () => void;
   readonly tracksVersion: number;
@@ -359,7 +364,11 @@ interface Arrangement {
   removeClip(trackId: string, clipId: string, options?: RemoveClipOptions): void; // an undo step; undoable: false takes it out of every state
   updateTrack(
     trackId: string,
-    next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack)
+    next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
+    // ids of clips the update removed, listed in the change's removedClips (cause 'requested'); a list
+    // that is not of strings or an id listed twice throws, changing nothing, in every form of the call;
+    // an id the new track holds throws in every form but a function given an id no track has
+    options?: { removedClips?: readonly string[] }
   ): void;
   reorderTrack(trackId: string, toIndex: number): void;
 

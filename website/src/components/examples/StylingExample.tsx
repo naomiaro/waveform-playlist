@@ -15,7 +15,7 @@ import React from 'react';
 import styled from 'styled-components';
 import {
   MediaElementProvider,
-  PlayButton,
+  PlayPauseButton,
   StopButton,
   loadWaveformData,
   MediaElementWaveformRoot,
@@ -123,7 +123,7 @@ const PEAKS_SRC = sitePath('/media/audio/AlbertKader_Whiptails/09_Synth1.dat');
 function PlaybackControls({ loading }: { loading?: boolean }) {
   return (
     <Controls>
-      <PlayButton />
+      <PlayPauseButton />
       <StopButton />
       {loading && <span style={{ fontSize: '0.875rem', color: '#666' }}>Loading...</span>}
     </Controls>

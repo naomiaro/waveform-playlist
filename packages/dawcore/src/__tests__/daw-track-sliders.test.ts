@@ -6,17 +6,12 @@
  */
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach, beforeEach } from 'vitest';
 import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
+import { installCustomStates, unavailable } from './helpers/unavailable';
 
-const states = new WeakMap<HTMLElement, Set<string>>();
-const proto = HTMLElement.prototype as unknown as { attachInternals?: () => unknown };
-const original = proto.attachInternals;
+let customStates: ReturnType<typeof installCustomStates>;
 
 beforeAll(async () => {
-  proto.attachInternals = function (this: HTMLElement) {
-    const set = new Set<string>();
-    states.set(this, set);
-    return { states: set };
-  };
+  customStates = installCustomStates();
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
   await import('../elements/daw-clip');
@@ -25,7 +20,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
-  proto.attachInternals = original;
+  customStates.restore();
 });
 
 beforeEach(() => {
@@ -279,11 +274,62 @@ describe.each(KINDS)('<$tag>', ({ tag, field, key, english, initial, a, b }) => 
     expect(part(el, 'control')).toBe(input(el));
   });
 
+  it('unlinked: the keys a range takes, a pointer press and an input change nothing (#726)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const el = await slider(tag);
+    const range = input(el);
+    const shown = range.value;
+    for (const key of ['ArrowRight', 'ArrowUp', 'Home', 'End', 'PageUp', 'PageDown']) {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      range.dispatchEvent(event);
+      expect(event.defaultPrevented, key).toBe(true);
+    }
+    // Tab still moves focus on: only the keys that move the value are taken.
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    range.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(false);
+    const press = new Event('pointerdown', { bubbles: true, cancelable: true });
+    range.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+    range.value = '0.2';
+    range.dispatchEvent(new Event('input', { bubbles: true }));
+    await el.updateComplete;
+    expect(range.value).toBe(shown);
+  });
+
+  it('unlinked: a press still focuses the range, as on an aria-disabled button (#726)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const el = await slider(tag);
+    const range = input(el);
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    range.dispatchEvent(press);
+    // Prevented (no drag), and so the browser would not focus it: the
+    // element does.
+    expect(press.defaultPrevented).toBe(true);
+    expect(el.shadowRoot!.activeElement).toBe(range);
+  });
+
+  it('linked: the keys and a pointer press are left to the range', async () => {
+    await kickEditor();
+    const el = await slider(tag, { for: 'kick' });
+    const range = input(el);
+    const key = new KeyboardEvent('keydown', {
+      key: 'ArrowRight',
+      bubbles: true,
+      cancelable: true,
+    });
+    range.dispatchEvent(key);
+    expect(key.defaultPrevented).toBe(false);
+    const press = new Event('pointerdown', { bubbles: true, cancelable: true });
+    range.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(false);
+  });
+
   it('unlinked: disabled, :state(unlinked)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const el = await slider(tag);
-    expect(input(el).disabled).toBe(true);
-    expect(states.get(el)?.has('unlinked')).toBe(true);
+    expect(unavailable(input(el))).toBe(true);
+    expect(customStates.hasState(el, 'unlinked')).toBe(true);
     expect(warn).not.toHaveBeenCalled();
   });
 });
@@ -336,8 +382,8 @@ describe('the English readouts', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await kickEditor();
     const el = await slider('daw-volume-slider');
-    expect(states.get(el)?.has('unlinked')).toBe(true);
-    expect(input(el).disabled).toBe(true);
+    expect(customStates.hasState(el, 'unlinked')).toBe(true);
+    expect(unavailable(input(el))).toBe(true);
     expect(warn).not.toHaveBeenCalled();
   });
 });

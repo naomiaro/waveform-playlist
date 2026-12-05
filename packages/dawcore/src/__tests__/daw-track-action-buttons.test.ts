@@ -7,17 +7,12 @@ import { describe, it, expect, vi, beforeAll, afterAll, afterEach, beforeEach } 
 import { createArrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
 import { makeFakeAdapter, mountEditor, stubTrackRowRects, tick } from './helpers/editor-harness';
+import { installCustomStates, unavailable } from './helpers/unavailable';
 
-const states = new WeakMap<HTMLElement, Set<string>>();
-const proto = HTMLElement.prototype as unknown as { attachInternals?: () => unknown };
-const original = proto.attachInternals;
+let customStates: ReturnType<typeof installCustomStates>;
 
 beforeAll(async () => {
-  proto.attachInternals = function (this: HTMLElement) {
-    const set = new Set<string>();
-    states.set(this, set);
-    return { states: set };
-  };
+  customStates = installCustomStates();
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
   await import('../elements/daw-clip');
@@ -27,7 +22,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
-  proto.attachInternals = original;
+  customStates.restore();
 });
 
 beforeEach(() => {
@@ -61,7 +56,7 @@ async function place(el: Any, parent: Node = document.body): Promise<Any> {
 }
 
 const inner = (el: Any): HTMLButtonElement => el.shadowRoot.querySelector('button');
-const hasState = (el: Any, name: string) => states.get(el)?.has(name) ?? false;
+const hasState = (el: Any, name: string) => customStates.hasState(el, name);
 
 async function redrawn(el: Any): Promise<void> {
   await tick(2);
@@ -148,8 +143,23 @@ describe('<daw-remove-track-button> unlinked', () => {
     await kickEditor();
     const el = await place(button('daw-remove-track-button', { for: 'nope' }));
     expect(inner(el).getAttribute('aria-label')).toBe('Remove track Untitled');
-    expect(inner(el).disabled).toBe(true);
+    expect(unavailable(inner(el))).toBe(true);
     expect(hasState(el, 'unlinked')).toBe(true);
+  });
+});
+
+describe('an unavailable action button (#726)', () => {
+  it('keeps focus (aria-disabled), and its click reaches no parent', async () => {
+    await kickEditor();
+    const wrap = document.createElement('div');
+    document.body.appendChild(wrap);
+    const el = await place(button('daw-remove-track-button', { for: 'nope' }), wrap);
+    expect(unavailable(inner(el))).toBe(true);
+    const parentClicks = vi.fn();
+    wrap.addEventListener('click', parentClicks);
+    inner(el).click();
+    expect(parentClicks).not.toHaveBeenCalled();
+    wrap.remove();
   });
 });
 
@@ -158,7 +168,7 @@ describe('<daw-remove-track-button> on a <daw-track> in no editor', () => {
     document.body.insertAdjacentHTML('beforeend', '<daw-track id="lone" name="Lone"></daw-track>');
     const el = await place(button('daw-remove-track-button', { for: 'lone' }));
     expect(inner(el).getAttribute('aria-label')).toBe('Remove track Lone');
-    expect(inner(el).disabled).toBe(true);
+    expect(unavailable(inner(el))).toBe(true);
   });
 });
 
@@ -271,10 +281,10 @@ describe.each(MODES)('<daw-move-track-button> linked by %s', (mode) => {
     const firstDown = await move(editor, 'a', 'down');
     const lastUp = await move(editor, 'c', 'up');
     const lastDown = await move(editor, 'c', 'down');
-    expect(inner(firstUp).disabled).toBe(true);
-    expect(inner(firstDown).disabled).toBe(false);
-    expect(inner(lastUp).disabled).toBe(false);
-    expect(inner(lastDown).disabled).toBe(true);
+    expect(unavailable(inner(firstUp))).toBe(true);
+    expect(unavailable(inner(firstDown))).toBe(false);
+    expect(unavailable(inner(lastUp))).toBe(false);
+    expect(unavailable(inner(lastDown))).toBe(true);
   });
 
   it('redraws after a reorder: the first moved last is now disabled down', async () => {
@@ -282,7 +292,7 @@ describe.each(MODES)('<daw-move-track-button> linked by %s', (mode) => {
     const down = await move(editor, 'a', 'down');
     editor.reorderTrack(idOf(editor, 'a'), 2);
     await redrawn(down);
-    expect(inner(down).disabled).toBe(true);
+    expect(unavailable(inner(down))).toBe(true);
   });
 
   it('track-reordering off: a click before the redraw does nothing; the attribute redraws both ways', async () => {
@@ -297,13 +307,13 @@ describe.each(MODES)('<daw-move-track-button> linked by %s', (mode) => {
     expect(order(editor)).toEqual(['A', 'B', 'C']);
     await redrawn(up);
     await redrawn(down);
-    expect(inner(up).disabled).toBe(true);
-    expect(inner(down).disabled).toBe(true);
+    expect(unavailable(inner(up))).toBe(true);
+    expect(unavailable(inner(down))).toBe(true);
     editor.setAttribute('track-reordering', '');
     await redrawn(up);
     await redrawn(down);
-    expect(inner(up).disabled).toBe(false);
-    expect(inner(down).disabled).toBe(false);
+    expect(unavailable(inner(up))).toBe(false);
+    expect(unavailable(inner(down))).toBe(false);
   });
 
   it('three clicks on down of the first of three in one task: two moves (Review Focus 2)', async () => {
@@ -342,8 +352,8 @@ describe.each(MODES)('<daw-move-track-button> linked by %s', (mode) => {
     const up = await move(editor, 'b', 'up');
     const down = await move(editor, 'b', 'down');
     expect(editor.trackReordering).toBe(true);
-    expect(inner(up).disabled).toBe(true);
-    expect(inner(down).disabled).toBe(true);
+    expect(unavailable(inner(up))).toBe(true);
+    expect(unavailable(inner(down))).toBe(true);
   });
 });
 
@@ -374,8 +384,8 @@ describe('<daw-move-track-button> on a track waiting to enter while others play'
     );
     // It has state: its name is spoken.
     expect(spokenName(down)).toBe('Move track down Late');
-    expect(inner(up).disabled).toBe(true);
-    expect(inner(down).disabled).toBe(true);
+    expect(unavailable(inner(up))).toBe(true);
+    expect(unavailable(inner(down))).toBe(true);
   });
 });
 
@@ -421,8 +431,14 @@ describe('<daw-move-track-button> direction', () => {
       'padding: 2px 8px',
       'text-align: center',
     ]);
-    expect(declarations(el, 'button:hover')).toEqual(['background: rgba(255, 255, 255, 0.12)']);
-    expect(declarations(el, 'button:disabled')).toEqual(['opacity: 0.3', 'cursor: default']);
+    // The hover does not reach an unavailable button (aria-disabled, #726).
+    expect(declarations(el, "button:hover:not([aria-disabled='true'])")).toEqual([
+      'background: rgba(255, 255, 255, 0.12)',
+    ]);
+    expect(declarations(el, "button[aria-disabled='true']")).toEqual([
+      'opacity: 0.3',
+      'cursor: default',
+    ]);
   });
 });
 
@@ -439,7 +455,7 @@ describe('<daw-move-track-button> for a track editor.removeTrack() removed and U
     await vi.waitFor(() => expect(order(editor)).toEqual(['A', 'B', 'C']));
     expect(editor.querySelector('#b')).toBeNull();
     await redrawn(el);
-    expect(inner(el).disabled).toBe(false);
+    expect(unavailable(inner(el))).toBe(false);
     inner(el).click();
     expect(order(editor)).toEqual(['B', 'A', 'C']);
   });
@@ -475,20 +491,20 @@ describe.each(MODES)('<daw-track-grip> linked by %s', (mode) => {
     const spy = vi.spyOn(editor, '_beginTrackReorder');
     editor.removeAttribute('track-reordering');
     await redrawn(el);
-    expect(inner(el).disabled).toBe(true);
+    expect(unavailable(inner(el))).toBe(true);
     const e = pointerDown(el);
     expect(spy).not.toHaveBeenCalled();
     expect(e.defaultPrevented).toBe(false);
     editor.setAttribute('track-reordering', '');
     await redrawn(el);
-    expect(inner(el).disabled).toBe(false);
+    expect(unavailable(inner(el))).toBe(false);
   });
 
   it('on a track waiting to enter: disabled, and a pointerdown begins nothing', async () => {
     const editor = await reorderEditor(null);
     const el = await grip(editor, 'a');
     const spy = vi.spyOn(editor, '_beginTrackReorder');
-    expect(inner(el).disabled).toBe(true);
+    expect(unavailable(inner(el))).toBe(true);
     pointerDown(el);
     expect(spy).not.toHaveBeenCalled();
   });
@@ -524,20 +540,20 @@ describe.each(MODES)('<daw-track-grip> linked by %s', (mode) => {
     el.connectedMoveCallback();
     expect(editor._trackReorderDrag.isActive).toBe(false);
     await redrawn(el);
-    expect(inner(el).disabled).toBe(false);
+    expect(unavailable(inner(el))).toBe(false);
   });
 
   it('its editor out of the page: disabled and a pointerdown begins nothing; put back: enabled (disable-detached)', async () => {
     const editor = await reorderEditor();
     const el = await grip(editor, 'a');
     const down = await linkedTo(mode, 'daw-move-track-button', editor, 'a', { direction: 'down' });
-    expect(inner(el).disabled).toBe(false);
+    expect(unavailable(inner(el))).toBe(false);
     editor.remove();
     await redrawn(el);
     await redrawn(down);
-    expect(inner(el).disabled).toBe(true);
+    expect(unavailable(inner(el))).toBe(true);
     // The move button works on a detached editor: unchanged.
-    expect(inner(down).disabled).toBe(false);
+    expect(unavailable(inner(down))).toBe(false);
     const spy = vi.spyOn(editor, '_beginTrackReorder');
     const e = pointerDown(el);
     expect(spy).not.toHaveBeenCalled();
@@ -545,7 +561,7 @@ describe.each(MODES)('<daw-track-grip> linked by %s', (mode) => {
     expect(editor._trackReorderDrag.isActive).toBe(false);
     document.body.appendChild(editor);
     await redrawn(el);
-    expect(inner(el).disabled).toBe(false);
+    expect(unavailable(inner(el))).toBe(false);
     pointerDown(el);
     expect(editor._trackReorderDrag.isActive).toBe(true);
   });
@@ -559,7 +575,7 @@ describe.each(MODES)('<daw-track-grip> linked by %s', (mode) => {
     else el.trackId = 'nope';
     await redrawn(el);
     expect(editor._trackReorderDrag.isActive).toBe(false);
-    expect(inner(el).disabled).toBe(true);
+    expect(unavailable(inner(el))).toBe(true);
   });
 
   it('removing another grip leaves the drag running', async () => {
@@ -592,13 +608,13 @@ describe('<daw-track-grip> redraws when its editor comes back (disable-detached)
     el.trackId = 'other-O1';
     el.editor = editor;
     await place(el);
-    expect(inner(el).disabled).toBe(false);
+    expect(unavailable(inner(el))).toBe(false);
     editor.remove();
     await redrawn(el);
-    expect(inner(el).disabled).toBe(true);
+    expect(unavailable(inner(el))).toBe(true);
     document.body.appendChild(editor);
     await redrawn(el);
-    expect(inner(el).disabled).toBe(false);
+    expect(unavailable(inner(el))).toBe(false);
   });
 });
 
@@ -606,7 +622,7 @@ describe('<daw-track-grip> on an editor with no layout (every row measures zero)
   it('is drawn enabled, and a press begins no drag', async () => {
     const editor = await reorderEditor();
     const el = await linkedTo('for', 'daw-track-grip', editor, 'b');
-    expect(inner(el).disabled).toBe(false);
+    expect(unavailable(inner(el))).toBe(false);
     const spy = vi.spyOn(editor, 'reorderTrack');
     pointerDown(el, 300);
     expect(editor._trackReorderDrag.isActive).toBe(false);
@@ -652,6 +668,10 @@ describe('<daw-track-grip> keeps the editor it began the drag with', () => {
       'opacity: 0.4',
       'touch-action: none',
     ]);
-    expect(declarations(el, 'button:hover')).toEqual(['opacity: 1']);
+    expect(declarations(el, "button:hover:not([aria-disabled='true'])")).toEqual(['opacity: 1']);
+    expect(declarations(el, "button[aria-disabled='true']")).toEqual([
+      'opacity: 0.3',
+      'cursor: default',
+    ]);
   });
 });

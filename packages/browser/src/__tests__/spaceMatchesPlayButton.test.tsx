@@ -17,7 +17,7 @@ import {
   useLoop,
 } from '../contexts/providerContexts';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
-import { PlayButton } from '../components/PlaybackControls';
+import { PlayPauseButton } from '../components/PlaybackControls';
 import { KeyboardShortcuts } from '../components/KeyboardShortcuts';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
@@ -179,7 +179,7 @@ async function mount() {
     <TestProvider tracks={tracks} sampleRate={SAMPLE_RATE} createAdapter={createAdapter}>
       <ProbeChild />
       <KeyboardShortcuts playback />
-      <PlayButton />
+      <PlayPauseButton />
       <GapPress />
     </TestProvider>
   );

@@ -15,8 +15,7 @@ import React from 'react';
 import styled from 'styled-components';
 import {
   MediaElementProvider,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   loadWaveformData,
   MediaElementWaveformRoot,
@@ -78,8 +77,7 @@ const SAMPLES_PER_PIXEL = 1024;
 function PlaybackControls() {
   return (
     <Controls>
-      <PlayButton />
-      <PauseButton />
+      <PlayPauseButton />
       <StopButton />
     </Controls>
   );

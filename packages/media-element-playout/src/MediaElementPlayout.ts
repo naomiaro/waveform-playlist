@@ -326,6 +326,9 @@ export class MediaElementPlayout {
       this.track.dispose();
       this.track = null;
     }
+    // Nothing plays once the track is gone: a reader of a disposed playout
+    // (a listener of the stop it belongs to) must not see it playing.
+    this._isPlaying = false;
     this._eventListeners.clear();
   }
 

@@ -19,8 +19,7 @@ The simplest possible setup with basic playback controls.
 import {
   WebAudioProvider,
   Waveform,
-  PlayButton,
-  PauseButton,
+  PlayPauseButton,
   StopButton,
   useCreateArrangement,
 } from '@waveform-playlist/browser';
@@ -33,8 +32,7 @@ function MinimalExample() {
 
   return (
     <WebAudioProvider arrangement={arrangement}>
-      <PlayButton />
-      <PauseButton />
+      <PlayPauseButton />
       <StopButton />
       <Waveform />
     </WebAudioProvider>

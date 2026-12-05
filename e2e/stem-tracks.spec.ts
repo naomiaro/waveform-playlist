@@ -53,6 +53,10 @@ test.describe('Stem Tracks Example', { tag: '@react' }, () => {
       const timeAfterWait = await timeDisplay.textContent();
 
       expect(timeAfterPause).toBe(timeAfterWait);
+
+      // Paused: the toggle is named Play again, and Stop is available (#726).
+      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Stop' })).toBeEnabled();
     });
 
     test('stop button stops playback and resets position', async ({ page }) => {
@@ -79,21 +83,22 @@ test.describe('Stem Tracks Example', { tag: '@react' }, () => {
       expect(timeAfterStop).toBe(timeAfterWait);
     });
 
-    test('pause and stop buttons are disabled when not playing', async ({ page }) => {
-      const pauseButton = page.getByRole('button', { name: 'Pause' });
+    test('when not playing the toggle is named Play and stop is unavailable', async ({ page }) => {
       const stopButton = page.getByRole('button', { name: 'Stop' });
 
-      await expect(pauseButton).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Pause' })).toHaveCount(0);
       await expect(stopButton).toBeDisabled();
     });
 
-    test('pause and stop buttons are enabled during playback', async ({ page }) => {
+    test('during playback the toggle is named Pause and stop is available', async ({ page }) => {
       await page.getByRole('button', { name: 'Play' }).click();
 
       const pauseButton = page.getByRole('button', { name: 'Pause' });
       const stopButton = page.getByRole('button', { name: 'Stop' });
 
       await expect(pauseButton).toBeEnabled();
+      await expect(page.getByRole('button', { name: 'Play' })).toHaveCount(0);
       await expect(stopButton).toBeEnabled();
 
       // Clean up - stop playback
