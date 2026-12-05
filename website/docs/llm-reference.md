@@ -64,8 +64,8 @@ interface WebAudioProviderProps {
    *  that fails to load (read useArrangementSources) and NOT for a track the
    *  arrangement refuses (that throws at the call). Read when called. */
   onError?: (err: Error) => void;
-  /** Called when the engine refuses to start a play (play(); the restart of a seek, a
-   *  setSelection or an annotation click; continuous play switched on; a play resumed
+  /** Called when the engine refuses to start a play (play() or an annotation click; the
+   *  restart of a seek or a setSelection; continuous play switched on; a play resumed
    *  on a rebuilt engine) because init() or the adapter (play, or stop/seek before a
    *  restart) threw. Receives the engine's error after the provider has ended the play
    *  in its own state: a play() from the callback starts a new play; the rendered

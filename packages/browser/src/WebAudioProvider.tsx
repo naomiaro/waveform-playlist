@@ -227,8 +227,8 @@ export interface WebAudioProviderProps {
    *  fails to load is not reported here: see `useArrangementSources`. The
    *  provider already logs the error; use this to surface it in your UI. */
   onError?: (err: Error) => void;
-  /** Called when the engine refuses to start a play: a `play()`; the restart
-   *  of a seek, a `setSelection` or an annotation click during playback;
+  /** Called when the engine refuses to start a play: a `play()` or an
+   *  annotation click; the restart of a seek or a `setSelection` during playback;
    *  continuous play switched on during playback; or a play resumed on a
    *  rebuilt engine. The cause is the audio context that cannot start
    *  (`init()` throws) or the adapter (its `play()`, or its `stop()` or
