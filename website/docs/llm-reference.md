@@ -332,8 +332,33 @@ interface PlaybackControlsContextValue {
   setTimeFormat: (format: TimeFormat) => void;
 
   setAutomaticScroll: (enabled: boolean) => void;
-  setScrollContainer: (element: HTMLDivElement | null) => void;
-  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
+  /**
+   * The scrolling element of every view under the provider, in the order they
+   * registered (a view hidden in an `<Activity>` and shown again, or removed
+   * and mounted again, goes last). One view: `getScrollContainers()[0]`. A
+   * frozen array, the same one until a view joins or leaves. Stable identity.
+   */
+  getScrollContainers: () => readonly HTMLElement[];
+  /**
+   * Adds a view's scrolling element and returns the function that removes it;
+   * `null` returns `undefined`. A React 19 ref callback: a view built from
+   * parts passes it, or a callback that returns its result, as the scroll
+   * element's ref (ui-components' `WaveformFrame` takes one as
+   * `scrollContainerRef`). Every registered view follows playback and keeps
+   * its zoom anchor on its own. A removal takes the element out of the list at
+   * once and is settled a microtask later: an element registered again before
+   * then (an inline callback's next render, StrictMode) keeps its place. The
+   * library's views register themselves. Stable identity.
+   */
+  registerScrollContainer: (element: HTMLElement | null) => (() => void) | undefined;
+  /**
+   * The number the provider gave an element when it first registered (1, 2,
+   * …; never reused, kept for the element's life), or `undefined` for `null`
+   * and an element never registered here. A spectrogram canvas carries its
+   * view's number (`SpectrogramChannel`'s `getViewNumber`). Stable identity.
+   */
+  getViewNumber: (element: HTMLElement | null) => number | undefined;
+  // Removed (#803): setScrollContainer, scrollContainerRef.
 
   setContinuousPlay: (enabled: boolean) => void;
   setAnnotationsEditable: (enabled: boolean) => void;
@@ -1744,11 +1769,14 @@ function useAnnotationKeyboardControls(options: {
   reservedBindings?: readonly KeyBinding[];
   /** Another key per annotation action; a remapped action loses its default keys. */
   shortcuts?: AnnotationShortcutMap | null;
-  /** A navigation key (arrows, Home, End), or a call of a returned select… function, centres
-   *  the annotation it selects (as far as the scroll range allows) when it is not fully in
-   *  view; a call of the returned scrollToAnnotation(id) scrolls the same way. Nothing else
-   *  scrolls: playback, a click, a boundary key, a store change, a zoom (#824). */
-  scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
+  /** The views' scrolling elements: usePlaybackControls().getScrollContainers
+   *  (`<KeyboardShortcuts annotations>` passes it). A navigation key (arrows, Home, End), or
+   *  a call of a returned select… function, centres the annotation it selects (as far as
+   *  the scroll range allows) in each view where it is not fully in view; a call of the
+   *  returned scrollToAnnotation(id) scrolls the same way. `null` entries are skipped. Read
+   *  when it scrolls: the latest function is called, so an inline one rebuilds nothing.
+   *  Nothing else scrolls: playback, a click, a boundary key, a store change, a zoom (#824). */
+  getScrollContainers?: () => readonly (HTMLElement | null)[];
   onPlay?: (startTime: number, duration?: number) => void;
   samplesPerPixel?: number; // default: the provider's
   sampleRate?: number; // default: the provider's
@@ -1767,6 +1795,8 @@ function useAnnotationKeyboardControls(options: {
   shortcuts: KeyboardShortcut[];
 };
 // Removed (#867) from both hooks: the options `annotations` and `onAnnotationsChange`.
+// Removed (#803) from useAnnotationKeyboardControls: the option `scrollContainerRef`
+// (replaced by `getScrollContainers`).
 ```
 
 Each move is worked out over the store's current list with the bounds of every annotation the drag has touched on top (kept also for one moved back to where it was). With `preview`, each move is published to it (the built-in annotation boxes and list follow it, so a change made elsewhere during the drag shows at once) and the store is written once, on release: the touched `start`/`end`, by id, onto the store's list as it is then. Without it, every move writes all the touched bounds. A cancelled drag (Escape) writes nothing with `preview`; without it the touched annotations' drag-start bounds are written back by id. The drag ends, writing nothing more and clearing the preview, when the dragged annotation leaves the store, when `store` becomes another store, or on unmount. `WaveformAnnotationBoxes` calls this hook itself, with the preview, inside its own `DragDropProvider`: call it only for a row of boxes you draw yourself.
@@ -3291,7 +3321,7 @@ interface WaveformViewOptionsProps {
 - Corrected by the root, one development warning per message: `waveHeight` or `barWidth` not above 0 becomes the default; a `barGap` that is `NaN` becomes 0; a `barGap` that makes `barWidth + barGap` less than 1 becomes `1 - barWidth`; a `progressBarWidth` not above 0 becomes `barWidth + barGap` (leave `<WaveformPlayhead>` out to draw no playhead). `null` means not given.
 - Inside a root, the resolved values are read with `useWaveformViewInfo()` from `@waveform-playlist/ui-components`.
 - The multitrack view (`<Waveform />`, `<WaveformEditor />`, `WaveformRoot`) always fills its scroll container and has no end: it is drawn one to two container widths past the further of the visible right edge and the playhead, in steps of one container width (core's `endlessTimelineEnd`), and to the end of the furthest annotation. The `<MediaElementWaveform />` timeline is as long as its audio.
-- Two roots under one provider share zoom, selection and playback and may differ in view options. Limits (issue #803): automatic scroll moves only the root mounted last; a spectrogram track is drawn in only one of them. Another zoom level: under `MediaElementProvider`, another provider (each is independent); under `WebAudioProvider` with the default Tone.js engine, not available by adding a provider (one instance per page, shared Tone.js transport; issue #805).
+- Two roots under one provider share zoom, selection and playback and may differ in view options. Each registers its scrolling element with the provider (`usePlaybackControls().getScrollContainers()` lists them): automatic scroll centres the playhead in every view, a zoom keeps each view anchored on its own (the pointer anchors only the view under it), and a spectrogram track draws in every view. Another zoom level: under `MediaElementProvider`, another provider (each is independent); under `WebAudioProvider` with the default Tone.js engine, not available by adding a provider (one instance per page, shared Tone.js transport; issue #805).
 
 ```typescript
 // packages/ui-components/src/contexts/WaveformViewInfo.tsx
@@ -3724,13 +3754,24 @@ export type { SpectrogramIntegration } from '@waveform-playlist/browser';
 // SpectrogramCanvasRegistration (what a spectrogram canvas registers with) is declared once,
 // in @waveform-playlist/core; browser and ui-components do not export it:
 //   { canvasId, canvas, clipId, channelIndex, chunkIndex, widthPx, heightPx,
-//     offsetSamples?, durationSamples? }
+//     offsetSamples?, durationSamples?, viewNumber?, getScrollContainer? }
 // offsetSamples / durationSamples: the range of the audio the canvas is drawn for, in samples of
 // the clip's own buffer (ClipPeaks.offsetSamples / sourceSamples at ClipPeaks.sampleRate; the view
 // draws a trim being dragged before the tracks have it); SpectrogramProvider draws a clip for
 // the range its canvases registered with, and for the clip's own when they are omitted.
 // SpectrogramChannel (ui-components) takes them as optional props of the same names (SmartChannel:
 // spectrogramOffsetSamples, spectrogramDurationSamples) and mounts new canvases when they change.
+// viewNumber / getScrollContainer: under several views of one provider, the provider's number
+// for the canvas's view (usePlaybackControls().getViewNumber) and a getter for that view's
+// scrolling element. The canvas id then ends `@${viewNumber}` (core's buildSpectrogramCanvasId,
+// which throws a TypeError for a viewNumber that is not a safe integer of 1 or more;
+// parseSpectrogramCanvasId returns viewNumber when the id has one). SpectrogramProvider keeps
+// the canvases per view, so a spectrogram track draws in every view, each view's on-screen
+// chunks first; without a getter (or when it returns null) it measures against the provider's
+// first view. SpectrogramChannel takes `getViewNumber?: () => number | undefined` and
+// `getScrollContainer?: () => HTMLElement | null`, read when a canvas registers (SmartChannel:
+// spectrogramGetViewNumber, spectrogramGetScrollContainer). A custom SpectrogramIntegration
+// may receive registrations with viewNumber and canvas ids ending `@N`.
 // TrackMenuItem (what spectrogramMenuItems returns an array of) is from
 // @waveform-playlist/ui-components; the spectrogram package does not export it.
 ```

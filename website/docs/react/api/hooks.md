@@ -900,8 +900,27 @@ interface PlaybackControlsContextValue {
   setTimeFormat: (format: TimeFormat) => void;
 
   setAutomaticScroll: (enabled: boolean) => void;
-  setScrollContainer: (element: HTMLDivElement | null) => void;
-  scrollContainerRef: RefObject<HTMLDivElement | null>;
+  /**
+   * The scrolling element of every view under the provider, in the order they
+   * registered (a view hidden in an `<Activity>` and shown again, or removed
+   * and mounted again, goes last). One view: `getScrollContainers()[0]`. A
+   * frozen array, the same one until a view joins or leaves. Stable identity.
+   */
+  getScrollContainers: () => readonly HTMLElement[];
+  /**
+   * Adds a view's scrolling element and returns the function that removes it;
+   * `null` returns `undefined`. A React 19 ref callback: a view built from
+   * parts passes it, or a callback that returns its result, as the scroll
+   * element's ref. Every registered view follows playback and keeps its zoom
+   * anchor on its own. The library's views register themselves. Stable identity.
+   */
+  registerScrollContainer: (element: HTMLElement | null) => (() => void) | undefined;
+  /**
+   * The number the provider gave an element when it first registered (1, 2,
+   * …; never reused, kept for the element's life), or `undefined` for `null`
+   * and an element never registered here. Stable identity.
+   */
+  getViewNumber: (element: HTMLElement | null) => number | undefined;
 
   setContinuousPlay: (enabled: boolean) => void;
   setAnnotationsEditable: (enabled: boolean) => void;

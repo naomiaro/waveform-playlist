@@ -26,11 +26,13 @@ const spectrogram = use(SpectrogramIntegrationContext);
 
 ## Single-Call Canvas Registration
 
-`registerSpectrogramCanvas({ canvasId, canvas, clipId, channelIndex, chunkIndex, widthPx, heightPx, offsetSamples?, durationSamples? })` is invoked by `SpectrogramChannel` immediately after `transferControlToOffscreen()`: one canvas with its full metadata per call. The Provider stores the canvas in its internal per-clip-per-channel registry (`spectrogramCanvasRegistryRef`) and forwards the OffscreenCanvas to the worker pool. `unregisterSpectrogramCanvas(canvasId)` is the counterpart on chunk unmount.
+`registerSpectrogramCanvas({ canvasId, canvas, clipId, channelIndex, chunkIndex, widthPx, heightPx, offsetSamples?, durationSamples?, viewNumber?, getScrollContainer? })` is invoked by `SpectrogramChannel` immediately after `transferControlToOffscreen()`: one canvas with its full metadata per call. The Provider stores the canvas in its internal registry (`spectrogramCanvasRegistryRef`: per clip, per view, per channel) and forwards the OffscreenCanvas to the worker pool. `unregisterSpectrogramCanvas(canvasId)` is the counterpart on chunk unmount.
 
 **A canvas registers with the geometry it is drawn for; the provider renders that.** The height (`canvasHeightsRef`) and the range of the audio (`canvasRangesRef`: `offsetSamples` / `durationSamples`) are kept per canvas id, with the registration only, and dropped on unregister. Each clip is rendered for the range its canvases registered with (`registeredClipRange` / `resolveClipRange` in `spectrogram-helpers.ts`), field by field falling back to the track's clip: the browser view draws a trim being dragged before `tracks` has it. A canvas cannot be registered twice, so a new range comes as new canvases (`SpectrogramChannel` keys them on it) and the re-registration bumps `spectrogramCanvasVersion`, which is what re-renders. A `tracks` change alone redraws nothing (the release of a trim: its canvases were already drawn for that range). The clip's `startSample` still comes from the track: it only places the chunks for the viewport tiers, the picture is in clip coordinates. A caller that registers without a range gets the clip's range from the track, and so no redraw for a range change at the same pixel length. `registeredRange.test.tsx` fakes the worker pool and the four browser hooks.
 
-Canvas IDs follow `${clipId}-ch${channelIndex}-chunk${n}`. `unregisterSpectrogramCanvas` parses this format to find the right registry slot.
+Canvas IDs follow `${clipId}-ch${channelIndex}-chunk${n}`, followed by `@${viewNumber}` for a canvas registered with a view number. `unregisterSpectrogramCanvas` parses this format to find the right registry slot.
+
+**Several views under one provider each draw the clip.** The registry keeps a clip's canvases per view, under `viewKey(viewNumber)` (`spectrogram-helpers.ts`: the view's number, 0 for canvases registered without one), each view with the `getScrollContainer` of its latest registration. Each view is drawn at the height its canvases registered with and gets its own viewport tiers (on-screen chunks first), measured against its own element: the registration's getter, read when the pass runs, else the first registered view (`usePlaybackControls().getScrollContainers()[0]`). Unregistering one view's canvases leaves the other view's. Two views that register the same clip without view numbers share ids, and the clip draws in one of them only. `twoViews.test.tsx`.
 
 The format's build/parse is single-sourced in `@waveform-playlist/core` (`spectrogramCanvasId.ts`); `extractChunkNumber`/`parseCanvasId`/`computeChunkSampleRange` are thin adapters over core's `parseSpectrogramCanvasId` + `@dawcore/spectrogram`'s `computePaddedFftRange` — don't reintroduce local regex/range math.
 
@@ -81,7 +83,7 @@ Each render of the provider that changes what is drawn (a track's look, a canvas
 
 ## Controls Outside Scroll Container
 
-**Gotcha:** `scrollContainerRef` coordinates do NOT include `controlWidth`. Controls render in a fixed `ControlsColumn` outside the scroll area. Never add `controlWidth` to chunk pixel positions in `getVisibleChunkRange` or viewport calculations.
+**Gotcha:** a view's scroll coordinates (its scrolling element's `scrollLeft` and `clientWidth`) do NOT include `controlWidth`. Controls render in a fixed `ControlsColumn` outside the scroll area. Never add `controlWidth` to chunk pixel positions in `getVisibleChunkRange` or viewport calculations.
 
 ## Settings Modal Form Is a Draft
 

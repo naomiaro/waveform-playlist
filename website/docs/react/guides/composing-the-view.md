@@ -242,10 +242,79 @@ Two roots under one provider draw the same playlist. They share what the provide
 
 Views that share a provider share its zoom. Under `MediaElementProvider` a view at another zoom level is another provider: each provider is independent. Under `WebAudioProvider` with the default Tone.js engine that is not available by adding a provider today: only one such provider should be mounted on a page, because they share one Tone.js transport. Tracked in [#805](https://github.com/naomiaro/waveform-playlist/issues/805).
 
-Two limits of two views under one provider, tracked in [#803](https://github.com/naomiaro/waveform-playlist/issues/803):
+Each view registers its scrolling element with the provider; the library's roots do it themselves. Every registered view:
 
-- Automatic scroll moves only the view that mounted last.
-- A track drawn as a spectrogram is drawn in only one of the two views.
+- follows playback: automatic scroll centres the playhead in each view, in that view's own width;
+- keeps its own place on a zoom: a hovering mouse or pen anchors the view under it, and each other view keeps a selected range that is on screen in it, else the cursor when it is on screen, else its centre in place;
+- draws a spectrogram track, at its own row height.
+
+Removing one view leaves the others following. A view hidden in an `<Activity>` stops following while it is hidden. `usePlaybackControls().getScrollContainers()` returns the registered views' scrolling elements in the order they registered (one view: `getScrollContainers()[0]`); a view shown again after an `<Activity>` hid it goes last.
+
+### A View Built From ui-components
+
+A view drawn with the low-level components of `@waveform-playlist/ui-components` (`WaveformFrame` and the channels) registers its scrolling element itself. Pass `WaveformFrame` a `scrollContainerRef` callback that returns `registerScrollContainer(element)`: the returned function removes the view, and the frame hands it to React, which calls it when the element goes.
+
+```tsx
+import { useCallback, useMemo, useRef } from 'react';
+import { usePlaybackControls } from '@waveform-playlist/browser';
+import { WaveformFrame } from '@waveform-playlist/ui-components';
+
+function MyView({ width, children }: { width: number; children: React.ReactNode }) {
+  const { registerScrollContainer, getViewNumber } = usePlaybackControls();
+  const scrollElementRef = useRef<HTMLDivElement | null>(null);
+
+  // Stable, so React keeps the element attached across renders.
+  const scrollContainerRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      scrollElementRef.current = element;
+      const unregister = registerScrollContainer(element);
+      return () => {
+        unregister?.();
+        scrollElementRef.current = null;
+      };
+    },
+    [registerScrollContainer]
+  );
+
+  // For the spectrogram rows of this view (below).
+  const viewGetters = useMemo(
+    () => ({
+      getViewNumber: () => getViewNumber(scrollElementRef.current),
+      getScrollContainer: () => scrollElementRef.current,
+    }),
+    [getViewNumber]
+  );
+
+  return (
+    <WaveformFrame scrollContainerRef={scrollContainerRef} tracksWidth={width}>
+      {children}
+    </WaveformFrame>
+  );
+}
+```
+
+Keep the callback stable: React detaches and attaches the element again whenever the function changes. The element keeps its place in the list and its number then, but each render removes it and adds it again.
+
+**Spectrogram rows.** Under several views, give each `SpectrogramChannel` of the view two getters: `getViewNumber`, the number the provider gave the view when it first registered (`usePlaybackControls().getViewNumber(element)`: 1, 2, …, never reused), and `getScrollContainer`, the view's scrolling element. The channel reads them when a canvas registers, which happens in the commit that mounts the view, before a value kept in state could reach it: so they read a ref, as `viewGetters` above does. The view number ends the canvas id (`clip-1-ch0-chunk0@2`), so the same clip can be drawn in several views, and the spectrogram provider draws the chunks on screen in that view first.
+
+```tsx
+<SpectrogramChannel
+  index={channel}
+  length={length}
+  waveHeight={80}
+  clipId={clip.id}
+  onCanvasRegister={spectrogram.registerSpectrogramCanvas} // useSpectrogramIntegration()
+  onCanvasUnregister={spectrogram.unregisterSpectrogramCanvas}
+  getViewNumber={viewGetters.getViewNumber}
+  getScrollContainer={viewGetters.getScrollContainer}
+/>
+```
+
+Two views that draw the same clip without view numbers give its canvases the same ids, and its spectrogram is drawn in one of them only.
+
+**Theme colours.** `WaveformRoot` gives its frame the theme's colours; a hand-built `WaveformFrame` takes them as props. Read the provider's theme with styled-components' `useTheme()` and pass `timescaleBackgroundColor={theme.timescaleBackgroundColor}` and `backgroundColor={theme.tracksBackgroundColor}`, or the timescale is drawn on white (in a dark theme too).
+
+The [Multiple Views example](/examples/multiple-views) has a view built this way, with a timescale, spectrogram rows and a playhead, beside a view composed from the browser package's parts.
 
 ## Switching a Part On and Off
 
@@ -310,7 +379,7 @@ The root recognises a part by the type of the element, and so does `<WaveformTra
 - `<WaveformClipHeaders>`, `<WaveformFades>` and `<WaveformRecordingPreview>` are children of `<WaveformTracks>` (a fragment is fine) and draw nothing anywhere else. `<WaveformTracks>` renders no other child.
 - One `<WaveformTracks>` per root, and it must be the root's own child: the root reads the clip headers from it for the row heights.
 - `<WaveformTimescale>`, `<WaveformLoopRegion>`, `<WaveformTrackControls>`, `<WaveformTracks>` and `<WaveformAnnotationBoxes>` throw outside a root ("The timescale must be rendered inside the waveform root"). `<WaveformSelection>` and `<WaveformPlayhead>` draw wherever they are rendered under a provider; they are positioned for the tracks area.
-- Two roots under one provider both draw the playlist, each with its own playhead and selection drag. Automatic scroll follows the root that mounted last.
+- Two roots under one provider both draw the playlist, each with its own playhead and selection drag. Both follow playback (see [Two Views Under One Provider](#two-views-under-one-provider)).
 
 ### Which Provider
 

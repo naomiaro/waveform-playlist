@@ -106,7 +106,7 @@ waveform-playlist/
   - `keyboard.ts` — `KeyboardShortcut` type, `handleKeyboardEvent()` (matches event to shortcut array)
   - `shortcuts.ts` — the built-in key bindings of both editors (`DEFAULT_*_SHORTCUTS`), `bindShortcuts`, `remapBindings`, `remapUndoBindings`, the shortcut map types
   - `clipFades.ts` — `scheduleClipFades(param, schedule)`, `ClipFadeSchedule`: a clip's fade envelope on its gain `AudioParam` for one start of its source (curve types, a start mid-clip, the fade-out at the clip's own end); `scheduleLiveClipFades(param, context, schedule, clipLabel)`: the same for a player on a live context. The offline exports (dawcore's `exportAudio()`, browser's `useExportWav`) call the first; the players (transport's `ClipPlayer`, playout's `ToneTrack`, `MediaElementTrack`) call the second
-  - `spectrogramCanvasId.ts` — the `SpectrogramCanvasRegistration` type (what a spectrogram canvas registers with; declared here once, for ui-components, browser and spectrogram) and `buildSpectrogramCanvasId()`/`parseSpectrogramCanvasId()`: the canonical `${clipId}-ch${channelIndex}-chunk${chunkIndex}` canvas-ID contract, single-sourced here (zero-dependency, already a dependency of every producer/consumer) so `@waveform-playlist/spectrogram`, `@dawcore/spectrogram`, and the `<daw-spectrogram>` element can't drift on the format (#560)
+  - `spectrogramCanvasId.ts` — the `SpectrogramCanvasRegistration` type (what a spectrogram canvas registers with; declared here once, for ui-components, browser and spectrogram) and `buildSpectrogramCanvasId()`/`parseSpectrogramCanvasId()`: the canonical `${clipId}-ch${channelIndex}-chunk${chunkIndex}` canvas-ID contract (with `@${viewNumber}` after it for a canvas of one of several views under one provider), single-sourced here (zero-dependency, already a dependency of every producer/consumer) so `@waveform-playlist/spectrogram`, `@dawcore/spectrogram`, and the `<daw-spectrogram>` element can't drift on the format (#560)
 
 **Important Architectural Decision: Clip Times Are Seconds, Compared on One Grid**
 
@@ -327,8 +327,8 @@ interface AudioClip {
   │   ├── useArrangementEditing.ts      # WebAudioProvider: mixer setters, reorder, undo, redo and setRecordingActive on the arrangement; the take's track (RecordingTrackContext)
   │   ├── useReadyOnce.ts               # WebAudioProvider: isReady, onReady and the ready event once per mount; Play refused before the first ready
   │   ├── useAnnotationState.ts         # the annotationStore prop's list (read, never written), getAnnotations for the loop, preview, the selected annotation and the playing one (two values, one writer each), the three options (state that follows the annotationList prop); AnnotationListProp
-  │   ├── useScrollFollow.ts            # scroll container, automatic scroll, centrePlayhead()
-  │   ├── zoomAnchor.ts                 # useZoomAnchor: a zoom keeps the hovering pointer, else the selection, else the cursor, else the centre in place; the committed zoom for the loop
+  │   ├── useScrollFollow.ts            # the views' scrolling elements (registry, view numbers, their documents), automatic scroll, centrePlayhead()
+  │   ├── zoomAnchor.ts                 # useZoomAnchor: a zoom keeps each view anchored on the hovering pointer, else the selection, else the cursor, else the centre; the committed zoom for the loop
   │   ├── useFrameCallbacks.ts          # frame-callback registry + FrameData
   │   ├── followAnnotations.ts          # annotation step of the animation loop (pure): moves the playing annotation, ends a play of an annotation at its end; never writes the selection
   │   ├── usePlaybackPhase.ts           # the playback phase (stopped / playing / paused), one value per provider: isPlaying derives from it; PlaybackPhaseContext (internal) lets StopButton be available while paused
@@ -372,7 +372,7 @@ interface AudioClip {
   │   ├── WaveformRoot.tsx              # Root of the multitrack view: timeline length, row layout, row selection on press, spectrogram modal
   │   ├── waveformParts.tsx             # The parts by name (exported), the timescale part, sortWaveformParts
   │   ├── partWarnings.ts               # Development-only warnings, once per message: a part rendered where it cannot work, a call with an argument of an older signature
-  │   ├── waveformLayoutContext.ts      # A root's two layout values (extent, rows) read by the parts
+  │   ├── waveformLayoutContext.ts      # A root's two layout values (extent, rows) read by the parts; the view's identity (number and scrolling element, as getters)
   │   ├── TrackRows.tsx                 # Tracks part: memoized rows, clips, recording preview; per-clip markers
   │   ├── TrackControlsColumn.tsx       # Track-controls part: memoized column; renders its children once per track, in a memoized slot with that track's context
   │   ├── trackContext.ts               # The per-track context of the controls part: useTrack(), TrackContextValue; internal shared and slot-wiring contexts
@@ -392,7 +392,7 @@ interface AudioClip {
   │   ├── AnnotationBoxes.tsx           # The row of boxes it draws (internal; values as props)
   │   ├── AnnotationList.tsx            # The annotation text list (both providers); not a part of a root
   │   ├── MediaElementWaveformRoot.tsx  # Root of the MediaElement view: one row, as long as the audio
-  │   ├── waveformFrame.tsx             # What both roots share (internal): parts by place, scrolling frame, layout values, selection drag
+  │   ├── waveformFrame.tsx             # What both roots share (internal): parts by place, scrolling frame (registered with the provider), layout values, selection drag
   │   ├── WaveformViewOptions.tsx       # View options (row height, bar style, playhead width): the context the roots resolve them from
   │   ├── endlessTimeline.tsx           # The multitrack root's endless part (internal): the reach store, useEndlessTimeline, EndlessTimelineTracker (playhead, annotations' end)
   │   ├── MediaElementWaveform.tsx      # Ready-made composition for the MediaElement provider
@@ -1031,8 +1031,9 @@ export interface PlaybackControlsContextValue {
   setSelection: (start: number, end: number) => void;
   setTimeFormat: (format: TimeFormat) => void;
   setAutomaticScroll: (enabled: boolean) => void;
-  setScrollContainer: (element: HTMLDivElement | null) => void;
-  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
+  getScrollContainers: () => readonly HTMLElement[];  // every view's scrolling element, in registration order
+  registerScrollContainer: (element: HTMLElement | null) => (() => void) | undefined; // a ref callback; returns the removal
+  getViewNumber: (element: HTMLElement | null) => number | undefined; // the provider's number for a view
   setContinuousPlay: (enabled: boolean) => void;
   setAnnotationsEditable: (enabled: boolean) => void;
   setLinkEndpoints: (enabled: boolean) => void;

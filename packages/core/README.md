@@ -14,7 +14,7 @@ Used by nearly every `@waveform-playlist/*` and `@dawcore/*` package (`engine`, 
 - **Musical time** — PPQN tick math, bar/beat conversion, time-signature meter detection, grid snapping
 - **Keyboard shortcuts** — a framework-agnostic shortcut matcher shared by the React and Web Components layers
 - **Annotation store** — `createAnnotationStore`, the one owner of a list of annotations that both React providers take as `annotationStore`: `set` / `update` apply at once, `rename(from, to)` gives an annotation a new id and tells subscribers it was a rename (so the selection follows it), every list is put in time order and checked for finite times, unique ids, one kind (all tick-based or all seconds-based), no annotation ending before it starts and no overlap (a `TypeError` otherwise; `updateAnnotationsIfValid` returns the rule broken instead of throwing; check data where you load it, with `annotationEntryProblem`, before it reaches the store), and an optional `beforeChange` rule can accept, refuse or adjust each change
-- **Spectrogram canvas-ID contract** — canonical build/parse helpers for the `${clipId}-ch${n}-chunk${m}` canvas ID format shared by the worker pool and rendering layers
+- **Spectrogram canvas-ID contract** — canonical build/parse helpers for the `${clipId}-ch${n}-chunk${m}` canvas ID format (with `@${viewNumber}` after it for a canvas of one of several views under one provider) shared by the worker pool and rendering layers
 - **HTTP range support probing** — detect whether an audio host supports byte-range seeking
 
 ## Installation
@@ -56,6 +56,13 @@ const id = buildSpectrogramCanvasId({ clipId: 'clip-1', channelIndex: 0, chunkIn
 
 parseSpectrogramCanvasId(id);
 // { clipId: 'clip-1', channelIndex: 0, chunkIndex: 3 }
+
+// A canvas of the second view under one provider
+buildSpectrogramCanvasId({ clipId: 'clip-1', channelIndex: 0, chunkIndex: 3, viewNumber: 2 });
+// "clip-1-ch0-chunk3@2" (a viewNumber that is not a whole number of 1 or more throws a TypeError)
+
+parseSpectrogramCanvasId('clip-1-ch0-chunk3@2');
+// { clipId: 'clip-1', channelIndex: 0, chunkIndex: 3, viewNumber: 2 }
 ```
 
 ## API

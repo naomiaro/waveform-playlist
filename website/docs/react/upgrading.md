@@ -1272,7 +1272,7 @@ Under either provider:
 | `useActiveAnnotation()` | `activeAnnotationId` |
 | `useAnnotations()` | `annotations` |
 | `useAnnotationOptions()` | `editable`, `linkEndpoints`, `continuousPlay` |
-| `usePlaybackControls()` | `play`, `pause`, `stop`, `seekTo`, `setSelection`, `setTimeFormat`, `setAutomaticScroll`, `setScrollContainer`, `scrollContainerRef`, `setContinuousPlay`, `setAnnotationsEditable`, `setLinkEndpoints`, `annotationPreview`, `annotationStore`, `setActiveAnnotationId`, `playAnnotation` |
+| `usePlaybackControls()` | `play`, `pause`, `stop`, `seekTo`, `setSelection`, `setTimeFormat`, `setAutomaticScroll`, `getScrollContainers`, `registerScrollContainer`, `getViewNumber`, `setContinuousPlay`, `setAnnotationsEditable`, `setLinkEndpoints`, `annotationPreview`, `annotationStore`, `setActiveAnnotationId`, `playAnnotation` |
 | `usePlaybackRefs()` | `currentTimeRef`, `visualTimeRef`, `registerFrameCallback`, `unregisterFrameCallback` |
 | `useAudioSettings()` | `sampleRate`, `mono` (always `false` under `MediaElementProvider`) |
 | `useDisplaySettings()` | `timeFormat`, `isAutomaticScroll` |
@@ -1319,8 +1319,8 @@ From `usePlaylistControls()`:
 | `setSelection` | `usePlaybackControls()` |
 | `setTimeFormat` | `usePlaybackControls()` |
 | `setAutomaticScroll` | `usePlaybackControls()` |
-| `setScrollContainer` | `usePlaybackControls()` |
-| `scrollContainerRef` | `usePlaybackControls()` |
+| `setScrollContainer` | removed: `usePlaybackControls().registerScrollContainer` ([the scroll entry](#every-view-under-a-provider-follows-playback-scrollcontainerref-and-setscrollcontainer-are-replaced-by-getscrollcontainers-and-registerscrollcontainer)) |
+| `scrollContainerRef` | removed: `usePlaybackControls().getScrollContainers()` ([the scroll entry](#every-view-under-a-provider-follows-playback-scrollcontainerref-and-setscrollcontainer-are-replaced-by-getscrollcontainers-and-registerscrollcontainer)) |
 | `setContinuousPlay` | `usePlaybackControls()` |
 | `setAnnotations` | removed: `usePlaybackControls().annotationStore` ([the annotation store](#setannotations-is-removed-write-through-the-annotation-store)) |
 | `annotationPreview` | `usePlaybackControls()` |
@@ -1378,8 +1378,8 @@ From `useMediaElementControls()`:
 | `annotationPreview` | `usePlaybackControls()` |
 | `setActiveAnnotationId` | `usePlaybackControls()` |
 | `setAutomaticScroll` | `usePlaybackControls()` |
-| `setScrollContainer` | `usePlaybackControls()` |
-| `scrollContainerRef` | `usePlaybackControls()` |
+| `setScrollContainer` | removed: `usePlaybackControls().registerScrollContainer` ([the scroll entry](#every-view-under-a-provider-follows-playback-scrollcontainerref-and-setscrollcontainer-are-replaced-by-getscrollcontainers-and-registerscrollcontainer)) |
+| `scrollContainerRef` | removed: `usePlaybackControls().getScrollContainers()` ([the scroll entry](#every-view-under-a-provider-follows-playback-scrollcontainerref-and-setscrollcontainer-are-replaced-by-getscrollcontainers-and-registerscrollcontainer)) |
 | `setPlaybackRate` | `usePlaybackRate()` |
 
 From `useMediaElementData()`:
@@ -1541,7 +1541,7 @@ Under either provider: `PlayPauseButton`, `StopButton`, `RewindButton`, `FastFor
 - **A shared hook outside any provider.** Before: "useIsPlaying must be used within WebAudioProvider". Now: "useIsPlaying must be used within WebAudioProvider or MediaElementProvider". A hook that only one provider serves names that provider.
 - **`MediaElementProvider` has a time format.** Before: none. Now: `useDisplaySettings().timeFormat` and `usePlaybackControls().setTimeFormat`, default `'hh:mm:ss.uuu'`, read by `AudioPosition` and `TimeFormatSelect`.
 - **`KeyboardShortcuts` and `usePlaybackShortcuts()` are `WebAudioProvider` only**, before and now: both throw under `MediaElementProvider`, also when that provider is nested inside a `WebAudioProvider` (before, the hook then drove the outer playlist) (now with "usePlaybackShortcuts needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it"). `usePlaybackShortcuts()` listens on the window, and what keys do for the single-track player is not decided ([#723](https://github.com/naomiaro/waveform-playlist/issues/723), [#730](https://github.com/naomiaro/waveform-playlist/issues/730)). `useKeyboardShortcuts()` reads no context, and `useAnnotationKeyboardControls()` does not throw there, so your own component can call either under `MediaElementProvider`.
-- **`useAnnotationKeyboardControls()` under `MediaElementProvider` reads `samplesPerPixel` and `sampleRate` from the provider.** Before: under that provider the hook scrolled to the active annotation only when `scrollContainerRef`, `samplesPerPixel` and `sampleRate` were all passed as options. Now: with a `scrollContainerRef` and without the other two it reads them from the provider and scrolls into view the annotation an arrow key, Home or End selects (under either provider, the hook no longer scrolls when the selected annotation changes for another reason, such as a click; #824). An option that is passed still wins. Inside nested providers it reads the nearest one.
+- **`useAnnotationKeyboardControls()` under `MediaElementProvider` reads `samplesPerPixel` and `sampleRate` from the provider.** Before: under that provider the hook scrolled to the active annotation only when `scrollContainerRef`, `samplesPerPixel` and `sampleRate` were all passed as options. Now: with a `scrollContainerRef` (now `getScrollContainers`: [its entry](#useannotationkeyboardcontrols-scrollcontainerref-is-replaced-by-getscrollcontainers-and-a-navigation-key-scrolls-every-view)) and without the other two it reads them from the provider and scrolls into view the annotation an arrow key, Home or End selects (under either provider, the hook no longer scrolls when the selected annotation changes for another reason, such as a click; #824). An option that is passed still wins. Inside nested providers it reads the nearest one.
 - **`useClipDragHandlers()` and `useClipSplitting()` need `WebAudioProvider`**: they work on its arrangement and throw under `MediaElementProvider`.
 
 ### What to check after the replacement of the MediaElement hooks
@@ -1949,7 +1949,7 @@ The root recognises a part by the type of the element, and so does `<WaveformTra
 - `<WaveformLoopRegion>`, `<WaveformTrackControls>` and `<WaveformRecordingPreview>` need `WebAudioProvider` (`<WaveformAnnotationBoxes>` works under either). Under `MediaElementProvider` the loop region throws (`useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it`); the track controls draw nothing as a child of the root, and throw the same kind of message when they are wrapped in a component and so rendered among the tracks; the recording preview throws once a take runs into the player's track.
 - `<WaveformTimescale>`, `<WaveformTracks>`, `<WaveformLoopRegion>`, `<WaveformTrackControls>` and `<WaveformAnnotationBoxes>` throw outside a root (`The timescale must be rendered inside the waveform root`). `<WaveformSelection>` and `<WaveformPlayhead>` draw wherever they are rendered under a provider; they are positioned for the tracks area.
 - Switching a part on and off: write `{flag ? <Part /> : null}` (or `flag && <Part />`). The parts after it then keep their state. A list whose length changes (`parts.filter(Boolean)`) remounts the parts after the one that went, unless they have keys.
-- Two roots under one provider both draw the playlist, each with its own playhead and selection drag; automatic scroll follows the root that mounted last.
+- Two roots under one provider both draw the playlist, each with its own playhead and selection drag; both follow playback, and a zoom keeps each anchored on its own ([the scroll entry](#every-view-under-a-provider-follows-playback-scrollcontainerref-and-setscrollcontainer-are-replaced-by-getscrollcontainers-and-registerscrollcontainer)).
 
 In development a part that is not where it can work says so once in the console (`[waveform-playlist] <WaveformTimescale> is drawn among the tracks…`). It does not throw.
 
@@ -2756,7 +2756,7 @@ Outside a root `useWaveformViewInfo()` returns its defaults, not the options of 
 | `Channel` of `@waveform-playlist/ui-components` used directly, with `barWidth + barGap` less than 1 | as in the "less than 1" row above | steps one pixel from bar to bar, without a warning |
 | The height of the timescale strip | 30 px | 30 px, or the `height` of the first `<WaveformTimescale>`. A `height` that is not a positive number: 30 is drawn, with one warning in development |
 | The background of the area a spectrogram is drawn in (what shows until the spectrogram has been drawn, and where a part of it is not mounted; a drawn spectrogram is opaque and covers it) | a fixed `#000` | the theme's `spectrogramBackgroundColor`, `#000` in both default themes and without the key. `SpectrogramChannel` of `@waveform-playlist/ui-components` reads it too. The key is optional in `WaveformTheme`, so a complete theme object of yours still compiles |
-| Two views under one provider | the same row height, bar style and playhead width in both (the provider's) | each root draws with the `<WaveformViewOptions>` above it, so the two may differ in row height, bar style and playhead width. They share the provider's zoom, selection and playback, as before. A view at another zoom level: under `MediaElementProvider`, another provider (each is independent); under `WebAudioProvider` with the default Tone.js engine it is not available by adding a provider, because only one such provider should be mounted on a page (they share one Tone.js transport), tracked in [#805](https://github.com/naomiaro/waveform-playlist/issues/805). Two limits of two views under one provider, tracked in [#803](https://github.com/naomiaro/waveform-playlist/issues/803): automatic scroll moves only the view that mounted last, and a spectrogram track is drawn in only one of the two views |
+| Two views under one provider | the same row height, bar style and playhead width in both (the provider's) | each root draws with the `<WaveformViewOptions>` above it, so the two may differ in row height, bar style and playhead width. They share the provider's zoom, selection and playback, as before. A view at another zoom level: under `MediaElementProvider`, another provider (each is independent); under `WebAudioProvider` with the default Tone.js engine it is not available by adding a provider, because only one such provider should be mounted on a page (they share one Tone.js transport), tracked in [#805](https://github.com/naomiaro/waveform-playlist/issues/805). Both views follow playback, a zoom keeps each anchored on its own, and a spectrogram track draws in both ([the scroll entry](#every-view-under-a-provider-follows-playback-scrollcontainerref-and-setscrollcontainer-are-replaced-by-getscrollcontainers-and-registerscrollcontainer)) |
 | A `<WaveformViewOptions>` nested in another, with a prop left out (or `null`) | (new) | inherits the value from the one above. A nested one therefore cannot return an option to its default or to its derived value: with `progressBarWidth={7}` outside and `barWidth={4}` inside the playhead stays 7 px wide. Write the value |
 | A `<WaveformViewOptions>` among the children of a root | (new) | does nothing for that root, which reads the options above itself; the parts inside it are not recognised (they count as wrapped in a component). One warning in development. Put it around the root |
 | A change of `progressBarWidth` alone | changed the value of `useAudioSettings()`: every reader of that hook rendered | changes the value of `useWaveformViewInfo()` in the views below: every reader of it in such a view renders (each track, each channel, the timescale, the tracks part, the default playhead). No waveform canvas is drawn again |
@@ -3138,7 +3138,7 @@ const [snapTo, setSnapTo] = useState<BeatsAndBarsSnapTo>('beat');
 
 **Find:** `SpectrogramCanvasRegistration` in an import from `@waveform-playlist/browser` or `@waveform-playlist/ui-components`; `TrackMenuItem` in an import from `@waveform-playlist/spectrogram`.
 
-**Replace with:** `SpectrogramCanvasRegistration` from `@waveform-playlist/core`; `TrackMenuItem` from `@waveform-playlist/ui-components`. Both types have the fields they had, except `TrackMenuItem.label`, which was never drawn and is removed (see [props and components the packages did not use](#props-and-components-the-packages-did-not-use-are-removed)). `SpectrogramCanvasRegistration` also gains two optional fields, `offsetSamples` and `durationSamples`: the range of the audio the canvas is drawn for (omitted: the clip's own).
+**Replace with:** `SpectrogramCanvasRegistration` from `@waveform-playlist/core`; `TrackMenuItem` from `@waveform-playlist/ui-components`. Both types have the fields they had, except `TrackMenuItem.label`, which was never drawn and is removed (see [props and components the packages did not use](#props-and-components-the-packages-did-not-use-are-removed)). `SpectrogramCanvasRegistration` also gains four optional fields: `offsetSamples` and `durationSamples`, the range of the audio the canvas is drawn for (omitted: the clip's own), and `viewNumber` and `getScrollContainer`, the view the canvas is drawn in when several views share a provider (omitted: the one view; the canvas id then ends `@${viewNumber}`).
 
 **Find:** `TrackControlsContext`, `useTrackControls`.
 
@@ -5755,7 +5755,7 @@ A value finer than the waveform data (below its `scale`, the samples per pixel t
 
 **Package:** `@waveform-playlist/browser` (both providers).
 
-When the zoom level changes (`zoomIn()` / `zoomOut()` of `useEditorControls()`, the MediaElement provider's `samplesPerPixel` prop), the view keeps one point in place, as far as the scroll range allows. Before, `WebAudioProvider` kept the centre of the view (except on an empty timeline, below); the MediaElement player could not change its zoom until this release. The point is the first of:
+When the zoom level changes (`zoomIn()` / `zoomOut()` of `useEditorControls()`, the MediaElement provider's `samplesPerPixel` prop), the view keeps one point in place, as far as the scroll range allows. Before, `WebAudioProvider` kept the centre of the view (except on an empty timeline, below); the MediaElement player could not change its zoom until this release. With several views under one provider, each view keeps its own point (a hovering pointer counts only for the view under it). The point is the first of:
 
 1. **The time under a mouse or pen hovering over the timeline** (the tracks or the ruler), hit-tested at the zoom: an element drawn above the timeline (a toolbar, a popover) is not the timeline. A touch does not hover: after a tap this step is passed over.
 2. **A selected range that is on screen** and does not fill the view: its centre, or the centre of its visible part when its centre is off screen. A point selection (after a click) is not a range.
@@ -6167,3 +6167,107 @@ The colours of the playing look are two optional theme keys, which no built-in t
 **Not changed, and different in the web components on purpose:** a click on an annotation plays it in React; in `<daw-editor>` it selects the annotation and moves the cursor to its start without playing.
 
 **Also new:** `createAnnotationLookup()` and the type `AnnotationLookup` are exported from `@waveform-playlist/core`: the per-frame lookup both providers and `<daw-editor>` find the playing annotation with (`atTime(annotations, time)`, `byId(annotations, id)`), for a playback loop of your own.
+
+## Every view under a provider follows playback; `scrollContainerRef` and `setScrollContainer` are replaced by `getScrollContainers` and `registerScrollContainer`
+
+**Package:** `@waveform-playlist/browser` (both providers).
+
+In the last release the provider kept one scrolling element: `scrollContainerRef` held it and `setScrollContainer(element)` set it (fields of `usePlaylistControls()` and `useMediaElementControls()`; the [one set of hooks](#one-set-of-hooks-and-controls-for-both-providers) entry replaces those hooks). Each view set its element when it attached and `null` when it detached, so with two views under one provider automatic scroll and the zoom adjustment moved only the view that attached last, and no view once that one was removed. Now every view registers its scrolling element, and the provider keeps them all:
+
+- **Automatic scroll centres the playhead in every view**, each in its own width.
+- **A zoom keeps each view anchored on its own** (the order is in [the zoom entry](#a-zoom-change-keeps-the-pointer-the-selection-the-cursor-or-the-centre-in-place)): a hovering mouse or pen anchors the view under it, and each other view keeps a selected range that is on screen in it, else the cursor when it is on screen, else its centre in place.
+- **Removing one view leaves the others following.** A view hidden in an `<Activity>` is out of the list while it is hidden, so it does not follow, and goes last when it is shown again, with the number it had.
+- **A spectrogram track draws in every view**, each at its own row height.
+
+`usePlaybackControls()` has three functions in place of the two fields. Each keeps its identity, and a view joining or leaving does not change the value of `usePlaybackControls()`: read the list when you need it, as `scrollContainerRef.current` was read.
+
+| Function | What it does |
+| --- | --- |
+| `getScrollContainers(): readonly HTMLElement[]` | the scrolling element of every registered view, in the order they registered. A frozen array, the same one until a view joins or leaves. One view: `getScrollContainers()[0]` |
+| `registerScrollContainer(element: HTMLElement \| null): (() => void) \| undefined` | a React 19 ref callback: adds the element and returns its removal; `null` returns `undefined`. The library's views call it themselves |
+| `getViewNumber(element: HTMLElement \| null): number \| undefined` | the number the provider gave the element when it first registered (1, 2, …; never reused, kept for the element's life, so an `<Activity>` reveal keeps it); `undefined` for `null` and for an element never registered |
+
+A removal takes the element out of the list at once; the provider finishes it a microtask later, and an element registered again before then (a ref callback that is a new function on each render, StrictMode) keeps its place.
+
+In plain JavaScript a leftover `scrollContainerRef.current` throws (`scrollContainerRef` is `undefined`), and so does a call of `setScrollContainer`. TypeScript reports both.
+
+**Find:**
+
+```bash
+grep -rnwE 'scrollContainerRef|setScrollContainer' src
+```
+
+The pattern also finds `WaveformFrame`'s `scrollContainerRef` prop (below), the option of `useAnnotationKeyboardControls` ([next entry](#useannotationkeyboardcontrols-scrollcontainerref-is-replaced-by-getscrollcontainers-and-a-navigation-key-scrolls-every-view)) and any ref of your own with that name.
+
+**Replace with:**
+
+Code that read the one view's element reads the first registered one:
+
+```tsx
+// Before
+const { scrollContainerRef } = usePlaylistControls();
+const width = scrollContainerRef.current?.clientWidth ?? 0;
+
+// After: one view
+const { getScrollContainers } = usePlaybackControls();
+const width = getScrollContainers()[0]?.clientWidth ?? 0;
+```
+
+With several views, go through `getScrollContainers()`.
+
+A view of your own built from `WaveformFrame` of `@waveform-playlist/ui-components` registers its element; `registerScrollContainer` is a ref callback, and `WaveformFrame` hands the removal it returns to React:
+
+```tsx
+// Before
+const { setScrollContainer } = usePlaylistControls();
+<WaveformFrame scrollContainerRef={setScrollContainer} tracksWidth={width}>
+  {rows}
+</WaveformFrame>
+
+// After
+const { registerScrollContainer } = usePlaybackControls();
+<WaveformFrame scrollContainerRef={registerScrollContainer} tracksWidth={width}>
+  {rows}
+</WaveformFrame>
+```
+
+A view that also needs its element (for its spectrogram rows, for example) passes a stable callback that keeps the element and returns `registerScrollContainer(element)`: see [A View Built From ui-components](/docs/react/guides/composing-the-view#a-view-built-from-ui-components). `WaveformFrame`'s `scrollContainerRef` may now return a cleanup, which the frame passes to React; a callback that returns nothing is called with `null` on detach, as before.
+
+Code that called `setScrollContainer(null)` to stop the following of a view calls the function `registerScrollContainer` returned for that element.
+
+## `useAnnotationKeyboardControls`: `scrollContainerRef` is replaced by `getScrollContainers`, and a navigation key scrolls every view
+
+**Package:** `@waveform-playlist/browser`.
+
+The option `scrollContainerRef` (a ref to one scrolling element) is replaced by `getScrollContainers?: () => readonly (HTMLElement | null)[]`. A navigation key (an arrow key, Home, End), a call of the returned `selectPrevious`, `selectNext`, `selectFirst` or `selectLast`, and a call of the returned `scrollToAnnotation(id)` centre the annotation, as far as the scroll range allows, in each view where it is not fully in view. `null` entries are skipped. The function is called when the hook scrolls, and the latest one passed is the one called, so an inline function rebuilds nothing. `<KeyboardShortcuts annotations>` passes the provider's `usePlaybackControls().getScrollContainers`.
+
+A leftover `scrollContainerRef` option is ignored, and nothing scrolls. TypeScript reports it in an object literal.
+
+**Find:** the `scrollContainerRef` option in calls of `useAnnotationKeyboardControls(`. The pattern of [the previous entry](#every-view-under-a-provider-follows-playback-scrollcontainerref-and-setscrollcontainer-are-replaced-by-getscrollcontainers-and-registerscrollcontainer) lists it among its hits.
+
+**Replace with:**
+
+```tsx
+// Before: scrollContainerRef from usePlaylistControls() or useMediaElementControls()
+useAnnotationKeyboardControls({
+  store: annotationStore,
+  activeAnnotationId,
+  onActiveAnnotationChange: setActiveAnnotationId,
+  duration,
+  linkEndpoints,
+  scrollContainerRef,
+});
+
+// After
+const { getScrollContainers } = usePlaybackControls();
+useAnnotationKeyboardControls({
+  store: annotationStore,
+  activeAnnotationId,
+  onActiveAnnotationChange: setActiveAnnotationId,
+  duration,
+  linkEndpoints,
+  getScrollContainers,
+});
+```
+
+A ref of your own to one element becomes a function that returns it: `getScrollContainers: () => [myRef.current]`.
