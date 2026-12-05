@@ -162,12 +162,11 @@ export class DawPlayerElement extends LitElement {
     // aborted, #848): fetch them again.
     if (rebuilt && this.peaksSrc && !this._peaksSettled) void this._loadPeaks();
     if (rebuilt && this.src) {
+      // The fresh engine is at 0, and _loadSource puts the playhead there.
+      // NOTE: _loadSource re-arms daw-ready, so consumers see a second
+      // daw-ready after a reparent (it IS a new load cycle; position/metadata
+      // reset).
       this._loadSource();
-      // The fresh engine is at 0 but the playhead kept its imperatively-set
-      // px from before the reparent — snap it back so they agree. NOTE:
-      // _loadSource re-arms daw-ready, so consumers see a second daw-ready
-      // after a reparent (it IS a new load cycle; position/metadata reset).
-      this._playhead?.setPosition(0);
     }
   }
 
@@ -305,9 +304,11 @@ export class DawPlayerElement extends LitElement {
     const track = this._engine.setSource({ source: this.src });
     this._trackId = track.id;
     this._engine.setPlaybackRate(this._playbackRate);
+    // The new audio starts at 0. Not _updatePlayhead(): the new duration is
+    // not known until its metadata arrives.
+    this._playhead?.setPosition(0);
     if (wasActive) {
       this._anim.stop();
-      this._updatePlayhead();
       this._dispatch('daw-stop');
     }
   }

@@ -223,6 +223,63 @@ describe('DawPlayerElement — playback wiring', () => {
     }
   );
 
+  it('a new src while playing ends the frame loop: no daw-timeupdate after it (#726)', async () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi
+      .spyOn(globalThis, 'requestAnimationFrame')
+      .mockImplementation((cb: FrameRequestCallback) => {
+        frames.push(cb);
+        return frames.length;
+      });
+    try {
+      const el = loaded();
+      await el.updateComplete;
+      const audio = el.audioElement! as unknown as MockAudio;
+      el.play();
+      audio.dispatchEvent(new Event('play'));
+      const updates = vi.fn();
+      el.addEventListener('daw-timeupdate', updates);
+      el.src = 'other.mp3';
+      await el.updateComplete;
+      frames.at(-1)?.(0);
+      expect(updates).not.toHaveBeenCalled();
+    } finally {
+      raf.mockRestore();
+    }
+  });
+
+  it.each([
+    ['playing', 'play'],
+    ['paused', 'pause'],
+    ['stopped after a seek', 'seek'],
+  ])('a new src while %s puts the playhead at 0', async (_label, how) => {
+    const el = loaded();
+    await el.updateComplete;
+    const audio = el.audioElement! as unknown as MockAudio;
+    if (how === 'seek') {
+      el.seekTo(30);
+    } else {
+      el.play();
+      audio.dispatchEvent(new Event('play'));
+      audio.currentTime = 30;
+      if (how === 'pause') {
+        el.pause();
+        audio.dispatchEvent(new Event('pause'));
+      }
+    }
+    // A real load() empties the length until the new metadata arrives.
+    const load = audio.load.bind(audio);
+    audio.load = () => {
+      load();
+      audio.duration = NaN;
+    };
+    const playhead = el.shadowRoot!.querySelector('daw-playhead')!;
+    const setPosition = vi.spyOn(playhead, 'setPosition');
+    el.src = 'other.mp3';
+    await el.updateComplete;
+    expect(setPosition).toHaveBeenLastCalledWith(0);
+  });
+
   it('the first src, and a new src after stop(), send no daw-stop (#726)', async () => {
     const el = makePlayer();
     const stops = vi.fn();
