@@ -406,12 +406,10 @@ export class DawPlayerElement extends LitElement {
     // A player that was playing or paused stops with its engine, as any
     // other stop: `daw-stop`, as `<daw-editor>` sends when it is removed or
     // moved (#726). Its own listeners and the transport controls, which
-    // listen on it, hear it; a reconnect starts stopped, at 0. The engine is
-    // stopped before it goes: a disposed MediaElementPlayout keeps reporting
-    // the isPlaying it had, and the listeners read it.
+    // listen on it, hear it; a reconnect starts stopped, at 0. A disposed
+    // engine reports not playing, so the listeners read the player stopped.
     const wasActive = this._playedSinceStop;
     this._playedSinceStop = false;
-    this._engine.stop();
     this._engine.dispose();
     this._engineDisposed = true;
     // The peaks fetch in flight is aborted; a reconnect fetches again.
