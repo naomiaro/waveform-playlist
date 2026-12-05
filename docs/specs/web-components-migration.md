@@ -1659,7 +1659,7 @@ A detached element does not enter by itself when the id becomes free: remove it 
 | The page… | Result |
 |---|---|
 | parses or appends a `<daw-annotation>` inside a track | It enters the store from its declaration, in time order; refused (detached, one warning) when another element of the track holds its id, or when it would break a rule of the list (another kind, an overlap, an end before its start) |
-| sets `start` / `end` / `startTick` / `endTick` on a live element, as an attribute or a property | A request: the annotation changes; a property set writes no attribute. A set whose result breaks a rule of the list changes nothing, with a warning. In an editor the seconds of a tick-based annotation are derived from its ticks, so a set of them is refused with a warning |
+| sets `start` / `end` / `startTick` / `endTick` on a live element, as an attribute or a property | A request, judged with the page's other sets when the current script finishes or at the next read: the annotation changes; a property set writes no attribute. When the sets together break a rule, each element's are judged in document order (again after a pass that let one land), and those that still break it change nothing, with a warning. In an editor the seconds of a tick-based annotation are derived from its ticks, so a set of them is refused with a warning (judged with the element's tick sets) |
 | changes a live element's text or `id` | A request: the text becomes the annotation's `lines`; an `id` change re-keys the annotation, and several re-keys of one task are judged together |
 | removes a live element | Its annotation leaves the store (a pending or detached element changes no store) |
 | moves a live element within its track | Nothing |

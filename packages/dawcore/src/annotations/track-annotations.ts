@@ -7,7 +7,11 @@
  * The design: `packages/dawcore/notes/elements.md`, "Element Types", the entry "The
  * track owns its annotations".
  */
-import { annotationProblemMessage, updateAnnotationsIfValid } from '@waveform-playlist/core';
+import {
+  annotationProblemMessage,
+  isTickBasedAnnotation,
+  updateAnnotationsIfValid,
+} from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationProblem, AnnotationStore } from '@waveform-playlist/core';
 import type { Carried } from './reconcile';
 import { mayStillBeParsing } from './parsing';
@@ -41,6 +45,26 @@ export function trackOwner(track: Element): TrackAnnotations {
 export function warnRefusedWrite(problem: AnnotationProblem): void {
   console.warn('[dawcore] ' + annotationProblemMessage(problem) + ' The change is refused.');
 }
+/**
+ * A page set on an element that is in no track and waits with a removal stash:
+ * the stash takes it too, so the element enters again with what the page holds
+ * (its declaration took the set as well).
+ */
+export function requestOnStash(el: Element, change: AnnotationRequest): void {
+  const stash = stashOf(el);
+  if (!stash) return;
+  const data = applyRequest(stash.carried.data, change);
+  keepStash(stash.owner, el, { ...stash.carried, data }, stash.text);
+}
+
+/** Elements already warned that their seconds follow their ticks in an editor. */
+const warnedDerivedSeconds = new WeakSet<Element>();
+
+/** A track an editor draws: there a tick-based annotation's seconds follow its ticks. */
+interface DrawnTrack extends HTMLElement {
+  _isDrawnByEditor?: boolean;
+}
+
 export class TrackAnnotations extends TrackFlush {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private viewSource: readonly AnnotationData[] | null = null;
@@ -195,12 +219,12 @@ export class TrackAnnotations extends TrackFlush {
    * The pending requests (#960): all at once when the list they give follows
    * the rules; otherwise one element at a time in document order, each judged
    * against the list as it stands, and a refused one changes nothing and warns.
-   * A request whose element left before the flush goes where the element went:
-   * the track it moved into, or the removal stash it waits with (judged when it
-   * enters again).
+   * A request whose element moved into another track went with it (`linkedData`);
+   * one whose element left into its removal stash changes the stash (judged when
+   * it enters again).
    */
-  private applyPendingRequests(): void {
-    if (this.flushing || this.pendingRequests.size === 0) return;
+  private applyPendingRequests(force = false): void {
+    if ((this.flushing && !force) || this.pendingRequests.size === 0) return;
     const order = new Map(Array.from(this.host.children, (child, i) => [child as Element, i]));
     const rank = (el: Element) => order.get(el) ?? Number.MAX_SAFE_INTEGER;
     const entries = [...this.pendingRequests].sort(([a], [b]) => rank(a) - rank(b));
@@ -208,8 +232,8 @@ export class TrackAnnotations extends TrackFlush {
     const requests: PendingRequest[] = [];
     for (const [el, change] of entries) {
       const id = linkOwners.get(el) === this ? this.links.idOf(el) : undefined;
-      if (id === undefined) this.forwardRequest(el, change);
-      else requests.push({ id, change });
+      if (id === undefined) this.stashRequest(el, change);
+      else requests.push({ id, change: this.withoutDerivedSeconds(el, id, change) });
     }
     if (requests.length === 0) return;
     const current = this.store.getAnnotations();
@@ -232,17 +256,42 @@ export class TrackAnnotations extends TrackFlush {
     if (next !== current && updateAnnotationsIfValid(this.store, () => next) === null) noteChange();
   }
 
-  /** A pending request whose element is no longer linked here. */
-  private forwardRequest(el: Element, change: AnnotationRequest): void {
-    const owner = linkOwners.get(el);
-    if (owner && owner !== this) {
-      owner.request(el, change);
-      return;
+  /**
+   * A pending request whose element is no longer linked here. One that moved into
+   * another track took its pending sets with it (`linkedData`), so only a removal
+   * stash this track keeps takes the request.
+   */
+  private stashRequest(el: Element, change: AnnotationRequest): void {
+    if (stashOf(el)?.owner === this) requestOnStash(el, change);
+  }
+
+  /**
+   * In an editor the seconds of a tick-based annotation follow its ticks: the
+   * request's `start`/`end` are dropped, with one warning per element, when the
+   * annotation is tick-based once the whole request is applied (judged here, at
+   * the flush, so the order of the element's sets does not matter).
+   */
+  private withoutDerivedSeconds(
+    el: Element,
+    id: string,
+    change: AnnotationRequest
+  ): AnnotationRequest {
+    if (change.start === undefined && change.end === undefined) return change;
+    if ((this.host as DrawnTrack)._isDrawnByEditor !== true) return change;
+    const held = this.store.getAnnotations().find((a) => a.id === id);
+    if (!held || !isTickBasedAnnotation(applyRequest(held, change))) return change;
+    if (!warnedDerivedSeconds.has(el)) {
+      warnedDerivedSeconds.add(el);
+      console.warn(
+        '[dawcore] daw-annotation "' +
+          id +
+          '": start/end of a tick-based annotation are derived from start-tick/end-tick in an editor — set startTick/endTick'
+      );
     }
-    const stash = stashOf(el);
-    if (stash?.owner !== this) return;
-    const data = applyRequest(stash.carried.data, change);
-    keepStash(this, el, { ...stash.carried, data }, stash.text);
+    const ticks: AnnotationRequest = { ...change };
+    delete ticks.start;
+    delete ticks.end;
+    return ticks;
   }
 
   /**
@@ -257,6 +306,9 @@ export class TrackAnnotations extends TrackFlush {
     onRefused: (problem: AnnotationProblem) => void = warnRefusedWrite
   ): AnnotationProblem | null {
     this.flush();
+    // Inside a flush (a drag cancelled by a removal or a rename) the page's pending
+    // sets land first here too, as they do before an Escape: the write lands last.
+    if (this.flushing) this.applyPendingRequests(true);
     const problem = updateAnnotationsIfValid(this.store, fn);
     if (problem) onRefused(problem);
     return problem;

@@ -523,6 +523,33 @@ describe('AnnotationDragHandler', () => {
     expect(t.track.annotations).toEqual([{ id: 'a', start: 1, end: 3, lines: ['A'] }]);
   });
 
+  it('a page set during a drag is put back by the cancel whatever cancels it: Escape, or a removal in the same task (#960)', async () => {
+    const results: Array<[number, number] | undefined> = [];
+    for (const how of ['escape', 'removal']) {
+      const t = await trackWithLane(
+        '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +
+          '<daw-annotation id="b" start="4" end="5">B</daw-annotation>',
+        [['a', 'end']]
+      );
+      handler.onPointerDown(fakePointer(t.boundary('a'), 300), t.track);
+      handler._onPointerMove(fakePointer(t.boundary('a'), 250));
+      t.element('a').start = 1.5;
+      if (how === 'escape') handler.cancel();
+      else {
+        t.element('b').remove();
+        handler._onPointerMove(fakePointer(t.boundary('a'), 220));
+      }
+      expect(handler.isActive).toBe(false);
+      const a = t.data('a');
+      results.push(a && [a.start, a.end]);
+      document.body.innerHTML = '';
+    }
+    expect(results).toEqual([
+      [1, 3],
+      [1, 3],
+    ]);
+  });
+
   it('a rename in the same task as a move cancels the drag before the move: the move is not written', async () => {
     const t = await trackWithLane(
       '<daw-annotation id="a" start="1" end="3">A</daw-annotation>' +

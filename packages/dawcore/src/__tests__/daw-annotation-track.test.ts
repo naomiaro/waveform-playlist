@@ -652,4 +652,83 @@ describe('<daw-annotation-track>: page sets on live annotations are judged toget
     ]);
     expect(warn).not.toHaveBeenCalled();
   });
+
+  it('a set the page makes after a store subscriber moved the element is not overwritten by the older one', async () => {
+    const other = make('');
+    await flush();
+    const [, b, c] = els();
+    let moved = false;
+    const unsubscribe = host.annotationStore.subscribe(() => {
+      if (moved) return;
+      moved = true;
+      other.appendChild(b);
+      b.end = 1.75;
+    });
+    b.end = 1.5;
+    c.remove();
+    await flush();
+    unsubscribe();
+    expect(moved).toBe(true);
+    expect(other.annotations.map((a) => [a.id, a.start, a.end])).toEqual([['b', 1, 1.75]]);
+    expect(warn).not.toHaveBeenCalled();
+    other.remove();
+  });
+
+  it('a set refused in one pass is judged again once another set has moved out of its way', () => {
+    const d = document.createElement('daw-annotation') as Probe;
+    d.id = 'd';
+    d.setAttribute('start', '3');
+    d.setAttribute('end', '4');
+    host.appendChild(d);
+    expect(host.annotations.map((x) => x.id)).toEqual(['a', 'b', 'c', 'd']);
+    const [a, b, c] = els();
+    a.end = 1.5; // fits once b has gone
+    b.start = 5;
+    b.end = 6;
+    c.start = 2.5; // overlaps d whatever else lands
+    c.end = 3.5;
+    expect(times()).toEqual([
+      ['a', 0, 1.5],
+      ['c', 2, 3],
+      ['d', 3, 4],
+      ['b', 5, 6],
+    ]);
+    expect(warn.mock.calls.map((call: unknown[]) => String(call[0]))).toEqual([
+      '[dawcore] daw-annotation "c": annotations "d" (3–4) and "c" (2.5–3.5) overlap; annotations may touch but not overlap. The change is refused.',
+    ]);
+  });
+
+  it("in an editor, the seconds of a tick-based annotation are judged with the task's tick sets, in either order", () => {
+    for (const order of ['seconds first', 'tick first']) {
+      const t = make(
+        '<daw-annotation id="t" start="0" end="1" start-tick="0" end-tick="960">T</daw-annotation>'
+      );
+      (t as unknown as { _isDrawnByEditor: boolean })._isDrawnByEditor = true;
+      const el = t.querySelector('daw-annotation') as Probe;
+      if (order === 'seconds first') {
+        el.start = 0.5;
+        el.startTick = null;
+      } else {
+        el.startTick = null;
+        el.start = 0.5;
+      }
+      expect([order, t.annotations[0].start, t.annotations[0].end]).toEqual([order, 0.5, 1]);
+      t.remove();
+    }
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('a set on an element the track has seen removed goes with it when it comes back before the judgement', () => {
+    const [, b] = els();
+    b.remove();
+    expect(host.annotations.map((x) => x.id)).toEqual(['a', 'c']);
+    b.end = 1.5;
+    host.appendChild(b);
+    expect(times()).toEqual([
+      ['a', 0, 1],
+      ['b', 1, 1.5],
+      ['c', 2, 3],
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+  });
 });

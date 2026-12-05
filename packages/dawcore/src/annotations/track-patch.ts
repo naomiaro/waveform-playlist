@@ -88,9 +88,13 @@ export function applyRequests(
 
 /**
  * The requests one at a time, in their order: each is judged against the list
- * as it stands (`current` with the earlier accepted ones), and one whose
- * annotation would break a rule there is refused. Every accepted step keeps a
- * list that follows the rules, so `next` does too.
+ * as it stands (`current` with the accepted ones), and one whose annotation
+ * would break a rule there waits. The waiting ones are judged again, in their
+ * order, after a pass that accepted something (a set can fit once another has
+ * moved out of its way); those still waiting when a pass accepts nothing are
+ * refused, each with the rule it broke last. Of two requests that cannot both
+ * land, the earlier one does. Every accepted step keeps a list that follows the
+ * rules, so `next` does too.
  */
 export function applyRequestsInTurn(
   current: readonly AnnotationData[],
@@ -100,18 +104,30 @@ export function applyRequestsInTurn(
   refused: Array<{ id: string; problem: AnnotationProblem }>;
 } {
   let next = current;
-  const refused: Array<{ id: string; problem: AnnotationProblem }> = [];
-  for (const { id, change } of requests) {
-    const held = next.find((a) => a.id === id);
-    if (!held) continue;
-    const changed = applyRequest(held, change);
-    if (changed === held) continue;
-    const problem = annotationEntryProblem(
-      next.filter((a) => a.id !== id),
-      changed
-    );
-    if (problem) refused.push({ id, problem });
-    else next = replaceById(next, id, () => changed);
+  let waiting = requests;
+  const problems = new Map<string, AnnotationProblem>();
+  for (let accepted = true; accepted && waiting.length > 0; ) {
+    accepted = false;
+    const left: PendingRequest[] = [];
+    for (const request of waiting) {
+      const held = next.find((a) => a.id === request.id);
+      if (!held) continue;
+      const changed = applyRequest(held, request.change);
+      if (changed === held) continue;
+      const problem = annotationEntryProblem(
+        next.filter((a) => a.id !== request.id),
+        changed
+      );
+      if (problem) {
+        problems.set(request.id, problem);
+        left.push(request);
+      } else {
+        next = replaceById(next, request.id, () => changed);
+        accepted = true;
+      }
+    }
+    waiting = left;
   }
+  const refused = waiting.map(({ id }) => ({ id, problem: problems.get(id) as AnnotationProblem }));
   return { next, refused };
 }
