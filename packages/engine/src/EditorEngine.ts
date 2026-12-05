@@ -413,6 +413,10 @@ export class EditorEngine {
 
   seek(time: number): void {
     this._currentTime = Math.max(0, time);
+    // Stopped or paused, a seek moves where stop() returns to: the cursor was
+    // put there, and the play that began elsewhere says nothing about it any
+    // more (#726). While playing, the play's start stays.
+    if (!this._isPlaying) this._playStartPosition = this._currentTime;
     this._adapter?.seek(this._currentTime);
     this._emitStateChange();
   }

@@ -1,0 +1,70 @@
+// #726 ruling 10: a cursor move while paused (a click, the rewind shortcut,
+// seekTo) moves where Stop returns to; Stop then leaves the cursor there.
+import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
+import { makeFakeAdapter, mountEditor } from './helpers/editor-harness';
+import type { DawEditorElement } from '../elements/daw-editor';
+
+beforeAll(async () => {
+  await import('../index');
+});
+
+afterEach(() => {
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+});
+
+async function pausedEditor(): Promise<{
+  editor: DawEditorElement;
+  adapter: ReturnType<typeof makeFakeAdapter>['adapter'];
+}> {
+  const fake = makeFakeAdapter();
+  const editor = await mountEditor({ adapter: fake.adapter });
+  editor.addTrack({ name: 'T', midi: { notes: [] } });
+  await editor.ready();
+  await editor.play(2);
+  // The fake adapter's clock is where it was last sought: 2, then 5.
+  (fake.adapter.seek as (time: number) => void)(5);
+  editor.pause();
+  expect(editor.isPaused).toBe(true);
+  expect(editor.currentTime).toBe(5);
+  return { editor, adapter: fake.adapter };
+}
+
+describe('daw-editor: Stop after a cursor move while paused (#726)', () => {
+  it('seekTo while paused: Stop leaves the cursor where it was moved', async () => {
+    const { editor } = await pausedEditor();
+    editor.seekTo(8);
+    editor.stop();
+    expect(editor.currentTime).toBe(8);
+    expect(editor.engine!.getCurrentTime()).toBe(8);
+  });
+
+  it('the pointer seek while paused: Stop leaves the cursor at the click', async () => {
+    const { editor } = await pausedEditor();
+    // The click's seek: the pointer handler calls the engine's seek and sets
+    // the editor's time (pointer-handler.ts), no stop/play while paused.
+    const internals = editor as unknown as { _engine: { seek(t: number): void } };
+    internals._engine.seek(7);
+    editor.stop();
+    expect(editor.currentTime).toBe(7);
+  });
+
+  it('without a move, Stop after a pause returns to where the play began', async () => {
+    const { editor } = await pausedEditor();
+    editor.stop();
+    expect(editor.currentTime).toBe(2);
+  });
+
+  it('a seek while playing leaves where Stop returns to', async () => {
+    const fake = makeFakeAdapter();
+    const editor = await mountEditor({ adapter: fake.adapter });
+    editor.addTrack({ name: 'T', midi: { notes: [] } });
+    await editor.ready();
+    await editor.play(2);
+    editor.seekTo(6);
+    // seekTo while playing restarts the play at the new position: Stop
+    // returns there, the start of the play that is running.
+    editor.stop();
+    expect(editor.currentTime).toBe(6);
+  });
+});
