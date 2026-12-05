@@ -13,6 +13,8 @@ Rulings 1-8 are at the top of issue #803. This file is the working design for th
 
 No row has two places.
 
+**Renders (react-best-practices `rerender-defer-reads`, `rerender-use-ref-transient-values`):** the registry is a ref-held `Set`, read on demand; a view registering or leaving changes no context value (`usePlaybackControls()` keeps its identity). The one state is `containerDocuments`, set only when the set of documents changes. The view identity context never changes after mount.
+
 ## Public API
 
 **browser, `usePlaybackControls()` (both providers):**
@@ -27,10 +29,10 @@ No row has two places.
 
 **core:**
 
-- `SpectrogramCanvasRegistration` gains `viewId?: string` and `scrollContainer?: HTMLElement`.
+- `SpectrogramCanvasRegistration` gains `viewId?: string` and `getScrollContainer?: () => HTMLElement | null` (a getter, called by the provider at each pass: on mount a canvas registers before its view's element attaches, so an element in the registration would be `null` there; maintainer, 2026-12-05).
 - `SpectrogramCanvasIdParts` gains `viewId?: string`. `buildSpectrogramCanvasId` appends `@${viewId}` when given; throws `TypeError` for an empty `viewId` or one containing `-` or `@`. `parseSpectrogramCanvasId` reads `^(.+)-ch(\d+)-chunk(\d+)(?:@([^@-]+))?$` and returns `viewId` only when present.
 
-**ui-components, `SpectrogramChannel`:** new optional props `viewId?: string` and `scrollContainer?: HTMLElement | null`; both go into the id / the registration. `SmartChannel` passes them through (`spectrogramViewId`, `spectrogramScrollContainer`).
+**ui-components, `SpectrogramChannel`:** new optional props `viewId?: string` and `getScrollContainer?: () => HTMLElement | null`; both go into the id / the registration. `SmartChannel` passes them through (`spectrogramViewId`, `spectrogramGetScrollContainer`).
 
 ## Inside the providers
 
@@ -41,8 +43,8 @@ No row has two places.
 
 ## Spectrogram
 
-- The view id: `useWaveformFrame` makes one with `useId()` and publishes it with the view's element in a small context (`WaveformViewIdentityContext`: `{ viewId, scrollContainer }`), read by `TrackRows`, which passes both to `SmartChannel`. One value per view, changing only when the element attaches.
-- `SpectrogramProvider` registry: `clipId → viewKey → channel → entry`, `viewKey` = `viewId ?? ''`; the view's `scrollContainer` is kept per view key. The render pass makes one item per (clip, view) with that view's registered range and heights; `getVisibleChunkRange` reads that view's element, else `getScrollContainers()[0]`.
+- The view id: `useWaveformFrame` makes one with `useId()` and publishes it in a small context (`WaveformViewIdentityContext`: `{ viewId, getScrollContainer }`, the getter reading a ref the frame's ref callback writes), read by `TrackRows`, which passes both to `SmartChannel`. The value is the same for the view's whole life: no render.
+- `SpectrogramProvider` registry: `clipId → viewKey → channel → entry`, `viewKey` = `viewId ?? ''`; the view's `getScrollContainer` is kept per view key (the latest registration's). The render pass makes one item per (clip, view) with that view's registered range and heights; `getVisibleChunkRange` calls that view's getter, and uses `getScrollContainers()[0]` when there is none or it returns `null`.
 - `unregisterSpectrogramCanvas(canvasId)` finds the view key from the parsed id.
 
 ## Behaviour table (trees)
@@ -56,7 +58,7 @@ No row has two places.
 | Leftover `scrollContainerRef.current` / `setScrollContainer(el)` | — | `TypeError` in app code (TS catches it) | yes |
 | `<Activity>` hide/show of a view | — | goes last in the order | yes, one line |
 | `useAnnotationKeyboardControls({ scrollContainerRef })` leftover | scrolled | option ignored, nothing scrolls | yes |
-| Custom `SpectrogramIntegration` receiving registrations | — | may see `viewId` / `scrollContainer`, ids with `@…` | changeset text |
+| Custom `SpectrogramIntegration` receiving registrations | — | may see `viewId` / `getScrollContainer`, ids with `@…` | changeset text |
 
 ## Example page
 

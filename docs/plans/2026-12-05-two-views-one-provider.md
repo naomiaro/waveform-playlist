@@ -36,11 +36,11 @@
 - Test: `packages/core/src/__tests__/spectrogramCanvasId.test.ts`
 
 **Interfaces:**
-- Produces: `SpectrogramCanvasIdParts { clipId; channelIndex; chunkIndex; viewId?: string }`; `buildSpectrogramCanvasId(parts)`; `parseSpectrogramCanvasId(id): SpectrogramCanvasIdParts | null` (key `viewId` absent when the id has none); `SpectrogramCanvasRegistration` gains `viewId?: string`, `scrollContainer?: HTMLElement`.
+- Produces: `SpectrogramCanvasIdParts { clipId; channelIndex; chunkIndex; viewId?: string }`; `buildSpectrogramCanvasId(parts)`; `parseSpectrogramCanvasId(id): SpectrogramCanvasIdParts | null` (key `viewId` absent when the id has none); `SpectrogramCanvasRegistration` gains `viewId?: string`, `getScrollContainer?: () => HTMLElement | null`.
 
 - [ ] **Step 1: Failing tests** — `build({clipId:'c',channelIndex:0,chunkIndex:3,viewId:'_r_1_'})` is `'c-ch0-chunk3@_r_1_'`; parse of it round-trips; parse of `'x-ch0-chunk1@y-ch0-chunk5'` is `{clipId:'x-ch0-chunk1@y',channelIndex:0,chunkIndex:5}` with no `viewId` key; parse of `'a@b-ch1-chunk2'` has clipId `'a@b'`; `«r1»` view round-trips; build throws `TypeError` for `viewId` `''`, `'a-b'`, `'a@b'`; ids without a view unchanged (existing tests stay).
 - [ ] **Step 2:** `cd packages/core && npx vitest run src/__tests__/spectrogramCanvasId.test.ts` → FAIL.
-- [ ] **Step 3:** Implement; update the file's header comment and the registration JSDoc (what `viewId` and `scrollContainer` mean; absent = one view, the provider measures against `getScrollContainers()[0]`).
+- [ ] **Step 3:** Implement; update the file's header comment and the registration JSDoc (what `viewId` and `getScrollContainer` mean, and why a getter: a canvas registers before its view's element attaches; absent or `null` = the provider measures against `getScrollContainers()[0]`).
 - [ ] **Step 4:** Same command → PASS. `pnpm --filter @waveform-playlist/core build`.
 - [ ] **Step 5:** Commit `feat(core): spectrogram canvas ids and registrations name their view`.
 
@@ -100,23 +100,23 @@
 ### Task 5: The view identity reaches spectrogram canvases (browser + ui-components)
 
 **Files:**
-- Create: `packages/browser/src/contexts/WaveformViewIdentityContext.ts` (`{ viewId: string; scrollContainer: HTMLElement | null }`, internal, not exported)
-- Modify: `packages/browser/src/components/waveformFrame.tsx` (`useId()`, element state, provide the context), `packages/browser/src/components/TrackRows.tsx:183` (pass `spectrogramViewId`, `spectrogramScrollContainer`)
-- Modify: `packages/ui-components/src/components/SmartChannel.tsx`, `SpectrogramChannel.tsx` (props `viewId?`, `scrollContainer?: HTMLElement | null`; into the id and the registration; `scrollContainer` change does not re-register canvases — read it through a ref at registration)
+- Create: `packages/browser/src/contexts/WaveformViewIdentityContext.ts` (`{ viewId: string; getScrollContainer: () => HTMLElement | null }`, internal, not exported; the value is created once per view)
+- Modify: `packages/browser/src/components/waveformFrame.tsx` (`useId()`, a ref written by the frame's ref callback, provide the context), `packages/browser/src/components/TrackRows.tsx:183` (pass `spectrogramViewId`, `spectrogramGetScrollContainer`)
+- Modify: `packages/ui-components/src/components/SmartChannel.tsx`, `SpectrogramChannel.tsx` (props `viewId?`, `getScrollContainer?: () => HTMLElement | null`; into the id and the registration; a new getter identity does not re-register canvases — read it through a ref at registration)
 - Test: `packages/ui-components/src/__tests__/SpectrogramChannelView.test.tsx` (create)
 
-- [ ] **Step 1: Failing tests:** a `SpectrogramChannel` with `viewId='_r_1_'` registers ids ending `@_r_1_` and passes `viewId` and `scrollContainer`; without them, ids and registration are as today (no `viewId` key).
+- [ ] **Step 1: Failing tests:** a `SpectrogramChannel` with `viewId='_r_1_'` registers ids ending `@_r_1_` and passes `viewId` and `getScrollContainer`; the view identity context value keeps its identity across a re-render of the root and the element attaching; without them, ids and registration are as today (no `viewId` key).
 - [ ] **Step 2–4:** run FAIL → implement → PASS; build ui-components.
 - [ ] **Step 5:** Commit `feat(ui-components): a spectrogram channel registers with its view`.
 
 ### Task 6: `SpectrogramProvider` registry per view
 
 **Files:**
-- Modify: `packages/spectrogram/src/SpectrogramProvider.tsx` (registry `Map<clipId, Map<viewKey, { scrollContainer: HTMLElement | null; channels: Map<number, ChannelInfo> }>>`, `viewKey = viewId ?? ''`; one render item per (clip, view); `getVisibleChunkRange` reads the item's view element, else `usePlaybackControls().getScrollContainers()[0]`)
+- Modify: `packages/spectrogram/src/SpectrogramProvider.tsx` (registry `Map<clipId, Map<viewKey, { getScrollContainer?: () => HTMLElement | null; channels: Map<number, ChannelInfo> }>>`, `viewKey = viewId ?? ''`; one render item per (clip, view); `getVisibleChunkRange` calls the view's getter, else / on `null` `usePlaybackControls().getScrollContainers()[0]`)
 - Modify: `packages/spectrogram/src/spectrogram-helpers.ts` (`parseCanvasId` returns `viewId`; `registeredClipRange` per view)
 - Test: create `packages/spectrogram/src/__tests__/twoViews.test.tsx` (pattern: `registeredRange.test.tsx`)
 
-- [ ] **Step 1: Failing tests:** same clip registered by two views (heights 60 and 120) → the worker's `renderChunks` is called for both views' canvas ids with `canvasHeight` 60 and 120 respectively; unregistering view A's canvases leaves view B's (a later pass still renders B); a view's chunk tiers use its own `scrollContainer` (`scrollLeft` 0 vs 5000 → different `viewportIndices` order of calls).
+- [ ] **Step 1: Failing tests:** same clip registered by two views (heights 60 and 120) → the worker's `renderChunks` is called for both views' canvas ids with `canvasHeight` 60 and 120 respectively; unregistering view A's canvases leaves view B's (a later pass still renders B); a view's chunk tiers use its own getter's element (`scrollLeft` 0 vs 5000 → different `viewportIndices` order of calls), including when the getter returned `null` at registration and the element at the pass.
 - [ ] **Step 2–4:** FAIL → implement → PASS; whole spectrogram suite.
 - [ ] **Step 5:** Commit `fix(spectrogram): every view under the provider draws its spectrogram`.
 
@@ -137,7 +137,7 @@
 - Create: `website/src/components/examples/MultipleViewsExample.tsx`, `website/src/pages/examples/multiple-views.tsx` (`createLazyExample`), `e2e/multiple-views.spec.ts`, `website/static/img/social/multiple-views.png` (1200x630, same pipeline as siblings)
 - Modify: `website/src/pages/examples/index.tsx` (card), root `README.md` (table), `e2e/areas.ts` (route in `react` and `spectrogram` lists)
 
-- [ ] **Step 1:** The page: tracks rendered as spectrogram under `WebAudioProvider` + `SpectrogramProvider`; view 1 = `WaveformRoot` composition of browser parts (as `FlexibleApiExample`); view 2 = hand-built from ui-components (`WaveformFrame` with `scrollContainerRef={registerScrollContainer}`, `WaveformViewInfoContext`, `ScrollViewportProvider`, `ClipViewportOriginProvider`, `SpectrogramChannel` rows with `viewId` from `useId()`, a `Playhead`, a click that calls `seekTo`) at another row height; zoom buttons, automatic-scroll checkbox, a "Remove first view"/"Restore" button. Each view root has `data-testid` via `className`-free wrappers (no literal ids).
+- [ ] **Step 1:** The page: tracks rendered as spectrogram under `WebAudioProvider` + `SpectrogramProvider`; view 1 = `WaveformRoot` composition of browser parts (as `FlexibleApiExample`); view 2 = hand-built from ui-components (`WaveformFrame` with `scrollContainerRef={registerScrollContainer}`, `WaveformViewInfoContext`, `ScrollViewportProvider`, `ClipViewportOriginProvider`, `SpectrogramChannel` rows with `viewId` from `useId()` and `getScrollContainer={() => ref.current}`, a `Playhead`, a click that calls `seekTo`) at another row height; zoom buttons, automatic-scroll checkbox, a "Remove first view"/"Restore" button. Each view root has `data-testid` via `className`-free wrappers (no literal ids).
 - [ ] **Step 2: Spec** — zoomed in, play 6 s: both views' scroll elements `scrollLeft > 0`, each ≈ playhead px − clientWidth/2 (±2 px); remove view 1, play: view 2 still moves; spectrogram: a non-black pixel in a canvas of each view (pattern from existing spectrogram e2e); zoom with the mouse over view 2: time under the pointer kept (±1 px) while view 1 anchors on the cursor.
 - [ ] **Step 3:** `E2E_AREA=spectrogram PORT=3077 pnpm test e2e/multiple-views.spec.ts` → PASS; prove it against `dev`'s browser/spectrogram src (spec must FAIL there).
 - [ ] **Step 4:** Commit `docs(examples): multiple views under one provider, one built from ui-components parts`.
