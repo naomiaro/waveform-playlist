@@ -342,14 +342,14 @@ interface Arrangement {
   // Called with the kind of change: 'set' | 'add' | 'remove' | 'update' | 'reorder' | 'restore' |
   // 'restoreMix' | 'load' | 'mixer' | 'recording' | 'recompute' | 'history'; and removedClips:
   // cause 'noAudioLeft', clips the change took out because nothing of their audio was left (#859);
-  // cause 'named', on an 'update', the clips its caller named in updateTrack's removedClips option (#1067)
+  // cause 'requested', on an 'update', the clips its caller listed in updateTrack's removedClips option (#1067)
   subscribe(
     listener: (change: {
       readonly type: ArrangementChangeType;
       readonly removedClips?: readonly {
         readonly trackId: string;
         readonly clipId: string;
-        readonly cause: 'noAudioLeft' | 'named';
+        readonly cause: 'noAudioLeft' | 'requested';
       }[];
     }) => void
   ): () => void;
@@ -365,8 +365,9 @@ interface Arrangement {
   updateTrack(
     trackId: string,
     next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
-    // ids of clips the update removed, listed in the change's removedClips (cause 'named'); a list
-    // that is not of strings, an id named twice or one the new track holds throws, changing nothing
+    // ids of clips the update removed, listed in the change's removedClips (cause 'requested'); a list
+    // that is not of strings or an id listed twice throws, changing nothing, in every form of the call;
+    // an id the new track holds throws in every form but a function given an id no track has
     options?: { removedClips?: readonly string[] }
   ): void;
   reorderTrack(trackId: string, toIndex: number): void;

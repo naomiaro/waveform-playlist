@@ -182,7 +182,7 @@ export interface ClipSourceFit {
  * it), the rest of the source, and by how much it ran past; otherwise the
  * duration as given. A clip built with "the rest" ends in its source at the
  * source's end to within one grid unit (at large starts its length on the
- * grid can be a unit more than the units left). Null when the offset is at
+ * grid can be a unit more or less than the units left). Null when the offset is at
  * or past the end of the source. The one rule of `audioTrack()` and of the arrangement when a
  * loading clip's audio arrives; each decides what an overrun is worth a
  * warning and what nothing left means.

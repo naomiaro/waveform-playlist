@@ -54,6 +54,21 @@ function makeBuffer(length: number, sampleRate = RATE): AudioBuffer {
   } as unknown as AudioBuffer;
 }
 
+/**
+ * A loading clip and a take over [1 s, 2 s): the clip's peaks end one grid
+ * unit after 2 s, so the tail left after the take has less than a unit of
+ * them, and the carve drops it (#1067).
+ */
+function droppedTailClip(): LoadingClip {
+  return {
+    id: 'L',
+    src: '/l.wav',
+    start: 0.5661378698889166,
+    offset: 1.0236433413811028,
+    waveformData: { sample_rate: RATE, duration: 2.4575054751194543 } as never,
+  };
+}
+
 describe('addRecordedClip', () => {
   it('punch-in: carves overlapped content out of the track before inserting the clip (#579)', async () => {
     const existing = {
@@ -110,16 +125,7 @@ describe('addRecordedClip', () => {
   });
 
   it('a loading tail the carve drops is listed in the change as removed, under its own id (#1067)', async () => {
-    // A take over [1 s, 2 s); the clip's peaks end one grid unit after 2 s:
-    // the tail left after the take has less than a unit of them, and the
-    // carve drops it.
-    const loading: LoadingClip = {
-      id: 'L',
-      src: '/l.wav',
-      start: 0.5661378698889166,
-      offset: 1.0236433413811028,
-      waveformData: { sample_rate: RATE, duration: 2.4575054751194543 } as never,
-    };
+    const loading = droppedTailClip();
     const host = makeHost({ _arrangement: arrangementWith([loading]) });
     const changes: unknown[] = [];
     host._arrangement.subscribe((change) => changes.push(change));
@@ -128,7 +134,7 @@ describe('addRecordedClip', () => {
 
     const tailId = `L-carve-${clipTimeUnits(2)}`;
     expect(changes).toEqual([
-      { type: 'update', removedClips: [{ trackId: 't1', clipId: tailId, cause: 'named' }] },
+      { type: 'update', removedClips: [{ trackId: 't1', clipId: tailId, cause: 'requested' }] },
     ]);
     // The take reports its own drop, with its own message (#1067 ruling 5).
     const clipErrors = (host.dispatchEvent as ReturnType<typeof vi.fn>).mock.calls
@@ -149,6 +155,44 @@ describe('addRecordedClip', () => {
     // One undo step: the loading clip whole again.
     host._arrangement.undo();
     expect(trackOf(host).clips).toEqual([loading]);
+  });
+
+  it('a take the arrangement refuses reports no dropped tail, only the recording error (#1067)', async () => {
+    const host = makeHost({ _arrangement: arrangementWith([droppedTailClip()]) });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // No state of the arrangement both drops a loading tail and refuses the
+    // track with the take (a MIDI track cannot hold a loading clip): the
+    // refusal is made here, with the error the arrangement would throw.
+    vi.spyOn(host._arrangement, 'updateTrack').mockImplementation(() => {
+      throw new Error('[waveform-playlist] refused');
+    });
+    addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
+    await vi.waitFor(() => expect(host.dispatchEvent).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
+    const types = vi.mocked(host.dispatchEvent).mock.calls.map(([event]) => event.type);
+    expect(types).toEqual(['daw-recording-error']);
+  });
+
+  it('a disconnected editor reports no dropped tail', async () => {
+    const host = makeHost({
+      _arrangement: arrangementWith([droppedTailClip()]),
+      isConnected: false,
+    });
+    const changes: unknown[] = [];
+    host._arrangement.subscribe((change) => changes.push(change));
+    addRecordedClip(host, 't1', makeBuffer(RATE), 1, 1, 0);
+    await vi.waitFor(() => expect(changes).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 0));
+    // The tail was dropped and listed; nothing is dispatched from a detached editor.
+    expect(changes).toEqual([
+      {
+        type: 'update',
+        removedClips: [
+          { trackId: 't1', clipId: `L-carve-${clipTimeUnits(2)}`, cause: 'requested' },
+        ],
+      },
+    ]);
+    expect(host.dispatchEvent).not.toHaveBeenCalled();
   });
 
   it('does not orphan a _peaksData entry when the track was removed during peak generation', async () => {

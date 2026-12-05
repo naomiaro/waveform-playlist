@@ -815,7 +815,7 @@ clipSourceEndUnits(clip): number;       // The end in the source: clipTimeUnits(
 // A clip's duration fitted to a source sourceSeconds long (the rule of audioTrack() and of an arriving loading clip):
 // no duration: the rest after the offset; one past the end (counted as clipSourceEndUnits does): the rest, with
 // overrunUnits, how far it ran past; otherwise as given. Null when the offset is at or past the end. A clip built
-// with "the rest" ends in its source at the source's end to within one grid unit (at large starts, a unit past it).
+// with "the rest" ends in its source at the source's end to within one grid unit (at large starts, a unit past it or short of it).
 interface ClipSourceFit { duration: number; overrunUnits: number }
 fitClipToSource(clip: { start: number; offset: number; duration?: number }, sourceSeconds: number): ClipSourceFit | null;
 // Sample counts are derived where one is needed, at the rate of the thing being indexed:
@@ -2056,9 +2056,10 @@ interface AddClipOptions {
 
 interface ArrangementUpdateTrackOptions {
   removedClips?: readonly string[]; // Ids of clips the update removed that the change lists in removedClips, with the track's id and
-                                    // cause 'named' (#1067): the `dropped` of carveTrackClipRange. Before anything changes, in every form
-                                    // of the call: a list that is not of strings throws a TypeError; an id named twice, or one the new
-                                    // track still holds, an Error
+                                    // cause 'requested' (#1067): the `dropped` of carveTrackClipRange. Before anything changes, a list that is
+                                    // not of strings throws a `TypeError` and an id listed twice an `Error`, in every form of the call;
+                                    // an id the new track still holds throws an `Error` in every form but one, a function given an id
+                                    // no track has (no track, so nothing holds it).
 }
 
 interface RemoveTrackOptions {
@@ -2108,12 +2109,13 @@ interface Arrangement {
   subscribe(listener: (change: ArrangementChangeInfo) => void): () => void; // Once per change (tracks, mix or history), in order, with the kind of change; returns the function that stops it
   // ArrangementChangeInfo = { readonly type: ArrangementChangeType; readonly removedClips?: readonly ArrangementRemovedClip[] }
   // ArrangementRemovedClip = { readonly trackId: string; readonly clipId: string; readonly cause: ArrangementRemovedClipCause }
-  // ArrangementRemovedClipCause = 'noAudioLeft' | 'named'
+  // ArrangementRemovedClipCause = 'noAudioLeft' | 'requested'
   //   removedClips: cause 'noAudioLeft' (#859), the clips the change took out of the current tracks by itself because
   //   nothing of their audio was left after their offset (on a 'load', or on the add/update/set of a clip whose audio
-  //   was loaded already), gone from every state; cause 'named' (#1067), on an 'update', the clips its caller named in
+  //   was loaded already), gone from every state; cause 'requested' (#1067), on an 'update', the clips its caller listed in
   //   updateTrack's removedClips option, part of that undo step; absent when none; a clip your code removes without
-  //   naming it is never listed. <daw-editor> reports only 'noAudioLeft' as daw-clip-error
+  //   listing it there never is. `<daw-editor>` reports the `'noAudioLeft'` entries as `daw-clip-error`; a take of its
+  //   own reports the tails it dropped, with its own message; ids an app requests fire nothing.
   // ArrangementChangeType = 'set' | 'add' | 'remove' | 'update' | 'reorder' | 'restore' | 'restoreMix' | 'load' | 'mixer' | 'recording' | 'recompute' | 'history'
   readonly tracksVersion: number;                       // Counts changes to the tracks
   readonly mixerVersion: number;                        // Counts the changes of the current mix: the four mixer setters, an undo/redo/abort that brings back other values, the start or end of a take's mute on a current track (not entries added or dropped)
@@ -2481,7 +2483,7 @@ function useIntegratedRecording(
 ): UseIntegratedRecordingReturn;
 // Reads the arrangement when a take starts and ends; keeps no copy. The take is added with
 // one arrangement.updateTrack() (take + punch-in carve): one undo step. A loading tail the carve dropped
-// is listed in that change's removedClips, with cause 'named' (#1067).
+// is listed in that change's removedClips, with cause 'requested' (#1067).
 
 interface IntegratedRecordingOptions {
   /** Current playback/cursor position in seconds. Punch-in semantics: the

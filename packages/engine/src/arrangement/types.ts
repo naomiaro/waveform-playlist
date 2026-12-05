@@ -73,10 +73,11 @@ export interface ArrangementUpdateTrackOptions {
    * `removedClips` (#1067): the tails a `carveTrackClipRange` dropped
    * (`dropped`), which never reach the track, so that whoever reports a
    * removed clip can. Each id is listed with this track's id and
-   * `cause: 'named'`. Refused before anything changes, in every form of the
-   * call: a list that is not of strings (a `TypeError`), an id named twice or
-   * one the new track still holds (an `Error`). An update that changes
-   * nothing lists nothing.
+   * `cause: 'requested'`. Before anything changes, a list that is not of
+   * strings throws a `TypeError` and an id listed twice an `Error`, in every
+   * form of the call; an id the new track still holds throws an `Error` in
+   * every form but one, a function given an id no track has (no track, so
+   * nothing holds it). An update that changes nothing lists nothing.
    */
   removedClips?: readonly string[];
 }
@@ -136,10 +137,10 @@ export type ArrangementChangeType =
 /**
  * Why a clip is listed in `removedClips`: `'noAudioLeft'`, the arrangement
  * took it out by itself because nothing of its audio was left after its
- * offset (#859); `'named'`, the caller of `updateTrack` named it in the
+ * offset (#859); `'requested'`, the caller of `updateTrack` listed it in the
  * `removedClips` option (#1067: a punch-in's dropped tail).
  */
-export type ArrangementRemovedClipCause = 'noAudioLeft' | 'named';
+export type ArrangementRemovedClipCause = 'noAudioLeft' | 'requested';
 
 /** A clip a change took out of the current tracks and lists (#859, #1067). */
 export interface ArrangementRemovedClip {
@@ -157,10 +158,10 @@ export interface ArrangementChangeInfo {
    * whose audio arrived (on a `'load'`), or one added when its audio was
    * loaded already (on that `'add'`, `'update'` or `'set'`). They are gone
    * from every state, not as an undo step. An `'update'` also lists the
-   * clips its caller named in `updateTrack`'s `removedClips` option (#1067:
+   * clips its caller listed in `updateTrack`'s `removedClips` option (#1067:
    * a loading clip's tail that a take's carve dropped); those are part of
    * the update's undo step. Each entry's `cause` says which. Absent when
-   * there are none; a clip the app removes without naming it is never listed.
+   * there are none; a clip the app removes without listing it there never is.
    */
   readonly removedClips?: readonly ArrangementRemovedClip[];
 }

@@ -106,7 +106,7 @@ describe('a clip with nothing of its audio left is reported (#859)', () => {
     expect(errors[0].message).not.toMatch(REMOVED);
   });
 
-  it("an app's own removal named in removedClips fires no daw-clip-error (#1067 ruling 5)", async () => {
+  it("an app's own removal requested in removedClips fires no daw-clip-error (#1067 ruling 5)", async () => {
     stubFetch({ '/a.wav': 'ok' });
     const fake = makeFakeAdapter();
     fake.holdDecode('/a.wav');
@@ -122,7 +122,7 @@ describe('a clip with nothing of its audio left is reported (#859)', () => {
     expect(errors).toEqual([]);
   });
 
-  it('addClip of a clip an app removes by naming it rejects as removed, not with the arrival error', async () => {
+  it('addClip of a clip an app removes by listing it in removedClips rejects as removed, not with the arrival error', async () => {
     stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
     const fake = makeFakeAdapter();
     fake.holdDecode('/b.wav');
@@ -147,6 +147,45 @@ describe('a clip with nothing of its audio left is reported (#859)', () => {
     );
     await expect(added).rejects.toThrow('was removed before its audio loaded');
     expect(errors).toEqual([]);
+  });
+
+  it("addClip of a clip still loading that the editor's take drops under its own id rejects with the take's message", async () => {
+    stubFetch({ '/a.wav': 'ok', '/c.wav': 'ok' });
+    const fake = makeFakeAdapter();
+    fake.holdDecode('/c.wav');
+    const { ed, errors } = await setup(
+      '<daw-track name="T"><daw-clip src="/a.wav" start="10"></daw-clip></daw-track>',
+      fake
+    );
+    await settle(ed);
+    const trackId = ed._arrangement.getTracks()[0].id;
+    const added = ed.addClip(trackId, { src: '/c.wav', start: 3.7301158446027505 });
+    added.catch(() => {});
+    let clipId = '';
+    await vi.waitFor(() => {
+      const clip = ed._arrangement.getTracks()[0].clips.find((c: any) => c.src === '/c.wav');
+      expect(clip).toBeDefined();
+      clipId = clip.id;
+    });
+    // Peaks that end less than a grid unit after the take [3 s, 4 s): the
+    // clip starts in the take, and the carve drops it under its own id.
+    ed._arrangement.updateTrack(trackId, (t: any) => ({
+      ...t,
+      clips: t.clips.map((c: any) =>
+        c.id === clipId
+          ? {
+              ...c,
+              offset: 1.0155560853963512,
+              waveformData: { sample_rate: 48000, duration: 1.2854402439903643 },
+            }
+          : c
+      ),
+    }));
+    const buffer = { length: 48000, numberOfChannels: 1, sampleRate: 48000, duration: 1 };
+    ed._addRecordedClip(trackId, buffer, 3, 1, 0);
+    // The take's own report reaches the call before the editor's watcher.
+    await expect(added).rejects.toThrow(DROPPED);
+    expect(errors).toEqual([{ clipId, message: expect.stringMatching(DROPPED) }]);
   });
 
   it('a clip an app removes is not reported', async () => {

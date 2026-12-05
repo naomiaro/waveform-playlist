@@ -116,7 +116,7 @@ export function addRecordedClip(
             { ...current, clips: [...carved.clips, clip] },
             { removedClips }
           );
-          // The arrangement lists them as named; the take reports them
+          // The arrangement lists them as requested; the take reports them
           // itself, with what happened (#1067, maintainer's ruling 5).
           if (host.isConnected) {
             for (const clipId of removedClips) {

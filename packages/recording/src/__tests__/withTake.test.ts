@@ -42,7 +42,7 @@ describe('withTake: the take owns its range (#579, #859)', () => {
     expect(withTake(track([later, a]), take).track.clips).toEqual([later, a, take]);
   });
 
-  it('a loading tail with less than a grid unit of its peaks left is dropped and named (#1067)', () => {
+  it('a loading tail with less than a grid unit of its peaks left is dropped and listed (#1067)', () => {
     // The peaks end 1 to 3 grid units after the take's end: the tail the
     // carve would keep has no length that can be told, so it is dropped, and
     // the arrangement is told its id with the update.

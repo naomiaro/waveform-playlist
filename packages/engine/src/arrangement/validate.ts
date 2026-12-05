@@ -62,7 +62,7 @@ export function assertRemovedClipIdList(removedClips: readonly string[]): void {
 }
 
 /** The clips an `updateTrack` names as removed are gone from the new track. */
-export function assertNamedRemovalsGone(
+export function assertRequestedRemovalsGone(
   track: ArrangementTrack,
   removedClips: readonly string[]
 ): void {

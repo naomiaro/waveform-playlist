@@ -442,7 +442,7 @@ arrangement.canRedo;
 
 `getTracks()` holds each track as it entered: its `volume`, `muted`, `soloed`, `pan` and `panLaw` fields are not updated by the mixer setters. The current values are in `getMixer()`. (`engine.getState().tracks` is the same tracks with the current mix written into those fields and without the clips that are [still loading](#loading-audio).)
 
-A subscriber is called with `{ type, removedClips? }`: the kind of change it was (`ArrangementChangeType` in the [type reference](#typescript)) and, when the change took clips out by itself because nothing of their audio was left after their `offset`, those clips (`{ trackId, clipId, cause: 'noAudioLeft' }`); an `updateTrack(id, next, { removedClips })` lists the clip ids it is given there too, with `cause: 'named'`, as a take does for the part of a clip still loading that its punch-in left with nothing of its peaks (the `dropped` of `carveTrackClipRange`). `<daw-editor>` reports only the `'noAudioLeft'` ones as `daw-clip-error`. It reads what changed from the arrangement itself. A listener that takes no argument works as well. It is called after the engine has made its adapter call for that change. Two changes reach subscribers without the adapter being in step: one made with `skipAdapter`, and the `startTick` assignment when an engine attaches, which subscribers hear before that engine sends its first tracks to its adapter. `getMixer()` is also replaced, without a change of `mixerVersion`, when a track with a new ID enters or entries are dropped, and an undo, a redo or an abort replaces it with the mix of the state it returns to. A subscriber that throws is reported with `console.warn` and does not fail the change. `getTracks()` and `getMixer()` return the same object until it changes, so a subscriber can tell what changed by comparing with what it read last time.
+A subscriber is called with `{ type, removedClips? }`: the kind of change it was (`ArrangementChangeType` in the [type reference](#typescript)) and, when the change took clips out by itself because nothing of their audio was left after their `offset`, those clips (`{ trackId, clipId, cause: 'noAudioLeft' }`); an `updateTrack(id, next, { removedClips })` lists the clip ids it is given there too, with `cause: 'requested'`, as a take does for the part of a clip still loading that its punch-in left with nothing of its peaks (the `dropped` of `carveTrackClipRange`). `<daw-editor>` reports the `'noAudioLeft'` entries as `daw-clip-error`; a take of its own reports the tails it dropped, with its own message; ids an app requests fire nothing. It reads what changed from the arrangement itself. A listener that takes no argument works as well. It is called after the engine has made its adapter call for that change. Two changes reach subscribers without the adapter being in step: one made with `skipAdapter`, and the `startTick` assignment when an engine attaches, which subscribers hear before that engine sends its first tracks to its adapter. `getMixer()` is also replaced, without a change of `mixerVersion`, when a track with a new ID enters or entries are dropped, and an undo, a redo or an abort replaces it with the mix of the state it returns to. A subscriber that throws is reported with `console.warn` and does not fail the change. `getTracks()` and `getMixer()` return the same object until it changes, so a subscriber can tell what changed by comparing with what it read last time.
 
 Make track changes from an event handler (or a listener of `arrangement.sources`), not from inside a `subscribe()` or `statechange` listener: two or more track edits made inside one listener run make an engine send its adapter every track at once (`setTracks`), which can interrupt playback (see [Events](#events)). The same rule holds under the React provider: see [Loading Audio](/docs/react/guides/loading-audio#adding-tracks-at-runtime).
 
@@ -1173,9 +1173,10 @@ interface AddClipOptions {
 }
 
 interface ArrangementUpdateTrackOptions {
-  // Ids of clips the update removed, listed in the change's removedClips with cause 'named'.
-  // Before anything changes, in every form of the call: a list that is not of strings
-  // throws a TypeError; an id named twice, or one the new track still holds, an Error.
+  // Ids of clips the update removed, listed in the change's removedClips with cause 'requested'.
+  // Before anything changes, a list that is not of strings throws a `TypeError` and an id listed twice
+  // an `Error`, in every form of the call; an id the new track still holds throws an `Error` in every
+  // form but one, a function given an id no track has (no track, so nothing holds it).
   removedClips?: readonly string[];
 }
 
@@ -1218,10 +1219,10 @@ interface ArrangementChangeInfo {
    * 'noAudioLeft': taken out by itself, because nothing of their audio was
    * left after their `offset`: a clip still loading whose audio arrived (on
    * a 'load'), or one added when its audio was loaded already (on that
-   * 'add', 'update' or 'set'). cause 'named': on an 'update', the clips its
-   * caller named in updateTrack's removedClips option (a loading clip's tail
+   * 'add', 'update' or 'set'). cause 'requested': on an 'update', the clips its
+   * caller listed in updateTrack's removedClips option (a loading clip's tail
    * a punch-in's carveTrackClipRange dropped), part of that undo step.
-   * Absent when there are none; a clip your code removes without naming it
+   * Absent when there are none; a clip your code removes without listing it there
    * is never listed.
    */
   readonly removedClips?: readonly ArrangementRemovedClip[];
@@ -1235,7 +1236,7 @@ interface ArrangementRemovedClip {
 
 type ArrangementRemovedClipCause =
   | 'noAudioLeft' // the arrangement took it out: nothing of its audio was left after its offset
-  | 'named'; // the caller of updateTrack named it in the removedClips option
+  | 'requested'; // the caller of updateTrack listed it in the removedClips option
 
 interface TrackMixerValues {
   volume: number;

@@ -562,7 +562,7 @@ describe("updateTrack's removedClips: the clips an update removed, reported with
       { removedClips: carved.dropped.map((c) => c.id) }
     );
     expect(changes).toEqual([
-      { type: 'update', removedClips: [{ trackId: 'A', clipId: tailId, cause: 'named' }] },
+      { type: 'update', removedClips: [{ trackId: 'A', clipId: tailId, cause: 'requested' }] },
     ]);
     expect(arrangement.getTracks()[0].clips.map((c) => c.id)).toEqual(['L']);
     // One undo step: the clip as it was before the take.
@@ -576,7 +576,7 @@ describe("updateTrack's removedClips: the clips an update removed, reported with
     arrangement.subscribe((change) => changes.push(change));
     arrangement.updateTrack('A', (t) => ({ ...t, clips: [] }), { removedClips: ['L'] });
     expect(changes).toEqual([
-      { type: 'update', removedClips: [{ trackId: 'A', clipId: 'L', cause: 'named' }] },
+      { type: 'update', removedClips: [{ trackId: 'A', clipId: 'L', cause: 'requested' }] },
     ]);
   });
 
@@ -619,11 +619,11 @@ describe("updateTrack's removedClips: the clips an update removed, reported with
     arrangement.subscribe((change) => changes.push(change));
     arrangement.updateTrack('A', (t) => ({ ...t, id: 'B', clips: [] }), { removedClips: ['L'] });
     expect(changes).toEqual([
-      { type: 'update', removedClips: [{ trackId: 'B', clipId: 'L', cause: 'named' }] },
+      { type: 'update', removedClips: [{ trackId: 'B', clipId: 'L', cause: 'requested' }] },
     ]);
   });
 
-  it('an id named twice is refused, and nothing changes', async () => {
+  it('an id listed twice is refused, and nothing changes', async () => {
     const { arrangement } = await loadingSetup([track('A', [peaksClip()])]);
     const before = arrangement.getTracks();
     expect(() =>
@@ -642,6 +642,54 @@ describe("updateTrack's removedClips: the clips an update removed, reported with
     expect(() => arrangement.updateTrack('Z', (t) => t, { removedClips: ['X', 'X'] })).toThrow(
       'twice'
     );
+  });
+
+  it('an id the current track holds is refused by a function that returns that track', async () => {
+    const { arrangement } = await loadingSetup([track('A', [peaksClip()])]);
+    const changes: unknown[] = [];
+    arrangement.subscribe((change) => changes.push(change));
+    expect(() => arrangement.updateTrack('A', (t) => t, { removedClips: ['L'] })).toThrow(
+      new Error(
+        '[waveform-playlist] updateTrack: removedClips names clip "L", which track "A" still holds'
+      )
+    );
+    // An id no track has: there is no track to hold it, so nothing throws.
+    expect(() => arrangement.updateTrack('Z', (t) => t, { removedClips: ['L'] })).not.toThrow();
+    expect(changes).toEqual([]);
+  });
+
+  it('a subscriber cannot change an entry for the next subscriber', async () => {
+    const { arrangement } = await loadingSetup([track('A', [peaksClip()])]);
+    const seen: unknown[] = [];
+    const writes: string[] = [];
+    arrangement.subscribe((change) => {
+      const entry = change.removedClips?.[0] as { cause: string } | undefined;
+      if (!entry) return;
+      try {
+        entry.cause = 'changed';
+        writes.push('accepted');
+      } catch {
+        writes.push('refused');
+      }
+    });
+    arrangement.subscribe((change) => seen.push(JSON.parse(JSON.stringify(change))));
+    arrangement.updateTrack('A', (t) => ({ ...t, clips: [] }), { removedClips: ['L'] });
+    expect(writes).toEqual(['refused']);
+    expect(seen).toEqual([
+      { type: 'update', removedClips: [{ trackId: 'A', clipId: 'L', cause: 'requested' }] },
+    ]);
+  });
+
+  it('a purged entry is frozen too', async () => {
+    const { arrangement, loads } = await loadingSetup([
+      track('A', [clip('a1', 0), loading('L', 2, { offset: 5 })]),
+    ]);
+    const entries: unknown[] = [];
+    arrangement.subscribe((change) => entries.push(...(change.removedClips ?? [])));
+    loads.settle('L.opus', fakeBuffer(4));
+    await flush();
+    expect(entries).toHaveLength(1);
+    expect(Object.isFrozen(entries[0])).toBe(true);
   });
 
   it('nothing is listed for an id no track has, or an update that changes nothing', async () => {

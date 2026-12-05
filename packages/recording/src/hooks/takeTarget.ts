@@ -119,7 +119,7 @@ export interface TrackWithTake {
  * still loading (one an undo brought back during the take) is carved in
  * seconds (#859: clips do not overlap, and the arrangement refuses a track
  * whose clips do). A loading tail the carve dropped (less than a grid unit
- * of its peaks left, #1067) is named in `removedClips`.
+ * of its peaks left, #1067) is listed in `removedClips`.
  */
 export function withTake(track: ArrangementTrack, take: AudioClip): TrackWithTake {
   const carved = carveTrackClipRange(track.clips, take.start, take.start + take.duration);
