@@ -353,7 +353,7 @@ describe('useAnnotationState', () => {
     });
 
     const WARNING = (id: string) =>
-      `[waveform-playlist] setActiveAnnotationId: no annotation "${id}" in the store; the selection is unchanged`;
+      `[waveform-playlist] setActiveAnnotationId: no annotation "${id}" in the store; the request is ignored`;
 
     it('a set to an id the store does not hold is ignored, with one warning, under StrictMode too', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -520,6 +520,14 @@ describe('useAnnotationState', () => {
       });
       expect(selected(result)).toBeNull();
       warn.mockRestore();
+    });
+
+    it('a rendered select drops the one before it: removing it does not bring the older one back', () => {
+      const { result, store } = setup();
+      act(() => result.current.setActiveAnnotationId('a'));
+      act(() => result.current.setActiveAnnotationId('b'));
+      act(() => store.set([ANNOTATIONS[0]]));
+      expect(selected(result)).toBeNull();
     });
 
     it('an ignored id keeps the published value', () => {

@@ -915,8 +915,8 @@ interface PlaybackControlsContextValue {
   /**
    * Select an annotation, or `null` for none. Judged when the provider
    * renders: a call in the same batch as the `set` that adds the id works,
-   * and an id the store does not hold is ignored, the selection staying what
-   * it was (a warning in development).
+   * and an id the store does not hold is ignored, as if the call had not been
+   * made (a warning in development).
    */
   setActiveAnnotationId: (id: string | null) => void;
   /**

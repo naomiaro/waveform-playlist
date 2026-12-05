@@ -115,8 +115,8 @@ function useFollowedOption(prop: boolean | undefined): [boolean, (value: boolean
 /**
  * The selection as asked for. `seq` tells one call of the setter from the
  * next (a rename keeps it). A request not yet rendered keeps the one before
- * it in `previous`: an id the store does not hold at render is ignored and
- * the selection stays what it was, as `<daw-annotation-track>` does. A
+ * it in `previous`: an id the store does not hold at render is ignored, as
+ * if the call had not been made, as `<daw-annotation-track>` ignores it. A
  * rendered request has no `previous`; `refused` is the id a render ignored.
  */
 interface SelectionRequest {
@@ -197,8 +197,8 @@ export function useAnnotationState({
   // only while the store holds it (#1083). One that leaves the store
   // (removed, another store) is cleared during render, so no commit shows it
   // and an annotation added later with that id is not selected. An id asked
-  // for that the store does not hold is ignored: the selection stays what it
-  // was, as `<daw-annotation-track>` does. Judged at render, not at the call,
+  // for that the store does not hold is ignored, as if the call had not been
+  // made, as `<daw-annotation-track>` ignores it. Judged at render, not at the call,
   // so a select made in the same batch as the change that adds the id (a new
   // store, a child effect before the parent's `store.set`) is taken.
   const [request, setRequest] = useState<SelectionRequest>(NO_REQUEST);
@@ -218,6 +218,9 @@ export function useAnnotationState({
   // A rename the store reports moves the selection with the annotation. A
   // layout effect, so the subscription to a new store is made before any
   // passive effect of the tree runs (a child's effect that renames in it).
+  // A child's LAYOUT effect runs before this one: a rename it makes in a
+  // store given in the same commit is not seen (the store keeps no history
+  // to catch up from), and the selection is cleared as for a removal.
   useLayoutEffect(() => {
     if (!annotationStore) return;
     return annotationStore.subscribe((change) => {
@@ -237,7 +240,8 @@ export function useAnnotationState({
   const setActiveAnnotationId = useCallback((id: string | null) => {
     const seq = ++seqRef.current;
     askedRef.current = id === null ? null : seq;
-    setRequest((r) => ({ id, seq, previous: r }));
+    // `null` is always taken, so it needs no fallback (and no settling render).
+    setRequest((r) => (id === null ? { id, seq } : { id, seq, previous: r }));
   }, []);
   useEffect(() => {
     if (askedRef.current === null || askedRef.current !== request.seq) return;
@@ -246,7 +250,7 @@ export function useAnnotationState({
     try {
       if (process.env.NODE_ENV !== 'production') {
         console.warn(
-          `[waveform-playlist] setActiveAnnotationId: no annotation "${request.refused}" in the store; the selection is unchanged`
+          `[waveform-playlist] setActiveAnnotationId: no annotation "${request.refused}" in the store; the request is ignored`
         );
       }
     } catch {
