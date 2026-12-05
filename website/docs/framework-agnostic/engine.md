@@ -253,6 +253,8 @@ All three methods:
 - Increment `tracksVersion` and emit `statechange`
 - Are undo steps
 
+A right trim on a decoded audio clip can extend only to the earlier of its `sourceDuration` and the end of its buffer. A clip that already extends past the buffer can still be shortened.
+
 With `skipAdapter` set to `true`, `moveClip()` and `trimClip()` change the state and emit `statechange` without calling the adapter. It is for a custom drag that writes each pointer move: send the track once on drop with `engine.updateTrack(trackId)`. The library's own drags (`<daw-editor>`, the React editor) draw a preview and call `moveClip()` / `trimClip()` once on release.
 
 ### Playback

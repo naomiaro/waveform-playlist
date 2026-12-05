@@ -14,7 +14,10 @@ import type { LoadSource } from './loadSource';
 import type { ArrangementSourcesValue } from './sources';
 import type { TrackMixerValues } from './mixer';
 
-/** A clip's times, in seconds: what a trim is constrained by. */
+/**
+ * A clip's stored times, in seconds. Use `constrainTrimDelta` for the
+ * effective trim, which also considers its loaded audio and neighbours.
+ */
 export interface ClipBounds {
   offset: number;
   duration: number;

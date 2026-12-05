@@ -13,6 +13,7 @@ import {
   CLIP_TIME_LIMIT_UNITS,
   clipDurationUnits,
   clipEndUnits,
+  clipKind,
   clipTimeSeconds,
   clipTimeUnits,
   createClipFromSeconds,
@@ -165,10 +166,14 @@ export function constrainBoundaryTrim(
 
   // RIGHT boundary: duration + delta >= minimum
   const lower = minimum - duration;
+  // A loaded buffer can be shorter than an app-provided sourceDuration (#1096).
+  // Only audio clips play that buffer. MIDI uses the declared source length.
+  const bufferDuration = clipKind(clip) === 'audio' ? clip.audioBuffer?.duration : undefined;
+  const sourceDuration = Math.min(clip.sourceDuration, bufferDuration ?? clip.sourceDuration);
   // offset + (duration + delta) <= sourceDuration, and both ends, on the timeline
   // and in the source, stay below the limit of clip times
   let upper = Math.min(
-    clipTimeUnits(clip.sourceDuration) - offset - duration,
+    clipTimeUnits(sourceDuration) - offset - duration,
     CLIP_TIME_LIMIT_UNITS - 1 - (start + duration),
     CLIP_TIME_LIMIT_UNITS - 1 - (offset + duration)
   );

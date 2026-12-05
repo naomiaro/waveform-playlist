@@ -773,7 +773,7 @@ interface AudioClip {
   startTick?: number;       // Timeline position in ticks; authoritative when present
   duration: number;         // How much of its audio plays
   offset: number;           // Where in its audio playing starts
-  sourceDuration: number;   // Length of the whole source audio (the bound of a trim)
+  sourceDuration: number;   // Declared source length; audio right trims also respect the loaded buffer
   gain: number;
   fadeIn?: Fade; fadeOut?: Fade;
   name?: string; color?: string;

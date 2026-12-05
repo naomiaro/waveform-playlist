@@ -131,7 +131,53 @@ describe('the arrangement refuses a clip that runs past its source (#1093)', () 
   });
 });
 
+describe('right trims of clips backed by audio', () => {
+  const audioBuffer = { duration: 3, sampleRate: 48000, length: 144000 } as AudioBuffer;
+
+  it('limits an extension to the end of the buffer when the declared source is longer', () => {
+    const clip = pastSource({ offset: 0.5, duration: 1, audioBuffer });
+    const arrangement = createArrangement({ tracks: [trackOf([clip])] });
+
+    arrangement.trimClip('t', 'c', 'right', 6);
+
+    const edited = arrangement.getTracks()[0].clips[0] as AudioClip;
+    expect(edited.offset + edited.duration).toBe(3);
+    expect(edited.sourceDuration).toBe(10);
+  });
+
+  it('keeps a shorter declared source bound even when the buffer extends farther', () => {
+    const clip = pastSource({ offset: 0.5, duration: 1, sourceDuration: 2, audioBuffer });
+    const arrangement = createArrangement({ tracks: [trackOf([clip])] });
+
+    arrangement.trimClip('t', 'c', 'right', 6);
+
+    const edited = arrangement.getTracks()[0].clips[0] as AudioClip;
+    expect(edited.offset + edited.duration).toBe(2);
+  });
+
+  it('allows an existing overhang to shrink without letting it grow', () => {
+    const clip = pastSource({ offset: 2, duration: 2, audioBuffer });
+    const arrangement = createArrangement({ tracks: [trackOf([clip])] });
+
+    arrangement.trimClip('t', 'c', 'right', 1);
+    expect((arrangement.getTracks()[0].clips[0] as AudioClip).duration).toBe(2);
+    arrangement.trimClip('t', 'c', 'right', -0.5);
+    expect((arrangement.getTracks()[0].clips[0] as AudioClip).duration).toBe(1.5);
+  });
+});
+
 describe('no edit makes a clip that runs past its source (#1093)', () => {
+  it('uses the MIDI source length even if the clip also carries an audio buffer', () => {
+    const audioBuffer = { duration: 3, sampleRate: 48000, length: 144000 } as AudioBuffer;
+    const clip = pastSource({ offset: 0, audioBuffer, midiNotes: [] });
+    const track = { ...createTrack({ name: 'MIDI', kind: 'midi', clips: [clip] }), id: 't' };
+    const arrangement = createArrangement({ tracks: [track] });
+
+    expect(arrangement.constrainTrimDelta('t', 'c', 'right', 5)).toBe(5);
+    arrangement.trimClip('t', 'c', 'right', 5);
+    expect(arrangement.getTracks()[0].clips[0].duration).toBe(7);
+  });
+
   // A small seeded generator (mulberry32), so a failure names the same steps on every run.
   const random = (seed: number) => () => {
     seed = (seed + 0x6d2b79f5) | 0;

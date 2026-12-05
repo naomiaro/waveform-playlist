@@ -254,6 +254,8 @@ Rules that hold for the engine and the arrangement alike:
 
 ## API
 
+A right trim on a decoded audio clip can extend only to the earlier of its `sourceDuration` and the end of its buffer. A clip that already extends past the buffer can still be shortened.
+
 ### EditorEngine
 
 Key methods (see `src/types.ts` for the full `EngineState` shape). `EditorEngineOptions` takes `adapter`, `arrangement`, `sampleRate`, `samplesPerPixel`, `zoomLevels`, `undoLimit`, `attachDecodeContext`, `bpm` and `ppqn`, all optional:
