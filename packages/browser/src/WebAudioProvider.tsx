@@ -647,6 +647,19 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // setCurrentTimeRefs call synchronously right after this listener, which —
   // as plain refs, not batched state — simply overwrites the mirror's write
   // with no other code observing the transient value in between.
+  // Stops the engine for an immediate restart, without the mirror (see
+  // above). The flag is reset in `finally`: a stop that throws (an adapter's
+  // stop or seek) would otherwise leave the mirror off for every later stop.
+  // The throw goes on to the caller, which ends the play as a refused one.
+  const stopEngineForRestart = useCallback((engine: EditorEngine) => {
+    suppressEngineStopMirrorRef.current = true;
+    try {
+      engine.stop();
+    } finally {
+      suppressEngineStopMirrorRef.current = false;
+    }
+  }, []);
+
   const mirrorEngineStop = useCallback(
     (engine: EditorEngine) => {
       if (suppressEngineStopMirrorRef.current) return;
@@ -824,9 +837,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
           // Stop current playout (which may have duration limit + pause callback).
           // Suppressed: this immediately restarts playback below — see
           // suppressEngineStopMirrorRef declaration.
-          suppressEngineStopMirrorRef.current = true;
-          engineRef.current.stop();
-          suppressEngineStopMirrorRef.current = false;
+          stopEngineForRestart(engineRef.current);
           stopAnimationLoop();
 
           const timeNow = getAudioContextTime();
@@ -872,6 +883,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     playEndsWithAnnotationRef,
     annotationPlaybackStopped,
     engineRef,
+    stopEngineForRestart,
   ]);
 
   // Start a play that waited for an engine: playback a rebuild interrupted, or a
@@ -1045,9 +1057,12 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       // preventing the cursor flash.
       // Suppressed: seek()+play() below immediately re-establish the correct
       // position — see suppressEngineStopMirrorRef declaration.
-      suppressEngineStopMirrorRef.current = true;
-      engine.stop();
-      suppressEngineStopMirrorRef.current = false;
+      try {
+        stopEngineForRestart(engine);
+      } catch (err) {
+        endRefusedPlay(err, actualStartTime);
+        return;
+      }
       engine.seek(actualStartTime);
       stopAnimationLoop();
 
@@ -1105,6 +1120,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       startAnimationLoop();
     },
     [
+      stopEngineForRestart,
       playEndsWithAnnotationRef,
       annotationPlayPausedRef,
       continuousPlayRef,
@@ -1294,11 +1310,16 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
         // position — see suppressEngineStopMirrorRef declaration. Unguarded,
         // the mirror would also flip isPlaying to false with nothing here to
         // set it back true (isPlaying was already true on entry to this branch).
-        suppressEngineStopMirrorRef.current = true;
-        engineRef.current.stop();
-        suppressEngineStopMirrorRef.current = false;
-        engineRef.current.seek(start);
+        // The new play's start first: a refused stop or play ends it, and a
+        // later Stop returns to where it began, not to the play it replaced.
         replaceBoundedPlay();
+        try {
+          stopEngineForRestart(engineRef.current);
+        } catch (err) {
+          endRefusedPlay(err, start);
+          return;
+        }
+        engineRef.current.seek(start);
         // This is a new play: say when and where it started, as `play()` does.
         // `useEngineRefs()` hands these two to consumers (a custom readout or
         // playhead), and until 2026-11 they kept describing the play this one
@@ -1314,6 +1335,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       }
     },
     [
+      stopEngineForRestart,
       setSelectionEngine,
       annotationPlayPausedRef,
       setCurrentTimeRefs,
