@@ -1,6 +1,7 @@
 import React from 'react';
 import styled from 'styled-components';
 import { useAnnotations } from '@waveform-playlist/browser';
+import { stopUnavailableClicks } from '@waveform-playlist/ui-components';
 import { serializeAeneas } from '../parsers/aeneas';
 
 const StyledButton = styled.button`
@@ -15,7 +16,7 @@ const StyledButton = styled.button`
   font-weight: 500;
   transition: all 0.15s ease;
 
-  &:hover:not(:disabled) {
+  &:hover:not(:disabled):not([aria-disabled='true']) {
     background: ${(props) => props.theme?.inputBackground || '#3d3d3d'};
     border-color: ${(props) => props.theme?.textColorMuted || '#999'};
   }
@@ -25,7 +26,8 @@ const StyledButton = styled.button`
     box-shadow: 0 0 0 2px ${(props) => props.theme?.inputFocusBorder || '#007bff'}44;
   }
 
-  &:disabled {
+  &:disabled,
+  &[aria-disabled='true'] {
     opacity: 0.6;
     cursor: not-allowed;
   }
@@ -34,6 +36,11 @@ const StyledButton = styled.button`
 export interface DownloadAnnotationsButtonProps {
   /** Name of the downloaded file. Default: `annotations.json`. */
   filename?: string;
+  /**
+   * Makes the button unavailable (`aria-disabled="true"`), as it is when there
+   * is nothing to download: it keeps focus, ignores a press, and its click
+   * stops at the button (#726).
+   */
   disabled?: boolean;
   className?: string;
   /** The label. Default: `Download JSON`. */
@@ -80,8 +87,9 @@ export const DownloadAnnotationsButton: React.FC<DownloadAnnotationsButtonProps>
 
   return (
     <StyledButton
+      ref={stopUnavailableClicks}
       onClick={handleDownload}
-      disabled={disabled || annotations.length === 0}
+      aria-disabled={disabled || annotations.length === 0 || undefined}
       className={className}
       title={
         title ??

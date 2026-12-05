@@ -25,6 +25,7 @@ import type { FrameData } from '../providerInternals/useFrameCallbacks';
 import type { TrackDragPreview } from '../utils/trackOrderPreview';
 import type { TrimPreviewHandle, TrimPreviewPeaksValue } from '../providerInternals/useTrimPreview';
 import type { DragGuard } from '../providerInternals/dragGuard';
+import type { PlaybackPhase } from '../providerInternals/usePlaybackPhase';
 import type { TrackClipPeaks, TrackState } from '../WebAudioProvider';
 
 export type { FrameData };
@@ -55,6 +56,15 @@ type Slot<T> = T | Blocked | null;
  */
 export interface IsPlayingContextValue {
   isPlaying: boolean;
+}
+
+/**
+ * INTERNAL (#726; not exported from the package): where playback is, which
+ * `isPlaying` alone does not tell (paused and stopped are both "not
+ * playing"). `<StopButton />` reads it: Stop is available while paused.
+ */
+export interface PlaybackPhaseContextValue {
+  phase: PlaybackPhase;
 }
 
 /**
@@ -555,6 +565,8 @@ export const TrimPreviewPeaksContext = slot<TrimPreviewPeaksValue>();
  * `ClipInteractionProvider`'s track reorder write it.
  */
 export const DragGuardContext = slot<DragGuard>();
+/** INTERNAL (#726): see {@link PlaybackPhaseContextValue}. Both providers serve it. */
+export const PlaybackPhaseContext = slot<PlaybackPhaseContextValue>();
 /** INTERNAL (#812): see {@link RecordingTrackContextValue}. */
 export const RecordingTrackContext = slot<RecordingTrackContextValue>();
 
@@ -586,6 +598,10 @@ const EITHER = `${WEB_AUDIO} or ${MEDIA_ELEMENT}`;
 
 /** `{ isPlaying }`. Re-renders on play, pause and stop. */
 export const useIsPlaying = () => useSlot(IsPlayingContext, 'useIsPlaying', EITHER);
+
+/** INTERNAL (#726; not exported from the package): `{ phase }`, for `<StopButton />`. */
+export const usePlaybackPhaseContext = () =>
+  useSlot(PlaybackPhaseContext, '<StopButton />', EITHER);
 
 /**
  * Refs and functions that never change identity: `currentTimeRef`,

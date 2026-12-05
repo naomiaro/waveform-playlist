@@ -44,6 +44,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// Unavailable (#726): `aria-disabled="true"`, never `disabled`, so the button keeps focus.
+const unavailable = (button: HTMLElement) =>
+  button.getAttribute('aria-disabled') === 'true' && !(button as HTMLButtonElement).disabled;
 async function click() {
   await act(async () => {
     (document.querySelector('button') as HTMLButtonElement).click();
@@ -58,12 +61,12 @@ describe('ExportWavButton', () => {
       fake.progress = progress;
       rerender(<ExportWavButton label="Save Mix" />);
       const button = getByRole('button', { name: 'Exporting WAV…' }) as HTMLButtonElement;
-      expect(button.disabled).toBe(true);
+      expect(unavailable(button)).toBe(true);
     }
     fake.isExporting = false;
     rerender(<ExportWavButton label="Save Mix" />);
     const button = getByRole('button', { name: 'Save Mix' }) as HTMLButtonElement;
-    expect(button.disabled).toBe(false);
+    expect(unavailable(button)).toBe(false);
   });
 
   it('shows the busy label the app gave while it exports', () => {

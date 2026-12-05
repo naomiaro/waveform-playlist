@@ -693,7 +693,7 @@ describe('the pieces', () => {
       screen.getByRole('slider', { name: 'Volume' }),
       screen.getByRole('slider', { name: 'Pan' }),
     ]) {
-      expect(control).toHaveProperty('disabled', false);
+      expect(control.getAttribute('aria-disabled')).toBeNull();
     }
     await act(async () => {
       fireEvent.click(mute);
@@ -766,19 +766,37 @@ describe('<TrackReorderGrip />', () => {
     </WaveformTrackControls>
   );
 
-  it('draws the grip and the two move buttons, disabled at the ends', async () => {
+  it('draws the grip and the two move buttons, unavailable at the ends (aria-disabled)', async () => {
     mount({ tracks: [A, B, C], controls: WITH_GRIP });
     await ready();
     expect(screen.getAllByRole('button', { name: 'Drag to reorder track' })).toHaveLength(3);
     const up = (id: string) => within(slotOf(id)).getByRole('button', { name: 'Move track up' });
     const down = (id: string) =>
       within(slotOf(id)).getByRole('button', { name: 'Move track down' });
-    expect(up('a')).toHaveProperty('disabled', true);
-    expect(down('a')).toHaveProperty('disabled', false);
-    expect(up('b')).toHaveProperty('disabled', false);
-    expect(down('b')).toHaveProperty('disabled', false);
-    expect(up('c')).toHaveProperty('disabled', false);
-    expect(down('c')).toHaveProperty('disabled', true);
+    // aria-disabled, not disabled: the button keeps focus (#726).
+    const off = (el: HTMLElement) => el.getAttribute('aria-disabled') === 'true';
+    expect([off(up('a')), off(down('a'))]).toEqual([true, false]);
+    expect([off(up('b')), off(down('b'))]).toEqual([false, false]);
+    expect([off(up('c')), off(down('c'))]).toEqual([false, true]);
+    for (const id of ['a', 'b', 'c']) {
+      expect(up(id)).toHaveProperty('disabled', false);
+      expect(down(id)).toHaveProperty('disabled', false);
+    }
+  });
+
+  it('a press on an unavailable move button does nothing and does not select the track (#726)', async () => {
+    mount({ tracks: [A, B, C], controls: WITH_GRIP });
+    await ready();
+    const parentClicks = vi.fn();
+    slotOf('a').addEventListener('click', parentClicks);
+    await act(async () => {
+      fireEvent.click(within(slotOf('a')).getByRole('button', { name: 'Move track up' }));
+      fireEvent.click(within(slotOf('c')).getByRole('button', { name: 'Move track down' }));
+    });
+    expect(probe.trackIds).toEqual(['a', 'b', 'c']);
+    expect(probe.selectedTrackId).toBeNull();
+    // The click stops at the button, as a disabled button's does.
+    expect(parentClicks).not.toHaveBeenCalled();
   });
 
   it('the move buttons reorder and do not select', async () => {
@@ -892,7 +910,7 @@ describe('<TrackReorderGrip />', () => {
     });
     await screen.findAllByRole('button', { name: 'Mute' });
     const up = within(slotOf('b')).getByRole('button', { name: 'Move track up' });
-    expect(up).toHaveProperty('disabled', false);
+    expect(up.getAttribute('aria-disabled')).toBeNull();
     await act(async () => {
       fireEvent.click(up);
     });

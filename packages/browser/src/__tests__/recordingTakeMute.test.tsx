@@ -157,11 +157,14 @@ afterEach(async () => {
   setSession = () => {};
 });
 
+// Unavailable (#726): `aria-disabled="true"`, never `disabled`, so the button keeps focus.
+const unavailable = (button: HTMLElement) =>
+  button.getAttribute('aria-disabled') === 'true' && !(button as HTMLButtonElement).disabled;
 describe("the take's track shows as muted during a take (QJ, QM, #843)", () => {
   it("the take's track reports muted and getMixer keeps its own mute", async () => {
     const view = await mount([makeTrack('a'), makeTrack('b'), makeTrack('c')]);
     const writes = vi.spyOn(view.arrangement, 'setTrackMute');
-    expect(muteButtonOf('b').disabled).toBe(false);
+    expect(unavailable(muteButtonOf('b'))).toBe(false);
     expect(muteButtonOf('b').getAttribute('aria-pressed')).toBe('false');
     expect(seen.get('b')!.isRecording).toBe(false);
     const before = new Map(renders);
@@ -177,9 +180,9 @@ describe("the take's track shows as muted during a take (QJ, QM, #843)", () => {
     expect(writes).not.toHaveBeenCalled();
     expect(view.arrangement.canUndo).toBe(false);
     expect(muteButtonOf('b').getAttribute('aria-pressed')).toBe('true');
-    expect(muteButtonOf('b').disabled).toBe(true);
-    expect(muteButtonOf('a').disabled).toBe(false);
-    expect(muteButtonOf('c').disabled).toBe(false);
+    expect(unavailable(muteButtonOf('b'))).toBe(true);
+    expect(unavailable(muteButtonOf('a'))).toBe(false);
+    expect(unavailable(muteButtonOf('c'))).toBe(false);
     expect(seen.get('b')!.isRecording).toBe(true);
     expect(renders.get('b')).toBe(before.get('b')! + 1);
     expect(renders.get('a')).toBe(before.get('a'));
@@ -188,7 +191,7 @@ describe("the take's track shows as muted during a take (QJ, QM, #843)", () => {
     // One slot rendered: b's (its mute and its isRecording change in one render).
     expect(layoutCounts.slots).toBe(slotsBefore + 1);
 
-    // A click on the disabled button changes nothing.
+    // A click on the unavailable button changes nothing.
     fireEvent.click(muteButtonOf('b'));
     expect(stored(view, 'b')).toBe(false);
     expect(reported('b')).toBe(true);
@@ -197,7 +200,7 @@ describe("the take's track shows as muted during a take (QJ, QM, #843)", () => {
     expect(recordingIds(view)).toEqual([]);
     expect(reported('b')).toBe(false);
     expect(stored(view, 'b')).toBe(false);
-    expect(muteButtonOf('b').disabled).toBe(false);
+    expect(unavailable(muteButtonOf('b'))).toBe(false);
     expect(muteButtonOf('b').getAttribute('aria-pressed')).toBe('false');
     expect(seen.get('b')!.isRecording).toBe(false);
     expect(writes).not.toHaveBeenCalled();
@@ -258,8 +261,8 @@ describe("the take's track shows as muted during a take (QJ, QM, #843)", () => {
     expect(recordingIds(view)).toEqual(['c']);
     expect(reported('a')).toBe(false);
     expect(reported('c')).toBe(true);
-    expect(muteButtonOf('a').disabled).toBe(false);
-    expect(muteButtonOf('c').disabled).toBe(true);
+    expect(unavailable(muteButtonOf('a'))).toBe(false);
+    expect(unavailable(muteButtonOf('c'))).toBe(true);
     act(() => setSession({ isRecording: false, trackId: null }));
     expect(recordingIds(view)).toEqual([]);
     expect(reported('c')).toBe(false);
@@ -279,7 +282,7 @@ describe("the take's track shows as muted during a take (QJ, QM, #843)", () => {
     // b was muted before the take recorded onto it.
     expect(reported('b')).toBe(true);
     expect(stored(view, 'b')).toBe(true);
-    expect(muteButtonOf('b').disabled).toBe(false);
+    expect(unavailable(muteButtonOf('b'))).toBe(false);
   });
 
   it('a track marked recording elsewhere (another arrangement user) is cleared when React records onto one', async () => {
@@ -333,7 +336,7 @@ describe("the take's track shows as muted during a take (QJ, QM, #843)", () => {
     );
     expect(recordingIds(view)).toEqual([]);
     expect(reported('a')).toBe(false);
-    expect(muteButtonOf('a').disabled).toBe(false);
+    expect(unavailable(muteButtonOf('a'))).toBe(false);
   });
 
   it("the provider's cleanup clears a track marked directly (no useRecordingSession) and writes no mute", async () => {
@@ -372,10 +375,10 @@ describe("the take's track shows as muted during a take (QJ, QM, #843)", () => {
 
     act(() => probe.controls.setRecordingActive(true, 'a'));
     expect(reported('a')).toBe(true);
-    expect(muteButtonOf('a').disabled).toBe(true);
+    expect(unavailable(muteButtonOf('a'))).toBe(true);
     act(() => probe.controls.setRecordingActive(false));
     expect(reported('a')).toBe(false);
-    expect(muteButtonOf('a').disabled).toBe(false);
+    expect(unavailable(muteButtonOf('a'))).toBe(false);
     expect(takeMuteCalls.mock.calls).toEqual([
       ['a', true],
       ['a', false],
@@ -383,7 +386,7 @@ describe("the take's track shows as muted during a take (QJ, QM, #843)", () => {
 
     act(() => setSession({ isRecording: true, trackId: 'b' }));
     expect(reported('b')).toBe(true);
-    expect(muteButtonOf('b').disabled).toBe(true);
+    expect(unavailable(muteButtonOf('b'))).toBe(true);
     act(() => setSession({ isRecording: false, trackId: null }));
     expect(reported('b')).toBe(false);
 
@@ -435,10 +438,10 @@ describe("the take's track shows as muted during a take (QJ, QM, #843)", () => {
 
     act(() => setMode('hidden'));
     expect(reported('a')).toBe(false);
-    expect(muteButtonOf('a').disabled).toBe(false);
+    expect(unavailable(muteButtonOf('a'))).toBe(false);
     act(() => setMode('visible'));
     expect(reported('a')).toBe(true);
-    expect(muteButtonOf('a').disabled).toBe(true);
+    expect(unavailable(muteButtonOf('a'))).toBe(true);
     act(() => setSession({ isRecording: false, trackId: null }));
     expect(reported('a')).toBe(false);
 

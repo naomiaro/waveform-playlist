@@ -297,6 +297,28 @@ describe('handleKeyboardEvent', () => {
         expect(action).toHaveBeenCalledTimes(1);
       });
 
+      it('a button with aria-disabled="true" keeps nothing: Space and Enter reach the shortcuts', () => {
+        // An unavailable button keeps focus (#726) and uses no keys, as a
+        // disabled one does: after Stop, Space plays.
+        const button = make('button');
+        button.setAttribute('aria-disabled', 'true');
+        const enter = vi.fn();
+        const withEnter = [...all, { key: 'Enter', action: enter }];
+        const space = keydownOn(button, ' ');
+        handleKeyboardEvent(space, withEnter, true);
+        handleKeyboardEvent(keydownOn(button, 'Enter'), withEnter, true);
+        expect(action).toHaveBeenCalledTimes(1);
+        expect(enter).toHaveBeenCalledTimes(1);
+        expect(space.defaultPrevented).toBe(true);
+      });
+
+      it('a button with aria-disabled="false" keeps Space and Enter', () => {
+        const button = make('button');
+        button.setAttribute('aria-disabled', 'false');
+        handleKeyboardEvent(keydownOn(button, ' '), all, true);
+        expect(action).not.toHaveBeenCalled();
+      });
+
       it.each(['range', 'checkbox', 'text'])('<input type="%s"> keeps every key', (type) => {
         const input = document.createElement('input');
         input.setAttribute('type', type);

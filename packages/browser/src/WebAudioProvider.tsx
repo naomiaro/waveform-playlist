@@ -46,6 +46,7 @@ import { useEngineLifetime } from './providerInternals/useEngineLifetime';
 import { useArrangementView } from './providerInternals/useArrangementView';
 import { useReadyOnce } from './providerInternals/useReadyOnce';
 import { useArrangementEditing } from './providerInternals/useArrangementEditing';
+import { usePlaybackPhase } from './providerInternals/usePlaybackPhase';
 import { createDragGuard } from './providerInternals/dragGuard';
 import { useArrangementKey } from './providerInternals/arrangementIdentity';
 
@@ -117,6 +118,7 @@ import {
   EditorControlsContext,
   EngineRefsContext,
   IsPlayingContext,
+  PlaybackPhaseContext,
   LoopContext,
   MediaElementTrackContext,
   PlaybackControlsContext,
@@ -140,6 +142,7 @@ import {
   type EditorControlsContextValue,
   type EngineRefsContextValue,
   type IsPlayingContextValue,
+  type PlaybackPhaseContextValue,
   type LoopContextValue,
   type PlaybackControlsContextValue,
   type PlaybackRefsContextValue,
@@ -347,7 +350,8 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   const { registerFrameCallback, unregisterFrameCallback, runFrameCallbacks } = useFrameCallbacks();
 
   // State
-  const [isPlaying, setIsPlaying] = useState(false);
+  // Stopped, playing or paused (#726): `isPlaying` is derived, and Stop reads the phase.
+  const { phase: playbackPhase, isPlaying, setIsPlaying, markPaused } = usePlaybackPhase();
   const [currentTime, setCurrentTime] = useState(0);
   // Live track-reorder drag preview (view-level only; see the
   // "Track Reordering" section of packages/browser/CLAUDE.md). Set by
@@ -429,7 +433,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     annotationPlaybackStopped();
     visualTimeRef.current = toVisualTime(currentTimeRef.current);
     setCurrentTime(currentTimeRef.current);
-  }, [stopAnimationFrameLoop, annotationPlaybackStopped]);
+  }, [setIsPlaying, stopAnimationFrameLoop, annotationPlaybackStopped]);
 
   // What a new engine is given comes from the hooks below, which need the
   // engine ref first; these two reach them through a ref set after them.
@@ -679,7 +683,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       setCurrentTime(stoppedAt);
       annotationPlaybackStopped();
     },
-    [stopAnimationFrameLoop, setCurrentTimeRefs, annotationPlaybackStopped]
+    [setIsPlaying, stopAnimationFrameLoop, setCurrentTimeRefs, annotationPlaybackStopped]
   );
 
   // What a new engine is given and how the provider follows it. The hooks
@@ -791,6 +795,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     };
     startAnimationFrameLoop(updateTime);
   }, [
+    setIsPlaying,
     samplesPerPixelRef,
     startAnimationFrameLoop,
     getPlaybackTime,
@@ -845,7 +850,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       console.warn('[waveform-playlist] Playback failed to start:', err);
       reportRefusedPlay(onPlayRefusedRef.current, err);
     },
-    [stopAnimationLoop, annotationPlaybackStopped]
+    [setIsPlaying, stopAnimationLoop, annotationPlaybackStopped]
   );
 
   // Two jobs, during playback only:
@@ -976,6 +981,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       endRefusedPlay(err, request.position);
     });
   }, [
+    setIsPlaying,
     engineEpoch,
     startAnimationLoop,
     getAudioContextTime,
@@ -1166,6 +1172,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       startAnimationLoop();
     },
     [
+      setIsPlaying,
       stopEngineForRestart,
       playEndsWithAnnotationRef,
       annotationPlayPausedRef,
@@ -1216,13 +1223,14 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     }
 
     engine?.pause();
-    setIsPlaying(false);
+    markPaused();
     stopAnimationLoop();
 
     // Update to the calculated pause position
     setCurrentTimeRefs(pauseTime);
     setCurrentTime(pauseTime);
   }, [
+    markPaused,
     stopAnimationLoop,
     getPlaybackTime,
     setCurrentTimeRefs,
@@ -1252,6 +1260,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     // The selection stays: it is the user's (#1080).
     annotationPlaybackStopped();
   }, [
+    setIsPlaying,
     stopAnimationLoop,
     annotationPlaybackStopped,
     setCurrentTimeRefs,
@@ -1402,6 +1411,10 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
   // Changes on play, pause and stop only. Not on a seek: the resting cursor
   // position has its own context (#740).
   const isPlayingValue: IsPlayingContextValue = useMemo(() => ({ isPlaying }), [isPlaying]);
+  const playbackPhaseValue: PlaybackPhaseContextValue = useMemo(
+    () => ({ phase: playbackPhase }),
+    [playbackPhase]
+  );
 
   // Refs and stable functions: these two values never change. The first is
   // the part the MediaElement provider has too (#688).
@@ -1670,27 +1683,29 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
                                           <AnnotationOptionsContext value={annotationOptionsValue}>
                                             <AnnotationsContext value={annotationsValue}>
                                               <IsPlayingContext value={isPlayingValue}>
-                                                <ActiveAnnotationContext
-                                                  value={activeAnnotationValue}
-                                                >
-                                                  <CurrentTimeContext value={currentTimeValue}>
-                                                    <SelectionContext value={selectionValue}>
-                                                      <TrackReorderPreviewContext
-                                                        value={reorderPreviewValue}
-                                                      >
-                                                        <MixerContext value={mixerValue}>
-                                                          <TimelineContext value={timelineValue}>
-                                                            <RecordingTrackContext
-                                                              value={editing.recordingTrack}
-                                                            >
-                                                              {children}
-                                                            </RecordingTrackContext>
-                                                          </TimelineContext>
-                                                        </MixerContext>
-                                                      </TrackReorderPreviewContext>
-                                                    </SelectionContext>
-                                                  </CurrentTimeContext>
-                                                </ActiveAnnotationContext>
+                                                <PlaybackPhaseContext value={playbackPhaseValue}>
+                                                  <ActiveAnnotationContext
+                                                    value={activeAnnotationValue}
+                                                  >
+                                                    <CurrentTimeContext value={currentTimeValue}>
+                                                      <SelectionContext value={selectionValue}>
+                                                        <TrackReorderPreviewContext
+                                                          value={reorderPreviewValue}
+                                                        >
+                                                          <MixerContext value={mixerValue}>
+                                                            <TimelineContext value={timelineValue}>
+                                                              <RecordingTrackContext
+                                                                value={editing.recordingTrack}
+                                                              >
+                                                                {children}
+                                                              </RecordingTrackContext>
+                                                            </TimelineContext>
+                                                          </MixerContext>
+                                                        </TrackReorderPreviewContext>
+                                                      </SelectionContext>
+                                                    </CurrentTimeContext>
+                                                  </ActiveAnnotationContext>
+                                                </PlaybackPhaseContext>
                                               </IsPlayingContext>
                                             </AnnotationsContext>
                                           </AnnotationOptionsContext>
