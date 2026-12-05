@@ -65,7 +65,11 @@ export interface SpectrogramChannelProps {
   clipId: string;
   /** Single-call canvas registration. Receives the transferred OffscreenCanvas + metadata. */
   onCanvasRegister: (reg: SpectrogramCanvasRegistration) => void;
-  /** Counterpart for chunk unmount / component unmount. */
+  /**
+   * Counterpart for chunk unmount / component unmount, and for a canvas
+   * replaced by a new one (a new range or height): called before the new
+   * canvas registers under the same id, so each registration has one removal.
+   */
   onCanvasUnregister: (canvasId: string) => void;
   /**
    * Where in the audio the drawn clip starts, in samples. Each canvas
@@ -93,19 +97,23 @@ export interface SpectrogramChannelProps {
 }
 
 /**
- * Unregisters each id whose canvas is no longer on the page, and returns the
- * ids that stay registered.
+ * Unregisters each id whose canvas is no longer on the page or was replaced
+ * by a new one, and returns the ids that stay registered.
  */
 function releaseUnmounted(
   ids: ReadonlySet<string>,
   canvases: ReadonlyMap<number, HTMLCanvasElement>,
+  transferred: WeakSet<HTMLCanvasElement>,
   unregister: (canvasId: string) => void
 ): Set<string> {
   const remaining = new Set<string>();
   for (const id of ids) {
     const parsed = parseSpectrogramCanvasId(id);
     const canvas = parsed ? canvases.get(parsed.chunkIndex) : undefined;
-    if (canvas?.isConnected) {
+    // Kept only while the canvas at its index is the one registered under it:
+    // a canvas mounted in its place (a new range or height) registers after
+    // this id is released, so every registration has its own removal.
+    if (canvas?.isConnected && transferred.has(canvas)) {
       remaining.add(id);
       continue;
     }
@@ -181,7 +189,12 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
     const viewGetter = getScrollContainerRef.current;
 
     // Step 1: Drop registrations for canvases that have unmounted.
-    const remaining = releaseUnmounted(registeredIdsRef.current, canvasMapRef.current, unregister);
+    const remaining = releaseUnmounted(
+      registeredIdsRef.current,
+      canvasMapRef.current,
+      transferredCanvasesRef.current,
+      unregister
+    );
 
     // Step 2: Transfer newly mounted canvases.
     for (const [canvasIdx, canvas] of canvasMapRef.current.entries()) {

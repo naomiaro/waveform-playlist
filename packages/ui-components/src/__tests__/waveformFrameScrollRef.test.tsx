@@ -6,6 +6,7 @@
 import './jsdom-polyfills'; // must be first
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { WaveformFrame } from '../components/WaveformFrame';
 
 afterEach(() => cleanup());
@@ -20,6 +21,28 @@ describe('WaveformFrame scrollContainerRef (#803)', () => {
     unmount();
     expect(cleanupFn).toHaveBeenCalledTimes(1);
     expect(ref).toHaveBeenCalledTimes(1);
+  });
+
+  it('under StrictMode, a returned cleanup leaves the frame with no element after the detach, as null does', () => {
+    // The scroll viewport measures in a layout effect and asks for a frame
+    // when the width it reads changes; StrictMode runs that effect again
+    // between the detach and the attach. With the element still in the
+    // frame's ref there, it measures once more.
+    const framesAskedFor = (ref: (element: HTMLDivElement | null) => (() => void) | undefined) => {
+      const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0);
+      render(
+        <StrictMode>
+          <WaveformFrame scrollContainerRef={ref} />
+        </StrictMode>
+      );
+      const count = raf.mock.calls.length;
+      cleanup();
+      raf.mockRestore();
+      return count;
+    };
+    const withNull = framesAskedFor(() => undefined);
+    const withCleanup = framesAskedFor((element) => (element ? () => {} : undefined));
+    expect(withCleanup).toBe(withNull);
   });
 
   it('calls a prop that returns nothing with null on unmount', () => {

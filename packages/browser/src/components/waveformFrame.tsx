@@ -128,8 +128,13 @@ export interface WaveformFrameOptions {
   waveformState: 'ready' | 'loading';
   /** Width of the controls column in pixels; 0 draws none. */
   controlsWidth: number;
-  /** Also told the scroll container (the frame registers it with the provider itself). Keep it stable: a new function re-attaches the element. */
-  onScrollContainer?: (element: HTMLDivElement | null) => void;
+  /**
+   * Also told the scroll container (the frame registers it with the provider
+   * itself), when it attaches; never told null, as the frame keeps one scroll
+   * element for its life. Keep it stable: a new function re-attaches the
+   * element.
+   */
+  onScrollContainer?: (element: HTMLDivElement) => void;
   /** See `useSelectionDrag`. */
   onPress?: UseSelectionDragOptions['onPress'];
   onClickWhileStopped: UseSelectionDragOptions['onClickWhileStopped'];
@@ -174,10 +179,12 @@ export function useWaveformFrame({
   // a hidden view (<Activity>) has unregistered its canvases, the only
   // readers of the getters below.
   const scrollElementRef = useRef<HTMLDivElement | null>(null);
+  // Returns the registration's removal, so React calls that on detach and
+  // never calls this with null (the test is for the types).
   const handleScrollContainerRef = useCallback(
     (element: HTMLDivElement | null) => {
       scrollElementRef.current = element;
-      onScrollContainer?.(element);
+      if (element) onScrollContainer?.(element);
       return registerScrollContainer(element);
     },
     [onScrollContainer, registerScrollContainer]

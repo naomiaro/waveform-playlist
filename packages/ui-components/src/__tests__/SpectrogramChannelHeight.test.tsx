@@ -23,10 +23,12 @@ describe('SpectrogramChannel and its height', () => {
       return {};
     };
     const registered: Array<{ canvasId: string; heightPx: number }> = [];
+    const log: string[] = [];
     const onCanvasRegister = (reg: { canvasId: string; heightPx: number }) => {
       registered.push({ canvasId: reg.canvasId, heightPx: reg.heightPx });
+      log.push(`register ${reg.canvasId}`);
     };
-    const onCanvasUnregister = vi.fn();
+    const onCanvasUnregister = (canvasId: string) => log.push(`unregister ${canvasId}`);
     const props = {
       index: 0,
       length: 300,
@@ -42,9 +44,14 @@ describe('SpectrogramChannel and its height', () => {
     expect(registered.map((r) => r.heightPx)).toEqual([100, 50]);
     expect(registered[1].canvasId).toBe(registered[0].canvasId);
     expect(container.querySelector('canvas')).not.toBe(before);
-    // The id is registered again over the old canvas: nothing is unregistered,
-    // which would drop the height the provider just learned.
-    expect(onCanvasUnregister).not.toHaveBeenCalled();
+    // The old canvas's id is released before the new canvas registers under
+    // it (#803): released after, it would drop the height the provider just
+    // learned.
+    expect(log).toEqual([
+      'register clip-ch0-chunk0',
+      'unregister clip-ch0-chunk0',
+      'register clip-ch0-chunk0',
+    ]);
 
     // The same height again registers nothing.
     rerender(<SpectrogramChannel {...props} waveHeight={50} />);

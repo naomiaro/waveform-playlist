@@ -166,6 +166,11 @@ describe('SpectrogramProvider on the real worker pool (#821)', () => {
     await settle();
     await registerStereoCanvases('c1');
     view.rerender(tree('hidden'));
+    // The hide runs the channel's cleanup, which unregisters its canvases.
+    await act(async () => {
+      latest().unregisterSpectrogramCanvas('c1-ch0-chunk0');
+      latest().unregisterSpectrogramCanvas('c1-ch1-chunk0');
+    });
     await settle();
     view.rerender(tree('visible'));
     await settle();

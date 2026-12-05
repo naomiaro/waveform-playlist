@@ -5,9 +5,10 @@
 // `getScrollContainers()` lists them in registration order. The provider gives
 // each element a number on its first registration (`getViewNumber`).
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, act, cleanup, renderHook } from '@testing-library/react';
 import React, { Activity, StrictMode, useCallback, useState } from 'react';
+import { flushSync } from 'react-dom';
 import WaveformData from 'waveform-data';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import { WaveformFrame } from '@waveform-playlist/ui-components';
@@ -97,6 +98,20 @@ describe('useScrollFollow: the registry (#803)', () => {
     removeA?.();
     removeA = result.current.registerScrollContainer(a);
     expect(result.current.getScrollContainers()).toBe(before);
+  });
+
+  it('builds nothing on a read when nothing changed since the last read (the animation loops read every frame)', () => {
+    const { result } = renderHook(() => useScrollFollow(true));
+    result.current.registerScrollContainer(document.createElement('div'));
+    const list = result.current.getScrollContainers();
+    const keys = vi.spyOn(Map.prototype, 'keys');
+    try {
+      expect(result.current.getScrollContainers()).toBe(list);
+      expect(result.current.getScrollContainers()).toBe(list);
+      expect(keys).not.toHaveBeenCalled();
+    } finally {
+      keys.mockRestore();
+    }
   });
 
   it('ignores a removal that is not the current registration: called twice, or an older attachment', () => {
@@ -211,6 +226,34 @@ describe('useScrollFollow: the documents follow the listed elements (#803)', () 
     });
     expectSame(result.current.getScrollContainers(), [inFrame, onPage]);
     expect(new Set(result.current.containerDocuments)).toEqual(new Set([other, document]));
+    frame.remove();
+  });
+
+  it('keeps the document of a view that is re-attaching while another view joins, in every render', async () => {
+    const { frame, frameDocument: other } = frameDocument();
+    const rendered: Document[][] = [];
+    const { result } = renderHook(() => {
+      const scrollFollow = useScrollFollow(true);
+      rendered.push([...scrollFollow.containerDocuments]);
+      return scrollFollow;
+    });
+    const inFrame = other.createElement('div');
+    let removeInFrame: (() => void) | undefined;
+    await act(async () => {
+      removeInFrame = result.current.registerScrollContainer(inFrame);
+    });
+    rendered.length = 0;
+    await act(async () => {
+      removeInFrame?.();
+      // A render between the two attaches of one commit (the joining view is
+      // earlier in the tree): the re-attaching view's document stays.
+      flushSync(() => {
+        result.current.registerScrollContainer(document.createElement('div'));
+      });
+      removeInFrame = result.current.registerScrollContainer(inFrame);
+    });
+    expect(rendered.length).toBeGreaterThan(0);
+    for (const documents of rendered) expect(documents).toContain(other);
     frame.remove();
   });
 

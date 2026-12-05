@@ -28,6 +28,7 @@ const fake = vi.hoisted(() => ({
   ffts: [] as Array<{ cacheKey: string; offsetSamples: number; durationSamples: number }>,
   holdRenders: false,
   heldRenders: [] as Array<() => void>,
+  registeredCanvasIds: [] as string[],
   ratio: 1,
   scrollContainers: [] as HTMLElement[],
   view: { mono: false, sampleRate: 48000 },
@@ -50,7 +51,9 @@ vi.mock('@dawcore/spectrogram', async (importOriginal) => {
         },
         registeredAudioClipIds: () => [...audio],
         abortGeneration() {},
-        registerCanvas() {},
+        registerCanvas(canvasId: string) {
+          fake.registeredCanvasIds.push(canvasId);
+        },
         unregisterCanvas() {},
         computeFFT(params: { offsetSamples: number; durationSamples: number }) {
           const cacheKey = `key-${++n}`;
@@ -97,11 +100,15 @@ vi.mock('@waveform-playlist/browser', () => ({
   useArrangement: () => fake.arrangement,
 }));
 
-vi.mock('@waveform-playlist/ui-components', () => ({
+vi.mock('@waveform-playlist/ui-components', async (importOriginal) => ({
+  // The real SpectrogramChannel for the remount test.
+  SpectrogramChannel: (await importOriginal<typeof import('@waveform-playlist/ui-components')>())
+    .SpectrogramChannel,
   useDevicePixelRatio: () => fake.ratio,
 }));
 
 import { SpectrogramProvider } from '../SpectrogramProvider';
+import { SpectrogramChannel } from '@waveform-playlist/ui-components';
 
 const SAMPLE_RATE = 48000;
 // 20 s at 100 samples per pixel: 9600 px, ten chunks of up to 1000 px.
@@ -214,6 +221,7 @@ afterEach(() => {
   fake.pending = [];
   fake.renders = [];
   fake.ffts = [];
+  fake.registeredCanvasIds = [];
   fake.ratio = 1;
   fake.scrollContainers = [];
 });
@@ -275,6 +283,56 @@ describe('SpectrogramProvider with two views (#803)', () => {
       '"c1-ch0-chunk0" was registered by a second canvas'
     );
     warn.mockRestore();
+  });
+
+  it("does not warn when one view's canvases remount for a new height or range", async () => {
+    // The real channel: it releases an id before a new canvas registers under it.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const proto = HTMLCanvasElement.prototype as unknown as {
+      transferControlToOffscreen?: () => unknown;
+    };
+    proto.transferControlToOffscreen = () => ({});
+    try {
+      await mount();
+      const integration = fake.integration!;
+      const channel = (waveHeight: number, offsetSamples: number) => (
+        <SpectrogramChannel
+          index={0}
+          clipId="c1"
+          length={1500}
+          waveHeight={waveHeight}
+          offsetSamples={offsetSamples}
+          onCanvasRegister={integration.registerSpectrogramCanvas}
+          onCanvasUnregister={integration.unregisterSpectrogramCanvas}
+          getViewNumber={() => 1}
+        />
+      );
+      const view = render(channel(80, 0));
+      await act(async () => view.rerender(channel(60, 0)));
+      await act(async () => view.rerender(channel(60, 100)));
+      expect(fake.registeredCanvasIds.length).toBeGreaterThanOrEqual(6);
+      const duplicates = warn.mock.calls.filter(([message]) =>
+        String(message).includes('registered by a second canvas')
+      );
+      expect(duplicates).toEqual([]);
+      view.unmount();
+    } finally {
+      delete proto.transferControlToOffscreen;
+      warn.mockRestore();
+    }
+  });
+
+  it('unregistering an id it never had draws nothing again', async () => {
+    await mount();
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(registration('c1', 0, { viewNumber: 1 }));
+    });
+    await settle();
+    expect(fake.renders.length).toBeGreaterThan(0);
+    fake.renders = [];
+    await act(async () => fake.integration!.unregisterSpectrogramCanvas('c1-ch0-chunk0@7'));
+    await settle();
+    expect(fake.renders).toEqual([]);
   });
 
   it("unregistering one view's canvases leaves the other view's", async () => {

@@ -231,8 +231,14 @@ describe('SpectrogramProvider renders the range a canvas registered with (#812)'
     await register(registration({ offsetSamples: 60_000, durationSamples: 36_000 }));
     resetCalls();
 
-    // The same canvas id with a new canvas and no range: the old range is gone.
+    // The same canvas id with a new canvas and no range, while the first is
+    // registered (an integration of its own; SpectrogramChannel releases the
+    // id first): the old range is gone, and in development the provider warns.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await register(registration());
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain('registered by a second canvas');
+    warn.mockRestore();
 
     expect(fake.computeFFT).toEqual([{ offsetSamples: SAMPLE_RATE, durationSamples: SAMPLE_RATE }]);
   });

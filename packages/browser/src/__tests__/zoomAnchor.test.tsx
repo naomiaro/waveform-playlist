@@ -582,7 +582,11 @@ describe("the zoom anchor's listeners", () => {
     );
     const view = render(ui('page'));
     expect(live()).toEqual(ON('doc', 'win'));
+    // The page's container leaves and the iframe's joins: the iframe's
+    // document at once, the page's until the removal settles a microtask later.
     view.rerender(ui('frame'));
+    expect(live()).toEqual([...ON('doc', 'win'), ...ON('frameDoc', 'frameWin')].sort());
+    await act(async () => {});
     expect(live()).toEqual(ON('frameDoc', 'frameWin'));
     // No container: back on the page, off the iframe's document
     // (decided a microtask after the detach).
@@ -822,6 +826,17 @@ describe('useZoomAnchor with several views', () => {
     view.rerender(<TwoViews spp={500} bInFrame />);
     // b: its centre, 2400 - 200; on the old pointer it would be 2100.
     expect(views.b!.scrollLeft).toBe(2200);
+  });
+
+  it('a pointer heard in a document a view is still in is kept when another document leaves', async () => {
+    const view = render(<TwoViews spp={1000} bInFrame />);
+    hitTest.element = views.a;
+    pointer('pointermove', { clientX: 200, clientY: 100, pointerType: 'mouse' }, views.a!);
+    // The iframe's view leaves: the documents change, the page's stays.
+    await act(async () => view.rerender(<TwoViews spp={1000} bInFrame bShown={false} />));
+    view.rerender(<TwoViews spp={500} bInFrame bShown={false} />);
+    // a: on the pointer, 2200 - 100; its centre would give 2200.
+    expect(views.a!.scrollLeft).toBe(2100);
   });
 
   it('a mouse over a view in an iframe is heard while another view is in the page', () => {
