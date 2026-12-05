@@ -722,6 +722,67 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     expect(probe.currentTime).toBe(3);
   });
 
+  it('a play whose init is refused after its engine was replaced goes to the replacement', async () => {
+    const view = await mountReady();
+    await act(async () => {
+      await probe.play(1);
+    });
+    const refuseB = await rebuildWithRefusableInit(view);
+    let playPromise!: Promise<void>;
+    act(() => {
+      playPromise = probe.play(2); // waits in B.init()
+    });
+    // Engine C is built and assigned while B.init() is pending.
+    await act(async () => {
+      view.rerender(<Harness effects={changedAgainEffects} />);
+      await settle();
+    });
+    expect(adapters).toHaveLength(3);
+    await act(async () => {
+      refuseB(new Error('disposed'));
+      await playPromise;
+      await settle();
+    });
+    expect(adapters[2].playCalls).toEqual([
+      { startTime: 2, endTime: undefined, afterDispose: false },
+    ]);
+    expect(probe.isPlaying).toBe(true);
+  });
+
+  it('a refused init of a play a pause made obsolete changes nothing but a warning', async () => {
+    const view = await mountReady();
+    await act(async () => {
+      await probe.play(1);
+    });
+    const refuseB = await rebuildWithRefusableInit(view);
+    let playPromise!: Promise<void>;
+    act(() => {
+      playPromise = probe.play(2.5); // waits in B.init()
+    });
+    act(() => probe.seekTo(0.7));
+    act(() => probe.pause());
+    await act(async () => {
+      refuseB(new Error('no audio context'));
+      await playPromise;
+      await settle();
+    });
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.currentTime).toBe(0.7);
+    // One each: the resume play(2.5) replaced, play(2.5), and the play
+    // seekTo(0.7) started while playing; the pause made the last two obsolete.
+    const replaced = vi
+      .mocked(console.warn)
+      .mock.calls.filter(
+        ([message]) =>
+          message === '[waveform-playlist] Playback failed to start on a replaced request:'
+      );
+    expect(replaced).toHaveLength(3);
+    expect(console.warn).not.toHaveBeenCalledWith(
+      '[waveform-playlist] Playback failed to start:',
+      expect.anything()
+    );
+  });
+
   it('a first play whose init is refused ends as a refused play (#870)', async () => {
     await mountReady();
     adapters[0].init = async () => {

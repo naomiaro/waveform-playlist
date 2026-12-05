@@ -1091,7 +1091,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       // Guarded by ref so subsequent plays skip the await entirely.
       if (!audioInitializedRef.current) {
         // A refused init() is judged as a finished one is, below: an obsolete
-        // request ends with nothing, one whose engine was replaced goes to
+        // request ends with a warning only, one whose engine was replaced goes to
         // the replacement (a disposed engine may refuse for that reason
         // alone), and only then is it this play's refusal.
         let initError: { cause: unknown } | null = null;
