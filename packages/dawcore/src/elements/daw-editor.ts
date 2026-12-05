@@ -4178,18 +4178,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // stop: the cursor goes back to where the play began, and `daw-stop` is
     // sent once, here (#726). The event is dispatched on the editor also when
     // it is out of the page (a disconnect): its own listeners and the
-    // transport controls, which listen on it, hear it.
+    // transport controls, which listen on it, hear it. The engine's 'stop'
+    // handler sends nothing then: it runs only from the disconnect, while
+    // the editor is out of the page.
     const wasActive = this._isPlaying || this._paused;
     let failure: unknown = undefined;
     if (wasActive) {
       this._activePlayEndTime = null;
-      this._inConsumerStop = true;
       try {
         engine.stop();
       } catch (err) {
         failure = err;
-      } finally {
-        this._inConsumerStop = false;
       }
     }
     this._paused = false;

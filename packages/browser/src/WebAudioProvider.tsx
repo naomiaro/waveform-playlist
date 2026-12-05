@@ -1295,7 +1295,6 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
         // Stopped or paused: the cursor was moved here, so a later Stop
         // leaves it here (#726), as a click does (setSelection). A play
         // queued behind an engine rebuild keeps its own start.
-        isSelectionPlayRef.current = false;
         playStartPositionRef.current = clampedTime;
       }
     },

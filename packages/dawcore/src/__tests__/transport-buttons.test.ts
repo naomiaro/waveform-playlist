@@ -276,6 +276,17 @@ describe('Play/Pause button (#726)', () => {
     cleanup(editor, transport);
   });
 
+  it("a press reads the target's isRecording: a take started with no event sent is paused (#726)", async () => {
+    const { editor, transport, toggleBtn } = createTransport();
+    await settle();
+    editor.isRecording = true;
+    inner(toggleBtn).click();
+    expect(editor.togglePauseRecording).toHaveBeenCalledTimes(1);
+    expect(editor.play).not.toHaveBeenCalled();
+    expect(editor.pause).not.toHaveBeenCalled();
+    cleanup(editor, transport);
+  });
+
   it('a press follows a swapped target first: one without getters is read as stopped and played (#726)', async () => {
     const { editor, transport, toggleBtn } = createTransport();
     await settle();

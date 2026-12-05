@@ -628,6 +628,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       // with no audio and no loop, and the playhead and progress overlay
       // (drawn at rest only while not playing) stopped following seeks.
       // The phase is set below: a pause is kept for the same audio (#726).
+      const wasPlaying = isPlayingRef.current;
       isPlayingRef.current = false;
       // Whatever replaces this player has its own metadata to load.
       setIsReady(false);
@@ -658,14 +659,16 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         // one through an engine rebuild (#726): Stop stays available.
         endPlayKeepingPause();
         // Keep the listener's place, and bring the state up to it. During
-        // playback only the ref advances. That place is also where a Stop
-        // leaves the cursor from now on.
+        // playback only the ref advances.
         setCurrentTime(currentTimeRef.current);
-        // Not while a play is queued: it has set its own play start (the
-        // selection's start for a resumed selection), and it is kept. Nor
-        // while a play of an annotation is paused: its resume returns the
-        // cursor to where that play began.
-        if (pendingPlayRef.current === null && !annotationPlayPausedRef.current) {
+        // A running play came to rest there, so that place is where a Stop
+        // leaves the cursor from now on. A kept pause is not a rest and a
+        // replacement is not a cursor move: Stop still returns to where the
+        // paused play began (#726). A queued play is not running either: it
+        // has set its own play start (the selection's start for a resumed
+        // selection), and it is kept; nor is a paused play of an annotation,
+        // whose resume returns the cursor to where that play began.
+        if (wasPlaying) {
           playStartPositionRef.current = currentTimeRef.current;
         }
       }

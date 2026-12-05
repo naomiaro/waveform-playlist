@@ -296,9 +296,20 @@ export class DawPlayerElement extends LitElement {
     // existing peaks remain valid; _loadPeaks resets it when peaks-src changes.
     this._metadataLoaded = false;
     this._readyDispatched = false;
+    // New audio ends a play that was running or paused, as any other stop:
+    // one `daw-stop`, and neither playing nor paused after it (#726). The
+    // first src (no play yet) and a reload after a reconnect (the disconnect
+    // ended the play) send nothing.
+    const wasActive = this._playedSinceStop;
+    this._playedSinceStop = false;
     const track = this._engine.setSource({ source: this.src });
     this._trackId = track.id;
     this._engine.setPlaybackRate(this._playbackRate);
+    if (wasActive) {
+      this._anim.stop();
+      this._updatePlayhead();
+      this._dispatch('daw-stop');
+    }
   }
 
   // --- Transport methods ---

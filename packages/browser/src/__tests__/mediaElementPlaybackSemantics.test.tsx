@@ -1415,13 +1415,14 @@ describe('review round 2 (#782)', () => {
     expect(playout().getCurrentTime()).toBe(3);
   });
 
-  it('a pause, then the same audio in a new player: Stop leaves the cursor at the paused position', async () => {
+  it('a pause, then the same audio in a new player: the cursor stays at the pause, and Stop returns to where the paused play began (#726)', async () => {
     const { playout, changeTrack } = await mount();
     await playing(playout(), 1, 4);
     await act(async () => probe.controls.pause());
     await changeTrack({ ...TRACK, name: 'Renamed' });
-    await act(async () => probe.controls.stop());
     expect(probe.animation.currentTime).toBe(4);
+    await act(async () => probe.controls.stop());
+    expect(probe.animation.currentTime).toBe(1);
   });
 
   it.each([
@@ -1439,6 +1440,8 @@ describe('review round 2 (#782)', () => {
       expect(probe.animation.isPlaying).toBe(false);
       await act(async () => probe.controls.stop());
       expect(probe.phase).toBe('stopped');
+      // A replacement is not a cursor move: Stop returns to the play's start.
+      expect(probe.animation.currentTime).toBe(1);
     }
   );
 
@@ -1451,6 +1454,8 @@ describe('review round 2 (#782)', () => {
     // A new player was made for the same audio.
     expect(playout()).not.toBe(before);
     expect(probe.phase).toBe('paused');
+    await act(async () => probe.controls.stop());
+    expect(probe.animation.currentTime).toBe(1);
   });
 
   it('the same audio in a new player during playback: stopped, not paused (#726)', async () => {
