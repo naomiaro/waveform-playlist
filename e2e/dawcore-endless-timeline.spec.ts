@@ -48,9 +48,11 @@ test.describe('dawcore: no end of the timeline (#851)', { tag: '@webcomponents' 
       area.scrollLeft = area.scrollWidth - area.clientWidth;
       return area.scrollLeft;
     });
+    // The reach is now the old end: three widths, so the end is five.
+    expect(scrolledTo + visible).toBe(before);
     await expect(async () => {
       const after = await measure(page);
-      expect(after.drawn).toBe(before + visible);
+      expect(after.drawn).toBe(before + 2 * visible);
       expect(after.scrollLeft).toBe(scrolledTo);
     }).toPass();
   });

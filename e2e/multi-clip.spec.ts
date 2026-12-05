@@ -9,6 +9,13 @@ import { test, expect, type Page } from '@playwright/test';
  * - Clip trimming (dragging clip boundaries)
  */
 
+/** Drawn width of the first clip, which follows the zoom. */
+const clipWidth = (page: Page) =>
+  page
+    .locator('[data-clip-container]')
+    .first()
+    .evaluate((el) => el.getBoundingClientRect().width);
+
 test.describe('Multi-Clip Example', { tag: '@react' }, () => {
   test.beforeEach(async ({ page, baseURL }) => {
     // Navigate using full URL to ensure correct path
@@ -42,15 +49,16 @@ test.describe('Multi-Clip Example', { tag: '@react' }, () => {
   test('a zoom button keeps the time at the centre of the view where it is', async ({ page }) => {
     const zoomIn = page.getByRole('button', { name: 'Zoom In' });
     const container = page.locator('[data-scroll-container]').first();
-    const startWidth = await container.evaluate((el) => el.scrollWidth);
+    const startWidth = await clipWidth(page);
     await zoomIn.click();
     await zoomIn.click();
     // The last zoom level. The button is disabled before the new width
     // commits (the zoom is a transition), so wait for the width: two steps
-    // make the timeline four times as wide.
+    // make a clip four times as wide. (Not the timeline's width: it is at
+    // least three views wide whatever the zoom, #851.)
     await expect(zoomIn).toBeDisabled();
     await expect(async () => {
-      expect(await container.evaluate((el) => el.scrollWidth)).toBeGreaterThan(startWidth * 3.5);
+      expect(await clipWidth(page)).toBeGreaterThan(startWidth * 3.5);
     }).toPass({ timeout: 5000 });
     // Scroll to the middle of the timeline.
     await expect(async () => {
@@ -60,14 +68,17 @@ test.describe('Multi-Clip Example', { tag: '@react' }, () => {
       });
       expect(scrolled).toBeGreaterThan(100);
     }).toPass({ timeout: 5000 });
-    const centreShare = () =>
-      container.evaluate((el) => (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth);
-    const before = await centreShare();
-    const widthBefore = await container.evaluate((el) => el.scrollWidth);
+    // The time at the centre, in clip lengths: pixels and a clip's width
+    // scale together with the zoom, so their ratio is a time.
+    const centreInClips = async () =>
+      (await container.evaluate((el) => el.scrollLeft + el.clientWidth / 2)) /
+      (await clipWidth(page));
+    const before = await centreInClips();
+    const widthBefore = await clipWidth(page);
     await page.getByRole('button', { name: 'Zoom Out' }).click();
     await expect(async () => {
-      expect(await container.evaluate((el) => el.scrollWidth)).toBeLessThan(widthBefore * 0.75);
-      expect(Math.abs((await centreShare()) - before)).toBeLessThan(0.005);
+      expect(await clipWidth(page)).toBeLessThan(widthBefore * 0.75);
+      expect(Math.abs((await centreInClips()) - before) / before).toBeLessThan(0.005);
     }).toPass({ timeout: 5000 });
   });
 
@@ -77,15 +88,16 @@ test.describe('Multi-Clip Example', { tag: '@react' }, () => {
   test('a zoom button keeps a selected range where it is on screen', async ({ page }) => {
     const zoomIn = page.getByRole('button', { name: 'Zoom In' });
     const container = page.locator('[data-scroll-container]').first();
-    const startWidth = await container.evaluate((el) => el.scrollWidth);
+    const startWidth = await clipWidth(page);
     await zoomIn.click();
     await zoomIn.click();
     // The last zoom level. The button is disabled before the new width
     // commits (the zoom is a transition), so wait for the width: two steps
-    // make the timeline four times as wide.
+    // make a clip four times as wide. (Not the timeline's width: it is at
+    // least three views wide whatever the zoom, #851.)
     await expect(zoomIn).toBeDisabled();
     await expect(async () => {
-      expect(await container.evaluate((el) => el.scrollWidth)).toBeGreaterThan(startWidth * 3.5);
+      expect(await clipWidth(page)).toBeGreaterThan(startWidth * 3.5);
     }).toPass({ timeout: 5000 });
     await expect(async () => {
       const scrolled = await container.evaluate((el) => {
