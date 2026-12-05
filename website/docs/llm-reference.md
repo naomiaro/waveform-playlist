@@ -64,6 +64,14 @@ interface WebAudioProviderProps {
    *  that fails to load (read useArrangementSources) and NOT for a track the
    *  arrangement refuses (that throws at the call). Read when called. */
   onError?: (err: Error) => void;
+  /** Called when the engine refuses to start a play (play() or an annotation click; the
+   *  restart of a seek or a setSelection; continuous play switched on; a play resumed
+   *  on a rebuilt engine) because init() or the adapter (play, or stop/seek before a
+   *  restart) threw. Receives the engine's error after the provider has ended the play
+   *  in its own state: a play() from the callback starts a new play; the rendered
+   *  isPlaying turns false with the next render. play() itself resolves. Not for a play
+   *  a newer request replaced; never onError. A throw from it is logged. Read when called. */
+  onPlayRefused?: (error: Error) => void;
   /** SoundFont cache for sample-based MIDI playback. Every adapter is given it when it is built
    *  (one from `createAdapter` through its `setSoundFontCache` method, if it has one) and when it changes. */
   soundFontCache?: SoundFontCache;
@@ -135,6 +143,7 @@ interface MediaElementProviderProps {
   annotationStore?: AnnotationStore;        // the same prop as on WebAudioProvider
   annotationList?: AnnotationListProp;      // the same prop as on WebAudioProvider
   onReady?: () => void;                  // the media element has loaded its metadata; once per player. Pass a stable function
+  onPlayRefused?: (error: Error) => void; // the browser refused a play (most often no user gesture), after the provider ended it (a play() from it starts anew); not onError. Read when called
   onError?: (error: Error) => void;      // player could not be created, or the media failed (also mid-playback, which ends playback); the provider adds no URL to the message. Pass a stable function
   /** Supply a custom MediaElementPlayout — skips dynamic import of @waveform-playlist/media-element-playout.
    *  It must implement on() and emit 'loadedmetadata' (without it isReady never turns true).

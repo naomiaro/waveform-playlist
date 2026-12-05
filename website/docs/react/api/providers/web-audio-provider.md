@@ -196,6 +196,14 @@ Called when the engine or its adapter cannot be built, for example a missing opt
 
 It is not called for audio that fails to load: that is in `useArrangementSources(arrangement)`, with its error. A track the arrangement refuses (a duplicate id, a clip of the wrong kind) throws at the call that offered it, not here: see [Where errors land](/docs/react/guides/loading-audio#where-errors-land).
 
+#### `onPlayRefused`
+
+**Type:** `(error: Error) => void`
+
+Called when the engine refuses to start a play: a `play()` or a click on an annotation; the restart of a seek or a `setSelection` during playback; continuous play switched on during playback; or a play resumed on a rebuilt engine. The error is the engine's own: the audio context cannot start (the engine's `init()` throws), or the adapter throws (its `play()`, or its `stop()` or `seek()` before a restart). It is called after the provider has ended the play in its own state, so a `play()` called from the callback starts a new play; the `isPlaying` that components read turns `false` with the next render. The cursor is where that play started. The playlist still works, and the play can be tried again, for example after a click. `play()` itself resolves. A play that a newer request replaced is not reported. A throw from `onPlayRefused` is written to the console and goes no further. Like `onError`, it is read when it is called.
+
+`onError` is not called for a refused play.
+
 ### Other options
 
 #### `mono`
@@ -616,6 +624,8 @@ interface WebAudioProviderProps {
   /** The engine or its adapter could not be built, or onReady threw. Not for a source that
    *  fails to load (see useArrangementSources). The provider already logs the error. */
   onError?: (err: Error) => void;
+  /** The engine refused to start a play, after that play has ended; play() resolves. */
+  onPlayRefused?: (error: Error) => void;
 
   // Advanced
   /** SoundFont cache for sample-based MIDI playback */

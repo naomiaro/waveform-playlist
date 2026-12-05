@@ -19,6 +19,7 @@ import type { FadeConfig, PeakData } from '@waveform-playlist/core';
 import type { ClipPeaks, TrackClipPeaks } from './WebAudioProvider';
 import { useAnimationFrameLoop } from './hooks/useAnimationFrameLoop';
 import { drawnSamplesPerPixel } from './utils/samplesPerPixelProp';
+import { reportRefusedPlay } from './utils/reportRefusedPlay';
 import { playableRate } from './utils/playbackRateProp';
 import { followAnnotations } from './providerInternals/followAnnotations';
 import {
@@ -153,6 +154,13 @@ export interface MediaElementProviderProps {
    *  element reports an error (a source that cannot be loaded or decoded).
    *  The provider already logs the error; use this to surface it in your UI. */
   onError?: (err: Error) => void;
+  /** Called when the browser refuses to start a play (most often a play
+   *  without a user gesture). Receives the browser's error after the provider
+   *  has ended the play in its own state: a `play()` from the callback starts
+   *  a new play, and the `isPlaying` components read turns false with the
+   *  next render. The cursor stays where it was. Read when called: a new
+   *  function identity does not recreate the player. */
+  onPlayRefused?: (error: Error) => void;
   /** Factory for a custom MediaElement playout. When omitted, the bundled engine
    *  (@waveform-playlist/media-element-playout) is dynamically imported. A
    *  custom playout must implement `on()` and emit `loadedmetadata`: the
@@ -204,6 +212,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   audioContext,
   onReady,
   onError,
+  onPlayRefused,
   createPlayout,
   children,
 }) => {
@@ -216,6 +225,13 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   // Read by `seekTo` and `setSelection`, which must know at call time whether
   // playback is running; written together with the state, never by a render.
   const isPlayingRef = useRef(false);
+  // The latest committed callback, read when a refusal arrives: not a
+  // dependency of the init effect, so a new identity does not recreate the
+  // player (as `onReady` and `onError` do).
+  const onPlayRefusedRef = useRef(onPlayRefused);
+  useLayoutEffect(() => {
+    onPlayRefusedRef.current = onPlayRefused;
+  });
   const setIsPlaying = useCallback((playing: boolean) => {
     isPlayingRef.current = playing;
     setIsPlayingState(playing);
@@ -500,9 +516,12 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         });
         // The browser refused to start playback (no user gesture, most often
         // for a play that was queued and started here, outside the click).
-        playout.on('playrejected', () => {
-          if (cancelled) return;
-          if (isPlayingRef.current) restAt(currentTimeRef.current);
+        // Reported as under WebAudioProvider, once the play has ended; a
+        // refusal while nothing plays ended nothing, and says nothing.
+        playout.on('playrejected', (refusal) => {
+          if (cancelled || !isPlayingRef.current) return;
+          restAt(currentTimeRef.current);
+          reportRefusedPlay(onPlayRefusedRef.current, refusal);
         });
 
         playout.addTrack({

@@ -172,6 +172,7 @@ interface MountOptions {
   annotationList?: { annotations: typeof ANNOTATIONS; isContinuousPlay?: boolean };
   onReady?: () => void;
   onError?: (err: Error) => void;
+  onPlayRefused?: (error: Error) => void;
   /** Leave the media "loading": no loadedmetadata until the test emits it. */
   holdMetadata?: boolean;
   /** Hold the player itself back until the test calls `deliver()`. */
@@ -194,6 +195,8 @@ async function mount(options: MountOptions = {}) {
   }) as unknown as () => MediaElementPlayout;
   const { annotations: storeStart = [], ...annotationOptions } = options.annotationList ?? {};
   const annotationStore = createAnnotationStore(storeStart);
+  // The callback in force; `setOnPlayRefused` renders again with another one.
+  let onPlayRefused = options.onPlayRefused;
   const tree = (track = TRACK) => (
     <MediaElementProvider
       track={track}
@@ -201,6 +204,7 @@ async function mount(options: MountOptions = {}) {
       createPlayout={createPlayout}
       onReady={options.onReady}
       onError={options.onError}
+      onPlayRefused={onPlayRefused}
       annotationStore={annotationStore}
       annotationList={annotationOptions}
       automaticScroll={options.automaticScroll}
@@ -233,6 +237,14 @@ async function mount(options: MountOptions = {}) {
       view.rerender(tree(track));
       await act(async () => {});
     },
+    /** Render again (same track) with another `onPlayRefused`. */
+    setOnPlayRefused: async (next: (error: Error) => void) => {
+      onPlayRefused = next;
+      view.rerender(tree());
+      await act(async () => {});
+    },
+    /** The number of players made so far. */
+    playerCount: () => playouts.length,
   };
 }
 
@@ -1212,27 +1224,71 @@ describe('review round 1 (#782)', () => {
   });
 
   it('a play the browser refuses does not leave isPlaying true', async () => {
-    const { playout, deliver } = await mount({ holdPlayer: true });
+    const onError = vi.fn();
+    const onPlayRefused = vi.fn();
+    const { playout, deliver } = await mount({ holdPlayer: true, onError, onPlayRefused });
     await act(async () => {
       await probe.controls.play(3);
     });
     await deliver();
     expect(probe.animation.isPlaying).toBe(true);
 
-    await act(async () => playout().emit('playrejected', new Error('NotAllowedError')));
+    const refusal = new Error('NotAllowedError');
+    await act(async () => playout().emit('playrejected', refusal));
     expect(probe.animation.isPlaying).toBe(false);
     expect(probe.animation.currentTime).toBe(3);
     expect(frames.size).toBe(0);
+    // Reported as under WebAudioProvider: once, with the browser's error,
+    // and not as a player that cannot work.
+    expect(onPlayRefused).toHaveBeenCalledTimes(1);
+    expect(onPlayRefused).toHaveBeenCalledWith(refusal);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('a play retried from inside onPlayRefused starts: the refused play has already ended', async () => {
+    let retried: Promise<void> | null = null;
+    const onPlayRefused = vi.fn(() => {
+      retried = probe.controls.play(5);
+    });
+    const { playout } = await mount({ onPlayRefused });
+    await playing(playout(), 1, 2);
+    await act(async () => {
+      playout().emit('playrejected', new Error('NotAllowedError'));
+      await retried;
+    });
+    expect(onPlayRefused).toHaveBeenCalledTimes(1);
+    expect(probe.animation.isPlaying).toBe(true);
+  });
+
+  it('a new onPlayRefused is the one called, and does not recreate the player', async () => {
+    const first = vi.fn();
+    const { playout, setOnPlayRefused, playerCount } = await mount({ onPlayRefused: first });
+    const second = vi.fn();
+    await setOnPlayRefused(second);
+    expect(playerCount()).toBe(1);
+    await playing(playout(), 1, 2);
+    await act(async () => playout().emit('playrejected', new Error('NotAllowedError')));
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
+  });
+
+  it('a refusal while nothing is playing is not reported', async () => {
+    const onPlayRefused = vi.fn();
+    const { playout } = await mount({ onPlayRefused });
+    await act(async () => playout().emit('playrejected', new Error('late')));
+    expect(onPlayRefused).not.toHaveBeenCalled();
   });
 
   it('a refusal reported by a player that was replaced is ignored', async () => {
-    const { playout, changeTrack } = await mount();
+    const onPlayRefused = vi.fn();
+    const { playout, changeTrack } = await mount({ onPlayRefused });
     const first = playout();
     await changeTrack(OTHER_TRACK);
     await playing(playout(), 1, 2);
     await act(async () => first.emit('playrejected', new Error('late')));
     await act(async () => first.emit('error', null));
     expect(probe.animation.isPlaying).toBe(true);
+    expect(onPlayRefused).not.toHaveBeenCalled();
   });
 });
 

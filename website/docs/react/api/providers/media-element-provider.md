@@ -194,6 +194,14 @@ Called when the media element has loaded its metadata: it knows its length and c
 
 Called when the player could not be created (a missing optional peer, a throwing `createPlayout`, an error from the engine's `addTrack`) and when the media element reports an error (a source that cannot be loaded or decoded, or a network failure during playback, which also ends playback). The provider does not put the source URL in the message. The provider also logs a warning. Pass a stable function.
 
+#### `onPlayRefused`
+
+**Type:** `(error: Error) => void`
+
+Called when the browser refuses to start a play, most often a play without a user gesture (a play from a mount effect, or one queued until the player arrived). The error is the browser's own. It is called after the provider has ended the play in its own state, so a `play()` called from the callback starts a new play; the `isPlaying` that components read turns `false` with the next render. The cursor stays where it was, and the play can be tried again, for example after a click. A refusal while nothing is playing is not reported. A throw from `onPlayRefused` is written to the console and goes no further. It is read when it is called: unlike `onReady` and `onError`, a new function identity does not recreate the player.
+
+`onError` is not called for a refused play.
+
 ## Context Hooks
 
 `MediaElementProvider` publishes what it shares with `WebAudioProvider` through the same hooks, so a component written against them works under either provider. The interfaces are in the [hooks reference](/docs/react/api/hooks#core-context-hooks).
@@ -290,6 +298,7 @@ interface MediaElementProviderProps {
   // Callbacks
   onReady?: () => void;
   onError?: (error: Error) => void;
+  onPlayRefused?: (error: Error) => void; // the browser refused a play, after it has ended; read when called
 
   // Custom engine
   /** Supply a custom MediaElementPlayout — skips dynamic import of @waveform-playlist/media-element-playout.

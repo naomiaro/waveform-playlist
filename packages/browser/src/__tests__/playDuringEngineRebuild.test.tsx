@@ -13,7 +13,7 @@
 // per engine build, that record what reaches them and whether they were
 // already disposed at the time.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from 'vitest';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import { TestProvider, testArrangement } from './helpers/arrangementProvider';
@@ -137,6 +137,8 @@ let adapters: FakeAdapter[];
 let buildGate: Promise<void> | null;
 /** When set, the NEXT adapter's init() waits for this promise. */
 let nextInitGate: Promise<void> | null;
+let onError: Mock<(err: Error) => void>;
+let onPlayRefused: Mock<(error: Error) => void>;
 
 /** The arrangement of the test: it outlives every engine built on it. */
 let arrangement: Arrangement;
@@ -148,6 +150,8 @@ function Harness({ effects }: { effects: EffectsFunction }) {
       effects={effects}
       sampleRate={SAMPLE_RATE}
       annotationStore={ANNOTATION_STORE}
+      onError={onError}
+      onPlayRefused={onPlayRefused}
       createAdapter={() => {
         const adapter = createFakeAdapter();
         adapter.initGate = nextInitGate;
@@ -209,6 +213,8 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     arrangement = testArrangement(firstTracks());
     buildGate = null;
     nextInitGate = null;
+    onError = vi.fn();
+    onPlayRefused = vi.fn();
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
@@ -624,6 +630,9 @@ describe('play() while the engine is being rebuilt (#675)', () => {
       '[waveform-playlist] Playback failed to start:',
       expect.any(Error)
     );
+    expect(onPlayRefused).toHaveBeenCalledTimes(1);
+    expect((onPlayRefused.mock.calls[0][0] as Error).message).toBe('no audio context');
+    expect(onError).not.toHaveBeenCalled();
 
     // Nothing is waiting any more: a later rebuild starts nothing by itself.
     await act(async () => {
@@ -696,6 +705,8 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     });
     expect(probe.isPlaying).toBe(false);
     expect(probe.currentTime).toBe(2);
+    // Once: the seek's play; the resume it replaced only warns.
+    expect(onPlayRefused).toHaveBeenCalledTimes(1);
     expect(probe.playingAnnotationId).toBeNull();
     expect(console.warn).toHaveBeenCalledWith(
       '[waveform-playlist] Playback failed to start:',
@@ -777,6 +788,8 @@ describe('play() while the engine is being rebuilt (#675)', () => {
           message === '[waveform-playlist] Playback failed to start on a replaced request:'
       );
     expect(replaced).toHaveLength(3);
+    // No play was refused that still mattered: nothing for the app.
+    expect(onPlayRefused).not.toHaveBeenCalled();
     expect(console.warn).not.toHaveBeenCalledWith(
       '[waveform-playlist] Playback failed to start:',
       expect.anything()
