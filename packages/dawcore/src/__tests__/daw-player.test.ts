@@ -241,7 +241,7 @@ describe('DawPlayerElement — playback wiring', () => {
       el.addEventListener('daw-timeupdate', updates);
       el.src = 'other.mp3';
       await el.updateComplete;
-      frames.at(-1)?.(0);
+      frames[frames.length - 1]?.(0);
       expect(updates).not.toHaveBeenCalled();
     } finally {
       raf.mockRestore();
