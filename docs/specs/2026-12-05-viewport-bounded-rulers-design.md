@@ -96,7 +96,9 @@ range, `Math.round((k * num * sampleRate) / den)`, exact below 2^53. One interna
 core helper computes `S_k` for the ruler and for `snapSampleToStep`, so a snapped
 clip and its tick are on one pixel. Measured against the exact position: 0 or
 +1 px at whole-number samples per pixel, -1 to +1 px at fractional zooms, within
-half a sample below one sample per pixel.
+half a sample below one sample per pixel (up to about a thousandth of a sample
+more at rates that do not divide the clip-time grid: 0.50113 samples measured
+up to 768 kHz).
 
 **Decided (maintainer, 2026-12-06): no time-ruler step is finer than one
 sample.** `timeRulerSteps(pixelsPerSecond, sampleRate)` keeps the finest row whose
