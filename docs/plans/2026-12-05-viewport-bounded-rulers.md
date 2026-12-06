@@ -157,7 +157,7 @@ Labels go on major and minor ticks only:
     - **28 h file:** `{ samplesPerPixel: 600, sampleRate: 48000, width: 8_064_000, startPixel: 8_063_000, endPixel: 8_064_000 }` contains `{ pixel: 8_063_600, type: 'major', label: '27:59:55' }`. Every pixel is in range and `length` is between 24 and 26.
     - **1e300 s:** width `Math.ceil(1e300 * 48000 / 1024)`, range `[0, 1000)`, returns in under 50 ms with first tick `{ pixel: 0, type: 'major', label: '0:00' }`.
     - **One pixel wide:** `samplesPerPixel: 1e305`, 1e300 s, returns in under 50 ms.
-    - **Corrected labels:** at `samplesPerPixel` 48000/60 (`{5, 2.5, 0.5}` row) a minor label `'0:02.5'` exists. At 48000 × 30 / 1 (`{300, 150, 30}`), `'2:30'` exists.
+    - **Corrected labels:** at `samplesPerPixel` 48000/60 (`{5, 2.5, 0.5}` row) a minor label `'0:02.5'` exists. At `samplesPerPixel` 48000 (1 px a second, the `{300, 150, 30}` row), `'2:30'` exists.
     - **Exact pixels:** for 2000 random `k`, step and whole-number `samplesPerPixel`, the pixel equals the BigInt floor `(k * num * rate) / (den * spp)`.
     - **Chunked:** for `samplesPerPixel` 1024, 600 and 128 over `[0, 20000)`, the concatenated results of calls per 1000 px chunk deep-equal one call.
     - **Major labels never collide:** over rows × start times `0`, `3599`, `359_999`, `3.6e8` s, consecutive drawn major labels are at least `estimateLabelWidth(left label)` apart.
@@ -232,7 +232,7 @@ Labels go on major and minor ticks only:
   - labels exactly `{0: '1', 100: '1.2', 200: '1.3', 300: '1.4'}`.
 - **3/4 at 8 px a beat** (`ticksPerPixel: 120`), range `[0, 300)`:
   - ticks every 24 px;
-  - majors at 0, 96, 192, labelled `'1'`, `'5'`, `'9'`.
+  - majors at 0, 96, 192, 288, labelled `'1'`, `'5'`, `'9'`, `'13'`.
 - **Meter change, hand-built:** entries `[{ tick: 0, numerator: 4, denominator: 4 }, { tick: 17280, numerator: 3, denominator: 4 }]` at `ticksPerPixel: 76.8`, range `[0, 400)`:
   - no label at pixel 200;
   - a label at pixel 225.
@@ -316,7 +316,7 @@ Labels go on major and minor ticks only:
 
 - [ ] **Step 1: Write the failing tests:**
   - With `duration: 1e300` (default zoom) and with `samplesPerPixel: 1e305`, the element renders within the test timeout with at most 3 canvases (ported from #1132).
-  - Duration 36,000 s at 128 samples per pixel, `visibleStart: 13_000_000`, `visibleEnd: 13_003_000`: canvases have `data-index` 13000 to 13002, and a label for 2:49:20 is present at its exact pixel.
+  - Duration 36,000 s at 128 samples per pixel, `visibleStart: 13_498_000`, `visibleEnd: 13_500_000`: the canvases are exactly `data-index` 13498 and 13499, and a span `'9:59:58'` is at `left: 13499252px` (pixel 13,499,250 plus 2).
   - Beats mode with `visibleStart: 5000`: no canvas with `data-index` below 5.
   - Major labels have class `major`; minor ticks are drawn with alpha 0.6 when no minor colour is set (spy on the 2D context's `globalAlpha` setter, or read `strokeStyle` when the variable is set).
 - [ ] **Step 2: Run them and see them fail:** `(cd packages/dawcore && npx vitest run src/__tests__/daw-ruler.test.ts)`.
@@ -402,7 +402,7 @@ Labels go on major and minor ticks only:
 - [ ] **Step 1: Write the failing tests:**
   - **`SmartScale`:**
     - 1e300 s at the default zoom and at `samplesPerPixel: 1e305` renders without hanging (ported from #1132's `smartScaleTemporalTickPixels` cases);
-    - 10 h at 128 samples per pixel, with a `ScrollViewportProvider` scrolled to 13,000,000 px, renders the label for 2:49:20 at its exact pixel;
+    - 10 h at 128 samples per pixel, with `useVisibleChunkIndices` mocked to `[13499]` (as the stamp test does), renders a label `'9:59:58'` at `left: 13499252px`;
     - beats mode at 1e12 s renders without hanging.
   - **Stamp:** with an inline `renderTick` re-created on every render, `clearRect` is called 0 times on the chunks already drawn after a re-render; after a bpm change it is called once per chunk.
   - **`useVisibleChunkIndices`** without a provider, at `window.innerWidth` 1000 and a width of 10,000 → `[0, 1, 2]`.
@@ -434,7 +434,7 @@ Labels go on major and minor ticks only:
 
 - [ ] **Step 1: Write the failing tests:**
   - timescale snap at 48000 Hz uses 24,000 samples at 256 samples per pixel, 48,000 at 1024 and 240,000 at 2048;
-  - `classifyChunkTiers(info with 10 chunks, null)` at `window.innerWidth` 1000 gives `viewportIndices` `[0]`, `bufferIndices` `[1, 2]` and the rest `remainingIndices`.
+  - `classifyChunkTiers(info with 10 chunks of 1000 px, null)` at `window.innerWidth` 1000 gives `viewportIndices` `[0]`, `bufferIndices` `[1, 2]` and the rest `remainingIndices`.
 - [ ] **Step 2: Run them and see them fail.**
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run both packages' suites and typecheck,** then the full `pnpm typecheck` from the root (first-fail: re-run after each fix).
