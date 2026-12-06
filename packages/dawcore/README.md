@@ -162,7 +162,7 @@ await editor.addTrack({
 });
 ```
 
-This adds a MIDI track with one clip holding the notes, as a `<daw-track kind="midi">` with a `<daw-clip>` whose `midiNotes` JS property is set to the notes array declares one (no element is created). A MIDI track holds MIDI clips only and is drawn as a piano roll; an audio track (the default, `kind="audio"`) holds audio clips only. A clip of the other kind is not added and is reported with `daw-clip-error`. Equivalent declarative form:
+This adds a MIDI track with one clip that holds the notes, and creates no element. It is the same track that a `<daw-track kind="midi">` declares with a `<daw-clip>` whose `midiNotes` JS property is set to the notes array. A MIDI track holds MIDI clips only and is drawn as a piano roll; an audio track (the default, `kind="audio"`) holds audio clips only. A clip of the other kind is not added and is reported with `daw-clip-error`. Equivalent declarative form:
 
 ```html
 <daw-track kind="midi" name="Lead">
@@ -671,7 +671,7 @@ Changes to `@dawcore/components` a page can observe between the last stable rele
 | `EffectDefinition`, `EffectInstance` (types of `@dawcore/components`)                                                                                                       | `NativeEffectDefinition`, `NativeEffectInstance` of `@waveform-playlist/core` (see [the effect registry entry](#the-effect-registry-is-imported-from-waveform-playlistcore-679)) |
 | `PlaylistEngine`, `PlaylistEngineOptions` of `@waveform-playlist/engine` (the type of `editor.engine` and of what `editor.ready()` resolves to)                             | `EditorEngine`, `EditorEngineOptions`                                                                                                                                            |
 
-The first three are not only renamed: the old fields held sample counts, the new ones hold seconds. Where your code divided by a sample rate, drop the division; where it multiplied seconds into samples to pass `startSample`, pass the seconds. `daw-clip-move`'s `delta` is the move that was applied; `deltaSamples` was the move requested, which a neighbouring clip could cut short.
+The first three are not only renamed: the old fields held sample counts, the new ones hold seconds. Where your code divided by a sample rate, drop the division; where it multiplied seconds into samples to pass `startSample`, pass the seconds.
 
 **Find:**
 
@@ -702,25 +702,29 @@ await editor.startRecording(stream, { start: 2.5 });
 
 `@dawcore/components` peered on `@waveform-playlist/core` 12, `@waveform-playlist/engine` 13.5 and `@dawcore/transport` 0.0.13. It now needs core 13, engine 14 and, for the native adapter, transport 0.0.16 or later: it imports what only these have (the arrangement of engine 14, the clip-time grid, the shared effect registry and key bindings of core 13, the pre-fader effects hook of transport 0.0.16). On the Tone.js adapter, track effects need `@waveform-playlist/playout` 13 or later (see [the pre-fader entry](#track-effects-are-pre-fader-inserts-and-a-track-keeps-the-pan-law-of-its-first-audio-668-684)).
 
-Engine 14 has breaking changes of its own, which a page that calls `editor.engine` directly meets: they are listed in the React upgrade guide, ["`EditorEngine`: the arrangement owns the tracks, the mix and the undo history"](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#editorengine-the-arrangement-owns-the-tracks-the-mix-and-the-undo-history). The editor's own methods (`editor.updateTrack()`, `editor.undo()`, `editor.arrangement`) are the way to change what it plays.
+Engine 14 has breaking changes of its own, which a page that calls `editor.engine` directly meets: they are listed in the React upgrade guide, ["`EditorEngine`: the arrangement owns the tracks, the mix and the undo history"](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#editorengine-the-arrangement-owns-the-tracks-the-mix-and-the-undo-history). The editor's own methods (`editor.updateTrack()`, `editor.undo()`) and its `editor.arrangement` property are the way to change what it plays.
 
 **Find:**
 
 ```bash
 grep -nE '"@waveform-playlist/(core|engine|playout)"|"@dawcore/transport"' package.json
-grep -rnE "\.engine\??\." src
+grep -rnE "\.engine([^A-Za-z]|$)|\.ready\(\)" src
 ```
 
 **Replace with:** those versions in `package.json`:
 
 ```bash
-npm install @dawcore/components @waveform-playlist/core@13 @waveform-playlist/engine@14 @dawcore/transport
+npm install @dawcore/components @waveform-playlist/core@13 @waveform-playlist/engine@14
+# with the native adapter (NativePlayoutAdapter):
+npm install @dawcore/transport
+# with the Tone.js adapter (createToneAdapter), for track effects:
+npm install @waveform-playlist/playout@13
 ```
 
 ### Play and Pause are one button, `<daw-play-pause-button>`; unavailable controls use `aria-disabled` (#726)
 
 - **`<daw-play-button>` and `<daw-pause-button>` are removed.** `<daw-play-pause-button>` is one button whose label names what a press does: "Play" while stopped or paused, "Pause" while playing (no `aria-pressed`). Supply your own words in the named slots `play` and `pause`. During a recording a press pauses or resumes the take, and a paused take shows "Play". The class exports `DawPlayButtonElement` and `DawPauseButtonElement` are replaced by `DawPlayPauseButtonElement`.
-- **Focus stays on it:** after a click, Space or Enter presses it again and toggles playback. Before, `<daw-play-button>` also kept focus, so Space pressed Play again (in 0.0.38, `<daw-keyboard-shortcuts>` took Space and paused instead).
+- **Focus stays on it:** after a click, Space or Enter presses it again and toggles playback. In 0.0.38 `<daw-play-button>` kept focus too: without `<daw-keyboard-shortcuts>` Space pressed Play again, and with it the shortcut took Space and paused.
 - **`<daw-stop-button>` is available while paused** (and during a recording); it is unavailable only while stopped. Before, it was never unavailable.
 - **A cursor move while paused moves where `<daw-editor>`'s Stop returns the cursor:** after a click on the timeline, the rewind shortcut or `seekTo()` while paused, `editor.stop()` leaves the cursor where it was moved. Before, it went back to where the play began. `<daw-player>`'s Stop still goes to the start.
 - **Removing or moving a playing or paused editor stops it:** `<daw-editor>` sends one `daw-stop`, and `isPlaying` and `isPaused` become `false`, when it is removed from the page or moved while playing or paused. Before, the audio stopped with no event.
@@ -939,7 +943,7 @@ Until now the `<daw-annotation>` elements were the data, and every edit wrote th
 
 ```bash
 grep -rnE "getAttribute\(.(start|end|start-tick|end-tick).\)" src
-grep -rlE "daw-annotation" src | xargs -r grep -nE "textContent|outerHTML|innerHTML|cloneNode"
+grep -rlE "daw-annotation" src | xargs -r grep -HnE "textContent|outerHTML|innerHTML|cloneNode"
 ```
 
 Also look for code that serialises a `<daw-annotation-track>` (`outerHTML`, `innerHTML`, `cloneNode(true)`) to save the annotations, or that renders the attributes again from its own copy of them.
@@ -970,7 +974,7 @@ const saved = track.annotations; // { id, start, end, lines, startTick?, endTick
 const stop = track.annotationStore.subscribe(() => save(track.annotationStore.getAnnotations()));
 ```
 
-Other changes in the same release: setting `start` or `end` of a live tick-based annotation in an editor is refused with a warning (set `startTick` / `endTick`); an element whose `id` another element of the track holds is detached (`:state(detached)`, one warning) and does not enter; removing an element and putting it back in a later task enters it from its declaration; `@waveform-playlist/core` must be `>=13.0.0-next.13`. The whole list is in [COMPONENTS.md](./COMPONENTS.md#daw-annotation).
+Other changes in the same release: setting `start` or `end` of a live tick-based annotation in an editor is refused with a warning (set `startTick` / `endTick`); an element whose `id` another element of the track holds is detached (`:state(detached)`, one warning) and does not enter; removing an element and putting it back in a later task enters it from its declaration; it needs `@waveform-playlist/core` 13 (see [the peers entry](#install-the-new-peers-waveform-playlistcore-13-waveform-playlistengine-14-dawcoretransport-0016)). The whole list is in [COMPONENTS.md](./COMPONENTS.md#daw-annotation).
 
 ### An invalid number attribute draws its default or is ignored (#980)
 
@@ -1026,7 +1030,10 @@ In 0.0.38 some elements wrote attributes onto the page's markup when they connec
 
 ```bash
 grep -rnE "box-label|time-display|(^|[^-])time-format|(get|has|remove)Attribute\(['\"](name|start|end)['\"]\)" src
+grep -rnE -A5 "(^|[^<A-Za-z-])daw-annotation(-track)?([[:space:]:,[][^'\"<>;]*)?\{" src
 ```
+
+(the second prints each rule for these elements with the lines after it, where a `display` declaration would be.)
 
 **Replace with:** the property, or the `daw-time-format-change` event for the live format:
 
@@ -1616,23 +1623,14 @@ grep -rnE "addEffect\(|addTrackEffect\(|addWamPlugin\(|addTrackWamPlugin\(|addFa
 
 ### The effect registry is imported from `@waveform-playlist/core` (#679)
 
-`@dawcore/components` no longer exports `registerEffect`, `getEffectDefinitions`, `createEffectInstance` or the types `EffectDefinition`, `EffectInstance` and `EffectParamDef`. They are exported from `@waveform-playlist/core`, where two of the types have new names. One registration now serves `<daw-editor>` and the React effects hooks. `EffectState` and `SerializedEffectEntry` stay exported from `@dawcore/components`.
-
-| From `@dawcore/components` | From `@waveform-playlist/core`  |
-| -------------------------- | ------------------------------- |
-| `registerEffect`           | `registerEffect`                |
-| `getEffectDefinitions`     | `getEffectDefinitions`          |
-| `createEffectInstance`     | `createEffectInstance`          |
-| `EffectDefinition` (type)  | `NativeEffectDefinition` (type) |
-| `EffectInstance` (type)    | `NativeEffectInstance` (type)   |
-| `EffectParamDef` (type)    | `EffectParamDef` (type)         |
+`@dawcore/components` no longer exports `registerEffect`, `getEffectDefinitions`, `createEffectInstance`, or the types `NativeEffectDefinition`, `NativeEffectInstance` and `EffectParamDef` (the first two under the names the [rename entry](#rename-first-event-fields-recording-options-effect-types-and-the-engine-class) gives them). All six are exported from `@waveform-playlist/core`, under the same names. One registration now serves `<daw-editor>` and the React effects hooks. `EffectState` and `SerializedEffectEntry` stay exported from `@dawcore/components`.
 
 The definition shape is the same, with an optional `label` on `EffectParamDef`. The host owns every connection out of an instance's `output` and disconnects all of them when it rewires the chain: do not connect `output` to anything inside the effect. The `native-*` built-ins are still registered when `@dawcore/components` is imported, each only when that name is not registered yet: a type you registered under a `native-*` name before the import is kept.
 
 **Find:**
 
 ```bash
-grep -rnwE "registerEffect|getEffectDefinitions|createEffectInstance|EffectDefinition|EffectInstance|EffectParamDef" src
+grep -rnwE "registerEffect|getEffectDefinitions|createEffectInstance|NativeEffectDefinition|NativeEffectInstance|EffectParamDef" src
 ```
 
 (and keep the imports from `@dawcore/components`.)
@@ -1641,7 +1639,7 @@ grep -rnwE "registerEffect|getEffectDefinitions|createEffectInstance|EffectDefin
 
 ```typescript
 // Before
-import { registerEffect, type EffectDefinition } from '@dawcore/components';
+import { registerEffect, type NativeEffectDefinition } from '@dawcore/components';
 // After
 import { registerEffect, type NativeEffectDefinition } from '@waveform-playlist/core';
 ```
