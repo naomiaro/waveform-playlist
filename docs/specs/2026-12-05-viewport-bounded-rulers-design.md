@@ -134,21 +134,55 @@ tick; we support meter changes, and the ruler matches `snapTickToGrid` and
 transport's `quantizeTick`. Thresholds apply per segment, from that segment's
 `p`.
 
-**Labels never overlap, and which label is drawn depends only on the label.**
-Bar labels are `numerator × p` apart, which the tiers alone let fall to 24 px in
-2/4 and 12 px in 1/4 (read from the table). A bar label is drawn only on bars
-whose index in the segment is a multiple of `k`, the smallest power of two that
-puts labelled bars 48 px or more apart (48 px is the 4/4 spacing the tiers give
-at 12 px a beat). Beat labels keep the tiers' 48 px. Time labels are drawn on
-every `m`-th labelled tick counted from time 0, `m` the smallest power of two
-that keeps them apart by the estimated width of the widest label of the
-timeline (its end time: 7 px a character plus 8 px, for the 0.7 to 0.75rem
-font), which covers long hour counts on the day row. Each choice is a function
-of the label's own index and the zoom, never of where a range starts, so a chunk
-draws the labels a whole-range call would (a walk that drops labels relative to
-the last one drawn gives different labels per chunk: run by the review). At a meter change the new segment's first bar keeps its label (decided, maintainer, 2026-12-05) and the old segment's last label is dropped when it is under 48 px or its estimated width before it; both are known from the meter entries, so every chunk draws the same. This fixes the overlap in `<daw-ruler>` today: run
-against core's dist, labels 9.6 px apart at 400 ticks per pixel (960 ppqn, 4/4)
-and 8 px at 960.
+**Labels never overlap, and whether a label is drawn depends only on that
+label and the zoom.** A label's width is estimated from its own text (7 px a
+character plus 8 px of space, for the 0.7 to 0.75rem font).
+
+- **Major labels** (bars; major time ticks) are drawn on every `k`-th major,
+  counted from the segment's first bar or from time 0, `k` the smallest power of
+  two for which `k` major gaps are at least the label's own width, and for bars
+  at least 48 px (the 4/4 spacing the tiers give at 12 px a beat; bar labels
+  `numerator × p` apart fall to 24 px in 2/4 and 12 px in 1/4 otherwise). Widths
+  never shrink along a segment (more bar or hour digits further right), so `k`
+  never shrinks, and a drawn label's next drawn neighbour is at least its own
+  `k` gaps away.
+- **Minor labels** (beats; minor time ticks) are drawn only when their own text
+  and the text of the labelled tick before them each fit in one minor gap; the
+  tick stays either way. A major label is never skipped in favour of a minor.
+- Neither depends on where a range starts or on the timeline's length: a walk
+  that drops labels relative to the last one drawn gives different labels per
+  chunk, and a `k` taken from the end time thins the whole ruler for a far end
+  (both run by the review). The React chunk function's identity does not
+  depend on the duration.
+- At a meter change the new segment's first bar always keeps its label
+  (decided, maintainer, 2026-12-05). The old segment's last drawn label is
+  dropped when it starts less than 48 px, or its own width, before that bar,
+  tested against each next segment unconditionally; in a run of short segments
+  this can drop a segment's only label. Both are known from the meter entries,
+  so every chunk draws the same. Only one label per segment can be dropped: the
+  one before it is `k` bars back, 48 px or more.
+- `formatRulerTime` prints hours as the exact integer of the double
+  (`BigInt(Math.floor(hours))`), never in exponent notation; at 1e300 s a label
+  is about 297 digits and `k` grows to fit.
+
+This fixes the overlap in `<daw-ruler>` today: run against core's dist, labels
+9.6 px apart at 400 ticks per pixel (960 ppqn, 4/4) and 8 px at 960.
+
+**Pixels: each editor passes its clip rule as `pixelOf`.** dawcore's clips and
+annotations in beats mode sit at `Math.round(tick / ticksPerPixel)`
+(`daw-editor.ts:5284`, `annotation-controller.ts:261`); its ruler and grid draw
+at the fractional `tick / ticksPerPixel` today, so its ticks move by up to half a
+pixel. React passes `tick => Math.floor(ticksToSamples(tick, bpm, sampleRate) /
+samplesPerPixel)`, its clip rule, with `ticksPerPixel = samplesPerPixel * bpm *
+PPQN / (60 * sampleRate)`, `meterEntries: [{ tick: 0, numerator, denominator }]`
+and core's `PPQN` (192). Core turns the pixel range into a tick range padded by
+one pixel's worth of ticks on each side and keeps a tick when `startPixel <=
+pixelOf(tick) < endPixel` (half-open). Without the padding, per-chunk calls with
+`Math.round` lost 38 of 77,340 ticks (run by the review); today's filter is
+inclusive at both ends and returns a tick on a chunk boundary in both chunks,
+which would give duplicate React keys. dawcore's selection and playhead stay
+fractional (`daw-editor.ts:1588`, `5572`), so they can sit half a pixel off a
+rounded tick; unchanged by this PR.
 
 **Decided (maintainer, 2026-12-05): below 12 px a beat (the two coarsest
 tiers), a group step that divides the bar is kept, and otherwise ticks fall on
@@ -313,3 +347,13 @@ fields and `TimeScale`'s prop all exist there.
 - Accessibility: rendered contrast of each tier in both editors and both React
   themes, forced colours.
 - Each new guard mutation-checked (skill `mutation-testing`).
+
+## Open questions
+
+1. **Minor time labels that do not fit their gap.** With the estimate above,
+   the hour field makes some minor labels wider than their gap (review, run as
+   arithmetic): at `{0.05, 0.01}` and `{0.5, 0.1}` a 2 h timeline's minor labels
+   past 1:00:00 (gap 76 and 72 px, label 85 and 78 px), and on longer timelines
+   `{5, 1}`, `{300, 60}`, `{18000, 3600}`. The rule above leaves those minor
+   labels out and keeps their ticks and the majors' labels; the other way is a
+   coarser row of the table where the hour field appears.
