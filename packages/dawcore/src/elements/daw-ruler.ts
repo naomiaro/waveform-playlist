@@ -8,6 +8,7 @@ import {
 } from '@waveform-playlist/core';
 import type { MeterEntry, TickType } from '@waveform-playlist/core';
 import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
+import { labelCharWidth } from '../utils/ruler-label-width';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 
@@ -21,20 +22,6 @@ interface RulerTick {
 const DEFAULT_RULER_COLOR = '#c49a6c';
 /** Opacity of minor and minorMinor ticks when `--daw-ruler-minor-tick-color` is not set. */
 const MINOR_TICK_ALPHA = 0.6;
-/** Root font size used when the page's cannot be read. */
-const DEFAULT_ROOT_FONT_PX = 16;
-/** Width of a label character in ems of the label's font: an estimate for digits and colons. */
-const LABEL_CHAR_EM = 0.625;
-/** The labels' font size in rem (the `.label` rule below). */
-const LABEL_FONT_REM = 0.7;
-
-/** The width of one label character in pixels, at the page's root font size. */
-function labelCharWidth(): number {
-  const rootFontPx = parseFloat(getComputedStyle(document.documentElement).fontSize);
-  const fontPx = Number.isFinite(rootFontPx) && rootFontPx > 0 ? rootFontPx : DEFAULT_ROOT_FONT_PX;
-  return LABEL_CHAR_EM * LABEL_FONT_REM * fontPx;
-}
-
 @customElement('daw-ruler')
 export class DawRulerElement extends LitElement {
   /** The device pixel ratio, followed: a change re-renders the canvases (#998). */
@@ -77,6 +64,7 @@ export class DawRulerElement extends LitElement {
     }
     .label {
       position: absolute;
+      /* Kept equal to LABEL_FONT_REM in utils/ruler-label-width.ts. */
       font-size: 0.7rem;
       line-height: 1;
       white-space: nowrap;
