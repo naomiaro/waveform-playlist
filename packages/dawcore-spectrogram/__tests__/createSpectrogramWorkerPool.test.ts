@@ -154,6 +154,25 @@ describe('createSpectrogramWorkerPool', () => {
       expect((w1Register![0] as { canvasId: string }).canvasId).toBe('clip1-ch1-chunk5');
     });
 
+    it('routes an id with a view part by its channel (#803)', () => {
+      const nativeWorkers: ReturnType<typeof createMockNativeWorker>[] = [];
+      const pool = createSpectrogramWorkerPool(() => {
+        const w = createMockNativeWorker();
+        nativeWorkers.push(w);
+        return w;
+      }, 2);
+
+      pool.registerCanvas('clip1-ch1-chunk3@2', {} as OffscreenCanvas);
+
+      const registered = (worker: unknown) =>
+        (worker as { postMessage: ReturnType<typeof vi.fn> }).postMessage.mock.calls
+          .map((c: unknown[]) => c[0] as { type: string; canvasId?: string })
+          .filter((m) => m.type === 'register-canvas')
+          .map((m) => m.canvasId);
+      expect(registered(nativeWorkers[1])).toEqual(['clip1-ch1-chunk3@2']);
+      expect(registered(nativeWorkers[0])).toEqual([]);
+    });
+
     it('grows the pool for channels beyond the initial size instead of wrapping modulo (#556)', () => {
       const nativeWorkers: ReturnType<typeof createMockNativeWorker>[] = [];
       const pool = createSpectrogramWorkerPool(() => {

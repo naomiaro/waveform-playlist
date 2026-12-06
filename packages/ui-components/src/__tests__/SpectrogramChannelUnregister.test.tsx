@@ -4,8 +4,25 @@ import { Activity, StrictMode } from 'react';
 import { SpectrogramChannel } from '../components/SpectrogramChannel';
 
 // #856: a canvas whose key changes (length, height, registered range) remounts
-// and registers again under the same id. The id must be held once, so the
-// unmount unregisters it once.
+// and registers again under the same id. #803: the old canvas's id is
+// unregistered before the new canvas registers, so the log pairs up: every
+// register has its own unregister, and none is left after the unmount.
+
+/** Fails on a register of a live id or an unregister of one that is not live. */
+function expectPaired(log: readonly string[]): Set<string> {
+  const live = new Set<string>();
+  for (const line of log) {
+    const [kind, id] = line.split(' ');
+    if (kind === 'register') {
+      expect(live.has(id), `${id} registered while registered`).toBe(false);
+      live.add(id);
+    } else {
+      expect(live.has(id), `${id} unregistered while not registered`).toBe(true);
+      live.delete(id);
+    }
+  }
+  return live;
+}
 
 type TransferStub = { transferControlToOffscreen?: () => unknown };
 
@@ -29,33 +46,31 @@ describe('SpectrogramChannel unregisters each canvas id once', () => {
     clipId: 'clip',
   };
 
-  it('after several remounts under the same ids, the unmount unregisters each id once', () => {
-    const registered: string[] = [];
-    const unregistered: string[] = [];
+  it('after several remounts under the same ids, every register has its own unregister', () => {
+    const log: string[] = [];
     const props = {
       ...baseProps,
       // Two chunks: 1000 px each at most.
       length: 1500,
-      onCanvasRegister: (reg: { canvasId: string }) => registered.push(reg.canvasId),
-      onCanvasUnregister: (id: string) => unregistered.push(id),
+      onCanvasRegister: (reg: { canvasId: string }) => log.push(`register ${reg.canvasId}`),
+      onCanvasUnregister: (id: string) => log.push(`unregister ${id}`),
     };
     const { rerender, unmount } = render(<SpectrogramChannel {...props} waveHeight={100} />);
-    const ids = [...registered];
-    expect(ids).toHaveLength(2);
+    expect(log).toEqual(['register clip-ch0-chunk0', 'register clip-ch0-chunk1']);
 
-    // Each new height remounts both canvases, registered again over the same ids.
+    // Each new height remounts both canvases under the same ids.
     for (const waveHeight of [90, 80, 70, 60]) {
       rerender(<SpectrogramChannel {...props} waveHeight={waveHeight} />);
     }
-    expect(registered).toHaveLength(10);
-    expect(new Set(registered)).toEqual(new Set(ids));
-    expect(unregistered).toEqual([]);
+    expect(log.filter((line) => line.startsWith('register'))).toHaveLength(10);
+    expect([...expectPaired(log)].sort()).toEqual(['clip-ch0-chunk0', 'clip-ch0-chunk1']);
 
     unmount();
-    expect([...unregistered].sort()).toEqual([...ids].sort());
+    expect(expectPaired(log).size).toBe(0);
+    expect(log.filter((line) => line.startsWith('unregister'))).toHaveLength(10);
   });
 
-  it('a chunk scrolled away after remounts is unregistered once, and not again at unmount', () => {
+  it('a chunk dropped after remounts is unregistered once more, and not again at unmount', () => {
     const registered: string[] = [];
     const unregistered: string[] = [];
     const props = {
@@ -66,17 +81,21 @@ describe('SpectrogramChannel unregisters each canvas id once', () => {
     };
     const { rerender, unmount } = render(<SpectrogramChannel {...props} length={1500} />);
     const [first, second] = registered;
-    // Remount both twice under the same ids.
+    // Remount both twice under the same ids: each released before it is
+    // registered again.
     rerender(<SpectrogramChannel {...props} length={1500} offsetSamples={10} />);
     rerender(<SpectrogramChannel {...props} length={1500} offsetSamples={20} />);
-    expect(unregistered).toEqual([]);
+    expect(unregistered).toEqual([first, second, first, second]);
+    unregistered.length = 0;
 
-    // A shorter clip has one chunk: the second canvas unmounts.
+    // A shorter clip has one chunk: the second canvas unmounts, and the first
+    // remounts for the new length.
     rerender(<SpectrogramChannel {...props} length={800} offsetSamples={20} />);
-    expect(unregistered).toEqual([second]);
+    expect(unregistered).toEqual([first, second]);
+    unregistered.length = 0;
 
     unmount();
-    expect(unregistered).toEqual([second, first]);
+    expect(unregistered).toEqual([first]);
   });
 
   // A canvas handed to the worker cannot be handed over again, so a canvas the

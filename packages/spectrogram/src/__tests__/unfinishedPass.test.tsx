@@ -28,7 +28,7 @@ const fake = vi.hoisted(() => ({
   holdRenders: false,
   heldRenders: [] as Array<{ resolve: () => void; reject: (err: Error) => void }>,
   ratio: 1,
-  scrollContainerRef: { current: null },
+  scrollContainers: [] as HTMLElement[],
   view: { mono: false, sampleRate: 48000 },
   zoom: { samplesPerPixel: 100 },
 }));
@@ -84,7 +84,7 @@ vi.mock('@waveform-playlist/browser', () => ({
     fake.integration = value;
     return children;
   },
-  usePlaybackControls: () => ({ scrollContainerRef: fake.scrollContainerRef }),
+  usePlaybackControls: () => ({ getScrollContainers: () => fake.scrollContainers }),
   useAudioSettings: () => fake.view,
   useZoom: () => fake.zoom,
   useTimeline: () => fake.timeline,
@@ -125,10 +125,10 @@ function tracks(fftSizes: { t1: number; t2: number }) {
       clips: [
         {
           id: clipId,
-          startSample: 0,
-          offsetSamples: 0,
-          durationSamples: SAMPLE_RATE * 3,
-          sampleRate: SAMPLE_RATE,
+          start: 0,
+          duration: 3,
+          offset: 0,
+          sourceDuration: 4,
           audioBuffer: buffer(clipId),
         },
       ],
@@ -158,14 +158,27 @@ const ui = () => (
   </SpectrogramProvider>
 );
 
+/**
+ * The provider yields on `setTimeout(0)` before each FFT (jsdom has no
+ * `requestIdleCallback`). A round's own timer can fire before that yield's,
+ * so one round with nothing pending can be in the middle of a pass. Timers of
+ * one delay run in the order they were set, so the next round's timer comes
+ * after any yield set during the quiet round: two quiet rounds in a row are
+ * the end of the pass. That holds while the yield is the only timer between
+ * one FFT and the next; each further timer on that path needs one more round.
+ */
+const QUIET_ROUNDS = 2;
+
 /** Resolves every FFT request, including the ones the resolved ones lead to. */
 async function settle() {
+  let quiet = 0;
   for (let round = 0; round < 50; round++) {
     await act(async () => {
       fake.pending.splice(0).forEach((resolve) => resolve());
       await new Promise((r) => setTimeout(r, 0));
     });
-    if (fake.pending.length === 0) return;
+    quiet = fake.pending.length === 0 ? quiet + 1 : 0;
+    if (quiet === QUIET_ROUNDS) return;
   }
   throw new Error('the FFT requests did not settle');
 }

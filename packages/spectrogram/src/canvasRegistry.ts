@@ -1,0 +1,91 @@
+import type { SpectrogramCanvasRegistration } from '@waveform-playlist/core';
+import { viewKey, type ChannelChunkInfo } from './spectrogram-helpers';
+
+/**
+ * One view's canvases of a clip (#803): by channel, with the getter for the
+ * view's scrolling element its latest canvas registered with.
+ */
+export interface ViewCanvases {
+  getScrollContainer?: () => HTMLElement | null;
+  channels: Map<number, ChannelChunkInfo>;
+}
+
+interface Place {
+  clipId: string;
+  viewKey: number;
+  channelIndex: number;
+  canvas: OffscreenCanvas;
+}
+
+/**
+ * The canvases registered with the provider: by clip, then by view (its
+ * number, 0 without one), then by channel, in registration order. A canvas is
+ * removed from the place it was added to, found by its id; a view with no
+ * canvases left is dropped, and so is a clip with no views.
+ */
+export class CanvasRegistry {
+  private readonly clips = new Map<string, Map<number, ViewCanvases>>();
+  private readonly places = new Map<string, Place>();
+
+  hasClip(clipId: string): boolean {
+    return this.clips.has(clipId);
+  }
+
+  viewsOf(clipId: string): ReadonlyMap<number, ViewCanvases> | undefined {
+    return this.clips.get(clipId);
+  }
+
+  /**
+   * True when the id was registered by another canvas that is still
+   * registered: two views drawing one clip with the same canvas ids.
+   */
+  add(reg: SpectrogramCanvasRegistration): boolean {
+    const place: Place = {
+      clipId: reg.clipId,
+      viewKey: viewKey(reg.viewNumber),
+      channelIndex: reg.channelIndex,
+      canvas: reg.canvas,
+    };
+    const previous = this.places.get(reg.canvasId);
+    if (previous && !samePlace(previous, place)) this.remove(reg.canvasId);
+
+    const views = this.clips.get(place.clipId) ?? new Map<number, ViewCanvases>();
+    this.clips.set(place.clipId, views);
+    const view: ViewCanvases = views.get(place.viewKey) ?? { channels: new Map() };
+    views.set(place.viewKey, view);
+    // The latest registration's getter: one view, one element.
+    if (reg.getScrollContainer) view.getScrollContainer = reg.getScrollContainer;
+
+    const entry = view.channels.get(place.channelIndex) ?? { canvasIds: [], canvasWidths: [] };
+    view.channels.set(place.channelIndex, entry);
+    const index = entry.canvasIds.indexOf(reg.canvasId);
+    if (index >= 0) {
+      entry.canvasWidths[index] = reg.widthPx;
+    } else {
+      entry.canvasIds.push(reg.canvasId);
+      entry.canvasWidths.push(reg.widthPx);
+    }
+    this.places.set(reg.canvasId, place);
+    return previous !== undefined && previous.canvas !== reg.canvas;
+  }
+
+  /** False when no canvas has the id. */
+  remove(canvasId: string): boolean {
+    const place = this.places.get(canvasId);
+    if (!place) return false;
+    this.places.delete(canvasId);
+    const views = this.clips.get(place.clipId)!;
+    const view = views.get(place.viewKey)!;
+    const entry = view.channels.get(place.channelIndex)!;
+    const index = entry.canvasIds.indexOf(canvasId);
+    entry.canvasIds.splice(index, 1);
+    entry.canvasWidths.splice(index, 1);
+    if (entry.canvasIds.length === 0) view.channels.delete(place.channelIndex);
+    if (view.channels.size === 0) views.delete(place.viewKey);
+    if (views.size === 0) this.clips.delete(place.clipId);
+    return true;
+  }
+}
+
+const samePlace = (a: Place, b: Place) =>
+  a.clipId === b.clipId && a.viewKey === b.viewKey && a.channelIndex === b.channelIndex;

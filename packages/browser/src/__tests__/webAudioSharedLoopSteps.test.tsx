@@ -15,6 +15,7 @@ import React from 'react';
 import { TestProvider } from './helpers/arrangementProvider';
 import {
   usePlaybackControls,
+  useEditorControls,
   useTimeline,
   usePlaybackRefs,
   useIsPlaying,
@@ -107,6 +108,7 @@ let probe: {
   activeAnnotationId: string | null;
   playingAnnotationId: string | null;
   controls: ReturnType<typeof usePlaybackControls>;
+  editor: ReturnType<typeof useEditorControls>;
   refs: ReturnType<typeof usePlaybackRefs>;
 };
 
@@ -118,6 +120,7 @@ const ProbeChild: React.FC = () => {
     activeAnnotationId: useActiveAnnotation().activeAnnotationId,
     playingAnnotationId: useActiveAnnotation().playingAnnotationId,
     controls: usePlaybackControls(),
+    editor: useEditorControls(),
     refs: usePlaybackRefs(),
   };
   return null;
@@ -132,6 +135,7 @@ async function mount(automaticScroll = false, tracks: ClipTrack[] = TRACKS) {
       tracks={tracks}
       sampleRate={SAMPLE_RATE}
       samplesPerPixel={SAMPLES_PER_PIXEL}
+      zoomLevels={[SAMPLES_PER_PIXEL, SAMPLES_PER_PIXEL * 2]}
       createAdapter={createAdapter}
       annotationStore={ANNOTATION_STORE}
       automaticScroll={automaticScroll}
@@ -220,7 +224,7 @@ describe('WebAudioProvider loop, shared steps', () => {
     const adapter = await mount(true);
     const container = document.createElement('div');
     Object.defineProperty(container, 'clientWidth', { value: 201 });
-    probe.controls.setScrollContainer(container);
+    probe.controls.registerScrollContainer(container);
 
     await act(async () => {
       await probe.controls.play(0);
@@ -232,13 +236,70 @@ describe('WebAudioProvider loop, shared steps', () => {
     await act(async () => probe.controls.stop());
   });
 
+  it('automatic scroll follows a zoom made during playback', async () => {
+    const adapter = await mount(true);
+    const container = document.createElement('div');
+    Object.defineProperty(container, 'clientWidth', { value: 201 });
+    probe.controls.registerScrollContainer(container);
+
+    await act(async () => {
+      await probe.controls.play(0);
+    });
+    act(() => probe.editor.zoomOut());
+    act(() => adapter.setNow(5.013));
+    await waitFor(() => expect(probe.refs.currentTimeRef.current).toBe(5.013));
+    // (5.013 - 0.25) s * 46.875 px/s = 223.27 px; minus 100.5 = 122.77
+    expect(container.scrollLeft).toBe(123);
+    await act(async () => probe.controls.stop());
+  });
+
+  it('automatic scroll centres the playhead in every view, each in its own width (#803)', async () => {
+    const adapter = await mount(true);
+    const narrow = document.createElement('div');
+    const wide = document.createElement('div');
+    Object.defineProperty(narrow, 'clientWidth', { value: 201 });
+    Object.defineProperty(wide, 'clientWidth', { value: 401 });
+    probe.controls.registerScrollContainer(narrow);
+    probe.controls.registerScrollContainer(wide);
+
+    await act(async () => {
+      await probe.controls.play(0);
+    });
+    act(() => adapter.setNow(5.013));
+    await waitFor(() => expect(probe.refs.currentTimeRef.current).toBe(5.013));
+    // 446.53 px: minus 100.5 = 346.03, minus 200.5 = 246.03
+    expect(narrow.scrollLeft).toBe(346);
+    expect(wide.scrollLeft).toBe(246);
+    await act(async () => probe.controls.stop());
+  });
+
+  it('automatic scroll goes on in the other view when one is removed mid-play (#803)', async () => {
+    const adapter = await mount(true);
+    const first = document.createElement('div');
+    const second = document.createElement('div');
+    Object.defineProperty(first, 'clientWidth', { value: 201 });
+    Object.defineProperty(second, 'clientWidth', { value: 201 });
+    const removeFirst = probe.controls.registerScrollContainer(first);
+    probe.controls.registerScrollContainer(second);
+
+    await act(async () => {
+      await probe.controls.play(0);
+    });
+    removeFirst?.();
+    act(() => adapter.setNow(5.013));
+    await waitFor(() => expect(probe.refs.currentTimeRef.current).toBe(5.013));
+    expect(second.scrollLeft).toBe(346);
+    expect(first.scrollLeft).toBe(0);
+    await act(async () => probe.controls.stop());
+  });
+
   it('automatic scroll follows the playhead on an empty timeline too (#851)', async () => {
     const adapter = await mount(true, [
       { id: 't1', name: 't1', clips: [] } as unknown as ClipTrack,
     ]);
     const container = document.createElement('div');
     Object.defineProperty(container, 'clientWidth', { value: 201 });
-    probe.controls.setScrollContainer(container);
+    probe.controls.registerScrollContainer(container);
 
     await act(async () => {
       await probe.controls.play(0);
@@ -254,7 +315,7 @@ describe('WebAudioProvider loop, shared steps', () => {
     const adapter = await mount(false);
     const container = document.createElement('div');
     Object.defineProperty(container, 'clientWidth', { value: 201 });
-    probe.controls.setScrollContainer(container);
+    probe.controls.registerScrollContainer(container);
 
     await act(async () => {
       await probe.controls.play(0);

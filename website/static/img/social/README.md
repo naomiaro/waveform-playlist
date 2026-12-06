@@ -31,6 +31,12 @@ All images are **2400x1260 pixels** (2x Retina, 2:1 aspect ratio) for optimal di
 | `example-mobile-annotations.png` | Mobile Annotations - Touch annotation editing |
 | `example-media-element.png` | Media Element - HTMLAudioElement playback |
 | `example-mir-spectrogram.png` | MIR Spectrogram - Frequency-domain visualization |
+| `example-beats-and-bars.png` | Beats & Bars - Tempo-synced timescale |
+| `example-custom-drag-setup.png` | Custom Drag Setup - Clip editing with your own drag provider |
+| `example-media-element-annotations.png` | Media Element Annotations - Annotations on streamed audio |
+| `example-midi.png` | MIDI - Piano roll and SoundFont playback |
+| `example-midi-split.png` | MIDI Clip Splitting - Split MIDI clips at the playhead |
+| `example-multiple-views.png` | Multiple Views - Two views under one provider |
 
 ## Tips for Screenshots
 

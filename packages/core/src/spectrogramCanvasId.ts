@@ -1,7 +1,10 @@
 /**
  * Canonical spectrogram canvas-ID contract.
  *
- * Spectrogram canvases are identified by `${clipId}-ch${channelIndex}-chunk${chunkIndex}`.
+ * Spectrogram canvases are identified by `${clipId}-ch${channelIndex}-chunk${chunkIndex}`,
+ * followed by `@${viewNumber}` when the canvas belongs to a numbered view
+ * (#803; browser's views number every canvas, so a page with one view has ids
+ * ending `@1`).
  * This format is produced (builders) and consumed (parsers) by several packages
  * — the React `SpectrogramProvider`/`SpectrogramChannel`, the `<daw-spectrogram>`
  * Lit element, and the `@dawcore/spectrogram` worker pool. Single-sourcing the
@@ -31,6 +34,16 @@
  * here and falls back to the clip's own when a registration has none. A canvas
  * is registered once, so a new range means new canvases (`SpectrogramChannel`
  * keys them on it).
+ *
+ * Several views under one provider draw the same clip, each at its own row
+ * height and scroll position. A canvas of such a view registers with the
+ * number the provider gave the view (`usePlaybackControls().getViewNumber`),
+ * which is also in its id, and with a getter for the view's scrolling element:
+ * the receiver draws each view's visible chunks first. It is a getter because
+ * a canvas registers on mount, in an effect that runs before a value carried
+ * by the view's state could reach it. Without a view number the canvas is the
+ * one view's; without a getter, or when it returns `null`, the receiver
+ * measures against the provider's first view.
  */
 export interface SpectrogramCanvasRegistration {
   canvasId: string;
@@ -44,36 +57,57 @@ export interface SpectrogramCanvasRegistration {
   offsetSamples?: number;
   /** How much of the audio the drawn clip covers, in samples. Omitted: the clip's own. */
   durationSamples?: number;
+  /** The provider's number for the view the canvas is drawn in. Omitted: the one view. */
+  viewNumber?: number;
+  /** The scrolling element of that view, read when the receiver draws. */
+  getScrollContainer?: () => HTMLElement | null;
 }
 
 export interface SpectrogramCanvasIdParts {
   clipId: string;
   channelIndex: number;
   chunkIndex: number;
+  /** A safe integer of 1 or more; omitted, the id has no view part. */
+  viewNumber?: number;
 }
 
 /**
- * Anchored to the trailing `-ch{N}-chunk{M}` segment. The greedy first group lets
- * the clip ID contain hyphens — and even a `-ch{N}-chunk{M}`-looking substring —
- * without misrouting: it always binds to the LAST such segment.
+ * Anchored to the trailing `-ch{N}-chunk{M}` segment and its optional `@{V}`.
+ * The greedy first group lets the clip ID contain hyphens, an `@`, and even a
+ * `-ch{N}-chunk{M}`-looking substring without misrouting: it always binds to
+ * the LAST such segment, and a view part is digits only, so no clip ID can be
+ * read as one.
  */
-const CANVAS_ID_RE = /^(.+)-ch(\d+)-chunk(\d+)$/;
+const CANVAS_ID_RE = /^(.+)-ch(\d+)-chunk(\d+)(?:@(\d+))?$/;
 
-/** Build a spectrogram canvas ID from its parts. */
+/**
+ * Build a spectrogram canvas ID from its parts. A `viewNumber` that is not a
+ * safe integer of 1 or more is a `TypeError`: the parser could not read it back.
+ */
 export function buildSpectrogramCanvasId(parts: SpectrogramCanvasIdParts): string {
-  return `${parts.clipId}-ch${parts.channelIndex}-chunk${parts.chunkIndex}`;
+  const base = `${parts.clipId}-ch${parts.channelIndex}-chunk${parts.chunkIndex}`;
+  const { viewNumber } = parts;
+  if (viewNumber === undefined) return base;
+  if (!Number.isSafeInteger(viewNumber) || viewNumber < 1) {
+    throw new TypeError(
+      `[waveform-playlist] a spectrogram canvas view number is a safe integer of 1 or more; got ${String(viewNumber)}`
+    );
+  }
+  return `${base}@${viewNumber}`;
 }
 
 /**
  * Parse a spectrogram canvas ID into its parts, or `null` when it doesn't match
- * the `${clipId}-ch${channelIndex}-chunk${chunkIndex}` format.
+ * the `${clipId}-ch${channelIndex}-chunk${chunkIndex}[@${viewNumber}]` format.
+ * `viewNumber` is present only when the id has a view part.
  */
 export function parseSpectrogramCanvasId(canvasId: string): SpectrogramCanvasIdParts | null {
   const match = canvasId.match(CANVAS_ID_RE);
   if (!match) return null;
-  return {
+  const parts: SpectrogramCanvasIdParts = {
     clipId: match[1],
     channelIndex: parseInt(match[2], 10),
     chunkIndex: parseInt(match[3], 10),
   };
+  return match[4] === undefined ? parts : { ...parts, viewNumber: parseInt(match[4], 10) };
 }

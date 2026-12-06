@@ -422,8 +422,9 @@ interface PlaybackControlsContextValue {
   setSelection: (start: number, end: number) => void;
   setTimeFormat: (format: TimeFormat) => void;
   setAutomaticScroll: (enabled: boolean) => void;
-  setScrollContainer: (element: HTMLDivElement | null) => void;
-  scrollContainerRef: RefObject<HTMLDivElement | null>;
+  getScrollContainers: () => readonly HTMLElement[]; // every view's scrolling element, in registration order; stable
+  registerScrollContainer: (element: HTMLElement | null) => (() => void) | undefined; // a ref callback: adds a view, returns its removal; stable
+  getViewNumber: (element: HTMLElement | null) => number | undefined; // the provider's number for a registered view; stable
   setContinuousPlay: (enabled: boolean) => void;
   setAnnotationsEditable: (enabled: boolean) => void;
   setLinkEndpoints: (enabled: boolean) => void;

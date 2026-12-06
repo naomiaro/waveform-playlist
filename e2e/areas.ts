@@ -64,6 +64,7 @@ const REACT_ROUTES: readonly string[] = [
   '/examples/mobile-annotations',
   '/examples/mobile-multi-clip',
   '/examples/multi-clip',
+  '/examples/multiple-views',
   '/examples/newtracks',
   '/examples/recording',
   '/examples/stem-tracks',
@@ -106,7 +107,7 @@ export const AREAS: Readonly<Record<string, Area>> = {
   recording: { servers: ['website'], routes: ['/examples/recording'] },
   spectrogram: {
     servers: ['website', 'dawcore-native'],
-    routes: ['/examples/mir-spectrogram'],
+    routes: ['/examples/mir-spectrogram', '/examples/multiple-views'],
   },
 };
 

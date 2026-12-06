@@ -598,7 +598,7 @@ const {
   enabled,                    // boolean (optional, default true)
   reservedBindings,           // readonly KeyBinding[] (optional): combinations of your own shortcuts; an annotation key leaves a matching key press alone
   shortcuts,                  // AnnotationShortcutMap | null (optional): another key per action
-  scrollContainerRef,         // RefObject<HTMLDivElement | null> (optional)
+  getScrollContainers,        // () => readonly (HTMLElement | null)[] (optional; usePlaybackControls().getScrollContainers)
   onPlay,                     // (startTime, duration?) => void (optional)
   samplesPerPixel,            // number (optional; default: the provider's)
   sampleRate,                 // number (optional; default: the provider's)
@@ -607,7 +607,7 @@ const {
 
 The hook reads the annotations from `store`. Enter calls `onPlay(start, duration)` with the selected annotation's start, and its length when `continuousPlay` is off; `<KeyboardShortcuts annotations />` passes an `onPlay` that calls `playAnnotation` for the selected annotation instead. A boundary key finds the selected annotation by its id in the store's list when the key is pressed and changes it there. Without a store there is nothing to select or move.
 
-With `scrollContainerRef`, a navigation key (an arrow key, Home, End) centres the annotation it selects, as far as the scroll range allows, when that annotation is not fully in view. The returned `selectPrevious`, `selectNext`, `selectFirst` and `selectLast` do the same when your code calls them, also with `enabled` off. Nothing else scrolls: not playback moving on to the next annotation, not a click on a box or a row, not a boundary key, a change to the store or a zoom. `scrollToAnnotation(id)` scrolls the same way when you call it.
+With `getScrollContainers` (pass the provider's, `usePlaybackControls().getScrollContainers`, as `<KeyboardShortcuts annotations />` does), a navigation key (an arrow key, Home, End) centres the annotation it selects, as far as the scroll range allows, in each view where that annotation is not fully in view. `null` entries are skipped. The function is called when the hook scrolls, and the latest one you passed is the one called, so an inline function rebuilds nothing. The returned `selectPrevious`, `selectNext`, `selectFirst` and `selectLast` do the same when your code calls them, also with `enabled` off. Nothing else scrolls: not playback moving on to the next annotation, not a click on a box or a row, not a boundary key, a change to the store or a zoom. `scrollToAnnotation(id)` scrolls the same way when you call it.
 
 ## A Row of Boxes of Your Own
 

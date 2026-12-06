@@ -80,6 +80,18 @@ export const WaveformPartPlaceContext = createContext<WaveformPartPlace>('tracks
  */
 export const RootSeesRecordingPreviewContext = createContext(false);
 
+/**
+ * Which view a part is drawn in, under a provider with several (#803): the
+ * view's number (`usePlaybackControls().getViewNumber`) and its scrolling
+ * element, as getters read when they are needed (a spectrogram canvas reads
+ * them when it registers). Created once per view; null outside a root.
+ */
+export interface WaveformViewIdentity {
+  getViewNumber: () => number | undefined;
+  getScrollContainer: () => HTMLElement | null;
+}
+export const WaveformViewIdentityContext = createContext<WaveformViewIdentity | null>(null);
+
 export const WaveformExtentContext = createContext<WaveformExtentValue | null>(null);
 export const WaveformRowsContext = createContext<WaveformRowsValue | null>(null);
 

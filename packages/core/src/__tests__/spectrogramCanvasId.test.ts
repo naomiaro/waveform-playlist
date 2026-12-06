@@ -74,3 +74,41 @@ describe('build ∘ parse roundtrip', () => {
     }
   });
 });
+
+describe('the view part (#803)', () => {
+  it('appends @${viewNumber} when a view number is given', () => {
+    expect(
+      buildSpectrogramCanvasId({ clipId: 'c', channelIndex: 1, chunkIndex: 3, viewNumber: 2 })
+    ).toBe('c-ch1-chunk3@2');
+  });
+
+  it('round-trips a view number', () => {
+    const parts = { clipId: 'my-clip', channelIndex: 1, chunkIndex: 3, viewNumber: 12 };
+    expect(parseSpectrogramCanvasId(buildSpectrogramCanvasId(parts))).toEqual(parts);
+  });
+
+  it('has no viewNumber key for an id without a view part', () => {
+    expect(parseSpectrogramCanvasId('clip-ch0-chunk5')).not.toHaveProperty('viewNumber');
+  });
+
+  it('reads an @ inside the clip id as part of the clip id', () => {
+    expect(parseSpectrogramCanvasId('x-ch0-chunk1@5-ch0-chunk2')).toEqual({
+      clipId: 'x-ch0-chunk1@5',
+      channelIndex: 0,
+      chunkIndex: 2,
+    });
+    expect(parseSpectrogramCanvasId('a@b-ch1-chunk2')).toEqual({
+      clipId: 'a@b',
+      channelIndex: 1,
+      chunkIndex: 2,
+    });
+  });
+
+  it('refuses a view number that is not a safe integer of 1 or more', () => {
+    for (const viewNumber of [0, -1, 1.5, Number.NaN, Infinity]) {
+      expect(() =>
+        buildSpectrogramCanvasId({ clipId: 'c', channelIndex: 0, chunkIndex: 0, viewNumber })
+      ).toThrow(TypeError);
+    }
+  });
+});

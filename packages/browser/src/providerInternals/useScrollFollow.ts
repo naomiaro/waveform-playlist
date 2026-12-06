@@ -6,7 +6,7 @@ import { useCallback, useRef, useState } from 'react';
  * always the same way from frame to frame, which shows as jitter.
  */
 export function centrePlayhead(
-  container: HTMLDivElement,
+  container: HTMLElement,
   time: number,
   sampleRate: number,
   samplesPerPixel: number
@@ -16,18 +16,21 @@ export function centrePlayhead(
 }
 
 export interface ScrollFollow {
-  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
+  /** The registered views' scrolling elements, in registration order (#803). */
+  getScrollContainers: () => readonly HTMLElement[];
+  /** Adds a view's element and returns its removal; a React 19 ref callback. */
+  registerScrollContainer: (element: HTMLElement | null) => (() => void) | undefined;
+  /** The number the provider gave an element on its first registration. */
+  getViewNumber: (element: HTMLElement | null) => number | undefined;
   /**
-   * The document the scroll container is in, as state: what listens for the
-   * container's events (the zoom anchor) attaches there. It is the page's own
-   * document until a container in another one registers (a playlist drawn
-   * into an iframe through a portal), and the page's again while there is no
-   * container (from a microtask after the detach), so the Document of a
-   * pop-out that was closed is not held by listeners. Null only where there
-   * is no document (a server render).
+   * The documents the registered elements are in, as state: what listens for
+   * their events (the zoom anchor) attaches there. The page's own document
+   * while no view is registered, so the Document of a pop-out that was closed
+   * is not held by listeners; empty only where there is no document (a server
+   * render). A new array only when the set of documents changes (not
+   * its order): at once on a registration, a microtask after a removal.
    */
-  containerDocument: Document | null;
-  setScrollContainer: (element: HTMLDivElement | null) => void;
+  containerDocuments: readonly Document[];
   isAutomaticScroll: boolean;
   /** For the animation loop: current without waiting for a render. */
   isAutomaticScrollRef: React.RefObject<boolean>;
@@ -37,30 +40,127 @@ export interface ScrollFollow {
 /** The page's own document; null where there is none (a server render). */
 const pageDocument = (): Document | null => (typeof document === 'undefined' ? null : document);
 
-/** The scroll container and the automatic-scroll setting of a provider. */
+const NO_DOCUMENTS: readonly Document[] = Object.freeze([]);
+
+/** The page's document alone, or none on a server. */
+function pageDocuments(): readonly Document[] {
+  const page = pageDocument();
+  return page ? Object.freeze([page]) : NO_DOCUMENTS;
+}
+
+/** The distinct documents of the elements, in order; the page's when there are none. */
+function documentsOf(elements: readonly HTMLElement[]): readonly Document[] {
+  if (elements.length === 0) return pageDocuments();
+  const documents: Document[] = [];
+  for (const element of elements) {
+    if (!documents.includes(element.ownerDocument)) documents.push(element.ownerDocument);
+  }
+  return Object.freeze(documents);
+}
+
+// As sets: the order of the documents decides nothing.
+const sameDocuments = (a: readonly Document[], b: readonly Document[]) =>
+  a.length === b.length && a.every((d) => b.includes(d));
+
+const sameElements = (a: readonly HTMLElement[], b: readonly HTMLElement[]) =>
+  a.length === b.length && a.every((element, i) => element === b[i]);
+
+/**
+ * The views' scrolling elements and the automatic-scroll setting of a
+ * provider. Every view under the provider registers its element (#803); the
+ * registry, the numbers and the cached list are refs, so a view joining or
+ * leaving changes no context value.
+ *
+ * A registration or removal changes the list at once. The documents are
+ * those of every element not yet settled, a leaving one included: a
+ * registration computes them at once, and a removal a microtask later, when
+ * the registry drops the elements that left. React detaches and attaches an
+ * element in one commit when a ref callback's identity changes (an inline
+ * callback), in StrictMode and on a move; the element registered again
+ * before the microtask keeps its place and its document, and nothing renders.
+ * Settling a removal at once would render the provider twice per such commit
+ * (out to the page's document and back, for a view in an iframe), and
+ * endlessly where the view renders with the provider.
+ *
+ * Each registration has its own removal, which acts once, and only while it
+ * is the element's current registration.
+ */
 export function useScrollFollow(initialAutomaticScroll: boolean): ScrollFollow {
-  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  // In registration order; the value is the current registration.
+  const elementsRef = useRef<Map<HTMLElement, object>>(new Map());
+  // Removed, not yet settled: out of the list, still in `elementsRef`.
+  const leavingRef = useRef<Set<HTMLElement>>(new Set());
+  const listRef = useRef<readonly HTMLElement[]>(Object.freeze([]));
+  const listStaleRef = useRef(false);
+  const numbersRef = useRef<WeakMap<HTMLElement, number>>(new WeakMap());
+  const lastNumberRef = useRef(0);
+  const documentsRef = useRef<readonly Document[]>(NO_DOCUMENTS);
+  const [containerDocuments, setContainerDocuments] = useState<readonly Document[]>(() => {
+    documentsRef.current = pageDocuments();
+    return documentsRef.current;
+  });
   const [isAutomaticScroll, setIsAutomaticScroll] = useState(initialAutomaticScroll);
   const isAutomaticScrollRef = useRef<boolean>(initialAutomaticScroll);
 
-  const [containerDocument, setContainerDocument] = useState<Document | null>(pageDocument);
-
-  const setScrollContainer = useCallback((element: HTMLDivElement | null) => {
-    scrollContainerRef.current = element;
-    // The same document, which it nearly always is, renders nothing again.
-    if (element) {
-      setContainerDocument(element.ownerDocument);
-      return;
+  const getScrollContainers = useCallback(() => {
+    if (listStaleRef.current) {
+      listStaleRef.current = false;
+      const leaving = leavingRef.current;
+      const next = [...elementsRef.current.keys()].filter((element) => !leaving.has(element));
+      // The same array when nothing changed (an element left and came back).
+      if (!sameElements(next, listRef.current)) listRef.current = Object.freeze(next);
     }
-    // Detached. Whether there is no container any more is decided a
-    // microtask later: an inline ref callback is called with null and then
-    // with the element on every render of its view, and setting the page's
-    // document in between ran the provider once per render of a view in an
-    // iframe (to the same state again, so nothing was committed).
-    queueMicrotask(() => {
-      if (scrollContainerRef.current === null) setContainerDocument(pageDocument());
-    });
+    return listRef.current;
   }, []);
+
+  // Of every element not yet settled: one leaving in this commit may be
+  // registered again before the settle, and its document must not drop out
+  // in between. Set state only when the documents differ: a functional update
+  // that returns the same value still renders the provider once.
+  const updateDocuments = useCallback(() => {
+    const next = documentsOf([...elementsRef.current.keys()]);
+    if (sameDocuments(next, documentsRef.current)) return;
+    documentsRef.current = next;
+    setContainerDocuments(next);
+  }, []);
+
+  const settle = useCallback(() => {
+    for (const element of leavingRef.current) elementsRef.current.delete(element);
+    leavingRef.current.clear();
+    updateDocuments();
+    // Build the list now: the cached array would otherwise hold the elements
+    // that left (a closed pop-out's, and its Document) until the next read.
+    getScrollContainers();
+  }, [updateDocuments, getScrollContainers]);
+
+  const registerScrollContainer = useCallback(
+    (element: HTMLElement | null) => {
+      if (!element) return undefined;
+      if (!numbersRef.current.has(element)) {
+        lastNumberRef.current += 1;
+        numbersRef.current.set(element, lastNumberRef.current);
+      }
+      const registration = {};
+      leavingRef.current.delete(element);
+      // A Map keeps the place of a key that is set again.
+      elementsRef.current.set(element, registration);
+      listStaleRef.current = true;
+      // At once: a new element's first commit, or one that moved document.
+      updateDocuments();
+      return () => {
+        if (elementsRef.current.get(element) !== registration) return;
+        leavingRef.current.add(element);
+        listStaleRef.current = true;
+        queueMicrotask(settle);
+      };
+    },
+    [settle, updateDocuments]
+  );
+
+  const getViewNumber = useCallback(
+    (element: HTMLElement | null) => (element ? numbersRef.current.get(element) : undefined),
+    []
+  );
 
   const setAutomaticScroll = useCallback((enabled: boolean) => {
     isAutomaticScrollRef.current = enabled;
@@ -68,9 +168,10 @@ export function useScrollFollow(initialAutomaticScroll: boolean): ScrollFollow {
   }, []);
 
   return {
-    scrollContainerRef,
-    containerDocument,
-    setScrollContainer,
+    getScrollContainers,
+    registerScrollContainer,
+    getViewNumber,
+    containerDocuments,
     isAutomaticScroll,
     isAutomaticScrollRef,
     setAutomaticScroll,
