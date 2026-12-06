@@ -94,6 +94,9 @@ describe('snapSampleToBeats', () => {
     ['sampleRate 0', { sampleRate: 0 }],
     ['sampleRate NaN', { sampleRate: NaN }],
     ['sampleRate negative', { sampleRate: -48000 }],
+    ['ppqn 0', { ppqn: 0 }],
+    ['ppqn NaN', { ppqn: NaN }],
+    ['ppqn negative', { ppqn: -1 }],
     ['meterEntries not an array', { meterEntries: undefined as unknown as never[] }],
   ])('returns the position for %s', (_name, override) => {
     expect(snapSampleToBeats(13000, { ...base, snapTo: 'beat', ...override })).toBe(13000);
@@ -103,6 +106,15 @@ describe('snapSampleToBeats', () => {
     // A beat is 24000 samples: -11000 is nearer the line at 0, -13000 nearer -24000.
     expect(Object.is(snapSampleToBeats(-11000, { ...base, snapTo: 'beat' }), 0)).toBe(true);
     expect(snapSampleToBeats(-13000, { ...base, snapTo: 'beat' })).toBe(-24000);
+  });
+
+  it('returns +0, not -0, through a meter entry at tick -0', () => {
+    const result = snapSampleToBeats(-11000, {
+      ...base,
+      snapTo: 'beat',
+      meterEntries: [{ tick: -0, numerator: 4, denominator: 4 }],
+    });
+    expect(Object.is(result, 0)).toBe(true);
   });
 
   it("returns the position for 'off'", () => {
