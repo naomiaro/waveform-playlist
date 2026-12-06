@@ -48,8 +48,5 @@ export function snapSampleToBeats(
   if (snapTo === 'off') return samplePos;
   if (!positive(bpm) || !positive(sampleRate) || !Array.isArray(meterEntries)) return samplePos;
   const ticks = samplesToTicks(samplePos, bpm, sampleRate, ppqn);
-  // `+ 0` turns a negative zero into 0: the result can become a clip start.
-  return (
-    ticksToSamples(snapTickToGrid(ticks, snapTo, meterEntries, ppqn), bpm, sampleRate, ppqn) + 0
-  );
+  return ticksToSamples(snapTickToGrid(ticks, snapTo, meterEntries, ppqn), bpm, sampleRate, ppqn);
 }
