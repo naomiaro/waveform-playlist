@@ -159,13 +159,25 @@ const ui = () => (
 );
 
 /** Resolves every FFT request, including the ones the resolved ones lead to. */
+/**
+ * The provider yields on `setTimeout(0)` before each FFT (jsdom has no
+ * `requestIdleCallback`). A round's own timer can fire before that yield's,
+ * so one round with nothing pending can be in the middle of a pass. Timers of
+ * one delay run in the order they were set, so the next round's timer comes
+ * after any yield set during the quiet round: two quiet rounds in a row are
+ * the end of the pass.
+ */
+const QUIET_ROUNDS = 2;
+
 async function settle() {
+  let quiet = 0;
   for (let round = 0; round < 50; round++) {
     await act(async () => {
       fake.pending.splice(0).forEach((resolve) => resolve());
       await new Promise((r) => setTimeout(r, 0));
     });
-    if (fake.pending.length === 0) return;
+    quiet = fake.pending.length === 0 ? quiet + 1 : 0;
+    if (quiet === QUIET_ROUNDS) return;
   }
   throw new Error('the FFT requests did not settle');
 }
