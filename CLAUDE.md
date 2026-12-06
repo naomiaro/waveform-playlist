@@ -21,6 +21,8 @@ Waveform-playlist is a multitrack Web Audio editor and player with HTML canvas w
 
 **Source of Truth:** `TODO.md` contains the complete multi-track editing roadmap and recently completed work.
 
+**Whether a change is breaking never decides what is built, or when (maintainer, 2026-12-05).** Build the shape best practice asks for (the platform's guidance, WCAG and the ARIA patterns, this project's rules), also when it breaks consumers and also right after a release: another major is acceptable. A design or a question to the maintainer does not offer a weaker shape as "the non-breaking option", and nothing is pulled into a release to avoid a later major. The semver rules below say how a breaking change is labelled and documented, not whether to make it: the changeset's bump and the upgrade entry stay exact.
+
 **Semantic Versioning:** Follow semver for all changes. Breaking changes require a major version bump. **Bumping a 0.x peer range is a MAJOR** for every package declaring it (e.g. `@dnd-kit/*` ^0.3→^0.5 → browser/ui-components/annotations majors): 0.x minors are breaking upstream, and consumers on the old range can't install. Removing an export in the same PR rides the same major. **A new REQUIRED field on an exported type a consumer can build is a major too**, also in a PR that only adds things: TypeScript code that builds the value (a `ClipPeaks`, for example) stops compiling. The bump level in a plan and the text of its upgrade entry must agree.
 
 ## Publishing Convention
