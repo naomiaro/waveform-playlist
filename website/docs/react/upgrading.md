@@ -207,7 +207,7 @@ A pixel is `samplesPerPixel / sampleRate` seconds, so the modifier of a [custom 
 // Before
 ClipCollisionModifier.configure({ tracks, samplesPerPixel });
 
-// After (`tracks` takes the arrangement's tracks: see the arrangement entry below)
+// After (`tracks` takes the arrangement's tracks: see the `useTimeline()` entry below)
 const { sampleRate } = useAudioSettings();
 ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel, sampleRate });
 ```
@@ -2672,7 +2672,7 @@ import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playl
 | `useWaveformViewInfo().controls` (`@waveform-playlist/ui-components`) | nothing: no component read it. The width of the controls column is the `width` you give `<WaveformTrackControls>` |
 | `useWaveformViewInfo().zoomLevels` | nothing: no component read it. The zoom levels are the provider's `zoomLevels` prop |
 
-`useAudioSettings()`, which replaces those two hooks for `sampleRate` and `mono`, is `{ sampleRate, mono }` ([one hook per group of fields](#useplaylistdata-useplayliststate-and-useplaybackanimation-are-replaced-by-one-hook-per-group-of-fields)).
+`useAudioSettings()`, which replaces those two hooks for `sampleRate` (and `usePlaylistData()` for `mono`; `useMediaElementData()` had none), is `{ sampleRate, mono }` ([one hook per group of fields](#useplaylistdata-useplayliststate-and-useplaybackanimation-are-replaced-by-one-hook-per-group-of-fields)).
 
 Removed names do not throw and have no shim. In plain JavaScript a leftover provider prop is ignored and a leftover field read is `undefined`; TypeScript reports each of them.
 
@@ -4458,7 +4458,7 @@ A `<daw-clip>` appended to a track later is checked the same way: a source-less 
 
 Also:
 
-- Set `kind` before the track is added to the editor. A later change is not applied: the editor logs a console warning, the track keeps its kind (which the `kind` property returns), and the `kind` attribute keeps what the page wrote. To change the kind, remove the track and add one of the other kind.
+- Set `kind` before the track is added to the editor. A later change is not applied: the `<daw-track>` element logs a console warning, the track keeps its kind (which the `kind` property returns), and the `kind` attribute keeps what the page wrote. To change the kind, remove the track and add one of the other kind.
 - `editor.startRecording()` onto a MIDI track records nothing and dispatches `daw-recording-error`.
 - `editor.tracks` entries have a `kind` field, and `TrackConfig` (the argument of `addTrack`) an optional one. The exported `TrackDescriptor` and `TrackWithId` types therefore have a new required field: code that builds one of them by hand must add `kind`.
 
