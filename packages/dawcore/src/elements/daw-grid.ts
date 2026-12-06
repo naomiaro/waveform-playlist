@@ -20,8 +20,8 @@ const DEFAULT_MINOR_LINE = 'rgba(255,255,255,0.06)';
  * `<daw-grid>` draws the beats grid behind the tracks, following `<daw-ruler>`:
  *
  *   - **Lines** at every ruler tick in the visible chunks, full height: major
- *     ticks (bars) in the major colour, minor and minorMinor ticks in the minor
- *     colour.
+ *     ticks (bar lines, or every few bars when zoomed out) in the major colour,
+ *     minor and minorMinor ticks in the minor colour.
  *   - **Stripes** on every other beat, counted from each meter segment's first
  *     beat, in segments whose beat is 12 px or more and under 512 px.
  *
@@ -31,7 +31,7 @@ const DEFAULT_MINOR_LINE = 'rgba(255,255,255,0.06)';
  *
  * CSS custom properties:
  *   --daw-grid-highlight   Beat stripe fill   (default: rgba(255,255,255,0.02))
- *   --daw-grid-major-line  Bar line colour    (default: rgba(255,255,255,0.1))
+ *   --daw-grid-major-line  Major line colour  (default: rgba(255,255,255,0.1))
  *   --daw-grid-minor-line  Other line colour  (default: rgba(255,255,255,0.06))
  */
 @customElement('daw-grid')

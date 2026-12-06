@@ -45,7 +45,12 @@ export {
 export { WaveformTrackControls } from './TrackControlsColumn';
 
 export interface WaveformTimescaleProps {
-  /** Custom tick label. `label` is already formatted for the scale mode. */
+  /**
+   * Custom tick label. `label` is already formatted for the scale mode. The
+   * output is decorative: it is inside the timescale's `aria-hidden` wrapper,
+   * hidden from assistive technology, so it must not be focusable or
+   * interactive (no buttons, links or `tabIndex`).
+   */
   renderTick?: (label: string, pixelPosition: number) => ReactNode;
   /**
    * Height in pixels of the timescale strip. The root reads it from the

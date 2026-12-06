@@ -3000,11 +3000,12 @@ interface MediaElementWaveformRootProps {
 
 // Parts.
 interface WaveformTimescaleProps {
-  /** Custom tick label. `label` is already formatted for the scale mode. */
-  // Temporal scale: `m:ss`, `h:mm:ss` from an hour, with decimals when the minor step has a
-  // fraction ("0:02.5"). Beats mode: the bar number ("3") on a bar, `bar.beat` ("2.3") on a beat.
-  // Drawn inside the timescale's aria-hidden wrapper: the output must not be focusable or
-  // interactive. There is no renderTimestamp.
+  /**
+   * Custom tick label. `label` is already formatted for the scale mode. The
+   * output is decorative: it is inside the timescale's `aria-hidden` wrapper,
+   * hidden from assistive technology, so it must not be focusable or
+   * interactive (no buttons, links or `tabIndex`).
+   */
   renderTick?: (label: string, pixelPosition: number) => ReactNode;
   /**
    * Height in pixels of the timescale strip. The root reads it from the
