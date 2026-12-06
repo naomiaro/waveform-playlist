@@ -17,7 +17,7 @@ Breaking in the engine:
 - Undo, redo and `abortTransaction` send the adapter only the tracks that differ. Whether the same tracks are there before and after is decided by track id, not by count; when they are not, the adapter gets `setTracks`.
 - The selected track id is cleared when an undo, a redo or an abort takes its track away, and when `updateTrack` gives the track a new id (before: only by `removeTrack`). `setTracks` leaves it alone, as before.
 - A track given a new id through `updateTrack` keeps its mix and reaches the adapter as `setTracks`.
-- `setTracks`, `addTrack` and `updateTrack` throw on a duplicate track id or a duplicate clip id within a track.
+- `setTracks`, `addTrack` and `updateTrack` throw on a duplicate track id or a duplicate clip id (clip ids are unique across the arrangement).
 - `updateTrack(id, track)` with an unknown id changes nothing (the track is still checked and may throw).
 - `updateTrack(id, track)` keeps each clip object the track already holds and copies every other clip. When the track's loaded clips are the same objects in the same order and its own fields are unchanged, the adapter is not called (the undo step and the `statechange` are as before); `updateTrack(id)` always sends.
 - `commitTransaction` (with a change) and `clearHistory` (with history) emit `statechange`; `commitTransaction` adds no step when the tracks and the mix are back where the transaction began. A mixer setter for a track that is not in the current tracks (also a removed track) still calls the adapter, changes nothing and emits no `statechange`.

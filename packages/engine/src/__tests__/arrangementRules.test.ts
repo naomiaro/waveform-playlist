@@ -410,6 +410,34 @@ describe('ids are unique', () => {
     ]);
   });
 
+  // The base an abort goes back to is a saved state too.
+  it('a clip id taken by a non-undoable add inside a transaction is not on two tracks after an abort (#1034)', () => {
+    const { arrangement } = setup();
+    arrangement.beginTransaction();
+    arrangement.removeTrack('B');
+    arrangement.addTrack(track('C', [clip('b1', 0)]));
+    arrangement.abortTransaction();
+    expect(layout(arrangement)).toEqual([
+      ['A', ['a1', 'a2']],
+      ['C', ['b1']],
+      ['B', []],
+    ]);
+  });
+
+  it('a clip id taken by a non-undoable add inside a transaction is not on two tracks after the step is undone (#1034)', () => {
+    const { arrangement } = setup();
+    arrangement.beginTransaction();
+    arrangement.removeTrack('B');
+    arrangement.addTrack(track('C', [clip('b1', 0)]));
+    arrangement.commitTransaction();
+    arrangement.undo();
+    expect(layout(arrangement)).toEqual([
+      ['A', ['a1', 'a2']],
+      ['C', ['b1']],
+      ['B', []],
+    ]);
+  });
+
   it('updateTrack may keep its own id, and may change it to a free one', () => {
     const { arrangement } = setup();
     arrangement.updateTrack('A', track('A', []));
