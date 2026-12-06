@@ -138,7 +138,7 @@ A hook of the first group throws outside both providers: `useIsPlaying must be u
 
 The value types (`AudioSettingsContextValue` and the others named below) are exported from `@waveform-playlist/browser`, as are `ClipPeaks`, `TrackClipPeaks`, `TrackDragPreview` and `FrameData`, so every field can be named.
 
-Upgrading? The [upgrade guide](../upgrading.md#one-set-of-hooks-and-controls-for-both-providers) lists where each field of `usePlaylistControls()`, `usePlaylistAnnotations()` and the `useMediaElement*` hooks went, and [an earlier entry](../upgrading.md#useplaylistdata-useplayliststate-and-useplaybackanimation-are-replaced-by-one-hook-per-group-of-fields) does the same for the combined data, state and animation hooks.
+Upgrading? The [upgrade guide](../upgrading.md#one-set-of-hooks-and-controls-for-both-providers) lists where each field of `usePlaylistControls()` and the `useMediaElement*` hooks went, and [an earlier entry](../upgrading.md#useplaylistdata-useplayliststate-and-useplaybackanimation-are-replaced-by-one-hook-per-group-of-fields) does the same for the combined data, state and animation hooks.
 
 ### useAudioSettings
 
