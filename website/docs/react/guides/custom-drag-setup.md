@@ -24,6 +24,7 @@ For standard clip interactions, use `ClipInteractionProvider` instead — it eli
 import { useMemo } from 'react';
 import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
+import type { Modifiers } from '@dnd-kit/abstract'; // The type of a modifier list
 import {
   useAudioSettings,      // sampleRate: what a pixel is in seconds
   useZoom,
@@ -128,17 +129,16 @@ function PlaylistWithBeatsSnap() {
   const arrangement = useArrangement();
   const { sampleRate } = useAudioSettings();
   const { samplesPerPixel } = useZoom();
-  const beatsAndBars = useBeatsAndBars();
-
-  const { bpm, timeSignature, snapTo } = beatsAndBars;
+  const beatsAndBars = useBeatsAndBars(); // null outside a BeatsAndBarsProvider
 
   // One snap function for moves and trims; undefined when the snap is off
   const snap = useMemo(() => {
-    if (snapTo === 'off') return undefined;
+    if (!beatsAndBars || beatsAndBars.snapTo === 'off') return undefined;
+    const { bpm, timeSignature, snapTo } = beatsAndBars;
     const meterEntries = [{ tick: 0, numerator: timeSignature[0], denominator: timeSignature[1] }];
     return (samplePos: number) =>
       snapSampleToBeats(samplePos, { snapTo, bpm, sampleRate, meterEntries });
-  }, [snapTo, bpm, timeSignature, sampleRate]);
+  }, [beatsAndBars, sampleRate]);
 
   const sensors = useDragSensors();
   const { onDragStart, onDragMove, onDragEnd } = useClipDragHandlers({
@@ -147,7 +147,7 @@ function PlaylistWithBeatsSnap() {
 
   // Build modifiers array — snap modifier only when snap is enabled
   const modifiers = useMemo(() => {
-    const mods = [RestrictToHorizontalAxis];
+    const mods: Modifiers = [RestrictToHorizontalAxis];
 
     if (snap) {
       mods.push(SnapToGridModifier.configure({ snap, samplesPerPixel }));
@@ -195,11 +195,24 @@ const snap = useMemo(() => {
   return step ? (samplePos: number) => snapSampleToStep(samplePos, step, sampleRate) : undefined;
 }, [samplesPerPixel, sampleRate]);
 
-// Snap modifier for clip moves
-SnapToGridModifier.configure({ snap, samplesPerPixel });
+// The same function for boundary trims; undefined does not snap
+const { onDragStart, onDragMove, onDragEnd } = useClipDragHandlers({ snapSamplePosition: snap });
 
-// The same function for boundary trims
-useClipDragHandlers({ snapSamplePosition: snap });
+// Snap modifier for clip moves, only when there is a step
+const modifiers = useMemo(() => {
+  const mods: Modifiers = [RestrictToHorizontalAxis];
+  if (snap) {
+    mods.push(SnapToGridModifier.configure({ snap, samplesPerPixel }));
+  }
+  mods.push(
+    ClipCollisionModifier.configure({
+      tracks: () => arrangement.getTracks(),
+      samplesPerPixel,
+      sampleRate,
+    })
+  );
+  return mods;
+}, [snap, arrangement, samplesPerPixel, sampleRate]);
 ```
 
 `snapSampleToStep` lands on the tick's own sample, `Math.round(k * num * sampleRate / den)`, the pixel the ruler draws it at, also where a step is not a whole number of samples (1/200 s at 44100 Hz is 220.5 samples). Where the step is under one sample it returns the position unchanged. `ClipInteractionProvider` with `snap` builds this same function for you.

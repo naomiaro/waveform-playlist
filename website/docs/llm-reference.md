@@ -3534,7 +3534,7 @@ interface ClipInteractionOptionsProps {
 }
 ```
 
-The one source of the three clip interaction options; each clip reads them from this context. Use it with your own `DragDropProvider` (`<ClipInteractionOptions enabled><WaveformEditor /></ClipInteractionOptions>`; without `enabled`, clips show no trim handles and their headers do not drag), or nested inside a `ClipInteractionProvider` to change one option for part of the tree (`<ClipInteractionOptions touchOptimized={false}>` keeps 8px handles under a touch-optimized provider). It configures no sensors: pair `touchOptimized` with `useDragSensors({ touchOptimized: true })`.
+The one source of the three clip interaction options. Each clip reads `enabled` and `touchOptimized` from this context, annotation boxes read `touchOptimized`, and a `ClipInteractionProvider` below reads `touchOptimized` and `snap` for the ones it is not given. Use it with your own `DragDropProvider` (`<ClipInteractionOptions enabled><WaveformEditor /></ClipInteractionOptions>`; without `enabled`, clips show no trim handles and their headers do not drag), or nested inside a `ClipInteractionProvider` to change one option for part of the tree (`<ClipInteractionOptions touchOptimized={false}>` keeps 8px handles under a touch-optimized provider). It configures no sensors: pair `touchOptimized` with `useDragSensors({ touchOptimized: true })`.
 
 #### `useClipInteractionEnabled()`
 
@@ -3633,7 +3633,12 @@ Optional context — `useBeatsAndBars()` returns `null` when no provider is pres
 
 ```typescript
 interface SmartScaleProps {
-  /** Length of the timescale in milliseconds. Required. */
+  /**
+   * Length of the timeline the scale covers, in milliseconds. A prop and not a
+   * field of `WaveformViewInfoContext` (#768): the length changes on every pointer
+   * move of a trim at the end of the audio, and every channel and track
+   * reads that context.
+   */
   readonly durationMs: number;
   /**
    * Draws a tick label in place of the default one: `label` is already
