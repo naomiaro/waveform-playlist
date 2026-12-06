@@ -152,9 +152,9 @@ const versionDropdown = {
 };
 
 const releaseAnnouncement = {
-  id: 'v16_release',
+  id: 'v17_release',
   content:
-    '🎉 <strong>v16 Released!</strong> — <code>@dnd-kit</code> 0.5 support with self-contained drag components; <code>noDropAnimationPlugins</code> is gone. See the <a href="https://github.com/naomiaro/waveform-playlist/releases/tag/dnd-kit-0-5">release notes</a>.',
+    '🎉 <strong>v17 Released!</strong> — the arrangement owns your tracks, clip times are seconds, and every view follows playback. See the <a href="https://github.com/naomiaro/waveform-playlist/releases/tag/v17.0.0">release notes</a> and the <a href="https://naomiaro.github.io/waveform-playlist/docs/react/upgrading">upgrade guide</a>.',
   isCloseable: true,
 };
 

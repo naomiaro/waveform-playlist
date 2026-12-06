@@ -31,17 +31,15 @@ Waveform Playlist is published on two lines:
 | **Stable** | `latest` | [naomiaro.github.io/waveform-playlist](https://naomiaro.github.io/waveform-playlist/) | [`main`](https://github.com/naomiaro/waveform-playlist/tree/main) |
 | **Next** | `next`: prereleases | [naomiaro.github.io/waveform-playlist/next](https://naomiaro.github.io/waveform-playlist/next/) | [`dev`](https://github.com/naomiaro/waveform-playlist/tree/dev) |
 
-**This README describes next**, the code on `dev`, and its links go to the next docs. The stable release's README is [on `main`](https://github.com/naomiaro/waveform-playlist/blob/main/README.md). To move a project from stable to next, see the [upgrade guide](https://naomiaro.github.io/waveform-playlist/next/docs/react/upgrading).
+**This README describes next**, the code on `dev`, and its links go to the next docs. The stable release's README is [on `main`](https://github.com/naomiaro/waveform-playlist/blob/main/README.md). To move a project from v16 to v17, see the [upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading).
 
 ## Install
-
-Stable:
 
 ```bash
 npm install @waveform-playlist/browser @waveform-playlist/playout @waveform-playlist/core tone @dnd-kit/react
 ```
 
-Next:
+Next (prereleases):
 
 ```bash
 npm install @waveform-playlist/browser@next @waveform-playlist/playout@next @waveform-playlist/core@next tone @dnd-kit/react
@@ -49,11 +47,11 @@ npm install @waveform-playlist/browser@next @waveform-playlist/playout@next @wav
 
 `tone`, `@waveform-playlist/playout` (the Tone.js engine) and `@dnd-kit/react` are peer dependencies of `browser`. So are `react`, `react-dom`, `styled-components`, `@dnd-kit/dom` and `@dnd-kit/abstract`, which npm 7 and later installs for you (Yarn does not). `@waveform-playlist/core` is listed because your own code imports from it.
 
-**On next, add `@next` to every `@waveform-playlist/*` and `@dawcore/*` package you install,** not only the ones above. A `latest` package beside `@next` ones can fail its own peer ranges (`annotations@latest` peers on `browser ^16`). The commands in the next docs carry the tag already.
+**On next, add `@next` to every `@waveform-playlist/*` and `@dawcore/*` package you install,** not only the ones above. Once next has moved to a new major, a `latest` package beside `@next` ones can fail its own peer ranges (each package peers on the major of `browser` it was built with). The commands in the next docs carry the tag already.
 
-**React:** next requires React 19.
+**React:** React 19 is required.
 
-Without the Tone.js engine (on next, npm installs neither `@waveform-playlist/playout` nor `tone`; on stable it still installs both, through `ui-components`, though your app never loads them):
+Without the Tone.js engine (npm then installs neither `@waveform-playlist/playout` nor `tone`):
 
 - MediaElement playout: `npm install @waveform-playlist/browser @waveform-playlist/media-element-playout @dnd-kit/react`
 - Your own adapter: `npm install @waveform-playlist/browser @waveform-playlist/engine @dnd-kit/react` (`engine` for the `PlayoutAdapter` type), and pass `createAdapter` to the provider
@@ -90,15 +88,13 @@ function App() {
 }
 ```
 
-This is the next API. The stable equivalent is in the [stable Getting Started](https://naomiaro.github.io/waveform-playlist/docs/react/getting-started/basic-usage); on stable, import `useAudioTracks` from `@waveform-playlist/browser/tone` (the page says `@waveform-playlist/browser`, [#887](https://github.com/naomiaro/waveform-playlist/issues/887)).
-
 ## Documentation
 
 - [**Live Examples**](https://naomiaro.github.io/waveform-playlist/next/examples/stem-tracks) - Interactive demos
 - [**Getting Started**](https://naomiaro.github.io/waveform-playlist/next/docs/react/getting-started/installation) - Installation and basic usage
 - [**Guides**](https://naomiaro.github.io/waveform-playlist/next/docs/react/guides/loading-audio) - In-depth tutorials
 - [**API Reference**](https://naomiaro.github.io/waveform-playlist/next/docs/react/api/components) - Component and hook documentation
-- [**Upgrade guide**](https://naomiaro.github.io/waveform-playlist/next/docs/react/upgrading) - From stable to next, one section per change
+- [**Upgrade guide**](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading) - From v16 to v17, one section per change
 
 ## Community
 
