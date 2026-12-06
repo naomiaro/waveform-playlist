@@ -261,11 +261,12 @@ async function mount(options: MountOptions = {}) {
     return rest;
   };
   let annotationList = optionsOf(options.annotationList);
+  let samplesPerPixel = SAMPLES_PER_PIXEL;
   const tree = (showPlaylist: boolean, playlists = 1, track = TRACK) => (
     <Wrapper>
       <MediaElementProvider
         track={track}
-        samplesPerPixel={SAMPLES_PER_PIXEL}
+        samplesPerPixel={samplesPerPixel}
         createPlayout={createPlayout}
         onReady={options.onReady}
         automaticScroll={options.automaticScroll}
@@ -289,6 +290,11 @@ async function mount(options: MountOptions = {}) {
   return {
     playout,
     show: (showPlaylist: boolean, playlists = 1) => view.rerender(tree(showPlaylist, playlists)),
+    /** Renders the provider again with another `samplesPerPixel` prop. */
+    setSamplesPerPixel: (value: number) => {
+      samplesPerPixel = value;
+      view.rerender(tree(true));
+    },
     /** Renders the provider again with another `annotationList` prop. */
     setAnnotationList: (list: MountOptions['annotationList']) => {
       annotationList = optionsOf(list);
@@ -767,6 +773,35 @@ describe('MediaElement playback runs one animation loop', () => {
     playout.time = 4.013; // 200.65 px; minus 50.5 = 150.15
     await runFrame();
     expect(container.scrollLeft).toBe(150);
+    await act(async () => probe.controls.stop());
+  });
+
+  it('automatic scroll follows a zoom made during playback', async () => {
+    const { playout, setSamplesPerPixel } = await mount({ automaticScroll: true });
+    const container = document.querySelector('[data-scroll-container]') as HTMLElement;
+    Object.defineProperty(container, 'clientWidth', { value: 101, configurable: true });
+
+    await act(async () => probe.controls.play());
+    await act(async () => setSamplesPerPixel(SAMPLES_PER_PIXEL * 2));
+    playout.time = 4.013; // 100.325 px at half the pixels; minus 50.5 = 49.825
+    await runFrame();
+    expect(container.scrollLeft).toBe(50);
+    await act(async () => probe.controls.stop());
+  });
+
+  it('automatic scroll centres the playhead in every view, each in its own width (#803)', async () => {
+    const { playout } = await mount({ automaticScroll: true });
+    const first = document.querySelector('[data-scroll-container]') as HTMLElement;
+    Object.defineProperty(first, 'clientWidth', { value: 101, configurable: true });
+    const second = document.createElement('div');
+    Object.defineProperty(second, 'clientWidth', { value: 201, configurable: true });
+    probe.controls.registerScrollContainer(second);
+
+    await act(async () => probe.controls.play());
+    playout.time = 4.013; // 200.65 px; minus 50.5 = 150.15, minus 100.5 = 100.15
+    await runFrame();
+    expect(first.scrollLeft).toBe(150);
+    expect(second.scrollLeft).toBe(100);
     await act(async () => probe.controls.stop());
   });
 });

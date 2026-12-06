@@ -57,6 +57,13 @@ const WARNINGS = [
 
 const BROWSER_ENTRIES = [join(pkgRoot, 'src/index.tsx'), join(pkgRoot, 'src/tone.ts')];
 
+/** The spectrogram package's warnings, from its own entry. */
+const SPECTROGRAM_WARNINGS = [
+  // SpectrogramProvider
+  'was registered by a second canvas while the first is registered',
+];
+const SPECTROGRAM_ENTRIES = [join(pkgRoot, '../spectrogram/src/index.ts')];
+
 async function build_(entryPoints: string[], production: boolean) {
   return build({
     entryPoints,
@@ -90,6 +97,8 @@ describe('development warnings (#1033)', () => {
   it('are in a bundle built with NODE_ENV=development (so the list is real)', async () => {
     const code = await bundle(false);
     expect(WARNINGS.filter((text) => !code.includes(text))).toEqual([]);
+    const spectrogram = await bundle(false, SPECTROGRAM_ENTRIES);
+    expect(SPECTROGRAM_WARNINGS.filter((text) => !spectrogram.includes(text))).toEqual([]);
   });
 
   it('do not depend on a global `process` in a development bundle', async () => {
@@ -100,6 +109,7 @@ describe('development warnings (#1033)', () => {
       BROWSER_ENTRIES,
       [join(pkgRoot, '../core/src/index.ts')],
       [join(pkgRoot, '../engine/src/index.ts')],
+      SPECTROGRAM_ENTRIES,
     ];
     for (const entryPoints of entries) {
       expect(await bundle(false, entryPoints)).not.toMatch(/typeof process/);
@@ -128,6 +138,8 @@ describe('development warnings (#1033)', () => {
   it('are dropped from a minified bundle built with NODE_ENV=production', async () => {
     const code = await bundle(true);
     expect(WARNINGS.filter((text) => code.includes(text))).toEqual([]);
+    const spectrogram = await bundle(true, SPECTROGRAM_ENTRIES);
+    expect(SPECTROGRAM_WARNINGS.filter((text) => spectrogram.includes(text))).toEqual([]);
   });
 
   it('print nothing, and throw nothing, where there is no `process` at all (no bundler)', () => {

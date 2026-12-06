@@ -81,11 +81,15 @@ describe('SpectrogramChannel and the range of the audio it is drawn for', () => 
       ['clip-ch0-chunk0', 5100, 1_499_700],
       ['clip-ch0-chunk1', 5100, 1_499_700],
     ]);
-    // New canvases (the old ones were handed over), registered over the same ids.
+    // New canvases (the old ones were handed over) under the same ids, each
+    // id released first (#803).
     const after = Array.from(container.querySelectorAll('canvas'));
     expect(after).toHaveLength(2);
     for (const canvas of after) expect(before).not.toContain(canvas);
-    expect(onCanvasUnregister).not.toHaveBeenCalled();
+    expect(onCanvasUnregister.mock.calls.map(([id]) => id)).toEqual([
+      'clip-ch0-chunk0',
+      'clip-ch0-chunk1',
+    ]);
 
     // A right trim at the same length: only the duration changes.
     registered.length = 0;

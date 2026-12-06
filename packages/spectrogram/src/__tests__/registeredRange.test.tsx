@@ -20,7 +20,7 @@ const fake = vi.hoisted(() => ({
   computeFFT: [] as Array<{ offsetSamples: number; durationSamples: number }>,
   renderChunks: [] as Array<{ canvasIds: string[] }>,
   registerCanvas: [] as string[],
-  scrollContainerRef: { current: null },
+  scrollContainers: [] as HTMLElement[],
   view: { mono: false, sampleRate: 48000 },
   zoom: { samplesPerPixel: 100 },
 }));
@@ -71,7 +71,7 @@ vi.mock('@waveform-playlist/browser', () => ({
     fake.integration = value;
     return children;
   },
-  usePlaybackControls: () => ({ scrollContainerRef: fake.scrollContainerRef }),
+  usePlaybackControls: () => ({ getScrollContainers: () => fake.scrollContainers }),
   useAudioSettings: () => fake.view,
   useZoom: () => fake.zoom,
   useTimeline: () => fake.timeline,
@@ -202,9 +202,7 @@ describe('SpectrogramProvider renders the range a canvas registered with (#812)'
     // so its one chunk (4800 to 5280) is in a viewport of 5000 to 5040. Counted at
     // the buffer's 44100 it would be at 4410 to 4890, outside viewport and buffer.
     const clip = { ...track.clips[0], audioBuffer, start: 10 } as AudioClip;
-    fake.scrollContainerRef = {
-      current: { scrollLeft: 5000, clientWidth: 40 },
-    } as unknown as typeof fake.scrollContainerRef;
+    fake.scrollContainers = [{ scrollLeft: 5000, clientWidth: 40 } as unknown as HTMLElement];
     try {
       await mount({ ...track, clips: [clip] });
       resetCalls();
@@ -215,7 +213,7 @@ describe('SpectrogramProvider renders the range a canvas registered with (#812)'
 
       expect(fake.renderChunks).toEqual([{ canvasIds: ['c1-ch0-chunk0'] }]);
     } finally {
-      fake.scrollContainerRef = { current: null };
+      fake.scrollContainers = [];
     }
   });
 
@@ -233,8 +231,14 @@ describe('SpectrogramProvider renders the range a canvas registered with (#812)'
     await register(registration({ offsetSamples: 60_000, durationSamples: 36_000 }));
     resetCalls();
 
-    // The same canvas id with a new canvas and no range: the old range is gone.
+    // The same canvas id with a new canvas and no range, while the first is
+    // registered (an integration of its own; SpectrogramChannel releases the
+    // id first): the old range is gone, and in development the provider warns.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await register(registration());
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain('registered by a second canvas');
+    warn.mockRestore();
 
     expect(fake.computeFFT).toEqual([{ offsetSamples: SAMPLE_RATE, durationSamples: SAMPLE_RATE }]);
   });

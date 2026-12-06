@@ -76,6 +76,7 @@ export const KNOWN: readonly KnownViolation[] = [
       '/examples/mobile-annotations',
       '/examples/mobile-multi-clip',
       '/examples/multi-clip',
+      '/examples/multiple-views',
       '/examples/stem-tracks',
       '/examples/stereo',
       '/examples/styling',
@@ -183,6 +184,7 @@ export const KNOWN: readonly KnownViolation[] = [
       '/examples/mobile-annotations',
       '/examples/mobile-multi-clip',
       '/examples/multi-clip',
+      '/examples/multiple-views',
       '/examples/recording',
       '/examples/stem-tracks',
       '/examples/stereo',
@@ -203,9 +205,9 @@ export const KNOWN: readonly KnownViolation[] = [
   {
     rule: 'scrollable-region-focusable',
     issue: 1122,
-    what: 'waveform scroll container with no focusable control in it',
+    what: "a view's scroll container (WaveformFrame's ScrollArea) with no focusable control in it",
     selectors: ['[data-scroll-container]'],
-    pages: ['/examples/recording'],
+    pages: ['/examples/multiple-views', '/examples/recording'],
   },
   {
     rule: 'scrollable-region-focusable',

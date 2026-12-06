@@ -37,6 +37,10 @@ export interface SmartChannelProps {
    */
   spectrogramOffsetSamples?: number;
   spectrogramDurationSamples?: number;
+  /** The view's number for spectrogram canvas ids (`SpectrogramChannel`'s `getViewNumber`). */
+  spectrogramGetViewNumber?: () => number | undefined;
+  /** The view's scrolling element (`SpectrogramChannel`'s `getScrollContainer`). */
+  spectrogramGetScrollContainer?: () => HTMLElement | null;
   /**
    * The notes of a MIDI clip. When given (an empty array included), the
    * channel is drawn as a piano roll and `renderMode` is not used. Pass the
@@ -58,6 +62,8 @@ export const SmartChannel: FunctionComponent<SmartChannelProps> = ({
   spectrogramOnCanvasUnregister,
   spectrogramOffsetSamples,
   spectrogramDurationSamples,
+  spectrogramGetViewNumber,
+  spectrogramGetScrollContainer,
   midiNotes,
   sampleRate: sampleRateProp,
   clipOffsetSeconds,
@@ -122,6 +128,8 @@ export const SmartChannel: FunctionComponent<SmartChannelProps> = ({
         onCanvasUnregister={spectrogramOnCanvasUnregister}
         offsetSamples={spectrogramOffsetSamples}
         durationSamples={spectrogramDurationSamples}
+        getViewNumber={spectrogramGetViewNumber}
+        getScrollContainer={spectrogramGetScrollContainer}
       />
     );
   }
@@ -143,6 +151,8 @@ export const SmartChannel: FunctionComponent<SmartChannelProps> = ({
           onCanvasUnregister={spectrogramOnCanvasUnregister}
           offsetSamples={spectrogramOffsetSamples}
           durationSamples={spectrogramDurationSamples}
+          getViewNumber={spectrogramGetViewNumber}
+          getScrollContainer={spectrogramGetScrollContainer}
         />
         <div
           style={{

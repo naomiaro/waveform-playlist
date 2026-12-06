@@ -193,7 +193,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   const { sampleRate } = useAudioSettings();
   const { isAutomaticScroll } = useDisplaySettings();
   const { samplesPerPixel } = useZoom();
-  const { scrollContainerRef, play, stop, pause, seekTo } = usePlaybackControls();
+  const { getScrollContainers, play, stop, pause, seekTo } = usePlaybackControls();
   const { setSelectedTrackId: setProviderSelectedTrackId, setRecordingActive } = useEditorControls();
   const { isLoopEnabled } = useLoop();
   const { selectedTrackId: providerSelectedTrackId } = useSelectedTrackId();
@@ -506,28 +506,26 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   useEffect(() => {
     if (!isRecording || !isAutomaticScroll) return;
 
-    const controlWidth = TRACK_CONTROLS_WIDTH;
     const bufferZone = 100;
 
+    // Every view under the provider. The track controls are beside the
+    // scrolling element, not in it: its clientWidth is the timeline's.
     const follow = ({ duration }: { duration: number }) => {
-      const scrollContainer = scrollContainerRef.current;
-      if (!scrollContainer) return;
-
       const recordingEndSample = recordingStartSample + Math.floor(duration * sampleRate);
       const recordingEndPixel = Math.floor(recordingEndSample / samplesPerPixel);
 
-      const visibleStart = scrollContainer.scrollLeft;
-      const visibleEnd = visibleStart + scrollContainer.clientWidth - controlWidth;
-
-      if (recordingEndPixel > visibleEnd - bufferZone) {
-        const targetScroll = recordingEndPixel - scrollContainer.clientWidth + controlWidth + bufferZone;
-        scrollContainer.scrollLeft = Math.max(0, targetScroll);
+      for (const scrollContainer of getScrollContainers()) {
+        const visibleEnd = scrollContainer.scrollLeft + scrollContainer.clientWidth;
+        if (recordingEndPixel > visibleEnd - bufferZone) {
+          const targetScroll = recordingEndPixel - scrollContainer.clientWidth + bufferZone;
+          scrollContainer.scrollLeft = Math.max(0, targetScroll);
+        }
       }
     };
 
     follow(recordingProgress.getSnapshot());
     return recordingProgress.subscribe(follow);
-  }, [isRecording, isAutomaticScroll, recordingProgress, recordingStartSample, sampleRate, samplesPerPixel, scrollContainerRef]);
+  }, [isRecording, isAutomaticScroll, recordingProgress, recordingStartSample, sampleRate, samplesPerPixel, getScrollContainers]);
 
   // Handle dropped/selected audio files: one track per file, named after the
   // file without its extension; the arrangement loads each one

@@ -338,9 +338,10 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     annotationList,
   });
   const {
-    scrollContainerRef,
-    containerDocument,
-    setScrollContainer,
+    getScrollContainers,
+    registerScrollContainer,
+    getViewNumber,
+    containerDocuments,
     isAutomaticScroll,
     isAutomaticScrollRef,
     setAutomaticScroll,
@@ -507,8 +508,8 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     [selectionStartRef, selectionEndRef]
   );
   const samplesPerPixelRef = useZoomAnchor({
-    scrollContainerRef,
-    containerDocument,
+    getScrollContainers,
+    containerDocuments,
     samplesPerPixel,
     sampleRate,
     getTimes: getZoomAnchorTimes,
@@ -763,8 +764,10 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       // Automatic scroll: the shared visual time, so it lines up with the
       // playhead. Also on an empty timeline (a first take): the view is drawn
       // ahead of the playhead whatever the audio's length (#851).
-      if (isAutomaticScrollRef.current && scrollContainerRef.current) {
-        centrePlayhead(scrollContainerRef.current, visualTime, sr, spp);
+      if (isAutomaticScrollRef.current) {
+        // The cached list: an index loop makes nothing per frame.
+        const views = getScrollContainers();
+        for (let i = 0; i < views.length; i++) centrePlayhead(views[i], visualTime, sr, spp);
       }
 
       // Check if we've reached the playback end time (for selection playback)
@@ -810,7 +813,7 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
     annotationPlaybackStopped,
     continuousPlayRef,
     isAutomaticScrollRef,
-    scrollContainerRef,
+    getScrollContainers,
     runFrameCallbacks,
     engineRef,
   ]);
@@ -1531,8 +1534,9 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       setSelection,
       setTimeFormat,
       setAutomaticScroll,
-      setScrollContainer,
-      scrollContainerRef,
+      getScrollContainers,
+      registerScrollContainer,
+      getViewNumber,
       setContinuousPlay,
       setAnnotationsEditable,
       setLinkEndpoints,
@@ -1549,8 +1553,9 @@ const ProviderOnArrangement: React.FC<WebAudioProviderProps> = ({
       setSelection,
       setTimeFormat,
       setAutomaticScroll,
-      setScrollContainer,
-      scrollContainerRef,
+      getScrollContainers,
+      registerScrollContainer,
+      getViewNumber,
       setContinuousPlay,
       setAnnotationsEditable,
       setLinkEndpoints,

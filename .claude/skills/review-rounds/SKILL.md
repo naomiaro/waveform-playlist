@@ -38,6 +38,7 @@ The rule itself is in root `CLAUDE.md`: the independent review covers the FINAL 
 - **When one piece of a PR yields new lows in every round, ask the reviewer whether each remaining input occurs in the real data.** The brief for the next round asks, per finding, "does any form of it occur in the docs, or is it plausible in a docs code block"; when the answer is none, stop changing the code and add the missing tests.
 - **A reviewer's "equivalent mutant" and a reviewer's replacement sentence are both run by the implementer:** compute the mutant's output on an ordinary input, and the numbers of the suggested sentence, before accepting either.
 - **An edit to a changeset that `@next` has already versioned publishes nothing.** A review that checks "every changed package has a changeset line" reads `.changeset/pre.json` too: a changeset listed under `changesets` there is out of the next release plan, so the package needs a line in a new one (root `CLAUDE.md`, "Publishing Convention").
+- **A development warning added during a review is run through the library's own paths before it ships:** StrictMode, an `<Activity>` hide and show, a remount on a prop change (a zoom, a row height, a trim drag). One that fires on the library's own view is a bug, not noise; put the paths in the reviewer's brief.
 
 ## Briefing agents
 

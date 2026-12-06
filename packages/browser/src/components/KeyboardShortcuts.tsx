@@ -85,7 +85,7 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
 }) => {
   const { linkEndpoints, continuousPlay } = useAnnotationOptions();
   const { activeAnnotationId } = useActiveAnnotation();
-  const { annotationStore, setActiveAnnotationId, scrollContainerRef, playAnnotation } =
+  const { annotationStore, setActiveAnnotationId, getScrollContainers, playAnnotation } =
     usePlaybackControls();
   const { undo, redo } = useEditorControls();
 
@@ -116,7 +116,7 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
     duration: Infinity,
     linkEndpoints,
     continuousPlay,
-    scrollContainerRef,
+    getScrollContainers,
     onPlay: playSelectedAnnotation,
     enabled: false,
     shortcuts: annotationShortcuts,

@@ -8,8 +8,8 @@
 // pixel is one second before the zoom.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
-import { render, cleanup, act } from '@testing-library/react';
-import React, { StrictMode, useRef } from 'react';
+import { render, cleanup, act, renderHook } from '@testing-library/react';
+import React, { Activity, StrictMode, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   anchoredScrollLeft,
@@ -198,6 +198,7 @@ describe('zoomAnchorX: the order', () => {
 });
 
 const laidOut = new WeakSet<HTMLElement>();
+const DOCUMENTS: readonly Document[] = [document];
 const state = {
   element: null as HTMLDivElement | null,
   committed: null as React.RefObject<number> | null,
@@ -205,9 +206,10 @@ const state = {
 };
 const Harness: React.FC<{ spp: number }> = ({ spp }) => {
   const ref = useRef<HTMLDivElement | null>(null);
+  const getScrollContainers = useCallback(() => (ref.current ? [ref.current] : []), []);
   state.committed = useZoomAnchor({
-    scrollContainerRef: ref,
-    containerDocument: document,
+    getScrollContainers,
+    containerDocuments: DOCUMENTS,
     samplesPerPixel: spp,
     sampleRate: 1000,
     getTimes: () => state.times,
@@ -325,6 +327,17 @@ describe('useZoomAnchor', () => {
     expect(state.element!.scrollLeft).toBe(611);
   });
 
+  it("this hook's own write is recorded: a zoom out after a zoom in, with no scroll event between", () => {
+    const view = render(<Harness spp={1000} />);
+    // Centre: (1000 + 200) * 2 - 200.
+    view.rerender(<Harness spp={500} />);
+    expect(state.element!.scrollLeft).toBe(2200);
+    layout.maxScroll = 1000;
+    view.rerender(<Harness spp={1000} />);
+    // From the recorded 2200: 1200 - 200. From the clamped 1000 it is 400.
+    expect(state.element!.scrollLeft).toBe(1000);
+  });
+
   it('a scroll written by code just before the zoom is the one anchored from', () => {
     const view = render(<Harness spp={1000} />);
     act(() => {
@@ -368,12 +381,16 @@ describe('useZoomAnchor with the playlist in an iframe', () => {
   const InFrame: React.FC<{ spp: number; frame: HTMLIFrameElement }> = ({ spp, frame }) => {
     const follow = useScrollFollow(false);
     state.committed = useZoomAnchor({
-      scrollContainerRef: follow.scrollContainerRef,
-      containerDocument: follow.containerDocument,
+      getScrollContainers: follow.getScrollContainers,
+      containerDocuments: follow.containerDocuments,
       samplesPerPixel: spp,
       sampleRate: 1000,
       getTimes: () => state.times,
     });
+    // An inline callback, in the component that is also the provider: each
+    // render detaches and attaches the container again, which must not
+    // render this component again (#803: it looped when a removal was not
+    // deferred).
     return createPortal(
       <div
         ref={(el) => {
@@ -382,7 +399,7 @@ describe('useZoomAnchor with the playlist in an iframe', () => {
             fakeLayout(el);
           }
           if (el) state.element = el;
-          follow.setScrollContainer(el);
+          return follow.registerScrollContainer(el);
         }}
       />,
       frame.contentDocument!.body
@@ -431,8 +448,8 @@ describe('useZoomAnchor with the playlist in an iframe', () => {
     const Late: React.FC<{ spp: number; shown: boolean }> = ({ spp, shown }) => {
       const follow = useScrollFollow(false);
       useZoomAnchor({
-        scrollContainerRef: follow.scrollContainerRef,
-        containerDocument: follow.containerDocument,
+        getScrollContainers: follow.getScrollContainers,
+        containerDocuments: follow.containerDocuments,
         samplesPerPixel: spp,
         sampleRate: 1000,
         getTimes: () => state.times,
@@ -446,7 +463,7 @@ describe('useZoomAnchor with the playlist in an iframe', () => {
               fakeLayout(el);
             }
             if (el) state.element = el;
-            follow.setScrollContainer(el);
+            return follow.registerScrollContainer(el);
           }}
         />,
         frame.contentDocument!.body
@@ -543,14 +560,14 @@ describe("the zoom anchor's listeners", () => {
   const Movable: React.FC<{ where: Where }> = ({ where }) => {
     const follow = useScrollFollow(false);
     useZoomAnchor({
-      scrollContainerRef: follow.scrollContainerRef,
-      containerDocument: follow.containerDocument,
+      getScrollContainers: follow.getScrollContainers,
+      containerDocuments: follow.containerDocuments,
       samplesPerPixel: 1000,
       sampleRate: 1000,
       getTimes: () => NONE,
     });
     if (where === 'none') return null;
-    const container = <div key={where} ref={follow.setScrollContainer} />;
+    const container = <div key={where} ref={follow.registerScrollContainer} />;
     return where === 'page' ? container : createPortal(container, frame.contentDocument!.body);
   };
 
@@ -565,9 +582,13 @@ describe("the zoom anchor's listeners", () => {
     );
     const view = render(ui('page'));
     expect(live()).toEqual(ON('doc', 'win'));
+    // The page's container leaves and the iframe's joins: the iframe's
+    // document at once, the page's until the removal settles a microtask later.
     view.rerender(ui('frame'));
+    expect(live()).toEqual([...ON('doc', 'win'), ...ON('frameDoc', 'frameWin')].sort());
+    await act(async () => {});
     expect(live()).toEqual(ON('frameDoc', 'frameWin'));
-    // No container: back on the page, off the iframe's document.
+    // No container: back on the page, off the iframe's document
     // (decided a microtask after the detach).
     await act(async () => {
       view.rerender(ui('none'));
@@ -585,8 +606,9 @@ describe("the zoom anchor's listeners", () => {
 
 // A view that hands its container over through an inline ref callback is
 // detached and attached again on each of its renders (React calls the old
-// function with null and the new one with the element). That is no change of
-// document, and must not run the provider again.
+// cleanup and then the new function). That is no change of document, and must
+// not run the provider again (#803: a removal is settled a microtask later,
+// and an attach in between keeps the element registered).
 describe('a container registered through an inline ref callback', () => {
   let frame: HTMLIFrameElement;
   beforeEach(() => {
@@ -599,42 +621,232 @@ describe('a container registered through an inline ref callback', () => {
   });
 
   it.each([
-    ['in the page', false, React.Fragment],
-    ['in an iframe', true, React.Fragment],
-    ['in an iframe (StrictMode)', true, StrictMode],
-  ])('%s: renders of the view do not render the provider', async (_name, inFrame, Wrapper) => {
-    let providerRenders = 0;
-    let renderView: () => void = () => {};
-    const View: React.FC<{ register: (el: HTMLDivElement | null) => void }> = ({ register }) => {
-      const [, setCount] = React.useState(0);
-      renderView = () => setCount((n) => n + 1);
-      const container = <div ref={(el) => register(el)} />;
-      return inFrame ? createPortal(container, frame.contentDocument!.body) : container;
-    };
-    const Provider: React.FC = () => {
-      providerRenders += 1;
+    ['in the page', false, false, React.Fragment],
+    ['in an iframe', true, false, React.Fragment],
+    ['in an iframe (StrictMode)', true, false, StrictMode],
+    ['in an iframe, stable callback', true, true, React.Fragment],
+  ])(
+    '%s: renders of the view do not render the provider',
+    async (_name, inFrame, stable, Wrapper) => {
+      let providerRenders = 0;
+      let renderView: () => void = () => {};
+      const View: React.FC<{
+        register: (el: HTMLDivElement | null) => (() => void) | undefined;
+      }> = ({ register }) => {
+        const [, setCount] = React.useState(0);
+        renderView = () => setCount((n) => n + 1);
+        const stableRef = useCallback((el: HTMLDivElement | null) => register(el), [register]);
+        const container = <div ref={stable ? stableRef : (el) => register(el)} />;
+        return inFrame ? createPortal(container, frame.contentDocument!.body) : container;
+      };
+      const Provider: React.FC = () => {
+        providerRenders += 1;
+        const follow = useScrollFollow(false);
+        useZoomAnchor({
+          getScrollContainers: follow.getScrollContainers,
+          containerDocuments: follow.containerDocuments,
+          samplesPerPixel: 1000,
+          sampleRate: 1000,
+          getTimes: () => NONE,
+        });
+        return <View register={follow.registerScrollContainer} />;
+      };
+      await act(async () => {
+        render(
+          <Wrapper>
+            <Provider />
+          </Wrapper>
+        );
+      });
+      providerRenders = 0;
+      for (let i = 0; i < 10; i++) {
+        await act(async () => renderView());
+      }
+      expect(providerRenders).toBe(0);
+    }
+  );
+});
+
+// #803: several views under one provider. Each registered view keeps its own
+// anchor at a zoom: the one under the pointer anchors on it, the others on the
+// selection, the cursor or their centre, each from its own scroll position.
+describe('useZoomAnchor with several views', () => {
+  const views = { a: null as HTMLDivElement | null, b: null as HTMLDivElement | null };
+  let frame: HTMLIFrameElement;
+  beforeEach(() => {
+    frame = document.createElement('iframe');
+    document.body.appendChild(frame);
+    frame.contentDocument!.elementFromPoint = () => hitTest.element;
+  });
+  afterEach(() => {
+    cleanup();
+    frame.remove();
+    state.times = NONE;
+  });
+
+  const View: React.FC<{
+    name: 'a' | 'b';
+    register: (el: HTMLElement | null) => (() => void) | undefined;
+    scrollLeft: number;
+  }> = ({ name, register, scrollLeft }) => {
+    const ref = useCallback(
+      (el: HTMLDivElement | null) => {
+        if (el && !laidOut.has(el)) {
+          laidOut.add(el);
+          fakeLayout(el, scrollLeft);
+        }
+        if (el) views[name] = el;
+        return register(el);
+      },
+      [name, register, scrollLeft]
+    );
+    return <div ref={ref} />;
+  };
+
+  const TwoViews: React.FC<{
+    spp: number;
+    bInFrame?: boolean;
+    bScrollLeft?: number;
+    bShown?: boolean;
+  }> = ({ spp, bInFrame = false, bScrollLeft = 1000, bShown = true }) => {
+    const follow = useScrollFollow(false);
+    useZoomAnchor({
+      getScrollContainers: follow.getScrollContainers,
+      containerDocuments: follow.containerDocuments,
+      samplesPerPixel: spp,
+      sampleRate: 1000,
+      getTimes: () => state.times,
+    });
+    const b = <View name="b" register={follow.registerScrollContainer} scrollLeft={bScrollLeft} />;
+    return (
+      <>
+        <View name="a" register={follow.registerScrollContainer} scrollLeft={1000} />
+        {bShown && (bInFrame ? createPortal(b, frame.contentDocument!.body) : b)}
+      </>
+    );
+  };
+
+  it('the view under the pointer anchors on it, the other on the cursor', () => {
+    const view = render(<TwoViews spp={1000} />);
+    hitTest.element = views.b;
+    pointer('pointermove', { clientX: 200, clientY: 100, pointerType: 'mouse' }, views.b!);
+    state.times = { selectionStart: 0, selectionEnd: 0, cursorTime: 1300 };
+    view.rerender(<TwoViews spp={500} />);
+    // b: content pixel 1100 at 1000 spp is 2200 at 500 spp, minus the anchor 100.
+    expect(views.b!.scrollLeft).toBe(2100);
+    // a: the cursor, 1300 s at anchor 300: 2600 - 300.
+    expect(views.a!.scrollLeft).toBe(2300);
+  });
+
+  it('a zoom out anchors each view from its own scroll position before the clamp', () => {
+    const view = render(<TwoViews spp={500} />);
+    act(() => {
+      views.a!.scrollLeft = 1422;
+      views.a!.dispatchEvent(new Event('scroll'));
+    });
+    layout.maxScroll = 1000;
+    view.rerender(<TwoViews spp={1000} />);
+    // a: from its recorded 1422, 811 - 200. b: from its own 1000, 600 - 200.
+    expect(views.a!.scrollLeft).toBe(611);
+    expect(views.b!.scrollLeft).toBe(400);
+  });
+
+  it('a view in an iframe: its scroll events are heard beside a view in the page', () => {
+    const view = render(<TwoViews spp={500} bInFrame />);
+    act(() => {
+      views.b!.scrollLeft = 1422;
+      views.b!.dispatchEvent(new Event('scroll'));
+    });
+    layout.maxScroll = 1000;
+    view.rerender(<TwoViews spp={1000} bInFrame />);
+    // b: from its recorded 1422, 811 - 200; from the clamped 1000 it is 400.
+    expect(views.b!.scrollLeft).toBe(611);
+  });
+
+  it('a scroll recorded at another zoom level is not used', async () => {
+    const OneView: React.FC<{ spp: number; hidden?: boolean }> = ({ spp, hidden = false }) => {
       const follow = useScrollFollow(false);
       useZoomAnchor({
-        scrollContainerRef: follow.scrollContainerRef,
-        containerDocument: follow.containerDocument,
+        getScrollContainers: follow.getScrollContainers,
+        containerDocuments: follow.containerDocuments,
+        samplesPerPixel: spp,
+        sampleRate: 1000,
+        getTimes: () => state.times,
+      });
+      return (
+        <Activity mode={hidden ? 'hidden' : 'visible'}>
+          <View name="a" register={follow.registerScrollContainer} scrollLeft={1000} />
+        </Activity>
+      );
+    };
+    const view = render(<OneView spp={500} />);
+    act(() => {
+      views.a!.scrollLeft = 1422;
+      views.a!.dispatchEvent(new Event('scroll'));
+    });
+    // Hidden, the view is not anchored by a zoom; shown at another level, the
+    // same element comes back with the record from 500.
+    await act(async () => view.rerender(<OneView spp={500} hidden />));
+    view.rerender(<OneView spp={250} hidden />);
+    await act(async () => view.rerender(<OneView spp={250} />));
+    layout.maxScroll = 1000;
+    view.rerender(<OneView spp={500} />);
+    // From the live (clamped) 1000: 600 - 200. From the record it is 611.
+    expect(views.a!.scrollLeft).toBe(400);
+  });
+
+  it('a view in a document with no window is registered without listeners there', () => {
+    const windowless = document.implementation.createHTMLDocument('');
+    const { result } = renderHook(() => {
+      const follow = useScrollFollow(false);
+      useZoomAnchor({
+        getScrollContainers: follow.getScrollContainers,
+        containerDocuments: follow.containerDocuments,
         samplesPerPixel: 1000,
         sampleRate: 1000,
         getTimes: () => NONE,
       });
-      return <View register={follow.setScrollContainer} />;
-    };
-    await act(async () => {
-      render(
-        <Wrapper>
-          <Provider />
-        </Wrapper>
-      );
+      return follow;
     });
-    providerRenders = 0;
-    // Awaited: the detach is decided in a microtask.
-    for (let i = 0; i < 10; i++) {
-      await act(async () => renderView());
-    }
-    expect(providerRenders).toBe(0);
+    act(() => {
+      result.current.registerScrollContainer(windowless.createElement('div'));
+    });
+    expect(result.current.containerDocuments[0]).toBe(windowless);
+  });
+
+  it('a pointer heard in a document no view is in any more is let go', async () => {
+    // Its listeners are off that document, so a pointerout there is not
+    // heard: the point may be stale when a view joins there again.
+    const view = render(<TwoViews spp={1000} bInFrame />);
+    hitTest.element = views.b;
+    pointer('pointermove', { clientX: 200, clientY: 100, pointerType: 'mouse' }, views.b!);
+    await act(async () => view.rerender(<TwoViews spp={1000} bInFrame bShown={false} />));
+    view.rerender(<TwoViews spp={1000} bInFrame />);
+    hitTest.element = views.b;
+    view.rerender(<TwoViews spp={500} bInFrame />);
+    // b: its centre, 2400 - 200; on the old pointer it would be 2100.
+    expect(views.b!.scrollLeft).toBe(2200);
+  });
+
+  it('a pointer heard in a document a view is still in is kept when another document leaves', async () => {
+    const view = render(<TwoViews spp={1000} bInFrame />);
+    hitTest.element = views.a;
+    pointer('pointermove', { clientX: 200, clientY: 100, pointerType: 'mouse' }, views.a!);
+    // The iframe's view leaves: the documents change, the page's stays.
+    await act(async () => view.rerender(<TwoViews spp={1000} bInFrame bShown={false} />));
+    view.rerender(<TwoViews spp={500} bInFrame bShown={false} />);
+    // a: on the pointer, 2200 - 100; its centre would give 2200.
+    expect(views.a!.scrollLeft).toBe(2100);
+  });
+
+  it('a mouse over a view in an iframe is heard while another view is in the page', () => {
+    const view = render(<TwoViews spp={1000} bInFrame />);
+    expect(views.b!.ownerDocument).toBe(frame.contentDocument);
+    hitTest.element = views.b;
+    pointer('pointermove', { clientX: 200, clientY: 100, pointerType: 'mouse' }, views.b!);
+    view.rerender(<TwoViews spp={500} bInFrame />);
+    expect(views.b!.scrollLeft).toBe(2100);
+    // a: nothing on screen, its centre: 2400 - 200.
+    expect(views.a!.scrollLeft).toBe(2200);
   });
 });
