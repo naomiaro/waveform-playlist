@@ -89,20 +89,24 @@ major and minor ticks; hours keep counting past a day (`168:00:00`).
 
 **Decided (maintainer, 2026-12-06): a time tick is drawn at the pixel a clip
 starting at its time is drawn at.** Tick `k` of a step `num / den` seconds is at
-`Math.floor(S_k / samplesPerPixel)`, where `S_k = Math.round((k * num *
-sampleRate) / den)` is the tick's nearest whole sample: the `startSample` that
-core's `clipTimelineSamples` gives a clip at `k * num / den` seconds (checked at
-8000 to 192000 Hz for every step, below the 2^22 s clip limit: 86 million
-comparisons, 0 differences), and what `snapSampleToStep` returns, so a snapped
-clip and its tick are on one pixel. One internal core helper computes `S_k` for
-the ruler and the snap. At 48 kHz every step is a whole number of samples and the
-pixels are the exact ones; at 44.1 kHz a tick can sit 1 px left of the exact
-position. Two refinements (Task 9b, controller's ruling): a step under one sample
-(below 1/22 sample per pixel, reachable only through an app's own zoom levels)
-keeps the exact pixel, since rounding would stack several ticks on one pixel; and
-label spacing is measured in the step's whole samples, so rounding cannot make
-two labels touch (labels and tick kinds are unchanged at every whole-number zoom
-from 1 to 4096 samples per pixel). The #722 tests' expected labels change with
+`Math.floor(S_k / samplesPerPixel)`, where `S_k` is the tick's whole sample:
+inside the clip-time range, the `startSample` core's `clipTimelineSamples` gives a
+clip at `k * num / den` seconds, at every rate (odd ones included); past that
+range, `Math.round((k * num * sampleRate) / den)`, exact below 2^53. One internal
+core helper computes `S_k` for the ruler and for `snapSampleToStep`, so a snapped
+clip and its tick are on one pixel. Measured against the exact position: 0 or
++1 px at whole-number samples per pixel, -1 to +1 px at fractional zooms, within
+half a sample below one sample per pixel.
+
+**Decided (maintainer, 2026-12-06): no time-ruler step is finer than one
+sample.** `timeRulerSteps(pixelsPerSecond, sampleRate)` keeps the finest row whose
+`minorMinor` is at least one whole sample at the rate (1/20000 s at 44.1, 48 and
+96 kHz; 1/100000 s at 192 kHz), so every tick is a sample a clip can start at, and
+the timescale snap, which reads the same steps, snaps at every zoom. Label
+spacing is counted in whole samples, then whole pixels, so labels never sit inside
+the next label's padding (labels are only removed by this, never added).
+
+The #722 tests' expected labels change with
 the table (`0:02` at 1000 samples per pixel no longer exists), so they are
 rewritten in core as pure-function tests over the same arithmetic, and each
 editor keeps one test through its own surface.
