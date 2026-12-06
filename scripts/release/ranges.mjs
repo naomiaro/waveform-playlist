@@ -8,13 +8,28 @@
 // is in pre mode a range has a set for each prerelease line the peer may get
 // (.claude/skills/release/SKILL.md, "Prereleases"); a stable release has one.
 
-const VERSION =
-  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
+// semver's own rules: no leading zero in a number, in the core or in a
+// numeric prerelease identifier.
+const IDENTIFIER = '(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)';
+const VERSION = new RegExp(
+  `^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-(${IDENTIFIER}(?:\\.${IDENTIFIER})*))?$`
+);
 
-/** `{ core: [major, minor, patch], pre: [identifiers] }`, or null. */
+/**
+ * `{ core: [major, minor, patch], pre: [identifiers] }`, or null for a string
+ * semver does not read as a version (a number past the safe integers too).
+ */
 export function parseVersion(version) {
   const match = VERSION.exec(version);
-  return match && { core: match.slice(1, 4).map(Number), pre: match[4] ? match[4].split('.') : [] };
+  if (!match) return null;
+  const core = match.slice(1, 4).map(Number);
+  if (!core.every(Number.isSafeInteger)) return null;
+  return { core, pre: match[4] ? match[4].split('.') : [] };
+}
+
+/** A parsed version written back: `14.0.0-0`. */
+export function formatVersion({ core, pre }) {
+  return core.join('.') + (pre.length ? `-${pre.join('.')}` : '');
 }
 
 function compareIdentifiers(a, b) {
@@ -96,6 +111,39 @@ export function isBreakingBoundary({ core: [major, minor, patch], pre }) {
   return true;
 }
 
+/**
+ * What is wrong with a hand-written range on `dev`, in pre mode or not, given
+ * the peer's version in the manifests; null when nothing is. Each set has a
+ * ceiling above its floor that is a release that may break, written `-0`; one
+ * ceiling is above the peer's version (else the next version run rewrites the
+ * range); and no ceiling is past the second release after the peer's version
+ * that may break (the set for the peer's next major in pre mode reaches
+ * there, and nothing needs to reach further: a next-minor ceiling on a zerover
+ * peer would admit every later 0.0.x).
+ */
+export function rangeProblem(range, peerVersion) {
+  const sets = readRange(range);
+  if (!sets) return 'is not sets >=floor <ceiling-0 joined by ||';
+  for (const { floor, ceiling } of sets) {
+    if (!isBreakingBoundary(ceiling)) {
+      return `has the upper end ${formatVersion(ceiling)}, which is not a release that may break written -0`;
+    }
+    if (compareVersions(floor, ceiling) >= 0) {
+      return `has a set whose upper end ${formatVersion(ceiling)} is not above its floor`;
+    }
+  }
+  const version = parseVersion(peerVersion);
+  if (!version) return `cannot be checked: the peer's version "${peerVersion}" does not parse`;
+  if (sets.every(({ ceiling }) => compareVersions(version, ceiling) >= 0)) {
+    return `is outgrown: ${peerVersion} is past every upper end`;
+  }
+  const limit = caretCeiling(caretCeiling(version));
+  if (sets.some(({ ceiling }) => compareVersions(ceiling, limit) > 0)) {
+    return `reaches past ${formatVersion(limit)}, the second release after ${peerVersion} that may break`;
+  }
+  return null;
+}
+
 const RANGE_FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'];
 
 /**
@@ -105,10 +153,11 @@ const RANGE_FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'
  * the working tree; `readBefore(name)` gives the manifest of the last stable
  * release, or null for a package it did not have. Each range on a package of
  * `packages` that is not `workspace:` must be one set on stable versions with a
- * ceiling that may break, admit the peer's version, and, when it differs
- * from the last stable release, sit in a manifest with a new version:
- * otherwise the new range is never published, and the dependent on npm keeps
- * refusing the peer released beside it.
+ * ceiling that may break, admit the peer's version with a ceiling exactly where
+ * a caret on that version stops, and, when it differs from the last stable
+ * release, sit in a manifest with a new version: otherwise the new range is
+ * never published, and the dependent on npm keeps a range that does not admit
+ * the peer released beside it.
  */
 export function stableRangeProblems(packages, readBefore) {
   const versions = new Map(packages.map(({ name, manifest }) => [name, manifest.version]));
@@ -122,7 +171,7 @@ export function stableRangeProblems(packages, readBefore) {
         if (problem) problems.push(`${name}: its range on ${peer}${problem}`);
         else if (before && before[field]?.[peer] !== range && before.version === manifest.version) {
           problems.push(
-            `${name}: its range on ${peer} changed ("${before[field]?.[peer]}" -> "${range}") but its version did not (${manifest.version}): the new range would not be published. Add a patch changeset for ${name} and run the version step again`
+            `${name}: its range on ${peer} changed ("${before[field]?.[peer] ?? '(none)'}" -> "${range}") but its version did not (${manifest.version}): the new range would not be published. Add a patch changeset for ${name} and run the version step again`
           );
         }
       }
@@ -141,6 +190,12 @@ function stableRangeProblem(range, peerVersion) {
   }
   if (!satisfies(peerVersion, range)) {
     return `, "${range}", does not admit ${peerVersion}, the version released beside it`;
+  }
+  // Admitted, the ceiling is at or past where the caret stops; past it, it
+  // claims a breaking release nothing was checked against.
+  const caret = caretCeiling(parseVersion(peerVersion));
+  if (compareVersions(sets[0].ceiling, caret) > 0) {
+    return `, "${range}", reaches past ${formatVersion(caret)}, where a caret on ${peerVersion}, the version released beside it, stops`;
   }
   return null;
 }

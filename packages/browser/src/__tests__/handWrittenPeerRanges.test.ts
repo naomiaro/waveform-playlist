@@ -1,7 +1,8 @@
 /**
  * Every hand-written range of one package of this repository on another
  * (#893) has an upper end: sets `>=floor <ceiling-0` joined by `||`, each
- * ceiling a release that may break. A floor alone admits every later release
+ * ceiling a release that may break, none past the second such release after
+ * the peer's version, one above the peer's version. A floor alone admits every later release
  * of the peer, breaking ones included, for any install. The release skill
  * ("Prereleases") says which sets a range has in pre mode and at a release.
  *
@@ -14,12 +15,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import {
-  compareVersions,
-  isBreakingBoundary,
-  parseVersion,
-  readRange,
-} from '../../../../scripts/release/ranges.mjs';
+import { rangeProblem } from '../../../../scripts/release/ranges.mjs';
 
 const packagesDir = join(__dirname, '../../..');
 const FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'] as const;
@@ -54,29 +50,15 @@ describe('hand-written ranges between packages of this repository', () => {
     );
   });
 
-  it('has an upper end in every set, at a release that may break, written -0', () => {
-    const wrong = handWritten.filter(({ range }) => {
-      const sets = readRange(range);
-      return (
-        !sets ||
-        sets.some(
-          ({ floor, ceiling }) =>
-            !isBreakingBoundary(ceiling) || compareVersions(floor, ceiling) >= 0
-        )
-      );
-    });
-    expect(wrong.map((entry) => entry.label)).toEqual([]);
-  });
-
-  it("has a set whose upper end is above the peer's version in the manifests", () => {
-    // A range the peer has outgrown: the next version run rewrites it.
-    const outgrown = handWritten.filter(({ name, range }) => {
-      const version = parseVersion(versions.get(name) ?? '');
-      const sets = readRange(range);
-      return (
-        !version || !sets || sets.every(({ ceiling }) => compareVersions(version, ceiling) >= 0)
-      );
-    });
-    expect(outgrown.map((entry) => entry.label)).toEqual([]);
+  it('has, in every set, an upper end at a release that may break, below the second one after the peer', () => {
+    // rangeProblem (scripts/release/ranges.mjs) says what each rule is.
+    const wrong = handWritten
+      .map((entry) => ({
+        ...entry,
+        problem: rangeProblem(entry.range, versions.get(entry.name) ?? ''),
+      }))
+      .filter((entry) => entry.problem !== null)
+      .map((entry) => `${entry.label} ${entry.problem}`);
+    expect(wrong).toEqual([]);
   });
 });

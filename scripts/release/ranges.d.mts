@@ -7,6 +7,8 @@ export interface RangeSet {
   ceiling: ParsedVersion;
 }
 export function parseVersion(version: string): ParsedVersion | null;
+export function formatVersion(version: ParsedVersion): string;
+export function rangeProblem(range: string, peerVersion: string): string | null;
 export function compareVersions(a: ParsedVersion, b: ParsedVersion): number;
 export function readRange(range: string): RangeSet[] | null;
 export function satisfies(version: string, range: string): boolean | undefined;

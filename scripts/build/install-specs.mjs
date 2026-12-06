@@ -4,8 +4,9 @@
 // a `workspace:^` peer) be a newer major than a stable package accepts. The
 // range is the one the PUBLISHED manifest has, except for a hand-written range
 // on a package under packages/ (sets `>=floor <ceiling`, scripts/release/ranges.mjs):
-// there, when the range admits it, it is a caret on the peer's version in the
-// same manifests, the version the package was built with. While `dev` is in
+// there, when the version is in one of the range's sets and a caret on it
+// stops at or before that set's ceiling, it is a caret on the peer's version in
+// the same manifests, the version the package was built with. While `dev` is in
 // pre mode the floors stay on stable versions, so the caret is the narrower
 // and the truer of the two: it names the version the code was built against.
 //
@@ -19,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import {
   caretCeiling,
   compareVersions,
+  formatVersion,
   parseVersion,
   readRange,
   satisfies,
@@ -111,8 +113,7 @@ function caretRefusal(range, version) {
   return fits ? null : `a caret on ${version} would pass the upper end of the set it is in`;
 }
 
-const text = ({ core, pre }) => core.join('.') + (pre.length ? `-${pre.join('.')}` : '');
-const rangeOf = ({ floor, ceiling }) => `>=${text(floor)} <${text(ceiling)}`;
+const rangeOf = ({ floor, ceiling }) => `>=${formatVersion(floor)} <${formatVersion(ceiling)}`;
 
 /**
  * `{ name: "name@range" }` for every peer of `packages/<dir>` (see hintRange), plus each name

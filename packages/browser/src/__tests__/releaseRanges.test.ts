@@ -9,7 +9,9 @@ import { describe, expect, it } from 'vitest';
 import {
   caretCeiling,
   isBreakingBoundary,
+  formatVersion,
   parseVersion,
+  rangeProblem,
   readRange,
   satisfies,
   stableRangeProblems,
@@ -35,6 +37,23 @@ describe('readRange', () => {
     expect(readRange('^13.0.0')).toBeNull();
     expect(readRange('<14.0.0')).toBeNull();
     expect(readRange('>=13.0.0 <=14.0.0')).toBeNull();
+  });
+
+  it('reads nothing that npm would not read as these two comparators', () => {
+    expect(readRange('>=1.0.0<2.0.0-0')).toBeNull();
+    expect(readRange('foo >=1.0.0 <2.0.0-0')).toBeNull();
+    expect(readRange('>=1.0.0 <2.0.0-0 ||')).toBeNull();
+    // Versions semver refuses: a leading zero, in the core or in a numeric
+    // prerelease identifier, and a number past the safe integers.
+    expect(readRange('>=01.0.0 <2.0.0-0')).toBeNull();
+    expect(readRange('>=1.0.0-01 <2.0.0-0')).toBeNull();
+    expect(readRange('>=9007199254740992.0.0 <9007199254740993.0.0-0')).toBeNull();
+  });
+
+  it('reads a prerelease identifier that only starts with a digit', () => {
+    expect(readRange('>=1.0.0-0a <2.0.0-0')).toEqual([
+      { floor: v('1.0.0-0a'), ceiling: v('2.0.0-0') },
+    ]);
   });
 });
 
@@ -82,6 +101,13 @@ describe('satisfies', () => {
     expect(satisfies('1.0.0-1', '>=1.0.0-a <2.0.0-0')).toBe(false);
     expect(satisfies('1.0.0-a', '>=1.0.0-a.1 <2.0.0-0')).toBe(false);
     expect(satisfies('1.0.0-a.1', '>=1.0.0-a <2.0.0-0')).toBe(true);
+    expect(satisfies('1.0.0-alpha', '>=1.0.0-beta <2.0.0-0')).toBe(false);
+    expect(satisfies('1.0.0-beta', '>=1.0.0-alpha <2.0.0-0')).toBe(true);
+  });
+
+  it('admits a prerelease through the ceiling as well as the floor', () => {
+    expect(satisfies('2.0.0-next.2', '>=1.0.0 <2.0.0-next.5')).toBe(true);
+    expect(satisfies('2.0.0-next.6', '>=1.0.0 <2.0.0-next.5')).toBe(false);
   });
 
   it('says nothing about a range it cannot read, or a version that does not parse', () => {
@@ -111,6 +137,59 @@ describe('isBreakingBoundary', () => {
     expect(isBreakingBoundary(v('13.5.0-0'))).toBe(false);
     expect(isBreakingBoundary(v('0.4.1-0'))).toBe(false);
     expect(isBreakingBoundary(v('14.0.0-next.0'))).toBe(false);
+    expect(isBreakingBoundary(v('14.0.0-0.1'))).toBe(false);
+  });
+});
+
+describe('formatVersion', () => {
+  it('writes a parsed version back', () => {
+    expect(formatVersion(v('14.0.0-0'))).toBe('14.0.0-0');
+    expect(formatVersion(v('0.0.17-next.1'))).toBe('0.0.17-next.1');
+    expect(formatVersion(v('13.1.0'))).toBe('13.1.0');
+  });
+});
+
+describe('rangeProblem', () => {
+  // What every hand-written range must be on dev, in pre mode or not.
+  const CORE_PRE =
+    '>=13.0.0 <14.0.0-0 || >=13.0.1-0 <14.0.0-0 || >=13.1.0-0 <14.0.0-0 || >=14.0.0-0 <15.0.0-0';
+
+  it('passes the pre-mode form and the stable form', () => {
+    expect(rangeProblem(CORE_PRE, '13.0.0')).toBeNull();
+    expect(rangeProblem(CORE_PRE, '14.0.0-next.3')).toBeNull();
+    expect(rangeProblem('>=13.0.0 <14.0.0-0', '13.4.0')).toBeNull();
+    expect(rangeProblem('>=0.0.16 <0.0.17-0 || >=0.0.17-0 <0.0.18-0', '0.0.16')).toBeNull();
+    // A floor raised before the peer's version step.
+    expect(rangeProblem('>=0.0.17 <0.0.18-0', '0.0.16')).toBeNull();
+  });
+
+  it('refuses a set without an upper end, or a range of another shape', () => {
+    expect(rangeProblem('>=13.0.0', '13.0.0')).toMatch(/is not sets >=floor <ceiling-0/);
+    expect(rangeProblem('^13.0.0', '13.0.0')).toMatch(/is not sets >=floor <ceiling-0/);
+  });
+
+  it('refuses an upper end that is not a release that may break written -0, or not above its floor', () => {
+    expect(rangeProblem('>=13.0.0 <14.0.0', '13.0.0')).toMatch(/not a release that may break/);
+    expect(rangeProblem('>=13.0.0 <13.5.0-0', '13.0.0')).toMatch(/not a release that may break/);
+    expect(rangeProblem('>=14.0.0 <14.0.0-0', '13.0.0')).toMatch(/not above its floor/);
+  });
+
+  it("refuses a range the peer's version has outgrown", () => {
+    expect(rangeProblem('>=0.0.16 <0.0.17-0', '0.0.17')).toMatch(
+      /0\.0\.17 is past every upper end/
+    );
+  });
+
+  it('refuses an upper end past the second release that may break after the peer', () => {
+    // A next-minor ceiling on a zerover peer admits every later 0.0.x.
+    expect(rangeProblem('>=0.0.16 <0.1.0-0', '0.0.16')).toMatch(
+      /reaches past 0\.0\.18-0, the second release after 0\.0\.16 that may break/
+    );
+    expect(rangeProblem('>=13.0.0 <16.0.0-0', '13.2.0')).toMatch(/reaches past 15\.0\.0-0/);
+  });
+
+  it('says so when the peer version does not parse', () => {
+    expect(rangeProblem('>=13.0.0 <14.0.0-0', 'x')).toMatch(/version "x" does not parse/);
   });
 });
 
@@ -201,6 +280,60 @@ describe('stableRangeProblems', () => {
       }),
     ];
     expect(run(now, BEFORE)).toEqual([]);
+  });
+
+  it('refuses an upper end past where a caret on the released version stops', () => {
+    const now = [
+      pkg('@dawcore/transport', '0.0.17'),
+      pkg('@dawcore/components', '0.0.40', { '@dawcore/transport': '>=0.0.16 <0.0.19-0' }),
+    ];
+    expect(run(now, BEFORE)).toEqual([
+      '@dawcore/components: its range on @dawcore/transport, ">=0.0.16 <0.0.19-0", reaches past 0.0.18-0, where a caret on 0.0.17, the version released beside it, stops',
+    ]);
+  });
+
+  it('checks a range in dependencies as it checks a peer range', () => {
+    const before = [
+      pkg('@dawcore/transport', '0.0.16'),
+      {
+        name: 'x',
+        manifest: {
+          name: 'x',
+          version: '1.0.0',
+          dependencies: { '@dawcore/transport': '>=0.0.16 <0.0.17-0' },
+        },
+      },
+    ];
+    const now = [
+      pkg('@dawcore/transport', '0.0.17'),
+      {
+        name: 'x',
+        manifest: {
+          name: 'x',
+          version: '1.0.0',
+          dependencies: { '@dawcore/transport': '>=0.0.16 <0.0.18-0' },
+        },
+      },
+    ];
+    expect(
+      stableRangeProblems(now, (name) => before.find((e) => e.name === name)?.manifest ?? null)
+    ).toEqual([
+      'x: its range on @dawcore/transport changed (">=0.0.16 <0.0.17-0" -> ">=0.0.16 <0.0.18-0") but its version did not (1.0.0): the new range would not be published. Add a patch changeset for x and run the version step again',
+    ]);
+  });
+
+  it('names a range the last stable release did not have as (none)', () => {
+    const now = [
+      pkg('@dawcore/transport', '0.0.16'),
+      pkg('@dawcore/midi', '0.0.6'),
+      pkg('@dawcore/components', '0.0.39', {
+        '@dawcore/transport': '>=0.0.16 <0.0.17-0',
+        '@dawcore/midi': '>=0.0.6 <0.0.7-0',
+      }),
+    ];
+    expect(run(now, BEFORE)).toEqual([
+      '@dawcore/components: its range on @dawcore/midi changed ("(none)" -> ">=0.0.6 <0.0.7-0") but its version did not (0.0.39): the new range would not be published. Add a patch changeset for @dawcore/components and run the version step again',
+    ]);
   });
 
   it('passes a range of a package the last stable release did not have', () => {

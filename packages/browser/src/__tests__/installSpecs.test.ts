@@ -58,7 +58,10 @@ describe('hintRange', () => {
   it('keeps a range whose upper end a caret on the version would pass, and says so', () => {
     const warn = quiet();
     expect(hintRange('>=1.0.0 <1.5.0-0', '1.2.0', 'x')).toBe('>=1.0.0 <1.5.0-0');
-    expect(warn).toHaveBeenCalledTimes(1);
+    // The ceiling compared is the one of the set the version is in, not any set's.
+    const two = '>=1.0.0 <1.5.0-0 || >=3.0.0 <5.0.0-0';
+    expect(hintRange(two, '1.2.0', 'x')).toBe(two);
+    expect(warn).toHaveBeenCalledTimes(2);
     expect(String(warn.mock.calls[0][0])).toContain(
       'a caret on 1.2.0 would pass the upper end of the set it is in'
     );
