@@ -4,7 +4,8 @@
  * of the `workspace:` protocol (`makePublishDependency` in pnpm 8.15, the
  * version the root `packageManager` pins), so a hint names the range the
  * published manifest has; a hand-written `>=` floor becomes a caret on the
- * version built with, so a stable build stops before the next breaking release.
+ * version built with (#893: a range has an upper end; the caret is used when it
+ * lies inside the set the version is in).
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,71 +16,61 @@ import {
   installSpecs,
   installSpecsDefine,
   publishedRange,
-  satisfiesFloors,
   workspaceVersions,
 } from '../../../../scripts/build/install-specs.mjs';
+import { satisfies } from '../../../../scripts/release/ranges.mjs';
 
 const packagesDir = join(__dirname, '../../..');
 const manifest = (dir: string) =>
   JSON.parse(readFileSync(join(packagesDir, dir, 'package.json'), 'utf8'));
 
-describe('satisfiesFloors', () => {
-  it("admits a prerelease only through a floor with a prerelease on its own version (npm's rule)", () => {
-    expect(satisfiesFloors('0.0.16-next.1', '>=0.0.16-0')).toBe(true);
-    expect(satisfiesFloors('0.0.16-next.1', '>=0.0.16')).toBe(false);
-    expect(satisfiesFloors('0.0.16-next.1', '>=0.0.1')).toBe(false);
-    expect(satisfiesFloors('0.0.6-next.1', '>=0.0.1 || >=0.0.6-0')).toBe(true);
-    // A prerelease floor on another version does not admit it either.
-    expect(satisfiesFloors('0.0.16-next.1', '>=0.0.1-0')).toBe(false);
-  });
-
-  it('admits the release through a prerelease floor on its own version', () => {
-    // transport 0.0.16 against dawcore's >=0.0.16-0 once 0.0.16 is released.
-    expect(satisfiesFloors('0.0.16', '>=0.0.16-0')).toBe(true);
-  });
-
-  it('orders versions by semver precedence', () => {
-    expect(satisfiesFloors('0.0.16', '>=0.0.16')).toBe(true);
-    expect(satisfiesFloors('0.0.15', '>=0.0.16')).toBe(false);
-    expect(satisfiesFloors('0.1.0', '>=0.0.16')).toBe(true);
-    expect(satisfiesFloors('1.0.0-next.10', '>=1.0.0-next.9')).toBe(true);
-    expect(satisfiesFloors('1.0.0-next.9', '>=1.0.0-next.10')).toBe(false);
-    expect(satisfiesFloors('1.0.0-1', '>=1.0.0-a')).toBe(false);
-    expect(satisfiesFloors('1.0.0-a', '>=1.0.0-a.1')).toBe(false);
-    expect(satisfiesFloors('1.0.0-a.1', '>=1.0.0-a')).toBe(true);
-  });
-
-  it('says nothing about a range of another shape', () => {
-    expect(satisfiesFloors('1.2.0', '^1.0.0')).toBeUndefined();
-    expect(satisfiesFloors('1.2.0', '>=1.0.0 <2.0.0')).toBeUndefined();
-  });
-});
-
 describe('hintRange', () => {
   afterEach(() => vi.restoreAllMocks());
   const quiet = () => vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-  it('names a caret on the version built with for a floor that admits it, silently', () => {
+  const TRANSPORT = '>=0.0.16 <0.0.17-0 || >=0.0.17-0 <0.0.18-0';
+  const CORE = '>=13.0.0 <14.0.0-0 || >=13.0.1-0 <14.0.0-0 || >=13.1.0-0 <14.0.0-0 || >=14.0.0-0 <15.0.0-0';
+
+  it('names a caret on the version built with when the range admits it, silently', () => {
     const warn = quiet();
-    expect(hintRange('>=0.0.16-0', '0.0.16-next.1', 'transport')).toBe('^0.0.16-next.1');
-    expect(hintRange('>=0.0.16', '0.0.16', 'transport')).toBe('^0.0.16');
+    expect(hintRange(TRANSPORT, '0.0.17-next.1', 'transport')).toBe('^0.0.17-next.1');
+    expect(hintRange(TRANSPORT, '0.0.16', 'transport')).toBe('^0.0.16');
+    expect(hintRange(CORE, '13.1.0-next.2', 'core')).toBe('^13.1.0-next.2');
+    expect(hintRange(CORE, '14.0.0-next.0', 'core')).toBe('^14.0.0-next.0');
+    expect(hintRange('>=13.0.0 <15.0.0-0', '14.2.0', 'core')).toBe('^14.2.0');
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('keeps a floor raised above the version built with, and says so in the build log', () => {
+  it('keeps a range the version built with is outside of, and says so in the build log', () => {
     const warn = quiet();
-    expect(hintRange('>=0.0.16-0', '0.0.15', 'transport')).toBe('>=0.0.16-0');
+    // A floor raised before the peer's version step.
+    expect(hintRange(TRANSPORT, '0.0.15', 'transport')).toBe(TRANSPORT);
+    // A peer versioned past the range's upper end.
+    expect(hintRange(TRANSPORT, '0.0.18-next.0', 'transport')).toBe(TRANSPORT);
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(String(warn.mock.calls[0][0])).toContain(
+      `transport names the peer range "${TRANSPORT}" as it is: the version in the manifests, 0.0.15, is outside it`
+    );
+    expect(String(warn.mock.calls[1][0])).toContain('0.0.18-next.0, is outside it');
+  });
+
+  it('keeps a range whose upper end a caret on the version would pass, and says so', () => {
+    const warn = quiet();
+    expect(hintRange('>=1.0.0 <1.5.0-0', '1.2.0', 'x')).toBe('>=1.0.0 <1.5.0-0');
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0][0])).toContain(
-      'transport names the peer range ">=0.0.16-0" as it is: the version in the manifests, 0.0.15, is below it'
+      'a caret on 1.2.0 would pass the upper end of the set it is in'
     );
   });
 
   it('keeps a hand-written range of another shape on a workspace package, and says so', () => {
     const warn = quiet();
     expect(hintRange('^1.0.0', '1.2.0', 'x')).toBe('^1.0.0');
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(String(warn.mock.calls[0][0])).toContain('not a range of >= floors');
+    // A floor without an upper end is not read either.
+    expect(hintRange('>=0.0.16', '0.0.16', 'transport')).toBe('>=0.0.16');
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(String(warn.mock.calls[0][0])).toContain('not a range of >=floor <ceiling sets');
+    expect(String(warn.mock.calls[1][0])).toContain('not a range of >=floor <ceiling sets');
   });
 
   it('keeps the range of a package not under packages/ without a warning', () => {
@@ -114,8 +105,8 @@ describe('publishedRange', () => {
   });
 
   it('keeps a hand-written range as written', () => {
-    expect(publishedRange('>=0.0.16-0', '0.0.16-next.0')).toBe('>=0.0.16-0');
-    expect(publishedRange('>=12.7.0 || >=13.0.0-0', '13.0.0')).toBe('>=12.7.0 || >=13.0.0-0');
+    const range = '>=0.0.16 <0.0.17-0 || >=0.0.17-0 <0.0.18-0';
+    expect(publishedRange(range, '0.0.17-next.0')).toBe(range);
   });
 
   it('gives the exact version for a partial version ending in *, as pnpm does', () => {
@@ -164,7 +155,7 @@ describe('installSpecs', () => {
     expect(installSpecs('browser').tone).toBe(`tone@${manifest('browser').peerDependencies.tone}`);
   });
 
-  it("names dawcore's hand-written floors with a caret on the version in the same manifests", () => {
+  it("names dawcore's hand-written ranges with a caret on the version in the same manifests", () => {
     const specs = installSpecs('dawcore', ['@waveform-playlist/playout']);
     const peers = manifest('dawcore').peerDependencies;
     for (const [name, dir] of [
@@ -173,10 +164,12 @@ describe('installSpecs', () => {
       ['@dawcore/wam', 'dawcore-wam'],
       ['@dawcore/faust', 'dawcore-faust'],
       ['@waveform-playlist/worklets', 'worklets'],
+      ['@waveform-playlist/core', 'core'],
+      ['@waveform-playlist/engine', 'engine'],
     ]) {
       const version = manifest(dir).version;
       // A floor raised before the peer is versioned keeps the range (hintRange).
-      const expected = satisfiesFloors(version, peers[name]) ? `^${version}` : peers[name];
+      const expected = satisfies(version, peers[name]) ? `^${version}` : peers[name];
       expect(specs[name]).toBe(`${name}@${expected}`);
     }
   });

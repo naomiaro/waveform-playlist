@@ -1,0 +1,14 @@
+export interface ParsedVersion {
+  core: [number, number, number];
+  pre: string[];
+}
+export interface RangeSet {
+  floor: ParsedVersion;
+  ceiling: ParsedVersion;
+}
+export function parseVersion(version: string): ParsedVersion | null;
+export function compareVersions(a: ParsedVersion, b: ParsedVersion): number;
+export function readRange(range: string): RangeSet[] | null;
+export function satisfies(version: string, range: string): boolean | undefined;
+export function caretCeiling(version: ParsedVersion): ParsedVersion;
+export function isBreakingBoundary(version: ParsedVersion): boolean;
