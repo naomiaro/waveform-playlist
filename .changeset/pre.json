@@ -55,6 +55,7 @@
     "carve-drops-empty-loading-tails",
     "click-below-both-track",
     "clip-default-duration-and-time-limit",
+    "clip-ids-unique-in-arrangement",
     "clip-past-source",
     "clip-source-end-from-parts",
     "clip-source-length-one-owner",
