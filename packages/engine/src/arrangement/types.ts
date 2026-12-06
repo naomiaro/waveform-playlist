@@ -59,7 +59,8 @@ export interface AddTrackOptions {
    * also a track the app renamed away from that id: an undo back past the
    * rename has neither the renamed track nor the old one; the new track
    * stays (maintainer's choice, #995). A clip id of the track is also taken
-   * out of every other track in the older states (#1034).
+   * out of every other track in the older states (#1034), so do not reuse
+   * the id of a removed clip: the undo history may still hold it.
    */
   undoable?: boolean;
 }
@@ -91,7 +92,9 @@ export interface AddClipOptions {
    * its track, except one where it would overlap a clip of the track (an
    * undo of the edit that made room for it takes it out, a redo brings it
    * back). An older state that holds another clip of its id, in the track
-   * or in another track, loses that clip first (#1034).
+   * or in another track, loses that clip first (#1034). So do not reuse the
+   * id of a removed clip: an undo or redo to a state where the new clip does
+   * not fit then shows the clip on no track.
    */
   undoable?: boolean;
 }
@@ -263,7 +266,11 @@ export interface Arrangement {
   moveClip(trackId: string, clipId: string, delta: number): number;
   /** Move one edge of a clip by `delta` seconds. */
   trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): void;
-  /** Split a clip at `at`, a time on the timeline in seconds. */
+  /**
+   * Split a clip at `at`, a time on the timeline in seconds. The left half
+   * keeps the clip's id, the right half gets a generated one; throws,
+   * changing nothing, should a clip already have that id (#1034).
+   */
   splitClip(trackId: string, clipId: string, at: number): void;
   getClipBounds(trackId: string, clipId: string): ClipBounds | null;
   constrainTrimDelta(

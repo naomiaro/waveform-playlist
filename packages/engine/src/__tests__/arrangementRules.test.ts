@@ -454,6 +454,21 @@ describe('ids are unique', () => {
     expect(arrangement.canUndo).toBe(false);
   });
 
+  it('a split whose generated id a clip of its own track has is refused, changing nothing (#1034)', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1000);
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const generated = createClipFromSeconds({ start: 0, duration: 1, sourceDuration: 1 }).id;
+    const arrangement = new Arrangement({ timeBase: timeBase() });
+    arrangement.setTracks([track('A', [clip('a1', 0), clip(generated, 96000)])]);
+    const before = arrangement.getTracks();
+
+    expect(() => arrangement.splitClip('A', 'a1', 0.5)).toThrow(
+      `Track "A" has a duplicate clip id "${generated}"`
+    );
+    expect(arrangement.getTracks()).toBe(before);
+    expect(arrangement.canUndo).toBe(false);
+  });
+
   it('updateTrack may keep its own id, and may change it to a free one', () => {
     const { arrangement } = setup();
     arrangement.updateTrack('A', track('A', []));

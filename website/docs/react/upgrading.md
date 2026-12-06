@@ -4231,7 +4231,7 @@ Before, such tracks were accepted. Under `WebAudioProvider` the arrangement refu
 
 **Find:** places that build track or clip ids by hand (an index, a file name, a copied clip that keeps its id), ids that are unique per track only (such as `clip-0` on every track), and saved projects.
 
-**Replace with:** an id per track, and an id per clip across all tracks. `createTrack()`, `createClipFromSeconds()` and `createClipFromTicks()` of `@waveform-playlist/core` generate a new id on every call; for ids of your own, `crypto.randomUUID()`. An id built from a track and an index (`${trackId}-${index}`) is unique for the clips you load, but not for a clip added later to a track whose clip of that index has moved away.
+**Replace with:** an id per track, and an id per clip across all tracks. `createTrack()`, `createClipFromSeconds()` and `createClipFromTicks()` of `@waveform-playlist/core` generate a new id on every call; for ids of your own, `crypto.randomUUID()`. An id built from a track and an index (`${trackId}-${index}`) is unique for the clips you load, but not for a clip added later to a track whose clip of that index has moved away. Do not reuse the id of a clip you removed either: the undo history can still hold it, and an undo or redo to an older state where the new clip does not fit shows it on no track.
 
 ```typescript
 // Before: a duplicated clip keeps its id

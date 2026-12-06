@@ -774,14 +774,16 @@ export class ArrangementImpl implements Arrangement {
     assertFiniteNumber(at, 'splitClip: at', 'a finite number');
     const next = splitClip(this._tracks, trackId, clipId, at, this._clipTime);
     if (!next) return;
-    // The right half has a generated id: refused, changing nothing, should
-    // another track hold it (#1034).
+    // The right half has a generated id: refused, changing nothing, should a
+    // clip of this track or another already have it (#1034).
     const split = next.find((t) => t.id === trackId);
-    if (split)
+    if (split) {
+      assertUniqueClipIds(split);
       assertClipIdsNotHeldElsewhere(
         split,
         next.filter((t) => t.id !== trackId)
       );
+    }
     this._replaceTrack(trackId, next);
   }
 

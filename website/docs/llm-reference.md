@@ -1881,7 +1881,7 @@ interface UseClipSplittingResult {
 }
 ```
 
-Each split is one `arrangement.splitClip()` on the provider's arrangement (`useArrangement()`), snapped at the provider's zoom level (`useZoom()`): an undo step, kept with no engine attached. Throws outside `WebAudioProvider` and under `MediaElementProvider`. `splitClipAt` takes ids and returns `false`, changing nothing, for a track id or clip id that is not in the arrangement, for a clip still loading, and for a split point outside the clip or too close to an edge (with a console warning); otherwise `true`, also with no engine.
+Each split is one `arrangement.splitClip()` on the provider's arrangement (`useArrangement()`), snapped at the provider's zoom level (`useZoom()`): an undo step, kept with no engine attached. Throws outside `WebAudioProvider` and under `MediaElementProvider`. `splitClipAt` takes ids and returns `false`, changing nothing, for a track id or clip id that is not in the arrangement, for a clip still loading, and for a split point outside the clip or too close to an edge (with a console warning); otherwise `true`, also with no engine. It throws, changing nothing, in the rare case that the id generated for the new right half is already a clip's (the arrangement refuses a duplicate clip id).
 
 ---
 
@@ -2084,12 +2084,15 @@ interface AddTrackOptions {
                                   // state it goes after the nearest track before it that the state holds (first when none); a state holding another track of
                                   // its id loses that track first (also one renamed away from the id: an undo past the rename then has
                                   // neither the renamed track nor the old one; the new track stays), and a step that then changes nothing
-                                  // is dropped
+                                  // is dropped. Each clip id of the track also leaves every other track in those states (#1034): do not reuse
+                                  // the id of a removed clip
 }
 
 interface AddClipOptions {
   undoable?: boolean;             // true: one undo step. Left out: no step; the clip is written into every undo and redo state that holds its track,
-                                  // except one where it would overlap a clip of the track there; an older clip of its id in the track leaves the saved states first
+                                  // except one where it would overlap a clip of the track there; an older clip of its id, in the track or in another
+                                  // (#1034), leaves the saved states first. So do not reuse the id of a removed clip: an undo or redo to a state where
+                                  // the new clip does not fit shows it on no track
 }
 
 interface ArrangementUpdateTrackOptions {
@@ -2181,7 +2184,7 @@ interface Arrangement {
   // delta and at are seconds
   moveClip(trackId: string, clipId: string, delta: number): number;  // Returns the delta actually applied
   trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): void;
-  splitClip(trackId: string, clipId: string, at: number): void; // the left half keeps clipId, the right half gets a new id
+  splitClip(trackId: string, clipId: string, at: number): void; // the left half keeps clipId, the right half gets a new id; throws, changing nothing, should a clip already have it
   getClipBounds(trackId: string, clipId: string): ClipBounds | null;
   constrainTrimDelta(
     trackId: string,
