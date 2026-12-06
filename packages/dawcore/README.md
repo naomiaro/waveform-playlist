@@ -234,7 +234,7 @@ adapter.transport.connectTrackEffects('track-id', reverbNode, reverbNode);
 
 ## Effects
 
-Per-track and master effect chains (the native adapter needs `@dawcore/transport` 0.0.16, the first with the pre-fader effects hook). Track chains are **pre-fader inserts** — clips → effects → volume → pan → mute — so a track's volume fader sets its level in the mix without changing how hard a compressor or limiter works, and a mono clip reaches the chain as mono at full level. `exportAudio()` renders the same order. `<daw-track>` owns its track chain; `<daw-editor>` owns the master chain — same API on both:
+Per-track and master effect chains (the native adapter needs `@dawcore/transport` 0.0.16, the first with the pre-fader effects hook, or a later version its peer range admits). Track chains are **pre-fader inserts** — clips → effects → volume → pan → mute — so a track's volume fader sets its level in the mix without changing how hard a compressor or limiter works, and a mono clip reaches the chain as mono at full level. `exportAudio()` renders the same order. `<daw-track>` owns its track chain; `<daw-editor>` owns the master chain — same API on both:
 
 ```javascript
 const track = document.querySelector('daw-track');

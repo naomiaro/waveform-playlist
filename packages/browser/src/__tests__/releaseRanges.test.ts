@@ -188,6 +188,23 @@ describe('rangeProblem', () => {
     expect(rangeProblem('>=13.0.0 <16.0.0-0', '13.2.0')).toMatch(/reaches past 15\.0\.0-0/);
   });
 
+  it('holds the limit while the peer is at a prerelease of its next major', () => {
+    // From 14.0.0-next.0 alone the limit would be 16.0.0-0, and a set up to
+    // 16 would admit 15.x, which nothing was tested against.
+    const wider = `${CORE_PRE.replace('<15.0.0-0', '<16.0.0-0')}`;
+    expect(rangeProblem(wider, '14.0.0-next.0')).toMatch(
+      /reaches past 15\.0\.0-0, the release that may break after the range's lowest upper end, 14\.0\.0-0/
+    );
+    // A collapse that spans two majors keeps its ceiling.
+    expect(rangeProblem('>=13.0.0 <15.0.0-0', '14.3.1')).toBeNull();
+    expect(
+      rangeProblem(
+        '>=13.0.0 <15.0.0-0 || >=14.0.1-0 <15.0.0-0 || >=15.0.0-0 <16.0.0-0',
+        '15.0.0-next.0'
+      )
+    ).toBeNull();
+  });
+
   it('says so when the peer version does not parse', () => {
     expect(rangeProblem('>=13.0.0 <14.0.0-0', 'x')).toMatch(/version "x" does not parse/);
   });

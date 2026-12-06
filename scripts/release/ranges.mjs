@@ -119,7 +119,9 @@ export function isBreakingBoundary({ core: [major, minor, patch], pre }) {
  * range); and no ceiling is past the second release after the peer's version
  * that may break (the set for the peer's next major in pre mode reaches
  * there, and nothing needs to reach further: a next-minor ceiling on a zerover
- * peer would admit every later 0.0.x).
+ * peer would admit every later 0.0.x), nor past the release that may break
+ * after the range's lowest ceiling (the same limit while the peer is at a
+ * prerelease of its next major, which would move the first one a major on).
  */
 export function rangeProblem(range, peerVersion) {
   const sets = readRange(range);
@@ -137,9 +139,21 @@ export function rangeProblem(range, peerVersion) {
   if (sets.every(({ ceiling }) => compareVersions(version, ceiling) >= 0)) {
     return `is outgrown: ${peerVersion} is past every upper end`;
   }
-  const limit = caretCeiling(caretCeiling(version));
-  if (sets.some(({ ceiling }) => compareVersions(ceiling, limit) > 0)) {
-    return `reaches past ${formatVersion(limit)}, the second release after ${peerVersion} that may break`;
+  const highest = sets.reduce(
+    (a, b) => (compareVersions(a, b.ceiling) >= 0 ? a : b.ceiling),
+    sets[0].ceiling
+  );
+  const fromVersion = caretCeiling(caretCeiling(version));
+  if (compareVersions(highest, fromVersion) > 0) {
+    return `reaches past ${formatVersion(fromVersion)}, the second release after ${peerVersion} that may break`;
+  }
+  const lowest = sets.reduce(
+    (a, b) => (compareVersions(a, b.ceiling) <= 0 ? a : b.ceiling),
+    sets[0].ceiling
+  );
+  const fromLowest = caretCeiling(lowest);
+  if (compareVersions(highest, fromLowest) > 0) {
+    return `reaches past ${formatVersion(fromLowest)}, the release that may break after the range's lowest upper end, ${formatVersion(lowest)}`;
   }
   return null;
 }
