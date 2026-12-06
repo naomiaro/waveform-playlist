@@ -1423,12 +1423,13 @@ In 0.0.38 `editor.addTrack(config)` built a `<daw-track>` (with a `<daw-clip>` p
 
 - `addTrack()` adds the track to the arrangement and resolves with its id (a string) once it has entered, before its audio has loaded. It creates no element and does not reject when the audio fails (`daw-track-error` still fires). It rejects when the track is refused or removed before it enters.
 - `addClip()` adds the clip to the arrangement, creates no `<daw-clip>`, and works on every track (one with no element too). It still resolves with the clip id once the audio has loaded and rejects when it fails.
+- `editor.loadMidi()` adds its tracks the same way: it creates no `<daw-track>` elements (in 0.0.38 it appended one per MIDI track), and the `trackIds` it resolves with name tracks with no element.
 - Change such a track or clip through the id-keyed methods: `updateTrack`, `removeTrack`, `addTrackEffect`, `updateClip`, `removeClip`, or `editor.arrangement`.
 
 **Find:**
 
 ```bash
-grep -rnE "addTrack\(|addClip\(" src
+grep -rnE "addTrack\(|addClip\(|loadMidi\(" src
 grep -rnE "querySelector(All)?\(['\"]daw-(track|clip)" src
 ```
 
