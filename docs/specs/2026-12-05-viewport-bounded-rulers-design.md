@@ -32,8 +32,8 @@ A tick-count cap (#1132) stops the hang but empties the ruler of a 28 h file at
 
 - Each tick loop runs over integer indices whose first and last are computed up
   front from the visible range; every tier guarantees a minimum gap on screen
-  (time: 22 px, beats: 12 px), so a range of `w` pixels takes at most
-  `w / 12 + 2` turns. A chunk range is computed with `floor`/`ceil`, no loop.
+  (time: 22 px, beats: 12 px inside a meter segment), so a range of `w`
+  pixels takes at most `w / 12 + 2` turns, plus one per meter entry in view. A chunk range is computed with `floor`/`ceil`, no loop.
 - The range is `[max(0, visibleStart), min(width, visibleEnd))`. A width, a zoom
   or a rate that is not a finite number above 0 gives an empty ruler (as today,
   `smartScaleTemporalTickPixels.test.tsx`); an infinite visible range is clamped
@@ -134,46 +134,44 @@ tick; we support meter changes, and the ruler matches `snapTickToGrid` and
 transport's `quantizeTick`. Thresholds apply per segment, from that segment's
 `p`.
 
-**Labels never overlap.** Bar labels are `numerator × p` apart, which the tiers
-alone let fall to 24 px in 2/4 and 12 px in 1/4 (read from the table). A bar
-label is drawn only on bars whose index in the segment is a multiple of `k`, the
-smallest power of two that puts labelled bars 48 px or more apart (48 px is the
-4/4 spacing the tiers give at 12 px a beat). Beat labels keep the tiers' 48 px.
-Across a meter change the new segment's first bar is labelled and `k` starts
-again, so an old segment's last label can fall close to it: core walks the
-labels in order and drops one that starts less than 48 px after the last drawn
-label or before that label's estimated end (7 px a character plus 8 px, for the
-0.7 to 0.75rem font), whichever is later. Time labels use the same drop rule,
-which covers long hour counts on the day row. This fixes the overlap in
-`<daw-ruler>` today: run against core's dist, labels 9.6 px apart at 400 ticks
-per pixel (960 ppqn, 4/4) and 8 px at 960.
-
-**Pixels: each editor passes its clip rule as `pixelOf`.** dawcore's clips and
-annotations in beats mode sit at `Math.round(tick / ticksPerPixel)`
-(`daw-editor.ts:5284`, `annotation-controller.ts:261`); its ruler and grid draw
-at the fractional `tick / ticksPerPixel` today, so its ticks move by up to half a
-pixel. React passes `tick => Math.floor(ticksToSamples(tick, bpm, sampleRate) /
-samplesPerPixel)`, its clip rule, with `ticksPerPixel = samplesPerPixel * bpm *
-PPQN / (60 * sampleRate)`, `meterEntries: [{ tick: 0, numerator, denominator }]`
-and core's `PPQN` (192). Core turns the pixel range into a tick range padded by
-one pixel's worth of ticks on each side and keeps a tick when `startPixel <=
-pixelOf(tick) < endPixel` (half-open). Without the padding, per-chunk calls with
-`Math.round` lost 38 of 77,340 ticks (run by the review); today's filter is
-inclusive at both ends and returns a tick on a chunk boundary in both chunks,
-which would give duplicate React keys. dawcore's selection and playhead stay
-fractional (`daw-editor.ts:1588`, `5572`), so they can sit half a pixel off a
-rounded tick; unchanged by this PR.
+**Labels never overlap, and which label is drawn depends only on the label.**
+Bar labels are `numerator × p` apart, which the tiers alone let fall to 24 px in
+2/4 and 12 px in 1/4 (read from the table). A bar label is drawn only on bars
+whose index in the segment is a multiple of `k`, the smallest power of two that
+puts labelled bars 48 px or more apart (48 px is the 4/4 spacing the tiers give
+at 12 px a beat). Beat labels keep the tiers' 48 px. Time labels are drawn on
+every `m`-th labelled tick counted from time 0, `m` the smallest power of two
+that keeps them apart by the estimated width of the widest label of the
+timeline (its end time: 7 px a character plus 8 px, for the 0.7 to 0.75rem
+font), which covers long hour counts on the day row. Each choice is a function
+of the label's own index and the zoom, never of where a range starts, so a chunk
+draws the labels a whole-range call would (a walk that drops labels relative to
+the last one drawn gives different labels per chunk: run by the review). At a
+meter change: open question. This fixes the overlap in `<daw-ruler>` today: run
+against core's dist, labels 9.6 px apart at 400 ticks per pixel (960 ppqn, 4/4)
+and 8 px at 960.
 
 **Decided (maintainer, 2026-12-05): below 12 px a beat (the two coarsest
 tiers), a group step that divides the bar is kept, and otherwise ticks fall on
-bar lines only.** In 4/4 the tiers are Audacity's (ticks every 2 beats, then
-every 4). Where the group does not divide the bar (3/4, 5/4, 7/8, 1/4), ticks go
-on every `f`-th bar line of each meter segment, `f` the smallest power of two
-that keeps them 12 px or more apart. Every tick is a bar line, the 12 px minimum
-holds (so the `w / 12 + 2` bound holds), and meter changes keep working. The
-review had shown that restarting a 2- or 4-beat group at each bar puts bars
-6.5 px apart in 3/4 at 6.5 px a beat and 0.01 px apart in 1/4 at 0.01 px a beat.
-`f` stops at `2^1023`; a gap still under 12 px there gives an empty ruler.
+bar lines only.** The rows "6 to 12" and "under 6" above are Audacity's; ours
+apply them per meter segment as follows:
+
+- The group is the minorMinor step (2 beats, or `f / 2` beats). It is kept when
+  it divides the bar or is a whole number of bars (Audacity's 8-beat step in
+  4/4 under 3 px a beat is two bars), with the row's minor and major as in the
+  table; a minor or major step that is neither is not drawn as that tier (in
+  6/8 at 6 to 12 px a beat the 4-beat minor ticks are minorMinor ticks). In 4/4
+  the result is Audacity's.
+- Otherwise (3/4, 5/4, 7/8, 1/4) ticks fall on every `f`-th bar line counted
+  from the segment's first bar, `f` the smallest power of two keeping them 12 px
+  or more apart; each is a minorMinor tick, every fourth (`4f` bars) a major
+  tick, labelled by the 48 px rule; no minor tier.
+- Inside a segment every gap is 12 px or more (run by the review over numerators
+  1 to 12 and 0.001 to 12 px a beat: smallest 12.08 px). A segment shorter than
+  `f` bars draws its first bar line only. At a meter change: open question.
+- `f` stops at `2^1023`; a gap still under 12 px there gives an empty ruler. The
+  review had shown that restarting a 2- or 4-beat group at each bar puts bars
+  6.5 px apart in 3/4 at 6.5 px a beat and 0.01 px apart in 1/4 at 0.01 px.
 
 ### `<daw-grid>` follows the ruler
 
@@ -184,7 +182,10 @@ as decided below. Today's grid draws bars and beats only and stripes alternate
 bars (`daw-grid.ts:135-170`), which the new tiers break. `--daw-grid-major-line`
 and `--daw-grid-minor-line` stay; `--daw-grid-bar-highlight` colours beat
 stripes now and is renamed `--daw-grid-highlight`. The grid widens its range to
-the previous even beat, so a stripe that starts off screen is drawn.
+the previous even beat of the segment the range starts in, so a stripe that
+starts off screen is drawn, and clips a stripe at its segment's end. A segment
+with an odd number of beats ends on a striped beat and the next starts with
+one, so two striped beats touch at that change.
 
 **Decided (maintainer, 2026-12-05): stripes on every other beat (the time
 signature's beat), alternating straight through each meter segment and starting
@@ -313,3 +314,11 @@ fields and `TimeScale`'s prop all exist there.
 - Accessibility: rendered contrast of each tier in both editors and both React
   themes, forced colours.
 - Each new guard mutation-checked (skill `mutation-testing`).
+
+## Open questions
+
+1. **At a meter change, which tick and label win?** The new segment's first bar
+   always gets a tick and, under `k` restarting per segment, a label. The old
+   segment's last tick can fall closer than 12 px before it (0.9 px in 3/4 at
+   0.3 px a beat after a one-bar segment, run by the review), and its last label
+   closer than 48 px.
