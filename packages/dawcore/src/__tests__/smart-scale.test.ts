@@ -73,12 +73,16 @@ describe('computeTemporalTicks pixels (#722)', () => {
     expect(canvasInfo.size).toBe(0);
   });
 
-  // #934: a width that is not finite never ends `pix < widthX`. The count
-  // makes a loop that does not end fail here instead of hanging the run.
+  // #934: a width that is not finite never ends `pix < widthX`, and neither,
+  // in practice, does a duration far out of range (#1018). The count makes a
+  // loop that does not end fail here instead of hanging the run.
   it.each([
     ['an endless duration', 1000, 48000, Infinity],
     ['an endless sample rate', 1000, Infinity, 10],
     ['a zoom of 0', 0, 48000, 10],
+    ['a duration of 1e300 s', 1024, 48000, 1e300],
+    // One pixel wide, so a bound on the width alone would not end the loop.
+    ['a duration of 1e300 s in one pixel', 1e305, 48000, 1e300],
   ])('returns an empty ruler of width 0 for %s', (_name, spp, sr, duration) => {
     const floor = Math.floor;
     let calls = 0;
@@ -120,6 +124,14 @@ describe('computeTemporalTicks pixels (#722)', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it('still draws every tick of a 10 hour timeline at the finest step', () => {
+    // 100 ms a tick at 128 samples per pixel: 360,000 ticks, the last at 9:59:59.9.
+    const { labels, canvasInfo, widthX } = computeTemporalTicks(128, 48000, 36000, 30);
+    expect(widthX).toBe(13_500_000);
+    expect(canvasInfo.size).toBe(360_000);
+    expect(labels[labels.length - 1].text).toBe('599:59');
   });
 
   it.each([8.2, 64.6, 128.2, 0.6])(

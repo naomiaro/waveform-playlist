@@ -87,6 +87,12 @@ describe('SmartScale temporal tick pixels (#722)', () => {
     expect(labelPixels({}, 10001).get('0:10')).toBe(480);
   });
 
+  // 180,000 ticks over 1,728,000 px: slow to mount in jsdom.
+  it('still draws the labels of a 10 hour timeline', () => {
+    const pixels = labelPixels({}, 10 * 60 * 60 * 1000);
+    expect(pixels.get('599:58')).toBe(exactPixel(35_998_000, 48000, 1000));
+  }, 30_000);
+
   it('draws no labels, and returns, for a duration that is not a number', () => {
     expect(labelPixels({}, NaN).size).toBe(0);
   });
@@ -101,7 +107,8 @@ describe('SmartScale temporal tick pixels (#722)', () => {
 });
 
 // #934: a width that is not finite never ends `pix < widthX`, and
-// `useVisibleChunkIndices` then counts chunks without end. The count makes a
+// `useVisibleChunkIndices` then counts chunks without end. Nor, in practice,
+// does a duration far out of range end the loop (#1018). The count makes a
 // loop that does not end fail here instead of hanging the run.
 describe('SmartScale with a width that is not finite', () => {
   function countedFloor(): () => void {
@@ -148,6 +155,9 @@ describe('SmartScale with a width that is not finite', () => {
     ['an endless sample rate', { sampleRate: Infinity }, 10000, false],
     ['a zoom of 0', { samplesPerPixel: 0 }, 10000, false],
     ['a zoom of 0 in beats', { samplesPerPixel: 0 }, 10000, true],
+    ['a duration of 1e300 s', {}, 1e303, false],
+    // One pixel wide, so a bound on the width alone would not end the loop.
+    ['a duration of 1e300 s in one pixel', { samplesPerPixel: 1e305 }, 1e303, false],
   ])('draws nothing, and returns, for %s', (_name, info, durationMs, beats) => {
     const restore = countedFloor();
     try {
