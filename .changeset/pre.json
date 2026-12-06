@@ -205,6 +205,7 @@
     "transport-preview-tempo",
     "transport-skips-midi-clips",
     "trim-preview-clips-by-id",
+    "two-views-one-provider",
     "ui-components-no-playout",
     "ui-components-unused-deps",
     "unavailable-click-stop",
