@@ -5626,6 +5626,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                   .ppqn=${this.ppqn}
                   .totalWidth=${this._totalWidth}
                   .rulerHeight=${RULER_HEIGHT}
+                  .visibleStart=${this._viewport.visibleStart}
+                  .visibleEnd=${this._viewport.visibleEnd}
                 ></daw-ruler>
               </div>
             </div>

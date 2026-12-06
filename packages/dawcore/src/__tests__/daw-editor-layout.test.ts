@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
+import type { DawRulerElement } from '../elements/daw-ruler';
 
 beforeAll(async () => {
   // Register all elements before template cloning (happy-dom 20 upgrades
@@ -93,6 +94,21 @@ describe('<daw-editor> frozen-panes layout', () => {
     const sr = editor.shadowRoot!;
     expect(sr.querySelector('.header-row .ruler-viewport .ruler-content daw-ruler')).not.toBeNull();
     expect(sr.querySelector('.timeline daw-ruler')).toBeNull();
+    editor.remove();
+  });
+
+  it("gives the ruler the viewport's visible range (#490)", async () => {
+    const editor = await makeEditor(1, { timescale: '' });
+    const ruler = editor.shadowRoot!.querySelector('daw-ruler') as DawRulerElement;
+    expect(ruler.visibleStart).toBe(editor._viewport.visibleStart);
+    expect(ruler.visibleEnd).toBe(editor._viewport.visibleEnd);
+
+    editor._viewport.visibleStart = 4000;
+    editor._viewport.visibleEnd = 6500;
+    editor.requestUpdate();
+    await editor.updateComplete;
+    expect(ruler.visibleStart).toBe(4000);
+    expect(ruler.visibleEnd).toBe(6500);
     editor.remove();
   });
 
