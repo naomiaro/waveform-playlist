@@ -122,6 +122,9 @@ export function isBreakingBoundary({ core: [major, minor, patch], pre }) {
  * peer would admit every later 0.0.x), nor past the release that may break
  * after the range's lowest ceiling (the same limit while the peer is at a
  * prerelease of its next major, which would move the first one a major on).
+ * While the peer is at a prerelease, a set on a stable floor below it ends
+ * where the stable versions below the prerelease end; a set on a prerelease
+ * floor ends where a caret on that floor stops.
  */
 export function rangeProblem(range, peerVersion) {
   const sets = readRange(range);
@@ -133,11 +136,23 @@ export function rangeProblem(range, peerVersion) {
     if (compareVersions(floor, ceiling) >= 0) {
       return `has a set whose upper end ${formatVersion(ceiling)} is not above its floor`;
     }
+    // A set opened for a prerelease line reaches no further than that line's
+    // stable versions go.
+    if (floor.pre.length && compareVersions(ceiling, caretCeiling(floor)) > 0) {
+      return `is too wide: the set from ${formatVersion(floor)} reaches past ${formatVersion(caretCeiling(floor))}, where a caret on its floor stops`;
+    }
   }
   const version = parseVersion(peerVersion);
   if (!version) return `cannot be checked: the peer's version "${peerVersion}" does not parse`;
   if (sets.every(({ ceiling }) => compareVersions(version, ceiling) >= 0)) {
     return `is outgrown: ${peerVersion} is past every upper end`;
+  }
+  const stableLimit = version.pre.length ? stableVersionsEnd(version) : null;
+  for (const { floor, ceiling } of stableLimit ? sets : []) {
+    const below = !floor.pre.length && compareVersions(floor, { core: version.core, pre: [] }) < 0;
+    if (below && compareVersions(ceiling, stableLimit) > 0) {
+      return `reaches past ${formatVersion(stableLimit)}, where the stable versions below ${peerVersion} stop`;
+    }
   }
   const highest = sets.reduce(
     (a, b) => (compareVersions(a, b.ceiling) >= 0 ? a : b.ceiling),
@@ -156,6 +171,16 @@ export function rangeProblem(range, peerVersion) {
     return `reaches past ${formatVersion(fromLowest)}, the release that may break after the range's lowest upper end, ${formatVersion(lowest)}`;
   }
   return null;
+}
+
+/**
+ * For a prerelease `x.y.z-…`, where the stable versions below it end for a
+ * set on a stable floor: at `x.y.z-0` when `x.y.z` may break (the set for its
+ * line is another set), else where a caret on it stops.
+ */
+function stableVersionsEnd({ core }) {
+  const boundary = { core, pre: ['0'] };
+  return isBreakingBoundary(boundary) ? boundary : caretCeiling({ core, pre: [] });
 }
 
 const RANGE_FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'];

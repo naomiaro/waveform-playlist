@@ -190,9 +190,9 @@ describe('rangeProblem', () => {
 
   it('holds the limit while the peer is at a prerelease of its next major', () => {
     // From 14.0.0-next.0 alone the limit would be 16.0.0-0, and a set up to
-    // 16 would admit 15.x, which nothing was tested against.
-    const wider = `${CORE_PRE.replace('<15.0.0-0', '<16.0.0-0')}`;
-    expect(rangeProblem(wider, '14.0.0-next.0')).toMatch(
+    // 16 would admit 15.x, which nothing was tested against. Here a floor
+    // raised to 14.0.0 ahead of its release, with a ceiling two majors on.
+    expect(rangeProblem('>=13.0.0 <14.0.0-0 || >=14.0.0 <16.0.0-0', '14.0.0-next.0')).toMatch(
       /reaches past 15\.0\.0-0, the release that may break after the range's lowest upper end, 14\.0\.0-0/
     );
     // A collapse that spans two majors keeps its ceiling.
@@ -203,6 +203,34 @@ describe('rangeProblem', () => {
         '15.0.0-next.0'
       )
     ).toBeNull();
+  });
+
+  it('refuses a set reaching past the next breaking release while the peer is at a prerelease', () => {
+    expect(rangeProblem('>=13.0.0 <16.0.0-0', '14.0.0-next.0')).toMatch(
+      /reaches past 14\.0\.0-0, where the stable versions below 14\.0\.0-next\.0 stop/
+    );
+    expect(rangeProblem('>=13.0.0 <16.0.0-0 || >=14.0.0-0 <15.0.0-0', '14.0.0-next.0')).toMatch(
+      /reaches past 14\.0\.0-0/
+    );
+    expect(rangeProblem('>=13.0.0 <15.0.0-0', '13.1.0-next.2')).toMatch(/reaches past 14\.0\.0-0/);
+    // Legitimate: a collapse across two majors plus pre enter, at each coming line.
+    const collapsed =
+      '>=13.0.0 <15.0.0-0 || >=14.0.1-0 <15.0.0-0 || >=14.1.0-0 <15.0.0-0 || >=15.0.0-0 <16.0.0-0';
+    for (const version of ['14.0.0', '14.0.1-next.0', '14.1.0-next.3', '15.0.0-next.0']) {
+      expect(rangeProblem(collapsed, version)).toBeNull();
+    }
+    // Legitimate: a floor raised to the coming version, and transport after a collapse.
+    expect(rangeProblem('>=0.0.17 <0.0.18-0', '0.0.17-next.0')).toBeNull();
+    expect(rangeProblem('>=0.0.16 <0.0.18-0 || >=0.0.18-0 <0.0.19-0', '0.0.18-next.4')).toBeNull();
+  });
+
+  it('refuses a set on a prerelease floor that reaches past where a caret on the floor stops', () => {
+    expect(rangeProblem('>=13.0.0 <14.0.0-0 || >=14.0.0-0 <16.0.0-0', '14.0.0-next.0')).toMatch(
+      /the set from 14\.0\.0-0 reaches past 15\.0\.0-0/
+    );
+    expect(rangeProblem('>=0.0.16 <0.0.17-0 || >=0.0.17-0 <0.0.19-0', '0.0.16')).toMatch(
+      /the set from 0\.0\.17-0 reaches past 0\.0\.18-0/
+    );
   });
 
   it('says so when the peer version does not parse', () => {
