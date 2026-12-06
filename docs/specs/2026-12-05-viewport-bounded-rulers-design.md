@@ -87,17 +87,25 @@ fraction after them**: `0:02.5`, `1:15.5`, `1:02:05.5`, with as many decimals as
 the minor step needs (`digits`), the same format at every length. Labels are on
 major and minor ticks; hours keep counting past a day (`168:00:00`).
 
-Pixels stay exact (#722): tick `k` of a step `num / den` seconds is at
-`Math.floor((k * num * sampleRate) / (den * samplesPerPixel))`, one division of
-integers, exact while `k * num * sampleRate` is below 2^53 (whole-second steps:
-about 5,950 years at 48000 Hz, whole-millisecond steps about 5.9 years), when
-`samplesPerPixel` is a whole number (React's zoom levels are; otherwise the floor
-of the nearest double, as today). The review ran this against BigInt: 242,000
-comparisons, 0 differences, and it equals today's pixel for whole-millisecond
-steps. The #722 tests' expected labels change with the table (`0:02` at 1000
-samples per pixel no longer exists), so they are rewritten in core as
-pure-function tests over the same arithmetic, and each editor keeps one test
-through its own surface.
+**Decided (maintainer, 2026-12-06): a time tick is drawn at the pixel a clip
+starting at its time is drawn at.** Tick `k` of a step `num / den` seconds is at
+`Math.floor(S_k / samplesPerPixel)`, where `S_k = Math.round((k * num *
+sampleRate) / den)` is the tick's nearest whole sample: the `startSample` that
+core's `clipTimelineSamples` gives a clip at `k * num / den` seconds (checked at
+8000 to 192000 Hz for every step, below the 2^22 s clip limit: 86 million
+comparisons, 0 differences), and what `snapSampleToStep` returns, so a snapped
+clip and its tick are on one pixel. One internal core helper computes `S_k` for
+the ruler and the snap. At 48 kHz every step is a whole number of samples and the
+pixels are the exact ones; at 44.1 kHz a tick can sit 1 px left of the exact
+position. Two refinements (Task 9b, controller's ruling): a step under one sample
+(below 1/22 sample per pixel, reachable only through an app's own zoom levels)
+keeps the exact pixel, since rounding would stack several ticks on one pixel; and
+label spacing is measured in the step's whole samples, so rounding cannot make
+two labels touch (labels and tick kinds are unchanged at every whole-number zoom
+from 1 to 4096 samples per pixel). The #722 tests' expected labels change with
+the table (`0:02` at 1000 samples per pixel no longer exists), so they are
+rewritten in core as pure-function tests over the same arithmetic, and each
+editor keeps one test through its own surface.
 
 **Decided (maintainer, 2026-12-05): React's "timescale" snap is the smallest
 tick step drawn on the ruler at the current zoom** (`minorMinor`). At 48 kHz,
