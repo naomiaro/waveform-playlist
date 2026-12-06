@@ -52,7 +52,7 @@ vi.mock('../hooks/useClipDragHandlers', () => ({
 }));
 
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
-import { ClipInteractionOptions } from '../contexts/ClipInteractionContext';
+import { ClipInteractionOptions, useClipInteraction } from '../contexts/ClipInteractionContext';
 import { SnapToGridModifier } from '../modifiers/SnapToGridModifier';
 
 afterEach(() => {
@@ -62,16 +62,16 @@ afterEach(() => {
 
 type Snap = (samplePosition: number) => number;
 
-function ui(snap = true, custom?: Snap) {
+function ui(snap: boolean | Snap | undefined, outer?: boolean | Snap) {
   const provider = (
     <ClipInteractionProvider snap={snap}>
       <div />
     </ClipInteractionProvider>
   );
-  return custom ? (
-    <ClipInteractionOptions snap={custom}>{provider}</ClipInteractionOptions>
-  ) : (
+  return outer === undefined ? (
     provider
+  ) : (
+    <ClipInteractionOptions snap={outer}>{provider}</ClipInteractionOptions>
   );
 }
 
@@ -83,10 +83,15 @@ function read() {
   return { modifierSnap: options?.snap, trimSnap: handlerOptions.snapSamplePosition };
 }
 
-function mount(samplesPerPixel: number, snap = true, sampleRate = 48000, custom?: Snap) {
+function mount(
+  samplesPerPixel: number,
+  snap: boolean | Snap | 'omit' = true,
+  sampleRate = 48000,
+  outer?: boolean | Snap
+) {
   contextValue = { samplesPerPixel, sampleRate, tracks: [] };
   handlerOptions = {};
-  const view = render(ui(snap, custom));
+  const view = render(ui(snap === 'omit' ? undefined : snap, outer));
   return { ...read(), view };
 }
 
@@ -136,7 +141,7 @@ describe('timescale snap', () => {
     const { view, modifierSnap } = mount(256);
     expect(modifierSnap?.(30000)).toBe(24000); // 1/2 s
     contextValue = { samplesPerPixel: 2048, sampleRate: 48000, tracks: [] };
-    view.rerender(ui());
+    view.rerender(ui(true));
     expect(read().modifierSnap?.(250000)).toBe(240000); // 5 s
     expect(read().trimSnap?.(250000)).toBe(240000);
   });
@@ -175,8 +180,8 @@ describe('beats snap', () => {
 describe('an app snap function', () => {
   const custom: Snap = (pos) => Math.round(pos / 1000) * 1000;
 
-  it('replaces the built-in snap for moves and for trims', () => {
-    const { modifierSnap, trimSnap } = mount(1024, true, 48000, custom);
+  it('is the snap of moves and of trims when the provider is given it', () => {
+    const { modifierSnap, trimSnap } = mount(1024, custom);
     expect(modifierSnap).toBe(custom);
     expect(trimSnap).toBe(custom);
     expect(trimSnap?.(12600)).toBe(13000);
@@ -184,14 +189,74 @@ describe('an app snap function', () => {
 
   it('replaces the beats snap too', () => {
     beatsContext = { scaleMode: 'beats', snapTo: 'beat', bpm: 120, timeSignature: [4, 4] };
-    const { modifierSnap, trimSnap } = mount(1024, true, 48000, custom);
+    const { modifierSnap, trimSnap } = mount(1024, custom);
     expect(modifierSnap).toBe(custom);
     expect(trimSnap).toBe(custom);
   });
+});
 
-  it('applies without the provider flag', () => {
-    const { modifierSnap, trimSnap } = mount(1024, false, 48000, custom);
-    expect(modifierSnap).toBe(custom);
-    expect(trimSnap).toBe(custom);
+describe('the snap option is inherited like touchOptimized', () => {
+  const custom: Snap = (pos) => pos + 1;
+
+  it('is off when nothing sets it', () => {
+    const { modifierSnap, trimSnap } = mount(1024, 'omit');
+    expect(modifierSnap).toBeUndefined();
+    expect(trimSnap).toBeUndefined();
+  });
+
+  it('is inherited when the provider leaves it out: true, a function, false', () => {
+    expect(mount(1024, 'omit', 48000, true).modifierSnap?.(50001)).toBe(48000);
+    cleanup();
+    const inheritedFunction = mount(1024, 'omit', 48000, custom);
+    expect(inheritedFunction.modifierSnap).toBe(custom);
+    expect(inheritedFunction.trimSnap).toBe(custom);
+    cleanup();
+    expect(mount(1024, 'omit', 48000, false).modifierSnap).toBeUndefined();
+  });
+
+  it("is the provider's own value when it is given, whatever is above", () => {
+    expect(mount(1024, false, 48000, true).modifierSnap).toBeUndefined();
+    cleanup();
+    const own = mount(1024, custom, 48000, true);
+    expect(own.modifierSnap).toBe(custom);
+    cleanup();
+    expect(mount(1024, true, 48000, custom).modifierSnap?.(50001)).toBe(48000);
+  });
+
+  it('can be changed for part of the tree below the provider', () => {
+    let seen: boolean | Snap | undefined;
+    const Probe = () => {
+      seen = useClipInteraction().snap;
+      return null;
+    };
+    contextValue = { samplesPerPixel: 1024, sampleRate: 48000, tracks: [] };
+    render(
+      <ClipInteractionProvider snap>
+        <Probe />
+        <ClipInteractionOptions snap={false}>
+          <Probe />
+        </ClipInteractionOptions>
+      </ClipInteractionProvider>
+    );
+    // The last probe rendered is the nested one: snapping is off there.
+    expect(seen).toBe(false);
+    cleanup();
+    render(
+      <ClipInteractionProvider snap>
+        <ClipInteractionOptions snap={custom}>
+          <Probe />
+        </ClipInteractionOptions>
+      </ClipInteractionProvider>
+    );
+    expect(seen).toBe(custom);
+    cleanup();
+    render(
+      <ClipInteractionProvider snap>
+        <ClipInteractionOptions touchOptimized>
+          <Probe />
+        </ClipInteractionOptions>
+      </ClipInteractionProvider>
+    );
+    expect(seen).toBe(true);
   });
 });

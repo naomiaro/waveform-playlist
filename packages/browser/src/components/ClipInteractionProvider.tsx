@@ -20,15 +20,25 @@ import { useDragSensors } from '../hooks/useDragSensors';
 import { ClipCollisionModifier } from '../modifiers/ClipCollisionModifier';
 import { trackOfDragData } from '../utils/clipDragData';
 import { SnapToGridModifier } from '../modifiers/SnapToGridModifier';
-import { ClipInteractionOptions, useClipInteraction } from '../contexts/ClipInteractionContext';
+import {
+  ClipInteractionOptions,
+  useClipInteraction,
+  type SnapFunction,
+} from '../contexts/ClipInteractionContext';
 
 export interface ClipInteractionProviderProps {
-  /** Enable snap-to-grid for clip moves and boundary trims. When true,
-   *  auto-detects beats snapping from BeatsAndBarsProvider context
-   *  (if present with scaleMode="beats" and snapTo!="off"), otherwise
-   *  falls back to timescale-based snapping. Default: false. An app's own
-   *  snap function (`ClipInteractionOptions`' `snap`) replaces both. */
-  snap?: boolean;
+  /**
+   * Snapping of clip moves and trims. `true`: the built-in snap, the beats
+   * grid when a `BeatsAndBarsProvider` is in beats mode with `snapTo` not
+   * `'off'`, otherwise the timescale grid (the ruler's smallest drawn step).
+   * A function: your own snap, for moves and trims alike; it receives an
+   * absolute timeline position in samples (of the view's sample rate) and
+   * returns the snapped position. Keep its identity stable (`useMemo`,
+   * `useCallback`): the drag modifiers are rebuilt when it changes. Core's
+   * `snapSampleToStep` and `snapSampleToBeats` are the built-in snaps, for
+   * composing. `false`: no snap. Left out: inherited (false at the top).
+   */
+  snap?: boolean | SnapFunction;
   /** Touch-friendly interaction: drag sensors that wait 250ms on touch (so a
    *  swipe still scrolls) and wider clip trim handles. Left out: inherited from
    *  a `ClipInteractionOptions` or `ClipInteractionProvider` above (false at
@@ -38,7 +48,7 @@ export interface ClipInteractionProviderProps {
 }
 
 export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = ({
-  snap = false,
+  snap: snapProp,
   touchOptimized: touchOptimizedProp,
   children,
 }) => {
@@ -46,6 +56,7 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
   // below resolves the same way): the prop, else what is set above.
   const inherited = useClipInteraction();
   const touchOptimized = touchOptimizedProp ?? inherited.touchOptimized;
+  const snap = snapProp ?? inherited.snap;
   const { sampleRate } = useAudioSettings();
   const { samplesPerPixel } = useZoom();
   const { tracks } = useTimeline();
@@ -64,9 +75,8 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
 
   // The one snap function: the move modifier and the trim snap both use it.
   // `undefined` when the snap is off or there is no grid.
-  const snapFn = useMemo((): ((samplePosition: number) => number) | undefined => {
-    // An app's own snap (`ClipInteractionOptions`) replaces the built-in ones.
-    if (inherited.snap) return inherited.snap;
+  const snapFn = useMemo((): SnapFunction | undefined => {
+    if (typeof snap === 'function') return snap;
     if (!snap) return undefined;
     if (
       beatsAndBars != null &&
@@ -81,7 +91,7 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
     }
     if (timescaleStep == null) return undefined;
     return (pos) => snapSampleToStep(pos, timescaleStep, sampleRate);
-  }, [inherited.snap, snap, beatsAndBars, timescaleStep, sampleRate]);
+  }, [snap, beatsAndBars, timescaleStep, sampleRate]);
   const snapSamplePosition = snapFn;
 
   // The track selection on drag start reads the loaded tracks through this
@@ -205,7 +215,7 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
   }, [snapFn, getTracks, samplesPerPixel, sampleRate]);
 
   return (
-    <ClipInteractionOptions enabled touchOptimized={touchOptimized}>
+    <ClipInteractionOptions enabled touchOptimized={touchOptimized} snap={snap}>
       <DragDropProvider
         sensors={sensors}
         onDragStart={onDragStart}
