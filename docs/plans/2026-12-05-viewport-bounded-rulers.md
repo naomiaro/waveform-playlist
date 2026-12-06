@@ -29,7 +29,7 @@
 ## Review Focus
 
 1. **A per-chunk call must give what one whole-range call gives.** React asks once per 1000 px chunk, dawcore once per visible range. A tick on a chunk boundary must not show up twice (duplicate React keys) or be lost. This includes labels and the meter-change drop. Tests in Tasks 2 and 3 compare chunked calls with one call, for both `pixelOf` rules.
-2. **`visibleStart` / `visibleEnd` that are not finite.** A page can set `Infinity` on `<daw-waveform>` or `<daw-ruler>`, and `getVisibleChunkIndices(1e300, 1000, -Infinity, Infinity)` would build 1e297 entries. Core returns an empty range for a bound that is not a finite number (Task 1 test). The elements' defaults are the initial range.
+2. **`visibleStart` / `visibleEnd` that are not finite (decided, maintainer, 2026-12-05: an empty range).** A page can set `Infinity` on `<daw-waveform>` or `<daw-ruler>`, and `getVisibleChunkIndices(1e300, 1000, -Infinity, Infinity)` would build 1e297 entries. Core returns an empty range for a bound that is not a finite number (Task 1 test). The elements' defaults are the initial range.
 3. **A meter map with an entry that is not on a bar line** (hand-built). The partial bar is a bar, its label can fall under 48 px before the next segment's first bar, and that label is dropped. Task 3 test.
 4. **An inline `renderTick` in React.** It must re-render labels without redrawing tick canvases. The ticks function's identity must not depend on `renderTick`. Task 7 test, extending `canvasDrawVersionStamping.test.tsx`.
 5. **Zoom change while scrolled far right in dawcore.** The ruler's and grid's ticks must follow the new zoom: the single-entry tick cache is keyed on every input, the visible range included. Task 6 test.

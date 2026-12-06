@@ -36,8 +36,7 @@ A tick-count cap (#1132) stops the hang but empties the ruler of a 28 h file at
   pixels takes at most `w / 12 + 2` turns, plus one per meter entry in view. A chunk range is computed with `floor`/`ceil`, no loop.
 - The range is `[max(0, visibleStart), min(width, visibleEnd))`. A width, a zoom
   or a rate that is not a finite number above 0 gives an empty ruler (as today,
-  `smartScaleTemporalTickPixels.test.tsx`); an infinite visible range is clamped
-  by the width.
+  `smartScaleTemporalTickPixels.test.tsx`); a `visibleStart` or `visibleEnd` that is not a finite number (`NaN`, `±Infinity`) gives an empty range (decided, maintainer, 2026-12-05: today `Infinity` means every chunk, which on a 1e300 s timeline is 1e297 canvases); the visual elements' defaults are the initial range.
 - Past 2^53 an index no longer advances by one (`k + 1 === k`): the loop still
   ends (it counts turns, not values), and what it draws there is unspecified. A
   scroll position of tens of millions of pixels stays exact (the review ran
