@@ -98,6 +98,14 @@ visible range (from 100 px left of the view to its right edge), the rule this
 design sets. The thresholds are written in pixels per beat, so a meter change
 keeps them per segment.
 
+**Decided (maintainer, 2026-12-05): ticks restart at every bar line, as
+`computeMusicalTicks` does now; Audacity's groups are counted from each bar
+line and from the first bar of each meter segment.** Audacity has one meter
+for the whole project and steps from time 0, so in 5/4 at 6 to 12 px a beat it
+leaves the bars at beats 5 and 15 without a tick; we support meter changes, and
+the ruler matches `snapTickToGrid` and transport's `quantizeTick`. Same as
+Audacity in 4/4, different in odd meters.
+
 ### The time ruler: Audacity 4's model too
 
 **Decided (maintainer, 2026-12-05): the time ruler follows Audacity 4 as well**
