@@ -151,8 +151,14 @@ export class DawRulerElement extends LitElement {
     const dpr = this._dpr.value;
     const labels = this._ticks.filter((t) => t.label);
 
+    // Visual only: the labels repeat what the canvases draw, so a screen
+    // reader's virtual cursor does not read them.
     return html`
-      <div class="container" style="width: ${widthX}px; height: ${this.rulerHeight}px;">
+      <div
+        class="container"
+        aria-hidden="true"
+        style="width: ${widthX}px; height: ${this.rulerHeight}px;"
+      >
         ${this._chunks.map((i) => {
           const width = Math.min(MAX_CANVAS_WIDTH, widthX - i * MAX_CANVAS_WIDTH);
           return html`

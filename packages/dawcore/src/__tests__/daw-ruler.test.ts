@@ -76,6 +76,13 @@ function leftOf(span: HTMLSpanElement): number {
   return parseFloat(span.style.left);
 }
 
+/** Each label is drawn once: no text repeats across the rendered chunks. */
+function expectUniqueLabels(el: DawRulerElement) {
+  const texts = labelSpans(el).map((s) => s.textContent);
+  expect(texts.length).toBeGreaterThan(0);
+  expect(new Set(texts).size).toBe(texts.length);
+}
+
 /** The segments stroked from (x0, y0) to (x1, y1) where `match` holds, with their style. */
 function segmentsWhere(
   strokes: Stroke[],
@@ -157,6 +164,7 @@ describe('<daw-ruler> draws only the visible chunks', () => {
       expect(leftOf(span)).toBeGreaterThanOrEqual(13_498_000 + 2);
       expect(leftOf(span)).toBeLessThan(13_500_000 + 2);
     }
+    expectUniqueLabels(el);
   });
 
   it('renders no chunk before the visible range in beats mode, and no label past the width', async () => {
@@ -176,6 +184,7 @@ describe('<daw-ruler> draws only the visible chunks', () => {
       expect(leftOf(span)).toBeGreaterThanOrEqual(5000 + 2);
       expect(leftOf(span)).toBeLessThan(6500 + 2);
     }
+    expectUniqueLabels(el);
   });
 
   it('follows a change of the visible range, with labels for its chunks only', async () => {
@@ -184,6 +193,7 @@ describe('<daw-ruler> draws only the visible chunks', () => {
     const el = await mountRuler({ duration: 600, visibleStart: 0, visibleEnd: 1500 });
     expect(canvasIndices(el)).toEqual([0, 1]);
     expect(Math.max(...labelSpans(el).map(leftOf))).toBeLessThan(2000 + 2);
+    expectUniqueLabels(el);
 
     el.visibleStart = 20_000;
     el.visibleEnd = 21_500;
@@ -192,6 +202,33 @@ describe('<daw-ruler> draws only the visible chunks', () => {
     const lefts = labelSpans(el).map(leftOf);
     expect(Math.min(...lefts)).toBeGreaterThanOrEqual(20_000 + 2);
     expect(Math.max(...lefts)).toBeLessThan(22_000 + 2);
+    expectUniqueLabels(el);
+  });
+
+  it('keeps a label whose tick is near a chunk edge, drawn once', async () => {
+    mockCanvasContext();
+    // 512 samples per pixel: 0:21 is at pixel 21 * 48000 / 512 = 1968, 32 px
+    // before the end of chunk 1. Chunk 2 is not rendered.
+    const el = await mountRuler({
+      duration: 600,
+      samplesPerPixel: 512,
+      visibleStart: 1000,
+      visibleEnd: 2000,
+    });
+    expect(canvasIndices(el)).toEqual([1]);
+    const label = labelSpans(el).find((s) => s.textContent === '0:21');
+    expect(label?.style.left).toBe(`${1968 + 2}px`);
+
+    // With chunk 2 rendered too, the label near the boundary is still drawn once.
+    el.visibleEnd = 3000;
+    await el.updateComplete;
+    expect(canvasIndices(el)).toEqual([1, 2]);
+    expect(
+      labelSpans(el)
+        .filter((s) => s.textContent === '0:21')
+        .map(leftOf)
+    ).toEqual([1970]);
+    expectUniqueLabels(el);
   });
 
   it('renders nothing for a visible range that is not a finite number', async () => {
@@ -203,6 +240,20 @@ describe('<daw-ruler> draws only the visible chunks', () => {
 });
 
 describe('<daw-ruler> labels', () => {
+  it('hides the drawing and its labels from assistive technology', async () => {
+    mockCanvasContext();
+    const el = await mountRuler({ duration: 60, visibleStart: 0, visibleEnd: 2000 });
+    const container = el.shadowRoot!.querySelector('.container');
+    expect(container?.getAttribute('aria-hidden')).toBe('true');
+    const spans = labelSpans(el);
+    expect(spans.length).toBeGreaterThan(0);
+    for (const span of spans) {
+      expect(span.closest('[aria-hidden="true"]')).not.toBeNull();
+    }
+    // The page's attributes stay its own.
+    expect(el.hasAttribute('aria-hidden')).toBe(false);
+  });
+
   it('gives major labels the class major and minor labels the class minor', async () => {
     mockCanvasContext();
     // 1024 samples per pixel at 48000 Hz: majors at 0:00, 0:10…, minors at 0:05, 0:15….
