@@ -97,8 +97,10 @@ export interface SpectrogramChannelProps {
 }
 
 /**
- * Unregisters each id whose canvas is no longer on the page or was replaced
- * by a new one, and returns the ids that stay registered.
+ * Unregisters each id whose canvas is no longer mounted or was replaced by a
+ * new one, and returns the ids that stay registered. The map holds only
+ * connected canvases: `useChunkedCanvasRefs` prunes it in a passive effect
+ * that runs on every commit, before this component's registration effect.
  */
 function releaseUnmounted(
   ids: ReadonlySet<string>,
@@ -113,7 +115,7 @@ function releaseUnmounted(
     // Kept only while the canvas at its index is the one registered under it:
     // a canvas mounted in its place (a new range or height) registers after
     // this id is released, so every registration has its own removal.
-    if (canvas?.isConnected && transferred.has(canvas)) {
+    if (canvas && transferred.has(canvas)) {
       remaining.add(id);
       continue;
     }

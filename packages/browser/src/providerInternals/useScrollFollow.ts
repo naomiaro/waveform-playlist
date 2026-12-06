@@ -82,8 +82,8 @@ const sameElements = (a: readonly HTMLElement[], b: readonly HTMLElement[]) =>
  * (out to the page's document and back, for a view in an iframe), and
  * endlessly where the view renders with the provider.
  *
- * Each registration has its own removal, which acts only while it is the
- * element's current registration.
+ * Each registration has its own removal, which acts once, and only while it
+ * is the element's current registration.
  */
 export function useScrollFollow(initialAutomaticScroll: boolean): ScrollFollow {
   // In registration order; the value is the current registration.
@@ -128,7 +128,10 @@ export function useScrollFollow(initialAutomaticScroll: boolean): ScrollFollow {
     for (const element of leavingRef.current) elementsRef.current.delete(element);
     leavingRef.current.clear();
     updateDocuments();
-  }, [updateDocuments]);
+    // Build the list now: the cached array would otherwise hold the elements
+    // that left (a closed pop-out's, and its Document) until the next read.
+    getScrollContainers();
+  }, [updateDocuments, getScrollContainers]);
 
   const registerScrollContainer = useCallback(
     (element: HTMLElement | null) => {

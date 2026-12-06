@@ -114,6 +114,25 @@ describe('useScrollFollow: the registry (#803)', () => {
     }
   });
 
+  it('builds the list when a removal settles, so the cached array holds no element that left', async () => {
+    const { result } = renderHook(() => useScrollFollow(true));
+    const a = document.createElement('div');
+    const b = document.createElement('div');
+    const removeA = result.current.registerScrollContainer(a);
+    result.current.registerScrollContainer(b);
+    result.current.getScrollContainers();
+    removeA?.();
+    await act(async () => {});
+    // No read since the removal: the settle built the list.
+    const keys = vi.spyOn(Map.prototype, 'keys');
+    try {
+      expectSame(result.current.getScrollContainers(), [b]);
+      expect(keys).not.toHaveBeenCalled();
+    } finally {
+      keys.mockRestore();
+    }
+  });
+
   it('ignores a removal that is not the current registration: called twice, or an older attachment', () => {
     const { result } = renderHook(() => useScrollFollow(true));
     const a = document.createElement('div');
@@ -203,7 +222,7 @@ describe('useScrollFollow: the registry (#803)', () => {
   });
 });
 
-describe('useScrollFollow: the documents follow the listed elements (#803)', () => {
+describe('useScrollFollow: the documents follow the registered elements (#803)', () => {
   function frameDocument() {
     const frame = document.createElement('iframe');
     document.body.appendChild(frame);
