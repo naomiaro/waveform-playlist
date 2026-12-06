@@ -6,6 +6,8 @@ export {
   attachDecodeContext,
   createArrangement,
   defaultLoadSource,
+  assertClipsOfTrackKind,
+  assertNoOverlappingClips,
   findClipOverlap,
   isArrangement,
 } from './arrangement';

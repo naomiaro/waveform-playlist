@@ -97,6 +97,7 @@ import {
   assertRequestedRemovalsGone,
   assertRemovedClipIdList,
   assertUniqueClipIds,
+  assertClipIdsNotHeldElsewhere,
   assertNoOverlappingClips,
   assertUniqueTrackIds,
   assertNoOldClipFields,
@@ -515,15 +516,16 @@ export class ArrangementImpl implements Arrangement {
   // ---------------------------------------------------------------------------
 
   // A track holds audio clips or MIDI clips, never both (#756); track ids are
-  // unique, and so are clip ids within a track; its clips do not overlap
-  // (#859); its mixer numbers and its loaded clips' numbers are ones that can
-  // be played (#985). The three methods that take a track, and addClip, check
+  // unique, and so are clip ids, across all tracks (#1034); its clips do not
+  // overlap (#859); its mixer numbers and its loaded clips' numbers are ones
+  // that can be played (#985). The three methods that take a track, and addClip, check
   // it before they change anything, so a throw leaves the tracks, the undo
   // history, the mixer and every subscriber untouched.
   setTracks(tracks: readonly ArrangementTrack[]): void {
     tracks.forEach(assertClipsOfTrackKind);
     assertUniqueTrackIds(tracks);
     tracks.forEach(assertUniqueClipIds);
+    tracks.forEach((track, i) => assertClipIdsNotHeldElsewhere(track, tracks.slice(0, i)));
     tracks.forEach(assertValidTrackNumbers);
     tracks.forEach(assertNoOverlappingClips);
     // Everything before is replaced, an open transaction included.
@@ -551,12 +553,14 @@ export class ArrangementImpl implements Arrangement {
     assertValidTrackNumbers(track);
     assertNoOverlappingClips(track);
     if (this._tracks.some((t) => t.id === track.id)) throw duplicateTrackId(track.id);
+    assertClipIdsNotHeldElsewhere(track, this._tracks);
     const undoable = options?.undoable === true;
     if (undoable) this._pushUndoSnapshot();
     // D4: an older track of this id goes from every saved state first.
     else if (this._heldStates().some((tracks) => tracks.some((t) => t.id === track.id))) {
       this._purgeSavedTrack(track.id);
     }
+    if (!undoable) this._purgeSavedClipIdsElsewhere(track.id, track.clips);
     const enriched = this._ingest(track);
     const before = this._tracks.slice(0, index).map((t) => t.id);
     const was = this._currentState();
@@ -589,10 +593,15 @@ export class ArrangementImpl implements Arrangement {
     assertClipsOfTrackKind(next);
     assertUniqueClipIds(next);
     assertNoOverlappingClips(next);
+    assertClipIdsNotHeldElsewhere(
+      next,
+      this._tracks.filter((t) => t.id !== trackId)
+    );
     if (options?.undoable === true) {
       this.updateTrack(trackId, next);
       return;
     }
+    this._purgeSavedClipIdsElsewhere(trackId, [clip]);
     // D4: an older clip of this id in the track goes from every saved state first.
     const heldBefore = this._heldStates().some((tracks) =>
       tracks.some((t) => t.id === trackId && t.clips.some((c) => c.id === clip.id))
@@ -713,6 +722,10 @@ export class ArrangementImpl implements Arrangement {
     if (track.id !== trackId && this._tracks.some((t) => t.id === track.id)) {
       throw duplicateTrackId(track.id);
     }
+    assertClipIdsNotHeldElsewhere(
+      track,
+      this._tracks.filter((t) => t.id !== trackId)
+    );
     if (!current) return;
     this._pushUndoSnapshot();
     // A clip object this track already holds is kept, in either form.
@@ -760,7 +773,18 @@ export class ArrangementImpl implements Arrangement {
   splitClip(trackId: string, clipId: string, at: number): void {
     assertFiniteNumber(at, 'splitClip: at', 'a finite number');
     const next = splitClip(this._tracks, trackId, clipId, at, this._clipTime);
-    if (next) this._replaceTrack(trackId, next);
+    if (!next) return;
+    // The right half has a generated id: refused, changing nothing, should a
+    // clip of this track or another already have it (#1034).
+    const split = next.find((t) => t.id === trackId);
+    if (split) {
+      assertUniqueClipIds(split);
+      assertClipIdsNotHeldElsewhere(
+        split,
+        next.filter((t) => t.id !== trackId)
+      );
+    }
+    this._replaceTrack(trackId, next);
   }
 
   trimClip(trackId: string, clipId: string, boundary: 'left' | 'right', delta: number): void {
@@ -1124,6 +1148,25 @@ export class ArrangementImpl implements Arrangement {
       this._transaction = { ...this._transaction, state: purged.base };
     }
     this._dropGesture();
+  }
+
+  /**
+   * D4 across tracks (#1034): a clip id that an add which is not an undo
+   * step brings goes from every other track in every saved state first, so
+   * that no undo or redo puts one clip id on two tracks.
+   */
+  private _purgeSavedClipIdsElsewhere(trackId: string, clips: readonly { id: string }[]): void {
+    const ids = new Set(clips.map((clip) => clip.id));
+    const held = new Map<string, Set<string>>();
+    for (const tracks of this._heldStates()) {
+      for (const t of tracks) {
+        if (t.id === trackId) continue;
+        for (const c of t.clips) {
+          if (ids.has(c.id)) held.set(t.id, (held.get(t.id) ?? new Set()).add(c.id));
+        }
+      }
+    }
+    held.forEach((clipIds, otherId) => clipIds.forEach((id) => this._purgeSavedClip(otherId, id)));
   }
 
   /** D4 of #994 for a clip: a clip of this id out of the track in every saved state. */

@@ -3,7 +3,7 @@
  * engine following the arrangement by subscription (#812).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTrack } from '@waveform-playlist/core';
+import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { ArrangementImpl as Arrangement } from '../arrangement/Arrangement';
 import type { ArrangementChange } from '../arrangement/Arrangement';
@@ -287,6 +287,42 @@ describe('ids are unique', () => {
       (a) => a.updateTrack('A', track('B', [])),
       /Duplicate track id "B"/,
     ],
+    // #1034: clip ids are unique across the arrangement.
+    [
+      'setTracks with one clip id on two tracks',
+      (a) => a.setTracks([track('X', [clip('c', 0)]), track('Y', [clip('c', 0)])]),
+      /Track "Y" has clip id "c", which track "X" already holds/,
+    ],
+    [
+      'addTrack with a clip id another track holds',
+      (a) => a.addTrack(track('C', [clip('b1', 0)])),
+      /Track "C" has clip id "b1", which track "B" already holds/,
+    ],
+    [
+      'updateTrack with a clip id another track holds',
+      (a) => a.updateTrack('A', track('A', [clip('b1', 0)])),
+      /Track "A" has clip id "b1", which track "B" already holds/,
+    ],
+    [
+      'updateTrack by a function, with a clip id another track holds',
+      (a) => a.updateTrack('B', (t) => ({ ...t, clips: [...t.clips, clip('a2', 96000)] })),
+      /has clip id "a2", which track "A" already holds/,
+    ],
+    [
+      'updateTrack of an id no track has, with a clip id another track holds',
+      (a) => a.updateTrack('Q', track('Q', [clip('b1', 0)])),
+      /Track "Q" has clip id "b1", which track "B" already holds/,
+    ],
+    [
+      'addClip with a clip id another track holds',
+      (a) => a.addClip('B', clip('a1', 96000)),
+      /Track "B" has clip id "a1", which track "A" already holds/,
+    ],
+    [
+      'addClip, undoable, with a clip id another track holds',
+      (a) => a.addClip('B', clip('a1', 96000), { undoable: true }),
+      /Track "B" has clip id "a1", which track "A" already holds/,
+    ],
   ];
 
   it.each(cases)(
@@ -315,11 +351,122 @@ describe('ids are unique', () => {
     }
   );
 
-  it('two clips of one id on DIFFERENT tracks are fine', () => {
+  it('a clip keeps its id when it moves to another track, removed first (#1034)', () => {
+    const { arrangement } = setup();
+    const b1 = arrangement.getTracks()[1].clips[0];
+    arrangement.updateTrack('B', (t) => ({ ...t, clips: [] }));
+    arrangement.updateTrack('A', (t) => ({ ...t, clips: [...t.clips, { ...b1, start: 4 }] }));
+    expect(arrangement.getTracks().map((t) => [t.id, t.clips.map((c) => c.id)])).toEqual([
+      ['A', ['a1', 'a2', 'b1']],
+      ['B', []],
+    ]);
+  });
+
+  it('a clip id is free again once the track that held it is removed (#1034)', () => {
+    const { arrangement } = setup();
+    arrangement.removeTrack('B');
+    arrangement.addTrack(track('C', [clip('b1', 0)]));
+    expect(arrangement.getTracks().map((t) => t.id)).toEqual(['A', 'C']);
+  });
+
+  // Content that is not an undo step is written into every saved state; the
+  // clip id it brings leaves every other track there first (D4 of #994).
+  const layout = (arrangement: Arrangement) =>
+    arrangement.getTracks().map((t) => [t.id, t.clips.map((c) => c.id)]);
+
+  it('a clip id taken by a non-undoable addTrack is not on two tracks after an undo (#1034)', () => {
+    const { arrangement } = setup();
+    arrangement.removeTrack('B');
+    arrangement.addTrack(track('C', [clip('b1', 0)]));
+    arrangement.undo();
+    expect(layout(arrangement)).toEqual([
+      ['A', ['a1', 'a2']],
+      ['C', ['b1']],
+      ['B', []],
+    ]);
+  });
+
+  it('a clip id taken by a non-undoable addClip is not on two tracks after an undo (#1034)', () => {
+    const { arrangement } = setup();
+    arrangement.removeTrack('B');
+    arrangement.addClip('A', clip('b1', 192000));
+    arrangement.undo();
+    expect(layout(arrangement)).toEqual([
+      ['A', ['a1', 'a2', 'b1']],
+      ['B', []],
+    ]);
+  });
+
+  it('a clip id taken by a non-undoable add is not on two tracks after a redo (#1034)', () => {
+    const { arrangement } = setup();
+    arrangement.updateTrack('B', track('B', [clip('b1', 0), clip('b2', 96000)]));
+    arrangement.undo();
+    arrangement.addTrack(track('C', [clip('b2', 0)]));
+    arrangement.redo();
+    expect(layout(arrangement)).toEqual([
+      ['A', ['a1', 'a2']],
+      ['B', ['b1']],
+      ['C', ['b2']],
+    ]);
+  });
+
+  // The base an abort goes back to is a saved state too.
+  it('a clip id taken by a non-undoable add inside a transaction is not on two tracks after an abort (#1034)', () => {
+    const { arrangement } = setup();
+    arrangement.beginTransaction();
+    arrangement.removeTrack('B');
+    arrangement.addTrack(track('C', [clip('b1', 0)]));
+    arrangement.abortTransaction();
+    expect(layout(arrangement)).toEqual([
+      ['A', ['a1', 'a2']],
+      ['C', ['b1']],
+      ['B', []],
+    ]);
+  });
+
+  it('a clip id taken by a non-undoable add inside a transaction is not on two tracks after the step is undone (#1034)', () => {
+    const { arrangement } = setup();
+    arrangement.beginTransaction();
+    arrangement.removeTrack('B');
+    arrangement.addTrack(track('C', [clip('b1', 0)]));
+    arrangement.commitTransaction();
+    arrangement.undo();
+    expect(layout(arrangement)).toEqual([
+      ['A', ['a1', 'a2']],
+      ['C', ['b1']],
+      ['B', []],
+    ]);
+  });
+
+  it('a split whose generated id another track holds is refused, changing nothing (#1034)', () => {
+    // The id the factory generates while time and randomness stand still.
+    vi.spyOn(Date, 'now').mockReturnValue(1000);
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const generated = createClipFromSeconds({ start: 0, duration: 1, sourceDuration: 1 }).id;
     const arrangement = new Arrangement({ timeBase: timeBase() });
-    expect(() =>
-      arrangement.setTracks([track('X', [clip('c', 0)]), track('Y', [clip('c', 0)])])
-    ).not.toThrow();
+    arrangement.setTracks([track('A', [clip('a1', 0)]), track('B', [clip(generated, 0)])]);
+    const before = arrangement.getTracks();
+
+    expect(() => arrangement.splitClip('A', 'a1', 0.5)).toThrow(
+      `Track "A" has clip id "${generated}", which track "B" already holds`
+    );
+    expect(arrangement.getTracks()).toBe(before);
+    expect(arrangement.canUndo).toBe(false);
+  });
+
+  it('a split whose generated id a clip of its own track has is refused, changing nothing (#1034)', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1000);
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const generated = createClipFromSeconds({ start: 0, duration: 1, sourceDuration: 1 }).id;
+    const arrangement = new Arrangement({ timeBase: timeBase() });
+    arrangement.setTracks([track('A', [clip('a1', 0), clip(generated, 96000)])]);
+    const before = arrangement.getTracks();
+
+    expect(() => arrangement.splitClip('A', 'a1', 0.5)).toThrow(
+      `Track "A" has a duplicate clip id "${generated}"`
+    );
+    expect(arrangement.getTracks()).toBe(before);
+    expect(arrangement.canUndo).toBe(false);
   });
 
   it('updateTrack may keep its own id, and may change it to a free one', () => {

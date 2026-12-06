@@ -467,13 +467,14 @@ describe('ClipCollisionModifier', () => {
     });
   });
 
-  // #934: clip ids are unique per track only, and `trackIndex` is the row the
-  // clip was drawn in. With a `trackId` in the data the track is found by it,
+  // #934: `trackIndex` is the row the clip was drawn in. With a `trackId` in
+  // the data the track is found by it,
   // as `useClipDragHandlers` finds it: the two must name the same clip, or the
   // handler moves one clip by a transform bounded by another's neighbours.
   describe("the track is the one the data's trackId names", () => {
     const upperClip = makeClip({ id: 'x', startSample: 0 });
-    const lowerClip = makeClip({ id: 'x', startSample: 3 * 44100 });
+    // A clip id is on one track only (#1034).
+    const lowerClip = makeClip({ id: 'y', startSample: 3 * 44100 });
     const upper = { ...makeTrack([upperClip]), id: 'upper' } as ClipTrack;
     const lower = { ...makeTrack([lowerClip]), id: 'lower' } as ClipTrack;
 
@@ -509,7 +510,7 @@ describe('ClipCollisionModifier', () => {
       modifier.apply(
         makeOperation({
           transform: { x: 10, y: 0 },
-          sourceData: { clipId: 'x', trackIndex: 0, clipIndex: 0 },
+          sourceData: { clipId: 'y', trackIndex: 0, clipIndex: 0 },
         })
       );
       expect(mockedConstrainClipDrag.mock.calls[0][0]).toBe(lowerClip);

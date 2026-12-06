@@ -209,11 +209,11 @@ describe('dragChanged (#848)', () => {
 // #934: the clip a drag is watched for is the one its `trackId` names, as the
 // handlers find it. `trackIndex` is the row the clip was drawn in.
 describe("dragSnapshot finds the clip's track by the id in the data", () => {
-  // Two tracks with a clip `x` each: upper's at 0 s, lower's at 3 s. Drawn as
-  // [upper, lower], reordered to [lower, upper].
+  // Upper holds clip `x` at 0 s, lower clip `y` at 3 s (a clip id is on one
+  // track only, #1034). Drawn as [upper, lower], reordered to [lower, upper].
   const reordered = () => {
     const arrangement = createArrangement({
-      tracks: [track('upper', [clip('x', 0, 1)]), track('lower', [clip('x', 3, 1)])],
+      tracks: [track('upper', [clip('x', 0, 1)]), track('lower', [clip('y', 3, 1)])],
     });
     arrangement.reorderTrack('upper', 1);
     expect(arrangement.getTracks().map((t) => t.id)).toEqual(['lower', 'upper']);
@@ -234,7 +234,7 @@ describe("dragSnapshot finds the clip's track by the id in the data", () => {
   });
 
   it('data without a trackId goes by the row', () => {
-    expect(dragSnapshot(reordered(), { clipId: 'x', trackIndex: 0 })).toMatchObject({
+    expect(dragSnapshot(reordered(), { clipId: 'y', trackIndex: 0 })).toMatchObject({
       trackId: 'lower',
       start: 3,
     });
@@ -250,7 +250,7 @@ describe('a clip drag selects the track its data names (#934)', () => {
   };
 
   it('with a row index that is out of date', async () => {
-    renderWithArrangement([track('lower', [clip('x', 3, 1)]), track('upper', [clip('x', 0, 1)])], {
+    renderWithArrangement([track('lower', [clip('y', 3, 1)]), track('upper', [clip('x', 0, 1)])], {
       children: (
         <ClipInteractionProvider>
           <Probe />

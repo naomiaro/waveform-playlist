@@ -31,17 +31,40 @@ export function assertClipsOfTrackKind(track: ArrangementTrack): void {
   assertTrackKind(track as ClipTrack);
 }
 
-/** Readers address a clip by its id within its track, so two clips of one id cannot be told apart. */
+/** Two clips of one id on a track cannot be told apart (across tracks: `assertClipIdsNotHeldElsewhere`). */
 export function assertUniqueClipIds(track: ArrangementTrack): void {
   const seen = new Set<string>();
   for (const clip of track.clips) {
     if (seen.has(clip.id)) {
       throw new Error(
         `[waveform-playlist] Track "${track.id}" has a duplicate clip id "${clip.id}". ` +
-          'Clip ids must be unique within a track.'
+          'Clip ids must be unique in an arrangement.'
       );
     }
     seen.add(clip.id);
+  }
+}
+
+/**
+ * Clip ids are unique across the arrangement, not only within a track
+ * (#1034): a cache keyed by clip id (React's `derivePeaks`, dawcore's peaks)
+ * would otherwise hold one entry for two clips. A clip keeps its id when it
+ * moves to another track, so it leaves its track before it enters the other.
+ * `others` are the tracks `track` would sit beside.
+ */
+export function assertClipIdsNotHeldElsewhere(
+  track: ArrangementTrack,
+  others: readonly ArrangementTrack[]
+): void {
+  const ids = new Set(track.clips.map((clip) => clip.id));
+  for (const other of others) {
+    const held = other.clips.find((clip) => ids.has(clip.id));
+    if (held) {
+      throw new Error(
+        `[waveform-playlist] Track "${track.id}" has clip id "${held.id}", which track ` +
+          `"${other.id}" already holds. Clip ids must be unique in an arrangement.`
+      );
+    }
   }
 }
 
