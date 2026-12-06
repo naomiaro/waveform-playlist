@@ -161,10 +161,9 @@ export const TimeScale: FunctionComponent<TimeScalePropsWithTheme> = (props) => 
   return (
     // Visual only, the labels included (an app's renderTick output too), as a
     // ruler canvas is: a screen reader's virtual cursor does not read them.
+    // The labels come after the canvases so their text paints above the
+    // middle line.
     <TimeScaleScroll $cssWidth={widthX} $timeScaleHeight={timeScaleHeight} aria-hidden="true">
-      {visibleChunkIndices.map((i) => (
-        <React.Fragment key={i}>{renderChunkLabels(i)}</React.Fragment>
-      ))}
       {visibleChunkIndices.map((i) => {
         const chunkLeft = i * MAX_CANVAS_WIDTH;
         const chunkWidth = Math.min(widthX - chunkLeft, MAX_CANVAS_WIDTH);
@@ -181,6 +180,9 @@ export const TimeScale: FunctionComponent<TimeScalePropsWithTheme> = (props) => 
           />
         );
       })}
+      {visibleChunkIndices.map((i) => (
+        <React.Fragment key={i}>{renderChunkLabels(i)}</React.Fragment>
+      ))}
     </TimeScaleScroll>
   );
 };

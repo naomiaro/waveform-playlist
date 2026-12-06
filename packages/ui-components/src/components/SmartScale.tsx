@@ -21,6 +21,14 @@ export interface SmartScaleProps {
    * reads that context.
    */
   readonly durationMs: number;
+  /**
+   * Draws a tick label in place of the default one: `label` is already
+   * formatted for the scale mode, `pixelPosition` is the tick's pixel on the
+   * timeline. Called for the labelled ticks of the visible chunks, on each
+   * render of the scale. The output is decorative: it is inside the
+   * timescale's `aria-hidden` wrapper, hidden from assistive technology, so it
+   * must not be focusable or interactive (no buttons, links or `tabIndex`).
+   */
   readonly renderTick?: (label: string, pixelPosition: number) => ReactNode;
   /**
    * Width of one label character in pixels, which spaces the labels so they do
@@ -85,7 +93,12 @@ export const SmartScale: FunctionComponent<SmartScaleProps> = ({
 }) => {
   const { samplesPerPixel, sampleRate } = use(WaveformViewInfoContext);
   const beatsAndBars = useBeatsAndBars();
-  const charWidth = labelCharWidth ?? defaultLabelCharWidth();
+  // A width that is not a finite number above 0 means the default here, not
+  // core's fixed fallback.
+  const charWidth =
+    labelCharWidth !== undefined && Number.isFinite(labelCharWidth) && labelCharWidth > 0
+      ? labelCharWidth
+      : defaultLabelCharWidth();
 
   const rawWidth = secondsToPixels(duration / 1000, samplesPerPixel, sampleRate);
   // A width that is not finite (an endless duration or sample rate, a zoom of

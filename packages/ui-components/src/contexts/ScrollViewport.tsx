@@ -17,6 +17,9 @@ import {
   initialVisibleRange,
 } from '@waveform-playlist/core';
 
+/** Window width assumed where there is no window: a server render, and the render that hydrates it. */
+const SERVER_WINDOW_WIDTH = 1024;
+
 export interface ScrollViewport {
   scrollLeft: number;
   containerWidth: number;
@@ -42,7 +45,8 @@ class ViewportStore {
     // yet (the store is made in the provider's first render, before the scroll
     // area's ref is attached), so the seed there is window.innerWidth.
     const width =
-      containerEl?.clientWidth ?? (typeof window !== 'undefined' ? window.innerWidth : 1024);
+      containerEl?.clientWidth ??
+      (typeof window !== 'undefined' ? window.innerWidth : SERVER_WINDOW_WIDTH);
     this._state = { scrollLeft: 0, containerWidth: width, ...initialVisibleRange(width) };
   }
 
@@ -106,6 +110,14 @@ const ViewportStoreContext = createContext<ViewportStore | null>(null);
 // Stable no-op subscribe for when no provider exists
 const EMPTY_SUBSCRIBE = () => () => {};
 const NULL_SNAPSHOT = () => null;
+
+/**
+ * The visible range of a server render and of the hydrating render that must
+ * match it: a fixed window width, independent of `window`. The client's own
+ * snapshot (the store's, or `initialVisibleRange()` without a provider) takes
+ * over after hydration.
+ */
+const SERVER_VISIBLE_RANGE = initialVisibleRange(SERVER_WINDOW_WIDTH);
 
 type ScrollViewportProviderProps = {
   containerRef: React.RefObject<HTMLElement | null>;
@@ -205,8 +217,9 @@ export function useScrollViewportSelector<T>(selector: (viewport: ScrollViewport
  * Only triggers a re-render when the set of visible chunks changes, not on every scroll pixel.
  * The work is bounded by the visible range, not by the number of chunks. Without a
  * `ScrollViewportProvider` above, the visible range is core's `initialVisibleRange()`:
- * the first 2.5 window widths from pixel 0. A width that is not a finite number
- * above 0 has no visible chunk.
+ * the first 2.5 window widths from pixel 0. A server render (and the hydrating
+ * render) uses the first 2.5 × 1024 px, whatever the window. A width that is
+ * not a finite number above 0 has no visible chunk.
  *
  * @param totalWidth Total width in CSS pixels of the content being chunked.
  * @param chunkWidth Width of each chunk in CSS pixels (typically MAX_CANVAS_WIDTH, 1000).
@@ -219,14 +232,16 @@ export function useVisibleChunkIndices(
   chunkWidth: number,
   originX: number = 0
 ): number[] {
-  const visibleChunkKey = useScrollViewportSelector((viewport) => {
-    const { visibleStart, visibleEnd } = viewport ?? initialVisibleRange();
-    // Core's visibleChunkRange, enumerated: the chunks are in local
-    // coordinates, the range in the scroll container's (hence originX).
-    return getVisibleChunkIndices(totalWidth, chunkWidth, visibleStart, visibleEnd, originX).join(
-      ','
-    );
-  });
+  const store = use(ViewportStoreContext);
+  // Core's visibleChunkRange, enumerated: the chunks are in local
+  // coordinates, the range in the scroll container's (hence originX).
+  const keyOf = ({ visibleStart, visibleEnd }: { visibleStart: number; visibleEnd: number }) =>
+    getVisibleChunkIndices(totalWidth, chunkWidth, visibleStart, visibleEnd, originX).join(',');
+  const visibleChunkKey = useSyncExternalStore(
+    store ? store.subscribe : EMPTY_SUBSCRIBE,
+    () => keyOf(store?.getSnapshot() ?? initialVisibleRange()),
+    () => keyOf(SERVER_VISIBLE_RANGE)
+  );
 
   // Memoize on the key string so the returned array is referentially stable
   // between renders — safe to use directly in useLayoutEffect dependency arrays.

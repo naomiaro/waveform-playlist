@@ -162,6 +162,13 @@ describe('SmartScale label spacing follows the label font size', () => {
     document.documentElement.style.fontSize = '120px';
     expect(labelPixels(options).has('0:00.5')).toBe(false);
   });
+
+  // Core's own fallback for such a width is 7 px, which would show the minors
+  // at a 120 px root font.
+  it.each([0, NaN, -5])('takes its default width for a labelCharWidth of %s', (charWidth) => {
+    document.documentElement.style.fontSize = '120px';
+    expect(labelPixels({ ...options, labelCharWidth: charWidth }).has('0:00.5')).toBe(false);
+  });
 });
 
 // #934, #1018: a width that is not finite, a zoom out of range, or a duration

@@ -415,6 +415,18 @@ describe('TimeScale', () => {
     expect(major).toMatchObject({ fillStyle: defaultTheme.timeColor, globalAlpha: 1 });
   });
 
+  it('puts the labels after the canvases, so their text paints above the middle line', () => {
+    visibleChunks = [0, 1];
+    const { container } = render(
+      <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
+    );
+    const children = [...container.querySelector('[aria-hidden="true"]')!.children];
+    const lastCanvas = children.map((el) => el.tagName).lastIndexOf('CANVAS');
+    const firstLabel = children.indexOf(screen.getByText('chunk 0'));
+    expect(lastCanvas).toBeGreaterThanOrEqual(0);
+    expect(firstLabel).toBeGreaterThan(lastCanvas);
+  });
+
   it('hides its drawing and its labels from assistive technology', () => {
     visibleChunks = [0];
     const { container } = render(
