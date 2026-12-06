@@ -700,7 +700,7 @@ await editor.startRecording(stream, { start: 2.5 });
 
 ### Install the new peers: `@waveform-playlist/core` 13, `@waveform-playlist/engine` 14, `@dawcore/transport` 0.0.16
 
-`@dawcore/components` peered on `@waveform-playlist/core` 12, `@waveform-playlist/engine` 13.5 and `@dawcore/transport` 0.0.13. It now needs core 13, engine 14 and, for the native adapter, transport 0.0.16 or later: it imports what only these have (the arrangement of engine 14, the clip-time grid, the shared effect registry and key bindings of core 13, the pre-fader effects hook of transport 0.0.16). On the Tone.js adapter, track effects need `@waveform-playlist/playout` 13 or later (see [the pre-fader entry](#track-effects-are-pre-fader-inserts-and-a-track-keeps-the-pan-law-of-its-first-audio-668-684)).
+`@dawcore/components` peered on `@waveform-playlist/core` 12, `@waveform-playlist/engine` 13.5 and `@dawcore/transport` 0.0.13. It now needs core 13, engine 14 and, for the native adapter, transport 0.0.16 or later: it imports what only these have (the arrangement of engine 14, the clip-time grid, the shared effect registry and key bindings of core 13, the pre-fader effects hook of transport 0.0.16). The Tone.js adapter (`createToneAdapter`) needs `@waveform-playlist/playout` 13 or later to play at all: playout 12 places clips by their `startSample` and `sampleRate`, which clips no longer have (they hold seconds), and it has no pre-fader effects hook (see [the pre-fader entry](#track-effects-are-pre-fader-inserts-and-a-track-keeps-the-pan-law-of-its-first-audio-668-684)).
 
 Engine 14 has breaking changes of its own, which a page that calls `editor.engine` directly meets: they are listed in the React upgrade guide, ["`EditorEngine`: the arrangement owns the tracks, the mix and the undo history"](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#editorengine-the-arrangement-owns-the-tracks-the-mix-and-the-undo-history). The editor's own methods (`editor.updateTrack()`, `editor.undo()`) and its `editor.arrangement` property are the way to change what it plays.
 
@@ -708,7 +708,7 @@ Engine 14 has breaking changes of its own, which a page that calls `editor.engin
 
 ```bash
 grep -nE '"@waveform-playlist/(core|engine|playout)"|"@dawcore/transport"' package.json
-grep -rnE "\.engine([^A-Za-z]|$)|\.ready\(\)" src
+grep -rnE "\.engine([^A-Za-z]|$)|\.ready\(\)|\{([^}]*[^A-Za-z}])?engine([^A-Za-z][^}]*)?\}[[:space:]]*=" src
 ```
 
 **Replace with:** those versions in `package.json`:
@@ -717,7 +717,7 @@ grep -rnE "\.engine([^A-Za-z]|$)|\.ready\(\)" src
 npm install @dawcore/components @waveform-playlist/core@13 @waveform-playlist/engine@14
 # with the native adapter (NativePlayoutAdapter):
 npm install @dawcore/transport
-# with the Tone.js adapter (createToneAdapter), for track effects:
+# with the Tone.js adapter (createToneAdapter):
 npm install @waveform-playlist/playout@13
 ```
 
@@ -1030,10 +1030,10 @@ In 0.0.38 some elements wrote attributes onto the page's markup when they connec
 
 ```bash
 grep -rnE "box-label|time-display|(^|[^-])time-format|(get|has|remove)Attribute\(['\"](name|start|end)['\"]\)" src
-grep -rnE -A5 "(^|[^<A-Za-z-])daw-annotation(-track)?([[:space:]:,[][^'\"<>;]*)?\{" src
+grep -rnE -A5 "(^|[^<A-Za-z-])daw-annotation(-track)?([[:space:]:,[][^'\"<>;]*)?(\{|,[[:space:]]*$)" src
 ```
 
-(the second prints each rule for these elements with the lines after it, where a `display` declaration would be.)
+(the second prints each stylesheet selector that names these elements, on the `{` line or as a line of a selector list ending in a comma, with the five lines after it, where a `display` declaration would be.)
 
 **Replace with:** the property, or the `daw-time-format-change` event for the live format:
 
@@ -1623,14 +1623,14 @@ grep -rnE "addEffect\(|addTrackEffect\(|addWamPlugin\(|addTrackWamPlugin\(|addFa
 
 ### The effect registry is imported from `@waveform-playlist/core` (#679)
 
-`@dawcore/components` no longer exports `registerEffect`, `getEffectDefinitions`, `createEffectInstance`, or the types `NativeEffectDefinition`, `NativeEffectInstance` and `EffectParamDef` (the first two under the names the [rename entry](#rename-first-event-fields-recording-options-effect-types-and-the-engine-class) gives them). All six are exported from `@waveform-playlist/core`, under the same names. One registration now serves `<daw-editor>` and the React effects hooks. `EffectState` and `SerializedEffectEntry` stay exported from `@dawcore/components`.
+`@dawcore/components` no longer exports `registerEffect`, `getEffectDefinitions`, `createEffectInstance` or the type `EffectParamDef`. All four are exported from `@waveform-playlist/core`, under the same names. (The definition and instance types moved there too, renamed: the [rename entry](#rename-first-event-fields-recording-options-effect-types-and-the-engine-class).) One registration now serves `<daw-editor>` and the React effects hooks. `EffectState` and `SerializedEffectEntry` stay exported from `@dawcore/components`.
 
 The definition shape is the same, with an optional `label` on `EffectParamDef`. The host owns every connection out of an instance's `output` and disconnects all of them when it rewires the chain: do not connect `output` to anything inside the effect. The `native-*` built-ins are still registered when `@dawcore/components` is imported, each only when that name is not registered yet: a type you registered under a `native-*` name before the import is kept.
 
 **Find:**
 
 ```bash
-grep -rnwE "registerEffect|getEffectDefinitions|createEffectInstance|NativeEffectDefinition|NativeEffectInstance|EffectParamDef" src
+grep -rnwE "registerEffect|getEffectDefinitions|createEffectInstance|EffectParamDef" src
 ```
 
 (and keep the imports from `@dawcore/components`.)
@@ -1639,9 +1639,9 @@ grep -rnwE "registerEffect|getEffectDefinitions|createEffectInstance|NativeEffec
 
 ```typescript
 // Before
-import { registerEffect, type NativeEffectDefinition } from '@dawcore/components';
+import { registerEffect, type EffectParamDef } from '@dawcore/components';
 // After
-import { registerEffect, type NativeEffectDefinition } from '@waveform-playlist/core';
+import { registerEffect, type EffectParamDef } from '@waveform-playlist/core';
 ```
 
 ## Examples & Documentation
