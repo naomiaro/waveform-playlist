@@ -1,165 +1,183 @@
 # Rulers and grids do work in proportion to the screen
 
-Closes #1018 and #490. Replaces contributor PR #1132 (its tests are ported, the
-contributor is credited with `Co-authored-by:`; their PR is closed with a note
-after this one merges).
+Closes #1018 and #490. Replaces contributor PR #1132: its tests are ported, the
+contributor is credited with `Co-authored-by:`, and their PR is closed with a
+note after this one merges. A snap resolution the app chooses is #1139, built
+after this PR.
+
+This is a working document, deleted before the merge. It names the reference
+DAWs whose source was read; public text (PR, changesets, comments, docs)
+describes their behaviour without naming them.
 
 ## The problem
 
 Every ruler and grid computes its ticks, and works out its visible chunks, by
-walking the WHOLE timeline, from pixel 0 to the end:
+walking the whole timeline from pixel 0:
 
-| Code                                                                                                      | Walks                                                                    | Measured / read                                                                                      |
-| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| dawcore `computeTemporalTicks` (`<daw-ruler>`, temporal)                                                  | every tick step of the duration                                          | 1e300 s does not return (run, #1132's tests on `dev`)                                                |
-| ui-components `SmartScale` temporal loop                                                                  | the same, a copy                                                         | same                                                                                                 |
-| ui-components `SmartScale` beats loop                                                                     | every beat or bar of the width                                           | 1e300 s and 1e12 s do not return (run: over 2,000,000 `Math.floor` calls)                            |
-| `<daw-ruler>` beats, `<daw-grid>`                                                                         | core `computeMusicalTicks` with `startPixel: 0, endPixel: <whole width>` | read: the loop is bounded only by `Number.MAX_SAFE_INTEGER` ticks                                    |
-| dawcore `getVisibleChunkIndices`, engine `getVisibleChunkIndices`, ui-components `useVisibleChunkIndices` | every chunk of the width                                                 | read: one turn per 1000 px; the React test comment already says it does not end for an endless width |
-| `<daw-ruler>`                                                                                             | renders a canvas for every chunk (#490)                                  | read                                                                                                 |
+| Code                                                                                     | Walks                                                                    | Measured / read                                       |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------- |
+| dawcore `computeTemporalTicks` (`<daw-ruler>`, time)                                     | every tick step of the duration                                          | 1e300 s does not return (run: #1132's tests on `dev`) |
+| ui-components `SmartScale` time loop                                                     | the same, a copy                                                         | same                                                  |
+| ui-components `SmartScale` beats loop                                                    | every beat or bar of the width                                           | 1e300 s and 1e12 s do not return (run)                |
+| `<daw-ruler>` beats, `<daw-grid>`                                                        | core `computeMusicalTicks` with `startPixel: 0, endPixel: <whole width>` | read: bounded only by `Number.MAX_SAFE_INTEGER` ticks |
+| dawcore's and engine's `getVisibleChunkIndices`, ui-components' `useVisibleChunkIndices` | every chunk of the width                                                 | read: one turn per 1000 px                            |
+| `<daw-ruler>`                                                                            | a canvas for every chunk (#490)                                          | read                                                  |
 
-A tick count cap (#1132) stops the hang but empties the ruler of a 28 h file at
+A tick-count cap (#1132) stops the hang but empties the ruler of a 28 h file at
 600 samples per pixel (8,064,000 px; `dev` draws it in 55 ms, measured).
 
 ## The rule this PR establishes
 
 **Work per frame is bounded by the visible range, never by the timeline's length.**
 
-- Every loop that produces ticks or chunks runs over an integer count computed
-  up front from the visible pixel range (at most one turn per visible pixel),
-  never over a floating counter compared with an end. A counter past 2^53 that
-  stops advancing, or a step under a pixel, then cannot hang it.
-- The timeline's width only clamps the range: `[max(0, visibleStart), min(width, visibleEnd))`.
+- Each tick loop runs over integer indices whose first and last are computed up
+  front from the visible range; every tier guarantees a minimum gap on screen
+  (time: 22 px, beats: 12 px), so a range of `w` pixels takes at most
+  `w / 12 + 2` turns. A chunk range is computed with `floor`/`ceil`, no loop.
+- The range is `[max(0, visibleStart), min(width, visibleEnd))`. A width, a zoom
+  or a rate that is not a finite number above 0 gives an empty ruler (as today,
+  `smartScaleTemporalTickPixels.test.tsx`); an infinite visible range is clamped
+  by the width.
+- Past 2^53 an index no longer advances by one (`k + 1 === k`): the loop still
+  ends (it counts turns, not values), and what it draws there is unspecified. A
+  scroll position of tens of millions of pixels stays exact (the review ran
+  33 million px).
+- Beats: the loop also visits each meter segment that overlaps the range; the
+  work is the larger of the visible ticks and the meter entries in view
+  (entries the app supplied). The last segment ends at `Number.MAX_SAFE_INTEGER`
+  ticks; past it the ruler is empty.
 
 ## One implementation, in core
 
-| New in `@waveform-playlist/core`                                                                                                                                  | Replaces                                                                              |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `getScaleInfo(samplesPerPixel)` and the step table                                                                                                                | the copies in ui-components (public) and dawcore (internal)                           |
-| `formatTime(ms)` → `m:ss` (temporal label text)                                                                                                                   | the copies in `SmartScale.tsx` and dawcore `utils/time-format.ts`                     |
-| `computeTemporalTicks({ samplesPerPixel, sampleRate, startPixel, endPixel, width })` → ticks `{ pixel, ms, kind: 'marker' \| 'big' \| 'small' }`                  | the two temporal loops                                                                |
-| `visibleChunkRange(width, chunkWidth, visibleStart, visibleEnd, originX?)` → `{ first, last }` computed with floor/ceil, and `getVisibleChunkIndices` built on it | dawcore's and engine's `getVisibleChunkIndices`, the loop in `useVisibleChunkIndices` |
-| `computeMusicalTicks` gains `pixelOf?: (tick) => number` (default `tick / ticksPerPixel`), and its own loop gets the integer-count bound                          | React's own beats loop (choice (a) of 2026-12-05)                                     |
+| New in `@waveform-playlist/core`                                                                                                                                                                                                                                                                                             | Replaces                                                                                                                                                                                                                                |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `timeRulerSteps(pixelsPerSecond)` → `{ major, minor, minorMinor, digits }`, each step a fraction of a second `{ num, den }` (the time table below)                                                                                                                                                                           | `getScaleInfo` and its table in ui-components (public) and dawcore (internal)                                                                                                                                                           |
+| `computeTimeTicks({ samplesPerPixel, sampleRate, width, startPixel, endPixel })` → `{ pixel, seconds, tier: 'major' \| 'minor' \| 'minorMinor', label? }[]`                                                                                                                                                                  | the two time loops                                                                                                                                                                                                                      |
+| `formatRulerTime(seconds, digits)` → `m:ss`, `h:mm:ss`, with `.d…` when the step has a fraction                                                                                                                                                                                                                              | the two `formatTime(ms)` copies (`SmartScale.tsx`, dawcore `utils/time-format.ts`). Not named `formatTime`: ui-components exports `formatTime(seconds, format)`                                                                         |
+| `beatRulerSteps(pixelsPerBeat, numerator)` → the beats tiers below                                                                                                                                                                                                                                                           | `computeMusicalTicks`'s zoom levels, React's own beats loop                                                                                                                                                                             |
+| `computeMusicalTicks` rewritten on those tiers, with a `pixelOf?: (tick) => number` option                                                                                                                                                                                                                                   | —                                                                                                                                                                                                                                       |
+| `visibleChunkRange(width, chunkWidth, visibleStart, visibleEnd, originX?)` → `{ first, last }`, `getVisibleChunkIndices` on it, `VIEWPORT_OVERSCAN` (1.5), `VIEWPORT_SCROLL_THRESHOLD` (100), `initialVisibleRange(windowWidth)` (`[0, 2.5 × windowWidth)`), and engine's `calculateViewportBounds` / `shouldUpdateViewport` | dawcore's and engine's `getVisibleChunkIndices`, the loop in `useVisibleChunkIndices`, the 1.5 and the 100 written in dawcore's `ViewportController`, ui-components' `ViewportStore`, engine and spectrogram (`spectrogram-helpers.ts`) |
 
-Temporal ticks keep #722's arithmetic exactly: the pixel of a tick is
-`Math.floor((ms * sampleRate) / (1000 * samplesPerPixel))`, one division. The
-existing exact-pixel tests in both packages move to core and stay green, plus
-each editor keeps one test through its own surface.
+dawcore's own `MAX_CANVAS_WIDTH` constants are replaced by core's.
 
-**When a step is under a pixel** (a zoom above five times the rate): the range
-is walked by pixel instead of by step, and each pixel gets the first tick that
-falls in it. Today the last tick to land on a pixel sets its height
-(`Map.set` overwrites); first-tick-wins keeps a marker at its marker height.
+### Time ticks: the steps and their pixels
 
-### The beats ruler in React
+**Decided (maintainer, 2026-12-05): the time ruler follows Audacity 4**
+(`src/projectscene/view/timeline/timeformat.cpp`, master `20f2d58974`; read, not
+run). Its table maps pixels per second (`sampleRate / samplesPerPixel`) to
+`{ major, minor, minorMinor, digits }`, from 5 µs ticks to 6 h ticks; each row's
+threshold keeps the smallest gap at least 22 to 38 px (at most a few times that,
+for example 117 px at 2048 samples per pixel).
 
-React keeps its tick-to-pixel rule through `pixelOf`:
-`tick => Math.floor(ticksToSamples(tick, bpm, sampleRate) / samplesPerPixel)`,
-the rule its clips are drawn with. `ticksPerPixel` is
-`samplesPerPixel * bpm * PPQN / (60 * sampleRate)`, `meterEntries` is
-`[{ tick: 0, numerator, denominator }]`, `ppqn` is core's `PPQN` (192).
-Heights: major (bar) full, minor half, minorMinor a fifth, as React draws now.
+Corrected, not copied (a label names its tick's time):
 
-**Correction to what was said on 2026-12-05:** dawcore does not floor. Its clips
-and annotations in beats mode sit at `Math.round(tick / ticksPerPixel)`
-(`daw-editor.ts`, `annotation-controller.ts`), and its ruler and grid draw at
-the fractional `tick / ticksPerPixel`. "Ticks line up with clips" is kept as the
-goal; each editor passes its own clip rule, so dawcore passes
-`tick => Math.round(tick / ticksPerPixel)`: its ticks move by up to half a
-pixel, React's beats ticks do not move.
+- Rows whose minor step has a fraction, or is not a whole minute where minutes
+  are shown (`{5, 2.5, 0.5}`, `{300, 150, 30}`): Audacity rounds the label
+  (`0:03` for 2.5 s, `3:00` for 150 s). Ours prints the exact time.
+- The last row (`{86401, 604800, 86400}`, a major smaller than its minor): ours
+  doubles a whole number of days, `f`, from 1 until `f` days are 24 px or more,
+  with `{ major: 4f, minor: 2f, minorMinor: f }` days. No time step is ever under
+  a pixel, so the loop needs no per-pixel fallback.
 
-### Label spacing (a bug found on the way): Audacity 4's beats model
+**Decided (maintainer, 2026-12-05): labels are minutes and seconds with the
+fraction after them**: `0:02.5`, `1:15.5`, `1:02:05.5`, with as many decimals as
+the minor step needs (`digits`), the same format at every length. Labels are on
+major and minor ticks; hours keep counting past a day (`168:00:00`).
 
-`computeMusicalTicks` labels every bar line it emits. Run against core's dist
-(not seen in a browser): at 400 ticks per pixel (960 ppqn, 4/4) two labels are
-9.6 px apart, at 960 ticks per pixel 8 px. React's own loop keeps labels at
-least 30 px apart.
+Pixels stay exact (#722): tick `k` of a step `num / den` seconds is at
+`Math.floor((k * num * sampleRate) / (den * samplesPerPixel))`, one division of
+integers, exact while `k * num * sampleRate` is below 2^53 (whole-second steps:
+about 5.9 years at 48000 Hz). The review ran this against BigInt: 242,000
+comparisons, 0 differences, and it equals today's pixel for whole-millisecond
+steps. The #722 tests' expected labels change with the table (`0:02` at 1000
+samples per pixel no longer exists), so they are rewritten in core as
+pure-function tests over the same arithmetic, and each editor keeps one test
+through its own surface.
+
+**Decided (maintainer, 2026-12-05): React's "timescale" snap is the smallest
+tick step drawn on the ruler at the current zoom** (`minorMinor`). At 48 kHz,
+computed from the table: 0.5 s at 256 and 512 samples per pixel, 1 s at 1024
+(0.2 s today), 5 s at 2048 to 8192. No new API; #1139 makes it the `smart` value
+of a chosen snap resolution.
+
+### Beats ticks: Audacity 4's tiers, restarting at each bar
 
 **Decided (maintainer, 2026-12-05): the beats ruler spaces ticks and labels as
-Audacity 4 does.** From `src/projectscene/view/timeline/beatsmeasuresformat.cpp`
-and `timelineruler.cpp` (master `20f2d58974`; read in their source, not run).
-`p` is pixels per beat (the denominator's note):
+Audacity 4 does** (`beatsmeasuresformat.cpp`, `timelineruler.cpp`; read, not
+run; the review derived every row for 3/4, 5/4, 6/8 and 7/8 as well). `p` is
+pixels per beat (the denominator's note):
 
-| `p`        | major (labelled)                                                                 | minor                            | minorMinor (never labelled) |
-| ---------- | -------------------------------------------------------------------------------- | -------------------------------- | --------------------------- |
-| over 896   | bar                                                                              | 1/8 beat, labelled on beats only | 1/32 beat                   |
-| 512 to 896 | bar                                                                              | 1/4 beat, labelled on beats only | 1/16 beat                   |
-| 256 to 512 | bar                                                                              | 1/2 beat, labelled on beats only | 1/8 beat                    |
-| 96 to 256  | bar                                                                              | beat, labelled `bar.beat`        | 1/4 beat                    |
-| 48 to 96   | bar                                                                              | beat, labelled `bar.beat`        | 1/2 beat                    |
-| 12 to 48   | bar                                                                              | none                             | beat                        |
-| 6 to 12    | every 4 bars                                                                     | every 4 beats, no label          | every 2 beats               |
-| under 6    | every `f` bars, `f` the smallest power of two from 8 with `f/2` beats over 12 px | none                             | every `f/2` beats           |
+| `p`        | major (labelled)                                                                      | minor                            | minorMinor (no label) |
+| ---------- | ------------------------------------------------------------------------------------- | -------------------------------- | --------------------- |
+| over 896   | bar                                                                                   | 1/8 beat, labelled on beats only | 1/32 beat             |
+| 512 to 896 | bar                                                                                   | 1/4 beat, labelled on beats only | 1/16 beat             |
+| 256 to 512 | bar                                                                                   | 1/2 beat, labelled on beats only | 1/8 beat              |
+| 96 to 256  | bar                                                                                   | beat, labelled `bar.beat`        | 1/4 beat              |
+| 48 to 96   | bar                                                                                   | beat, labelled `bar.beat`        | 1/2 beat              |
+| 12 to 48   | bar                                                                                   | none                             | beat                  |
+| 6 to 12    | every 4 bars                                                                          | every 4 beats, no label          | every 2 beats         |
+| under 6    | every `f` bars, `f` the smallest power of two from 8 with `f / 2` beats 12 px or more | none                             | every `f / 2` beats   |
 
-The smallest tick gap is 12 to 32 px; bar labels are at least 48 px apart in
-4/4 (12 px a beat), beat labels at least 48 px, labels every `f` bars at least
-96 px. Labels: `N` on a bar, `N.b` on a beat. Audacity also walks only the
-visible range (from 100 px left of the view to its right edge), the rule this
-design sets. The thresholds are written in pixels per beat, so a meter change
-keeps them per segment.
+Audacity caps `f` (`MAX_BEATS_ZOOM_OUT`); ours stops doubling at `2^1023` and a
+`p` that is not a finite number above 0 gives an empty ruler (a copy without the
+cap does not end at `p` = 0 or NaN, run by the review).
 
 **Decided (maintainer, 2026-12-05): ticks restart at every bar line, as
-`computeMusicalTicks` does now; Audacity's groups are counted from each bar
-line and from the first bar of each meter segment.** Audacity has one meter
-for the whole project and steps from time 0, so in 5/4 at 6 to 12 px a beat it
-leaves the bars at beats 5 and 15 without a tick; we support meter changes, and
-the ruler matches `snapTickToGrid` and transport's `quantizeTick`. Same as
-Audacity in 4/4, different in odd meters.
+`computeMusicalTicks` does now; the groups are counted from each bar line and
+from the first bar of each meter segment.** Audacity has one meter and steps
+from time 0, so in 5/4 at 6 to 12 px a beat the bars at beats 5 and 15 get no
+tick; we support meter changes, and the ruler matches `snapTickToGrid` and
+transport's `quantizeTick`. Thresholds apply per segment, from that segment's
+`p`.
+
+**Labels never overlap.** Bar labels are `numerator × p` apart, which the tiers
+alone let fall to 24 px in 2/4 and 12 px in 1/4 (read from the table). A bar
+label is drawn only on bars whose index in the segment is a multiple of `k`, the
+smallest power of two that puts labelled bars 48 px or more apart (48 px is the
+4/4 spacing the tiers give at 12 px a beat). Beat labels keep the tiers' 48 px.
+This fixes the overlap in `<daw-ruler>` today: run against core's dist, labels
+9.6 px apart at 400 ticks per pixel (960 ppqn, 4/4) and 8 px at 960.
+
+**Pixels: each editor passes its clip rule as `pixelOf`.** dawcore's clips and
+annotations in beats mode sit at `Math.round(tick / ticksPerPixel)`
+(`daw-editor.ts:5284`, `annotation-controller.ts:261`); its ruler and grid draw
+at the fractional `tick / ticksPerPixel` today, so its ticks move by up to half a
+pixel. React passes `tick => Math.floor(ticksToSamples(tick, bpm, sampleRate) /
+samplesPerPixel)`, its clip rule, with `ticksPerPixel = samplesPerPixel * bpm *
+PPQN / (60 * sampleRate)`, `meterEntries: [{ tick: 0, numerator, denominator }]`
+and core's `PPQN` (192). Core turns the pixel range into a tick range padded by
+one pixel's worth of ticks on each side and keeps a tick when `startPixel <=
+pixelOf(tick) < endPixel` (half-open). Without the padding, per-chunk calls with
+`Math.round` lost 38 of 77,340 ticks (run by the review); today's filter is
+inclusive at both ends and returns a tick on a chunk boundary in both chunks,
+which would give duplicate React keys. dawcore's selection and playhead stay
+fractional (`daw-editor.ts:1588`, `5572`), so they can sit half a pixel off a
+rounded tick; unchanged by this PR.
 
 ### `<daw-grid>` follows the ruler
 
 **Decided (maintainer, 2026-12-05): the grid draws as Audacity 4's does**
-(`src/projectscene/view/timeline/gridlines.cpp`; read, not run): a line at every
-ruler tick, subdivisions included, the major lines stronger; in beats mode a
-stripe on every other beat (from an even beat to the next), shown only between
-the 1/4 and 1/32 tiers. Today's grid (`daw-grid.ts`) draws bars and beats only
-and stripes alternate bars, which the new tiers break (no beat lines at 12 to
-48 px a beat, "beat" lines on subdivisions above 256, no stripes below 12).
-`--daw-grid-major-line` and `--daw-grid-minor-line` stay;
-`--daw-grid-bar-highlight` colours beat stripes now and is renamed
-`--daw-grid-highlight` (dawcore README "Upgrading"). The stripe that starts left
-of the visible range is still drawn (the range is widened to the previous even
-beat).
+(`gridlines.cpp`; read, not run): a line at every ruler tick, subdivisions
+included, the major lines stronger; in beats mode a stripe on every other beat,
+from an even beat to the next, shown only between the 1/4 and 1/32 tiers
+(`p` 12 to 896). Today's grid draws bars and beats only and stripes alternate
+bars (`daw-grid.ts:135-170`), which the new tiers break. `--daw-grid-major-line`
+and `--daw-grid-minor-line` stay; `--daw-grid-bar-highlight` colours beat
+stripes now and is renamed `--daw-grid-highlight`. The grid widens its range to
+the previous even beat, so a stripe that starts off screen is drawn.
 
-### The time ruler: Audacity 4's model too
+## Drawing
 
-**Decided (maintainer, 2026-12-05): the time ruler follows Audacity 4 as well**
-(`src/projectscene/view/timeline/timeformat.cpp`, same commit; read, not run).
-Its table maps pixels per second (`sampleRate / samplesPerPixel`) to
-`{ major, minor, minorMinor, digits }`, from 5 µs ticks to 6 h ticks, the
-smallest gap always 22 to 38 px. Labels on major and minor ticks: decimal seconds
-with `digits` places below a second (`12.5`), `m:ss`, `h:mm:ss` from an hour,
-`m:00` / `h:mm:00` when the minor step is a minute / an hour.
-
-- Core's table replaces `getScaleInfo`'s (`{ marker, bigStep, smallStep }` in
-  ms): a new name and shape, in seconds (upgrade entry).
-- **Decided (maintainer, 2026-12-05): React's "timescale" snap is the smallest
-  tick step drawn on the ruler at the current zoom** (the time table's
-  `minorMinor`). At 48 kHz: 0.5 s at 256 and 512 samples per pixel, 1 s at 1024
-  (0.2 s today), 5 s at 2048 to 8192 (computed from the table). No new API. The
-  same step becomes the `smart` value of a snap resolution the app chooses, in
-  seconds or in ticks, in #1139.
-- #722's exactness is kept with steps below a millisecond: each step is a
-  rational number of seconds `n / d` (5 µs = 1/200000, 15 min = 900/1), tick `k`
-  is at `Math.floor((k * n * sampleRate) / (d * samplesPerPixel))`, exact while
-  `k * n * sampleRate` is below 2^53.
-- Our labels change: `599:59` becomes `9:59:59`, and labels appear on the minor
-  tier.
-
-### Drawing: Audacity 4's layout, colours from variables
-
-**Decided (maintainer, 2026-12-05): mostly as Audacity 4 draws, but every tier's
-colour is a variable whose default is the base colour at an opacity, so a page
-can set solid colours for sharper contrast.** From Audacity's `timelineruler.cpp`:
+**Decided (maintainer, 2026-12-05): as Audacity 4 draws, with every tier's
+colour a variable whose default is the base colour at an opacity, so a page can
+set solid colours for sharper contrast.** From `timelineruler.cpp:9-16, 79, 165-169`:
 
 - Ticks from the bottom: major full height, minor a quarter, minorMinor an
   eighth; a one-pixel line across the middle of the ruler.
 - Labels 2 px right of their tick, in the upper half; a major label bold.
-- Both editors draw this, for beats and time alike (today dawcore centres beat
-  labels and uses 60 / 35 / 15 % heights; React uses full / half / fifth).
-
-Colours, each editor through its existing mechanism (dawcore CSS custom
-properties, React theme keys, optional with the fallback in the component):
+- Labels stay DOM elements in both editors (spans in `<daw-ruler>`, React
+  elements in `SmartScale`), so a label is not clipped at a chunk's edge; each
+  label belongs to its tick's chunk.
 
 | Tier                                       | dawcore                         | React                 | Default                  |
 | ------------------------------------------ | ------------------------------- | --------------------- | ------------------------ |
@@ -167,74 +185,101 @@ properties, React theme keys, optional with the fallback in the component):
 | minor and minorMinor ticks                 | `--daw-ruler-minor-tick-color`  | `timeMinorTickColor`  | the major colour at 60 % |
 | minor labels                               | `--daw-ruler-minor-label-color` | `timeMinorLabelColor` | the major colour at 75 % |
 
-Audacity draws minor ticks at 50 %. Computed by script against each default
-background (composited, not measured on screen), 50 % gives 2.68:1 in dawcore
-(`#c49a6c` on `#0f0f1a`), under the 3:1 of WCAG 1.4.11; 60 % gives 3.36 (dawcore),
-4.47 (React dark), 5.74 (React light). Minor labels at 75 %: 4.62, 6.3, 10.37,
-over 4.5:1 (1.4.3). The PR measures the rendered pixels (skill `accessibility`).
+The React keys are optional in `WaveformTheme`, with the fallback in the
+component. Audacity draws minor ticks in its text colour at 50 %. Composited by
+script against each default background (recomputed by the review): at 50 %
+dawcore's `#c49a6c` on `#0f0f1a` is 2.71:1, under the 3:1 of WCAG 1.4.11; at
+60 %, 3.36 (dawcore), 4.47 (React dark), 5.74 (React light); minor labels at
+75 %, 4.62, 6.32, 10.37, over 4.5:1 (1.4.3). 4.62 for text at 0.7rem leaves
+little margin: the PR measures the rendered pixels (skill `accessibility`).
+**Forced colours:** a canvas keeps its colours, so with `forced-colors: active`
+both editors draw every tier in `CanvasText`, solid.
 
 ## Each editor
 
-**React (ui-components):** `SmartScale` reads the visible chunks
-(`useVisibleChunkIndices`) and computes ticks and labels for those chunks only;
-`renderTick` is called only for visible labels. `TimeScale` draws each chunk from
-that chunk's ticks, and a chunk already on screen is not redrawn when the set of
-visible chunks changes (the draw-version stamp, `canvasDrawVersionStamping.test.tsx`).
+**React (ui-components):** `SmartScale` builds a function of the chunk index
+that returns that chunk's ticks and labels (core, with the chunk's range).
+**Decided (maintainer, 2026-12-05): `TimeScale` takes the width and that
+function** instead of `PrecomputedTickData` for the whole timeline. Its
+identity changes only when the drawing changes: zoom, sample rate, height, bpm,
+meter, scale mode, and the three colours, which also enter #699's draw-version
+stamp. A chunk already on screen is not redrawn when the visible set changes
+(`canvasDrawVersionStamping.test.tsx`). `renderTick` is called for the labels of
+the visible chunks, on each render of the scale, which now includes a change of
+the visible set.
 
 **dawcore:** the editor passes `.visibleStart` / `.visibleEnd` to `<daw-ruler>`
-as it does to `<daw-grid>`; `<daw-ruler>` renders only the visible chunks (#490)
-and computes ticks per visible range. `<daw-grid>` passes the visible range to
-`computeMusicalTicks` instead of `[0, length]`.
+as to `<daw-grid>`; `<daw-ruler>` renders only the visible chunks (#490) and
+computes each one's ticks. `<daw-grid>` computes ticks for the visible range,
+not `[0, length]`.
+
+**Before the visible range is known.** **Decided (maintainer, 2026-12-05): the
+first 2.5 window widths from pixel 0** (`initialVisibleRange`), in both editors:
+
+- dawcore: `ViewportController`'s defaults, and the `visibleStart` /
+  `visibleEnd` defaults of `<daw-waveform>`, `<daw-piano-roll>`, `<daw-grid>` and
+  `<daw-ruler>` used outside an editor. `daw-editor.ts:2494` tests
+  `Number.isFinite(vs)` to mean "the scroll container is not attached yet"; it
+  gets an `attached` flag from the controller instead, so the spectrogram is
+  not given a guessed viewport.
+- React: `useVisibleChunkIndices` with no `ScrollViewportProvider` above, and
+  `spectrogram-helpers.ts:120`'s `null` viewport. A hand-built view with no
+  provider then never draws past 2.5 window widths: an upgrade entry (the
+  provider is documented in `llm-reference.md` only).
+- Tests (run by the review, defaults patched): 1 of 2,435 in dawcore
+  (`daw-grid.test.ts:54`, a defaults assertion) and 1 of 316 in ui-components
+  ("returns all chunks when no ScrollViewportProvider with originX") assert the
+  old default.
 
 ## Who owns what (skill `state-ownership`)
 
-| Value                  | Owner                                      | Readers                                   | Second copy?                               |
-| ---------------------- | ------------------------------------------ | ----------------------------------------- | ------------------------------------------ |
-| Visible range, React   | `ViewportStore` (`ScrollViewportProvider`) | channels, `TimeScale`, `SmartScale` (new) | no                                         |
-| Visible range, dawcore | the editor's `ViewportController`          | waveform, piano roll, grid, ruler (new)   | no: passed down as properties              |
-| Ticks                  | none: computed from zoom, rate and range   | the drawing                               | `getCachedMusicalTicks` is a one-way cache |
+| Value                  | Owner                                           | Readers                                              | Second copy?                               |
+| ---------------------- | ----------------------------------------------- | ---------------------------------------------------- | ------------------------------------------ |
+| Visible range, React   | `ViewportStore` (`ScrollViewportProvider`)      | channels, `TimeScale`, `SmartScale` (new)            | no                                         |
+| Visible range, dawcore | the editor's `ViewportController`               | waveform, piano roll, grid, ruler (new), spectrogram | no: passed down as properties              |
+| Ticks                  | none: computed from zoom, rate, meter and range | the drawing                                          | `getCachedMusicalTicks` is a one-way cache |
 
 No new state.
 
-## Public changes (upgrade entries)
+## Public changes
 
-| Change                                                                                                                                                               | Package                               | Entry                                                                                                       |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `getScaleInfo` (ms `{ marker, bigStep, smallStep }`) removed; core gains Audacity 4's time table under a new name, in seconds `{ major, minor, minorMinor, digits }` | ui-components (removed), core (added) | React guide; `custom-drag-setup.md`, browser's `ClipInteractionProvider`, `llm-reference.md`, browser notes |
-| React "timescale" snap snaps to the new smallest time step                                                                                                           | browser                               | React guide, behaviour                                                                                      |
-| `getVisibleChunkIndices` moves to core                                                                                                                               | engine (removed), core (added)        | React guide (engine is used under React); `engine/README.md`                                                |
-| `computeTemporalTicks`, `formatTime`, `visibleChunkRange`, the beats interval rule                                                                                   | core (added)                          | `llm-reference.md`                                                                                          |
-| `computeMusicalTicks`: `pixelOf` option; Audacity 4's tiers and label rules replace its zoom levels                                                                  | core                                  | `llm-reference.md`; dawcore README "Upgrading"                                                              |
-| `TimeScale`'s `tickData` becomes a function of the chunk index                                                                                                       | ui-components                         | React guide                                                                                                 |
-| Both rulers: Audacity 4's ticks, labels (`h:mm:ss`, decimal seconds, minor labels) and drawing                                                                       | ui-components, dawcore                | React guide and dawcore README "Upgrading", behaviour                                                       |
-| New colour per tier: `--daw-ruler-minor-tick-color`, `--daw-ruler-minor-label-color`; `timeMinorTickColor`, `timeMinorLabelColor`                                    | dawcore, ui-components                | `COMPONENTS.md` / theming guide; `llm-reference.md`                                                         |
-| dawcore beats ticks at its clips' `Math.round` pixel                                                                                                                 | dawcore                               | dawcore README "Upgrading"                                                                                  |
-| `<daw-ruler>` takes `visibleStart` / `visibleEnd` (set by the editor) and draws only visible chunks                                                                  | dawcore                               | `COMPONENTS.md`                                                                                             |
-| A timeline of any length draws its ruler; 1e300 s returns                                                                                                            | both                                  | changeset only (a fix)                                                                                      |
+| Change                                                                                                                                                                                                            | Package                | Bump                      | Entry                                                                                                                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `getScaleInfo` removed (the time table moves to core as `timeRulerSteps`, in seconds)                                                                                                                             | ui-components          | major                     | React guide; `custom-drag-setup.md`, `llm-reference.md`, `packages/ui-components/CLAUDE.md`, browser `notes/clip-drag-and-snap.md` |
+| `getVisibleChunkIndices`, `calculateViewportBounds`, `shouldUpdateViewport` move to core                                                                                                                          | engine                 | major                     | React guide (engine is used under React); `engine/README.md`, `website/docs/framework-agnostic/engine.md`                          |
+| New: `timeRulerSteps`, `computeTimeTicks`, `formatRulerTime`, `beatRulerSteps`, `visibleChunkRange`, `getVisibleChunkIndices`, `initialVisibleRange`, the viewport constants                                      | core                   | major (with the next row) | `llm-reference.md`, `llms.txt`                                                                                                     |
+| `computeMusicalTicks`: new tiers and labels, `pixelOf`; `MusicalTickData`'s `zoomLevel` / `coarseQuarterNoteStep`, `ZoomLevel` and `MIN_PIXELS_PER_UNIT` replaced by the tiers (removed where nothing reads them) | core                   | major                     | `llm-reference.md`; dawcore README "Upgrading"                                                                                     |
+| `TimeScale`'s `tickData` becomes the width plus a function of the chunk index                                                                                                                                     | ui-components          | major                     | React guide; `TimeScale.stories.tsx` (outside typecheck)                                                                           |
+| A view with no `ScrollViewportProvider` draws the first 2.5 window widths only                                                                                                                                    | ui-components          | major                     | React guide                                                                                                                        |
+| Both rulers: the new ticks, labels (`h:mm:ss`, fractions, minor labels) and drawing                                                                                                                               | ui-components, dawcore | major / patch             | React guide, dawcore README "Upgrading"                                                                                            |
+| React's timescale snap: the ruler's smallest drawn step                                                                                                                                                           | browser                | major                     | React guide                                                                                                                        |
+| New colours: `--daw-ruler-minor-tick-color`, `--daw-ruler-minor-label-color`; `timeMinorTickColor`, `timeMinorLabelColor`                                                                                         | dawcore, ui-components | patch / minor             | `COMPONENTS.md`, theming guide, `llm-reference.md`                                                                                 |
+| `--daw-grid-bar-highlight` renamed `--daw-grid-highlight`; grid draws every tick, stripes per beat                                                                                                                | dawcore                | patch                     | dawcore README "Upgrading", `COMPONENTS.md`                                                                                        |
+| dawcore beats ticks at its clips' `Math.round` pixel                                                                                                                                                              | dawcore                | patch                     | dawcore README "Upgrading"                                                                                                         |
+| `<daw-ruler>` takes `visibleStart` / `visibleEnd` and draws only visible chunks                                                                                                                                   | dawcore                | patch                     | `COMPONENTS.md`, `packages/dawcore/CLAUDE.md` (`smart-scale.ts` line), `notes/tracks-and-loading.md`                               |
+| A timeline of any length draws its ruler; 1e300 s returns                                                                                                                                                         | both                   | —                         | changesets                                                                                                                         |
 
-## Questions asked (all decided)
-
-1. **What is the visible range when none is known?** dawcore before its scroll
-   container attaches: `-Infinity..Infinity` ("render everything"). React with no
-   `ScrollViewportProvider` above (a hand-built view): `null`, all chunks. Inside
-   a provider React already starts at `[0, 2.5 × window width)`. Bounded work
-   needs a finite range.
-   **Decided (maintainer, 2026-12-05): the first 2.5 window widths from pixel 0**,
-   in both editors and in a React view with no provider (React's store's start).
-2. **`TimeScale`'s prop.** Today `tickData: { widthX, canvasInfo, timeMarkersWithPositions }`
-   for the whole timeline. For per-chunk drawing without redrawing chunks
-   already on screen, it needs the ticks of a chunk by index.
-   **Decided (maintainer, 2026-12-05): a function of the chunk index.** `TimeScale`
-   takes the width and a function returning chunk `i`'s ticks and labels, whose
-   identity changes only with zoom, rate or height; #699's stamp keeps chunks on
-   screen from redrawing. `PrecomputedTickData` changes shape (React upgrade entry).
+Also: `PROJECT_STRUCTURE.md` (the tick and viewport code moves to core),
+`website/docs/llm-reference.md` and `website/static/llms.txt` for every core
+export, and a grep of `.changeset/` for the removed names. Bumps are counted from
+`main` (v17): `getScaleInfo`, `getVisibleChunkIndices`, `computeMusicalTicks`'s
+fields and `TimeScale`'s prop all exist there.
 
 ## Tests
 
 - Ported from #1132: the `1e300` cases (default zoom and one pixel wide) in both
-  packages, the 10 hour timeline at the finest step.
-- New: the 28 h file at 600 samples per pixel draws (the case a cap empties);
-  beats at 1e300 s returns in both editors; chunk range at 1e300 px width
-  returns; a counter past 2^53 returns; a step under a pixel keeps marker heights.
-- Existing exact-pixel tests (#722) move with the code and stay green.
+  editors, and the 10 hour timeline at the finest step (its expected labels
+  rewritten for the new table).
+- New in core: the 28 h file at 600 samples per pixel draws; beats at 1e300 s
+  returns; a chunk range at a 1e300 px width returns; a start index past 2^53
+  returns; `p` of 0, NaN and Infinity give an empty ruler; the rational pixels
+  against BigInt; every tier row in 4/4, 3/4, 5/4, 6/8 and 7/8, bars restarting
+  per meter segment; no two labels closer than 48 px over a sweep of zooms and
+  numerators 1 to 7; per-chunk ticks equal to one whole-range call (no tick lost
+  or doubled) for both `pixelOf` rules; the corrected labels (2.5 s, 150 s, the
+  day row).
+- Each editor: one test through its surface (React `SmartScale`, `<daw-ruler>`),
+  `TimeScale`'s stamp, the grid's stripes and lines, the new defaults.
+- Accessibility: rendered contrast of each tier in both editors and both React
+  themes, forced colours.
 - Each new guard mutation-checked (skill `mutation-testing`).
