@@ -157,8 +157,7 @@ character plus 8 px of space, for the 0.7 to 0.75rem font).
   (decided, maintainer, 2026-12-05). The old segment's last drawn label, bar or beat (a segment can end off the beat grid in a hand-built meter map), is dropped when it starts less than 48 px, or its own width, before that bar,
   tested against each next segment unconditionally; in a run of short segments
   this can drop a segment's only label. Both are known from the meter entries,
-  so every chunk draws the same. Only one label per segment can be dropped: the
-  one before it is `k` bars back, 48 px or more.
+  so every chunk draws the same. Only one label per segment can be dropped: the one before it is a drawn neighbour under the rules above (`k` majors back, or one minor gap for a beat label), at least 48 px and its own width away.
 - `formatRulerTime` prints hours as the exact integer of the double
   (`BigInt(Math.floor(hours))`), never in exponent notation; at 1e300 s a label
   is about 297 digits and `k` grows to fit.
