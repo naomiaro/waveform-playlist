@@ -2,7 +2,11 @@ import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
 import type { MidiNoteData } from '@waveform-playlist/core';
-import { getVisibleChunkIndices } from '../utils/viewport';
+import {
+  MAX_CANVAS_WIDTH,
+  getVisibleChunkIndices,
+  initialVisibleRange,
+} from '@waveform-playlist/core';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 import { ATTRIBUTE_TEXT, POSITIVE, drawnNumber } from '../utils/html-numbers';
@@ -21,8 +25,6 @@ const SAMPLE_RATE: DrawnNumberSpec = {
   fallback: 48000,
   rule: POSITIVE,
 };
-
-const MAX_CANVAS_WIDTH = 1000;
 
 /** Layout/data properties that require a full redraw when changed. */
 const LAYOUT_PROPS = new Set([
@@ -65,9 +67,9 @@ export class DawPianoRollElement extends LitElement {
   private _sampleRate = 48000;
   @property({ type: Number, attribute: false }) clipOffsetSeconds = 0;
   /** Visible viewport start in pixels (relative to timeline origin). */
-  @property({ type: Number, attribute: false }) visibleStart = -Infinity;
+  @property({ type: Number, attribute: false }) visibleStart = initialVisibleRange().visibleStart;
   /** Visible viewport end in pixels (relative to timeline origin). */
-  @property({ type: Number, attribute: false }) visibleEnd = Infinity;
+  @property({ type: Number, attribute: false }) visibleEnd = initialVisibleRange().visibleEnd;
   /** This element's left offset on the timeline (for viewport intersection). */
   @property({ type: Number, attribute: false }) originX = 0;
   @property({ type: Boolean, reflect: true }) selected = false;

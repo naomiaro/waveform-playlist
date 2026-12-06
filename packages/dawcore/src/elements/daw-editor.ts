@@ -2491,7 +2491,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       const vs = this._viewport.visibleStart;
       const ve = this._viewport.visibleEnd;
       const spp = this._renderSpp;
-      if (Number.isFinite(vs) && Number.isFinite(ve)) {
+      if (this._viewport.attached) {
         const prev = this._lastSpectrogramViewport;
         if (prev && prev.vs === vs && prev.ve === ve && prev.spp === spp) return;
         this._lastSpectrogramViewport = { vs, ve, spp };

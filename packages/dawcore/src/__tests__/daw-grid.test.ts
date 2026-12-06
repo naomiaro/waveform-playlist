@@ -51,8 +51,8 @@ describe('DawGridElement', () => {
     expect(el.ticksPerPixel).toBe(24);
     expect(el.meterEntries).toEqual([{ tick: 0, numerator: 4, denominator: 4 }]);
     expect(el.ppqn).toBe(960);
-    expect(el.visibleStart).toBe(-Infinity);
-    expect(el.visibleEnd).toBe(Infinity);
+    expect(el.visibleStart).toBe(0);
+    expect(el.visibleEnd).toBe(window.innerWidth * 2.5);
     expect(el.length).toBe(0);
     expect(el.height).toBe(200);
   });

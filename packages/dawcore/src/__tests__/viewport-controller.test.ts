@@ -157,3 +157,28 @@ describe('ViewportController: resizes of the scroll container (#975)', () => {
     expect(host.requestUpdate).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('ViewportController: defaults and the attached flag', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+  });
+
+  it('before attach it is not attached and covers the initial range', () => {
+    const controller = new ViewportController(makeHost());
+    expect(controller.attached).toBe(false);
+    expect(controller.visibleStart).toBe(0);
+    expect(controller.visibleEnd).toBe(window.innerWidth * 2.5);
+  });
+
+  it('is attached after the scroll container is found and not after hostDisconnected', async () => {
+    const controller = new ViewportController(makeHost());
+    controller.scrollSelector = '.scroll-area';
+    controller.hostConnected();
+    expect(controller.attached).toBe(false);
+    await nextFrame();
+    expect(controller.attached).toBe(true);
+    controller.hostDisconnected();
+    expect(controller.attached).toBe(false);
+  });
+});

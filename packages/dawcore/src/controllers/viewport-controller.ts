@@ -1,10 +1,9 @@
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
-import { getVisibleChunkIndices } from '../utils/viewport';
-
-export { getVisibleChunkIndices };
-
-const OVERSCAN_MULTIPLIER = 1.5;
-const SCROLL_THRESHOLD = 100;
+import {
+  calculateViewportBounds,
+  initialVisibleRange,
+  shouldUpdateViewport,
+} from '@waveform-playlist/core';
 
 export class ViewportController implements ReactiveController {
   private _host: ReactiveControllerHost & HTMLElement;
@@ -14,9 +13,9 @@ export class ViewportController implements ReactiveController {
   /** The scroll listener on `_scrollContainer`, aborted when it is replaced or the host disconnects. */
   private _scrollListener: AbortController | null = null;
 
-  // Permissive defaults: render everything until scroll container is attached
-  visibleStart = -Infinity;
-  visibleEnd = Infinity;
+  // Until a scroll container is attached: the range a first screen needs.
+  visibleStart = initialVisibleRange().visibleStart;
+  visibleEnd = initialVisibleRange().visibleEnd;
   containerWidth = 0;
   /** The scroll container's height at the last attach or resize; null while
    *  no container is attached (before the first attach, and after a
@@ -44,6 +43,12 @@ export class ViewportController implements ReactiveController {
    *  before. 0 before a container is attached. */
   get scrollLeft(): number {
     return this._lastScrollLeft;
+  }
+
+  /** True between attaching a scroll container and `hostDisconnected`:
+   *  `visibleStart` and `visibleEnd` are then measured, not the initial range. */
+  get attached(): boolean {
+    return this._scrollContainer !== null;
   }
 
   /** CSS selector for the scroll container inside the host's Shadow DOM. */
@@ -109,7 +114,7 @@ export class ViewportController implements ReactiveController {
   private _onScroll = () => {
     if (!this._scrollContainer) return;
     const { scrollLeft, clientWidth } = this._scrollContainer;
-    if (Math.abs(scrollLeft - this._lastScrollLeft) >= SCROLL_THRESHOLD) {
+    if (shouldUpdateViewport(this._lastScrollLeft, scrollLeft)) {
       this._update(scrollLeft, clientWidth);
       this._host.requestUpdate();
     }
@@ -118,8 +123,8 @@ export class ViewportController implements ReactiveController {
   private _update(scrollLeft: number, containerWidth: number) {
     this._lastScrollLeft = scrollLeft;
     this.containerWidth = containerWidth;
-    const buffer = containerWidth * OVERSCAN_MULTIPLIER;
-    this.visibleStart = scrollLeft - buffer;
-    this.visibleEnd = scrollLeft + containerWidth + buffer;
+    const { visibleStart, visibleEnd } = calculateViewportBounds(scrollLeft, containerWidth);
+    this.visibleStart = visibleStart;
+    this.visibleEnd = visibleEnd;
   }
 }

@@ -1,12 +1,14 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { MusicalTickData, MeterEntry } from '@waveform-playlist/core';
+import {
+  MAX_CANVAS_WIDTH,
+  getVisibleChunkIndices,
+  initialVisibleRange,
+} from '@waveform-playlist/core';
 import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
-import { getVisibleChunkIndices } from '../utils/viewport';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
-
-const MAX_CANVAS_WIDTH = 1000;
 
 /**
  * `<daw-grid>` renders a musical grid overlay behind waveforms using the
@@ -33,8 +35,8 @@ export class DawGridElement extends LitElement {
     { tick: 0, numerator: 4, denominator: 4 },
   ];
   @property({ type: Number, attribute: false }) ppqn = 960;
-  @property({ type: Number, attribute: false }) visibleStart = -Infinity;
-  @property({ type: Number, attribute: false }) visibleEnd = Infinity;
+  @property({ type: Number, attribute: false }) visibleStart = initialVisibleRange().visibleStart;
+  @property({ type: Number, attribute: false }) visibleEnd = initialVisibleRange().visibleEnd;
   @property({ type: Number, attribute: false }) length = 0;
   @property({ type: Number, attribute: false }) height = 200;
 
