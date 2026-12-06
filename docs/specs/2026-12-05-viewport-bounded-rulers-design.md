@@ -126,6 +126,10 @@ No new state.
 2. **`TimeScale`'s prop.** Today `tickData: { widthX, canvasInfo, timeMarkersWithPositions }`
    for the whole timeline. For per-chunk drawing without redrawing chunks
    already on screen, it needs the ticks of a chunk by index.
+   **Decided (maintainer, 2026-12-05): a function of the chunk index.** `TimeScale`
+   takes the width and a function returning chunk `i`'s ticks and labels, whose
+   identity changes only with zoom, rate or height; #699's stamp keeps chunks on
+   screen from redrawing. `PrecomputedTickData` changes shape (React upgrade entry).
 
 ## Tests
 
