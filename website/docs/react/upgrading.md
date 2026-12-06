@@ -1,15 +1,30 @@
 ---
 sidebar_position: 3
-description: 'Upgrade guide for the next major release of the Waveform Playlist React packages: every breaking change with its before/after'
+description: 'Upgrade guide from v16 to v17 of the Waveform Playlist React packages: every breaking change with its before/after'
 ---
 
-# Upgrading to the next major
+# Upgrading from v16 to v17
 
-This page lists every breaking change in the next major release of the React packages, in the order you should apply them. Each entry says what changed, how to find affected code, and what to replace it with.
+This page lists every breaking change between v16 and v17 of the React packages, in the order you should apply them. Each entry says what changed, how to find affected code, and what to replace it with.
 
 It is written to be followed mechanically, by a person or by a coding agent: search for the pattern under **Find**, apply the change under **Replace with**.
 
-Each package is versioned independently, so "the next major" is a different number per package. Upgrade all `@waveform-playlist/*` packages together.
+Each package is versioned independently: v16 and v17 are the release numbers, and each package has its own version in them. Upgrade all `@waveform-playlist/*` packages together, to these versions:
+
+| Package                                    | v16    | v17                                                                                 |
+| ------------------------------------------ | ------ | ----------------------------------------------------------------------------------- |
+| `@waveform-playlist/browser`               | 16.0.1 | 17.0.0                                                                              |
+| `@waveform-playlist/core`                  | 12.6.2 | 13.0.0                                                                              |
+| `@waveform-playlist/engine`                | 13.6.1 | 14.0.0                                                                              |
+| `@waveform-playlist/playout`               | 12.5.5 | 13.0.0                                                                              |
+| `@waveform-playlist/media-element-playout` | 12.3.3 | 13.0.0                                                                              |
+| `@waveform-playlist/ui-components`         | 14.0.1 | 15.0.0                                                                              |
+| `@waveform-playlist/annotations`           | 13.0.1 | 14.0.0                                                                              |
+| `@waveform-playlist/recording`             | 13.0.6 | 14.0.0                                                                              |
+| `@waveform-playlist/spectrogram`           | 14.0.1 | 15.0.0                                                                              |
+| `@waveform-playlist/webaudio-peaks`        | 12.0.3 | 12.0.4                                                                              |
+| `@waveform-playlist/worklets`              | 13.0.0 | 13.0.1                                                                              |
+| `@waveform-playlist/midi`                  | 13.0.4 | removed: [`@dawcore/midi`](#waveform-playlistmidi-is-replaced-by-dawcoremidi) 0.0.6 |
 
 ## Rename first: "Playlist" is dropped from the names
 

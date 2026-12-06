@@ -1,6 +1,6 @@
 {
   "name": "@dawcore/components",
-  "version": "0.0.39-next.57",
+  "version": "0.0.39",
   "description": "Web Components for multi-track audio editing — framework-agnostic",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
@@ -46,13 +46,13 @@
     "waveform-data": "^4.5.2"
   },
   "peerDependencies": {
-    "@dawcore/faust": ">=0.0.1 || >=0.0.2-0",
-    "@dawcore/midi": ">=0.0.1 || >=0.0.6-0",
-    "@dawcore/transport": ">=0.0.16-next.19",
-    "@dawcore/wam": ">=0.0.1 || >=0.0.5-0",
-    "@waveform-playlist/core": ">=13.0.0-next.27",
-    "@waveform-playlist/engine": ">=14.0.0-next.16",
-    "@waveform-playlist/worklets": ">=12.0.0 || >=13.0.1-0 || >=13.1.0-0 || >=14.0.0-0"
+    "@dawcore/faust": ">=0.0.1",
+    "@dawcore/midi": ">=0.0.1",
+    "@dawcore/transport": ">=0.0.16",
+    "@dawcore/wam": ">=0.0.1",
+    "@waveform-playlist/core": ">=13.0.0",
+    "@waveform-playlist/engine": ">=14.0.0",
+    "@waveform-playlist/worklets": ">=13.0.0"
   },
   "peerDependenciesMeta": {
     "@dawcore/faust": {
