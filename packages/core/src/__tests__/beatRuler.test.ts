@@ -37,6 +37,23 @@ function timed<T>(run: () => T): { result: T; ms: number } {
   return { result, ms: performance.now() - started };
 }
 
+/** The default pixel rule, counting its calls: one per tick visited. */
+function countingPixelOf(ticksPerPixel: number) {
+  let calls = 0;
+  return {
+    pixelOf: (tick: number) => {
+      calls++;
+      return Math.round(tick / ticksPerPixel);
+    },
+    calls: () => calls,
+  };
+}
+
+/** The spec's work bound for a range of `width` pixels: `w / 12 + 2`, plus one per meter entry in view. */
+function workBound(width: number, entriesInView: number): number {
+  return width / 12 + 2 + entriesInView;
+}
+
 /** `count` values from `from` to `to`, evenly spaced on a log scale. */
 function logSweep(from: number, to: number, count: number): number[] {
   const ratio = Math.log(to / from);
@@ -82,6 +99,13 @@ describe('beatRulerSteps', () => {
     expect(beatRulerSteps(8, 6)).toEqual(steps(2, 0, 12, false));
   });
 
+  it('has no minor tier when the minor step is a multiple of the major step (1/4 at 8 px a beat)', () => {
+    // 2-beat group (two bars), major every 4 bars = 4 beats; the 4-beat minor would be every major.
+    expect(beatRulerSteps(8, 1)).toEqual(steps(2, 0, 2, false));
+    // 2/4: the 4-beat minor is half the 8-beat major, and stays
+    expect(beatRulerSteps(8, 2)).toEqual(steps(2, 2, 4, false));
+  });
+
   it('keeps an under-6 group that divides the bar (12/8 at 4 px a beat)', () => {
     expect(beatRulerSteps(4, 12)).toEqual(steps(4, 0, 24, false));
   });
@@ -100,6 +124,11 @@ describe('beatRulerSteps', () => {
     expect(beatRulerSteps(8, 0)).toBeNull();
     expect(beatRulerSteps(8, NaN)).toBeNull();
     expect(beatRulerSteps(8, Infinity)).toBeNull();
+  });
+
+  it('is null for a numerator that is not a whole number of 1 or more', () => {
+    expect(beatRulerSteps(20, 2.5)).toBeNull();
+    expect(beatRulerSteps(100, 0.5)).toBeNull();
   });
 });
 
@@ -318,17 +347,57 @@ describe('computeMusicalTicks', () => {
     const entries = Array.from({ length: 200_000 }, (_, i) => meter(i * 3840, 4, 4));
     const ticksPerPixel = 9.6;
     const startPixel = (199_990 * 3840) / ticksPerPixel;
+    const counter = countingPixelOf(ticksPerPixel);
     const params = {
       meterEntries: entries,
       ticksPerPixel,
       ppqn: PPQN,
       startPixel,
       endPixel: startPixel + 1000,
+      pixelOf: counter.pixelOf,
     };
     computeMusicalTicks(params); // the first call counts the bars before each segment
+    const before = counter.calls();
     const { result, ms } = timed(() => computeMusicalTicks(params));
     expect(result.ticks.length).toBeGreaterThan(30);
+    // bars are 400 px: four segments overlap the padded range
+    expect(counter.calls() - before).toBeLessThanOrEqual(workBound(1000, 4));
     expect(ms).toBeLessThan(20);
+  });
+
+  it('counts bars again when the meter map array is changed in place (a push)', () => {
+    const entries = [meter(0, 4, 4), meter(4 * 3840, 3, 4)];
+    const params = { ticksPerPixel: 9.6, startPixel: 0, endPixel: 4000, ppqn: PPQN };
+    computeMusicalTicks({ ...params, meterEntries: entries });
+    entries.push(meter(4 * 3840 + 3 * 2880, 7, 8));
+    const changed = computeMusicalTicks({ ...params, meterEntries: entries }).ticks;
+    const fresh = computeMusicalTicks({ ...params, meterEntries: entries.map((e) => ({ ...e })) });
+    expect(changed).toEqual(fresh.ticks);
+    expect(labelsByPixel(changed)[2500]).toBe('8');
+  });
+
+  it('counts bars again when an entry of the meter map array is replaced in place', () => {
+    const entries = [meter(0, 4, 4), meter(4 * 3840, 3, 4)];
+    const params = { ticksPerPixel: 9.6, startPixel: 0, endPixel: 3000, ppqn: PPQN };
+    computeMusicalTicks({ ...params, meterEntries: entries });
+    entries[1] = meter(2 * 3840, 3, 4);
+    const changed = computeMusicalTicks({ ...params, meterEntries: entries }).ticks;
+    const fresh = computeMusicalTicks({ ...params, meterEntries: entries.map((e) => ({ ...e })) });
+    expect(changed).toEqual(fresh.ticks);
+    expect(labelsByPixel(changed)[800]).toBe('3');
+  });
+
+  it('returns a segment with more ticks than a call can take as arguments', () => {
+    // 12 px a beat over 1.6e6 px: 133,334 beat ticks in one segment
+    const { ticks } = computeMusicalTicks({
+      meterEntries: [meter(0, 4, 4)],
+      ticksPerPixel: 80,
+      startPixel: 0,
+      endPixel: 1.6e6,
+      ppqn: PPQN,
+    });
+    expect(ticks.length).toBe(133_334);
+    expect(ticks[ticks.length - 1].pixel).toBe(1_599_996);
   });
 
   it('keeps a tick when startPixel <= pixel < endPixel', () => {
@@ -339,6 +408,7 @@ describe('computeMusicalTicks', () => {
   it('works in proportion to the range on a timeline of 1e300 s', () => {
     // 1e300 s at 120 bpm is 1.92e303 ticks: the first segment ends there.
     const entries = [meter(0, 4, 4), meter(1e300 * 2 * PPQN, 3, 4)];
+    const counter = countingPixelOf(40.96);
     const { result, ms } = timed(() =>
       computeMusicalTicks({
         meterEntries: entries,
@@ -346,14 +416,17 @@ describe('computeMusicalTicks', () => {
         startPixel: 5e8,
         endPixel: 5e8 + 1000,
         ppqn: PPQN,
+        pixelOf: counter.pixelOf,
       })
     );
+    expect(counter.calls()).toBeLessThanOrEqual(workBound(1000, 1));
     expect(ms).toBeLessThan(50);
     expect(result.ticks.length).toBeGreaterThan(10);
     expect(result.ticks.every((t) => t.pixel >= 5e8 && t.pixel < 5e8 + 1000)).toBe(true);
   });
 
   it('returns at once for 1e305 ticks per pixel', () => {
+    const counter = countingPixelOf(1e305);
     const { result, ms } = timed(() =>
       computeMusicalTicks({
         meterEntries: [meter(0, 4, 4)],
@@ -361,8 +434,10 @@ describe('computeMusicalTicks', () => {
         startPixel: 0,
         endPixel: 1000,
         ppqn: PPQN,
+        pixelOf: counter.pixelOf,
       })
     );
+    expect(counter.calls()).toBeLessThanOrEqual(workBound(1000, 1));
     expect(ms).toBeLessThan(50);
     expect(result.ticks.map((t) => t.pixel)).toEqual([0]);
   });

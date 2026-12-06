@@ -77,6 +77,14 @@ function fitsBar(beats: number, numerator: number): boolean {
 }
 
 /**
+ * True when a minor tier of `minorBeats` is drawn: it fits the bar and is not a
+ * multiple of the major step (whose ticks would all be majors, as in 1/4).
+ */
+function minorTierFits(minorBeats: number, majorBeats: number, numerator: number): boolean {
+  return minorBeats > 0 && fitsBar(minorBeats, numerator) && minorBeats % majorBeats !== 0;
+}
+
+/**
  * The tiers below 12 px a beat. The group (`groupBeats`, the minorMinor step) is
  * kept when it fits the bar, with a minor tier when `minorBeats` fits the bar
  * too and a major every `majorBars` bars. Otherwise ticks fall on every `f'`-th
@@ -93,7 +101,9 @@ function coarseSteps(
   if (fitsBar(groupBeats, numerator)) {
     return {
       stepBeats: groupBeats,
-      minorEvery: minorBeats > 0 && fitsBar(minorBeats, numerator) ? minorBeats / groupBeats : 0,
+      minorEvery: minorTierFits(minorBeats, majorBars * numerator, numerator)
+        ? minorBeats / groupBeats
+        : 0,
       majorEvery: (majorBars * numerator) / groupBeats,
       labelBeats: false,
     };
@@ -106,11 +116,13 @@ function coarseSteps(
 /**
  * The tick tiers for `pixelsPerBeat` (pixels per beat of the meter's
  * denominator) in a bar of `numerator` beats. The ticks of one segment are 12 px
- * or more apart. Null when an input is not a finite number above 0, or a power of
- * two would pass 2^1023.
+ * or more apart. Null when `pixelsPerBeat` is not a finite number above 0, the
+ * numerator is not a whole number of 1 or more, or a power of two would pass 2^1023.
  */
 export function beatRulerSteps(pixelsPerBeat: number, numerator: number): BeatRulerSteps | null {
-  if (!isPositiveFinite(pixelsPerBeat) || !isPositiveFinite(numerator)) return null;
+  if (!isPositiveFinite(pixelsPerBeat) || !Number.isInteger(numerator) || numerator < 1) {
+    return null;
+  }
   const row = FINE_ROWS.find((candidate) => pixelsPerBeat >= candidate.min);
   if (row) {
     return {

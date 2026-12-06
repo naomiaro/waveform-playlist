@@ -112,8 +112,44 @@ export interface MusicalTickParams {
 
 const DEFAULT_METER_ENTRIES: readonly MeterEntry[] = [{ tick: 0, numerator: 4, denominator: 4 }];
 
-/** Bars before each segment, per `meterEntries` array and ppqn. */
-const barsBeforeCache = new WeakMap<readonly MeterEntry[], Map<number, readonly number[]>>();
+/** The bars before each segment, per ppqn, for the entries as they were when counted. */
+interface BarCounts {
+  /** A copy of the entries the counts were made from. */
+  snapshot: readonly MeterEntry[];
+  byPpqn: Map<number, readonly number[]>;
+}
+
+/** Keyed by the `meterEntries` array, and checked against its values on every call. */
+const barCountsCache = new WeakMap<readonly MeterEntry[], BarCounts>();
+
+/** True when `entries` still holds the values of `snapshot` (an array changed in place does not). */
+function sameEntries(snapshot: readonly MeterEntry[], entries: readonly MeterEntry[]): boolean {
+  if (snapshot.length !== entries.length) return false;
+  for (let index = 0; index < entries.length; index++) {
+    const was = snapshot[index];
+    const now = entries[index];
+    if (
+      was.tick !== now.tick ||
+      was.numerator !== now.numerator ||
+      was.denominator !== now.denominator
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** The cache entry for `entries`, made again when its values changed since it was counted. */
+function barCountsFor(entries: readonly MeterEntry[]): BarCounts {
+  const known = barCountsCache.get(entries);
+  if (known && sameEntries(known.snapshot, entries)) return known;
+  const fresh: BarCounts = {
+    snapshot: entries.map(({ tick, numerator, denominator }) => ({ tick, numerator, denominator })),
+    byPpqn: new Map(),
+  };
+  barCountsCache.set(entries, fresh);
+  return fresh;
+}
 
 /** Whole bars of a segment; a partial bar at its end is not counted, as `ticksToBarBeat` counts. */
 function segmentBars(entries: readonly MeterEntry[], index: number, ppqn: number): number {
@@ -125,9 +161,13 @@ function segmentBars(entries: readonly MeterEntry[], index: number, ppqn: number
   return Number.isFinite(bars) && bars > 0 ? bars : 0;
 }
 
-/** The bars before each segment, computed once per `meterEntries` array and ppqn. */
+/**
+ * The bars before each segment, counted once per `meterEntries` array and ppqn
+ * while the array's values stay the same: checking them costs one comparison per
+ * entry, no ticks.
+ */
 function barsBeforeEachSegment(entries: readonly MeterEntry[], ppqn: number): readonly number[] {
-  const byPpqn = barsBeforeCache.get(entries) ?? new Map<number, readonly number[]>();
+  const { byPpqn } = barCountsFor(entries);
   const cached = byPpqn.get(ppqn);
   if (cached) return cached;
   const offsets: number[] = [0];
@@ -135,7 +175,6 @@ function barsBeforeEachSegment(entries: readonly MeterEntry[], ppqn: number): re
     offsets.push(offsets[index - 1] + segmentBars(entries, index - 1, ppqn));
   }
   byPpqn.set(ppqn, offsets);
-  barsBeforeCache.set(entries, byPpqn);
   return offsets;
 }
 
@@ -207,7 +246,8 @@ export function computeMusicalTicks(params: MusicalTickParams): MusicalTickData 
       barsBefore: barsBefore[index],
       hasNext: next !== undefined,
     };
-    ticks.push(...segmentTicks(segment, range));
+    // Appended one by one: a spread of a large segment overflows the call stack.
+    for (const tick of segmentTicks(segment, range)) ticks.push(tick);
   }
   return { ticks, pixelsPerQuarterNote: ppqn / ticksPerPixel };
 }
