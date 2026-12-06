@@ -4,7 +4,7 @@
  */
 
 /** Width of one label character in pixels at the default font size (11.2 px). */
-export const DEFAULT_LABEL_CHAR_WIDTH = 7;
+const DEFAULT_LABEL_CHAR_WIDTH = 7;
 
 /** Space added to a label's estimated width, in pixels. */
 const LABEL_PADDING = 8;

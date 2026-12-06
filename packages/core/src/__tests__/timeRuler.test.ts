@@ -112,6 +112,29 @@ describe('formatRulerTime', () => {
     expect(text).toMatch(/^\d+:\d\d:\d\d$/);
     expect(text).not.toContain('e');
   });
+
+  it('is empty for seconds that are not a finite number of 0 or more', () => {
+    expect(formatRulerTime(Infinity, 0)).toBe('');
+    expect(formatRulerTime(-Infinity, 0)).toBe('');
+    expect(formatRulerTime(NaN, 0)).toBe('');
+    expect(formatRulerTime(-2.5, 1)).toBe('');
+    expect(formatRulerTime(-0.001, 0)).toBe('');
+  });
+
+  it('is empty for digits that are not a whole number from 0 to 20', () => {
+    expect(formatRulerTime(1.5, 0.5)).toBe('');
+    expect(formatRulerTime(0, 400)).toBe('');
+    expect(formatRulerTime(0, 21)).toBe('');
+    expect(formatRulerTime(0, -1)).toBe('');
+    expect(formatRulerTime(0, NaN)).toBe('');
+    expect(formatRulerTime(0, Infinity)).toBe('');
+  });
+
+  it('formats the edges of its domain', () => {
+    expect(formatRulerTime(0, 0)).toBe('0:00');
+    expect(formatRulerTime(-0, 0)).toBe('0:00');
+    expect(formatRulerTime(0, 20)).toBe(`0:00.${'0'.repeat(20)}`);
+  });
 });
 
 describe('timeRulerSteps', () => {
@@ -141,10 +164,12 @@ describe('timeRulerSteps', () => {
     }
   });
 
-  it('keeps every minorMinor gap at 22 px or more at the threshold of its row', () => {
+  it('keeps every minorMinor gap at 22 px or more at its row threshold, 24 px on a day row', () => {
     for (const threshold of ROW_THRESHOLDS) {
       const steps = timeRulerSteps(threshold)!;
-      expect(seconds(steps.minorMinor) * threshold).toBeGreaterThanOrEqual(22 - 1e-9);
+      const isDayRow = threshold < 24 / 21600;
+      const minGap = isDayRow ? 24 : 22;
+      expect(seconds(steps.minorMinor) * threshold).toBeGreaterThanOrEqual(minGap - 1e-9);
     }
   });
 

@@ -61,6 +61,12 @@ const SECONDS_PER_HOUR = 3600;
 /** Smallest pixel gap of a day step below the last row of the table. */
 const MIN_DAY_STEP_PX = 24;
 
+/** Doublings of the day step tried below the last row. */
+const MAX_DAY_DOUBLINGS = 1024;
+
+/** Largest number of decimals {@link formatRulerTime} prints. */
+const MAX_DIGITS = 20;
+
 function step(num: number, den = 1): RulerStep {
   return { num, den };
 }
@@ -119,8 +125,7 @@ function isPositiveFinite(value: number): boolean {
 function dayRulerSteps(pixelsPerSecond: number): TimeRulerSteps | null {
   const dayPx = SECONDS_PER_DAY * pixelsPerSecond;
   let days = 1;
-  // Ends: `days` reaches Infinity after 1024 doublings, and Infinity * dayPx >= 24.
-  while (days * dayPx < MIN_DAY_STEP_PX) days *= 2;
+  for (let turn = 0; turn < MAX_DAY_DOUBLINGS && days * dayPx < MIN_DAY_STEP_PX; turn++) days *= 2;
   const majorSeconds = 4 * days * SECONDS_PER_DAY;
   if (!Number.isFinite(majorSeconds)) return null;
   return {
@@ -155,9 +160,19 @@ function pad2(value: number): string {
 /**
  * A ruler label: `m:ss` below an hour, `h:mm:ss` from an hour (hours keep counting
  * past a day), with `.` and `digits` decimals when `digits` is above 0. The time
- * is rounded to `digits` decimals first. `seconds` is a finite number of 0 or more.
+ * is rounded to `digits` decimals first. Returns `''` when `seconds` is not a
+ * finite number of 0 or more, or `digits` is not a whole number from 0 to 20.
  */
 export function formatRulerTime(seconds: number, digits: number): string {
+  if (
+    !Number.isFinite(seconds) ||
+    seconds < 0 ||
+    !Number.isInteger(digits) ||
+    digits < 0 ||
+    digits > MAX_DIGITS
+  ) {
+    return '';
+  }
   const scale = 10 ** digits;
   const units = Math.round(seconds * scale);
   if (units > Number.MAX_SAFE_INTEGER) {
