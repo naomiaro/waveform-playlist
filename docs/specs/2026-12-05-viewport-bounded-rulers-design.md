@@ -145,7 +145,7 @@ label and the zoom.** A label's width is estimated from its own text: a characte
   `k` gaps away.
 - **Minor labels** (beats; minor time ticks) are drawn only when their own text
   and the text of the labelled tick before them each fit in one minor gap; the
-  tick stays either way. A major label is never skipped in favour of a minor. Decided (maintainer, 2026-12-05): a minor time label that does not fit is left out, rather than switching to a coarser row, so tick spacing and the snap step never depend on label text; at the review's estimate this drops the minor labels past 1:00:00 of a 2 h timeline at the 0.01 s row (85 px labels, 76 px apart) and the 0.1 s row (78 px, 72 px), and on longer timelines at the 1 s, 1 min and 1 h rows.
+  tick stays either way. A major label is never skipped in favour of a minor. Decided (maintainer, 2026-12-05): a minor time label that does not fit is left out, rather than switching to a coarser row, so tick spacing and the snap step never depend on label text; at the review's estimate this drops the minor labels past 1:00:00 of a 2 h timeline at the 0.01 s row (`1:00:00.01`, 78 px by the estimate, 76 px apart; at the 0.1 s row `1:00:00.1` is 71 px and still fits its 72 px gap), and on longer timelines at the 1 s, 1 min and 1 h rows.
 - Neither depends on where a range starts or on the timeline's length: a walk
   that drops labels relative to the last one drawn gives different labels per
   chunk, and a `k` taken from the end time thins the whole ruler for a far end
