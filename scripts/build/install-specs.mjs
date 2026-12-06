@@ -2,11 +2,13 @@
 // reader to install, `name@range` (#884). A plain `npm install <name>`
 // installs `latest`, which can fail the peer range of a `next` package, or (for
 // a `workspace:^` peer) be a newer major than a stable package accepts. The
-// range is the one the PUBLISHED manifest has, except where that range is
-// open-ended (hand-written `>=` floors on a package under packages/, which
-// would admit a later breaking release): there, when the floors admit it, it
-// is a caret on the peer's version in the same manifests, the version the
-// package was built with.
+// range is the one the PUBLISHED manifest has, except for a hand-written range
+// on a package under packages/ (sets `>=floor <ceiling`, scripts/release/ranges.mjs):
+// there, when the version is in one of the range's sets and a caret on it
+// stops at or before that set's ceiling, it is a caret on the peer's version in
+// the same manifests, the version the package was built with. While `dev` is in
+// pre mode the floors stay on stable versions, so the caret is the narrower
+// and the truer of the two: it names the version the code was built against.
 //
 // The ranges are read at build time and handed to the bundler as a define
 // (`__INSTALL_SPECS__`), so each build names the versions of its own
@@ -15,6 +17,14 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  caretCeiling,
+  compareVersions,
+  formatVersion,
+  parseVersion,
+  readRange,
+  satisfies,
+} from '../release/ranges.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const packagesDir = join(repoRoot, 'packages');
@@ -65,79 +75,45 @@ export function publishedRange(range, workspaceVersion, name = 'a peer') {
   return rest;
 }
 
-const FLOOR = /^>=\s*(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
-
-function parseVersion(version) {
-  const match = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(version);
-  return match && { core: match.slice(1, 4).map(Number), pre: match[4] ? match[4].split('.') : [] };
-}
-
-function compareIdentifiers(a, b) {
-  const numeric = (id) => /^\d+$/.test(id);
-  if (numeric(a) && numeric(b)) return Number(a) - Number(b);
-  if (numeric(a) !== numeric(b)) return numeric(a) ? -1 : 1;
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
-/** semver precedence of two parsed versions. */
-function compareVersions(a, b) {
-  for (let i = 0; i < 3; i++) if (a.core[i] !== b.core[i]) return a.core[i] - b.core[i];
-  if (!a.pre.length || !b.pre.length) return b.pre.length - a.pre.length;
-  for (let i = 0; i < Math.min(a.pre.length, b.pre.length); i++) {
-    const order = compareIdentifiers(a.pre[i], b.pre[i]);
-    if (order !== 0) return order;
-  }
-  return a.pre.length - b.pre.length;
-}
-
 /**
- * Whether `version` satisfies `range` when the range is one or more `>=`
- * floors joined by `||`, with npm's rule that a prerelease matches only a floor
- * with a prerelease on the same major.minor.patch. `undefined` for a range of
- * another shape, or a version that does not parse. Two differences from npm's
- * semver, for inputs no manifest here has: a `>=0.0.0` part, which semver reads
- * as `*` (admitting no prerelease), is read as a floor; and versions semver
- * rejects (a leading zero, an empty identifier) are accepted.
- */
-export function satisfiesFloors(version, range) {
-  const parsed = parseVersion(version);
-  const floors = range.split('||').map((part) => FLOOR.exec(part.trim()));
-  if (!parsed || floors.some((floor) => floor === null)) return undefined;
-  return floors.some((match) => {
-    const floor = { core: match.slice(1, 4).map(Number), pre: match[4] ? match[4].split('.') : [] };
-    const sameCore = floor.core.every((n, i) => n === parsed.core[i]);
-    if (parsed.pre.length && !(floor.pre.length && sameCore)) return false;
-    return compareVersions(parsed, floor) >= 0;
-  });
-}
-
-/**
- * The range a hint names for a peer: the published range, except a range of
- * `>=` floors on a package under packages/, which becomes a caret on that
- * package's version when the version satisfies it. The caret then lies inside
- * the range: every version it admits is at or above the version, below the
- * next breaking release, and the prereleases it admits are on the version's
- * own major.minor.patch, only when the version is itself a prerelease, so the
- * floor that admitted the version admits them too. Otherwise the range is
- * kept, with a warning in the
- * build log: a version the floors do not admit yet (a floor raised before the
- * peer's version step), or a range of another shape. The hint is then still
- * inside the peer range, only as open as the range.
+ * The range a hint names for a peer: the published range, except a
+ * hand-written range on a package under packages/, which becomes a caret on
+ * that package's version when the version is in one of the range's sets and
+ * the caret stops at or before that set's upper end. The caret then lies
+ * inside the range: it admits nothing below the version, nothing past the set's
+ * ceiling, and prereleases only on the version's own major.minor.patch, only
+ * when the version is itself a prerelease, which the set that admitted the
+ * version admits too. Otherwise the range is kept, with a warning in the build
+ * log: a version outside the range (a floor raised before the peer's version
+ * step, a peer versioned past the upper end), a caret that would pass the upper
+ * end, or a range of another shape. The hint is then still inside the peer
+ * range, only as open as the range.
  */
 export function hintRange(range, workspaceVersion, name) {
   const published = publishedRange(range, workspaceVersion, name);
   if (range.startsWith('workspace:') || workspaceVersion === undefined) return published;
-  const admitted = satisfiesFloors(workspaceVersion, range);
-  if (admitted) return `^${workspaceVersion}`;
-  const reason =
-    admitted === undefined
-      ? 'that is not a range of >= floors this script reads'
-      : `the version in the manifests, ${workspaceVersion}, is below it`;
+  const reason = caretRefusal(range, workspaceVersion);
+  if (reason === null) return `^${workspaceVersion}`;
   console.warn(
     `install-specs: the install hint for ${name} names the peer range "${range}" as it is: ${reason}`
   );
   return published;
 }
+
+/** Why a caret on `version` is not named for `range`, or null when it is. */
+function caretRefusal(range, version) {
+  const sets = readRange(range);
+  const parsed = parseVersion(version);
+  if (!sets || !parsed) return 'that is not a range of >=floor <ceiling sets this script reads';
+  if (!satisfies(version, range)) return `the version in the manifests, ${version}, is outside it`;
+  const ceiling = caretCeiling(parsed);
+  const fits = sets.some(
+    (set) => satisfies(version, rangeOf(set)) && compareVersions(ceiling, set.ceiling) <= 0
+  );
+  return fits ? null : `a caret on ${version} would pass the upper end of the set it is in`;
+}
+
+const rangeOf = ({ floor, ceiling }) => `>=${formatVersion(floor)} <${formatVersion(ceiling)}`;
 
 /**
  * `{ name: "name@range" }` for every peer of `packages/<dir>` (see hintRange), plus each name

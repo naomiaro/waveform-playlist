@@ -1,12 +1,11 @@
 /**
  * The `npm install` command an error message gives for a missing optional
  * package (#884). A bare name installs npm `latest`, which can fail the peer
- * range of this build (a `next` prerelease), and dawcore's peer ranges are
- * `>=` floors, which also admit a later breaking release. So each name carries
- * a caret on the version this build was made with, which lies inside dawcore's
- * peer range; where the floor does not admit that version yet, the peer range
- * itself (see `hintRange` in the script below). playout, which is no peer, gets
- * a caret too.
+ * range of this build (a `next` prerelease). So each name carries a caret on
+ * the version this build was made with, which lies inside dawcore's peer range;
+ * where the range does not admit that version, or the caret would pass the
+ * range's upper end, the peer range itself (see `hintRange` in the script
+ * below). playout, which is no peer, gets a caret too.
  *
  * The ranges are written in at build time (`__INSTALL_SPECS__`, from
  * `scripts/build/install-specs.mjs` through `tsup.config.ts`). Code compiled

@@ -12,8 +12,46 @@
 //     package's first version (it has no trusted publisher yet), and the
 //     packages after it would wait behind the failure
 //
+// With `--stable`, run instead at a stable release, after `pre exit`, the
+// version run and the hand-written ranges set to their stable form ("From dev
+// to main" in the release skill). It then fails when:
+//
+//   - a package got a prerelease version, or a `@dawcore/*` package left 0.0.x
+//   - a hand-written range is not one set `>=floor <ceiling-0` on stable
+//     versions, or does not admit the version of the peer released beside it
+//   - a hand-written range differs from the last stable release (origin/main)
+//     in a manifest whose version did not change: the range would never be
+//     published (scripts/release/ranges.mjs, stableRangeProblems)
+//
 // Prints one line per bumped package, `name@version`, for the commit message.
-import { isOnRegistry, isPrerelease, readManifestAt, readPublicPackages } from './workspace.mjs';
+import { execFileSync } from 'node:child_process';
+import { stableRangeProblems } from './ranges.mjs';
+import {
+  isOnRegistry,
+  isPrerelease,
+  readManifestAt,
+  readPublicPackages,
+  repoRoot,
+} from './workspace.mjs';
+
+const STABLE = process.argv.includes('--stable');
+const LAST_STABLE = 'origin/main';
+
+// Without the last stable release every package reads as new, and the check
+// of a widened range in an unversioned manifest finds nothing.
+if (STABLE) {
+  try {
+    execFileSync('git', ['rev-parse', '--verify', '--quiet', `${LAST_STABLE}^{commit}`], {
+      cwd: repoRoot,
+      stdio: 'ignore',
+    });
+  } catch {
+    console.error(
+      `${LAST_STABLE} does not resolve: run \`git fetch origin main\`, then this check again.`
+    );
+    process.exit(1);
+  }
+}
 
 const RANGE_FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'];
 
@@ -27,14 +65,22 @@ for (const { name, dir, manifest } of packages) {
 
   if (manifest.version !== before.version) {
     bumped.push(`${name}@${manifest.version}`);
-    if (!isPrerelease(manifest.version)) {
+    if (STABLE && manifest.version.includes('-')) {
+      problems.push(
+        `${name}: ${before.version} -> ${manifest.version} is a prerelease (is pre mode exited?)`
+      );
+    }
+    if (!STABLE && !isPrerelease(manifest.version)) {
       problems.push(
         `${name}: ${before.version} -> ${manifest.version} is not a -next.N prerelease`
       );
     }
     if (name.startsWith('@dawcore/') && !manifest.version.startsWith('0.0.')) {
       problems.push(
-        `${name}: ${before.version} -> ${manifest.version} leaves 0.0.x (a peer range did not admit a prerelease)`
+        `${name}: ${before.version} -> ${manifest.version} leaves 0.0.x` +
+          (STABLE
+            ? ' (`@dawcore/*` only ever gets a patch)'
+            : ' (a peer range did not admit a prerelease)')
       );
     }
   }
@@ -42,13 +88,15 @@ for (const { name, dir, manifest } of packages) {
   // Asked for every package the publish step would take, bumped by this run
   // or not: a package the merged pull request added is at HEAD already, and
   // may arrive with a prerelease version and no changeset.
-  if (isPrerelease(manifest.version) && !(await isOnRegistry(name))) {
+  if (!STABLE && isPrerelease(manifest.version) && !(await isOnRegistry(name))) {
     problems.push(
       `${name}: npm has no package of this name. Publish its first version by hand, give it a trusted publisher entry, then merge it`
     );
   }
 
-  for (const field of RANGE_FIELDS) {
+  // At a stable release the ranges are rewritten by hand, on purpose; they
+  // are checked against the last stable release below.
+  for (const field of STABLE ? [] : RANGE_FIELDS) {
     const rangesBefore = before[field] ?? {};
     const rangesNow = manifest[field] ?? {};
     for (const dep of new Set([...Object.keys(rangesBefore), ...Object.keys(rangesNow)])) {
@@ -61,13 +109,27 @@ for (const { name, dir, manifest } of packages) {
   }
 }
 
+if (STABLE) {
+  problems.push(
+    ...stableRangeProblems(packages, (name) => {
+      const pkg = packages.find((entry) => entry.name === name);
+      return readManifestAt(LAST_STABLE, pkg.dir);
+    })
+  );
+}
+
 if (problems.length > 0) {
-  console.error('The version run is not publishable as a prerelease:\n');
+  console.error(
+    `The version run is not publishable as ${STABLE ? 'a stable release' : 'a prerelease'}:\n`
+  );
   for (const problem of problems) console.error(`  - ${problem}`);
   console.error(
-    '\nFor a rewritten range: restore the tree, give the range an alternative for the\n' +
-      'package\'s next version (.claude/skills/release/SKILL.md, "Prereleases"), and run\n' +
-      'the version step again.'
+    STABLE
+      ? '\nFix each range as the line says (.claude/skills/release/SKILL.md, "From dev to main"),\n' +
+          'or add the changeset it names, restore the tree and run the version step again.'
+      : "\nFor a rewritten range: restore the tree, give the range a set for the package's\n" +
+          'next version (.claude/skills/release/SKILL.md, "Prereleases"), and run the version\n' +
+          'step again.'
   );
   process.exit(1);
 }
