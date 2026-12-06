@@ -118,6 +118,33 @@ with `digits` places below a second (`12.5`), `m:ss`, `h:mm:ss` from an hour,
 - Our labels change: `599:59` becomes `9:59:59`, and labels appear on the minor
   tier.
 
+### Drawing: Audacity 4's layout, colours from variables
+
+**Decided (maintainer, 2026-12-05): mostly as Audacity 4 draws, but every tier's
+colour is a variable whose default is the base colour at an opacity, so a page
+can set solid colours for sharper contrast.** From Audacity's `timelineruler.cpp`:
+
+- Ticks from the bottom: major full height, minor a quarter, minorMinor an
+  eighth; a one-pixel line across the middle of the ruler.
+- Labels 2 px right of their tick, in the upper half; a major label bold.
+- Both editors draw this, for beats and time alike (today dawcore centres beat
+  labels and uses 60 / 35 / 15 % heights; React uses full / half / fifth).
+
+Colours, each editor through its existing mechanism (dawcore CSS custom
+properties, React theme keys, optional with the fallback in the component):
+
+| Tier                                       | dawcore                         | React                 | Default                  |
+| ------------------------------------------ | ------------------------------- | --------------------- | ------------------------ |
+| major ticks, the middle line, major labels | `--daw-ruler-color` (exists)    | `timeColor` (exists)  | as now                   |
+| minor and minorMinor ticks                 | `--daw-ruler-minor-tick-color`  | `timeMinorTickColor`  | the major colour at 60 % |
+| minor labels                               | `--daw-ruler-minor-label-color` | `timeMinorLabelColor` | the major colour at 75 % |
+
+Audacity draws minor ticks at 50 %. Computed by script against each default
+background (composited, not measured on screen), 50 % gives 2.68:1 in dawcore
+(`#c49a6c` on `#0f0f1a`), under the 3:1 of WCAG 1.4.11; 60 % gives 3.36 (dawcore),
+4.47 (React dark), 5.74 (React light). Minor labels at 75 %: 4.62, 6.3, 10.37,
+over 4.5:1 (1.4.3). The PR measures the rendered pixels (skill `accessibility`).
+
 ## Each editor
 
 **React (ui-components):** `SmartScale` reads the visible chunks
