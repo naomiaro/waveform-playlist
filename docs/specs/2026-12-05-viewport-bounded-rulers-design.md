@@ -98,6 +98,26 @@ visible range (from 100 px left of the view to its right edge), the rule this
 design sets. The thresholds are written in pixels per beat, so a meter change
 keeps them per segment.
 
+### The time ruler: Audacity 4's model too
+
+**Decided (maintainer, 2026-12-05): the time ruler follows Audacity 4 as well**
+(`src/projectscene/view/timeline/timeformat.cpp`, same commit; read, not run).
+Its table maps pixels per second (`sampleRate / samplesPerPixel`) to
+`{ major, minor, minorMinor, digits }`, from 5 µs ticks to 6 h ticks, the
+smallest gap always 22 to 38 px. Labels on major and minor ticks: decimal seconds
+with `digits` places below a second (`12.5`), `m:ss`, `h:mm:ss` from an hour,
+`m:00` / `h:mm:00` when the minor step is a minute / an hour.
+
+- Core's table replaces `getScaleInfo`'s (`{ marker, bigStep, smallStep }` in
+  ms): a new name and shape, in seconds (upgrade entry). React's "timescale"
+  snap (`ClipInteractionProvider`) snaps to the new `minorMinor`.
+- #722's exactness is kept with steps below a millisecond: each step is a
+  rational number of seconds `n / d` (5 µs = 1/200000, 15 min = 900/1), tick `k`
+  is at `Math.floor((k * n * sampleRate) / (d * samplesPerPixel))`, exact while
+  `k * n * sampleRate` is below 2^53.
+- Our labels change: `599:59` becomes `9:59:59`, and labels appear on the minor
+  tier.
+
 ## Each editor
 
 **React (ui-components):** `SmartScale` reads the visible chunks
