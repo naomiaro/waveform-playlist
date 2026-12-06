@@ -103,6 +103,15 @@ describe('visibleChunkRange', () => {
   });
 });
 
+describe('getVisibleChunkIndices at huge widths', () => {
+  it('ends, with a handful of entries, past 2^53', () => {
+    const t0 = performance.now();
+    const indices = getVisibleChunkIndices(1e300, 1000, 5e299, 5e299 + 3000);
+    expect(performance.now() - t0).toBeLessThan(50);
+    expect(indices.length).toBeLessThanOrEqual(5);
+  });
+});
+
 describe('initialVisibleRange', () => {
   it('spans the window plus the overscan on the right', () => {
     expect(initialVisibleRange(1000)).toEqual({ visibleStart: 0, visibleEnd: 2500 });

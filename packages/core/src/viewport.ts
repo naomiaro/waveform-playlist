@@ -85,7 +85,12 @@ export function visibleChunkRange(
   return first <= last ? { first, last } : null;
 }
 
-/** The indices `first..last` of {@link visibleChunkRange}, or an empty array. */
+/**
+ * The indices `first..last` of {@link visibleChunkRange}, or an empty array.
+ * The array has one entry per visible chunk, so a huge finite visible range
+ * allocates a large array; the range is the caller's. Past 2^53 the values
+ * are unspecified, but the call ends.
+ */
 export function getVisibleChunkIndices(
   totalWidth: number,
   chunkWidth: number,
@@ -95,7 +100,13 @@ export function getVisibleChunkIndices(
 ): number[] {
   const range = visibleChunkRange(totalWidth, chunkWidth, visibleStart, visibleEnd, originX);
   if (!range) return [];
+  // Counted loop: above 2^53 `i++` would not change `i`. The count is bounded by
+  // the visible span in chunks, since floor and ceil can land far apart there.
+  const count = Math.min(
+    range.last - range.first,
+    Math.ceil((visibleEnd - visibleStart) / chunkWidth) + 1
+  );
   const indices: number[] = [];
-  for (let i = range.first; i <= range.last; i++) indices.push(i);
+  for (let k = 0; k <= count; k++) indices.push(range.first + k);
   return indices;
 }
