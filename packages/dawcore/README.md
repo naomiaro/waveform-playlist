@@ -162,7 +162,7 @@ await editor.addTrack({
 });
 ```
 
-This expands to a MIDI track, `<daw-track kind="midi">`, containing a `<daw-clip>` whose `midiNotes` JS property is set to the notes array. A MIDI track holds MIDI clips only and is drawn as a piano roll; an audio track (the default, `kind="audio"`) holds audio clips only. A clip of the other kind is not added and is reported with `daw-clip-error`. Equivalent declarative form:
+This adds a MIDI track with one clip holding the notes, as a `<daw-track kind="midi">` with a `<daw-clip>` whose `midiNotes` JS property is set to the notes array declares one (no element is created). A MIDI track holds MIDI clips only and is drawn as a piano roll; an audio track (the default, `kind="audio"`) holds audio clips only. A clip of the other kind is not added and is reported with `daw-clip-error`. Equivalent declarative form:
 
 ```html
 <daw-track kind="midi" name="Lead">
@@ -659,7 +659,63 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Changes to `@dawcore/components` a page can observe, made by #726, #1064, #851, #960, #1093, #1066, #1065, #1080 (which adds an attribute and breaks nothing), #823, #1072, #1050, #983, #980, #966, #484 and #971 so far, each with what to search for and what to write instead. The rest of the breaking changes since the last stable release are tracked in [issue #969](https://github.com/naomiaro/waveform-playlist/issues/969) and will be described in the release notes on GitHub. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+Changes to `@dawcore/components` a page can observe between the last stable release (0.0.38) and this one, each with what to search for and what to write instead. Do the renames of the first entry before the others (the rest of this section uses the new names), then install the new peers. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+
+### Rename first: event fields, recording options, effect types and the engine class
+
+| In 0.0.38                                                                                                                                                                   | Now                                                                                                                                                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `daw-clip-move` and `daw-clip-trim`: `detail.deltaSamples` (samples at the editor's sample rate)                                                                            | `detail.delta`, in seconds                                                                                                                                                       |
+| `daw-recording-complete`: `detail.startSample` (samples at the editor's sample rate), `detail.durationSamples` and `detail.offsetSamples` (samples of `detail.audioBuffer`) | `detail.start`, `detail.duration`, `detail.offset`, in seconds                                                                                                                   |
+| `editor.startRecording(stream, { startSample })` (samples at the editor's sample rate)                                                                                      | `editor.startRecording(stream, { start })`, in seconds                                                                                                                           |
+| `EffectDefinition`, `EffectInstance` (types of `@dawcore/components`)                                                                                                       | `NativeEffectDefinition`, `NativeEffectInstance` of `@waveform-playlist/core` (see [the effect registry entry](#the-effect-registry-is-imported-from-waveform-playlistcore-679)) |
+| `PlaylistEngine`, `PlaylistEngineOptions` of `@waveform-playlist/engine` (the type of `editor.engine` and of what `editor.ready()` resolves to)                             | `EditorEngine`, `EditorEngineOptions`                                                                                                                                            |
+
+The first three are not only renamed: the old fields held sample counts, the new ones hold seconds. Where your code divided by a sample rate, drop the division; where it multiplied seconds into samples to pass `startSample`, pass the seconds. `daw-clip-move`'s `delta` is the move that was applied; `deltaSamples` was the move requested, which a neighbouring clip could cut short.
+
+**Find:**
+
+```bash
+grep -rnwE "deltaSamples|startSample|durationSamples|offsetSamples|EffectDefinition|EffectInstance|PlaylistEngine|PlaylistEngineOptions" src
+```
+
+(and keep the hits on these events, on the options of `startRecording`, and in imports from `@dawcore/components` or `@waveform-playlist/engine`.)
+
+**Replace with:**
+
+```javascript
+// Before
+editor.addEventListener('daw-clip-move', (e) => {
+  const seconds = e.detail.deltaSamples / editor.sampleRate;
+  log(e.detail.clipId, seconds);
+});
+await editor.startRecording(stream, { startSample: Math.round(2.5 * editor.sampleRate) });
+
+// After
+editor.addEventListener('daw-clip-move', (e) => {
+  log(e.detail.clipId, e.detail.delta);
+});
+await editor.startRecording(stream, { start: 2.5 });
+```
+
+### Install the new peers: `@waveform-playlist/core` 13, `@waveform-playlist/engine` 14, `@dawcore/transport` 0.0.16
+
+`@dawcore/components` peered on `@waveform-playlist/core` 12, `@waveform-playlist/engine` 13.5 and `@dawcore/transport` 0.0.13. It now needs core 13, engine 14 and, for the native adapter, transport 0.0.16 or later: it imports what only these have (the arrangement of engine 14, the clip-time grid, the shared effect registry and key bindings of core 13, the pre-fader effects hook of transport 0.0.16). On the Tone.js adapter, track effects need `@waveform-playlist/playout` 13 or later (see [the pre-fader entry](#track-effects-are-pre-fader-inserts-and-a-track-keeps-the-pan-law-of-its-first-audio-668-684)).
+
+Engine 14 has breaking changes of its own, which a page that calls `editor.engine` directly meets: they are listed in the React upgrade guide, ["`EditorEngine`: the arrangement owns the tracks, the mix and the undo history"](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#editorengine-the-arrangement-owns-the-tracks-the-mix-and-the-undo-history). The editor's own methods (`editor.updateTrack()`, `editor.undo()`, `editor.arrangement`) are the way to change what it plays.
+
+**Find:**
+
+```bash
+grep -nE '"@waveform-playlist/(core|engine|playout)"|"@dawcore/transport"' package.json
+grep -rnE "\.engine\??\." src
+```
+
+**Replace with:** those versions in `package.json`:
+
+```bash
+npm install @dawcore/components @waveform-playlist/core@13 @waveform-playlist/engine@14 @dawcore/transport
+```
 
 ### Play and Pause are one button, `<daw-play-pause-button>`; unavailable controls use `aria-disabled` (#726)
 
@@ -704,14 +760,14 @@ daw-record-button:state(unavailable)::part(button) { opacity: 0.4; }
 
 A script that read an inner control's `disabled` reads `getAttribute('aria-disabled') === 'true'`, or the host's `matches(':state(unavailable)')`.
 
-### `editor.reextractClipPeaks` is removed (#1064)
+### `editor.reextractClipPeaks` and `editor.resolveAudioContextSampleRate` are removed (#1064, #848)
 
-`<daw-editor>` no longer has a `reextractClipPeaks` method. No documentation ever named it: it served the editor's own trim drag, which still redraws the waveform as before. Nothing replaces it.
+`<daw-editor>` no longer has a `reextractClipPeaks` or a `resolveAudioContextSampleRate` method. No documentation ever named them: they served the editor's own trim drag and its recording, which work as before. Nothing replaces them.
 
 **Find:**
 
 ```bash
-grep -rn "reextractClipPeaks" src
+grep -rnE "reextractClipPeaks|resolveAudioContextSampleRate" src
 ```
 
 **Replace with:** remove the call.
@@ -726,10 +782,10 @@ grep -rn "reextractClipPeaks" src
 - The timeline is drawn past the audio: one to two visible widths past the further of the visible right edge and the playhead, in steps of one visible width, and in temporal mode at least to the end of the furthest annotation. It grows only beyond the visible right edge, so scrolling right always finds more timeline. Before, it ended with the audio and the annotations, or filled the visible width with `fill-viewport`.
 - Annotation boundary edits (a drag, the boundary keys, `moveStartBoundary` and `moveEndBoundary`) have no end. Before, they stopped at the end of the audio unless `indefinite-playback` was set.
 
-**Find:** the attributes and properties, and `daw-stop` listeners that wait for the end of the audio:
+**Find:** the attributes and properties, `daw-stop` listeners that wait for the end of the audio, and plays that rely on stopping there:
 
 ```bash
-grep -rnE --exclude-dir=node_modules "indefinite-playback|fill-viewport|indefinitePlayback|fillViewport|daw-stop" .
+grep -rnE --exclude-dir=node_modules "indefinite-playback|fill-viewport|indefinitePlayback|fillViewport|daw-stop|\.play\(" .
 ```
 
 **Replace with:** remove the attributes. A page that wants playback to end with its audio plays a range, which stops at its end and returns the cursor to `start`, as the removed stop did:
@@ -766,12 +822,12 @@ annEl.end = 5;
 
 ### A change that would run an audio `<daw-clip>` past its audio is refused (#1093)
 
-A change to a loaded audio `<daw-clip>` whose `offset + duration` would run past the end of its audio (its `offset` or `duration` set, from code or by the attribute) used to be taken, and the clip played silence past its audio. Now it changes nothing and is reported with `daw-clip-error` (a `RangeError` whose message names the source's length and both numbers), as a change at the clip-time limit is. A MIDI clip is not affected: its source now spans its window (`offset + duration`) as well as its notes and at least 1 s, so such a change is taken as before. An audio clip declared with a `duration` past its audio is still cut to the audio when it loads, with a console warning.
+A change to a loaded audio `<daw-clip>` whose `offset + duration` would run past the end of its audio (its `offset` or `duration` set, from code or by the attribute) used to be taken, and the clip played silence past its audio. Now it changes nothing and is reported with `daw-clip-error` (a `RangeError` whose message names the source's length and both numbers), as a change at the clip-time limit is. A MIDI clip is not affected: its source now spans its window (`offset + duration`) as well as its notes and at least 1 s, so such a change is taken as before. An audio clip declared with a `duration` past its audio is cut to the audio when it loads, with a console warning (in 0.0.38 it was drawn and played to the declared length, silent past the audio).
 
 **Find:** code that sets `offset` or `duration` on an audio `<daw-clip>` (a property, the attribute, a template binding) or passes them to `editor.updateClip()`:
 
 ```bash
-grep -rnE --exclude-dir=node_modules "\.(offset|duration)\s*[-+*/]?=|setAttribute\(['\"](offset|duration)|(offset|duration)=\\$\{|\.updateClip\(" .
+grep -rnE --exclude-dir=node_modules "\.(offset|duration)\s*[-+*/]?=([^=]|$)|setAttribute\(['\"](offset|duration)|(offset|duration)=\\$\{|\.updateClip\(" .
 ```
 
 **Replace with:** keep `offset + duration` within the audio, and listen for `daw-clip-error` to hear of a refused change.
@@ -783,7 +839,7 @@ A clip's start, its offset, its end (start + duration) and its end in the source
 **Find:** times you compute (positions from a timecode, offsets into long recordings) and `bpm` values you set from input. A real project does not reach the limit; a unit mix-up does (milliseconds passed as seconds reach it after about 1.2 hours).
 
 ```bash
-grep -rnE "daw-clip-error|\.bpm\s*=|setAttribute\(['\"]bpm" src
+grep -rnE "daw-clip-error|\.bpm\s*=([^=]|$)|setAttribute\(['\"]bpm" src
 ```
 
 **Replace with:** nothing has to change. The message of the error on `daw-clip-error` names the time and the limit (`… must be less than 4194304 seconds (2^22, about 48 days), got …`).
@@ -813,7 +869,7 @@ A modifier a binding left unset used to match any state. The presets of `<daw-ke
 **Find:** bindings that name no modifier and were meant to run with one held; custom shortcuts on a preset's key or on an annotation key.
 
 ```bash
-grep -rnE "customShortcuts|playbackShortcuts|splittingShortcuts|undoShortcuts|annotationShortcuts|ShortcutMap|DEFAULT_ANNOTATION_SHORTCUTS" src
+grep -rnE "customShortcuts|playbackShortcuts|splittingShortcuts|undoShortcuts|annotationShortcuts|ShortcutMap|KeyBinding|DEFAULT_ANNOTATION_SHORTCUTS" src
 ```
 
 **Replace with:** one binding per combination. A remap takes one binding per action, so a second combination for a preset's action goes in `customShortcuts`. An `undoShortcuts` remap that names neither Ctrl nor Cmd still runs with either, and now with nothing else held (not with Alt, not with both).
@@ -822,7 +878,7 @@ While the editor is playing, the Stop key of `<daw-keyboard-shortcuts playback>`
 
 A remap that puts two actions on one key runs one, the first in this order (custom shortcuts, Stop while playing, an annotation key, playback, splitting, undo); React's `<KeyboardShortcuts>` now uses the same order. When the first annotation action on a key does not apply (a boundary key on a track that is not `editable`), the track leaves the key to the presets and tries no second annotation action.
 
-The types `PlaybackShortcutMap`, `SplittingShortcutMap` and `UndoShortcutMap` are exported from `@waveform-playlist/core` and no longer from `@dawcore/components` (React's `<KeyboardShortcuts>` takes the same maps): change the import. `DEFAULT_ANNOTATION_SHORTCUTS` (`@waveform-playlist/core`) is frozen and typed read-only: code that changed it in place no longer changes it: an assignment throws in strict code (every module) and is silently ignored in a classic script; `push` and the like throw in both. Pass `annotationShortcuts` instead.
+The types `KeyBinding`, `PlaybackShortcutMap`, `SplittingShortcutMap` and `UndoShortcutMap` are exported from `@waveform-playlist/core` and no longer from `@dawcore/components` (`KeyBinding` was the same type declared twice, #807; React's `<KeyboardShortcuts>` takes the same maps): change the import. `DEFAULT_ANNOTATION_SHORTCUTS` (`@waveform-playlist/core`) is frozen and typed read-only: code that changed it in place no longer changes it: an assignment throws in strict code (every module) and is silently ignored in a classic script; `push` and the like throw in both. Pass `annotationShortcuts` instead.
 
 A character your layout types with Option or AltGr: where such a key press reports Alt as held (Option on a Mac; AltGr is reported by Windows browsers as Ctrl and Alt), a binding that names no Alt does not match it; where it reports neither, the key matches as before. On a German layout those characters include `[`, `]`, `{` and `}`: remap those four with `annotationShortcuts`. Layout-independent bindings are [issue #730](https://github.com/naomiaro/waveform-playlist/issues/730). (The matcher was run with such events; no real layout or platform was.)
 
@@ -936,7 +992,7 @@ The refused attributes (the last three rows) take only text that is all a number
 **Find:** every use of these attributes (in markup and `setAttribute`), to check its value against the table, and code that tests one of these properties for `NaN`, `null` or finiteness, sets one (a value that may be `undefined` is now refused), or calls these methods:
 
 ```bash
-grep -rnE "(^|[[:space:]<])(wave-height|bar-width|bar-gap|clip-header-height|samples-per-pixel|ticks-per-pixel|playback-rate|fade-in|fade-out|volume|pan|start|end|duration|offset|gain|bpm|ppqn|start-tick|end-tick|midi-channel|midi-program)=|setAttribute\\(['\"\`](wave-height|bar-width|bar-gap|clip-header-height|samples-per-pixel|ticks-per-pixel|playback-rate|fade-in|fade-out|volume|pan|start|end|duration|offset|gain|bpm|ppqn|start-tick|end-tick|midi-channel|midi-program)['\"\`]" src
+grep -rnE "(^|[[:space:]<])(wave-height|bar-width|bar-gap|clip-header-height|samples-per-pixel|ticks-per-pixel|playback-rate|fade-in|fade-out|volume|pan|start|end|duration|offset|gain|bpm|ppqn|start-tick|end-tick|midi-channel|midi-program)=|(set|remove)Attribute\\(['\"\`](wave-height|bar-width|bar-gap|clip-header-height|samples-per-pixel|ticks-per-pixel|playback-rate|fade-in|fade-out|volume|pan|start|end|duration|offset|gain|bpm|ppqn|start-tick|end-tick|midi-channel|midi-program)['\"\`]" src
 grep -rnE '(isNaN|isFinite)\([^)]*\.(waveHeight|barWidth|barGap|clipHeaderHeight|fadeIn|fadeOut|volume|pan|start|duration|offset|gain)[^A-Za-z]|\.(waveHeight|barWidth|barGap|clipHeaderHeight|fadeIn|fadeOut|volume|pan|start|duration|offset|gain) *[!=]==? *(null|undefined)|(null|undefined) *[!=]==? *[A-Za-z_$.]*\.(waveHeight|barWidth|barGap|clipHeaderHeight|fadeIn|fadeOut|volume|pan|start|duration|offset|gain)[^A-Za-z]|\.(waveHeight|barWidth|barGap|clipHeaderHeight|fadeIn|fadeOut|volume|pan|start|duration|offset|gain|bpm|ppqn|startTick|endTick|midiChannel|midiProgram) *= *([^=]|$)|Object\.assign\(|\.(addTrack|updateTrack|addClip|updateClip)\(' src
 ```
 
@@ -955,6 +1011,82 @@ clipEl.removeAttribute('gain');
 clipEl.gain; // null
 // After
 clipEl.gain; // 1, the default (on a clip in the arrangement, a request for gain 1)
+```
+
+### The elements no longer write their default attributes; `time-format` is the starting format (#976)
+
+In 0.0.38 some elements wrote attributes onto the page's markup when they connected or changed. Now the markup stays as the page wrote it, as for the native form controls:
+
+- `<daw-annotation-track>` no longer writes `box-label="text"` or `name=""`, `<daw-annotation>` no longer writes `start="0"` or `end="0"`, and `<daw-annotation-list>` no longer writes `time-display="time"` when the page gave none. Removing one of these attributes goes back to its default (it set the property to `null`; on `<daw-annotation>` that was refused with a warning).
+- A value an element refuses keeps the page's text: `<daw-annotation start="abc">` keeps `start="abc"` and `start` reads 0 (the attribute was rewritten to `start="0"`).
+- `<daw-annotation-track>` and `<daw-annotation>` no longer write `style="display: none;"`: each has a shadow root with no slot and `:host { display: none }`, so their text is still not drawn. A page stylesheet that sets their `display` now takes effect, and draws an empty box.
+- `<daw-editor time-format>` is the starting format, as `<input value>` is. `editor.timeFormat`, `setTimeFormat()` and a pick in `<daw-time-format>` no longer write the attribute. A later change of the attribute still sets the format, and removing it goes back to `'hh:mm:ss.sss'` (it warned and kept the format).
+
+**Find:** selectors and reads of these attributes, and stylesheets that set `display` on `daw-annotation` or `daw-annotation-track`:
+
+```bash
+grep -rnE "box-label|time-display|(^|[^-])time-format|(get|has|remove)Attribute\(['\"](name|start|end)['\"]\)" src
+```
+
+**Replace with:** the property, or the `daw-time-format-change` event for the live format:
+
+```javascript
+// Before: the attribute followed every pick in <daw-time-format>
+const format = editor.getAttribute('time-format');
+// After
+const format = editor.timeFormat;
+editor.addEventListener('daw-time-format-change', (e) => show(e.detail.format));
+```
+
+A stylesheet that selected on the written attribute (`daw-editor[time-format="seconds"]`) no longer matches after a pick: set a class from the event instead.
+
+### What the page adds or removes is not an undo step, and loading no longer clears the history (#994, #848)
+
+In 0.0.38 every track that finished loading cleared the undo history, so a track added later (`addTrack()`, an appended `<daw-track>`, a file drop, `loadMidi()`) wiped the steps made before it. A `<daw-clip>` appended (or `addClip()`) was an undo step, and so was a `<daw-track>` or `<daw-clip>` removed from the page, which an Undo brought back as a track or clip with no element. Now:
+
+- Loading never clears the history.
+- A `<daw-track>` or `<daw-clip>` the page adds, at load or later, and a track or clip from `editor.addTrack()` / `editor.addClip()` are no undo step: no Undo takes them out. Pass `{ undoable: true }` to `addTrack(config, options)` or `addClip(trackId, config, options)` for a user's own "Add track" button.
+- A `<daw-track>` or `<daw-clip>` the page removes is gone for good, with no undo step. `editor.removeTrack()`, `editor.removeClip()` and `<daw-remove-track-button>` are one undo step each.
+- A file drop, a `loadFiles()` call and a `loadMidi()` call are one undo step for all the tracks they add. `loadFiles(files, { undoable: false })` and `loadMidi(src, { undoable: false })` add with no step, for content the page loads itself.
+
+**Find:** code that clears the history after loading, adds content for the user, or removes elements as the user's edit:
+
+```bash
+grep -rnE "clearHistory|addTrack\(|addClip\(|loadFiles\(|loadMidi\(|\.remove\(\)" src
+```
+
+**Replace with:** no `clearHistory()` after the page's own content; `{ undoable: true }` on a call made for the user; `editor.removeTrack()` where the user's removal should be undoable:
+
+```javascript
+// Before
+await editor.addTrack({ name: 'Vocals', clips: [{ src: '/vox.opus' }] });
+editor.engine.clearHistory();
+deleteButton.onclick = () => trackEl.remove();
+
+// After
+await editor.addTrack({ name: 'Vocals', clips: [{ src: '/vox.opus' }] });
+deleteButton.onclick = () => editor.removeTrack(trackEl.trackId);
+```
+
+### Mixer changes and renames are undo steps (#843, #848)
+
+In 0.0.38 a volume, pan, mute or solo change was never an undo step, and Undo after a fader move undid the edit before it. Now each is one step: one per slider drag or key press, per Mute or Solo click, per `<daw-track>` property set or attribute change (mix changes made in one synchronous run are one step), and per `editor.updateTrack()` call (calls that share `{ gesture }` are one step). Undo moves the fader back, and `editor.tracks` and the track controls show the mix of the state it returns to. A rename (`name` attribute or property, `updateTrack({ name })`) is an undo step too.
+
+A take mutes the track it records onto without changing its mute: the track's controls show it muted during the take, its Mute button is unavailable then, and a mute changed during the take stays after it (in 0.0.38 the end of the take wrote the mute from before it back).
+
+**Find:** code that drives the mix continuously (automation), and code that expects Undo to skip mix changes:
+
+```bash
+grep -rnE "updateTrack\(|\.(volume|pan|muted|soloed) *= *[^=]|\.undo\(" src
+```
+
+**Replace with:** for automation, the arrangement's setters with `{ undoable: false }`, which write the value with no undo step:
+
+```javascript
+// Before: no undo step either way
+trackEl.volume = level;
+// After: trackEl.volume = level would be one undo step per call
+editor.arrangement.setTrackVolume(trackEl.trackId, level, { undoable: false });
 ```
 
 ### `daw-track-control` is removed: call `editor.updateTrack` (#966)
@@ -1037,6 +1169,38 @@ editor.engine.selectTrack(trackId);
 editor.selectedTrackId = trackId;
 ```
 
+### The strip's words and spoken names changed, and a press in a strip selects its track (#966, #484)
+
+`<daw-track-controls>` (the strip in the editor's controls column) is made of the track control elements, with every word from `editor.trackControlStrings`:
+
+|                               | In 0.0.38                                                                                 | Now                                                                                                                             |
+| ----------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Slider words                  | `VOL`, `PAN` (`Vol` and `Pan` in capitals)                                                | `Volume`, `Pan`, not in capitals                                                                                                |
+| Mute and Solo                 | drawn `M` / `S`, named by their text, tooltip `Mute` / `Solo`, state by a class           | drawn `M` / `S`, named and titled `Mute, <track name>` / `Solo, <track name>`, state in `aria-pressed`                          |
+| Sliders                       | no name                                                                                   | `Volume, <track name>`, `Pan, <track name>`; the value spoken in words (`Left 30`)                                              |
+| Remove, move and grip buttons | `×` (tooltip `Remove track`), `Move track up`, `Move track down`, `Drag to reorder track` | `Remove track <track name>`, `Move track up <track name>`, `Move track down <track name>`, `Drag to reorder track <track name>` |
+
+The label column is wider and the sliders narrower. A pointerdown or a focus anywhere in a strip selects its track (`daw-track-select`), also on its remove, grip and move buttons and with Tab; in 0.0.38 only a change of the mix selected it. A click on a slider's word or readout focuses the slider.
+
+**Find:** tests and scripts that find the strip's controls by their old names or words:
+
+```bash
+grep -rnE --exclude-dir=node_modules "['\"](Vol|VOL|M|S|Mute|Solo|Remove track|Move track (up|down)|Drag to reorder track)['\"]" .
+```
+
+**Replace with:** the new names, or your own words through `editor.trackControlStrings` (English for each key left out):
+
+```javascript
+// Before
+page.getByRole('button', { name: 'M' });
+// After
+page.getByRole('button', { name: 'Mute, Vocals' });
+// Or your own words
+editor.trackControlStrings = { volume: 'Vol', muteLabel: (name) => `Mute ${name}` };
+```
+
+For capitals, style the forwarded parts: `daw-editor::part(track-controls-volume-label) { text-transform: uppercase; }`.
+
 ### The editor's internal handlers and controllers are no longer exported (#971)
 
 The package exported parts of `<daw-editor>`'s own wiring: the handlers and controllers it builds, and the host and engine types they are built with. Using one meant rebuilding what the editor passes them (its selected track, its private fields, stop and play closures that keep `daw-timeupdate` from jumping back). The base class and helpers of dawcore's transport buttons, the time-display helpers, `isDomClip` and `ANNOTATION_LANE_HEIGHT` were exported too, never documented for use outside dawcore. All of them are internal now, and the elements behave as before:
@@ -1075,6 +1239,37 @@ splitAtPlayhead({ engine, effectiveSampleRate, currentTime, isPlaying, dispatchE
 // After
 editor.selectedTrackId = trackId;
 editor.splitAtPlayhead();
+```
+
+### Clips on a track cannot overlap (#859)
+
+In 0.0.38 two clips of one track could overlap, and they played on top of each other. Now clips may touch but not overlap, and a clip that would overlap another clip of its track is refused with `daw-clip-error` (`{ trackId, clipId, error }`):
+
+- a declared `<daw-clip>` that overlaps an earlier clip of its track when the track enters (the track enters with its other clips);
+- a `<daw-clip>` appended to a track, or moved into one, where it would overlap; `editor.addClip()` of such a clip rejects;
+- a change of a clip's `start`, `duration` or `offset` (the attribute, the property, `editor.updateClip()`) that would make it overlap: it changes nothing.
+
+**Find:** markup and data with clips of one track that overlap (two takes layered on one track, a crossfade made by overlapping clips), and the calls that place clips:
+
+```bash
+grep -rnE "<daw-clip|addClip\(|updateClip\(" src
+```
+
+**Replace with:** each overlapping clip on a track of its own, and a `daw-clip-error` listener to hear of a refused clip:
+
+```html
+<!-- Before: two clips of one track overlap from 4 s to 5 s -->
+<daw-track name="Vocals">
+  <daw-clip src="/take1.opus" start="0" duration="5"></daw-clip>
+  <daw-clip src="/take2.opus" start="4" duration="5"></daw-clip>
+</daw-track>
+<!-- After -->
+<daw-track name="Vocals take 1">
+  <daw-clip src="/take1.opus" start="0" duration="5"></daw-clip>
+</daw-track>
+<daw-track name="Vocals take 2">
+  <daw-clip src="/take2.opus" start="4" duration="5"></daw-clip>
+</daw-track>
 ```
 
 ### The strip's request events are removed: call the editor (#484)
@@ -1220,6 +1415,234 @@ grep -rn 'slot=' src
 <daw-editor>
   <div class="session-data" hidden>…</div>
 </daw-editor>
+```
+
+### `editor.addTrack()` resolves with the track's id and creates no element; `addClip()` creates no element (#848)
+
+In 0.0.38 `editor.addTrack(config)` built a `<daw-track>` (with a `<daw-clip>` per clip), appended it to the editor, and resolved with that element once its audio had loaded; it rejected when the track failed to load. `editor.addClip(trackId, config)` appended a `<daw-clip>` and worked only on a track with an element. Now:
+
+- `addTrack()` adds the track to the arrangement and resolves with its id (a string) once it has entered, before its audio has loaded. It creates no element and does not reject when the audio fails (`daw-track-error` still fires). It rejects when the track is refused or removed before it enters.
+- `addClip()` adds the clip to the arrangement, creates no `<daw-clip>`, and works on every track (one with no element too). It still resolves with the clip id once the audio has loaded and rejects when it fails.
+- Change such a track or clip through the id-keyed methods: `updateTrack`, `removeTrack`, `addTrackEffect`, `updateClip`, `removeClip`, or `editor.arrangement`.
+
+**Find:**
+
+```bash
+grep -rnE "addTrack\(|addClip\(" src
+grep -rnE "querySelector(All)?\(['\"]daw-(track|clip)" src
+```
+
+**Replace with:**
+
+```javascript
+// Before: the element, once the audio had loaded
+const trackEl = await editor.addTrack({ name: 'Vocals', clips: [{ src: '/vox.opus' }] });
+trackEl.volume = 0.5;
+editor.removeTrack(trackEl.trackId);
+
+// After: the id, once the track has entered
+const trackId = await editor.addTrack({ name: 'Vocals', clips: [{ src: '/vox.opus' }] });
+editor.updateTrack(trackId, { volume: 0.5 });
+editor.removeTrack(trackId);
+```
+
+To wait for the audio, listen for `daw-track-ready` / `daw-track-error` before the call and compare `detail.trackId` with the id once it resolves: for a track with nothing to fetch, or whose audio is already loaded, they fire before the promise resolves.
+
+### The editor writes no `<daw-track>` or `<daw-clip>` attribute and moves no element; their properties are live (#848)
+
+In 0.0.38 the editor wrote the page's elements: `updateTrack()` set the `name`, `muted`, `soloed` and `render-mode` attributes and the `volume` and `pan` properties of the track's `<daw-track>`, `updateClip()` set the `<daw-clip>`'s properties and its `name` and `fade-type` attributes, and `reorderTrack()` (with the strip's move buttons and reorder drag) moved the `<daw-track>` element, counting its index among the `<daw-track>` elements. Now the attributes are the page's declaration, like `<input value>`:
+
+- The editor writes no attribute of a `<daw-track>` or `<daw-clip>`. Their properties read the arrangement while it holds the element's id: `trackEl.name`, `volume`, `pan`, `muted`, `soloed`, and `clipEl.start`, `duration`, `offset`, `gain`, `name` and the MIDI fields. Setting one, or changing its attribute, is a request to the arrangement (one undo step). `render-mode` and `spectrogramConfig` are declaration only: read what is drawn from `editor.tracks[i].renderMode` / `.spectrogramConfig`.
+- `reorderTrack(trackId, toIndex)` takes an index in the arrangement's order, every track counted (those with no element too), and moves no element; neither does a reorder drag or an Undo of one. `editor.tracks` lists the tracks in that order, and the new `trackEl.index` is a track's position (`-1` when it is not in the arrangement).
+- A `<daw-clip>` moved into another `<daw-track>` moves its clip there, one undo step (in 0.0.38 the new track took the clip and the old one kept it too). A track where it would overlap, or of the other kind, refuses it with `daw-clip-error`.
+- A split keeps the clip's id on its left half: in `daw-clip-split`, `leftClipId` is `originalClipId`, and the `<daw-clip>` follows the left half (both halves had new ids).
+- `fadeIn`, `fadeOut` and `fadeType` passed to `updateClip()` change nothing (they were written to the `<daw-clip>`, which did not apply them either).
+- `<daw-editor>`, `<daw-track-controls>`, `<daw-player>` and `<daw-annotation-list>` honour the `hidden` attribute (their `display` used to override it).
+
+**Find:**
+
+```bash
+grep -rnE "(get|has)Attribute\(['\"](name|volume|pan|muted|soloed|render-mode|start|duration|offset|gain|fade-in|fade-out|fade-type)['\"]\)" src
+grep -rnE "reorderTrack\(|querySelectorAll\(['\"]daw-track['\"]\)|leftClipId|rightClipId|originalClipId" src
+```
+
+**Replace with:** the property, `editor.tracks`, or `trackEl.index`:
+
+```javascript
+// Before
+editor.updateTrack(id, { muted: true });
+trackEl.hasAttribute('muted'); // true
+const index = [...editor.querySelectorAll('daw-track')].indexOf(trackEl);
+
+// After
+trackEl.muted; // true
+const index = trackEl.index; // or editor.tracks.findIndex((t) => t.trackId === id)
+```
+
+### Loading: `daw-track-ready` can fire more than once, a failed track stays, `DawTrackErrorDetail.reason` is removed (#848)
+
+- `daw-track-ready` fires when the track's audio has loaded (its peaks are drawn a moment later; it used to wait for them), and again each time the track has loaded again after loading or failing: a clip added later, `editor.retryTrack(trackId)`. `daw-clip-ready` fires for every clip whose audio has loaded (it fired for an appended clip only).
+- A track whose audio failed stays in the editor, like a broken `<img>`: its clip is drawn failed where its length is known (`--daw-clip-failed-color`), `daw-clip-error` and `daw-track-error` fire, and `editor.retryTrack(trackId)` loads it again. In 0.0.38 it was left out of the editor.
+- A track removed, or an editor disconnected, while its audio loads no longer fires `daw-track-error`. The `reason` field (`'removed'` or `'disconnected'`) that marked those events is removed from `DawTrackErrorDetail`.
+- After `<daw-editor>` is removed from the document, `editor.adapter` is `null` once an engine had been built (the engine disposed the adapter; in 0.0.38 the getter still returned it). Set a fresh adapter when the editor is inserted again. Its tracks, their mix and the undo history are kept (in 0.0.38 they were dropped and the declared tracks loaded again).
+
+**Find:**
+
+```bash
+grep -rnE "daw-track-ready|daw-clip-ready|daw-track-error|\.(reason|adapter)([^A-Za-z]|$)" src
+```
+
+**Replace with:**
+
+```javascript
+// Before: once per track; a cancelled load came as an error with a reason
+editor.addEventListener('daw-track-ready', (e) => onLoaded(e.detail.trackId));
+editor.addEventListener('daw-track-error', (e) => {
+  if (e.detail.reason) return;
+  showError(e.detail.trackId, e.detail.error);
+});
+
+// After
+const loaded = new Set();
+editor.addEventListener('daw-track-ready', (e) => {
+  if (loaded.has(e.detail.trackId)) return;
+  loaded.add(e.detail.trackId);
+  onLoaded(e.detail.trackId);
+});
+editor.addEventListener('daw-track-error', (e) => {
+  // The track stays: offer editor.retryTrack(id), or editor.removeTrack(id) to drop it.
+  showError(e.detail.trackId, e.detail.error);
+});
+```
+
+### Escape cancels a drag, and Undo does nothing during one (#848)
+
+- During a clip move, a clip trim, a track-reorder drag or an annotation edge drag, Escape puts everything back as it was when the drag began, and does nothing else: it does not also stop playback (`<daw-keyboard-shortcuts playback>`) or deselect an annotation. In 0.0.38 Escape did not cancel a drag: with `<daw-keyboard-shortcuts playback>` it stopped playback, and the drag went on.
+- `editor.undo()`, `editor.redo()` and the `<daw-keyboard-shortcuts undo>` keys do nothing while a clip move, a clip trim or a track-reorder drag is in progress (`canUndo` and `canRedo` do not change). `editor.engine.undo()` is not blocked.
+- Disconnecting the editor in the middle of a drag cancels it.
+
+**Find:** code of your own that runs on Escape or calls Undo while the pointer may be down:
+
+```bash
+grep -rnE "'Escape'|\"Escape\"|\.undo\(|\.redo\(" src
+```
+
+**Replace with:** nothing has to change. To stop playback during a drag, call `editor.stop()` from a control of your own.
+
+### `<daw-track kind="midi">` declares a MIDI track; `render-mode="piano-roll"` is removed (#756)
+
+In 0.0.38 a MIDI track was a `<daw-track render-mode="piano-roll">` with `<daw-clip>` children whose `midiNotes` were set, and a track could hold audio and MIDI clips together. Now a `<daw-track>` has a `kind`, `audio` (the default) or `midi`, and holds clips of that kind only. A MIDI track is always drawn as a piano roll; `render-mode` (`waveform` or `spectrogram`) is for audio tracks. `render-mode="piano-roll"`, on the attribute or in `addTrack()` / `updateTrack()`, logs a warning that names `kind="midi"` and is drawn as `waveform`; removing `render-mode` gives `waveform` (it left `null`).
+
+- A clip of the other kind is not added and is reported with `daw-clip-error`: a MIDI clip (no `src`) on an audio track, a `<daw-clip src>` on a MIDI track, `midiNotes` set on a source-less clip of an audio track, an `addClip()` with a `src` onto a MIDI track (it rejects). When every clip of a track is refused, the track enters with no clips and `daw-track-error` follows. An un-migrated `render-mode="piano-roll"` track shows up as these events and an empty track.
+- Set `kind` before the track enters: once it has entered, `trackEl.kind` reads the kind it entered with, and a later change warns and changes nothing (the attribute keeps what the page wrote).
+- `editor.loadMidi()` and `editor.addTrack({ midi })` set the kind and need no change.
+- `editor.startRecording()` onto a MIDI track records nothing and fires `daw-recording-error`.
+- `editor.splitAtPlayhead()` splits a MIDI clip: both halves keep its notes, channel and program (in 0.0.38 it did nothing for a MIDI clip and returned `false`).
+- `editor.tracks` entries have a `kind` and a `panLaw` field: the exported `TrackDescriptor` and `TrackWithId` have both as required fields, and `TrackRenderMode` no longer includes `'piano-roll'`.
+
+**Find:**
+
+```bash
+grep -rnE "piano-roll['\"]|render-mode=piano-roll|midiNotes|TrackDescriptor|TrackWithId" src
+```
+
+(and a `<daw-track>` that holds both `<daw-clip src>` children and clips with `midiNotes`.)
+
+**Replace with:** `kind="midi"` on a track of MIDI clips, and audio and MIDI clips on separate tracks:
+
+```html
+<!-- Before -->
+<daw-track name="Piano" render-mode="piano-roll">
+  <daw-clip midi-channel="0" midi-program="0"></daw-clip>
+</daw-track>
+<!-- After -->
+<daw-track name="Piano" kind="midi">
+  <daw-clip midi-channel="0" midi-program="0"></daw-clip>
+</daw-track>
+```
+
+```javascript
+// Before
+await editor.addTrack({ name: 'Piano', renderMode: 'piano-roll', clips: [{ midiNotes }] });
+// After
+await editor.addTrack({ name: 'Piano', kind: 'midi', clips: [{ midiNotes }] });
+```
+
+### Keyboard shortcuts leave keys to the focused control (#710)
+
+`<daw-keyboard-shortcuts>` and `<daw-annotation-track keyboard-controls>` no longer take a key that the focused control uses itself. In 0.0.38 only a focused `<input>`, `<textarea>` or `contenteditable` element was left alone, and a control inside a shadow root (the strip's buttons and sliders) was not seen.
+
+| Focus is on                                                                                       | In 0.0.38                                           | Now                                                                |
+| ------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------ |
+| a `<button>` you clicked or tabbed to (Mute, your own buttons)                                    | Space toggled playback and did not press the button | Space and Enter press the button                                   |
+| a `<select>`                                                                                      | Space, Escape, `0` and the other shortcuts ran      | every key goes to the select                                       |
+| a link                                                                                            | Space toggled playback                              | Space unchanged; Enter follows the link and runs no Enter shortcut |
+| anything but a text field, while a modal `<dialog>` (or an `aria-modal="true"` container) is open | Escape stopped playback and the dialog stayed open  | Escape closes the dialog                                           |
+
+A focused button that is unavailable (`aria-disabled="true"`, such as Stop while stopped) passes Space and Enter on to the shortcuts. The rule reads the real target from the event's composed path, so it covers controls inside shadow roots. Elements that only carry a role (`<div role="button">`) are not covered.
+
+**Find:** flows and tests that click a button and then press Space expecting play or pause:
+
+```bash
+grep -rnE --exclude-dir=node_modules "daw-keyboard-shortcuts|keyboard-controls" .
+```
+
+**Replace with:** nothing, for most pages. A button of yours that should hand Space back to the shortcuts after a click can release focus in its click handler (`event.currentTarget.blur()`); a keyboard user who pressed it then loses their place. For key listeners of your own, `keyBelongsToFocusedControl(event)` from `@waveform-playlist/core` answers the same question.
+
+### Track effects are pre-fader inserts, and a track keeps the pan law of its first audio (#668, #684)
+
+A track's effects now run before its volume, pan and mute: `clips → effects → volume → pan → mute → master`. In 0.0.38 they ran last (`volume → pan → mute → effects`). This holds in `editor.exportAudio()`, on `@dawcore/transport` 0.0.16 and on `@waveform-playlist/playout` 13. What changes in the sound:
+
+- The volume fader sets the track's level in the mix; it no longer changes how hard a compressor, limiter or distortion on the track works.
+- A mono clip reaches the chain as mono at full level, not as two channels at −3 dB from a centred panner.
+- Mute and solo silence a track's effect tails too.
+
+An adapter with only the old post-fader hook (`transport.connectTrackOutput`: transport 0.0.15 and earlier, playout 12) is refused: the effect methods throw an error that names the versions to install.
+
+Every audio track has one pan law, `'mono'` (equal power, −3 dB per side at centre) or `'stereo'` (unity at centre), decided by its first decoded audio and then kept. In 0.0.38 the law followed the track's clips (a `StereoPannerNode` takes it from the signal it receives), so the first stereo clip joining a track of mono clips, or the last one leaving, moved the mono clips by 3 dB at centre. Tracks of mono clips only, or of stereo clips only, sound as before. With effects now before the pan stage, the law is the track's own, so a stereo effect on a mono track does not change it. `<daw-track pan-law="mono|stereo">` declares the law a track enters with; the `panLaw` property, `editor.tracks[i].panLaw` and `updateTrack(id, { panLaw })` read and change it.
+
+**Find:** tracks with level-dependent effects and a track volume other than 1, and tracks that mix mono and stereo clips:
+
+```bash
+grep -rnE "addEffect\(|addTrackEffect\(|addWamPlugin\(|addTrackWamPlugin\(|addFaustEffect\(|addTrackFaustEffect\(|setEffectsState\(|setTrackEffectsState\(" src
+```
+
+**Replace with:** nothing in the code. Where the track volume was used to drive an effect, set the effect's own input or threshold instead; for a track that should keep the stereo law with mono clips on it, declare it:
+
+```html
+<daw-track name="Room" pan-law="stereo">…</daw-track>
+```
+
+### The effect registry is imported from `@waveform-playlist/core` (#679)
+
+`@dawcore/components` no longer exports `registerEffect`, `getEffectDefinitions`, `createEffectInstance` or the types `EffectDefinition`, `EffectInstance` and `EffectParamDef`. They are exported from `@waveform-playlist/core`, where two of the types have new names. One registration now serves `<daw-editor>` and the React effects hooks. `EffectState` and `SerializedEffectEntry` stay exported from `@dawcore/components`.
+
+| From `@dawcore/components` | From `@waveform-playlist/core`  |
+| -------------------------- | ------------------------------- |
+| `registerEffect`           | `registerEffect`                |
+| `getEffectDefinitions`     | `getEffectDefinitions`          |
+| `createEffectInstance`     | `createEffectInstance`          |
+| `EffectDefinition` (type)  | `NativeEffectDefinition` (type) |
+| `EffectInstance` (type)    | `NativeEffectInstance` (type)   |
+| `EffectParamDef` (type)    | `EffectParamDef` (type)         |
+
+The definition shape is the same, with an optional `label` on `EffectParamDef`. The host owns every connection out of an instance's `output` and disconnects all of them when it rewires the chain: do not connect `output` to anything inside the effect. The `native-*` built-ins are still registered when `@dawcore/components` is imported, each only when that name is not registered yet: a type you registered under a `native-*` name before the import is kept.
+
+**Find:**
+
+```bash
+grep -rnwE "registerEffect|getEffectDefinitions|createEffectInstance|EffectDefinition|EffectInstance|EffectParamDef" src
+```
+
+(and keep the imports from `@dawcore/components`.)
+
+**Replace with:** the same import from `@waveform-playlist/core` (a peer of `@dawcore/components`; with a strict package manager, add it to your `package.json` to import it):
+
+```typescript
+// Before
+import { registerEffect, type EffectDefinition } from '@dawcore/components';
+// After
+import { registerEffect, type NativeEffectDefinition } from '@waveform-playlist/core';
 ```
 
 ## Examples & Documentation
