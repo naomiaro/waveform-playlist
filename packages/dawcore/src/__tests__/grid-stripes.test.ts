@@ -200,7 +200,28 @@ describe('stripeRanges', () => {
       startPixel: 1e300,
       endPixel: 1e300 + 1000,
     });
-    expect(far.length).toBeLessThanOrEqual(8);
+    expect(far).toEqual([]);
+  });
+
+  it('draws nothing past Number.MAX_SAFE_INTEGER ticks, where the ruler draws no ticks', () => {
+    // 1e15 px at 9.6 ticks per pixel is 9.6e15 ticks, past 2^53 − 1.
+    expect(
+      stripeRanges({
+        ...AT_100_PX,
+        meterEntries: FOUR_FOUR,
+        startPixel: 1e15,
+        endPixel: 1e15 + 1000,
+      })
+    ).toEqual([]);
+  });
+
+  it('draws nothing in a segment whose numerator is not a whole number of 1 or more', () => {
+    for (const numerator of [0, 3.5]) {
+      const meterEntries = [{ tick: 0, numerator, denominator: 4 }];
+      expect(stripeRanges({ ...AT_100_PX, meterEntries, startPixel: 0, endPixel: 800 })).toEqual(
+        []
+      );
+    }
   });
 
   it('is empty for a zoom, ppqn or range that is not a finite number', () => {

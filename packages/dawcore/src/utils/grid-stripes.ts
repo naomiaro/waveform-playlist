@@ -27,7 +27,7 @@ export interface StripeRange {
   end: number;
 }
 
-/** One meter segment, `[start, end)` in ticks. */
+/** One meter segment, `[start, end)` in ticks; the last ends at `Number.MAX_SAFE_INTEGER`. */
 interface StripeSegment {
   start: number;
   end: number;
@@ -95,8 +95,10 @@ function segmentStripes(segment: StripeSegment, window: StripeWindow, out: Strip
  * The beats `<daw-grid>` stripes in `[startPixel, endPixel)`: every other beat
  * of each meter segment, counted from the segment's first beat, as pixel ranges
  * sorted by start. A stripe that starts before the range and reaches into it is
- * included. A segment gets stripes only while its beat is 12 px or more and
- * under 512 px. The work is bounded by the range and the meter entries in it.
+ * included. A segment gets stripes only when its beat is 12 px or more and
+ * under 512 px and its numerator is a whole number of 1 or more, and there are
+ * none past `Number.MAX_SAFE_INTEGER` ticks, where the ruler draws no ticks
+ * either. The work is bounded by the range and the meter entries in it.
  * Empty `meterEntries` mean 4/4 from tick 0; empty when the zoom or ppqn is not
  * a finite number above 0, or a bound is not a finite number.
  */
@@ -129,6 +131,8 @@ export function stripeRanges(params: StripeRangeParams): StripeRange[] {
   ) {
     const meter = entries[index];
     const next = entries[index + 1];
+    // A numerator the ruler refuses (core's `beatRulerSteps`) gets no ticks there, so no stripes.
+    if (!Number.isInteger(meter.numerator) || meter.numerator < 1) continue;
     const beatTicks = ticksPerBeat([meter.numerator, meter.denominator], ppqn);
     const pixelsPerBeat = beatTicks / ticksPerPixel;
     if (
@@ -138,7 +142,8 @@ export function stripeRanges(params: StripeRangeParams): StripeRange[] {
     }
     const segment: StripeSegment = {
       start: meter.tick,
-      end: next ? next.tick : Infinity,
+      // As core ends it: the ruler draws no ticks past 2^53 − 1 ticks.
+      end: next ? next.tick : Number.MAX_SAFE_INTEGER,
       ticksPerBeat: beatTicks,
     };
     if (segment.end > segment.start) segmentStripes(segment, window, out);
