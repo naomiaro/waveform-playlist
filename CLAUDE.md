@@ -480,7 +480,7 @@ interface AudioClip {
 
 ### `@dawcore/*` Framework Split (Two Flavors)
 
-When a `@waveform-playlist/*` package has framework-agnostic logic (parsing, computation) plus a React layer, split into `@dawcore/X` (framework-agnostic core) + `@waveform-playlist/X` (React wrapper that depends on `@dawcore/X`). Precedent: `@dawcore/spectrogram`. **A wrapper with no React code left is removed, not kept as a re-export:** there is no `@waveform-playlist/midi` in the workspace; `loadMidiTracks` and the parser are in `@dawcore/midi` (the wrapper's published versions stay on npm; deprecating it is a release step). `changeset version` in pre mode still runs with a removed package listed in `pre.json`'s `initialVersions`; pending changesets that name it are edited.
+When a `@waveform-playlist/*` package has framework-agnostic logic (parsing, computation) plus a React layer, split into `@dawcore/X` (framework-agnostic core) + `@waveform-playlist/X` (React wrapper that depends on `@dawcore/X`). Precedent: `@dawcore/spectrogram`. **A wrapper with no React code left is removed, not kept as a re-export:** there is no `@waveform-playlist/midi` in the workspace; `loadMidiTracks` and the parser are in `@dawcore/midi` (the wrapper's published versions stay on npm, deprecated with a pointer to `@dawcore/midi`). `changeset version` in pre mode still runs with a removed package listed in `pre.json`'s `initialVersions`; pending changesets that name it are edited.
 
 **Two bundling choices on `@dawcore/components`:**
 
