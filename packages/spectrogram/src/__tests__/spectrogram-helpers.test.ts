@@ -63,13 +63,21 @@ describe('groupContiguousIndices', () => {
 });
 
 describe('classifyChunkTiers', () => {
-  it('treats every chunk as in-viewport when there is no container', () => {
-    const info = channelInfo([0, 1, 2]);
-    expect(classifyChunkTiers(info, 0, null)).toEqual({
-      viewportIndices: [0, 1, 2],
-      bufferIndices: [],
-      remainingIndices: [],
-    });
+  it('classifies against the initial window when there is no container', () => {
+    // Ten chunks of 1000 px; the window is 1000 px wide, as the ruler's
+    // initial range reads it: viewport [0, 1000), buffer 1.5 windows beyond.
+    const original = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+    try {
+      const info = channelInfo([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+      expect(classifyChunkTiers(info, 0, null)).toEqual({
+        viewportIndices: [0],
+        bufferIndices: [1, 2],
+        remainingIndices: [3, 4, 5, 6, 7, 8, 9],
+      });
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: original, configurable: true });
+    }
   });
 
   it('classifies into viewport / buffer / remaining tiers', () => {

@@ -9,8 +9,9 @@ import {
   snapToGrid,
   ticksPerBeat,
   ticksPerBar,
+  timeRulerSteps,
 } from '@waveform-playlist/core';
-import { useBeatsAndBars, getScaleInfo } from '@waveform-playlist/ui-components';
+import { useBeatsAndBars } from '@waveform-playlist/ui-components';
 
 import {
   useArrangement,
@@ -64,7 +65,14 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
     beatsAndBars != null &&
     beatsAndBars.scaleMode === 'beats' &&
     beatsAndBars.snapTo !== 'off';
-  const useTimescaleSnap = snap && !useBeatsSnap;
+  // The timescale grid is the ruler's smallest drawn step, from core's time
+  // table. Where the ruler draws no step (`null`: a zoom past its last row),
+  // there is no grid and the snap behaves as if it were off.
+  const timescaleGridSamples = useMemo(() => {
+    const step = timeRulerSteps(sampleRate / samplesPerPixel)?.minorMinor;
+    return step ? Math.round((step.num * sampleRate) / step.den) : null;
+  }, [sampleRate, samplesPerPixel]);
+  const useTimescaleSnap = snap && !useBeatsSnap && timescaleGridSamples != null;
 
   // Build snapSamplePosition for boundary trim snapping
   const snapSamplePosition = useMemo(() => {
@@ -77,12 +85,12 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
         return ticksToSamples(snapped, bpm, sampleRate);
       };
     }
-    if (useTimescaleSnap) {
-      const gridSamples = Math.round((getScaleInfo(samplesPerPixel).smallStep / 1000) * sampleRate);
-      return (samplePos: number) => Math.round(samplePos / gridSamples) * gridSamples;
+    if (useTimescaleSnap && timescaleGridSamples != null) {
+      return (samplePos: number) =>
+        Math.round(samplePos / timescaleGridSamples) * timescaleGridSamples;
     }
     return undefined;
-  }, [useBeatsSnap, useTimescaleSnap, beatsAndBars, sampleRate, samplesPerPixel]);
+  }, [useBeatsSnap, useTimescaleSnap, timescaleGridSamples, beatsAndBars, sampleRate]);
 
   // The track selection on drag start reads the loaded tracks through this
   // ref, and the modifiers read the arrangement when they run, so their
@@ -209,11 +217,11 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
           sampleRate,
         })
       );
-    } else if (useTimescaleSnap) {
+    } else if (useTimescaleSnap && timescaleGridSamples != null) {
       mods.push(
         SnapToGridModifier.configure({
           mode: 'timescale',
-          gridSamples: Math.round((getScaleInfo(samplesPerPixel).smallStep / 1000) * sampleRate),
+          gridSamples: timescaleGridSamples,
           samplesPerPixel,
         })
       );
@@ -221,7 +229,15 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
 
     mods.push(ClipCollisionModifier.configure({ tracks: getTracks, samplesPerPixel, sampleRate }));
     return mods;
-  }, [useBeatsSnap, useTimescaleSnap, beatsAndBars, getTracks, samplesPerPixel, sampleRate]);
+  }, [
+    useBeatsSnap,
+    useTimescaleSnap,
+    timescaleGridSamples,
+    beatsAndBars,
+    getTracks,
+    samplesPerPixel,
+    sampleRate,
+  ]);
 
   return (
     <ClipInteractionOptions enabled touchOptimized={touchOptimized}>
