@@ -2091,8 +2091,8 @@ interface AddTrackOptions {
 interface AddClipOptions {
   undoable?: boolean;             // true: one undo step. Left out: no step; the clip is written into every undo and redo state that holds its track,
                                   // except one where it would overlap a clip of the track there; an older clip of its id, in the track or in another
-                                  // (#1034), leaves the saved states first. So do not reuse the id of a removed clip: an undo or redo to a state where
-                                  // the new clip does not fit shows it on no track
+                                  // (#1034), leaves the saved states first. So do not reuse the id of a removed clip: an undo of its removal would no
+                                  // longer bring it back
 }
 
 interface ArrangementUpdateTrackOptions {

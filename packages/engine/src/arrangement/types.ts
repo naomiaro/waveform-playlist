@@ -93,8 +93,8 @@ export interface AddClipOptions {
    * undo of the edit that made room for it takes it out, a redo brings it
    * back). An older state that holds another clip of its id, in the track
    * or in another track, loses that clip first (#1034). So do not reuse the
-   * id of a removed clip: an undo or redo to a state where the new clip does
-   * not fit then shows the clip on no track.
+   * id of a removed clip: an undo of its removal would no longer bring it
+   * back.
    */
   undoable?: boolean;
 }
