@@ -61,7 +61,7 @@ const ControlBar = styled.div`
   margin-bottom: 1rem;
 `;
 
-const ViewLabel = styled.h3`
+const ViewLabel = styled.h2`
   font-size: 0.95rem;
   margin: 1rem 0 0.5rem;
 `;
