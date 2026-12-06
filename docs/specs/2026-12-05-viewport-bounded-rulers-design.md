@@ -106,6 +106,21 @@ leaves the bars at beats 5 and 15 without a tick; we support meter changes, and
 the ruler matches `snapTickToGrid` and transport's `quantizeTick`. Same as
 Audacity in 4/4, different in odd meters.
 
+### `<daw-grid>` follows the ruler
+
+**Decided (maintainer, 2026-12-05): the grid draws as Audacity 4's does**
+(`src/projectscene/view/timeline/gridlines.cpp`; read, not run): a line at every
+ruler tick, subdivisions included, the major lines stronger; in beats mode a
+stripe on every other beat (from an even beat to the next), shown only between
+the 1/4 and 1/32 tiers. Today's grid (`daw-grid.ts`) draws bars and beats only
+and stripes alternate bars, which the new tiers break (no beat lines at 12 to
+48 px a beat, "beat" lines on subdivisions above 256, no stripes below 12).
+`--daw-grid-major-line` and `--daw-grid-minor-line` stay;
+`--daw-grid-bar-highlight` colours beat stripes now and is renamed
+`--daw-grid-highlight` (dawcore README "Upgrading"). The stripe that starts left
+of the visible range is still drawn (the range is widened to the previous even
+beat).
+
 ### The time ruler: Audacity 4's model too
 
 **Decided (maintainer, 2026-12-05): the time ruler follows Audacity 4 as well**
