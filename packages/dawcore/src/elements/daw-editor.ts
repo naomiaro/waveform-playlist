@@ -5840,8 +5840,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                                     .samplesPerPixel=${this._renderSpp}
                                     .sampleRate=${this.effectiveSampleRate}
                                     .clipOffsetSeconds=${clip.offset ?? 0}
-                                    .visibleStart=${this._viewport.visibleStart}
-                                    .visibleEnd=${this._viewport.visibleEnd}
                                     .originX=${clipLeft}
                                   ></daw-spectrogram>`
                               )
