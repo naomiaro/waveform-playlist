@@ -24,6 +24,15 @@ describe('snapSampleToStep', () => {
     expect(snapSampleToStep(220.4, step, 44100)).toBe(221); // tick 1 = round(220.5)
   });
 
+  it('snaps a negative position to a tick', () => {
+    const step = { num: 1, den: 200 };
+    // Ticks are at k * 220.5: -110 is nearer tick 0 (answered as negative
+    // zero, which equals 0 in every comparison), -111 nearer tick -1 (-220.5 -> -220).
+    expect(snapSampleToStep(-110, step, 44100)).toBe(-0);
+    expect(snapSampleToStep(-111, step, 44100)).toBe(-220);
+    expect(snapSampleToStep(-441, step, 44100)).toBe(-441);
+  });
+
   it('returns the position when the step is under one sample', () => {
     expect(snapSampleToStep(12.3, { num: 1, den: 200000 }, 48000)).toBe(12.3);
   });
@@ -76,6 +85,24 @@ describe('snapSampleToBeats', () => {
     const at = (ticks: number) => Math.round((ticks * 60 * 48000) / (120 * 192));
     const options = { snapTo: 'bar' as const, bpm: 120, sampleRate: 48000, meterEntries };
     expect(snapSampleToBeats(at(768 + 576) + 20, options)).toBe(at(768 + 576));
+  });
+
+  it.each([
+    ['bpm 0', { bpm: 0 }],
+    ['bpm NaN', { bpm: NaN }],
+    ['bpm negative', { bpm: -120 }],
+    ['sampleRate 0', { sampleRate: 0 }],
+    ['sampleRate NaN', { sampleRate: NaN }],
+    ['sampleRate negative', { sampleRate: -48000 }],
+    ['meterEntries not an array', { meterEntries: undefined as unknown as never[] }],
+  ])('returns the position for %s', (_name, override) => {
+    expect(snapSampleToBeats(13000, { ...base, snapTo: 'beat', ...override })).toBe(13000);
+  });
+
+  it('snaps a negative position to a beat line', () => {
+    // A beat is 24000 samples: -11000 is nearer the line at 0, -13000 nearer -24000.
+    expect(snapSampleToBeats(-11000, { ...base, snapTo: 'beat' })).toBe(0);
+    expect(snapSampleToBeats(-13000, { ...base, snapTo: 'beat' })).toBe(-24000);
   });
 
   it("returns the position for 'off'", () => {

@@ -29,7 +29,8 @@ export function snapSampleToStep(samplePos: number, step: RulerStep, sampleRate:
  * `meterEntries` (the meter parameters `snapTickToGrid` takes: one entry
  * `[{ tick: 0, numerator, denominator }]` for a constant meter): the position
  * goes to ticks, is snapped within its bar, and goes back to samples.
- * `snapTo: 'off'` returns `samplePos`. `ppqn` defaults to the transport's
+ * `snapTo: 'off'` returns `samplePos`, and so does a `bpm` or `sampleRate` that
+ * is not a finite number above 0, or `meterEntries` that is not an array. `ppqn` defaults to the transport's
  * (`PPQN`, 192).
  */
 export function snapSampleToBeats(
@@ -44,6 +45,7 @@ export function snapSampleToBeats(
 ): number {
   const { snapTo, bpm, sampleRate, meterEntries, ppqn = PPQN } = options;
   if (snapTo === 'off') return samplePos;
+  if (!positive(bpm) || !positive(sampleRate) || !Array.isArray(meterEntries)) return samplePos;
   const ticks = samplesToTicks(samplePos, bpm, sampleRate, ppqn);
   return ticksToSamples(snapTickToGrid(ticks, snapTo, meterEntries, ppqn), bpm, sampleRate, ppqn);
 }
