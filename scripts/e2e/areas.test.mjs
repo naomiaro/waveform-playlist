@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { AREAS, SURFACES, selectAreas } from '../../e2e/areas.ts';
 
 const ALL_NAMES = [
@@ -114,11 +116,16 @@ test('the table holds the eleven label names', () => {
   assert.deepEqual([...SURFACES], ['react', 'webcomponents']);
 });
 
-test('react lists every example route a test opens, sorted, minimal included', () => {
+test('react lists every page of the Docusaurus examples, sorted', () => {
+  // e2e/axe.spec.ts scans react's routes, so a page missing here is not scanned.
+  const dir = fileURLToPath(new URL('../../website/src/pages/examples', import.meta.url));
+  const pages = readdirSync(dir)
+    .filter((file) => file.endsWith('.tsx') && file !== 'index.tsx')
+    .map((file) => `/examples/${file.replace(/\.tsx$/, '')}`)
+    .sort();
   const routes = AREAS.react.routes;
-  assert.equal(routes.length, 21);
+  assert.deepEqual([...routes], pages);
   assert.ok(routes.includes('/examples/minimal'));
-  assert.deepEqual([...routes], [...routes].sort());
 });
 
 test('a feature area lists only routes react lists, and only for the website server', () => {

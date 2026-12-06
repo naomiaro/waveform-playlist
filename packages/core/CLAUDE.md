@@ -84,7 +84,7 @@ Framework-agnostic types, pure functions, and utilities shared across all packag
 ## Clip Constructors
 
 - **`createClipFromSeconds` keeps the times it is given; `createClipFromTicks` derives `start` from `startTick`** (`ticksToSeconds`, or `bpm` and `ppqn`) and takes `duration`, `offset` and `sourceDuration` in seconds. Neither takes a sample rate. The source's length is `audioBuffer.duration`, else `sourceDuration`, else `waveformData.duration`.
-- **`createClipFromSeconds` Supports Peaks-First Rendering** — `audioBuffer` is optional. Provide `waveformData` (from `waveform-data.js`) or `sourceDuration` instead. This enables rendering waveforms before audio decode completes. The `WaveformDataObject` interface defines the required shape.
+- **`createClipFromSeconds` Supports Peaks-First Rendering** — `audioBuffer` is optional. Provide `waveformData` (from `waveform-data.js`) or `sourceDuration` instead. This enables rendering waveforms before audio decode completes. The `WaveformDataObject` interface defines the required shape. Such a clip built without a `duration` plays the peaks' length, usually some samples past the decoded audio: given its `audioBuffer` later by hand, the arrangement refuses it as running past its source; a loading clip (`audioTrack({ src, waveformData })`) is fitted to the audio instead.
 - **`isLoadingClip`: a `src` and neither `audioBuffer` nor `midiNotes`.** A clip that names a `src` and has peaks but no audio is a loading clip (its audio is fetched); a clip with peaks, no audio and no `src` is a loaded clip without audio.
 
 ## WaveformData Constraints

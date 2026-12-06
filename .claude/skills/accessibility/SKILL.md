@@ -97,8 +97,9 @@ The table has one row per line below. A line that does not apply says why.
   Chromium the forced-colours emulation also applies the forced palette:
   `box-shadow` reads `none` and the author's background is replaced. Add the
   feature tag `@accessibility` next to the test's one surface tag
-  (`{ tag: ['@react', '@accessibility'] }`) and the page to
-  `accessibility.routes` in `e2e/areas.ts` (skill `e2e-playwright`).
+  (`{ tag: ['@react', '@accessibility'] }`); `accessibility` already lists
+  every React route, because the axe spec opens them all (skill
+  `e2e-playwright`).
 - **chrome-devtools MCP**: the accessibility tree (`take_snapshot`) and
   `lighthouse_audit` (skill `browser-probes`).
 - **Measuring a rendered control** (contrast, ring, size):
@@ -119,16 +120,33 @@ The table has one row per line below. A line that does not apply says why.
   - A role or landmark is read from the accessibility tree
     (`locator.ariaSnapshot()`), not from the markup: a `<header>` inside
     `<main>` is not a banner.
-- **axe** is not installed yet; the maintainer has approved adding
-  `@axe-core/playwright`. GOV.UK runs it on every example of every component
-  and USWDS on every Storybook story. On this editor's example pages it finds
-  missing names (`aria-command-name`), nested controls, text contrast and
-  target size, and lists deprecated attributes (`aria-grabbed`) among the
-  results it asks a person to review. It does not find a faint or missing focus
-  ring, state shown by colour alone, drag without an alternative, missing
-  announcements, focus lost after a removal, or ten controls with one name.
-  Automated tools find about 30% of issues (GDS study, cited in GOV.UK's
-  accessibility strategy): a clean axe run is never the whole table.
+- **axe** (`@axe-core/playwright`): `e2e/axe.spec.ts` runs it on the
+  example pages, as GOV.UK does on every example of every component and USWDS
+  on every Storybook story: every Docusaurus example page (`react`'s routes
+  in `e2e/areas.ts`, which a unit test keeps equal to the page files), in the
+  light and the dark colour scheme, and every `examples/dawcore-native` page.
+  The examples on other dev servers (dawcore-tone, dawcore-wam, react-starter,
+  media-element-player) are not scanned.
+  `e2e/axe-known.ts` holds the violations the pages have today, each against
+  its open issue, matched by rule, page and, where given, CSS selectors and
+  (for contrast) the colour pairs axe reports. The test fails on a violation
+  no entry matches, and on an entry, or one of its selectors or pairs, that
+  matches nothing on a page it names: a PR that fixes an issue removes what
+  it fixed, and a new page with an old violation is added to that entry's
+  `pages`. Add an entry only for an issue that describes the violation
+  (search the open issues first), with selectors as narrow as the defect.
+  An entry covers a kind of failure on a page, not each element: another
+  instance of a listed defect on a listed page passes. Only violations fail;
+  the results axe asks a person to review (`aria-grabbed` on dnd-kit
+  draggables, `aria-label` on a span, the scroll area on several pages) do not.
+  axe judges the page it gets: Playwright's Desktop Chrome device reports
+  Windows, so the docs search hint reads `ctrl`, a violation, where macOS
+  shows `⌘`, which axe puts under review. It does not find a faint or
+  missing focus ring, state shown by colour alone, drag without an
+  alternative, missing announcements, focus lost after a removal, or ten
+  controls with one name. Automated tools find about 30% of issues (GDS
+  study, cited in GOV.UK's accessibility strategy): a clean axe run is never
+  the whole table.
 - **Not available to an agent**: speech output, voice control, Windows High
   Contrast and NVDA. VoiceOver with Safari is on the maintainer's Mac. Write
   those rows as `not run` or as a step for the maintainer, never as passed.

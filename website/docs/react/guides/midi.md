@@ -124,7 +124,7 @@ const arrangement = useCreateArrangement(() => [
       createClipFromSeconds({
         start: 0,
         duration: 4,
-        sourceDuration: 4, // Required without an audioBuffer or waveformData
+        sourceDuration: 4, // Required: a MIDI clip has no audioBuffer; its notes are its source
         name: 'Melody',
         midiNotes: [
           { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 },

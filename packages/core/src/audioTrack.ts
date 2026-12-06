@@ -2,7 +2,12 @@ import type { Fade } from './types';
 import type { PanLaw } from './panLaw';
 import type { RenderMode, SpectrogramConfig, ColorMapValue } from './types/spectrogram';
 import { createClipFromSeconds, createTrack } from './types/clip';
-import { clipTimeLimitMessage, clipTimeOverLimit, fitClipToSource } from './clipTime';
+import {
+  clipSourceDuration,
+  clipTimeLimitMessage,
+  clipTimeOverLimit,
+  fitClipToSource,
+} from './clipTime';
 import { SOURCE_END_TOLERANCE_UNITS } from './sourceEndTolerance';
 import type {
   AudioClip,
@@ -140,7 +145,7 @@ function buildClip(options: AudioTrackOptions, name: string): AudioClip | Loadin
   if (!audioBuffer && !waveformData) {
     throw new Error('audioTrack: give src, audioBuffer or waveformData');
   }
-  const sourceDuration = audioBuffer?.duration ?? waveformData?.duration ?? 0;
+  const sourceDuration = clipSourceDuration({ audioBuffer, waveformData }) ?? 0;
   // Not an offset past the end: a length that cannot be measured against.
   if (!(Number.isFinite(sourceDuration) && sourceDuration >= 0)) {
     throw new Error(

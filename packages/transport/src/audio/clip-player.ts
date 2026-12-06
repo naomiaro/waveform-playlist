@@ -109,7 +109,8 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     for (const [trackId, state] of this._tracks) {
       for (const clip of state.clips) {
         if (!(clip.duration > 0)) continue;
-        if (!clip.audioBuffer) continue;
+        // A MIDI clip's source is its notes, not a buffer (#1096), as in the Tone adapter.
+        if (!clip.audioBuffer || clip.midiNotes != null) continue;
 
         // Use startTick when available, fall back to the tick of the start
         const clipTick: number =
@@ -251,7 +252,8 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     for (const [trackId, state] of this._tracks) {
       for (const clip of state.clips) {
         if (!(clip.duration > 0)) continue;
-        if (!clip.audioBuffer) continue;
+        // A MIDI clip's source is its notes, not a buffer (#1096), as in the Tone adapter.
+        if (!clip.audioBuffer || clip.midiNotes != null) continue;
 
         // Start comparison in ticks (strict < to avoid double-scheduling)
         const clipTick: number =

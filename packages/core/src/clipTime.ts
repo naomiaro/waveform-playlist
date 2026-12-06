@@ -117,6 +117,25 @@ export function clipRunsPastSource(
   return clipSourceEndUnits(clip) > clipTimeUnits(sourceDuration) + SOURCE_END_TOLERANCE_UNITS;
 }
 
+/**
+ * The length of a clip's source, in seconds, from its one owner (#1096): the
+ * buffer's duration when the clip has a buffer, else its declared
+ * `sourceDuration`, else its waveform data's duration; `undefined` when it
+ * has none of them. `null` is not given. The value is returned as it is: a
+ * caller that needs a usable number checks it. A MIDI clip takes no buffer
+ * (its notes are its source), so for one this is its declared length, else
+ * its peaks'.
+ */
+export function clipSourceDuration(clip: {
+  audioBuffer?: { duration: number } | null;
+  sourceDuration?: number | null;
+  waveformData?: { duration: number } | null;
+}): number | undefined {
+  if (clip.audioBuffer != null) return clip.audioBuffer.duration;
+  if (clip.sourceDuration != null) return clip.sourceDuration;
+  return clip.waveformData?.duration ?? undefined;
+}
+
 /** The sentence for a clip that runs past its source: what must hold, and the values given. */
 export function clipPastSourceMessage(
   clip: { offset: number; duration: number },

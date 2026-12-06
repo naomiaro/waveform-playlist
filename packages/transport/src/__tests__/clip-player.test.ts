@@ -150,6 +150,17 @@ describe('ClipPlayer', () => {
     expect(events.length).toBe(0);
   });
 
+  it("a MIDI clip's buffer is never played (#1096)", () => {
+    const clip = makeClip({ durationSamples: 96000, midiNotes: [] });
+    const track = makeTrack([clip], { kind: 'midi' });
+    const player = new ClipPlayer(ctx, sampleTimeline, tempoMap, (t) => t);
+    player.setTracks([track], new Map([['track-1', createMockTrackNode('track-1')]]));
+
+    expect(player.generate(0 as Tick, 1920 as Tick)).toEqual([]);
+    player.onPositionJump(960 as Tick);
+    expect(ctx.createBufferSource).not.toHaveBeenCalled();
+  });
+
   it('generate returns [] for empty tracks', () => {
     const track = makeTrack([]);
     const trackNode = createMockTrackNode('track-1');
