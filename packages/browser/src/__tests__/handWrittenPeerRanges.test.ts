@@ -31,7 +31,9 @@ interface Manifest {
 }
 
 const manifests: Manifest[] = readdirSync(packagesDir, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory() && existsSync(join(packagesDir, entry.name, 'package.json')))
+  .filter(
+    (entry) => entry.isDirectory() && existsSync(join(packagesDir, entry.name, 'package.json'))
+  )
   .map((entry) => JSON.parse(readFileSync(join(packagesDir, entry.name, 'package.json'), 'utf8')));
 const versions = new Map(manifests.map((pkg) => [pkg.name, pkg.version]));
 
@@ -58,7 +60,8 @@ describe('hand-written ranges between packages of this repository', () => {
       return (
         !sets ||
         sets.some(
-          ({ floor, ceiling }) => !isBreakingBoundary(ceiling) || compareVersions(floor, ceiling) >= 0
+          ({ floor, ceiling }) =>
+            !isBreakingBoundary(ceiling) || compareVersions(floor, ceiling) >= 0
         )
       );
     });
@@ -70,7 +73,9 @@ describe('hand-written ranges between packages of this repository', () => {
     const outgrown = handWritten.filter(({ name, range }) => {
       const version = parseVersion(versions.get(name) ?? '');
       const sets = readRange(range);
-      return !version || !sets || sets.every(({ ceiling }) => compareVersions(version, ceiling) >= 0);
+      return (
+        !version || !sets || sets.every(({ ceiling }) => compareVersions(version, ceiling) >= 0)
+      );
     });
     expect(outgrown.map((entry) => entry.label)).toEqual([]);
   });

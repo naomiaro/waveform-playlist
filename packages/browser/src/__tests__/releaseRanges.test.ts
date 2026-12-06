@@ -12,6 +12,7 @@ import {
   parseVersion,
   readRange,
   satisfies,
+  stableRangeProblems,
 } from '../../../../scripts/release/ranges.mjs';
 
 const v = (version: string) => {
@@ -38,7 +39,8 @@ describe('readRange', () => {
 });
 
 describe('satisfies', () => {
-  const PRE = '>=13.0.0 <14.0.0-0 || >=13.0.1-0 <14.0.0-0 || >=13.1.0-0 <14.0.0-0 || >=14.0.0-0 <15.0.0-0';
+  const PRE =
+    '>=13.0.0 <14.0.0-0 || >=13.0.1-0 <14.0.0-0 || >=13.1.0-0 <14.0.0-0 || >=14.0.0-0 <15.0.0-0';
 
   it('admits a release between a floor and its ceiling', () => {
     expect(satisfies('13.0.0', '>=13.0.0 <14.0.0-0')).toBe(true);
@@ -109,5 +111,103 @@ describe('isBreakingBoundary', () => {
     expect(isBreakingBoundary(v('13.5.0-0'))).toBe(false);
     expect(isBreakingBoundary(v('0.4.1-0'))).toBe(false);
     expect(isBreakingBoundary(v('14.0.0-next.0'))).toBe(false);
+  });
+});
+
+describe('stableRangeProblems', () => {
+  // The working tree after `pre exit`, the version run and the ranges set
+  // to their stable form; `before` is the last stable release (origin/main).
+  const pkg = (name: string, version: string, peerDependencies: Record<string, string> = {}) => ({
+    name,
+    manifest: { name, version, peerDependencies },
+  });
+  const run = (now: ReturnType<typeof pkg>[], before: ReturnType<typeof pkg>[]) =>
+    stableRangeProblems(
+      now,
+      (name) => before.find((entry) => entry.name === name)?.manifest ?? null
+    );
+
+  const BEFORE = [
+    pkg('@dawcore/transport', '0.0.16'),
+    pkg('@dawcore/components', '0.0.39', { '@dawcore/transport': '>=0.0.16 <0.0.17-0' }),
+  ];
+
+  it('passes a range that admits the version released beside it, on a dependent with a new version', () => {
+    const now = [
+      pkg('@dawcore/transport', '0.0.17'),
+      pkg('@dawcore/components', '0.0.40', { '@dawcore/transport': '>=0.0.16 <0.0.18-0' }),
+    ];
+    expect(run(now, BEFORE)).toEqual([]);
+  });
+
+  it('passes an unchanged range on a dependent with no new version', () => {
+    const now = [pkg('@dawcore/transport', '0.0.16'), BEFORE[1]];
+    expect(run(now, BEFORE)).toEqual([]);
+  });
+
+  it('refuses a widened range on a dependent the release does not version', () => {
+    const now = [
+      pkg('@dawcore/transport', '0.0.17'),
+      pkg('@dawcore/components', '0.0.39', { '@dawcore/transport': '>=0.0.16 <0.0.18-0' }),
+    ];
+    expect(run(now, BEFORE)).toEqual([
+      '@dawcore/components: its range on @dawcore/transport changed (">=0.0.16 <0.0.17-0" -> ">=0.0.16 <0.0.18-0") but its version did not (0.0.39): the new range would not be published. Add a patch changeset for @dawcore/components and run the version step again',
+    ]);
+  });
+
+  it('refuses a range that does not admit the version released beside it', () => {
+    const now = [
+      pkg('@dawcore/transport', '0.0.17'),
+      pkg('@dawcore/components', '0.0.40', { '@dawcore/transport': '>=0.0.16 <0.0.17-0' }),
+    ];
+    expect(run(now, BEFORE)).toEqual([
+      '@dawcore/components: its range on @dawcore/transport, ">=0.0.16 <0.0.17-0", does not admit 0.0.17, the version released beside it',
+    ]);
+  });
+
+  it('refuses a range left in its pre-mode form, or without an upper end', () => {
+    const now = [
+      pkg('@dawcore/transport', '0.0.17'),
+      pkg('@dawcore/components', '0.0.40', {
+        '@dawcore/transport': '>=0.0.16 <0.0.17-0 || >=0.0.17-0 <0.0.18-0',
+      }),
+      pkg('@waveform-playlist/engine', '15.0.0', { '@dawcore/transport': '>=0.0.17' }),
+    ];
+    const problems = run(now, BEFORE);
+    expect(problems).toHaveLength(2);
+    expect(problems[0]).toMatch(
+      /^@dawcore\/components: its range on @dawcore\/transport, ".*", is not one set >=floor <ceiling-0 on stable versions/
+    );
+    expect(problems[1]).toMatch(
+      /^@waveform-playlist\/engine: its range on @dawcore\/transport, ">=0.0.17", is not one set/
+    );
+  });
+
+  it('refuses a floor on a prerelease or a ceiling that is not a release that may break', () => {
+    const now = [
+      pkg('@dawcore/transport', '0.0.17'),
+      pkg('@dawcore/components', '0.0.40', { '@dawcore/transport': '>=0.0.17-0 <0.0.18-0' }),
+      pkg('@waveform-playlist/engine', '15.0.0', { '@dawcore/transport': '>=0.0.16 <0.0.18' }),
+    ];
+    expect(run(now, BEFORE)).toHaveLength(2);
+  });
+
+  it('leaves workspace ranges and ranges on packages from outside the repository alone', () => {
+    const now = [
+      pkg('@dawcore/transport', '0.0.17'),
+      pkg('@dawcore/components', '0.0.40', {
+        '@dawcore/transport': 'workspace:*',
+        tone: '>=15.0.0',
+      }),
+    ];
+    expect(run(now, BEFORE)).toEqual([]);
+  });
+
+  it('passes a range of a package the last stable release did not have', () => {
+    const now = [
+      pkg('@dawcore/transport', '0.0.17'),
+      pkg('@dawcore/new', '0.0.1', { '@dawcore/transport': '>=0.0.17 <0.0.18-0' }),
+    ];
+    expect(run(now, BEFORE)).toEqual([]);
   });
 });

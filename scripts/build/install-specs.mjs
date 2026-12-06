@@ -16,7 +16,13 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { caretCeiling, compareVersions, parseVersion, readRange, satisfies } from '../release/ranges.mjs';
+import {
+  caretCeiling,
+  compareVersions,
+  parseVersion,
+  readRange,
+  satisfies,
+} from '../release/ranges.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const packagesDir = join(repoRoot, 'packages');

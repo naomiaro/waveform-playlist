@@ -8,7 +8,8 @@
 // is in pre mode a range has a set for each prerelease line the peer may get
 // (.claude/skills/release/SKILL.md, "Prereleases"); a stable release has one.
 
-const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
+const VERSION =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
 
 /** `{ core: [major, minor, patch], pre: [identifiers] }`, or null. */
 export function parseVersion(version) {
@@ -93,4 +94,53 @@ export function isBreakingBoundary({ core: [major, minor, patch], pre }) {
   if (major > 0) return minor === 0 && patch === 0;
   if (minor > 0) return patch === 0;
   return true;
+}
+
+const RANGE_FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'];
+
+/**
+ * What is wrong with the hand-written ranges at a stable release, after the
+ * version run and the ranges set to their stable form: one per line, none
+ * when the release can be committed. `packages` is `[{ name, manifest }]` of
+ * the working tree; `readBefore(name)` gives the manifest of the last stable
+ * release, or null for a package it did not have. Each range on a package of
+ * `packages` that is not `workspace:` must be one set on stable versions with a
+ * ceiling that may break, admit the peer's version, and, when it differs
+ * from the last stable release, sit in a manifest with a new version:
+ * otherwise the new range is never published, and the dependent on npm keeps
+ * refusing the peer released beside it.
+ */
+export function stableRangeProblems(packages, readBefore) {
+  const versions = new Map(packages.map(({ name, manifest }) => [name, manifest.version]));
+  const problems = [];
+  for (const { name, manifest } of packages) {
+    const before = readBefore(name);
+    for (const field of RANGE_FIELDS) {
+      for (const [peer, range] of Object.entries(manifest[field] ?? {})) {
+        if (!versions.has(peer) || range.startsWith('workspace:')) continue;
+        const problem = stableRangeProblem(range, versions.get(peer));
+        if (problem) problems.push(`${name}: its range on ${peer}${problem}`);
+        else if (before && before[field]?.[peer] !== range && before.version === manifest.version) {
+          problems.push(
+            `${name}: its range on ${peer} changed ("${before[field]?.[peer]}" -> "${range}") but its version did not (${manifest.version}): the new range would not be published. Add a patch changeset for ${name} and run the version step again`
+          );
+        }
+      }
+    }
+  }
+  return problems;
+}
+
+/** The end of a problem line for one range, or null. */
+function stableRangeProblem(range, peerVersion) {
+  const sets = readRange(range);
+  const stable =
+    sets?.length === 1 && sets[0].floor.pre.length === 0 && isBreakingBoundary(sets[0].ceiling);
+  if (!stable) {
+    return `, "${range}", is not one set >=floor <ceiling-0 on stable versions (.claude/skills/release/SKILL.md, "From dev to main")`;
+  }
+  if (!satisfies(peerVersion, range)) {
+    return `, "${range}", does not admit ${peerVersion}, the version released beside it`;
+  }
+  return null;
 }

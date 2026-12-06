@@ -12,3 +12,11 @@ export function readRange(range: string): RangeSet[] | null;
 export function satisfies(version: string, range: string): boolean | undefined;
 export function caretCeiling(version: ParsedVersion): ParsedVersion;
 export function isBreakingBoundary(version: ParsedVersion): boolean;
+export interface ManifestEntry {
+  name: string;
+  manifest: { name: string; version: string; [field: string]: unknown };
+}
+export function stableRangeProblems(
+  packages: readonly ManifestEntry[],
+  readBefore: (name: string) => ManifestEntry['manifest'] | null
+): string[];

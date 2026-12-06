@@ -3,9 +3,9 @@
  * install hints should name (#884). Its rules copy pnpm's publish-time rewrite
  * of the `workspace:` protocol (`makePublishDependency` in pnpm 8.15, the
  * version the root `packageManager` pins), so a hint names the range the
- * published manifest has; a hand-written `>=` floor becomes a caret on the
- * version built with (#893: a range has an upper end; the caret is used when it
- * lies inside the set the version is in).
+ * published manifest has; a hand-written range (sets `>=floor <ceiling-0`)
+ * becomes a caret on the version built with, when the caret lies inside the
+ * set the version is in.
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -29,7 +29,8 @@ describe('hintRange', () => {
   const quiet = () => vi.spyOn(console, 'warn').mockImplementation(() => {});
 
   const TRANSPORT = '>=0.0.16 <0.0.17-0 || >=0.0.17-0 <0.0.18-0';
-  const CORE = '>=13.0.0 <14.0.0-0 || >=13.0.1-0 <14.0.0-0 || >=13.1.0-0 <14.0.0-0 || >=14.0.0-0 <15.0.0-0';
+  const CORE =
+    '>=13.0.0 <14.0.0-0 || >=13.0.1-0 <14.0.0-0 || >=13.1.0-0 <14.0.0-0 || >=14.0.0-0 <15.0.0-0';
 
   it('names a caret on the version built with when the range admits it, silently', () => {
     const warn = quiet();
