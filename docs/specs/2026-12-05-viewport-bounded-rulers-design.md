@@ -121,6 +121,8 @@ No new state.
    `ScrollViewportProvider` above (a hand-built view): `null`, all chunks. Inside
    a provider React already starts at `[0, 2.5 × window width)`. Bounded work
    needs a finite range.
+   **Decided (maintainer, 2026-12-05): the first 2.5 window widths from pixel 0**,
+   in both editors and in a React view with no provider (React's store's start).
 2. **`TimeScale`'s prop.** Today `tickData: { widthX, canvasInfo, timeMarkersWithPositions }`
    for the whole timeline. For per-chunk drawing without redrawing chunks
    already on screen, it needs the ticks of a chunk by index.
