@@ -190,7 +190,7 @@ apply them per meter segment as follows:
   table; a minor or major step that is neither is not drawn as that tier (in
   6/8 at 6 to 12 px a beat the 4-beat minor ticks are minorMinor ticks). In 4/4
   the result is Audacity's.
-- Otherwise (3/4, 5/4, 7/8, 1/4) ticks fall on every `f`-th bar line counted
+- Otherwise (3/4, 5/4, 7/8; 1/4 and 2/4 keep their group, a whole number of bars) ticks fall on every `f`-th bar line counted
   from the segment's first bar, `f` the smallest power of two keeping them 12 px
   or more apart; each is a minorMinor tick, every fourth (`4f` bars) a major
   tick, labelled by the 48 px rule; no minor tier.
