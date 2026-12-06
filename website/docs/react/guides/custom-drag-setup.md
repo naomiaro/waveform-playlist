@@ -190,8 +190,8 @@ import { snapSampleToStep, timeRulerSteps } from '@waveform-playlist/core';
 
 // In your component:
 const snap = useMemo(() => {
-  // A fraction of seconds, { num, den }; null for a zoom that is not a finite number above 0
-  const step = timeRulerSteps(sampleRate / samplesPerPixel)?.minorMinor;
+  // A fraction of seconds, { num, den }, one sample or more; null for a zoom or rate that is not a finite number above 0
+  const step = timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)?.minorMinor;
   return step ? (samplePos: number) => snapSampleToStep(samplePos, step, sampleRate) : undefined;
 }, [samplesPerPixel, sampleRate]);
 
@@ -215,7 +215,7 @@ const modifiers = useMemo(() => {
 }, [snap, arrangement, samplesPerPixel, sampleRate]);
 ```
 
-`snapSampleToStep` lands on the tick's own sample, `Math.round(k * num * sampleRate / den)`, the sample whose pixel the ruler draws the tick at, also where a step is not a whole number of samples (1/200 s at 44100 Hz is 220.5 samples). Where the step is under one sample it returns the position unchanged. `ClipInteractionProvider` with `snap` builds this same function for you.
+`snapSampleToStep` lands on the tick's own sample, the sample a clip at the tick's time starts at and whose pixel the ruler draws the tick at (`Math.round(k * num * sampleRate / den)` at the common rates), also where a step is not a whole number of samples (1/200 s at 44100 Hz is 220.5 samples). For a step under one sample, which the ruler never draws, it returns the position unchanged. `ClipInteractionProvider` with `snap` builds this same function for you.
 
 ## Modifier Order
 

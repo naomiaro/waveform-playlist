@@ -3519,7 +3519,7 @@ interface ClipInteractionProviderProps {
 }
 ```
 
-Declarative wrapper that encapsulates all clip drag/move/trim/snap/collision setup. Replaces manual `DragDropProvider` + `useClipDragHandlers` + `useDragSensors` + modifier configuration. Every clip below it (drawn by `WaveformTracks`, so under `Waveform`, `WaveformEditor` or your own `WaveformRoot`) can be dragged and trimmed: the provider renders `ClipInteractionOptions` (next), which is the only source of that; `Waveform` has no `interactiveClips` or `touchOptimized` prop. `snap`: `true` is the built-in snap, the beats grid when a `BeatsAndBarsProvider` is in beats mode with `snapTo` not `'off'`, otherwise the timescale grid (the ruler's smallest drawn step, the `minorMinor` of core's `timeRulerSteps(sampleRate / samplesPerPixel)`; no snap where it is under one sample). A function is your own snap, for moves and trims alike: it receives an absolute timeline position in samples (of the view's sample rate) and returns the snapped position. Keep its identity stable (`useMemo`, `useCallback`): the drag modifiers are rebuilt when it changes. Core's `snapSampleToStep` and `snapSampleToBeats` are the built-in snaps, for composing. `false`: no snap.
+Declarative wrapper that encapsulates all clip drag/move/trim/snap/collision setup. Replaces manual `DragDropProvider` + `useClipDragHandlers` + `useDragSensors` + modifier configuration. Every clip below it (drawn by `WaveformTracks`, so under `Waveform`, `WaveformEditor` or your own `WaveformRoot`) can be dragged and trimmed: the provider renders `ClipInteractionOptions` (next), which is the only source of that; `Waveform` has no `interactiveClips` or `touchOptimized` prop. `snap`: `true` is the built-in snap, the beats grid when a `BeatsAndBarsProvider` is in beats mode with `snapTo` not `'off'`, otherwise the timescale grid (the ruler's smallest drawn step, the `minorMinor` of core's `timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)`, never under one sample). A function is your own snap, for moves and trims alike: it receives an absolute timeline position in samples (of the view's sample rate) and returns the snapped position. Keep its identity stable (`useMemo`, `useCallback`): the drag modifiers are rebuilt when it changes. Core's `snapSampleToStep` and `snapSampleToBeats` are the built-in snaps, for composing. `false`: no snap.
 
 ```typescript
 import type { SnapFunction } from '@waveform-playlist/browser';
@@ -3989,11 +3989,14 @@ interface TimeTickParams {
 }
 
 /**
- * The tick steps for a zoom of `pixelsPerSecond` (`sampleRate / samplesPerPixel`).
- * Every minorMinor step is 22 px or more on screen. Null unless `pixelsPerSecond`
- * is a finite number above 0.
+ * The tick steps for a zoom of `pixelsPerSecond` (`sampleRate / samplesPerPixel`)
+ * at `sampleRate`. Every minorMinor step is 22 px or more on screen and one
+ * whole sample or more: zoomed in past the row whose minorMinor is the last of
+ * one sample or more, that row is kept, so every tick is a sample a clip can
+ * start at (at 48000 Hz the finest step is 1/20000 s, 2.4 samples). Null unless
+ * `pixelsPerSecond` and `sampleRate` are finite numbers above 0.
  */
-function timeRulerSteps(pixelsPerSecond: number): TimeRulerSteps | null;
+function timeRulerSteps(pixelsPerSecond: number, sampleRate: number): TimeRulerSteps | null;
 
 /**
  * A ruler label: `m:ss` below an hour, `h:mm:ss` from an hour (hours keep counting
@@ -4005,15 +4008,16 @@ function formatRulerTime(seconds: number, digits: number): string;
 
 /**
  * The ticks in `[max(0, startPixel), min(width, endPixel))`, sorted by pixel.
- * Tick `k` of the minorMinor step `num / den` is at the pixel of its nearest
- * sample, `Math.floor(round(k * num * sampleRate / den) / samplesPerPixel)`:
- * the pixel a clip starting at the tick's time is drawn at, and where
- * `snapSampleToStep` puts a clip snapped to it. A step under one sample (only
- * under 1/22 sample per pixel) has no whole sample per tick, and its ticks are
- * at their exact pixel. `seconds` is the tick's exact time. Labels depend only
- * on the tick and the zoom, never on where the range starts, so per-chunk
- * calls give the same ticks as one call. Empty when the width, the zoom or the
- * rate is not a finite number above 0, or a bound is not a finite number.
+ * Tick `k` of the minorMinor step `num / den` (one sample or more, see
+ * {@link timeRulerSteps}) is at the pixel of its sample:
+ * `Math.floor(startSample / samplesPerPixel)`, `startSample` the one
+ * `clipTimelineSamples` gives a clip starting at the tick's time, so a clip at
+ * that time, or snapped to the tick by `snapSampleToStep`, is drawn on it. Past
+ * the clip-time limit the sample is `round(k * num * sampleRate / den)`.
+ * `seconds` is the tick's exact time. Labels depend only on the tick and the
+ * zoom, never on where the range starts, so per-chunk calls give the same
+ * ticks as one call. Empty when the width, the zoom or the rate is not a
+ * finite number above 0, or a bound is not a finite number.
  */
 function computeTimeTicks(params: TimeTickParams): TimeTick[];
 
@@ -4105,9 +4109,11 @@ function computeMusicalTicks(params: MusicalTickParams): MusicalTickData;
 /**
  * The sample of the ruler tick nearest to `samplePos`, for a ruler step given
  * as a reduced fraction of seconds (`timeRulerSteps(...).minorMinor`, for one).
- * Tick k is at `round(k * num * sampleRate / den)`, the sample whose pixel
- * the ruler draws the tick at, so a step that is not a whole number of samples
- * (1/200 s at 44100 Hz is 220.5) does not drift away from the ticks as k grows.
+ * Tick k is at the sample of `k * num / den` seconds, the sample a clip at
+ * that time starts at and whose pixel the ruler draws the tick at (beyond the
+ * clip-time range, `round(k * num * sampleRate / den)`), so a step that is not
+ * a whole number of samples (1/200 s at 44100 Hz is 220.5) does not drift away
+ * from the ticks as k grows.
  *
  * Returns `samplePos` unchanged when the step is under one sample (no grid to
  * snap to), or when `sampleRate`, `step.num` or `step.den` is not a finite

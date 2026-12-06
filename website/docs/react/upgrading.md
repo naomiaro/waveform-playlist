@@ -51,7 +51,7 @@ const all = getVisibleChunkIndices(totalWidth, 1000, 0, totalWidth);
 
 **Package:** `@waveform-playlist/ui-components`.
 
-`getScaleInfo(samplesPerPixel)` returned the old timescale's steps in milliseconds, `{ marker, bigStep, smallStep }`, chosen by the samples per pixel alone. The timescale now draws core's time ruler, whose steps depend on the pixels per second (`sampleRate / samplesPerPixel`) and are fractions of a second: `timeRulerSteps(pixelsPerSecond)` returns `{ major, minor, minorMinor, digits }`, each step `{ num, den }` (`num / den` seconds), or `null` for a zoom that is not a finite number above 0. `minorMinor` is the smallest step the ruler draws, the one the built-in timescale snap uses; `major` and `minor` are the labelled ones. The values are not the old ones (at 48000 Hz and 1024 samples per pixel `smallStep` was 200 ms; `minorMinor` is 1 s).
+`getScaleInfo(samplesPerPixel)` returned the old timescale's steps in milliseconds, `{ marker, bigStep, smallStep }`, chosen by the samples per pixel alone. The timescale now draws core's time ruler, whose steps depend on the pixels per second (`sampleRate / samplesPerPixel`) and are fractions of a second: `timeRulerSteps(pixelsPerSecond, sampleRate)` returns `{ major, minor, minorMinor, digits }`, each step `{ num, den }` (`num / den` seconds, never under one sample at `sampleRate`), or `null` for a zoom or rate that is not a finite number above 0. `minorMinor` is the smallest step the ruler draws, the one the built-in timescale snap uses; `major` and `minor` are the labelled ones. The values are not the old ones (at 48000 Hz and 1024 samples per pixel `smallStep` was 200 ms; `minorMinor` is 1 s).
 
 A grid built from `smallStep` as a whole number of samples (`Math.round(smallStep / 1000 * sampleRate)`) drifts away from the ruler's ticks wherever a step is not a whole number of samples (1/200 s at 44100 Hz is 220.5 samples). Snap with core's `snapSampleToStep(samplePos, step, sampleRate)`, which goes through the tick's index and lands where the ruler draws the tick.
 
@@ -71,7 +71,7 @@ const snap = (samplePos: number) => Math.round(samplePos / gridSamples) * gridSa
 
 // After
 import { snapSampleToStep, timeRulerSteps } from '@waveform-playlist/core';
-const step = timeRulerSteps(sampleRate / samplesPerPixel)?.minorMinor;
+const step = timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)?.minorMinor;
 const snap = (samplePos: number) =>
   step ? snapSampleToStep(samplePos, step, sampleRate) : samplePos;
 ```
@@ -120,7 +120,7 @@ const beatsSnap = useCallback(
 SnapToGridModifier.configure({ snap: beatsSnap, samplesPerPixel });
 
 const step = useMemo(
-  () => timeRulerSteps(sampleRate / samplesPerPixel)?.minorMinor,
+  () => timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)?.minorMinor,
   [sampleRate, samplesPerPixel]
 );
 const timescaleSnap = useCallback(
@@ -174,7 +174,7 @@ grep -rnwE 'ClipInteractionProvider|ClipInteractionOptions' src
 
 **Package:** `@waveform-playlist/browser`.
 
-With `snap` and no beats grid, a clip move or trim snaps to the smallest tick step the ruler draws at the current zoom (the `minorMinor` of core's `timeRulerSteps(sampleRate / samplesPerPixel)`). The steps are larger than before, and they depend on the sample rate too:
+With `snap` and no beats grid, a clip move or trim snaps to the smallest tick step the ruler draws at the current zoom (the `minorMinor` of core's `timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)`). The steps are larger than before, and they depend on the sample rate too:
 
 | Samples per pixel (48000 Hz) | Step before | Step now |
 | ---------------------------- | ----------- | -------- |
@@ -183,7 +183,7 @@ With `snap` and no beats grid, a clip move or trim snaps to the smallest tick st
 | 2048, 4096                   | 0.5 s       | 5 s      |
 | 8192                         | 1 s         | 5 s      |
 
-The snapped position is the tick's own sample, `Math.round(k * num * sampleRate / den)` (core's `snapSampleToStep`). Where the step is under one sample there is no timescale snap. The beats snap is unchanged.
+The snapped position is the tick's own sample, the sample a clip at the tick's time starts at (core's `snapSampleToStep`; `Math.round(k * num * sampleRate / den)` at the common rates). The step is never under one sample: zoomed in further, the ruler and the snap keep the finest step of one sample or more. The beats snap is unchanged.
 
 **Find:** `snap` on `ClipInteractionProvider` and `ClipInteractionOptions` (the pattern of the entry above) in a view without a `BeatsAndBarsProvider` in beats mode, and tests that expect a clip at a multiple of the old step.
 
@@ -340,7 +340,7 @@ Code that compared a tick's `pixel` with a fraction, or added two ranges' result
 
 Nothing to replace in code that only renders the timescale; what changes is on screen and in tests that read it.
 
-- **Time ruler.** The steps depend on the pixels per second, from 5 µs to days, and each minorMinor step is 22 px or more apart. Labels are `m:ss` below an hour and `h:mm:ss` from an hour, with decimals when the minor step has a fraction (`0:02.5`, `1:02:05.5`), on the major ticks and, where they fit, on the minor ones. Before, `m:ss` on the major ticks only, with minutes counting on past an hour (`75:00`). A tick is drawn at the pixel of its nearest sample, the pixel a clip starting at that time is drawn at, so at rates where a step is not a whole number of samples (1/200 s at 44100 Hz is 220.5 samples) a tick can sit 1 px right of its exact position.
+- **Time ruler.** The steps depend on the pixels per second, from the finest step of one sample or more at the sample rate (50 µs at 44.1 and 48 kHz, 10 µs at 192 kHz; zoomed in further that step is kept) to days, and each minorMinor step is 22 px or more apart. Labels are `m:ss` below an hour and `h:mm:ss` from an hour, with decimals when the minor step has a fraction (`0:02.5`, `1:02:05.5`), on the major ticks and, where they fit, on the minor ones. Before, `m:ss` on the major ticks only, with minutes counting on past an hour (`75:00`). A tick is drawn at the pixel of its sample, the pixel a clip starting at that time is drawn at: at 1 sample per pixel or more within 1 px of its exact position (0 or 1 px right at a whole number of samples per pixel) where a step is not a whole number of samples (1/200 s at 44100 Hz is 220.5 samples), and zoomed in further within half a sample of it.
 - **Beats ruler.** Core's tiers, from 1/32 of a beat to a tick every few bars, restarting at each bar line. Bar labels are thinned so drawn labels stay 48 px and their own width apart; beat labels (`bar.beat`) appear from 48 px a beat where they fit. Before, a beat label from 30 px a beat, and the bar number alone on a bar's first beat (which it still is).
 - **Drawing.** Major ticks are as high as the timescale, minor ticks a quarter, minorMinor ticks an eighth (before: full, half, a fifth), and a one-pixel line crosses the middle. Labels sit 2 px right of their tick (4 px before), at the top; a major label is bold. Beats labels are in `timeColor` (they inherited the text colour). Minor and minorMinor ticks are drawn in the new optional theme key `timeMinorTickColor`, else `timeColor` at 60 % opacity; minor labels in `timeMinorLabelColor`, else `timeColor` at 75 %.
 - **Accessibility.** The timescale and its labels, what `renderTick` returns included, are `aria-hidden`: a screen reader's virtual cursor no longer reads them. What `renderTick` returns must not be focusable or interactive (no buttons, links or `tabIndex`).
