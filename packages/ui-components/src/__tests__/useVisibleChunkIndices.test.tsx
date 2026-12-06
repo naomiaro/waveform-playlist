@@ -55,15 +55,43 @@ describe('useVisibleChunkIndices', () => {
     globalThis.cancelAnimationFrame = originalCAF;
   });
 
-  it('returns all chunks when no ScrollViewportProvider is present', () => {
-    // totalWidth=3000, chunkWidth=1000 → 3 chunks
-    const { result } = renderHook(() => useVisibleChunkIndices(3000, 1000));
-    expect(result.current).toEqual([0, 1, 2]);
-  });
+  describe('without a ScrollViewportProvider: the initial range, 2.5 window widths from 0', () => {
+    const innerWidth = window.innerWidth;
+    afterEach(() => {
+      Object.defineProperty(window, 'innerWidth', { value: innerWidth, configurable: true });
+    });
 
-  it('returns all chunks when no ScrollViewportProvider with originX', () => {
-    const { result } = renderHook(() => useVisibleChunkIndices(3000, 1000, 5000));
-    expect(result.current).toEqual([0, 1, 2]);
+    it('returns the chunks of the first 2.5 window widths', () => {
+      // [0, 2500): chunks 0, 1 and 2 of 10.
+      Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+      const { result } = renderHook(() => useVisibleChunkIndices(10_000, 1000));
+      expect(result.current).toEqual([0, 1, 2]);
+    });
+
+    it('follows the window width', () => {
+      // [0, 2000): chunks 0 and 1.
+      Object.defineProperty(window, 'innerWidth', { value: 800, configurable: true });
+      const { result } = renderHook(() => useVisibleChunkIndices(10_000, 1000));
+      expect(result.current).toEqual([0, 1]);
+    });
+
+    it('returns no chunk for content that starts past the initial range', () => {
+      // Global [5000, 8000) against [0, 2500).
+      Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+      const { result } = renderHook(() => useVisibleChunkIndices(3000, 1000, 5000));
+      expect(result.current).toEqual([]);
+    });
+
+    it('returns, with a few chunks, for a width of 1e300 px', () => {
+      Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+      const { result } = renderHook(() => useVisibleChunkIndices(1e300, 1000));
+      expect(result.current).toEqual([0, 1, 2]);
+    });
+
+    it('returns no chunk for a width that is not finite', () => {
+      const { result } = renderHook(() => useVisibleChunkIndices(Infinity, 1000));
+      expect(result.current).toEqual([]);
+    });
   });
 
   it('returns visible chunks for clip at origin 0', () => {

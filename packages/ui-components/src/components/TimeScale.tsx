@@ -1,4 +1,4 @@
-import React, { FunctionComponent, useLayoutEffect, use, useMemo } from 'react';
+import React, { FunctionComponent, useLayoutEffect, use, type ReactNode } from 'react';
 import styled, { withTheme, DefaultTheme } from 'styled-components';
 import { WaveformViewInfoContext } from '../contexts/WaveformViewInfo';
 import { useDevicePixelRatio } from '../contexts/DevicePixelRatio';
@@ -7,6 +7,10 @@ import { useChunkedCanvasRefs } from '../hooks/useChunkedCanvasRefs';
 import { canvasPixels, scaleToCanvas } from '../utils/canvasPixels';
 import { useIdentityVersion } from '../hooks/useIdentityVersion';
 import { MAX_CANVAS_WIDTH } from '@waveform-playlist/core';
+import type { TickType } from '@waveform-playlist/core';
+
+/** Opacity of minor and minorMinor ticks when `timeMinorTickColor` is not set. */
+const MINOR_TICK_ALPHA = 0.6;
 
 interface TimeScaleScrollProps {
   readonly $cssWidth: number;
@@ -40,99 +44,80 @@ const TimeTickChunk = styled.canvas.attrs<TimeTickChunkProps>((props) => ({
   bottom: 0;
 `;
 
-export interface PrecomputedTickData {
-  widthX: number;
-  canvasInfo: Map<number, number>;
-  timeMarkersWithPositions: Array<{ pix: number; element: React.ReactNode }>;
+/** What the timescale draws of a tick: where it is and its tier. */
+export interface RulerTick {
+  /** Pixel position on the timeline. */
+  pixel: number;
+  /** Major: full height. Minor: a quarter. MinorMinor: an eighth. */
+  type: TickType;
 }
 
 export interface TimeScaleProps {
   readonly theme?: DefaultTheme;
-  readonly tickData: PrecomputedTickData;
+  /** Width of the whole timescale in pixels. */
+  readonly widthX: number;
+  /**
+   * The ticks of chunk `chunkIndex`, the pixels
+   * `[chunkIndex * MAX_CANVAS_WIDTH, min(widthX, (chunkIndex + 1) * MAX_CANVAS_WIDTH))`.
+   * Called for the visible chunks only. A new function redraws every chunk on
+   * screen: keep its identity while the ticks are unchanged.
+   */
+  readonly chunkTicks: (chunkIndex: number) => ReadonlyArray<RulerTick>;
+  /** The label elements of chunk `chunkIndex`, rendered for each visible chunk. */
+  readonly renderChunkLabels: (chunkIndex: number) => ReactNode;
 }
 
 interface TimeScalePropsWithTheme extends TimeScaleProps {
   readonly theme: DefaultTheme;
 }
 
-/** Index of the first tick whose pixel position is >= `pixel` (ticks sorted by pixel). */
-function firstTickAtOrAfter(ticks: ReadonlyArray<readonly [number, number]>, pixel: number) {
-  let low = 0;
-  let high = ticks.length;
-  while (low < high) {
-    const mid = (low + high) >>> 1;
-    if (ticks[mid][0] < pixel) low = mid + 1;
-    else high = mid;
+/** Height of a tick of `type` on a timescale `height` pixels high, drawn from the bottom. */
+function tickHeight(type: TickType, height: number): number {
+  if (type === 'major') return height;
+  return type === 'minor' ? height / 4 : height / 8;
+}
+
+/** Fills the ticks `include` accepts that lie inside the chunk, from its bottom. */
+function fillTicks(
+  ctx: CanvasRenderingContext2D,
+  ticks: ReadonlyArray<RulerTick>,
+  chunkLeft: number,
+  chunkRight: number,
+  height: number,
+  include: (type: TickType) => boolean
+) {
+  for (const { pixel, type } of ticks) {
+    if (!include(type) || pixel < chunkLeft || pixel >= chunkRight) continue;
+    const h = tickHeight(type, height);
+    ctx.fillRect(pixel - chunkLeft, height - h, 1, h);
   }
-  return low;
 }
 
 export const TimeScale: FunctionComponent<TimeScalePropsWithTheme> = (props) => {
   const {
-    theme: { timeColor },
-    tickData,
+    theme: { timeColor, timeMinorTickColor, timeMinorLabelColor },
+    widthX,
+    chunkTicks,
+    renderChunkLabels,
   } = props;
   const { canvasRef, canvasMapRef } = useChunkedCanvasRefs();
   const { timeScaleHeight } = use(WaveformViewInfoContext);
   const devicePixelRatio = useDevicePixelRatio();
 
-  const { widthX, canvasInfo, timeMarkersWithPositions } = tickData;
-
   const visibleChunkIndices = useVisibleChunkIndices(widthX, MAX_CANVAS_WIDTH);
-
-  // Build visible canvas chunk elements
-  const visibleChunks = visibleChunkIndices.map((i) => {
-    const chunkLeft = i * MAX_CANVAS_WIDTH;
-    const chunkWidth = Math.min(widthX - chunkLeft, MAX_CANVAS_WIDTH);
-
-    return (
-      <TimeTickChunk
-        key={`timescale-${i}`}
-        $cssWidth={chunkWidth}
-        $left={chunkLeft}
-        $timeScaleHeight={timeScaleHeight}
-        width={canvasPixels(chunkWidth, devicePixelRatio)}
-        height={canvasPixels(timeScaleHeight, devicePixelRatio)}
-        data-index={i}
-        ref={canvasRef}
-      />
-    );
-  });
-
-  // Filter time markers to visible chunk range. Uses chunk boundaries
-  // rather than exact viewport pixels — sufficient given the 1.5× overscan buffer.
-  const firstChunkLeft =
-    visibleChunkIndices.length > 0 ? visibleChunkIndices[0] * MAX_CANVAS_WIDTH : 0;
-  const lastChunkRight =
-    visibleChunkIndices.length > 0
-      ? (visibleChunkIndices[visibleChunkIndices.length - 1] + 1) * MAX_CANVAS_WIDTH
-      : Infinity;
-
-  const visibleMarkers =
-    visibleChunkIndices.length > 0
-      ? timeMarkersWithPositions
-          .filter(({ pix }) => pix >= firstChunkLeft && pix < lastChunkRight)
-          .map(({ element }) => element)
-      : timeMarkersWithPositions.map(({ element }) => element);
-
-  // Ticks as [pixel, height] pairs in pixel order, so a chunk can find its own
-  // ticks with a binary search instead of scanning every tick of the timeline.
-  const sortedTicks = useMemo(
-    () => Array.from(canvasInfo.entries()).sort((a, b) => a[0] - b[0]),
-    [canvasInfo]
-  );
 
   // Fingerprint of everything the drawing depends on. Each canvas is stamped
   // with it after drawing, so when only the set of visible chunks changes
   // (scrolling) the chunks already on screen are skipped. Same scheme as Channel.
-  const ticksVersion = useIdentityVersion(canvasInfo);
+  const ticksVersion = useIdentityVersion(chunkTicks);
   // widthX is included because it sets the last chunk's canvas width, and
   // resizing a canvas clears it.
-  const drawVersion = `${ticksVersion}-${widthX}-${devicePixelRatio}-${timeColor}-${timeScaleHeight}`;
+  const drawVersion = `${ticksVersion}-${widthX}-${devicePixelRatio}-${timeColor}-${timeMinorTickColor}-${timeMinorLabelColor}-${timeScaleHeight}`;
 
-  // Draw tick marks on visible canvas chunks.
-  // visibleChunkIndices changes only when chunks mount/unmount, not on every scroll pixel.
+  // Draw the visible chunks. visibleChunkIndices changes only when chunks
+  // mount or unmount, not on every scroll pixel.
   useLayoutEffect(() => {
+    const middleY = Math.floor(timeScaleHeight / 2);
     for (const [chunkIdx, canvas] of canvasMapRef.current.entries()) {
       if (canvas.dataset.drawVersion === drawVersion) continue;
       const ctx = canvas.getContext('2d');
@@ -140,36 +125,62 @@ export const TimeScale: FunctionComponent<TimeScalePropsWithTheme> = (props) => 
 
       const chunkLeft = chunkIdx * MAX_CANVAS_WIDTH;
       const chunkRight = Math.min(widthX, chunkLeft + MAX_CANVAS_WIDTH);
+      const chunkWidth = chunkRight - chunkLeft;
+      const ticks = chunkTicks(chunkIdx);
 
       ctx.resetTransform();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.imageSmoothingEnabled = false;
-      ctx.fillStyle = timeColor;
-      scaleToCanvas(ctx, canvas, chunkRight - chunkLeft, timeScaleHeight);
+      scaleToCanvas(ctx, canvas, chunkWidth, timeScaleHeight);
 
-      for (let i = firstTickAtOrAfter(sortedTicks, chunkLeft); i < sortedTicks.length; i++) {
-        const [pixLeft, scaleHeight] = sortedTicks[i];
-        if (pixLeft >= chunkRight) break;
-        ctx.fillRect(pixLeft - chunkLeft, timeScaleHeight - scaleHeight, 1, scaleHeight);
-      }
+      // The middle line and the major ticks, in the time colour.
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = timeColor;
+      ctx.fillRect(0, middleY, chunkWidth, 1);
+      fillTicks(ctx, ticks, chunkLeft, chunkRight, timeScaleHeight, (t) => t === 'major');
+
+      // Minor and minorMinor ticks: their own colour, else the time colour faded.
+      ctx.fillStyle = timeMinorTickColor ?? timeColor;
+      ctx.globalAlpha = timeMinorTickColor === undefined ? MINOR_TICK_ALPHA : 1;
+      fillTicks(ctx, ticks, chunkLeft, chunkRight, timeScaleHeight, (t) => t !== 'major');
+      ctx.globalAlpha = 1;
 
       canvas.dataset.drawVersion = drawVersion;
     }
   }, [
     canvasMapRef,
-    devicePixelRatio,
-    timeColor,
-    timeScaleHeight,
-    widthX,
-    sortedTicks,
+    chunkTicks,
     drawVersion,
+    timeColor,
+    timeMinorTickColor,
+    timeScaleHeight,
     visibleChunkIndices,
+    widthX,
   ]);
 
   return (
-    <TimeScaleScroll $cssWidth={widthX} $timeScaleHeight={timeScaleHeight}>
-      {visibleMarkers}
-      {visibleChunks}
+    // Visual only, the labels included (an app's renderTick output too), as a
+    // ruler canvas is: a screen reader's virtual cursor does not read them.
+    <TimeScaleScroll $cssWidth={widthX} $timeScaleHeight={timeScaleHeight} aria-hidden="true">
+      {visibleChunkIndices.map((i) => (
+        <React.Fragment key={i}>{renderChunkLabels(i)}</React.Fragment>
+      ))}
+      {visibleChunkIndices.map((i) => {
+        const chunkLeft = i * MAX_CANVAS_WIDTH;
+        const chunkWidth = Math.min(widthX - chunkLeft, MAX_CANVAS_WIDTH);
+        return (
+          <TimeTickChunk
+            key={`timescale-${i}`}
+            $cssWidth={chunkWidth}
+            $left={chunkLeft}
+            $timeScaleHeight={timeScaleHeight}
+            width={canvasPixels(chunkWidth, devicePixelRatio)}
+            height={canvasPixels(timeScaleHeight, devicePixelRatio)}
+            data-index={i}
+            ref={canvasRef}
+          />
+        );
+      })}
     </TimeScaleScroll>
   );
 };

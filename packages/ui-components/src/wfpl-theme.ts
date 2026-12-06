@@ -73,7 +73,12 @@ export interface WaveformTheme {
   selectedTrackBackground: string;
 
   // Timescale colors
+  /** Major ticks, the middle line and major labels of the timescale. */
   timeColor: string;
+  /** Minor and finest ticks of the timescale. Unset: `timeColor` at 60 % opacity. */
+  timeMinorTickColor?: string;
+  /** Minor labels of the timescale. Unset: `timeColor` at 75 % opacity. */
+  timeMinorLabelColor?: string;
   timescaleBackgroundColor: string;
 
   // Playback UI colors
