@@ -9,7 +9,7 @@ Framework-agnostic MIDI: the pure `parseMidiFile`/`parseMidiUrl` functions, `loa
 - `@dawcore/components` — optional peer dep; `editor.loadMidi()` dynamic-imports this package and builds its tracks from `parseMidiFile`/`parseMidiUrl` itself (descriptors through `host._addTrack`, one undo step per call, or none with `MidiLoadOptions.undoable: false`), not through `loadMidiTracks`.
 - React apps — `loadMidiTracks`, then `arrangement.addTrack(track)` for each track (the website's MIDI example, `debug/standalone-midi`).
 
-**`@waveform-playlist/midi` is gone from the workspace;** its parser re-export and `loadMidiTracks` are this package's. Its last versions stay on npm (`13.0.4` on `latest`, `14.0.0-next.8` on `next`); marking it deprecated is a release step.
+**`@waveform-playlist/midi` is gone from the workspace;** its parser re-export and `loadMidiTracks` are this package's. Its last versions stay on npm (`13.0.4` on `latest`, `14.0.0-next.8` on `next`), every one deprecated with a pointer to this package.
 
 This package does the data pipeline only: `.mid` file → parser → `ClipTrack[]` with `midiNotes`. Synthesis (PolySynth, SoundFont, Transport scheduling) lives in `@waveform-playlist/playout` (`MidiToneTrack`, `SoundFontToneTrack`).
 
