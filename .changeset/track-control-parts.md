@@ -23,9 +23,9 @@ The children of `<WaveformTrackControls>` are the control panel of one track. Th
 
 Removed:
 
-- From `<WaveformTrackControls>`: `renderTrackControls`, `onRemoveTrack`, `trackReordering`. Its props are `width` and `children`; without children it draws `<DefaultTrackControls />`. A removed prop left in plain JavaScript is ignored: the default panel, no remove button, no grip.
+- `renderTrackControls`, `onRemoveTrack` and `trackReordering` (props of `<Waveform>` in the last release): `<WaveformTrackControls>` takes `width` and `children`, and without children it draws `<DefaultTrackControls />`. One of the three left on `<Waveform>` in plain JavaScript is ignored: the default panel, no remove button, no grip.
 - `SortableTrackControls`, `SortableTrackControlsProps`, `SortableTrackControlsRenderProps`: use `<TrackReorderGrip />` or `useTrackReorderHandle()`. The element a reorder drag moves is the slot the part draws around the panel.
-- The index signatures of `setTrackMute`, `setTrackSolo`, `setTrackVolume` and `setTrackPan` (`useEditorControls()`): the first argument is the track id. A call with anything but a string is ignored, with one console warning per setter in development; an id no track has is ignored.
+- The index signatures of `setTrackMute`, `setTrackSolo`, `setTrackVolume` and `setTrackPan` (of `usePlaylistControls()` in the last release, now of `useEditorControls()`): the first argument is the track id. A call with anything but a string is ignored, with one console warning per setter in development; an id no track has is ignored.
 
 Behaviour:
 
