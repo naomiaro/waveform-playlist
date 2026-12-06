@@ -1,0 +1,278 @@
+/**
+ * The time ruler: which tick steps a zoom uses, where each tick falls and which
+ * ticks carry a label. The work is bounded by the visible range, never by the
+ * timeline's length.
+ */
+import type { TickType } from './musicalTicks';
+import { estimateLabelWidth, labelStride, resolveLabelCharWidth } from './rulerLabels';
+
+/** A step of `num / den` seconds, a reduced fraction of positive integers. */
+export interface RulerStep {
+  num: number;
+  den: number;
+}
+
+/** The three tick steps of a zoom, and the decimals its labels print. */
+export interface TimeRulerSteps {
+  major: RulerStep;
+  minor: RulerStep;
+  minorMinor: RulerStep;
+  /** Decimals of the minor step, used by every label. */
+  digits: number;
+}
+
+/** A tick of the time ruler. */
+export interface TimeTick {
+  /** Pixel position on the timeline. */
+  pixel: number;
+  /** The tick's time in seconds. */
+  seconds: number;
+  type: TickType;
+  /** Present when the label is drawn: major and minor ticks only. */
+  label?: string;
+}
+
+/** Parameters for {@link computeTimeTicks}. */
+export interface TimeTickParams {
+  samplesPerPixel: number;
+  sampleRate: number;
+  /** Width of the whole timeline in pixels. */
+  width: number;
+  /** First visible pixel (inclusive). */
+  startPixel: number;
+  /** End of the visible range (exclusive). */
+  endPixel: number;
+  /** Width of one label character in pixels. Default 7; a value that is not a finite number above 0 means 7. */
+  labelCharWidth?: number;
+}
+
+interface TimeRulerRow {
+  /** Smallest pixels per second the row is used at. */
+  min: number;
+  major: RulerStep;
+  minor: RulerStep;
+  minorMinor: RulerStep;
+  digits: number;
+}
+
+const SECONDS_PER_DAY = 86400;
+const SECONDS_PER_HOUR = 3600;
+
+/** Smallest pixel gap of a day step below the last row of the table. */
+const MIN_DAY_STEP_PX = 24;
+
+function step(num: number, den = 1): RulerStep {
+  return { num, den };
+}
+
+function row(
+  min: number,
+  major: RulerStep,
+  minor: RulerStep,
+  minorMinor: RulerStep,
+  digits: number
+): TimeRulerRow {
+  return { min, major, minor, minorMinor, digits };
+}
+
+/** Rows from the finest zoom to the coarsest; the first whose `min` is reached wins. */
+const TIME_RULER_ROWS: readonly TimeRulerRow[] = [
+  row(6_400_000, step(1, 10_000), step(1, 50_000), step(1, 200_000), 5),
+  row(2_800_000, step(1, 2000), step(1, 20_000), step(1, 100_000), 5),
+  row(640_000, step(1, 1000), step(1, 5000), step(1, 20_000), 4),
+  row(280_000, step(1, 200), step(1, 2000), step(1, 10_000), 4),
+  row(56_000, step(1, 200), step(1, 400), step(1, 2000), 4),
+  row(32_000, step(1, 20), step(1, 200), step(1, 1000), 3),
+  row(7_600, step(1, 20), step(1, 100), step(1, 200), 2),
+  row(5_600, step(1, 20), step(1, 40), step(1, 200), 3),
+  row(2_800, step(1, 10), step(1, 20), step(1, 100), 2),
+  row(720, step(1, 2), step(1, 10), step(1, 20), 1),
+  row(560, step(1, 2), step(1, 4), step(1, 20), 2),
+  row(240, step(1), step(1, 2), step(1, 10), 1),
+  row(64, step(5), step(1), step(1, 2), 0),
+  row(56, step(5), step(5, 2), step(1, 2), 1),
+  row(24, step(30), step(5), step(1), 0),
+  row(4.8, step(60), step(15), step(5), 0),
+  row(2.4, step(60), step(30), step(10), 0),
+  row(1.6, step(300), step(60), step(15), 0),
+  row(32 / 30, step(300), step(60), step(30), 0),
+  row(28 / 30, step(300), step(150), step(30), 0),
+  row(22 / 60, step(900), step(300), step(60), 0),
+  row(24 / 300, step(3600), step(900), step(300), 0),
+  row(24 / 600, step(3600), step(1800), step(600), 0),
+  row(24 / 900, step(18000), step(3600), step(900), 0),
+  row(32 / 1800, step(18000), step(3600), step(1800), 0),
+  row(24 / 1800, step(18000), step(9000), step(1800), 0),
+  row(24 / 3600, step(86400), step(21600), step(3600), 0),
+  row(24 / 21600, step(604800), step(86400), step(21600), 0),
+];
+
+function isPositiveFinite(value: number): boolean {
+  return Number.isFinite(value) && value > 0;
+}
+
+/**
+ * Below the last row: `{ 4f, 2f, f }` days, `f` the smallest power of two from 1
+ * whose days are 24 px or more. Null when 4f days is not a finite number of
+ * seconds (f above about 2^1005).
+ */
+function dayRulerSteps(pixelsPerSecond: number): TimeRulerSteps | null {
+  const dayPx = SECONDS_PER_DAY * pixelsPerSecond;
+  let days = 1;
+  // Ends: `days` reaches Infinity after 1024 doublings, and Infinity * dayPx >= 24.
+  while (days * dayPx < MIN_DAY_STEP_PX) days *= 2;
+  const majorSeconds = 4 * days * SECONDS_PER_DAY;
+  if (!Number.isFinite(majorSeconds)) return null;
+  return {
+    major: step(majorSeconds),
+    minor: step(2 * days * SECONDS_PER_DAY),
+    minorMinor: step(days * SECONDS_PER_DAY),
+    digits: 0,
+  };
+}
+
+/**
+ * The tick steps for a zoom of `pixelsPerSecond` (`sampleRate / samplesPerPixel`).
+ * Every minorMinor step is 22 px or more on screen. Null unless `pixelsPerSecond`
+ * is a finite number above 0.
+ */
+export function timeRulerSteps(pixelsPerSecond: number): TimeRulerSteps | null {
+  if (!isPositiveFinite(pixelsPerSecond)) return null;
+  const found = TIME_RULER_ROWS.find((candidate) => candidate.min <= pixelsPerSecond);
+  if (!found) return dayRulerSteps(pixelsPerSecond);
+  return {
+    major: { ...found.major },
+    minor: { ...found.minor },
+    minorMinor: { ...found.minorMinor },
+    digits: found.digits,
+  };
+}
+
+function pad2(value: number): string {
+  return value < 10 ? `0${value}` : String(value);
+}
+
+/**
+ * A ruler label: `m:ss` below an hour, `h:mm:ss` from an hour (hours keep counting
+ * past a day), with `.` and `digits` decimals when `digits` is above 0. The time
+ * is rounded to `digits` decimals first. `seconds` is a finite number of 0 or more.
+ */
+export function formatRulerTime(seconds: number, digits: number): string {
+  const scale = 10 ** digits;
+  const units = Math.round(seconds * scale);
+  if (units > Number.MAX_SAFE_INTEGER) {
+    // Hours as the exact integer of the double; minutes and seconds are approximate here.
+    const hours = BigInt(Math.floor(seconds / SECONDS_PER_HOUR)).toString();
+    const rest = seconds % SECONDS_PER_HOUR;
+    const fraction = digits > 0 ? `.${'0'.repeat(digits)}` : '';
+    return `${hours}:${pad2(Math.floor(rest / 60))}:${pad2(Math.floor(rest % 60))}${fraction}`;
+  }
+  const fractionUnits = units % scale;
+  const whole = (units - fractionUnits) / scale;
+  const fraction = digits > 0 ? `.${String(fractionUnits).padStart(digits, '0')}` : '';
+  const secs = pad2(whole % 60);
+  if (whole < SECONDS_PER_HOUR) return `${Math.floor(whole / 60)}:${secs}${fraction}`;
+  const minutes = pad2(Math.floor((whole % SECONDS_PER_HOUR) / 60));
+  return `${Math.floor(whole / SECONDS_PER_HOUR)}:${minutes}:${secs}${fraction}`;
+}
+
+/** How many minorMinor steps make one `of` step: a whole number in every row. */
+function stepsPer(of: RulerStep, minorMinor: RulerStep): number {
+  return Math.round((of.num * minorMinor.den) / (of.den * minorMinor.num));
+}
+
+/** Pixels between two ticks of `of`. */
+function gapPx(of: RulerStep, sampleRate: number, samplesPerPixel: number): number {
+  return ((of.num / of.den) * sampleRate) / samplesPerPixel;
+}
+
+/**
+ * The type and drawn label of tick `k` of the minorMinor step. A major label is
+ * drawn on every `stride`-th major counted from time 0, `stride` the smallest
+ * power of two of major gaps that fits it; a minor label when its own text and
+ * the text of the tick one minor step before each fit one minor gap.
+ */
+function tickClassifier(
+  steps: TimeRulerSteps,
+  sampleRate: number,
+  samplesPerPixel: number,
+  charWidth: number
+): (k: number) => { type: TickType; label?: string } {
+  const majorEvery = stepsPer(steps.major, steps.minorMinor);
+  const minorEvery = stepsPer(steps.minor, steps.minorMinor);
+  const majorGapPx = gapPx(steps.major, sampleRate, samplesPerPixel);
+  const minorGapPx = gapPx(steps.minor, sampleRate, samplesPerPixel);
+  const { num, den } = steps.minorMinor;
+  const textOf = (k: number) => formatRulerTime((k * num) / den, steps.digits);
+  const fitsMinorGap = (text: string) => estimateLabelWidth(text, charWidth) <= minorGapPx;
+
+  return (k) => {
+    if (k % majorEvery === 0) {
+      const text = textOf(k);
+      const stride = labelStride(majorGapPx, estimateLabelWidth(text, charWidth));
+      return stride > 0 && (k / majorEvery) % stride === 0
+        ? { type: 'major', label: text }
+        : { type: 'major' };
+    }
+    if (k % minorEvery === 0) {
+      const text = textOf(k);
+      return fitsMinorGap(text) && fitsMinorGap(textOf(k - minorEvery))
+        ? { type: 'minor', label: text }
+        : { type: 'minor' };
+    }
+    return { type: 'minorMinor' };
+  };
+}
+
+/**
+ * The ticks in `[max(0, startPixel), min(width, endPixel))`, sorted by pixel.
+ * Tick `k` of the minorMinor step `num / den` is at
+ * `Math.floor((k * num * sampleRate) / (den * samplesPerPixel))`. Labels depend
+ * only on the tick and the zoom, never on where the range starts, so per-chunk
+ * calls give the same ticks as one call. Empty when the width, the zoom or the
+ * rate is not a finite number above 0, or a bound is not a finite number.
+ */
+export function computeTimeTicks(params: TimeTickParams): TimeTick[] {
+  const { samplesPerPixel, sampleRate, width, startPixel, endPixel } = params;
+  if (
+    !isPositiveFinite(samplesPerPixel) ||
+    !isPositiveFinite(sampleRate) ||
+    !isPositiveFinite(width) ||
+    !Number.isFinite(startPixel) ||
+    !Number.isFinite(endPixel)
+  ) {
+    return [];
+  }
+  const steps = timeRulerSteps(sampleRate / samplesPerPixel);
+  if (!steps) return [];
+  const start = Math.max(0, startPixel);
+  const end = Math.min(width, endPixel);
+  if (!(start < end)) return [];
+
+  const { num, den } = steps.minorMinor;
+  const divisor = den * samplesPerPixel;
+  const tickPx = (num * sampleRate) / divisor;
+  const classify = tickClassifier(
+    steps,
+    sampleRate,
+    samplesPerPixel,
+    resolveLabelCharWidth(params.labelCharWidth)
+  );
+
+  // One tick of slack on each side of the estimate; the filter below is exact.
+  const kFirst = Math.max(0, Math.floor(start / tickPx) - 1);
+  const kLast = Math.ceil(end / tickPx) + 1;
+  const ticks: TimeTick[] = [];
+  let previous = -1;
+  // Counted loop: past 2^53, `kFirst + i` can repeat a value, which is skipped.
+  for (let i = 0; i <= kLast - kFirst; i++) {
+    const k = kFirst + i;
+    if (k === previous) continue;
+    previous = k;
+    const pixel = Math.floor((k * num * sampleRate) / divisor);
+    if (start <= pixel && pixel < end) {
+      ticks.push({ pixel, seconds: (k * num) / den, ...classify(k) });
+    }
+  }
+  return ticks;
+}
