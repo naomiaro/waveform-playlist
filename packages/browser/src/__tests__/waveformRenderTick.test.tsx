@@ -116,18 +116,22 @@ describe('<WaveformTimescale> label callbacks', () => {
     );
     await waitFor(() => expect(calls.size).toBeGreaterThan(0));
 
-    expect([...calls.keys()].slice(0, 4)).toEqual(['0:00', '0:05', '0:10', '0:15']);
+    // At 48000 Hz and 4096 samples per pixel (11.72 px/s) core's time table
+    // gives major 60 s, minor 15 s, minorMinor 5 s: the labelled ticks are the
+    // minor ones, and the 5 s ticks in between carry no label.
+    expect([...calls.keys()].slice(0, 4)).toEqual(['0:00', '0:15', '0:30', '0:45']);
     expect(calls.has('1:00')).toBe(true);
-    expect(calls.has('2:20')).toBe(true);
+    expect(calls.has('2:15')).toBe(true);
 
     // The label parses to the real time, and the pixel position agrees with it:
-    // the floor of the time's samples / samplesPerPixel (#722).
+    // core's exact rule, floor(seconds * sampleRate / samplesPerPixel) (#722);
+    // the labelled times are whole seconds, so the millisecond product is exact.
     for (const [label, pixelPosition] of calls) {
       const ms = labelToMs(label);
       expect(pixelPosition).toBe(Math.floor((ms * SAMPLE_RATE) / (1000 * SAMPLES_PER_PIXEL)));
     }
     expect(labelToMs('1:00')).toBe(60000);
-    expect(labelToMs('2:20')).toBe(140000);
+    expect(labelToMs('2:15')).toBe(135000);
   });
 
   it('renderTimestamp is no longer a prop', () => {
