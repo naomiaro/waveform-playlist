@@ -68,15 +68,35 @@ goal; each editor passes its own clip rule, so dawcore passes
 `tick => Math.round(tick / ticksPerPixel)`: its ticks move by up to half a
 pixel, React's beats ticks do not move.
 
-### Label spacing (a bug found on the way)
+### Label spacing (a bug found on the way): Audacity 4's beats model
 
 `computeMusicalTicks` labels every bar line it emits. Run against core's dist
 (not seen in a browser): at 400 ticks per pixel (960 ppqn, 4/4) two labels are
 9.6 px apart, at 960 ticks per pixel 8 px. React's own loop keeps labels at
-least 30 px apart. Moving React onto core as-is would make its labels overlap,
-and `<daw-ruler>` likely overlaps there today. Core gets the minimum label gap
-(`MIN_PIXELS_PER_LABEL`, 60 px, already used for beat labels; or 30, React's)
-for bar labels too: fewer bar labels at coarse zoom in dawcore.
+least 30 px apart.
+
+**Decided (maintainer, 2026-12-05): the beats ruler spaces ticks and labels as
+Audacity 4 does.** From `src/projectscene/view/timeline/beatsmeasuresformat.cpp`
+and `timelineruler.cpp` (master `20f2d58974`; read in their source, not run).
+`p` is pixels per beat (the denominator's note):
+
+| `p`        | major (labelled)                                                                 | minor                            | minorMinor (never labelled) |
+| ---------- | -------------------------------------------------------------------------------- | -------------------------------- | --------------------------- |
+| over 896   | bar                                                                              | 1/8 beat, labelled on beats only | 1/32 beat                   |
+| 512 to 896 | bar                                                                              | 1/4 beat, labelled on beats only | 1/16 beat                   |
+| 256 to 512 | bar                                                                              | 1/2 beat, labelled on beats only | 1/8 beat                    |
+| 96 to 256  | bar                                                                              | beat, labelled `bar.beat`        | 1/4 beat                    |
+| 48 to 96   | bar                                                                              | beat, labelled `bar.beat`        | 1/2 beat                    |
+| 12 to 48   | bar                                                                              | none                             | beat                        |
+| 6 to 12    | every 4 bars                                                                     | every 4 beats, no label          | every 2 beats               |
+| under 6    | every `f` bars, `f` the smallest power of two from 8 with `f/2` beats over 12 px | none                             | every `f/2` beats           |
+
+The smallest tick gap is 12 to 32 px; bar labels are at least 48 px apart in
+4/4 (12 px a beat), beat labels at least 48 px, labels every `f` bars at least
+96 px. Labels: `N` on a bar, `N.b` on a beat. Audacity also walks only the
+visible range (from 100 px left of the view to its right edge), the rule this
+design sets. The thresholds are written in pixels per beat, so a meter change
+keeps them per segment.
 
 ## Each editor
 
