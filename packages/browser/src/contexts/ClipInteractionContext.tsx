@@ -9,6 +9,17 @@ export interface ClipInteractionContextValue {
    * annotation edge must be held (250 ms) before it drags.
    */
   touchOptimized: boolean;
+  /**
+   * Your own snap for clip moves and trims, in place of the built-in
+   * timescale and beats snaps of `ClipInteractionProvider`. It receives an
+   * absolute timeline position in samples (of the view's sample rate) and
+   * returns the snapped position. Keep its identity stable (`useMemo`,
+   * `useCallback`): the drag modifiers are rebuilt when it changes. Core's
+   * `snapSampleToStep` and `snapSampleToBeats` are the built-in snaps, for
+   * composing. Left out: inherited; with none above, the provider's `snap`
+   * prop chooses the built-in one.
+   */
+  snap?: (samplePosition: number) => number;
 }
 
 const NO_CLIP_INTERACTION: ClipInteractionContextValue = { enabled: false, touchOptimized: false };
@@ -24,6 +35,16 @@ export interface ClipInteractionOptionsProps {
    * taken for a drag. Left out: inherited (false at the top).
    */
   touchOptimized?: boolean;
+  /**
+   * Your own snap for clip moves and trims, in place of the built-in
+   * timescale and beats snaps of `ClipInteractionProvider`. It receives an
+   * absolute timeline position in samples (of the view's sample rate) and
+   * returns the snapped position. Keep its identity stable (`useMemo`,
+   * `useCallback`): the drag modifiers are rebuilt when it changes. Core's
+   * `snapSampleToStep` and `snapSampleToBeats` are the built-in snaps, for
+   * composing. Left out: inherited.
+   */
+  snap?: (samplePosition: number) => number;
   children: React.ReactNode;
 }
 
@@ -39,14 +60,16 @@ export interface ClipInteractionOptionsProps {
 export const ClipInteractionOptions: React.FC<ClipInteractionOptionsProps> = ({
   enabled: enabledProp,
   touchOptimized: touchOptimizedProp,
+  snap: snapProp,
   children,
 }) => {
   const inherited = use(ClipInteractionContext);
   const enabled = enabledProp ?? inherited.enabled;
   const touchOptimized = touchOptimizedProp ?? inherited.touchOptimized;
-  // Two booleans in, one object out: the value changes only when one of them
-  // does, however often the parent renders.
-  const value = useMemo(() => ({ enabled, touchOptimized }), [enabled, touchOptimized]);
+  // Two booleans and the snap in, one object out: the value changes only when
+  // one of them does, however often the parent renders.
+  const snap = snapProp ?? inherited.snap;
+  const value = useMemo(() => ({ enabled, touchOptimized, snap }), [enabled, touchOptimized, snap]);
   return <ClipInteractionContext value={value}>{children}</ClipInteractionContext>;
 };
 

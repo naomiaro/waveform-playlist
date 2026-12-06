@@ -4,42 +4,24 @@ import {
   type DragDropManager,
   type DragOperation,
 } from '@dnd-kit/abstract';
-import {
-  ticksPerBeat,
-  ticksPerBar,
-  ticksToSamples,
-  samplesToTicks,
-  snapToGrid,
-  type RulerStep,
-} from '@waveform-playlist/core';
-import type { BeatsAndBarsSnapTo } from '@waveform-playlist/ui-components';
-import { rulerStepSamples, snapToRulerStep } from '../utils/rulerStepSnap';
 
-interface SnapToGridBeatsOptions {
-  mode: 'beats';
-  snapTo: BeatsAndBarsSnapTo;
-  bpm: number;
-  timeSignature: [number, number];
-  samplesPerPixel: number;
-  sampleRate: number;
-}
-
-interface SnapToGridTimescaleOptions {
-  mode: 'timescale';
-  /** The ruler step to snap to, in seconds as a reduced fraction (core's `timeRulerSteps`). */
-  step: RulerStep;
-  sampleRate: number;
+export interface SnapToGridOptions {
+  /**
+   * Snaps an absolute timeline position, in samples of the view, to the grid
+   * and returns the snapped position. Core's `snapSampleToStep` (a ruler step)
+   * and `snapSampleToBeats` (bar and beat lines) are the library's own snaps;
+   * an app can pass any function of that shape. The modifier reads it on every
+   * move: an app that builds its own keeps the function's identity (`useMemo`
+   * or `useCallback`), so the modifiers array it hands to the drag provider is
+   * not rebuilt on every render.
+   */
+  snap: (samplePosition: number) => number;
   samplesPerPixel: number;
 }
-
-type SnapToGridOptions = SnapToGridBeatsOptions | SnapToGridTimescaleOptions;
 
 /**
- * dnd-kit modifier that quantizes clip drag movement to a grid.
- *
- * Two modes:
- * - "beats": Snaps to beat/bar grid using PPQN tick space for exact musical timing.
- * - "timescale": Snaps to a sample-based grid derived from timescale markers.
+ * dnd-kit modifier that quantizes clip drag movement to a grid, by the `snap`
+ * function it is given.
  *
  * Designed to compose with ClipCollisionModifier — snap first,
  * then collision constrains the snapped position.
@@ -61,47 +43,17 @@ export class SnapToGridModifier extends Modifier<
     };
     if (boundary) return transform;
 
-    const { samplesPerPixel } = this.options;
+    const { snap, samplesPerPixel } = this.options;
 
     // Snap the absolute position (not just the delta) so clips land exactly
     // on grid lines even if they started off-grid.
-    if (this.options.mode === 'timescale') {
-      const { step, sampleRate } = this.options;
-      // A step under one sample is no grid: the move is not snapped.
-      if (rulerStepSamples(step, sampleRate) === null) return transform;
-      if (startSample !== undefined) {
-        const proposedPosition = startSample + transform.x * samplesPerPixel;
-        const snappedPosition = snapToRulerStep(proposedPosition, step, sampleRate);
-        return { x: (snappedPosition - startSample) / samplesPerPixel, y: 0 };
-      }
-      // Fallback: snap delta (no startSample available)
-      const snappedSamples = snapToRulerStep(transform.x * samplesPerPixel, step, sampleRate);
-      return { x: snappedSamples / samplesPerPixel, y: 0 };
-    }
-
-    // Beats mode
-    const { snapTo, bpm, timeSignature, sampleRate } = this.options;
-
-    if (snapTo === 'off') return transform;
-
-    const gridTicks = snapTo === 'bar' ? ticksPerBar(timeSignature) : ticksPerBeat(timeSignature);
-
     if (startSample !== undefined) {
-      // Snap absolute position in tick space
-      const proposedSamples = startSample + transform.x * samplesPerPixel;
-      const proposedTicks = samplesToTicks(proposedSamples, bpm, sampleRate);
-      const snappedTicks = snapToGrid(proposedTicks, gridTicks);
-      const snappedSamples = ticksToSamples(snappedTicks, bpm, sampleRate);
-      return { x: (snappedSamples - startSample) / samplesPerPixel, y: 0 };
+      const snapped = snap(startSample + transform.x * samplesPerPixel);
+      return { x: (snapped - startSample) / samplesPerPixel, y: 0 };
     }
 
     // Fallback: snap delta (no startSample available)
-    const deltaSamples = transform.x * samplesPerPixel;
-    const deltaTicks = samplesToTicks(deltaSamples, bpm, sampleRate);
-    const snappedTicks = snapToGrid(deltaTicks, gridTicks);
-    const snappedSamples = ticksToSamples(snappedTicks, bpm, sampleRate);
-
-    return { x: snappedSamples / samplesPerPixel, y: 0 };
+    return { x: snap(transform.x * samplesPerPixel) / samplesPerPixel, y: 0 };
   }
 
   static configure = configurator(SnapToGridModifier);

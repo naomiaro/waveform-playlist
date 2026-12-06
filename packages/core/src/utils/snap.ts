@@ -1,0 +1,49 @@
+import { PPQN, samplesToTicks, ticksToSamples } from './beatsAndBars';
+import { snapTickToGrid, type MeterEntry, type SnapTo } from './musicalTicks';
+import type { RulerStep } from './timeRuler';
+
+function positive(value: number): boolean {
+  return Number.isFinite(value) && value > 0;
+}
+
+/**
+ * The sample of the ruler tick nearest to `samplePos`, for a ruler step given
+ * as a reduced fraction of seconds (`timeRulerSteps(...).minorMinor`, for one).
+ * Tick k is at `round(k * num * sampleRate / den)`, the position the ruler
+ * draws it at, so a step that is not a whole number of samples (1/200 s at
+ * 44100 Hz is 220.5) does not drift away from the ticks as k grows.
+ *
+ * Returns `samplePos` unchanged when the step is under one sample (no grid to
+ * snap to), or when `sampleRate`, `step.num` or `step.den` is not a finite
+ * number above 0.
+ */
+export function snapSampleToStep(samplePos: number, step: RulerStep, sampleRate: number): number {
+  if (!positive(sampleRate) || !positive(step.num) || !positive(step.den)) return samplePos;
+  if ((step.num * sampleRate) / step.den < 1) return samplePos;
+  const k = Math.round((samplePos * step.den) / (step.num * sampleRate));
+  return Math.round((k * step.num * sampleRate) / step.den);
+}
+
+/**
+ * The sample of the grid line nearest to `samplePos`, on the musical grid of
+ * `meterEntries` (the meter parameters `snapTickToGrid` takes: one entry
+ * `[{ tick: 0, numerator, denominator }]` for a constant meter): the position
+ * goes to ticks, is snapped within its bar, and goes back to samples.
+ * `snapTo: 'off'` returns `samplePos`. `ppqn` defaults to the transport's
+ * (`PPQN`, 192).
+ */
+export function snapSampleToBeats(
+  samplePos: number,
+  options: {
+    snapTo: SnapTo;
+    bpm: number;
+    sampleRate: number;
+    meterEntries: MeterEntry[];
+    ppqn?: number;
+  }
+): number {
+  const { snapTo, bpm, sampleRate, meterEntries, ppqn = PPQN } = options;
+  if (snapTo === 'off') return samplePos;
+  const ticks = samplesToTicks(samplePos, bpm, sampleRate, ppqn);
+  return ticksToSamples(snapTickToGrid(ticks, snapTo, meterEntries, ppqn), bpm, sampleRate, ppqn);
+}

@@ -1,0 +1,145 @@
+import { describe, it, expect } from 'vitest';
+import { snapSampleToStep, snapSampleToBeats } from '../utils/snap';
+import {
+  samplesToTicks,
+  ticksToSamples,
+  snapToGrid,
+  ticksPerBar,
+  ticksPerBeat,
+} from '../utils/beatsAndBars';
+
+describe('snapSampleToStep', () => {
+  it('snaps to the nearest whole-sample tick', () => {
+    const half = { num: 1, den: 2 };
+    expect(snapSampleToStep(24100, half, 48000)).toBe(24000);
+    expect(snapSampleToStep(36001, half, 48000)).toBe(48000);
+  });
+
+  it('lands on the exact tick when the step is not a whole number of samples', () => {
+    // 1/200 s at 44100 Hz is 220.5 samples; tick 1000 is sample 220500. A grid
+    // rounded to 221 samples would put it at 221000.
+    const step = { num: 1, den: 200 };
+    expect(snapSampleToStep(220510, step, 44100)).toBe(Math.round((1000 * 44100) / 200));
+    expect(snapSampleToStep(220510, step, 44100)).toBe(220500);
+    expect(snapSampleToStep(220.4, step, 44100)).toBe(221); // tick 1 = round(220.5)
+  });
+
+  it('returns the position when the step is under one sample', () => {
+    expect(snapSampleToStep(12.3, { num: 1, den: 200000 }, 48000)).toBe(12.3);
+  });
+
+  it.each([
+    ['sampleRate 0', { num: 1, den: 2 }, 0],
+    ['sampleRate NaN', { num: 1, den: 2 }, NaN],
+    ['num 0', { num: 0, den: 2 }, 48000],
+    ['den 0', { num: 1, den: 0 }, 48000],
+    ['num Infinity', { num: Infinity, den: 2 }, 48000],
+    ['den negative', { num: 1, den: -2 }, 48000],
+  ])('returns the position for %s', (_name, step, sampleRate) => {
+    expect(snapSampleToStep(1234.5, step, sampleRate)).toBe(1234.5);
+  });
+});
+
+describe('snapSampleToBeats', () => {
+  const entries = (numerator: number, denominator: number) => [{ tick: 0, numerator, denominator }];
+  const base = { bpm: 120, sampleRate: 48000, meterEntries: entries(4, 4) };
+
+  it('snaps to a beat (24000 samples at 120 bpm, 48000 Hz)', () => {
+    expect(snapSampleToBeats(11000, { ...base, snapTo: 'beat' })).toBe(0);
+    expect(snapSampleToBeats(13000, { ...base, snapTo: 'beat' })).toBe(24000);
+    expect(snapSampleToBeats(60000, { ...base, snapTo: 'beat' })).toBe(72000);
+  });
+
+  it('snaps to a bar (96000 samples)', () => {
+    expect(snapSampleToBeats(40000, { ...base, snapTo: 'bar' })).toBe(0);
+    expect(snapSampleToBeats(50000, { ...base, snapTo: 'bar' })).toBe(96000);
+  });
+
+  it('follows the meter and the tempo', () => {
+    // 6/8 at 90 bpm: a beat is an eighth, 96 ticks = 96*60*44100/(90*192) samples.
+    const beat = Math.round((96 * 60 * 44100) / (90 * 192));
+    const options = {
+      snapTo: 'beat' as const,
+      bpm: 90,
+      sampleRate: 44100,
+      meterEntries: entries(6, 8),
+    };
+    expect(snapSampleToBeats(beat + 5, options)).toBe(beat);
+  });
+
+  it('follows a meter change', () => {
+    // 4/4 for one bar (768 ticks), then 3/4: bars are 576 ticks after that.
+    const meterEntries = [
+      { tick: 0, numerator: 4, denominator: 4 },
+      { tick: 768, numerator: 3, denominator: 4 },
+    ];
+    const at = (ticks: number) => Math.round((ticks * 60 * 48000) / (120 * 192));
+    const options = { snapTo: 'bar' as const, bpm: 120, sampleRate: 48000, meterEntries };
+    expect(snapSampleToBeats(at(768 + 576) + 20, options)).toBe(at(768 + 576));
+  });
+
+  it("returns the position for 'off'", () => {
+    expect(snapSampleToBeats(777, { ...base, snapTo: 'off' })).toBe(777);
+  });
+
+  // The arithmetic the move modifier and the trim snap each had before they
+  // shared this function: ticks at 192 per quarter note, a grid of ticksPerBar
+  // or ticksPerBeat, Math.round to the nearest line.
+  describe('gives the samples the earlier bar and beat snap gave', () => {
+    const earlier = (
+      pos: number,
+      snapTo: 'bar' | 'beat',
+      bpm: number,
+      sampleRate: number,
+      [num, den]: [number, number]
+    ) => {
+      const grid = snapTo === 'bar' ? ticksPerBar([num, den]) : ticksPerBeat([num, den]);
+      const ticks = samplesToTicks(pos, bpm, sampleRate);
+      return ticksToSamples(snapToGrid(ticks, grid), bpm, sampleRate);
+    };
+    const meters: Array<[number, number]> = [
+      [4, 4],
+      [3, 4],
+      [7, 8],
+    ];
+    it.each(meters)('in %i/%i', (num, den) => {
+      let compared = 0;
+      for (const bpm of [60, 90, 120, 133.5, 174]) {
+        for (const sampleRate of [44100, 48000]) {
+          for (const snapTo of ['bar', 'beat'] as const) {
+            for (let pos = 0; pos < sampleRate * 20; pos += 977) {
+              const got = snapSampleToBeats(pos, {
+                snapTo,
+                bpm,
+                sampleRate,
+                meterEntries: entries(num, den),
+              });
+              expect(got, `${snapTo} ${num}/${den} ${bpm} bpm ${sampleRate} Hz at ${pos}`).toBe(
+                earlier(pos, snapTo, bpm, sampleRate, [num, den])
+              );
+              compared++;
+            }
+          }
+        }
+      }
+      expect(compared).toBeGreaterThan(10000);
+    });
+
+    it.each(meters)('on every tick, ties included, in %i/%i', (num, den) => {
+      for (const snapTo of ['bar', 'beat'] as const) {
+        for (let tick = 0; tick < 4000; tick++) {
+          const pos = ticksToSamples(tick, 120, 48000);
+          expect(
+            snapSampleToBeats(pos, {
+              snapTo,
+              bpm: 120,
+              sampleRate: 48000,
+              meterEntries: entries(num, den),
+            }),
+            `${snapTo} ${num}/${den} tick ${tick}`
+          ).toBe(earlier(pos, snapTo, 120, 48000, [num, den]));
+        }
+      }
+    });
+  });
+});
