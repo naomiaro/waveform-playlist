@@ -148,7 +148,7 @@ character plus 8 px of space, for the 0.7 to 0.75rem font).
   `k` gaps away.
 - **Minor labels** (beats; minor time ticks) are drawn only when their own text
   and the text of the labelled tick before them each fit in one minor gap; the
-  tick stays either way. A major label is never skipped in favour of a minor.
+  tick stays either way. A major label is never skipped in favour of a minor. Decided (maintainer, 2026-12-05): a minor time label that does not fit is left out, rather than switching to a coarser row, so tick spacing and the snap step never depend on label text; at the review's estimate this drops the minor labels past 1:00:00 of a 2 h timeline at the 0.01 s and 0.1 s rows (85 px labels, 76 px apart), and on longer timelines at the 1 s, 1 min and 1 h rows.
 - Neither depends on where a range starts or on the timeline's length: a walk
   that drops labels relative to the last one drawn gives different labels per
   chunk, and a `k` taken from the end time thins the whole ruler for a far end
@@ -347,13 +347,3 @@ fields and `TimeScale`'s prop all exist there.
 - Accessibility: rendered contrast of each tier in both editors and both React
   themes, forced colours.
 - Each new guard mutation-checked (skill `mutation-testing`).
-
-## Open questions
-
-1. **Minor time labels that do not fit their gap.** With the estimate above,
-   the hour field makes some minor labels wider than their gap (review, run as
-   arithmetic): at `{0.05, 0.01}` and `{0.5, 0.1}` a 2 h timeline's minor labels
-   past 1:00:00 (gap 76 and 72 px, label 85 and 78 px), and on longer timelines
-   `{5, 1}`, `{300, 60}`, `{18000, 3600}`. The rule above leaves those minor
-   labels out and keeps their ticks and the majors' labels; the other way is a
-   coarser row of the table where the hour field appears.
