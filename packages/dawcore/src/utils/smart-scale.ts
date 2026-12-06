@@ -10,6 +10,10 @@ const timeinfo = new Map([
   [Infinity, { marker: 30000, bigStep: 10000, smallStep: 5000 }],
 ]);
 
+// A temporal ruler of more tick steps than this is empty (#1018): the ticks are
+// built up front, and a million is over 27 hours at the finest step (100 ms).
+const MAX_TICK_STEPS = 1_000_000;
+
 export function getScaleInfo(samplesPerPixel: number) {
   for (const [resolution, config] of timeinfo) {
     if (samplesPerPixel < resolution) {
@@ -70,8 +74,10 @@ export function computeTemporalTicks(
   // as many steps as the numbers allow. One step of slack keeps the tick at
   // the end itself, whatever `duration * 1000` rounds to.
   //
-  // What this does not bound: the loop still takes duration / step turns, so
-  // a duration that is itself out of range (1e300 s) does not return.
+  // The loop still takes duration / step turns, so a finite but absurd
+  // duration (1e300 s) would not return. Past MAX_TICK_STEPS the ruler is
+  // empty, as it is for a width that is not finite.
+  if ((duration * 1000) / smallStep > MAX_TICK_STEPS) return { widthX: 0, canvasInfo, labels };
   const lastCounter = duration * 1000 + smallStep;
   for (let counter = 0; counter <= lastCounter; counter += smallStep) {
     const pix = Math.floor((counter * sampleRate) / (1000 * samplesPerPixel));
