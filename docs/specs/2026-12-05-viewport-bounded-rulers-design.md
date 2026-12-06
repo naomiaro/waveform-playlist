@@ -180,11 +180,18 @@ review had shown that restarting a 2- or 4-beat group at each bar puts bars
 **Decided (maintainer, 2026-12-05): the grid draws as Audacity 4's does**
 (`gridlines.cpp`; read, not run): a line at every ruler tick, subdivisions
 included, the major lines stronger; in beats mode a stripe on every other beat,
-at the zooms Audacity shows them (unit, range and parity: the open question). Today's grid draws bars and beats only and stripes alternate
+as decided below. Today's grid draws bars and beats only and stripes alternate
 bars (`daw-grid.ts:135-170`), which the new tiers break. `--daw-grid-major-line`
 and `--daw-grid-minor-line` stay; `--daw-grid-bar-highlight` colours beat
 stripes now and is renamed `--daw-grid-highlight`. The grid widens its range to
 the previous even beat, so a stripe that starts off screen is drawn.
+
+**Decided (maintainer, 2026-12-05): stripes on every other beat (the time
+signature's beat), alternating straight through each meter segment and starting
+again at a meter change, shown from 12 to 512 px a beat** (Audacity's range in
+x/4, `gridlines.cpp:108-110`, where its unit is the quarter note and its parity
+runs from time 0). Same as Audacity in 4/4; in 3/4 consecutive bars start on a
+striped and an unstriped beat, and the alternation never breaks.
 
 ## Drawing
 
@@ -306,12 +313,3 @@ fields and `TimeScale`'s prop all exist there.
 - Accessibility: rendered contrast of each tier in both editors and both React
   themes, forced colours.
 - Each new guard mutation-checked (skill `mutation-testing`).
-
-## Open questions
-
-1. **The grid's stripes.** Audacity's condition (`gridlines.cpp:108-110`) is in
-   quarter notes (its `SPB`), not denominator beats: stripes show from 12 to
-   512 px a beat in x/4 and from 6 to 256 px an eighth in x/8, alternating
-   quarter notes counted from time 0 (`gridlines.cpp:120-124`). Open: the unit,
-   the range, and where parity starts (per bar, per meter segment or from 0; in
-   3/4 a per-bar restart stripes beat 3 next to the next bar's beat 1).
