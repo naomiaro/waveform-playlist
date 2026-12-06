@@ -180,7 +180,7 @@ review had shown that restarting a 2- or 4-beat group at each bar puts bars
 **Decided (maintainer, 2026-12-05): the grid draws as Audacity 4's does**
 (`gridlines.cpp`; read, not run): a line at every ruler tick, subdivisions
 included, the major lines stronger; in beats mode a stripe on every other beat,
-at the zooms Audacity shows them (unit, range and parity: open question 2). Today's grid draws bars and beats only and stripes alternate
+at the zooms Audacity shows them (unit, range and parity: the open question). Today's grid draws bars and beats only and stripes alternate
 bars (`daw-grid.ts:135-170`), which the new tiers break. `--daw-grid-major-line`
 and `--daw-grid-minor-line` stay; `--daw-grid-bar-highlight` colours beat
 stripes now and is renamed `--daw-grid-highlight`. The grid widens its range to
