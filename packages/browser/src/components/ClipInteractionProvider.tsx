@@ -26,6 +26,7 @@ import { DragWatch } from '../providerInternals/DragWatch';
 import { useDragSensors } from '../hooks/useDragSensors';
 import { ClipCollisionModifier } from '../modifiers/ClipCollisionModifier';
 import { trackOfDragData } from '../utils/clipDragData';
+import { rulerStepSamples, snapToRulerStep } from '../utils/rulerStepSnap';
 import { SnapToGridModifier } from '../modifiers/SnapToGridModifier';
 import { ClipInteractionOptions, useClipInteraction } from '../contexts/ClipInteractionContext';
 
@@ -66,13 +67,14 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
     beatsAndBars.scaleMode === 'beats' &&
     beatsAndBars.snapTo !== 'off';
   // The timescale grid is the ruler's smallest drawn step, from core's time
-  // table. Where the ruler draws no step (`null`: a zoom past its last row),
-  // there is no grid and the snap behaves as if it were off.
-  const timescaleGridSamples = useMemo(() => {
-    const step = timeRulerSteps(sampleRate / samplesPerPixel)?.minorMinor;
-    return step ? Math.round((step.num * sampleRate) / step.den) : null;
+  // table. Where the ruler draws no step (`null`: a zoom past its last row), or
+  // the step is under one sample, there is no grid and the snap behaves as if
+  // it were off.
+  const timescaleStep = useMemo(() => {
+    const step = timeRulerSteps(sampleRate / samplesPerPixel)?.minorMinor ?? null;
+    return step && rulerStepSamples(step, sampleRate) !== null ? step : null;
   }, [sampleRate, samplesPerPixel]);
-  const useTimescaleSnap = snap && !useBeatsSnap && timescaleGridSamples != null;
+  const useTimescaleSnap = snap && !useBeatsSnap && timescaleStep != null;
 
   // Build snapSamplePosition for boundary trim snapping
   const snapSamplePosition = useMemo(() => {
@@ -85,12 +87,11 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
         return ticksToSamples(snapped, bpm, sampleRate);
       };
     }
-    if (useTimescaleSnap && timescaleGridSamples != null) {
-      return (samplePos: number) =>
-        Math.round(samplePos / timescaleGridSamples) * timescaleGridSamples;
+    if (useTimescaleSnap && timescaleStep != null) {
+      return (samplePos: number) => snapToRulerStep(samplePos, timescaleStep, sampleRate);
     }
     return undefined;
-  }, [useBeatsSnap, useTimescaleSnap, timescaleGridSamples, beatsAndBars, sampleRate]);
+  }, [useBeatsSnap, useTimescaleSnap, timescaleStep, beatsAndBars, sampleRate]);
 
   // The track selection on drag start reads the loaded tracks through this
   // ref, and the modifiers read the arrangement when they run, so their
@@ -217,11 +218,12 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
           sampleRate,
         })
       );
-    } else if (useTimescaleSnap && timescaleGridSamples != null) {
+    } else if (useTimescaleSnap && timescaleStep != null) {
       mods.push(
         SnapToGridModifier.configure({
           mode: 'timescale',
-          gridSamples: timescaleGridSamples,
+          step: timescaleStep,
+          sampleRate,
           samplesPerPixel,
         })
       );
@@ -232,7 +234,7 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
   }, [
     useBeatsSnap,
     useTimescaleSnap,
-    timescaleGridSamples,
+    timescaleStep,
     beatsAndBars,
     getTracks,
     samplesPerPixel,

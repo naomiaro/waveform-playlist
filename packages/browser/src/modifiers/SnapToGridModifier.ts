@@ -10,8 +10,10 @@ import {
   ticksToSamples,
   samplesToTicks,
   snapToGrid,
+  type RulerStep,
 } from '@waveform-playlist/core';
 import type { BeatsAndBarsSnapTo } from '@waveform-playlist/ui-components';
+import { rulerStepSamples, snapToRulerStep } from '../utils/rulerStepSnap';
 
 interface SnapToGridBeatsOptions {
   mode: 'beats';
@@ -24,7 +26,9 @@ interface SnapToGridBeatsOptions {
 
 interface SnapToGridTimescaleOptions {
   mode: 'timescale';
-  gridSamples: number;
+  /** The ruler step to snap to, in seconds as a reduced fraction (core's `timeRulerSteps`). */
+  step: RulerStep;
+  sampleRate: number;
   samplesPerPixel: number;
 }
 
@@ -62,15 +66,16 @@ export class SnapToGridModifier extends Modifier<
     // Snap the absolute position (not just the delta) so clips land exactly
     // on grid lines even if they started off-grid.
     if (this.options.mode === 'timescale') {
-      const { gridSamples } = this.options;
+      const { step, sampleRate } = this.options;
+      // A step under one sample is no grid: the move is not snapped.
+      if (rulerStepSamples(step, sampleRate) === null) return transform;
       if (startSample !== undefined) {
         const proposedPosition = startSample + transform.x * samplesPerPixel;
-        const snappedPosition = Math.round(proposedPosition / gridSamples) * gridSamples;
+        const snappedPosition = snapToRulerStep(proposedPosition, step, sampleRate);
         return { x: (snappedPosition - startSample) / samplesPerPixel, y: 0 };
       }
       // Fallback: snap delta (no startSample available)
-      const deltaSamples = transform.x * samplesPerPixel;
-      const snappedSamples = Math.round(deltaSamples / gridSamples) * gridSamples;
+      const snappedSamples = snapToRulerStep(transform.x * samplesPerPixel, step, sampleRate);
       return { x: snappedSamples / samplesPerPixel, y: 0 };
     }
 
