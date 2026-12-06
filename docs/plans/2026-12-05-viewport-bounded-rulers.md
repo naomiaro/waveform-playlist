@@ -317,7 +317,7 @@ Labels go on major and minor ticks only:
 
 - [ ] **Step 1: Write the failing tests:**
   - With `duration: 1e300` (default zoom) and with `samplesPerPixel: 1e305`, the element renders within the test timeout with at most 3 canvases (ported from #1132).
-  - Duration 36,000 s at 128 samples per pixel, `visibleStart: 13_498_000`, `visibleEnd: 13_500_000`: the canvases are exactly `data-index` 13498 and 13499, and a span `'9:59:58'` is at `left: 13499252px` (pixel 13,499,250 plus 2).
+  - Duration 36,000 s at 128 samples per pixel, `visibleStart: 13_498_000`, `visibleEnd: 13_500_000`: the canvases are exactly `data-index` 13498 and 13499, and a span `'9:59:58.0'` is at `left: 13499252px` (pixel 13,499,250 plus 2).
   - Beats mode with `visibleStart: 5000`: no canvas with `data-index` below 5.
   - Major labels have class `major`; minor ticks are drawn with alpha 0.6 when no minor colour is set (spy on the 2D context's `globalAlpha` setter, or read `strokeStyle` when the variable is set).
 - [ ] **Step 2: Run them and see them fail:** `(cd packages/dawcore && npx vitest run src/__tests__/daw-ruler.test.ts)`.
@@ -403,7 +403,7 @@ Labels go on major and minor ticks only:
 - [ ] **Step 1: Write the failing tests:**
   - **`SmartScale`:**
     - 1e300 s at the default zoom and at `samplesPerPixel: 1e305` renders without hanging (ported from #1132's `smartScaleTemporalTickPixels` cases);
-    - 10 h at 128 samples per pixel, with `useVisibleChunkIndices` mocked to `[13499]` (as the stamp test does), renders a label `'9:59:58'` at `left: 13499252px`;
+    - 10 h at 128 samples per pixel, with `useVisibleChunkIndices` mocked to `[13499]` (as the stamp test does), renders a label `'9:59:58.0'` at `left: 13499252px`;
     - beats mode at 1e12 s renders without hanging.
   - **Stamp:** with an inline `renderTick` re-created on every render, `clearRect` is called 0 times on the chunks already drawn after a re-render; after a bpm change it is called once per chunk.
   - **`useVisibleChunkIndices`** without a provider, at `window.innerWidth` 1000 and a width of 10,000 → `[0, 1, 2]`.
