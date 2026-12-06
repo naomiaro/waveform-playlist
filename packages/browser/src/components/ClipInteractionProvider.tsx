@@ -64,14 +64,13 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
   const beatsAndBars = useBeatsAndBars();
 
   // The timescale grid is the ruler's smallest drawn step, from core's time
-  // table. Where the ruler draws no step (`null`: a zoom past its last row) there
-  // is no grid, and the snap behaves as if it were off. A step under one sample
-  // is no grid either: `snapSampleToStep` returns the position unchanged, and
-  // here it is no snap at all.
-  const timescaleStep = useMemo(() => {
-    const step = timeRulerSteps(sampleRate / samplesPerPixel)?.minorMinor ?? null;
-    return step && (step.num * sampleRate) / step.den >= 1 ? step : null;
-  }, [sampleRate, samplesPerPixel]);
+  // table (never under one sample). Where the ruler draws no step (`null`: a
+  // zoom or rate it cannot use) there is no grid, and the snap behaves as if it
+  // were off.
+  const timescaleStep = useMemo(
+    () => timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)?.minorMinor ?? null,
+    [sampleRate, samplesPerPixel]
+  );
 
   // The one snap function: the move modifier and the trim snap both use it.
   // `undefined` when the snap is off or there is no grid.

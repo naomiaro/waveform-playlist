@@ -37,6 +37,17 @@ describe('snapSampleToStep', () => {
     expect(snapSampleToStep(12.3, { num: 1, den: 200000 }, 48000)).toBe(12.3);
   });
 
+  it('snaps with a step of exactly one sample, and not with one a hair under', () => {
+    expect(snapSampleToStep(10.4, { num: 1, den: 20000 }, 20000)).toBe(10);
+    expect(snapSampleToStep(10.4, { num: 1, den: 20001 }, 20000)).toBe(10.4);
+  });
+
+  it('lands on the sample a clip at the tick starts at, at a rate that is not whole grid units a sample', () => {
+    // 56108 Hz: 0.125 s (tick 25 of 1/200 s) is 7013.5 samples; a clip at 0.125 s
+    // starts at sample 7013.
+    expect(snapSampleToStep(7013.4, { num: 1, den: 200 }, 56108)).toBe(7013);
+  });
+
   it.each([
     ['sampleRate 0', { num: 1, den: 2 }, 0],
     ['sampleRate NaN', { num: 1, den: 2 }, NaN],

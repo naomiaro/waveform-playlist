@@ -47,6 +47,9 @@ const ROW_THRESHOLDS = [
 
 const RATE = 48000;
 
+/** A rate at which every row's minorMinor is one sample or more (1/200000 s is one sample). */
+const FINE_RATE = 200_000;
+
 function gcd(a: number, b: number): number {
   return b === 0 ? a : gcd(b, a % b);
 }
@@ -141,19 +144,19 @@ describe('formatRulerTime', () => {
 
 describe('timeRulerSteps', () => {
   it('picks the row of the zoom', () => {
-    expect(timeRulerSteps(48000 / 1024)).toEqual({
+    expect(timeRulerSteps(48000 / 1024, 48000)).toEqual({
       major: { num: 30, den: 1 },
       minor: { num: 5, den: 1 },
       minorMinor: { num: 1, den: 1 },
       digits: 0,
     });
-    expect(timeRulerSteps(48000 / 256)?.minorMinor).toEqual({ num: 1, den: 2 });
-    expect(timeRulerSteps(48000 / 2048)?.minorMinor).toEqual({ num: 5, den: 1 });
+    expect(timeRulerSteps(48000 / 256, 48000)?.minorMinor).toEqual({ num: 1, den: 2 });
+    expect(timeRulerSteps(48000 / 2048, 48000)?.minorMinor).toEqual({ num: 5, den: 1 });
   });
 
   it('stores reduced fractions, with major and minor whole multiples of minorMinor', () => {
     for (const threshold of ROW_THRESHOLDS) {
-      const steps = timeRulerSteps(threshold)!;
+      const steps = timeRulerSteps(threshold, FINE_RATE)!;
       for (const step of [steps.major, steps.minor, steps.minorMinor]) {
         expect(Number.isInteger(step.num) && step.num > 0).toBe(true);
         expect(Number.isInteger(step.den) && step.den > 0).toBe(true);
@@ -168,23 +171,57 @@ describe('timeRulerSteps', () => {
 
   it('keeps every minorMinor gap at 22 px or more at its row threshold, 24 px on a day row', () => {
     for (const threshold of ROW_THRESHOLDS) {
-      const steps = timeRulerSteps(threshold)!;
+      const steps = timeRulerSteps(threshold, FINE_RATE)!;
       const isDayRow = threshold < 24 / 21600;
       const minGap = isDayRow ? 24 : 22;
       expect(seconds(steps.minorMinor) * threshold).toBeGreaterThanOrEqual(minGap - 1e-9);
     }
   });
 
-  it('is null unless pixels per second is a finite number above 0', () => {
-    expect(timeRulerSteps(0)).toBeNull();
-    expect(timeRulerSteps(-1)).toBeNull();
-    expect(timeRulerSteps(NaN)).toBeNull();
-    expect(timeRulerSteps(Infinity)).toBeNull();
+  it('is null unless pixels per second and the rate are finite numbers above 0', () => {
+    for (const bad of [0, -1, NaN, Infinity]) {
+      expect(timeRulerSteps(bad, RATE)).toBeNull();
+      expect(timeRulerSteps(100, bad)).toBeNull();
+    }
+  });
+
+  it('never gives a minorMinor step under one sample: zoomed in further, it keeps the finest that is', () => {
+    // 1/100000 s is under a sample at 44.1, 48 and 96 kHz, 1/200000 s at 192 kHz.
+    const cases: Array<[number, number, RulerStep]> = [
+      [44100, 2_800_000, { num: 1, den: 20_000 }],
+      [48000, 2_800_000, { num: 1, den: 20_000 }],
+      [96000, 2_800_000, { num: 1, den: 20_000 }],
+      [192000, 6_400_000, { num: 1, den: 100_000 }],
+    ];
+    for (const [sampleRate, switchAt, finest] of cases) {
+      // Just below the switch the table's own row is that step; at and past it too.
+      expect(timeRulerSteps(switchAt * 0.999, sampleRate)?.minorMinor).toEqual(finest);
+      for (const pixelsPerSecond of [switchAt, switchAt * 4, 1e12]) {
+        const steps = timeRulerSteps(pixelsPerSecond, sampleRate)!;
+        expect(steps.minorMinor).toEqual(finest);
+        expect((finest.num * sampleRate) / finest.den).toBeGreaterThanOrEqual(1);
+      }
+    }
+  });
+
+  it('takes a step of exactly one sample, and the next coarser row below one', () => {
+    expect(timeRulerSteps(6_400_000, 200_000)?.minorMinor).toEqual({ num: 1, den: 200_000 });
+    expect(timeRulerSteps(6_400_000, 199_999)?.minorMinor).toEqual({ num: 1, den: 100_000 });
+    expect(timeRulerSteps(640_000, 20_000)?.minorMinor).toEqual({ num: 1, den: 20_000 });
+    expect(timeRulerSteps(640_000, 19_999)?.minorMinor).toEqual({ num: 1, den: 10_000 });
+  });
+
+  it('doubles days until a step is one sample or more at a very low rate', () => {
+    // At 1e-6 Hz a sample is 1e6 s: no row reaches it, and 16 days (1,382,400 s) is
+    // the first power of two of days that does.
+    const day = 86400;
+    expect(timeRulerSteps(1, 1e-6)?.minorMinor).toEqual({ num: 16 * day, den: 1 });
+    expect(timeRulerSteps(1, 1 / (16 * day))?.minorMinor).toEqual({ num: 16 * day, den: 1 });
   });
 
   it('doubles a whole number of days below the last row', () => {
     const day = 86400;
-    expect(timeRulerSteps(24 / day / 3)).toEqual({
+    expect(timeRulerSteps(24 / day / 3, RATE)).toEqual({
       major: { num: 16 * day, den: 1 },
       minor: { num: 8 * day, den: 1 },
       minorMinor: { num: 4 * day, den: 1 },
@@ -193,10 +230,10 @@ describe('timeRulerSteps', () => {
   });
 
   it('is null when the days would not be a finite number of seconds', () => {
-    expect(timeRulerSteps(1e-320)).toBeNull();
+    expect(timeRulerSteps(1e-320, RATE)).toBeNull();
     // f = 2^1015: below 2^1023, but 4f days of seconds is above the largest double.
-    expect(timeRulerSteps(1e-309)).toBeNull();
-    expect(timeRulerSteps(25 / 86400 / 2 ** 1000)?.minorMinor).toEqual({
+    expect(timeRulerSteps(1e-309, RATE)).toBeNull();
+    expect(timeRulerSteps(25 / 86400 / 2 ** 1000, RATE)?.minorMinor).toEqual({
       num: 2 ** 1000 * 86400,
       den: 1,
     });
@@ -237,6 +274,20 @@ describe('computeTimeTicks', () => {
     expect(result[0]).toMatchObject({ pixel: 0, type: 'major', label: '0:00' });
   });
 
+  it('draws the end of a 1e300 s timeline, past where the clip-time grid overflows', () => {
+    // 1e300 s in 1e9 px: tick times near 1e300 s are far past the clip-time
+    // range (their grid units would overflow to Infinity), and still drawn.
+    const ticks = computeTimeTicks({
+      samplesPerPixel: (1e300 * RATE) / 1e9,
+      sampleRate: RATE,
+      width: 1e9,
+      startPixel: 1e9 - 5000,
+      endPixel: 1e9,
+    });
+    expect(ticks.length).toBeGreaterThan(10);
+    expect(ticks.every((tick) => tick.pixel >= 1e9 - 5000 && tick.pixel < 1e9)).toBe(true);
+  });
+
   it('draws a 1e300 s timeline one pixel wide quickly', () => {
     const samplesPerPixel = 1e305;
     const { result, ms } = timed(() =>
@@ -266,7 +317,7 @@ describe('computeTimeTicks', () => {
     for (let n = 0; n < 2000; n++) {
       const sampleRate = rates[Math.floor(next() * rates.length)];
       const samplesPerPixel = Math.floor(2 ** (next() * 20));
-      const { minorMinor: mm } = timeRulerSteps(sampleRate / samplesPerPixel)!;
+      const { minorMinor: mm } = timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)!;
       const kMax = Math.floor(Number.MAX_SAFE_INTEGER / (mm.num * sampleRate));
       const k = Math.floor(next() * Math.min(kMax, 1e12));
       // round(k * num * rate / den), ties up, then the floor over the zoom: in integers.
@@ -290,7 +341,7 @@ describe('computeTimeTicks', () => {
     // 44100 Hz, 5 samples per pixel: the minorMinor step is 1/200 s, 220.5 samples.
     const sampleRate = 44100;
     const samplesPerPixel = 5;
-    const { minorMinor: step } = timeRulerSteps(sampleRate / samplesPerPixel)!;
+    const { minorMinor: step } = timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)!;
     expect(step).toEqual({ num: 1, den: 200 });
     const ticks = computeTimeTicks({
       samplesPerPixel,
@@ -318,7 +369,7 @@ describe('computeTimeTicks', () => {
     for (let n = 0; n < 3000; n++) {
       const sampleRate = rates[Math.floor(next() * rates.length)];
       const samplesPerPixel = Math.floor(2 ** (next() * 12));
-      const step = timeRulerSteps(sampleRate / samplesPerPixel)!.minorMinor;
+      const step = timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)!.minorMinor;
       // Up to 2^21 s, inside the clip-time limit (2^22 s).
       const lastPixel = Math.floor((2 ** 21 * sampleRate) / samplesPerPixel);
       const startPixel = Math.floor(next() * lastPixel);
@@ -347,9 +398,9 @@ describe('computeTimeTicks', () => {
     expect(checked).toBeGreaterThan(30_000);
   });
 
-  it('keeps the exact pixel of the old rule at 48000 Hz, where every step is whole samples', () => {
+  it('keeps the exact pixel at 48000 Hz from 1 sample per pixel, where every step is whole samples', () => {
     for (const samplesPerPixel of [1, 3, 7, 128, 441, 1000, 4096]) {
-      const { num, den } = timeRulerSteps(RATE / samplesPerPixel)!.minorMinor;
+      const { num, den } = timeRulerSteps(RATE / samplesPerPixel, RATE)!.minorMinor;
       for (const startPixel of [0, 123_456, 98_765_432]) {
         const endPixel = startPixel + 3000;
         const ticks = computeTimeTicks({
@@ -370,23 +421,124 @@ describe('computeTimeTicks', () => {
     }
   });
 
-  it('draws a step under one sample at its exact pixel', () => {
-    // 0.0075 samples per pixel at 48000 Hz: the step is 1/200000 s, 0.24 samples,
-    // with no whole sample for each tick. Ticks keep their own exact pixels.
-    const samplesPerPixel = RATE / 6_400_000;
-    const ticks = computeTimeTicks({
-      samplesPerPixel,
-      sampleRate: RATE,
-      width: 10_000,
-      startPixel: 0,
-      endPixel: 10_000,
-    });
-    expect(ticks.length).toBeGreaterThan(100);
-    for (const tick of ticks) {
-      const k = Math.round(tick.seconds * 200_000);
-      expect(tick.pixel).toBe(Math.floor((k * RATE) / (200_000 * samplesPerPixel)));
+  it('draws distinct, labelled ticks on clip samples where the finest step is kept', () => {
+    // At and past the zoom where the table's step would be under one sample.
+    const cases: Array<[number, number]> = [
+      [44100, 2_800_000],
+      [48000, 2_800_000],
+      [96000, 2_800_000],
+      [192000, 6_400_000],
+    ];
+    for (const [sampleRate, switchAt] of cases) {
+      for (const pixelsPerSecond of [switchAt, switchAt * 1.7]) {
+        const samplesPerPixel = sampleRate / pixelsPerSecond;
+        const ticks = computeTimeTicks({
+          samplesPerPixel,
+          sampleRate,
+          width: 20_000,
+          startPixel: 0,
+          endPixel: 20_000,
+        });
+        expect(ticks.length).toBeGreaterThan(20);
+        expect(new Set(ticks.map((tick) => tick.pixel)).size).toBe(ticks.length);
+        for (const tick of ticks) {
+          const clip = clipTimelineSamples({ start: tick.seconds, duration: 1 }, sampleRate);
+          expect(tick.pixel).toBe(Math.floor(clip.startSample / samplesPerPixel));
+        }
+        expect(labelled(ticks).length).toBeGreaterThanOrEqual(2);
+        expectNoCollisions(ticks);
+      }
     }
-    expect(new Set(ticks.map((tick) => tick.pixel)).size).toBe(ticks.length);
+  });
+
+  it('draws a tick on the clip sample also at a rate that is not whole grid units a sample', () => {
+    // 56108 Hz, 3 samples per pixel: 0.125 s is 7013.5 samples. A clip at 0.125 s
+    // starts at sample 7013 (through the clip-time grid), so the tick is at pixel
+    // 2337, where rounding 7013.5 itself would give 7014 and pixel 2338.
+    const ticks = computeTimeTicks({
+      samplesPerPixel: 3,
+      sampleRate: 56108,
+      width: 3000,
+      startPixel: 2000,
+      endPixel: 3000,
+    });
+    expect(ticks).toContainEqual(expect.objectContaining({ seconds: 0.125, pixel: 2337 }));
+  });
+
+  it('rounds k * num * rate / den itself past the clip-time limit, ties up', () => {
+    // 44100 Hz, 5 samples per pixel, 1/200 s: from tick 10^11 (5e8 s) every odd
+    // tick is a half sample. Exact in integers while k * 44100 is below 2^53.
+    const kFrom = 100_000_000_000;
+    const startPixel = Math.floor((kFrom * 220.5) / 5);
+    const ticks = computeTimeTicks({
+      samplesPerPixel: 5,
+      sampleRate: 44100,
+      width: startPixel + 50_000,
+      startPixel,
+      endPixel: startPixel + 50_000,
+    });
+    expect(ticks.length).toBeGreaterThan(1000);
+    for (const tick of ticks) {
+      const k = BigInt(Math.round(tick.seconds * 200));
+      const sample = (2n * k * 44100n + 200n) / 400n;
+      expect(tick.pixel).toBe(Number(sample / 5n));
+    }
+  });
+
+  it('matches the clip and the snap pixel at random integer rates and fractional zooms', () => {
+    const next = random(10);
+    let checked = 0;
+    for (let n = 0; n < 2000; n++) {
+      const sampleRate = 8000 + Math.floor(next() * 184_001);
+      const samplesPerPixel = 2 ** (next() * 18 - 6);
+      const step = timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)!.minorMinor;
+      const lastPixel = Math.floor((2 ** 21 * sampleRate) / samplesPerPixel);
+      const startPixel = Math.floor(next() * Math.min(lastPixel, 1e12));
+      const ticks = computeTimeTicks({
+        samplesPerPixel,
+        sampleRate,
+        width: lastPixel + 3000,
+        startPixel,
+        endPixel: startPixel + 3000,
+      });
+      for (const tick of ticks) {
+        const clip = clipTimelineSamples({ start: tick.seconds, duration: 1 }, sampleRate);
+        const snapped = snapSampleToStep(tick.seconds * sampleRate, step, sampleRate);
+        if (
+          tick.pixel !== Math.floor(clip.startSample / samplesPerPixel) ||
+          tick.pixel !== Math.floor(snapped / samplesPerPixel)
+        ) {
+          throw new Error(
+            `${tick.seconds} s at ${sampleRate} Hz, ${samplesPerPixel} spp: tick ${tick.pixel}, ` +
+              `clip ${clip.startSample}, snap ${snapped}`
+          );
+        }
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(20_000);
+  });
+
+  it('keeps every drawn label clear of the next one with a fractional character width', () => {
+    // 7.5 px is the React timescale's default (0.625 x 0.75rem at a 16 px root).
+    for (const labelCharWidth of [7.5, 6.5, 8.4, 9.375]) {
+      for (const sampleRate of [8000, 44100, 48000]) {
+        for (const samplesPerPixel of [100, 120, 441, 1024, 1430, 2858, 4096]) {
+          for (const start of [0, 3599, 359_999]) {
+            const startPixel = Math.floor((start * sampleRate) / samplesPerPixel);
+            const ticks = computeTimeTicks({
+              samplesPerPixel,
+              sampleRate,
+              width: startPixel + 20_001,
+              startPixel,
+              endPixel: startPixel + 20_000,
+              labelCharWidth,
+            });
+            expectNoCollisions(ticks, labelCharWidth);
+          }
+        }
+      }
+    }
   });
 
   it('gives the same ticks in 1000 px chunks as in one call', () => {
@@ -425,7 +577,7 @@ describe('computeTimeTicks', () => {
 
   it('never lets a drawn label reach the next one, at any row or start time', () => {
     for (const pixelsPerSecond of ROW_THRESHOLDS) {
-      const steps = timeRulerSteps(pixelsPerSecond)!;
+      const steps = timeRulerSteps(pixelsPerSecond, RATE)!;
       const majorGap = seconds(steps.major) * pixelsPerSecond;
       for (const start of [0, 3599, 359_999, 3.6e8]) {
         const startPixel = Math.floor(start * pixelsPerSecond);

@@ -214,7 +214,7 @@ Firefox enforces a `will-change` memory budget of 3× document surface area. Onl
 **Architecture:** `TimeScale` is a tick renderer per chunk: `widthX`, `chunkTicks(chunkIndex)` (the `RulerTick`s, `{ pixel, type }`, of one 1000 px chunk) and `renderChunkLabels(chunkIndex)`. It draws a middle line and each tick from the bottom at the height of its tier (major full, minor a quarter, minorMinor an eighth): major ticks and the line in `timeColor`, the others in `timeMinorTickColor`, else `timeColor` at 60 % opacity. The whole timescale, labels included, is `aria-hidden`. `SmartScale` is the presentation layer: it builds `chunkTicks` from core's rulers and the labels (`RulerLabel`, or the app's `renderTick`).
 
 **Two modes in SmartScale, both from core:**
-- **Temporal:** `computeTimeTicks` (steps from `timeRulerSteps(sampleRate / samplesPerPixel)`, labels from `formatRulerTime`).
+- **Temporal:** `computeTimeTicks` (steps from `timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)`, labels from `formatRulerTime`).
 - **Beats & bars:** `computeMusicalTicks` with PPQN 192 (the transport's) and one meter entry, and a `pixelOf` that puts a tick at the pixel a clip starting at it is drawn at (`Math.floor(ticksToSamples(tick) / samplesPerPixel)`).
 
 **Label spacing:** core thins the labels by their width, a character width times the label's length; `SmartScale` passes 0.625 × the label font (0.75rem) at the root font size, read during render (16 px on the server), or its `labelCharWidth` prop. Labels sit 2 px right of their tick at the top, a major label bold, minor labels in `timeMinorLabelColor`, else `timeColor` at 75 % opacity.

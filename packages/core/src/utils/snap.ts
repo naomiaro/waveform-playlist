@@ -10,9 +10,11 @@ function positive(value: number): boolean {
 /**
  * The sample of the ruler tick nearest to `samplePos`, for a ruler step given
  * as a reduced fraction of seconds (`timeRulerSteps(...).minorMinor`, for one).
- * Tick k is at `round(k * num * sampleRate / den)`, the sample whose pixel
- * the ruler draws the tick at, so a step that is not a whole number of samples
- * (1/200 s at 44100 Hz is 220.5) does not drift away from the ticks as k grows.
+ * Tick k is at the sample of `k * num / den` seconds, the sample a clip at
+ * that time starts at and whose pixel the ruler draws the tick at (beyond the
+ * clip-time range, `round(k * num * sampleRate / den)`), so a step that is not
+ * a whole number of samples (1/200 s at 44100 Hz is 220.5) does not drift away
+ * from the ticks as k grows.
  *
  * Returns `samplePos` unchanged when the step is under one sample (no grid to
  * snap to), or when `sampleRate`, `step.num` or `step.den` is not a finite

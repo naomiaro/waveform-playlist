@@ -119,14 +119,18 @@ function isPositiveFinite(value: number): boolean {
 }
 
 /**
- * Below the last row: `{ 4f, 2f, f }` days, `f` the smallest power of two from 1
- * whose days are 24 px or more. Null when 4f days is not a finite number of
- * seconds (f above about 2^1005).
+ * Below the last row (or where no row's minorMinor is one sample or more):
+ * `{ 4f, 2f, f }` days, `f` the smallest power of two from 1 whose days are
+ * 24 px or more and one sample or more. Null when 4f days is not a finite
+ * number of seconds (f above about 2^1005).
  */
-function dayRulerSteps(pixelsPerSecond: number): TimeRulerSteps | null {
+function dayRulerSteps(pixelsPerSecond: number, sampleRate: number): TimeRulerSteps | null {
   const dayPx = SECONDS_PER_DAY * pixelsPerSecond;
+  const tooFine = (days: number) =>
+    days * dayPx < MIN_DAY_STEP_PX ||
+    !stepHasWholeSamples(step(days * SECONDS_PER_DAY), sampleRate);
   let days = 1;
-  for (let turn = 0; turn < MAX_DAY_DOUBLINGS && days * dayPx < MIN_DAY_STEP_PX; turn++) days *= 2;
+  for (let turn = 0; turn < MAX_DAY_DOUBLINGS && tooFine(days); turn++) days *= 2;
   const majorSeconds = 4 * days * SECONDS_PER_DAY;
   if (!Number.isFinite(majorSeconds)) return null;
   return {
@@ -138,14 +142,20 @@ function dayRulerSteps(pixelsPerSecond: number): TimeRulerSteps | null {
 }
 
 /**
- * The tick steps for a zoom of `pixelsPerSecond` (`sampleRate / samplesPerPixel`).
- * Every minorMinor step is 22 px or more on screen. Null unless `pixelsPerSecond`
- * is a finite number above 0.
+ * The tick steps for a zoom of `pixelsPerSecond` (`sampleRate / samplesPerPixel`)
+ * at `sampleRate`. Every minorMinor step is 22 px or more on screen and one
+ * whole sample or more: zoomed in past the row whose minorMinor is the last of
+ * one sample or more, that row is kept, so every tick is a sample a clip can
+ * start at (at 48000 Hz the finest step is 1/20000 s, 2.4 samples). Null unless
+ * `pixelsPerSecond` and `sampleRate` are finite numbers above 0.
  */
-export function timeRulerSteps(pixelsPerSecond: number): TimeRulerSteps | null {
-  if (!isPositiveFinite(pixelsPerSecond)) return null;
-  const found = TIME_RULER_ROWS.find((candidate) => candidate.min <= pixelsPerSecond);
-  if (!found) return dayRulerSteps(pixelsPerSecond);
+export function timeRulerSteps(pixelsPerSecond: number, sampleRate: number): TimeRulerSteps | null {
+  if (!isPositiveFinite(pixelsPerSecond) || !isPositiveFinite(sampleRate)) return null;
+  const found = TIME_RULER_ROWS.find(
+    (candidate) =>
+      candidate.min <= pixelsPerSecond && stepHasWholeSamples(candidate.minorMinor, sampleRate)
+  );
+  if (!found) return dayRulerSteps(pixelsPerSecond, sampleRate);
   return {
     major: { ...found.major },
     minor: { ...found.minor },
@@ -198,20 +208,14 @@ function stepsPer(of: RulerStep, minorMinor: RulerStep): number {
 }
 
 /**
- * The smallest pixel gap between two ticks of `of`. On whole samples
- * (`wholeSamples`) two ticks are at least the whole samples of the step apart
- * (1102 for a step of 1102.5), so a label that fits that gap reaches no
- * neighbour after the rounding; the gap is the step itself when the step is a
- * whole number of samples.
+ * The smallest drawn pixel gap between two ticks of `of`, a whole number. Two
+ * ticks are at least the step's whole samples apart (1102 for a step of
+ * 1102.5), and two floored pixels are at least the floor of their distance
+ * apart, so a label no wider than this gap never reaches the next one, also
+ * with a fractional character width.
  */
-function gapPx(
-  of: RulerStep,
-  sampleRate: number,
-  samplesPerPixel: number,
-  wholeSamples: boolean
-): number {
-  const samples = (of.num * sampleRate) / of.den;
-  return (wholeSamples ? Math.floor(samples) : samples) / samplesPerPixel;
+function gapPx(of: RulerStep, sampleRate: number, samplesPerPixel: number): number {
+  return Math.floor(Math.floor((of.num * sampleRate) / of.den) / samplesPerPixel);
 }
 
 /**
@@ -224,13 +228,12 @@ function tickClassifier(
   steps: TimeRulerSteps,
   sampleRate: number,
   samplesPerPixel: number,
-  charWidth: number,
-  wholeSamples: boolean
+  charWidth: number
 ): (k: number) => { type: TickType; label?: string } {
   const majorEvery = stepsPer(steps.major, steps.minorMinor);
   const minorEvery = stepsPer(steps.minor, steps.minorMinor);
-  const majorGapPx = gapPx(steps.major, sampleRate, samplesPerPixel, wholeSamples);
-  const minorGapPx = gapPx(steps.minor, sampleRate, samplesPerPixel, wholeSamples);
+  const majorGapPx = gapPx(steps.major, sampleRate, samplesPerPixel);
+  const minorGapPx = gapPx(steps.minor, sampleRate, samplesPerPixel);
   const { num, den } = steps.minorMinor;
   const textOf = (k: number) => formatRulerTime((k * num) / den, steps.digits);
   const fitsMinorGap = (text: string) => estimateLabelWidth(text, charWidth) <= minorGapPx;
@@ -255,15 +258,16 @@ function tickClassifier(
 
 /**
  * The ticks in `[max(0, startPixel), min(width, endPixel))`, sorted by pixel.
- * Tick `k` of the minorMinor step `num / den` is at the pixel of its nearest
- * sample, `Math.floor(round(k * num * sampleRate / den) / samplesPerPixel)`:
- * the pixel a clip starting at the tick's time is drawn at, and where
- * `snapSampleToStep` puts a clip snapped to it. A step under one sample (only
- * under 1/22 sample per pixel) has no whole sample per tick, and its ticks are
- * at their exact pixel. `seconds` is the tick's exact time. Labels depend only
- * on the tick and the zoom, never on where the range starts, so per-chunk
- * calls give the same ticks as one call. Empty when the width, the zoom or the
- * rate is not a finite number above 0, or a bound is not a finite number.
+ * Tick `k` of the minorMinor step `num / den` (one sample or more, see
+ * {@link timeRulerSteps}) is at the pixel of its sample:
+ * `Math.floor(startSample / samplesPerPixel)`, `startSample` the one
+ * `clipTimelineSamples` gives a clip starting at the tick's time, so a clip at
+ * that time, or snapped to the tick by `snapSampleToStep`, is drawn on it. Past
+ * the clip-time limit the sample is `round(k * num * sampleRate / den)`.
+ * `seconds` is the tick's exact time. Labels depend only on the tick and the
+ * zoom, never on where the range starts, so per-chunk calls give the same
+ * ticks as one call. Empty when the width, the zoom or the rate is not a
+ * finite number above 0, or a bound is not a finite number.
  */
 export function computeTimeTicks(params: TimeTickParams): TimeTick[] {
   const { samplesPerPixel, sampleRate, width, startPixel, endPixel } = params;
@@ -276,27 +280,24 @@ export function computeTimeTicks(params: TimeTickParams): TimeTick[] {
   ) {
     return [];
   }
-  const steps = timeRulerSteps(sampleRate / samplesPerPixel);
+  const steps = timeRulerSteps(sampleRate / samplesPerPixel, sampleRate);
   if (!steps) return [];
   const start = Math.max(0, startPixel);
   const end = Math.min(width, endPixel);
   if (!(start < end)) return [];
 
   const { num, den } = steps.minorMinor;
-  const divisor = den * samplesPerPixel;
-  const tickPx = (num * sampleRate) / divisor;
-  const wholeSamples = stepHasWholeSamples(steps.minorMinor, sampleRate);
+  const tickPx = (num * sampleRate) / (den * samplesPerPixel);
   const classify = tickClassifier(
     steps,
     sampleRate,
     samplesPerPixel,
-    resolveLabelCharWidth(params.labelCharWidth),
-    wholeSamples
+    resolveLabelCharWidth(params.labelCharWidth)
   );
 
   // One tick of slack on each side of the estimate; the filter below is exact.
-  // A tick's sample is at most half a sample from its exact position, and a
-  // step of whole samples is one sample or more, so the slack still holds.
+  // A tick's sample is within a sample of its exact position and the step is
+  // one sample or more, so the slack holds.
   const kFirst = Math.max(0, Math.floor(start / tickPx) - 1);
   const kLast = Math.ceil(end / tickPx) + 1;
   const ticks: TimeTick[] = [];
@@ -306,9 +307,7 @@ export function computeTimeTicks(params: TimeTickParams): TimeTick[] {
     const k = kFirst + i;
     if (k === previous) continue;
     previous = k;
-    const pixel = wholeSamples
-      ? Math.floor(rulerTickSample(k, steps.minorMinor, sampleRate) / samplesPerPixel)
-      : Math.floor((k * num * sampleRate) / divisor);
+    const pixel = Math.floor(rulerTickSample(k, steps.minorMinor, sampleRate) / samplesPerPixel);
     if (start <= pixel && pixel < end) {
       ticks.push({ pixel, seconds: (k * num) / den, ...classify(k) });
     }

@@ -124,11 +124,14 @@ describe('timescale snap', () => {
     expect(trimSnap).toBeUndefined();
   });
 
-  it('does not snap when the step is under one sample', () => {
-    // At 0.001 samples per pixel the step is 1/200000 s: 0.24 samples.
+  it("zoomed in past one sample a step, snaps to the ruler's finest step of one sample or more", () => {
+    // At 0.001 samples per pixel (48000 Hz) the table's row would be 1/200000 s,
+    // 0.24 samples; the ruler keeps 1/20000 s, 2.4 samples, and so does the snap.
     const { modifierSnap, trimSnap } = mount(0.001);
-    expect(modifierSnap).toBeUndefined();
-    expect(trimSnap).toBeUndefined();
+    for (const snap of [modifierSnap, trimSnap]) {
+      expect(snap?.(13)).toBe(12); // tick 5: 12 samples
+      expect(snap?.(15)).toBe(14); // tick 6: 14.4, which rounds to 14
+    }
   });
 
   it('does not snap when snap is off', () => {

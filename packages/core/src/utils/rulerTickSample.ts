@@ -2,27 +2,32 @@
  * Where a tick of the time ruler falls in samples, shared by the ruler and the
  * step snap. Internal to core: not exported from the package entry.
  */
+import { CLIP_TIME_LIMIT_SECONDS, clipTimelineSamples } from '../clipTime';
 import type { RulerStep } from './timeRuler';
 
 /**
  * Whether a ruler step of `num / den` seconds is one sample or more at
- * `sampleRate`, so its ticks fall on distinct whole samples. Below one sample
- * (only under 1/22 sample per pixel, since a minorMinor step is 22 px or more)
- * there is no whole-sample grid: the snap leaves a position alone and the
- * ruler draws a tick at its exact pixel.
+ * `sampleRate`, so its ticks fall on distinct whole samples. The time ruler
+ * uses no step below that (`timeRulerSteps`), and the snap leaves a position
+ * alone for one.
  */
 export function stepHasWholeSamples(step: RulerStep, sampleRate: number): boolean {
   return (step.num * sampleRate) / step.den >= 1;
 }
 
 /**
- * The whole sample of tick `k` of a ruler step: `round(k * num * sampleRate / den)`,
- * ties rounded up. Below 2^22 s (where a clip can start) this is the
- * `startSample` that `clipTimelineSamples` gives a clip starting at the tick's
- * time, at every common rate, so a clip placed or snapped to a tick is drawn
- * at the tick's pixel. Unlike the clip-time grid it stays exact past that, on
- * a timeline of any length.
+ * The sample of tick `k` of a ruler step. Inside the clip-time range (under
+ * 2^22 s) it is the `startSample` `clipTimelineSamples` gives a clip starting
+ * at the tick's time, `k * num / den`, at every rate, so a clip placed or
+ * snapped on a tick is drawn on the tick's pixel. Past that range, where the
+ * clip-time grid no longer holds, it is `round(k * num * sampleRate / den)`
+ * (ties up), the same sample at the rates that divide the grid: exact while
+ * `k * num * sampleRate` is below 2^53, the nearest double past it.
  */
 export function rulerTickSample(k: number, step: RulerStep, sampleRate: number): number {
+  const seconds = (k * step.num) / step.den;
+  if (Math.abs(seconds) < CLIP_TIME_LIMIT_SECONDS) {
+    return clipTimelineSamples({ start: seconds, duration: 0 }, sampleRate).startSample;
+  }
   return Math.round((k * step.num * sampleRate) / step.den);
 }
