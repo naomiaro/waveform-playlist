@@ -1,6 +1,10 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
 import type { DawEditorElement } from '../elements/daw-editor';
 import type { DawTrackElement } from '../elements/daw-track';
+import { installSpecs } from '../../../../scripts/build/install-specs.mjs';
+
+// What the install hints name in this build (the vitest config passes the same define).
+const specs = installSpecs('dawcore', ['@waveform-playlist/playout']);
 
 beforeAll(async () => {
   await import('../elements/daw-editor');
@@ -258,6 +262,13 @@ describe('<daw-track> effects API', () => {
     const track = await appendTrack();
 
     expect(() => track.addEffect('native-gain')).toThrow(/pre-fader[\s\S]*connectTrackEffects/);
+    // The upgrade names versions inside dawcore's peer ranges, not an open floor.
+    expect(() => track.addEffect('native-gain')).toThrow(
+      `npm install "${specs['@dawcore/transport']}"`
+    );
+    expect(() => track.addEffect('native-gain')).toThrow(
+      `npm install "${specs['@waveform-playlist/playout']}"`
+    );
     expect(transport.connectTrackOutput).not.toHaveBeenCalled();
   });
 

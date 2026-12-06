@@ -7,6 +7,7 @@ import {
   needsPrepare,
   prepareEffect,
 } from '@waveform-playlist/core';
+import { installCommand } from '../utils/install-command';
 import './effect-registry'; // registers the native-* built-ins
 import type { EffectChainItem, EffectState, SerializedEffectEntry } from './types';
 
@@ -285,8 +286,9 @@ export class EffectsManager {
         PREFIX +
           (outdated
             ? 'the current adapter exposes the old post-fader effects hook (transport.connectTrackOutput). ' +
-              'Track effects are pre-fader inserts now — upgrade @dawcore/transport (>= 0.0.16) or ' +
-              '@waveform-playlist/playout (>= 13) for transport.connectTrackEffects.'
+              'Track effects are pre-fader inserts now: for transport.connectTrackEffects, upgrade ' +
+              `the native adapter (${installCommand('@dawcore/transport')}) or the Tone.js one ` +
+              `(${installCommand('@waveform-playlist/playout')}).`
             : 'the current adapter does not expose effects hooks (transport.connectTrackEffects / connectMasterOutput).')
       );
     }
