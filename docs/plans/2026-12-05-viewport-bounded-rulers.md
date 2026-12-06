@@ -18,7 +18,7 @@
 - One owner per exported name. The new core names must not exist in any other package after the PR: `timeRulerSteps`, `computeTimeTicks`, `formatRulerTime`, `beatRulerSteps`, `visibleChunkRange`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `VIEWPORT_OVERSCAN`, `VIEWPORT_SCROLL_THRESHOLD`, `RulerStep`, `TimeRulerSteps`, `TimeTick`, `TimeTickParams`, `BeatRulerSteps`. `packages/browser/src/__tests__/oneOwnerPerExport.test.ts` checks it. No re-exports across packages.
 - Work per call is bounded by the visible range: every loop counts integer indices whose first and last are computed up front; no loop advances a floating value until it passes a bound.
 - Values that are not a finite number above 0 (width, zoom, sample rate, ticks per pixel, ppqn, pixels per beat) give an empty result, never a throw or a hang.
-- Label width estimate: `7 * text.length + 8` px. Bar labels: at least 48 px apart. Time minorMinor gaps: at least 22 px (24 px on the day row). Beats ticks: at least 12 px apart inside a meter segment.
+- Label width estimate: `labelCharWidth * text.length + 8` px, `labelCharWidth` default 7 (decided, maintainer, 2026-12-05: each editor passes `0.625 ×` its label font size in px, read once per render, so enlarged text thins labels instead of colliding). Bar labels: at least 48 px apart. Time minorMinor gaps: at least 22 px (24 px on the day row). Beats ticks: at least 12 px apart inside a meter segment.
 - Default visible range before one is measured: `[0, 2.5 * windowWidth)`, `windowWidth` = `window.innerWidth`, or 1024 where there is no `window`.
 - Colours: `--daw-ruler-minor-tick-color` / `timeMinorTickColor` default to the major colour at 60 % opacity; `--daw-ruler-minor-label-color` / `timeMinorLabelColor` at 75 %. `--daw-grid-bar-highlight` is renamed `--daw-grid-highlight`.
 - Public text (code comments, changesets, docs, PR text) describes other DAWs' behaviour without naming them or their source files. The spec may name them; nothing that ships may.
@@ -86,9 +86,9 @@
   - `timeRulerSteps(pixelsPerSecond: number): TimeRulerSteps | null`: `null` unless `pixelsPerSecond` is a finite number above 0.
   - `formatRulerTime(seconds: number, digits: number): string`
   - `interface TimeTick { pixel: number; seconds: number; type: TickType; label?: string }`. Named `type` as in `MusicalTick`; the spec's sketch says `tier`.
-  - `interface TimeTickParams { samplesPerPixel: number; sampleRate: number; width: number; startPixel: number; endPixel: number }`
+  - `interface TimeTickParams { samplesPerPixel: number; sampleRate: number; width: number; startPixel: number; endPixel: number; labelCharWidth?: number }` (`labelCharWidth` default 7; a value that is not a finite number above 0 means 7)
   - `computeTimeTicks(params: TimeTickParams): TimeTick[]`, sorted by pixel, every pixel in `[max(0, startPixel), min(width, endPixel))`.
-  - In `rulerLabels.ts`: `estimateLabelWidth(text: string): number` (`7 * text.length + 8`) and `labelStride(gapPx: number, minPx: number): number`. The latter is the smallest power of two `k` from 1 with `k * gapPx >= minPx`, found by doubling at most 1024 times, and 0 when none.
+  - In `rulerLabels.ts`: `estimateLabelWidth(text: string, charWidth = 7): number` (`charWidth * text.length + 8`) and `labelStride(gapPx: number, minPx: number): number`. The latter is the smallest power of two `k` from 1 with `k * gapPx >= minPx`, found by doubling at most 1024 times, and 0 when none.
 
 **The time table** (pick the first row whose threshold, in pixels per second, is at most `pixelsPerSecond`). The steps are in seconds; `digits` is the number of decimals of the minor step:
 
@@ -161,6 +161,7 @@ Labels go on major and minor ticks only:
     - **Exact pixels:** for 2000 random `k`, step and whole-number `samplesPerPixel`, the pixel equals the BigInt floor `(k * num * rate) / (den * spp)`.
     - **Chunked:** for `samplesPerPixel` 1024, 600 and 128 over `[0, 20000)`, the concatenated results of calls per 1000 px chunk deep-equal one call.
     - **Major labels never collide:** over rows × start times `0`, `3599`, `359_999`, `3.6e8` s, consecutive drawn major labels are at least `estimateLabelWidth(left label)` apart.
+    - **Enlarged text:** at `samplesPerPixel` 1024, `labelCharWidth: 14` draws no more labels than `labelCharWidth: 7`, never a minor label that `estimateLabelWidth(text, 14)` does not fit, and still collides nothing.
     - **The ported #1132 case:** a 10 hour timeline at 128 samples per pixel draws the tick at 35,998 s at `Math.floor(35998 * 48000 / 128)`.
     - Width, zoom or rate of `0`, `NaN`, `Infinity` → `[]`.
 - [ ] **Step 2: Run them and see them fail:** `(cd packages/core && npx vitest run src/__tests__/timeRuler.test.ts)`. Expected: FAIL, module not found.
@@ -203,7 +204,7 @@ Labels go on major and minor ticks only:
     - `null` when an input is not a finite number above 0, or a power of two would pass `2^1023`.
   - `MusicalTick` gains `beat?: number`: the 0-based beat index within its meter segment, present when the tick is on a beat. `type`, `pixel`, `barIndex` and `label` stay.
   - `MusicalTickData` becomes `{ ticks: MusicalTick[]; pixelsPerQuarterNote: number }`.
-  - `MusicalTickParams` gains `pixelOf?: (tick: number) => number`, default `(tick) => Math.round(tick / ticksPerPixel)`: dawcore's clip rule, so dawcore passes none.
+  - `MusicalTickParams` gains `pixelOf?: (tick: number) => number`, default `(tick) => Math.round(tick / ticksPerPixel)`: dawcore's clip rule, so dawcore passes none. It also gains `labelCharWidth?: number` (default 7, as in `TimeTickParams`), passed to every `estimateLabelWidth` call.
 
 **`computeMusicalTicks` algorithm:**
 
@@ -305,7 +306,7 @@ Labels go on major and minor ticks only:
 **Behaviour:**
 
 - `widthX` is as today (temporal: `Math.ceil(effectiveDuration * sampleRate / samplesPerPixel)`; beats: `totalWidth`). The chunks are `getVisibleChunkIndices(widthX, MAX_CANVAS_WIDTH, visibleStart, visibleEnd)`.
-- Ticks are computed once per update for `[first * MAX_CANVAS_WIDTH, min(widthX, (last + 1) * MAX_CANVAS_WIDTH))`: temporal through `computeTimeTicks`, beats through `getCachedMusicalTicks` with the same range.
+- `labelCharWidth = 0.625 * 0.7 * rootFontPx` (`rootFontPx` from `getComputedStyle(document.documentElement).fontSize`, 16 when unreadable), read in `willUpdate` and passed to both tick functions. Ticks are computed once per update for `[first * MAX_CANVAS_WIDTH, min(widthX, (last + 1) * MAX_CANVAS_WIDTH))`: temporal through `computeTimeTicks`, beats through `getCachedMusicalTicks` with the same range.
 - **Ticks** are drawn from the bottom of the chunk: major full height, minor `h / 4`, minorMinor `h / 8`, plus a 1 px line across the middle of every chunk.
   - Major ticks and the middle line use `--daw-ruler-color`.
   - Minor and minorMinor ticks use `--daw-ruler-minor-tick-color`, or `--daw-ruler-color` at `globalAlpha = 0.6` when that is unset.
@@ -382,7 +383,7 @@ Labels go on major and minor ticks only:
 - Produces:
   - `interface RulerTick { pixel: number; type: TickType }`
   - `TimeScaleProps` becomes `{ theme?: DefaultTheme; widthX: number; chunkTicks: (chunkIndex: number) => ReadonlyArray<RulerTick>; renderChunkLabels: (chunkIndex: number) => ReactNode }`. `PrecomputedTickData` is removed.
-  - `SmartScaleProps` unchanged (`durationMs`, `renderTick?: (label: string, pixelPosition: number) => ReactNode`).
+  - `SmartScaleProps` gains `labelCharWidth?: number` for an app whose `renderTick` labels are a different size; otherwise unchanged (`durationMs`, `renderTick?: (label: string, pixelPosition: number) => ReactNode`). Without the prop, `SmartScale` passes `0.625 * 0.75 * rootFontPx`, `rootFontPx = parseFloat(getComputedStyle(document.documentElement).fontSize)` (16 when unreadable), read during render.
   - `getScaleInfo` removed.
 
 **Behaviour:**
@@ -492,6 +493,7 @@ Labels go on major and minor ticks only:
     - If a canvas `fillStyle = 'CanvasText'` does not resolve to the forced palette in Chromium, read `getComputedStyle(label).color` instead. Use that colour for every tier when `matchMedia('(forced-colors: active)').matches`.
     - Put the result in the spec's comment and the PR text.
   - **1e300 s:** a dawcore page with a 1e300 s duration renders its ruler within 2 s and has at most 3 ruler canvases.
+  - **200 % text:** with the root font size set to 32 px (`page.addStyleTag({ content: 'html { font-size: 32px }' })`), no two ruler labels' bounding boxes overlap, on a React example and a dawcore-native page, in time and beats mode.
 - [ ] **Step 2:** Run `E2E_AREA=accessibility pnpm test` (with `PORT=3077` if 3000 is taken). Expected: pass. Implement the forced-colours branch in `TimeScale` and `<daw-ruler>` if the run shows it is needed, and re-run.
 - [ ] **Step 3:** Run `pnpm test:areas` and the full `pnpm test` once with a clean tree, after the review rounds. Expected: all green.
 - [ ] **Step 4: Commit** `test: ruler contrast, forced colours and a 1e300 s timeline in the browser`.

@@ -134,8 +134,7 @@ transport's `quantizeTick`. Thresholds apply per segment, from that segment's
 `p`.
 
 **Labels never overlap, and whether a label is drawn depends only on that
-label and the zoom.** A label's width is estimated from its own text (7 px a
-character plus 8 px of space, for the 0.7 to 0.75rem font).
+label and the zoom.** A label's width is estimated from its own text: a character width times its length, plus 8 px of space. **Decided (maintainer, 2026-12-05): the character width follows the real font size**, so enlarged text (a larger default font size, a minimum font size, text-only zoom; WCAG 1.4.4 asks for 200 %) thins the labels by the same rules instead of letting them collide: minor labels drop where they no longer fit and major labels space out. Each editor reads its label font size once per render (the root font size times the label's `rem`: 0.7 in `<daw-ruler>`, 0.75 in `SmartScale`) and passes `labelCharWidth = 0.625 × font size` (7 px at the default 11.2 px); an app drawing its own labels through `renderTick` can pass `labelCharWidth` to `SmartScale`. Browser zoom scales text and ticks together and changes nothing.
 
 - **Major labels** (bars, or every `4f` bars in the bar-line-only case, where `k` counts those majors; major time ticks) are drawn on every `k`-th major,
   counted from the segment's first bar or from time 0, `k` the smallest power of
