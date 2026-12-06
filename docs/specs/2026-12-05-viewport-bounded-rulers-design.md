@@ -43,7 +43,9 @@ A tick-count cap (#1132) stops the hang but empties the ruler of a 28 h file at
   33 million px).
 - Beats: the loop also visits each meter segment that overlaps the range; the
   work is the larger of the visible ticks and the meter entries in view
-  (entries the app supplied). The last segment ends at `Number.MAX_SAFE_INTEGER`
+  (entries the app supplied), plus one pass over the whole meter list that
+  compares it with the bar counts cached for it (no ticks, no pixels; about
+  1 ms for 200,000 entries), so a list changed in place is never read stale. The last segment ends at `Number.MAX_SAFE_INTEGER`
   ticks; past it the ruler is empty.
 
 ## One implementation, in core
