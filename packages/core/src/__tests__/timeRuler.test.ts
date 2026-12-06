@@ -8,6 +8,8 @@ import {
   type TimeTickParams,
 } from '../utils/timeRuler';
 import { estimateLabelWidth } from '../utils/rulerLabels';
+import { clipTimelineSamples } from '../clipTime';
+import { snapSampleToStep } from '../utils/snap';
 
 /** The smallest pixels-per-second of each row of the table, and two below the last row. */
 const ROW_THRESHOLDS = [
@@ -258,7 +260,7 @@ describe('computeTimeTicks', () => {
     expect(halfMinute).toContainEqual(expect.objectContaining({ type: 'minor', label: '2:30' }));
   });
 
-  it('puts every tick on the exact floor of its integer division', () => {
+  it('puts every tick on the floor of its nearest sample over the zoom', () => {
     const next = random(1132);
     const rates = [8000, 22050, 44100, 48000, 96000];
     for (let n = 0; n < 2000; n++) {
@@ -267,10 +269,10 @@ describe('computeTimeTicks', () => {
       const { minorMinor: mm } = timeRulerSteps(sampleRate / samplesPerPixel)!;
       const kMax = Math.floor(Number.MAX_SAFE_INTEGER / (mm.num * sampleRate));
       const k = Math.floor(next() * Math.min(kMax, 1e12));
-      const expected = Number(
-        (BigInt(k) * BigInt(mm.num) * BigInt(sampleRate)) /
-          (BigInt(mm.den) * BigInt(samplesPerPixel))
-      );
+      // round(k * num * rate / den), ties up, then the floor over the zoom: in integers.
+      const twice = 2n * BigInt(k) * BigInt(mm.num) * BigInt(sampleRate);
+      const sample = (twice + BigInt(mm.den)) / (2n * BigInt(mm.den));
+      const expected = Number(sample / BigInt(samplesPerPixel));
       const ticks = computeTimeTicks({
         samplesPerPixel,
         sampleRate,
@@ -284,16 +286,141 @@ describe('computeTimeTicks', () => {
     }
   });
 
-  it('gives the same ticks in 1000 px chunks as in one call', () => {
-    for (const samplesPerPixel of [1024, 600, 128]) {
-      const base = { samplesPerPixel, sampleRate: RATE, width: 20_000 };
-      const whole = computeTimeTicks({ ...base, startPixel: 0, endPixel: 20_000 });
-      const chunks: TimeTick[] = [];
-      for (let start = 0; start < 20_000; start += 1000) {
-        chunks.push(...computeTimeTicks({ ...base, startPixel: start, endPixel: start + 1000 }));
-      }
-      expect(chunks).toEqual(whole);
+  it('draws each tick at the pixel of a clip starting at its time, and of a snap to it', () => {
+    // 44100 Hz, 5 samples per pixel: the minorMinor step is 1/200 s, 220.5 samples.
+    const sampleRate = 44100;
+    const samplesPerPixel = 5;
+    const { minorMinor: step } = timeRulerSteps(sampleRate / samplesPerPixel)!;
+    expect(step).toEqual({ num: 1, den: 200 });
+    const ticks = computeTimeTicks({
+      samplesPerPixel,
+      sampleRate,
+      width: 50_000,
+      startPixel: 0,
+      endPixel: 50_000,
+    });
+    expect(ticks.length).toBeGreaterThanOrEqual(1000);
+    for (const tick of ticks) {
+      const clip = clipTimelineSamples({ start: tick.seconds, duration: 1 }, sampleRate);
+      expect(tick.pixel).toBe(Math.floor(clip.startSample / samplesPerPixel));
+      const snapped = snapSampleToStep(tick.seconds * sampleRate, step, sampleRate);
+      expect(tick.pixel).toBe(Math.floor(snapped / samplesPerPixel));
     }
+    // 0:00.045 is sample 1984.5, which rounds to 1985: pixel 397, where the
+    // exact position (1984.5 / 5 = 396.9) gave 396.
+    expect(ticks).toContainEqual(expect.objectContaining({ seconds: 9 / 200, pixel: 397 }));
+  });
+
+  it('matches the clip and the snap pixel at random rates, zooms and ranges', () => {
+    const next = random(9);
+    const rates = [8000, 22050, 44100, 48000, 88200, 96000, 192000];
+    let checked = 0;
+    for (let n = 0; n < 3000; n++) {
+      const sampleRate = rates[Math.floor(next() * rates.length)];
+      const samplesPerPixel = Math.floor(2 ** (next() * 12));
+      const step = timeRulerSteps(sampleRate / samplesPerPixel)!.minorMinor;
+      // Up to 2^21 s, inside the clip-time limit (2^22 s).
+      const lastPixel = Math.floor((2 ** 21 * sampleRate) / samplesPerPixel);
+      const startPixel = Math.floor(next() * lastPixel);
+      const ticks = computeTimeTicks({
+        samplesPerPixel,
+        sampleRate,
+        width: lastPixel + 1000,
+        startPixel,
+        endPixel: startPixel + 1000,
+      });
+      for (const tick of ticks) {
+        const clip = clipTimelineSamples({ start: tick.seconds, duration: 1 }, sampleRate);
+        const snapped = snapSampleToStep(tick.seconds * sampleRate, step, sampleRate);
+        if (
+          tick.pixel !== Math.floor(clip.startSample / samplesPerPixel) ||
+          tick.pixel !== Math.floor(snapped / samplesPerPixel)
+        ) {
+          throw new Error(
+            `${tick.seconds} s at ${sampleRate} Hz, ${samplesPerPixel} spp: tick ${tick.pixel}, ` +
+              `clip ${clip.startSample}, snap ${snapped}`
+          );
+        }
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(30_000);
+  });
+
+  it('keeps the exact pixel of the old rule at 48000 Hz, where every step is whole samples', () => {
+    for (const samplesPerPixel of [1, 3, 7, 128, 441, 1000, 4096]) {
+      const { num, den } = timeRulerSteps(RATE / samplesPerPixel)!.minorMinor;
+      for (const startPixel of [0, 123_456, 98_765_432]) {
+        const endPixel = startPixel + 3000;
+        const ticks = computeTimeTicks({
+          samplesPerPixel,
+          sampleRate: RATE,
+          width: endPixel,
+          startPixel,
+          endPixel,
+        });
+        const old: number[] = [];
+        const tickPx = (num * RATE) / (den * samplesPerPixel);
+        for (let k = Math.floor(startPixel / tickPx) - 1; k <= endPixel / tickPx + 1; k++) {
+          const pixel = Math.floor((k * num * RATE) / (den * samplesPerPixel));
+          if (k >= 0 && startPixel <= pixel && pixel < endPixel) old.push(pixel);
+        }
+        expect(ticks.map((tick) => tick.pixel)).toEqual(old);
+      }
+    }
+  });
+
+  it('draws a step under one sample at its exact pixel', () => {
+    // 0.0075 samples per pixel at 48000 Hz: the step is 1/200000 s, 0.24 samples,
+    // with no whole sample for each tick. Ticks keep their own exact pixels.
+    const samplesPerPixel = RATE / 6_400_000;
+    const ticks = computeTimeTicks({
+      samplesPerPixel,
+      sampleRate: RATE,
+      width: 10_000,
+      startPixel: 0,
+      endPixel: 10_000,
+    });
+    expect(ticks.length).toBeGreaterThan(100);
+    for (const tick of ticks) {
+      const k = Math.round(tick.seconds * 200_000);
+      expect(tick.pixel).toBe(Math.floor((k * RATE) / (200_000 * samplesPerPixel)));
+    }
+    expect(new Set(ticks.map((tick) => tick.pixel)).size).toBe(ticks.length);
+  });
+
+  it('gives the same ticks in 1000 px chunks as in one call', () => {
+    const cases: Array<[number, number]> = [
+      [RATE, 1024],
+      [RATE, 600],
+      [RATE, 128],
+      // 44100 Hz, 5 and 4 samples per pixel: a tick whose sample rounds up lands
+      // on the first pixel of the next chunk (0:04.195 at 37000, 0:34.195 at 377000).
+      [44100, 5],
+      [44100, 4],
+      [22050, 4],
+    ];
+    for (const [sampleRate, samplesPerPixel] of cases) {
+      for (const from of [0, 360_000]) {
+        const base = { samplesPerPixel, sampleRate, width: from + 40_000 };
+        const whole = computeTimeTicks({ ...base, startPixel: from, endPixel: from + 40_000 });
+        const chunks: TimeTick[] = [];
+        for (let start = from; start < from + 40_000; start += 1000) {
+          chunks.push(...computeTimeTicks({ ...base, startPixel: start, endPixel: start + 1000 }));
+        }
+        expect(chunks).toEqual(whole);
+        expect(new Set(chunks.map((tick) => tick.seconds)).size).toBe(chunks.length);
+      }
+    }
+    // The tick that crosses into the next chunk is there, once, in that chunk.
+    const crossing = computeTimeTicks({
+      samplesPerPixel: 5,
+      sampleRate: 44100,
+      width: 40_000,
+      startPixel: 37_000,
+      endPixel: 38_000,
+    });
+    expect(crossing[0]).toMatchObject({ seconds: 839 / 200, pixel: 37_000 });
   });
 
   it('never lets a drawn label reach the next one, at any row or start time', () => {

@@ -3998,9 +3998,13 @@ function formatRulerTime(seconds: number, digits: number): string;
 
 /**
  * The ticks in `[max(0, startPixel), min(width, endPixel))`, sorted by pixel.
- * Tick `k` of the minorMinor step `num / den` is at
- * `Math.floor((k * num * sampleRate) / (den * samplesPerPixel))`. Labels depend
- * only on the tick and the zoom, never on where the range starts, so per-chunk
+ * Tick `k` of the minorMinor step `num / den` is at the pixel of its nearest
+ * sample, `Math.floor(round(k * num * sampleRate / den) / samplesPerPixel)`:
+ * the pixel a clip starting at the tick's time is drawn at, and where
+ * `snapSampleToStep` puts a clip snapped to it. A step under one sample (only
+ * under 1/22 sample per pixel) has no whole sample per tick, and its ticks are
+ * at their exact pixel. `seconds` is the tick's exact time. Labels depend only
+ * on the tick and the zoom, never on where the range starts, so per-chunk
  * calls give the same ticks as one call. Empty when the width, the zoom or the
  * rate is not a finite number above 0, or a bound is not a finite number.
  */
@@ -4094,9 +4098,9 @@ function computeMusicalTicks(params: MusicalTickParams): MusicalTickData;
 /**
  * The sample of the ruler tick nearest to `samplePos`, for a ruler step given
  * as a reduced fraction of seconds (`timeRulerSteps(...).minorMinor`, for one).
- * Tick k is at `round(k * num * sampleRate / den)`, the position the ruler
- * draws it at, so a step that is not a whole number of samples (1/200 s at
- * 44100 Hz is 220.5) does not drift away from the ticks as k grows.
+ * Tick k is at `round(k * num * sampleRate / den)`, the sample whose pixel
+ * the ruler draws the tick at, so a step that is not a whole number of samples
+ * (1/200 s at 44100 Hz is 220.5) does not drift away from the ticks as k grows.
  *
  * Returns `samplePos` unchanged when the step is under one sample (no grid to
  * snap to), or when `sampleRate`, `step.num` or `step.den` is not a finite

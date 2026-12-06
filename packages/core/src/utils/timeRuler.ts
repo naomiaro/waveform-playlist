@@ -5,6 +5,7 @@
  */
 import type { TickType } from './musicalTicks';
 import { estimateLabelWidth, labelStride, resolveLabelCharWidth } from './rulerLabels';
+import { rulerTickSample, stepHasWholeSamples } from './rulerTickSample';
 
 /** A step of `num / den` seconds, a reduced fraction of positive integers. */
 export interface RulerStep {
@@ -196,9 +197,21 @@ function stepsPer(of: RulerStep, minorMinor: RulerStep): number {
   return Math.round((of.num * minorMinor.den) / (of.den * minorMinor.num));
 }
 
-/** Pixels between two ticks of `of`. */
-function gapPx(of: RulerStep, sampleRate: number, samplesPerPixel: number): number {
-  return ((of.num / of.den) * sampleRate) / samplesPerPixel;
+/**
+ * The smallest pixel gap between two ticks of `of`. On whole samples
+ * (`wholeSamples`) two ticks are at least the whole samples of the step apart
+ * (1102 for a step of 1102.5), so a label that fits that gap reaches no
+ * neighbour after the rounding; the gap is the step itself when the step is a
+ * whole number of samples.
+ */
+function gapPx(
+  of: RulerStep,
+  sampleRate: number,
+  samplesPerPixel: number,
+  wholeSamples: boolean
+): number {
+  const samples = (of.num * sampleRate) / of.den;
+  return (wholeSamples ? Math.floor(samples) : samples) / samplesPerPixel;
 }
 
 /**
@@ -211,12 +224,13 @@ function tickClassifier(
   steps: TimeRulerSteps,
   sampleRate: number,
   samplesPerPixel: number,
-  charWidth: number
+  charWidth: number,
+  wholeSamples: boolean
 ): (k: number) => { type: TickType; label?: string } {
   const majorEvery = stepsPer(steps.major, steps.minorMinor);
   const minorEvery = stepsPer(steps.minor, steps.minorMinor);
-  const majorGapPx = gapPx(steps.major, sampleRate, samplesPerPixel);
-  const minorGapPx = gapPx(steps.minor, sampleRate, samplesPerPixel);
+  const majorGapPx = gapPx(steps.major, sampleRate, samplesPerPixel, wholeSamples);
+  const minorGapPx = gapPx(steps.minor, sampleRate, samplesPerPixel, wholeSamples);
   const { num, den } = steps.minorMinor;
   const textOf = (k: number) => formatRulerTime((k * num) / den, steps.digits);
   const fitsMinorGap = (text: string) => estimateLabelWidth(text, charWidth) <= minorGapPx;
@@ -241,9 +255,13 @@ function tickClassifier(
 
 /**
  * The ticks in `[max(0, startPixel), min(width, endPixel))`, sorted by pixel.
- * Tick `k` of the minorMinor step `num / den` is at
- * `Math.floor((k * num * sampleRate) / (den * samplesPerPixel))`. Labels depend
- * only on the tick and the zoom, never on where the range starts, so per-chunk
+ * Tick `k` of the minorMinor step `num / den` is at the pixel of its nearest
+ * sample, `Math.floor(round(k * num * sampleRate / den) / samplesPerPixel)`:
+ * the pixel a clip starting at the tick's time is drawn at, and where
+ * `snapSampleToStep` puts a clip snapped to it. A step under one sample (only
+ * under 1/22 sample per pixel) has no whole sample per tick, and its ticks are
+ * at their exact pixel. `seconds` is the tick's exact time. Labels depend only
+ * on the tick and the zoom, never on where the range starts, so per-chunk
  * calls give the same ticks as one call. Empty when the width, the zoom or the
  * rate is not a finite number above 0, or a bound is not a finite number.
  */
@@ -267,14 +285,18 @@ export function computeTimeTicks(params: TimeTickParams): TimeTick[] {
   const { num, den } = steps.minorMinor;
   const divisor = den * samplesPerPixel;
   const tickPx = (num * sampleRate) / divisor;
+  const wholeSamples = stepHasWholeSamples(steps.minorMinor, sampleRate);
   const classify = tickClassifier(
     steps,
     sampleRate,
     samplesPerPixel,
-    resolveLabelCharWidth(params.labelCharWidth)
+    resolveLabelCharWidth(params.labelCharWidth),
+    wholeSamples
   );
 
   // One tick of slack on each side of the estimate; the filter below is exact.
+  // A tick's sample is at most half a sample from its exact position, and a
+  // step of whole samples is one sample or more, so the slack still holds.
   const kFirst = Math.max(0, Math.floor(start / tickPx) - 1);
   const kLast = Math.ceil(end / tickPx) + 1;
   const ticks: TimeTick[] = [];
@@ -284,7 +306,9 @@ export function computeTimeTicks(params: TimeTickParams): TimeTick[] {
     const k = kFirst + i;
     if (k === previous) continue;
     previous = k;
-    const pixel = Math.floor((k * num * sampleRate) / divisor);
+    const pixel = wholeSamples
+      ? Math.floor(rulerTickSample(k, steps.minorMinor, sampleRate) / samplesPerPixel)
+      : Math.floor((k * num * sampleRate) / divisor);
     if (start <= pixel && pixel < end) {
       ticks.push({ pixel, seconds: (k * num) / den, ...classify(k) });
     }

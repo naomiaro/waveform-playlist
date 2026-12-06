@@ -2,8 +2,9 @@
  * SmartScale computes the ticks of the visible chunks only, from core's
  * `computeTimeTicks` and `computeMusicalTicks`. The tick table and the label
  * format are core's (and tested there); these tests go through SmartScale's
- * own surface: each label's pixel is exact (#722), a timeline of any length
- * returns (#1018), and the label spacing follows the font size.
+ * own surface: each label is at the pixel of its nearest sample, where a clip
+ * at its time is drawn (#722), a timeline of any length returns (#1018), and
+ * the label spacing follows the font size.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
@@ -76,10 +77,14 @@ function labelSeconds(label: string): [bigint, bigint] {
   return [seconds * den + BigInt(fraction || '0'), den];
 }
 
-/** The pixel of a label's time, in exact integer arithmetic (the floor of samples / samplesPerPixel). */
-function exactPixel(label: string, sampleRate: number, samplesPerPixel: number): number {
+/**
+ * The pixel of a label's time in integers: its nearest sample (ties up), the
+ * sample a clip starting at that time is at, then the floor over the zoom.
+ */
+function samplePixel(label: string, sampleRate: number, samplesPerPixel: number): number {
   const [num, den] = labelSeconds(label);
-  return Number((num * BigInt(sampleRate)) / (den * BigInt(samplesPerPixel)));
+  const sample = (2n * num * BigInt(sampleRate) + den) / (2n * den);
+  return Number(sample / BigInt(samplesPerPixel));
 }
 
 describe('SmartScale time labels (#722)', () => {
@@ -97,15 +102,27 @@ describe('SmartScale time labels (#722)', () => {
     [48000, 3000, null],
     [96000, 10000, null],
     [48000, 128, [40, 41]],
-  ])('places every label at its exact pixel at %i Hz, %i samples per pixel', (sr, spp, chunks) => {
+    // A minor step of 1/20 s is 1102.5 samples here: half its labels round up.
+    [22050, 4, null],
+  ])('places every label at its sample pixel at %i Hz, %i samples per pixel', (sr, spp, chunks) => {
     mockedChunks = chunks;
     const durationMs = 20 * 60 * 1000;
     const pixels = labelPixels({ info: { sampleRate: sr, samplesPerPixel: spp }, durationMs });
     expect(pixels.size).toBeGreaterThan(3);
     const wrong = [...pixels]
-      .filter(([label, pix]) => pix !== exactPixel(label, sr, spp))
-      .map(([label, pix]) => `${label}: ${pix}, exact ${exactPixel(label, sr, spp)}`);
+      .filter(([label, pix]) => pix !== samplePixel(label, sr, spp))
+      .map(([label, pix]) => `${label}: ${pix}, expected ${samplePixel(label, sr, spp)}`);
     expect(wrong).toEqual([]);
+  });
+
+  // 0:00.15 is sample 3307.5 at 22050 Hz: drawn at sample 3308, pixel 827, where
+  // a clip starting at 0.15 s is drawn; its exact position (826.875) floors to 826.
+  it('puts 0:00.15 at pixel 827 at 22050 Hz and 4 samples per pixel', () => {
+    const pixels = labelPixels({
+      info: { sampleRate: 22050, samplesPerPixel: 4 },
+      durationMs: 5000,
+    });
+    expect(pixels.get('0:00.15')).toBe(827);
   });
 
   // `(ms / 1000) * pixPerSec` rounds twice and puts 2:27 at 15999 here.
