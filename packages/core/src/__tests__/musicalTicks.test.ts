@@ -5,7 +5,7 @@ import {
   computeMusicalTicks,
   ticksToBarBeat,
 } from '../utils/musicalTicks';
-import type { MeterEntry, MusicalTickParams, SnapTo, ZoomLevel } from '../utils/musicalTicks';
+import type { MeterEntry, MusicalTick, MusicalTickParams, SnapTo } from '../utils/musicalTicks';
 
 const PPQN = 960;
 
@@ -292,143 +292,144 @@ describe('snapTickToGrid: meters whose bar is not a multiple of the step', () =>
   });
 });
 
-describe('computeMusicalTicks restarts non-coarse grid lines at each bar line', () => {
-  it('7/16 at eighth zoom: eighths within the bar, then the bar line — never 1920', () => {
+describe('computeMusicalTicks draws bar lines only when a step does not fit the bar', () => {
+  it('7/16 at 8 px a beat: the 2-beat group does not divide the bar, so every bar line', () => {
     const data = computeMusicalTicks({
       meterEntries: [{ tick: 0, numerator: 7, denominator: 16 }], // bar = 1680
-      ticksPerPixel: 48,
+      ticksPerPixel: 30,
       startPixel: 0,
-      endPixel: 3360 / 48,
+      endPixel: 3360 / 30 + 1,
       ppqn: PPQN,
     });
-    expect(data.zoomLevel).toBe('eighth');
-    const ticks = data.ticks.map((t) => Math.round(t.pixel * 48));
-    expect(ticks).toEqual([0, 480, 960, 1440, 1680, 2160, 2640, 3120, 3360]);
-    const barTwo = data.ticks[4];
-    expect(barTwo.type).toBe('major');
-    expect(barTwo.label).toBe('2');
+    expect(data.ticks.map((t) => [t.pixel, t.type, t.label])).toEqual([
+      [0, 'major', '1'],
+      [56, 'minorMinor', undefined],
+      [112, 'minorMinor', undefined],
+    ]);
   });
 });
 
 // ---------------------------------------------------------------------------
 // snapTickToGrid agrees with the drawn grid (computeMusicalTicks)
 // ---------------------------------------------------------------------------
-describe('snapTickToGrid lands on a drawn grid line at every zoom level', () => {
-  // pixelsPerQuarterNote (= PPQN / ticksPerPixel) selects the zoom level:
-  // bar [2, 8), beat [8, 16), eighth [16, 32), sixteenth [32, ∞)
-  const zooms: Array<{ zoom: ZoomLevel; ticksPerPixel: number; snapTo: SnapTo }> = [
-    { zoom: 'bar', ticksPerPixel: 240, snapTo: 'bar' },
-    { zoom: 'beat', ticksPerPixel: 96, snapTo: 'beat' },
-    { zoom: 'eighth', ticksPerPixel: 48, snapTo: '1/8' },
-    { zoom: 'sixteenth', ticksPerPixel: 10, snapTo: '1/16' },
+describe('snapTickToGrid lands on a drawn grid line where the drawn step is the snap step', () => {
+  // The tiers draw a step that divides the bar or is a whole number of bars, so
+  // each case picks the zoom at which every segment's drawn step is the snap step.
+  const m78: MeterEntry[] = [{ tick: 0, numerator: 7, denominator: 8 }];
+  const m54: MeterEntry[] = [{ tick: 0, numerator: 5, denominator: 4 }];
+  const m716: MeterEntry[] = [{ tick: 0, numerator: 7, denominator: 16 }];
+  const m44to78: MeterEntry[] = [
+    { tick: 0, numerator: 4, denominator: 4 },
+    { tick: 7680, numerator: 7, denominator: 8 },
   ];
-  const meters: Array<{ name: string; entries: MeterEntry[] }> = [
-    { name: '7/8', entries: [{ tick: 0, numerator: 7, denominator: 8 }] },
-    { name: '5/4', entries: [{ tick: 0, numerator: 5, denominator: 4 }] },
-    { name: '7/16', entries: [{ tick: 0, numerator: 7, denominator: 16 }] },
-    {
-      name: '4/4 → 7/8',
-      entries: [
-        { tick: 0, numerator: 4, denominator: 4 },
-        { tick: 7680, numerator: 7, denominator: 8 },
-      ],
-    },
+  const cases: Array<{ name: string; entries: MeterEntry[]; snapTo: SnapTo; tpp: number }> = [
+    { name: '7/8 at 8 px a beat', entries: m78, snapTo: 'bar', tpp: 60 },
+    { name: '7/8 at 20 px a beat', entries: m78, snapTo: 'beat', tpp: 24 },
+    { name: '7/8 at 20 px a beat', entries: m78, snapTo: '1/8', tpp: 24 },
+    { name: '7/8 at 60 px a beat', entries: m78, snapTo: '1/16', tpp: 8 },
+    { name: '5/4 at 8 px a beat', entries: m54, snapTo: 'bar', tpp: 120 },
+    { name: '5/4 at 20 px a beat', entries: m54, snapTo: 'beat', tpp: 48 },
+    { name: '5/4 at 60 px a beat', entries: m54, snapTo: '1/8', tpp: 16 },
+    { name: '5/4 at 120 px a beat', entries: m54, snapTo: '1/16', tpp: 8 },
+    { name: '7/16 at 8 px a beat', entries: m716, snapTo: 'bar', tpp: 30 },
+    { name: '7/16 at 20 px a beat', entries: m716, snapTo: 'beat', tpp: 12 },
+    { name: '7/16 at 20 px a beat', entries: m716, snapTo: '1/16', tpp: 12 },
+    { name: '7/16 at 60 px a beat', entries: m716, snapTo: '1/32', tpp: 4 },
+    { name: '4/4 → 7/8 at 4.8 px a quarter', entries: m44to78, snapTo: 'bar', tpp: 200 },
+    { name: '4/4 → 7/8 at 32 px a quarter', entries: m44to78, snapTo: 'beat', tpp: 30 },
+    { name: '4/4 → 7/8 at 60 px a quarter', entries: m44to78, snapTo: '1/8', tpp: 16 },
+    { name: '4/4 → 7/8 at 120 px a quarter', entries: m44to78, snapTo: '1/16', tpp: 8 },
   ];
   const endTick = 4 * 3840;
   // Draw two 5/4 bars past the sweep so a snap to "the next bar line" near
   // the end of the sweep still has its line in the drawn set.
   const drawnEndTick = endTick + 2 * 4800;
 
-  for (const { name, entries } of meters) {
-    for (const { zoom, ticksPerPixel, snapTo } of zooms) {
-      it(`${name} at ${zoom} zoom: snap '${snapTo}' ↔ drawn lines`, () => {
-        const data = computeMusicalTicks({
-          meterEntries: entries,
-          ticksPerPixel,
-          startPixel: 0,
-          endPixel: drawnEndTick / ticksPerPixel,
-          ppqn: PPQN,
-        });
-        expect(data.zoomLevel).toBe(zoom);
-        const drawn = new Set(data.ticks.map((t) => Math.round(t.pixel * ticksPerPixel)));
-        expect(drawn.size).toBeGreaterThan(4);
-        // Every drawn line is a fixed point of the snap…
-        for (const line of drawn) {
-          expect(snapTickToGrid(line, snapTo, entries, PPQN)).toBe(line);
-        }
-        // …and every snap result is a drawn line.
-        for (let tick = 0; tick <= endTick; tick += 37) {
-          const snapped = snapTickToGrid(tick, snapTo, entries, PPQN);
-          expect(drawn.has(snapped), `tick ${tick} snapped to ${snapped}, which is not drawn`).toBe(
-            true
-          );
-        }
+  for (const { name, entries, snapTo, tpp } of cases) {
+    it(`${name}: snap '${snapTo}' ↔ drawn lines`, () => {
+      const data = computeMusicalTicks({
+        meterEntries: entries,
+        ticksPerPixel: tpp,
+        startPixel: 0,
+        endPixel: drawnEndTick / tpp,
+        ppqn: PPQN,
+        // fractional pixels, so each drawn tick is recovered exactly
+        pixelOf: (tick) => tick / tpp,
       });
-    }
+      const drawn = new Set(data.ticks.map((t) => Math.round(t.pixel * tpp)));
+      expect(drawn.size).toBeGreaterThan(4);
+      // Every drawn line is a fixed point of the snap…
+      for (const line of drawn) {
+        expect(snapTickToGrid(line, snapTo, entries, PPQN)).toBe(line);
+      }
+      // …and every snap result is a drawn line.
+      for (let tick = 0; tick <= endTick; tick += 37) {
+        const snapped = snapTickToGrid(tick, snapTo, entries, PPQN);
+        expect(drawn.has(snapped), `tick ${tick} snapped to ${snapped}, which is not drawn`).toBe(
+          true
+        );
+      }
+    });
   }
 });
 
 // ---------------------------------------------------------------------------
 // computeMusicalTicks
 // ---------------------------------------------------------------------------
-// At 4/4, 960 PPQN:
-//   ticksPerBeat = 960, ticksPerBar = 3840
-//   ticksPerEighth = 480, ticksPerSixteenth = 240
+// At 4/4, 960 PPQN: ticksPerBeat = 960, ticksPerBar = 3840. Pixels per beat
+// (960 / ticksPerPixel) picks the tier row (beatRulerSteps).
 // ---------------------------------------------------------------------------
 describe('computeMusicalTicks', () => {
   const meterEntries44 = [{ tick: 0, numerator: 4, denominator: 4 }];
+  const labelsByPixel = (ticks: MusicalTick[]) =>
+    Object.fromEntries(ticks.filter((t) => t.label !== undefined).map((t) => [t.pixel, t.label]));
 
-  it('generates bar ticks at bar zoom (ticksPerPixel=200)', () => {
-    // pixelsPerQuarterNote = 960 / 200 = 4.8 (<8) → 'bar' zoom (quarter notes too small for beats)
-    const params: MusicalTickParams = {
+  it('below 6 px a beat in 4/4 (ticksPerPixel=200) every tick is a bar line', () => {
+    // 4.8 px a beat: f = 8, the 4-beat group is the bar (19.2 px); major every 8 bars
+    const result = computeMusicalTicks({
       meterEntries: meterEntries44,
       ticksPerPixel: 200,
       startPixel: 0,
       endPixel: 400,
       ppqn: PPQN,
-    };
-    const result = computeMusicalTicks(params);
-
-    expect(result.zoomLevel).toBe('bar');
-    expect(result.ticks.length).toBeGreaterThan(0);
-    // All ticks at bar zoom should be major (bar boundaries)
-    result.ticks.forEach((t) => expect(t.type).toBe('major'));
+    });
+    expect(result.ticks.map((t) => t.barIndex)).toEqual(Array.from({ length: 21 }, (_, i) => i));
+    expect(result.ticks.map((t) => t.pixel)).toEqual(
+      Array.from({ length: 21 }, (_, i) => Math.round(i * 19.2))
+    );
+    expect(result.ticks.filter((t) => t.type === 'major').map((t) => t.barIndex)).toEqual([
+      0, 8, 16,
+    ]);
+    expect(labelsByPixel(result.ticks)).toEqual({ 0: '1', 154: '9', 307: '17' });
   });
 
-  it('generates beat ticks at beat zoom (ticksPerPixel=100)', () => {
-    // pixelsPerQuarterNote = 960 / 100 = 9.6 (≥8), pixelsPerEighth = 480/100=4.8 (<8) → 'beat' zoom
-    const params: MusicalTickParams = {
+  it('6 to 12 px a beat in 4/4 (ticksPerPixel=100): 2-beat ticks, minor bars, major every 4 bars', () => {
+    const result = computeMusicalTicks({
       meterEntries: meterEntries44,
       ticksPerPixel: 100,
       startPixel: 0,
       endPixel: 400,
       ppqn: PPQN,
-    };
-    const result = computeMusicalTicks(params);
-
-    expect(result.zoomLevel).toBe('beat');
-    expect(result.ticks.length).toBeGreaterThan(0);
-    // Should have both major (bar) and minor (beat) ticks
-    const types = new Set(result.ticks.map((t) => t.type));
-    expect(types.has('major')).toBe(true);
-    expect(types.has('minor')).toBe(true);
+    });
+    expect(result.ticks.map((t) => t.type)).toEqual(
+      Array.from({ length: 21 }, (_, n) =>
+        n % 8 === 0 ? 'major' : n % 2 === 0 ? 'minor' : 'minorMinor'
+      )
+    );
+    expect(labelsByPixel(result.ticks)).toEqual({ 0: '1', 154: '5', 307: '9' });
   });
 
-  it('filters ticks to visible range only', () => {
-    // ticksPerPixel=200, bar zoom — only bars within [100, 300] pixels
-    const params: MusicalTickParams = {
+  it('filters ticks to the visible range, end excluded', () => {
+    const result = computeMusicalTicks({
       meterEntries: meterEntries44,
       ticksPerPixel: 200,
       startPixel: 100,
-      endPixel: 300,
+      endPixel: 307,
       ppqn: PPQN,
-    };
-    const result = computeMusicalTicks(params);
-
-    result.ticks.forEach((t) => {
-      expect(t.pixel).toBeGreaterThanOrEqual(100);
-      expect(t.pixel).toBeLessThanOrEqual(300);
     });
+    expect(result.ticks.map((t) => t.pixel)).toEqual([
+      115, 134, 154, 173, 192, 211, 230, 250, 269, 288,
+    ]);
   });
 
   it('ticks are sorted by pixel', () => {
@@ -442,46 +443,27 @@ describe('computeMusicalTicks', () => {
     const result = computeMusicalTicks(params);
 
     for (let i = 1; i < result.ticks.length; i++) {
-      expect(result.ticks[i].pixel).toBeGreaterThanOrEqual(result.ticks[i - 1].pixel);
+      expect(result.ticks[i].pixel).toBeGreaterThan(result.ticks[i - 1].pixel);
     }
   });
 
-  it('bar ticks have sequential indices for striping', () => {
-    // bar zoom: ticksPerPixel=200, multiple bars visible
-    const params: MusicalTickParams = {
-      meterEntries: meterEntries44,
-      ticksPerPixel: 200,
-      startPixel: 0,
-      endPixel: 1000,
-      ppqn: PPQN,
-    };
-    const result = computeMusicalTicks(params);
-
-    const majorTicks = result.ticks.filter((t) => t.type === 'major');
-    // Bar indices should be consecutive integers
-    for (let i = 1; i < majorTicks.length; i++) {
-      expect(majorTicks[i].barIndex).toBe(majorTicks[i - 1].barIndex + 1);
-    }
-  });
-
-  it('coarse zoom has coarseQuarterNoteStep > 1', () => {
-    // pixelsPerQuarterNote = 960 / 5000 = 0.192, * 4 = 0.768 (<8) → 'coarse' zoom
-    const params: MusicalTickParams = {
+  it('far out (ticksPerPixel=5000) the group grows until it is 12 px', () => {
+    // 0.192 px a beat: f = 128, 64-beat (16-bar) ticks 12.288 px apart
+    const result = computeMusicalTicks({
       meterEntries: meterEntries44,
       ticksPerPixel: 5000,
       startPixel: 0,
       endPixel: 1000,
       ppqn: PPQN,
-    };
-    const result = computeMusicalTicks(params);
-
-    expect(result.zoomLevel).toBe('coarse');
-    expect(result.coarseQuarterNoteStep).toBeDefined();
-    expect(result.coarseQuarterNoteStep).toBeGreaterThan(1);
+    });
+    expect(result.ticks.length).toBe(82);
+    result.ticks.forEach((t, n) => {
+      expect(t.barIndex).toBe(16 * n);
+      expect(t.pixel).toBe(Math.round(n * 12.288));
+    });
   });
 
-  it('includes all levels at sixteenth zoom', () => {
-    // pixelsPerSixteenth = 240 / 10 = 24 (≥8) → 'sixteenth' zoom
+  it('includes all tiers at 96 px a beat (ticksPerPixel=10)', () => {
     const params: MusicalTickParams = {
       meterEntries: meterEntries44,
       ticksPerPixel: 10,
@@ -491,7 +473,6 @@ describe('computeMusicalTicks', () => {
     };
     const result = computeMusicalTicks(params);
 
-    expect(result.zoomLevel).toBe('sixteenth');
     const types = new Set(result.ticks.map((t) => t.type));
     expect(types.has('major')).toBe(true);
     expect(types.has('minor')).toBe(true);
@@ -512,24 +493,10 @@ describe('computeMusicalTicks', () => {
     expect(result.pixelsPerQuarterNote).toBeCloseTo(PPQN / 100);
   });
 
-  it('bar ticks have labels', () => {
-    const params: MusicalTickParams = {
-      meterEntries: meterEntries44,
-      ticksPerPixel: 200,
-      startPixel: 0,
-      endPixel: 500,
-      ppqn: PPQN,
-    };
-    const result = computeMusicalTicks(params);
-
-    const majorTicks = result.ticks.filter((t) => t.type === 'major');
-    majorTicks.forEach((t) => {
-      expect(t.label).toBeDefined();
-      expect(t.label).not.toBe('');
-    });
-  });
-
   it('handles meter change from 4/4 to 3/4', () => {
+    // 9.6 px a beat. The one 4/4 bar is 38 px, so its label '1' is dropped
+    // before the 3/4 segment's first bar ('2', kept). 3/4 falls back to bar
+    // lines (the 2-beat group does not divide it), major every 4 bars.
     const result = computeMusicalTicks({
       meterEntries: [
         { tick: 0, numerator: 4, denominator: 4 },
@@ -540,23 +507,23 @@ describe('computeMusicalTicks', () => {
       endPixel: 1000,
       ppqn: 960,
     });
-    const majors = result.ticks.filter((t) => t.type === 'major');
-    expect(majors.length).toBeGreaterThan(0);
-    // Bar 1 at tick 0
-    expect(majors[0].pixel).toBeCloseTo(0);
-    expect(majors[0].label).toBe('1');
-    // Bar 2 at tick 3840 (4/4 bar = 3840 ticks)
-    const bar2 = majors.find((t) => Math.abs(t.pixel - 38.4) < 0.1);
-    expect(bar2).toBeDefined();
-    expect(bar2!.label).toBe('2');
-    // Bar 3 at tick 6720 (3840 + 2880 for 3/4 bar)
-    const bar3 = majors.find((t) => Math.abs(t.pixel - 67.2) < 0.1);
-    expect(bar3).toBeDefined();
-    expect(bar3!.label).toBe('3');
+    expect(result.ticks[0]).toEqual({ pixel: 0, type: 'major', barIndex: 0, beat: 0 });
+    expect(labelsByPixel(result.ticks)).toEqual({
+      38: '2',
+      154: '6',
+      269: '10',
+      384: '14',
+      499: '18',
+      614: '22',
+      730: '26',
+      845: '30',
+      960: '34',
+    });
   });
 
   it('handles meter change back and forth (4/4 → 3/4 → 4/4)', () => {
-    // Bar 1: 4/4 = 3840 ticks. Bar 2: 3/4 = 2880 ticks. Bar 3: 4/4 = 3840 ticks.
+    // Bar 1: 4/4 (38 px). Bar 2: 3/4 (29 px). Both labels are dropped before the
+    // next segment's first bar; the last segment labels bar 3 and every 4th bar.
     const result = computeMusicalTicks({
       meterEntries: [
         { tick: 0, numerator: 4, denominator: 4 },
@@ -568,25 +535,19 @@ describe('computeMusicalTicks', () => {
       endPixel: 1200,
       ppqn: 960,
     });
-    const majors = result.ticks.filter((t) => t.type === 'major');
-    // Bar 1 at tick 0
-    expect(majors[0].label).toBe('1');
-    // Bar 2 at tick 3840
-    const bar2 = majors.find((t) => Math.abs(t.pixel - 38.4) < 0.1);
-    expect(bar2).toBeDefined();
-    expect(bar2!.label).toBe('2');
-    // Bar 3 at tick 6720 (3840 + 2880)
-    const bar3 = majors.find((t) => Math.abs(t.pixel - 67.2) < 0.1);
-    expect(bar3).toBeDefined();
-    expect(bar3!.label).toBe('3');
-    // Bar 4 at tick 10560 (6720 + 3840, back to 4/4)
-    const bar4 = majors.find((t) => Math.abs(t.pixel - 105.6) < 0.1);
-    expect(bar4).toBeDefined();
-    expect(bar4!.label).toBe('4');
-    // barIndex should be sequential
-    const barIndices = majors.map((t) => t.barIndex);
+    expect(labelsByPixel(result.ticks)).toEqual({
+      67: '3',
+      221: '7',
+      374: '11',
+      528: '15',
+      682: '19',
+      835: '23',
+      989: '27',
+      1142: '31',
+    });
+    const barIndices = result.ticks.map((t) => t.barIndex);
     for (let i = 1; i < barIndices.length; i++) {
-      expect(barIndices[i]).toBeGreaterThan(barIndices[i - 1]);
+      expect(barIndices[i]).toBeGreaterThanOrEqual(barIndices[i - 1]);
     }
   });
 });

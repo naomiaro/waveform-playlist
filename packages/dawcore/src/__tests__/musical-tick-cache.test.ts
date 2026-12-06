@@ -7,7 +7,6 @@ vi.mock('@waveform-playlist/core', async () => {
     computeMusicalTicks: vi.fn((params) => ({
       ticks: [],
       pixelsPerQuarterNote: 960 / params.ticksPerPixel,
-      zoomLevel: 'beat',
     })),
   };
 });

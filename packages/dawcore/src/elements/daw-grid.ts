@@ -1,6 +1,5 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { MIN_PIXELS_PER_UNIT } from '@waveform-playlist/core';
 import type { MusicalTickData, MeterEntry } from '@waveform-playlist/core';
 import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
 import { getVisibleChunkIndices } from '../utils/viewport';
@@ -136,8 +135,9 @@ export class DawGridElement extends LitElement {
 
       // Zebra stripes: use barIndex from tick data for exact alignment with grid lines.
       // Draw a stripe from each odd-barIndex major tick to the next major tick.
-      // Threshold: show stripes when a 4-beat bar would be >= MIN_PIXELS_PER_UNIT wide.
-      if (pixelsPerQuarterNote * 4 >= MIN_PIXELS_PER_UNIT) {
+      // Threshold: show stripes when a 4-beat bar would be 8 px or wider. A literal
+      // until the stripes are rewritten to follow the ruler's tiers.
+      if (pixelsPerQuarterNote * 4 >= 8) {
         ctx.fillStyle = barHighlight;
         const majorTicks = ticks.filter((t) => t.type === 'major');
         for (let i = 0; i < majorTicks.length; i++) {
