@@ -53,6 +53,13 @@ export interface WaveformTimescaleProps {
    */
   renderTick?: (label: string, pixelPosition: number) => ReactNode;
   /**
+   * Width of one label character in pixels, which spaces the labels so they do
+   * not overlap. Set it when `renderTick` draws labels in another size than the
+   * default ones. Default: 0.625 × the default labels' font size (0.75rem) at
+   * the page's root font size.
+   */
+  labelCharWidth?: number;
+  /**
    * Height in pixels of the timescale strip. The root reads it from the
    * element, as it reads the width of the controls part: the strip is the
    * root's own, above the scrolling area. Default: 30
@@ -66,6 +73,7 @@ export const DEFAULT_TIMESCALE_HEIGHT = 30;
 /** The time ruler, as long as the root's timeline. */
 export const WaveformTimescale = React.memo(function WaveformTimescale({
   renderTick,
+  labelCharWidth,
 }: WaveformTimescaleProps) {
   // `height` is read by the root (`sortWaveformParts`), which draws the strip.
   const { displayDuration } = useWaveformExtent('The timescale');
@@ -82,7 +90,13 @@ export const WaveformTimescale = React.memo(function WaveformTimescale({
       // No `process` (no bundler): a production page.
     }
   }
-  return <SmartScale durationMs={displayDuration * 1000} renderTick={renderTick} />;
+  return (
+    <SmartScale
+      durationMs={displayDuration * 1000}
+      renderTick={renderTick}
+      labelCharWidth={labelCharWidth}
+    />
+  );
 });
 
 export { WaveformLoopRegion, WaveformPlayhead, WaveformSelection } from './VisualizationOverlays';

@@ -33,7 +33,7 @@ import { WebAudioProvider, Waveform } from '@waveform-playlist/browser';
 | --- | --- | --- | --- |
 | `WaveformRoot` | the frame: the scrolling area and the places the parts go to | `className` | `WebAudioProvider` |
 | `MediaElementWaveformRoot` | the same for the MediaElement player | `className` | `MediaElementProvider` |
-| `WaveformTimescale` | the time ruler, in a strip above the tracks | `renderTick`, `height` (pixels, default 30) | either |
+| `WaveformTimescale` | the time ruler, in a strip above the tracks | `renderTick`, `labelCharWidth` (pixels per label character, for labels `renderTick` draws in another size), `height` (pixels, default 30) | either |
 | `WaveformLoopRegion` | the draggable loop region, in the same strip | none | `WebAudioProvider` |
 | `WaveformTrackControls` | the column of track controls, left of the scrolling area | `width` (pixels, default 200); children: the control panel of one track | `WebAudioProvider` |
 | `WaveformTracks` | the track rows with their clips | `gainScaled`; children: the three below | either |

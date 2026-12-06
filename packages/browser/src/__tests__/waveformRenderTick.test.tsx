@@ -124,14 +124,45 @@ describe('<WaveformTimescale> label callbacks', () => {
     expect(calls.has('2:15')).toBe(true);
 
     // The label parses to the real time, and the pixel position agrees with it:
-    // core's exact rule, floor(seconds * sampleRate / samplesPerPixel) (#722);
-    // the labelled times are whole seconds, so the millisecond product is exact.
+    // the pixel of the label's sample (#722), here floor(seconds * sampleRate /
+    // samplesPerPixel), as the labelled times are whole seconds.
     for (const [label, pixelPosition] of calls) {
       const ms = labelToMs(label);
       expect(pixelPosition).toBe(Math.floor((ms * SAMPLE_RATE) / (1000 * SAMPLES_PER_PIXEL)));
     }
     expect(labelToMs('1:00')).toBe(60000);
     expect(labelToMs('2:15')).toBe(135000);
+  });
+
+  it('labelCharWidth spaces the labels, and a change of it redraws them', async () => {
+    // At 48000 Hz and 4096 samples per pixel minor labels are 15 s (175.8 px)
+    // apart and major labels 60 s (703 px). At 50 px a character '0:15' is
+    // 208 px wide: the minor labels are left out, the major ones stay.
+    let labels = new Set<string>();
+    // One function for both renders: only labelCharWidth changes.
+    const renderTick = (label: string) => {
+      labels.add(label);
+      return null;
+    };
+    const tree = (labelCharWidth?: number) => (
+      <TestProvider
+        tracks={TRACKS}
+        sampleRate={SAMPLE_RATE}
+        samplesPerPixel={SAMPLES_PER_PIXEL}
+        createAdapter={createAdapter}
+      >
+        <ComposedWaveform labelCharWidth={labelCharWidth} renderTick={renderTick} />
+      </TestProvider>
+    );
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const view = render(tree());
+    await waitFor(() => expect(labels.has('0:15')).toBe(true));
+
+    labels = new Set();
+    view.rerender(tree(50));
+    await waitFor(() => expect(labels.has('1:00')).toBe(true));
+    expect(labels.has('0:15')).toBe(false);
+    expect(labels.has('0:00')).toBe(true);
   });
 
   it('renderTimestamp is no longer a prop', () => {

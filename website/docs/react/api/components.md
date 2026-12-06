@@ -159,7 +159,7 @@ A press on the tracks area starts the selection drag; under `WaveformRoot` it al
 
 | Part | Draws | Props | Provider |
 | --- | --- | --- | --- |
-| `WaveformTimescale` | the time ruler, in a strip above the tracks | `renderTick`, `height` | either |
+| `WaveformTimescale` | the time ruler, in a strip above the tracks | `renderTick`, `labelCharWidth`, `height` | either |
 | `WaveformLoopRegion` | the draggable loop region, in the same strip; nothing while looping is off | none | `WebAudioProvider` |
 | `WaveformTrackControls` | the column of track controls, left of the scrolling area | `width`; children: the control panel of one track | `WebAudioProvider` |
 | `WaveformTracks` | the track rows with their clips | `gainScaled`; children: the three parts below | either |
