@@ -3,7 +3,7 @@
  * engine following the arrangement by subscription (#812).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTrack } from '@waveform-playlist/core';
+import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { ArrangementImpl as Arrangement } from '../arrangement/Arrangement';
 import type { ArrangementChange } from '../arrangement/Arrangement';
@@ -436,6 +436,22 @@ describe('ids are unique', () => {
       ['C', ['b1']],
       ['B', []],
     ]);
+  });
+
+  it('a split whose generated id another track holds is refused, changing nothing (#1034)', () => {
+    // The id the factory generates while time and randomness stand still.
+    vi.spyOn(Date, 'now').mockReturnValue(1000);
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const generated = createClipFromSeconds({ start: 0, duration: 1, sourceDuration: 1 }).id;
+    const arrangement = new Arrangement({ timeBase: timeBase() });
+    arrangement.setTracks([track('A', [clip('a1', 0)]), track('B', [clip(generated, 0)])]);
+    const before = arrangement.getTracks();
+
+    expect(() => arrangement.splitClip('A', 'a1', 0.5)).toThrow(
+      `Track "A" has clip id "${generated}", which track "B" already holds`
+    );
+    expect(arrangement.getTracks()).toBe(before);
+    expect(arrangement.canUndo).toBe(false);
   });
 
   it('updateTrack may keep its own id, and may change it to a free one', () => {

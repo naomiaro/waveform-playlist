@@ -58,7 +58,8 @@ export interface AddTrackOptions {
    * older state that holds another track of its id loses that track first,
    * also a track the app renamed away from that id: an undo back past the
    * rename has neither the renamed track nor the old one; the new track
-   * stays (maintainer's choice, #995).
+   * stays (maintainer's choice, #995). A clip id of the track is also taken
+   * out of every other track in the older states (#1034).
    */
   undoable?: boolean;
 }
@@ -89,8 +90,8 @@ export interface AddClipOptions {
    * (#994): the clip is written into every undo and redo state that holds
    * its track, except one where it would overlap a clip of the track (an
    * undo of the edit that made room for it takes it out, a redo brings it
-   * back). An older state that holds another clip of its id in the track
-   * loses that clip first.
+   * back). An older state that holds another clip of its id, in the track
+   * or in another track, loses that clip first (#1034).
    */
   undoable?: boolean;
 }
@@ -225,7 +226,7 @@ export interface Arrangement {
    * Add a clip at the end of a track's clips. Not an undo step unless
    * `{ undoable: true }` (see `AddClipOptions`). Changes nothing for an id no
    * track has; throws, changing nothing, for a clip of the other kind, a
-   * clip id the track holds, or a clip that overlaps one of the track's.
+   * clip id any track holds, or a clip that overlaps one of the track's.
    */
   addClip(trackId: string, clip: AudioClip | LoadingClip, options?: AddClipOptions): void;
   removeTrack(trackId: string, options?: RemoveTrackOptions): void;

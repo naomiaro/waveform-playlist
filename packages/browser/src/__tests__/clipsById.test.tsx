@@ -323,16 +323,16 @@ describe('ClipCollisionModifier by id', () => {
   });
 });
 
-// #934: clip ids are unique per track only, and the row index in the drag data
-// is the row the clip was DRAWN in. With the track's id in the data, a row
-// order that changed between the render and the drag start cannot hand the
-// drag to another track's clip of the same id.
+// #934: the row index in the drag data is the row the clip was DRAWN in.
+// With the track's id in the data, a row order that changed between the
+// render and the drag start cannot hand the drag to another track.
 describe('a drag finds its track by the id in the drag data', () => {
-  // Two tracks, each with a clip `x`: upper's at 0 s, lower's at 3 s.
+  // Upper holds clip `x` at 0 s, lower clip `y` at 3 s (a clip id is on one
+  // track only, #1034).
   const upper = () =>
     ({ id: 'upper', name: 'Upper', clips: [clip('x', 0, SAMPLE_RATE)] }) as ClipTrack;
   const lower = () =>
-    ({ id: 'lower', name: 'Lower', clips: [clip('x', 3 * SAMPLE_RATE, SAMPLE_RATE)] }) as ClipTrack;
+    ({ id: 'lower', name: 'Lower', clips: [clip('y', 3 * SAMPLE_RATE, SAMPLE_RATE)] }) as ClipTrack;
 
   function setup() {
     // Drawn as [upper, lower]; reordered to [lower, upper] before the drag
@@ -400,8 +400,8 @@ describe('a drag finds its track by the id in the drag data', () => {
 
   it('data without a track id (a Clip drawn without one) still goes by the row', () => {
     const { hook, engine } = setup();
-    hook.result.current.onDragStart(event(0, {}));
-    hook.result.current.onDragEnd(event(5, {}));
-    expect(engine.moveClip).toHaveBeenCalledWith('lower', 'x', 5000 / SAMPLE_RATE);
+    hook.result.current.onDragStart(event(0, { clipId: 'y' }));
+    hook.result.current.onDragEnd(event(5, { clipId: 'y' }));
+    expect(engine.moveClip).toHaveBeenCalledWith('lower', 'y', 5000 / SAMPLE_RATE);
   });
 });

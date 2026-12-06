@@ -31,14 +31,14 @@ export function assertClipsOfTrackKind(track: ArrangementTrack): void {
   assertTrackKind(track as ClipTrack);
 }
 
-/** Readers address a clip by its id within its track, so two clips of one id cannot be told apart. */
+/** Two clips of one id on a track cannot be told apart (across tracks: `assertClipIdsNotHeldElsewhere`). */
 export function assertUniqueClipIds(track: ArrangementTrack): void {
   const seen = new Set<string>();
   for (const clip of track.clips) {
     if (seen.has(clip.id)) {
       throw new Error(
         `[waveform-playlist] Track "${track.id}" has a duplicate clip id "${clip.id}". ` +
-          'Clip ids must be unique within a track.'
+          'Clip ids must be unique in an arrangement.'
       );
     }
     seen.add(clip.id);

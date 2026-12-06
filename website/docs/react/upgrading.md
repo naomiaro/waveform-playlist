@@ -4225,13 +4225,13 @@ For a recording mute, use `engine.setTrackRecording(trackId, true)` and `false` 
 `setTracks()`, `addTrack()` and `updateTrack(id, track)` now throw an `Error` whose message starts with `[waveform-playlist]`, before changing anything, for:
 
 - two tracks with the same id (`setTracks`), a track whose id another track has (`addTrack`), or a track given a new id that another track has (`updateTrack`);
-- two clips with the same id, on one track or on two tracks (`setTracks`), or a clip whose id another track already holds (`addTrack`, `updateTrack` and `addClip`). Clip ids are unique in the arrangement: a cache keyed by clip id, such as the peaks the React editor derives, would otherwise hold one entry for two clips. A clip keeps its id when it moves to another track: take it off its track before you put it on the other (`<daw-editor>` does so when a `<daw-clip>` moves to another `<daw-track>`).
+- two clips with the same id on one track (all three), two tracks holding one clip id (`setTracks`), or a clip whose id another track already holds (`addTrack`, `updateTrack`, and the arrangement's `addClip`). Clip ids are unique in the arrangement: a cache keyed by clip id, such as the peaks the React editor derives, would otherwise hold one entry for two clips. A clip keeps its id when it moves to another track: take it off its track before you put it on the other, in one transaction for one undo step (`<daw-editor>` does so when a `<daw-clip>` moves to another `<daw-track>`).
 
 Before, such tracks were accepted. Under `WebAudioProvider` the arrangement refuses them at the call that offers them, as for a track of the wrong kind (see [A refused track throws at the call](#a-refused-track-throws-at-the-call-onerror-is-for-an-engine-that-cannot-be-built)).
 
 **Find:** places that build track or clip ids by hand (an index, a file name, a copied clip that keeps its id), ids that are unique per track only (such as `clip-0` on every track), and saved projects.
 
-**Replace with:** an id per track, and an id per clip across all tracks (for example `${trackId}-${index}`). `createTrack()`, `createClipFromSeconds()` and `createClipFromTicks()` of `@waveform-playlist/core` generate a new id on every call.
+**Replace with:** an id per track, and an id per clip across all tracks. `createTrack()`, `createClipFromSeconds()` and `createClipFromTicks()` of `@waveform-playlist/core` generate a new id on every call; for ids of your own, `crypto.randomUUID()`. An id built from a track and an index (`${trackId}-${index}`) is unique for the clips you load, but not for a clip added later to a track whose clip of that index has moved away.
 
 ```typescript
 // Before: a duplicated clip keeps its id
@@ -4700,7 +4700,7 @@ Before, a new `onReady` or `onError` function identity (an inline arrow, on ever
 
 **Packages:** `@waveform-playlist/browser`.
 
-The arrangement refuses a track whose clips do not match its `kind`, a clip still loading on a MIDI track, two tracks with one id and two clips with one id on a track, before changing anything (and, since #859, a track whose clips overlap: see the next section). Before, such a track reached the engine inside the provider, which caught the throw, called `onError`, and left the playlist in its loading state. Now the throw reaches whoever offered the track:
+The arrangement refuses a track whose clips do not match its `kind`, a clip still loading on a MIDI track, two tracks with one id and two clips with one id (on a track, or on two tracks), before changing anything (and, since #859, a track whose clips overlap: see the next section). Before, such a track reached the engine inside the provider, which caught the throw, called `onError`, and left the playlist in its loading state. Now the throw reaches whoever offered the track:
 
 - from the `useCreateArrangement` initializer it is a render error, thrown by the component that calls the hook: the nearest error boundary **above that component** catches it;
 - from `arrangement.addTrack()`, `setTracks()` or `updateTrack()` it is that call's exception, in your handler or effect.

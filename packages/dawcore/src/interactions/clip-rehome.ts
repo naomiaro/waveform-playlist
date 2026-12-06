@@ -61,7 +61,7 @@ export function moveClipToTrack(
   // One update: a throw that changed nothing is a refusal (rethrown); one
   // after the change was made is the playout adapter's (the arrangement
   // throws a listener's error to the caller once delivered), and the move
-  // goes on, so the clip is never left on both tracks (review of #995).
+  // goes on, so the clip always ends up on one of the two tracks (review of #995).
   const update = (trackId: string, next: Parameters<Arrangement['updateTrack']>[1]) => {
     const before = arrangement.getTracks().find((t) => t.id === trackId);
     try {
