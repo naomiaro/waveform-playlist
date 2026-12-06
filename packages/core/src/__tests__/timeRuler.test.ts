@@ -485,6 +485,25 @@ describe('computeTimeTicks', () => {
     }
   });
 
+  it('takes the clip sample up to the clip-time limit and k * num * rate / den past it', () => {
+    // 56108 Hz is not whole grid units a sample, so on a half sample the two
+    // paths differ by one sample: 4194294.125 s (below 2^22 s) is sample
+    // 235333454765 for a clip, 235333454766 rounded directly; 4194304.625 s
+    // (past it) is 235334043899 and 235334043900.
+    const at = (seconds: number) => {
+      const pixel = Math.floor((seconds * 56108) / 3);
+      return computeTimeTicks({
+        samplesPerPixel: 3,
+        sampleRate: 56108,
+        width: pixel + 1000,
+        startPixel: pixel - 500,
+        endPixel: pixel + 500,
+      }).find((tick) => tick.seconds === seconds);
+    };
+    expect(at(4194294.125)?.pixel).toBe(Math.floor(235333454765 / 3));
+    expect(at(4194304.625)?.pixel).toBe(Math.floor(235334043900 / 3));
+  });
+
   it('matches the clip and the snap pixel at random integer rates and fractional zooms', () => {
     const next = random(10);
     let checked = 0;
@@ -492,12 +511,13 @@ describe('computeTimeTicks', () => {
       const sampleRate = 8000 + Math.floor(next() * 184_001);
       const samplesPerPixel = 2 ** (next() * 18 - 6);
       const step = timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)!.minorMinor;
-      const lastPixel = Math.floor((2 ** 21 * sampleRate) / samplesPerPixel);
-      const startPixel = Math.floor(next() * Math.min(lastPixel, 1e12));
+      // Up to the clip-time limit (2^22 s), weighted toward it, the range ending below it.
+      const top = 2 ** 22 - (3000 * samplesPerPixel) / sampleRate - 1;
+      const startPixel = Math.floor((top * Math.sqrt(next()) * sampleRate) / samplesPerPixel);
       const ticks = computeTimeTicks({
         samplesPerPixel,
         sampleRate,
-        width: lastPixel + 3000,
+        width: startPixel + 3000,
         startPixel,
         endPixel: startPixel + 3000,
       });
