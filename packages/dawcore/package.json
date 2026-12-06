@@ -47,7 +47,7 @@
   },
   "peerDependencies": {
     "@dawcore/faust": ">=0.0.1",
-    "@dawcore/midi": ">=0.0.1",
+    "@dawcore/midi": ">=0.0.6",
     "@dawcore/transport": ">=0.0.16",
     "@dawcore/wam": ">=0.0.1",
     "@waveform-playlist/core": ">=13.0.0",

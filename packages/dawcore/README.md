@@ -700,14 +700,14 @@ await editor.startRecording(stream, { start: 2.5 });
 
 ### Install the new peers: `@waveform-playlist/core` 13, `@waveform-playlist/engine` 14, `@dawcore/transport` 0.0.16
 
-`@dawcore/components` peered on `@waveform-playlist/core` 12, `@waveform-playlist/engine` 13.5 and `@dawcore/transport` 0.0.13. It now needs core 13, engine 14 and, for the native adapter, transport 0.0.16 or later: it imports what only these have (the arrangement of engine 14, the clip-time grid, the shared effect registry and key bindings of core 13, the pre-fader effects hook of transport 0.0.16). The Tone.js adapter (`createToneAdapter`) needs `@waveform-playlist/playout` 13 or later to play at all: playout 12 places clips by their `startSample` and `sampleRate`, which clips no longer have (they hold seconds), and it has no pre-fader effects hook (see [the pre-fader entry](#track-effects-are-pre-fader-inserts-and-a-track-keeps-the-pan-law-of-its-first-audio-668-684)).
+`@dawcore/components` peered on `@waveform-playlist/core` 12, `@waveform-playlist/engine` 13.5 and `@dawcore/transport` 0.0.13. It now needs core 13, engine 14 and, for the native adapter, transport 0.0.16 or later: it imports what only these have (the arrangement of engine 14, the clip-time grid, the shared effect registry and key bindings of core 13, the pre-fader effects hook of transport 0.0.16). The Tone.js adapter (`createToneAdapter`) needs `@waveform-playlist/playout` 13 or later to play at all: playout 12 places clips by their `startSample` and `sampleRate`, which clips no longer have (they hold seconds), and it has no pre-fader effects hook (see [the pre-fader entry](#track-effects-are-pre-fader-inserts-and-a-track-keeps-the-pan-law-of-its-first-audio-668-684)). Two optional peers have new floors too: recording needs `@waveform-playlist/worklets` 13 (it was `>=12.0.0`; 13 is the first whose recording worklet answers every stop, a second one and one before any start included, with its final message), and `loadMidi()` needs `@dawcore/midi` 0.0.6 (its `MidiLoadOptions` type gained `undoable`).
 
 Engine 14 has breaking changes of its own, which a page that calls `editor.engine` directly meets: they are listed in the React upgrade guide, ["`EditorEngine`: the arrangement owns the tracks, the mix and the undo history"](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#editorengine-the-arrangement-owns-the-tracks-the-mix-and-the-undo-history). The editor's own methods (`editor.updateTrack()`, `editor.undo()`) and its `editor.arrangement` property are the way to change what it plays.
 
 **Find:**
 
 ```bash
-grep -nE '"@waveform-playlist/(core|engine|playout)"|"@dawcore/transport"' package.json
+grep -nE '"@waveform-playlist/(core|engine|playout|worklets)"|"@dawcore/(transport|midi)"' package.json
 grep -rnE "\.engine([^A-Za-z]|$)|\.ready\(\)|\{([^}]*[^A-Za-z}])?engine([^A-Za-z][^}]*)?\}[[:space:]]*=" src
 ```
 
@@ -719,6 +719,10 @@ npm install @dawcore/components @waveform-playlist/core@13 @waveform-playlist/en
 npm install @dawcore/transport
 # with the Tone.js adapter (createToneAdapter):
 npm install @waveform-playlist/playout@13
+# with recording:
+npm install @waveform-playlist/worklets@13
+# with loadMidi():
+npm install @dawcore/midi@0.0.6
 ```
 
 ### Play and Pause are one button, `<daw-play-pause-button>`; unavailable controls use `aria-disabled` (#726)

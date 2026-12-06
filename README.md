@@ -47,7 +47,7 @@ npm install @waveform-playlist/browser@next @waveform-playlist/playout@next @wav
 
 `tone`, `@waveform-playlist/playout` (the Tone.js engine) and `@dnd-kit/react` are peer dependencies of `browser`. So are `react`, `react-dom`, `styled-components`, `@dnd-kit/dom` and `@dnd-kit/abstract`, which npm 7 and later installs for you (Yarn does not). `@waveform-playlist/core` is listed because your own code imports from it.
 
-**On next, add `@next` to every `@waveform-playlist/*` and `@dawcore/*` package you install,** not only the ones above. Once next has moved to a new major, a `latest` package beside `@next` ones can fail its own peer ranges (each package peers on the major of `browser` it was built with). The commands in the next docs carry the tag already.
+**On next, add `@next` to every `@waveform-playlist/*` and `@dawcore/*` package you install,** not only the ones above. Once next has moved to a new major, a `latest` package beside `@next` ones can fail its own peer ranges (`browser` peers on the majors of its engines and add-ons, and `annotations` and `spectrogram` on the major of `browser`). The commands in the next docs carry the tag already.
 
 **React:** React 19 is required.
 
