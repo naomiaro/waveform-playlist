@@ -138,25 +138,23 @@ transport's `quantizeTick`. Thresholds apply per segment, from that segment's
 label and the zoom.** A label's width is estimated from its own text (7 px a
 character plus 8 px of space, for the 0.7 to 0.75rem font).
 
-- **Major labels** (bars; major time ticks) are drawn on every `k`-th major,
+- **Major labels** (bars, or every `4f` bars in the bar-line-only case, where `k` counts those majors; major time ticks) are drawn on every `k`-th major,
   counted from the segment's first bar or from time 0, `k` the smallest power of
   two for which `k` major gaps are at least the label's own width, and for bars
   at least 48 px (the 4/4 spacing the tiers give at 12 px a beat; bar labels
-  `numerator × p` apart fall to 24 px in 2/4 and 12 px in 1/4 otherwise). Widths
-  never shrink along a segment (more bar or hour digits further right), so `k`
+  `numerator × p` apart fall to 24 px in 2/4 and 12 px in 1/4 otherwise). Major label widths never shrink along a segment (beat labels can: `3.10` to `4.1` in 12/8, which the minor rule below does not rely on) (more bar or hour digits further right), so `k`
   never shrinks, and a drawn label's next drawn neighbour is at least its own
   `k` gaps away.
 - **Minor labels** (beats; minor time ticks) are drawn only when their own text
   and the text of the labelled tick before them each fit in one minor gap; the
-  tick stays either way. A major label is never skipped in favour of a minor. Decided (maintainer, 2026-12-05): a minor time label that does not fit is left out, rather than switching to a coarser row, so tick spacing and the snap step never depend on label text; at the review's estimate this drops the minor labels past 1:00:00 of a 2 h timeline at the 0.01 s and 0.1 s rows (85 px labels, 76 px apart), and on longer timelines at the 1 s, 1 min and 1 h rows.
+  tick stays either way. A major label is never skipped in favour of a minor. Decided (maintainer, 2026-12-05): a minor time label that does not fit is left out, rather than switching to a coarser row, so tick spacing and the snap step never depend on label text; at the review's estimate this drops the minor labels past 1:00:00 of a 2 h timeline at the 0.01 s row (85 px labels, 76 px apart) and the 0.1 s row (78 px, 72 px), and on longer timelines at the 1 s, 1 min and 1 h rows.
 - Neither depends on where a range starts or on the timeline's length: a walk
   that drops labels relative to the last one drawn gives different labels per
   chunk, and a `k` taken from the end time thins the whole ruler for a far end
   (both run by the review). The React chunk function's identity does not
   depend on the duration.
 - At a meter change the new segment's first bar always keeps its label
-  (decided, maintainer, 2026-12-05). The old segment's last drawn label is
-  dropped when it starts less than 48 px, or its own width, before that bar,
+  (decided, maintainer, 2026-12-05). The old segment's last drawn label, bar or beat (a segment can end off the beat grid in a hand-built meter map), is dropped when it starts less than 48 px, or its own width, before that bar,
   tested against each next segment unconditionally; in a run of short segments
   this can drop a segment's only label. Both are known from the meter entries,
   so every chunk draws the same. Only one label per segment can be dropped: the
