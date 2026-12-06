@@ -264,8 +264,8 @@ describe('useScrollFollow: the documents follow the registered elements (#803)',
     rendered.length = 0;
     await act(async () => {
       removeInFrame?.();
-      // A render between the two attaches of one commit (the joining view is
-      // earlier in the tree): the re-attaching view's document stays.
+      // A render forced between the two attaches (React itself renders after
+      // the commit): the re-attaching view's document is in every state.
       flushSync(() => {
         result.current.registerScrollContainer(document.createElement('div'));
       });

@@ -108,9 +108,10 @@ test.describe('Multiple views under one provider', { tag: '@react' }, () => {
 
     // One frame scrolls both views to the same playhead time, each to put it
     // at its own centre: the scrolls differ by half the difference in width
-    // (each rounded to a pixel). The time itself is a little ahead of the
-    // readout, which shows the audible time (after the output latency), so it
-    // is checked loosely: 0.25 s is about 47 px at 187.5 px per second.
+    // (each rounded to a pixel). The readout shows the scheduling time, a
+    // little ahead of the audible time the views scroll to (the look-ahead
+    // and the output latency), so the time is checked loosely: 0.25 s is
+    // about 47 px at 187.5 px per second.
     await expect(async () => {
       const now = await readFollow(page);
       const halfWidthDifference = (now.composed.clientWidth - now.handBuilt.clientWidth) / 2;

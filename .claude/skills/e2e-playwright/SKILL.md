@@ -100,8 +100,8 @@ For measuring a page from an ad-hoc script or an MCP browser (render counts, aud
 - **A probe or test that finds a control by a loose accessible name can press another control.** `name: 'Volume'` also matches "Master Volume", and `getByRole('button', { name: 'Remove' }).last()` matches a "Remove track" button. Use `exact: true`.
 
 - **Zoom In is disabled before the zoomed width commits** (`canZoomIn` is set outside `useZoomControls`' transition). A test that measures after `toBeDisabled()` can read the width of the step before: wait for `scrollWidth` itself.
-- **A "was it drawn" pixel measure is checked against an undrawn element on the same background.** A count of bright pixels called an undrawn canvas drawn over the light track background; count distinct colours instead, and run the old-behaviour mutant to see the measure fail (`e2e/multiple-views.spec.ts`).
-- **The time readout is the audible time, about 100 ms behind the time the follow loop scrolls to.** A scroll checked against the readout needs that tolerance in pixels at the zoom used; comparing two views' scrolls to each other needs none.
+- **A "was it drawn" pixel measure is checked against an undrawn element on the same background.** A count of bright pixels counts an undrawn canvas over a light background as drawn; count distinct colours instead, and run the old-behaviour mutant to see the measure fail (`e2e/multiple-views.spec.ts`).
+- **The time readout shows the scheduling time, about 100 ms (Tone's look-ahead plus the output latency) ahead of the audible time the follow loop scrolls to.** A scroll checked against the readout needs that tolerance in pixels at the zoom used; comparing two views' scrolls to each other needs none.
 
 ## Pointer and input
 
