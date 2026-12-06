@@ -118,12 +118,12 @@ with `digits` places below a second (`12.5`), `m:ss`, `h:mm:ss` from an hour,
 
 - Core's table replaces `getScaleInfo`'s (`{ marker, bigStep, smallStep }` in
   ms): a new name and shape, in seconds (upgrade entry).
-- **Decided (maintainer, 2026-12-05): React's "timescale" snap uses openDAW's
-  Smart rule**: the smallest step of the time ruler's step list at least 16 px
-  wide (`packages/app/studio/src/ui/timeline/Snapping.ts`, `SMART_MIN_PIXEL`).
-  At 48 kHz: 0.1 s at 256 samples per pixel, 0.5 s at 1024 (0.2 s today), 1 s
-  at 2048, 5 s at 4096. No new API. A snap resolution the app chooses (time
-  units, `smart`, React's 3-value `snapTo` widened to core's `SnapTo`) is #1139.
+- **Decided (maintainer, 2026-12-05): React's "timescale" snap is the smallest
+  tick step drawn on the ruler at the current zoom** (the time table's
+  `minorMinor`). At 48 kHz: 0.5 s at 256 and 512 samples per pixel, 1 s at 1024
+  (0.2 s today), 5 s at 2048 to 8192 (computed from the table). No new API. The
+  same step becomes the `smart` value of a snap resolution the app chooses, in
+  seconds or in ticks, in #1139.
 - #722's exactness is kept with steps below a millisecond: each step is a
   rational number of seconds `n / d` (5 µs = 1/200000, 15 min = 900/1), tick `k`
   is at `Math.floor((k * n * sampleRate) / (d * samplesPerPixel))`, exact while
