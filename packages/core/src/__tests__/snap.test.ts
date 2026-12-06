@@ -26,9 +26,9 @@ describe('snapSampleToStep', () => {
 
   it('snaps a negative position to a tick', () => {
     const step = { num: 1, den: 200 };
-    // Ticks are at k * 220.5: -110 is nearer tick 0 (answered as negative
-    // zero, which equals 0 in every comparison), -111 nearer tick -1 (-220.5 -> -220).
-    expect(snapSampleToStep(-110, step, 44100)).toBe(-0);
+    // Ticks are at k * 220.5: -110 is nearer tick 0 (answered as +0, never
+    // -0, which a readout would print as "-0.00"), -111 nearer tick -1 (-220.5 -> -220).
+    expect(Object.is(snapSampleToStep(-110, step, 44100), 0)).toBe(true);
     expect(snapSampleToStep(-111, step, 44100)).toBe(-220);
     expect(snapSampleToStep(-441, step, 44100)).toBe(-441);
   });
@@ -101,7 +101,7 @@ describe('snapSampleToBeats', () => {
 
   it('snaps a negative position to a beat line', () => {
     // A beat is 24000 samples: -11000 is nearer the line at 0, -13000 nearer -24000.
-    expect(snapSampleToBeats(-11000, { ...base, snapTo: 'beat' })).toBe(0);
+    expect(Object.is(snapSampleToBeats(-11000, { ...base, snapTo: 'beat' }), 0)).toBe(true);
     expect(snapSampleToBeats(-13000, { ...base, snapTo: 'beat' })).toBe(-24000);
   });
 

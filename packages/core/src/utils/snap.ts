@@ -21,7 +21,8 @@ export function snapSampleToStep(samplePos: number, step: RulerStep, sampleRate:
   if (!positive(sampleRate) || !positive(step.num) || !positive(step.den)) return samplePos;
   if ((step.num * sampleRate) / step.den < 1) return samplePos;
   const k = Math.round((samplePos * step.den) / (step.num * sampleRate));
-  return Math.round((k * step.num * sampleRate) / step.den);
+  // `+ 0` turns a negative zero into 0: the result can become a clip start.
+  return Math.round((k * step.num * sampleRate) / step.den) + 0;
 }
 
 /**
@@ -47,5 +48,8 @@ export function snapSampleToBeats(
   if (snapTo === 'off') return samplePos;
   if (!positive(bpm) || !positive(sampleRate) || !Array.isArray(meterEntries)) return samplePos;
   const ticks = samplesToTicks(samplePos, bpm, sampleRate, ppqn);
-  return ticksToSamples(snapTickToGrid(ticks, snapTo, meterEntries, ppqn), bpm, sampleRate, ppqn);
+  // `+ 0` turns a negative zero into 0: the result can become a clip start.
+  return (
+    ticksToSamples(snapTickToGrid(ticks, snapTo, meterEntries, ppqn), bpm, sampleRate, ppqn) + 0
+  );
 }
