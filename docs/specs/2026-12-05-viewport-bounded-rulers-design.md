@@ -32,8 +32,7 @@ A tick-count cap (#1132) stops the hang but empties the ruler of a 28 h file at
 
 - Each tick loop runs over integer indices whose first and last are computed up
   front from the visible range; every tier guarantees a minimum gap on screen
-  (time: 22 px, beats: 12 px; beats below 12 px a beat depend on open question
-  1), so a range of `w` pixels takes at most
+  (time: 22 px, beats: 12 px), so a range of `w` pixels takes at most
   `w / 12 + 2` turns. A chunk range is computed with `floor`/`ceil`, no loop.
 - The range is `[max(0, visibleStart), min(width, visibleEnd))`. A width, a zoom
   or a rate that is not a finite number above 0 gives an empty ruler (as today,
@@ -164,6 +163,17 @@ inclusive at both ends and returns a tick on a chunk boundary in both chunks,
 which would give duplicate React keys. dawcore's selection and playhead stay
 fractional (`daw-editor.ts:1588`, `5572`), so they can sit half a pixel off a
 rounded tick; unchanged by this PR.
+
+**Decided (maintainer, 2026-12-05): below 12 px a beat (the two coarsest
+tiers), a group step that divides the bar is kept, and otherwise ticks fall on
+bar lines only.** In 4/4 the tiers are Audacity's (ticks every 2 beats, then
+every 4). Where the group does not divide the bar (3/4, 5/4, 7/8, 1/4), ticks go
+on every `f`-th bar line of each meter segment, `f` the smallest power of two
+that keeps them 12 px or more apart. Every tick is a bar line, the 12 px minimum
+holds (so the `w / 12 + 2` bound holds), and meter changes keep working. The
+review had shown that restarting a 2- or 4-beat group at each bar puts bars
+6.5 px apart in 3/4 at 6.5 px a beat and 0.01 px apart in 1/4 at 0.01 px a beat.
+`f` stops at `2^1023`; a gap still under 12 px there gives an empty ruler.
 
 ### `<daw-grid>` follows the ruler
 
@@ -299,15 +309,7 @@ fields and `TimeScale`'s prop all exist there.
 
 ## Open questions
 
-1. **Beats below 12 px a beat, with ticks restarting at each bar line.** The two
-   coarse tiers step in groups of beats (2, 4, `f / 2`) that are not whole bars.
-   Restarting each group at every bar line puts a tick on every bar line, so the
-   gap falls to one bar: 6.5 px in 3/4 at 6.5 px a beat, 0.01 px in 1/4 at
-   0.01 px a beat (arithmetic, run by the review), and the work grows with the
-   timeline again. Today's `coarse` level does not restart at bars
-   (`musicalTicks.ts:228`). Whatever is chosen, a gap still under 12 px when `f`
-   reaches `2^1023` gives an empty ruler.
-2. **The grid's stripes.** Audacity's condition (`gridlines.cpp:108-110`) is in
+1. **The grid's stripes.** Audacity's condition (`gridlines.cpp:108-110`) is in
    quarter notes (its `SPB`), not denominator beats: stripes show from 12 to
    512 px a beat in x/4 and from 6 to 256 px an eighth in x/8, alternating
    quarter notes counted from time 0 (`gridlines.cpp:120-124`). Open: the unit,
