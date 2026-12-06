@@ -197,10 +197,12 @@ const ui = () => (
  * so one round with nothing pending can be in the middle of a pass. Timers of
  * one delay run in the order they were set, so the next round's timer comes
  * after any yield set during the quiet round: two quiet rounds in a row are
- * the end of the pass.
+ * the end of the pass. That holds while the yield is the only timer between
+ * one FFT and the next; each further timer on that path needs one more round.
  */
 const QUIET_ROUNDS = 2;
 
+/** Resolves every FFT request, including the ones the resolved ones lead to. */
 async function settle() {
   let quiet = 0;
   for (let round = 0; round < 200; round++) {
