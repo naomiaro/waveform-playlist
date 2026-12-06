@@ -45,28 +45,27 @@ Anything keyed on `tracks` is rebuilt by every clip operation, also one that lan
 
 ## Clip Interaction Options Have One Source
 
-Whether clips can be dragged and trimmed (`enabled`) and whether their trim handles are widened for touch (`touchOptimized`) come from ONE place: `ClipInteractionContext` (`contexts/ClipInteractionContext.tsx`), read by `ClipView` for what a clip does, and by `ClipInteractionProvider` only to inherit `touchOptimized` (below). `ClipInteractionOptions` (exported) is the only component that provides it; `ClipInteractionProvider` renders `<ClipInteractionOptions enabled touchOptimized={…}>` around its `DragDropProvider`. The view's compositions and parts take neither as a prop, and neither is threaded through `TrackRows` / `TrackRow`.
+Whether clips can be dragged and trimmed (`enabled`), whether their trim handles are widened for touch (`touchOptimized`) and how moves and trims snap (`snap`) come from ONE place: `ClipInteractionContext` (`contexts/ClipInteractionContext.tsx`), read by `ClipView` for what a clip does (`enabled`, `touchOptimized`), by `WaveformAnnotationBoxes` for `touchOptimized`, and by `ClipInteractionProvider` only to inherit `touchOptimized` and `snap` (below). `ClipInteractionOptions` (exported) is the only component that provides it; `ClipInteractionProvider` renders `<ClipInteractionOptions enabled touchOptimized={…}>` around its `DragDropProvider`. The view's compositions and parts take neither as a prop, and neither is threaded through `TrackRows` / `TrackRow`.
 
 - A prop left out of `ClipInteractionOptions` is inherited from the one above (`??`, not `||`), so it nests: `<ClipInteractionOptions touchOptimized={false}>` inside a touch-optimized provider keeps 8px handles and stays interactive, and `enabled={false}` switches interaction off for part of the tree.
-- `ClipInteractionProvider` resolves its own `touchOptimized` the same way (`prop ?? inherited`) and uses that one value for `useDragSensors` and for the `ClipInteractionOptions` it renders, so sensors and handle width cannot disagree and a provider inside `<ClipInteractionOptions touchOptimized>` inherits it.
-- The value is memoized on its two booleans. `ClipInteractionProvider` renders on every change of `tracks` (every clip operation); an unmemoized value would re-render every clip each time.
+- `ClipInteractionProvider` resolves its own `touchOptimized` the same way (`prop ?? inherited`) and uses that one value for `useDragSensors` and for the `ClipInteractionOptions` it renders, so sensors and handle width cannot disagree and a provider inside `<ClipInteractionOptions touchOptimized>` inherits it. It resolves `snap` the same way and passes the resolved value down, so a provider nested in a snapping one snaps unless it says `snap={false}`.
+- The value is memoized on its three fields (`snap` can be a function: an app keeps its identity stable, or every clip re-renders and the modifiers are rebuilt). `ClipInteractionProvider` renders on every change of `tracks` (every clip operation); an unmemoized value would re-render every clip each time.
 - **No doubled sources (maintainer's rule, 2026-11-11):** a small context with a value that rarely changes, read where it is used, instead of props passed down through components that do not use them. A prop combined with the context using `||` means no prop can switch off what the provider turned on, and a view changes behaviour under the provider without anyone having decided it.
 - A view option that every clip needs and that never changes per frame belongs in a context like this one. `samplesPerPixel` and `sampleRate` are props of `ClipView`; they are in the view and zoom values, which do not change per trim move, so `ClipView` could read them itself (not done).
 
 Tests: `clipInteractionOptions.test.tsx` (it mocks `useDragSensors` to record the options the provider passes). `e2e/mobile-multi-clip.spec.ts` checks the 24px handles on a page that sets only the provider flag. `/examples/custom-drag-setup` (`CustomDragSetupExample.tsx`) is the custom path for real: its own `DragDropProvider` plus `ClipInteractionOptions`, with a checkbox per option; `e2e/custom-drag-setup.spec.ts` drags and trims there by exact pixel distances, switches interaction off and on, and checks the handle widths. In that spec a clip is dragged by pressing 8px below the top of its `[data-clip-container]` (the header strip), which works whether or not the header is a draggable; clip positions are whole pixels, so compare within 1px of the computed value.
 
-## SnapToGridModifier (Beats & Bars)
+## SnapToGridModifier and the Snap Function
 
 **Location:** `src/modifiers/SnapToGridModifier.ts`
 
-**Two modes via discriminated union:**
+**One option, a function:** `SnapToGridModifier.configure({ snap, samplesPerPixel })`. `snap` takes an absolute timeline position in samples of the view and returns the snapped one; the modifier snaps the clip's absolute start (not the drag delta). The grids are core's: `snapSampleToBeats` (bar and beat lines, through ticks: `samplesToTicks` → `snapTickToGrid` → `ticksToSamples`) and `snapSampleToStep` (a ruler step, through the tick's index, so a step that is not a whole number of samples does not drift from the ruler's ticks).
 
-- `mode: 'beats'` — Quantizes in PPQN tick space (bar or beat grid). Uses `samplesToTicks` → `snapToGrid` → `ticksToSamples` round-trip.
-- `mode: 'timescale'` — Quantizes by `gridSamples` (consumer typically derives this from `getScaleInfo(samplesPerPixel).smallStep * sampleRate / 1000`).
+**One snap function per provider:** `ClipInteractionProvider` builds it once (`snapFn`): the app's function when `snap` is one; with `snap` true, `snapSampleToBeats` when a `BeatsAndBarsProvider` is in beats mode with `snapTo` not `'off'`, else `snapSampleToStep` with the `minorMinor` of core's `timeRulerSteps(sampleRate / samplesPerPixel)`, the smallest step the timescale draws (none where it is under one sample). The same function is the move modifier's `snap` and `useClipDragHandlers`' `snapSamplePosition`, so moves and trims land on the same grid as the ruler.
 
-**Boundary trims:** Modifier skips trims (returns `transform` unchanged). Trim snapping is handled in `useClipDragHandlers` via optional `snapSamplePosition` callback.
+**Boundary trims:** Modifier skips trims (returns `transform` unchanged). Trim snapping is handled in `useClipDragHandlers` via the optional `snapSamplePosition` callback.
 
-**Consumer pattern:** Example conditionally includes modifier in array (exclude entirely when snap is off) rather than relying solely on the modifier's internal `snapTo === 'off'` guard.
+**Consumer pattern:** with no snap the provider leaves the modifier out of the array, rather than passing an identity function.
 
 ## Snap-to-Grid: Absolute Position, Not Delta
 

@@ -1,15 +1,371 @@
 ---
 sidebar_position: 3
-description: 'Upgrade guide from v16 to v17 of the Waveform Playlist React packages: every breaking change with its before/after'
+description: 'Upgrade guide for the Waveform Playlist React packages: every breaking change from v17 to the next major, and from v16 to v17, with its before/after'
 ---
 
-# Upgrading from v16 to v17
+# Upgrading
 
-This page lists every breaking change between v16 and v17 of the React packages, in the order you should apply them. Each entry says what changed, how to find affected code, and what to replace it with.
+This page lists every breaking change of the React packages, in two parts: [from v17 to the next major](#from-v17-to-the-next-major), published under `@next`, and [from v16 to v17](#from-v16-to-v17). Each part lists its changes in the order you should apply them. Coming from v16, apply the v16 to v17 part first, then the other. Each entry says what changed, how to find affected code, and what to replace it with.
 
 It is written to be followed mechanically, by a person or by a coding agent: search for the pattern under **Find**, apply the change under **Replace with**.
 
-Each package is versioned independently: v16 and v17 are the release numbers, and each package has its own version in them. Upgrade all `@waveform-playlist/*` packages together, to these versions:
+## From v17 to the next major
+
+The changes since v17.0.0 that are published under `@next`. They are breaking in `@waveform-playlist/browser`, `core`, `engine` and `ui-components`; upgrade all `@waveform-playlist/*` packages together, to their `@next` versions.
+
+## `calculateViewportBounds`, `getVisibleChunkIndices` and `shouldUpdateViewport` are imported from `@waveform-playlist/core`
+
+**Packages:** `@waveform-playlist/engine` (removed there), `@waveform-playlist/core` (added there).
+
+The viewport arithmetic both editors use is in core, and the engine no longer exports it. `calculateViewportBounds` and `shouldUpdateViewport` behave as before. `getVisibleChunkIndices` takes an optional fifth argument, `originX` (the content's left edge in the scroll container, 0 by default), and computes the chunks from the range instead of visiting every chunk of the width. It returns no chunks when an argument is not a finite number: the engine's returned every chunk for a `visibleStart` of `-Infinity` and a `visibleEnd` of `Infinity` (and for `NaN`), and did not return for a `totalWidth` of `Infinity`.
+
+**Find:**
+
+```bash
+grep -rnwE 'calculateViewportBounds|getVisibleChunkIndices|shouldUpdateViewport' src
+```
+
+(and keep the hits in imports from `@waveform-playlist/engine`, and the calls that pass `-Infinity`, `Infinity` or `NaN` as a bound.)
+
+**Replace with:**
+
+```ts
+// Before
+import {
+  calculateViewportBounds,
+  getVisibleChunkIndices,
+  shouldUpdateViewport,
+} from '@waveform-playlist/engine';
+const all = getVisibleChunkIndices(totalWidth, 1000, -Infinity, Infinity);
+
+// After
+import {
+  calculateViewportBounds,
+  getVisibleChunkIndices,
+  shouldUpdateViewport,
+} from '@waveform-playlist/core';
+const all = getVisibleChunkIndices(totalWidth, 1000, 0, totalWidth);
+```
+
+## `getScaleInfo` is removed: the time ruler's steps are core's `timeRulerSteps`
+
+**Package:** `@waveform-playlist/ui-components`.
+
+`getScaleInfo(samplesPerPixel)` returned the old timescale's steps in milliseconds, `{ marker, bigStep, smallStep }`, chosen by the samples per pixel alone. The timescale now draws core's time ruler, whose steps depend on the pixels per second (`sampleRate / samplesPerPixel`) and are fractions of a second: `timeRulerSteps(pixelsPerSecond)` returns `{ major, minor, minorMinor, digits }`, each step `{ num, den }` (`num / den` seconds), or `null` for a zoom that is not a finite number above 0. `minorMinor` is the smallest step the ruler draws, the one the built-in timescale snap uses; `major` and `minor` are the labelled ones. The values are not the old ones (at 48000 Hz and 1024 samples per pixel `smallStep` was 200 ms; `minorMinor` is 1 s).
+
+A grid built from `smallStep` as a whole number of samples (`Math.round(smallStep / 1000 * sampleRate)`) drifts away from the ruler's ticks wherever a step is not a whole number of samples (1/200 s at 44100 Hz is 220.5 samples). Snap with core's `snapSampleToStep(samplePos, step, sampleRate)`, which goes through the tick's index and lands where the ruler draws the tick.
+
+**Find:**
+
+```bash
+grep -rnw getScaleInfo src
+```
+
+**Replace with:**
+
+```ts
+// Before
+import { getScaleInfo } from '@waveform-playlist/ui-components';
+const gridSamples = Math.round((getScaleInfo(samplesPerPixel).smallStep / 1000) * sampleRate);
+const snap = (samplePos: number) => Math.round(samplePos / gridSamples) * gridSamples;
+
+// After
+import { snapSampleToStep, timeRulerSteps } from '@waveform-playlist/core';
+const step = timeRulerSteps(sampleRate / samplesPerPixel)?.minorMinor;
+const snap = (samplePos: number) =>
+  step ? snapSampleToStep(samplePos, step, sampleRate) : samplePos;
+```
+
+`step.num / step.den` is the step in seconds, where code needs the number itself.
+
+## `SnapToGridModifier` takes a `snap` function
+
+**Package:** `@waveform-playlist/browser`.
+
+`SnapToGridModifier.configure()` takes `{ snap, samplesPerPixel }`: `snap` gets an absolute timeline position in samples of the view and returns the snapped position. The options `mode`, `gridSamples` and the beats options (`snapTo`, `bpm`, `timeSignature`, `sampleRate`) are removed. Core exports the two snaps the library uses itself: `snapSampleToBeats(samplePos, { snapTo, bpm, sampleRate, meterEntries, ppqn? })` for the beats grid (`ppqn` defaults to `PPQN`, 192, the one `ticksToSamples` uses; for a constant meter, `meterEntries` is `[{ tick: 0, numerator, denominator }]`) and `snapSampleToStep(samplePos, step, sampleRate)` for a ruler step. `snapSampleToBeats` lands where the beats mode landed, and returns the position unchanged for `snapTo: 'off'`. The same function can be the `snapSamplePosition` of `useClipDragHandlers`, so moves and trims snap alike. Keep its identity stable (`useMemo`, `useCallback`), so the `modifiers` array you hand to `DragDropProvider` is not rebuilt on every render.
+
+**Find:**
+
+```bash
+grep -rnE "SnapToGridModifier|gridSamples|mode: *['\"](beats|timescale)['\"]" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+SnapToGridModifier.configure({
+  mode: 'beats',
+  snapTo,
+  bpm,
+  timeSignature,
+  samplesPerPixel,
+  sampleRate,
+});
+SnapToGridModifier.configure({ mode: 'timescale', gridSamples, samplesPerPixel });
+
+// After
+import { snapSampleToBeats, snapSampleToStep, timeRulerSteps } from '@waveform-playlist/core';
+
+const beatsSnap = useCallback(
+  (samplePos: number) =>
+    snapSampleToBeats(samplePos, {
+      snapTo,
+      bpm,
+      sampleRate,
+      meterEntries: [{ tick: 0, numerator: timeSignature[0], denominator: timeSignature[1] }],
+    }),
+  [snapTo, bpm, sampleRate, timeSignature]
+);
+SnapToGridModifier.configure({ snap: beatsSnap, samplesPerPixel });
+
+const step = useMemo(
+  () => timeRulerSteps(sampleRate / samplesPerPixel)?.minorMinor,
+  [sampleRate, samplesPerPixel]
+);
+const timescaleSnap = useCallback(
+  (samplePos: number) => (step ? snapSampleToStep(samplePos, step, sampleRate) : samplePos),
+  [step, sampleRate]
+);
+SnapToGridModifier.configure({ snap: timescaleSnap, samplesPerPixel });
+```
+
+A `gridSamples` you computed for a grid of your own becomes `(samplePos) => Math.round(samplePos / gridSamples) * gridSamples`.
+
+## `snap` is inherited like `touchOptimized`, and can be your own function
+
+**Package:** `@waveform-playlist/browser`.
+
+`snap` is an option of `ClipInteractionOptions` as well as of `ClipInteractionProvider`, of type `boolean | SnapFunction` (the type is exported), and it is inherited the way `touchOptimized` is. Left out of a `ClipInteractionProvider`, it is the value of the nearest `ClipInteractionOptions` or `ClipInteractionProvider` above (`false` at the top); before, it was `false`. So a `ClipInteractionProvider` nested in one with `snap` now snaps, and a `<ClipInteractionOptions snap>` above a provider turns snapping on.
+
+- `true`: the built-in snap, as before (the beats grid when a `BeatsAndBarsProvider` is in beats mode with `snapTo` not `'off'`, else the timescale grid: see the next entry).
+- A function: your own snap, for clip moves and trims alike. It gets an absolute timeline position in samples of the view and returns the snapped one. Keep its identity stable (`useMemo`, `useCallback`): the drag modifiers are rebuilt when it changes. Core's `snapSampleToBeats` and `snapSampleToStep` are the built-in snaps, to compose with.
+- `false`: no snap, also under a snapping provider.
+
+**Find:**
+
+```bash
+grep -rnwE 'ClipInteractionProvider|ClipInteractionOptions' src
+```
+
+(and keep the providers inside another `ClipInteractionProvider` or a `ClipInteractionOptions`.)
+
+**Replace with:** a nested provider that must not snap says so:
+
+```tsx
+// Before
+<ClipInteractionProvider snap>
+  <WaveformEditor />
+  <ClipInteractionProvider>
+    <WaveformEditor />
+  </ClipInteractionProvider>
+</ClipInteractionProvider>
+
+// After
+<ClipInteractionProvider snap>
+  <WaveformEditor />
+  <ClipInteractionProvider snap={false}>
+    <WaveformEditor />
+  </ClipInteractionProvider>
+</ClipInteractionProvider>
+```
+
+## The timescale snap is the ruler's smallest step
+
+**Package:** `@waveform-playlist/browser`.
+
+With `snap` and no beats grid, a clip move or trim snaps to the smallest tick step the ruler draws at the current zoom (the `minorMinor` of core's `timeRulerSteps(sampleRate / samplesPerPixel)`). The steps are larger than before, and they depend on the sample rate too:
+
+| Samples per pixel (48000 Hz) | Step before | Step now |
+| ---------------------------- | ----------- | -------- |
+| 256, 512                     | 0.1 s       | 0.5 s    |
+| 1024                         | 0.2 s       | 1 s      |
+| 2048, 4096                   | 0.5 s       | 5 s      |
+| 8192                         | 1 s         | 5 s      |
+
+The snapped position is the tick's own sample, `Math.round(k * num * sampleRate / den)` (core's `snapSampleToStep`). Where the step is under one sample there is no timescale snap. The beats snap is unchanged.
+
+**Find:** `snap` on `ClipInteractionProvider` and `ClipInteractionOptions` (the pattern of the entry above) in a view without a `BeatsAndBarsProvider` in beats mode, and tests that expect a clip at a multiple of the old step.
+
+**Replace with:** nothing for the built-in step. For a finer grid, pass a function of your own:
+
+```tsx
+// A grid of 0.1 s, at any zoom
+const snap = useCallback(
+  (samplePos: number) => snapSampleToStep(samplePos, { num: 1, den: 10 }, sampleRate),
+  [sampleRate]
+);
+<ClipInteractionProvider snap={snap}>{/* … */}</ClipInteractionProvider>;
+```
+
+## `TimeScale` takes the width and the ticks of one chunk; `PrecomputedTickData` is removed
+
+**Package:** `@waveform-playlist/ui-components`.
+
+This affects you only if you render `TimeScale` or `StyledTimeScale` yourself (`SmartScale`, `WaveformTimescale` and the compositions do it for you). The timescale no longer takes the ticks and labels of the whole timeline: `tickData` (`{ widthX, canvasInfo, timeMarkersWithPositions }`, the removed `PrecomputedTickData`) is replaced by three props, and it asks for the ticks of the chunks that are visible.
+
+- `widthX`: the width of the whole timescale in pixels.
+- `chunkTicks(chunkIndex)`: the ticks of chunk `chunkIndex`, the pixels `[chunkIndex * 1000, min(widthX, (chunkIndex + 1) * 1000))` (`MAX_CANVAS_WIDTH` of core is 1000), as `RulerTick` (`{ pixel, type }`, `type` a core `TickType`). A tick's height comes from its `type`: `'major'` as high as the timescale, `'minor'` a quarter, `'minorMinor'` an eighth, where `canvasInfo` mapped each pixel to a height. A new function redraws every chunk on screen: keep its identity while the ticks are unchanged.
+- `renderChunkLabels(chunkIndex)`: the label elements of chunk `chunkIndex`, positioned by you (absolutely, in the timescale's coordinates). They are inside the timescale's `aria-hidden` wrapper: make them decorative, never focusable.
+
+**Find:**
+
+```bash
+grep -rnwE 'PrecomputedTickData|tickData|canvasInfo|timeMarkersWithPositions|TimeScale|StyledTimeScale' src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+import { StyledTimeScale, type PrecomputedTickData } from '@waveform-playlist/ui-components';
+const tickData: PrecomputedTickData = {
+  widthX,
+  canvasInfo, // Map<pixel, tick height>
+  timeMarkersWithPositions, // [{ pix, element }]
+};
+<StyledTimeScale tickData={tickData} />;
+
+// After
+import { MAX_CANVAS_WIDTH, computeTimeTicks } from '@waveform-playlist/core';
+import { StyledTimeScale } from '@waveform-playlist/ui-components';
+const chunkTicks = useMemo(
+  () => (chunkIndex: number) =>
+    computeTimeTicks({
+      samplesPerPixel,
+      sampleRate,
+      width: widthX,
+      startPixel: chunkIndex * MAX_CANVAS_WIDTH,
+      endPixel: Math.min(widthX, (chunkIndex + 1) * MAX_CANVAS_WIDTH),
+    }),
+  [samplesPerPixel, sampleRate, widthX]
+);
+const renderChunkLabels = useCallback(
+  (chunkIndex: number) =>
+    chunkTicks(chunkIndex).map(({ pixel, label }) =>
+      label === undefined ? null : (
+        <span key={pixel} style={{ position: 'absolute', left: pixel + 2 }}>
+          {label}
+        </span>
+      )
+    ),
+  [chunkTicks]
+);
+<StyledTimeScale widthX={widthX} chunkTicks={chunkTicks} renderChunkLabels={renderChunkLabels} />;
+```
+
+`computeMusicalTicks` (with `pixelOf`) gives the beats ruler's ticks the same way. `SmartScale` is the timescale with both rulers and their labels already wired.
+
+## A view with no `ScrollViewportProvider` draws the first 2.5 window widths
+
+**Package:** `@waveform-playlist/ui-components`.
+
+This affects you only if you draw `Channel`, `SmartChannel`, `SpectrogramChannel`, `PianoRollChannel`, `TimeScale` or `SmartScale` outside a `WaveformFrame` (which renders a `ScrollViewportProvider` around its scroll area), or call `useVisibleChunkIndices` yourself. Without a `ScrollViewportProvider` above, `useVisibleChunkIndices` returned every chunk, so everything was drawn; it now returns the chunks of core's `initialVisibleRange()`, the first 2.5 window widths from pixel 0 (`window.innerWidth` × 2.5). Past that, nothing is drawn. A server render, and the render that hydrates it, use the first 2.5 × 1024 px, with or without a provider (before, every chunk).
+
+**Find:**
+
+```bash
+grep -rnwE 'Channel|SmartChannel|SpectrogramChannel|PianoRollChannel|TimeScale|StyledTimeScale|SmartScale|useVisibleChunkIndices' src
+```
+
+(and keep the hits with no `WaveformFrame` or `ScrollViewportProvider` above them.)
+
+**Replace with:** a `ScrollViewportProvider` around the parts, given the element that scrolls:
+
+```tsx
+// Before
+<div ref={scrollRef} style={{ overflowX: 'auto' }}>
+  <SmartScale durationMs={durationMs} />
+  {channels}
+</div>;
+
+// After
+import { ScrollViewportProvider } from '@waveform-playlist/ui-components';
+<div ref={scrollRef} style={{ overflowX: 'auto' }}>
+  <ScrollViewportProvider containerRef={scrollRef}>
+    <SmartScale durationMs={durationMs} />
+    {channels}
+  </ScrollViewportProvider>
+</div>;
+```
+
+## `computeMusicalTicks`: new tiers and labels, whole pixels, `zoomLevel` and `coarseQuarterNoteStep` removed
+
+**Package:** `@waveform-playlist/core`.
+
+This affects you if you call `computeMusicalTicks`, or read the types and constant below.
+
+- `MusicalTickData` no longer has `zoomLevel` or `coarseQuarterNoteStep`, and the `ZoomLevel` type and `MIN_PIXELS_PER_UNIT` constant are removed. The tiers come from the new `beatRulerSteps(pixelsPerBeat, numerator)`, per meter segment, which returns `{ stepBeats, minorEvery, majorEvery, labelBeats }` (or `null`): from 1/32 of a beat when zoomed in to a tick every few bars when zoomed out, the ticks of one segment 12 px or more apart. `minor` is no longer always a beat: zoomed in, a half, a quarter or an eighth of a beat. The new `beat` field of a tick (0-based within its meter segment, present when the tick is on a beat) says which ticks are beats.
+- A tick's `pixel` is a whole pixel, `Math.round(tick / ticksPerPixel)`; it was the fraction `tick / ticksPerPixel`. The new `pixelOf` option sets the rule: it must stay within one pixel of `tick / ticksPerPixel` and never decrease.
+- A tick is returned when `startPixel <= pixel < endPixel`; one on `endPixel` was returned too.
+- Labels never overlap: a bar label is on every `k`-th major tick, 48 px and its own width apart, and a beat label (`bar.beat`) from 48 px a beat (it was 60), where it fits. The new `labelCharWidth` option is the width of one label character (7 px by default).
+- An empty `meterEntries` draws 4/4 from tick 0. It drew nothing.
+- A `ticksPerPixel` or `ppqn` that is not a finite number above 0, or a bound that is not a finite number, gives no ticks.
+
+**Find:**
+
+```bash
+grep -rnwE 'computeMusicalTicks|MusicalTickData|zoomLevel|coarseQuarterNoteStep|ZoomLevel|MIN_PIXELS_PER_UNIT' src
+```
+
+**Replace with:**
+
+```ts
+// Before
+const { ticks, zoomLevel, coarseQuarterNoteStep } = computeMusicalTicks({
+  meterEntries,
+  ticksPerPixel,
+  startPixel,
+  endPixel,
+  ppqn,
+});
+
+// After
+import { beatRulerSteps, computeMusicalTicks, ticksPerBeat } from '@waveform-playlist/core';
+const { ticks } = computeMusicalTicks({ meterEntries, ticksPerPixel, startPixel, endPixel, ppqn });
+// The tiers of this zoom, in place of zoomLevel (for one meter: its numerator and the pixels of its beat)
+const steps = beatRulerSteps(
+  ticksPerBeat([numerator, denominator], ppqn) / ticksPerPixel,
+  numerator
+);
+// A tick on a beat has `beat`, its 0-based beat in its meter segment
+const onBeat = ticks.filter((t) => t.beat !== undefined);
+```
+
+Code that compared a tick's `pixel` with a fraction, or added two ranges' results together, reads whole pixels now and gets each tick once.
+
+## The rulers draw new ticks and labels
+
+**Packages:** `@waveform-playlist/ui-components` (`SmartScale`, drawn by `WaveformTimescale`), `@waveform-playlist/browser`.
+
+Nothing to replace in code that only renders the timescale; what changes is on screen and in tests that read it.
+
+- **Time ruler.** The steps depend on the pixels per second, from 5 µs to days, and each minorMinor step is 22 px or more apart. Labels are `m:ss` below an hour and `h:mm:ss` from an hour, with decimals when the minor step has a fraction (`0:02.5`, `1:02:05.5`), on the major ticks and, where they fit, on the minor ones. Before, `m:ss` on the major ticks only, with minutes counting on past an hour (`75:00`).
+- **Beats ruler.** Core's tiers, from 1/32 of a beat to a tick every few bars, restarting at each bar line. Bar labels are thinned so drawn labels stay 48 px and their own width apart; beat labels (`bar.beat`) appear from 48 px a beat where they fit. Before, a beat label from 30 px a beat, and the bar number alone on a bar's first beat (which it still is).
+- **Drawing.** Major ticks are as high as the timescale, minor ticks a quarter, minorMinor ticks an eighth (before: full, half, a fifth), and a one-pixel line crosses the middle. Labels sit 2 px right of their tick (4 px before), at the top; a major label is bold. Beats labels are in `timeColor` (they inherited the text colour). Minor and minorMinor ticks are drawn in the new optional theme key `timeMinorTickColor`, else `timeColor` at 60 % opacity; minor labels in `timeMinorLabelColor`, else `timeColor` at 75 %.
+- **Accessibility.** The timescale and its labels, what `renderTick` returns included, are `aria-hidden`: a screen reader's virtual cursor no longer reads them. What `renderTick` returns must not be focusable or interactive (no buttons, links or `tabIndex`).
+- **Label spacing follows the font.** A label character counts as 0.625 × the labels' font size (0.75rem at the page's root font size), so with enlarged text fewer labels are drawn. `SmartScale` reads the root font size during render; a server render assumes 16 px, so with a root font size other than 16 px the hydrating render can draw a different set of minor labels than the server did. `SmartScale` takes a new `labelCharWidth` prop for labels that `renderTick` draws in another size.
+
+**Find:** tests and screenshots that look for a ruler label by its text (`'0:05'`, `'2.3'`), count the ruler's labels, or read their colour; `renderTick` returning something focusable; `timeColor` in your theme (for the two new keys):
+
+```bash
+grep -rnE "renderTick|timeColor" src
+```
+
+**Replace with:** the new label text in tests (core's `computeTimeTicks` and `computeMusicalTicks` say which ticks carry which label at a zoom), and, for solid colours instead of the faded defaults, the two theme keys:
+
+```tsx
+<WebAudioProvider
+  arrangement={arrangement}
+  theme={{ timeMinorTickColor: '#555', timeMinorLabelColor: '#333' }}
+>
+  <WaveformEditor />
+</WebAudioProvider>
+```
+
+## From v16 to v17
+
+The changes between v16 and v17. Each package is versioned independently: v16 and v17 are the release numbers, and each package has its own version in them. Upgrade all `@waveform-playlist/*` packages together, to these versions:
 
 | Package                                    | v16    | v17                                                                                 |
 | ------------------------------------------ | ------ | ----------------------------------------------------------------------------------- |

@@ -24,6 +24,8 @@ import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
 
 `<WaveformEditor />` is `<Waveform />` with clip headers and fade curves; both draw the timescale. When `BeatsAndBarsProvider` is present, the timescale automatically switches from temporal (minutes:seconds) to bar and beat markers.
 
+The beats timescale adapts its ticks to the zoom: subdivisions down to 1/32 of a beat when zoomed in, beats, then a tick every few bars when zoomed out, restarting at every bar line. Bars are labelled with their number (thinned when zoomed out so labels never overlap), and beats with `bar.beat` (`2.3`) from 48 pixels a beat, where the label fits. Only the visible part of the timescale is computed and drawn.
+
 ## Provider Props
 
 | Prop | Type | Default | Description |
@@ -35,7 +37,7 @@ import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
 
 ## Snap-to-Grid
 
-Wrap the view with `ClipInteractionProvider` to enable drag/move/trim with snap-to-grid. Set `snap` to enable snapping — it auto-detects beats mode from `BeatsAndBarsProvider` context:
+Wrap the view with `ClipInteractionProvider` to enable drag/move/trim with snap-to-grid. Set `snap` to enable snapping — it detects beats mode from `BeatsAndBarsProvider` context:
 
 ```tsx
 import { WebAudioProvider, WaveformEditor, ClipInteractionProvider } from '@waveform-playlist/browser';
@@ -52,13 +54,29 @@ import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
 
 `ClipInteractionProvider` handles all the drag sensors, collision detection, snap modifiers, and drag handlers internally. Clips inside a `ClipInteractionProvider` can be dragged and trimmed; `Waveform` needs no prop for it.
 
-When `snap` is enabled, the provider reads from `BeatsAndBarsProvider` context:
+When `snap` is `true`, the provider reads from `BeatsAndBarsProvider` context:
 - If `scaleMode="beats"` and `snapTo` is `"beat"` or `"bar"` → clips snap to the beat/bar grid
-- Otherwise → clips snap to the timescale grid (derived from zoom level)
+- Otherwise → clips snap to the timescale grid: the smallest tick step the timescale draws at the current zoom (at 48000 Hz, half a second at 256 or 512 samples per pixel, a second at 1024, five seconds from 2048 to 8192), landing exactly on its ticks. There is none where that step is under one sample.
+
+`snap` can also be a function, your own snap for moves and trims alike: it gets an absolute timeline position in samples and returns the snapped one. Core's `snapSampleToBeats` and `snapSampleToStep` are the built-in grids, to compose with; keep the function's identity stable (`useCallback`, `useMemo`). Left out, `snap` is inherited from a `ClipInteractionOptions` or `ClipInteractionProvider` above, so a nested provider that must not snap says `snap={false}`.
+
+```tsx
+import { snapSampleToStep } from '@waveform-playlist/core';
+
+// Snap to tenths of a second at any zoom
+const snap = useCallback(
+  (samplePos: number) => snapSampleToStep(samplePos, { num: 1, den: 10 }, sampleRate),
+  [sampleRate]
+);
+
+<ClipInteractionProvider snap={snap}>
+  <WaveformEditor />
+</ClipInteractionProvider>
+```
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `snap` | `boolean` | `false` | Enable snap-to-grid (auto-detects beats vs timescale from context) |
+| `snap` | `boolean \| SnapFunction` | inherited, `false` at the top | `true`: the built-in snap (beats grid or timescale grid, from context). A function: your own snap. `false`: no snap |
 | `touchOptimized` | `boolean` | inherited, `false` at the top | 250ms delay activation for touch input, and wider (24px) clip trim handles |
 
 :::info Advanced: Manual DragDropProvider Setup
@@ -83,12 +101,13 @@ The core math utilities are available from `@waveform-playlist/core`:
 
 ```tsx
 import {
-  ticksPerBeat,    // (ppqn) => ticks per beat
-  ticksPerBar,     // (ppqn, timeSignature) => ticks per bar
-  samplesToTicks,  // (samples, sampleRate, bpm, ppqn) => ticks
-  ticksToSamples,  // (ticks, sampleRate, bpm, ppqn) => samples
-  snapToGrid,      // (ticks, gridTicks) => nearest grid tick
-  PPQN,            // 192
+  ticksPerBeat,      // (timeSignature, ppqn = PPQN) => ticks per beat
+  ticksPerBar,       // (timeSignature, ppqn = PPQN) => ticks per bar
+  samplesToTicks,    // (samples, bpm, sampleRate, ppqn = PPQN) => ticks
+  ticksToSamples,    // (ticks, bpm, sampleRate, ppqn = PPQN) => samples
+  snapToGrid,        // (ticks, gridTicks) => nearest grid tick
+  snapSampleToBeats, // (samplePos, { snapTo, bpm, sampleRate, meterEntries, ppqn? }) => the snapped sample
+  PPQN,              // 192
 } from '@waveform-playlist/core';
 ```
 
@@ -129,7 +148,7 @@ const [timeSig, setTimeSig] = useState<[number, number]>([4, 4]);
 
 ## Temporal Mode Fallback
 
-The `SmartScale` component (used internally by `Waveform`) checks for `BeatsAndBarsProvider`. Without it, the timescale renders in temporal mode (minutes:seconds). You can also let users switch between modes — see the [Beats & Bars example](/examples/beats-and-bars) for a complete implementation with a mode selector.
+The `SmartScale` component (used internally by `Waveform`) checks for `BeatsAndBarsProvider`. Without it, or with `scaleMode="temporal"`, the timescale renders in temporal mode (`m:ss`, `h:mm:ss` from an hour, with decimals when zoomed in far enough that its minor step has a fraction of a second). You can also let users switch between modes — see the [Beats & Bars example](/examples/beats-and-bars) for a complete implementation with a mode selector.
 
 ## See Also
 

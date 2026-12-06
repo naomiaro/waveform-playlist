@@ -860,17 +860,20 @@ const time = clampSeekPosition(requestedTime, duration);
 
 ### Viewport Operations
 
+The viewport arithmetic of virtual scrolling is in `@waveform-playlist/core`, where both editors read it (the engine does not export it):
+
 ```typescript
 import {
   calculateViewportBounds,
   getVisibleChunkIndices,
   shouldUpdateViewport,
-} from '@waveform-playlist/engine';
+} from '@waveform-playlist/core';
 
-// Calculate visible region with overscan buffer
+// Calculate visible region with overscan buffer (1.5 container widths on each side)
 const { visibleStart, visibleEnd } = calculateViewportBounds(scrollLeft, containerWidth);
 
-// Which canvas chunks are visible?
+// Which canvas chunks are visible? Computed from the range, not by visiting every chunk;
+// empty when an argument is not a finite number
 const chunks = getVisibleChunkIndices(totalWidth, chunkWidth, visibleStart, visibleEnd);
 
 // Should we recalculate? (debounce small scroll movements)

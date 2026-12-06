@@ -112,7 +112,7 @@ Read before changing `useClipDragHandlers`, `ClipInteractionProvider`, a dnd-kit
 - Stable Drag Handlers and Modifiers
 - Clip Interaction Options Have One Source
 - @dnd-kit/react v0.5.0 Event API Quirks: in the project skill `dnd-kit`
-- SnapToGridModifier (Beats & Bars)
+- SnapToGridModifier and the Snap Function
 - Snap-to-Grid: Absolute Position, Not Delta
 - A Drop Reads the Transform With `moveDeltaSeconds`, Never With a Floor
 

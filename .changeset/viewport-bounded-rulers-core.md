@@ -1,0 +1,25 @@
+---
+'@waveform-playlist/core': major
+---
+
+The rulers of both editors are computed here, and their work is bounded by the visible range, never by the timeline's length: a timeline of any length draws its ruler, and one of 1e300 seconds returns (#1018).
+
+New, for the time ruler: `timeRulerSteps(pixelsPerSecond)` returns the three tick steps of a zoom (`sampleRate / samplesPerPixel` pixels per second) as `{ major, minor, minorMinor, digits }`, each step a reduced fraction of seconds `{ num, den }` (types `TimeRulerSteps`, `RulerStep`), or `null` for a zoom that is not a finite number above 0; every minorMinor step is 22 px or more on screen, from 5 µs steps to steps of days. `computeTimeTicks({ samplesPerPixel, sampleRate, width, startPixel, endPixel, labelCharWidth? })` returns the ticks (`TimeTick`: `pixel`, `seconds`, `type`, `label?`) in `[max(0, startPixel), min(width, endPixel))`; tick `k` of the minorMinor step `num / den` is at `Math.floor((k * num * sampleRate) / (den * samplesPerPixel))`. Major and minor ticks carry labels, and a label is drawn only where it fits: a major label on every `k`-th major tick counted from time 0, `k` the smallest power of two for which `k` major gaps fit the label, and a minor label when its own text and the text one minor step before it each fit one minor gap. `formatRulerTime(seconds, digits)` writes a label: `m:ss` below an hour, `h:mm:ss` from an hour (hours keep counting past a day), with `digits` decimals after a `.`; it returns `''` for seconds that are not a finite number of 0 or more, or digits that are not a whole number from 0 to 20.
+
+New, for the beats ruler: `beatRulerSteps(pixelsPerBeat, numerator)` returns the tiers of a zoom in one meter (`BeatRulerSteps`: `stepBeats`, `minorEvery`, `majorEvery`, `labelBeats`), or `null`; the ticks of one meter segment are 12 px or more apart.
+
+New, for virtual scrolling: `visibleChunkRange(totalWidth, chunkWidth, visibleStart, visibleEnd, originX?)` returns `{ first, last }` of the chunks that intersect `[visibleStart, visibleEnd)`, computed with `floor` and `ceil`, no loop, or `null` when nothing is visible or an argument is not a finite number; `getVisibleChunkIndices` (same arguments) lists them. `calculateViewportBounds` and `shouldUpdateViewport` move here from `@waveform-playlist/engine`, unchanged. `initialVisibleRange(windowWidth?)` is the range before the first scroll measurement, `[0, 2.5 × windowWidth)` (`window.innerWidth` without an argument, 1024 where there is no `window`). The constants `VIEWPORT_OVERSCAN` (1.5 container widths on each side) and `VIEWPORT_SCROLL_THRESHOLD` (100 px) are the numbers both editors use.
+
+New, the built-in snaps of the React editor: `snapSampleToStep(samplePos, step, sampleRate)` snaps a sample position to the nearest tick of a ruler step, at `Math.round(k * num * sampleRate / den)`, so a step that is not a whole number of samples does not drift away from the ticks; `snapSampleToBeats(samplePos, { snapTo, bpm, sampleRate, meterEntries, ppqn? })` snaps it to the musical grid of `snapTickToGrid` (`ppqn` defaults to `PPQN`, 192). Both return the position unchanged for numbers they cannot use, and a zero result is `+0`, never `-0`.
+
+Breaking, `computeMusicalTicks`:
+
+- `MusicalTickData` no longer has `zoomLevel` or `coarseQuarterNoteStep`; the `ZoomLevel` type and the `MIN_PIXELS_PER_UNIT` constant are removed. The tiers come from `beatRulerSteps`, per meter segment: from 1/32 of a beat when zoomed in to a tick every few bars when zoomed out, with the groups counted from each bar line and from the first bar of each segment.
+- A tick's `pixel` is `pixelOf(tick)`, a new option whose default is `Math.round(tick / ticksPerPixel)`, a whole pixel. It was the fraction `tick / ticksPerPixel`.
+- The range is half-open: a tick is returned when `startPixel <= pixel < endPixel`. A tick on `endPixel` was returned too, so two calls for adjacent ranges both returned it.
+- Labels never overlap. A bar label is drawn on every `k`-th major tick of a segment (a bar line, or every few bars when zoomed out), counted from the segment's first bar, `k` the smallest power of two that keeps drawn labels 48 px and the label's own width apart; a beat label (`bar.beat`) from 48 px a beat (it was 60), when its own text and the text of the beat before it fit one beat gap. At a meter change the old segment's last drawn label is dropped when it starts less than 48 px, or its own width, before the new segment's first bar, which keeps its label. Their width is a character width (the new `labelCharWidth` option, 7 px by default) times the label's length, plus 8 px.
+- An empty `meterEntries` draws 4/4 from tick 0, as `ticksToBarBeat` and `snapTickToGrid` already read it. It drew nothing.
+- A `ticksPerPixel` or `ppqn` that is not a finite number above 0, or a `startPixel` or `endPixel` that is not a finite number, gives no ticks.
+- New: `MusicalTick.beat`, the 0-based beat within the tick's meter segment, present when the tick is on a beat.
+
+See the upgrade guide.

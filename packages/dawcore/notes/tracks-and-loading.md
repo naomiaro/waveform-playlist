@@ -33,7 +33,7 @@ Notes of the dawcore package (`@dawcore/components`). Read before changing `addT
 ## Virtual Scrolling
 
 - **`ViewportController`** — Lit reactive controller. Attaches to `.scroll-area` (via `scrollSelector`) in `hostConnected` — auto-reattaches on disconnect/reconnect. Tracks scroll position with 1.5x overscan buffer and 100px threshold. Calls `requestUpdate()` on attach and scroll.
-- **`getVisibleChunkIndices()`** — From `@waveform-playlist/core` (the arithmetic, constants and defaults are core's). Used by `daw-waveform`, `daw-piano-roll` and `daw-grid`.
+- **`getVisibleChunkIndices()`** — From `@waveform-playlist/core` (the arithmetic, constants and defaults are core's). Used by `daw-waveform`, `daw-piano-roll`, `daw-grid` and `daw-ruler` (the editor passes its visible range to each; the ruler and the grid also compute their ticks for the visible chunks only).
 - **Initial range** — Until a scroll container is attached the controller (and each element) uses core's `initialVisibleRange()`, `[0, 2.5 * window.innerWidth)`; `controller.attached` says whether the range is measured. Core returns no chunks for a non-finite bound.
 - **`daw-waveform` props** — `visibleStart`, `visibleEnd`, `originX` control which 1000px canvas chunks are rendered. `daw-spectrogram` has no visible range: its viewport goes through the spectrogram controller's `setViewport`.
 - **Where the editor's helpers live** — `loadFiles` lives in `interactions/file-loader.ts`; `addRecordedClip` in `interactions/recording-clip.ts`; `TrackDescriptor`/`ClipDescriptor` in `src/types.ts`.

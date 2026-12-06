@@ -87,7 +87,7 @@ waveform-playlist/
 #### `@waveform-playlist/core`
 
 - **Purpose:** Core TypeScript interfaces, types, and utilities
-- **Exports:** AudioClip, ClipTrack, Timeline interfaces, factory functions, clip time helpers, dB/beats utilities, keyboard shortcuts
+- **Exports:** AudioClip, ClipTrack, Timeline interfaces, factory functions, clip time helpers, dB/beats utilities, the rulers of both editors, viewport arithmetic, clip snaps, keyboard shortcuts
 - **Dependencies:** None (pure types and math)
 - **Used by:** All other packages
 - **Utilities:**
@@ -102,7 +102,13 @@ waveform-playlist/
   - `annotations/bounds.ts` — `applyAnnotationBounds(current, changes)`, `AnnotationBoundsChange`: writes `start`/`end` by id, keeps everything else, returns `current` when nothing changes (what an edge drag's release writes)
   - `annotations/lookup.ts` — `createAnnotationLookup()`, `AnnotationLookup`: per-frame lookups for a playback loop, `atTime` (the annotation the playhead is in: `start <= time < end`, the first in list order) and `byId`, cached against the array's identity. Both React providers and dawcore's annotation lane and list find the playing annotation with it
   - `utils/meterLevels.ts` — `readMeterMessage()` (one meter-worklet message → `MeterLevels`; shared by `useOutputMeter` and `useMicrophoneLevel`)
-  - `beatsAndBars.ts` — `PPQN` (192), `ticksPerBeat`, `ticksPerBar`, `ticksToSamples`, `samplesToTicks`, `snapToGrid`, `ticksToBarBeatLabel`
+  - `beatsAndBars.ts` — `PPQN` (192), `ticksPerBeat`, `ticksPerBar`, `ticksToSamples`, `samplesToTicks`, `snapToGrid`
+  - `viewport.ts` — the viewport arithmetic of virtual scrolling, shared by both editors and the spectrogram: `calculateViewportBounds`, `shouldUpdateViewport`, `initialVisibleRange` (the range before the first scroll measurement: 2.5 window widths from 0), `visibleChunkRange` (the first and last chunk in a range, with floor and ceil, no loop), `getVisibleChunkIndices`, `VIEWPORT_OVERSCAN` (1.5), `VIEWPORT_SCROLL_THRESHOLD` (100 px). Each function's work is bounded by the visible range, never by the total width
+  - `utils/timeRuler.ts` — the time ruler of both editors: `timeRulerSteps(pixelsPerSecond)` (the major, minor and minorMinor steps of a zoom as fractions of seconds, from a table keyed by pixels per second), `formatRulerTime` (`m:ss`, `h:mm:ss`), `computeTimeTicks` (the ticks and drawn labels in a pixel range), types `RulerStep`, `TimeRulerSteps`, `TimeTick`, `TimeTickParams`
+  - `utils/beatRuler.ts` — the beats ruler's tiers: `beatRulerSteps(pixelsPerBeat, numerator)` (`BeatRulerSteps`), and the ticks and labels of one meter segment in a range (internal, `segmentTicks`)
+  - `utils/musicalTicks.ts` — `computeMusicalTicks` (the beats ruler's ticks in a pixel range, segment by segment over the meter entries), `snapTickToGrid`, `snapToTicks`, `ticksToBarBeat`, `SnapTo`, `TickType`, `MusicalTick`
+  - `utils/rulerLabels.ts` — (internal) the width rule both rulers thin their labels with: characters × `labelCharWidth` plus padding
+  - `utils/snap.ts` — the built-in snaps of the React editor's clip moves and trims: `snapSampleToStep` (a ruler step, through the tick's index, so it lands on the ruler's ticks) and `snapSampleToBeats` (the musical grid of `snapTickToGrid`)
   - `keyboard.ts` — `KeyboardShortcut` type, `handleKeyboardEvent()` (matches event to shortcut array)
   - `shortcuts.ts` — the built-in key bindings of both editors (`DEFAULT_*_SHORTCUTS`), `bindShortcuts`, `remapBindings`, `remapUndoBindings`, the shortcut map types
   - `clipFades.ts` — `scheduleClipFades(param, schedule)`, `ClipFadeSchedule`: a clip's fade envelope on its gain `AudioParam` for one start of its source (curve types, a start mid-clip, the fade-out at the clip's own end); `scheduleLiveClipFades(param, context, schedule, clipLabel)`: the same for a player on a live context. The offline exports (dawcore's `exportAudio()`, browser's `useExportWav`) call the first; the players (transport's `ClipPlayer`, playout's `ToneTrack`, `MediaElementTrack`) call the second
@@ -143,7 +149,6 @@ interface AudioClip {
 - **Purpose:** Framework-agnostic timeline engine — stateful `EditorEngine` class with event emitter
 - **Architecture:** Three layers — pure operations functions, the arrangement (owner of the tracks, the mix and the undo history), and the stateful class that plays an arrangement
   - `operations/clipOperations.ts` — Drag constraints, boundary trim, split
-  - `operations/viewportOperations.ts` — Bounds, chunks, scroll threshold
   - `operations/timelineOperations.ts` — Duration, zoom, seek
   - `arrangement/index.ts` — `createArrangement()` and the public arrangement types
   - `arrangement/types.ts` — `Arrangement` (tracks, mix, history, the take's mute (`recordingTrackIds`), `sources`, `retry`), `ClipBounds`, `AddTrackOptions`, `AddClipOptions`, `RemoveTrackOptions`, `RemoveClipOptions`, `MixerChangeOptions`, `CreateArrangementOptions` (`tracks`, `undoLimit`, `loadSource`, `sourceTimeout`, `sourceStallTimeout`)
@@ -203,8 +208,8 @@ interface AudioClip {
   │   ├── ErrorBoundary.tsx      # WaveformErrorBoundary (plain CSS)
   │   ├── TimeInput.tsx          # Time value input
   │   ├── SelectionTimeInputs.tsx # Selection start/end inputs
-  │   ├── TimeScale.tsx          # Timeline ruler
-  │   ├── SmartScale.tsx         # Beats/bars or time scale
+  │   ├── TimeScale.tsx          # Timeline ruler canvas: draws the ticks of the visible chunks
+  │   ├── SmartScale.tsx         # Beats/bars or time scale, from core's rulers, visible chunks only
   │   ├── TimeFormatSelect.tsx   # Time format dropdown
   │   ├── MasterVolumeControl.tsx # Volume slider
   │   ├── AutomaticScrollCheckbox.tsx # Auto-scroll toggle
@@ -254,7 +259,7 @@ interface AudioClip {
   - **Architecture:** Centralized theme defined in `wfpl-theme.ts`, provided via `WebAudioProvider` → styled-components `ThemeProvider` → `useTheme()` hook
   - **Theme Interface:** `WaveformTheme` defines all visual properties
     - Waveform colors: `waveOutlineColor`, `waveFillColor`, `waveProgressColor`
-    - Timescale: `timeColor`, `timescaleBackgroundColor`
+    - Timescale: `timeColor`, `timeMinorTickColor`, `timeMinorLabelColor` (optional; unset, `timeColor` faded), `timescaleBackgroundColor`
     - Playback UI: `playheadColor`, `selectionColor`
     - Clip headers: `clipHeaderBackgroundColor`, `clipHeaderBorderColor`, `clipHeaderTextColor`
   - **Default Theme:** Exported `defaultTheme` object with sensible defaults
@@ -288,7 +293,7 @@ interface AudioClip {
   - `useThrottledValue` / `useMeterLevels` (`src/hooks/useThrottledValue.ts`) - a `ValueSource` as React state, at most `updateRate` times a second
   - `WaveformErrorBoundary` - Error boundary with plain CSS (no ThemeProvider dependency)
   - `TimeInput` / `SelectionTimeInputs` - Time value inputs
-  - `TimeScale` / `SmartScale` - Timeline ruler (`getScaleInfo()` exported for grid calculations)
+  - `TimeScale` / `SmartScale` - Timeline ruler: `SmartScale` computes core's time or beats ruler for the visible chunks (`computeTimeTicks`, `computeMusicalTicks`) and `TimeScale` draws them (`chunkTicks(chunkIndex)`, `renderChunkLabels(chunkIndex)`)
   - `TimeFormatSelect` - Time format dropdown
   - `PlaybackRateSelect` - Playback speed dropdown (base component; the browser package's wrapper reads `usePlaybackRate()`)
   - `Playhead` - Playback position indicator
@@ -297,14 +302,14 @@ interface AudioClip {
   - `AutomaticScrollCheckbox` - Auto-scroll toggle
   - `TrackMenu` - Per-track dropdown menu
   - `TrackControls/` - Mute, solo, volume, pan controls
-  - `BeatsAndBarsProvider` - Context for BPM, time signature, snap-to-grid config. Drives `SmartScale` beats/bars mode and `SnapToGridModifier`. `useBeatsAndBars()` hook for consumers.
+  - `BeatsAndBarsProvider` - Context for BPM, time signature, snap-to-grid config. Drives `SmartScale` beats/bars mode and the beats snap of `ClipInteractionProvider`. `useBeatsAndBars()` hook for consumers.
 - **Virtual Scrolling:**
   - `ScrollViewportProvider` wraps the scrollable container, tracks scroll position via `useSyncExternalStore` with RAF-throttled listener + ResizeObserver
   - `useScrollViewport()` returns full viewport state; `useScrollViewportSelector()` for fine-grained subscriptions
-  - `useVisibleChunkIndices(totalWidth, chunkWidth, originX?)` returns memoized array of visible chunk indices. `originX` converts local chunk coordinates to global viewport space
+  - `useVisibleChunkIndices(totalWidth, chunkWidth, originX?)` returns memoized array of visible chunk indices, computed by core's `getVisibleChunkIndices`. `originX` converts local chunk coordinates to global viewport space. Without a provider it uses core's `initialVisibleRange()`; a server render uses the first 2.5 × 1024 px
   - `ClipViewportOriginProvider` wraps each clip's channels, supplying the clip's pixel `left` offset. Without it, clips not at position 0 get incorrect chunk culling
-  - 1.5x viewport overscan buffer on each side; 100px scroll threshold skips updates that won't affect chunk visibility
-  - Components affected: `TimeScale`, `Channel`, `SpectrogramChannel` — all use absolute positioning (`left: chunkIndex * 1000px`)
+  - 1.5x viewport overscan buffer on each side; 100px scroll threshold skips updates that won't affect chunk visibility (core's `VIEWPORT_OVERSCAN`, `VIEWPORT_SCROLL_THRESHOLD`)
+  - Components affected: `TimeScale`, `Channel`, `SpectrogramChannel`, `PianoRollChannel` — all use absolute positioning (`left: chunkIndex * 1000px`)
 
 #### `@waveform-playlist/browser`
 
@@ -400,7 +405,7 @@ interface AudioClip {
   │   └── index.tsx                     # Component exports
   ├── modifiers/                        # @dnd-kit drag modifiers
   │   ├── ClipCollisionModifier.ts      # Prevents overlapping clips during drag
-  │   └── SnapToGridModifier.ts         # Snap-to-grid (beats or timescale mode)
+  │   └── SnapToGridModifier.ts         # Snap-to-grid of clip moves, by a snap function
   ├── utils/                            # Pure helpers (among them:)
   │   ├── annotationBoundaryKeys.ts     # What the [ ] { } keys do to an annotation list (moveAnnotationStart / moveAnnotationEnd)
   │   ├── stableTemplate.ts             # Keeps the controls part's children while a new render hands it equal ones
@@ -680,13 +685,13 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `<daw-editor>` — Core orchestrator. Builds engine lazily on first track load. Attributes: `interactive-clips`, `clip-headers`, `clip-header-height`. Methods: `undo()`, `redo()`, `togglePlayPause()`, `seekTo()`. Getters: `canUndo`, `canRedo`.
   - `<daw-track>`, `<daw-clip>` — Declarative data elements (children in the light DOM). A `<daw-track>`'s `slot="controls"` content replaces its strip in the controls column (#484): the editor's shadow root uses manual slot assignment (`interactions/controls-rows.ts`: `hasControlsContent`, `assignEditorSlots`, redone after each render), and track elements nested in a `<daw-track>` link to it.
   - `<daw-waveform>` — Chunked canvas rendering with dirty pixel tracking
-  - `<daw-playhead>`, `<daw-ruler>`, `<daw-selection>` — Visual overlays
+  - `<daw-playhead>`, `<daw-ruler>`, `<daw-selection>` — Visual overlays. `<daw-ruler>` draws core's time or beats ruler for the visible chunks only (`visibleStart`/`visibleEnd`, from the editor)
   - `<daw-transport>`, `<daw-play-pause-button>`, `<daw-stop-button>`, `<daw-record-button>` — Transport controls (find target via `for` attribute); the buttons follow the target's playback through `controllers/transport-state-controller.ts`
   - `<daw-track-controls>` — The strip of one track, made of the eight track elements below (linked by `trackId` + `editor`; the grip and move buttons only with `track-reordering`). Height-responsive via CSS container queries: on short rows the pan slider drops first, then the volume slider (name + M/S always visible). Requires an explicit height (the editor sets one per track row).
   - `<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`, `<daw-pan-slider>` — One track's control, anywhere on the page (#485): linked by `for` (a `<daw-track>` DOM id), `trackId` + `editor`, or by nesting in a `<daw-track>` (#484), re-resolved on every change that can move the link; draw the editor's state of the track, change it with `editor.updateTrack`. Files: `elements/track-linked-element.ts` (the base of all eight: linking, following, words), `track-control-element.ts` (the mix controls' word, spoken name and `updateTrack`), `track-button-element.ts`, `track-slider-element.ts`, one file per element, `track-control-strings.ts` (`DawTrackControlStrings`, English defaults, the resolver behind `editor.trackControlStrings`).
   - `<daw-track-name>`, `<daw-remove-track-button>`, `<daw-move-track-button>`, `<daw-track-grip>` — The strip's other parts, anywhere on the page (#484), linked like the mix controls: the track's name, and buttons that call `editor.removeTrack` / `editor.reorderTrack` or start the editor's reorder drag (a grip anywhere on the page drags its row by the pointer's movement). Files: `elements/track-action-button-element.ts` (the buttons' base: content slot, spoken name from `trackControlStrings`, enabled state re-read at the click), one file per element; `interactions/track-control-host.ts` (the internal channel the eight elements read and act through).
   - `<daw-keyboard-shortcuts>` — Render-less element. Boolean attribute presets: `playback`, `splitting`, `undo`. JS properties for remapping (`playbackShortcuts`, `splittingShortcuts`, `undoShortcuts`) and custom shortcuts (`customShortcuts`). Listener on `document`. Uses `handleKeyboardEvent` from `@waveform-playlist/core`.
-  - `<daw-piano-roll>`, `<daw-spectrogram>`, `<daw-grid>` — Render-mode-specific visual elements (MIDI notes, spectrogram FFT via `@dawcore/spectrogram`, beats/bars grid), same chunked-canvas (1000px) pattern as `<daw-waveform>`. Selected via `<daw-track render-mode="piano-roll" | "spectrogram">`.
+  - `<daw-piano-roll>`, `<daw-spectrogram>`, `<daw-grid>` — Render-mode-specific visual elements (MIDI notes, spectrogram FFT via `@dawcore/spectrogram`, beats/bars grid), same chunked-canvas (1000px) pattern as `<daw-waveform>`. Selected via `<daw-track render-mode="piano-roll" | "spectrogram">`. `<daw-grid>` draws a line at every tick of core's beats ruler and stripes every other beat (`utils/grid-stripes.ts`), for the visible range only; the ruler and the grid share one label-width rule (`utils/ruler-label-width.ts`).
   - `<daw-time-display>`, `<daw-time-format>` — Transport-adjacent readouts/controls (target resolution like the transport buttons); target owns the state, controls sync via bubbled events.
   - `<daw-player>` — Lightweight single-track player, independent of `<daw-editor>`. Wraps `MediaElementPlayout` from `@waveform-playlist/media-element-playout` directly — no `EditorEngine`, no `PlayoutAdapter`, no AudioContext. Attributes: `src`, `peaks-src` (pre-computed BBC `.dat`/`.json` peaks), `wave-height`, `timescale`, `mono`, `bar-width`, `bar-gap`, `rounded-bars`, `playback-rate`. Composes `<daw-ruler>`/`<daw-waveform>`/`<daw-playhead>` internally; scrubber fallback when `peaks-src` is omitted.
 - **Clip Interactions:**
