@@ -146,8 +146,7 @@ timeline (its end time: 7 px a character plus 8 px, for the 0.7 to 0.75rem
 font), which covers long hour counts on the day row. Each choice is a function
 of the label's own index and the zoom, never of where a range starts, so a chunk
 draws the labels a whole-range call would (a walk that drops labels relative to
-the last one drawn gives different labels per chunk: run by the review). At a
-meter change: open question. This fixes the overlap in `<daw-ruler>` today: run
+the last one drawn gives different labels per chunk: run by the review). At a meter change the new segment's first bar keeps its label (decided, maintainer, 2026-12-05) and the old segment's last label is dropped when it is under 48 px or its estimated width before it; both are known from the meter entries, so every chunk draws the same. This fixes the overlap in `<daw-ruler>` today: run
 against core's dist, labels 9.6 px apart at 400 ticks per pixel (960 ppqn, 4/4)
 and 8 px at 960.
 
@@ -168,7 +167,7 @@ apply them per meter segment as follows:
   tick, labelled by the 48 px rule; no minor tier.
 - Inside a segment every gap is 12 px or more (run by the review over numerators
   1 to 12 and 0.001 to 12 px a beat: smallest 12.08 px). A segment shorter than
-  `f` bars draws its first bar line only. At a meter change: open question.
+  `f` bars draws its first bar line only. At a meter change both ticks stay, even when the old segment's last tick is under 12 px before the new segment's first (0.9 px in 3/4 at 0.3 px a beat after a one-bar segment): two lines that close read as one, and the work bound counts one extra tick per meter entry in view.
 - `f` stops at `2^1023`; a gap still under 12 px there gives an empty ruler. The
   review had shown that restarting a 2- or 4-beat group at each bar puts bars
   6.5 px apart in 3/4 at 6.5 px a beat and 0.01 px apart in 1/4 at 0.01 px.
@@ -314,11 +313,3 @@ fields and `TimeScale`'s prop all exist there.
 - Accessibility: rendered contrast of each tier in both editors and both React
   themes, forced colours.
 - Each new guard mutation-checked (skill `mutation-testing`).
-
-## Open questions
-
-1. **At a meter change, which tick and label win?** The new segment's first bar
-   always gets a tick and, under `k` restarting per segment, a label. The old
-   segment's last tick can fall closer than 12 px before it (0.9 px in 3/4 at
-   0.3 px a beat after a one-bar segment, run by the review), and its last label
-   closer than 48 px.
