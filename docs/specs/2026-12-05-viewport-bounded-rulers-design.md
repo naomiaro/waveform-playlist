@@ -269,9 +269,13 @@ dawcore's `#c49a6c` on `#0f0f1a` is 2.71:1, under the 3:1 of WCAG 1.4.11; at
 75 %, 4.62, 6.32, 10.37, over 4.5:1 (1.4.3). 4.62 for text at 0.7rem leaves
 little margin: the PR measures the rendered pixels (skill `accessibility`).
 **Forced colours:** a canvas keeps its colours, so with `forced-colors: active`
-both editors draw every tier in the system text colour, solid (to be run:
-whether a canvas `fillStyle` of `CanvasText` resolves to the forced palette, or
-the colour must be read from a styled element).
+both editors draw every tier and the middle line in `CanvasText`, solid, and
+React's minor labels are not faded; both rulers redraw when forced colours turn
+on or off. Run in Chromium (Task 10): a canvas `fillStyle` of `CanvasText`
+resolves to the forced palette, and every tier measures 21:1; without the
+branch, dawcore's ticks kept #c49a6c on the forced white (2.57:1 major, 1.7:1
+minor). `<daw-grid>` and the waveforms keep their own colours in forced colours
+(outside this PR).
 
 ## Each editor
 
