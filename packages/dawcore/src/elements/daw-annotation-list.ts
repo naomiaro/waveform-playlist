@@ -1,7 +1,11 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import { createAnnotationLookup, ticksToBarBeat } from '@waveform-playlist/core';
+import {
+  createAnnotationLookup,
+  formatAnnotationTime,
+  ticksToBarBeat,
+} from '@waveform-playlist/core';
 import type { AnnotationData, MeterEntry } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from './daw-annotation-track';
 import type { IdsChange } from '../annotations/track-flush';
@@ -10,22 +14,6 @@ import { textToLines } from '../annotations/track-patch';
 import { isTickBasedAnnotation as isTickBased } from '@waveform-playlist/core';
 import type { DawAnnotationSelectDetail, DawTimeUpdateDetail } from '../events';
 import { editorNotDefinedYet, hostEditorOf, whenEditorDefined } from '../utils/host-editor';
-
-/**
- * m:ss.mmm for annotation timestamps (finer than the ruler's m:ss). Milliseconds
- * that round up to 1000 carry into the seconds, so 59.9996 s is `1:00.000`,
- * never `0:59.1000`. A negative, `NaN` or infinite time is 0.
- */
-function formatAnnotationTime(seconds: number): string {
-  const safe = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
-  const floor = Math.floor(safe);
-  const rounded = Math.round((safe - floor) * 1000);
-  const whole = rounded === 1000 ? floor + 1 : floor;
-  const ms = rounded === 1000 ? 0 : rounded;
-  const s = whole % 60;
-  const m = (whole - s) / 60;
-  return m + ':' + String(s).padStart(2, '0') + '.' + String(ms).padStart(3, '0');
-}
 
 /** Structural view of the host editor — only what bars-mode formatting touches. */
 interface AnnotationListHostEditor extends HTMLElement {

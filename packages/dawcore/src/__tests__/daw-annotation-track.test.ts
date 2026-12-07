@@ -586,6 +586,21 @@ describe('<daw-annotation-track>: page sets on live annotations are judged toget
     ]);
   });
 
+  it('an end at or past the clip-time limit is refused, as an overlap is (#1141)', async () => {
+    const [, , c] = els();
+    c.end = 2 ** 22;
+    expect(times()).toEqual([
+      ['a', 0, 1],
+      ['b', 1, 2],
+      ['c', 2, 3],
+    ]);
+    expect(warn).not.toHaveBeenCalled(); // refused only at the end of the task
+    await flush();
+    expect(warn.mock.calls.map((x: unknown[]) => String(x[0]))).toEqual([
+      `[dawcore] daw-annotation "c": annotation "c" has an end of ${2 ** 22}; an annotation's times must be from 0 to less than ${2 ** 22} seconds (2^22, about 48 days). The change is refused.`,
+    ]);
+  });
+
   it('two sets that each fit alone but not together: the earlier element in the document lands', async () => {
     const [a, b] = els();
     b.start = 5.5;

@@ -2,6 +2,9 @@
  * The rules a list of annotations follows (#960), shared by the annotation
  * store and by dawcore's `<daw-annotation-track>`:
  *
+ * - every time in range: `start` and `end` from 0 to less than
+ *   `CLIP_TIME_LIMIT_SECONDS` on the clip-time grid, as a clip's times are
+ *   (`isAnnotationTime`), and a tick that is given 0 or more (#1141);
  * - all tick-based or all seconds-based, never mixed. An annotation is
  *   tick-based when it has both `startTick` and `endTick`; one tick alone is
  *   seconds-based;
@@ -13,7 +16,7 @@
  * annotations an app laid end to end in decimal seconds touch.
  */
 import type { AnnotationData } from '../types/annotations';
-import { clipTimeUnits } from '../clipTime';
+import { CLIP_TIME_LIMIT_SECONDS, CLIP_TIME_LIMIT_UNITS, clipTimeUnits } from '../clipTime';
 
 type Edges = Pick<AnnotationData, 'start' | 'end' | 'startTick' | 'endTick'>;
 
@@ -51,6 +54,42 @@ function judgedEdges(a: Edges): readonly [number, number] {
   return [clipTimeUnits(a.start), clipTimeUnits(a.end)];
 }
 
+/**
+ * True for a time an annotation may have: a finite number of seconds from 0
+ * to less than `CLIP_TIME_LIMIT_SECONDS`, judged on the clip-time grid as a
+ * clip's times are (a hair below the limit that rounds to it is refused).
+ */
+export function isAnnotationTime(seconds: unknown): seconds is number {
+  return (
+    typeof seconds === 'number' &&
+    Number.isFinite(seconds) &&
+    seconds >= 0 &&
+    clipTimeUnits(seconds) < CLIP_TIME_LIMIT_UNITS
+  );
+}
+
+/** Which time of an annotation is out of range. */
+export type AnnotationTimeField = 'start' | 'end' | 'startTick' | 'endTick';
+
+/** A finite number of seconds that `isAnnotationTime` refuses. */
+function secondsOutOfRange(value: unknown): boolean {
+  return typeof value === 'number' && Number.isFinite(value) && !isAnnotationTime(value);
+}
+
+/**
+ * The first time of `a` out of range: seconds by `isAnnotationTime`, a given
+ * tick below 0. A value that is not a finite number is not judged here: the
+ * store's shape check refuses it with its own `TypeError`, as core's
+ * `clipTimeOverLimit` leaves such a value to the clip checks.
+ */
+function outOfRange(a: Edges): AnnotationTimeField | null {
+  if (secondsOutOfRange(a.start)) return 'start';
+  if (secondsOutOfRange(a.end)) return 'end';
+  if (a.startTick != null && a.startTick < 0) return 'startTick';
+  if (a.endTick != null && a.endTick < 0) return 'endTick';
+  return null;
+}
+
 function endsBeforeStart(a: Edges): boolean {
   const [start, end] = judgedEdges(a);
   return end < start;
@@ -65,19 +104,22 @@ function overlap(a: Edges, b: Edges): boolean {
 
 /** The first rule an annotation breaks, with the annotation it breaks it against. */
 export type AnnotationProblem =
+  | { rule: 'outOfRange'; annotation: AnnotationData; field: AnnotationTimeField }
   | { rule: 'endsBeforeStart'; annotation: AnnotationData }
   | { rule: 'mixed'; annotation: AnnotationData; other: AnnotationData }
   | { rule: 'overlap'; annotation: AnnotationData; other: AnnotationData };
 
 /**
  * The rule `candidate` would break if added to `held` (a list that follows
- * the rules), or null. Mixed is reported before an overlap: annotations of
- * two kinds are not compared.
+ * the rules), or null. A time out of range is reported first, and mixed
+ * before an overlap: annotations of two kinds are not compared.
  */
 export function annotationEntryProblem(
   held: readonly AnnotationData[],
   candidate: AnnotationData
 ): AnnotationProblem | null {
+  const field = outOfRange(candidate);
+  if (field) return { rule: 'outOfRange', annotation: candidate, field };
   if (endsBeforeStart(candidate)) return { rule: 'endsBeforeStart', annotation: candidate };
   const first = held[0];
   if (first && isTickBasedAnnotation(first) !== isTickBasedAnnotation(candidate)) {
@@ -97,6 +139,8 @@ export function annotationListProblem(list: readonly AnnotationData[]): Annotati
   let latest: AnnotationData | undefined;
   const first = list[0];
   for (const annotation of list) {
+    const field = outOfRange(annotation);
+    if (field) return { rule: 'outOfRange', annotation, field };
     if (endsBeforeStart(annotation)) return { rule: 'endsBeforeStart', annotation };
     if (isTickBasedAnnotation(first) !== isTickBasedAnnotation(annotation)) {
       return { rule: 'mixed', annotation, other: first };
@@ -118,6 +162,7 @@ function span(a: AnnotationData): string {
 /** The sentence for a problem: which annotations, their times, and the rule. */
 export function annotationProblemMessage(problem: AnnotationProblem): string {
   const { annotation } = problem;
+  if (problem.rule === 'outOfRange') return outOfRangeMessage(annotation, problem.field);
   if (problem.rule === 'endsBeforeStart') {
     return `annotation "${annotation.id}" ends before it starts (${span(annotation)}).`;
   }
@@ -132,6 +177,27 @@ export function annotationProblemMessage(problem: AnnotationProblem): string {
   return (
     `annotations "${other.id}" (${span(other)}) and "${annotation.id}" (${span(annotation)}) ` +
     'overlap; annotations may touch but not overlap.'
+  );
+}
+
+const FIELD_NAMES: Record<AnnotationTimeField, string> = {
+  start: 'a start',
+  end: 'an end',
+  startTick: 'a startTick',
+  endTick: 'an endTick',
+};
+
+function outOfRangeMessage(annotation: AnnotationData, field: AnnotationTimeField): string {
+  const value = annotation[field] as number;
+  const named = `annotation "${annotation.id}" has ${FIELD_NAMES[field]} of ${String(value)}`;
+  if (field === 'startTick' || field === 'endTick') return `${named}; ticks must be 0 or more.`;
+  const onTheGrid =
+    value < CLIP_TIME_LIMIT_SECONDS && value >= 0
+      ? `, which is ${CLIP_TIME_LIMIT_SECONDS} on the clip-time grid`
+      : '';
+  return (
+    `${named}${onTheGrid}; an annotation's times must be from 0 to less than ` +
+    `${CLIP_TIME_LIMIT_SECONDS} seconds (2^22, about 48 days).`
   );
 }
 

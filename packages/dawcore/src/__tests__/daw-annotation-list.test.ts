@@ -512,6 +512,17 @@ describe('<daw-annotation-list>', () => {
     expect(times[2].textContent).not.toContain('.1000');
   });
 
+  it('prints h:mm:ss.mmm from an hour, with hours that keep counting (#1141)', async () => {
+    track.insertAdjacentHTML(
+      'beforeend',
+      '<daw-annotation id="h" start="3725.25" end="4194303.5">Long</daw-annotation>'
+    );
+    await flush();
+    await list.updateComplete;
+    const times = list.shadowRoot!.querySelectorAll('.annotation-row-times');
+    expect(times[times.length - 1].textContent).toContain('1:02:05.250 – 1165:05:03.500');
+  });
+
   describe('time-display="bars"', () => {
     it("time-display absent renders today's m:ss.mmm format (no change)", () => {
       const times = list.shadowRoot!.querySelectorAll('.annotation-row-times');

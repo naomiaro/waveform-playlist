@@ -33,9 +33,11 @@ export {
   annotationEntryProblem,
   annotationProblemMessage,
   changedTickBasedAnnotation,
+  isAnnotationTime,
 } from './annotations/listRules';
-export type { AnnotationProblem } from './annotations/listRules';
+export type { AnnotationProblem, AnnotationTimeField } from './annotations/listRules';
 export * from './annotations/bounds';
+export * from './annotations/formatTime';
 export * from './annotations/lookup';
 export * from './panStage';
 export * from './panLaw';
