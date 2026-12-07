@@ -302,6 +302,20 @@ engine.zoomOut(): void;
 engine.setZoomLevel(samplesPerPixel: number): void;
 ```
 
+### Tempo
+
+```typescript
+// bpm: a finite number above 0 (core's isValidTempo). Any other value throws before
+// anything changes, also on a disposed engine: a TypeError for a value that is not a
+// finite number, a RangeError for 0 or less. atTick, when given (not undefined or
+// null), is where the tempo starts on an adapter with a tempo map: a finite tick of
+// 0 or more, else it throws the same way. A tempo that would move a clip with a
+// startTick to 2^22 s or past it throws a RangeError (not checked for a tempo at a
+// tick on an adapter that has ticksToSeconds and no previewTempo). An adapter whose
+// setTempo returns false refuses the change and nothing changes. Not an undo step.
+engine.setTempo(bpm: number, atTick?: number): void;
+```
+
 ### Volume
 
 ```typescript
@@ -700,7 +714,7 @@ A `setTempo` places every clip that has a tick on the tick grid of the engine it
 
 A different tempo is not converted. A tick is the musical position, so an engine built at another tempo than the one the ticks were made under has clips whose `start` and `startTick` disagree until the next `setTempo`, which moves `start` to follow the tick. Clips added under the new engine get their ticks at its tempo and keep their place at that `setTempo`, while the older ones move.
 
-The new engine sends the tracks it finds to its adapter once, in its constructor, with their mix. If that call throws, the constructor throws and the engine is no longer attached to the arrangement. After `dispose()`, the engine's track, clip, mixer, recording and history methods still change the arrangement, but call no adapter and emit no `statechange`, and `setTempo()` does nothing. Selection, loop, zoom, the playback position and the master volume belong to the engine and start from their defaults in the new one.
+The new engine sends the tracks it finds to its adapter once, in its constructor, with their mix. If that call throws, the constructor throws and the engine is no longer attached to the arrangement. After `dispose()`, the engine's track, clip, mixer, recording and history methods still change the arrangement, but call no adapter and emit no `statechange`, and `setTempo()` changes nothing (a `bpm` or an `atTick` that cannot be played still throws). Selection, loop, zoom, the playback position and the master volume belong to the engine and start from their defaults in the new one.
 
 An arrangement plays through one engine at a time. Building a second engine on an arrangement whose first engine has not been disposed logs a console warning. Two engines alive on one arrangement is unsupported, in particular with different `ppqn`: the second engine's time base replaces the first's, so ticks the first engine gives later are computed with the second engine's. The `arrangement` option accepts only an object made by `createArrangement()`; anything else throws. `isArrangement(value)` (exported) tells whether a value is one, the way the engine checks it. The engine recognises an arrangement by a versioned `Symbol.for` key, not by `instanceof`, so one made by another installed copy of `@waveform-playlist/engine` (an app and a library that pin different versions) is accepted when both copies use the same key version. The keys are `@waveform-playlist/engine/arrangement/time-base/v4` and `@waveform-playlist/engine/arrangement/attach-decode/v4` (v1 until the mixer became undoable, v2 until `addTrack` took an `index`, v3 until `addTrack` became no undo step by default and `addClip` was added): an engine and an arrangement from copies on either side of such a change refuse each other.
 

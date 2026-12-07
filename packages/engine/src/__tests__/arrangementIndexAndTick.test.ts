@@ -1,7 +1,8 @@
 /**
- * `reorderTrack` takes an integer index, and `setTempo` an `atTick` that is a
- * tick (#934, after the number rule of #985): anything else throws before
- * anything changes. An out-of-range INTEGER index is clamped, on purpose.
+ * `reorderTrack` takes an integer index, and `setTempo` a `bpm` it can play
+ * (core's `isValidTempo`, #1027) and an `atTick` that is a tick (#934, after
+ * the number rule of #985): anything else throws before anything changes.
+ * An out-of-range INTEGER index is clamped, on purpose.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTrack } from '@waveform-playlist/core';
@@ -162,10 +163,81 @@ describe('setTempo takes an atTick that is a tick', () => {
     expect(engine.getState().bpm).toBe(120);
   });
 
-  it('an invalid bpm still warns and returns before the tick is looked at', () => {
+  it('the bpm is checked before the tick: a bad pair names the bpm', () => {
     const { engine, tempoCalls } = setup();
-    expect(() => engine.setTempo(NaN, NaN)).not.toThrow();
+    expect(() => engine.setTempo(NaN, NaN)).toThrow(/^\[waveform-playlist\] setTempo: bpm /);
     expect(tempoCalls()).toEqual([]);
     engine.dispose();
+  });
+});
+
+describe('setTempo throws for a bpm that cannot be played (#1027)', () => {
+  const setup = () => {
+    const adapter = recordingAdapter({ setTempoResult: 'void' });
+    const engine = new EditorEngine({ adapter });
+    engine.setTracks([track('A')] as never);
+    adapter.reset();
+    const onState = vi.fn();
+    engine.on('statechange', onState);
+    const tempoCalls = () => adapter.rawCalls.filter((c) => c.method === 'setTempo');
+    return { engine, adapter, onState, tempoCalls };
+  };
+
+  it.each([
+    ['NaN', NaN, TypeError],
+    ['Infinity', Infinity, TypeError],
+    ['-Infinity', -Infinity, TypeError],
+    ['a numeric string', '140', TypeError],
+    ['undefined', undefined, TypeError],
+    ['null', null, TypeError],
+    ['0', 0, RangeError],
+    ['-0', -0, RangeError],
+    ['a negative bpm', -90, RangeError],
+  ] as Array<[string, unknown, ErrorConstructor]>)(
+    '%s throws and changes nothing',
+    (_label, value, errorClass) => {
+      const { engine, adapter, onState, tempoCalls } = setup();
+      const tracks = engine.getState().tracks;
+      const version = engine.getState().tracksVersion;
+      expect(() => engine.setTempo(value as number)).toThrow(errorClass);
+      expect(() => engine.setTempo(value as number, 960)).toThrow(
+        /^\[waveform-playlist\] setTempo: bpm must be /
+      );
+      expect(engine.getState().bpm).toBe(120);
+      expect(engine.getState().tracks).toBe(tracks);
+      expect(engine.getState().tracksVersion).toBe(version);
+      expect(engine.canUndo).toBe(false);
+      expect(tempoCalls()).toEqual([]);
+      expect(adapter.rawCalls).toEqual([]);
+      expect(onState).not.toHaveBeenCalled();
+      engine.dispose();
+    }
+  );
+
+  it('a disposed engine throws for a bad bpm too, as for a bad atTick', () => {
+    const { engine, tempoCalls } = setup();
+    engine.dispose();
+    expect(() => engine.setTempo(0)).toThrow(RangeError);
+    expect(() => engine.setTempo(NaN)).toThrow(TypeError);
+    expect(tempoCalls()).toEqual([]);
+  });
+
+  it('a bpm above 0 still applies, a fraction included', () => {
+    const { engine, tempoCalls } = setup();
+    engine.setTempo(0.5);
+    engine.setTempo(97.25);
+    expect(tempoCalls().map((c) => c.args)).toEqual([
+      [0.5, undefined],
+      [97.25, undefined],
+    ]);
+    expect(engine.getState().bpm).toBe(97.25);
+    engine.dispose();
+  });
+
+  it('the constructor refuses the same values with the same classes', () => {
+    expect(() => new EditorEngine({ bpm: 0 })).toThrow(RangeError);
+    expect(() => new EditorEngine({ bpm: NaN })).toThrow(TypeError);
+    expect(() => new EditorEngine({ bpm: '140' as unknown as number })).toThrow(TypeError);
+    expect(() => new EditorEngine({ bpm: 0 })).toThrow(/^\[waveform-playlist\] EditorEngine: bpm /);
   });
 });
