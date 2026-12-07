@@ -3,6 +3,7 @@ import {
   snapSample,
   snapsInTicks,
   snapTick,
+  snapTickLine,
   type MeterEntry,
   type SampleSnapGrid,
   type SnapTo,
@@ -51,7 +52,9 @@ export function snapSecondsAt(host: SnapHost, seconds: number, tick?: number): n
   if (!isSnapping(host)) return seconds;
   if (snapsInTicks(host.snapTo, host.scaleMode)) {
     const at = tick ?? host._secondsToTicks(seconds);
-    return host._ticksToSeconds(snapTick(at, host.snapTo, tickGrid(host)));
+    const line = snapTickLine(at, host.snapTo, tickGrid(host));
+    // No grid: the time itself, not a round trip through the page's tempo.
+    return line === null ? seconds : host._ticksToSeconds(line);
   }
   const rate = host.effectiveSampleRate;
   return snapSample(seconds * rate, host.snapTo, sampleGrid(host)) / rate;

@@ -70,6 +70,20 @@ describe('snapSecondsAt', () => {
     expect(Object.is(snapSecondsAt(host({ snapTo: '1/16', ...rounding }), input), line)).toBe(true);
   });
 
+  it('leaves the time exactly where there is no grid, under rounding tempo callbacks', () => {
+    const perSecond = (126 * 960) / 60;
+    const noGrid = host({
+      snapTo: 'beat',
+      _meterEntries: [{ tick: 0, numerator: 4, denominator: 0 }],
+      _secondsToTicks: (seconds) => Math.round(seconds * perSecond),
+      _ticksToSeconds: (ticks) => ticks / perSecond,
+    });
+    expect(Object.is(snapSecondsAt(noGrid, 0.12345), 0.12345)).toBe(true);
+    expect(
+      Object.is(snapSecondsAt({ ...noGrid, scaleMode: 'beats', snapTo: 'smart' }, 0.12345), 0.12345)
+    ).toBe(true);
+  });
+
   it('leaves the time for off and an unknown value', () => {
     expect(snapSecondsAt(host(), 1.234)).toBe(1.234);
     expect(snapSecondsAt(host({ snapTo: 'nope' as never }), 1.234)).toBe(1.234);

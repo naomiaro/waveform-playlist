@@ -3,6 +3,7 @@ import {
   snapSampleToStep,
   snapSampleToBeats,
   snapTick,
+  snapTickLine,
   snapSample,
   constantTempo,
   type SampleSnapGrid,
@@ -303,6 +304,30 @@ describe('snapTick', () => {
       }
     }
     expect(checked).toBe(2 * 6 * 11 * 200);
+  });
+});
+
+describe('snapTickLine', () => {
+  const grid = (ticksPerPixel: number, meterEntries: MeterEntry[] = []) => ({
+    meterEntries,
+    ppqn: 960,
+    ticksPerPixel,
+  });
+
+  it('is the line, also a line equal to the tick', () => {
+    expect(snapTickLine(1234, 'beat', grid(1))).toBe(960);
+    expect(snapTickLine(960, 'beat', grid(1))).toBe(960);
+    expect(snapTickLine(44, 'smart', grid(0.96))).toBe(30);
+  });
+
+  it('is null where there is no grid', () => {
+    const zero: MeterEntry[] = [{ tick: 0, numerator: 4, denominator: 0 }];
+    expect(snapTickLine(1234, 'off', grid(1))).toBeNull();
+    expect(snapTickLine(1234, 'second', grid(1))).toBeNull();
+    expect(snapTickLine(1234, 'nope' as SnapTo, grid(1))).toBeNull();
+    expect(snapTickLine(1234, 'smart', grid(NaN))).toBeNull();
+    expect(snapTickLine(1234, 'beat', grid(1, zero))).toBeNull();
+    expect(snapTickLine(1234, 'smart', grid(1, zero))).toBeNull();
   });
 });
 

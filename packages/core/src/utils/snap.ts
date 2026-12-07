@@ -135,8 +135,9 @@ function nearer(tick: number, previous: number, next: number): number {
  * The tick of the beats ruler nearest to `tick`, at the step that ruler draws
  * at `ticksPerPixel` in the meter segment holding `tick` (`beatRulerSteps`).
  * A step within a bar restarts at each bar line; a step of whole bars counts
- * from the segment's first bar, as the ruler draws them. Unchanged when the
- * ruler draws no step there.
+ * from the segment's first bar, as the ruler draws them. `null` when the
+ * ruler draws no step there (or the zoom or ppqn is not a finite number
+ * above 0, or no meter segment holds `tick`).
  */
 function snapTickToBeatRuler(tick: number, grid: TickSnapGrid): number | null {
   const { ppqn, ticksPerPixel } = grid;
@@ -168,16 +169,18 @@ function snapTickToBeatRuler(tick: number, grid: TickSnapGrid): number | null {
  * unchanged comes back exactly as given.
  */
 export function snapTick(tick: number, snapTo: SnapTo, grid: TickSnapGrid): number {
-  return snappedTick(tick, snapTo, grid) ?? tick;
+  return snapTickLine(tick, snapTo, grid) ?? tick;
 }
 
 /**
- * `snapTick`'s line, or `null` where there is no grid to snap to: a value
- * that does not snap in ticks, no ruler step, or a meter or ppqn that gives
- * no grid (a denominator of 0). A line equal to `tick` is a line, not `null`,
- * so a caller can tell "left" from "landed where it was".
+ * The line `snapTick` snaps a tick to, or `null` where there is no grid: a
+ * value that does not snap in ticks (`'off'`, a time value, a value that is
+ * not a `SnapTo`), a zoom at which the beats ruler draws no step, or a meter
+ * or ppqn that gives no grid (a denominator of 0). A line equal to `tick` is
+ * a line, not `null`, so a caller that holds a time can keep it exactly where
+ * there is no grid and still convert a line back. A line at zero is `+0`.
  */
-function snappedTick(tick: number, snapTo: SnapTo, grid: TickSnapGrid): number | null {
+export function snapTickLine(tick: number, snapTo: SnapTo, grid: TickSnapGrid): number | null {
   let snapped: number;
   if (snapTo === 'smart') {
     const line = snapTickToBeatRuler(tick, grid);
@@ -216,7 +219,7 @@ export function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid)
   const { tempo } = grid;
   if (!tempo) return sample;
   const tick = tempo.secondsToTicks(sample / sampleRate);
-  const snapped = snappedTick(tick, snapTo, {
+  const snapped = snapTickLine(tick, snapTo, {
     meterEntries: tempo.meterEntries,
     ppqn: tempo.ppqn,
     ticksPerPixel: grid.ticksPerPixel ?? NaN,

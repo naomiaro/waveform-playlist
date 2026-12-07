@@ -4340,6 +4340,16 @@ interface TickSnapGrid {
 function snapTick(tick: number, snapTo: SnapTo, grid: TickSnapGrid): number;
 
 /**
+ * The line `snapTick` snaps a tick to, or `null` where there is no grid: a
+ * value that does not snap in ticks (`'off'`, a time value, a value that is
+ * not a `SnapTo`), a zoom at which the beats ruler draws no step, or a meter
+ * or ppqn that gives no grid (a denominator of 0). A line equal to `tick` is
+ * a line, not `null`, so a caller that holds a time can keep it exactly where
+ * there is no grid and still convert a line back. A line at zero is `+0`.
+ */
+function snapTickLine(tick: number, snapTo: SnapTo, grid: TickSnapGrid): number | null;
+
+/**
  * Snap a position in samples with any `SnapTo` value. Time values go to their
  * step through the tick index (`snapSampleToStep`), `'sample'` to the nearest
  * whole sample, `'smart'` in time mode to the time ruler's smallest drawn step.
