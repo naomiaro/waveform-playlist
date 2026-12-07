@@ -327,6 +327,7 @@ describe('<daw-editor> reorderTrack input hardening (#612)', () => {
   it('a whole index moves the track; one past either end goes to that end', async () => {
     const editor = await makeEditor(3);
     const [elA, elB, elC] = [...editor.querySelectorAll('daw-track')] as DawTrackElement[];
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     editor.reorderTrack(elC.trackId, 0);
     expect(order(editor)).toEqual([elC.trackId, elA.trackId, elB.trackId]);
@@ -334,6 +335,8 @@ describe('<daw-editor> reorderTrack input hardening (#612)', () => {
     expect(order(editor)).toEqual([elA.trackId, elB.trackId, elC.trackId]);
     editor.reorderTrack(elC.trackId, -5);
     expect(order(editor)).toEqual([elC.trackId, elA.trackId, elB.trackId]);
+    expect(warnSpy).not.toHaveBeenCalled();
+    warnSpy.mockRestore();
 
     editor.remove();
   });
