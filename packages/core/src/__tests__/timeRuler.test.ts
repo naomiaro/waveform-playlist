@@ -118,6 +118,27 @@ describe('formatRulerTime', () => {
     expect(text).not.toContain('e');
   });
 
+  it('prints the digits of the double itself where seconds × 10^digits passes the safe integers', () => {
+    expect(formatRulerTime(1.5, 16)).toBe('0:01.5000000000000000');
+    expect(formatRulerTime(10.5, 15)).toBe('0:10.500000000000000');
+    expect(formatRulerTime(1e12 + 0.5, 4)).toBe('277777777:46:40.5000');
+    // 0.1 is 0.1000000000000000055511151231257827… as a double.
+    expect(formatRulerTime(0.1, 20)).toBe('0:00.10000000000000000555');
+    // 2^53 + 2 seconds: whole seconds exact, as BigInt hours, minutes and seconds.
+    expect(formatRulerTime(2 ** 53 + 2, 0)).toBe('2501999792983:36:34');
+    // Rounded half up from the exact value: …0055511… at 18 digits ends in 6.
+    expect(formatRulerTime(0.1, 18)).toBe('0:00.100000000000000006');
+    expect(formatRulerTime(Number.MIN_VALUE, 20)).toBe('0:00.00000000000000000000');
+  });
+
+  it('prints the exact minutes and seconds of a huge time', () => {
+    // 1e300 as a double is an integer; its hours, minutes and seconds are its own.
+    const exact = BigInt(1e300);
+    const expected = `${exact / 3600n}:${String((exact % 3600n) / 60n).padStart(2, '0')}:${String(exact % 60n).padStart(2, '0')}`;
+    expect(formatRulerTime(1e300, 0)).toBe(expected);
+    expect(formatRulerTime(1e300, 2)).toBe(`${expected}.00`);
+  });
+
   it('is empty for seconds that are not a finite number of 0 or more', () => {
     expect(formatRulerTime(Infinity, 0)).toBe('');
     expect(formatRulerTime(-Infinity, 0)).toBe('');

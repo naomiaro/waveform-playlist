@@ -3990,10 +3990,14 @@ interface TimeTickParams {
 
 /**
  * The tick steps for a zoom of `pixelsPerSecond` (`sampleRate / samplesPerPixel`)
- * at `sampleRate`. Every minorMinor step is 22 px or more on screen and one
- * whole sample or more: zoomed in past the row whose minorMinor is the last of
- * one sample or more, that row is kept, so every tick is a sample a clip can
- * start at (at 48000 Hz the finest step is 1/20000 s, 2.4 samples). Null unless
+ * at `sampleRate`. Every minorMinor step is 22 px or more long at the zoom and
+ * one whole sample or more: zoomed in past the row whose minorMinor is the last
+ * of one sample or more, that row is kept, so every tick is a sample a clip can
+ * start at (at 48000 Hz the finest step is 1/20000 s, 2.4 samples). Ticks are
+ * drawn on whole samples, so two drawn ticks can be up to one sample closer
+ * than the step: where that step is not a whole number of samples and one
+ * sample is several pixels wide, a drawn gap can be under 22 px (at 192 kHz
+ * the 10 µs step is 1.92 samples, and its ticks fall 1 or 2 samples apart). Null unless
  * `pixelsPerSecond` and `sampleRate` are finite numbers above 0.
  */
 function timeRulerSteps(pixelsPerSecond: number, sampleRate: number): TimeRulerSteps | null;
@@ -4001,8 +4005,11 @@ function timeRulerSteps(pixelsPerSecond: number, sampleRate: number): TimeRulerS
 /**
  * A ruler label: `m:ss` below an hour, `h:mm:ss` from an hour (hours keep counting
  * past a day), with `.` and `digits` decimals when `digits` is above 0. The time
- * is rounded to `digits` decimals first. Returns `''` when `seconds` is not a
- * finite number of 0 or more, or `digits` is not a whole number from 0 to 20.
+ * is rounded to `digits` decimals first: `Math.round(seconds × 10^digits)` while
+ * that product is a safe integer, and beyond it the double's exact value
+ * rounded half up, so every digit printed is the double's own (`(1.5, 16)` is
+ * `0:01.5000000000000000`). Returns `''` when `seconds` is not a finite number
+ * of 0 or more, or `digits` is not a whole number from 0 to 20.
  */
 function formatRulerTime(seconds: number, digits: number): string;
 
@@ -4126,7 +4133,8 @@ function snapSampleToStep(samplePos: number, step: RulerStep, sampleRate: number
  * `meterEntries` (the meter parameters `snapTickToGrid` takes: one entry
  * `[{ tick: 0, numerator, denominator }]` for a constant meter): the position
  * goes to ticks, is snapped within its bar, and goes back to samples.
- * `ppqn` defaults to the transport's (`PPQN`, 192). `snapTo: 'off'` returns
+ * `ppqn` defaults to `PPQN` (192), the PPQN of the React editor's beats mode
+ * (its ruler and its built-in snap). `snapTo: 'off'` returns
  * `samplePos`, and so does a `bpm`, `sampleRate` or `ppqn` that is not a finite
  * number above 0, or `meterEntries` that is not an array. A zero result is
  * `+0`, never `-0`.

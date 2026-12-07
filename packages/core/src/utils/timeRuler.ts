@@ -143,10 +143,14 @@ function dayRulerSteps(pixelsPerSecond: number, sampleRate: number): TimeRulerSt
 
 /**
  * The tick steps for a zoom of `pixelsPerSecond` (`sampleRate / samplesPerPixel`)
- * at `sampleRate`. Every minorMinor step is 22 px or more on screen and one
- * whole sample or more: zoomed in past the row whose minorMinor is the last of
- * one sample or more, that row is kept, so every tick is a sample a clip can
- * start at (at 48000 Hz the finest step is 1/20000 s, 2.4 samples). Null unless
+ * at `sampleRate`. Every minorMinor step is 22 px or more long at the zoom and
+ * one whole sample or more: zoomed in past the row whose minorMinor is the last
+ * of one sample or more, that row is kept, so every tick is a sample a clip can
+ * start at (at 48000 Hz the finest step is 1/20000 s, 2.4 samples). Ticks are
+ * drawn on whole samples, so two drawn ticks can be up to one sample closer
+ * than the step: where that step is not a whole number of samples and one
+ * sample is several pixels wide, a drawn gap can be under 22 px (at 192 kHz
+ * the 10 µs step is 1.92 samples, and its ticks fall 1 or 2 samples apart). Null unless
  * `pixelsPerSecond` and `sampleRate` are finite numbers above 0.
  */
 export function timeRulerSteps(pixelsPerSecond: number, sampleRate: number): TimeRulerSteps | null {
@@ -164,15 +168,48 @@ export function timeRulerSteps(pixelsPerSecond: number, sampleRate: number): Tim
   };
 }
 
-function pad2(value: number): string {
+function pad2(value: number | bigint): string {
   return value < 10 ? `0${value}` : String(value);
+}
+
+/**
+ * `seconds × 10^digits` rounded to a whole number, half up, from the double's
+ * exact value: the double is `mantissa × 2^exponent`, so the product is exact in
+ * BigInt. Used where the product is past `Number.MAX_SAFE_INTEGER`, where a
+ * double product has lost the units; `seconds` is then above 1e-5 (digits are
+ * 20 at most), a normal double with the implicit leading 1.
+ */
+function exactUnits(seconds: number, digits: number): bigint {
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, seconds);
+  const bits = view.getBigUint64(0);
+  const mantissa = (bits & ((1n << 52n) - 1n)) | (1n << 52n);
+  const exponent = Number((bits >> 52n) & 0x7ffn) - 1075;
+  const scaled = mantissa * 10n ** BigInt(digits);
+  if (exponent >= 0) return scaled << BigInt(exponent);
+  const divisor = 1n << BigInt(-exponent);
+  return (2n * scaled + divisor) / (2n * divisor);
+}
+
+/** The label of `units` (seconds × 10^digits) past the safe integers, in BigInt. */
+function formatUnits(units: bigint, digits: number): string {
+  const scale = 10n ** BigInt(digits);
+  const whole = units / scale;
+  const fraction = digits > 0 ? `.${String(units % scale).padStart(digits, '0')}` : '';
+  const secs = pad2(whole % 60n);
+  if (whole < BigInt(SECONDS_PER_HOUR)) return `${whole / 60n}:${secs}${fraction}`;
+  const minutes = pad2((whole % BigInt(SECONDS_PER_HOUR)) / 60n);
+  return `${whole / BigInt(SECONDS_PER_HOUR)}:${minutes}:${secs}${fraction}`;
 }
 
 /**
  * A ruler label: `m:ss` below an hour, `h:mm:ss` from an hour (hours keep counting
  * past a day), with `.` and `digits` decimals when `digits` is above 0. The time
- * is rounded to `digits` decimals first. Returns `''` when `seconds` is not a
- * finite number of 0 or more, or `digits` is not a whole number from 0 to 20.
+ * is rounded to `digits` decimals first: `Math.round(seconds × 10^digits)` while
+ * that product is a safe integer, and beyond it the double's exact value
+ * rounded half up, so every digit printed is the double's own (`(1.5, 16)` is
+ * `0:01.5000000000000000`). Returns `''` when `seconds` is not a finite number
+ * of 0 or more, or `digits` is not a whole number from 0 to 20.
  */
 export function formatRulerTime(seconds: number, digits: number): string {
   if (
@@ -186,13 +223,7 @@ export function formatRulerTime(seconds: number, digits: number): string {
   }
   const scale = 10 ** digits;
   const units = Math.round(seconds * scale);
-  if (units > Number.MAX_SAFE_INTEGER) {
-    // Hours as the exact integer of the double; minutes and seconds are approximate here.
-    const hours = BigInt(Math.floor(seconds / SECONDS_PER_HOUR)).toString();
-    const rest = seconds % SECONDS_PER_HOUR;
-    const fraction = digits > 0 ? `.${'0'.repeat(digits)}` : '';
-    return `${hours}:${pad2(Math.floor(rest / 60))}:${pad2(Math.floor(rest % 60))}${fraction}`;
-  }
+  if (units > Number.MAX_SAFE_INTEGER) return formatUnits(exactUnits(seconds, digits), digits);
   const fractionUnits = units % scale;
   const whole = (units - fractionUnits) / scale;
   const fraction = digits > 0 ? `.${String(fractionUnits).padStart(digits, '0')}` : '';

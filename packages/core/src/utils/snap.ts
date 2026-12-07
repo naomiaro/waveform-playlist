@@ -33,7 +33,8 @@ export function snapSampleToStep(samplePos: number, step: RulerStep, sampleRate:
  * `meterEntries` (the meter parameters `snapTickToGrid` takes: one entry
  * `[{ tick: 0, numerator, denominator }]` for a constant meter): the position
  * goes to ticks, is snapped within its bar, and goes back to samples.
- * `ppqn` defaults to the transport's (`PPQN`, 192). `snapTo: 'off'` returns
+ * `ppqn` defaults to `PPQN` (192), the PPQN of the React editor's beats mode
+ * (its ruler and its built-in snap). `snapTo: 'off'` returns
  * `samplePos`, and so does a `bpm`, `sampleRate` or `ppqn` that is not a finite
  * number above 0, or `meterEntries` that is not an array. A zero result is
  * `+0`, never `-0`.

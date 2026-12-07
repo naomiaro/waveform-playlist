@@ -37,7 +37,11 @@ function timed<T>(run: () => T): { result: T; ms: number } {
   return { result, ms: performance.now() - started };
 }
 
-/** The default pixel rule, counting its calls: one per tick visited. */
+/**
+ * The default pixel rule, counting its calls: one per tick a segment visits,
+ * and two more per segment that has a next one (`droppedLabelN` measures the
+ * gap from its last drawn label to the next segment's first bar).
+ */
 function countingPixelOf(ticksPerPixel: number) {
   let calls = 0;
   return {
@@ -49,9 +53,13 @@ function countingPixelOf(ticksPerPixel: number) {
   };
 }
 
-/** The spec's work bound for a range of `width` pixels: `w / 12 + 2`, plus one per meter entry in view. */
+/**
+ * The work bound in pixel-rule calls for a range of `width` pixels: the spec's
+ * `w / 12 + 2` ticks, plus up to three calls per meter entry in view (a tick at
+ * its segment's start and the two calls of the drop check).
+ */
 function workBound(width: number, entriesInView: number): number {
-  return width / 12 + 2 + entriesInView;
+  return width / 12 + 2 + 3 * entriesInView;
 }
 
 /** `count` values from `from` to `to`, evenly spaced on a log scale. */
