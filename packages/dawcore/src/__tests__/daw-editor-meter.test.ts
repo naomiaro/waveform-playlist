@@ -270,4 +270,313 @@ describe("the adapter's ppqn", () => {
     expect(editor.timeSignature).toEqual([7, 8]);
     expect(warn).not.toHaveBeenCalled();
   });
+
+  it('is ignored when it is not a number by core’s rule (the string "480"): the editor keeps its ppqn and the meter', async () => {
+    const warn = silence();
+    const adapter = makeFakeAdapter().adapter;
+    (adapter as { ppqn: unknown }).ppqn = '480';
+    const editor = await mountEditor({
+      adapter,
+      before: (e) => {
+        stubPeakPipeline(e);
+        Object.assign(e, { timeSignature: [7, 8], meterEntries: SEVEN_EIGHT_AT_BAR_2 });
+      },
+    });
+    mounted.push(editor);
+    await settle(editor);
+    const meterEditor = editor as unknown as MeterEditor;
+    expect(meterEditor.ppqn).toBe(960);
+    expect(enginePpqn(meterEditor)).toBe(960);
+    expect(meterEditor.meterEntries).toEqual(SEVEN_EIGHT_AT_BAR_2);
+    expect(meterEditor.timeSignature).toEqual([7, 8]);
+    const dawcore = texts(warn).filter((text) => text.startsWith('[dawcore]'));
+    expect(dawcore).toEqual([
+      "[dawcore] the adapter's ppqn 480 is not a whole number from 1 to 2^53 - 1; <daw-editor> keeps 960",
+    ]);
+  });
+});
+
+describe('a ppqn set once the engine is built (#1146)', () => {
+  async function mountBuilt(ppqn: number) {
+    const adapter = makeFakeAdapter().adapter;
+    adapter.ppqn = ppqn;
+    const editor = await mountEditor({ adapter, before: stubPeakPipeline });
+    mounted.push(editor);
+    await settle(editor);
+    return editor as unknown as MeterEditor;
+  }
+
+  const enginePpqn = (editor: MeterEditor) =>
+    (editor as unknown as { _engine: { getState(): { ppqn: number } } })._engine.getState().ppqn;
+
+  it('is refused with a warning: the editor keeps the engine’s ppqn', async () => {
+    const editor = await mountBuilt(192);
+    const warn = silence();
+    editor.ppqn = 960;
+    expect(editor.ppqn).toBe(192);
+    expect(enginePpqn(editor)).toBe(192);
+    expect(texts(warn)).toEqual([
+      '[dawcore] daw-editor: ppqn 960 ignored: the engine was built with ppqn 192 and keeps it',
+    ]);
+  });
+
+  it('refuses the attribute the same way, and the attribute keeps the page’s text', async () => {
+    const editor = await mountBuilt(192);
+    const warn = silence();
+    editor.setAttribute('ppqn', '480');
+    await editor.updateComplete;
+    expect(editor.ppqn).toBe(192);
+    expect(enginePpqn(editor)).toBe(192);
+    expect(editor.getAttribute('ppqn')).toBe('480');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(texts(warn)[0]).toMatch(/^\[dawcore\] daw-editor: ppqn 480 ignored: /);
+  });
+
+  it('refuses a removed attribute, which asks for 960', async () => {
+    const editor = await mountBuilt(192);
+    editor.setAttribute('ppqn', '192');
+    await editor.updateComplete;
+    const warn = silence();
+    editor.removeAttribute('ppqn');
+    await editor.updateComplete;
+    expect(editor.ppqn).toBe(192);
+    expect(texts(warn)).toEqual([
+      '[dawcore] daw-editor: ppqn 960 ignored: the engine was built with ppqn 192 and keeps it',
+    ]);
+  });
+
+  it('takes a set of the ppqn it already has, without a warning', async () => {
+    const editor = await mountBuilt(192);
+    const warn = silence();
+    editor.ppqn = 192;
+    editor.ppqn = '192';
+    expect(editor.ppqn).toBe(192);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('reports an invalid value as invalid, once', async () => {
+    const editor = await mountBuilt(192);
+    const warn = silence();
+    editor.ppqn = 1.5;
+    expect(editor.ppqn).toBe(192);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(texts(warn)[0]).not.toMatch(/engine was built/);
+  });
+
+  it('is taken again once the editor has left the page and its engine is gone', async () => {
+    const editor = await mountBuilt(192);
+    editor.remove();
+    const warn = silence();
+    editor.ppqn = 480;
+    expect(editor.ppqn).toBe(480);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('follows a new adapter given while the editor is out of the page', async () => {
+    const editor = await mountBuilt(192);
+    editor.remove();
+    const fresh = makeFakeAdapter().adapter;
+    fresh.ppqn = 960;
+    (editor as unknown as { adapter: unknown }).adapter = fresh;
+    document.body.appendChild(editor);
+    await settle(editor as unknown as Parameters<typeof settle>[0]);
+    expect(editor.ppqn).toBe(960);
+    expect(enginePpqn(editor)).toBe(960);
+  });
+});
+
+describe("a ppqn the page set and the adapter's replaces", () => {
+  const REPLACED = /replaced by the adapter's ppqn/;
+  const replaced = (warn: ReturnType<typeof silence>) =>
+    texts(warn).filter((text) => REPLACED.test(text));
+
+  async function build(
+    adapter: ReturnType<typeof makeFakeAdapter>['adapter'],
+    page: (editor: MeterEditor) => void
+  ) {
+    const editor = await mountEditor({
+      adapter,
+      before: (e) => {
+        stubPeakPipeline(e);
+        page(e as unknown as MeterEditor);
+      },
+    });
+    mounted.push(editor);
+    await settle(editor);
+    return editor as unknown as MeterEditor;
+  }
+
+  function adapterWithPpqn(ppqn: number) {
+    const adapter = makeFakeAdapter().adapter;
+    adapter.ppqn = ppqn;
+    return adapter;
+  }
+
+  const enginePpqn = (editor: MeterEditor) =>
+    (editor as unknown as { _engine: { getState(): { ppqn: number } } })._engine.getState().ppqn;
+
+  it('is named once at the build, by the attribute, also when the page asked for 960', async () => {
+    const warn = silence();
+    const editor = await build(adapterWithPpqn(192), (e) => e.setAttribute('ppqn', '960'));
+    expect(editor.ppqn).toBe(192);
+    expect(enginePpqn(editor)).toBe(192);
+    expect(replaced(warn)).toEqual([
+      "[dawcore] daw-editor: ppqn 960 replaced by the adapter's ppqn 192, which the engine is built with",
+    ]);
+  });
+
+  it('is named once at the build, by the property', async () => {
+    const warn = silence();
+    const editor = await build(adapterWithPpqn(192), (e) => {
+      e.ppqn = 480;
+    });
+    expect(editor.ppqn).toBe(192);
+    expect(replaced(warn)).toEqual([
+      "[dawcore] daw-editor: ppqn 480 replaced by the adapter's ppqn 192, which the engine is built with",
+    ]);
+  });
+
+  it('is not named when the page set no ppqn', async () => {
+    const warn = silence();
+    const editor = await build(adapterWithPpqn(192), () => {});
+    expect(editor.ppqn).toBe(192);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('is not named when the page removed its attribute (it asks for the default)', async () => {
+    const warn = silence();
+    const editor = await build(adapterWithPpqn(192), (e) => {
+      e.setAttribute('ppqn', '480');
+      e.removeAttribute('ppqn');
+    });
+    expect(editor.ppqn).toBe(192);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('is not named when the adapter has the page’s ppqn', async () => {
+    const warn = silence();
+    const editor = await build(adapterWithPpqn(192), (e) => e.setAttribute('ppqn', '192'));
+    expect(editor.ppqn).toBe(192);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('is not named when the adapter’s setPpqn takes the page’s ppqn', async () => {
+    const warn = silence();
+    const adapter = adapterWithPpqn(960);
+    adapter.setPpqn = vi.fn((ppqn: number) => {
+      adapter.ppqn = ppqn;
+    });
+    const editor = await build(adapter, (e) => {
+      e.ppqn = 480;
+    });
+    expect(adapter.setPpqn).toHaveBeenCalledWith(480);
+    expect(editor.ppqn).toBe(480);
+    expect(enginePpqn(editor)).toBe(480);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  /** Out of the document (which disposes the engine), a new adapter, back in. */
+  async function rebuild(editor: MeterEditor, adapter: ReturnType<typeof adapterWithPpqn>) {
+    editor.remove();
+    (editor as unknown as { adapter: unknown }).adapter = adapter;
+    document.body.appendChild(editor);
+    await settle(editor as unknown as Parameters<typeof settle>[0]);
+  }
+
+  const REPLACED_480_BY_192 =
+    "[dawcore] daw-editor: ppqn 480 replaced by the adapter's ppqn 192, which the engine is built with";
+
+  it('is named at one build only: a later build on another adapter does not name it again', async () => {
+    const warn = silence();
+    const editor = await build(adapterWithPpqn(192), (e) => {
+      e.ppqn = 480;
+    });
+    expect(replaced(warn)).toHaveLength(1);
+    await rebuild(editor, adapterWithPpqn(960));
+    expect(editor.ppqn).toBe(960);
+    expect(replaced(warn)).toHaveLength(1);
+  });
+
+  it('is named at a later build when the first adapter had the page’s ppqn', async () => {
+    const warn = silence();
+    const editor = await build(adapterWithPpqn(480), (e) => {
+      e.ppqn = 480;
+    });
+    expect(editor.ppqn).toBe(480);
+    expect(replaced(warn)).toEqual([]);
+    await rebuild(editor, adapterWithPpqn(192));
+    expect(editor.ppqn).toBe(192);
+    expect(replaced(warn)).toEqual([REPLACED_480_BY_192]);
+  });
+
+  it('is named at a later build when the first adapter’s setPpqn took the page’s ppqn', async () => {
+    const warn = silence();
+    const first = adapterWithPpqn(960);
+    first.setPpqn = vi.fn((ppqn: number) => {
+      first.ppqn = ppqn;
+    });
+    const editor = await build(first, (e) => {
+      e.ppqn = 480;
+    });
+    expect(enginePpqn(editor)).toBe(480);
+    expect(replaced(warn)).toEqual([]);
+    await rebuild(editor, adapterWithPpqn(192));
+    expect(editor.ppqn).toBe(192);
+    expect(replaced(warn)).toEqual([REPLACED_480_BY_192]);
+  });
+
+  it('is named at a later build when the first adapter’s ppqn was invalid (the editor kept the page’s)', async () => {
+    const warn = silence();
+    const editor = await build(adapterWithPpqn(0), (e) => {
+      e.ppqn = 480;
+    });
+    expect(editor.ppqn).toBe(480);
+    expect(enginePpqn(editor)).toBe(480);
+    expect(replaced(warn)).toEqual([]);
+    await rebuild(editor, adapterWithPpqn(192));
+    expect(editor.ppqn).toBe(192);
+    expect(replaced(warn)).toEqual([REPLACED_480_BY_192]);
+  });
+
+  it('is not named after a refused set: a set refused while an engine exists marks nothing', async () => {
+    const warn = silence();
+    const editor = await build(adapterWithPpqn(192), () => {});
+    editor.ppqn = 960; // refused: the engine keeps 192
+    expect(editor.ppqn).toBe(192);
+    await rebuild(editor, adapterWithPpqn(480));
+    expect(editor.ppqn).toBe(480);
+    expect(replaced(warn)).toEqual([]);
+  });
+
+  it('keeps the page’s mark through an attribute removal the engine refuses', async () => {
+    const warn = silence();
+    const editor = await build(adapterWithPpqn(192), (e) => e.setAttribute('ppqn', '192'));
+    expect(replaced(warn)).toEqual([]);
+    editor.removeAttribute('ppqn'); // asks for 960: refused, the engine keeps 192
+    await editor.updateComplete;
+    expect(editor.ppqn).toBe(192);
+    await rebuild(editor, adapterWithPpqn(480));
+    expect(editor.ppqn).toBe(480);
+    expect(replaced(warn)).toEqual([
+      "[dawcore] daw-editor: ppqn 192 replaced by the adapter's ppqn 480, which the engine is built with",
+    ]);
+  });
+
+  it('keeps the page’s mark through an attribute removal the meter refuses (no engine)', async () => {
+    const warn = silence();
+    const editor = await build(adapterWithPpqn(192), (e) => {
+      e.setAttribute('ppqn', '4');
+      // 4/16 at ppqn 4: a bar is 4 ticks, so tick 4 is on a bar line; at 960 it is not.
+      e.meterEntries = [
+        { tick: 0, numerator: 4, denominator: 16 },
+        { tick: 4, numerator: 4, denominator: 16 },
+      ];
+      e.removeAttribute('ppqn'); // asks for 960: refused by the meter
+      expect(e.ppqn).toBe(4);
+    });
+    expect(editor.ppqn).toBe(192);
+    expect(replaced(warn)).toEqual([
+      "[dawcore] daw-editor: ppqn 4 replaced by the adapter's ppqn 192, which the engine is built with",
+    ]);
+  });
 });

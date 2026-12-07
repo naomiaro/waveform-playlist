@@ -1704,6 +1704,17 @@ interface ToneEffectsTransport {
 
 // On ToneAdapter (createToneAdapter() return type):
 //   readonly transport: ToneEffectsTransport;
+
+interface ToneAdapterOptions {
+  effects?: EffectsFunction;                                           // master chain
+  trackEffects?: (trackId: string) => TrackEffectsFunction | undefined; // asked per track build
+  soundFontCache?: SoundFontCache;                                     // MIDI through SoundFont samples
+  /** Ticks per quarter note: a whole number from 1 to 2^53 - 1 (default 192,
+   *  Tone.js native; null is read as not given). Any other value throws, with
+   *  the rule and the error text of the native Transport constructor (core's ppqnProblem). */
+  ppqn?: number;
+}
+function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter;
 ```
 
 ```typescript
@@ -4253,6 +4264,15 @@ function isSnapTo(value: unknown): value is SnapTo;
 
 /** True for a tempo that can be played: a finite number of beats per minute above 0. */
 function isValidTempo(bpm: unknown): bpm is number;
+
+/** True for a ppqn (ticks per quarter note): a whole number from 1 to 2^53 - 1.
+ *  The one ppqn rule of both editors, the engine, `@dawcore/transport` and the Tone.js adapter. */
+function isValidPpqn(ppqn: unknown): ppqn is number;
+
+/** Why `ppqn` is not a ppqn ("ppqn must be a whole number from 1 to 2^53 - 1, got …"),
+ *  or `null` when it is one; a value that is not a number is named with its type.
+ *  `meterProblem` checks it first, `meterEntriesProblem` once the list is a non-empty array. */
+function ppqnProblem(ppqn: unknown): string | null;
 
 /**
  * Why `numerator`/`denominator` is not a meter at `ppqn` ticks per quarter

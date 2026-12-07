@@ -25,7 +25,13 @@
     "website": "0.0.0"
   },
   "changesets": [
+    "adapter-ppqn-decides-dawcore",
+    "adapter-ppqn-decides-playout",
+    "adapter-ppqn-named-dawcore",
     "bounded-peer-ranges",
+    "ppqn-rule-core",
+    "ppqn-rule-engine",
+    "ppqn-rule-transport",
     "snap-values-browser",
     "snap-values-core",
     "snap-values-dawcore",

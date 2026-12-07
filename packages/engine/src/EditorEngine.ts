@@ -9,6 +9,7 @@
  */
 
 import type { ClipTrack, DecidedPanLaw } from '@waveform-playlist/core';
+import { isValidPpqn } from '@waveform-playlist/core';
 import { AdapterSync } from './adapterSync';
 import type { TracksChange } from './adapterSync';
 import { ArrangementImpl } from './arrangement/Arrangement';
@@ -30,9 +31,9 @@ const DEFAULT_SAMPLES_PER_PIXEL = 1024;
 const DEFAULT_ZOOM_LEVELS = [256, 512, 1024, 2048, 4096, 8192];
 const DEFAULT_PPQN = 960;
 
-/** A valid PPQN is a whole number from 1 to 2^53 - 1 (#985, #1144). */
+/** The ppqn when it is one (core's rule: a whole number from 1 to 2^53 - 1), else `undefined`. */
 function validPpqn(value: number | undefined): number | undefined {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 ? value : undefined;
+  return isValidPpqn(value) ? value : undefined;
 }
 
 type EventName = keyof EngineEvents;

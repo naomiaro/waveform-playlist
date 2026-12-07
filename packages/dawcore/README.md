@@ -506,7 +506,7 @@ Core orchestrator. Attributes:
 
 An invalid number attribute draws its default or is ignored, with a warning; the attribute keeps the page's text ([Number Attributes](./COMPONENTS.md#number-attributes)).
 
-JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrangement the editor plays: its own, whose content the `<daw-track>` children declare, or one the app hands in with `editor.arrangement = createArrangement({ tracks })`, played alone until `null`; the adapter is kept across the swap), `recordingStream`, `bpm`, `ppqn`, `timeSignature` (a meter of core's rule, `meterProblem`; anything else is ignored with a warning, `null` sets 4/4), `meterEntries` (meter changes from tick 0, increasing, each on a bar line of the one before, core's `meterEntriesProblem`; anything else is ignored with a warning, `null` or `[]` clears them; a `ppqn` the meter cannot use is ignored too; a meter is checked at the `ppqn` the editor has when it is set, so set a `ppqn` equal to the adapter's first (setting the adapter first works only on an editor already in the document); the adapter's `ppqn` clears a list it cannot use and turns a time signature it cannot use into 4/4), `secondsToTicks` / `ticksToSeconds` (variable-tempo callbacks), `spectrogramConfig`, `spectrogramColorMap`, `selectedTrackId` (writable: an id `editor.tracks` lists selects it and fires `daw-track-select`; `null` clears it; the editor keeps it across a new adapter or a reparent), `trackControlStrings` (every word the track controls draw or speak; see [Track control elements](#track-control-elements)). Read-only: `engine`, `audioContext` (from the adapter), `tracks`, `selection`, `currentTime`, `canUndo` / `canRedo`, `isPlaying`, `isPaused` (a play was paused and not stopped since), `isRecording`, `isRecordingPaused`.
+JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrangement the editor plays: its own, whose content the `<daw-track>` children declare, or one the app hands in with `editor.arrangement = createArrangement({ tracks })`, played alone until `null`; the adapter is kept across the swap), `recordingStream`, `bpm`, `ppqn` (when the engine is built, the `ppqn` of the adapter it is built with replaces it if that one is valid, with a warning when that replaces a value the page set, also at a later build if earlier adapters kept it; while an engine exists, another value is ignored with a warning), `timeSignature` (a meter of core's rule, `meterProblem`; anything else is ignored with a warning, `null` sets 4/4), `meterEntries` (meter changes from tick 0, increasing, each on a bar line of the one before, core's `meterEntriesProblem`; anything else is ignored with a warning, `null` or `[]` clears them; a `ppqn` the meter cannot use is ignored too; a meter is checked at the `ppqn` the editor has when it is set, so set a `ppqn` equal to the adapter's first (setting the adapter first works only on an editor already in the document); the adapter's `ppqn` clears a list it cannot use and turns a time signature it cannot use into 4/4), `secondsToTicks` / `ticksToSeconds` (variable-tempo callbacks), `spectrogramConfig`, `spectrogramColorMap`, `selectedTrackId` (writable: an id `editor.tracks` lists selects it and fires `daw-track-select`; `null` clears it; the editor keeps it across a new adapter or a reparent), `trackControlStrings` (every word the track controls draw or speak; see [Track control elements](#track-control-elements)). Read-only: `engine`, `audioContext` (from the adapter), `tracks`, `selection`, `currentTime`, `canUndo` / `canRedo`, `isPlaying`, `isPaused` (a play was paused and not stopped since), `isRecording`, `isRecordingPaused`.
 
 Methods:
 
@@ -674,7 +674,7 @@ The changes since 0.0.39 that are published under `@next`.
 
 ### Install `@waveform-playlist/core` 14
 
-`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`), the snap with functions the first core 14 prerelease does not have either (`snapSample`, `snapTick`, `snapsInTicks`, `isSnapTo`), and the meter checks with functions 14.0.0-next.1 does not have (`meterProblem`, `meterEntriesProblem`). With an older core installed the editor's modules cannot import them.
+`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`), the snap with functions the first core 14 prerelease does not have either (`snapSample`, `snapTick`, `snapsInTicks`, `isSnapTo`), the meter checks with functions 14.0.0-next.1 does not have (`meterProblem`, `meterEntriesProblem`), and the `ppqn` checks with a function 14.0.0-next.2 does not have (`isValidPpqn`). With an older core installed the editor's modules cannot import them.
 
 **Find:**
 
@@ -696,13 +696,13 @@ The editor checks its meter with `@waveform-playlist/core`'s rule (`meterProblem
 - `editor.meterEntries` takes a list whose first entry is at tick 0, whose ticks increase, whose every entry is a meter `timeSignature` would take, and whose every later entry is on a bar line of the meter before it. A list that breaks any of these is ignored with a warning, `[dawcore] daw-editor: meterEntries ignored: …`, and the old list is kept: nothing is sorted or moved. `null`, `undefined` and an empty list clear it, as an empty list did, and `timeSignature` applies.
 - Both keep a frozen copy: changing the array you set afterwards changes nothing, and reading the property gives the copy. They are typed `readonly [number, number]` and `readonly MeterEntry[] | undefined`.
 - `ppqn` (the attribute or the property) is also ignored with a warning when the meter cannot use it: a time signature whose beat would not be a whole number of ticks (`[4, 32]` at a ppqn of 4), or a `meterEntries` list with an entry no longer on a bar line.
-- The adapter's `ppqn`, which the editor takes when its engine is built, wins over the meter: a `meterEntries` list that does not fit it is cleared, and a `timeSignature` that does not fit it becomes 4/4, each with a warning that starts `[dawcore] the adapter's ppqn`. A list taken at a `ppqn` of 480 (the attribute) under the Tone adapter's 192, or a list written for 960 under an adapter built with a `ppqn` of 1000, is one way to meet it.
+- The adapter's `ppqn`, which the editor takes when its engine is built (when it is valid), wins over the meter: a `meterEntries` list that does not fit it is cleared, and a `timeSignature` that does not fit it becomes 4/4, each with a warning that starts `[dawcore] the adapter's ppqn`. A list taken at a `ppqn` of 480 (the attribute) under the Tone adapter's 192, or a list written for 960 under an adapter built with a `ppqn` of 1000, is one way to meet it.
 - A meter is checked at the `ppqn` the editor has when it is set: 960, or the `ppqn` attribute, until the editor builds its engine, which it does when it has an adapter and is in the document. Set a `ppqn` equal to the adapter's, or set the adapter on an editor already in the document, before a `meterEntries` list written for it: a list written for the Tone adapter's 192 (a change at tick 768, bar 2) set first is checked at 960, where tick 768 is mid-bar, and is refused. Values set before the element is defined are applied in the order the properties are declared, `ppqn` first and `adapter` after the meter, so set `ppqn` there.
 
 **Find:**
 
 ```bash
-grep -rnE '\.(timeSignature|meterEntries) *=|ppqn' --include='*.js' --include='*.ts' --include='*.html' .
+grep -rnE --exclude-dir=node_modules '\.(timeSignature|meterEntries) *=|ppqn' .
 ```
 
 **Replace with:** a meter the rule takes. A list from `detectMeterChanges` passes when its `firstBeatTick` puts the first downbeat on a bar line (the beat-map example does). Watch the console for the warnings above.
@@ -714,7 +714,7 @@ This is `@dawcore/transport`'s `Transport` (`adapter.transport` of `NativePlayou
 **Find:**
 
 ```bash
-grep -rnE '\.(setMeter|removeMeter)\(' --include='*.js' --include='*.ts' --include='*.html' .
+grep -rnE --exclude-dir=node_modules '\.(setMeter|removeMeter)\(' .
 ```
 
 **Replace with:** an `atTick` from `transport.barToTick(bar)`, and the bar numbers you meant for the later changes, which they now keep:
@@ -723,6 +723,28 @@ grep -rnE '\.(setMeter|removeMeter)\(' --include='*.js' --include='*.ts' --inclu
 transport.setMeter(7, 8, transport.barToTick(3)); // the 7/8 starts bar 3
 transport.setMeter(3, 4); // the opening meter becomes 3/4; the 7/8 still starts bar 3
 ```
+
+### A `ppqn` set once the editor has built its engine is ignored, one the adapter's replaces is named, and `createToneAdapter` throws for a `ppqn` that is not a whole number from 1 to 2^53 − 1
+
+The editor builds its engine when it has an adapter and is in the document, and the engine takes the adapter's `ppqn` then, when it is a whole number from 1 to 2^53 − 1; it cannot change it afterwards. In 0.0.39 a `ppqn` set after that (the attribute or the property) changed the editor's own value only, with no warning: the editor converted the tick-based annotations to seconds and drew the ruler, the grid and the beats-mode scale at the new ppqn while the engine and the adapter counted in the old one. Now such a value is ignored with a warning, `[dawcore] daw-editor: ppqn 960 ignored: the engine was built with ppqn 192 and keeps it`: `editor.ppqn` reads the engine's ppqn, and the attribute keeps your text. Removing the attribute asks for 960 and is ignored the same way unless the engine's is 960. A value equal to the engine's is taken without a warning, and before the engine is built (or after the editor has left the document, which disposes it) a `ppqn` is taken as before.
+
+A `ppqn` the page set (the attribute or the property) that a build replaces with the adapter's is now named at that build: `[dawcore] daw-editor: ppqn 480 replaced by the adapter's ppqn 192, which the engine is built with`. In 0.0.39 the replacement was silent. The adapter still decides. A build that keeps the page's value (an adapter with the same `ppqn`, one whose `setPpqn` takes the page's value, one whose `ppqn` is invalid) warns nothing and leaves it the page's, so a later build on an adapter with another `ppqn` names it. After a replacement the editor holds the adapter's `ppqn`, so the next build names nothing. A page that set no `ppqn`, or whose removal of the attribute (which asks for the default) was taken, gets no warning. A refused set or removal (a value that is not a ppqn, or one the engine's ppqn or the meter refuses) changes nothing: the editor keeps its ppqn, and whether that is the page's value. Neither the Tone adapter nor `NativePlayoutAdapter` has `setPpqn`, so under them a page `ppqn` other than the adapter's is named.
+
+An adapter's `ppqn` is checked with core's `isValidPpqn`, so a custom adapter whose `ppqn` is a string of digits (`"960"`) is now ignored with the warning `[dawcore] the adapter's ppqn 960 is not a whole number from 1 to 2^53 - 1; <daw-editor> keeps …` (and one from the engine), and the editor and the engine use the editor's `ppqn`. In 0.0.39 the editor read the string as the number and took it, and the engine, which takes only a number from an adapter, ignored the string with a warning and used the editor's: the same number. Give the adapter a number.
+
+`createToneAdapter({ ppqn })` from `@waveform-playlist/playout` now throws for a `ppqn` that is not a whole number from 1 to 2^53 − 1 (`0`, `1.5`, `NaN`, `2 ** 53`, the string `"960"`), with the rule and the text of `@dawcore/transport`'s `Transport`: `[waveform-playlist] createToneAdapter: ppqn must be a whole number from 1 to 2^53 - 1, got 1.5`. `null` and leaving it out give 192, as before. With 0.0.39 and `@waveform-playlist/playout` 13 the adapter kept any value, and what followed depended on it:
+
+- A string of digits for a whole number from 1 to 2^53 − 1 (`"480"`): the editor read it as the number, the engine ignored the string with a warning and used the editor's, the same number, and the adapter's arithmetic read the string as the number. All three counted at 480, with one warning. It now throws: pass the number.
+- A whole number above 2^53 − 1 (`2 ** 53`): the engine took it, while the editor kept its own `ppqn` (the page's, else 960) with a warning, so the editor converted the annotations and drew the ruler and the grid at another ppqn than the engine and the adapter counted in.
+- `0`, a negative or fractional number, `NaN`, an infinity, or any other string: the editor and the engine ignored it with a warning each and used the editor's `ppqn` (the page's, else 960), while the adapter converted ticks at the value it kept.
+
+**Find:**
+
+```bash
+grep -rn --exclude-dir=node_modules ppqn .
+```
+
+**Replace with:** the ticks per quarter note you want, given to the adapter: `createToneAdapter({ ppqn: 960 })`, or `new NativePlayoutAdapter(audioContext, { ppqn: 960 })` (it passes the option to the `Transport`, whose default is 960). A `ppqn` set on the editor is for an editor with no engine yet; to change it later, give the editor a new adapter with that `ppqn` on an editor that is out of the document (removing it from the document disposes the engine and the adapter), then put it back.
 
 ### `--daw-grid-bar-highlight` is renamed `--daw-grid-highlight`; the grid stripes beats and draws a line at every ruler tick
 

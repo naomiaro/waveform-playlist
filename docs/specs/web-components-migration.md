@@ -356,7 +356,7 @@ scale-mode           String    temporal 'temporal' | 'beats': minutes:seconds or
 ticks-per-pixel      Number    24       Zoom level in beats mode
 snap-to              String    off      Snap value of every snap site, in both scale modes (the SnapTo union, see Snap Subdivisions)
 bpm                  Number    120      Tempo; display/grid only while both tick callbacks are set (#407)
-ppqn                 Number    960      Ticks per quarter note; a ppqn the meter cannot use is ignored with a warning; replaced by a valid adapter.ppqn when the engine is built (the meter gives way: a meterEntries list it cannot use is cleared, a timeSignature becomes 4/4)
+ppqn                 Number    960      Ticks per quarter note; a ppqn the meter cannot use is ignored with a warning; replaced when the engine is built by the ppqn of the adapter it is built with, if that one is valid, with a warning when that replaces a value the page set, at whichever build does (the meter gives way: a meterEntries list it cannot use is cleared, a timeSignature becomes 4/4); while an engine exists, a value other than the engine's is ignored with a warning (the engine's ppqn decides)
 eager-resume         String    —        Resume the AudioContext on the first pointerdown/keydown: bare attribute = on the editor, "document", or a CSS selector
 ```
 

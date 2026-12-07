@@ -1,6 +1,7 @@
 /**
- * The tempo and meter rules of both editors and of `@dawcore/transport`, in
- * one place. A meter has a whole numerator from 1 to 32 over a power of 2 up
+ * The tempo, ppqn and meter rules of both editors, the engine,
+ * `@dawcore/transport` and the Tone.js adapter, in one place. A ppqn (ticks
+ * per quarter note) is a whole number from 1 to 2^53 - 1. A meter has a whole numerator from 1 to 32 over a power of 2 up
  * to 32, and its beat is a whole number of ticks at the ppqn; a list of meter
  * changes starts at tick 0, increases, and changes only on a bar line of the
  * meter before each change, so every bar starts on a whole tick and bar
@@ -28,6 +29,21 @@ export function isValidTempo(bpm: unknown): bpm is number {
   return typeof bpm === 'number' && Number.isFinite(bpm) && bpm > 0;
 }
 
+/** True for a ppqn (ticks per quarter note): a whole number from 1 to 2^53 - 1. */
+export function isValidPpqn(ppqn: unknown): ppqn is number {
+  return typeof ppqn === 'number' && Number.isSafeInteger(ppqn) && ppqn >= 1;
+}
+
+/**
+ * Why `ppqn` is not a ppqn (a whole number from 1 to 2^53 - 1), or `null`
+ * when it is one; a value that is not a number is named with its type.
+ */
+export function ppqnProblem(ppqn: unknown): string | null {
+  return isValidPpqn(ppqn)
+    ? null
+    : `ppqn must be a whole number from 1 to 2^53 - 1, got ${shown(ppqn)}`;
+}
+
 /**
  * Why `numerator`/`denominator` is not a meter at `ppqn` ticks per quarter
  * note, or `null` when it is one. A `ppqn` that is not a whole number from 1 to 2^53 - 1
@@ -38,9 +54,8 @@ export function meterProblem(
   denominator: unknown,
   ppqn: number
 ): string | null {
-  if (!Number.isSafeInteger(ppqn) || ppqn < 1) {
-    return `ppqn must be a whole number from 1 to 2^53 - 1, got ${shown(ppqn)}`;
-  }
+  const ppqnIssue = ppqnProblem(ppqn);
+  if (ppqnIssue !== null) return ppqnIssue;
   if (
     typeof numerator !== 'number' ||
     !Number.isInteger(numerator) ||
@@ -87,9 +102,8 @@ export function meterEntriesProblem(entries: unknown, ppqn: number): string | nu
   if (!Array.isArray(entries) || entries.length === 0) {
     return 'a meter list needs at least one entry, the first at tick 0';
   }
-  if (!Number.isSafeInteger(ppqn) || ppqn < 1) {
-    return `ppqn must be a whole number from 1 to 2^53 - 1, got ${shown(ppqn)}`;
-  }
+  const ppqnIssue = ppqnProblem(ppqn);
+  if (ppqnIssue !== null) return ppqnIssue;
   for (let index = 0; index < entries.length; index++) {
     const problem = entryProblem(entries[index], index, ppqn);
     if (problem !== null) return problem;
