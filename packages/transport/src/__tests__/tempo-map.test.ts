@@ -795,6 +795,9 @@ describe('TempoMap immutability (#636)', () => {
     expect(() => new TempoMap(0, 120)).toThrow(/ppqn/);
     expect(() => new TempoMap(-960, 120)).toThrow(/ppqn/);
     expect(() => new TempoMap(1.5, 120)).toThrow(/ppqn/);
+    expect(() => new TempoMap(2 ** 53, 120)).toThrow(
+      /ppqn must be a whole number from 1 to 2\^53 - 1/
+    );
   });
 
   it('a snapshot taken before an edit keeps converting with the old tempo', () => {

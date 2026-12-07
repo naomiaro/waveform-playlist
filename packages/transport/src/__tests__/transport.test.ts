@@ -105,6 +105,11 @@ describe('Transport', () => {
     expect(() => new Transport(ctx, { numerator: 1.5 })).toThrow(
       /^\[waveform-playlist\] Transport: numerator must be a whole number/
     );
+    for (const ppqn of [0, 2 ** 53]) {
+      expect(() => new Transport(ctx, { ppqn })).toThrow(
+        /^\[waveform-playlist\] Transport: ppqn must be a whole number from 1 to 2\^53 - 1/
+      );
+    }
     expect(() => new Transport(ctx, { ppqn: 4, denominator: 32 })).toThrow(
       /^\[waveform-playlist\] Transport: a beat at ppqn 4/
     );

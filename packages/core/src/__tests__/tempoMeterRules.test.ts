@@ -56,9 +56,9 @@ describe('meterProblem', () => {
     expect(meterProblem(4, null, 960)).toContain('got null');
   });
 
-  it('refuses a ppqn that is not a whole number of 1 or more', () => {
+  it('refuses a ppqn that is not a whole number from 1 to 2^53 - 1', () => {
     for (const ppqn of [0, -960, 0.5, NaN, Infinity, 2 ** 53]) {
-      expect(meterProblem(4, 4, ppqn)).toMatch(/ppqn must be a whole number of 1 or more/);
+      expect(meterProblem(4, 4, ppqn)).toMatch(/ppqn must be a whole number from 1 to 2\^53 - 1/);
     }
     expect(meterProblem(4, 4, 1)).toBeNull();
   });
@@ -155,10 +155,12 @@ describe('meterEntriesProblem', () => {
     expect(problem).toContain(String(bar44 + ppqn));
   });
 
-  it('names a ppqn that is not a whole number of 1 or more, not an entry', () => {
-    expect(meterEntriesProblem([{ tick: 0, numerator: 4, denominator: 4 }], 0)).toMatch(
-      /^ppqn must be a whole number of 1 or more, got 0$/
-    );
+  it('names a ppqn that is not a whole number from 1 to 2^53 - 1, not an entry', () => {
+    for (const ppqn of [0, 2 ** 53]) {
+      expect(meterEntriesProblem([{ tick: 0, numerator: 4, denominator: 4 }], ppqn)).toBe(
+        `ppqn must be a whole number from 1 to 2^53 - 1, got ${ppqn}`
+      );
+    }
   });
 
   it('judges bar lines at the ppqn it is given', () => {

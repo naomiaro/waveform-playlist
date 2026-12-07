@@ -4235,7 +4235,7 @@ function isValidTempo(bpm: unknown): bpm is number;
  * Why `numerator`/`denominator` is not a meter at `ppqn` ticks per quarter
  * note, or `null` when it is one: a whole numerator from 1 to 32 over a power
  * of 2 up to 32, whose beat (`ppqn * 4 / denominator`) is a whole number of
- * ticks. A `ppqn` that is not a whole number of 1 or more is a problem too.
+ * ticks. A `ppqn` that is not a whole number from 1 to 2^53 - 1 is a problem too.
  * The rule of both editors and of `@dawcore/transport`.
  */
 function meterProblem(numerator: unknown, denominator: unknown, ppqn: number): string | null;

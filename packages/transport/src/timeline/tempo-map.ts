@@ -147,8 +147,10 @@ export class TempoMap {
     init: number | readonly TempoEntry[] = 120,
     token?: TempoMapInternalToken
   ) {
-    if (!Number.isInteger(ppqn) || ppqn <= 0) {
-      throw new Error('[waveform-playlist] TempoMap: ppqn must be a positive integer, got ' + ppqn);
+    if (!Number.isSafeInteger(ppqn) || ppqn < 1) {
+      throw new Error(
+        '[waveform-playlist] TempoMap: ppqn must be a whole number from 1 to 2^53 - 1, got ' + ppqn
+      );
     }
     this._ppqn = ppqn;
     if (typeof init === 'number') {

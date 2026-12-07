@@ -311,8 +311,8 @@ describe('MeterMap constructor validation', () => {
     expect(() => new MeterMap(960, 33, 4)).toThrow(/numerator/);
     expect(() => new MeterMap(960, 4, 3)).toThrow(/power of 2/);
     expect(() => new MeterMap(960, 4, 64)).toThrow(/power of 2/);
-    expect(() => new MeterMap(0, 4, 4)).toThrow(/ppqn must be a whole number/);
-    expect(() => new MeterMap(-960, 4, 4)).toThrow(/ppqn must be a whole number/);
+    expect(() => new MeterMap(0, 4, 4)).toThrow(/ppqn must be a whole number from 1/);
+    expect(() => new MeterMap(-960, 4, 4)).toThrow(/ppqn must be a whole number from 1/);
   });
 
   it('accepts valid initial meters', () => {

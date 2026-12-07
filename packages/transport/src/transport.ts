@@ -968,19 +968,15 @@ export class Transport {
           sampleRate
       );
     }
-    if (!Number.isSafeInteger(ppqn) || ppqn < 1) {
-      throw new Error(
-        '[waveform-playlist] Transport: ppqn must be a positive integer, got ' + ppqn
-      );
+    // Core's rule checks the ppqn first, then the meter at it.
+    const meter = meterProblem(numerator, denominator, ppqn);
+    if (meter !== null) {
+      throw new Error('[waveform-playlist] Transport: ' + meter);
     }
     if (!isValidTempo(tempo)) {
       throw new Error(
         '[waveform-playlist] Transport: tempo must be a finite number above 0, got ' + tempo
       );
-    }
-    const meter = meterProblem(numerator, denominator, ppqn);
-    if (meter !== null) {
-      throw new Error('[waveform-playlist] Transport: ' + meter);
     }
     if (lookahead <= 0) {
       throw new Error(

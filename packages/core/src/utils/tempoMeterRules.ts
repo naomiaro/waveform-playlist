@@ -30,8 +30,8 @@ export function isValidTempo(bpm: unknown): bpm is number {
 
 /**
  * Why `numerator`/`denominator` is not a meter at `ppqn` ticks per quarter
- * note, or `null` when it is one. A `ppqn` that is not a whole number of 1 or
- * more is a problem too.
+ * note, or `null` when it is one. A `ppqn` that is not a whole number from 1 to 2^53 - 1
+ * is a problem too.
  */
 export function meterProblem(
   numerator: unknown,
@@ -39,7 +39,7 @@ export function meterProblem(
   ppqn: number
 ): string | null {
   if (!Number.isSafeInteger(ppqn) || ppqn < 1) {
-    return `ppqn must be a whole number of 1 or more, got ${shown(ppqn)}`;
+    return `ppqn must be a whole number from 1 to 2^53 - 1, got ${shown(ppqn)}`;
   }
   if (
     typeof numerator !== 'number' ||
@@ -88,7 +88,7 @@ export function meterEntriesProblem(entries: unknown, ppqn: number): string | nu
     return 'a meter list needs at least one entry, the first at tick 0';
   }
   if (!Number.isSafeInteger(ppqn) || ppqn < 1) {
-    return `ppqn must be a whole number of 1 or more, got ${shown(ppqn)}`;
+    return `ppqn must be a whole number from 1 to 2^53 - 1, got ${shown(ppqn)}`;
   }
   for (let index = 0; index < entries.length; index++) {
     const problem = entryProblem(entries[index], index, ppqn);
