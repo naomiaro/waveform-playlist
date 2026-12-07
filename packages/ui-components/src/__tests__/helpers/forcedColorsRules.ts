@@ -3,16 +3,22 @@
  * `@media (forced-colors: active)`, one string per rule, each declaration
  * written `property: value;` and joined by spaces. jsdom evaluates no media
  * query, so a test reads the rule the browser would apply in forced colours
- * from the injected style text.
+ * from the injected style text. `pseudo` (`'::before'`, `'::after'`) reads
+ * the rules of that pseudo-element instead of the element's own.
  */
-export function forcedColorsRules(el: Element): string[] {
+export function forcedColorsRules(el: Element, pseudo = ''): string[] {
   const css = [...document.querySelectorAll('style')].map((s) => s.textContent ?? '').join('\n');
   const rules: string[] = [];
   const media = /@media \(forced-colors: active\)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g;
   for (const [, body] of css.matchAll(media)) {
     for (const [, selector, declarations] of body.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       const classes = [...selector.matchAll(/\.([\w-]+)/g)].map((m) => m[1]);
-      if (classes.length > 0 && classes.every((c) => el.classList.contains(c))) {
+      const selectorPseudo = selector.trim().match(/::?[\w-]+$/)?.[0] ?? '';
+      if (
+        selectorPseudo === pseudo &&
+        classes.length > 0 &&
+        classes.every((c) => el.classList.contains(c))
+      ) {
         rules.push(normalize(declarations));
       }
     }

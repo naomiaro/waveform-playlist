@@ -8,6 +8,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import { Playhead, PlayheadWithMarker } from '../components/Playhead';
 import { Selection } from '../components/Selection';
+import { LoopRegionMarkers } from '../components/LoopRegion';
 import { forcedColorsRules } from './helpers/forcedColorsRules';
 
 afterEach(cleanup);
@@ -47,5 +48,26 @@ describe('forced colours: playhead and selection', () => {
         `background: color-mix(in srgb, ${colour} 30%, transparent); ` +
         `border-inline: 2px solid ${colour};`,
     ]);
+  });
+
+  // The loop region is told apart from the selection by its shape: dashed
+  // edges where the selection's are solid.
+  it('the loop region is a see-through fill with dashed edges and solid markers', () => {
+    const { container } = render(<LoopRegionMarkers startPosition={10} endPosition={50} />);
+    const colour = FORCED_SYSTEM_COLORS.loopRegion;
+    const shade = container.querySelector('[data-loop-region-timescale]')!;
+    expect(forcedColorsRules(shade)).toEqual([
+      `forced-color-adjust: none; background: color-mix(in srgb, ${colour} 30%, transparent);`,
+    ]);
+    for (const edge of ['start', 'end']) {
+      const handle = container.querySelector(`[data-loop-marker-handle="${edge}"]`)!;
+      expect(forcedColorsRules(handle, '::before')).toEqual([
+        'forced-color-adjust: none; opacity: 1; box-sizing: border-box; background: none; ' +
+          `border-inline-start: 2px dashed ${colour};`,
+      ]);
+      expect(forcedColorsRules(handle, '::after')).toEqual([
+        `forced-color-adjust: none; border-top-color: ${colour};`,
+      ]);
+    }
   });
 });

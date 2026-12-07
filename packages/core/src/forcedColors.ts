@@ -4,9 +4,10 @@
  * draws. Both editors draw their canvases in these system colours while
  * {@link FORCED_COLORS_QUERY} matches, and redraw when it changes. A canvas
  * `fillStyle` or `strokeStyle` given a system colour keyword resolves to the
- * forced palette. The playhead and the selection are elements, whose
- * backgrounds the browser forces to the page colour: they opt out of that
- * (`forced-color-adjust: none`) and use these system colours instead.
+ * forced palette. The playhead, the selection and the loop region are
+ * elements, whose backgrounds the browser forces to the page colour: they opt
+ * out of that (`forced-color-adjust: none`) and use these system colours
+ * instead.
  */
 
 /** The media query that matches while the page is shown in forced colours. */
@@ -27,6 +28,9 @@ export const FORCED_COLORS_QUERY = '(forced-colors: active)';
  *   force to the page colour.
  * - `selection`: the time selection, an element too: a see-through fill of
  *   this colour over the waveform, and solid edges at its start and end.
+ * - `loopRegion`: React's loop region in the timescale, the same see-through
+ *   fill, its marker triangles solid and its edges dashed: the shape, not
+ *   the colour, tells it from the selection.
  */
 export const FORCED_SYSTEM_COLORS = Object.freeze({
   waveform: 'CanvasText',
@@ -35,4 +39,5 @@ export const FORCED_SYSTEM_COLORS = Object.freeze({
   gridLine: 'GrayText',
   playhead: 'Highlight',
   selection: 'Highlight',
+  loopRegion: 'Highlight',
 } as const);
