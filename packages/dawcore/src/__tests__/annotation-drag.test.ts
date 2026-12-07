@@ -13,8 +13,9 @@ function makeHost() {
   return {
     effectiveSampleRate: 48000,
     _renderSpp: 480, // 100px per second — round numbers for assertions
+    samplesPerPixel: 480,
     seekTo: vi.fn(),
-    scaleMode: 'temporal',
+    scaleMode: 'temporal' as 'temporal' | 'beats',
     ticksPerPixel: 10,
     snapTo: 'off' as SnapTo,
     _meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }],
@@ -702,6 +703,56 @@ describe('AnnotationDragHandler', () => {
     handler._onPointerUp(fakePointer(boundary, 144));
     tickTrack.remove();
     lane2.remove();
+  });
+
+  describe('snap-to in both modes, with every value (#1139)', () => {
+    it('a seconds edge snaps to a time unit (2.63 s to 2.6 s)', async () => {
+      host.snapTo = 'decisecond';
+      const lone = await trackWithLane(
+        '<daw-annotation id="s" start="1" end="3">S</daw-annotation>',
+        [['s', 'end']]
+      );
+      handler.onPointerDown(fakePointer(lone.boundary('s'), 300), lone.track);
+      handler._onPointerMove(fakePointer(lone.boundary('s'), 263));
+      expect(lone.data('s')?.end).toBeCloseTo(2.6, 12);
+      handler._onPointerUp(fakePointer(lone.boundary('s'), 263));
+    });
+
+    it('a tick edge snaps to the beat in time mode (2.7 s to tick 2880)', async () => {
+      host.snapTo = 'beat';
+      const lone = await trackWithLane(
+        '<daw-annotation id="t" start-tick="0" end-tick="960" start="0" end="1">T</daw-annotation>',
+        [['t', 'end']]
+      );
+      handler.onPointerDown(fakePointer(lone.boundary('t'), 100), lone.track);
+      handler._onPointerMove(fakePointer(lone.boundary('t'), 270));
+      expect(lone.element('t').endTick).toBe(2880);
+      handler._onPointerUp(fakePointer(lone.boundary('t'), 270));
+    });
+
+    it('a tick edge snaps to a time unit and lands on a whole tick (2.63 s to 2.6 s, tick 2496)', async () => {
+      host.snapTo = 'decisecond';
+      const lone = await trackWithLane(
+        '<daw-annotation id="t" start-tick="0" end-tick="960" start="0" end="1">T</daw-annotation>',
+        [['t', 'end']]
+      );
+      handler.onPointerDown(fakePointer(lone.boundary('t'), 100), lone.track);
+      handler._onPointerMove(fakePointer(lone.boundary('t'), 263));
+      expect(lone.element('t').endTick).toBe(2496);
+      handler._onPointerUp(fakePointer(lone.boundary('t'), 263));
+    });
+
+    it('an unknown value moves the edge with the pointer', async () => {
+      host.snapTo = 'nope' as SnapTo;
+      const lone = await trackWithLane(
+        '<daw-annotation id="s" start="1" end="3">S</daw-annotation>',
+        [['s', 'end']]
+      );
+      handler.onPointerDown(fakePointer(lone.boundary('s'), 300), lone.track);
+      handler._onPointerMove(fakePointer(lone.boundary('s'), 263));
+      expect(lone.data('s')?.end).toBeCloseTo(2.63, 12);
+      handler._onPointerUp(fakePointer(lone.boundary('s'), 263));
+    });
   });
 
   it('snapTo snaps the dragged tick edge to the grid', async () => {

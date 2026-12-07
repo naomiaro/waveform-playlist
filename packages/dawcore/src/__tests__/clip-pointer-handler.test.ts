@@ -1054,3 +1054,76 @@ describe('a drag next to a clip still loading (#859)', () => {
 });
 
 type AudioClipLike = Extract<ArrangementTrack['clips'][number], { sourceDuration: number }>;
+
+describe('snap-to on clip moves and trims (#1139)', () => {
+  // The clip starts at 0 and ends at 1 s; a pixel is 1024 samples at 48000 Hz.
+  function drag(
+    overrides: Partial<ClipPointerHost>,
+    target: HTMLElement,
+    fromPx: number,
+    toPx: number
+  ) {
+    const engine = createMockEngine();
+    const handler = new ClipPointerHandler(createMockHost(engine, overrides));
+    handler.tryHandle(target, pointerEvent('pointerdown', { clientX: fromPx }));
+    handler.onPointerMove(pointerEvent('pointermove', { clientX: toPx }));
+    handler.onPointerUp(pointerEvent('pointerup', { clientX: toPx }));
+    return engine;
+  }
+  const lastDelta = (fn: unknown) => {
+    const calls = vi.mocked(fn as (...args: unknown[]) => unknown).mock.calls;
+    return calls[calls.length - 1][calls[calls.length - 1].length - 1] as number;
+  };
+
+  it('a time unit snaps the start in time mode (50 px is 1.0667 s, to 1.07 s)', () => {
+    const engine = drag({ snapTo: 'centisecond' }, makeClipEl('clip-1', 'track-1'), 100, 150);
+    expect(lastDelta(engine.moveClip)).toBeCloseTo(1.07, 9);
+  });
+
+  it('a musical value snaps the start in time mode, through the tempo', () => {
+    const engine = drag({ snapTo: 'beat' }, makeClipEl('clip-1', 'track-1'), 100, 150);
+    expect(lastDelta(engine.moveClip)).toBeCloseTo(1, 9);
+  });
+
+  it('a time unit snaps in beats mode in seconds', () => {
+    // 50 px of 24 ticks is 1200 ticks, 0.625 s at 120 bpm: to 0.6 s.
+    const engine = drag(
+      { scaleMode: 'beats', snapTo: 'decisecond' },
+      makeClipEl('clip-1', 'track-1'),
+      100,
+      150
+    );
+    expect(lastDelta(engine.moveClip)).toBeCloseTo(0.6, 9);
+  });
+
+  it('a right trim snaps the end (1 s less 31 px is 0.3387 s, to 0.34 s)', () => {
+    const engine = drag(
+      { snapTo: 'centisecond' },
+      makeBoundaryEl('clip-1', 'track-1', 'right'),
+      200,
+      169
+    );
+    expect(lastDelta(engine.trimClip)).toBeCloseTo(-0.66, 9);
+  });
+
+  it('with no snap, a clip off the grid moves by the exact pixel delta in samples', () => {
+    const engine = createMockEngine();
+    const start = 1 / 3;
+    const clip = { id: 'clip-1', start, duration: 1, offset: 0, sourceDuration: 2, gain: 1 };
+    vi.mocked(engine.getState).mockReturnValue({ tracks: [{ id: 'track-1', clips: [clip] }] });
+    vi.mocked(engine.getClipBounds).mockReturnValue({ ...clip });
+    const handler = new ClipPointerHandler(createMockHost(engine));
+    handler.tryHandle(
+      makeClipEl('clip-1', 'track-1'),
+      pointerEvent('pointerdown', { clientX: 100 })
+    );
+    handler.onPointerMove(pointerEvent('pointermove', { clientX: 137 }));
+    handler.onPointerUp(pointerEvent('pointerup', { clientX: 137 }));
+    expect(lastDelta(engine.moveClip)).toBe((37 * 1024) / 48000);
+  });
+
+  it('an unknown value moves by the exact pixel delta, as with no snap', () => {
+    const engine = drag({ snapTo: 'nope' as never }, makeClipEl('clip-1', 'track-1'), 100, 150);
+    expect(lastDelta(engine.moveClip)).toBe((50 * 1024) / 48000);
+  });
+});

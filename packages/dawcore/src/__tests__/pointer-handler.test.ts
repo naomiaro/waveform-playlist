@@ -148,6 +148,28 @@ describe('PointerHandler', () => {
       expect(seekEvent.detail.time).toBeCloseTo(2.1333, 3);
     });
 
+    it.each([
+      ['decisecond', 'temporal', 2.1],
+      ['smart', 'temporal', 2],
+      ['decisecond', 'beats', 0.2], // pixel 100 is tick 400, 0.2083 s
+    ] as const)('snaps the seek time with %s in %s mode', (snapTo, scaleMode, expected) => {
+      host = createMockHost({ snapTo, scaleMode });
+      handler = new PointerHandler(host);
+      handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
+      const timeline = host.shadowRoot!.querySelector('.timeline')!;
+      timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 100 }));
+      const seek = host.events.find((e) => e.type === 'daw-seek') as CustomEvent;
+      expect(seek.detail.time).toBeCloseTo(expected, 12);
+    });
+
+    it('seeks to the exact pixel time with no snap', () => {
+      handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
+      const timeline = host.shadowRoot!.querySelector('.timeline')!;
+      timeline.dispatchEvent(pointerEvent('pointerup', { clientX: 100 }));
+      const seek = host.events.find((e) => e.type === 'daw-seek') as CustomEvent;
+      expect(seek.detail.time).toBe((100 * 1024) / 48000);
+    });
+
     it('clears selection on click', () => {
       host._selectionStartTime = 1;
       host._selectionEndTime = 5;

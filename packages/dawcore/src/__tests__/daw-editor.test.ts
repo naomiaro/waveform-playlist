@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { installSpecs } from '../../../../scripts/build/install-specs.mjs';
 import { makeFakeAdapter, mountEditor, stubTrackRowRects } from './helpers/editor-harness';
 import { probeListeners, type ListenerProbe } from './helpers/listener-probe';
+import type { DawEditorElement } from '../elements/daw-editor';
 
 // What each dawcore hint names (#884): a caret on the version in the manifests
 // where dawcore's peer floor admits it, else the peer range; playout (no peer) a caret.
@@ -24,6 +25,58 @@ describe('DawEditorElement', () => {
     expect(el.waveHeight).toBe(128);
     expect(el.timescale).toBe(false);
     expect(el.mono).toBe(false);
+  });
+
+  describe('snapTo (#1139)', () => {
+    it("is 'off' by default and takes every SnapTo value, from the attribute too", () => {
+      const el = document.createElement('daw-editor') as DawEditorElement;
+      expect(el.snapTo).toBe('off');
+      el.setAttribute('snap-to', '1/64T');
+      expect(el.snapTo).toBe('1/64T');
+      el.snapTo = 'millisecond';
+      expect(el.snapTo).toBe('millisecond');
+    });
+
+    it("removing the attribute, null and undefined are 'off', without a warning", () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const el = document.createElement('daw-editor') as DawEditorElement;
+      el.setAttribute('snap-to', 'beat');
+      el.removeAttribute('snap-to');
+      expect(el.snapTo).toBe('off');
+      el.snapTo = 'bar';
+      el.snapTo = null as never;
+      expect(el.snapTo).toBe('off');
+      el.snapTo = 'bar';
+      el.snapTo = undefined as never;
+      expect(el.snapTo).toBe('off');
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it('an unknown value is kept, warned once per value, and snaps nothing', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { snapSecondsAt } = await import('../interactions/snap-position');
+      const el = document.createElement('daw-editor') as DawEditorElement;
+      el.snapTo = 'nope' as never;
+      el.snapTo = 'nope' as never;
+      el.setAttribute('snap-to', 'nope');
+      expect(el.snapTo).toBe('nope');
+      expect(snapSecondsAt(el, 1.234)).toBe(1.234);
+      el.snapTo = true as never;
+      const messages = warn.mock.calls.map((call) => String(call[0]));
+      expect(messages).toEqual([
+        '[dawcore] daw-editor: snap-to "nope" is not a snap value; snapping is off.',
+        '[dawcore] daw-editor: snap-to "true" is not a snap value; snapping is off.',
+      ]);
+      warn.mockRestore();
+    });
+
+    it('a time value snaps through the editor itself in time mode', async () => {
+      const { snapSecondsAt } = await import('../interactions/snap-position');
+      const el = document.createElement('daw-editor') as DawEditorElement;
+      el.snapTo = 'decisecond';
+      expect(snapSecondsAt(el, 1.234)).toBeCloseTo(1.2, 12);
+    });
   });
 
   it('samplesPerPixel set to NaN draws the default, 1024, with a warning (the native rule, #980)', () => {
