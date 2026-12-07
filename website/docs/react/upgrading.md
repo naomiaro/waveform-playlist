@@ -492,6 +492,7 @@ if (context?.hasTempo) {
 The other rejections changed too:
 
 - A response that is not ok rejects with `Failed to fetch <url>: <status> <statusText>`, the status alone when the text is empty (HTTP/2). It was `Failed to fetch waveform data: <statusText>`, which was often `Failed to fetch waveform data: ` with nothing after it.
+- A network failure or a refused cross-origin request rejects with an `Error` whose message is `Failed to fetch <url>`, not with `fetch`'s bare `TypeError`: a test of `err instanceof TypeError` no longer matches it.
 - The URL in a message has no query string, fragment, user name or password.
 - A JSON peaks file that parses to something other than an object (an array, `null`) rejects with an `Error` naming the file.
 - `fetch` receives a signal of the loader's own that follows yours. A `fetch` mock that compares the signal it receives with yours no longer finds it; check that it aborts when yours does.
@@ -526,12 +527,12 @@ loadWaveformData('/peaks/song.dat', { stallTimeout: Infinity });
 
 **Package:** `@waveform-playlist/playout`.
 
-`SoundFontCache.load(url, signal)` is now `load(url, { signal, stallTimeout })`. Both it and `SoundFontCache.fromUrl(url, { context, signal, stallTimeout })` read the file with core's `fetchArrayBuffer`: no data for 30 seconds rejects with an `Error` whose `name` is `'TimeoutError'`, and the font loaded before stays loaded. `stallTimeout` sets the time in milliseconds, `Infinity` for the old wait. A response that is not ok rejects with `Failed to fetch <url>: <status> <statusText>`; it was `Failed to fetch SoundFont <url>: …`. A file that does not parse still rejects with `Failed to parse SoundFont <url>: …`. Both name the URL without its query string, fragment or credentials.
+`SoundFontCache.load(url, signal)` is now `load(url, { signal, stallTimeout })`; a signal passed as the second argument rejects with a `TypeError` that names the new shape. Both it and `SoundFontCache.fromUrl(url, { context, signal, stallTimeout })` read the file with core's `fetchArrayBuffer`: no data for 30 seconds rejects with an `Error` whose `name` is `'TimeoutError'`, and the font loaded before stays loaded. `stallTimeout` sets the time in milliseconds, `Infinity` for the old wait. A response that is not ok rejects with `Failed to fetch <url>: <status> <statusText>`; it was `Failed to fetch SoundFont <url>: …`. A file that does not parse still rejects with `Failed to parse SoundFont <url>: …`. Both name the URL without its query string, fragment or credentials. A network failure or a refused cross-origin request rejects with an `Error` whose message is `Failed to fetch <url>`, not with `fetch`'s bare `TypeError` (`err instanceof TypeError` no longer matches it).
 
-**Find:**
+**Find:** the files that name `SoundFontCache` or the old message, then each `.load(` call on a cache in them (or on a cache they hand to other code):
 
 ```bash
-grep -rnE "\.load\([^)]*,|Failed to fetch SoundFont" --exclude-dir=node_modules .
+grep -rnwE --exclude-dir=node_modules "SoundFontCache|Failed to fetch SoundFont" .
 ```
 
 **Replace with:**
@@ -552,12 +553,12 @@ await cache.load('/soundfonts/piano.sf2', { signal: controller.signal });
 
 **Package:** `@dawcore/midi`.
 
-`parseMidiUrl(url, options, signal)` is now `parseMidiUrl(url, { flatten, signal, stallTimeout })` (`ParseMidiUrlOptions`). A third argument no longer compiles in TypeScript, and plain JavaScript ignores it: the fetch can no longer be aborted that way. The fetch is core's `fetchArrayBuffer`: no data for 30 seconds rejects with an `Error` whose `name` is `'TimeoutError'`, and `stallTimeout` sets the time (`Infinity` for no limit). `loadMidiTracks` takes `stallTimeout` too. A response that is not ok rejects with `Failed to fetch <url>: <status>`, the URL without its query string or credentials; it was `Failed to fetch MIDI file <url>: <status>`.
+`parseMidiUrl(url, options, signal)` is now `parseMidiUrl(url, { flatten, signal, stallTimeout })` (`ParseMidiUrlOptions`). A third argument no longer compiles in TypeScript, and in plain JavaScript the call rejects with a `TypeError` that names the new shape (so does a signal passed as the second argument). The fetch is core's `fetchArrayBuffer`: no data for 30 seconds rejects with an `Error` whose `name` is `'TimeoutError'`, and `stallTimeout` sets the time (`Infinity` for no limit). `loadMidiTracks` takes `stallTimeout` too. A response that is not ok rejects with `Failed to fetch <url>: <status>`, the URL without its query string or credentials; it was `Failed to fetch MIDI file <url>: <status>`. A network failure or a refused cross-origin request rejects with an `Error` whose message is `Failed to fetch <url>`, not with `fetch`'s bare `TypeError` (`err instanceof TypeError` no longer matches it).
 
 **Find:**
 
 ```bash
-grep -rnE "parseMidiUrl\(|Failed to fetch MIDI file" --exclude-dir=node_modules .
+grep -rnwE --exclude-dir=node_modules "parseMidiUrl|Failed to fetch MIDI file" .
 ```
 
 **Replace with:**

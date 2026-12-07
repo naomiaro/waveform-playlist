@@ -759,7 +759,7 @@ player.moveEffect(effectId: string, newIndex: number): void // not implemented (
 **Events:**
 
 ```typescript
-'daw-ready'; // Audio metadata loaded, waveform rendered
+'daw-ready'; // Audio metadata loaded and the peaks settled: drawn, or failed or stalled (scrubber only)
 'daw-play'; // Playback started
 'daw-pause'; // Playback paused
 'daw-stop'; // Playback stopped (reset to 0)

@@ -123,7 +123,7 @@ const { hostGroupId } = await ensureWamHost(audioContext);
 
 Two standard ways to find plugins in the WAM ecosystem, both supported:
 
-**URL paste** — a direct URL to a plugin's ES module (its `index.js`) loads as-is. The descriptor is validated at load time, so a pasted URL either becomes a live plugin or fails with a clear error. Loading the module (`import()` of its URL) has no time limit, since the browser cannot cancel an import: a server that never answers leaves the call pending:
+**URL paste** — a direct URL to a plugin's ES module (its `index.js`) loads as-is. The descriptor is validated at load time, so a pasted URL either becomes a live plugin or fails with a clear error. Loading the module (`import()` of its URL) has no time limit: the import is not timed and cannot be cancelled, and the call waits as long as it does.
 
 ```typescript
 import { createWamInstance } from '@dawcore/wam';
@@ -148,7 +148,7 @@ const { entries, warnings } = await fetchWamLibrary(
 // warnings: per-entry messages for invalid entries that were skipped
 ```
 
-The default fetch is `@waveform-playlist/core`'s `fetchArrayBuffer`: a manifest that receives no data for 30 seconds (no response yet, or no new bytes) rejects with an `Error` whose `name` is `'TimeoutError'`. Pass `stallTimeout` (milliseconds, `Infinity` for no limit) to change the time and `signal` to abort; an abort rejects with the signal's reason. Neither is wrapped in a message of the library. A `fetchFn` of your own receives `{ signal }` as its second argument and is not timed.
+The default fetch is `@waveform-playlist/core`'s `fetchArrayBuffer`: a manifest that receives no data for 30 seconds (no response yet, or no new bytes) rejects with an `Error` whose `name` is `'TimeoutError'`. Pass `stallTimeout` (milliseconds, `Infinity` for no limit) to change the time and `signal` to abort; an abort rejects with the signal's reason. Neither is wrapped in a message of the library, also when the abort lands while the response of a `fetchFn` reads its body. A `stallTimeout` that is not a number above 0 rejects, also with a `fetchFn`. When a signal was given, a `fetchFn` of your own receives `{ signal }` as its second argument; it is not timed. The library's messages name the manifest without its query string, fragment, user name and password; a response that is not ok rejects with `[waveform-playlist] fetchWamLibrary: Failed to fetch <url>: <status>`, with the default fetch and with a `fetchFn`.
 
 An entry's `url` feeds straight into `createWamInstance(url, ...)`. Descriptor validation still happens at load time — manifests can lie.
 

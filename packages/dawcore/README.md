@@ -509,7 +509,7 @@ JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrange
 Methods:
 
 - Playback: `play(startTime?)`, `pause()`, `stop()`, `togglePlayPause()`, `seekTo(time)`
-- Loading: `loadFiles(files, options?)`, `loadMidi(urlOrFile, options?)`, `ready()`. Each call (and each file drop) is one undo step for all the tracks it adds, or none with `options.undoable: false` (content the page loads itself); the files of one call load side by side. `options.signal` cancels the call (an `AbortError`; what it added is taken out, with no undo step)
+- Loading: `loadFiles(files, options?)`, `loadMidi(urlOrFile, options?)`, `ready()`. Each call (and each file drop) is one undo step for all the tracks it adds, or none with `options.undoable: false` (content the page loads itself); the files of one call load side by side. `options.signal` cancels the call (an `AbortError`; what it added is taken out, with no undo step). `loadMidi`'s `options.stallTimeout` is how long the fetch of a URL may go without receiving data, in milliseconds (30000 by default; `Infinity` for no limit): a fetch that stalls rejects with an `Error` named `'TimeoutError'` and adds no tracks
 - Display: `setTimeFormat(format)` — sugar over the `timeFormat` property, fires `daw-time-format-change`
 - Tracks & clips: `addTrack(config, options?)`, `removeTrack(id)`, `updateTrack(id, partial, options?)` (`options.gesture`: the mix changes of every call that shares it are one undo step, as a slider drag is), `reorderTrack(id, toIndex)`, `addClip(trackId, config, options?)`, `removeClip(trackId, clipId)`, `updateClip(trackId, clipId, partial)`. They are calls on `editor.arrangement`: `addTrack` and `addClip` create no element and are no undo step (what the page adds stays through every Undo) unless `options.undoable` is `true` (a user's own "Add track" button; an `addClip` on a track still waiting to enter arrives with the track, with no step of its own), `updateTrack` / `updateClip` / `reorderTrack` write and move no element, and `removeTrack` / `removeClip` remove the element when there is one, as one undo step
 - Editing: `splitAtPlayhead()`, `undo()`, `redo()`, `setSelection(start, end)`
@@ -910,27 +910,27 @@ grep -rnE "start-tick|end-tick|startTick|endTick" .
 
 A pre-computed peaks file whose request receives no data for 30 seconds (no response yet, or no new bytes) now fails. A download that keeps arriving is never cut off. There is no attribute for the time.
 
-- `<daw-clip peaks-src>`: the editor warns `[dawcore] Failed to load peaks from <url>: TimeoutError: No data arrived from <url> for 30 s — falling back to AudioBuffer generation` and draws the clip from its audio. The next clip that names the file fetches it again. Before, the request stayed pending for ever, and every clip with the same `peaks-src` waited on it.
-- `<daw-player peaks-src>`: the player warns `[dawcore] <daw-player> failed to load peaks-src: …`, draws its scrubber without a waveform and fires `daw-ready`. Before, `daw-ready` never fired.
+- `<daw-clip peaks-src>`: the editor warns `[dawcore] Failed to load peaks from <file>: TimeoutError: No data arrived from <file> for 30 s — falling back to AudioBuffer generation`, where `<file>` is the URL without its query string, fragment, user name and password (the sample-rate warning names the file the same way now), and draws the clip from its audio. The next clip that names the file fetches it again. Before, the request stayed pending for ever, and every clip with the same `peaks-src` waited on it.
+- `<daw-player peaks-src>`: the player warns `[dawcore] <daw-player> failed to load peaks-src: …`, draws its scrubber without a waveform and fires `daw-ready`. Before, a request that stalled kept `daw-ready` from firing (one that failed already fired it).
 
 **Find:**
 
 ```bash
-grep -rnE "peaks-src|peaksSrc|daw-ready" --include='*.js' --include='*.ts' --include='*.html' .
+grep -rnE --exclude-dir=node_modules "peaks-src|peaksSrc|daw-ready" .
 ```
 
-**Replace with:** nothing has to change. A page that waits for `daw-ready` before it enables its controls now enables them when the peaks fail; a page that needs the waveform watches the console warning above.
+**Replace with:** nothing has to change. A page that waits for `daw-ready` before it enables its controls now enables them when the peaks stall too, as it already did when their fetch failed; a page that needs the waveform watches the console warning above.
 
 ### `editor.loadMidi()` fails a file that stops arriving; install `@dawcore/midi` 0.0.7-next.3 (#1074)
 
-`editor.loadMidi(url)` rejects with an `Error` whose `name` is `'TimeoutError'` when the MIDI file receives no data for 30 seconds, and adds no tracks. `editor.loadMidi(url, { stallTimeout })` sets the time in milliseconds (`Infinity` for no limit); a `File` is not timed. Before, the call waited for ever.
+`editor.loadMidi(url)` rejects with an `Error` whose `name` is `'TimeoutError'` when the MIDI file receives no data for 30 seconds, and adds no tracks. `editor.loadMidi(url, { stallTimeout })` sets the time in milliseconds (`Infinity` for no limit); a `File` is not timed, and a `stallTimeout` that is not a number above 0 rejects for a `File` as for a URL. Before, the call waited for ever.
 
-The editor passes the signal and the limit to `@dawcore/midi`'s `parseMidiUrl` in its options, `parseMidiUrl(url, { signal, stallTimeout })`, which `@dawcore/midi` takes from 0.0.7-next.3 (it took the signal as a third argument). With an older `@dawcore/midi` installed, an abort of `loadMidi`'s `signal` no longer cancels the fetch. A page that calls `parseMidiUrl` itself moves its signal into the options too, and a response that is not ok now rejects with `Failed to fetch <url>: <status>`, the URL without its query string or credentials (it was `Failed to fetch MIDI file <url>: …`).
+The editor passes the signal and the limit to `@dawcore/midi`'s `parseMidiUrl` in its options, `parseMidiUrl(url, { signal, stallTimeout })`, which `@dawcore/midi` takes from 0.0.7-next.3 (it took the signal as a third argument). With an older `@dawcore/midi` installed, an abort of `loadMidi`'s `signal` no longer cancels the fetch. A page that calls `parseMidiUrl` itself moves its signal into the options too: a signal passed as a third argument (or as the second) now rejects with a `TypeError` that names the new shape. A response that is not ok now rejects with `Failed to fetch <url>: <status>`, the URL without its query string or credentials (it was `Failed to fetch MIDI file <url>: …`), and a network failure with an `Error` whose message is `Failed to fetch <url>`, not `fetch`'s bare `TypeError` (`error instanceof TypeError` no longer matches it).
 
 **Find:**
 
 ```bash
-grep -rnE "loadMidi\(|parseMidiUrl\(|@dawcore/midi" --include='*.js' --include='*.ts' --include='*.html' --include='package.json' .
+grep -rnE --exclude-dir=node_modules "loadMidi|parseMidiUrl|@dawcore/midi" .
 ```
 
 **Replace with:**
@@ -949,12 +949,19 @@ const midi = await parseMidiUrl('/song.mid', { flatten: true, signal: controller
 
 ### `fetchWamLibrary` and `fetchWamDescriptor` fail a manifest that stops arriving (#1074)
 
-`@dawcore/wam`'s `fetchWamLibrary` rejects with an `Error` whose `name` is `'TimeoutError'` when the manifest receives no data for 30 seconds; `fetchWamDescriptor` gives `null` for a descriptor that stalls, as for any descriptor it cannot read. Both take `signal` (an abort rejects with its reason) and `stallTimeout` (milliseconds, `Infinity` for no limit). A `TimeoutError` or an abort is passed on as it is: before, `fetchWamLibrary` wrapped every failure of the fetch in `fetchWamLibrary: could not fetch manifest at …`. A `fetchFn` of your own now receives `{ signal }` as its second argument and is not timed. Loading a plugin's module (the `import()` of its URL) still has no time limit: the browser cannot cancel an import.
+`@dawcore/wam`'s `fetchWamLibrary` rejects with an `Error` whose `name` is `'TimeoutError'` when the manifest receives no data for 30 seconds; `fetchWamDescriptor` gives `null` for a descriptor that stalls, as for any descriptor it cannot read. Both take `signal` (an abort rejects with its reason) and `stallTimeout` (milliseconds, `Infinity` for no limit; a value that is not a number above 0 rejects, also with a `fetchFn`). A `TimeoutError` or an abort is passed on as it is, also one that lands while the response of a `fetchFn` reads its body: before, `fetchWamLibrary` wrapped every failure of the fetch in `fetchWamLibrary: could not fetch manifest at …`. When a signal was given, a `fetchFn` of your own receives `{ signal }` as its second argument; it is not timed. Loading a plugin's module (the `import()` of its URL) still has no time limit: the import is not timed and cannot be cancelled.
+
+`fetchWamLibrary`'s messages name the manifest without its query string, fragment, user name and password, and a response that is not ok reads as core's fetch does, with any `fetchFn`:
+
+- Before: `[waveform-playlist] fetchWamLibrary: manifest request for "<url>" failed with HTTP 404 Not Found`
+- After: `[waveform-playlist] fetchWamLibrary: Failed to fetch <url>: 404 Not Found` (the status alone when the status text is empty, as on HTTP/2)
+
+A network failure of the default fetch reads `[waveform-playlist] fetchWamLibrary: Failed to fetch <url>`.
 
 **Find:**
 
 ```bash
-grep -rnE "fetchWamLibrary|fetchWamDescriptor|could not fetch manifest" --include='*.js' --include='*.ts' --include='*.html' .
+grep -rnE --exclude-dir=node_modules "fetchWamLibrary|fetchWamDescriptor|could not fetch manifest|manifest request for" .
 ```
 
 **Replace with:** nothing has to change. To cancel the fetch when the page leaves the picker, pass a signal, and pass it on to the `fetch` of a `fetchFn` of your own:

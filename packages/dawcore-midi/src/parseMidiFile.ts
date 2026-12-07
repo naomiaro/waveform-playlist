@@ -199,7 +199,6 @@ export async function parseMidiUrl(
   options: ParseMidiUrlOptions = {}
 ): Promise<ParsedMidi> {
   // A plain-JS caller of the old shape would otherwise lose its signal silently.
-  // eslint-disable-next-line prefer-rest-params
   if (options instanceof AbortSignal || arguments.length > 2) {
     throw new TypeError(
       '[waveform-playlist] parseMidiUrl takes the signal in its options: ' +

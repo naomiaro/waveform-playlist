@@ -1730,10 +1730,10 @@ function fetchWamLibrary(manifestUrl: string, options?: FetchWamLibraryOptions):
 function fetchWamDescriptor(pluginUrl: string, options?: FetchWamDescriptorOptions): Promise<WamDescriptorInfo | null>;
 
 interface FetchWamLibraryOptions {
-  fetchFn?: WamManifestFetch;  // a fetch of the app's own; receives { signal }; not timed
+  fetchFn?: WamManifestFetch;  // a fetch of the app's own; receives { signal } when a signal was given; not timed
   baseUrl?: string;            // what relative plugin URLs resolve against (default: manifestUrl)
   signal?: AbortSignal;        // rejects with its reason
-  stallTimeout?: number;       // the default fetch: ms without data (default 30000; Infinity: no limit)
+  stallTimeout?: number;       // the default fetch: ms without data (default 30000; Infinity: no limit); not above 0 throws
 }
 interface FetchWamDescriptorOptions {
   fetchFn?: WamManifestFetch;
@@ -1742,8 +1742,10 @@ interface FetchWamDescriptorOptions {
 }
 type WamManifestFetch = (url: string, init?: { signal?: AbortSignal }) => Promise<WamManifestResponse>;
 interface WamManifestResponse { ok: boolean; status: number; statusText: string; json(): Promise<unknown> }
-// fetchWamLibrary passes a TimeoutError (a stalled manifest) and the abort's reason on as they are, not wrapped.
-// Loading a plugin's module (import() of its URL) has no time limit: the browser cannot cancel an import.
+// fetchWamLibrary passes a TimeoutError (a stalled manifest) and the abort's reason on as they are, not wrapped,
+// also when the abort lands while a fetchFn's json() reads the body. Its messages name the manifest without
+// its query string, fragment or credentials; a response that is not ok: "fetchWamLibrary: Failed to fetch <url>: <status>".
+// Loading a plugin's module (import() of its URL) has no time limit: the import is not timed and cannot be cancelled.
 ```
 
 ---
@@ -4442,8 +4444,10 @@ function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid): numbe
 ## Utilities
 
 ```typescript
-// One fetch with a stall limit (from @waveform-playlist/core). Every file the library reads goes
-// through it: audio (the arrangement's defaultLoadSource), peaks, MIDI, SoundFonts, WAM manifests.
+// One fetch with a stall limit (from @waveform-playlist/core). Every fetch the library makes goes
+// through it, except probeRangeSupport (a timer of its own): audio (the arrangement's
+// defaultLoadSource), peaks, MIDI, SoundFonts, WAM manifests and descriptors. A WAM plugin's module
+// import() and an <audio> element's source are not fetched by the library.
 const DEFAULT_STALL_TIMEOUT = 30_000;
 interface FetchArrayBufferOptions {
   signal?: AbortSignal;   // aborts the fetch; rejects with its reason, as fetch() does

@@ -21,6 +21,7 @@ Use `WebAudioProvider` (Tone.js) when you need multi-track mixing, sample-accura
 ## Basic Usage
 
 ```tsx
+import { useEffect, useState } from 'react';
 import {
   MediaElementProvider,
   MediaElementWaveform,
@@ -30,10 +31,13 @@ import {
   AudioPosition,
   PlaybackRateSelect,
   loadWaveformData,
+  type MediaElementTrackConfig,
 } from '@waveform-playlist/browser';
 
 function MyPlayer() {
-  const [waveformData, setWaveformData] = useState(null);
+  const [waveformData, setWaveformData] = useState<MediaElementTrackConfig['waveformData'] | null>(
+    null
+  );
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
