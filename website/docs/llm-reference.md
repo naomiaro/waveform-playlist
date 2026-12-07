@@ -1082,7 +1082,7 @@ Removed (#812) from `@waveform-playlist/browser/tone`: `useAudioTracks`, `useDyn
 
 ## Annotation Store
 
-*`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `applyAnnotationBounds`, `createAnnotationLookup` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)*
+*`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `applyAnnotationBounds`, `createAnnotationLookup` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)*
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
@@ -1201,6 +1201,35 @@ function isAnnotationTime(seconds: unknown): boolean; // not a type guard: false
  *  (`formatRulerTime(seconds, 3)`). A negative, NaN or infinite time is
  *  `0:00.000`. */
 function formatAnnotationTime(seconds: number): string;
+/** The boundary math of an edge drag and of the boundary keys, in both
+ *  editors, for a custom annotation UI. Returns a new array. A neighbour is
+ *  a hard stop; with `linkEndpoints` a touching one (within `linkThreshold`)
+ *  is carried and stops at its minimum duration. A start stops at 0; an end
+ *  at `duration`, then at the minimum after the start, then at `endLimit`,
+ *  and never below its start. */
+function updateAnnotationBoundaries(
+  params: AnnotationBoundaryUpdate,
+  options?: AnnotationBoundaryOptions
+): AnnotationData[];
+interface AnnotationBoundaryUpdate {
+  annotationIndex: number;
+  newTime: number;
+  isDraggingStart: boolean;
+  annotations: readonly AnnotationData[];
+  duration: number; // the latest an end may be; Infinity for none but endLimit
+  linkEndpoints: boolean;
+}
+/** Unit constants of a run; the defaults are seconds. In ticks pass
+ *  { linkThreshold: ANNOTATION_LINK_THRESHOLD_TICKS,
+ *    minDuration: annotationMinDurationTicks(ppqn), endLimit: Infinity }. */
+interface AnnotationBoundaryOptions {
+  linkThreshold?: number; // default LINK_THRESHOLD, 0.01 s
+  minDuration?: number; // default MIN_ANNOTATION_DURATION, 0.1 s
+  /** The latest an end may be in this unit. Default: the last time below
+   *  2^22 s on the clip-time grid, the limit of an annotation's times
+   *  (#1141). Infinity in ticks (the store judges their seconds). */
+  endLimit?: number;
+}
 /** The id of an annotation whose times (start, end, startTick, endTick)
  *  differ between the lists while it is tick-based in either, matched by id
  *  (an addition or removal is not a change), or null. The React editor

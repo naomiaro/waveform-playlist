@@ -201,6 +201,17 @@ describe('the boundary edits stop an end at the limit, as clip edits do (#1141)'
     expect(moveEnd([sec('z', LIMIT - 0.05, LIMIT - 0.01)], LIMIT - 0.02)[0].end).toBe(LATEST);
   });
 
+  it('an end never goes below its start, also for a start a hair above the last grid time', () => {
+    // The next double above LATEST, on the same grid unit: the store takes it.
+    const ABOVE = 4194303.999999997;
+    expect(ABOVE).toBeGreaterThan(LATEST);
+    expect(isAnnotationTime(ABOVE)).toBe(true);
+    for (const newTime of [LIMIT + 5, 0, ABOVE]) {
+      const [moved] = moveEnd([sec('z', ABOVE, ABOVE)], newTime);
+      expect(moved.end).toBe(ABOVE);
+    }
+  });
+
   it('a start moved toward the limit stops the minimum before its end', () => {
     const [moved] = updateAnnotationBoundaries({
       annotationIndex: 0,

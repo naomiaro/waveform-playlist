@@ -68,7 +68,7 @@ interface BoundaryUnits {
  * with the dragged edge, which stops where the neighbour reaches the minimum
  * duration. Annotations further along never move. A start stops at 0, an end
  * at `duration` and at `options.endLimit` (by default the last time below the
- * clip-time limit, #1141).
+ * clip-time limit, #1141), and never below its start.
  */
 export function updateAnnotationBoundaries(
   params: AnnotationBoundaryUpdate,
@@ -124,9 +124,11 @@ function moveEnd(
   // minimum). `endLimit` comes last, as the 0 bound of a start does (#748):
   // an annotation that starts within the minimum of the limit stays inside it,
   // shorter than the minimum, since the store refuses an end past it (#1141).
-  const end = Math.min(
-    Math.max(annotation.start + minDuration, Math.min(newTime, duration)),
-    endLimit
+  // Never below the start: a start a hair above the last grid time below the
+  // limit (app data; the grid takes it) keeps an end equal to it.
+  const end = Math.max(
+    annotation.start,
+    Math.min(Math.max(annotation.start + minDuration, Math.min(newTime, duration)), endLimit)
   );
 
   if (!next) {
