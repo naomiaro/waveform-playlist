@@ -110,7 +110,11 @@ export interface MusicalTickParams {
   labelCharWidth?: number;
 }
 
-const DEFAULT_METER_ENTRIES: readonly MeterEntry[] = [{ tick: 0, numerator: 4, denominator: 4 }];
+// Frozen: `meterSegmentsInRange` hands this entry to its callers, and a
+// write to it would change 4/4 for every later call.
+const DEFAULT_METER_ENTRIES: readonly MeterEntry[] = Object.freeze([
+  Object.freeze({ tick: 0, numerator: 4, denominator: 4 }),
+]);
 
 /** The bars before each segment, per ppqn, for the entries as they were when counted. */
 interface BarCounts {
@@ -197,7 +201,7 @@ function segmentIndexAt(entries: readonly MeterEntry[], tick: number): number {
 
 /** One meter segment that reaches into a tick range, from {@link meterSegmentsInRange}. */
 export interface MeterSegmentInRange {
-  /** The segment's entry; 4/4 from tick 0 for an empty meter list. */
+  /** The segment's entry; for an empty meter list a frozen 4/4 entry at tick 0, shared by every call. */
   meter: MeterEntry;
   /** The entry's index in the meter list. */
   index: number;

@@ -596,6 +596,18 @@ describe('meterSegmentsInRange', () => {
     ]);
   });
 
+  it('refuses a write to the 4/4 entry of an empty meter list, so a later call still gets 4/4', () => {
+    const [first] = meterSegmentsInRange([], 0, 100);
+    expect(() => {
+      first.meter.numerator = 3;
+    }).toThrow(TypeError);
+    expect(meterSegmentsInRange([], 0, 100)[0].meter).toEqual({
+      tick: 0,
+      numerator: 4,
+      denominator: 4,
+    });
+  });
+
   it('is empty for a NaN bound', () => {
     expect(meterSegmentsInRange(entries, 0, NaN)).toEqual([]);
     expect(meterSegmentsInRange(entries, NaN, 100)).toEqual([]);

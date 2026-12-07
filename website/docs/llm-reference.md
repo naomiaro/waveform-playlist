@@ -4137,7 +4137,7 @@ function computeMusicalTicks(params: MusicalTickParams): MusicalTickData;
 
 /** One meter segment that reaches into a tick range, from {@link meterSegmentsInRange}. */
 interface MeterSegmentInRange {
-  /** The segment's entry; 4/4 from tick 0 for an empty meter list. */
+  /** The segment's entry; for an empty meter list a frozen 4/4 entry at tick 0, shared by every call. */
   meter: MeterEntry;
   /** The entry's index in the meter list. */
   index: number;
