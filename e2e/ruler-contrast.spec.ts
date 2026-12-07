@@ -68,13 +68,16 @@ const TICK_MIN_RATIO = 3;
 /** WCAG 1.4.3, text contrast. */
 const LABEL_MIN_RATIO = 4.5;
 /** Twice the browser's default root font size: WCAG 1.4.4's 200 % text. */
-const LARGE_ROOT_FONT = 'html { font-size: 32px }';
+const LARGE_ROOT_PX = '32px';
+const LARGE_ROOT_FONT = `html { font-size: ${LARGE_ROOT_PX} }`;
 /** Largest difference in a channel between a rendered tier and the forced text colour. */
 const FORCED_CHANNEL_TOLERANCE = 8;
 /** A zoom of the dawcore 200 % test that draws hour labels: 0.08 px a second. */
 const HOURS_PIXELS_PER_SECOND = 0.08;
 /** A dawcore label at the 32 px root: 0.7rem. */
 const LARGE_DAWCORE_LABEL = '22.4px';
+/** A label of each ruler at the 32 px root: 0.75rem (React), 0.7rem (dawcore). */
+const LARGE_LABEL: Record<Surface, string> = { react: '24px', dawcore: LARGE_DAWCORE_LABEL };
 /** The dawcore bar of four digits the 200 % test scrolls to, and its zoom: 12 px a beat. */
 const LONG_BAR = 1000;
 const LONG_BAR_PIXELS_PER_BEAT = 12;
@@ -393,12 +396,7 @@ async function labelTexts(page: Page, surface: Surface): Promise<string[]> {
  * resize, so nothing else renders the ruler again) and waits for the ruler
  * to space its labels for the new size: fewer of them, none overlapping.
  */
-async function expectRespacedForRootFont(
-  page: Page,
-  surface: Surface,
-  what: string,
-  fontSize: string
-) {
+async function expectRespacedForRootFont(page: Page, surface: Surface, what: string) {
   // At rest: two reads a while apart agree.
   let before: string[] = [];
   await expect(async () => {
@@ -407,9 +405,9 @@ async function expectRespacedForRootFont(
     expect(await labelTexts(page, surface)).toEqual(before);
   }).toPass({ timeout: 10_000 });
   expect(before.length, `${what}: labels at rest`).toBeGreaterThan(2);
-  await page.evaluate(() => {
-    document.documentElement.style.fontSize = '32px';
-  });
+  await page.evaluate((px) => {
+    document.documentElement.style.fontSize = px;
+  }, LARGE_ROOT_PX);
   await expect
     .poll(async () => (await labelTexts(page, surface)).length, {
       message: `${what}: fewer labels after the root font size doubled (${before.length} before)`,
@@ -420,7 +418,7 @@ async function expectRespacedForRootFont(
     type: 'root font size 16 px to 32 px',
     description: `${what}: ${before.join(' ')} -> ${(await labelTexts(page, surface)).join(' ')}`,
   });
-  await expectNoLabelOverlap(page, surface, what, fontSize);
+  await expectNoLabelOverlap(page, surface, what, LARGE_LABEL[surface]);
 }
 
 // --- React ---------------------------------------------------------------
@@ -651,7 +649,7 @@ test.describe('React ruler in the browser', REACT_TAGS, () => {
       Object.assign(area.style, { width: `${width}px`, height: `${height}px`, flex: 'none' });
       return `${area.clientWidth}x${area.clientHeight}`;
     });
-    await expectRespacedForRootFont(page, 'react', `React beats, ${bpm} BPM, bar ${bar}`, '24px');
+    await expectRespacedForRootFont(page, 'react', `React beats, ${bpm} BPM, bar ${bar}`);
     const area = await page.evaluate(() => {
       const el = document.querySelector<HTMLElement>('[data-scroll-container]')!;
       return `${el.clientWidth}x${el.clientHeight}`;
@@ -860,8 +858,7 @@ test.describe('dawcore ruler in the browser', WEBCOMPONENTS_TAGS, () => {
     await expectRespacedForRootFont(
       page,
       'dawcore',
-      `dawcore temporal, ${samplesPerPixel} samples per pixel`,
-      LARGE_DAWCORE_LABEL
+      `dawcore temporal, ${samplesPerPixel} samples per pixel`
     );
   });
 });
