@@ -670,6 +670,22 @@ Changes to `@dawcore/components` a page can observe, each with what to search fo
 
 The changes since 0.0.39 that are published under `@next`.
 
+### Install `@waveform-playlist/core` 14
+
+`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`). With core 13 installed the editor's modules cannot import them.
+
+**Find:**
+
+```bash
+grep -n '"@waveform-playlist/core"' package.json
+```
+
+**Replace with:**
+
+```bash
+npm install @dawcore/components@next @waveform-playlist/core@next
+```
+
 ### `--daw-grid-bar-highlight` is renamed `--daw-grid-highlight`; the grid stripes beats and draws a line at every ruler tick
 
 In beats mode `<daw-grid>` now stripes every other beat, counted from each meter segment's first beat, where it alternated bars; it draws stripes only where a beat is 12 px or more and under 512 px. The stripe colour's custom property is renamed to match: `--daw-grid-highlight` (default `rgba(255,255,255,0.02)`). The old name is no longer read, so a page that set it gets the default stripe colour. The grid also draws a full-height line at every tick of the ruler, the subdivisions included (it drew bar and beat lines only): major ticks (bar lines, or every few bars when zoomed out) in `--daw-grid-major-line`, the others in `--daw-grid-minor-line`.
