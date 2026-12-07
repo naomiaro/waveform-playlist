@@ -1,5 +1,6 @@
 import React, { FunctionComponent, useMemo } from 'react';
 import styled, { useTheme } from 'styled-components';
+import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import type { FadeType } from '@waveform-playlist/core';
 import type { WaveformTheme } from '../wfpl-theme';
 
@@ -35,6 +36,30 @@ const FadeSvg = styled.svg<FadeSvgProps>`
   transform: ${(props) => (props.$type === 'fadeOut' ? 'scaleX(-1)' : 'none')};
 `;
 
+/* Chromium does not force the fill of an SVG path, so in forced colours the
+   fade kept its own colour. There a stylesheet rule, which wins over the
+   `fill` attribute, draws the faded part as a see-through fill of a system
+   colour (`fill-opacity`, so `fill` stays the same token as the line's
+   `stroke`) and a solid line along the curve (#1140). */
+const FadeArea = styled.path`
+  @media ${FORCED_COLORS_QUERY} {
+    forced-color-adjust: none;
+    fill: ${FORCED_SYSTEM_COLORS.fade};
+    fill-opacity: 0.3;
+  }
+`;
+
+/* Drawn only in forced colours: no stroke and no fill otherwise. The stroke
+   does not scale with the stretched viewBox, so it stays 1 px. */
+const FadeCurve = styled.path`
+  @media ${FORCED_COLORS_QUERY} {
+    forced-color-adjust: none;
+    stroke: ${FORCED_SYSTEM_COLORS.fade};
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+  }
+`;
+
 export interface FadeOverlayProps {
   /** Position in pixels from the start of the clip */
   left: number;
@@ -44,7 +69,7 @@ export interface FadeOverlayProps {
   type: 'fadeIn' | 'fadeOut';
   /** Fade curve type */
   curveType?: FadeType;
-  /** Custom fill color (defaults to theme.fadeOverlayColor) */
+  /** Custom fill color (defaults to theme.fadeOverlayColor); not read in forced colours */
   color?: string;
 }
 
@@ -56,16 +81,16 @@ function round2(value: number): number {
 }
 
 /**
- * Generates an SVG path for a fade in curve
- * Always generates fadeIn shape - fadeOut is achieved by CSS transform scaleX(-1)
+ * The points of a fade in curve, `x,y` from left to right.
+ * Always the fadeIn shape - fadeOut is achieved by CSS transform scaleX(-1)
  *
  * The curve shows: more overlay at start (audio quiet), less overlay at end (audio full)
  */
-function generateFadePath(
+function generateFadePoints(
   width: number,
   height: number,
   curveType: FadeType = 'logarithmic'
-): string {
+): string[] {
   const points: string[] = [];
   const numPoints = Math.max(20, Math.min(width, 100)); // More points for smoother curves
 
@@ -100,15 +125,27 @@ function generateFadePath(
     points.push(`${round2(x)},${round2(y)}`);
   }
 
-  // Path: start at bottom-left, draw curve, go to top-right, top-left, close
-  return `M 0,${height} L ${points.join(' L ')} L ${width},0 L 0,0 Z`;
+  return points;
+}
+
+/** The faded area (closed) and the curve alone (open), for one width and curve. */
+function generateFadePaths(
+  width: number,
+  height: number,
+  curveType: FadeType
+): { area: string; curve: string } {
+  const curve = generateFadePoints(width, height, curveType).join(' L ');
+  // Area: start at bottom-left, draw curve, go to top-right, top-left, close
+  return { area: `M 0,${height} L ${curve} L ${width},0 L 0,0 Z`, curve: `M ${curve}` };
 }
 
 /**
  * FadeOverlay component - Visual indicator for fade in/out regions on clips
  *
  * Renders a semi-transparent overlay with a curved shape indicating
- * the fade envelope. The shape follows the selected fade curve type.
+ * the fade envelope. The shape follows the selected fade curve type. In
+ * forced colours: a see-through `GrayText` fill and a 1 px `GrayText` line
+ * along the curve (core's `FORCED_SYSTEM_COLORS.fade`).
  */
 export const FadeOverlay: FunctionComponent<FadeOverlayProps> = ({
   left,
@@ -121,13 +158,13 @@ export const FadeOverlay: FunctionComponent<FadeOverlayProps> = ({
 
   // The path depends only on width and curve; left and colour change far more often
   // (a clip being dragged re-renders its overlays on every pointermove).
-  const path = useMemo(
-    () => (width < 1 ? '' : generateFadePath(width, FADE_PATH_HEIGHT, curveType)),
+  const paths = useMemo(
+    () => (width < 1 ? null : generateFadePaths(width, FADE_PATH_HEIGHT, curveType)),
     [width, curveType]
   );
 
   // Don't render if width is too small
-  if (width < 1) return null;
+  if (!paths) return null;
 
   // Use color prop, then theme color, then fallback
   const fillColor = color || theme?.fadeOverlayColor || 'rgba(0, 0, 0, 0.4)';
@@ -135,7 +172,8 @@ export const FadeOverlay: FunctionComponent<FadeOverlayProps> = ({
   return (
     <FadeContainer $left={left} $width={width} $type={type}>
       <FadeSvg $type={type} viewBox={`0 0 ${width} ${FADE_PATH_HEIGHT}`} preserveAspectRatio="none">
-        <path d={path} fill={fillColor} />
+        <FadeArea d={paths.area} fill={fillColor} data-fade-area />
+        <FadeCurve d={paths.curve} fill="none" data-fade-curve />
       </FadeSvg>
     </FadeContainer>
   );

@@ -8,7 +8,8 @@
  * Both editors now draw in core's `FORCED_SYSTEM_COLORS`: the bars and notes
  * in CanvasText, the grid in GrayText, the playhead, the selection and the
  * loop region in Highlight, the selection's edges solid and the loop region's
- * dashed. The expected colours are resolved in the page (a probe element per
+ * dashed. React's fades (SVG, whose fill Chromium does not force) take a
+ * see-through GrayText fill and a GrayText line along the curve. The expected colours are resolved in the page (a probe element per
  * system colour), so the test holds in either palette.
  */
 import { test, expect, type Page } from '@playwright/test';
@@ -141,6 +142,32 @@ test.describe('Forced colours: React editor', REACT_TAGS, () => {
           expect(line).toEqual({ style: 'dashed', color: highlight });
         }).toPass({ timeout: 5_000 });
       }
+    });
+  }
+});
+
+// The fades are SVG paths, whose `fill` Chromium does not force: a stylesheet
+// rule gives the faded part a see-through GrayText fill and the curve a solid
+// 1 px GrayText line.
+test.describe('Forced colours: React fades', REACT_TAGS, () => {
+  for (const scheme of SCHEMES) {
+    test(`fades take a see-through fill and a line along the curve, ${scheme} palette`, async ({
+      page,
+      baseURL,
+    }) => {
+      await forcedPage(page, scheme);
+      await page.goto(`${baseURL}/examples/fades`);
+      const area = page.locator('[data-fade-area]').first();
+      const curve = page.locator('[data-fade-curve]').first();
+      await expect(area).toBeAttached({ timeout: 60_000 });
+      const grayText = await systemColor(page, 'GrayText');
+
+      await expect(area).toHaveCSS('fill', grayText);
+      await expect(area).toHaveCSS('fill-opacity', '0.3');
+      await expect(curve).toHaveCSS('stroke', grayText);
+      await expect(curve).toHaveCSS('stroke-width', '1px');
+      await expect(curve).toHaveCSS('vector-effect', 'non-scaling-stroke');
+      await expect(curve).toHaveCSS('fill', 'none');
     });
   }
 });

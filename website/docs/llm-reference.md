@@ -3970,7 +3970,8 @@ function observeRootFontSize(callback: (rootFontPx: number) => void): () => void
 // takes while the page is shown in forced colours (a high-contrast theme). The
 // canvases draw in it (a canvas keeps its own colours there); the playhead, the
 // selection and React's loop region are elements that opt out of forcing
-// (`forced-color-adjust: none`) and use it. The theme keys and CSS custom
+// (`forced-color-adjust: none`) and use it; React's fades are SVG, whose fill
+// Chromium does not force, and a stylesheet rule colours them. The theme keys and CSS custom
 // properties of those parts are not read in forced colours.
 
 /** The media query that matches while the page is shown in forced colours. */
@@ -3980,8 +3981,9 @@ const FORCED_COLORS_QUERY: '(forced-colors: active)';
 const FORCED_SYSTEM_COLORS: {
   readonly waveform: 'CanvasText'; // the bars, solid; a selected track's too; the played part is not shaded
   readonly pianoRollNote: 'CanvasText'; // the notes, solid (no velocity)
-  readonly rulerTick: 'CanvasText'; // every tier of the ruler's ticks and its middle line
+  readonly rulerTick: 'CanvasText'; // every tier of the ruler's ticks, time or beats, and its middle line
   readonly gridLine: 'GrayText'; // <daw-grid>: major lines solid, the others dashed, no stripes
+  readonly fade: 'GrayText'; // React's FadeOverlay: a see-through fill and a solid 1 px line along the curve
   readonly playhead: 'Highlight'; // the line (and PlayheadWithMarker's marker)
   readonly selection: 'Highlight'; // a see-through fill with solid 2 px edges
   readonly loopRegion: 'Highlight'; // React's loop region: the same fill, dashed edges, solid triangles

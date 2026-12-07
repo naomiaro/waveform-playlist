@@ -117,8 +117,11 @@ The table has one row per line below. A line that does not apply says why.
   `FORCED_SYSTEM_COLORS` in an `@media ${FORCED_COLORS_QUERY}` rule
   (`unsafeCSS` around it in Lit); a colour in an inline style wins over that
   rule, so keep it in the stylesheet. Chromium does not force the `fill` of
-  an SVG `path` (its computed `fill` keeps the author colour: the React fade
-  curves). A see-through fill of a system colour is under 3:1 against the
+  an SVG `path` (its computed `fill` keeps the author colour); a stylesheet
+  rule wins over the `fill` attribute, so React's `FadeOverlay` sets
+  `fill: GrayText` with `fill-opacity: 0.3` there, plus a second path along
+  the curve stroked 1 px `GrayText` (`vector-effect: non-scaling-stroke`, as
+  its viewBox is stretched). A see-through fill of a system colour is under 3:1 against the
   page (30 % `Highlight`: 1.6 to 1.75), so the edges carry the contrast, and
   two marks of one colour differ by shape (the selection's edges solid, the
   loop region's dashed). Chromium's emulation paints `Highlight` at 0.8

@@ -19,8 +19,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import WaveformData from 'waveform-data';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
-import type { PlayheadProps } from '@waveform-playlist/ui-components';
-import { defaultTheme } from '@waveform-playlist/ui-components';
+import type { PlayheadProps, WaveformTheme } from '@waveform-playlist/ui-components';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import { FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
@@ -158,11 +157,19 @@ function createFakePlayout() {
   return fake;
 }
 
-async function mountMediaElement(playlist: React.ReactElement = <ComposedMediaElementWaveform />) {
+async function mountMediaElement(
+  playlist: React.ReactElement = <ComposedMediaElementWaveform />,
+  theme?: Partial<WaveformTheme>
+) {
   const fake = createFakePlayout();
   const createPlayout = () => fake as unknown as MediaElementPlayout;
   const view = render(
-    <MediaElementProvider track={ME_TRACK} samplesPerPixel={ME_SPP} createPlayout={createPlayout}>
+    <MediaElementProvider
+      track={ME_TRACK}
+      samplesPerPixel={ME_SPP}
+      createPlayout={createPlayout}
+      theme={theme}
+    >
       {playlist}
       <ControlsProbe />
       <RefsProbe />
@@ -372,14 +379,13 @@ describe('the default playhead in forced colours', () => {
   // Outside forced colours the line keeps the theme's colour, from the class
   // rule: an inline style would win over the forced-colours rule above.
   it("draws the theme's playhead colour from its class rule, not an inline style", async () => {
-    const { view } = await mountMediaElement();
+    // A colour that is neither the default theme's nor the line's own fallback
+    // (both red), so the theme is what reaches the line.
+    const { view } = await mountMediaElement(undefined, { playheadColor: '#123456' });
     const line = view.container.querySelector<HTMLElement>('[data-playhead]')!;
-    const probe = document.createElement('div');
-    probe.style.backgroundColor = defaultTheme.playheadColor;
-    expect(probe.style.backgroundColor).not.toBe('');
     expect(line.style.background).toBe('');
     expect(line.style.backgroundColor).toBe('');
-    expect(getComputedStyle(line).backgroundColor).toBe(probe.style.backgroundColor);
+    expect(getComputedStyle(line).backgroundColor).toBe('rgb(18, 52, 86)');
   });
 });
 
