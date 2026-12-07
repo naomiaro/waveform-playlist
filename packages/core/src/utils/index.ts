@@ -12,3 +12,4 @@ export * from './spectrogram-defaults';
 export * from './carveClipRange';
 export * from './meterLevels';
 export * from './snap';
+export * from './snapValues';

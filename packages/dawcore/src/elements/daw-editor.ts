@@ -39,6 +39,7 @@ import {
   clipTimelineSamples,
   isDecidedPanLaw,
   isLoadingClip,
+  isSnapTo,
   trackKind,
   endlessTimelineEnd,
 } from '@waveform-playlist/core';
@@ -662,8 +663,35 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
   }
   private _ppqn = 960;
-  @property({ type: String, attribute: 'snap-to' })
-  snapTo: SnapTo = 'off';
+  /** The snap of clip moves and trims, selections, seek clicks and annotation
+   *  edges, in either scale mode: a value of core's `SnapTo`. `'off'` (the
+   *  default, also for a removed attribute, `null` and `undefined`) does not
+   *  snap; `'smart'` snaps to the smallest step the ruler draws; a musical
+   *  value snaps to the beats grid of the tempo; a time value to its step. A
+   *  value that is not a `SnapTo` is kept as given and snaps nothing, with a
+   *  warning once per value. */
+  @property({ attribute: 'snap-to', noAccessor: true })
+  get snapTo(): SnapTo {
+    return this._snapTo;
+  }
+  set snapTo(given: SnapTo | null | undefined) {
+    const old = this._snapTo;
+    const value = given ?? 'off';
+    if (!isSnapTo(value)) {
+      const shown = String(value);
+      if (!this._snapToWarned.has(shown)) {
+        this._snapToWarned = new Set([...this._snapToWarned, shown]);
+        console.warn(
+          '[dawcore] daw-editor: snap-to "' + shown + '" is not a snap value; snapping is off.'
+        );
+      }
+    }
+    this._snapTo = value;
+    this.requestUpdate('snapTo', old);
+  }
+  private _snapTo: SnapTo = 'off';
+  /** The unknown snap values already warned about, one warning each. */
+  private _snapToWarned: ReadonlySet<string> = new Set();
   /** Optional tempo-aware conversion: seconds → PPQN ticks. When provided
    *  together with ticksToSeconds, enables variable tempo AND makes `bpm`
    *  display/grid-only (no engine/adapter tempo forwarding — #407). */

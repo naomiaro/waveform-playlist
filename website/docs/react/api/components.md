@@ -99,7 +99,7 @@ Whether clips can be dragged and trimmed, and whether their trim handles are wid
 |------|------|---------|-------------|
 | `enabled` | `boolean` | inherited, `false` at the top | Clips below can be dragged and trimmed |
 | `touchOptimized` | `boolean` | inherited, `false` at the top | Clips below get 24px trim handles instead of 8px |
-| `snap` | `boolean \| SnapFunction` | inherited, `false` at the top | The snap a `ClipInteractionProvider` below uses when it has no `snap` of its own ([Beats & Bars](/docs/react/guides/beats-and-bars#snap-to-grid)) |
+| `snap` | `SnapTo \| SnapFunction` | inherited, `'off'` at the top | The snap a `ClipInteractionProvider` below uses when it has no `snap` of its own ([Beats & Bars](/docs/react/guides/beats-and-bars#snap-to-grid)) |
 
 See [Custom Drag Setup](/docs/react/guides/custom-drag-setup#clipinteractionoptions).
 

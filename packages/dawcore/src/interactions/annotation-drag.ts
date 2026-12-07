@@ -1,7 +1,6 @@
 import {
   ANNOTATION_LINK_THRESHOLD_TICKS,
   annotationMinDurationTicks,
-  snapTickToGrid,
   updateAnnotationBoundaries,
   isTickBasedAnnotation as isTickBased,
 } from '@waveform-playlist/core';
@@ -16,12 +15,15 @@ import { edgeChangedIds, mergeBoundaryEdges, tickSpaceData } from '../annotation
 import type { EdgeConverters, EdgeUnit } from '../annotations/boundary-merge';
 import { trackOwner, warnRefusedWrite } from '../annotations/track-annotations';
 import { DRAG_THRESHOLD } from './constants';
+import { snapSecondsAt, snapTickAt } from './snap-position';
 
 export interface AnnotationDragHost {
   effectiveSampleRate: number;
   _renderSpp: number;
+  /** The time ruler's zoom, for `'smart'` in time mode. */
+  samplesPerPixel: number;
   seekTo(time: number): void;
-  scaleMode: string;
+  scaleMode: 'temporal' | 'beats';
   ticksPerPixel: number;
   snapTo: SnapTo;
   _meterEntries: MeterEntry[];
@@ -276,15 +278,9 @@ export class AnnotationDragHandler {
             this._host._ticksToSeconds(startTick) +
               (deltaPx * this._host._renderSpp) / this._host.effectiveSampleRate
           ) - startTick;
-    let newTick = startTick + deltaTicks;
-    if (this._host.scaleMode === 'beats' && this._host.snapTo !== 'off') {
-      newTick = snapTickToGrid(
-        newTick,
-        this._host.snapTo,
-        this._host._meterEntries,
-        this._host.ppqn
-      );
-    }
+    // Snapped in both modes; a time value snaps the edge's time and converts
+    // it back (the boundary merge then works in whole ticks).
+    const newTick = snapTickAt(this._host, startTick + deltaTicks);
     return updateAnnotationBoundaries(
       {
         annotationIndex: index,
@@ -313,7 +309,7 @@ export class AnnotationDragHandler {
     const deltaSeconds = (deltaPx * this._host._renderSpp) / this._host.effectiveSampleRate;
     return updateAnnotationBoundaries({
       annotationIndex: index,
-      newTime: drag.edgeStart.seconds + deltaSeconds,
+      newTime: snapSecondsAt(this._host, drag.edgeStart.seconds + deltaSeconds),
       isDraggingStart: edge === 'start',
       annotations: [...base],
       duration: Infinity,

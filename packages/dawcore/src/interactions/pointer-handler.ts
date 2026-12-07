@@ -1,5 +1,6 @@
-import { pixelsToSeconds, snapTickToGrid } from '@waveform-playlist/core';
+import { pixelsToSeconds } from '@waveform-playlist/core';
 import type { SnapTo, MeterEntry } from '@waveform-playlist/core';
+import { snapSecondsAt } from './snap-position';
 import { DRAG_THRESHOLD } from './constants';
 
 /** Narrow engine contract for pointer interactions. */
@@ -78,14 +79,14 @@ export class PointerHandler {
     return e.clientX - this._timelineRect.left;
   }
 
+  /** The time of a pixel, snapped with the editor's value (selection and seek). */
   private _pxToTime(px: number): number {
     const h = this._host;
     if (h.scaleMode === 'beats') {
-      let tick = px * h.ticksPerPixel;
-      tick = snapTickToGrid(tick, h.snapTo, h._meterEntries, h.ppqn);
-      return h._ticksToSeconds(tick);
+      const tick = px * h.ticksPerPixel;
+      return snapSecondsAt(h, h._ticksToSeconds(tick), tick);
     }
-    return pixelsToSeconds(px, h.samplesPerPixel, h.effectiveSampleRate);
+    return snapSecondsAt(h, pixelsToSeconds(px, h.samplesPerPixel, h.effectiveSampleRate));
   }
 
   private _timeToPx(time: number): number {

@@ -1,14 +1,10 @@
-import {
-  clipTimeSeconds,
-  clipTimeUnits,
-  isLoadingClip,
-  snapTickToGrid,
-} from '@waveform-playlist/core';
+import { clipTimeSeconds, clipTimeUnits, isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, SnapTo, MeterEntry } from '@waveform-playlist/core';
 import { constrainClipDrag, trackClipSpans } from '@waveform-playlist/engine';
 import type { Arrangement, ClipSpan } from '@waveform-playlist/engine';
 import type { DraggedClip } from './drag-watch';
 import { DRAG_THRESHOLD } from './constants';
+import { snapSecondsAt } from './snap-position';
 
 /** Snapshot of a clip's bounds for trim constraint computation, in seconds. */
 export interface ClipBounds {
@@ -126,27 +122,27 @@ export class ClipPointerHandler {
   }
 
   /**
-   * Convert a pixel delta to seconds, snapping in tick space when in beats mode.
+   * Convert a pixel delta to seconds, snapped with the editor's snap value.
    *
    * The anchor is the absolute time being moved (e.g., clip start for
    * move/left-trim, clip end for right-trim). Snapping the absolute
    * position — not just the delta — ensures clips land exactly on grid lines
-   * even if they started off-grid. In temporal mode the delta is a whole
-   * number of samples at the editor's rate, as a pixel is.
+   * even if they started off-grid. In beats mode the pointer moves in ticks;
+   * in temporal mode the delta is a whole number of samples at the editor's
+   * rate, as a pixel is. With no snap the delta is the pointer's.
    */
   private _snapDeltaToSeconds(totalDeltaPx: number, anchor: number): number {
     const h = this._host;
     if (h.scaleMode === 'beats') {
-      const anchorTick = h._secondsToTicks(anchor);
-      const deltaTicks = totalDeltaPx * h.ticksPerPixel;
-      const targetTick = anchorTick + deltaTicks;
-      const snappedTick =
-        h.snapTo !== 'off'
-          ? snapTickToGrid(targetTick, h.snapTo, h._meterEntries, h.ppqn)
-          : targetTick;
-      return clipTimeSeconds(clipTimeUnits(h._ticksToSeconds(snappedTick)) - clipTimeUnits(anchor));
+      const targetTick = h._secondsToTicks(anchor) + totalDeltaPx * h.ticksPerPixel;
+      const snapped = snapSecondsAt(h, h._ticksToSeconds(targetTick), targetTick);
+      return clipTimeSeconds(clipTimeUnits(snapped) - clipTimeUnits(anchor));
     }
-    return Math.round(totalDeltaPx * h.renderSamplesPerPixel) / h.effectiveSampleRate;
+    // A whole sample is a whole grid unit at every common rate (core's
+    // clipTime), so with no snap the delta is the pointer's exactly.
+    const delta = Math.round(totalDeltaPx * h.renderSamplesPerPixel) / h.effectiveSampleRate;
+    const snapped = snapSecondsAt(h, anchor + delta);
+    return clipTimeSeconds(clipTimeUnits(snapped) - clipTimeUnits(anchor));
   }
 
   /** A delta in seconds from `anchor` in pixels: in tick space in beats mode,

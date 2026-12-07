@@ -1,5 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { snapSampleToStep, snapSampleToBeats } from '../utils/snap';
+import {
+  snapSampleToStep,
+  snapSampleToBeats,
+  snapTick,
+  snapTickLine,
+  snapSample,
+  constantTempo,
+  type SampleSnapGrid,
+} from '../utils/snap';
+import type { SnapTo } from '../utils/musicalTicks';
+import { computeMusicalTicks, type MeterEntry } from '../utils/musicalTicks';
 import {
   samplesToTicks,
   ticksToSamples,
@@ -134,8 +144,10 @@ describe('snapSampleToBeats', () => {
 
   // The arithmetic the move modifier and the trim snap each had before they
   // shared this function: ticks at 192 per quarter note, a grid of ticksPerBar
-  // or ticksPerBeat, Math.round to the nearest line.
-  describe('gives the samples the earlier bar and beat snap gave', () => {
+  // or ticksPerBeat, Math.round to the nearest line. It rounded the position to
+  // a whole tick first; the snap no longer does (#1139), so within half a tick
+  // of a midpoint between two lines it goes to the line nearest the position.
+  describe('gives the samples the earlier bar and beat snap gave, away from midpoints', () => {
     const earlier = (
       pos: number,
       snapTo: 'bar' | 'beat',
@@ -154,6 +166,7 @@ describe('snapSampleToBeats', () => {
     ];
     it.each(meters)('in %i/%i', (num, den) => {
       let compared = 0;
+      let nearMidpoint = 0;
       for (const bpm of [60, 90, 120, 133.5, 174]) {
         for (const sampleRate of [44100, 48000]) {
           for (const snapTo of ['bar', 'beat'] as const) {
@@ -164,8 +177,16 @@ describe('snapSampleToBeats', () => {
                 sampleRate,
                 meterEntries: entries(num, den),
               });
+              const grid = snapTo === 'bar' ? ticksPerBar([num, den]) : ticksPerBeat([num, den]);
+              const exactLines = (pos * 192 * bpm) / (60 * sampleRate) / grid;
+              const fromMidpoint = Math.abs(exactLines - Math.floor(exactLines) - 0.5) * grid;
+              const expected =
+                fromMidpoint < 0.5
+                  ? ticksToSamples(Math.floor(exactLines + 0.5) * grid, bpm, sampleRate)
+                  : earlier(pos, snapTo, bpm, sampleRate, [num, den]);
+              if (fromMidpoint < 0.5) nearMidpoint++;
               expect(got, `${snapTo} ${num}/${den} ${bpm} bpm ${sampleRate} Hz at ${pos}`).toBe(
-                earlier(pos, snapTo, bpm, sampleRate, [num, den])
+                expected
               );
               compared++;
             }
@@ -173,6 +194,7 @@ describe('snapSampleToBeats', () => {
         }
       }
       expect(compared).toBeGreaterThan(10000);
+      expect(nearMidpoint).toBeGreaterThan(0);
     });
 
     it.each(meters)('on every tick, ties included, in %i/%i', (num, den) => {
@@ -191,5 +213,237 @@ describe('snapSampleToBeats', () => {
         }
       }
     });
+  });
+});
+
+function mulberry32(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+describe('snapTick', () => {
+  const grid = (ticksPerPixel: number, meterEntries: MeterEntry[] = []) => ({
+    meterEntries,
+    ppqn: 960,
+    ticksPerPixel,
+  });
+
+  it('smart takes the beats ruler step: 1/32 of a beat at 1000 px a beat', () => {
+    expect(snapTick(44, 'smart', grid(0.96))).toBe(30);
+  });
+
+  it('an unusable meter or ppqn leaves the tick, never NaN', () => {
+    const zero: MeterEntry[] = [{ tick: 0, numerator: 4, denominator: 0 }];
+    expect(snapTick(1234, 'beat', grid(1, zero))).toBe(1234);
+    expect(snapTick(1234, 'smart', grid(1, zero))).toBe(1234);
+    expect(snapTick(1234, 'beat', { ...grid(1), ppqn: NaN })).toBe(1234);
+  });
+
+  it('smart takes groups of bars when zoomed far out (16 bars at 0.3 px a beat)', () => {
+    expect(snapTick(40000, 'smart', grid(3200))).toBe(61440);
+  });
+
+  it('musical values go through snapTickToGrid', () => {
+    expect(snapTick(1000, 'beat', grid(10))).toBe(960);
+  });
+
+  it('leaves the tick for a value that does not snap in ticks, or no ruler step', () => {
+    expect(snapTick(1000, 'centisecond', grid(10))).toBe(1000);
+    expect(snapTick(1000, 'off', grid(10))).toBe(1000);
+    expect(snapTick(1000, 'nope' as never, grid(10))).toBe(1000);
+    expect(snapTick(1000, 'smart', grid(NaN))).toBe(1000);
+  });
+
+  it('smart lands on the nearest drawn tick', () => {
+    const meters: MeterEntry[][] = [
+      [{ tick: 0, numerator: 4, denominator: 4 }],
+      [{ tick: 0, numerator: 3, denominator: 4 }],
+      [{ tick: 0, numerator: 7, denominator: 8 }],
+      [{ tick: 0, numerator: 5, denominator: 4 }],
+      [{ tick: 0, numerator: 6, denominator: 8 }],
+    ];
+    const pixelsPerBeatList = [0.05, 0.3, 1, 3, 7, 13, 50, 100, 300, 600, 1000];
+    const random = mulberry32(1139);
+    let checked = 0;
+    for (const ppqn of [960, 192]) {
+      // 4/4 for four bars, then 7/8
+      const map: MeterEntry[] = [
+        { tick: 0, numerator: 4, denominator: 4 },
+        { tick: 16 * ppqn, numerator: 7, denominator: 8 },
+      ];
+      for (const meterEntries of [...meters, map]) {
+        for (const pixelsPerBeat of pixelsPerBeatList) {
+          // pixels per quarter note: the zoom is the same for every segment
+          const ticksPerPixel = ppqn / pixelsPerBeat;
+          for (let i = 0; i < 200; i++) {
+            const input = random() * 64 * ppqn * (1 + 1 / pixelsPerBeat);
+            const snapped = snapTick(input, 'smart', { meterEntries, ppqn, ticksPerPixel });
+            const inputPx = input / ticksPerPixel;
+            const { ticks } = computeMusicalTicks({
+              meterEntries,
+              ticksPerPixel,
+              startPixel: Math.max(0, Math.floor(inputPx) - 3000),
+              endPixel: Math.floor(inputPx) + 3000,
+              ppqn,
+            });
+            const drawn = ticks.map((tick) => tick.pixel);
+            const px = Math.round(snapped / ticksPerPixel);
+            const nearest = Math.min(...drawn.map((d) => Math.abs(d - inputPx)));
+            const context = { ppqn, meterEntries, pixelsPerBeat, input, snapped };
+            expect(drawn, JSON.stringify(context)).toContain(px);
+            expect(Math.abs(px - inputPx), JSON.stringify(context)).toBeLessThanOrEqual(
+              nearest + 1
+            );
+            checked++;
+          }
+        }
+      }
+    }
+    expect(checked).toBe(2 * 6 * 11 * 200);
+  });
+});
+
+describe('snapTickLine', () => {
+  const grid = (ticksPerPixel: number, meterEntries: MeterEntry[] = []) => ({
+    meterEntries,
+    ppqn: 960,
+    ticksPerPixel,
+  });
+
+  it('is the line, also a line equal to the tick', () => {
+    expect(snapTickLine(1234, 'beat', grid(1))).toBe(960);
+    expect(snapTickLine(960, 'beat', grid(1))).toBe(960);
+    expect(snapTickLine(44, 'smart', grid(0.96))).toBe(30);
+  });
+
+  it('is null where there is no grid', () => {
+    const zero: MeterEntry[] = [{ tick: 0, numerator: 4, denominator: 0 }];
+    expect(snapTickLine(1234, 'off', grid(1))).toBeNull();
+    expect(snapTickLine(1234, 'second', grid(1))).toBeNull();
+    expect(snapTickLine(1234, 'nope' as SnapTo, grid(1))).toBeNull();
+    expect(snapTickLine(1234, 'smart', grid(NaN))).toBeNull();
+    expect(snapTickLine(1234, 'beat', grid(1, zero))).toBeNull();
+    expect(snapTickLine(1234, 'smart', grid(1, zero))).toBeNull();
+  });
+});
+
+describe('snapSample', () => {
+  const T: SampleSnapGrid = { scaleMode: 'temporal', sampleRate: 48000, samplesPerPixel: 1024 };
+  const tempo = constantTempo(120, [4, 4]);
+
+  it('snaps to each time unit', () => {
+    expect(snapSample(30000, 'second', T)).toBe(48000);
+    expect(snapSample(7000, 'decisecond', T)).toBe(4800);
+    expect(snapSample(1234, 'centisecond', T)).toBe(1440);
+    expect(snapSample(1234, 'millisecond', T)).toBe(1248);
+  });
+
+  it('sample is the nearest whole sample', () => {
+    expect(snapSample(1234.4, 'sample', T)).toBe(1234);
+    expect(snapSample(1234.6, 'sample', T)).toBe(1235);
+  });
+
+  it('smart in time mode is the time ruler step (1 s at 1024 samples per pixel)', () => {
+    expect(snapSample(30000, 'smart', T)).toBe(48000);
+  });
+
+  it('smart where the time ruler draws no step leaves the position', () => {
+    expect(snapSample(30000, 'smart', { ...T, samplesPerPixel: NaN })).toBe(30000);
+  });
+
+  it('a musical value with no tempo leaves the position', () => {
+    expect(snapSample(30000, 'beat', T)).toBe(30000);
+  });
+
+  it('a musical value snaps on the tempo, in time mode too', () => {
+    expect(snapSample(30000, 'beat', { ...T, tempo })).toBe(24000);
+    expect(snapSample(36000, 'beat', { ...T, tempo })).toBe(48000); // a tie snaps up
+  });
+
+  it('converts samples to ticks without rounding (11.52 ticks snaps to 0 on 1/32)', () => {
+    expect(snapSample(1440, '1/32', { ...T, tempo })).toBe(0);
+  });
+
+  it('smart in beats mode is the beats ruler step (1 beat at 23.4 px a beat)', () => {
+    expect(
+      snapSample(30000, 'smart', { ...T, scaleMode: 'beats', ticksPerPixel: 8.192, tempo })
+    ).toBe(24000);
+  });
+
+  it('an unusable tempo or meter leaves the position, never NaN', () => {
+    const bad = [
+      constantTempo(0, [4, 4]),
+      constantTempo(NaN, [4, 4]),
+      constantTempo(Infinity, [4, 4]),
+      constantTempo(120, [4, 0]),
+    ];
+    for (const t of bad) {
+      for (const value of ['beat', 'bar', '1/16', '1/8T'] as SnapTo[]) {
+        expect(snapSample(30000, value, { ...T, tempo: t }), `${value}`).toBe(30000);
+      }
+      expect(
+        snapSample(30000, 'smart', { ...T, scaleMode: 'beats', ticksPerPixel: 8.192, tempo: t })
+      ).toBe(30000);
+    }
+  });
+
+  it('a tick the snap leaves is the position exactly, not a round trip through ticks', () => {
+    const grid: SampleSnapGrid = {
+      scaleMode: 'beats',
+      sampleRate: 48000,
+      samplesPerPixel: 2.63,
+      ticksPerPixel: 0,
+      tempo: constantTempo(183.088587410748, [4, 0]),
+    };
+    expect(Object.is(snapSample(26237958.622723818, 'bar', grid), 26237958.622723818)).toBe(true);
+  });
+
+  it('lands on the line under a tempo that rounds to whole ticks (0.3 tick past a beat)', () => {
+    const exact = constantTempo(126, [4, 4], 960);
+    const rounding = {
+      ...exact,
+      secondsToTicks: (s: number) => Math.round(exact.secondsToTicks(s)),
+    };
+    const line = exact.ticksToSeconds(7680) * 48000;
+    const input = exact.ticksToSeconds(7680.3) * 48000;
+    expect(Object.is(snapSample(input, 'beat', { ...T, tempo: rounding }), line)).toBe(true);
+  });
+
+  it('smart with no ruler step leaves the position exactly under a tempo that rounds', () => {
+    const exact = constantTempo(126, [4, 4], 960);
+    const rounding = {
+      ...exact,
+      secondsToTicks: (s: number) => Math.round(exact.secondsToTicks(s)),
+    };
+    const input = exact.ticksToSeconds(7680.3) * 48000;
+    const grid: SampleSnapGrid = { ...T, scaleMode: 'beats', ticksPerPixel: NaN, tempo: rounding };
+    expect(Object.is(snapSample(input, 'smart', grid), input)).toBe(true);
+  });
+
+  it('off and an unknown value leave the position', () => {
+    expect(snapSample(1440, 'off', T)).toBe(1440);
+    expect(snapSample(1440, 'nope' as SnapTo, T)).toBe(1440);
+  });
+
+  it('snapSampleToBeats converts without rounding too', () => {
+    expect(
+      snapSampleToBeats(1440, {
+        snapTo: '1/32',
+        bpm: 120,
+        sampleRate: 48000,
+        meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }],
+      })
+    ).toBe(0);
+  });
+
+  it('constantTempo converts at its bpm and ppqn, unrounded', () => {
+    expect(tempo.ppqn).toBe(192);
+    expect(tempo.secondsToTicks(0.03)).toBeCloseTo(11.52, 12);
+    expect(tempo.ticksToSeconds(384)).toBe(1);
+    expect(tempo.meterEntries).toEqual([{ tick: 0, numerator: 4, denominator: 4 }]);
   });
 });

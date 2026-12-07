@@ -53,6 +53,9 @@ const WARNINGS = [
   'play() was called before the playlist was ready',
   // useAnnotationState
   'in the store; the request is ignored',
+  // useSnapFunction
+  'is not a snap value',
+  'needs a BeatsAndBarsProvider',
 ];
 
 const BROWSER_ENTRIES = [join(pkgRoot, 'src/index.tsx'), join(pkgRoot, 'src/tone.ts')];

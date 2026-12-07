@@ -222,7 +222,7 @@ describe('SmartScale with numbers out of range', () => {
       <ThemeProvider theme={defaultTheme}>
         <WaveformViewInfoContext value={{ ...baseInfo, ...info }}>
           {beats ? (
-            <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]} snapTo="beat">
+            <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]}>
               {scale}
             </BeatsAndBarsProvider>
           ) : (

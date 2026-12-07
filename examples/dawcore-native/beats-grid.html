@@ -70,7 +70,7 @@
 
   <script type="module">import '@dawcore/components';</script>
 
-  <daw-editor id="editor" scale-mode="beats" ticks-per-pixel="24" bpm="126" snap-to="beat"
+  <daw-editor id="editor" scale-mode="beats" ticks-per-pixel="24" bpm="126" snap-to="smart"
               samples-per-pixel="1024" wave-height="80" timescale file-drop clip-headers interactive-clips>
     <daw-annotation-track id="sections" name="Sections" editable link-endpoints box-label="none">
       <daw-annotation start-tick="0" end-tick="7680"></daw-annotation>
@@ -153,6 +153,12 @@
       <daw-stop-button></daw-stop-button>
     </daw-transport>
     <span class="separator"></span>
+    <label class="label" for="scale-select">Scale</label>
+    <select id="scale-select">
+      <option value="beats" selected>Beats &amp; Bars</option>
+      <option value="temporal">Temporal</option>
+    </select>
+    <span class="separator"></span>
     <button id="zoom-in">+</button>
     <button id="zoom-out">&minus;</button>
     <span id="zoom-level" class="label">24 tpp</span>
@@ -168,16 +174,31 @@
     <label class="label" for="snap-select">Snap</label>
     <select id="snap-select">
       <option value="off">Off</option>
-      <option value="bar">Bar</option>
-      <option value="beat" selected>Beat</option>
-      <option value="1/2">1/2</option>
-      <option value="1/4">1/4</option>
-      <option value="1/8">1/8</option>
-      <option value="1/16">1/16</option>
-      <option value="1/32">1/32</option>
-      <option value="1/4T">1/4T</option>
-      <option value="1/8T">1/8T</option>
-      <option value="1/16T">1/16T</option>
+      <option value="smart" selected>Smart</option>
+      <optgroup label="Musical">
+        <option value="bar">Bar</option>
+        <option value="beat">Beat</option>
+        <option value="1/2">1/2</option>
+        <option value="1/4">1/4</option>
+        <option value="1/8">1/8</option>
+        <option value="1/16">1/16</option>
+        <option value="1/32">1/32</option>
+        <option value="1/64">1/64</option>
+        <option value="1/128">1/128</option>
+        <option value="1/2T">1/2T</option>
+        <option value="1/4T">1/4T</option>
+        <option value="1/8T">1/8T</option>
+        <option value="1/16T">1/16T</option>
+        <option value="1/32T">1/32T</option>
+        <option value="1/64T">1/64T</option>
+      </optgroup>
+      <optgroup label="Time">
+        <option value="second">Second</option>
+        <option value="decisecond">Decisecond</option>
+        <option value="centisecond">Centisecond</option>
+        <option value="millisecond">Millisecond</option>
+        <option value="sample">Sample</option>
+      </optgroup>
     </select>
   </div>
 
@@ -218,22 +239,31 @@
     // Zoom controls (ticks-per-pixel)
     const tppLevels = [8, 12, 16, 24, 32, 48, 64, 96, 128];
     const zoomLabel = document.getElementById('zoom-level');
+    // In the Temporal scale the zoom is samples per pixel
+    const sppLevels = [256, 512, 1024, 2048, 4096];
     function updateZoomLabel() {
-      zoomLabel.textContent = editor.ticksPerPixel + ' tpp';
+      zoomLabel.textContent = editor.scaleMode === 'beats'
+        ? editor.ticksPerPixel + ' tpp'
+        : editor.samplesPerPixel + ' spp';
     }
-    document.getElementById('zoom-in').addEventListener('click', () => {
-      const idx = tppLevels.indexOf(editor.ticksPerPixel);
-      if (idx > 0) {
-        editor.ticksPerPixel = tppLevels[idx - 1];
-        updateZoomLabel();
-      }
-    });
-    document.getElementById('zoom-out').addEventListener('click', () => {
-      const idx = tppLevels.indexOf(editor.ticksPerPixel);
-      if (idx < tppLevels.length - 1) {
-        editor.ticksPerPixel = tppLevels[idx + 1];
-        updateZoomLabel();
-      }
+    function zoom(step) {
+      const beats = editor.scaleMode === 'beats';
+      const levels = beats ? tppLevels : sppLevels;
+      const idx = levels.indexOf(beats ? editor.ticksPerPixel : editor.samplesPerPixel);
+      const next = levels[idx + step];
+      if (idx < 0 || next === undefined) return;
+      if (beats) editor.ticksPerPixel = next;
+      else editor.samplesPerPixel = next;
+      updateZoomLabel();
+    }
+    document.getElementById('zoom-in').addEventListener('click', () => zoom(-1));
+    document.getElementById('zoom-out').addEventListener('click', () => zoom(1));
+
+    // Scale control: the snap value applies in either scale
+    document.getElementById('scale-select').addEventListener('change', (e) => {
+      editor.scaleMode = e.target.value;
+      updateZoomLabel();
+      addLog('scale: ' + e.target.value);
     });
 
     // BPM control

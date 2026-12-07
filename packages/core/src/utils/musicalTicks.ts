@@ -5,8 +5,15 @@ import { resolveLabelCharWidth } from './rulerLabels';
 
 export type { MeterEntry } from './meterDetection';
 
-/** All supported snap-to-grid values. */
+/**
+ * The snap value of both editors: `'off'`; `'smart'`, the smallest step the
+ * ruler on screen draws at the zoom; musical values (`'bar'` … `'1/64T'`), on
+ * the musical grid of a tempo; time values (`'second'` … `'millisecond'`, and
+ * `'sample'`, the nearest whole sample). `SNAP_TO_VALUES` lists them.
+ */
 export type SnapTo =
+  | 'off'
+  | 'smart'
   | 'bar'
   | 'beat'
   | '1/2'
@@ -14,21 +21,30 @@ export type SnapTo =
   | '1/8'
   | '1/16'
   | '1/32'
+  | '1/64'
+  | '1/128'
   | '1/2T'
   | '1/4T'
   | '1/8T'
   | '1/16T'
-  | 'off';
+  | '1/32T'
+  | '1/64T'
+  | 'second'
+  | 'decisecond'
+  | 'centisecond'
+  | 'millisecond'
+  | 'sample';
 
 /**
  * Returns the tick interval for the given SnapTo value.
  *
- * Straight subdivisions (1/2, 1/4, 1/8, 1/16, 1/32) are always expressed as
+ * Straight subdivisions (1/2, 1/4, 1/8, 1/16, 1/32, 1/64, 1/128) are always expressed as
  * fractions of a quarter note (ppqn), independent of the time signature
  * denominator.  Triplet subdivisions use × 2/3 of the corresponding straight
  * value.  'bar' and 'beat' depend on the `timeSignature` argument (the
  * caller passes the meter entry active at the position).
- * 'off' returns 0.
+ * A value that is not musical (`'off'`, `'smart'`, a time value) or not a
+ * `SnapTo` at all returns 0.
  */
 export function snapToTicks(snapTo: SnapTo, timeSignature: [number, number], ppqn = 960): number {
   const ts = timeSignature;
@@ -47,6 +63,10 @@ export function snapToTicks(snapTo: SnapTo, timeSignature: [number, number], ppq
       return ppqn / 4;
     case '1/32':
       return ppqn / 8;
+    case '1/64':
+      return ppqn / 16;
+    case '1/128':
+      return ppqn / 32;
     case '1/2T':
       return Math.round((ppqn * 2 * 2) / 3);
     case '1/4T':
@@ -55,7 +75,11 @@ export function snapToTicks(snapTo: SnapTo, timeSignature: [number, number], ppq
       return Math.round((ppqn * 2) / 6);
     case '1/16T':
       return Math.round((ppqn * 2) / 12);
-    case 'off':
+    case '1/32T':
+      return Math.round((ppqn * 2) / 24);
+    case '1/64T':
+      return Math.round((ppqn * 2) / 48);
+    default:
       return 0;
   }
 }
@@ -373,7 +397,8 @@ export function ticksToBarBeat(
  * backwards) and meter entries need not sit on bar boundaries of the
  * preceding meter (the next line is capped at the following entry).
  *
- * Returns the original tick unchanged when `snapTo` is 'off'.
+ * Returns the original tick unchanged when `snapTo` is not a musical value
+ * (`'off'`, `'smart'`, a time value, or a string that is not a `SnapTo`).
  */
 export function snapTickToGrid(
   tick: number,

@@ -56,6 +56,7 @@ import {
   // Drag & drop
   useClipDragHandlers,
   useDragSensors,
+  useSnapFunction,
 
   // Clip editing
   useClipSplitting,
@@ -1594,6 +1595,18 @@ Pre-configured drag sensors for clip editing.
 ```typescript
 function useDragSensors(options?: DragSensorOptions): PluginDescriptor[];
 ```
+
+### useSnapFunction
+
+The snap function `ClipInteractionProvider` builds for a snap value, for a drag setup of your own: give it to `SnapToGridModifier` (`snap`) and to `useClipDragHandlers` (`snapSamplePosition`). A value of core's `SnapTo` is resolved from the provider's zoom (`useZoom()`), its sample rate (`useAudioSettings()`) and, when there is one, the `BeatsAndBarsProvider` above (its tempo for the musical values, its scale mode for `'smart'`); a function is returned as it is. The function returns whole samples, and changes only when the value or one of those inputs does. Works under `WebAudioProvider` and `MediaElementProvider`; throws outside a provider.
+
+```typescript
+function useSnapFunction(
+  value: SnapTo | SnapFunction | null | undefined
+): SnapFunction | undefined;
+```
+
+`undefined` is no snap: `'off'`, `null`, `undefined`, `'smart'` at a zoom where the ruler drawn has no step, a musical value without a `BeatsAndBarsProvider` above the caller, and a value that is not a `SnapTo`. The last two warn once per value for each calling component, in development builds. What each value snaps to: [Snap-to-Grid](/docs/react/guides/beats-and-bars#snap-to-grid); a full setup: [Custom Drag Setup](/docs/react/guides/custom-drag-setup#built-in-snap-values).
 
 ### useAnnotationDragHandlers
 

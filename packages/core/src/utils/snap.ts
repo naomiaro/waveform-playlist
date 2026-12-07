@@ -1,6 +1,8 @@
-import { PPQN, samplesToTicks, ticksToSamples } from './beatsAndBars';
-import { snapTickToGrid, type MeterEntry, type SnapTo } from './musicalTicks';
-import type { RulerStep } from './timeRuler';
+import { PPQN, ticksPerBar, ticksPerBeat } from './beatsAndBars';
+import { beatRulerSteps } from './beatRuler';
+import { meterSegmentsInRange, snapTickToGrid, type MeterEntry, type SnapTo } from './musicalTicks';
+import { isMusicalSnap, isSnapTo } from './snapValues';
+import { timeRulerSteps, type RulerStep } from './timeRuler';
 import { rulerTickSample, stepHasWholeSamples } from './rulerTickSample';
 
 function positive(value: number): boolean {
@@ -31,13 +33,14 @@ export function snapSampleToStep(samplePos: number, step: RulerStep, sampleRate:
 /**
  * The sample of the grid line nearest to `samplePos`, on the musical grid of
  * `meterEntries` (the meter parameters `snapTickToGrid` takes: one entry
- * `[{ tick: 0, numerator, denominator }]` for a constant meter): the position
- * goes to ticks, is snapped within its bar, and goes back to samples.
- * `ppqn` defaults to `PPQN` (192), the PPQN of the React editor's beats mode
- * (its ruler and its built-in snap). `snapTo: 'off'` returns
- * `samplePos`, and so does a `bpm`, `sampleRate` or `ppqn` that is not a finite
- * number above 0, or `meterEntries` that is not an array. A zero result is
- * `+0`, never `-0`.
+ * `[{ tick: 0, numerator, denominator }]` for a constant meter), at a constant
+ * `bpm`: `snapSample` with `constantTempo`, rounded to a whole sample. The
+ * position goes to ticks without rounding, so a position just under a
+ * midpoint between two lines goes to the earlier one. `ppqn` defaults to `PPQN`
+ * (192), the PPQN of the React editor's beats mode. A value that is not
+ * musical returns `samplePos`, and so does a `bpm`, `sampleRate` or `ppqn` that
+ * is not a finite number above 0, or `meterEntries` that is not an array. A
+ * zero result is `+0`, never `-0`.
  */
 export function snapSampleToBeats(
   samplePos: number,
@@ -50,13 +53,183 @@ export function snapSampleToBeats(
   }
 ): number {
   const { snapTo, bpm, sampleRate, meterEntries, ppqn = PPQN } = options;
-  if (snapTo === 'off') return samplePos;
+  if (!isMusicalSnap(snapTo)) return samplePos;
   if (!positive(bpm) || !positive(sampleRate) || !positive(ppqn) || !Array.isArray(meterEntries)) {
     return samplePos;
   }
-  const ticks = samplesToTicks(samplePos, bpm, sampleRate, ppqn);
-  // `+ 0` turns a negative zero into 0: a meter entry at tick -0 can give one.
-  return (
-    ticksToSamples(snapTickToGrid(ticks, snapTo, meterEntries, ppqn), bpm, sampleRate, ppqn) + 0
-  );
+  const tempo: SnapTempo = { ...constantTempo(bpm, [4, 4], ppqn), meterEntries };
+  const snapped = snapSample(samplePos, snapTo, {
+    scaleMode: 'beats',
+    sampleRate,
+    samplesPerPixel: 1,
+    tempo,
+  });
+  // `+ 0` turns a negative zero into 0: the result can become a clip start.
+  return Math.round(snapped) + 0;
+}
+
+/**
+ * The tempo a musical snap value converts through: between seconds and ticks,
+ * and the meters of the ticks. Both editors pass their own (dawcore's tempo
+ * map, React's one bpm through `constantTempo`).
+ */
+export interface SnapTempo {
+  ppqn: number;
+  meterEntries: readonly MeterEntry[];
+  secondsToTicks(seconds: number): number;
+  ticksToSeconds(ticks: number): number;
+}
+
+/** What `snapSample` needs to know about the view a position is in. */
+export interface SampleSnapGrid {
+  /** The ruler drawn: decides what `'smart'` follows. */
+  scaleMode: 'temporal' | 'beats';
+  sampleRate: number;
+  /** The time ruler's zoom, for `'smart'` in time mode. */
+  samplesPerPixel: number;
+  /** The beats ruler's zoom, for `'smart'` in beats mode. */
+  ticksPerPixel?: number;
+  /** Present when a tempo exists; without it a musical value does not snap. */
+  tempo?: SnapTempo;
+}
+
+/**
+ * A constant tempo: `bpm` at `ppqn` (default `PPQN`, 192), one meter from tick
+ * 0. Its conversions are not rounded.
+ */
+export function constantTempo(
+  bpm: number,
+  timeSignature: [number, number],
+  ppqn: number = PPQN
+): SnapTempo {
+  const [numerator, denominator] = timeSignature;
+  return {
+    ppqn,
+    meterEntries: [{ tick: 0, numerator, denominator }],
+    secondsToTicks: (seconds) => (seconds * bpm * ppqn) / 60,
+    ticksToSeconds: (ticks) => (ticks * 60) / (bpm * ppqn),
+  };
+}
+
+const TIME_STEPS: Partial<Record<SnapTo, RulerStep>> = {
+  second: { num: 1, den: 1 },
+  decisecond: { num: 1, den: 10 },
+  centisecond: { num: 1, den: 100 },
+  millisecond: { num: 1, den: 1000 },
+};
+
+/** The musical grid of a position in ticks: its meters, resolution and zoom. */
+export interface TickSnapGrid {
+  meterEntries: readonly MeterEntry[];
+  ppqn: number;
+  /** The beats ruler's zoom, for `'smart'`. */
+  ticksPerPixel: number;
+}
+
+/** The nearer of two grid lines; an exact tie goes to the later one. */
+function nearer(tick: number, previous: number, next: number): number {
+  return tick - previous < next - tick ? previous : next;
+}
+
+/**
+ * The tick of the beats ruler nearest to `tick`, at the step that ruler draws
+ * at `ticksPerPixel` in the meter segment holding `tick` (`beatRulerSteps`).
+ * A step within a bar restarts at each bar line; a step of whole bars counts
+ * from the segment's first bar, as the ruler draws them. `null` when the
+ * ruler draws no step there (or the zoom or ppqn is not a finite number
+ * above 0, or no meter segment holds `tick`).
+ */
+function snapTickToBeatRuler(tick: number, grid: TickSnapGrid): number | null {
+  const { ppqn, ticksPerPixel } = grid;
+  if (!positive(ticksPerPixel) || !positive(ppqn)) return null;
+  const segment = meterSegmentsInRange(grid.meterEntries, tick, tick + 1)[0];
+  if (!segment) return null;
+  const meter: [number, number] = [segment.meter.numerator, segment.meter.denominator];
+  const beatTicks = ticksPerBeat(meter, ppqn);
+  const steps = beatRulerSteps(beatTicks / ticksPerPixel, segment.meter.numerator);
+  if (!steps) return null;
+  const step = steps.stepBeats * beatTicks;
+  const bar = ticksPerBar(meter, ppqn);
+  if (step <= bar) {
+    const barStart = segment.start + Math.floor((tick - segment.start) / bar) * bar;
+    const previous = barStart + Math.floor((tick - barStart) / step) * step;
+    return nearer(tick, previous, Math.min(previous + step, barStart + bar, segment.end));
+  }
+  const previous = segment.start + Math.floor((tick - segment.start) / step) * step;
+  return nearer(tick, previous, Math.min(previous + step, segment.end));
+}
+
+/**
+ * Snap a position in ticks: a musical value on its grid (`snapTickToGrid`),
+ * `'smart'` on the step the beats ruler draws at `grid.ticksPerPixel`. Any
+ * other value (`'off'`, a time value, a value that is not a `SnapTo`), a zoom
+ * at which the ruler draws no step or a tick no meter segment holds
+ * (`'smart'`), and a meter or ppqn that gives no grid (a denominator of 0)
+ * return `tick` unchanged, never `NaN`. The result
+ * is not rounded to a whole tick; a line at zero is `+0`, and a tick left
+ * unchanged comes back exactly as given.
+ */
+export function snapTick(tick: number, snapTo: SnapTo, grid: TickSnapGrid): number {
+  return snapTickLine(tick, snapTo, grid) ?? tick;
+}
+
+/**
+ * The line `snapTick` snaps a tick to, or `null` where there is no grid: a
+ * value that does not snap in ticks (`'off'`, a time value, a value that is
+ * not a `SnapTo`), a zoom at which the beats ruler draws no step or a tick no
+ * meter segment holds (`'smart'`), or a meter or ppqn that gives no grid (a
+ * denominator of 0). A line equal to `tick` is
+ * a line, not `null`, so a caller that holds a time can keep it exactly where
+ * there is no grid and still convert a line back. A line at zero is `+0`.
+ */
+export function snapTickLine(tick: number, snapTo: SnapTo, grid: TickSnapGrid): number | null {
+  let snapped: number;
+  if (snapTo === 'smart') {
+    const line = snapTickToBeatRuler(tick, grid);
+    if (line === null) return null;
+    snapped = line;
+  } else if (isMusicalSnap(snapTo)) {
+    snapped = snapTickToGrid(tick, snapTo, [...grid.meterEntries], grid.ppqn);
+  } else return null;
+  return Number.isFinite(snapped) ? snapped + 0 : null;
+}
+
+/**
+ * Snap a position in samples with any `SnapTo` value. Time values go to their
+ * step through the tick index (`snapSampleToStep`), `'sample'` to the nearest
+ * whole sample, `'smart'` in time mode to the time ruler's smallest drawn step.
+ * Musical values, and `'smart'` in beats mode, need `grid.tempo` (and
+ * `grid.ticksPerPixel` for `'smart'`): the position goes to ticks through the
+ * tempo, is snapped by `snapTick`, and comes back, none of it rounded.
+ * `'off'`, a value that is not a `SnapTo`, a musical value with no tempo, a
+ * tempo or meter that gives no grid (a bpm of 0, `NaN` or `Infinity`, a
+ * denominator of 0) and a zoom at which the ruler draws no step return
+ * `sample` unchanged, never `NaN`.
+ */
+export function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid): number {
+  if (!isSnapTo(snapTo) || snapTo === 'off') return sample;
+  const { sampleRate } = grid;
+  if (!positive(sampleRate)) return sample;
+  const timeStep = TIME_STEPS[snapTo];
+  if (timeStep) return snapSampleToStep(sample, timeStep, sampleRate);
+  if (snapTo === 'sample') return snapSampleToStep(sample, { num: 1, den: sampleRate }, sampleRate);
+  if (snapTo === 'smart' && grid.scaleMode === 'temporal') {
+    if (!positive(grid.samplesPerPixel)) return sample;
+    const step = timeRulerSteps(sampleRate / grid.samplesPerPixel, sampleRate)?.minorMinor;
+    return step ? snapSampleToStep(sample, step, sampleRate) : sample;
+  }
+  const { tempo } = grid;
+  if (!tempo) return sample;
+  const tick = tempo.secondsToTicks(sample / sampleRate);
+  const snapped = snapTickLine(tick, snapTo, {
+    meterEntries: tempo.meterEntries,
+    ppqn: tempo.ppqn,
+    ticksPerPixel: grid.ticksPerPixel ?? NaN,
+  });
+  // No grid: the position itself, not a round trip through ticks (an ulp off,
+  // or a whole tick off under a tempo that rounds).
+  if (snapped === null) return sample;
+  const result = tempo.ticksToSeconds(snapped) * sampleRate;
+  // An unusable tempo (a bpm of 0, NaN or Infinity) has no grid: no snap.
+  return Number.isFinite(result) ? result + 0 : sample;
 }

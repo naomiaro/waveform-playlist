@@ -144,7 +144,7 @@ export const BeatsAndBars120BPM: Story = {
     (Story) => (
       <DevicePixelRatioProvider>
         <WaveformViewInfoContext value={createViewInfo(1000)}>
-          <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]} snapTo="beat">
+          <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]}>
             <div style={{ padding: '1rem' }}>
               <p style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
                 Beats & Bars · 120 BPM · 4/4
@@ -164,7 +164,7 @@ export const BeatsAndBars119BPM: Story = {
     (Story) => (
       <DevicePixelRatioProvider>
         <WaveformViewInfoContext value={createViewInfo(1000)}>
-          <BeatsAndBarsProvider bpm={119} timeSignature={[4, 4]} snapTo="beat">
+          <BeatsAndBarsProvider bpm={119} timeSignature={[4, 4]}>
             <div style={{ padding: '1rem' }}>
               <p style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
                 Beats & Bars · 119 BPM · 4/4 (non-integer ms per beat)
@@ -184,7 +184,7 @@ export const BeatsAndBarsWaltzTime: Story = {
     (Story) => (
       <DevicePixelRatioProvider>
         <WaveformViewInfoContext value={createViewInfo(1000)}>
-          <BeatsAndBarsProvider bpm={140} timeSignature={[3, 4]} snapTo="beat">
+          <BeatsAndBarsProvider bpm={140} timeSignature={[3, 4]}>
             <div style={{ padding: '1rem' }}>
               <p style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
                 Beats & Bars · 140 BPM · 3/4 (waltz time)
@@ -204,7 +204,7 @@ export const BeatsAndBars78Time: Story = {
     (Story) => (
       <DevicePixelRatioProvider>
         <WaveformViewInfoContext value={createViewInfo(1000)}>
-          <BeatsAndBarsProvider bpm={160} timeSignature={[7, 8]} snapTo="beat">
+          <BeatsAndBarsProvider bpm={160} timeSignature={[7, 8]}>
             <div style={{ padding: '1rem' }}>
               <p style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
                 Beats & Bars · 160 BPM · 7/8 (odd meter)
@@ -224,7 +224,7 @@ export const BeatsAndBarsZoomedOut: Story = {
     (Story) => (
       <DevicePixelRatioProvider>
         <WaveformViewInfoContext value={createViewInfo(3000)}>
-          <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]} snapTo="bar">
+          <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]}>
             <div style={{ padding: '1rem' }}>
               <p style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
                 Beats & Bars · 120 BPM · 4/4 · Zoomed out (spp: 3000, 2 min)
@@ -260,7 +260,7 @@ export const BeatsAndBarsCustomLabels: Story = {
     (Story) => (
       <DevicePixelRatioProvider>
         <WaveformViewInfoContext value={createViewInfo(1000)}>
-          <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]} snapTo="beat">
+          <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]}>
             <div style={{ padding: '1rem' }}>
               <p style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
                 Beats & Bars · Custom labels (seconds, orange monospace)

@@ -118,7 +118,7 @@ function App() {
 | [Waveform Data](https://naomiaro.github.io/waveform-playlist/next/examples/waveform-data) | Pre-computed peaks for fast loading |
 | [MIDI](https://naomiaro.github.io/waveform-playlist/next/examples/midi) | MIDI file playback with piano roll and SoundFont samples |
 | [MIDI Clip Splitting](https://naomiaro.github.io/waveform-playlist/next/examples/midi-split) | Split MIDI clips at the playhead (S) and undo; clip headers show the halves |
-| [Beats & Bars](https://naomiaro.github.io/waveform-playlist/next/examples/beats-and-bars) | Tempo-synced timescale with beats and bars ruler |
+| [Beats & Bars](https://naomiaro.github.io/waveform-playlist/next/examples/beats-and-bars) | Tempo-synced timescale with beats and bars ruler, and one Snap value for clip drags in either scale |
 | [Fades](https://naomiaro.github.io/waveform-playlist/next/examples/fades) | Fade in/out with configurable curves |
 | [Stereo](https://naomiaro.github.io/waveform-playlist/next/examples/stereo) | Stereo waveform rendering and pan controls |
 | [Spectrogram](https://naomiaro.github.io/waveform-playlist/next/examples/mir-spectrogram) | FFT-based spectrogram visualization |
@@ -291,7 +291,7 @@ single-track player using only `@waveform-playlist/browser` + `@waveform-playlis
 - [`mixer.html`](examples/dawcore-native/mixer.html) — `<daw-track-name>`, `<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>` and `<daw-pan-slider>` placed anywhere on the page (linked by `for`), and the strip's words translated with `trackControlStrings`
 - [`controls-slot.html`](examples/dawcore-native/controls-slot.html) — `slot="controls"` content inside a `<daw-track>` replaces that track's controls row (a row of its own with a popover menu, an app element with a shadow root, the strip plus a button); control elements nested in it link to the track
 - [`programmatic.html`](examples/dawcore-native/programmatic.html) — Imperative `editor.addTrack` / `addClip` / `updateClip` / `removeClip` plus declarative DOM mutation, side-by-side
-- [`beats-grid.html`](examples/dawcore-native/beats-grid.html) — Beats & bars grid mode with snap-to-grid, plus bar-aligned tick-based annotation regions (`start-tick`/`end-tick`)
+- [`beats-grid.html`](examples/dawcore-native/beats-grid.html) — Beats & bars or time scale with every snap value, plus bar-aligned tick-based annotation regions (`start-tick`/`end-tick`)
 - [`beat-map-grid.html`](examples/dawcore-native/beat-map-grid.html) — Variable tempo from beat maps with metronome
 - [`record.html`](examples/dawcore-native/record.html) — Recording with overdub
 - [`metronome.html`](examples/dawcore-native/metronome.html) — Metronome with mixed meters, tempo presets, and looping sequences
@@ -308,7 +308,7 @@ single-track player using only `@waveform-playlist/browser` + `@waveform-playlis
 - [`basic.html`](examples/dawcore-tone/basic.html) — Basic playback with Tone.js adapter
 - [`multiclip.html`](examples/dawcore-tone/multiclip.html) — Multi-clip editing with Tone.js, plus drag-to-reorder tracks with a live slot-snap drop preview
 - [`programmatic.html`](examples/dawcore-tone/programmatic.html) — Imperative `editor.addTrack` / `addClip` / `updateClip` / `removeClip` plus declarative DOM mutation, with the Tone.js adapter
-- [`beats-grid.html`](examples/dawcore-tone/beats-grid.html) — Beats & bars grid with Tone.js
+- [`beats-grid.html`](examples/dawcore-tone/beats-grid.html) — Beats & bars or time scale with every snap value, on Tone.js
 - [`record.html`](examples/dawcore-tone/record.html) — Mic recording with overdub
 - [`analyser.html`](examples/dawcore-tone/analyser.html) — Spectrum analyser connected to master output
 - [`spectrogram.html`](examples/dawcore-tone/spectrogram.html) — Per-track FFT spectrograms with the Tone.js adapter

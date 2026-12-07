@@ -8,9 +8,9 @@ import {
 export interface SnapToGridOptions {
   /**
    * Snaps an absolute timeline position, in samples of the view, to the grid
-   * and returns the snapped position. Core's `snapSampleToStep` (a ruler step)
-   * and `snapSampleToBeats` (bar and beat lines) are the library's own snaps;
-   * an app can pass any function of that shape. The modifier reads it on every
+   * and returns the snapped position. `useSnapFunction(value)` returns the
+   * library's snap for a snap value; an app can pass any function of that
+   * shape (core's `snapSampleToStep` and `snapSampleToBeats` help compose one). The modifier reads it on every
    * move: an app that builds its own keeps the function's identity (`useMemo`
    * or `useCallback`), so the modifiers array it hands to the drag provider is
    * not rebuilt on every render.

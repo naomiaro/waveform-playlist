@@ -666,3 +666,27 @@ describe('ticksToBarBeat', () => {
     expect(ticksToBarBeat(3840, single44, -10)).toEqual({ bar: 1, beat: 1 });
   });
 });
+
+describe('snapToTicks: the finer values and the values without ticks', () => {
+  it('gives 1/64, 1/128, 1/32T and 1/64T in whole ticks at 960 and 192 PPQN', () => {
+    expect(snapToTicks('1/64', [4, 4], 960)).toBe(60);
+    expect(snapToTicks('1/128', [4, 4], 960)).toBe(30);
+    expect(snapToTicks('1/32T', [4, 4], 960)).toBe(80);
+    expect(snapToTicks('1/64T', [4, 4], 960)).toBe(40);
+    expect(snapToTicks('1/64', [4, 4], 192)).toBe(12);
+    expect(snapToTicks('1/128', [4, 4], 192)).toBe(6);
+    expect(snapToTicks('1/32T', [4, 4], 192)).toBe(16);
+    expect(snapToTicks('1/64T', [4, 4], 192)).toBe(8);
+  });
+
+  it('gives 0 for a value that is not musical, and for an unknown one', () => {
+    for (const value of ['smart', 'second', 'sample'] as SnapTo[]) {
+      expect(snapToTicks(value, [4, 4], 960)).toBe(0);
+    }
+    expect(snapToTicks('nope' as SnapTo, [4, 4], 960)).toBe(0);
+  });
+
+  it('leaves the tick unchanged for an unknown value (no NaN)', () => {
+    expect(snapTickToGrid(1000, 'nope' as SnapTo, [], 960)).toBe(1000);
+  });
+});

@@ -221,7 +221,7 @@ Firefox enforces a `will-change` memory budget of 3× document surface area. Onl
 
 **Why integer PPQN math:** Millisecond-based modular arithmetic (`counter % marker === 0`) breaks with non-integer beat durations (e.g., 119 BPM = 504.20ms/beat — modulo never hits 0). Integer tick space avoids this entirely.
 
-**BeatsAndBarsProvider:** Optional context (`useBeatsAndBars()` returns `null` when absent). Provides `bpm`, `timeSignature`, `snapTo`, `scaleMode`, derived `ticksPerBeat`, `ticksPerBar`. `scaleMode` (`'beats' | 'temporal'`, default `'beats'`) controls which timescale SmartScale renders — mount the provider once and switch modes via prop instead of mount/unmount.
+**BeatsAndBarsProvider:** Optional context (`useBeatsAndBars()` returns `null` when absent). Provides `bpm`, `timeSignature`, `scaleMode`, derived `ticksPerBeat`, `ticksPerBar`. `scaleMode` (`'beats' | 'temporal'`, default `'beats'`) controls which timescale SmartScale renders — mount the provider once and switch modes via prop instead of mount/unmount. It holds the tempo and the meter, not the snap: the snap value is browser's `ClipInteractionProvider` `snap` (core's `SnapTo`), and browser's `useSnapFunction` reads this context for a musical value's tempo (in either `scaleMode`) and for what `'smart'` follows.
 
 ## Clip Draggable Data Shape
 

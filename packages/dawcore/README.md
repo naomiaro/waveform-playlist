@@ -498,7 +498,7 @@ Core orchestrator. Attributes:
 | `track-reordering` | boolean | `false` | Show the reorder grip and move buttons in each track's strip, and enable every `<daw-track-grip>` / `<daw-move-track-button>` linked to the editor; turning it off cancels a reorder drag in progress |
 | `scale-mode` | string | `'temporal'` | `'temporal'` (seconds) or `'beats'` (tick-linear grid) |
 | `ticks-per-pixel` | number | `24` | Zoom level in beats mode |
-| `snap-to` | string | `'off'` | Grid snapping in beats mode (`'bar'`, `'beat'`, `'1/2'`…`'1/16'`, `'off'`). Grid lines restart at each bar line, so in odd meters (7/8) and for subdivisions that don't divide the bar (a half note in 3/4) the last line before a bar line is the bar line itself — the same grid the ruler draws and `Transport.quantizeTick` uses |
+| `snap-to` | string | `'off'` | The snap of clip moves and trims, selections, seek clicks and annotation edges (seconds- and tick-based), in both scale modes: a value of `@waveform-playlist/core`'s `SnapTo`. `'off'` does not snap. `'smart'` snaps to the smallest step the ruler on screen draws at the zoom (no snap where it draws none). Musical values `'bar'`, `'beat'`, `'1/2'` … `'1/128'` and triplets `'1/2T'` … `'1/64T'` snap to the beats grid: in time mode through `bpm` and `timeSignature` / `meterEntries` (120 and 4/4 when the page set neither), or the `secondsToTicks` / `ticksToSeconds` callbacks. Time values `'second'`, `'decisecond'`, `'centisecond'`, `'millisecond'` snap to that step, and `'sample'` to the nearest whole sample, whatever the ruler shows. Musical grid lines restart at each bar line, so in odd meters (7/8) and for subdivisions that don't divide the bar (a half note in 3/4) the last line before a bar line is the bar line itself — the same grid the ruler draws and `Transport.quantizeTick` uses. A removed attribute (`null`, `undefined`) is `'off'`; a value that is not a `SnapTo` is kept as given, snaps nothing, and warns once per value: `[dawcore] daw-editor: snap-to "<value>" is not a snap value; snapping is off.` |
 | `eager-resume` | string | — | Resume AudioContext on first gesture; bare attribute targets the editor, or pass `"document"` / a CSS selector |
 | `time-format` | string | `'hh:mm:ss.sss'` | The starting clock format of `<daw-time-display>` / `<daw-time-format>`: `'hh:mm:ss.sss'`, `'hh:mm:ss'`, or `'seconds'`. The live `timeFormat` property never writes it (a pick in `<daw-time-format>` neither), as `input.value` never writes `value`; an invalid value warns and keeps the attribute's text. A later attribute change still sets the format, also after a pick (no dirty flag, unlike `<input>`); removing it goes back to `'hh:mm:ss.sss'` |
 
@@ -672,7 +672,7 @@ The changes since 0.0.39 that are published under `@next`.
 
 ### Install `@waveform-playlist/core` 14
 
-`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`). With core 13 installed the editor's modules cannot import them.
+`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`), and the snap with functions the first core 14 prerelease does not have either (`snapSample`, `snapTick`, `snapsInTicks`, `isSnapTo`). With an older core installed the editor's modules cannot import them.
 
 **Find:**
 
@@ -790,6 +790,85 @@ spectrogram.visibleEnd = end;
 // After
 // (nothing)
 ```
+
+### `snap-to` with a musical value snaps in time mode too
+
+A musical `snap-to` (`'bar'`, `'beat'`, `'1/16'` …) snapped in beats mode only; in time mode (`scale-mode` left out or `'temporal'`) it did not snap. It now snaps there too, at every snap site (clip moves and trims, selections, seek clicks, annotation edges), to the beats grid of `bpm` and `timeSignature` / `meterEntries` (120 and 4/4 when the page set neither), or of the `secondsToTicks` / `ticksToSeconds` callbacks when the page set them. The value decides, not the ruler: a time value (`'second'`, `'decisecond'`, `'centisecond'`, `'millisecond'`, `'sample'`) and `'smart'` (the smallest step the ruler on screen draws) are new, and work in both modes.
+
+**Find:**
+
+```bash
+grep -rnwE "snap-to|snapTo" .
+```
+
+(and keep the editors in time mode with a musical value.)
+
+**Replace with:** `'smart'` or a time value for a time grid, or `'off'` for no snap in time mode, as before:
+
+```html
+<!-- Before: a musical value that did nothing in time mode -->
+<daw-editor snap-to="beat"></daw-editor>
+
+<!-- After: no snap, as before -->
+<daw-editor snap-to="off"></daw-editor>
+
+<!-- or the ruler's smallest step -->
+<daw-editor snap-to="smart"></daw-editor>
+```
+
+A value that is not a `SnapTo` (a typo, or a value of another library) gave `NaN` positions in beats mode and did nothing in time mode; it now snaps nothing and warns once per value. A removed `snap-to`, which also gave `NaN` positions in beats mode, is now `'off'`.
+
+### A seek click snaps
+
+A click on the timeline seeks to the snapped time, with every `snap-to` value, in both modes. In time mode it was never snapped (in beats mode it snapped with a musical value, as the selection does). The selection and the seek click share one snap.
+
+**Find:** tests or code that expect a click in time mode to land on its exact pixel's time while `snap-to` is set:
+
+```bash
+grep -rnwE "snap-to|snapTo" .
+```
+
+**Replace with:** `snap-to="off"` (or remove the attribute) where the seek must follow the pointer exactly, or expect the snapped time:
+
+```js
+// Before: editor.snapTo = 'beat' in time mode; a click at 1.3 s seeks to 1.3 s
+// After: with 'beat' at 120 bpm the click seeks to 1.5 s, the nearest beat
+editor.snapTo = 'off'; // to keep seeking to the exact time
+```
+
+### Edges of seconds-based annotations snap
+
+An edge drag of a `<daw-annotation>` with `start` / `end` (seconds) now snaps with every `snap-to` value, in both modes; it never snapped. Tick-based annotations snapped before, in beats mode only (next entry). A linked neighbour (`link-endpoints`) follows the snapped edge, and the edge still stops at a neighbour.
+
+**Find:**
+
+```bash
+grep -rnwE "daw-annotation-track|snap-to|snapTo" .
+```
+
+(and keep the editors that have both.)
+
+**Replace with:** nothing to change for a page that wants the snap. There is no setting per site: `snap-to` applies to clips, selections, seek clicks and annotation edges alike, so free edges need `snap-to` off.
+
+```js
+// Before: annotation edges ignored snap-to
+// After: they snap with it; for free edges
+editor.snapTo = 'off';
+```
+
+### Edges of tick-based annotations snap in time mode
+
+An edge drag of a `<daw-annotation>` with `start-tick` / `end-tick` snapped in beats mode only, with a musical value. It now snaps in time mode too, and with every `snap-to` value. A time value snaps the edge's time and converts it back to ticks; the edge is stored as a whole tick, as before, so it lands on the whole tick nearest that time.
+
+**Find:**
+
+```bash
+grep -rnE "start-tick|end-tick|startTick|endTick" .
+```
+
+(and keep the editors in time mode with `snap-to` set.)
+
+**Replace with:** nothing to change for a page that wants the snap; `editor.snapTo = 'off'` for free edges, as in the previous entry.
 
 ### From 0.0.38 to 0.0.39
 
