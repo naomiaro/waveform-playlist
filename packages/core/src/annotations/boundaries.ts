@@ -1,4 +1,5 @@
 import type { AnnotationData } from '../types/annotations';
+import { CLIP_TIME_LIMIT_UNITS, clipTimeSeconds } from '../clipTime';
 
 /** Edges within this distance (seconds) are considered "linked". */
 export const LINK_THRESHOLD = 0.01;
@@ -14,10 +15,25 @@ export function annotationMinDurationTicks(ppqn: number): number {
   return Math.max(1, Math.round(ppqn / 32));
 }
 
+/**
+ * The latest end an edit gives a seconds-based annotation: the last time on
+ * the clip-time grid below `CLIP_TIME_LIMIT_SECONDS`, the limit the annotation
+ * store holds every time under (#1141), as a clip edit stops there.
+ */
+const LATEST_SECONDS_END = clipTimeSeconds(CLIP_TIME_LIMIT_UNITS - 1);
+
 /** Unit constants for a boundary-math run. Defaults are the seconds-domain values. */
 export interface AnnotationBoundaryOptions {
   linkThreshold?: number;
   minDuration?: number;
+  /**
+   * The latest an end may be in this run's unit, whatever `duration` allows.
+   * Default: the last time below 2^22 seconds on the clip-time grid, the limit
+   * of an annotation's times (#1141). Pass `Infinity` in a unit with no limit
+   * of its own (ticks: their seconds depend on the tempo, and the store judges
+   * those).
+   */
+  endLimit?: number;
 }
 
 export interface AnnotationBoundaryUpdate {
@@ -25,15 +41,16 @@ export interface AnnotationBoundaryUpdate {
   newTime: number;
   isDraggingStart: boolean;
   annotations: readonly AnnotationData[];
-  /** The latest an end may be, in seconds; `Infinity` for no end. */
+  /** The latest an end may be, in the run's unit; `Infinity` for none but `endLimit`. */
   duration: number;
   linkEndpoints: boolean;
 }
 
-/** The two unit constants, resolved from `AnnotationBoundaryOptions`. */
+/** The unit constants, resolved from `AnnotationBoundaryOptions`. */
 interface BoundaryUnits {
   linkThreshold: number;
   minDuration: number;
+  endLimit: number;
 }
 
 /**
@@ -49,7 +66,9 @@ interface BoundaryUnits {
  * and the neighbour does not move (#748). With `linkEndpoints`, a neighbour
  * whose edge is within the link threshold is carried instead: its edge moves
  * with the dragged edge, which stops where the neighbour reaches the minimum
- * duration. Annotations further along never move.
+ * duration. Annotations further along never move. A start stops at 0, an end
+ * at `duration` and at `options.endLimit` (by default the last time below the
+ * clip-time limit, #1141), and never below its start.
  */
 export function updateAnnotationBoundaries(
   params: AnnotationBoundaryUpdate,
@@ -58,6 +77,7 @@ export function updateAnnotationBoundaries(
   const units: BoundaryUnits = {
     linkThreshold: options.linkThreshold ?? LINK_THRESHOLD,
     minDuration: options.minDuration ?? MIN_ANNOTATION_DURATION,
+    endLimit: options.endLimit ?? LATEST_SECONDS_END,
   };
   return params.isDraggingStart ? moveStart(params, units) : moveEnd(params, units);
 }
@@ -94,14 +114,22 @@ function moveStart(
 
 function moveEnd(
   { annotationIndex, newTime, annotations, duration, linkEndpoints }: AnnotationBoundaryUpdate,
-  { linkThreshold, minDuration }: BoundaryUnits
+  { linkThreshold, minDuration, endLimit }: BoundaryUnits
 ): AnnotationData[] {
   const updated = [...annotations];
   const annotation = annotations[annotationIndex];
   const next = annotations[annotationIndex + 1] as AnnotationData | undefined;
-  // Unlike the start, the minimum comes last: an annotation that starts at or
-  // after `duration` keeps its end after its start (start + minimum).
-  const end = Math.max(annotation.start + minDuration, Math.min(newTime, duration));
+  // Unlike the start, the minimum comes after `duration`: an annotation that
+  // starts at or after `duration` keeps its end after its start (start +
+  // minimum). `endLimit` comes last, as the 0 bound of a start does (#748):
+  // an annotation that starts within the minimum of the limit stays inside it,
+  // shorter than the minimum, since the store refuses an end past it (#1141).
+  // Never below the start: a start a hair above the last grid time below the
+  // limit (app data; the grid takes it) keeps an end equal to it.
+  const end = Math.max(
+    annotation.start,
+    Math.min(Math.max(annotation.start + minDuration, Math.min(newTime, duration)), endLimit)
+  );
 
   if (!next) {
     updated[annotationIndex] = { ...annotation, end };

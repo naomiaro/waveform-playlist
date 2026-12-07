@@ -3,7 +3,7 @@
  * derived from its ticks by the editor's tempo. Internal.
  */
 import type { AnnotationData } from '@waveform-playlist/core';
-import { isTickBasedAnnotation as isTickBased } from '@waveform-playlist/core';
+import { isAnnotationTime, isTickBasedAnnotation as isTickBased } from '@waveform-playlist/core';
 
 /** The seconds derived for one annotation, with the ticks they were derived from. */
 interface DerivedSeconds {
@@ -13,15 +13,12 @@ interface DerivedSeconds {
   end: number;
 }
 
-/** A value the store accepts as seconds: finite and not negative. */
-function usable(seconds: number): boolean {
-  return Number.isFinite(seconds) && seconds >= 0;
-}
-
 /**
  * The derived seconds of each tick-based annotation of `list` whose seconds differ,
- * by id. An annotation whose conversion gives an unusable value (a callback that
- * returns `NaN`) is left out and reported to `onUnusable` with that value.
+ * by id. An annotation whose conversion gives a value the store refuses (core's
+ * `isAnnotationTime`: a callback that returns `NaN`, a negative time, one at or
+ * past the clip-time limit) is left out and reported to `onUnusable` with that
+ * value, so the others are still written.
  */
 export function derivedSeconds(
   list: readonly AnnotationData[],
@@ -35,8 +32,8 @@ export function derivedSeconds(
     const endTick = a.endTick as number;
     const start = toSeconds(startTick);
     const end = toSeconds(endTick);
-    if (!usable(start) || !usable(end)) {
-      onUnusable(a.id, usable(start) ? end : start);
+    if (!isAnnotationTime(start) || !isAnnotationTime(end)) {
+      onUnusable(a.id, isAnnotationTime(start) ? end : start);
       continue;
     }
     if (start !== a.start || end !== a.end) {

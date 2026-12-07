@@ -11,7 +11,7 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v17 to the next major
 
-The changes since v17.0.0 that are published under `@next`. They are breaking in `@waveform-playlist/browser`, `core`, `engine`, `playout` and `ui-components`; upgrade all `@waveform-playlist/*` packages together, to their `@next` versions.
+The changes since v17.0.0 that are published under `@next`. They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `playout` and `ui-components`; upgrade all `@waveform-playlist/*` packages together, to their `@next` versions.
 
 ## Rename first: the snap value is `snap`, a value of core's `SnapTo`
 
@@ -638,6 +638,83 @@ import { isValidTempo } from '@waveform-playlist/core';
 
 const bpm = Number(input.value);
 if (isValidTempo(bpm)) engine.setTempo(bpm);
+```
+
+## The annotation store refuses a time below 0 or at 2^22 seconds and past
+
+**Packages:** `@waveform-playlist/core` (`createAnnotationStore`, `updateAnnotationsIfValid`, `annotationEntryProblem`, `AnnotationProblem`), and so the `annotationStore` of both providers.
+
+An annotation's `start` and `end` are now from 0 to less than 2^22 seconds (4,194,304 s, about 48 days; core's `CLIP_TIME_LIMIT_SECONDS`), the limit of a clip's times, judged on the clip-time grid as a clip's times are; a `startTick` or `endTick` that is given is 0 or more. The store throws a `TypeError` for a list with a time outside that, from the initial list, `set`, what `update`'s function returns and what `beforeChange` returns, and keeps its value:
+
+```text
+[waveform-playlist] Invalid annotations: annotation "a" has a start of -1; an annotation's times must be from 0 to less than 4194304 seconds (2^22, about 48 days).
+```
+
+Before, the store took such a list (a `start` of -1, an `end` of 2^22 or of 1e300, a `startTick` of -5), and the list printed a negative time as `0:00.000`. The built-in edits (an edge drag, the boundary keys) stop a start at 0, and now stop an end at the last time below 2^22 s, where under the multitrack view a drag and the boundary keys of `<KeyboardShortcuts annotations>` took an end past it and the store held it (core's `updateAnnotationBoundaries` takes the limit as a new option, `endLimit`); an `AnnotationList` action of yours that moves a time out of range is refused with a warning, as one that makes two annotations overlap is. `updateAnnotationsIfValid` returns the new problem `{ rule: 'outOfRange', annotation, field }` for such a list, and `annotationEntryProblem` for such an annotation, where `field` (type `AnnotationTimeField`) is `'start'`, `'end'`, `'startTick'` or `'endTick'`. A time that is not a finite number is still the store's shape check (`needs numeric start and end`), as before.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "createAnnotationStore|useCreateAnnotationStore|annotationStore|AnnotationProblem|\.rule\b" .
+```
+
+It finds where your annotations reach a store, and a `switch` or a `Record` over `problem.rule`. TypeScript reports a `Record<AnnotationProblem['rule'], …>` without the new key, and a `switch` that must return a value in every case; it does not report a `switch` without a `default` that runs only for its effects, so look at each.
+
+**Replace with:** check the times where you load them, with core's `isAnnotationTime`, or with the `firstAnnotationProblem` check of the annotations guide; and give `'outOfRange'` its case:
+
+```ts
+// Before
+store.set(loaded);
+
+// After
+import { isAnnotationTime, type AnnotationData } from '@waveform-playlist/core';
+const inRange = (a: AnnotationData) =>
+  isAnnotationTime(a.start) &&
+  isAnnotationTime(a.end) &&
+  (a.startTick ?? 0) >= 0 &&
+  (a.endTick ?? 0) >= 0;
+store.set(loaded.filter(inRange));
+```
+
+```ts
+// Before
+const labels: Record<AnnotationProblem['rule'], string> = {
+  endsBeforeStart: 'ends before it starts',
+  mixed: 'mixed kinds',
+  overlap: 'overlaps another',
+};
+
+// After
+const labels: Record<AnnotationProblem['rule'], string> = {
+  outOfRange: 'a time out of range',
+  endsBeforeStart: 'ends before it starts',
+  mixed: 'mixed kinds',
+  overlap: 'overlaps another',
+};
+```
+
+## The annotation list prints `h:mm:ss.mmm` from an hour
+
+**Packages:** `@waveform-playlist/annotations` (`AnnotationText`, and the `formatTime` a custom row gets).
+
+The list's times are core's new `formatAnnotationTime`, the time ruler's formatter at three digits (`formatRulerTime(seconds, 3)`), which `<daw-annotation-list>` uses too. Below an hour a time prints as before (`m:ss.mmm`). From an hour it prints `h:mm:ss.mmm`, with hours that keep counting: `3725.25` is `1:02:05.250` (it was `62:05.250`). The milliseconds are rounded from the time in seconds, so a time written with exactly half a millisecond in decimal can round the other way: `0.0075` is `0:00.008` (it was `0:00.007`). A negative, `NaN` or infinite time is still `0:00.000`.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "formatTime|AnnotationText|AnnotationList" .
+```
+
+It finds a custom row that prints with `formatTime` and tests that read the list's text; check each for a time of an hour or more.
+
+**Replace with:** the new text, where your code or a test expects the old one:
+
+```ts
+// Before
+expect(row).toHaveTextContent('62:05.250');
+
+// After
+expect(row).toHaveTextContent('1:02:05.250');
 ```
 
 ## From v16 to v17

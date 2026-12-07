@@ -198,6 +198,35 @@ describe('AnnotationController', () => {
     ]);
   });
 
+  it('the sweep leaves out a result at or past the clip-time limit; the others still get theirs (#1141)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // 9600 ticks give the limit itself; anything else is 960 ticks per second.
+    host._ticksToSeconds = vi.fn((t: number) => (t === 9600 ? 2 ** 22 : t / 960));
+    const tickEl = (id: string, startTick: number, endTick: number) => {
+      const el = document.createElement('daw-annotation') as HTMLElement & {
+        start: number;
+        end: number;
+      };
+      el.id = id;
+      el.setAttribute('start-tick', String(startTick));
+      el.setAttribute('end-tick', String(endTick));
+      return el;
+    };
+    const ok = tickEl('ok', 960, 1920);
+    const over = tickEl('over', 4800, 9600);
+    track.replaceChildren(ok, over);
+    await flush();
+    const overBefore = [over.start, over.end];
+    controller.deriveSecondsCaches();
+    expect([ok.start, ok.end]).toEqual([1, 2]);
+    // Both of its seconds are left as they were, the start too.
+    expect([over.start, over.end]).toEqual(overBefore);
+    const messages = warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('tick'));
+    expect(messages).toEqual([
+      `[dawcore] daw-annotation "over": tick-to-seconds gave ${2 ** 22} — seconds left as they are`,
+    ]);
+  });
+
   it('derives seconds caches for tick-based annotations (write-only-on-change)', async () => {
     const tickEl = document.createElement('daw-annotation') as HTMLElement & {
       startTick: number | null;

@@ -233,7 +233,7 @@ export class AnnotationController implements ReactiveController {
       });
   }
 
-  /** One warning per annotation: a non-finite or negative result leaves its seconds as they are. */
+  /** One warning per annotation: a result the store refuses leaves its seconds as they are. */
   private _warnUnusable(track: DawAnnotationTrackElement, id: string, value: number): void {
     const warned = this._warnedUnusable.get(track) ?? new Set<string>();
     if (warned.has(id)) return;

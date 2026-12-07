@@ -62,7 +62,7 @@ function AnnotatedPlaylist() {
 
 The store still holds the annotations and `useAnnotations()` still returns them.
 
-`start` and `end` must be finite numbers (seconds), no two annotations may have the same `id`, and the list follows the rules in [What a List Must Be](#what-a-list-must-be) (no overlaps, none ending before it starts, one kind). The store checks every list it is given, in every build, and throws a `TypeError` for one that breaks a rule (see [What the store refuses](#what-the-store-refuses)). Convert Aeneas fragments with [`parseAeneas`](#aeneas-format) first.
+`start` and `end` must be finite numbers (seconds), no two annotations may have the same `id`, and the list follows the rules in [What a List Must Be](#what-a-list-must-be) (times from 0 to less than 2^22 seconds, no overlaps, none ending before it starts, one kind). The store checks every list it is given, in every build, and throws a `TypeError` for one that breaks a rule (see [What the store refuses](#what-the-store-refuses)). Convert Aeneas fragments with [`parseAeneas`](#aeneas-format) first.
 
 The store keeps the list in time order: `getAnnotations()` returns it sorted by start (by `startTick` in a tick-based list), whatever order it was given in.
 
@@ -85,6 +85,7 @@ interface AnnotationData {
 | Rule | Checked by the store |
 |------|----------------------|
 | Every `start` and `end` is a finite number (seconds); a `startTick` or `endTick` that is given is a finite number. | Yes: a `TypeError` (see [What the Store Refuses](#what-the-store-refuses)) |
+| Every `start` and `end` is from 0 to less than 2^22 seconds (4,194,304 s, about 48 days; core's `CLIP_TIME_LIMIT_SECONDS`, the limit of a clip's times), judged on the clip-time grid as a clip's times are (a time a hair below the limit that rounds to it is refused); a `startTick` or `endTick` that is given is 0 or more. | Yes: a `TypeError` |
 | No two annotations have the same `id`. | Yes: a `TypeError` |
 | The annotations are all tick-based (both `startTick` and `endTick` set) or all seconds-based. One tick alone is seconds-based. | Yes: a `TypeError` |
 | No annotation ends before it starts (a start equal to its end is allowed). | Yes: a `TypeError` |
@@ -119,7 +120,7 @@ function firstAnnotationProblem(list: readonly AnnotationData[]): string | null 
 }
 ```
 
-It checks the rules of a list (one kind, no annotation ending before it starts, no overlap), not the shape: times that are not numbers and two annotations with one id are the store's `TypeError` still.
+It checks the rules of a list (times in range, one kind, no annotation ending before it starts, no overlap), not the shape: times that are not numbers and two annotations with one id are the store's `TypeError` still.
 
 ## The Annotation Store
 
@@ -279,6 +280,7 @@ Every list the store is given (the initial list, `set`, what `update`'s function
 [waveform-playlist] Invalid annotations: annotation "f001" needs numeric start and end (got string and string). Parse text formats first, e.g. parseAeneas() from @waveform-playlist/annotations.
 [waveform-playlist] Invalid annotations: annotation "f001" has a startTick or endTick that is not a number.
 [waveform-playlist] Invalid annotations: two annotations have the id "3".
+[waveform-playlist] Invalid annotations: annotation "a" has a start of -1; an annotation's times must be from 0 to less than 4194304 seconds (2^22, about 48 days).
 [waveform-playlist] Invalid annotations: annotation "b" is seconds-based and "a" is tick-based; the annotations of a list are all tick-based (startTick and endTick) or all seconds-based.
 [waveform-playlist] Invalid annotations: annotation "b" ends before it starts (2–1.5).
 [waveform-playlist] Invalid annotations: annotations "a" (0–1.5) and "b" (1–2) overlap; annotations may touch but not overlap.
@@ -335,7 +337,7 @@ What each option does:
 | Option | On |
 |--------|----|
 | `editable` | The boxes show a handle on each edge, and an edge can be dragged. In the list, the text and the id of a row can be edited in place, and the `actions` buttons are shown. |
-| `linkEndpoints` | See [Linked Endpoints](#linked-endpoints) for the edge drag. The boundary shortcuts read it too, and follow the same rules as a drag (they have no upper limit: the multitrack timeline has no end): with it on, a nudged edge moves the touching edge of the neighbour with it, and stops at a neighbour it does not touch. It is also handed to list actions. |
+| `linkEndpoints` | See [Linked Endpoints](#linked-endpoints) for the edge drag. The boundary shortcuts read it too, and follow the same rules as a drag (the multitrack timeline has no end, so they stop an end only at the last time below 2^22 seconds, the limit of an annotation's times): with it on, a nudged edge moves the touching edge of the neighbour with it, and stops at a neighbour it does not touch. It is also handed to list actions. |
 | `continuousPlay` | A clicked annotation plays from its start and playback runs on. Off: playback ends where the annotation ends. The option is about a play of an annotation only (a click on its box or row, Enter, `playAnnotation`): a play started any other way is never cut at an annotation's end. |
 
 ### The Selected Annotation and the Playing One
@@ -403,7 +405,7 @@ The row of annotation boxes. It is a part of the view: a child of `WaveformRoot`
 
 A click on a box selects its annotation and plays it from its start. The box of the selected annotation has the active look; the box the playhead is in while playing has `aria-current="true"` and, when it is not the selected one, a lighter look.
 
-The part wires the drag of the edges itself: it has its own `DragDropProvider` around the row. While the `editable` option is on, an edge can be dragged. The boxes and the list follow the drag as it moves, and the store is written once, on release (see [Changes During an Edge Drag](#changes-during-an-edge-drag)). Escape cancels the drag and puts back every annotation it moved. Under the multitrack view an edge has no end: it can be dragged past the end of the audio, on an empty timeline too, and the view widens to the furthest annotation, so annotations can mark what is not recorded yet. Under `<MediaElementWaveform />` an edge ends with the audio, as that timeline does. You do not call `useAnnotationDragHandlers` for it, and a `DragDropProvider` of your own around the view does not receive the drag of an annotation edge.
+The part wires the drag of the edges itself: it has its own `DragDropProvider` around the row. While the `editable` option is on, an edge can be dragged. The boxes and the list follow the drag as it moves, and the store is written once, on release (see [Changes During an Edge Drag](#changes-during-an-edge-drag)). Escape cancels the drag and puts back every annotation it moved. Under the multitrack view an edge has no end but the limit of an annotation's times (it stops at the last time below 2^22 s): it can be dragged past the end of the audio, on an empty timeline too, and the view widens to the furthest annotation, so annotations can mark what is not recorded yet. Under `<MediaElementWaveform />` an edge ends with the audio, as that timeline does. You do not call `useAnnotationDragHandlers` for it, and a `DragDropProvider` of your own around the view does not receive the drag of an annotation edge.
 
 By default the drag starts after the pointer has moved 1 px. With `<ClipInteractionOptions touchOptimized>` (or `<ClipInteractionProvider touchOptimized>`) above the view, a touch must be held 250 ms first, so a swipe can scroll the page:
 
@@ -477,7 +479,7 @@ An action has a `title` and either a `text` or a `class` (the class names of an 
 
 #### Custom Rows
 
-Pass a function as the child to draw the rows yourself. It is called with `{ annotation, index, isActive, isPlaying, onClick, formatTime }`. `isActive`: the annotation is the selected one. `isPlaying`: the playhead is in it while playing (kept on pause). `onClick` plays the annotation. The list wraps what the function returns in a `<div>` that has `aria-current="true"` for the playing annotation. Define the function outside the component (or memoize it): one written inline is a new function on every render of your component and renders every row.
+Pass a function as the child to draw the rows yourself. It is called with `{ annotation, index, isActive, isPlaying, onClick, formatTime }`. `isActive`: the annotation is the selected one. `isPlaying`: the playhead is in it while playing (kept on pause). `onClick` plays the annotation. `formatTime` is the list's own formatter, core's `formatAnnotationTime`: `m:ss.mmm`, and `h:mm:ss.mmm` from an hour, with hours that keep counting (`1:02:05.250`). The list wraps what the function returns in a `<div>` that has `aria-current="true"` for the playing annotation. Define the function outside the component (or memoize it): one written inline is a new function on every render of your component and renders every row.
 
 ```tsx
 import type { RenderAnnotationItemProps } from '@waveform-playlist/core';
@@ -592,7 +594,7 @@ const {
   store,                      // AnnotationStore | undefined (usePlaybackControls().annotationStore)
   activeAnnotationId,         // string | null
   onActiveAnnotationChange,   // (id: string | null) => void (optional; without it the selection keys are off)
-  duration,                   // number: the latest an end may be, in seconds; Infinity for no end
+  duration,                   // number: the latest an end may be, in seconds; Infinity for none but the 2^22 s limit
   linkEndpoints,              // boolean
   continuousPlay,             // boolean (optional, default false)
   enabled,                    // boolean (optional, default true)
@@ -640,7 +642,7 @@ function MyAnnotationBoxes({ duration }: { duration: number }) {
     preview: annotationPreview,          // shows the drag without writing to the store per move
     samplesPerPixel,
     sampleRate,                          // default 48000; pass the provider's
-    duration,                            // seconds; an edge does not go past it (Infinity: no end)
+    duration,                            // seconds; an edge does not go past it (Infinity: only the 2^22 s limit)
     linkEndpoints,
   });
 

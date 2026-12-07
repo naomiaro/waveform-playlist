@@ -34,8 +34,10 @@ interface UseAnnotationDragHandlersOptions {
   /** Sample rate for pixel-to-time conversion. Providers pass the real rate from
    *  context; defaults to 48000 (the engine default) for out-of-provider usage. */
   sampleRate?: number;
-  /** How far an end may be moved, in seconds; `Infinity` for no end (the multitrack
-   *  views pass it, #851; `<MediaElementWaveform />` passes the audio's length). */
+  /** How far an end may be moved, in seconds; `Infinity` for no end but the
+   *  last time below 2^22 s, the limit of an annotation's times (core's
+   *  `updateAnnotationBoundaries`, #1141). The multitrack views pass `Infinity`
+   *  (#851); `<MediaElementWaveform />` passes the audio's length. */
   duration: number;
   linkEndpoints: boolean;
   /**

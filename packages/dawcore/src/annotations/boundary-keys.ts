@@ -90,6 +90,8 @@ function tickKeyWrite(key: BoundaryKey, convert: EdgeConverters): ListWrite {
     {
       linkThreshold: ANNOTATION_LINK_THRESHOLD_TICKS,
       minDuration: annotationMinDurationTicks(key.ppqn),
+      // Ticks have no limit of their own: the store judges their seconds (#1141).
+      endLimit: Infinity,
     }
   );
   return mergeWrite(key, snapshot, results, 'ticks', convert);

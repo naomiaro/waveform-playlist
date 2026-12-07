@@ -12,12 +12,10 @@ function unlessUnchanged(
 /**
  * Move the start of `list[index]` by `delta` seconds, as the `[` and `]` keys
  * do. The rules are core's `updateAnnotationBoundaries`, the ones an edge drag
- * follows (#748), with the upper limit the caller gives (`Infinity` from
- * `<KeyboardShortcuts>`: the multitrack timeline has no end). Clamped to 0 and to the
- * minimum duration before the end; with linked endpoints the touching
- * previous end moves with it and stops at that annotation's minimum duration;
- * otherwise the previous annotation's end is a hard stop.
- * Returns a new list, or `list` itself when nothing moved.
+ * follows (#748). Clamped to the minimum duration before the end, then to 0;
+ * with linked endpoints the touching previous end moves with it and stops at
+ * that annotation's minimum duration; otherwise the previous annotation's end
+ * is a hard stop. Returns a new list, or `list` itself when nothing moved.
  */
 export function moveAnnotationStart(
   list: readonly AnnotationData[],
@@ -38,11 +36,13 @@ export function moveAnnotationStart(
 
 /**
  * Move the end of `list[index]` by `delta` seconds, as the `{` and `}` keys
- * do, by the same rules: clamped to `duration` and to the minimum duration
- * after the start; with linked endpoints the touching next start moves with it
- * and stops at that annotation's minimum duration; otherwise the next
- * annotation's start is a hard stop. Returns a new list, or `list` itself
- * when nothing moved.
+ * do, by the same rules: clamped to `duration` (`Infinity` from
+ * `<KeyboardShortcuts>`: the multitrack timeline has no end), then to the
+ * minimum duration after the start, then to the last time below 2^22 s, the
+ * limit of an annotation's times (#1141), and never below the start; with
+ * linked endpoints the touching next start moves with it and stops at that
+ * annotation's minimum duration; otherwise the next annotation's start is a
+ * hard stop. Returns a new list, or `list` itself when nothing moved.
  */
 export function moveAnnotationEnd(
   list: readonly AnnotationData[],

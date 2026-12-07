@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { probeListeners } from './helpers/listener-probe';
+import { CLIP_TIME_LIMIT_UNITS, clipTimeSeconds } from '@waveform-playlist/core';
 import '../elements/daw-annotation';
 import '../elements/daw-annotation-track';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
@@ -212,6 +213,20 @@ describe('<daw-annotation-track>', () => {
     editor.remove();
   });
 
+  it('moveEndBoundary stops a seconds-based end at the last time below the clip-time limit (#1141)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = document.createElement('daw-editor');
+    document.body.appendChild(editor);
+    editor.appendChild(track);
+    track.editable = true;
+    track.activeAnnotationId = 'c'; // last annotation, end=6
+    track.moveEndBoundary(2 ** 22 * 1000); // past the limit
+    expect(track.annotations[2].end).toBe(clipTimeSeconds(CLIP_TIME_LIMIT_UNITS - 1));
+    expect(warn).not.toHaveBeenCalled();
+    editor.remove();
+    warn.mockRestore();
+  });
+
   it('playActive with continuous-play off plays the annotation range on the host editor', () => {
     const editor = document.createElement('daw-editor');
     document.body.appendChild(editor);
@@ -243,6 +258,29 @@ describe('<daw-annotation-track>', () => {
     await flush();
     expect(spy).toHaveBeenCalled();
     t2.remove();
+  });
+
+  it('moveEndBoundary on a tick annotation has no limit in ticks: only its seconds are judged (#1141)', async () => {
+    const editor = document.createElement('daw-editor');
+    document.body.appendChild(editor);
+    Object.assign(editor, {
+      _secondsToTicks: (s: number) => Math.round(s * 960),
+      _ticksToSeconds: (t: number) => t / 960,
+      ppqn: 960,
+    });
+    const track2 = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
+    track2.editable = true;
+    // Ticks above 2^22, at seconds far below the limit (5000 s).
+    track2.innerHTML =
+      '<daw-annotation id="ta" start-tick="4800000" end-tick="4800960" start="5000" end="5001"></daw-annotation>';
+    editor.appendChild(track2);
+    await flush();
+    track2.activeAnnotationId = 'ta';
+    track2.moveEndBoundary(500);
+    const el = track2.querySelector('#ta') as HTMLElement & { endTick: number | null; end: number };
+    expect(el.endTick).toBe(4801440);
+    expect(el.end).toBeCloseTo(5001.5);
+    editor.remove();
   });
 
   it('moveEndBoundary on a tick annotation edits in tick space and re-derives seconds', async () => {
@@ -583,6 +621,37 @@ describe('<daw-annotation-track>: page sets on live annotations are judged toget
     await flush();
     expect(warn.mock.calls.map((c: unknown[]) => String(c[0]))).toEqual([
       '[dawcore] daw-annotation "b": annotations "c" (2–3) and "b" (1–3.5) overlap; annotations may touch but not overlap. The change is refused.',
+    ]);
+  });
+
+  it('a declared annotation with a time at the clip-time limit does not enter (#1141)', async () => {
+    const other = make(
+      '<daw-annotation id="x" start="0" end="1">X</daw-annotation>' +
+        '<daw-annotation id="y" start="2" end="4194304">Y</daw-annotation>'
+    );
+    await flush();
+    await flush(); // the end-of-task judgement, a task after the observer's flush
+    expect(other.annotations.map((a) => a.id)).toEqual(['x']);
+    expect(warn.mock.calls.map((x: unknown[]) => String(x[0]))).toEqual([
+      expect.stringMatching(
+        /daw-annotation "y".*has an end of 4194304; an annotation's times must be from 0/
+      ),
+    ]);
+    other.remove();
+  });
+
+  it('an end at or past the clip-time limit is refused, as an overlap is (#1141)', async () => {
+    const [, , c] = els();
+    c.end = 2 ** 22;
+    expect(times()).toEqual([
+      ['a', 0, 1],
+      ['b', 1, 2],
+      ['c', 2, 3],
+    ]);
+    expect(warn).not.toHaveBeenCalled(); // refused only at the end of the task
+    await flush();
+    expect(warn.mock.calls.map((x: unknown[]) => String(x[0]))).toEqual([
+      `[dawcore] daw-annotation "c": annotation "c" has an end of ${2 ** 22}; an annotation's times must be from 0 to less than ${2 ** 22} seconds (2^22, about 48 days). The change is refused.`,
     ]);
   });
 
