@@ -1017,6 +1017,26 @@ const { entries } = await fetchWamLibrary(url, {
 });
 ```
 
+### `editor.reorderTrack` throws for an index that is not a whole number (#1027)
+
+`editor.reorderTrack(trackId, toIndex)` hands `toIndex` to the arrangement as given, so it throws the `TypeError` that `editor.arrangement.reorderTrack` throws, `[waveform-playlist] reorderTrack: toIndex must be an integer, got 1.5`, and moves nothing. Before, a fraction was cut to a whole number (`1.9` moved the track to 1), and `NaN` or an infinity warned and moved nothing. A whole number past either end still moves the track to that end, and an id the editor does not list still warns. The move buttons and the reorder drag pass whole numbers and are not affected.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "\.reorderTrack\(" .
+```
+
+**Replace with:** a whole number, for an index your code computes:
+
+```js
+// Before
+editor.reorderTrack(trackId, rowY / rowHeight);
+
+// After
+editor.reorderTrack(trackId, Math.floor(rowY / rowHeight));
+```
+
 ### From 0.0.38 to 0.0.39
 
 The changes between 0.0.38 and 0.0.39. Do the renames of the first entry before the others (the rest of this part uses the new names), then install the new peers.

@@ -14,6 +14,7 @@ import {
   clipSourceDuration,
   clipTimeUnits,
   isLoadingClip,
+  isValidTempo,
 } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip, ClipTrack, LoadingClip } from '@waveform-playlist/core';
 import { trackClipSpans } from '../operations/clipOperations';
@@ -175,6 +176,17 @@ export function assertPositiveFinite(value: number, label: string): void {
   if (value <= 0) {
     throw new RangeError(`[waveform-playlist] ${label} must be > 0, got ${String(value)}`);
   }
+}
+
+/**
+ * A tempo is core's rule (`isValidTempo`: a finite number above 0). Anything
+ * else throws: a `TypeError` for a value that is not a finite number, a
+ * `RangeError` for one at or below 0.
+ */
+export function assertValidTempo(bpm: number, label: string): void {
+  if (isValidTempo(bpm)) return;
+  assertFiniteNumber(bpm, label, 'a finite number above 0');
+  throw new RangeError(`[waveform-playlist] ${label} must be above 0, got ${String(bpm)}`);
 }
 
 export function assertNonNegative(value: number, label: string): void {

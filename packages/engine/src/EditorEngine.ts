@@ -16,7 +16,12 @@ import { ArrangementImpl } from './arrangement/Arrangement';
 import type { ArrangementChange, ArrangementVersions } from './arrangement/Arrangement';
 import type { AddTrackOptions, ClipBounds, MixerChangeOptions } from './arrangement';
 import { attachDecodeContext, attachTimeBase, isArrangement } from './arrangement/attach';
-import { assertNonNegative, assertPositiveFinite, assertValidVolume } from './arrangement/validate';
+import {
+  assertNonNegative,
+  assertPositiveFinite,
+  assertValidTempo,
+  assertValidVolume,
+} from './arrangement/validate';
 import { calculateDuration, findClosestZoomIndex } from './operations/timelineOperations';
 import type {
   PlayoutAdapter,
@@ -72,7 +77,7 @@ export class EditorEngine {
       assertPositiveFinite(options.sampleRate, 'EditorEngine: sampleRate');
     }
     if (options.bpm != null) {
-      assertPositiveFinite(options.bpm, 'EditorEngine: bpm');
+      assertValidTempo(options.bpm, 'EditorEngine: bpm');
     }
     this._sampleRate = options.sampleRate ?? DEFAULT_SAMPLE_RATE;
     this._zoomLevels = [...(options.zoomLevels ?? DEFAULT_ZOOM_LEVELS)];
@@ -431,16 +436,18 @@ export class EditorEngine {
   }
 
   /**
-   * Set the tempo. `atTick` is where the tempo starts (an adapter with a
-   * tempo map): `undefined` or `null` was not given; a value that is given
-   * must be a finite number of 0 or more, as a clip's `startTick`, or the
-   * call throws before the adapter is told.
+   * Set the tempo. `bpm` must be a finite number above 0 (core's
+   * `isValidTempo`): anything else throws before anything changes, a
+   * `TypeError` for a value that is not a finite number and a `RangeError`
+   * for one at or below 0. `atTick` is where the tempo starts (an adapter
+   * with a tempo map): `undefined` or `null` was not given; a value that is
+   * given must be a finite number of 0 or more, as a clip's `startTick`, or
+   * the call throws before the adapter is told.
    */
   setTempo(bpm: number, atTick?: number): void {
-    if (!Number.isFinite(bpm) || bpm <= 0) {
-      console.warn('[waveform-playlist/engine] setTempo: bpm must be a positive finite number');
-      return;
-    }
+    // A bpm that cannot be played throws before anything changes, as the
+    // tick below does, also on a disposed engine (#1027).
+    assertValidTempo(bpm, 'setTempo: bpm');
     // A tick that was not given is undefined or null (#985); one that is given
     // passes the rule of a clip's `startTick`, before anything changes.
     const tick = atTick ?? undefined;
