@@ -572,7 +572,6 @@ describe('fetchWamLibrary — manifest errors', () => {
   });
 });
 
-
 /** A global fetch that never answers; it rejects with its signal's reason when aborted, as fetch does. */
 function stubHangingFetch(): AbortSignal[] {
   const seen: AbortSignal[] = [];
@@ -647,14 +646,20 @@ describe('fetchWamLibrary — default fetch', () => {
   });
 
   it('a response that is not ok still names the manifest and the status', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404, statusText: 'Not Found' })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('', { status: 404, statusText: 'Not Found' }))
+    );
     await expect(fetchWamLibrary(MANIFEST_URL)).rejects.toThrow(
       /fetchWamLibrary[\s\S]*plugins\.example\.com[\s\S]*404/
     );
   });
 
   it('a body that is not JSON is reported as such', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>')));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('<html>'))
+    );
     await expect(fetchWamLibrary(MANIFEST_URL)).rejects.toThrow(/not valid JSON/);
   });
 });

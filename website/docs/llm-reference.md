@@ -1724,6 +1724,28 @@ interface WamEffectGuiProps {
 function loadWamModule(): Promise<typeof import('@dawcore/wam')>;
 ```
 
+```typescript
+// From @dawcore/wam: a plugin library manifest and a plugin's descriptor.json
+function fetchWamLibrary(manifestUrl: string, options?: FetchWamLibraryOptions): Promise<WamLibraryResult>;
+function fetchWamDescriptor(pluginUrl: string, options?: FetchWamDescriptorOptions): Promise<WamDescriptorInfo | null>;
+
+interface FetchWamLibraryOptions {
+  fetchFn?: WamManifestFetch;  // a fetch of the app's own; receives { signal }; not timed
+  baseUrl?: string;            // what relative plugin URLs resolve against (default: manifestUrl)
+  signal?: AbortSignal;        // rejects with its reason
+  stallTimeout?: number;       // the default fetch: ms without data (default 30000; Infinity: no limit)
+}
+interface FetchWamDescriptorOptions {
+  fetchFn?: WamManifestFetch;
+  signal?: AbortSignal;        // rejects with its reason (not null)
+  stallTimeout?: number;       // a descriptor that stalls gives null, as one that cannot be read
+}
+type WamManifestFetch = (url: string, init?: { signal?: AbortSignal }) => Promise<WamManifestResponse>;
+interface WamManifestResponse { ok: boolean; status: number; statusText: string; json(): Promise<unknown> }
+// fetchWamLibrary passes a TimeoutError (a stalled manifest) and the abort's reason on as they are, not wrapped.
+// Loading a plugin's module (import() of its URL) has no time limit: the browser cannot cancel an import.
+```
+
 ---
 
 ## Editing Hooks
@@ -1938,10 +1960,11 @@ interface LoadMidiTracksOptions {
   // string included), one out of range with a RangeError, before anything is fetched or read
   name?: string; // Names the track and its clip when the file yields exactly one track; several tracks keep their own MIDI names
   signal?: AbortSignal; // An aborted signal rejects with the signal's reason
+  stallTimeout?: number; // A URL: ms the fetch may go without receiving data (default 30000; Infinity: no limit). A File or Blob is not timed
 }
 ```
 
-Each track has `kind: 'midi'`, and every call makes new track and clip ids. To play them under `WebAudioProvider`, add each to the arrangement (`arrangement.addTrack(track)`: not an undo step, so no Undo takes the loaded file out; pass `{ undoable: true }` for a file the user drops or picks), and render the provider after that (its ready waits only for audio sources, not for your load). A URL that does not answer with an OK status rejects with `Failed to fetch MIDI file <url>: <status>`, with the status text after the code when there is one (`Failed to fetch MIDI file /missing.mid: 404 Not Found`); data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
+Each track has `kind: 'midi'`, and every call makes new track and clip ids. To play them under `WebAudioProvider`, add each to the arrangement (`arrangement.addTrack(track)`: not an undo step, so no Undo takes the loaded file out; pass `{ undoable: true }` for a file the user drops or picks), and render the provider after that (its ready waits only for audio sources, not for your load). A URL that does not answer with an OK status rejects with `Failed to fetch <url>: <status>`, with the status text after the code when there is one (`Failed to fetch /missing.mid: 404 Not Found`) and the URL without its query string, fragment or credentials; a URL that receives no data (no response, or no new bytes) for `stallTimeout` rejects with an `Error` named `'TimeoutError'` (`No data arrived from /song.mid for 30 s`); data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
 
 ### parseMidiFile / parseMidiUrl
 
@@ -1949,11 +1972,14 @@ From `@dawcore/midi`.
 
 ```typescript
 function parseMidiFile(data: ArrayBuffer, options?: ParseMidiOptions): ParsedMidi;
-function parseMidiUrl(url: string, options?: ParseMidiOptions, signal?: AbortSignal): Promise<ParsedMidi>;
+function parseMidiUrl(url: string, options?: ParseMidiUrlOptions): Promise<ParsedMidi>;
 
 interface ParseMidiOptions {
   flatten?: boolean;               // Merge all tracks into one
 }
+
+// core's FetchArrayBufferOptions: { signal?: AbortSignal; stallTimeout?: number }
+interface ParseMidiUrlOptions extends ParseMidiOptions, FetchArrayBufferOptions {}
 
 interface ParsedMidi {
   tracks: ParsedMidiTrack[];
@@ -1973,7 +1999,7 @@ interface ParsedMidiTrack {
 }
 ```
 
-Pure functions — no React, no DOM. `parseMidiFile` takes an `ArrayBuffer`, `parseMidiUrl` fetches then parses. Notes are in seconds (tempo-adjusted by `@tonejs/midi`).
+Pure functions — no React, no DOM. `parseMidiFile` takes an `ArrayBuffer`, `parseMidiUrl` fetches with core's `fetchArrayBuffer` (its stall limit, abort and messages; see Utilities) then parses. Notes are in seconds (tempo-adjusted by `@tonejs/midi`).
 
 ### editor.loadMidi (Web Components, from `@dawcore/components`)
 
@@ -1985,6 +2011,7 @@ loadMidi(source: string | File, options?: MidiLoadOptions): Promise<MidiLoadResu
 interface MidiLoadOptions {
   startTime?: number;                          // Timeline position in seconds applied to every created clip (default 0). Throws RangeError on NaN/negative.
   signal?: AbortSignal;                        // Cancels the fetch, the parse and the addTrack waits (a swap of editor.arrangement aborts too); rejects with its reason, the tracks added are taken out, no undo step
+  stallTimeout?: number;                       // A URL: ms the fetch may go without receiving data (default 30000; Infinity: no limit); a stall rejects with an Error named 'TimeoutError' and adds no tracks. A File is not timed
   undoable?: boolean;                          // Left out: the call is one undo step for all its tracks (a user's load). false: no step, for content the page loads itself (no clearHistory() needed)
 }
 
@@ -2006,6 +2033,23 @@ interface EditorCallOptions {
 ```
 
 Created tracks are MIDI tracks (`kind="midi"`), drawn as piano rolls, with no `<daw-track>` element (`addTrack` creates none since #848), and enter together as one undo step, or none with `{ undoable: false }` (#994; `editor.addTrack()` alone is none unless `{ undoable: true }`). **Cleanup-on-failure:** any per-track rejection removes every track the call added (by id); a track whose `addTrack` rejected never entered (the call waits for every `addTrack` with `Promise.allSettled`). Each removal is for good, with no undo step, and the call's one undo step then changes nothing and is dropped. If `@dawcore/midi` is not installed, rejects with a friendly install hint and `console.warn`s the original module-resolution error.
+
+### SoundFontCache (from `@waveform-playlist/playout`)
+
+```typescript
+class SoundFontCache {
+  constructor(context?: BaseAudioContext);
+  // Fetch and parse an .sf2 in one step. context: where its buffers are made (an OfflineAudioContext by default)
+  static fromUrl(url: string, options?: { context?: BaseAudioContext } & FetchArrayBufferOptions): Promise<SoundFontCache>;
+  // Fetch with core's fetchArrayBuffer (signal; stallTimeout, ms without data, default 30000, Infinity: no limit) and parse.
+  // Rejects with an Error named 'TimeoutError' on a stall, `Failed to fetch <url>: <status>` for a response that is
+  // not ok, `Failed to parse SoundFont <url>: …` for a file that does not parse, the signal's reason on an abort.
+  // A failed load keeps the font loaded before.
+  load(url: string, options?: FetchArrayBufferOptions): Promise<void>;
+  loadFromBuffer(data: ArrayBuffer): void;
+  readonly isLoaded: boolean;
+}
+```
 
 ---
 
@@ -4398,10 +4442,41 @@ function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid): numbe
 ## Utilities
 
 ```typescript
-// Waveform data (BBC audiowaveform)
-interface WaveformDataLoadOptions {
-  signal?: AbortSignal;                        // aborts the fetch; rejects with its reason, as fetch() does
+// One fetch with a stall limit (from @waveform-playlist/core). Every file the library reads goes
+// through it: audio (the arrangement's defaultLoadSource), peaks, MIDI, SoundFonts, WAM manifests.
+const DEFAULT_STALL_TIMEOUT = 30_000;
+interface FetchArrayBufferOptions {
+  signal?: AbortSignal;   // aborts the fetch; rejects with its reason, as fetch() does
+  stallTimeout?: number;  // ms without data (no response yet, or no new bytes). Default 30000; Infinity: no limit;
+                          // not a number above 0 rejects (TypeError, RangeError for 0 or less); null takes the default
 }
+// Rejects with: an Error named 'TimeoutError' (`No data arrived from <url> for 30 s`); `Failed to fetch <url>: <status> <statusText>`
+// (the status alone when the text is empty) for a response that is not ok; `Failed to fetch <url>` for a network failure;
+// the signal's reason on an abort. A download that keeps arriving is never cut off. Messages name the URL without its
+// query string, fragment, user name and password; data: and blob: URLs are not echoed.
+fetchArrayBuffer(url: string, options?: FetchArrayBufferOptions): Promise<ArrayBuffer>;
+type PeaksFileData = ArrayBuffer | { readonly [key: string]: unknown };
+fetchPeaksFile(src: string, options?: FetchArrayBufferOptions): Promise<PeaksFileData>; // .dat bytes, or the JSON object
+sourceLabel(src: string | Blob): string;                  // what a message calls a source (see above)
+isTimeLimit(milliseconds: number): boolean;               // false for Infinity and for more than a timer holds (2^31 - 1 ms)
+assertTimeLimit(value: number, label: string): void;      // throws unless a number above 0
+timeoutError(message: string): Error;                     // an Error named 'TimeoutError'
+followSignal(signal: AbortSignal): { controller: AbortController; release(): void }; // a controller that follows signal
+
+// Whether a server answers range requests (206 → 'supported', 200 → 'unsupported', anything else 'unknown')
+type RangeSupport = 'supported' | 'unsupported' | 'unknown';
+interface ProbeRangeSupportOptions {
+  stallTimeout?: number;  // ms to wait for the response headers (default 30000; Infinity: no limit); then 'unknown'
+}
+probeRangeSupport(url: string, fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>, options?: ProbeRangeSupportOptions): Promise<RangeSupport>; // fetchImpl: the global fetch by default
+
+// Waveform data (BBC audiowaveform), fetched with core's fetchPeaksFile: a .dat path (any case;
+// the query is ignored) is binary, anything else JSON, which must be an object.
+// Rejects with: an Error named 'TimeoutError' after stallTimeout without data; `Failed to fetch <url>: <status>`
+// for a response that is not ok; the signal's reason on an abort. The URL is named without its query or credentials.
+type WaveformDataLoadOptions = FetchArrayBufferOptions; // from @waveform-playlist/core
+//   signal?: AbortSignal;  aborts the fetch; rejects with its reason, as fetch() does
+//   stallTimeout?: number; ms the fetch may go without receiving data (default 30000; Infinity: no limit)
 loadWaveformData(src: string, options?: WaveformDataLoadOptions): Promise<WaveformData>;
 waveformDataToPeaks(waveformData: WaveformData, channelIndex?: number): { data: Int8Array | Int16Array; bits: 8 | 16; length: number; sampleRate: number };
 loadPeaksFromWaveformData(src: string, channelIndex?: number, options?: WaveformDataLoadOptions): Promise<{ data: Int8Array | Int16Array; bits: 8 | 16; length: number; sampleRate: number }>;

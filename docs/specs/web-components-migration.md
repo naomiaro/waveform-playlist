@@ -584,7 +584,7 @@ When `arm()` is called without a `deviceId`, it uses the default input device. T
 
 ```
 src              String    —        Audio file URL
-peaks-src        String    —        Pre-computed BBC audiowaveform peaks URL (.dat/.json)
+peaks-src        String    —        Pre-computed BBC audiowaveform peaks URL (.dat/.json) — a file that cannot be read or receives no data for 30 s: warned, drawn from the audio
 start            Number    0        Position on timeline (seconds)
 duration         Number    —        Clip duration (seconds). Defaults to the rest of the source after offset.
 offset           Number    0        Start offset within source audio (seconds) — trim start
@@ -715,7 +715,7 @@ A lightweight single-track audio player that uses `HTMLMediaElement` (`<audio>`)
 
 ```
 src              String    —        Audio source URL
-peaks-src        String    —        Pre-computed BBC audiowaveform peaks URL (.dat/.json)
+peaks-src        String    —        Pre-computed BBC audiowaveform peaks URL (.dat/.json) — a file that cannot be read or receives no data for 30 s: scrubber only, daw-ready fires
 wave-height      Number    128      Waveform height in px
 timescale        Boolean   false    Show time ruler
 mono             Boolean   false    Mono waveform rendering
@@ -1334,6 +1334,8 @@ interface MidiLoadOptions {
   startTime?: number;
   /** Cancels the fetch, the parse and the addTrack waits; the tracks added are taken out (no undo step) */
   signal?: AbortSignal;
+  /** A URL: ms the fetch may go without receiving data (default 30000; Infinity: no limit); a stall rejects with a TimeoutError */
+  stallTimeout?: number;
   /** Left out: the call is one undo step for all its tracks. false: no step, for content the page loads itself (#994) */
   undoable?: boolean;
 }

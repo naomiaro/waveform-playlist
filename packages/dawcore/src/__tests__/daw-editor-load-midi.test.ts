@@ -114,7 +114,9 @@ describe('<daw-editor>.loadMidi', () => {
     expect(mockParseMidiUrl.mock.lastCall?.[1]).toMatchObject({ stallTimeout: 5000 });
     mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 1 }));
     await editor.loadMidi('/midi/b.mid');
-    expect((mockParseMidiUrl.mock.lastCall?.[1] as { stallTimeout?: number }).stallTimeout).toBeUndefined();
+    expect(
+      (mockParseMidiUrl.mock.lastCall?.[1] as { stallTimeout?: number }).stallTimeout
+    ).toBeUndefined();
   });
 
   it('rejects with the TimeoutError of a fetch that stalls, unwrapped (#1074)', async () => {

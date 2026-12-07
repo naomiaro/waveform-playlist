@@ -368,7 +368,9 @@ describe('loadWaveformData and its siblings take a signal (#848, D7) and a stall
     stubHangingFetch();
     const errors: unknown[] = [];
     loadWaveformData('/a.dat', { stallTimeout: 100 }).catch((e: unknown) => errors.push(e));
-    loadPeaksFromWaveformData('/a.dat', 0, { stallTimeout: 100 }).catch((e: unknown) => errors.push(e));
+    loadPeaksFromWaveformData('/a.dat', 0, { stallTimeout: 100 }).catch((e: unknown) =>
+      errors.push(e)
+    );
     getWaveformDataMetadata('/a.dat', { stallTimeout: 100 }).catch((e: unknown) => errors.push(e));
     loadWaveformData('/b.dat', { stallTimeout: Infinity }).catch((e: unknown) => errors.push(e));
     await vi.advanceTimersByTimeAsync(100);
@@ -379,11 +381,27 @@ describe('loadWaveformData and its siblings take a signal (#848, D7) and a stall
   });
 
   it('reads a .json file, and names the status of a response that is not ok', async () => {
-    const json = { version: 2, channels: 1, sample_rate: 48000, samples_per_pixel: 256, bits: 8, length: 1, data: [-1, 1] };
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(json))));
+    const json = {
+      version: 2,
+      channels: 1,
+      sample_rate: 48000,
+      samples_per_pixel: 256,
+      bits: 8,
+      length: 1,
+      data: [-1, 1],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify(json)))
+    );
     const wd = await loadWaveformData('/a.json');
     expect(wd.sample_rate).toBe(48000);
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404, statusText: 'Not Found' })));
-    await expect(loadWaveformData('/a.dat')).rejects.toThrow('Failed to fetch /a.dat: 404 Not Found');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('', { status: 404, statusText: 'Not Found' }))
+    );
+    await expect(loadWaveformData('/a.dat')).rejects.toThrow(
+      'Failed to fetch /a.dat: 404 Not Found'
+    );
   });
 });

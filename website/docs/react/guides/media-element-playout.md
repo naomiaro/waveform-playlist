@@ -34,11 +34,19 @@ import {
 
 function MyPlayer() {
   const [waveformData, setWaveformData] = useState(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    loadWaveformData('/peaks/audio.dat').then(setWaveformData);
+    const controller = new AbortController();
+    loadWaveformData('/peaks/audio.dat', { signal: controller.signal })
+      .then(setWaveformData)
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) setError(String(err));
+      });
+    return () => controller.abort();
   }, []);
 
+  if (error) return <div>Could not load the waveform: {error}</div>;
   if (!waveformData) return <div>Loading...</div>;
 
   return (
@@ -69,6 +77,8 @@ function PlaybackControls() {
   );
 }
 ```
+
+`MediaElementProvider` needs the peaks to draw, so the example shows an error when they cannot be loaded. `loadWaveformData` rejects for a response that is not ok (`Failed to fetch <url>: <status>`), and for a request that stops arriving: no response, or no new bytes, for 30 seconds gives an `Error` whose `name` is `'TimeoutError'`. Pass `stallTimeout` (milliseconds, `Infinity` for no limit) to change the time.
 
 The row height, the bar style and the playhead width are not provider props: they are props of [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions), which sets them for every view below it. It may sit above the provider, so one element can style several players on a page. Without it each channel of the row is 80 px tall.
 

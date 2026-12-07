@@ -175,7 +175,7 @@ Declares a clip within a track. Must be a direct child of `<daw-track>`.
 | Attribute           | Type   | Default | Description                                                             |
 | ------------------- | ------ | ------- | ----------------------------------------------------------------------- |
 | `src`               | string | —       | Audio file URL                                                          |
-| `peaks-src`         | string | —       | Pre-computed peaks URL                                                  |
+| `peaks-src`         | string | —       | Pre-computed peaks URL (`.dat` or `.json`). A file that cannot be read, or receives no data for 30 seconds, is warned about and the clip is drawn from its audio; the next clip that names it fetches it again. |
 | `start`             | number | `0`     | Start position on timeline (seconds)                                    |
 | `duration`          | number | —       | Clip duration (seconds). Defaults to the rest of the audio, or of the notes, after `offset`. |
 | `offset`            | number | `0`     | Offset into the audio file (seconds)                                    |

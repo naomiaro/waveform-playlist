@@ -118,7 +118,9 @@ describe('probeRangeSupport: response headers that never arrive (#1074)', () => 
     await vi.advanceTimersByTimeAsync(1);
     expect(first.value).toBe('unknown');
 
-    const forever = outcome(probeRangeSupport('a.mp3', hangingFetch().impl, { stallTimeout: Infinity }));
+    const forever = outcome(
+      probeRangeSupport('a.mp3', hangingFetch().impl, { stallTimeout: Infinity })
+    );
     expect(vi.getTimerCount()).toBe(0);
     await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
     expect(forever.value).toBeUndefined();
@@ -133,7 +135,9 @@ describe('probeRangeSupport: response headers that never arrive (#1074)', () => 
 
   it('rejects a stallTimeout that is not a number above 0, without fetching', async () => {
     const { impl } = fetchReturning(206);
-    await expect(probeRangeSupport('a.mp3', impl, { stallTimeout: 0 })).rejects.toBeInstanceOf(RangeError);
+    await expect(probeRangeSupport('a.mp3', impl, { stallTimeout: 0 })).rejects.toBeInstanceOf(
+      RangeError
+    );
     expect(impl).not.toHaveBeenCalled();
   });
 });

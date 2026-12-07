@@ -67,7 +67,11 @@ export async function probeRangeSupport(
   }
 }
 
-async function probe(url: string, fetchImpl: FetchLike, signal: AbortSignal): Promise<RangeSupport> {
+async function probe(
+  url: string,
+  fetchImpl: FetchLike,
+  signal: AbortSignal
+): Promise<RangeSupport> {
   try {
     const res = await fetchImpl(url, {
       method: 'GET',

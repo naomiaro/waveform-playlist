@@ -118,8 +118,12 @@ describe('SoundFontCache.fromUrl', () => {
     stubHangingFetch();
     const errors: unknown[] = [];
     SoundFontCache.fromUrl('/a.sf2', { stallTimeout: 200 }).catch((e: unknown) => errors.push(e));
-    new SoundFontCache().load('/b.sf2', { stallTimeout: 200 }).catch((e: unknown) => errors.push(e));
-    new SoundFontCache().load('/c.sf2', { stallTimeout: Infinity }).catch((e: unknown) => errors.push(e));
+    new SoundFontCache()
+      .load('/b.sf2', { stallTimeout: 200 })
+      .catch((e: unknown) => errors.push(e));
+    new SoundFontCache()
+      .load('/c.sf2', { stallTimeout: Infinity })
+      .catch((e: unknown) => errors.push(e));
     await vi.advanceTimersByTimeAsync(200);
     expect(errors).toHaveLength(2);
     expect(errors.every((e) => (e as Error).name === 'TimeoutError')).toBe(true);

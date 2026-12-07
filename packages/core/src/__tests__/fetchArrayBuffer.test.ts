@@ -401,9 +401,13 @@ describe('fetchArrayBuffer: a fetch that throws, and a response that is not ok',
 
   it('a response that is not ok names the URL without its secrets, and fetch gets it whole', async () => {
     const url = 'https://alice:pw@x/a.mid?token=SECRET#t=1';
-    const fetchMock = vi.fn().mockResolvedValue(new Response('no', { status: 404, statusText: 'Not Found' }));
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response('no', { status: 404, statusText: 'Not Found' }));
     globalThis.fetch = fetchMock as never;
-    await expect(fetchArrayBuffer(url)).rejects.toThrow(/^Failed to fetch https:\/\/x\/a\.mid: 404 Not Found$/);
+    await expect(fetchArrayBuffer(url)).rejects.toThrow(
+      /^Failed to fetch https:\/\/x\/a\.mid: 404 Not Found$/
+    );
     expect(fetchMock.mock.calls[0][0]).toBe(url);
   });
 

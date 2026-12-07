@@ -44,12 +44,15 @@ describe('fetchPeaksFile', () => {
     ['an array', '[1, 2]'],
     ['null', 'null'],
     ['a number', '3'],
-  ])('rejects JSON that is not an object (%s), naming the file without its query', async (_name, body) => {
-    respondWith(body);
-    await expect(fetchPeaksFile('/peaks/a.json?token=SECRET')).rejects.toThrow(
-      /^The peaks file \/peaks\/a\.json is not a JSON object$/
-    );
-  });
+  ])(
+    'rejects JSON that is not an object (%s), naming the file without its query',
+    async (_name, body) => {
+      respondWith(body);
+      await expect(fetchPeaksFile('/peaks/a.json?token=SECRET')).rejects.toThrow(
+        /^The peaks file \/peaks\/a\.json is not a JSON object$/
+      );
+    }
+  );
 
   it('passes the signal on, and a stall fails after 30 seconds by default', async () => {
     vi.useFakeTimers();
@@ -64,7 +67,10 @@ describe('fetchPeaksFile', () => {
     await vi.advanceTimersByTimeAsync(29_999);
     expect(error).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1);
-    expect(error).toMatchObject({ name: 'TimeoutError', message: 'No data arrived from /peaks/a.dat for 30 s' });
+    expect(error).toMatchObject({
+      name: 'TimeoutError',
+      message: 'No data arrived from /peaks/a.dat for 30 s',
+    });
   });
 
   it('uses the stallTimeout it is given', async () => {
