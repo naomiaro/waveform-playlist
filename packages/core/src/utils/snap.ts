@@ -208,6 +208,8 @@ export function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid)
     ppqn: tempo.ppqn,
     ticksPerPixel: grid.ticksPerPixel ?? NaN,
   });
+  // A tick the snap left is the position itself: a round trip can move it an ulp.
+  if (snapped === tick) return sample;
   const result = tempo.ticksToSeconds(snapped) * sampleRate;
   // An unusable tempo (a bpm of 0, NaN or Infinity) has no grid: no snap.
   return Number.isFinite(result) ? result + 0 : sample;

@@ -366,6 +366,17 @@ describe('snapSample', () => {
     }
   });
 
+  it('a tick the snap leaves is the position exactly, not a round trip through ticks', () => {
+    const grid: SampleSnapGrid = {
+      scaleMode: 'beats',
+      sampleRate: 48000,
+      samplesPerPixel: 2.63,
+      ticksPerPixel: 0,
+      tempo: constantTempo(183.088587410748, [4, 0]),
+    };
+    expect(Object.is(snapSample(26237958.622723818, 'bar', grid), 26237958.622723818)).toBe(true);
+  });
+
   it('off and an unknown value leave the position', () => {
     expect(snapSample(1440, 'off', T)).toBe(1440);
     expect(snapSample(1440, 'nope' as SnapTo, T)).toBe(1440);

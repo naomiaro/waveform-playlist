@@ -71,8 +71,8 @@ function resolve(
  * musical values, its scale mode for `'smart'`); a function is returned as it
  * is. `undefined` is no snap: `'off'`, `null`, `undefined`, a value that is not
  * a `SnapTo` (with a development warning), a musical value without a
- * `BeatsAndBarsProvider` (with a development warning), and `'smart'` where the
- * ruler drawn has no step. The function changes only when one of its inputs
+ * `BeatsAndBarsProvider` above the caller (with a development warning), and
+ * `'smart'` where the ruler drawn has no step. The function changes only when one of its inputs
  * does. Works under either provider; throws outside one.
  */
 export function useSnapFunction(

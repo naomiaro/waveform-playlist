@@ -161,6 +161,8 @@ const labels: Record<SnapTo, string> = {
   second: 'Second',
   sample: 'Sample',
 };
+// A select's options in the library's order
+const options = SNAP_TO_VALUES.map((value) => ({ value, label: labels[value] }));
 ```
 
 ## `SnapToGridModifier` takes a `snap` function
@@ -210,7 +212,7 @@ A `gridSamples` you computed for a grid of your own becomes `(samplePos) => Math
 
 - `'off'`: no snap, also under a snapping provider.
 - `'smart'`: the smallest step the ruler on screen draws at the zoom: the time ruler's (the next entry), or the beats ruler's under a `BeatsAndBarsProvider` in beats mode. No snap where the ruler draws no step.
-- A musical value (`'bar'`, `'beat'`, `'1/2'`, `'1/4'`, `'1/8'`, `'1/16'`, `'1/32'`, `'1/64'`, `'1/128'`, and the triplets `'1/2T'` to `'1/64T'`): the beats grid of the `BeatsAndBarsProvider` above, in either of its scale modes, `'temporal'` included. Without a `BeatsAndBarsProvider` it does not snap, with a development warning.
+- A musical value (`'bar'`, `'beat'`, `'1/2'`, `'1/4'`, `'1/8'`, `'1/16'`, `'1/32'`, `'1/64'`, `'1/128'`, and the triplets `'1/2T'` to `'1/64T'`): the beats grid of the `BeatsAndBarsProvider` above, in either of its scale modes, `'temporal'` included. Without a `BeatsAndBarsProvider` above the `ClipInteractionProvider` it does not snap, with a development warning.
 - A time value (`'second'`, `'decisecond'`, `'centisecond'`, `'millisecond'`, `'sample'`): that step, whatever the ruler shows; `'sample'` rounds to the nearest whole sample.
 - A function: your own snap, for clip moves and trims alike. It gets an absolute timeline position in samples of the view and returns the snapped one. Keep its identity stable (`useMemo`, `useCallback`): the drag modifiers are rebuilt when it changes.
 - Anything else, a boolean included: no snap, with a development warning (silent in production).
