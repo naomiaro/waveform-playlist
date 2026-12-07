@@ -56,7 +56,8 @@ import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
 
 When `snap` is `true`, the provider reads from `BeatsAndBarsProvider` context:
 - If `scaleMode="beats"` and `snapTo` is `"beat"` or `"bar"` → clips snap to the beat/bar grid
-- Otherwise → clips snap to the timescale grid: the smallest tick step the timescale draws at the current zoom (at 48000 Hz, half a second at 256 or 512 samples per pixel, a second at 1024, five seconds from 2048 to 8192), landing exactly on its ticks. That step is never under one sample: zoomed in further, the timescale and the snap keep the finest step of one sample or more.
+- If `scaleMode="beats"` and `snapTo` is `"off"` → clips do not snap (the beats timescale draws no time grid to snap to)
+- Otherwise (`scaleMode="temporal"`, or no `BeatsAndBarsProvider`) → clips snap to the timescale grid: the smallest tick step the timescale draws at the current zoom (at 48000 Hz, half a second at 256 or 512 samples per pixel, a second at 1024, five seconds from 2048 to 8192), landing exactly on its ticks. That step is never under one sample: zoomed in further, the timescale and the snap keep the finest step of one sample or more.
 
 `snap` can also be a function, your own snap for moves and trims alike: it gets an absolute timeline position in samples and returns the snapped one. Core's `snapSampleToBeats` and `snapSampleToStep` are the built-in grids, to compose with; keep the function's identity stable (`useCallback`, `useMemo`). Left out, `snap` is inherited from a `ClipInteractionOptions` or `ClipInteractionProvider` above, so a nested provider that must not snap says `snap={false}`.
 
@@ -76,7 +77,7 @@ const snap = useCallback(
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `snap` | `boolean \| SnapFunction` | inherited, `false` at the top | `true`: the built-in snap (beats grid or timescale grid, from context). A function: your own snap. `false`: no snap |
+| `snap` | `boolean \| SnapFunction` | inherited, `false` at the top | `true`: the built-in snap (beats grid, none, or timescale grid, from context). A function: your own snap. `false`: no snap |
 | `touchOptimized` | `boolean` | inherited, `false` at the top | 250ms delay activation for touch input, and wider (24px) clip trim handles |
 
 :::info Advanced: Manual DragDropProvider Setup

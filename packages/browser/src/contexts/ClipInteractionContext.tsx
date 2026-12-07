@@ -13,9 +13,10 @@ export interface ClipInteractionContextValue {
    */
   touchOptimized: boolean;
   /**
-   * Snapping of clip moves and trims. `true`: the built-in snap, the beats
-   * grid when a `BeatsAndBarsProvider` is in beats mode with `snapTo` not
-   * `'off'`, otherwise the timescale grid (the ruler's smallest drawn step).
+   * Snapping of clip moves and trims. `true`: the built-in snap. Under a
+   * `BeatsAndBarsProvider` in beats mode it is the beats grid of `snapTo`, and
+   * no snap when `snapTo` is `'off'` (the beats ruler draws no time grid);
+   * otherwise the timescale grid (the ruler's smallest drawn step).
    * A function: your own snap, for moves and trims alike; it receives an
    * absolute timeline position in samples (of the view's sample rate) and
    * returns the snapped position. Keep its identity stable (`useMemo`,
@@ -44,9 +45,10 @@ export interface ClipInteractionOptionsProps {
    */
   touchOptimized?: boolean;
   /**
-   * Snapping of clip moves and trims. `true`: the built-in snap, the beats
-   * grid when a `BeatsAndBarsProvider` is in beats mode with `snapTo` not
-   * `'off'`, otherwise the timescale grid (the ruler's smallest drawn step).
+   * Snapping of clip moves and trims. `true`: the built-in snap. Under a
+   * `BeatsAndBarsProvider` in beats mode it is the beats grid of `snapTo`, and
+   * no snap when `snapTo` is `'off'` (the beats ruler draws no time grid);
+   * otherwise the timescale grid (the ruler's smallest drawn step).
    * A function: your own snap, for moves and trims alike; it receives an
    * absolute timeline position in samples (of the view's sample rate) and
    * returns the snapped position. Keep its identity stable (`useMemo`,

@@ -28,9 +28,10 @@ import {
 
 export interface ClipInteractionProviderProps {
   /**
-   * Snapping of clip moves and trims. `true`: the built-in snap, the beats
-   * grid when a `BeatsAndBarsProvider` is in beats mode with `snapTo` not
-   * `'off'`, otherwise the timescale grid (the ruler's smallest drawn step).
+   * Snapping of clip moves and trims. `true`: the built-in snap. Under a
+   * `BeatsAndBarsProvider` in beats mode it is the beats grid of `snapTo`, and
+   * no snap when `snapTo` is `'off'` (the beats ruler draws no time grid);
+   * otherwise the timescale grid (the ruler's smallest drawn step).
    * A function: your own snap, for moves and trims alike; it receives an
    * absolute timeline position in samples (of the view's sample rate) and
    * returns the snapped position. Keep its identity stable (`useMemo`,
@@ -77,11 +78,10 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
   const snapFn = useMemo((): SnapFunction | undefined => {
     if (typeof snap === 'function') return snap;
     if (!snap) return undefined;
-    if (
-      beatsAndBars != null &&
-      beatsAndBars.scaleMode === 'beats' &&
-      beatsAndBars.snapTo !== 'off'
-    ) {
+    if (beatsAndBars != null && beatsAndBars.scaleMode === 'beats') {
+      // In beats mode the ruler draws the beats grid, never the time grid:
+      // `snapTo: 'off'` is no snap, not the time grid (maintainer, 2026-12-06).
+      if (beatsAndBars.snapTo === 'off') return undefined;
       const { bpm, timeSignature, snapTo } = beatsAndBars;
       const meterEntries = [
         { tick: 0, numerator: timeSignature[0], denominator: timeSignature[1] },

@@ -138,7 +138,7 @@ A `gridSamples` you computed for a grid of your own becomes `(samplePos) => Math
 
 `snap` is an option of `ClipInteractionOptions` as well as of `ClipInteractionProvider`, of type `boolean | SnapFunction` (the type is exported), and it is inherited the way `touchOptimized` is. Left out of a `ClipInteractionProvider`, it is the value of the nearest `ClipInteractionOptions` or `ClipInteractionProvider` above (`false` at the top); before, it was `false`. So a `ClipInteractionProvider` nested in one with `snap` now snaps, and a `<ClipInteractionOptions snap>` above a provider turns snapping on.
 
-- `true`: the built-in snap, as before (the beats grid when a `BeatsAndBarsProvider` is in beats mode with `snapTo` not `'off'`, else the timescale grid: see the next entry).
+- `true`: the built-in snap: the beats grid when a `BeatsAndBarsProvider` is in beats mode with `snapTo` `'bar'` or `'beat'`, else the timescale grid (see the next entry). One case changed: in beats mode with `snapTo: 'off'`, clips no longer snap. They snapped to the timescale grid, which the beats ruler does not draw. To keep that snap, pass a function: `snapSampleToStep` with the `minorMinor` of `timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)` ("Timescale Snap" in the [custom drag setup guide](/docs/react/guides/custom-drag-setup#timescale-snap)).
 - A function: your own snap, for clip moves and trims alike. It gets an absolute timeline position in samples of the view and returns the snapped one. Keep its identity stable (`useMemo`, `useCallback`): the drag modifiers are rebuilt when it changes. Core's `snapSampleToBeats` and `snapSampleToStep` are the built-in snaps, to compose with.
 - `false`: no snap, also under a snapping provider.
 

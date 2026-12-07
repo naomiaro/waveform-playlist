@@ -3,7 +3,7 @@
 // The snap function `ClipInteractionProvider` builds and hands to the move
 // modifier and to the trim path: the ruler's smallest drawn step (core's time
 // table) or the beats grid, an app's own function in place of both, and none
-// where the ruler draws no grid.
+// where the ruler draws no grid (beats mode with `snapTo: 'off'` included).
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -174,8 +174,30 @@ describe('beats snap', () => {
     expect(mount(1024).trimSnap?.(80000)).toBe(72000); // a 3/4 bar is 72000 samples
   });
 
-  it('does not use the beats snap when snapTo is off: the timescale one applies', () => {
+  it('does not snap when snapTo is off: the beats ruler draws no time grid', () => {
     beatsContext = beats('off');
+    const { modifierSnap, trimSnap } = mount(1024);
+    expect(modifierSnap).toBeUndefined();
+    expect(trimSnap).toBeUndefined();
+    const descriptors = dndProps.modifiers as Array<{ plugin?: unknown }>;
+    expect(descriptors.some((entry) => entry.plugin === SnapToGridModifier)).toBe(false);
+  });
+
+  it('keeps an app snap function when snapTo is off', () => {
+    beatsContext = beats('off');
+    const custom: Snap = (pos) => Math.round(pos / 1000) * 1000;
+    const { modifierSnap, trimSnap } = mount(1024, custom);
+    expect(modifierSnap).toBe(custom);
+    expect(trimSnap).toBe(custom);
+  });
+
+  it('uses the timescale snap in temporal mode, whatever snapTo is', () => {
+    beatsContext = { ...beats('off'), scaleMode: 'temporal' };
+    const off = mount(1024);
+    expect(off.modifierSnap?.(50001)).toBe(48000);
+    expect(off.trimSnap?.(50001)).toBe(48000);
+    cleanup();
+    beatsContext = { ...beats('bar'), scaleMode: 'temporal' };
     expect(mount(1024).modifierSnap?.(50001)).toBe(48000);
   });
 });

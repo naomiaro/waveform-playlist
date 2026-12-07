@@ -215,7 +215,7 @@ const modifiers = useMemo(() => {
 }, [snap, arrangement, samplesPerPixel, sampleRate]);
 ```
 
-`snapSampleToStep` lands on the tick's own sample, the sample a clip at the tick's time starts at and whose pixel the ruler draws the tick at (`Math.round(k * num * sampleRate / den)` at the common rates), also where a step is not a whole number of samples (1/200 s at 44100 Hz is 220.5 samples). For a step under one sample, which the ruler never draws, it returns the position unchanged. `ClipInteractionProvider` with `snap` builds this same function for you.
+`snapSampleToStep` lands on the tick's own sample, the sample a clip at the tick's time starts at and whose pixel the ruler draws the tick at (`Math.round(k * num * sampleRate / den)` at the common rates), also where a step is not a whole number of samples (1/200 s at 44100 Hz is 220.5 samples). For a step under one sample, which the ruler never draws, it returns the position unchanged. `ClipInteractionProvider` with `snap` builds this same function for you, except in beats mode, where it snaps to the beats grid, or not at all with `snapTo: 'off'`.
 
 ## Modifier Order
 
