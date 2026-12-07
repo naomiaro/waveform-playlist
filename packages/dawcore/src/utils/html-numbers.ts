@@ -189,9 +189,6 @@ export const POSITIVE: NumberRule = { kind: 'float', isValid: (n) => n > 0 };
 /** A finite number of 0 or more, read by HTML's float rules. */
 export const NON_NEGATIVE: NumberRule = { kind: 'float', isValid: (n) => n >= 0 };
 
-/** Data: text that is all a number above 0. */
-export const STRICT_POSITIVE: NumberRule = { kind: 'float', strict: true, isValid: (n) => n > 0 };
-
 /** Data: text that is all a number of 0 or more. */
 export const STRICT_NON_NEGATIVE: NumberRule = {
   kind: 'float',

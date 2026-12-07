@@ -43,6 +43,8 @@
     "ppqn-rule-core",
     "ppqn-rule-engine",
     "ppqn-rule-transport",
+    "reorder-track-index-dawcore",
+    "settempo-throws-engine",
     "snap-values-browser",
     "snap-values-core",
     "snap-values-dawcore",

@@ -613,6 +613,33 @@ createToneAdapter({ ppqn: '480' });
 createToneAdapter({ ppqn: 480 });
 ```
 
+## `engine.setTempo` throws for a `bpm` that cannot be played
+
+**Packages:** `@waveform-playlist/engine`.
+
+`engine.setTempo(bpm, atTick?)` used to warn in the console and change nothing for a `bpm` that is not a finite number above 0. It now throws before anything changes, as `setTempo` already did for its `atTick` and as `new EditorEngine({ bpm })` already did for a `bpm` it is given (the constructor takes `undefined` and `null` as the default, 120): a `TypeError` for a value that is not a finite number (`NaN`, an infinity, a numeric string, `undefined`, `null`), a `RangeError` for 0 or less, with the message `[waveform-playlist] setTempo: bpm must be …`. The `bpm` is checked first, before `atTick`, also on a disposed engine. The rule is core's `isValidTempo`. `WebAudioProvider` does not call `setTempo`, so only code that uses the engine directly is affected.
+
+**Find:**
+
+```bash
+grep -rnw setTempo src
+```
+
+It also finds calls of `Transport.setTempo` from `@dawcore/transport` and of an adapter's `setTempo`, which this entry does not change.
+
+**Replace with:** a check before the call:
+
+```ts
+// Before
+engine.setTempo(Number(input.value));
+
+// After
+import { isValidTempo } from '@waveform-playlist/core';
+
+const bpm = Number(input.value);
+if (isValidTempo(bpm)) engine.setTempo(bpm);
+```
+
 ## The annotation store refuses a time below 0 or at 2^22 seconds and past
 
 **Packages:** `@waveform-playlist/core` (`createAnnotationStore`, `updateAnnotationsIfValid`, `annotationEntryProblem`, `AnnotationProblem`), and so the `annotationStore` of both providers.

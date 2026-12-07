@@ -2156,32 +2156,7 @@ describe('EditorEngine', () => {
       expect(clip.startTick).toBe(960);
     });
 
-    // --- setTempo validation ---
-
-    it('setTempo rejects zero bpm', () => {
-      const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
-      engine.setTempo(0);
-      expect(engine.getState().bpm).toBe(120); // unchanged
-      expect(spy).toHaveBeenCalled();
-      spy.mockRestore();
-    });
-
-    it('setTempo rejects negative bpm', () => {
-      const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
-      engine.setTempo(-90);
-      expect(engine.getState().bpm).toBe(120); // unchanged
-      spy.mockRestore();
-    });
-
-    it('setTempo rejects NaN bpm', () => {
-      const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
-      engine.setTempo(NaN);
-      expect(engine.getState().bpm).toBe(120); // unchanged
-      spy.mockRestore();
-    });
+    // --- setTempo validation: arrangementIndexAndTick.test.ts, "setTempo throws for a bpm" ---
   });
 
   describe('bounded playback completion (onPlaybackEnded)', () => {

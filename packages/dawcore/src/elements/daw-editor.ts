@@ -41,6 +41,7 @@ import {
   isLoadingClip,
   isSnapTo,
   isValidPpqn,
+  isValidTempo,
   refuseSignalAsOptions,
   sourceLabel,
   trackKind,
@@ -169,7 +170,6 @@ import {
   ATTRIBUTE_TEXT,
   POSITIVE,
   POSITIVE_PIXELS,
-  STRICT_POSITIVE,
   drawnNumber,
   requestedNumber,
   waveformNumbers,
@@ -287,7 +287,8 @@ const BPM: DataNumberSpec = {
   element: 'daw-editor',
   attribute: 'bpm',
   fallback: 120,
-  rule: STRICT_POSITIVE,
+  // Text must be all a number; the number itself is core's tempo rule.
+  rule: { kind: 'float', strict: true, isValid: isValidTempo },
 };
 const PPQN: DataNumberSpec = {
   element: 'daw-editor',
@@ -4647,20 +4648,20 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * Move a track to a 0-based position in the arrangement's order (every
    * track counts, those with no element too; `trackEl.index` and
    * `editor.tracks` give the positions). One undo step; no element moves.
+   * `toIndex` is handed to the arrangement as given and checked first, also
+   * for an id the arrangement does not hold: one that is not a whole number
+   * throws its `TypeError` and moves nothing; a whole number past either end
+   * moves the track to that end. An id the arrangement does not hold (a
+   * track still waiting to enter included) then moves nothing, with a warning.
    */
   reorderTrack(trackId: string, toIndex: number): void {
-    if (!Number.isFinite(toIndex)) {
-      console.warn('[dawcore] reorderTrack: invalid toIndex ' + String(toIndex));
-      return;
-    }
-    if (!this._isEntered(trackId)) {
-      console.warn('[dawcore] reorderTrack: no track found for id "' + trackId + '"');
-      return;
-    }
+    const entered = this._isEntered(trackId);
     // The arrangement's order; no element moves (#848: the markup is the
-    // starting declaration, order included).
-    const last = this._arrangement.getTracks().length - 1;
-    this._arrangement.reorderTrack(trackId, Math.max(0, Math.min(Math.trunc(toIndex), last)));
+    // starting declaration, order included). The index as given, checked by
+    // the arrangement before it looks for the id (#1027); an id it does not
+    // hold moves nothing there.
+    this._arrangement.reorderTrack(trackId, toIndex);
+    if (!entered) console.warn('[dawcore] reorderTrack: no track found for id "' + trackId + '"');
   }
 
   /**

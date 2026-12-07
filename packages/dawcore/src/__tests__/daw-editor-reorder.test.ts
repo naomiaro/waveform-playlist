@@ -294,22 +294,65 @@ describe('<daw-editor track-reordering> UI-driven reorder (#612)', () => {
 });
 
 describe('<daw-editor> reorderTrack input hardening (#612)', () => {
-  it('warns and no-ops for a non-finite toIndex', async () => {
+  const order = (editor: { _arrangement: { getTracks(): readonly { id: string }[] } }): string[] =>
+    editor._arrangement.getTracks().map((t) => t.id);
+  // The index is handed to the arrangement as given (#1027): an index that is
+  // not a whole number throws its TypeError, as arrangement.reorderTrack does,
+  // and nothing moves.
+  it.each([
+    ['NaN', NaN],
+    ['Infinity', Infinity],
+    ['-Infinity', -Infinity],
+    ['a fraction', 0.5],
+    ['a fraction past the end', 1.9],
+    ['a numeric string', '0'],
+  ] as Array<[string, unknown]>)('%s throws a TypeError and moves nothing', async (_l, toIndex) => {
     const editor = await makeEditor(2);
     const [elA, elB] = [...editor.querySelectorAll('daw-track')] as DawTrackElement[];
+    const tracksBefore = editor._arrangement.getTracks();
+    const canUndoBefore = editor.canUndo;
+
+    expect(() => editor.reorderTrack(elB.trackId, toIndex as number)).toThrow(TypeError);
+    expect(() => editor.reorderTrack(elB.trackId, toIndex as number)).toThrow(
+      /reorderTrack: toIndex must be an integer/
+    );
+
+    expect(editor._arrangement.getTracks()).toBe(tracksBefore);
+    expect(order(editor)).toEqual([elA.trackId, elB.trackId]);
+    expect(editor.canUndo).toBe(canUndoBefore);
+
+    editor.remove();
+  });
+
+  it('a whole index moves the track; one past either end goes to that end', async () => {
+    const editor = await makeEditor(3);
+    const [elA, elB, elC] = [...editor.querySelectorAll('daw-track')] as DawTrackElement[];
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    editor.reorderTrack(elB.trackId, NaN);
+    editor.reorderTrack(elC.trackId, 0);
+    expect(order(editor)).toEqual([elC.trackId, elA.trackId, elB.trackId]);
+    editor.reorderTrack(elC.trackId, 99);
+    expect(order(editor)).toEqual([elA.trackId, elB.trackId, elC.trackId]);
+    editor.reorderTrack(elC.trackId, -5);
+    expect(order(editor)).toEqual([elC.trackId, elA.trackId, elB.trackId]);
+    expect(warnSpy).not.toHaveBeenCalled();
+    warnSpy.mockRestore();
 
-    const domOrder = [...editor.querySelectorAll('daw-track')].map((el: any) => el.trackId);
-    expect(domOrder).toEqual([elA.trackId, elB.trackId]); // unchanged
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('reorderTrack: invalid toIndex'));
+    editor.remove();
+  });
 
-    editor.reorderTrack(elB.trackId, Infinity);
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('reorderTrack: invalid toIndex'));
-    const domOrderAfter = [...editor.querySelectorAll('daw-track')].map((el: any) => el.trackId);
-    expect(domOrderAfter).toEqual([elA.trackId, elB.trackId]); // still unchanged
+  it('checks the index before the id, as editor.arrangement.reorderTrack does', async () => {
+    const editor = await makeEditor(2);
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
+    for (const target of [editor, editor.arrangement]) {
+      expect(() => target.reorderTrack('does-not-exist', 1.5)).toThrow(
+        /reorderTrack: toIndex must be an integer, got 1\.5/
+      );
+    }
+    expect(warnSpy).not.toHaveBeenCalled();
+
+    warnSpy.mockRestore();
     editor.remove();
   });
 
