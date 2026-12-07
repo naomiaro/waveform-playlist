@@ -393,11 +393,9 @@ import { Playhead, PlayheadWithMarker } from '@waveform-playlist/ui-components';
 
 #### Default Playhead
 
-A simple vertical line (used by default):
+A simple vertical line at `position`. Without `renderPlayhead`, `<WaveformPlayhead />` draws the library's own line of the same look, which the provider's animation loop moves on every frame:
 
 ```tsx
-<WaveformPlayhead />
-// or explicitly:
 <WaveformPlayhead renderPlayhead={(props) => <Playhead {...props} />} />
 ```
 

@@ -526,6 +526,21 @@ Gradient colors work best for **non-scrolling waveforms** (single tracks that fi
 For scrolling playlists, prefer solid colors instead.
 :::
 
+## Forced Colors (High Contrast)
+
+When the user's system shows pages in forced colours (a high-contrast theme; the `forced-colors: active` media query), the browser replaces the colours of elements with the system palette, but it does not change what a canvas draws, and it gives an element's background the page colour. So in forced colours the editor draws its canvases, the playhead, the selection and the loop region in system colours of its own, and these theme keys are not read:
+
+| Part | In forced colours | Theme keys not read |
+| --- | --- | --- |
+| Waveform bars | `CanvasText`, solid, on a selected track too. The rest of the canvas is transparent, so the page colour shows around the bars. The played part is not shaded. | `waveformDrawMode`, `waveOutlineColor`, `waveFillColor` (gradients too), `waveProgressColor`, `selectedWaveOutlineColor`, `selectedWaveFillColor` |
+| MIDI notes | `CanvasText`, solid (the velocity is not shown) | `pianoRollNoteColor`, `pianoRollSelectedNoteColor` |
+| Timescale ticks | `CanvasText`, every tier; the labels are not faded | `timeColor`, `timeMinorTickColor`, `timeMinorLabelColor` |
+| Playhead | A solid `Highlight` line (and `Highlight` marker for `PlayheadWithMarker`) | `playheadColor` |
+| Selection | A see-through `Highlight` fill with 2 px solid `Highlight` edges at its start and end | `selectionColor` |
+| Loop region | The same see-through fill, with dashed 2 px `Highlight` edges and `Highlight` triangles: the shape tells it from the selection | `loopRegionColor`, `loopMarkerColor` |
+
+The other parts are elements, and the browser gives them the system colours itself. `Playhead` and `PlayheadWithMarker`, passed to `renderPlayhead`, keep their forced-colours rule; a playhead element of your own gets none from the library. To match the editor in parts of your own, `@waveform-playlist/core` exports the media query (`FORCED_COLORS_QUERY`) and the system colour of each part (`FORCED_SYSTEM_COLORS`).
+
 ## Best Practices
 
 1. **Contrast** - Ensure sufficient contrast between waveform and background
