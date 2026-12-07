@@ -672,7 +672,7 @@ The changes since 0.0.39 that are published under `@next`.
 
 ### Install `@waveform-playlist/core` 14
 
-`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`). With core 13 installed the editor's modules cannot import them.
+`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`). With core 13 installed the editor's modules cannot import them.
 
 **Find:**
 

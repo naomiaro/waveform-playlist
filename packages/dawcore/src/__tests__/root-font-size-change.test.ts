@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import type { DawRulerElement } from '../elements/daw-ruler';
 import type { DawGridElement } from '../elements/daw-grid';
-import { getRootFontPx, subscribeRootFontSize } from '../utils/root-font-size';
 
 // happy-dom lays nothing out, so a ResizeObserver never fires on its own: this
 // one records what is observed and lets a test fire it, as the browser does
@@ -63,39 +62,6 @@ function probes(): HTMLElement[] {
     (el) => el.style.width === '1rem'
   );
 }
-
-describe('the root font size subscription', () => {
-  it('observes one hidden 1rem probe for every subscriber, and removes it after the last', () => {
-    const offA = subscribeRootFontSize(() => {});
-    const offB = subscribeRootFontSize(() => {});
-    expect(probes()).toHaveLength(1);
-    const probe = probes()[0];
-    expect(probe.style.visibility).toBe('hidden');
-    expect(probe.style.position).toBe('absolute');
-    expect(observers.flatMap((o) => o.targets)).toEqual([probe]);
-    offA();
-    expect(probes()).toHaveLength(1);
-    offB();
-    expect(probes()).toHaveLength(0);
-    expect(observers.flatMap((o) => o.targets)).toEqual([]);
-  });
-
-  it('puts the probe back when the page removed it', () => {
-    const offA = subscribeRootFontSize(() => {});
-    document.body.innerHTML = '';
-    const offB = subscribeRootFontSize(() => {});
-    expect(probes()).toHaveLength(1);
-    offA();
-    offB();
-  });
-
-  it('reads the root font size, and 16 when it is not a size', () => {
-    document.documentElement.style.fontSize = '24px';
-    expect(getRootFontPx()).toBe(24);
-    document.documentElement.style.fontSize = '';
-    expect(getRootFontPx()).toBe(16);
-  });
-});
 
 describe('<daw-ruler> follows a change of the root font size', () => {
   it('spaces its labels again with no other change', async () => {

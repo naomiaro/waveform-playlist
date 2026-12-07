@@ -1,4 +1,4 @@
-import { getRootFontPx } from './root-font-size';
+import { rootFontSizePx } from '@waveform-playlist/core';
 
 /** Width of a label character in ems of the label's font: an estimate for digits and colons. */
 const LABEL_CHAR_EM = 0.625;
@@ -12,5 +12,5 @@ const LABEL_FONT_REM = 0.7;
  * of the root font size with `RootFontSizeController`.
  */
 export function labelCharWidth(): number {
-  return LABEL_CHAR_EM * LABEL_FONT_REM * getRootFontPx();
+  return LABEL_CHAR_EM * LABEL_FONT_REM * rootFontSizePx();
 }

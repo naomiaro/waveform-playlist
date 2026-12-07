@@ -3924,6 +3924,23 @@ function initialViewportWidth(): number;
  */
 function initialVisibleRange(windowWidth?: number): { visibleStart: number; visibleEnd: number };
 
+// Root font size (rootFontSize.ts): what both editors' rulers space their labels by
+
+/** The root font size now, in pixels: 16 without a `document`, or when it is not a size. */
+function rootFontSizePx(): number;
+
+/**
+ * Calls `callback` with the root font size in pixels after it may have
+ * changed: once when the observation starts, then on each change (compare
+ * with the size you last used). One hidden element, appended to
+ * `document.body` and observed by one `ResizeObserver`, serves every
+ * callback on the page; each new callback puts it back if the page removed
+ * it, and the last unsubscribe removes it. Without a `document` or a
+ * `ResizeObserver` (a server render, an old environment) nothing is observed
+ * and the unsubscribe does nothing.
+ */
+function observeRootFontSize(callback: (rootFontPx: number) => void): () => void;
+
 /**
  * Inclusive indices of the chunks that intersect [visibleStart, visibleEnd).
  * Chunk i covers [originX + i * chunkWidth, originX + (i + 1) * chunkWidth),

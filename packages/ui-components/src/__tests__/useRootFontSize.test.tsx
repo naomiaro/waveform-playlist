@@ -33,12 +33,6 @@ function fireResize() {
   for (const { callback, targets } of observers) if (targets.length > 0) callback();
 }
 
-function probes(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>('div[aria-hidden="true"]')].filter(
-    (el) => el.style.width === '1rem'
-  );
-}
-
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', RecordingResizeObserver);
 });
@@ -69,19 +63,6 @@ describe('useRootFontSize', () => {
       return <>{useRootFontSize()}</>;
     }
     expect(renderToString(<Show />)).toBe('16');
-  });
-
-  it('observes one hidden probe for all subscribers, and removes it after the last', () => {
-    const a = renderHook(() => useRootFontSize());
-    const b = renderHook(() => useRootFontSize());
-    expect(probes()).toHaveLength(1);
-    expect(probes()[0].style.visibility).toBe('hidden');
-    expect(observers.flatMap((o) => o.targets)).toEqual(probes());
-    a.unmount();
-    expect(probes()).toHaveLength(1);
-    b.unmount();
-    expect(probes()).toHaveLength(0);
-    expect(observers.flatMap((o) => o.targets)).toEqual([]);
   });
 });
 
