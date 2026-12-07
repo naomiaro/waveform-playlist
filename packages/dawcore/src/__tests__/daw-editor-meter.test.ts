@@ -475,17 +475,76 @@ describe("a ppqn the page set and the adapter's replaces", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  /** Out of the document (which disposes the engine), a new adapter, back in. */
+  async function rebuild(editor: MeterEditor, adapter: ReturnType<typeof adapterWithPpqn>) {
+    editor.remove();
+    (editor as unknown as { adapter: unknown }).adapter = adapter;
+    document.body.appendChild(editor);
+    await settle(editor as unknown as Parameters<typeof settle>[0]);
+  }
+
+  const REPLACED_480_BY_192 =
+    "[dawcore] daw-editor: ppqn 480 replaced by the adapter's ppqn 192, which the engine is built with";
+
   it('is named at one build only: a later build on another adapter does not name it again', async () => {
     const warn = silence();
     const editor = await build(adapterWithPpqn(192), (e) => {
       e.ppqn = 480;
     });
     expect(replaced(warn)).toHaveLength(1);
-    editor.remove();
-    (editor as unknown as { adapter: unknown }).adapter = adapterWithPpqn(960);
-    document.body.appendChild(editor);
-    await settle(editor as unknown as Parameters<typeof settle>[0]);
+    await rebuild(editor, adapterWithPpqn(960));
     expect(editor.ppqn).toBe(960);
     expect(replaced(warn)).toHaveLength(1);
+  });
+
+  it('is named at a later build when the first adapter had the page’s ppqn', async () => {
+    const warn = silence();
+    const editor = await build(adapterWithPpqn(480), (e) => {
+      e.ppqn = 480;
+    });
+    expect(editor.ppqn).toBe(480);
+    expect(replaced(warn)).toEqual([]);
+    await rebuild(editor, adapterWithPpqn(192));
+    expect(editor.ppqn).toBe(192);
+    expect(replaced(warn)).toEqual([REPLACED_480_BY_192]);
+  });
+
+  it('is named at a later build when the first adapter’s setPpqn took the page’s ppqn', async () => {
+    const warn = silence();
+    const first = adapterWithPpqn(960);
+    first.setPpqn = vi.fn((ppqn: number) => {
+      first.ppqn = ppqn;
+    });
+    const editor = await build(first, (e) => {
+      e.ppqn = 480;
+    });
+    expect(enginePpqn(editor)).toBe(480);
+    expect(replaced(warn)).toEqual([]);
+    await rebuild(editor, adapterWithPpqn(192));
+    expect(editor.ppqn).toBe(192);
+    expect(replaced(warn)).toEqual([REPLACED_480_BY_192]);
+  });
+
+  it('is named at a later build when the first adapter’s ppqn was invalid (the editor kept the page’s)', async () => {
+    const warn = silence();
+    const editor = await build(adapterWithPpqn(0), (e) => {
+      e.ppqn = 480;
+    });
+    expect(editor.ppqn).toBe(480);
+    expect(enginePpqn(editor)).toBe(480);
+    expect(replaced(warn)).toEqual([]);
+    await rebuild(editor, adapterWithPpqn(192));
+    expect(editor.ppqn).toBe(192);
+    expect(replaced(warn)).toEqual([REPLACED_480_BY_192]);
+  });
+
+  it('is not named after a refused set: a set refused while an engine exists marks nothing', async () => {
+    const warn = silence();
+    const editor = await build(adapterWithPpqn(192), () => {});
+    editor.ppqn = 960; // refused: the engine keeps 192
+    expect(editor.ppqn).toBe(192);
+    await rebuild(editor, adapterWithPpqn(480));
+    expect(editor.ppqn).toBe(480);
+    expect(replaced(warn)).toEqual([]);
   });
 });

@@ -647,10 +647,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    *  (a beat that is not a whole number of ticks, a meter change off its bar
    *  line). Removing the attribute sets 960. When the engine is built, the
    *  `ppqn` of the adapter it is built with replaces it if that one is valid
-   *  (with a warning when the page had set another), and the meter gives way
-   *  to it. While an engine exists, a set that asks for another ppqn is
-   *  ignored with a warning: the engine's ppqn decides, and the editor keeps
-   *  it (#1146). */
+   *  (with a warning when that replaces a value the page set), and the meter
+   *  gives way to it. While an engine exists, a set that asks for another
+   *  ppqn is ignored with a warning: the engine's ppqn decides, and the editor
+   *  keeps it (#1146). */
   // Declared before timeSignature and meterEntries: Lit sets values given
   // before the element upgraded in declaration order, and a meter is checked
   // at the ppqn the editor has when it is set.
@@ -661,14 +661,17 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   set ppqn(given: number | string | null) {
     const value = requestedNumber(given, PPQN);
     if (value == null) return;
-    // Removing the attribute (null) asks for the default: no longer the page's.
+    // A refused set marks nothing. Removing the attribute (null) asks for the
+    // default: the editor's ppqn is then no longer a value the page set.
     if (this._acceptPpqn(value)) this._ppqnSetByPage = given !== null;
   }
   private _ppqn = 960;
-  /** Whether the page set the ppqn the editor holds (by the attribute or the
-   *  property) since the last engine build: the build then warns when the
-   *  adapter's ppqn replaces it. The editor's own takes of the adapter's ppqn
-   *  do not set it, and a build clears it (the page's request is answered). */
+  /** Whether the editor's ppqn is a value the page set (by the attribute or
+   *  the property): an accepted page set marks it, an accepted attribute
+   *  removal clears it, a refused set changes nothing. A build that replaces
+   *  it with a different valid adapter ppqn warns and clears it; a build that
+   *  keeps it (an equal adapter ppqn, a `setPpqn` that takes it, an invalid
+   *  adapter ppqn) leaves it, so a later build that replaces it warns. */
   private _ppqnSetByPage = false;
   /** Takes a ppqn the rule allows, unless an engine or the meter refuses it
    *  (with a warning); true when the editor holds it. */
@@ -4132,7 +4135,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   private _lastMixerVersion = -1;
   /** The adapter's ppqn wins over the page's meter (#1144): the parts of the
    *  meter it cannot use are dropped, each with a warning, before the ppqn
-   *  goes through its setter, which then accepts it. */
+   *  goes through `_acceptPpqn`, which then accepts it (not the setter, which
+   *  would mark the value as the page's). */
   private _takeAdapterPpqn(ppqn: number): void {
     const meter = meterAtAdapterPpqn(ppqn, this._timeSignature, this._meterEntryList);
     for (const line of meter.dropped) {
@@ -4181,19 +4185,19 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // warning would name <daw-editor ppqn> for the adapter's value. The engine
     // ignores an invalid adapter ppqn and uses the editor's as its fallback,
     // so both agree on the page's ppqn (#985).
-    // A ppqn the page set and the adapter replaces is named once, as a set
-    // after the build is (the build answers the page's request).
-    const pagePpqn = this._ppqnSetByPage ? this._ppqn : null;
-    this._ppqnSetByPage = false;
+    // A ppqn the page set and the adapter replaces is named, as a set after
+    // the build is; the editor's ppqn is then the adapter's, no longer the
+    // page's, so the next build does not name it again.
     if (isValidPpqn(adapter.ppqn)) {
-      if (pagePpqn !== null && adapter.ppqn !== pagePpqn) {
+      if (this._ppqnSetByPage && adapter.ppqn !== this._ppqn) {
         console.warn(
           '[dawcore] daw-editor: ppqn ' +
-            String(pagePpqn) +
+            String(this._ppqn) +
             " replaced by the adapter's ppqn " +
             String(adapter.ppqn) +
             ', which the engine is built with'
         );
+        this._ppqnSetByPage = false;
       }
       this._takeAdapterPpqn(adapter.ppqn);
     } else {

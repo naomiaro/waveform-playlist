@@ -11,7 +11,7 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v17 to the next major
 
-The changes since v17.0.0 that are published under `@next`. They are breaking in `@waveform-playlist/browser`, `core`, `engine` and `ui-components`; upgrade all `@waveform-playlist/*` packages together, to their `@next` versions.
+The changes since v17.0.0 that are published under `@next`. They are breaking in `@waveform-playlist/browser`, `core`, `engine`, `playout` and `ui-components`; upgrade all `@waveform-playlist/*` packages together, to their `@next` versions.
 
 ## Rename first: the snap value is `snap`, a value of core's `SnapTo`
 
@@ -508,10 +508,19 @@ It finds a call that prettier wrapped over several lines and options built in a 
 ```tsx
 // Before
 <WebAudioProvider arrangement={arrangement} createAdapter={() => createToneAdapter({ ppqn: 480.5 })}>
-<WebAudioProvider arrangement={arrangement} createAdapter={() => createToneAdapter({ ppqn: '480' })}>
 
 // After
 <WebAudioProvider arrangement={arrangement} createAdapter={() => createToneAdapter({ ppqn: 480 })}>
+```
+
+In plain JavaScript, a string of digits becomes the number it names:
+
+```js
+// Before
+createToneAdapter({ ppqn: '480' });
+
+// After
+createToneAdapter({ ppqn: 480 });
 ```
 
 ## From v16 to v17
