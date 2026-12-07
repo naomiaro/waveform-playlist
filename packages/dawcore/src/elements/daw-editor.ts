@@ -646,7 +646,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    *  tick-based annotations in time), and so is a ppqn the meter cannot use
    *  (a beat that is not a whole number of ticks, a meter change off its bar
    *  line). Removing the attribute sets 960. The adapter's `ppqn` replaces it
-   *  when the engine is built, and the meter gives way to it. */
+   *  when the engine is built, and the meter gives way to it. While an engine
+   *  exists, a set that asks for another ppqn is ignored with a warning: the
+   *  adapter's ppqn decides, and the editor keeps it (#1146). */
   // Declared before timeSignature and meterEntries: Lit sets values given
   // before the element upgraded in declaration order, and a meter is checked
   // at the ppqn the editor has when it is set.
@@ -658,6 +660,20 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const old = this._ppqn;
     const value = requestedNumber(given, PPQN);
     if (value == null) return;
+    // An engine cannot change its ppqn once built, and it took the adapter's:
+    // a set that asks for another is refused, so the editor, the engine and
+    // the adapter count in the same ticks. (`_takeAdapterPpqn` runs before
+    // the engine is assigned.)
+    if (this._engine && value !== old) {
+      console.warn(
+        '[dawcore] daw-editor: ppqn ' +
+          String(value) +
+          ' ignored: the engine was built with ppqn ' +
+          String(old) +
+          ' and keeps it'
+      );
+      return;
+    }
     const meter = meterPpqnProblem(value, this._timeSignature, this._meterEntryList);
     if (meter !== null) {
       console.warn('[dawcore] daw-editor: ppqn ' + String(value) + ' ignored: ' + meter);

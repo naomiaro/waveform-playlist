@@ -55,7 +55,7 @@ vi.mock('tone', () => ({
 
 import { createToneAdapter, isToneAdapter } from '../TonePlayoutAdapter';
 import { TonePlayout } from '../TonePlayout';
-import { isNativeGlobalContext } from '../audioContext';
+import { getGlobalContext, isNativeGlobalContext } from '../audioContext';
 import type { ClipTrack, AudioClip, TrackKind } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import type { SoundFontCache } from '../SoundFontCache';
@@ -1002,6 +1002,32 @@ describe('createToneAdapter', () => {
       const adapter = createToneAdapter({ ppqn: 960 });
       expect(adapter.ppqn).toBe(960);
     });
+
+    it('takes 1 and 2^53 - 1, and reads a null ppqn as not given', () => {
+      expect(createToneAdapter({ ppqn: 1 }).ppqn).toBe(1);
+      expect(createToneAdapter({ ppqn: Number.MAX_SAFE_INTEGER }).ppqn).toBe(
+        Number.MAX_SAFE_INTEGER
+      );
+      expect(createToneAdapter({ ppqn: null as unknown as number }).ppqn).toBe(192);
+    });
+
+    // The rule and the error of the native Transport (core's meterProblem): both
+    // shipped adapters refuse the same ppqn the same way (#1147).
+    it.each([0, -1, 1.5, NaN, Infinity, 2 ** 53, '960'])(
+      'throws for a ppqn core refuses (%s), before building anything',
+      (ppqn) => {
+        vi.mocked(TonePlayout).mockClear();
+        vi.mocked(getGlobalContext).mockClear();
+        expect(() => createToneAdapter({ ppqn: ppqn as number })).toThrow(
+          new Error(
+            '[waveform-playlist] createToneAdapter: ppqn must be a whole number from 1 to 2^53 - 1, got ' +
+              (typeof ppqn === 'string' ? 'the string "960"' : String(ppqn))
+          )
+        );
+        expect(TonePlayout).not.toHaveBeenCalled();
+        expect(getGlobalContext).not.toHaveBeenCalled();
+      }
+    );
   });
 
   describe('setSoundFontCache', () => {

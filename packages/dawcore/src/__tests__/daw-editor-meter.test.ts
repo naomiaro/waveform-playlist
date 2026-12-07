@@ -271,3 +271,80 @@ describe("the adapter's ppqn", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 });
+
+describe('a ppqn set once the engine is built (#1146)', () => {
+  async function mountBuilt(ppqn: number) {
+    const adapter = makeFakeAdapter().adapter;
+    adapter.ppqn = ppqn;
+    const editor = await mountEditor({ adapter, before: stubPeakPipeline });
+    mounted.push(editor);
+    await settle(editor);
+    return editor as unknown as MeterEditor;
+  }
+
+  const enginePpqn = (editor: MeterEditor) =>
+    (editor as unknown as { _engine: { getState(): { ppqn: number } } })._engine.getState().ppqn;
+
+  it('is refused with a warning: the editor keeps the engine’s ppqn', async () => {
+    const editor = await mountBuilt(192);
+    const warn = silence();
+    editor.ppqn = 960;
+    expect(editor.ppqn).toBe(192);
+    expect(enginePpqn(editor)).toBe(192);
+    expect(texts(warn)).toEqual([
+      '[dawcore] daw-editor: ppqn 960 ignored: the engine was built with ppqn 192 and keeps it',
+    ]);
+  });
+
+  it('refuses the attribute the same way, and the attribute keeps the page’s text', async () => {
+    const editor = await mountBuilt(192);
+    const warn = silence();
+    editor.setAttribute('ppqn', '480');
+    await editor.updateComplete;
+    expect(editor.ppqn).toBe(192);
+    expect(enginePpqn(editor)).toBe(192);
+    expect(editor.getAttribute('ppqn')).toBe('480');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(texts(warn)[0]).toMatch(/^\[dawcore\] daw-editor: ppqn 480 ignored: /);
+  });
+
+  it('refuses a removed attribute, which asks for 960', async () => {
+    const editor = await mountBuilt(192);
+    editor.setAttribute('ppqn', '192');
+    await editor.updateComplete;
+    const warn = silence();
+    editor.removeAttribute('ppqn');
+    await editor.updateComplete;
+    expect(editor.ppqn).toBe(192);
+    expect(texts(warn)).toEqual([
+      '[dawcore] daw-editor: ppqn 960 ignored: the engine was built with ppqn 192 and keeps it',
+    ]);
+  });
+
+  it('takes a set of the ppqn it already has, without a warning', async () => {
+    const editor = await mountBuilt(192);
+    const warn = silence();
+    editor.ppqn = 192;
+    editor.ppqn = '192';
+    expect(editor.ppqn).toBe(192);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('reports an invalid value as invalid, once', async () => {
+    const editor = await mountBuilt(192);
+    const warn = silence();
+    editor.ppqn = 1.5;
+    expect(editor.ppqn).toBe(192);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(texts(warn)[0]).not.toMatch(/engine was built/);
+  });
+
+  it('is taken again once the editor has left the page and its engine is gone', async () => {
+    const editor = await mountBuilt(192);
+    editor.remove();
+    const warn = silence();
+    editor.ppqn = 480;
+    expect(editor.ppqn).toBe(480);
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
