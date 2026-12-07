@@ -301,7 +301,7 @@ The type is `WaveformViewOptionsProps`.
 - a `barGap` that is not a finite number of 0 or more (a negative number, `NaN`, `Infinity`) is replaced by the default, 0;
 - a `progressBarWidth` that is not a finite number above 0 is replaced by `barWidth + barGap` (as corrected, at least 1). To draw no playhead, leave `<WaveformPlayhead>` out.
 
-These are the rules `<daw-editor>` draws its `wave-height`, `bar-width` and `bar-gap` with (core's `drawnPixels`, `isValidBarWidth`, `isValidBarGap`). A `barWidth + barGap` under 1 is drawn: the next bar is one pixel on (core's `barStep`).
+These are the rules `<daw-editor>` draws its `wave-height`, `bar-width` and `bar-gap` with (whole pixels from 1 to core's `MAX_PIXELS`, `isValidBarWidth`, `isValidBarGap`). A `barWidth + barGap` under 1 is drawn: the next bar is one pixel on (core's `barStep`).
 
 `null` for an option means "left out".
 
@@ -395,7 +395,7 @@ import { Playhead, PlayheadWithMarker } from '@waveform-playlist/ui-components';
 
 #### Playhead
 
-A 2 px vertical line at `position`, in the theme's `playheadColor`, placed again on each render. It is not the line `<WaveformPlayhead />` draws without `renderPlayhead`: that one is `progressBarWidth` wide (by default `barWidth + barGap`, 1 px), moved by the provider's animation loop on every frame during playback and placed after each render at rest. To draw `Playhead` instead:
+A 2 px vertical line at `position`, in the theme's `playheadColor`, placed again on each render. It is not the line `<WaveformPlayhead />` draws without `renderPlayhead`: that one is `progressBarWidth` wide (by default `barWidth + barGap`, at least 1 px), moved by the provider's animation loop on every frame during playback and placed after each render at rest. To draw `Playhead` instead:
 
 ```tsx
 <WaveformPlayhead renderPlayhead={(props) => <Playhead {...props} />} />

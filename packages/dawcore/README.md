@@ -1108,7 +1108,7 @@ grep -rnE --exclude-dir=node_modules 'bar-width|bar-gap|barWidth|barGap' .
 
 ### `wave-height` defaults to 80, as in the React editor (#1161)
 
-`<daw-editor>` and `<daw-player>` draw each channel 80 px high when `wave-height` is not set, or is invalid (it was 128), the default of the React editor's `<WaveformViewOptions waveHeight>`. Both editors take the default and the valid range (whole pixels from 1 to 2147483647) from `@waveform-playlist/core` (`DEFAULT_WAVE_HEIGHT`, `drawnPixels`). The `waveHeight` property of `<daw-waveform>`, `<daw-piano-roll>` and `<daw-spectrogram>` defaults to 80 too. `bar-width`, `bar-gap` and `<daw-annotation-track height>` are unchanged: the React editor now takes their rules.
+`<daw-editor>` and `<daw-player>` draw each channel 80 px high when `wave-height` is not set, or is invalid (it was 128), the default of the React editor's `<WaveformViewOptions waveHeight>`. Both editors take the default and the valid range (whole pixels from 1 to 2147483647) from `@waveform-playlist/core` (`DEFAULT_WAVE_HEIGHT`, `MAX_PIXELS`). The `waveHeight` property of `<daw-waveform>`, `<daw-piano-roll>` and `<daw-spectrogram>` defaults to 80 too. `bar-width`, `bar-gap` and `<daw-annotation-track height>` are unchanged: the React editor now takes their rules.
 
 **Find:** editors and players without `wave-height`, and tests or screenshots that measure track rows:
 

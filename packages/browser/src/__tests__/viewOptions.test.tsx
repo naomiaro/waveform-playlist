@@ -599,6 +599,17 @@ describe('WaveformViewOptions (#689)', () => {
       expect(messages.filter((m) => m.includes(`<WaveformViewOptions ${name}>`)).length).toBe(1);
     });
 
+    it('a playhead width that cannot be drawn is the bar and its gap, at least 1', async () => {
+      await mount(() => (
+        <WaveformViewOptions barWidth={0.5} progressBarWidth={0}>
+          <Root>
+            <InfoProbe />
+          </Root>
+        </WaveformViewOptions>
+      ));
+      expect(seen.view.progressBarWidth).toBe(1);
+    });
+
     it('a row height is cut to whole pixels, with no warning', async () => {
       const { warn } = await mount(() => (
         <WaveformViewOptions waveHeight={80.9}>
