@@ -1,4 +1,5 @@
 import React, { createContext, use, useMemo } from 'react';
+import type { SnapTo } from '@waveform-playlist/core';
 
 /** A snap: an absolute timeline position in samples in, the snapped position out. */
 export type SnapFunction = (samplePosition: number) => number;
@@ -13,24 +14,26 @@ export interface ClipInteractionContextValue {
    */
   touchOptimized: boolean;
   /**
-   * Snapping of clip moves and trims. `true`: the built-in snap. Under a
-   * `BeatsAndBarsProvider` in beats mode it is the beats grid of `snapTo`, and
-   * no snap when `snapTo` is `'off'` (the beats ruler draws no time grid);
-   * otherwise the timescale grid (the ruler's smallest drawn step).
-   * A function: your own snap, for moves and trims alike; it receives an
-   * absolute timeline position in samples (of the view's sample rate) and
-   * returns the snapped position. Keep its identity stable (`useMemo`,
-   * `useCallback`): the drag modifiers are rebuilt when it changes. Core's
-   * `snapSampleToStep` and `snapSampleToBeats` are the built-in snaps, for
-   * composing. `false`: no snap. The resolved value.
+   * Snapping of clip moves and trims: a value of core's `SnapTo`, or a
+   * function. `'off'`: no snap. `'smart'`: the smallest step the ruler on
+   * screen draws at the zoom. A musical value (`'bar'`, `'beat'`, `'1/16'` …)
+   * snaps to the beats grid of the `BeatsAndBarsProvider` above, in either of
+   * its scale modes (without one it does not snap, with a development
+   * warning); a time value (`'second'` … `'millisecond'`, `'sample'`) snaps to
+   * that step whatever the ruler shows. A function: your own snap, for moves
+   * and trims alike; it receives an absolute timeline position in samples (of
+   * the view's sample rate) and returns the snapped position. Keep its
+   * identity stable (`useMemo`, `useCallback`): the drag modifiers are rebuilt
+   * when it changes. `useSnapFunction` gives the built-in snap of a value for
+   * a drag setup of your own. The resolved value.
    */
-  snap: boolean | SnapFunction;
+  snap: SnapTo | SnapFunction;
 }
 
 const NO_CLIP_INTERACTION: ClipInteractionContextValue = {
   enabled: false,
   touchOptimized: false,
-  snap: false,
+  snap: 'off',
 };
 
 const ClipInteractionContext = createContext<ClipInteractionContextValue>(NO_CLIP_INTERACTION);
@@ -45,18 +48,21 @@ export interface ClipInteractionOptionsProps {
    */
   touchOptimized?: boolean;
   /**
-   * Snapping of clip moves and trims. `true`: the built-in snap. Under a
-   * `BeatsAndBarsProvider` in beats mode it is the beats grid of `snapTo`, and
-   * no snap when `snapTo` is `'off'` (the beats ruler draws no time grid);
-   * otherwise the timescale grid (the ruler's smallest drawn step).
-   * A function: your own snap, for moves and trims alike; it receives an
-   * absolute timeline position in samples (of the view's sample rate) and
-   * returns the snapped position. Keep its identity stable (`useMemo`,
-   * `useCallback`): the drag modifiers are rebuilt when it changes. Core's
-   * `snapSampleToStep` and `snapSampleToBeats` are the built-in snaps, for
-   * composing. `false`: no snap. Left out: inherited (false at the top).
+   * Snapping of clip moves and trims: a value of core's `SnapTo`, or a
+   * function. `'off'`: no snap. `'smart'`: the smallest step the ruler on
+   * screen draws at the zoom. A musical value (`'bar'`, `'beat'`, `'1/16'` …)
+   * snaps to the beats grid of the `BeatsAndBarsProvider` above, in either of
+   * its scale modes (without one it does not snap, with a development
+   * warning); a time value (`'second'` … `'millisecond'`, `'sample'`) snaps to
+   * that step whatever the ruler shows. A function: your own snap, for moves
+   * and trims alike; it receives an absolute timeline position in samples (of
+   * the view's sample rate) and returns the snapped position. Keep its
+   * identity stable (`useMemo`, `useCallback`): the drag modifiers are rebuilt
+   * when it changes. `useSnapFunction` gives the built-in snap of a value for
+   * a drag setup of your own. Left out or `null`:
+   * inherited (`'off'` at the top).
    */
-  snap?: boolean | SnapFunction;
+  snap?: SnapTo | SnapFunction;
   children: React.ReactNode;
 }
 

@@ -187,6 +187,7 @@ export {
   useClipInteractionEnabled,
 } from './contexts/ClipInteractionContext';
 export type { ClipInteractionOptionsProps, SnapFunction } from './contexts/ClipInteractionContext';
+export { useSnapFunction } from './hooks/useSnapFunction';
 
 // Export modifiers and plugins for drag-and-drop
 export { ClipCollisionModifier } from './modifiers/ClipCollisionModifier';

@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 //
-// The snap function `ClipInteractionProvider` builds and hands to the move
-// modifier and to the trim path: the ruler's smallest drawn step (core's time
-// table) or the beats grid, an app's own function in place of both, and none
-// where the ruler draws no grid (beats mode with `snapTo: 'off'` included).
+// The snap function `ClipInteractionProvider` builds from its `snap` value
+// (through `useSnapFunction`) and hands to the move modifier and to the trim
+// path: 'smart' is the ruler's smallest drawn step, a musical value the beats
+// grid, an app's own function replaces both, and 'off' or no drawn step is none.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
-import { snapSampleToStep } from '@waveform-playlist/core';
+import { snapSampleToStep, type SnapTo } from '@waveform-playlist/core';
 
 let contextValue: Record<string, unknown> = {};
 // What `useBeatsAndBars` answers; null is no provider.
@@ -61,8 +61,9 @@ afterEach(() => {
 });
 
 type Snap = (samplePosition: number) => number;
+type Value = SnapTo | Snap;
 
-function ui(snap: boolean | Snap | undefined, outer?: boolean | Snap) {
+function ui(snap: Value | undefined, outer?: Value) {
   const provider = (
     <ClipInteractionProvider snap={snap}>
       <div />
@@ -85,9 +86,9 @@ function read() {
 
 function mount(
   samplesPerPixel: number,
-  snap: boolean | Snap | 'omit' = true,
+  snap: Value | 'omit' = 'smart',
   sampleRate = 48000,
-  outer?: boolean | Snap
+  outer?: Value
 ) {
   contextValue = { samplesPerPixel, sampleRate, tracks: [] };
   handlerOptions = {};
@@ -111,7 +112,7 @@ describe('timescale snap', () => {
   it('snaps to the exact tick when the step is not a whole number of samples', () => {
     // 1/200 s at 44100 Hz (4 samples per pixel) is 220.5 samples: tick 1000 is
     // sample 220500, where a grid rounded to 221 would give 221000.
-    const { modifierSnap, trimSnap } = mount(4, true, 44100);
+    const { modifierSnap, trimSnap } = mount(4, 'smart', 44100);
     expect(modifierSnap?.(220510)).toBe(220500);
     expect(trimSnap?.(220510)).toBe(220500);
     expect(modifierSnap?.(220510)).toBe(snapSampleToStep(220510, { num: 1, den: 200 }, 44100));
@@ -134,8 +135,8 @@ describe('timescale snap', () => {
     }
   });
 
-  it('does not snap when snap is off', () => {
-    const { modifierSnap, trimSnap } = mount(1024, false);
+  it("does not snap when snap is 'off'", () => {
+    const { modifierSnap, trimSnap } = mount(1024, 'off');
     expect(modifierSnap).toBeUndefined();
     expect(trimSnap).toBeUndefined();
   });
@@ -144,61 +145,67 @@ describe('timescale snap', () => {
     const { view, modifierSnap } = mount(256);
     expect(modifierSnap?.(30000)).toBe(24000); // 1/2 s
     contextValue = { samplesPerPixel: 2048, sampleRate: 48000, tracks: [] };
-    view.rerender(ui(true));
+    view.rerender(ui('smart'));
     expect(read().modifierSnap?.(250000)).toBe(240000); // 5 s
     expect(read().trimSnap?.(250000)).toBe(240000);
   });
 });
 
 describe('beats snap', () => {
-  const beats = (snapTo: string) => ({
+  const beats = () => ({
     scaleMode: 'beats',
-    snapTo,
     bpm: 120,
     timeSignature: [4, 4],
+    ticksPerBeat: 192,
+    ticksPerBar: 768,
   });
 
   it('snaps moves and trims to the beat or bar line', () => {
-    beatsContext = beats('beat');
-    const { modifierSnap, trimSnap } = mount(1024);
+    beatsContext = beats();
+    const { modifierSnap, trimSnap } = mount(1024, 'beat');
     for (const snap of [modifierSnap, trimSnap]) {
       expect(snap?.(13000)).toBe(24000); // a beat is 24000 samples at 120 bpm, 48000 Hz
     }
-    beatsContext = beats('bar');
-    const bar = mount(1024);
+    cleanup();
+    const bar = mount(1024, 'bar');
     expect(bar.modifierSnap?.(50000)).toBe(96000);
   });
 
   it('follows the meter', () => {
-    beatsContext = { ...beats('bar'), timeSignature: [3, 4] };
-    expect(mount(1024).trimSnap?.(80000)).toBe(72000); // a 3/4 bar is 72000 samples
+    beatsContext = { ...beats(), timeSignature: [3, 4], ticksPerBar: 576 };
+    expect(mount(1024, 'bar').trimSnap?.(80000)).toBe(72000); // a 3/4 bar is 72000 samples
   });
 
-  it('does not snap when snapTo is off: the beats ruler draws no time grid', () => {
-    beatsContext = beats('off');
-    const { modifierSnap, trimSnap } = mount(1024);
+  it("smart is the beats ruler's step in beats mode", () => {
+    beatsContext = beats();
+    // 23.4 px a beat at 1024 samples per pixel: the ruler draws every beat.
+    expect(mount(1024, 'smart').modifierSnap?.(30000)).toBe(24000);
+  });
+
+  it("does not snap when snap is 'off'", () => {
+    beatsContext = beats();
+    const { modifierSnap, trimSnap } = mount(1024, 'off');
     expect(modifierSnap).toBeUndefined();
     expect(trimSnap).toBeUndefined();
     const descriptors = dndProps.modifiers as Array<{ plugin?: unknown }>;
     expect(descriptors.some((entry) => entry.plugin === SnapToGridModifier)).toBe(false);
   });
 
-  it('keeps an app snap function when snapTo is off', () => {
-    beatsContext = beats('off');
+  it('keeps an app snap function in beats mode', () => {
+    beatsContext = beats();
     const custom: Snap = (pos) => Math.round(pos / 1000) * 1000;
     const { modifierSnap, trimSnap } = mount(1024, custom);
     expect(modifierSnap).toBe(custom);
     expect(trimSnap).toBe(custom);
   });
 
-  it('uses the timescale snap in temporal mode, whatever snapTo is', () => {
-    beatsContext = { ...beats('off'), scaleMode: 'temporal' };
-    const off = mount(1024);
-    expect(off.modifierSnap?.(50001)).toBe(48000);
-    expect(off.trimSnap?.(50001)).toBe(48000);
+  it('in temporal mode smart is the timescale step, and a musical value still snaps to beats', () => {
+    beatsContext = { ...beats(), scaleMode: 'temporal' };
+    const smart = mount(1024, 'smart');
+    expect(smart.modifierSnap?.(50001)).toBe(48000);
+    expect(smart.trimSnap?.(50001)).toBe(48000);
     cleanup();
-    beatsContext = { ...beats('bar'), scaleMode: 'temporal' };
-    expect(mount(1024).modifierSnap?.(50001)).toBe(48000);
+    expect(mount(1024, 'bar').modifierSnap?.(50001)).toBe(96000);
   });
 });
 
@@ -213,7 +220,7 @@ describe('an app snap function', () => {
   });
 
   it('replaces the beats snap too', () => {
-    beatsContext = { scaleMode: 'beats', snapTo: 'beat', bpm: 120, timeSignature: [4, 4] };
+    beatsContext = { scaleMode: 'beats', bpm: 120, timeSignature: [4, 4], ticksPerBeat: 192 };
     const { modifierSnap, trimSnap } = mount(1024, custom);
     expect(modifierSnap).toBe(custom);
     expect(trimSnap).toBe(custom);
@@ -229,45 +236,45 @@ describe('the snap option is inherited like touchOptimized', () => {
     expect(trimSnap).toBeUndefined();
   });
 
-  it('is inherited when the provider leaves it out: true, a function, false', () => {
-    expect(mount(1024, 'omit', 48000, true).modifierSnap?.(50001)).toBe(48000);
+  it("is inherited when the provider leaves it out: 'smart', a function, 'off'", () => {
+    expect(mount(1024, 'omit', 48000, 'smart').modifierSnap?.(50001)).toBe(48000);
     cleanup();
     const inheritedFunction = mount(1024, 'omit', 48000, custom);
     expect(inheritedFunction.modifierSnap).toBe(custom);
     expect(inheritedFunction.trimSnap).toBe(custom);
     cleanup();
-    expect(mount(1024, 'omit', 48000, false).modifierSnap).toBeUndefined();
+    expect(mount(1024, 'omit', 48000, 'off').modifierSnap).toBeUndefined();
   });
 
   it("is the provider's own value when it is given, whatever is above", () => {
-    expect(mount(1024, false, 48000, true).modifierSnap).toBeUndefined();
+    expect(mount(1024, 'off', 48000, 'smart').modifierSnap).toBeUndefined();
     cleanup();
-    const own = mount(1024, custom, 48000, true);
+    const own = mount(1024, custom, 48000, 'smart');
     expect(own.modifierSnap).toBe(custom);
     cleanup();
-    expect(mount(1024, true, 48000, custom).modifierSnap?.(50001)).toBe(48000);
+    expect(mount(1024, 'smart', 48000, custom).modifierSnap?.(50001)).toBe(48000);
   });
 
   it('can be changed for part of the tree below the provider', () => {
-    let seen: boolean | Snap | undefined;
+    let seen: Value | undefined;
     const Probe = () => {
       seen = useClipInteraction().snap;
       return null;
     };
     contextValue = { samplesPerPixel: 1024, sampleRate: 48000, tracks: [] };
     render(
-      <ClipInteractionProvider snap>
+      <ClipInteractionProvider snap="smart">
         <Probe />
-        <ClipInteractionOptions snap={false}>
+        <ClipInteractionOptions snap="off">
           <Probe />
         </ClipInteractionOptions>
       </ClipInteractionProvider>
     );
     // The last probe rendered is the nested one: snapping is off there.
-    expect(seen).toBe(false);
+    expect(seen).toBe('off');
     cleanup();
     render(
-      <ClipInteractionProvider snap>
+      <ClipInteractionProvider snap="smart">
         <ClipInteractionOptions snap={custom}>
           <Probe />
         </ClipInteractionOptions>
@@ -276,12 +283,25 @@ describe('the snap option is inherited like touchOptimized', () => {
     expect(seen).toBe(custom);
     cleanup();
     render(
-      <ClipInteractionProvider snap>
+      <ClipInteractionProvider snap="smart">
         <ClipInteractionOptions touchOptimized>
           <Probe />
         </ClipInteractionOptions>
       </ClipInteractionProvider>
     );
-    expect(seen).toBe(true);
+    expect(seen).toBe('smart');
+  });
+
+  it('a null snap inherits, as a left-out one does', () => {
+    contextValue = { samplesPerPixel: 1024, sampleRate: 48000, tracks: [] };
+    handlerOptions = {};
+    render(
+      <ClipInteractionOptions snap="smart">
+        <ClipInteractionProvider snap={null as unknown as undefined}>
+          <div />
+        </ClipInteractionProvider>
+      </ClipInteractionOptions>
+    );
+    expect(read().modifierSnap?.(50001)).toBe(48000);
   });
 });
