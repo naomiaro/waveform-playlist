@@ -572,17 +572,125 @@ describe('fetchWamLibrary — manifest errors', () => {
   });
 });
 
+
+/** A global fetch that never answers; it rejects with its signal's reason when aborted, as fetch does. */
+function stubHangingFetch(): AbortSignal[] {
+  const seen: AbortSignal[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((_url: string, init: RequestInit) => {
+      const signal = init.signal as AbortSignal;
+      seen.push(signal);
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason));
+      });
+    })
+  );
+  return seen;
+}
+
 describe('fetchWamLibrary — default fetch', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
   it('uses global fetch when no fetchFn is provided', async () => {
-    const stub = vi.fn(async () =>
-      makeResponse([{ name: 'Reverb', url: 'https://plugins.example.com/reverb/index.js' }])
+    const stub = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        new Response(
+          JSON.stringify([{ name: 'Reverb', url: 'https://plugins.example.com/reverb/index.js' }])
+        )
     );
     vi.stubGlobal('fetch', stub);
 
     const { entries } = await fetchWamLibrary(MANIFEST_URL);
 
-    expect(stub).toHaveBeenCalledWith(MANIFEST_URL);
+    expect(stub.mock.calls[0][0]).toBe(MANIFEST_URL);
     expect(entries).toHaveLength(1);
+  });
+
+  it('a manifest that receives no data fails with the TimeoutError, unwrapped, after 30 s (#1074)', async () => {
+    vi.useFakeTimers();
+    stubHangingFetch();
+    let error: unknown;
+    fetchWamLibrary(MANIFEST_URL).catch((e: unknown) => (error = e));
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(error).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(error).toMatchObject({
+      name: 'TimeoutError',
+      message: 'No data arrived from ' + MANIFEST_URL + ' for 30 s',
+    });
+  });
+
+  it('takes stallTimeout; Infinity waits for ever', async () => {
+    vi.useFakeTimers();
+    stubHangingFetch();
+    const errors: unknown[] = [];
+    fetchWamLibrary(MANIFEST_URL, { stallTimeout: 300 }).catch((e: unknown) => errors.push(e));
+    fetchWamLibrary(MANIFEST_URL, { stallTimeout: Infinity }).catch((e: unknown) => errors.push(e));
+    await vi.advanceTimersByTimeAsync(300);
+    expect(errors).toEqual([expect.objectContaining({ name: 'TimeoutError' })]);
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+    expect(errors).toHaveLength(1);
+  });
+
+  it('an abort of its signal cancels the fetch and rejects with the reason, unwrapped', async () => {
+    const seen = stubHangingFetch();
+    const controller = new AbortController();
+    const reason = new DOMException('stop', 'AbortError');
+    const pending = fetchWamLibrary(MANIFEST_URL, { signal: controller.signal });
+    controller.abort(reason);
+    await expect(pending).rejects.toBe(reason);
+    expect(seen[0].aborted).toBe(true);
+  });
+
+  it('a response that is not ok still names the manifest and the status', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404, statusText: 'Not Found' })));
+    await expect(fetchWamLibrary(MANIFEST_URL)).rejects.toThrow(
+      /fetchWamLibrary[\s\S]*plugins\.example\.com[\s\S]*404/
+    );
+  });
+
+  it('a body that is not JSON is reported as such', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>')));
+    await expect(fetchWamLibrary(MANIFEST_URL)).rejects.toThrow(/not valid JSON/);
+  });
+});
+
+describe('fetchWamLibrary — a fetchFn of the app', () => {
+  it('receives the signal; an abort rejects with its reason, also when the fetchFn ignores it', async () => {
+    const controller = new AbortController();
+    const fetchFn = vi.fn(async (_url: string, _init?: { signal?: AbortSignal }) => {
+      controller.abort();
+      return makeResponse([{ name: 'Reverb', url: 'https://plugins.example.com/reverb/index.js' }]);
+    });
+    await expect(
+      fetchWamLibrary(MANIFEST_URL, { fetchFn, signal: controller.signal })
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchFn.mock.calls[0][1]?.signal).toBe(controller.signal);
+  });
+
+  it('a TimeoutError it rejects with is passed on unwrapped', async () => {
+    const stall = Object.assign(new Error('slow'), { name: 'TimeoutError' });
+    const fetchFn = vi.fn(async () => {
+      throw stall;
+    });
+    await expect(fetchWamLibrary(MANIFEST_URL, { fetchFn })).rejects.toBe(stall);
+  });
+
+  it('is not timed by stallTimeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchFn = vi.fn(() => new Promise<never>(() => {}));
+      let settled = false;
+      fetchWamLibrary(MANIFEST_URL, { fetchFn, stallTimeout: 10 }).finally(() => (settled = true));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(settled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

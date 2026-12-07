@@ -139,21 +139,52 @@ describe('loadMidiTracks', () => {
   it('a string source aborted after its bytes were fetched and parsed rejects', async () => {
     const controller = new AbortController();
     // A fetch that does not follow the signal: the body arrives although the
-    // abort lands while it is read, and the parse runs.
-    const fetchMock = vi.fn(async (_url: string) => {
-      const response = new Response(twoTrackBytes(), { status: 200 });
-      const read = response.arrayBuffer.bind(response);
-      response.arrayBuffer = () => {
+    // abort lands while it is read (a response with no body stream is read
+    // with arrayBuffer()).
+    const fetchMock = vi.fn(async (_url: string) => ({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      body: null,
+      arrayBuffer: async () => {
         controller.abort();
-        return read();
-      };
-      return response;
-    });
+        return twoTrackBytes();
+      },
+    }));
     vi.stubGlobal('fetch', fetchMock);
     await expect(loadMidiTracks('/song.mid', { signal: controller.signal })).rejects.toMatchObject({
       name: 'AbortError',
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('a string source that receives no data fails after 30 seconds, or its stallTimeout (#1074)', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            const signal = init.signal as AbortSignal;
+            signal.addEventListener('abort', () => reject(signal.reason));
+          })
+      )
+    );
+    try {
+      const errors: unknown[] = [];
+      loadMidiTracks('/song.mid').catch((e: unknown) => errors.push(e));
+      loadMidiTracks('/other.mid', { stallTimeout: 100 }).catch((e: unknown) => errors.push(e));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(errors).toEqual([expect.objectContaining({ name: 'TimeoutError' })]);
+      await vi.advanceTimersByTimeAsync(29_900);
+      expect(errors).toHaveLength(2);
+      expect(errors[1]).toMatchObject({
+        name: 'TimeoutError',
+        message: 'No data arrived from /song.mid for 30 s',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('an aborted signal starts no fetch', async () => {
@@ -179,9 +210,14 @@ describe('loadMidiTracks', () => {
     const pending = loadMidiTracks('/song.mid', {
       signal: controller.signal,
     });
-    expect(fetchMock.mock.calls[0][1]?.signal).toBe(controller.signal);
+    // The fetch gets a signal of its own that follows the caller's (the stall limit can abort it too).
+    await Promise.resolve();
+    const fetchSignal = fetchMock.mock.calls[0][1]?.signal as AbortSignal;
+    expect(fetchSignal.aborted).toBe(false);
     controller.abort();
     await expect(pending).rejects.toBe(controller.signal.reason);
+    expect(fetchSignal.aborted).toBe(true);
+    expect(fetchSignal.reason).toBe(controller.signal.reason);
   });
 
   describe('numbers that cannot place a clip reject before anything is fetched or read', () => {

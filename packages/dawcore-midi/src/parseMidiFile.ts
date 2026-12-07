@@ -1,5 +1,9 @@
 import { Midi } from '@tonejs/midi';
-import type { MidiNoteData } from '@waveform-playlist/core';
+import {
+  fetchArrayBuffer,
+  type FetchArrayBufferOptions,
+  type MidiNoteData,
+} from '@waveform-playlist/core';
 
 export interface ParsedMidiTrack {
   /** Track name from the MIDI file */
@@ -173,25 +177,24 @@ export function parseMidiFile(data: ArrayBuffer, options: ParseMidiOptions = {})
   };
 }
 
+/** Options of `parseMidiUrl`: the parse options, and the fetch's `signal` and `stallTimeout`. */
+export interface ParseMidiUrlOptions extends ParseMidiOptions, FetchArrayBufferOptions {}
+
 /**
- * Fetch and parse a MIDI file from a URL.
+ * Fetch and parse a MIDI file from a URL, through core's `fetchArrayBuffer`.
  *
- * Supports AbortSignal for cancellation (e.g., component unmount cleanup).
+ * `signal` aborts the fetch (the call rejects with its `reason`, e.g. on a
+ * component's unmount). `stallTimeout` is how long the fetch may go without
+ * receiving data, in milliseconds (default 30000; `Infinity` for no limit):
+ * a fetch that stalls rejects with an `Error` named `'TimeoutError'`. A
+ * response that is not ok rejects with `Failed to fetch <url>: <status>`;
+ * messages name the URL without its query string, fragment or credentials.
  */
 export async function parseMidiUrl(
   url: string,
-  options: ParseMidiOptions = {},
-  signal?: AbortSignal
+  options: ParseMidiUrlOptions = {}
 ): Promise<ParsedMidi> {
-  const response = await fetch(url, { signal });
-  if (!response.ok) {
-    // statusText is frequently empty on HTTP/2 — always include the code.
-    throw new Error(
-      `Failed to fetch MIDI file ${url}: ${response.status}${
-        response.statusText ? ` ${response.statusText}` : ''
-      }`
-    );
-  }
-  const buffer = await response.arrayBuffer();
-  return parseMidiFile(buffer, options);
+  const { signal, stallTimeout, ...parseOptions } = options;
+  const buffer = await fetchArrayBuffer(url, { signal, stallTimeout });
+  return parseMidiFile(buffer, parseOptions);
 }

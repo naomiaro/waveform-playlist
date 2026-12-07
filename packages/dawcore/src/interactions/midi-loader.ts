@@ -47,6 +47,8 @@ const installHint = (): string =>
  *
  * `options.signal` reaches the fetch and the parse and, combined with the
  * arrangement played (a swap aborts it too), the `addTrack` waits (#848, D6).
+ * `options.stallTimeout` reaches the fetch of a URL (#1074): no data for that
+ * long (30 seconds by default) rejects with a `TimeoutError`.
  */
 export async function loadMidiImpl(
   host: MidiLoaderHost,
@@ -86,7 +88,7 @@ export async function loadMidiImpl(
   // surfaces with file context instead of a bare DOMException.
   let parsed;
   if (typeof source === 'string') {
-    parsed = await parseMidiUrl(source, undefined, signal);
+    parsed = await parseMidiUrl(source, { signal, stallTimeout: options.stallTimeout });
   } else {
     let buffer: ArrayBuffer;
     try {

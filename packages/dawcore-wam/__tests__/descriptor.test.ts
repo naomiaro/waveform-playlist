@@ -285,19 +285,82 @@ describe('fetchWamDescriptor — error handling', () => {
   });
 });
 
+
+/** A global fetch that never answers; it rejects with its signal's reason when aborted, as fetch does. */
+function stubHangingFetch(): AbortSignal[] {
+  const seen: AbortSignal[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((_url: string, init: RequestInit) => {
+      const signal = init.signal as AbortSignal;
+      seen.push(signal);
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason));
+      });
+    })
+  );
+  return seen;
+}
+
 describe('fetchWamDescriptor — default fetch', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('returns null for a descriptor that receives no data for 30 s, and cancels the fetch (#1074)', async () => {
+    vi.useFakeTimers();
+    const seen = stubHangingFetch();
+    let result: unknown = 'pending';
+    fetchWamDescriptor('https://plugins.example.com/effect/index.js').then((r) => (result = r));
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(result).toBe('pending');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(result).toBeNull();
+    expect(seen[0].aborted).toBe(true);
+  });
+
+  it('takes stallTimeout', async () => {
+    vi.useFakeTimers();
+    stubHangingFetch();
+    let result: unknown = 'pending';
+    fetchWamDescriptor('https://plugins.example.com/effect/index.js', { stallTimeout: 50 }).then(
+      (r) => (result = r)
+    );
+    await vi.advanceTimersByTimeAsync(50);
+    expect(result).toBeNull();
+  });
+
+  it('an abort of its signal rejects with the reason, not null', async () => {
+    stubHangingFetch();
+    const controller = new AbortController();
+    const reason = new DOMException('stop', 'AbortError');
+    const pending = fetchWamDescriptor('https://plugins.example.com/effect/index.js', {
+      signal: controller.signal,
+    });
+    controller.abort(reason);
+    await expect(pending).rejects.toBe(reason);
+  });
+
+  it('a fetchFn of the app receives the signal', async () => {
+    const controller = new AbortController();
+    const fetchFn = vi.fn(async (_url: string, _init?: { signal?: AbortSignal }) => makeResponse({}));
+    await fetchWamDescriptor('https://plugins.example.com/effect/index.js', {
+      fetchFn,
+      signal: controller.signal,
+    });
+    expect(fetchFn.mock.calls[0][1]?.signal).toBe(controller.signal);
+  });
+
   it('uses global fetch when no fetchFn is provided', async () => {
-    const stub = vi.fn(async () =>
-      makeResponse({
-        hasAudioOutput: true,
-        hasAudioInput: false,
-      })
+    const stub = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        new Response(JSON.stringify({ hasAudioOutput: true, hasAudioInput: false }))
     );
     vi.stubGlobal('fetch', stub);
 
     const result = await fetchWamDescriptor('https://plugins.example.com/effect/index.js');
 
-    expect(stub).toHaveBeenCalledWith('https://plugins.example.com/effect/descriptor.json');
+    expect(stub.mock.calls[0][0]).toBe('https://plugins.example.com/effect/descriptor.json');
     expect(result).toEqual({
       hasAudioOutput: true,
       hasAudioInput: false,

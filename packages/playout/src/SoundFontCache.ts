@@ -1,5 +1,10 @@
 import { SoundFont2, GeneratorType } from 'soundfont2';
 import type { Generator, ZoneMap } from 'soundfont2';
+import {
+  fetchArrayBuffer,
+  sourceLabel,
+  type FetchArrayBufferOptions,
+} from '@waveform-playlist/core';
 
 /**
  * Result of looking up a MIDI note in the SoundFont.
@@ -217,35 +222,41 @@ export class SoundFontCache {
    * Prefer this over `new SoundFontCache()` + `load()` — the returned cache
    * is always loaded, so it can't hit the "unloaded cache → PolySynth
    * fallback" path in createToneAdapter / setSoundFontCache.
+   *
+   * `context` is the context its buffers are made on; `signal` and
+   * `stallTimeout` are `load`'s.
    */
   static async fromUrl(
     url: string,
-    options?: { context?: BaseAudioContext; signal?: AbortSignal }
+    options: { context?: BaseAudioContext } & FetchArrayBufferOptions = {}
   ): Promise<SoundFontCache> {
-    const cache = new SoundFontCache(options?.context);
-    await cache.load(url, options?.signal);
+    const { context, ...fetchOptions } = options;
+    const cache = new SoundFontCache(context);
+    await cache.load(url, fetchOptions);
     return cache;
   }
 
   /**
-   * Load and parse an SF2 file from a URL.
+   * Fetch and parse an SF2 file from a URL, through core's `fetchArrayBuffer`.
+   *
+   * `signal` aborts the fetch (the call rejects with its `reason`).
+   * `stallTimeout` is how long the fetch may go without receiving data, in
+   * milliseconds (default 30000; `Infinity` for no limit): a fetch that
+   * stalls rejects with an `Error` named `'TimeoutError'`. A response that is
+   * not ok rejects with `Failed to fetch <url>: <status>`, a file that does
+   * not parse with `Failed to parse SoundFont <url>: …`; messages name the
+   * URL without its query string, fragment or credentials. A failed load
+   * keeps the font loaded before.
    */
-  async load(url: string, signal?: AbortSignal): Promise<void> {
-    const response = await fetch(url, { signal });
-    if (!response.ok) {
-      // statusText is frequently empty on HTTP/2 — always include the code.
-      throw new Error(
-        `Failed to fetch SoundFont ${url}: ${response.status}${
-          response.statusText ? ` ${response.statusText}` : ''
-        }`
-      );
-    }
-    const arrayBuffer = await response.arrayBuffer();
+  async load(url: string, options: FetchArrayBufferOptions = {}): Promise<void> {
+    const arrayBuffer = await fetchArrayBuffer(url, options);
     try {
       this.sf2 = new SoundFont2(new Uint8Array(arrayBuffer));
     } catch (err) {
       throw new Error(
-        `Failed to parse SoundFont ${url}: ${err instanceof Error ? err.message : String(err)}`
+        `Failed to parse SoundFont ${sourceLabel(url)}: ${
+          err instanceof Error ? err.message : String(err)
+        }`
       );
     }
     // Cache keys are numeric sample indices — stale entries from a previous

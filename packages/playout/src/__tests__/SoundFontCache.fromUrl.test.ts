@@ -17,6 +17,22 @@ function okResponse(): Response {
   } as unknown as Response;
 }
 
+/** A fetch that never answers; it rejects with its signal's reason when aborted, as fetch does. */
+function stubHangingFetch(): AbortSignal[] {
+  const seen: AbortSignal[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((_url: string, init: RequestInit) => {
+      const signal = init.signal as AbortSignal;
+      seen.push(signal);
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason));
+      });
+    })
+  );
+  return seen;
+}
+
 describe('SoundFontCache.fromUrl', () => {
   beforeEach(() => {
     // Node has no OfflineAudioContext; the no-context constructor path needs it.
@@ -29,6 +45,7 @@ describe('SoundFontCache.fromUrl', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.clearAllMocks();
   });
@@ -58,18 +75,65 @@ describe('SoundFontCache.fromUrl', () => {
     );
 
     await expect(SoundFontCache.fromUrl('/missing.sf2')).rejects.toThrow(
-      'Failed to fetch SoundFont /missing.sf2: 404 Not Found'
+      'Failed to fetch /missing.sf2: 404 Not Found'
     );
   });
 
-  it('forwards the abort signal to fetch', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(okResponse());
-    vi.stubGlobal('fetch', fetchMock);
+  it('names the URL without its query string or credentials (#1074)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: false, status: 403, statusText: '' } as unknown as Response)
+    );
+    await expect(
+      SoundFontCache.fromUrl('https://alice:pw@cdn.example/a.sf2?token=SECRET')
+    ).rejects.toThrow(/^Failed to fetch https:\/\/cdn\.example\/a\.sf2: 403$/);
+  });
+
+  it('an abort of its signal cancels the fetch and rejects with the reason', async () => {
+    const seen = stubHangingFetch();
     const controller = new AbortController();
+    const reason = new DOMException('stop', 'AbortError');
+    const pending = SoundFontCache.fromUrl('/a.sf2', { signal: controller.signal });
+    controller.abort(reason);
+    await expect(pending).rejects.toBe(reason);
+    expect(seen[0].aborted).toBe(true);
+  });
 
-    await SoundFontCache.fromUrl('/a.sf2', { signal: controller.signal });
+  it('a fetch that receives no data fails with a TimeoutError after 30 seconds by default (#1074)', async () => {
+    vi.useFakeTimers();
+    stubHangingFetch();
+    let error: unknown;
+    SoundFontCache.fromUrl('/a.sf2').catch((e: unknown) => (error = e));
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(error).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(error).toMatchObject({
+      name: 'TimeoutError',
+      message: 'No data arrived from /a.sf2 for 30 s',
+    });
+  });
 
-    expect(fetchMock).toHaveBeenCalledWith('/a.sf2', { signal: controller.signal });
+  it('fromUrl and load take stallTimeout; Infinity waits for ever (#1074)', async () => {
+    vi.useFakeTimers();
+    stubHangingFetch();
+    const errors: unknown[] = [];
+    SoundFontCache.fromUrl('/a.sf2', { stallTimeout: 200 }).catch((e: unknown) => errors.push(e));
+    new SoundFontCache().load('/b.sf2', { stallTimeout: 200 }).catch((e: unknown) => errors.push(e));
+    new SoundFontCache().load('/c.sf2', { stallTimeout: Infinity }).catch((e: unknown) => errors.push(e));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(errors).toHaveLength(2);
+    expect(errors.every((e) => (e as Error).name === 'TimeoutError')).toBe(true);
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+    expect(errors).toHaveLength(2);
+  });
+
+  it('load takes the signal in its options', async () => {
+    const seen = stubHangingFetch();
+    const controller = new AbortController();
+    const pending = new SoundFontCache().load('/a.sf2', { signal: controller.signal });
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(seen[0].aborted).toBe(true);
   });
 
   it('passes a provided context through to the constructor', async () => {
@@ -96,8 +160,8 @@ describe('SoundFontCache.fromUrl', () => {
       throw new Error('bad RIFF header');
     });
 
-    await expect(SoundFontCache.fromUrl('/corrupt.sf2')).rejects.toThrow(
-      'Failed to parse SoundFont /corrupt.sf2: bad RIFF header'
+    await expect(SoundFontCache.fromUrl('/corrupt.sf2?token=SECRET')).rejects.toThrow(
+      /^Failed to parse SoundFont \/corrupt\.sf2: bad RIFF header$/
     );
   });
 });
