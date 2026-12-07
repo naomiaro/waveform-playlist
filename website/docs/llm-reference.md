@@ -4470,6 +4470,11 @@ assertTimeLimit(value: number, label: string): void;      // throws unless a num
 timeoutError(message: string): Error;                     // an Error named 'TimeoutError'
 followSignal(signal: AbortSignal): { controller: AbortController; release(): void }; // a controller that follows signal
 isAbortSignal(value: unknown): value is AbortSignal;     // a duck test (aborted + addEventListener): a signal of another realm too
+refuseSignalAsOptions(options: unknown, entry: string, shape: string): void; // TypeError for a signal where options go
+// Every loader that takes { signal } in an options object (fetchArrayBuffer, fetchPeaksFile, the peaks loaders,
+// parseMidiUrl, loadMidiTracks, editor.loadMidi, SoundFontCache.load/fromUrl, fetchWamLibrary/Descriptor) rejects a
+// signal passed in the options' place: "[waveform-playlist] parseMidiUrl takes the signal in its options:
+// parseMidiUrl(url, { signal }), not parseMidiUrl(url, signal)", and so on. null options are options not given.
 
 // Whether a server answers range requests (206 → 'supported', 200 → 'unsupported', anything else 'unknown')
 type RangeSupport = 'supported' | 'unsupported' | 'unknown';

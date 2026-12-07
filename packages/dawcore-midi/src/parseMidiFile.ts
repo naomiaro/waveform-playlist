@@ -1,7 +1,7 @@
 import { Midi } from '@tonejs/midi';
 import {
   fetchArrayBuffer,
-  isAbortSignal,
+  refuseSignalAsOptions,
   type FetchArrayBufferOptions,
   type MidiNoteData,
 } from '@waveform-playlist/core';
@@ -201,13 +201,7 @@ export async function parseMidiUrl(
   url: string,
   options: ParseMidiUrlOptions = {}
 ): Promise<ParsedMidi> {
-  // A signal where the options go would otherwise be read as empty options.
-  if (isAbortSignal(options)) {
-    throw new TypeError(
-      '[waveform-playlist] parseMidiUrl takes the signal in its options: ' +
-        'parseMidiUrl(url, { signal }), not parseMidiUrl(url, signal)'
-    );
-  }
+  refuseSignalAsOptions(options, 'parseMidiUrl', 'parseMidiUrl(url, { signal })');
   const { signal, stallTimeout, ...parseOptions } = options ?? {};
   const buffer = await fetchArrayBuffer(url, { signal, stallTimeout });
   return parseMidiFile(buffer, parseOptions);

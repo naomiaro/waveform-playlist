@@ -8,6 +8,7 @@
 import WaveformData from 'waveform-data';
 import {
   fetchPeaksFile,
+  refuseSignalAsOptions,
   type FetchArrayBufferOptions,
   type PeakData,
   type Peaks,
@@ -28,6 +29,7 @@ export async function loadWaveformData(
   src: string,
   options: WaveformDataLoadOptions = {}
 ): Promise<WaveformData> {
+  refuseSignalAsOptions(options, 'loadWaveformData', 'loadWaveformData(src, { signal })');
   const data = await fetchPeaksFile(src, options);
   // waveform-data's own type for the JSON format; the shape is checked by create().
   return WaveformData.create(data as Parameters<typeof WaveformData.create>[0]);
@@ -84,6 +86,11 @@ export async function loadPeaksFromWaveformData(
   channelIndex: number = 0,
   options: WaveformDataLoadOptions = {}
 ): Promise<{ data: Int8Array | Int16Array; bits: 8 | 16; length: number; sampleRate: number }> {
+  refuseSignalAsOptions(
+    options,
+    'loadPeaksFromWaveformData',
+    'loadPeaksFromWaveformData(src, channelIndex, { signal })'
+  );
   const waveformData = await loadWaveformData(src, options);
   return waveformDataToPeaks(waveformData, channelIndex);
 }
@@ -106,6 +113,11 @@ export async function getWaveformDataMetadata(
   length: number;
   bits: 8 | 16;
 }> {
+  refuseSignalAsOptions(
+    options,
+    'getWaveformDataMetadata',
+    'getWaveformDataMetadata(src, { signal })'
+  );
   const waveformData = await loadWaveformData(src, options);
 
   return {

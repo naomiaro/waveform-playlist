@@ -781,6 +781,24 @@ describe('fetchWamLibrary — a fetchFn of the app', () => {
     await expect(fetchWamLibrary(MANIFEST_URL, { fetchFn })).rejects.toBe(stall);
   });
 
+  it.each([
+    ['an AbortSignal', () => new AbortController().signal],
+    ['an object shaped like a signal', () => ({ aborted: false, addEventListener() {} })],
+  ])("a signal in the options' place (%s) rejects with a TypeError", async (_name, signal) => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const error = await fetchWamLibrary(MANIFEST_URL, signal() as never).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(TypeError);
+      expect((error as Error).message).toContain(
+        'fetchWamLibrary(url, { signal }), not fetchWamLibrary(url, signal)'
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('null options are options not given', async () => {
     vi.stubGlobal(
       'fetch',

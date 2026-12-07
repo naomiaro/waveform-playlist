@@ -1,5 +1,6 @@
 import { fetchArrayBuffer, type FetchArrayBufferOptions } from './fetchArrayBuffer';
 import { sourceLabel } from './sourceLabel';
+import { refuseSignalAsOptions } from './utils/abort';
 
 /**
  * A pre-computed peaks file as fetched: the bytes of a binary `.dat`, or the
@@ -29,6 +30,7 @@ export async function fetchPeaksFile(
   src: string,
   options: FetchArrayBufferOptions = {}
 ): Promise<PeaksFileData> {
+  refuseSignalAsOptions(options, 'fetchPeaksFile', 'fetchPeaksFile(src, { signal })');
   const bytes = await fetchArrayBuffer(src, options);
   if (isBinaryPeaksFile(src)) return bytes;
   const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));

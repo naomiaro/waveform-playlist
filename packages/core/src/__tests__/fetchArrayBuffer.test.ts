@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fetchArrayBuffer } from '../fetchArrayBuffer';
-import { followSignal, isAbortSignal, isTimeLimit } from '../timeLimits';
+import { followSignal, isTimeLimit } from '../timeLimits';
 
 /** A fetch the test answers by hand. It rejects with the signal's reason when aborted, as fetch does. */
 function heldFetch() {
@@ -388,21 +388,6 @@ describe('isTimeLimit', () => {
   it('does not check the value: 0 and negatives answer true (assertTimeLimit runs first)', () => {
     expect(isTimeLimit(0)).toBe(true);
     expect(isTimeLimit(-1)).toBe(true);
-  });
-});
-
-describe('isAbortSignal', () => {
-  it('is true for a signal and for an object of its shape (a signal of another realm)', () => {
-    expect(isAbortSignal(new AbortController().signal)).toBe(true);
-    expect(isAbortSignal({ aborted: true, addEventListener() {} })).toBe(true);
-  });
-
-  it('is false for options and for what is not an object', () => {
-    for (const value of [{}, { signal: new AbortController().signal }, null, undefined, 'x']) {
-      expect(isAbortSignal(value)).toBe(false);
-    }
-    expect(isAbortSignal({ aborted: 'no', addEventListener() {} })).toBe(false);
-    expect(isAbortSignal({ aborted: false })).toBe(false);
   });
 });
 

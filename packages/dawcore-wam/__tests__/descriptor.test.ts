@@ -391,6 +391,29 @@ describe('fetchWamDescriptor — default fetch', () => {
     }
   );
 
+  it("a signal in the options' place rejects with a TypeError, not null", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      for (const signal of [
+        new AbortController().signal,
+        { aborted: false, addEventListener() {} },
+      ]) {
+        const error = await fetchWamDescriptor(
+          'https://plugins.example.com/effect/index.js',
+          signal as never
+        ).catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(TypeError);
+        expect((error as Error).message).toContain(
+          'fetchWamDescriptor(pluginUrl, { signal }), not fetchWamDescriptor(pluginUrl, signal)'
+        );
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('null options are options not given', async () => {
     vi.stubGlobal(
       'fetch',

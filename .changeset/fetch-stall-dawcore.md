@@ -6,6 +6,6 @@ Pre-computed peaks and MIDI files that stop arriving fail after 30 seconds witho
 
 - `<daw-clip peaks-src>`: the editor warns (naming the file without its query string, fragment or credentials, also for a sample rate that does not match), draws the clip from its audio, and fetches the file again the next time it is needed. Before, the request stayed pending for ever, and every clip with the same `peaks-src` waited on it (each was drawn from its audio meanwhile).
 - `<daw-player peaks-src>`: the player draws its scrubber without the peaks and fires `daw-ready`. Before, a request that stalled kept `daw-ready` from firing (one that failed already fired it).
-- `editor.loadMidi(url, { stallTimeout })` rejects with an `Error` named `'TimeoutError'` and adds no tracks; `stallTimeout` sets the time in milliseconds (`Infinity` for no limit). A `stallTimeout` that is not a number above 0 rejects, for a `File` too.
+- `editor.loadMidi(url, { stallTimeout })` rejects with an `Error` named `'TimeoutError'` and adds no tracks; `stallTimeout` sets the time in milliseconds (`Infinity` for no limit). A `stallTimeout` that is not a number above 0 rejects, for a `File` too. A signal passed where the options go, `loadMidi(url, signal)`, rejects with a `TypeError` that names the new shape.
 
 The editor needs `@waveform-playlist/core` 14.0.0-next.3 or later and `@dawcore/midi` 0.0.7-next.3 or later, which take the signal and the stall limit in `parseMidiUrl`'s options.

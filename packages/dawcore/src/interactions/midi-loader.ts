@@ -10,7 +10,7 @@
 import type { MidiLoadOptions, MidiLoadResult } from '@dawcore/midi';
 import type { EditorCallOptions, TrackConfig } from '../types';
 import type { Arrangement } from '@waveform-playlist/engine';
-import { assertTimeLimit } from '@waveform-playlist/core';
+import { assertTimeLimit, refuseSignalAsOptions } from '@waveform-playlist/core';
 import { installCommand } from '../utils/install-command';
 import { reasonOf } from './abort';
 
@@ -56,6 +56,7 @@ export async function loadMidiImpl(
   source: string | File,
   options: MidiLoadOptions = {}
 ): Promise<MidiLoadResult> {
+  refuseSignalAsOptions(options, 'loadMidi', 'loadMidi(source, { signal })');
   // Reject NaN / Infinity / negative startTime up front. Without this, every
   // clip silently inherits the bogus value and the timeline corrupts.
   const startTime = options.startTime ?? 0;

@@ -158,6 +158,24 @@ describe('SoundFontCache.fromUrl', () => {
     }
   );
 
+  it.each([
+    ['an AbortSignal', () => new AbortController().signal],
+    ['an object shaped like a signal', () => ({ aborted: false, addEventListener() {} })],
+  ])('fromUrl(url, signal) with %s rejects with a TypeError', async (_name, signal) => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const fromUrl = SoundFontCache.fromUrl as unknown as (
+      url: string,
+      s: unknown
+    ) => Promise<unknown>;
+    const error = await fromUrl('/a.sf2', signal()).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(TypeError);
+    expect((error as Error).message).toContain(
+      'SoundFontCache.fromUrl takes the signal in its options: fromUrl(url, { signal }), not fromUrl(url, signal)'
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('null options are options not given, in load and fromUrl', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okResponse()));
     const cache = new SoundFontCache();

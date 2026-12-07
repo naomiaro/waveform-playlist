@@ -405,3 +405,44 @@ describe('loadWaveformData and its siblings take a signal (#848, D7) and a stall
     );
   });
 });
+
+describe("the peaks loaders refuse a signal in the options' place, before fetching", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    [
+      'loadWaveformData',
+      (s: unknown) => loadWaveformData('/a.dat', s as never),
+      'loadWaveformData(src, { signal })',
+    ],
+    [
+      'loadPeaksFromWaveformData',
+      (s: unknown) => loadPeaksFromWaveformData('/a.dat', 0, s as never),
+      'loadPeaksFromWaveformData(src, channelIndex, { signal })',
+    ],
+    [
+      'getWaveformDataMetadata',
+      (s: unknown) => getWaveformDataMetadata('/a.dat', s as never),
+      'getWaveformDataMetadata(src, { signal })',
+    ],
+  ] as Array<[string, (signal: unknown) => Promise<unknown>, string]>)(
+    '%s',
+    async (name, call, shape) => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+      for (const signal of [
+        new AbortController().signal,
+        { aborted: false, addEventListener() {} },
+      ]) {
+        const error = await call(signal).catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(TypeError);
+        expect((error as Error).message).toContain(
+          name + ' takes the signal in its options: ' + shape
+        );
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  );
+});

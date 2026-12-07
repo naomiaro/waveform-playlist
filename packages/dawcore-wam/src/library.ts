@@ -1,4 +1,9 @@
-import { assertTimeLimit, fetchArrayBuffer, sourceLabel } from '@waveform-playlist/core';
+import {
+  assertTimeLimit,
+  fetchArrayBuffer,
+  refuseSignalAsOptions,
+  sourceLabel,
+} from '@waveform-playlist/core';
 
 const PREFIX = '[waveform-playlist] ';
 
@@ -153,6 +158,7 @@ export async function fetchWamLibrary(
   manifestUrl: string,
   options: FetchWamLibraryOptions = {}
 ): Promise<WamLibraryResult> {
+  refuseSignalAsOptions(options, 'fetchWamLibrary', 'fetchWamLibrary(url, { signal })');
   // `null` from plain JavaScript is options not given, as `undefined` is.
   const given = options ?? {};
   const { signal } = given;

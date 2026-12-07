@@ -3,6 +3,7 @@ import {
   type MidiNoteData,
   assertTimeLimit,
   createClipFromSeconds,
+  refuseSignalAsOptions,
   createTrack,
 } from '@waveform-playlist/core';
 import { parseMidiFile, parseMidiUrl, type ParsedMidi } from './parseMidiFile';
@@ -159,6 +160,7 @@ export async function loadMidiTracks(
   src: string | File | Blob,
   options: LoadMidiTracksOptions = {}
 ): Promise<ClipTrack[]> {
+  refuseSignalAsOptions(options, 'loadMidiTracks', 'loadMidiTracks(src, { signal })');
   // `null` from plain JavaScript is options not given, as `undefined` is.
   const given = options ?? {};
   assertPlacement(given);

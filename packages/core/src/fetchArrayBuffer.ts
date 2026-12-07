@@ -9,6 +9,7 @@
  */
 
 import { sourceLabel } from './sourceLabel';
+import { refuseSignalAsOptions } from './utils/abort';
 import {
   DEFAULT_STALL_TIMEOUT,
   assertTimeLimit,
@@ -129,6 +130,7 @@ export async function fetchArrayBuffer(
   url: string,
   options: FetchArrayBufferOptions = {}
 ): Promise<ArrayBuffer> {
+  refuseSignalAsOptions(options, 'fetchArrayBuffer', 'fetchArrayBuffer(url, { signal })');
   // `null` from plain JavaScript is options not given, as `undefined` is.
   const given = options ?? {};
   const stallTimeout = given.stallTimeout ?? DEFAULT_STALL_TIMEOUT;

@@ -144,6 +144,17 @@ describe('<daw-editor>.loadMidi', () => {
     }
   );
 
+  it("a signal in the options' place rejects with a TypeError, before parsing", async () => {
+    const error = await editor
+      .loadMidi('/midi/a.mid', new AbortController().signal as never)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(TypeError);
+    expect((error as Error).message).toContain(
+      'loadMidi(source, { signal }), not loadMidi(source, signal)'
+    );
+    expect(mockParseMidiUrl).not.toHaveBeenCalled();
+  });
+
   it('parses a File source via parseMidiFile', async () => {
     const buf = new ArrayBuffer(8);
     const file = {

@@ -1,6 +1,7 @@
 // WamManifestFetch is the package's shared structural fetch boundary
 // (a (url) => Promise of a structural Response view) — same injectable shape
 // as fetchWamLibrary, deliberately reused rather than redefined.
+import { refuseSignalAsOptions } from '@waveform-playlist/core';
 import { assertStallTimeout, callFetch, defaultFetch, type WamManifestFetch } from './library';
 
 /**
@@ -64,6 +65,7 @@ export async function fetchWamDescriptor(
   pluginUrl: string,
   options: FetchWamDescriptorOptions = {}
 ): Promise<WamDescriptorInfo | null> {
+  refuseSignalAsOptions(options, 'fetchWamDescriptor', 'fetchWamDescriptor(pluginUrl, { signal })');
   // `null` from plain JavaScript is options not given, as `undefined` is.
   const given = options ?? {};
   const { signal } = given;

@@ -277,6 +277,20 @@ describe('loadMidiTracks', () => {
       }
     );
 
+    it.each([
+      ['an AbortSignal', () => new AbortController().signal],
+      ['an object shaped like a signal', () => ({ aborted: false, addEventListener() {} })],
+    ])("a signal in the options' place (%s) rejects with a TypeError", async (_label, signal) => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+      const error: unknown = await loadMidiTracks('/song.mid', signal() as never).catch((e) => e);
+      expect(error).toBeInstanceOf(TypeError);
+      expect((error as Error).message).toContain(
+        'loadMidiTracks(src, { signal }), not loadMidiTracks(src, signal)'
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('null options are options not given', async () => {
       const tracks = await loadMidiTracks(midiBlob(), null as never);
       expect(tracks).toHaveLength(2);

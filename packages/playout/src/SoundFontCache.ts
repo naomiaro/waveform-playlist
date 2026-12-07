@@ -2,7 +2,7 @@ import { SoundFont2, GeneratorType } from 'soundfont2';
 import type { Generator, ZoneMap } from 'soundfont2';
 import {
   fetchArrayBuffer,
-  isAbortSignal,
+  refuseSignalAsOptions,
   sourceLabel,
   type FetchArrayBufferOptions,
 } from '@waveform-playlist/core';
@@ -231,6 +231,7 @@ export class SoundFontCache {
     url: string,
     options: { context?: BaseAudioContext } & FetchArrayBufferOptions = {}
   ): Promise<SoundFontCache> {
+    refuseSignalAsOptions(options, 'SoundFontCache.fromUrl', 'fromUrl(url, { signal })');
     // `null` from plain JavaScript is options not given, as `undefined` is.
     const { context, ...fetchOptions } = options ?? {};
     const cache = new SoundFontCache(context);
@@ -254,12 +255,7 @@ export class SoundFontCache {
    */
   async load(url: string, options: FetchArrayBufferOptions = {}): Promise<void> {
     // A plain-JS caller of the old load(url, signal) would otherwise lose its signal silently.
-    if (isAbortSignal(options)) {
-      throw new TypeError(
-        '[waveform-playlist] SoundFontCache.load takes the signal in its options: ' +
-          'load(url, { signal }), not load(url, signal)'
-      );
-    }
+    refuseSignalAsOptions(options, 'SoundFontCache.load', 'load(url, { signal })');
     const arrayBuffer = await fetchArrayBuffer(url, options);
     try {
       this.sf2 = new SoundFont2(new Uint8Array(arrayBuffer));
