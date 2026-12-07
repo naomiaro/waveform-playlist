@@ -85,6 +85,7 @@ interface AnnotationData {
 | Rule | Checked by the store |
 |------|----------------------|
 | Every `start` and `end` is a finite number (seconds); a `startTick` or `endTick` that is given is a finite number. | Yes: a `TypeError` (see [What the Store Refuses](#what-the-store-refuses)) |
+| Every `start` and `end` is from 0 to less than 2^22 seconds (4,194,304 s, about 48 days; core's `CLIP_TIME_LIMIT_SECONDS`, the limit of a clip's times), judged on the clip-time grid as a clip's times are (a time a hair below the limit that rounds to it is refused); a `startTick` or `endTick` that is given is 0 or more. | Yes: a `TypeError` |
 | No two annotations have the same `id`. | Yes: a `TypeError` |
 | The annotations are all tick-based (both `startTick` and `endTick` set) or all seconds-based. One tick alone is seconds-based. | Yes: a `TypeError` |
 | No annotation ends before it starts (a start equal to its end is allowed). | Yes: a `TypeError` |
@@ -119,7 +120,7 @@ function firstAnnotationProblem(list: readonly AnnotationData[]): string | null 
 }
 ```
 
-It checks the rules of a list (one kind, no annotation ending before it starts, no overlap), not the shape: times that are not numbers and two annotations with one id are the store's `TypeError` still.
+It checks the rules of a list (times in range, one kind, no annotation ending before it starts, no overlap), not the shape: times that are not numbers and two annotations with one id are the store's `TypeError` still.
 
 ## The Annotation Store
 
@@ -279,6 +280,7 @@ Every list the store is given (the initial list, `set`, what `update`'s function
 [waveform-playlist] Invalid annotations: annotation "f001" needs numeric start and end (got string and string). Parse text formats first, e.g. parseAeneas() from @waveform-playlist/annotations.
 [waveform-playlist] Invalid annotations: annotation "f001" has a startTick or endTick that is not a number.
 [waveform-playlist] Invalid annotations: two annotations have the id "3".
+[waveform-playlist] Invalid annotations: annotation "a" has a start of -1; an annotation's times must be from 0 to less than 4194304 seconds (2^22, about 48 days).
 [waveform-playlist] Invalid annotations: annotation "b" is seconds-based and "a" is tick-based; the annotations of a list are all tick-based (startTick and endTick) or all seconds-based.
 [waveform-playlist] Invalid annotations: annotation "b" ends before it starts (2–1.5).
 [waveform-playlist] Invalid annotations: annotations "a" (0–1.5) and "b" (1–2) overlap; annotations may touch but not overlap.
@@ -477,7 +479,7 @@ An action has a `title` and either a `text` or a `class` (the class names of an 
 
 #### Custom Rows
 
-Pass a function as the child to draw the rows yourself. It is called with `{ annotation, index, isActive, isPlaying, onClick, formatTime }`. `isActive`: the annotation is the selected one. `isPlaying`: the playhead is in it while playing (kept on pause). `onClick` plays the annotation. The list wraps what the function returns in a `<div>` that has `aria-current="true"` for the playing annotation. Define the function outside the component (or memoize it): one written inline is a new function on every render of your component and renders every row.
+Pass a function as the child to draw the rows yourself. It is called with `{ annotation, index, isActive, isPlaying, onClick, formatTime }`. `isActive`: the annotation is the selected one. `isPlaying`: the playhead is in it while playing (kept on pause). `onClick` plays the annotation. `formatTime` is the list's own formatter, core's `formatAnnotationTime`: `m:ss.mmm`, and `h:mm:ss.mmm` from an hour, with hours that keep counting (`1:02:05.250`). The list wraps what the function returns in a `<div>` that has `aria-current="true"` for the playing annotation. Define the function outside the component (or memoize it): one written inline is a new function on every render of your component and renders every row.
 
 ```tsx
 import type { RenderAnnotationItemProps } from '@waveform-playlist/core';

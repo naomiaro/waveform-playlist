@@ -1153,12 +1153,16 @@ function applyAnnotationBounds(
 
 /** The first rule an annotation breaks, with the annotation it breaks it against. */
 type AnnotationProblem =
+  | { rule: 'outOfRange'; annotation: AnnotationData; field: AnnotationTimeField }
   | { rule: 'endsBeforeStart'; annotation: AnnotationData }
   | { rule: 'mixed'; annotation: AnnotationData; other: AnnotationData }
   | { rule: 'overlap'; annotation: AnnotationData; other: AnnotationData };
 
+/** Which time of an annotation is out of range. */
+type AnnotationTimeField = 'start' | 'end' | 'startTick' | 'endTick';
+
 /** One `update` of `store`, unless the list `fn` returns breaks a rule of a
- *  list (one kind, none ending before it starts, no overlap): then nothing
+ *  list (times in range, one kind, none ending before it starts, no overlap): then nothing
  *  changes and the rule broken is returned; else null. A list of the wrong
  *  shape (not an array, a time that is not a number, two annotations with one
  *  id) still throws, checked before the rules, as a throw from `beforeChange` does. The editors' own
@@ -1178,7 +1182,9 @@ function compareAnnotationOrder(
   b: Pick<AnnotationData, 'start' | 'end' | 'startTick' | 'endTick'>
 ): number;
 /** The rule `candidate` would break if added to `held` (a list that follows
- *  the rules), or null. Mixed is reported before an overlap. */
+ *  the rules), or null. A time out of range is reported first (a value that
+ *  is not a finite number is left to the store's shape check), and mixed
+ *  before an overlap. */
 function annotationEntryProblem(
   held: readonly AnnotationData[],
   candidate: AnnotationData
@@ -1186,6 +1192,15 @@ function annotationEntryProblem(
 /** The sentence for a problem: which annotations, their times, and the rule
  *  (`annotations "a" (0–1.5) and "b" (1–2) overlap; annotations may touch but not overlap.`). */
 function annotationProblemMessage(problem: AnnotationProblem): string;
+/** True for a time an annotation may have: a finite number of seconds from 0
+ *  to less than CLIP_TIME_LIMIT_SECONDS (2^22), judged on the clip-time grid
+ *  as a clip's times are. */
+function isAnnotationTime(seconds: unknown): seconds is number;
+/** The time both annotation lists print, and the `formatTime` a custom row
+ *  gets: `m:ss.mmm`, `h:mm:ss.mmm` from an hour with hours that keep counting
+ *  (`formatRulerTime(seconds, 3)`). A negative, NaN or infinite time is
+ *  `0:00.000`. */
+function formatAnnotationTime(seconds: number): string;
 /** The id of an annotation whose times (start, end, startTick, endTick)
  *  differ between the lists while it is tick-based in either, matched by id
  *  (an addition or removal is not a change), or null. The React editor
@@ -1236,7 +1251,7 @@ function useCreateAnnotationStore(
 function useStoredAnnotations(store: AnnotationStore): readonly AnnotationData[];
 ```
 
-- Validation, in every build: the initial list, `set`, `update`'s result and `beforeChange`'s result, each put in time order first. Every annotation needs finite numeric `start` and `end` (and finite ticks, when given); ids are unique; the list is all tick-based (both ticks) or all seconds-based; no annotation ends before it starts (equal is allowed); no two overlap (touching is fine). A tick-based list is judged on its ticks, a seconds-based one on the clip-time grid (an end of `0.1 + 0.2` touches a start of `0.3`). Otherwise a `TypeError` (`[waveform-playlist] Invalid annotations: ` and `annotation "<id>" needs numeric start and end (got <type> and <type>). …`, `two annotations have the id "<id>".`, `annotation "<id>" has a startTick or endTick that is not a number.`, or the sentence of `annotationProblemMessage`) and the store keeps its value.
+- Validation, in every build: the initial list, `set`, `update`'s result and `beforeChange`'s result, each put in time order first. Every annotation needs finite numeric `start` and `end` (and finite ticks, when given), each time from 0 to less than 2^22 s on the clip-time grid (`isAnnotationTime`) and each given tick 0 or more; ids are unique; the list is all tick-based (both ticks) or all seconds-based; no annotation ends before it starts (equal is allowed); no two overlap (touching is fine). A tick-based list is judged on its ticks, a seconds-based one on the clip-time grid (an end of `0.1 + 0.2` touches a start of `0.3`). Otherwise a `TypeError` (`[waveform-playlist] Invalid annotations: ` and `annotation "<id>" needs numeric start and end (got <type> and <type>). …`, `two annotations have the id "<id>".`, `annotation "<id>" has a startTick or endTick that is not a number.`, or the sentence of `annotationProblemMessage`) and the store keeps its value.
 - The library's own edits that would break a rule (Escape or a preview release after the app added an annotation where the drag's bounds go, a drag move after the app moved the dragged annotation, a boundary key, an `AnnotationList` action button) change nothing and warn, every build, once per drag: `[waveform-playlist] <annotationProblemMessage> The change is refused.` A drag move is computed over the current list. A carried neighbour the app moves during a drag is left where the app put it. The React editor edits seconds only: on a tick-based annotation the drag, the boundary keys and an action that changes its times are refused with `[waveform-playlist] annotation "<id>" is tick-based: the React editor edits seconds-based annotations only. The change is refused.` (text and id edits are not).
 - In a development build (`process.env.NODE_ENV` is not `'production'`, unset included; with no `process` at all nothing is frozen) the list, each annotation and its `lines` are frozen, including the objects passed in: an array write (`annotations.sort()`) throws in any code, a field assignment throws in strict code (every module). Copy first: `[...list].sort(…)`.
 - Subscribers are told synchronously after a change; one that throws is warned about and the others are still told.
@@ -3361,6 +3376,7 @@ interface RenderAnnotationItemProps {
   /** The playhead is in the annotation while playing (kept on pause). */
   isPlaying: boolean;
   onClick: () => void;
+  /** The list's own formatter, `formatAnnotationTime`: `m:ss.mmm`, `h:mm:ss.mmm` from an hour. */
   formatTime: (seconds: number) => string;
 }
 // WaveformSelection: no props. Either provider.

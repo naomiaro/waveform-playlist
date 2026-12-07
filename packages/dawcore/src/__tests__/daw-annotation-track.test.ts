@@ -586,6 +586,22 @@ describe('<daw-annotation-track>: page sets on live annotations are judged toget
     ]);
   });
 
+  it('a declared annotation with a time at the clip-time limit does not enter (#1141)', async () => {
+    const other = make(
+      '<daw-annotation id="x" start="0" end="1">X</daw-annotation>' +
+        '<daw-annotation id="y" start="2" end="4194304">Y</daw-annotation>'
+    );
+    await flush();
+    await flush(); // the end-of-task judgement, a task after the observer's flush
+    expect(other.annotations.map((a) => a.id)).toEqual(['x']);
+    expect(warn.mock.calls.map((x: unknown[]) => String(x[0]))).toEqual([
+      expect.stringMatching(
+        /daw-annotation "y".*has an end of 4194304; an annotation's times must be from 0/
+      ),
+    ]);
+    other.remove();
+  });
+
   it('an end at or past the clip-time limit is refused, as an overlap is (#1141)', async () => {
     const [, , c] = els();
     c.end = 2 ** 22;

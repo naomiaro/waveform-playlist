@@ -1,0 +1,5 @@
+---
+'@waveform-playlist/core': major
+---
+
+The annotation store refuses a time out of range (#1141): an annotation's `start` and `end` are from 0 to less than 2^22 seconds (`CLIP_TIME_LIMIT_SECONDS`, the limit of a clip's times), judged on the clip-time grid, and a `startTick` or `endTick` that is given is 0 or more. A list with a time outside that throws a `TypeError` from the initial list, `set`, `update` and `beforeChange`'s result (`[waveform-playlist] Invalid annotations: annotation "a" has a start of -1; an annotation's times must be from 0 to less than 4194304 seconds (2^22, about 48 days).`); before, the store took it. `AnnotationProblem` has a new value, `{ rule: 'outOfRange', annotation, field }`, returned by `updateAnnotationsIfValid` and `annotationEntryProblem` (a time that is not a finite number is still the shape check's `TypeError`). New exports: `isAnnotationTime(seconds)`, the rule for one time; `AnnotationTimeField`; and `formatAnnotationTime(seconds)`, the time both annotation lists print (`m:ss.mmm`, `h:mm:ss.mmm` from an hour; `formatRulerTime(seconds, 3)`).

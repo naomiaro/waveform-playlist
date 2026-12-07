@@ -1017,6 +1017,57 @@ const { entries } = await fetchWamLibrary(url, {
 });
 ```
 
+### An annotation time at 2^22 seconds or past it is refused (#1141)
+
+An annotation's `start` and `end` must be less than 2^22 seconds (4,194,304 s, about 48 days; `@waveform-playlist/core`'s `CLIP_TIME_LIMIT_SECONDS`), the limit of a clip's times, judged on the clip-time grid. A declared `<daw-annotation>` with a time there or past it does not enter, with one warning, as one that overlaps another; a page set of such a time is refused at the end of the task with a warning, as one that makes an overlap is:
+
+```text
+[dawcore] daw-annotation "c": annotation "c" has an end of 4194304; an annotation's times must be from 0 to less than 4194304 seconds (2^22, about 48 days). The change is refused.
+```
+
+Before, the track took such a time. A negative `start` or `end` was refused already, by the attribute (`<daw-annotation> start "-1" is invalid — ignored`). The annotation store refuses both now, so a list given to the store directly with a negative time throws. In an editor, a tick-based annotation whose ticks give a time at the limit or past it at the editor's tempo keeps the seconds it had, with the warning `[dawcore] daw-annotation "<id>": tick-to-seconds gave <value> — seconds left as they are`, as a result that is not a finite number or is negative did before; the other annotations of the track still get theirs. Before, such a time was written to the list.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "<daw-annotation |\.(start|end) = " .
+```
+
+It finds markup and page sets of annotation times; look for a time computed from data that can reach 48 days.
+
+**Replace with:** a time below the limit, checked where it comes from with core's `isAnnotationTime`:
+
+```js
+// Before
+annEl.end = loaded.end;
+
+// After
+import { isAnnotationTime } from '@waveform-playlist/core';
+if (isAnnotationTime(loaded.end)) annEl.end = loaded.end;
+```
+
+### `<daw-annotation-list>` prints `h:mm:ss.mmm` from an hour (#1141)
+
+The list's times are `@waveform-playlist/core`'s `formatAnnotationTime`, the React annotation list's formatter too: `m:ss.mmm` below an hour, as before, and `h:mm:ss.mmm` from an hour, with hours that keep counting: `3725.25` is `1:02:05.250` (it was `62:05.250`). The milliseconds are rounded from the time in seconds, so a time written with exactly half a millisecond in decimal can round the other way: `1.0085` is `0:01.009` (it was `0:01.008`). `time-display="bars"` is unchanged.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "annotation-row-times|daw-annotation-list" .
+```
+
+It finds styles and tests that read the list's times; check each for a time of an hour or more.
+
+**Replace with:** the new text, where a test expects the old one:
+
+```js
+// Before
+expect(row.textContent).toContain('62:05.250');
+
+// After
+expect(row.textContent).toContain('1:02:05.250');
+```
+
 ### From 0.0.38 to 0.0.39
 
 The changes between 0.0.38 and 0.0.39. Do the renames of the first entry before the others (the rest of this part uses the new names), then install the new peers.

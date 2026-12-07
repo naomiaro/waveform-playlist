@@ -84,5 +84,6 @@ export interface RenderAnnotationItemProps {
   /** The playhead is in the annotation while playing (kept on pause). */
   isPlaying: boolean;
   onClick: () => void;
+  /** The list's own formatter, `formatAnnotationTime`: `m:ss.mmm`, `h:mm:ss.mmm` from an hour. */
   formatTime: (seconds: number) => string;
 }
