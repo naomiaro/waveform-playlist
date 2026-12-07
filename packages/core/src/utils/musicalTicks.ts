@@ -116,7 +116,7 @@ export interface MusicalTickData {
 
 /** Parameters for computeMusicalTicks(). */
 export interface MusicalTickParams {
-  meterEntries: MeterEntry[];
+  meterEntries: readonly MeterEntry[];
   /** Ticks per pixel (zoom level — lower value = more zoomed in). */
   ticksPerPixel: number;
   /** First visible pixel (inclusive). */
@@ -339,7 +339,7 @@ export function computeMusicalTicks(params: MusicalTickParams): MusicalTickData 
  */
 export function ticksToBarBeat(
   tick: number,
-  meterEntries: MeterEntry[],
+  meterEntries: readonly MeterEntry[],
   ppqn: number
 ): { bar: number; beat: number } {
   if (ppqn <= 0) return { bar: 1, beat: 1 };
@@ -403,7 +403,7 @@ export function ticksToBarBeat(
 export function snapTickToGrid(
   tick: number,
   snapTo: SnapTo,
-  meterEntries: MeterEntry[],
+  meterEntries: readonly MeterEntry[],
   ppqn = 960
 ): number {
   if (snapTo === 'off') return tick;

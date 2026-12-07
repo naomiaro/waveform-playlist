@@ -230,7 +230,7 @@ A metronome walks the beat grid by stepping through ticks in `ticksPerBeat` incr
 
 ### Bar Boundary Alignment
 
-When a time signature changes mid-song, the new meter must start on a bar boundary of the previous meter. Otherwise, bar numbers become fractional and the beat grid is ambiguous. The MeterMap enforces this by snapping meter change positions to the nearest bar boundary.
+When a time signature changes mid-song, the new meter must start on a bar boundary of the previous meter. Otherwise, bar numbers become fractional and the beat grid is ambiguous. The MeterMap enforces this by refusing a meter change that is not on a bar line: `setMeter` throws and changes nothing. A change made before later ones keeps each later one at its bar number, so they stay on bar lines too.
 
 ## The Scheduling Loop
 

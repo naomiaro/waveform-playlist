@@ -30,11 +30,15 @@ The beats timescale adapts its ticks to the zoom: subdivisions down to 1/32 of a
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `bpm` | `number` | — | Beats per minute |
-| `timeSignature` | `[number, number]` | — | Time signature as `[beats, noteValue]`, e.g., `[4, 4]` |
+| `bpm` | `number` | — | Beats per minute: a finite number above 0 |
+| `timeSignature` | `[number, number]` | — | Time signature as `[beats, noteValue]`, e.g., `[4, 4]`: see [Time Signatures](#time-signatures) for the values it takes |
 | `scaleMode` | `'beats' \| 'temporal'` | `'beats'` | Which timescale is drawn. In `'temporal'` mode the tempo stays available, so a musical snap value still snaps to beats |
 
 The provider holds the tempo and the meter, not the snap: the snap value is `ClipInteractionProvider`'s `snap` (below).
+
+A `bpm` or `timeSignature` the rules refuse (`0`, `NaN`, `[4, 0]`, `[1.5, 4]`) is **no tempo**: the beats timescale draws no ticks, a musical snap value (`'beat'`, `'1/16'` …) and `'smart'` in beats mode do not snap, and a development warning says which prop. Time snap values and `'smart'` in temporal mode still snap. The provider keeps no copy of an earlier valid value: what you pass is what it has.
+
+`useBeatsAndBars()` reads the provider (`null` without one): `bpm`, `timeSignature` and `scaleMode` as passed, the derived `ticksPerBeat` and `ticksPerBar`, and `hasTempo`, `false` for no tempo. A timescale or grid of your own checks `hasTempo` before it draws beats.
 
 ## Snap-to-Grid
 
@@ -119,7 +123,7 @@ Millisecond-based modular arithmetic breaks with non-integer beat durations. For
 
 ## Time Signatures
 
-Supported time signatures include any `[beats, noteValue]` combination:
+A time signature takes a whole number of beats from 1 to 32 over a note value that is a power of 2 up to 32 (`1`, `2`, `4`, `8`, `16`, `32`), the rule of `@waveform-playlist/core`'s `meterProblem`, which `<daw-editor>` and `@dawcore/transport` use too. Some examples:
 
 | Signature | Beats per bar | Note value | Ticks per bar |
 |-----------|---------------|------------|---------------|
@@ -144,7 +148,8 @@ const [timeSig, setTimeSig] = useState<[number, number]>([4, 4]);
     value={bpm}
     onChange={(e) => setBpm(Number(e.target.value))}
   />
-  {/* Waveforms stretch/compress as BPM changes */}
+  {/* The bar and beat lines move as the BPM changes; the waveforms stay where they are.
+      An empty input gives 0, which is no tempo until a valid BPM is typed. */}
 </BeatsAndBarsProvider>
 ```
 

@@ -1889,8 +1889,9 @@ import type { SnapTo } from '@waveform-playlist/core';
  * musical values, its scale mode for `'smart'`); a function is returned as it
  * is. `undefined` is no snap: `'off'`, `null`, `undefined`, a value that is not
  * a `SnapTo` (with a development warning), a musical value without a
- * `BeatsAndBarsProvider` above the caller (with a development warning), and
- * `'smart'` where the ruler drawn has no step. The function changes only when one of its inputs
+ * `BeatsAndBarsProvider` above the caller (with a development warning), a
+ * musical value or `'smart'` in beats mode under a provider with no tempo
+ * (`hasTempo` false), and `'smart'` where the ruler drawn has no step. The function changes only when one of its inputs
  * does. Works under either provider; throws outside one.
  */
 function useSnapFunction(
@@ -2050,7 +2051,7 @@ interface EditorEngineOptions {
   attachDecodeContext?: boolean; // Default: true: an engine with an adapter gives its arrangement adapter.audioContext to decode with, and takes it away in dispose().
                                 // false: the host calls attachDecodeContext() itself. An engine without an adapter attaches nothing
   bpm?: number;                 // Default: 120. Throws unless a positive finite number; null takes the default
-  ppqn?: number;                // Used when there is no adapter, or its ppqn is not a whole number >= 1 (default 960); a given invalid one is ignored with a warning, null without one
+  ppqn?: number;                // Used when there is no adapter, or its ppqn is not a whole number from 1 to 2^53 - 1 (default 960); a given invalid one is ignored with a warning, null without one
 }
 
 function createArrangement(options?: CreateArrangementOptions): Arrangement;
@@ -3539,7 +3540,7 @@ interface ClipInteractionProviderProps {
 }
 ```
 
-Declarative wrapper that encapsulates all clip drag/move/trim/snap/collision setup. Replaces manual `DragDropProvider` + `useClipDragHandlers` + `useDragSensors` + modifier configuration. Every clip below it (drawn by `WaveformTracks`, so under `Waveform`, `WaveformEditor` or your own `WaveformRoot`) can be dragged and trimmed: the provider renders `ClipInteractionOptions` (next), which is the only source of that; `Waveform` has no `interactiveClips` or `touchOptimized` prop. `snap` is a value of core's `SnapTo`, or a function. `'off'`: no snap. `'smart'`: the smallest step the ruler on screen draws at the zoom (the time ruler's `minorMinor` of core's `timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)`, never under one sample; under a `BeatsAndBarsProvider` in beats mode, the beats ruler's `stepBeats` of `beatRulerSteps`); no snap at a zoom where the ruler draws no step. A musical value (`'bar'`, `'beat'`, `'1/2'` … `'1/128'`, `'1/2T'` … `'1/64T'`) snaps to the beats grid of the `BeatsAndBarsProvider` above, in either of its scale modes; without one it does not snap, with a development warning. A time value (`'second'`, `'decisecond'`, `'centisecond'`, `'millisecond'`) snaps to that step whatever the ruler shows; `'sample'` rounds to the nearest whole sample. A value that is not a `SnapTo` (a leftover boolean from plain JavaScript) does not snap, with a development warning. A function is your own snap, for moves and trims alike: it receives an absolute timeline position in samples (of the view's sample rate) and returns the snapped position. Keep its identity stable (`useMemo`, `useCallback`): the drag modifiers are rebuilt when it changes. The provider builds its snap with `useSnapFunction(snap)`, which a drag setup of your own can call too.
+Declarative wrapper that encapsulates all clip drag/move/trim/snap/collision setup. Replaces manual `DragDropProvider` + `useClipDragHandlers` + `useDragSensors` + modifier configuration. Every clip below it (drawn by `WaveformTracks`, so under `Waveform`, `WaveformEditor` or your own `WaveformRoot`) can be dragged and trimmed: the provider renders `ClipInteractionOptions` (next), which is the only source of that; `Waveform` has no `interactiveClips` or `touchOptimized` prop. `snap` is a value of core's `SnapTo`, or a function. `'off'`: no snap. `'smart'`: the smallest step the ruler on screen draws at the zoom (the time ruler's `minorMinor` of core's `timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)`, never under one sample; under a `BeatsAndBarsProvider` in beats mode, the beats ruler's `stepBeats` of `beatRulerSteps`); no snap at a zoom where the ruler draws no step. A musical value (`'bar'`, `'beat'`, `'1/2'` … `'1/128'`, `'1/2T'` … `'1/64T'`) snaps to the beats grid of the `BeatsAndBarsProvider` above, in either of its scale modes; without one it does not snap, with a development warning, and under one with no tempo (`hasTempo` false) it does not snap either. A time value (`'second'`, `'decisecond'`, `'centisecond'`, `'millisecond'`) snaps to that step whatever the ruler shows; `'sample'` rounds to the nearest whole sample. A value that is not a `SnapTo` (a leftover boolean from plain JavaScript) does not snap, with a development warning. A function is your own snap, for moves and trims alike: it receives an absolute timeline position in samples (of the view's sample rate) and returns the snapped position. Keep its identity stable (`useMemo`, `useCallback`): the drag modifiers are rebuilt when it changes. The provider builds its snap with `useSnapFunction(snap)`, which a drag setup of your own can call too.
 
 ```typescript
 import type { SnapFunction } from '@waveform-playlist/browser';
@@ -3633,8 +3634,8 @@ function Editor() {
 type ScaleMode = 'beats' | 'temporal';
 
 interface BeatsAndBarsProviderProps {
-  bpm: number;
-  timeSignature: [number, number];     // [numerator, denominator]
+  bpm: number;                         // A finite number above 0 (core's isValidTempo)
+  timeSignature: [number, number];     // [numerator, denominator] (core's meterProblem at PPQN 192)
   /** Which timescale to render. Defaults to `'beats'`. `'temporal'` draws
    *  minutes:seconds; the tempo stays available, so a musical snap value
    *  (`ClipInteractionProvider`'s `snap`) still snaps to beats. */
@@ -3648,10 +3649,15 @@ interface BeatsAndBarsContextValue {
   scaleMode: ScaleMode;
   ticksPerBeat: number;                // Derived from timeSignature + PPQN
   ticksPerBar: number;                 // Derived from timeSignature + PPQN
+  /** Whether `bpm` and `timeSignature` pass core's rules. False is no tempo:
+   *  the beats ruler draws no ticks, a musical snap value (and `'smart'` in
+   *  beats mode) does not snap, and the provider warns in development. `bpm`
+   *  and `timeSignature` are still the values passed. */
+  hasTempo: boolean;
 }
 ```
 
-Optional context — `useBeatsAndBars()` returns `null` when no provider is present. When present, `SmartScale` renders beats & bars ticks instead of temporal ticks (only when `scaleMode` is `'beats'`). The provider holds the tempo and the meter, not the snap: the snap value is `ClipInteractionProvider`'s `snap`, and a musical value snaps through this tempo in either `scaleMode`.
+Optional context — `useBeatsAndBars()` returns `null` when no provider is present. When present, `SmartScale` renders beats & bars ticks instead of temporal ticks (only when `scaleMode` is `'beats'`, and none when `hasTempo` is false). The provider holds the tempo and the meter, not the snap: the snap value is `ClipInteractionProvider`'s `snap`, and a musical value snaps through this tempo in either `scaleMode`.
 
 ### Timescale (`SmartScale`, `TimeScale`)
 
@@ -4125,7 +4131,7 @@ interface MusicalTickData {
 
 /** Parameters for computeMusicalTicks(). */
 interface MusicalTickParams {
-  meterEntries: MeterEntry[];
+  meterEntries: readonly MeterEntry[];
   /** Ticks per pixel (zoom level — lower value = more zoomed in). */
   ticksPerPixel: number;
   /** First visible pixel (inclusive). */
@@ -4222,6 +4228,27 @@ const SNAP_TO_VALUES: readonly SnapTo[]; // 'off', 'smart', 'bar', 'beat', '1/2'
 /** True when `value` is one of the `SnapTo` strings. */
 function isSnapTo(value: unknown): value is SnapTo;
 
+/** True for a tempo that can be played: a finite number of beats per minute above 0. */
+function isValidTempo(bpm: unknown): bpm is number;
+
+/**
+ * Why `numerator`/`denominator` is not a meter at `ppqn` ticks per quarter
+ * note, or `null` when it is one: a whole numerator from 1 to 32 over a power
+ * of 2 up to 32, whose beat (`ppqn * 4 / denominator`) is a whole number of
+ * ticks. A `ppqn` that is not a whole number from 1 to 2^53 - 1 is a problem too.
+ * The rule of both editors and of `@dawcore/transport`.
+ */
+function meterProblem(numerator: unknown, denominator: unknown, ppqn: number): string | null;
+
+/**
+ * Why `entries` is not a list of meter changes at `ppqn`, or `null` when it is
+ * one: at least one entry, each a valid meter at a whole tick (0 to 2^53 - 1),
+ * the first at tick 0, ticks strictly increasing, and each later entry on a
+ * bar line of the entry before
+ * it. Nothing is sorted or moved: a list that needs either is refused.
+ */
+function meterEntriesProblem(entries: unknown, ppqn: number): string | null;
+
 /** True for a value of the time list: `'second'` … `'millisecond'`, `'sample'`. */
 function isTimeSnap(value: SnapTo): boolean;
 
@@ -4280,7 +4307,7 @@ function snapSampleToBeats(
     snapTo: SnapTo;
     bpm: number;
     sampleRate: number;
-    meterEntries: MeterEntry[];
+    meterEntries: readonly MeterEntry[];
     ppqn?: number;
   }
 ): number;

@@ -20,7 +20,7 @@ export interface SnapHost {
   /** The beats ruler's zoom, for `'smart'` in beats mode. */
   readonly ticksPerPixel: number;
   readonly ppqn: number;
-  readonly _meterEntries: MeterEntry[];
+  readonly _meterEntries: readonly MeterEntry[];
   _secondsToTicks(seconds: number): number;
   _ticksToSeconds(ticks: number): number;
 }

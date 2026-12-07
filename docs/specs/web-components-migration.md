@@ -330,7 +330,7 @@ Spectrogram is a render mode on `<daw-track>` (the `render-mode` attribute) and 
 
 ### `<daw-editor>` API
 
-**Adapter (required):** `<daw-editor>` does not create an AudioContext or a default adapter. Set `editor.adapter` to a `PlayoutAdapter` before use — `NativePlayoutAdapter` (from `@dawcore/transport`) or `TonePlayoutAdapter` (Tone.js backend). The adapter owns the `AudioContext` and exposes a required `ppqn`; the engine aligns its tick resolution to `adapter.ppqn` on construction (#378); an `adapter.ppqn` that is not a whole number of 1 or more is ignored with a warning, and the editor and its engine keep the editor's `ppqn` (#985).
+**Adapter (required):** `<daw-editor>` does not create an AudioContext or a default adapter. Set `editor.adapter` to a `PlayoutAdapter` before use — `NativePlayoutAdapter` (from `@dawcore/transport`) or `TonePlayoutAdapter` (Tone.js backend). The adapter owns the `AudioContext` and exposes a required `ppqn`; the engine aligns its tick resolution to `adapter.ppqn` on construction (#378); an `adapter.ppqn` that is not a whole number from 1 to 2^53 - 1 is ignored with a warning, and the editor and its engine keep the editor's `ppqn` (#985).
 
 **Attributes** (read by the editor; none reflects: a property set from code writes no attribute):
 
@@ -354,7 +354,7 @@ scale-mode           String    temporal 'temporal' | 'beats': minutes:seconds or
 ticks-per-pixel      Number    24       Zoom level in beats mode
 snap-to              String    off      Snap value of every snap site, in both scale modes (the SnapTo union, see Snap Subdivisions)
 bpm                  Number    120      Tempo; display/grid only while both tick callbacks are set (#407)
-ppqn                 Number    960      Ticks per quarter note; replaced by a valid adapter.ppqn when the engine is built
+ppqn                 Number    960      Ticks per quarter note; a ppqn the meter cannot use is ignored with a warning; replaced by a valid adapter.ppqn when the engine is built (the meter gives way: a meterEntries list it cannot use is cleared, a timeSignature becomes 4/4)
 eager-resume         String    —        Resume the AudioContext on the first pointerdown/keydown: bare attribute = on the editor, "document", or a CSS selector
 ```
 
@@ -384,7 +384,7 @@ editor.spectrogramConfig: SpectrogramConfig | null  // Global spectrogram defaul
 editor.spectrogramColorMap: ColorMapValue | null    // Colour map of every spectrogram track: a preset name or an array of [r, g, b, a?] entries
 editor.timeFormat: TimeDisplayFormat // Live time display format; a set fires daw-time-format-change and never writes the attribute
 editor.trackReordering: boolean      // The track-reordering attribute's property; turning it off cancels a reorder drag
-editor.meterEntries?: MeterEntry[]   // A meter map for the ruler and grid; when not set, one entry from timeSignature
+editor.meterEntries?: readonly MeterEntry[] // A meter map for the ruler and grid (from tick 0, increasing, each on a bar line of the one before: core's meterEntriesProblem; anything else ignored with a warning); when not set, one entry from timeSignature
 editor.secondsToTicks / ticksToSeconds  // Optional tempo-map callbacks; with BOTH set the tempo is variable and bpm is display-only (#407)
 editor.canUndo: boolean              // Has undo history
 editor.canRedo: boolean              // Has redo history
@@ -437,7 +437,8 @@ editor.bpm = 140                                       // Display/grid tempo. Fo
                                                        // transport ONLY when no tick callbacks are set;
                                                        // with consumer tick callbacks the external tempo
                                                        // map is authoritative and bpm is display-only (#407)
-editor.timeSignature = [3, 4]                          // Property setter ([numerator, denominator])
+editor.timeSignature = [3, 4]                          // Property setter ([numerator, denominator]; core's meterProblem,
+                                                       // anything else ignored with a warning; null sets 4/4)
 editor.snapTo = 'beat'                                 // Property setter (full SnapTo union — see Snap Subdivisions)
 editor.scaleMode = 'beats'                             // Property setter ('beats' | 'temporal')
 editor.setLoopEnabled(enabled: boolean): void          // Toggle loop playback — not implemented (#461)

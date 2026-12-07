@@ -1,3 +1,4 @@
+import { isValidTempo } from '@waveform-playlist/core';
 import type { Tick, TempoEntry, TempoInterpolation } from '../types';
 
 const CURVE_EPSILON = 1e-15;
@@ -146,8 +147,10 @@ export class TempoMap {
     init: number | readonly TempoEntry[] = 120,
     token?: TempoMapInternalToken
   ) {
-    if (!Number.isInteger(ppqn) || ppqn <= 0) {
-      throw new Error('[waveform-playlist] TempoMap: ppqn must be a positive integer, got ' + ppqn);
+    if (!Number.isSafeInteger(ppqn) || ppqn < 1) {
+      throw new Error(
+        '[waveform-playlist] TempoMap: ppqn must be a whole number from 1 to 2^53 - 1, got ' + ppqn
+      );
     }
     this._ppqn = ppqn;
     if (typeof init === 'number') {
@@ -169,7 +172,7 @@ export class TempoMap {
    *  cache (Infinity, or non-monotonic values that break the binary search
    *  in secondsToTicks) — reject it at the boundary instead. */
   private static _validateBpm(bpm: number): void {
-    if (!Number.isFinite(bpm) || bpm <= 0) {
+    if (!isValidTempo(bpm)) {
       throw new Error(
         '[waveform-playlist] TempoMap: bpm must be a finite positive number, got ' + bpm
       );

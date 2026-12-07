@@ -363,11 +363,11 @@ describe('a live element: a refused value reaches nothing', () => {
     expect(engine.getState().ppqn).toBe(480);
     expect(invalidWarnings(warn)).toHaveLength(0);
     expect(warn.mock.calls.map((c) => String(c[0]))).toContain(
-      "[dawcore] the adapter's ppqn undefined is not a whole number of 1 or more; <daw-editor> keeps 480"
+      "[dawcore] the adapter's ppqn undefined is not a whole number from 1 to 2^53 - 1; <daw-editor> keeps 480"
     );
   });
 
-  it.each([0, 480.5])(
+  it.each([0, 480.5, 2 ** 53])(
     'an adapter with an invalid ppqn (%s) keeps the page ppqn on both editor and engine (#985)',
     async (badPpqn) => {
       const warn = silence();
@@ -387,7 +387,7 @@ describe('a live element: a refused value reaches nothing', () => {
       expect(engine.getState().ppqn).toBe(480);
       expect(invalidWarnings(warn)).toHaveLength(0);
       expect(warn.mock.calls.map((c) => String(c[0]))).toContain(
-        `[dawcore] the adapter's ppqn ${badPpqn} is not a whole number of 1 or more; <daw-editor> keeps 480`
+        `[dawcore] the adapter's ppqn ${badPpqn} is not a whole number from 1 to 2^53 - 1; <daw-editor> keeps 480`
       );
     }
   );

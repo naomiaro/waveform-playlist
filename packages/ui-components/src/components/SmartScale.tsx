@@ -107,6 +107,8 @@ export const SmartScale: FunctionComponent<SmartScaleProps> = ({
   const bpm = beats?.bpm ?? 0;
   const numerator = beats?.timeSignature[0] ?? 0;
   const denominator = beats?.timeSignature[1] ?? 0;
+  // A beats ruler without a tempo (a bpm or meter that breaks core's rules) draws no ticks.
+  const hasTempo = beats?.hasTempo ?? false;
 
   // The ticks of one chunk, from core, for the chunk's pixels only. The
   // function's identity is TimeScale's cue to redraw, so it changes with the
@@ -121,6 +123,7 @@ export const SmartScale: FunctionComponent<SmartScaleProps> = ({
     });
 
     if (mode === 'beats') {
+      if (!hasTempo) return () => NO_TICKS;
       const meterEntries = [{ tick: 0, numerator, denominator }];
       // A tick is drawn at the pixel a clip starting at it is drawn at.
       const pixelOf = (tick: number) =>
@@ -145,7 +148,7 @@ export const SmartScale: FunctionComponent<SmartScaleProps> = ({
         ...range(i),
         labelCharWidth: charWidth,
       });
-  }, [widthX, samplesPerPixel, sampleRate, mode, bpm, numerator, denominator, charWidth]);
+  }, [widthX, samplesPerPixel, sampleRate, mode, hasTempo, bpm, numerator, denominator, charWidth]);
 
   // The label elements of one chunk. A new `renderTick` gives new labels and
   // leaves `chunkTicks`, and so the canvases, alone.

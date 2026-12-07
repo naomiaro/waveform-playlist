@@ -441,7 +441,7 @@ describe('EditorEngine ppqn validation (#985)', () => {
     return { ...base, ppqn };
   }
 
-  it.each([0, -1, 480.5, NaN, Infinity])(
+  it.each([0, -1, 480.5, NaN, Infinity, 2 ** 53])(
     'ignores invalid adapter.ppqn (%s) and falls back to options.ppqn',
     (badPpqn) => {
       const engine = new EditorEngine({
@@ -451,19 +451,19 @@ describe('EditorEngine ppqn validation (#985)', () => {
       });
       expect(engine.getState().ppqn).toBe(480);
       expect(console.warn).toHaveBeenCalledWith(
-        `[waveform-playlist/engine] EditorEngine: adapter ppqn ${badPpqn} is not a whole number of 1 or more; ignoring it, using 480`
+        `[waveform-playlist/engine] EditorEngine: adapter ppqn ${badPpqn} is not a whole number from 1 to 2^53 - 1; ignoring it, using 480`
       );
       engine.dispose();
     }
   );
 
-  it.each([0, -10, 12.5, NaN, Infinity])(
+  it.each([0, -10, 12.5, NaN, Infinity, 2 ** 53])(
     'ignores invalid options.ppqn (%s) and falls back to default 960',
     (badPpqn) => {
       const engine = new EditorEngine({ ppqn: badPpqn, sampleRate: SAMPLE_RATE });
       expect(engine.getState().ppqn).toBe(960);
       expect(console.warn).toHaveBeenCalledWith(
-        `[waveform-playlist/engine] EditorEngine: ppqn ${badPpqn} is not a whole number of 1 or more; ignoring it, using 960`
+        `[waveform-playlist/engine] EditorEngine: ppqn ${badPpqn} is not a whole number from 1 to 2^53 - 1; ignoring it, using 960`
       );
       engine.dispose();
     }
@@ -808,7 +808,7 @@ it('an invalid ppqn option names the adapter ppqn the engine uses instead (#985)
   });
   expect(engine.getState().ppqn).toBe(480);
   expect(console.warn).toHaveBeenCalledWith(
-    '[waveform-playlist/engine] EditorEngine: ppqn 0.5 is not a whole number of 1 or more; ignoring it, using 480'
+    '[waveform-playlist/engine] EditorEngine: ppqn 0.5 is not a whole number from 1 to 2^53 - 1; ignoring it, using 480'
   );
   engine.dispose();
 });

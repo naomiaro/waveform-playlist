@@ -445,6 +445,44 @@ grep -rnE "renderTick|timeColor" src
 </WebAudioProvider>
 ```
 
+## `BeatsAndBarsProvider` checks its tempo and meter, and its value has `hasTempo`
+
+**Packages:** `@waveform-playlist/ui-components`, `@waveform-playlist/browser`, `core`.
+
+`BeatsAndBarsProvider` checks `bpm` and `timeSignature` with core's rules: `bpm` a finite number above 0 (`isValidTempo`), `timeSignature` a whole number of beats from 1 to 32 over a power of 2 up to 32 (`meterProblem`). A value that breaks them is no tempo: the beats timescale draws no ticks, a musical snap value and `'smart'` in beats mode do not snap, and a development warning names the prop. Before, any value was used: `[4, 6]` or `[33, 4]` drew a beats ruler for a meter that does not exist and snapped clips to its grid, and a `bpm` of 0 or a denominator of 0 made the beats snap return `NaN`.
+
+`useBeatsAndBars()` has a new required field, `hasTempo: boolean`, `false` for no tempo. `bpm` and `timeSignature` are still what you passed. Code that builds a `BeatsAndBarsContextValue` itself (a test, a mock of `useBeatsAndBars`) no longer compiles without it.
+
+**Find:**
+
+```bash
+grep -rnE "BeatsAndBarsContextValue|useBeatsAndBars|ticksPerBar:" --exclude-dir=node_modules .
+```
+
+**Replace with:** `hasTempo` in the values you build, and a check of it where you draw beats yourself:
+
+```tsx
+import { useBeatsAndBars, type BeatsAndBarsContextValue } from '@waveform-playlist/ui-components';
+
+// Before
+const beats: BeatsAndBarsContextValue = { bpm: 120, timeSignature: [4, 4], scaleMode: 'beats', ticksPerBeat: 192, ticksPerBar: 768 };
+
+// After
+const beats: BeatsAndBarsContextValue = {
+  bpm: 120,
+  timeSignature: [4, 4],
+  scaleMode: 'beats',
+  ticksPerBeat: 192,
+  ticksPerBar: 768,
+  hasTempo: true,
+};
+
+const context = useBeatsAndBars();
+if (context?.hasTempo) {
+  // draw your beat lines
+}
+```
+
 ## From v16 to v17
 
 The changes between v16 and v17. Each package is versioned independently: v16 and v17 are the release numbers, and each package has its own version in them. Upgrade all `@waveform-playlist/*` packages together, to these versions:

@@ -4,6 +4,7 @@ import { meterSegmentsInRange, snapTickToGrid, type MeterEntry, type SnapTo } fr
 import { isMusicalSnap, isSnapTo } from './snapValues';
 import { timeRulerSteps, type RulerStep } from './timeRuler';
 import { rulerTickSample, stepHasWholeSamples } from './rulerTickSample';
+import { isValidTempo } from './tempoMeterRules';
 
 function positive(value: number): boolean {
   return Number.isFinite(value) && value > 0;
@@ -48,13 +49,18 @@ export function snapSampleToBeats(
     snapTo: SnapTo;
     bpm: number;
     sampleRate: number;
-    meterEntries: MeterEntry[];
+    meterEntries: readonly MeterEntry[];
     ppqn?: number;
   }
 ): number {
   const { snapTo, bpm, sampleRate, meterEntries, ppqn = PPQN } = options;
   if (!isMusicalSnap(snapTo)) return samplePos;
-  if (!positive(bpm) || !positive(sampleRate) || !positive(ppqn) || !Array.isArray(meterEntries)) {
+  if (
+    !isValidTempo(bpm) ||
+    !positive(sampleRate) ||
+    !positive(ppqn) ||
+    !Array.isArray(meterEntries)
+  ) {
     return samplePos;
   }
   const tempo: SnapTempo = { ...constantTempo(bpm, [4, 4], ppqn), meterEntries };

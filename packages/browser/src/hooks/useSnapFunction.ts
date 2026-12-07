@@ -58,6 +58,12 @@ function resolve(
   if (value == null || value === 'off') return NO_SNAP;
   if (!isSnapTo(value)) return { snap: undefined, problem: 'unknown' };
   if (isMusicalSnap(value) && beats == null) return { snap: undefined, problem: 'no-tempo' };
+  // A provider without a tempo (its bpm or meter breaks core's rules) warns
+  // itself: a musical value has no grid, nor has 'smart' over the beats ruler.
+  if (beats != null && !beats.hasTempo) {
+    if (isMusicalSnap(value)) return NO_SNAP;
+    if (value === 'smart' && beats.scaleMode === 'beats') return NO_SNAP;
+  }
   const grid = viewGrid(beats, sampleRate, samplesPerPixel);
   if (value === 'smart' && !smartHasStep(grid, beats)) return NO_SNAP;
   return { snap: (position) => Math.round(snapSample(position, value, grid)), problem: null };
@@ -71,7 +77,8 @@ function resolve(
  * musical values, its scale mode for `'smart'`); a function is returned as it
  * is. `undefined` is no snap: `'off'`, `null`, `undefined`, a value that is not
  * a `SnapTo` (with a development warning), a musical value without a
- * `BeatsAndBarsProvider` above the caller (with a development warning), and
+ * `BeatsAndBarsProvider` above the caller (with a development warning) or
+ * under one without a tempo (`hasTempo` false; the provider warns), and
  * `'smart'` where the ruler drawn has no step. The function changes only when one of its inputs
  * does. Works under either provider; throws outside one.
  */

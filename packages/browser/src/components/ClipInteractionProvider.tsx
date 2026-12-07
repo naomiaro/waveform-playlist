@@ -33,7 +33,8 @@ export interface ClipInteractionProviderProps {
    * screen draws at the zoom. A musical value (`'bar'`, `'beat'`, `'1/16'` …)
    * snaps to the beats grid of the `BeatsAndBarsProvider` above, in either of
    * its scale modes (without one it does not snap, with a development
-   * warning); a time value (`'second'` … `'millisecond'`, `'sample'`) snaps to
+   * warning, and under one with no tempo, `hasTempo` false, it does not snap
+   * either); a time value (`'second'` … `'millisecond'`, `'sample'`) snaps to
    * that step whatever the ruler shows. A function: your own snap, for moves
    * and trims alike; it receives an absolute timeline position in samples (of
    * the view's sample rate) and returns the snapped position. Keep its

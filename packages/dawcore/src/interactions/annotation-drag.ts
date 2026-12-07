@@ -26,7 +26,7 @@ export interface AnnotationDragHost {
   scaleMode: 'temporal' | 'beats';
   ticksPerPixel: number;
   snapTo: SnapTo;
-  _meterEntries: MeterEntry[];
+  _meterEntries: readonly MeterEntry[];
   ppqn: number;
   _secondsToTicks(seconds: number): number;
   _ticksToSeconds(ticks: number): number;

@@ -185,7 +185,7 @@ A denominator of `4` gives a quarter-note beat (standard). A denominator of `8` 
 
 ### Bar Boundary Constraint
 
-`setMeter(numerator, denominator, atTick)` snaps `atTick` to the nearest preceding bar boundary under the current meter. This prevents fractional bars, which would make bar numbers inconsistent for all later entries.
+`setMeter(numerator, denominator, atTick)` throws, changing nothing, when `atTick` is not on a bar line of the meter there: a meter change never starts mid-bar, so bar numbers stay whole. A change at or before an existing entry, and `removeMeter`, keep every later entry at its bar number: its tick is recomputed from the bars before it (a 7/8 at bar 3 stays at bar 3 when the opening 4/4 becomes 3/4). The meter itself follows core's rule (`meterProblem`).
 
 ### MetronomePlayer Integration
 

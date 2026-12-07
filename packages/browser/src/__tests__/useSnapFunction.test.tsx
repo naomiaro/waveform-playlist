@@ -43,6 +43,13 @@ const beats = (scaleMode: 'beats' | 'temporal') => ({
   scaleMode,
   ticksPerBeat: 192,
   ticksPerBar: 768,
+  hasTempo: true,
+});
+/** A provider whose bpm or meter breaks core's rules (#1144). */
+const noTempo = (scaleMode: 'beats' | 'temporal') => ({
+  ...beats(scaleMode),
+  bpm: 0,
+  hasTempo: false,
 });
 const warnings = (): string[] => warn.mock.calls.map((call) => String(call[0]));
 
@@ -81,6 +88,24 @@ describe('useSnapFunction', () => {
   it("a musical value snaps to beats under the provider's tempo, in temporal mode too", () => {
     beatsContext = beats('temporal');
     expect(hook('beat')!(30000)).toBe(24000);
+  });
+
+  it('a musical value is no snap under a provider without a tempo, with no warning of its own', () => {
+    beatsContext = noTempo('temporal');
+    expect(hook('beat')).toBeUndefined();
+    expect(hook('bar')).toBeUndefined();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('smart is no snap in beats mode without a tempo (the beats ruler draws nothing)', () => {
+    beatsContext = { ...noTempo('beats'), bpm: 120, timeSignature: [4, 6] };
+    expect(hook('smart')).toBeUndefined();
+  });
+
+  it('time values and time-mode smart still snap under a provider without a tempo', () => {
+    beatsContext = noTempo('temporal');
+    expect(hook('decisecond')!(7000)).toBe(4800);
+    expect(hook('smart')!(30000)).toBe(48000);
   });
 
   it("smart in beats mode is the beats ruler's step (one beat at 23.4 px a beat)", () => {

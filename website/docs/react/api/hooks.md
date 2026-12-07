@@ -1606,7 +1606,7 @@ function useSnapFunction(
 ): SnapFunction | undefined;
 ```
 
-`undefined` is no snap: `'off'`, `null`, `undefined`, `'smart'` at a zoom where the ruler drawn has no step, a musical value without a `BeatsAndBarsProvider` above the caller, and a value that is not a `SnapTo`. The last two warn once per value for each calling component, in development builds. What each value snaps to: [Snap-to-Grid](/docs/react/guides/beats-and-bars#snap-to-grid); a full setup: [Custom Drag Setup](/docs/react/guides/custom-drag-setup#built-in-snap-values).
+`undefined` is no snap: `'off'`, `null`, `undefined`, `'smart'` at a zoom where the ruler drawn has no step, a musical value without a `BeatsAndBarsProvider` above the caller, a musical value or `'smart'` in beats mode under a provider with no tempo (`hasTempo` false), and a value that is not a `SnapTo`. A missing provider and a value that is not a `SnapTo` warn once per value for each calling component, in development builds. What each value snaps to: [Snap-to-Grid](/docs/react/guides/beats-and-bars#snap-to-grid); a full setup: [Custom Drag Setup](/docs/react/guides/custom-drag-setup#built-in-snap-values).
 
 ### useAnnotationDragHandlers
 

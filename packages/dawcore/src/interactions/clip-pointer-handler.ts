@@ -54,7 +54,7 @@ export interface ClipPointerHost {
   readonly ticksPerPixel: number;
   readonly bpm: number;
   readonly ppqn: number;
-  readonly _meterEntries: MeterEntry[];
+  readonly _meterEntries: readonly MeterEntry[];
   readonly snapTo: SnapTo;
   readonly _secondsToTicks: (seconds: number) => number;
   readonly _ticksToSeconds: (ticks: number) => number;

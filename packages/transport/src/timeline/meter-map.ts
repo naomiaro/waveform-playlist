@@ -1,4 +1,5 @@
 // packages/transport/src/timeline/meter-map.ts
+import { meterProblem } from '@waveform-playlist/core';
 import type { Tick, MeterEntry, MeterSignature } from '../types';
 
 interface MutableMeterEntry {
@@ -6,10 +7,6 @@ interface MutableMeterEntry {
   numerator: number;
   denominator: number;
   barAtTick: number;
-}
-
-function isPowerOf2(n: number): boolean {
-  return n > 0 && (n & (n - 1)) === 0;
 }
 
 export class MeterMap {
@@ -34,46 +31,42 @@ export class MeterMap {
     return { numerator: entry.numerator, denominator: entry.denominator };
   }
 
+  /** Sets the meter from `atTick` (a bar line of the meter there; tick 0 when
+   *  omitted). Every later meter change keeps its bar number: its tick is
+   *  recomputed from the bars before it. An invalid meter, a negative tick or
+   *  a tick off a bar line throws and changes nothing. */
   setMeter(numerator: number, denominator: number, atTick: Tick = 0 as Tick): void {
     this._validateMeter(numerator, denominator);
 
-    if (atTick < 0) {
+    if (!(atTick >= 0)) {
       throw new Error('[waveform-playlist] MeterMap: atTick must be non-negative, got ' + atTick);
     }
-
-    if (atTick === 0) {
-      this._entries[0] = { ...this._entries[0], numerator, denominator };
-      // Re-snap downstream entries to bar boundaries of the new meter
-      this._resnapDownstreamEntries(0);
-      this._recomputeCache(0);
-      return;
-    }
-
-    // Snap to bar boundary of preceding meter
-    const snapped = this._snapToBarBoundary(atTick);
-    if (snapped !== atTick) {
-      console.warn(
+    if (!this.isBarBoundary(atTick)) {
+      throw new Error(
         '[waveform-playlist] MeterMap.setMeter: tick ' +
           atTick +
-          ' is not on a bar boundary, snapped to ' +
-          snapped
+          ' is not on a bar line of the meter there (a bar is ' +
+          this.ticksPerBar(atTick) +
+          ' ticks)'
       );
     }
 
     let i = this._entries.length - 1;
-    while (i > 0 && this._entries[i].tick > snapped) i--;
+    while (i > 0 && this._entries[i].tick > atTick) i--;
 
-    if (this._entries[i].tick === snapped) {
+    if (this._entries[i].tick === atTick) {
       this._entries[i] = { ...this._entries[i], numerator, denominator };
     } else {
-      const barAtTick = this._computeBarAtTick(snapped);
-      this._entries.splice(i + 1, 0, { tick: snapped as Tick, numerator, denominator, barAtTick });
+      const barAtTick = this._computeBarAtTick(atTick);
+      this._entries.splice(i + 1, 0, { tick: atTick, numerator, denominator, barAtTick });
       i = i + 1;
     }
-    this._resnapDownstreamEntries(i);
-    this._recomputeCache(i);
+    this._placeLaterEntriesByBar(i);
   }
 
+  /** Removes the meter change at `atTick`; the later ones keep their bar
+   *  numbers under the meter before it. Tick 0 throws; a tick with no change
+   *  warns. */
   removeMeter(atTick: Tick): void {
     if (atTick === 0) {
       throw new Error('[waveform-playlist] MeterMap: cannot remove meter at tick 0');
@@ -81,11 +74,7 @@ export class MeterMap {
     const idx = this._entries.findIndex((e) => e.tick === atTick);
     if (idx > 0) {
       this._entries.splice(idx, 1);
-      // The entries after the removed one were snapped to ITS bar lines; the
-      // preceding meter now governs them, so re-snap (same as setMeter does)
-      // or barAtTick turns fractional and tickToBar/barToTick disagree.
-      this._resnapDownstreamEntries(idx - 1);
-      this._recomputeCache(idx);
+      this._placeLaterEntriesByBar(idx - 1);
     } else if (idx === -1) {
       console.warn('[waveform-playlist] MeterMap.removeMeter: no entry at tick ' + atTick);
     }
@@ -159,15 +148,6 @@ export class MeterMap {
     return entry.numerator * this._ppqn * (4 / entry.denominator);
   }
 
-  private _snapToBarBoundary(atTick: Tick): Tick {
-    const entry = this._entryAt(atTick);
-    const tpb = this._ticksPerBarForEntry(entry);
-    const ticksInto = atTick - entry.tick;
-    if (ticksInto % tpb === 0) return atTick;
-    // Snap forward to next bar boundary
-    return (entry.tick + Math.ceil(ticksInto / tpb) * tpb) as Tick;
-  }
-
   private _computeBarAtTick(tick: Tick): number {
     const entry = this._entryAt(tick);
     const ticksInto = tick - entry.tick;
@@ -175,65 +155,21 @@ export class MeterMap {
     return entry.barAtTick + ticksInto / tpb;
   }
 
-  private _recomputeCache(fromIndex: number): void {
-    for (let i = Math.max(1, fromIndex); i < this._entries.length; i++) {
-      const prev = this._entries[i - 1];
-      const tickDelta = this._entries[i].tick - prev.tick;
-      const tpb = this._ticksPerBarForEntry(prev);
-      this._entries[i] = {
-        ...this._entries[i],
-        barAtTick: prev.barAtTick + tickDelta / tpb,
-      };
-    }
-  }
-
-  /**
-   * After changing a meter entry, re-snap downstream entries to bar boundaries
-   * of their preceding meter so barAtTick stays integer.
-   */
-  private _resnapDownstreamEntries(fromIndex: number): void {
+  /** After the entry at `fromIndex` changed (or the one after it was
+   *  removed), each later entry keeps its bar number and moves to where that
+   *  bar now starts. Bar numbers are whole, so every entry stays on a bar line
+   *  of the meter before it. */
+  private _placeLaterEntriesByBar(fromIndex: number): void {
     for (let i = Math.max(1, fromIndex + 1); i < this._entries.length; i++) {
       const prev = this._entries[i - 1];
-      const tpb = this._ticksPerBarForEntry(prev);
-      const tick = this._entries[i].tick;
-      const ticksIntoPrev = tick - prev.tick;
-      if (ticksIntoPrev % tpb !== 0) {
-        const snapped = prev.tick + Math.ceil(ticksIntoPrev / tpb) * tpb;
-        console.warn(
-          '[waveform-playlist] MeterMap: meter change moved entry from tick ' +
-            tick +
-            ' to ' +
-            snapped +
-            ' (bar boundary alignment)'
-        );
-        this._entries[i] = { ...this._entries[i], tick: snapped as Tick };
-      }
+      const bars = this._entries[i].barAtTick - prev.barAtTick;
+      const tick = (prev.tick + bars * this._ticksPerBarForEntry(prev)) as Tick;
+      this._entries[i] = { ...this._entries[i], tick };
     }
   }
 
   private _validateMeter(numerator: number, denominator: number): void {
-    if (!Number.isInteger(numerator) || numerator < 1 || numerator > 32) {
-      throw new Error(
-        '[waveform-playlist] MeterMap: numerator must be an integer 1-32, got ' + numerator
-      );
-    }
-    if (!isPowerOf2(denominator) || denominator > 32) {
-      throw new Error(
-        '[waveform-playlist] MeterMap: denominator must be a power of 2 (1-32), got ' + denominator
-      );
-    }
-    // ticksPerBeat = ppqn * 4 / denominator must be an integer, or bar
-    // boundaries land on fractional ticks and barToTick/tickToBar corrupt
-    // silently. Only reachable with ppqn < 8 given denominator <= 32, but
-    // cheap to reject here.
-    if (!Number.isInteger((this._ppqn * 4) / denominator)) {
-      throw new Error(
-        '[waveform-playlist] MeterMap: ppqn (' +
-          this._ppqn +
-          ') * 4 is not divisible by denominator (' +
-          denominator +
-          ') — bar boundaries would fall on fractional ticks'
-      );
-    }
+    const problem = meterProblem(numerator, denominator, this._ppqn);
+    if (problem !== null) throw new Error('[waveform-playlist] MeterMap: ' + problem);
   }
 }

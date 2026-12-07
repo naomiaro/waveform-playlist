@@ -67,6 +67,15 @@ const SPECTROGRAM_WARNINGS = [
 ];
 const SPECTROGRAM_ENTRIES = [join(pkgRoot, '../spectrogram/src/index.ts')];
 
+/** The ui-components package's warnings, from its own entry. */
+const UI_COMPONENTS_WARNINGS = [
+  // BeatsAndBarsProvider
+  'there is no tempo: the beats ruler draws no ticks',
+  // SegmentedVUMeter
+  'does not match levels length',
+];
+const UI_COMPONENTS_ENTRIES = [join(pkgRoot, '../ui-components/src/index.tsx')];
+
 async function build_(entryPoints: string[], production: boolean) {
   return build({
     entryPoints,
@@ -102,6 +111,8 @@ describe('development warnings (#1033)', () => {
     expect(WARNINGS.filter((text) => !code.includes(text))).toEqual([]);
     const spectrogram = await bundle(false, SPECTROGRAM_ENTRIES);
     expect(SPECTROGRAM_WARNINGS.filter((text) => !spectrogram.includes(text))).toEqual([]);
+    const uiComponents = await bundle(false, UI_COMPONENTS_ENTRIES);
+    expect(UI_COMPONENTS_WARNINGS.filter((text) => !uiComponents.includes(text))).toEqual([]);
   });
 
   it('do not depend on a global `process` in a development bundle', async () => {
@@ -113,6 +124,7 @@ describe('development warnings (#1033)', () => {
       [join(pkgRoot, '../core/src/index.ts')],
       [join(pkgRoot, '../engine/src/index.ts')],
       SPECTROGRAM_ENTRIES,
+      UI_COMPONENTS_ENTRIES,
     ];
     for (const entryPoints of entries) {
       expect(await bundle(false, entryPoints)).not.toMatch(/typeof process/);
@@ -143,6 +155,8 @@ describe('development warnings (#1033)', () => {
     expect(WARNINGS.filter((text) => code.includes(text))).toEqual([]);
     const spectrogram = await bundle(true, SPECTROGRAM_ENTRIES);
     expect(SPECTROGRAM_WARNINGS.filter((text) => spectrogram.includes(text))).toEqual([]);
+    const uiComponents = await bundle(true, UI_COMPONENTS_ENTRIES);
+    expect(UI_COMPONENTS_WARNINGS.filter((text) => uiComponents.includes(text))).toEqual([]);
   });
 
   it('print nothing, and throw nothing, where there is no `process` at all (no bundler)', () => {

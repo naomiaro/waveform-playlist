@@ -48,7 +48,7 @@ export class DawGridElement extends LitElement {
   }
 
   @property({ type: Number, attribute: false }) ticksPerPixel = 24;
-  @property({ attribute: false }) meterEntries: MeterEntry[] = [
+  @property({ attribute: false }) meterEntries: readonly MeterEntry[] = [
     { tick: 0, numerator: 4, denominator: 4 },
   ];
   @property({ type: Number, attribute: false }) ppqn = 960;
