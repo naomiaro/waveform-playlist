@@ -48,9 +48,19 @@ describe('meterProblem', () => {
     expect(meterProblem(4, 8, 1)).toMatch(/ppqn 1/);
   });
 
-  it('names the value it refuses', () => {
+  it('names the value it refuses, with its type when it is not a number', () => {
     expect(meterProblem(1.5, 4, 960)).toContain('1.5');
     expect(meterProblem(4, 6, 960)).toContain('6');
+    expect(meterProblem('4', 4, 960)).toContain('the string "4"');
+    expect(meterProblem(new Number(4), 4, 960)).toContain('a value of type object');
+    expect(meterProblem(4, null, 960)).toContain('got null');
+  });
+
+  it('refuses a ppqn that is not a whole number of 1 or more', () => {
+    for (const ppqn of [0, -960, 0.5, NaN, Infinity, 2 ** 53]) {
+      expect(meterProblem(4, 4, ppqn)).toMatch(/ppqn must be a whole number of 1 or more/);
+    }
+    expect(meterProblem(4, 4, 1)).toBeNull();
   });
 });
 
@@ -119,8 +129,8 @@ describe('meterEntriesProblem', () => {
     expect(meterEntriesProblem(unsorted, ppqn)).toMatch(/entry 2 .* after entry 1/);
   });
 
-  it('refuses a tick that is not a finite number', () => {
-    for (const tick of [NaN, Infinity, '3840', undefined]) {
+  it('refuses a tick that is not a whole number from 0 to 2^53 - 1', () => {
+    for (const tick of [NaN, Infinity, '3840', undefined, 3840.5, -3840, 3840 * 2 ** 50]) {
       expect(
         meterEntriesProblem(
           [
@@ -129,7 +139,7 @@ describe('meterEntriesProblem', () => {
           ],
           ppqn
         )
-      ).toMatch(/entry 1/);
+      ).toMatch(/entry 1: tick must be a whole number/);
     }
   });
 

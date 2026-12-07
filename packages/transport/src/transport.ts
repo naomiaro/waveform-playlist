@@ -1,4 +1,10 @@
-import { trackPanLaw, type PanLaw, type PlayoutTrack } from '@waveform-playlist/core';
+import {
+  isValidTempo,
+  meterProblem,
+  trackPanLaw,
+  type PanLaw,
+  type PlayoutTrack,
+} from '@waveform-playlist/core';
 import type {
   Tick,
   Sample,
@@ -967,18 +973,14 @@ export class Transport {
         '[waveform-playlist] Transport: ppqn must be a positive integer, got ' + ppqn
       );
     }
-    if (tempo <= 0) {
-      throw new Error('[waveform-playlist] Transport: tempo must be positive, got ' + tempo);
-    }
-    if (!Number.isInteger(numerator) || numerator < 1 || numerator > 32) {
+    if (!isValidTempo(tempo)) {
       throw new Error(
-        '[waveform-playlist] Transport: numerator must be an integer 1-32, got ' + numerator
+        '[waveform-playlist] Transport: tempo must be a finite number above 0, got ' + tempo
       );
     }
-    if (denominator <= 0 || (denominator & (denominator - 1)) !== 0 || denominator > 32) {
-      throw new Error(
-        '[waveform-playlist] Transport: denominator must be a power of 2 (1-32), got ' + denominator
-      );
+    const meter = meterProblem(numerator, denominator, ppqn);
+    if (meter !== null) {
+      throw new Error('[waveform-playlist] Transport: ' + meter);
     }
     if (lookahead <= 0) {
       throw new Error(

@@ -257,6 +257,27 @@ describe('MeterMap', () => {
     expect(mm.tickToBar(3840 as Tick)).toBe(2);
   });
 
+  it('setMeter at an existing entry replaces it instead of adding a second one', () => {
+    const mm = new MeterMap(960);
+    mm.setMeter(7, 8, 3840 as Tick);
+    mm.setMeter(5, 4, 3840 as Tick);
+    // One entry at 3840: removing it leaves the opening 4/4 there.
+    mm.removeMeter(3840 as Tick);
+    expect(mm.getMeter(3840 as Tick)).toEqual({ numerator: 4, denominator: 4 });
+    expect(mm.getEntryAt(3840 as Tick).tick).toBe(0);
+  });
+
+  it('setMeter at tick 0 replaces the opening entry', () => {
+    const mm = new MeterMap(960);
+    mm.setMeter(3, 4);
+    mm.setMeter(7, 8, 2880 as Tick); // bar 2 of 3/4
+    mm.setMeter(2, 4); // replaces the 3/4; the 7/8 stays at bar 2
+    expect(mm.getEntryAt(0 as Tick)).toMatchObject({ tick: 0, numerator: 2, denominator: 4 });
+    expect(mm.barToTick(2)).toBe(1920);
+    expect(mm.getMeter(1920 as Tick)).toEqual({ numerator: 7, denominator: 8 });
+    expect(mm.tickToBar(1919 as Tick)).toBeLessThan(2);
+  });
+
   it('barToTick throws for bar < 1', () => {
     const mm = new MeterMap(960);
     expect(() => mm.barToTick(0)).toThrow();
@@ -290,6 +311,8 @@ describe('MeterMap constructor validation', () => {
     expect(() => new MeterMap(960, 33, 4)).toThrow(/numerator/);
     expect(() => new MeterMap(960, 4, 3)).toThrow(/power of 2/);
     expect(() => new MeterMap(960, 4, 64)).toThrow(/power of 2/);
+    expect(() => new MeterMap(0, 4, 4)).toThrow(/ppqn must be a whole number/);
+    expect(() => new MeterMap(-960, 4, 4)).toThrow(/ppqn must be a whole number/);
   });
 
   it('accepts valid initial meters', () => {

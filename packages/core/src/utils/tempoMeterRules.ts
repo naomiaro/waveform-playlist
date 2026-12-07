@@ -15,6 +15,14 @@ function isPowerOfTwo(value: number): boolean {
   return Number.isInteger(value) && value > 0 && (value & (value - 1)) === 0;
 }
 
+/** How a refused value is named: a number as itself, anything else with its type. */
+function shown(value: unknown): string {
+  if (typeof value === 'number') return String(value);
+  if (typeof value === 'string') return `the string ${JSON.stringify(value)}`;
+  if (value === null || value === undefined) return String(value);
+  return `a value of type ${typeof value}`;
+}
+
 /** True for a tempo that can be played: a finite number of beats per minute above 0. */
 export function isValidTempo(bpm: unknown): bpm is number {
   return typeof bpm === 'number' && Number.isFinite(bpm) && bpm > 0;
@@ -22,28 +30,31 @@ export function isValidTempo(bpm: unknown): bpm is number {
 
 /**
  * Why `numerator`/`denominator` is not a meter at `ppqn` ticks per quarter
- * note, or `null` when it is one. `ppqn` is taken as given (a whole number of
- * 1 or more).
+ * note, or `null` when it is one. A `ppqn` that is not a whole number of 1 or
+ * more is a problem too.
  */
 export function meterProblem(
   numerator: unknown,
   denominator: unknown,
   ppqn: number
 ): string | null {
+  if (!Number.isSafeInteger(ppqn) || ppqn < 1) {
+    return `ppqn must be a whole number of 1 or more, got ${shown(ppqn)}`;
+  }
   if (
     typeof numerator !== 'number' ||
     !Number.isInteger(numerator) ||
     numerator < 1 ||
     numerator > MAX_METER_PART
   ) {
-    return `numerator must be a whole number from 1 to ${MAX_METER_PART}, got ${String(numerator)}`;
+    return `numerator must be a whole number from 1 to ${MAX_METER_PART}, got ${shown(numerator)}`;
   }
   if (
     typeof denominator !== 'number' ||
     !isPowerOfTwo(denominator) ||
     denominator > MAX_METER_PART
   ) {
-    return `denominator must be a power of 2 from 1 to ${MAX_METER_PART}, got ${String(denominator)}`;
+    return `denominator must be a power of 2 from 1 to ${MAX_METER_PART}, got ${shown(denominator)}`;
   }
   if (!Number.isInteger((ppqn * 4) / denominator)) {
     return `a beat at ppqn ${ppqn} with denominator ${denominator} is not a whole number of ticks`;
@@ -58,8 +69,8 @@ function ticksPerBarOf(entry: MeterEntry, ppqn: number): number {
 function entryProblem(entry: unknown, index: number, ppqn: number): string | null {
   if (typeof entry !== 'object' || entry === null) return `entry ${index} is not a meter entry`;
   const { tick, numerator, denominator } = entry as Record<string, unknown>;
-  if (typeof tick !== 'number' || !Number.isFinite(tick)) {
-    return `entry ${index}: tick must be a finite number, got ${String(tick)}`;
+  if (typeof tick !== 'number' || !Number.isSafeInteger(tick) || tick < 0) {
+    return `entry ${index}: tick must be a whole number from 0 to 2^53 - 1, got ${shown(tick)}`;
   }
   const meter = meterProblem(numerator, denominator, ppqn);
   return meter === null ? null : `entry ${index}: ${meter}`;

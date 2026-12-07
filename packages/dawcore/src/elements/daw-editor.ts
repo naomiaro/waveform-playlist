@@ -641,6 +641,38 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
   }
   private _bpm = 120;
+  /** Ticks per quarter note: a whole number of 1 or more, written as digits;
+   *  anything else is ignored with a warning, as for `bpm` (it places
+   *  tick-based annotations in time), and so is a ppqn the meter cannot use
+   *  (a beat that is not a whole number of ticks, a meter change off its bar
+   *  line). Removing the attribute sets 960. The adapter's `ppqn` replaces it
+   *  when the engine is built, and the meter gives way to it. */
+  // Declared before timeSignature and meterEntries: Lit sets values given
+  // before the element upgraded in declaration order, and a meter is checked
+  // at the ppqn the editor has when it is set.
+  @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
+  get ppqn(): number {
+    return this._ppqn;
+  }
+  set ppqn(given: number | string | null) {
+    const old = this._ppqn;
+    const value = requestedNumber(given, PPQN);
+    if (value == null) return;
+    const meter = meterPpqnProblem(value, this._timeSignature, this._meterEntryList);
+    if (meter !== null) {
+      console.warn('[dawcore] daw-editor: ppqn ' + String(value) + ' ignored: ' + meter);
+      return;
+    }
+    this._ppqn = value;
+    this.requestUpdate('ppqn', old);
+    // The seconds of tick-based annotations follow (#983, the sweep's
+    // triggers); a drag in progress is cancelled first.
+    if (value !== old) {
+      this._annotationDrag.cancel();
+      this._annotations.deriveSecondsCaches();
+    }
+  }
+  private _ppqn = 960;
   /** The meter when `meterEntries` is not set: a whole numerator from 1 to 32
    *  over a power of 2 up to 32 whose beat is a whole number of ticks at
    *  `ppqn` (core's `meterProblem`). Anything else is ignored with a warning
@@ -688,35 +720,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     if (this._meterEntryList !== undefined) return this._meterEntryList;
     return [{ tick: 0, numerator: this._timeSignature[0], denominator: this._timeSignature[1] }];
   }
-  /** Ticks per quarter note: a whole number of 1 or more, written as digits;
-   *  anything else is ignored with a warning, as for `bpm` (it places
-   *  tick-based annotations in time), and so is a ppqn the meter cannot use
-   *  (a beat that is not a whole number of ticks, a meter change off its bar
-   *  line). Removing the attribute sets 960. The adapter's `ppqn` replaces it
-   *  when the engine is built, and the meter gives way to it. */
-  @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
-  get ppqn(): number {
-    return this._ppqn;
-  }
-  set ppqn(given: number | string | null) {
-    const old = this._ppqn;
-    const value = requestedNumber(given, PPQN);
-    if (value == null) return;
-    const meter = meterPpqnProblem(value, this._timeSignature, this._meterEntryList);
-    if (meter !== null) {
-      console.warn('[dawcore] daw-editor: ppqn ' + String(value) + ' ignored: ' + meter);
-      return;
-    }
-    this._ppqn = value;
-    this.requestUpdate('ppqn', old);
-    // The seconds of tick-based annotations follow (#983, the sweep's
-    // triggers); a drag in progress is cancelled first.
-    if (value !== old) {
-      this._annotationDrag.cancel();
-      this._annotations.deriveSecondsCaches();
-    }
-  }
-  private _ppqn = 960;
   /** The snap of clip moves and trims, selections, seek clicks and annotation
    *  edges, in either scale mode: a value of core's `SnapTo`. `'off'` (the
    *  default, also for a removed attribute, `null` and `undefined`) does not

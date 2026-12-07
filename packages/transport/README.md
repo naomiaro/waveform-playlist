@@ -266,7 +266,7 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 - `removeTempo(atTick: Tick)` — remove the tempo entry at a tick (the tick-0 entry cannot be removed)
 - `clearTempos()` — remove all tempo entries
 - `tempoMap` (getter) — the current `TempoMap`. It is an immutable value: every edit that changes the map swaps in a new one, so a reference you hold keeps converting with the tempo it had. `TempoMap` itself exposes `withTempo(bpm, atTick?, options?)`, `withoutTempo(atTick)`, `withoutTempos()` (each returns a new map) and `entries` (frozen, tick-ordered, with cumulative `secondsAtTick`).
-- `setMeter(numerator, denominator, atTick?: Tick)` / `getMeter(atTick?: Tick)` — the numerator a whole number from 1 to 32, the denominator a power of 2 up to 32, and `atTick` on a bar line of the meter there (`barToTick(bar)` gives one); anything else throws and changes nothing. Later meter changes keep their bar numbers: their ticks follow
+- `setMeter(numerator, denominator, atTick?: Tick)` / `getMeter(atTick?: Tick)` — the numerator a whole number from 1 to 32, the denominator a power of 2 up to 32 whose beat is a whole number of ticks at the ppqn, and `atTick` on a bar line of the meter there (`barToTick(bar)` gives one); anything else throws and changes nothing. Later meter changes keep their bar numbers: their ticks follow
 - `removeMeter(atTick: Tick)` / `clearMeters()` — after a removal the later changes keep their bar numbers too
 - `barToTick(bar): Tick` / `tickToBar(tick: Tick)`
 - `timeToTick(seconds): Tick` / `tickToTime(tick: number)` — `timeToTick` is the integer tick (`TempoMap.secondsToTicks` rounds the exact value once); `tickToTime` accepts an integer or fractional tick position

@@ -89,5 +89,24 @@ describe('BeatsAndBarsProvider', () => {
       </BeatsAndBarsProvider>
     );
     expect(warn).toHaveBeenCalledTimes(2);
+    // Back to a problem already reported: no second warning.
+    view.rerender(
+      <BeatsAndBarsProvider bpm={0} timeSignature={[4, 4]}>
+        <Probe />
+      </BeatsAndBarsProvider>
+    );
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('warns once under StrictMode', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(
+      <React.StrictMode>
+        <BeatsAndBarsProvider bpm={0} timeSignature={[4, 4]}>
+          <span />
+        </BeatsAndBarsProvider>
+      </React.StrictMode>
+    );
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,4 +1,4 @@
-import React, { createContext, use, useEffect, useMemo } from 'react';
+import React, { createContext, use, useEffect, useMemo, useRef } from 'react';
 import {
   PPQN,
   isValidTempo,
@@ -50,8 +50,12 @@ export function BeatsAndBarsProvider({
 }: BeatsAndBarsProviderProps) {
   const [numerator, denominator] = timeSignature;
   const problem = tempoProblem(bpm, numerator, denominator);
+  // Once per problem for this provider: StrictMode's second effect run and a
+  // return to a problem already reported stay quiet.
+  const warned = useRef(new Set<string>());
   useEffect(() => {
-    if (problem === null) return;
+    if (problem === null || warned.current.has(problem)) return;
+    warned.current.add(problem);
     try {
       if (process.env.NODE_ENV !== 'production') {
         console.warn(
