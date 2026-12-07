@@ -84,7 +84,7 @@ const {
 
 If you render `<WaveformViewInfoContext value={…}>` yourself, give it every field of `WaveformViewInfo` (`roundedBars` and `progressBarWidth` are required; `controls` and `zoomLevels` are no longer part of it). `DEFAULT_WAVE_HEIGHT` (80), `DEFAULT_BAR_WIDTH` (1) and `DEFAULT_BAR_GAP` (0) are exported.
 
-`Channel` never steps less than one pixel from one bar to the next: a `barWidth + barGap` under 1 is drawn with a step of 1.
+`Channel` steps from one bar to the next by `barWidth + barGap` rounded up to whole pixels, and at least 1 (core's `barStep`): a `barWidth + barGap` under 1 is drawn with a step of 1, and `barWidth={1.5}` draws a 1.5 px bar every 2 px. The bar keeps its `barWidth`.
 
 `SpectrogramChannel` takes the background of its area from the theme key `spectrogramBackgroundColor` (`#000` without it). That background shows until the spectrogram has been drawn and where a chunk is not mounted. A new `waveHeight`, `length`, `offsetSamples` or `durationSamples` (a trim changes `durationSamples` and `length`, and from the left edge `offsetSamples` too) mounts new canvases: each old canvas's id goes to `onCanvasUnregister` first, then the new canvas to `onCanvasRegister` under the same id. Under several views of one provider, give each channel `getViewNumber`, a function that returns the view's number (`() => getViewNumber(scrollElementRef.current)`, with `getViewNumber` from `usePlaybackControls()` of `@waveform-playlist/browser`), and `getScrollContainer`, a function that returns the view's scrolling element: both are read when a canvas registers, the number ends the canvas id (`@2`), and the spectrogram provider draws the chunks on screen in that view first.
 

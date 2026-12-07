@@ -4128,8 +4128,9 @@ interface BarRect {
 
 /**
  * The distance in peaks (pixels) from one bar to the next: barWidth + barGap
- * rounded to a whole number, and at least 1 (also for NaN). The bar keeps its
- * barWidth.
+ * rounded up to a whole number, and at least 1 (also for NaN). With a gap of
+ * 0 or more it is never below the bar, so bars never overlap. The bar keeps
+ * its barWidth.
  */
 function barStep(barWidth: number, barGap: number): number;
 

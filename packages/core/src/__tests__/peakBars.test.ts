@@ -271,11 +271,18 @@ describe('barStep', () => {
     expect(barStep(4, 2)).toBe(6);
   });
 
-  it('rounds a fractional bar and gap to a whole number of peaks (#819)', () => {
+  it('rounds a fractional bar and gap up to a whole number of peaks (#819)', () => {
     expect(barStep(1.5, 0)).toBe(2);
-    expect(barStep(1.25, 0)).toBe(1);
-    expect(barStep(2.4, 0)).toBe(2);
+    expect(barStep(1.25, 0)).toBe(2);
+    expect(barStep(2.4, 0)).toBe(3);
     expect(barStep(2, 1.6)).toBe(4);
+    expect(barStep(2.2, 0.8)).toBe(3);
+  });
+
+  it('is never below the bar for a gap of 0 or more, so bars never overlap', () => {
+    for (let tenths = 1; tenths <= 100; tenths++) {
+      expect(barStep(tenths / 10, 0)).toBeGreaterThanOrEqual(tenths / 10);
+    }
   });
 
   it('is one peak when the bar and its gap come to less, or to no number', () => {

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vite
 import type { DawWaveformElement } from '../elements/daw-waveform';
 
 // #819: a bar and gap that come to a fractional number of pixels step by
-// whole peaks (core's barStep: rounded, at least 1), in every draw path of
+// whole peaks (core's barStep: rounded up, at least 1), in every draw path of
 // <daw-waveform>: the full draw, the redraw of changed peaks and segments.
 // A fractional step read a bar's peaks from the middle of a min/max pair.
 
@@ -138,5 +138,36 @@ describe('<daw-waveform> bar step for a fractional bar width', () => {
     flushRaf();
 
     expect(bars(ctx)).toEqual(EXPECTED);
+  });
+});
+
+describe('<daw-waveform> redraw of changed peaks at a chunk boundary', () => {
+  it('redraws a bar that reaches a fraction of a pixel into the next chunk there too', async () => {
+    // barWidth 6.5 steps by 7: the bar at 994 covers 994 to 1000.5, half a
+    // pixel of chunk 1 (chunks are 1000 px). A full draw paints that half
+    // pixel; the redraw of only that bar's peaks has to clear and draw it too.
+    const wf = await mountWaveform((w) => {
+      w.length = 1010;
+      w.waveHeight = 64;
+      w.barWidth = 6.5;
+      w.barGap = 0;
+      w.visibleStart = 0;
+      w.visibleEnd = 2000;
+    });
+    const canvases = [...wf.shadowRoot!.querySelectorAll('canvas')];
+    expect(canvases.length).toBe(2);
+    const ctxs = canvases.map((canvas) => {
+      const ctx = createMockCtx();
+      vi.spyOn(canvas, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+      return ctx;
+    });
+
+    wf.setPeaksQuiet(growingPeaks(1010));
+    wf.updatePeaks(994, 995);
+    flushRaf();
+
+    expect(ctxs[1].clearRect).toHaveBeenCalled();
+    // On chunk 1 the bar is drawn at its chunk-local x, 994 - 1000.
+    expect(bars(ctxs[1]).map(({ x, width }) => ({ x, width }))).toEqual([{ x: -6, width: 6.5 }]);
   });
 });

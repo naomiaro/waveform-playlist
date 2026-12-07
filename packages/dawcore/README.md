@@ -1094,9 +1094,9 @@ expect(row.textContent).toContain('1:02:05.250');
 
 `<daw-waveform>` draws its bars with `@waveform-playlist/core`'s bar helpers, which the React editor uses too.
 
-- **The distance from one bar to the next, `bar-width` plus `bar-gap`, is rounded to whole pixels, and is at least 1, in every draw.** `bar-width="1.5"` now draws a 1.5 px bar every 2 px. In 0.0.39 only a waveform with `segments` rounded. The full draw and the redraw of changed peaks (during a recording) stepped by the fraction, and a bar at a fractional position read its peaks from the middle of a min/max pair: it took a max as its min, or got no peak and was not drawn. The bar keeps its width.
+- **The distance from one bar to the next, `bar-width` plus `bar-gap`, is rounded up to whole pixels, and is at least 1, in every draw.** `<daw-editor bar-width="1.5">` (or `<daw-player>`) now draws a 1.5 px bar every 2 px, and `bar-width="1.25"` a 1.25 px bar every 2 px: the step is never below the bar, so bars never overlap. In 0.0.39 only a waveform with `segments` used a whole step, rounded to the nearest pixel (1.25 stepped by 1, so its bars overlapped). The full draw and the redraw of changed peaks (during a recording) stepped by the fraction, and a bar at a fractional position read its peaks from the middle of a min/max pair: it took a max as its min, or got no peak and was not drawn. The bar keeps its width.
 - **A bar covers its peaks' real range.** When you zoom in on low-frequency audio, a bar's min and max can both be positive (or both negative). That bar was drawn mirrored across the centre line, from −|min| to +|max|. It now stays on its side of the line. Bars that cross the centre line are drawn exactly as before.
-- **`<daw-piano-roll>` draws its notes with square corners on a canvas without `roundRect`** (Safari before 16.4, Firefox before 112). In 0.0.39 it threw there.
+- **`<daw-piano-roll>` draws its notes with square corners on a canvas without `roundRect`** (Safari before 16, Firefox before 112). In 0.0.39 it threw there.
 
 **Find:**
 

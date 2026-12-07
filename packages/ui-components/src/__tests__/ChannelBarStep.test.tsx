@@ -6,7 +6,7 @@ import { WaveformViewInfoContext, useWaveformViewInfo } from '../contexts/Wavefo
 // #689: the distance from one bar to the next is at least one pixel. With a
 // step of 0 the first bar position was NaN and nothing was drawn; with a
 // negative step the loop over the bars would not end. #819: a fractional step
-// is rounded to whole peaks (core's barStep), so each bar reads whole peaks.
+// is rounded up to whole peaks (core's barStep), so each bar reads whole peaks.
 
 function createMockCtx() {
   return {
@@ -69,7 +69,7 @@ describe('Channel with bars that give no step', () => {
       width,
       height,
     }));
-    // Step 2 (1.5 rounded): bar 0 spans peaks 0-1 (32/128 of 40), bar 2 peaks 2-3 (64/128).
+    // Step 2 (1.5 rounded up): bar 0 spans peaks 0-1 (32/128 of 40), bar 2 peaks 2-3 (64/128).
     expect(bars).toEqual([
       { x: 0, width: 1.5, height: 20 },
       { x: 2, width: 1.5, height: 40 },

@@ -35,13 +35,15 @@ export interface BarRect {
 
 /**
  * The distance in peaks (one peak is one pixel) from one bar to the next, in
- * both editors: `barWidth + barGap` rounded to a whole number, and at least 1.
- * A fractional step would read a bar's peaks from the middle of a min/max
- * pair; a step under one pixel, or one that is not a number, would not move
- * the loop over the bars. The bar itself keeps its `barWidth`.
+ * both editors: `barWidth + barGap` rounded up to a whole number, and at
+ * least 1. A fractional step would read a bar's peaks from the middle of a
+ * min/max pair; rounding up keeps the step at or above the bar for a gap of 0
+ * or more, so bars never overlap. A step under one pixel, or one that is not
+ * a number, would not move the loop over the bars. The bar itself keeps its
+ * `barWidth`.
  */
 export function barStep(barWidth: number, barGap: number): number {
-  const step = Math.round(barWidth + barGap);
+  const step = Math.ceil(barWidth + barGap);
   return step >= 1 ? step : 1;
 }
 
@@ -145,7 +147,7 @@ export function calculateBarRects(
 /**
  * Adds a rectangle to the current canvas path with rounded corners (a
  * waveform bar's pill-shaped caps, a piano-roll note). Falls back to square
- * corners on canvases without roundRect (Safari < 16.4, Firefox < 112)
+ * corners on canvases without roundRect (Safari < 16, Firefox < 112)
  * instead of throwing.
  *
  * The caller owns beginPath()/fill() so all bars of a chunk batch into a

@@ -473,7 +473,7 @@ grep -rnE "renderTick|timeColor" src
 
 Nothing to replace in code. What changes is on screen, and in tests that read the canvas calls.
 
-- **A fractional `barWidth + barGap` is rounded to whole pixels, and is at least 1.** That sum is the distance from one bar to the next. `<WaveformViewOptions barWidth={1.5}>` now draws a 1.5 px bar every 2 px. Before, the bars were 1.5 px apart, and a bar at a fractional position read its peaks from the middle of a min/max pair: it took a max as its min, or got no peak and was not drawn. The bar keeps its `barWidth`. The same rule applies in `<daw-waveform>`.
+- **A fractional `barWidth + barGap` is rounded up to whole pixels, and is at least 1.** That sum is the distance from one bar to the next. `<WaveformViewOptions barWidth={1.5}>` now draws a 1.5 px bar every 2 px, and `barWidth={1.25}` a 1.25 px bar every 2 px. With a `barGap` of 0 or more the step is never below the bar, so bars never overlap. Before, the bars were 1.5 px apart, and a bar at a fractional position read its peaks from the middle of a min/max pair: it took a max as its min, or got no peak and was not drawn. The bar keeps its `barWidth`. The same rule applies in `<daw-waveform>`.
 - **A bar covers its peaks' real range.** When you zoom in on low-frequency audio, a bar's min and max can both be positive (or both negative). That bar was drawn mirrored across the centre line, from −|min| to +|max|. It now stays on its side of the line. Bars that cross the centre line are drawn exactly as before.
 
 **Find:** a fractional `barWidth` or `barGap`, and tests or screenshots that check the x positions or heights of the bars:

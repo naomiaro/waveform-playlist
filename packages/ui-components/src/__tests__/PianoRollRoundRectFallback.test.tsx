@@ -1,5 +1,5 @@
 // #819: the piano roll's notes go through core's addBarToPath, which falls
-// back to square corners on a canvas without roundRect (Safari < 16.4,
+// back to square corners on a canvas without roundRect (Safari < 16,
 // Firefox < 112) instead of throwing.
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';

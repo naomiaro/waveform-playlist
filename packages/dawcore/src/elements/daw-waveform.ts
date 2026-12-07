@@ -77,7 +77,9 @@ function groupDirtyByChunk(
     // dirty for the same bar, or its clipped remainder is a permanent 1-2px
     // gap at every boundary. _drawChunk's loop is global-indexed, so the
     // next chunk draws the bar at a negative local x.
-    const endChunkIdx = Math.floor((barPixel + barWidth - 1) / MAX_CANVAS_WIDTH);
+    // The bar's last pixel, also for a fractional barWidth that reaches a
+    // fraction of a pixel into the next chunk.
+    const endChunkIdx = Math.floor((Math.ceil(barPixel + barWidth) - 1) / MAX_CANVAS_WIDTH);
     if (endChunkIdx !== chunkIdx) {
       mark(endChunkIdx, barPixel);
     }

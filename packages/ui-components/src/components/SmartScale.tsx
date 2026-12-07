@@ -3,6 +3,7 @@ import styled from 'styled-components';
 import { WaveformViewInfoContext } from '../contexts/WaveformViewInfo';
 import { useBeatsAndBars } from '../contexts/BeatsAndBars';
 import { StyledTimeScale } from './TimeScale';
+import { defaultTheme } from '../wfpl-theme';
 import { useForcedColors } from '../hooks/useForcedColors';
 import { useRootFontSize } from '../hooks/useRootFontSize';
 import type { RulerTick } from './TimeScale';
@@ -60,7 +61,10 @@ const RulerLabel = styled.div.attrs<RulerLabelProps>(({ $left, $major, $forcedCo
   style: {
     left: `${$left + LABEL_OFFSET_PX}px`,
     fontWeight: $major ? 'bold' : 'normal',
-    color: $major ? theme.timeColor : (theme.timeMinorLabelColor ?? theme.timeColor),
+    // Without a ThemeProvider styled-components passes {}: the default theme's colour.
+    color: $major
+      ? (theme.timeColor ?? defaultTheme.timeColor)
+      : (theme.timeMinorLabelColor ?? theme.timeColor ?? defaultTheme.timeColor),
     opacity:
       !$major && !$forcedColors && theme.timeMinorLabelColor === undefined
         ? MINOR_LABEL_OPACITY

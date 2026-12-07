@@ -28,7 +28,7 @@
 
 ## Theme Provider Pattern
 
-The theme stays on the providers: it is not an option of one view, the controls outside a view read it. The view's sizes and bar style are `<WaveformViewOptions>` in the browser package, published to the primitives through `WaveformViewInfoContext` (`{ sampleRate, samplesPerPixel, waveHeight, timeScaleHeight, barWidth, barGap, roundedBars, progressBarWidth }`). `barStep()` in `utils/peakRendering.ts` keeps `Channel`'s bar loop at a step of at least one pixel. `SpectrogramChannel` keys its canvases on `waveHeight` so a new height registers new canvases.
+The theme stays on the providers: it is not an option of one view, the controls outside a view read it. The view's sizes and bar style are `<WaveformViewOptions>` in the browser package, published to the primitives through `WaveformViewInfoContext` (`{ sampleRate, samplesPerPixel, waveHeight, timeScaleHeight, barWidth, barGap, roundedBars, progressBarWidth }`). Core's `barStep()` (`peakBars.ts`) gives `Channel`'s bar loop its step: `barWidth + barGap` rounded up, at least one pixel. `SpectrogramChannel` keys its canvases on `waveHeight` so a new height registers new canvases.
 
 **Decision:** Use styled-components `ThemeProvider` at the provider level (`WebAudioProvider` and `MediaElementProvider`).
 
@@ -140,11 +140,11 @@ The browser forces the colours of elements in forced colours, never what a canva
 
 **Performance:** When `step === 1` (the common case), the aggregation loop body never executes — zero overhead.
 
-**Implementation:** The bar math is core's `peakBars.ts` (`barStep`, `aggregatePeaks`, `calculateBarRects`, `calculateFirstBarPosition`, `scalePeakByGain`, `addBarToPath`), shared with dawcore's `<daw-waveform>` and tested in core. Channel.tsx calls these helpers in its `useLayoutEffect`; `ChannelBarStep.test.tsx` and `ChannelRoundedBars.test.tsx` test them through `Channel`. The step from bar to bar is `barStep(barWidth, barGap)`: whole peaks, rounded, at least 1, so a fractional `barWidth` never reads a bar's peaks from the middle of a min/max pair.
+**Implementation:** The bar math is core's `peakBars.ts` (`barStep`, `aggregatePeaks`, `calculateBarRects`, `calculateFirstBarPosition`, `scalePeakByGain`, `addBarToPath`), shared with dawcore's `<daw-waveform>` and tested in core. Channel.tsx calls these helpers in its `useLayoutEffect`; `ChannelBarStep.test.tsx` and `ChannelRoundedBars.test.tsx` test them through `Channel`. The step from bar to bar is `barStep(barWidth, barGap)`: whole peaks, rounded up, at least 1, so a fractional `barWidth` never reads a bar's peaks from the middle of a min/max pair, and with a gap of 0 or more bars never overlap (an overlap would paint slivers under the inverted modes' masks and even-odd fill).
 
 ## Rounded Bars (Channel.tsx)
 
-`roundedBars` batches ALL bars of a chunk into ONE path with a single fill — never per-bar `beginPath`/`fill` (perf at barWidth 1 × 1000px chunks) and never `destination-out` punching (leaves `a·(1−a)` residue with semi-transparent outline colors). Inverted+rounded paints the complement via full-chunk `rect()` + bar subpaths + `fill('evenodd')`; gap and no-peak columns become covered by the complement (square inverted leaves them transparent — documented on the prop). `addBarToPath` (core) owns the square-corner fallback for browsers without `ctx.roundRect` (Safari <16.4, Firefox <112); the caller passes the pill radius (`barWidth / 2`). `PianoRollChannel` draws its notes through it too: never call `ctx.roundRect` directly.
+`roundedBars` batches ALL bars of a chunk into ONE path with a single fill — never per-bar `beginPath`/`fill` (perf at barWidth 1 × 1000px chunks) and never `destination-out` punching (leaves `a·(1−a)` residue with semi-transparent outline colors). Inverted+rounded paints the complement via full-chunk `rect()` + bar subpaths + `fill('evenodd')`; gap and no-peak columns become covered by the complement (square inverted leaves them transparent — documented on the prop). `addBarToPath` (core) owns the square-corner fallback for browsers without `ctx.roundRect` (Safari <16, Firefox <112); the caller passes the pill radius (`barWidth / 2`). `PianoRollChannel` draws its notes through it too: never call `ctx.roundRect` directly.
 
 ## PianoRollChannel (MIDI Visualization)
 
