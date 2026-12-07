@@ -235,6 +235,13 @@ describe('snapTick', () => {
     expect(snapTick(44, 'smart', grid(0.96))).toBe(30);
   });
 
+  it('an unusable meter or ppqn leaves the tick, never NaN', () => {
+    const zero: MeterEntry[] = [{ tick: 0, numerator: 4, denominator: 0 }];
+    expect(snapTick(1234, 'beat', grid(1, zero))).toBe(1234);
+    expect(snapTick(1234, 'smart', grid(1, zero))).toBe(1234);
+    expect(snapTick(1234, 'beat', { ...grid(1), ppqn: NaN })).toBe(1234);
+  });
+
   it('smart takes groups of bars when zoomed far out (16 bars at 0.3 px a beat)', () => {
     expect(snapTick(40000, 'smart', grid(3200))).toBe(61440);
   });
@@ -340,6 +347,23 @@ describe('snapSample', () => {
     expect(
       snapSample(30000, 'smart', { ...T, scaleMode: 'beats', ticksPerPixel: 8.192, tempo })
     ).toBe(24000);
+  });
+
+  it('an unusable tempo or meter leaves the position, never NaN', () => {
+    const bad = [
+      constantTempo(0, [4, 4]),
+      constantTempo(NaN, [4, 4]),
+      constantTempo(Infinity, [4, 4]),
+      constantTempo(120, [4, 0]),
+    ];
+    for (const t of bad) {
+      for (const value of ['beat', 'bar', '1/16', '1/8T'] as SnapTo[]) {
+        expect(snapSample(30000, value, { ...T, tempo: t }), `${value}`).toBe(30000);
+      }
+      expect(
+        snapSample(30000, 'smart', { ...T, scaleMode: 'beats', ticksPerPixel: 8.192, tempo: t })
+      ).toBe(30000);
+    }
   });
 
   it('off and an unknown value leave the position', () => {

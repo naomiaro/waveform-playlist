@@ -297,7 +297,7 @@ describe('the snap option is inherited like touchOptimized', () => {
     handlerOptions = {};
     render(
       <ClipInteractionOptions snap="smart">
-        <ClipInteractionProvider snap={null as unknown as undefined}>
+        <ClipInteractionProvider snap={null}>
           <div />
         </ClipInteractionProvider>
       </ClipInteractionOptions>

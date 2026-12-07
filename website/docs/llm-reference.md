@@ -3533,7 +3533,7 @@ All button/control components connect to context automatically. No props require
 import { ClipInteractionProvider } from '@waveform-playlist/browser';
 
 interface ClipInteractionProviderProps {
-  snap?: SnapTo | SnapFunction;        // Snapping of clip moves and trims (SnapTo from @waveform-playlist/core). Left out or null: inherited from a ClipInteractionOptions/ClipInteractionProvider above ('off' at the top)
+  snap?: SnapTo | SnapFunction | null; // Snapping of clip moves and trims (SnapTo from @waveform-playlist/core). Left out or null: inherited from a ClipInteractionOptions/ClipInteractionProvider above ('off' at the top)
   touchOptimized?: boolean;            // 250ms delay activation for touch input AND wider (24px) clip trim handles on every clip below. Left out: inherited from a ClipInteractionOptions/ClipInteractionProvider above (false at the top)
   children: React.ReactNode;
 }
@@ -3556,7 +3556,7 @@ import { ClipInteractionOptions } from '@waveform-playlist/browser';
 interface ClipInteractionOptionsProps {
   enabled?: boolean;         // Clips below can be dragged and trimmed. Left out: inherited (false at the top)
   touchOptimized?: boolean;  // Clips below get 24px trim handles instead of 8px. Left out: inherited (false at the top)
-  snap?: SnapTo | SnapFunction;  // Snapping of clip moves and trims, as on ClipInteractionProvider. Left out or null: inherited ('off' at the top)
+  snap?: SnapTo | SnapFunction | null; // Snapping of clip moves and trims, as on ClipInteractionProvider. Left out or null: inherited ('off' at the top)
   children: React.ReactNode;
 }
 ```
@@ -4237,7 +4237,7 @@ function snapsInTicks(value: SnapTo, scaleMode: 'temporal' | 'beats'): boolean;
 /**
  * Returns the tick interval for the given SnapTo value.
  *
- * Straight subdivisions (1/2, 1/4, 1/8, 1/16, 1/32) are always expressed as
+ * Straight subdivisions (1/2, 1/4, 1/8, 1/16, 1/32, 1/64, 1/128) are always expressed as
  * fractions of a quarter note (ppqn), independent of the time signature
  * denominator.  Triplet subdivisions use × 2/3 of the corresponding straight
  * value.  'bar' and 'beat' depend on the `timeSignature` argument (the
@@ -4331,8 +4331,9 @@ interface TickSnapGrid {
 /**
  * Snap a position in ticks: a musical value on its grid (`snapTickToGrid`),
  * `'smart'` on the step the beats ruler draws at `grid.ticksPerPixel`. Any
- * other value (`'off'`, a time value, a string that is not a `SnapTo`), or a
- * zoom at which the ruler draws no step, returns `tick` unchanged. The result
+ * other value (`'off'`, a time value, a value that is not a `SnapTo`), a zoom
+ * at which the ruler draws no step, and a meter or ppqn that gives no grid (a
+ * denominator of 0) return `tick` unchanged, never `NaN`. The result
  * is not rounded to a whole tick; a zero result is `+0`.
  */
 function snapTick(tick: number, snapTo: SnapTo, grid: TickSnapGrid): number;
@@ -4344,8 +4345,10 @@ function snapTick(tick: number, snapTo: SnapTo, grid: TickSnapGrid): number;
  * Musical values, and `'smart'` in beats mode, need `grid.tempo` (and
  * `grid.ticksPerPixel` for `'smart'`): the position goes to ticks through the
  * tempo, is snapped by `snapTick`, and comes back, none of it rounded.
- * `'off'`, a string that is not a `SnapTo`, a musical value with no tempo and a
- * zoom at which the ruler draws no step return `sample` unchanged.
+ * `'off'`, a value that is not a `SnapTo`, a musical value with no tempo, a
+ * tempo or meter that gives no grid (a bpm of 0, `NaN` or `Infinity`, a
+ * denominator of 0) and a zoom at which the ruler draws no step return
+ * `sample` unchanged, never `NaN`.
  */
 function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid): number;
 ```

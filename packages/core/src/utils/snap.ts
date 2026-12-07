@@ -161,14 +161,19 @@ function snapTickToBeatRuler(tick: number, grid: TickSnapGrid): number {
 /**
  * Snap a position in ticks: a musical value on its grid (`snapTickToGrid`),
  * `'smart'` on the step the beats ruler draws at `grid.ticksPerPixel`. Any
- * other value (`'off'`, a time value, a string that is not a `SnapTo`), or a
- * zoom at which the ruler draws no step, returns `tick` unchanged. The result
+ * other value (`'off'`, a time value, a value that is not a `SnapTo`), a zoom
+ * at which the ruler draws no step, and a meter or ppqn that gives no grid (a
+ * denominator of 0) return `tick` unchanged, never `NaN`. The result
  * is not rounded to a whole tick; a zero result is `+0`.
  */
 export function snapTick(tick: number, snapTo: SnapTo, grid: TickSnapGrid): number {
-  if (snapTo === 'smart') return snapTickToBeatRuler(tick, grid) + 0;
-  if (!isMusicalSnap(snapTo)) return tick;
-  return snapTickToGrid(tick, snapTo, [...grid.meterEntries], grid.ppqn) + 0;
+  let snapped: number;
+  if (snapTo === 'smart') snapped = snapTickToBeatRuler(tick, grid);
+  else if (isMusicalSnap(snapTo)) {
+    snapped = snapTickToGrid(tick, snapTo, [...grid.meterEntries], grid.ppqn);
+  } else return tick;
+  // An unusable meter or ppqn (a denominator of 0) has no grid: no snap.
+  return Number.isFinite(snapped) ? snapped + 0 : tick;
 }
 
 /**
@@ -178,8 +183,10 @@ export function snapTick(tick: number, snapTo: SnapTo, grid: TickSnapGrid): numb
  * Musical values, and `'smart'` in beats mode, need `grid.tempo` (and
  * `grid.ticksPerPixel` for `'smart'`): the position goes to ticks through the
  * tempo, is snapped by `snapTick`, and comes back, none of it rounded.
- * `'off'`, a string that is not a `SnapTo`, a musical value with no tempo and a
- * zoom at which the ruler draws no step return `sample` unchanged.
+ * `'off'`, a value that is not a `SnapTo`, a musical value with no tempo, a
+ * tempo or meter that gives no grid (a bpm of 0, `NaN` or `Infinity`, a
+ * denominator of 0) and a zoom at which the ruler draws no step return
+ * `sample` unchanged, never `NaN`.
  */
 export function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid): number {
   if (!isSnapTo(snapTo) || snapTo === 'off') return sample;
@@ -201,5 +208,7 @@ export function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid)
     ppqn: tempo.ppqn,
     ticksPerPixel: grid.ticksPerPixel ?? NaN,
   });
-  return tempo.ticksToSeconds(snapped) * sampleRate + 0;
+  const result = tempo.ticksToSeconds(snapped) * sampleRate;
+  // An unusable tempo (a bpm of 0, NaN or Infinity) has no grid: no snap.
+  return Number.isFinite(result) ? result + 0 : sample;
 }

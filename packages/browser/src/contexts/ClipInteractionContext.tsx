@@ -62,7 +62,7 @@ export interface ClipInteractionOptionsProps {
    * a drag setup of your own. Left out or `null`:
    * inherited (`'off'` at the top).
    */
-  snap?: SnapTo | SnapFunction;
+  snap?: SnapTo | SnapFunction | null;
   children: React.ReactNode;
 }
 

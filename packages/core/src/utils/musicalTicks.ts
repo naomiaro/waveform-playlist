@@ -38,7 +38,7 @@ export type SnapTo =
 /**
  * Returns the tick interval for the given SnapTo value.
  *
- * Straight subdivisions (1/2, 1/4, 1/8, 1/16, 1/32) are always expressed as
+ * Straight subdivisions (1/2, 1/4, 1/8, 1/16, 1/32, 1/64, 1/128) are always expressed as
  * fractions of a quarter note (ppqn), independent of the time signature
  * denominator.  Triplet subdivisions use × 2/3 of the corresponding straight
  * value.  'bar' and 'beat' depend on the `timeSignature` argument (the

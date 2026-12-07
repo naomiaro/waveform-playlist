@@ -104,7 +104,7 @@ const all = getVisibleChunkIndices(totalWidth, 1000, 0, totalWidth);
 
 **Package:** `@waveform-playlist/ui-components`.
 
-`getScaleInfo(samplesPerPixel)` returned the old timescale's steps in milliseconds, `{ marker, bigStep, smallStep }`, chosen by the samples per pixel alone. The timescale now draws core's time ruler, whose steps depend on the pixels per second (`sampleRate / samplesPerPixel`) and are fractions of a second: `timeRulerSteps(pixelsPerSecond, sampleRate)` returns `{ major, minor, minorMinor, digits }`, each step `{ num, den }` (`num / den` seconds, never under one sample at `sampleRate`), or `null` for a zoom or rate that is not a finite number above 0. `minorMinor` is the smallest step the ruler draws, the one the built-in timescale snap uses; `major` and `minor` are the labelled ones. The values are not the old ones (at 48000 Hz and 1024 samples per pixel `smallStep` was 200 ms; `minorMinor` is 1 s).
+`getScaleInfo(samplesPerPixel)` returned the old timescale's steps in milliseconds, `{ marker, bigStep, smallStep }`, chosen by the samples per pixel alone. The timescale now draws core's time ruler, whose steps depend on the pixels per second (`sampleRate / samplesPerPixel`) and are fractions of a second: `timeRulerSteps(pixelsPerSecond, sampleRate)` returns `{ major, minor, minorMinor, digits }`, each step `{ num, den }` (`num / den` seconds, never under one sample at `sampleRate`), or `null` for a zoom or rate that is not a finite number above 0. `minorMinor` is the smallest step the ruler draws, the one `snap="smart"` uses in the time scale; `major` and `minor` are the labelled ones. The values are not the old ones (at 48000 Hz and 1024 samples per pixel `smallStep` was 200 ms; `minorMinor` is 1 s).
 
 A grid built from `smallStep` as a whole number of samples (`Math.round(smallStep / 1000 * sampleRate)`) drifts away from the ruler's ticks wherever a step is not a whole number of samples (1/200 s at 44100 Hz is 220.5 samples). Snap with core's `snapSampleToStep(samplePos, step, sampleRate)`, which goes through the tick's index and lands where the ruler draws the tick.
 
@@ -130,6 +130,38 @@ const snap = (samplePos: number) =>
 ```
 
 `step.num / step.den` is the step in seconds, where code needs the number itself.
+
+## `SnapTo` has more values
+
+**Package:** `@waveform-playlist/core`.
+
+`SnapTo` gains `'smart'`, `'1/64'`, `'1/128'`, `'1/32T'`, `'1/64T'` and the time values `'second'`, `'decisecond'`, `'centisecond'`, `'millisecond'` and `'sample'`. Code that names every value, such as an exhaustive `switch`, a `Record<SnapTo, …>` or a table of labels, stops compiling until it has the new ones. `SNAP_TO_VALUES` lists every value, and `isSnapTo(value)` tells a `SnapTo` from anything else.
+
+**Find:**
+
+```bash
+grep -rnwE 'SnapTo' src
+```
+
+**Replace with:** the new cases, or a list built from `SNAP_TO_VALUES`:
+
+```ts
+// Before
+const labels: Record<SnapTo, string> = { off: 'Off', bar: 'Bar', beat: 'Beat' /* … */ };
+
+// After
+import { SNAP_TO_VALUES, type SnapTo } from '@waveform-playlist/core';
+
+const labels: Record<SnapTo, string> = {
+  off: 'Off',
+  smart: 'Smart',
+  bar: 'Bar',
+  beat: 'Beat',
+  // … every value of SNAP_TO_VALUES, the time values included
+  second: 'Second',
+  sample: 'Sample',
+};
+```
 
 ## `SnapToGridModifier` takes a `snap` function
 

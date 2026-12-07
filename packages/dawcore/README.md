@@ -798,7 +798,7 @@ A musical `snap-to` (`'bar'`, `'beat'`, `'1/16'` …) snapped in beats mode only
 **Find:**
 
 ```bash
-grep -rnE "snap-to|snapTo" .
+grep -rnwE "snap-to|snapTo" .
 ```
 
 (and keep the editors in time mode with a musical value.)
@@ -816,7 +816,7 @@ grep -rnE "snap-to|snapTo" .
 <daw-editor snap-to="smart"></daw-editor>
 ```
 
-A value that is not a `SnapTo` (a typo, or a value of another library) gave `NaN` positions; it now snaps nothing and warns once per value.
+A value that is not a `SnapTo` (a typo, or a value of another library) gave `NaN` positions in beats mode and did nothing in time mode; it now snaps nothing and warns once per value. A removed `snap-to`, which also gave `NaN` positions in beats mode, is now `'off'`.
 
 ### A seek click snaps
 
@@ -825,7 +825,7 @@ A click on the timeline seeks to the snapped time, with every `snap-to` value, i
 **Find:** tests or code that expect a click in time mode to land on its exact pixel's time while `snap-to` is set:
 
 ```bash
-grep -rnE "snap-to|snapTo" .
+grep -rnwE "snap-to|snapTo" .
 ```
 
 **Replace with:** `snap-to="off"` (or remove the attribute) where the seek must follow the pointer exactly, or expect the snapped time:
@@ -843,7 +843,7 @@ An edge drag of a `<daw-annotation>` with `start` / `end` (seconds) now snaps wi
 **Find:**
 
 ```bash
-grep -rnE "<daw-annotation-track|snap-to|snapTo" .
+grep -rnwE "daw-annotation-track|snap-to|snapTo" .
 ```
 
 (and keep the editors that have both.)

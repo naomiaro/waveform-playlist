@@ -101,7 +101,7 @@ export function useSnapFunction(
         console.warn(
           problem === 'unknown'
             ? `useSnapFunction: "${shown}" is not a snap value (core's SnapTo); snapping is off. A boolean snap was replaced by a SnapTo value: see the upgrade guide.`
-            : `useSnapFunction: "${shown}" is a musical snap value and needs a BeatsAndBarsProvider for its tempo; snapping is off.`
+            : `useSnapFunction: "${shown}" is a musical snap value and needs a BeatsAndBarsProvider for its tempo, above the ClipInteractionProvider (or the useSnapFunction caller); snapping is off.`
         );
       }
     } catch {
