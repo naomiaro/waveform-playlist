@@ -164,7 +164,8 @@ Custom properties on `<daw-editor>` or any ancestor, inherited through Shadow DO
 - `--daw-playhead-color` (default: `#d08070`)
 - `--daw-background` (default: `#1a1a2e`)
 - `--daw-track-background` (default: `#16213e`)
-- `--daw-ruler-color` / `--daw-ruler-background`
+- `--daw-ruler-color` / `--daw-ruler-background`; `--daw-ruler-minor-tick-color` (default: the ruler colour at 60 % opacity) and `--daw-ruler-minor-label-color` (default: the ruler colour at 75 %) for the minor ticks and labels
+- `--daw-grid-highlight`, `--daw-grid-major-line`, `--daw-grid-minor-line` — `<daw-grid>`'s beat stripes and lines
 - `--daw-controls-background` / `--daw-controls-text`
 - `--daw-selection-color`, `--daw-clip-header-background`, `--daw-clip-header-text`
 - `--daw-placeholder-clip-opacity` (default `0.5`) — a clip whose audio is still loading, drawn where its length is known (a box tinted with `--daw-wave-color`, its `.dat` peaks when they came); `--daw-clip-failed-color` (default `#e06c75`) — the dashed outline and tint of a clip whose audio failed
@@ -174,7 +175,7 @@ Custom properties on `<daw-editor>` or any ancestor, inherited through Shadow DO
 ## Reactive Controllers
 
 - `AnimationController` — Start/stop RAF loops, auto-cleanup on `hostDisconnected`. Used by `PlaybackAnimationController`.
-- `ViewportController` — Scroll-aware visible range with overscan buffer (1.5x). Attached to `.scroll-area` via `scrollSelector`. See `notes/tracks-and-loading.md`, "Virtual Scrolling".
+- `ViewportController` — Scroll-aware visible range with overscan buffer (1.5x, core's `VIEWPORT_OVERSCAN`), core's `initialVisibleRange()` until the scroll area is measured (`attached` says when it is). Attached to `.scroll-area` via `scrollSelector`. See `notes/tracks-and-loading.md`, "Virtual Scrolling".
 - `AudioResumeController` — One-shot AudioContext resume on first user gesture (`pointerdown`/`keydown`). Configurable target: host element (default), `'document'`, or CSS selector. Used by `<daw-editor eager-resume>`. Exported for standalone use.
 - `ScrollSyncController` — frozen-panes transform sync (`.ruler-content` x, `.controls-column` y) plus wheel forwarding from `.controls-viewport` and `.ruler-viewport` (both axes, deltaMode-aware, preventDefault only when the container actually moved). Re-queries targets per scroll event because conditional templates recreate them; `sync()` is called from the editor's `updated()`.
 
@@ -193,8 +194,7 @@ Custom properties on `<daw-editor>` or any ancestor, inherited through Shadow DO
 
 - `peak-rendering.ts` — `aggregatePeaks`, `calculateBarRects`, `calculateFirstBarPosition`, `addBarToPath` (rounded-bar path builder with square-corner fallback when `ctx.roundRect` is missing) (from `ui-components` — keep mirrored)
 - `<daw-waveform>` rounded bars batch into one path per region draw (`_drawBarRects` with radius hoisted out of the loop) — don't reintroduce per-bar `beginPath`/`fill` in the 60fps dirty-redraw path
-- `smart-scale.ts` — `getScaleInfo`, `computeTemporalTicks` (extracted from `SmartScale.tsx`, temporal mode only)
-- `time-format.ts` — `formatTime` for ruler labels
+- The rulers are core's (`computeTimeTicks`, `computeMusicalTicks`), as in the React editor; nothing of them is copied here. `musical-tick-cache.ts` keeps the last `computeMusicalTicks` result, which `<daw-ruler>` and `<daw-grid>` share; `ruler-label-width.ts` is the label character width both pass (0.625 × the 0.7rem label font at the root font size), and both follow a change of that size with `RootFontSizeController` (over core's `observeRootFontSize`); `grid-stripes.ts` computes `<daw-grid>`'s beat stripes for a range
 
 ## Typed Events
 

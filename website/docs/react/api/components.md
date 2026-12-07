@@ -99,6 +99,7 @@ Whether clips can be dragged and trimmed, and whether their trim handles are wid
 |------|------|---------|-------------|
 | `enabled` | `boolean` | inherited, `false` at the top | Clips below can be dragged and trimmed |
 | `touchOptimized` | `boolean` | inherited, `false` at the top | Clips below get 24px trim handles instead of 8px |
+| `snap` | `boolean \| SnapFunction` | inherited, `false` at the top | The snap a `ClipInteractionProvider` below uses when it has no `snap` of its own ([Beats & Bars](/docs/react/guides/beats-and-bars#snap-to-grid)) |
 
 See [Custom Drag Setup](/docs/react/guides/custom-drag-setup#clipinteractionoptions).
 
@@ -158,7 +159,7 @@ A press on the tracks area starts the selection drag; under `WaveformRoot` it al
 
 | Part | Draws | Props | Provider |
 | --- | --- | --- | --- |
-| `WaveformTimescale` | the time ruler, in a strip above the tracks | `renderTick`, `height` | either |
+| `WaveformTimescale` | the time ruler, in a strip above the tracks | `renderTick`, `labelCharWidth`, `height` | either |
 | `WaveformLoopRegion` | the draggable loop region, in the same strip; nothing while looping is off | none | `WebAudioProvider` |
 | `WaveformTrackControls` | the column of track controls, left of the scrolling area | `width`; children: the control panel of one track | `WebAudioProvider` |
 | `WaveformTracks` | the track rows with their clips | `gainScaled`; children: the three parts below | either |
@@ -173,8 +174,10 @@ A press on the tracks area starts the selection drag; under `WaveformRoot` it al
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `renderTick` | `(label: string, pixelPosition: number) => ReactNode` | - | Custom tick label. `label` is already formatted for the scale mode |
+| `renderTick` | `(label: string, pixelPosition: number) => ReactNode` | - | Custom tick label. `label` is already formatted for the scale mode: `m:ss` (`h:mm:ss` from an hour, decimals when the minor step has a fraction) in the temporal scale, the bar number or `bar.beat` in beats mode. Called for the labelled ticks of the visible part only. Decorative: it is drawn inside the timescale's `aria-hidden` wrapper, so it must not be focusable or interactive |
 | `height` | `number` | `30` | Height in pixels of the timescale strip. The root reads it from the element, as it reads the `width` of the controls part, so it must be on the part itself |
+
+The timescale computes and draws its ticks and labels for the visible part only. Labels are spaced by the label font (0.75rem at the page's root font size), so larger text gives fewer labels. The colours are the theme's `timeColor` and, for minor ticks and labels, `timeMinorTickColor` and `timeMinorLabelColor` ([Theming](/docs/react/guides/theming)).
 
 The strip exists when a root has a `WaveformTimescale` or a `WaveformLoopRegion`. The first `WaveformTimescale` among the root's children decides its height; a strip that holds only a `WaveformLoopRegion` is 30 px tall. A `height` that is not a positive number is replaced by 30, with one warning in development; to have no timescale, leave the part out.
 

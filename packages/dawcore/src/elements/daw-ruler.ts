@@ -1,17 +1,41 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { computeTemporalTicks, type TickData } from '../utils/smart-scale';
+import {
+  MAX_CANVAS_WIDTH,
+  computeTimeTicks,
+  getVisibleChunkIndices,
+  initialVisibleRange,
+} from '@waveform-playlist/core';
+import type { MeterEntry, TickType } from '@waveform-playlist/core';
 import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
+import { labelCharWidth } from '../utils/ruler-label-width';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
-import type { MusicalTickData, MeterEntry } from '@waveform-playlist/core';
+import { ForcedColorsController } from '../controllers/forced-colors-controller';
+import { RootFontSizeController } from '../controllers/root-font-size-controller';
 
-const MAX_CANVAS_WIDTH = 1000;
+/** What the ruler draws of a tick, from either tick function. */
+interface RulerTick {
+  pixel: number;
+  type: TickType;
+  label?: string;
+}
 
+const DEFAULT_RULER_COLOR = '#c49a6c';
+/** Opacity of minor and minorMinor ticks when `--daw-ruler-minor-tick-color` is not set. */
+const MINOR_TICK_ALPHA = 0.6;
+/**
+ * Every tier's colour in forced colours: the system text colour, which a
+ * canvas resolves to the forced palette (the browser does not force what a
+ * canvas draws, and does force the background behind it).
+ */
+const FORCED_TICK_COLOR = 'CanvasText';
 @customElement('daw-ruler')
 export class DawRulerElement extends LitElement {
   /** The device pixel ratio, followed: a change re-renders the canvases (#998). */
   private _dpr = new DevicePixelRatioController(this);
+  /** Forced colours, followed: a change redraws the ticks in the system text colour. */
+  private _forcedColors = new ForcedColorsController(this);
   @property({ type: Number, attribute: false }) samplesPerPixel = 1024;
   @property({ type: Number, attribute: false }) sampleRate = 48000;
   @property({ type: Number, attribute: false }) duration = 0;
@@ -23,9 +47,23 @@ export class DawRulerElement extends LitElement {
   ];
   @property({ type: Number, attribute: false }) ppqn = 960;
   @property({ type: Number, attribute: false }) totalWidth = 0;
+  /** First visible pixel: only the chunks in the visible range are drawn. */
+  @property({ type: Number, attribute: false }) visibleStart = initialVisibleRange().visibleStart;
+  /** End of the visible range (exclusive). */
+  @property({ type: Number, attribute: false }) visibleEnd = initialVisibleRange().visibleEnd;
 
-  private _tickData: TickData | null = null;
-  private _musicalTickData: MusicalTickData | null = null;
+  constructor() {
+    super();
+    // The root font size, followed: a change spaces the labels again.
+    new RootFontSizeController(this);
+  }
+
+  /** Width of the whole ruler in pixels. */
+  private _widthX = 0;
+  /** Indices of the visible chunks. */
+  private _chunks: number[] = [];
+  /** The ticks of the visible chunks, sorted by pixel. */
+  private _ticks: RulerTick[] = [];
 
   static styles = css`
     :host {
@@ -42,61 +80,90 @@ export class DawRulerElement extends LitElement {
     }
     .label {
       position: absolute;
+      /* Kept equal to LABEL_FONT_REM in utils/ruler-label-width.ts. */
       font-size: 0.7rem;
       line-height: 1;
       white-space: nowrap;
       color: var(--daw-ruler-color, #c49a6c);
       top: 1px;
     }
-    .label.centered {
-      transform: translateX(-50%);
+    .label.major {
+      font-weight: bold;
+    }
+    .label.minor {
+      color: var(
+        --daw-ruler-minor-label-color,
+        color-mix(in srgb, var(--daw-ruler-color, #c49a6c) 75%, transparent)
+      );
     }
   `;
 
   willUpdate() {
-    if (this.scaleMode === 'beats' && this.totalWidth > 0) {
-      this._musicalTickData = getCachedMusicalTicks({
+    this._widthX = this._computeWidth();
+    this._chunks = getVisibleChunkIndices(
+      this._widthX,
+      MAX_CANVAS_WIDTH,
+      this.visibleStart,
+      this.visibleEnd
+    );
+    this._ticks = this._computeTicks();
+  }
+
+  /**
+   * Temporal: the larger of the natural duration and the drawn width, so the
+   * ticks run across the whole timeline drawn past the audio (#851). Beats:
+   * the drawn width.
+   */
+  private _computeWidth(): number {
+    if (this.scaleMode === 'beats') return this.totalWidth;
+    const widthDerivedDuration = (this.totalWidth * this.samplesPerPixel) / this.sampleRate;
+    const effectiveDuration = Math.max(this.duration, widthDerivedDuration);
+    return Math.ceil((effectiveDuration * this.sampleRate) / this.samplesPerPixel);
+  }
+
+  /** The ticks of the visible chunks, in one call over their range. */
+  private _computeTicks(): RulerTick[] {
+    if (this._chunks.length === 0) return [];
+    const first = this._chunks[0];
+    const last = this._chunks[this._chunks.length - 1];
+    const startPixel = first * MAX_CANVAS_WIDTH;
+    const endPixel = Math.min(this._widthX, (last + 1) * MAX_CANVAS_WIDTH);
+    const charWidth = labelCharWidth();
+    if (this.scaleMode === 'beats') {
+      return getCachedMusicalTicks({
         meterEntries: this.meterEntries,
         ticksPerPixel: this.ticksPerPixel,
-        startPixel: 0,
-        endPixel: this.totalWidth,
+        startPixel,
+        endPixel,
         ppqn: this.ppqn,
-      });
-      this._tickData = null;
-    } else if (this.duration > 0 || this.totalWidth > 0) {
-      // Cover the larger of the natural duration and the drawn width: the
-      // timeline is drawn past the audio (#851), and the ticks run across
-      // all of it, not only the audible portion.
-      const widthDerivedDuration = (this.totalWidth * this.samplesPerPixel) / this.sampleRate;
-      const effectiveDuration = Math.max(this.duration, widthDerivedDuration);
-      this._musicalTickData = null;
-      this._tickData = computeTemporalTicks(
-        this.samplesPerPixel,
-        this.sampleRate,
-        effectiveDuration,
-        this.rulerHeight
-      );
-    } else {
-      this._musicalTickData = null;
-      this._tickData = null;
+        labelCharWidth: charWidth,
+      }).ticks;
     }
+    return computeTimeTicks({
+      samplesPerPixel: this.samplesPerPixel,
+      sampleRate: this.sampleRate,
+      width: this._widthX,
+      startPixel,
+      endPixel,
+      labelCharWidth: charWidth,
+    });
   }
 
   render() {
-    const widthX = this.scaleMode === 'beats' ? this.totalWidth : (this._tickData?.widthX ?? 0);
-    if (widthX <= 0) return html``;
-
-    const totalChunks = Math.ceil(widthX / MAX_CANVAS_WIDTH);
-    const indices = Array.from({ length: totalChunks }, (_, i) => i);
+    if (this._chunks.length === 0) return html``;
+    const widthX = this._widthX;
     const dpr = this._dpr.value;
+    const labels = this._ticks.filter((t) => t.label);
 
-    const beatsLabels =
-      this.scaleMode === 'beats' ? (this._musicalTickData?.ticks.filter((t) => t.label) ?? []) : [];
-    const temporalLabels = this.scaleMode !== 'beats' ? (this._tickData?.labels ?? []) : [];
-
+    // Visual only: the labels repeat what the canvases draw, so a screen
+    // reader's virtual cursor does not read them.
     return html`
-      <div class="container" style="width: ${widthX}px; height: ${this.rulerHeight}px;">
-        ${indices.map((i) => {
+      <div
+        class="container"
+        aria-hidden="true"
+        style="width: ${widthX}px; height: ${this.rulerHeight}px;"
+      >
+        ${this._chunks.map((i) => {
           const width = Math.min(MAX_CANVAS_WIDTH, widthX - i * MAX_CANVAS_WIDTH);
           return html`
             <canvas
@@ -108,19 +175,14 @@ export class DawRulerElement extends LitElement {
             ></canvas>
           `;
         })}
-        ${this.scaleMode === 'beats'
-          ? beatsLabels.map(
-              (t) =>
-                html`<span
-                  class="label ${t.pixel > 0 ? 'centered' : ''}"
-                  style="left: ${t.pixel > 0 ? t.pixel : t.pixel + 4}px;"
-                  >${t.label}</span
-                >`
-            )
-          : temporalLabels.map(
-              ({ pix, text }) =>
-                html`<span class="label" style="left: ${pix + 4}px;">${text}</span>`
-            )}
+        ${labels.map(
+          (t) =>
+            html`<span
+              class="label ${t.type === 'major' ? 'major' : 'minor'}"
+              style="left: ${t.pixel + 2}px;"
+              >${t.label}</span
+            >`
+        )}
       </div>
     `;
   }
@@ -133,53 +195,64 @@ export class DawRulerElement extends LitElement {
     const canvases = this.shadowRoot?.querySelectorAll('canvas');
     if (!canvases) return;
 
-    const rulerColor =
-      getComputedStyle(this).getPropertyValue('--daw-ruler-color').trim() || '#c49a6c';
-    const widthX = this.scaleMode === 'beats' ? this.totalWidth : (this._tickData?.widthX ?? 0);
+    const style = getComputedStyle(this);
+    const forced = this._forcedColors.active;
+    const rulerColor = forced
+      ? FORCED_TICK_COLOR
+      : style.getPropertyValue('--daw-ruler-color').trim() || DEFAULT_RULER_COLOR;
+    const minorTickColor = forced
+      ? FORCED_TICK_COLOR
+      : style.getPropertyValue('--daw-ruler-minor-tick-color').trim();
+    const middleY = Math.floor(this.rulerHeight / 2) + 0.5;
 
     for (const canvas of canvases) {
-      const idx = Number(canvas.dataset.index);
       const ctx = canvas.getContext('2d');
       if (!ctx) continue;
-
-      const canvasWidth = Math.min(MAX_CANVAS_WIDTH, widthX - idx * MAX_CANVAS_WIDTH);
-      const globalOffset = idx * MAX_CANVAS_WIDTH;
+      const chunkLeft = Number(canvas.dataset.index) * MAX_CANVAS_WIDTH;
+      const canvasWidth = Math.min(MAX_CANVAS_WIDTH, this._widthX - chunkLeft);
+      const chunkTicks = this._ticks.filter(
+        (t) => t.pixel >= chunkLeft && t.pixel < chunkLeft + canvasWidth
+      );
 
       ctx.resetTransform();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       scaleToCanvas(ctx, canvas, canvasWidth, this.rulerHeight);
-      ctx.strokeStyle = rulerColor;
       ctx.lineWidth = 1;
 
-      if (this.scaleMode === 'beats' && this._musicalTickData) {
-        // Ticks draw upward from the bottom. Leave top ~40% for labels.
-        // major=60%, minor=35%, minorMinor=15%
-        const h = this.rulerHeight;
-        for (const tick of this._musicalTickData.ticks) {
-          const localX = tick.pixel - globalOffset;
-          if (localX < 0 || localX >= canvasWidth) continue;
+      // The middle line and the major ticks, in the ruler colour.
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = rulerColor;
+      ctx.beginPath();
+      ctx.moveTo(0, middleY);
+      ctx.lineTo(canvasWidth, middleY);
+      ctx.stroke();
+      this._strokeTicks(ctx, chunkTicks, chunkLeft, (type) => type === 'major');
 
-          const tickH =
-            tick.type === 'major' ? h * 0.6 : tick.type === 'minor' ? h * 0.35 : h * 0.15;
+      // Minor and minorMinor ticks: their own colour, else the ruler colour
+      // faded; in forced colours the system text colour, solid.
+      ctx.strokeStyle = minorTickColor || rulerColor;
+      ctx.globalAlpha = minorTickColor ? 1 : MINOR_TICK_ALPHA;
+      this._strokeTicks(ctx, chunkTicks, chunkLeft, (type) => type !== 'major');
+      ctx.globalAlpha = 1;
+    }
+  }
 
-          ctx.globalAlpha = tick.type === 'major' ? 1.0 : 0.5;
-          ctx.beginPath();
-          ctx.moveTo(localX + 0.5, h);
-          ctx.lineTo(localX + 0.5, h - tickH);
-          ctx.stroke();
-        }
-        ctx.globalAlpha = 1.0;
-      } else if (this._tickData) {
-        for (const [pix, height] of this._tickData.canvasInfo) {
-          const localX = pix - globalOffset;
-          if (localX < 0 || localX >= canvasWidth) continue;
-
-          ctx.beginPath();
-          ctx.moveTo(localX + 0.5, this.rulerHeight);
-          ctx.lineTo(localX + 0.5, this.rulerHeight - height);
-          ctx.stroke();
-        }
-      }
+  /** Strokes the ticks `include` accepts, from the bottom of the chunk. */
+  private _strokeTicks(
+    ctx: CanvasRenderingContext2D,
+    ticks: RulerTick[],
+    chunkLeft: number,
+    include: (type: TickType) => boolean
+  ) {
+    const h = this.rulerHeight;
+    for (const tick of ticks) {
+      if (!include(tick.type)) continue;
+      const x = tick.pixel - chunkLeft + 0.5;
+      const tickH = tick.type === 'major' ? h : tick.type === 'minor' ? h / 4 : h / 8;
+      ctx.beginPath();
+      ctx.moveTo(x, h);
+      ctx.lineTo(x, h - tickH);
+      ctx.stroke();
     }
   }
 }

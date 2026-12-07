@@ -95,7 +95,7 @@ The theme stays on the providers: it is not an option of one view, the controls 
 
 `Channel.tsx` stamps each canvas with `canvas.dataset.drawVersion` after drawing. The `useLayoutEffect` skips canvases whose stamp matches the current `drawVersion` fingerprint (derived from data, bits, colors, dimensions, drawMode). Only newly mounted canvases (no stamp) or canvases after a parameter change (stamp mismatch) get redrawn. Without this, changing `visibleChunkIndices` redraws ALL mounted chunks — causing 23ms+ spikes with multiple tracks at fine zoom.
 
-**Also applied in `PianoRollChannel` and `TimeScale`.** All three build the stamp the same way: primitives that affect the drawing, plus `useIdentityVersion(value)` (`src/hooks/useIdentityVersion.ts`) for the array or map being drawn, so a replacement with equal contents still redraws. The data must be replaced, never mutated in place: a mutated array or map keeps its identity, so chunks already on screen would not pick the change up. Anything that changes a canvas's `width`/`height` attribute must be in the stamp, because resizing a canvas clears it (`TimeScale` includes `widthX` for that reason). Two inputs are kept stable so the stamp does not change needlessly: the note array a consumer passes to `SmartChannel` must keep its identity while the notes are unchanged (the browser package passes the clip's own array), and `SmartScale` computes tick positions in a memo that does not depend on `renderTick` (labels are built in a second memo), so an inline `renderTick` re-renders labels without redrawing tick canvases. `TimeScale` sorts the ticks once per tick map and binary-searches each chunk's range. `canvasDrawVersionStamping.test.tsx` mocks `useVisibleChunkIndices` to simulate scrolling and counts `clearRect` per chunk.
+**Also applied in `PianoRollChannel` and `TimeScale`.** All three build the stamp the same way: primitives that affect the drawing, plus `useIdentityVersion(value)` (`src/hooks/useIdentityVersion.ts`) for the array or map being drawn, so a replacement with equal contents still redraws. The data must be replaced, never mutated in place: a mutated array or map keeps its identity, so chunks already on screen would not pick the change up. Anything that changes a canvas's `width`/`height` attribute must be in the stamp, because resizing a canvas clears it (`TimeScale` includes `widthX` for that reason). Two inputs are kept stable so the stamp does not change needlessly: the note array a consumer passes to `SmartChannel` must keep its identity while the notes are unchanged (the browser package passes the clip's own array), and `SmartScale` builds its `chunkTicks` function in a memo that does not depend on `renderTick` (`renderChunkLabels` is a second memo), so an inline `renderTick` re-renders labels without redrawing tick canvases. `TimeScale` stamps with `useIdentityVersion(chunkTicks)` and calls `chunkTicks(i)` only for the chunks it draws, so the ticks of chunks off screen are never computed. `canvasDrawVersionStamping.test.tsx` mocks `useVisibleChunkIndices` to simulate scrolling and counts `clearRect` per chunk.
 
 ## Horizontal Virtual Scrolling
 
@@ -106,26 +106,27 @@ The theme stays on the providers: it is not an option of one view, the controls 
 - `ViewportStore` (an external store, read with `useSyncExternalStore`) and its `ViewportStoreContext` in `src/contexts/ScrollViewport.tsx`
 - `ScrollViewportProvider` wraps content inside `WaveformFrame.tsx`, observes the `ScrollArea` scroll element
 - `useScrollViewport()` returns `{ scrollLeft, containerWidth, visibleStart, visibleEnd }` or `null`
-- Buffer: 1.5x viewport width on each side
+- Buffer: 1.5x viewport width on each side (core's `VIEWPORT_OVERSCAN`); scroll threshold 100 px (`VIEWPORT_SCROLL_THRESHOLD`)
 - RAF-throttled scroll listener + ResizeObserver
 
 **Components affected:**
 
-- `TimeScale` — chunked into 1000px canvases (a single canvas crashes with long files)
+- `TimeScale` — chunked into 1000px canvases (a single canvas crashes with long files); ticks are computed per visible chunk, never for the whole timeline
 - `Channel` — absolute positioning, only renders visible chunks
 - `SpectrogramChannel` — only mounts visible chunks (biggest memory win)
+- `PianoRollChannel` — only mounts visible chunks
 - All use absolute positioning (`left: chunkIndex * 1000px`) instead of `float: left`
 
 **Shared hooks:**
 
-- `useVisibleChunkIndices(totalWidth, chunkWidth, originX?)` — returns memoized array of visible chunk indices. `originX` converts local chunk coords to global viewport space (required for clips not at position 0). Uses string-key comparison internally for re-render gating. Exported from `ui-components`.
+- `useVisibleChunkIndices(totalWidth, chunkWidth, originX?)` — returns memoized array of visible chunk indices, from core's `getVisibleChunkIndices` (floor and ceil over the range, no loop over the width). `originX` converts local chunk coords to global viewport space (required for clips not at position 0). Uses string-key comparison internally for re-render gating. Exported from `ui-components`.
 - `useChunkedCanvasRefs()` — callback ref + Map storage + stale cleanup for chunked canvases. Internal only (not exported from package public API). Uses `Map<number, HTMLCanvasElement>` instead of sparse arrays.
 
 **Clip coordinate space:** `ClipViewportOriginProvider` in `src/contexts/ClipViewportOrigin.tsx` supplies the clip's pixel `left` offset to descendant `Channel`/`SpectrogramChannel` components. Wrapped around `ChannelsWrapper` in `Clip.tsx`. Defaults to `0` for non-clip consumers (e.g., `TimeScale`).
 
-**Without a provider:** `useScrollViewport()` returns `null`, and all components render everything when the viewport is `null`.
+**Without a provider:** `useScrollViewport()` returns `null`, and `useVisibleChunkIndices` uses core's `initialVisibleRange()`, the first 2.5 window widths from pixel 0: a view drawn without a `ScrollViewportProvider` draws that much and no more. A server render (and the hydrating render) uses the first 2.5 × 1024 px, with or without a provider, so the two agree. No component draws every chunk.
 
-**Overscan buffer contract:** The 1.5× container-width buffer in `ViewportStore` (`ScrollViewport.tsx`, read through `ScrollViewportProvider`) is a contract — `classifyChunkTiers()` in the spectrogram package (`spectrogram-helpers.ts`, called by `SpectrogramProvider`) depends on matching this exact buffer size. If changed, update both.
+**Overscan buffer contract:** The 1.5× container-width buffer in `ViewportStore` (`ScrollViewport.tsx`, read through `ScrollViewportProvider`) is core's `VIEWPORT_OVERSCAN`, which `classifyChunkTiers()` in the spectrogram package (`spectrogram-helpers.ts`, called by `SpectrogramProvider`) reads too, so the two cannot drift.
 
 **dnd-kit:** how the Feedback plugin is configured per draggable (`Clip.tsx`, `AnnotationBox.tsx`) is in the project skill `dnd-kit`, "Feedback is configured per entity".
 
@@ -208,21 +209,19 @@ Firefox enforces a `will-change` memory budget of 3× document surface area. Onl
 - **Virtual Scrolling Chunk Offsets** (spectrogram package, `SpectrogramProvider`) - Its canvas registry may contain non-consecutive chunks (e.g., chunks 50-55). Use `extractChunkNumber(canvasId)` (`spectrogram-helpers.ts`) to get the real chunk index — never compute offsets by summing widths from array index 0.
 - **Multi-Channel Rendering Fairness** (spectrogram package, `SpectrogramProvider`) - Render visible chunks for ALL channels before background batches. Sequential per-channel rendering causes channel starvation when generation aborts interrupt background work.
 
-## Beats & Bars Timescale
+## Timescale (Time and Beats Rulers)
 
-**Architecture:** TimeScale is a pure tick renderer — accepts only `PrecomputedTickData` (`{ widthX, canvasInfo: Map<pixel, height>, timeMarkersWithPositions }`). SmartScale is the presentation layer that computes tick data for both modes.
+**Architecture:** `TimeScale` is a tick renderer per chunk: `widthX`, `chunkTicks(chunkIndex)` (the `RulerTick`s, `{ pixel, type }`, of one 1000 px chunk) and `renderChunkLabels(chunkIndex)`. It draws a middle line and each tick from the bottom at the height of its tier (major full, minor a quarter, minorMinor an eighth): major ticks and the line in `timeColor`, the others in `timeMinorTickColor`, else `timeColor` at 60 % opacity; in forced colours (`useForcedColors`, followed while it changes) every tier and the line in `CanvasText`, solid, since the browser forces the colours of elements but not what a canvas draws. The whole timescale, labels included, is `aria-hidden`. `SmartScale` is the presentation layer: it builds `chunkTicks` from core's rulers and the labels (`RulerLabel`, or the app's `renderTick`).
 
-**Two modes in SmartScale:**
-- **Beats & bars:** PPQN 192 integer math (matching Tone.js). Iterates by beat ticks, converts to samples → pixels. Labels computed inline from bar/beat position.
-- **Temporal:** Uses `timeinfo` map (zoom threshold → marker/bigStep/smallStep in ms). Iterates in pixel space, converts counter to labels via `formatTime()`.
+**Two modes in SmartScale, both from core:**
+- **Temporal:** `computeTimeTicks` (steps from `timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)`, labels from `formatRulerTime`).
+- **Beats & bars:** `computeMusicalTicks` with PPQN 192 (the transport's) and one meter entry, and a `pixelOf` that puts a tick at the pixel a clip starting at it is drawn at (`Math.floor(ticksToSamples(tick) / samplesPerPixel)`).
+
+**Label spacing:** core thins the labels by their width, a character width times the label's length; `SmartScale` passes 0.625 × the label font (0.75rem) at the root font size, followed by `useRootFontSize` (core's `observeRootFontSize` in `useSyncExternalStore`; 16 px on the server and in the hydrating render), or its `labelCharWidth` prop. Labels sit 2 px right of their tick at the top, a major label bold, minor labels in `timeMinorLabelColor`, else `timeColor` at 75 % opacity.
 
 **Why integer PPQN math:** Millisecond-based modular arithmetic (`counter % marker === 0`) breaks with non-integer beat durations (e.g., 119 BPM = 504.20ms/beat — modulo never hits 0). Integer tick space avoids this entirely.
 
-**Key exports:** `getScaleInfo(samplesPerPixel)` returns `{ marker, bigStep, smallStep }` — used by SmartScale (temporal tick computation) and by consumers to derive `gridSamples` for `SnapToGridModifier`.
-
 **BeatsAndBarsProvider:** Optional context (`useBeatsAndBars()` returns `null` when absent). Provides `bpm`, `timeSignature`, `snapTo`, `scaleMode`, derived `ticksPerBeat`, `ticksPerBar`. `scaleMode` (`'beats' | 'temporal'`, default `'beats'`) controls which timescale SmartScale renders — mount the provider once and switch modes via prop instead of mount/unmount.
-
-**`formatTime` and `TimeStamp`:** Live in SmartScale (presentation concern), not TimeScale (pure renderer).
 
 ## Clip Draggable Data Shape
 

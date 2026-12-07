@@ -96,6 +96,26 @@ describe('useScrollViewport', () => {
     });
   });
 
+  it('seeds the width from the window before the container is known', () => {
+    const original = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { value: 800, configurable: true });
+    try {
+      const containerRef = { current: null };
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <ScrollViewportProvider containerRef={containerRef}>{children}</ScrollViewportProvider>
+      );
+      const { result } = renderHook(() => useScrollViewport(), { wrapper });
+      expect(result.current).toEqual({
+        scrollLeft: 0,
+        containerWidth: 800,
+        visibleStart: 0,
+        visibleEnd: 800 * 2.5,
+      });
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: original, configurable: true });
+    }
+  });
+
   it('updates when scroll exceeds 100px threshold', () => {
     const { wrapper, container } = createWrapper(0, 1000);
     const { result } = renderHook(() => useScrollViewport(), { wrapper });
@@ -118,8 +138,8 @@ describe('useScrollViewport', () => {
     // Scroll only 50px — below threshold
     Object.defineProperty(container, 'scrollLeft', { value: 50 });
     container.dispatchEvent(new Event('scroll'));
-    flushRAF();
-    flushRAF();
+    act(() => flushRAF()); // scheduleUpdate RAF
+    act(() => flushRAF()); // store notification RAF, if any
 
     // State should be unchanged (same reference)
     expect(result.current).toBe(initial);

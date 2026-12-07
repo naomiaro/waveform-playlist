@@ -3,12 +3,11 @@
 // with the parameters it was drawn with and skip the ones that are current.
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render as rtlRender, cleanup, screen } from '@testing-library/react';
+import { render as rtlRender, cleanup, screen, act } from '@testing-library/react';
 import { ThemeProvider } from 'styled-components';
 import type { MidiNoteData } from '@waveform-playlist/core';
 
-// Without a ScrollViewportProvider every chunk is "visible". The tests control
-// the visible set directly to simulate scrolling.
+// The tests control the visible set directly to simulate scrolling.
 let visibleChunks: number[] = [];
 vi.mock('../contexts/ScrollViewport', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../contexts/ScrollViewport')>()),
@@ -17,7 +16,7 @@ vi.mock('../contexts/ScrollViewport', async (importOriginal) => ({
 
 import { PianoRollChannel } from '../components/PianoRollChannel';
 import { SmartChannel } from '../components/SmartChannel';
-import { StyledTimeScale, type PrecomputedTickData } from '../components/TimeScale';
+import { StyledTimeScale, type RulerTick } from '../components/TimeScale';
 import { SmartScale } from '../components/SmartScale';
 import { defaultTheme } from '../wfpl-theme';
 import { WaveformViewInfoContext, useWaveformViewInfo } from '../contexts/WaveformViewInfo';
@@ -29,9 +28,17 @@ const Themed: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 );
 const render = (ui: React.ReactElement) => rtlRender(ui, { wrapper: Themed });
 
+interface Fill {
+  rect: [number, number, number, number];
+  fillStyle: unknown;
+  globalAlpha: number;
+}
+
 interface ChunkLog {
   clears: number;
   fillRects: Array<[number, number, number, number]>;
+  /** Each fillRect with the fill style and alpha it was drawn with. */
+  fills: Fill[];
   roundRects: number;
 }
 
@@ -42,7 +49,7 @@ function chunkLog(canvas: HTMLCanvasElement): ChunkLog {
   const index = Number(canvas.dataset.index);
   let entry = log.get(index);
   if (!entry) {
-    entry = { clears: 0, fillRects: [], roundRects: 0 };
+    entry = { clears: 0, fillRects: [], fills: [], roundRects: 0 };
     log.set(index, entry);
   }
   return entry;
@@ -54,7 +61,9 @@ beforeEach(() => {
     this: HTMLCanvasElement
   ) {
     const entry = chunkLog(this);
-    return {
+    // The state a fillRect reads: what the component set last.
+    const state = { fillStyle: '#000000' as unknown, globalAlpha: 1, imageSmoothingEnabled: true };
+    return Object.assign(state, {
       resetTransform() {},
       scale() {},
       beginPath() {},
@@ -64,18 +73,53 @@ beforeEach(() => {
       },
       fillRect(x: number, y: number, w: number, h: number) {
         entry.fillRects.push([x, y, w, h]);
+        entry.fills.push({
+          rect: [x, y, w, h],
+          fillStyle: state.fillStyle,
+          globalAlpha: state.globalAlpha,
+        });
       },
       roundRect() {
         entry.roundRects++;
       },
-    } as unknown as CanvasRenderingContext2D;
+    }) as unknown as CanvasRenderingContext2D;
   } as unknown as HTMLCanvasElement['getContext']);
 });
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  // jsdom has no matchMedia: remove the one a forced-colours test installed.
+  delete (window as { matchMedia?: unknown }).matchMedia;
 });
+
+/**
+ * Installs a `matchMedia` whose `(forced-colors: active)` is `active`, and
+ * returns a switch that changes it and tells the listeners, as the browser
+ * does when a high-contrast theme is turned on or off.
+ */
+function forcedColors(active: boolean): (next: boolean) => void {
+  let matches = active;
+  const listeners = new Set<() => void>();
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: (query: string) => ({
+      get matches() {
+        return query === '(forced-colors: active)' && matches;
+      },
+      // Only the forced-colours query changes here: other queries (the
+      // device pixel ratio's) keep no listener.
+      addEventListener: (_type: string, listener: () => void) => {
+        if (query === '(forced-colors: active)') listeners.add(listener);
+      },
+      removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+    }),
+  });
+  return (next) => {
+    matches = next;
+    act(() => [...listeners].forEach((listener) => listener()));
+  };
+}
 
 const clears = () =>
   Object.fromEntries([...log.entries()].sort(([a], [b]) => a - b).map(([i, e]) => [i, e.clears]));
@@ -201,14 +245,6 @@ describe('SmartChannel draws a piano roll for a clip with notes', () => {
   });
 });
 
-function tickData(canvasInfo: Map<number, number>, label = 'a'): PrecomputedTickData {
-  return {
-    widthX: 3000,
-    canvasInfo,
-    timeMarkersWithPositions: [{ pix: 0, element: <span key="m">{label}</span> }],
-  };
-}
-
 // The context's default value, read once through the hook.
 let viewInfoDefaults: ReturnType<typeof useWaveformViewInfo>;
 const CaptureDefaults: React.FC = () => {
@@ -216,101 +252,260 @@ const CaptureDefaults: React.FC = () => {
   return null;
 };
 
+/** The ticks of `ticks` in chunk `i`, as SmartScale hands them to TimeScale. */
+const byChunk =
+  (ticks: ReadonlyArray<RulerTick>) =>
+  (i: number): ReadonlyArray<RulerTick> =>
+    ticks.filter((t) => t.pixel >= i * 1000 && t.pixel < (i + 1) * 1000);
+
+/** One label element per chunk, naming the chunk. */
+const chunkLabels =
+  (prefix = 'chunk') =>
+  (i: number): React.ReactNode => <span>{`${prefix} ${i}`}</span>;
+
+// The default view's timescale is 15 px high: a major tick is 15, a minor a
+// quarter (3.75), a minorMinor an eighth (1.875), all from the bottom; the
+// middle line is the row at 7.
+const H = 15;
+
 describe('TimeScale', () => {
   beforeEach(() => {
     rtlRender(<CaptureDefaults />);
     cleanup();
   });
 
-  const TICKS = new Map<number, number>([
-    [0, 15],
-    [500, 7],
-    [1000, 15],
-    [1250, 3],
-    [2999, 7],
-  ]);
+  const TICKS: RulerTick[] = [
+    { pixel: 0, type: 'major' },
+    { pixel: 500, type: 'minor' },
+    { pixel: 1000, type: 'major' },
+    { pixel: 1250, type: 'minorMinor' },
+    { pixel: 2999, type: 'minor' },
+  ];
+  const chunkTicks = byChunk(TICKS);
+  const renderLabels = chunkLabels();
 
-  it('draws each tick in its own chunk, at the chunk-local x', () => {
+  /** The tick marks of a chunk: every fill but the middle line. */
+  const tickRects = (i: number) =>
+    log.get(i)!.fillRects.filter(([, y, w, h]) => !(y === 7 && h === 1 && w > 1));
+
+  it('draws each tick in its own chunk, at the chunk-local x, at the height of its tier', () => {
     visibleChunks = [0, 1, 2];
-    render(<StyledTimeScale tickData={tickData(TICKS)} />);
+    render(
+      <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
+    );
 
-    expect(log.get(0)!.fillRects).toEqual([
-      [0, 0, 1, 15],
-      [500, 8, 1, 7],
+    expect(tickRects(0)).toEqual([
+      [0, 0, 1, H],
+      [500, H - H / 4, 1, H / 4],
     ]);
-    expect(log.get(1)!.fillRects).toEqual([
-      [0, 0, 1, 15],
-      [250, 12, 1, 3],
+    expect(tickRects(1)).toEqual([
+      [0, 0, 1, H],
+      [250, H - H / 8, 1, H / 8],
     ]);
-    expect(log.get(2)!.fillRects).toEqual([[999, 8, 1, 7]]);
+    expect(tickRects(2)).toEqual([[999, H - H / 4, 1, H / 4]]);
   });
 
-  it('draws the same ticks when the map is not in pixel order', () => {
-    visibleChunks = [0, 1, 2];
-    const unsorted = new Map([...TICKS.entries()].reverse());
-    render(<StyledTimeScale tickData={tickData(unsorted)} />);
+  it('draws a line across the middle of each chunk', () => {
+    visibleChunks = [0, 2];
+    render(
+      <StyledTimeScale widthX={2500} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
+    );
+    expect(log.get(0)!.fillRects).toContainEqual([0, 7, 1000, 1]);
+    // The last chunk is 500 px wide.
+    expect(log.get(2)!.fillRects).toContainEqual([0, 7, 500, 1]);
+  });
 
-    expect(log.get(0)!.fillRects).toHaveLength(2);
-    expect(log.get(1)!.fillRects).toEqual([
-      [0, 0, 1, 15],
-      [250, 12, 1, 3],
-    ]);
-    expect(log.get(2)!.fillRects).toEqual([[999, 8, 1, 7]]);
+  it('asks for the ticks and the labels of the visible chunks only', () => {
+    visibleChunks = [1, 2];
+    const asked: number[] = [];
+    const labelled: number[] = [];
+    render(
+      <StyledTimeScale
+        widthX={3000}
+        chunkTicks={(i) => {
+          asked.push(i);
+          return chunkTicks(i);
+        }}
+        renderChunkLabels={(i) => {
+          labelled.push(i);
+          return renderLabels(i);
+        }}
+      />
+    );
+    expect([...new Set(asked)].sort()).toEqual([1, 2]);
+    expect([...new Set(labelled)].sort()).toEqual([1, 2]);
+    expect(screen.getByText('chunk 1')).toBeDefined();
+    expect(screen.getByText('chunk 2')).toBeDefined();
+    expect(screen.queryByText('chunk 0')).toBeNull();
   });
 
   it('draws only the chunk that scrolled into view', () => {
     visibleChunks = [0, 1];
-    const data = tickData(TICKS);
-    const { rerender } = render(<StyledTimeScale tickData={data} />);
+    const scale = (
+      <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
+    );
+    const { rerender } = render(scale);
     expect(clears()).toEqual({ 0: 1, 1: 1 });
 
     visibleChunks = [1, 2];
-    rerender(<StyledTimeScale tickData={data} />);
+    rerender(
+      <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
+    );
     expect(clears()).toEqual({ 0: 1, 1: 1, 2: 1 });
   });
 
   it('does not redraw when only the labels change', () => {
     visibleChunks = [0, 1];
-    const { rerender } = render(<StyledTimeScale tickData={tickData(TICKS, 'a')} />);
-    rerender(<StyledTimeScale tickData={tickData(TICKS, 'b')} />);
+    const { rerender } = render(
+      <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={chunkLabels('a')} />
+    );
+    rerender(
+      <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={chunkLabels('b')} />
+    );
 
-    expect(screen.getByText('b')).toBeDefined();
+    expect(screen.getByText('b 1')).toBeDefined();
     expect(clears()).toEqual({ 0: 1, 1: 1 });
   });
 
   it('redraws when the width changes (resizing a canvas clears it)', () => {
     visibleChunks = [0];
-    const { rerender } = render(<StyledTimeScale tickData={tickData(TICKS)} />);
-    rerender(<StyledTimeScale tickData={{ ...tickData(TICKS), widthX: 800 }} />);
+    const { rerender } = render(
+      <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
+    );
+    rerender(
+      <StyledTimeScale widthX={800} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
+    );
     expect(clears()).toEqual({ 0: 2 });
   });
 
-  it('redraws when the scale height or the tick colour changes', () => {
+  it('redraws when the scale height or any of the three colours changes', () => {
     visibleChunks = [0];
-    const data = tickData(TICKS);
-    const scale = (timeScaleHeight: number, timeColor: string) => (
-      <ThemeProvider theme={{ ...defaultTheme, timeColor }}>
+    const scale = (timeScaleHeight: number, colours: Partial<typeof defaultTheme>) => (
+      <ThemeProvider theme={{ ...defaultTheme, timeColor: '#000', ...colours }}>
         <WaveformViewInfoContext value={{ ...viewInfoDefaults, timeScaleHeight }}>
-          <StyledTimeScale tickData={data} />
+          <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
         </WaveformViewInfoContext>
       </ThemeProvider>
     );
-    const { rerender } = render(scale(15, '#000'));
-    rerender(scale(15, '#000'));
+    const { rerender } = render(scale(15, {}));
+    rerender(scale(15, {}));
     expect(clears()).toEqual({ 0: 1 });
 
-    rerender(scale(30, '#000'));
+    rerender(scale(30, {}));
     expect(clears()).toEqual({ 0: 2 });
 
-    rerender(scale(30, '#fff'));
+    rerender(scale(30, { timeColor: '#fff' }));
     expect(clears()).toEqual({ 0: 3 });
+
+    rerender(scale(30, { timeColor: '#fff', timeMinorTickColor: '#888' }));
+    expect(clears()).toEqual({ 0: 4 });
+
+    rerender(
+      scale(30, { timeColor: '#fff', timeMinorTickColor: '#888', timeMinorLabelColor: '#999' })
+    );
+    expect(clears()).toEqual({ 0: 5 });
   });
 
-  it('redraws when the ticks change', () => {
+  it('redraws when the tick function is replaced, even by one giving the same ticks', () => {
     visibleChunks = [0];
-    const { rerender } = render(<StyledTimeScale tickData={tickData(TICKS)} />);
-    rerender(<StyledTimeScale tickData={tickData(new Map(TICKS))} />);
+    const { rerender } = render(
+      <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
+    );
+    rerender(
+      <StyledTimeScale widthX={3000} chunkTicks={byChunk(TICKS)} renderChunkLabels={renderLabels} />
+    );
     expect(clears()).toEqual({ 0: 2 });
+  });
+
+  it('draws majors and the middle line in timeColor, minors in it at 60 % when timeMinorTickColor is unset', () => {
+    visibleChunks = [0];
+    render(
+      <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
+    );
+    const fills = log.get(0)!.fills;
+    const major = fills.find(({ rect }) => rect[0] === 0 && rect[3] === H)!;
+    const middle = fills.find(({ rect }) => rect[2] === 1000)!;
+    const minor = fills.find(({ rect }) => rect[0] === 500)!;
+    expect(major).toMatchObject({ fillStyle: defaultTheme.timeColor, globalAlpha: 1 });
+    expect(middle).toMatchObject({ fillStyle: defaultTheme.timeColor, globalAlpha: 1 });
+    expect(minor).toMatchObject({ fillStyle: defaultTheme.timeColor, globalAlpha: 0.6 });
+  });
+
+  it('draws minors in timeMinorTickColor, solid, when it is set', () => {
+    visibleChunks = [1];
+    render(
+      <ThemeProvider theme={{ ...defaultTheme, timeMinorTickColor: '#00ff00' }}>
+        <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
+      </ThemeProvider>
+    );
+    const fills = log.get(1)!.fills;
+    const minorMinor = fills.find(({ rect }) => rect[0] === 250)!;
+    const major = fills.find(({ rect }) => rect[0] === 0 && rect[3] === H)!;
+    expect(minorMinor).toMatchObject({ fillStyle: '#00ff00', globalAlpha: 1 });
+    expect(major).toMatchObject({ fillStyle: defaultTheme.timeColor, globalAlpha: 1 });
+  });
+
+  it('in forced colours draws every tier and the middle line in CanvasText, solid', () => {
+    forcedColors(true);
+    visibleChunks = [0, 1];
+    render(
+      <ThemeProvider theme={{ ...defaultTheme, timeMinorTickColor: '#00ff00' }}>
+        <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
+      </ThemeProvider>
+    );
+    const fills = [...log.get(0)!.fills, ...log.get(1)!.fills];
+    // Two middle lines, two majors, a minor and a minorMinor.
+    expect(fills).toHaveLength(6);
+    for (const fill of fills) {
+      expect(fill).toMatchObject({ fillStyle: 'CanvasText', globalAlpha: 1 });
+    }
+  });
+
+  it('redraws in CanvasText when forced colours turn on, and in the theme when they turn off', () => {
+    const setForced = forcedColors(false);
+    visibleChunks = [0];
+    render(
+      <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
+    );
+    const minorFill = () =>
+      log
+        .get(0)!
+        .fills.filter(({ rect }) => rect[0] === 500)
+        .slice(-1)[0];
+    expect(minorFill()).toMatchObject({ fillStyle: defaultTheme.timeColor, globalAlpha: 0.6 });
+
+    setForced(true);
+    expect(clears()).toEqual({ 0: 2 });
+    expect(minorFill()).toMatchObject({ fillStyle: 'CanvasText', globalAlpha: 1 });
+
+    setForced(false);
+    expect(clears()).toEqual({ 0: 3 });
+    expect(minorFill()).toMatchObject({ fillStyle: defaultTheme.timeColor, globalAlpha: 0.6 });
+  });
+
+  it('puts the labels after the canvases, so their text paints above the middle line', () => {
+    visibleChunks = [0, 1];
+    const { container } = render(
+      <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
+    );
+    const children = [...container.querySelector('[aria-hidden="true"]')!.children];
+    const lastCanvas = children.map((el) => el.tagName).lastIndexOf('CANVAS');
+    const firstLabel = children.indexOf(screen.getByText('chunk 0'));
+    expect(lastCanvas).toBeGreaterThanOrEqual(0);
+    expect(firstLabel).toBeGreaterThan(lastCanvas);
+  });
+
+  it('hides its drawing and its labels from assistive technology', () => {
+    visibleChunks = [0];
+    const { container } = render(
+      <StyledTimeScale widthX={3000} chunkTicks={chunkTicks} renderChunkLabels={renderLabels} />
+    );
+    const hidden = screen.getByText('chunk 0').closest('[aria-hidden="true"]');
+    expect(hidden).not.toBeNull();
+    expect(hidden!.querySelectorAll('canvas')).toHaveLength(
+      container.querySelectorAll('canvas').length
+    );
+    expect(container.querySelectorAll('canvas').length).toBe(1);
   });
 });
 
@@ -329,31 +524,97 @@ describe('SmartScale', () => {
     expect(clears()).toEqual({ 0: 1, 1: 1 });
   });
 
-  it('renders default labels and the same ticks without renderTick', () => {
+  it('does not redraw the ticks when the duration changes and the width does not', () => {
+    visibleChunks = [0, 1];
+    const { rerender } = render(<SmartScale durationMs={30000} />);
+    // 29.99 s at 48 px per second rounds up to the same 1440 px.
+    rerender(<SmartScale durationMs={29990} />);
+    expect(clears()).toEqual({ 0: 1, 1: 1 });
+  });
+
+  it('renders default labels and draws the ticks without renderTick', () => {
     visibleChunks = [0, 1];
     render(<SmartScale durationMs={30000} />);
     expect(screen.getByText('0:00')).toBeDefined();
-    expect(log.get(0)!.fillRects.length).toBeGreaterThan(0);
-    expect(log.get(1)!.fillRects.length).toBeGreaterThan(0);
+    expect(log.get(0)!.fillRects.length).toBeGreaterThan(1);
+    expect(log.get(1)!.fillRects.length).toBeGreaterThan(1);
   });
 
-  it('in beats mode, labels bars and keeps the ticks across a new renderTick', () => {
-    visibleChunks = [0, 1];
-    const scale = (renderTick?: (label: string) => React.ReactNode) => (
-      <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]} snapTo="off">
+  it('draws a major label bold, in timeColor, 2 px right of its tick', () => {
+    visibleChunks = [0];
+    render(<SmartScale durationMs={30000} />);
+    const label = screen.getByText('0:00');
+    expect(label.style.left).toBe('2px');
+    expect(label.style.fontWeight).toBe('bold');
+    expect(label.style.color).toBe('rgb(0, 0, 0)');
+    expect(label.style.opacity).toBe('');
+  });
+
+  it('draws a minor label in timeColor at 75 % opacity when timeMinorLabelColor is unset', () => {
+    visibleChunks = [0];
+    render(<SmartScale durationMs={30000} />);
+    // 48 px per second: minor ticks every 5 s, labelled.
+    const label = screen.getByText('0:05');
+    expect(label.style.left).toBe('242px');
+    expect(label.style.fontWeight).toBe('normal');
+    expect(label.style.color).toBe('rgb(0, 0, 0)');
+    expect(label.style.opacity).toBe('0.75');
+  });
+
+  it('draws a minor label in timeMinorLabelColor, opaque, when it is set', () => {
+    visibleChunks = [0];
+    render(
+      <ThemeProvider theme={{ ...defaultTheme, timeMinorLabelColor: '#123456' }}>
+        <SmartScale durationMs={30000} />
+      </ThemeProvider>
+    );
+    const label = screen.getByText('0:05');
+    expect(label.style.color).toBe('rgb(18, 52, 86)');
+    expect(label.style.opacity).toBe('');
+  });
+
+  it('does not fade a minor label in forced colours, whose colour the browser forces', () => {
+    forcedColors(true);
+    visibleChunks = [0];
+    render(<SmartScale durationMs={30000} />);
+    const label = screen.getByText('0:05');
+    expect(label.style.fontWeight).toBe('normal');
+    expect(label.style.opacity).toBe('');
+  });
+
+  it("hides an app's renderTick output from assistive technology", () => {
+    visibleChunks = [0];
+    render(<SmartScale durationMs={30000} renderTick={(label) => <b>{'tick ' + label}</b>} />);
+    expect(screen.getByText('tick 0:00').closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  describe('in beats mode', () => {
+    const scale = (bpm: number, renderTick?: (label: string) => React.ReactNode) => (
+      <BeatsAndBarsProvider bpm={bpm} timeSignature={[4, 4]} snapTo="off">
         <SmartScale durationMs={30000} renderTick={renderTick} />
       </BeatsAndBarsProvider>
     );
-    const { rerender } = render(scale());
-    // 120 bpm at 48 px per second: a bar is 96 px, so bars are labelled.
-    expect(screen.getByText('1')).toBeDefined();
-    expect(screen.getByText('2')).toBeDefined();
-    // Bar lines are full height.
-    expect(log.get(0)!.fillRects).toContainEqual([96, 0, 1, 15]);
-    expect(clears()).toEqual({ 0: 1, 1: 1 });
 
-    rerender(scale((label) => <i>{'bar ' + label}</i>));
-    expect(screen.getByText('bar 2')).toBeDefined();
-    expect(clears()).toEqual({ 0: 1, 1: 1 });
+    it('labels bars and draws bar lines full height', () => {
+      visibleChunks = [0, 1];
+      render(scale(120));
+      // 120 bpm at 48 px per second: a bar is 96 px, so bars are labelled.
+      expect(screen.getByText('1')).toBeDefined();
+      expect(screen.getByText('2')).toBeDefined();
+      expect(log.get(0)!.fillRects).toContainEqual([96, 0, 1, H]);
+    });
+
+    it('keeps the ticks across an inline renderTick, and redraws each chunk once on a bpm change', () => {
+      visibleChunks = [0, 1];
+      const { rerender } = render(scale(120, (label) => <i>{'bar ' + label}</i>));
+      expect(clears()).toEqual({ 0: 1, 1: 1 });
+
+      rerender(scale(120, (label) => <i>{'bar ' + label}</i>));
+      expect(screen.getByText('bar 2')).toBeDefined();
+      expect(clears()).toEqual({ 0: 1, 1: 1 });
+
+      rerender(scale(90, (label) => <i>{'bar ' + label}</i>));
+      expect(clears()).toEqual({ 0: 2, 1: 2 });
+    });
   });
 });

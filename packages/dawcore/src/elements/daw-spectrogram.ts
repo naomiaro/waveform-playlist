@@ -64,8 +64,6 @@ export class DawSpectrogramElement extends LitElement {
   private _sampleRate = 44100;
 
   @property({ type: Number, attribute: false }) clipOffsetSeconds = 0;
-  @property({ type: Number, attribute: false }) visibleStart = -Infinity;
-  @property({ type: Number, attribute: false }) visibleEnd = Infinity;
   @property({ type: Number, attribute: false }) originX = 0;
 
   static styles = css`

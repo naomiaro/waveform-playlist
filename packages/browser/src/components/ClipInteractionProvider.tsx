@@ -3,14 +3,8 @@ import { flushSync } from 'react-dom';
 import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import type { Modifiers } from '@dnd-kit/abstract';
-import {
-  samplesToTicks,
-  ticksToSamples,
-  snapToGrid,
-  ticksPerBeat,
-  ticksPerBar,
-} from '@waveform-playlist/core';
-import { useBeatsAndBars, getScaleInfo } from '@waveform-playlist/ui-components';
+import { snapSampleToBeats, snapSampleToStep, timeRulerSteps } from '@waveform-playlist/core';
+import { useBeatsAndBars } from '@waveform-playlist/ui-components';
 
 import {
   useArrangement,
@@ -26,14 +20,26 @@ import { useDragSensors } from '../hooks/useDragSensors';
 import { ClipCollisionModifier } from '../modifiers/ClipCollisionModifier';
 import { trackOfDragData } from '../utils/clipDragData';
 import { SnapToGridModifier } from '../modifiers/SnapToGridModifier';
-import { ClipInteractionOptions, useClipInteraction } from '../contexts/ClipInteractionContext';
+import {
+  ClipInteractionOptions,
+  useClipInteraction,
+  type SnapFunction,
+} from '../contexts/ClipInteractionContext';
 
 export interface ClipInteractionProviderProps {
-  /** Enable snap-to-grid for clip moves and boundary trims. When true,
-   *  auto-detects beats snapping from BeatsAndBarsProvider context
-   *  (if present with scaleMode="beats" and snapTo!="off"), otherwise
-   *  falls back to timescale-based snapping. Default: false. */
-  snap?: boolean;
+  /**
+   * Snapping of clip moves and trims. `true`: the built-in snap. Under a
+   * `BeatsAndBarsProvider` in beats mode it is the beats grid of `snapTo`, and
+   * no snap when `snapTo` is `'off'` (the beats ruler draws no time grid);
+   * otherwise the timescale grid (the ruler's smallest drawn step).
+   * A function: your own snap, for moves and trims alike; it receives an
+   * absolute timeline position in samples (of the view's sample rate) and
+   * returns the snapped position. Keep its identity stable (`useMemo`,
+   * `useCallback`): the drag modifiers are rebuilt when it changes. Core's
+   * `snapSampleToStep` and `snapSampleToBeats` are the built-in snaps, for
+   * composing. `false`: no snap. Left out: inherited (false at the top).
+   */
+  snap?: boolean | SnapFunction;
   /** Touch-friendly interaction: drag sensors that wait 250ms on touch (so a
    *  swipe still scrolls) and wider clip trim handles. Left out: inherited from
    *  a `ClipInteractionOptions` or `ClipInteractionProvider` above (false at
@@ -43,7 +49,7 @@ export interface ClipInteractionProviderProps {
 }
 
 export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = ({
-  snap = false,
+  snap: snapProp,
   touchOptimized: touchOptimizedProp,
   children,
 }) => {
@@ -51,38 +57,41 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
   // below resolves the same way): the prop, else what is set above.
   const inherited = useClipInteraction();
   const touchOptimized = touchOptimizedProp ?? inherited.touchOptimized;
+  const snap = snapProp ?? inherited.snap;
   const { sampleRate } = useAudioSettings();
   const { samplesPerPixel } = useZoom();
   const { tracks } = useTimeline();
   const { setSelectedTrackId, reorderTrack, setTrackDragPreview } = useEditorControls();
   const beatsAndBars = useBeatsAndBars();
 
-  // Derive snap mode from context: beats if provider is in beats mode with snap enabled,
-  // timescale otherwise, off when snap prop is false.
-  const useBeatsSnap =
-    snap &&
-    beatsAndBars != null &&
-    beatsAndBars.scaleMode === 'beats' &&
-    beatsAndBars.snapTo !== 'off';
-  const useTimescaleSnap = snap && !useBeatsSnap;
+  // The timescale grid is the ruler's smallest drawn step, from core's time
+  // table (never under one sample). Where the ruler draws no step (`null`: a
+  // zoom or rate it cannot use) there is no grid, and the snap behaves as if it
+  // were off.
+  const timescaleStep = useMemo(
+    () => timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)?.minorMinor ?? null,
+    [sampleRate, samplesPerPixel]
+  );
 
-  // Build snapSamplePosition for boundary trim snapping
-  const snapSamplePosition = useMemo(() => {
-    if (useBeatsSnap && beatsAndBars) {
+  // The one snap function: the move modifier and the trim snap both use it.
+  // `undefined` when the snap is off or there is no grid.
+  const snapFn = useMemo((): SnapFunction | undefined => {
+    if (typeof snap === 'function') return snap;
+    if (!snap) return undefined;
+    if (beatsAndBars != null && beatsAndBars.scaleMode === 'beats') {
+      // In beats mode the ruler draws the beats grid, never the time grid:
+      // `snapTo: 'off'` is no snap, not the time grid (maintainer, 2026-12-06).
+      if (beatsAndBars.snapTo === 'off') return undefined;
       const { bpm, timeSignature, snapTo } = beatsAndBars;
-      const gridTicks = snapTo === 'bar' ? ticksPerBar(timeSignature) : ticksPerBeat(timeSignature);
-      return (samplePos: number) => {
-        const ticks = samplesToTicks(samplePos, bpm, sampleRate);
-        const snapped = snapToGrid(ticks, gridTicks);
-        return ticksToSamples(snapped, bpm, sampleRate);
-      };
+      const meterEntries = [
+        { tick: 0, numerator: timeSignature[0], denominator: timeSignature[1] },
+      ];
+      return (pos) => snapSampleToBeats(pos, { snapTo, bpm, sampleRate, meterEntries });
     }
-    if (useTimescaleSnap) {
-      const gridSamples = Math.round((getScaleInfo(samplesPerPixel).smallStep / 1000) * sampleRate);
-      return (samplePos: number) => Math.round(samplePos / gridSamples) * gridSamples;
-    }
-    return undefined;
-  }, [useBeatsSnap, useTimescaleSnap, beatsAndBars, sampleRate, samplesPerPixel]);
+    if (timescaleStep == null) return undefined;
+    return (pos) => snapSampleToStep(pos, timescaleStep, sampleRate);
+  }, [snap, beatsAndBars, timescaleStep, sampleRate]);
+  const snapSamplePosition = snapFn;
 
   // The track selection on drag start reads the loaded tracks through this
   // ref, and the modifiers read the arrangement when they run, so their
@@ -198,33 +207,14 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
   const modifiers = useMemo(() => {
     const mods: Modifiers = [RestrictToHorizontalAxis];
 
-    if (useBeatsSnap && beatsAndBars) {
-      mods.push(
-        SnapToGridModifier.configure({
-          mode: 'beats',
-          snapTo: beatsAndBars.snapTo,
-          bpm: beatsAndBars.bpm,
-          timeSignature: beatsAndBars.timeSignature,
-          samplesPerPixel,
-          sampleRate,
-        })
-      );
-    } else if (useTimescaleSnap) {
-      mods.push(
-        SnapToGridModifier.configure({
-          mode: 'timescale',
-          gridSamples: Math.round((getScaleInfo(samplesPerPixel).smallStep / 1000) * sampleRate),
-          samplesPerPixel,
-        })
-      );
-    }
+    if (snapFn) mods.push(SnapToGridModifier.configure({ snap: snapFn, samplesPerPixel }));
 
     mods.push(ClipCollisionModifier.configure({ tracks: getTracks, samplesPerPixel, sampleRate }));
     return mods;
-  }, [useBeatsSnap, useTimescaleSnap, beatsAndBars, getTracks, samplesPerPixel, sampleRate]);
+  }, [snapFn, getTracks, samplesPerPixel, sampleRate]);
 
   return (
-    <ClipInteractionOptions enabled touchOptimized={touchOptimized}>
+    <ClipInteractionOptions enabled touchOptimized={touchOptimized} snap={snap}>
       <DragDropProvider
         sensors={sensors}
         onDragStart={onDragStart}

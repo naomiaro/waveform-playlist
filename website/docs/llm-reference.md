@@ -1859,16 +1859,26 @@ Collision detection modifier for clip moves — constrains horizontal drag to pr
 // of the web components.
 type BeatsAndBarsSnapTo = 'bar' | 'beat' | 'off';
 
-type SnapToGridOptions =
-  | { mode: 'beats'; snapTo: BeatsAndBarsSnapTo; bpm: number; timeSignature: [number, number]; samplesPerPixel: number; sampleRate: number }
-  | { mode: 'timescale'; gridSamples: number; samplesPerPixel: number };
+interface SnapToGridOptions {
+  /**
+   * Snaps an absolute timeline position, in samples of the view, to the grid
+   * and returns the snapped position. Core's `snapSampleToStep` (a ruler step)
+   * and `snapSampleToBeats` (bar and beat lines) are the library's own snaps;
+   * an app can pass any function of that shape. The modifier reads it on every
+   * move: an app that builds its own keeps the function's identity (`useMemo`
+   * or `useCallback`), so the modifiers array it hands to the drag provider is
+   * not rebuilt on every render.
+   */
+  snap: (samplePosition: number) => number;
+  samplesPerPixel: number;
+}
 
 class SnapToGridModifier extends Modifier {
   static configure(options: SnapToGridOptions): PluginDescriptor;
 }
 ```
 
-Snap-to-grid modifier for clip moves. `'beats'` mode quantizes in PPQN tick space; `'timescale'` mode quantizes by `gridSamples`. Snaps the clip's absolute timeline position to the grid (not the drag delta). Skips boundary trims (handled separately by `useClipDragHandlers`). Compose: snap first, then `ClipCollisionModifier` constrains the snapped position.
+Snap-to-grid modifier for clip moves, by the `snap` function it is given (see [Rulers, viewport and snaps](#rulers-viewport-and-snaps-waveform-playlistcore) for core's two snaps). Snaps the clip's absolute timeline position to the grid (not the drag delta). The same function can be `useClipDragHandlers`' `snapSamplePosition`, so trims snap alike. Skips boundary trims (handled separately by `useClipDragHandlers`). Compose: snap first, then `ClipCollisionModifier` constrains the snapped position.
 
 ### useClipSplitting
 
@@ -2990,9 +3000,20 @@ interface MediaElementWaveformRootProps {
 
 // Parts.
 interface WaveformTimescaleProps {
-  /** Custom tick label. `label` is already formatted for the scale mode:
-   *  "m:ss" in the temporal scale, bar.beat (e.g. "2.3") in beats mode. There is no renderTimestamp. */
+  /**
+   * Custom tick label. `label` is already formatted for the scale mode. The
+   * output is decorative: it is inside the timescale's `aria-hidden` wrapper,
+   * hidden from assistive technology, so it must not be focusable or
+   * interactive (no buttons, links or `tabIndex`).
+   */
   renderTick?: (label: string, pixelPosition: number) => ReactNode;
+  /**
+   * Width of one label character in pixels, which spaces the labels so they do
+   * not overlap. Set it when `renderTick` draws labels in another size than the
+   * default ones. Default: 0.625 × the default labels' font size (0.75rem) at
+   * the page's root font size.
+   */
+  labelCharWidth?: number;
   /**
    * Height in pixels of the timescale strip. The root reads it from the
    * element, as it reads the width of the controls part: the strip is the
@@ -3492,13 +3513,20 @@ All button/control components connect to context automatically. No props require
 import { ClipInteractionProvider } from '@waveform-playlist/browser';
 
 interface ClipInteractionProviderProps {
-  snap?: boolean;                      // Default: false — enable snap-to-grid (auto-detects beats vs timescale from context)
+  snap?: boolean | SnapFunction;       // Snapping of clip moves and trims. Left out: inherited from a ClipInteractionOptions/ClipInteractionProvider above (false at the top)
   touchOptimized?: boolean;            // 250ms delay activation for touch input AND wider (24px) clip trim handles on every clip below. Left out: inherited from a ClipInteractionOptions/ClipInteractionProvider above (false at the top)
   children: React.ReactNode;
 }
 ```
 
-Declarative wrapper that encapsulates all clip drag/move/trim/snap/collision setup. Replaces manual `DragDropProvider` + `useClipDragHandlers` + `useDragSensors` + modifier configuration. Every clip below it (drawn by `WaveformTracks`, so under `Waveform`, `WaveformEditor` or your own `WaveformRoot`) can be dragged and trimmed: the provider renders `ClipInteractionOptions` (next), which is the only source of that; `Waveform` has no `interactiveClips` or `touchOptimized` prop. When `snap` is enabled, reads `BeatsAndBarsProvider` context: if `scaleMode="beats"` and `snapTo!="off"`, clips snap to beats/bars; otherwise falls back to timescale-based snapping.
+Declarative wrapper that encapsulates all clip drag/move/trim/snap/collision setup. Replaces manual `DragDropProvider` + `useClipDragHandlers` + `useDragSensors` + modifier configuration. Every clip below it (drawn by `WaveformTracks`, so under `Waveform`, `WaveformEditor` or your own `WaveformRoot`) can be dragged and trimmed: the provider renders `ClipInteractionOptions` (next), which is the only source of that; `Waveform` has no `interactiveClips` or `touchOptimized` prop. `snap`: `true` is the built-in snap: under a `BeatsAndBarsProvider` in beats mode, the beats grid of `snapTo`, and no snap when `snapTo` is `'off'` (the beats ruler draws no time grid); otherwise the timescale grid (the ruler's smallest drawn step, the `minorMinor` of core's `timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)`, never under one sample). A function is your own snap, for moves and trims alike: it receives an absolute timeline position in samples (of the view's sample rate) and returns the snapped position. Keep its identity stable (`useMemo`, `useCallback`): the drag modifiers are rebuilt when it changes. Core's `snapSampleToStep` and `snapSampleToBeats` are the built-in snaps, for composing. `false`: no snap.
+
+```typescript
+import type { SnapFunction } from '@waveform-playlist/browser';
+
+/** A snap: an absolute timeline position in samples in, the snapped position out. */
+type SnapFunction = (samplePosition: number) => number;
+```
 
 #### `ClipInteractionOptions`
 
@@ -3508,11 +3536,12 @@ import { ClipInteractionOptions } from '@waveform-playlist/browser';
 interface ClipInteractionOptionsProps {
   enabled?: boolean;         // Clips below can be dragged and trimmed. Left out: inherited (false at the top)
   touchOptimized?: boolean;  // Clips below get 24px trim handles instead of 8px. Left out: inherited (false at the top)
+  snap?: boolean | SnapFunction; // Snapping of clip moves and trims, as on ClipInteractionProvider. Left out: inherited (false at the top)
   children: React.ReactNode;
 }
 ```
 
-The one source of the two clip interaction options; each clip reads them from this context. Use it with your own `DragDropProvider` (`<ClipInteractionOptions enabled><WaveformEditor /></ClipInteractionOptions>`; without `enabled`, clips show no trim handles and their headers do not drag), or nested inside a `ClipInteractionProvider` to change one option for part of the tree (`<ClipInteractionOptions touchOptimized={false}>` keeps 8px handles under a touch-optimized provider). It configures no sensors: pair `touchOptimized` with `useDragSensors({ touchOptimized: true })`.
+The one source of the three clip interaction options. Each clip reads `enabled` and `touchOptimized` from this context, annotation boxes read `touchOptimized`, and a `ClipInteractionProvider` below reads `touchOptimized` and `snap` for the ones it is not given. Use it with your own `DragDropProvider` (`<ClipInteractionOptions enabled><WaveformEditor /></ClipInteractionOptions>`; without `enabled`, clips show no trim handles and their headers do not drag), or nested inside a `ClipInteractionProvider` to change one option for part of the tree (`<ClipInteractionOptions touchOptimized={false}>` keeps 8px handles under a touch-optimized provider). It configures no sensors: pair `touchOptimized` with `useDragSensors({ touchOptimized: true })`.
 
 #### `useClipInteractionEnabled()`
 
@@ -3603,16 +3632,77 @@ interface BeatsAndBarsContextValue {
 }
 ```
 
-Optional context — `useBeatsAndBars()` returns `null` when no provider is present. When present, `SmartScale` renders beats & bars ticks instead of temporal ticks.
+Optional context — `useBeatsAndBars()` returns `null` when no provider is present. When present, `SmartScale` renders beats & bars ticks instead of temporal ticks (only when `scaleMode` is `'beats'`).
+
+### Timescale (`SmartScale`, `TimeScale`)
+
+`SmartScale` draws core's rulers (`computeTimeTicks`, `computeMusicalTicks`; see [Rulers, viewport and snaps](#rulers-viewport-and-snaps-waveform-playlistcore)) for the visible chunks only; `WaveformTimescale` renders it. `TimeScale` (`StyledTimeScale` with the theme injected) is the canvas part it draws with.
 
 ```typescript
-// Zoom-dependent temporal scale thresholds
-function getScaleInfo(samplesPerPixel: number): {
-  marker: number;   // ms between major labeled ticks
-  bigStep: number;  // ms between medium ticks
-  smallStep: number; // ms between minor ticks
-};
+interface SmartScaleProps {
+  /**
+   * Length of the timeline the scale covers, in milliseconds. A prop and not a
+   * field of `WaveformViewInfoContext` (#768): the length changes on every pointer
+   * move of a trim at the end of the audio, and every channel and track
+   * reads that context.
+   */
+  readonly durationMs: number;
+  /**
+   * Draws a tick label in place of the default one: `label` is already
+   * formatted for the scale mode, `pixelPosition` is the tick's pixel on the
+   * timeline. Called for the labelled ticks of the visible chunks, on each
+   * render of the scale. The output is decorative: it is inside the
+   * timescale's `aria-hidden` wrapper, hidden from assistive technology, so it
+   * must not be focusable or interactive (no buttons, links or `tabIndex`).
+   */
+  readonly renderTick?: (label: string, pixelPosition: number) => ReactNode;
+  /**
+   * Width of one label character in pixels, which spaces the labels so they do
+   * not overlap. Set it when `renderTick` draws labels in another size than the
+   * default ones. Default: 0.625 × the default labels' font size (0.75rem) at
+   * the page's root font size.
+   */
+  readonly labelCharWidth?: number;
+}
+
+/** What the timescale draws of a tick: where it is and its tier. */
+interface RulerTick {
+  /** Pixel position on the timeline. */
+  pixel: number;
+  /** Major: full height. Minor: a quarter. MinorMinor: an eighth. */
+  type: TickType;
+}
+
+interface TimeScaleProps {
+  readonly theme?: DefaultTheme;
+  /** Width of the whole timescale in pixels. */
+  readonly widthX: number;
+  /**
+   * The ticks of chunk `chunkIndex`, the pixels
+   * `[chunkIndex * MAX_CANVAS_WIDTH, min(widthX, (chunkIndex + 1) * MAX_CANVAS_WIDTH))`.
+   * Called for the visible chunks only. A new function redraws every chunk on
+   * screen: keep its identity while the ticks are unchanged.
+   */
+  readonly chunkTicks: (chunkIndex: number) => ReadonlyArray<RulerTick>;
+  /** The label elements of chunk `chunkIndex`, rendered for each visible chunk. */
+  readonly renderChunkLabels: (chunkIndex: number) => ReactNode;
+}
+
+// Theme keys of the timescale (WaveformTheme, from @waveform-playlist/ui-components)
+interface WaveformTheme {
+  // …
+  /** Major ticks, the middle line and major labels of the timescale. */
+  timeColor: string;
+  /** Minor and finest ticks of the timescale. Unset: `timeColor` at 60 % opacity. */
+  timeMinorTickColor?: string;
+  /** Minor labels of the timescale. Unset: `timeColor` at 75 % opacity. */
+  timeMinorLabelColor?: string;
+  timescaleBackgroundColor: string;
+  // …
+}
 ```
+
+The timescale, labels included, is `aria-hidden`. Labels sit 2 px right of their tick, at the top, a major label bold. A label character counts as 0.625 × the labels' font size, at the page's root font size, followed when only the text size changes (16 px in a server render and the render that hydrates it).
 
 ---
 
@@ -3657,7 +3747,7 @@ const ClipViewportOriginProvider: React.FC<ClipViewportOriginProviderProps>;
 function useClipViewportOrigin(): number;
 ```
 
-Used internally by `Channel`, `SpectrogramChannel`, and `TimeScale`. Returns `null` without provider (backwards compatible).
+Used internally by `Channel`, `SpectrogramChannel`, `PianoRollChannel` and `TimeScale`. `useScrollViewport()` returns `null` without a provider. `useVisibleChunkIndices` without a provider uses core's `initialVisibleRange()`, the first 2.5 window widths from pixel 0; a server render (and the hydrating render) uses the first 2.5 × 1024 px, whatever the window. It computes the chunks from the range with core's `getVisibleChunkIndices` (floor and ceil, no loop over the width); a width that is not a finite number above 0 has no visible chunk. The overscan (`VIEWPORT_OVERSCAN`, 1.5 container widths on each side) and the 100 px scroll threshold (`VIEWPORT_SCROLL_THRESHOLD`) are core's.
 
 ---
 
@@ -3786,6 +3876,332 @@ export type { SpectrogramIntegration } from '@waveform-playlist/browser';
 // while the first is registered (two views that give no view number).
 // TrackMenuItem (what spectrogramMenuItems returns an array of) is from
 // @waveform-playlist/ui-components; the spectrogram package does not export it.
+```
+
+---
+
+## Rulers, viewport and snaps (@waveform-playlist/core)
+
+The arithmetic both editors' rulers, grids and virtual scrolling use. The work of each function is bounded by the range it is given, never by the timeline's length.
+
+```typescript
+// Viewport (virtual scrolling)
+
+/** How many container widths the visible range is widened by on each side. */
+const VIEWPORT_OVERSCAN: number; // 1.5
+
+/** Smallest scroll change, in pixels, that recomputes the visible range. */
+const VIEWPORT_SCROLL_THRESHOLD: number; // 100
+
+/**
+ * The visible region with an overscan buffer on both sides, so chunks are
+ * mounted slightly before they scroll into view.
+ */
+function calculateViewportBounds(
+  scrollLeft: number,
+  containerWidth: number,
+  bufferRatio?: number // default VIEWPORT_OVERSCAN
+): { visibleStart: number; visibleEnd: number };
+
+/** Whether a scroll change is large enough to recompute the visible range. */
+function shouldUpdateViewport(
+  oldScrollLeft: number,
+  newScrollLeft: number,
+  threshold?: number // default VIEWPORT_SCROLL_THRESHOLD
+): boolean;
+
+/**
+ * The container width assumed before the first measurement: `window.innerWidth`,
+ * 1024 where there is no `window`.
+ */
+function initialViewportWidth(): number;
+
+/**
+ * The visible range before the first scroll measurement: from 0 to the window
+ * width plus the overscan. Without an argument the window is
+ * {@link initialViewportWidth}'s (`window.innerWidth`, 1024 when there is no
+ * `window`).
+ */
+function initialVisibleRange(windowWidth?: number): { visibleStart: number; visibleEnd: number };
+
+// Root font size (rootFontSize.ts): what both editors' rulers space their labels by
+
+/** The root font size now, in pixels: 16 without a `document`, or when it is not a size. */
+function rootFontSizePx(): number;
+
+/**
+ * Calls `callback` with the root font size in pixels after it may have
+ * changed: once when the observation starts, then on each change (compare
+ * with the size you last used). One hidden element, appended to
+ * `document.body` and observed by one `ResizeObserver`, serves every
+ * callback on the page; each new callback puts it back if the page removed
+ * it, and the last unsubscribe removes it. Without a `document` or a
+ * `ResizeObserver` (a server render, an old environment) nothing is observed
+ * and the unsubscribe does nothing.
+ */
+function observeRootFontSize(callback: (rootFontPx: number) => void): () => void;
+
+/**
+ * Inclusive indices of the chunks that intersect [visibleStart, visibleEnd).
+ * Chunk i covers [originX + i * chunkWidth, originX + (i + 1) * chunkWidth),
+ * and the last one ends at totalWidth. Computed with floor and ceil, no loop.
+ * Returns null when nothing is visible, when an argument is not a finite
+ * number, or when totalWidth or chunkWidth is not above 0.
+ */
+function visibleChunkRange(
+  totalWidth: number,
+  chunkWidth: number,
+  visibleStart: number,
+  visibleEnd: number,
+  originX?: number // default 0
+): { first: number; last: number } | null;
+
+/**
+ * The indices `first..last` of {@link visibleChunkRange}, or an empty array.
+ * The array has one entry per visible chunk, so a huge finite visible range
+ * allocates a large array; the range is the caller's. Past 2^53 the values
+ * are unspecified, but the call ends.
+ */
+function getVisibleChunkIndices(
+  totalWidth: number,
+  chunkWidth: number,
+  visibleStart: number,
+  visibleEnd: number,
+  originX?: number // default 0
+): number[];
+
+// Time ruler
+
+/** A step of `num / den` seconds, a reduced fraction of positive integers. */
+interface RulerStep {
+  num: number;
+  den: number;
+}
+
+/** The three tick steps of a zoom, and the decimals its labels print. */
+interface TimeRulerSteps {
+  major: RulerStep;
+  minor: RulerStep;
+  minorMinor: RulerStep;
+  /** Decimals of the minor step, used by every label. */
+  digits: number;
+}
+
+/** A tick of the time ruler. */
+interface TimeTick {
+  /** Pixel position on the timeline. */
+  pixel: number;
+  /** The tick's time in seconds. */
+  seconds: number;
+  type: TickType;
+  /** Present when the label is drawn: major and minor ticks only. */
+  label?: string;
+}
+
+/** Parameters for {@link computeTimeTicks}. */
+interface TimeTickParams {
+  samplesPerPixel: number;
+  sampleRate: number;
+  /** Width of the whole timeline in pixels. */
+  width: number;
+  /** First visible pixel (inclusive). */
+  startPixel: number;
+  /** End of the visible range (exclusive). */
+  endPixel: number;
+  /** Width of one label character in pixels. Default 7; a value that is not a finite number above 0 means 7. */
+  labelCharWidth?: number;
+}
+
+/**
+ * The tick steps for a zoom of `pixelsPerSecond` (`sampleRate / samplesPerPixel`)
+ * at `sampleRate`. Every minorMinor step is 22 px or more long at the zoom and
+ * one whole sample or more: zoomed in past the row whose minorMinor is the last
+ * of one sample or more, that row is kept, so every tick is a sample a clip can
+ * start at (at 48000 Hz the finest step is 1/20000 s, 2.4 samples). Ticks are
+ * drawn on whole samples, so two drawn ticks can be up to one sample closer
+ * than the step: where that step is not a whole number of samples and one
+ * sample is several pixels wide, a drawn gap can be under 22 px (at 192 kHz
+ * the 10 µs step is 1.92 samples, and its ticks fall 1 or 2 samples apart). Null unless
+ * `pixelsPerSecond` and `sampleRate` are finite numbers above 0.
+ */
+function timeRulerSteps(pixelsPerSecond: number, sampleRate: number): TimeRulerSteps | null;
+
+/**
+ * A ruler label: `m:ss` below an hour, `h:mm:ss` from an hour (hours keep counting
+ * past a day), with `.` and `digits` decimals when `digits` is above 0. The time
+ * is rounded to `digits` decimals first: `Math.round(seconds × 10^digits)` while
+ * that product is a safe integer, and beyond it the double's exact value
+ * rounded half up, so every digit printed is the double's own (`(1.5, 16)` is
+ * `0:01.5000000000000000`). Returns `''` when `seconds` is not a finite number
+ * of 0 or more, or `digits` is not a whole number from 0 to 20.
+ */
+function formatRulerTime(seconds: number, digits: number): string;
+
+/**
+ * The ticks in `[max(0, startPixel), min(width, endPixel))`, sorted by pixel.
+ * Tick `k` of the minorMinor step `num / den` (one sample or more, see
+ * {@link timeRulerSteps}) is at the pixel of its sample:
+ * `Math.floor(startSample / samplesPerPixel)`, `startSample` the one
+ * `clipTimelineSamples` gives a clip starting at the tick's time, so a clip at
+ * that time, or snapped to the tick by `snapSampleToStep`, is drawn on it. Past
+ * the clip-time limit the sample is `round(k * num * sampleRate / den)`.
+ * `seconds` is the tick's exact time. Labels depend only on the tick and the
+ * zoom, never on where the range starts, so per-chunk calls give the same
+ * ticks as one call. Empty when the width, the zoom or the rate is not a
+ * finite number above 0, or a bound is not a finite number.
+ */
+function computeTimeTicks(params: TimeTickParams): TimeTick[];
+
+// Beats ruler
+
+/** The tick tiers of one zoom in one meter. */
+interface BeatRulerSteps {
+  /** Spacing of consecutive ticks, in beats. */
+  stepBeats: number;
+  /** Steps between minor ticks, a whole number; 0 when there is no minor tier. */
+  minorEvery: number;
+  /** Steps between major ticks, a whole number. */
+  majorEvery: number;
+  /** Beat ticks carry `bar.beat` labels (48 px a beat or more). */
+  labelBeats: boolean;
+}
+
+/**
+ * The tick tiers for `pixelsPerBeat` (pixels per beat of the meter's
+ * denominator) in a bar of `numerator` beats. The ticks of one segment are 12 px
+ * or more apart. Null when `pixelsPerBeat` is not a finite number above 0, the
+ * numerator is not a whole number of 1 or more, or a power of two would pass 2^1023.
+ */
+function beatRulerSteps(pixelsPerBeat: number, numerator: number): BeatRulerSteps | null;
+
+/**
+ * Three-tier tick hierarchy (the beats tiers are `beatRulerSteps`):
+ *   major      — Bar lines (every bar, or every few bars when zoomed out). Labelled
+ *                when the label fits, strongest grid lines.
+ *   minor      — Beats or beat fractions. Beat ticks carry `bar.beat` labels at
+ *                48 px a beat or more, when the label fits.
+ *   minorMinor — The finest step. Never labelled.
+ */
+type TickType = 'major' | 'minor' | 'minorMinor';
+
+/** A single musical tick with rendering metadata. */
+interface MusicalTick {
+  /** Pixel position of the tick in the timeline. */
+  pixel: number;
+  /** Three-tier type: major (bar), minor, minorMinor (finest step). */
+  type: TickType;
+  /** Present when the label is drawn. */
+  label?: string;
+  /** 0-based global bar index of the bar the tick is in. */
+  barIndex: number;
+  /** 0-based beat index within the tick's meter segment, present when the tick is on a beat. */
+  beat?: number;
+}
+
+/** Result of computeMusicalTicks(). */
+interface MusicalTickData {
+  ticks: MusicalTick[];
+  pixelsPerQuarterNote: number;
+}
+
+/** Parameters for computeMusicalTicks(). */
+interface MusicalTickParams {
+  meterEntries: MeterEntry[];
+  /** Ticks per pixel (zoom level — lower value = more zoomed in). */
+  ticksPerPixel: number;
+  /** First visible pixel (inclusive). */
+  startPixel: number;
+  /** End of the visible range (exclusive). */
+  endPixel: number;
+  /** Pulses per quarter note. Defaults to 960. */
+  ppqn?: number;
+  /**
+   * The pixel a tick is drawn at. Default `(tick) => Math.round(tick / ticksPerPixel)`.
+   * It must stay within one pixel of `tick / ticksPerPixel` and never decrease.
+   */
+  pixelOf?: (tick: number) => number;
+  /** Width of one label character in pixels. Default 7; a value that is not a finite number above 0 means 7. */
+  labelCharWidth?: number;
+}
+
+/**
+ * The ticks of the beats ruler whose pixel is in `[startPixel, endPixel)`, sorted
+ * by pixel, with the tiers of `beatRulerSteps` per meter segment. Bars restart at
+ * each segment; labels depend only on the tick, the zoom and the meter entries,
+ * never on the range, so per-chunk calls give the same ticks as one call. The
+ * work is bounded by the range and the meter entries in it. Empty when
+ * `ticksPerPixel` or `ppqn` is not a finite number above 0, or a bound is not a
+ * finite number. Empty `meterEntries` mean 4/4 from tick 0.
+ */
+function computeMusicalTicks(params: MusicalTickParams): MusicalTickData;
+
+/** One meter segment that reaches into a tick range, from {@link meterSegmentsInRange}. */
+interface MeterSegmentInRange {
+  /** The segment's entry; for an empty meter list a frozen 4/4 entry at tick 0, shared by every call. */
+  meter: MeterEntry;
+  /** The entry's index in the meter list. */
+  index: number;
+  /** The segment's first tick, the entry's `tick`. */
+  start: number;
+  /** Exclusive: the next entry's tick, or `Number.MAX_SAFE_INTEGER` for the last segment. */
+  end: number;
+  /** False for the last segment: no meter change follows it. */
+  hasNext: boolean;
+}
+
+/**
+ * The meter segments that reach into `[startTick, endTick)`, in order: the
+ * segment of the last entry at or before `startTick` (the first entry's when
+ * every entry is after it), then each entry before `endTick`. Found with a
+ * binary search, then one step per segment in the range, so the work does not
+ * depend on the entries before the range. Empty `meterEntries` mean 4/4 from
+ * tick 0. Empty when either bound is `NaN`. The entries are sorted by `tick`,
+ * as everywhere else.
+ */
+function meterSegmentsInRange(
+  meterEntries: readonly MeterEntry[],
+  startTick: number,
+  endTick: number
+): MeterSegmentInRange[];
+
+// Snaps (the built-in snaps of the React editor's clip moves and trims)
+
+/**
+ * The sample of the ruler tick nearest to `samplePos`, for a ruler step given
+ * as a reduced fraction of seconds (`timeRulerSteps(...).minorMinor`, for one).
+ * Tick k is at the sample of `k * num / den` seconds, the sample a clip at
+ * that time starts at and whose pixel the ruler draws the tick at (beyond the
+ * clip-time range, `round(k * num * sampleRate / den)`), so a step that is not
+ * a whole number of samples (1/200 s at 44100 Hz is 220.5) does not drift away
+ * from the ticks as k grows.
+ *
+ * Returns `samplePos` unchanged when the step is under one sample (no grid to
+ * snap to), or when `sampleRate`, `step.num` or `step.den` is not a finite
+ * number above 0. A zero result is `+0`, never `-0`.
+ */
+function snapSampleToStep(samplePos: number, step: RulerStep, sampleRate: number): number;
+
+/**
+ * The sample of the grid line nearest to `samplePos`, on the musical grid of
+ * `meterEntries` (the meter parameters `snapTickToGrid` takes: one entry
+ * `[{ tick: 0, numerator, denominator }]` for a constant meter): the position
+ * goes to ticks, is snapped within its bar, and goes back to samples.
+ * `ppqn` defaults to `PPQN` (192), the PPQN of the React editor's beats mode
+ * (its ruler and its built-in snap). `snapTo: 'off'` returns
+ * `samplePos`, and so does a `bpm`, `sampleRate` or `ppqn` that is not a finite
+ * number above 0, or `meterEntries` that is not an array. A zero result is
+ * `+0`, never `-0`.
+ */
+function snapSampleToBeats(
+  samplePos: number,
+  options: {
+    snapTo: SnapTo;
+    bpm: number;
+    sampleRate: number;
+    meterEntries: MeterEntry[];
+    ppqn?: number;
+  }
+): number;
 ```
 
 ---

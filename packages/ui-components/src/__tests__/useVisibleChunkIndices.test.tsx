@@ -1,5 +1,6 @@
 import React, { ReactNode } from 'react';
 import { renderHook } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useVisibleChunkIndices, ScrollViewportProvider } from '../contexts/ScrollViewport';
 
@@ -55,15 +56,76 @@ describe('useVisibleChunkIndices', () => {
     globalThis.cancelAnimationFrame = originalCAF;
   });
 
-  it('returns all chunks when no ScrollViewportProvider is present', () => {
-    // totalWidth=3000, chunkWidth=1000 → 3 chunks
-    const { result } = renderHook(() => useVisibleChunkIndices(3000, 1000));
-    expect(result.current).toEqual([0, 1, 2]);
+  describe('without a ScrollViewportProvider: the initial range, 2.5 window widths from 0', () => {
+    const innerWidth = window.innerWidth;
+    afterEach(() => {
+      Object.defineProperty(window, 'innerWidth', { value: innerWidth, configurable: true });
+    });
+
+    it('returns the chunks of the first 2.5 window widths', () => {
+      // [0, 2500): chunks 0, 1 and 2 of 10.
+      Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+      const { result } = renderHook(() => useVisibleChunkIndices(10_000, 1000));
+      expect(result.current).toEqual([0, 1, 2]);
+    });
+
+    it('follows the window width', () => {
+      // [0, 2000): chunks 0 and 1.
+      Object.defineProperty(window, 'innerWidth', { value: 800, configurable: true });
+      const { result } = renderHook(() => useVisibleChunkIndices(10_000, 1000));
+      expect(result.current).toEqual([0, 1]);
+    });
+
+    it('returns no chunk for content that starts past the initial range', () => {
+      // Global [5000, 8000) against [0, 2500).
+      Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+      const { result } = renderHook(() => useVisibleChunkIndices(3000, 1000, 5000));
+      expect(result.current).toEqual([]);
+    });
+
+    it('returns, with a few chunks, for a width of 1e300 px', () => {
+      Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+      const { result } = renderHook(() => useVisibleChunkIndices(1e300, 1000));
+      expect(result.current).toEqual([0, 1, 2]);
+    });
+
+    it('returns no chunk for a width that is not finite', () => {
+      const { result } = renderHook(() => useVisibleChunkIndices(Infinity, 1000));
+      expect(result.current).toEqual([]);
+    });
   });
 
-  it('returns all chunks when no ScrollViewportProvider with originX', () => {
-    const { result } = renderHook(() => useVisibleChunkIndices(3000, 1000, 5000));
-    expect(result.current).toEqual([0, 1, 2]);
+  describe('on the server: a fixed range, 2.5 × 1024 px from 0', () => {
+    const innerWidth = window.innerWidth;
+    afterEach(() => {
+      Object.defineProperty(window, 'innerWidth', { value: innerWidth, configurable: true });
+    });
+
+    // The server snapshot is what a server render and the hydrating render
+    // use; it must not read the client's window, or the markup differs.
+    it('renders the same chunks on the server whatever the window width', () => {
+      const Chunks = () => <>{useVisibleChunkIndices(10_000, 1000).join(',')}</>;
+      const rendered = [400, 4000].map((width) => {
+        Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+        return renderToString(<Chunks />);
+      });
+      // 2.5 × 1024 px: chunks 0, 1 and 2.
+      expect(rendered).toEqual(['0,1,2', '0,1,2']);
+    });
+
+    it('renders the same chunks on the server under a provider', () => {
+      const Chunks = () => <>{useVisibleChunkIndices(10_000, 1000).join(',')}</>;
+      const containerRef = { current: null };
+      const rendered = [400, 4000].map((width) => {
+        Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+        return renderToString(
+          <ScrollViewportProvider containerRef={containerRef}>
+            <Chunks />
+          </ScrollViewportProvider>
+        );
+      });
+      expect(rendered).toEqual(['0,1,2', '0,1,2']);
+    });
   });
 
   it('returns visible chunks for clip at origin 0', () => {

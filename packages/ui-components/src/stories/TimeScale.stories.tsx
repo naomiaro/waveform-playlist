@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import React from 'react';
+import { MAX_CANVAS_WIDTH } from '@waveform-playlist/core';
 import { useTheme } from 'styled-components';
 import { TimeScale } from '../components/TimeScale';
-import type { PrecomputedTickData } from '../components/TimeScale';
+import type { RulerTick, TimeScaleProps } from '../components/TimeScale';
 import { WaveformViewInfoContext } from '../contexts/WaveformViewInfo';
 import { DevicePixelRatioProvider } from '../contexts/DevicePixelRatio';
 import type { WaveformTheme } from '../wfpl-theme';
@@ -18,41 +19,41 @@ const viewInfo = {
   progressBarWidth: 1,
 };
 
+interface DemoTick extends RulerTick {
+  label?: string;
+}
+
 /**
- * Build simple tick data for demonstration.
- * In production, SmartScale computes this — these stories test
- * the pure tick renderer in isolation.
+ * Build the two functions TimeScale takes from a fixed list of ticks.
+ * In production, SmartScale computes them from core for each visible chunk;
+ * these stories test the pure tick renderer in isolation.
  */
-function buildTickData(
-  totalWidth: number,
-  ticks: Array<{ pix: number; height: number; label?: string }>
-): PrecomputedTickData {
-  const canvasInfo = new Map<number, number>();
-  const timeMarkersWithPositions: Array<{ pix: number; element: React.ReactNode }> = [];
-
-  for (const tick of ticks) {
-    canvasInfo.set(tick.pix, tick.height);
-    if (tick.label) {
-      timeMarkersWithPositions.push({
-        pix: tick.pix,
-        element: (
-          <div
-            key={`label-${tick.pix}`}
-            style={{
-              position: 'absolute',
-              left: `${tick.pix + 4}px`,
-              fontSize: '0.75rem',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {tick.label}
-          </div>
-        ),
-      });
-    }
-  }
-
-  return { widthX: totalWidth, canvasInfo, timeMarkersWithPositions };
+function buildTickProps(widthX: number, ticks: DemoTick[]): Omit<TimeScaleProps, 'theme'> {
+  const chunkTicks = (chunkIndex: number) =>
+    ticks.filter(
+      (t) =>
+        t.pixel >= chunkIndex * MAX_CANVAS_WIDTH && t.pixel < (chunkIndex + 1) * MAX_CANVAS_WIDTH
+    );
+  const renderChunkLabels = (chunkIndex: number) =>
+    chunkTicks(chunkIndex).map((t) =>
+      t.label ? (
+        <div
+          key={`label-${t.pixel}`}
+          style={{
+            position: 'absolute',
+            left: `${t.pixel + 2}px`,
+            top: '1px',
+            fontSize: '0.75rem',
+            lineHeight: 1,
+            whiteSpace: 'nowrap',
+            fontWeight: t.type === 'major' ? 'bold' : 'normal',
+          }}
+        >
+          {t.label}
+        </div>
+      ) : null
+    );
+  return { widthX, chunkTicks, renderChunkLabels };
 }
 
 // Wrapper component that gets theme from context and passes it as prop
@@ -91,57 +92,56 @@ export default meta;
 type Story = StoryObj<typeof TimeScaleWithTheme>;
 
 /**
- * TimeScale is a pure tick renderer. It receives pre-computed pixel
- * positions, tick heights, and label elements — it doesn't know about
- * milliseconds, BPM, or time signatures. Use SmartScale stories to
- * see temporal and beats & bars modes in action.
+ * TimeScale is a pure tick renderer. It receives the width and two functions
+ * of the chunk index: the ticks of that chunk (pixel and tier) and its label
+ * elements. It doesn't know about seconds, BPM, or time signatures. Major
+ * ticks are full height, minor a quarter, minorMinor an eighth; a line runs
+ * across the middle. Use SmartScale stories to see temporal and beats & bars
+ * modes in action.
  */
 export const Default: Story = {
-  args: {
-    tickData: buildTickData(800, [
-      { pix: 0, height: 20, label: '0:00' },
-      { pix: 48, height: 4 },
-      { pix: 96, height: 4 },
-      { pix: 144, height: 4 },
-      { pix: 192, height: 10 },
-      { pix: 240, height: 4 },
-      { pix: 288, height: 4 },
-      { pix: 336, height: 4 },
-      { pix: 384, height: 4 },
-      { pix: 432, height: 10 },
-      { pix: 480, height: 20, label: '0:10' },
-      { pix: 528, height: 4 },
-      { pix: 576, height: 4 },
-      { pix: 624, height: 4 },
-      { pix: 672, height: 10 },
-      { pix: 720, height: 4 },
-      { pix: 768, height: 4 },
-    ]),
-  },
+  args: buildTickProps(800, [
+    { pixel: 0, type: 'major', label: '0:00' },
+    { pixel: 48, type: 'minorMinor' },
+    { pixel: 96, type: 'minorMinor' },
+    { pixel: 144, type: 'minorMinor' },
+    { pixel: 192, type: 'minorMinor' },
+    { pixel: 240, type: 'minor', label: '0:05' },
+    { pixel: 288, type: 'minorMinor' },
+    { pixel: 336, type: 'minorMinor' },
+    { pixel: 384, type: 'minorMinor' },
+    { pixel: 432, type: 'minorMinor' },
+    { pixel: 480, type: 'major', label: '0:10' },
+    { pixel: 528, type: 'minorMinor' },
+    { pixel: 576, type: 'minorMinor' },
+    { pixel: 624, type: 'minorMinor' },
+    { pixel: 672, type: 'minorMinor' },
+    { pixel: 720, type: 'minor', label: '0:15' },
+    { pixel: 768, type: 'minorMinor' },
+  ]),
 };
 
 export const CustomLabels: Story = {
-  args: {
-    tickData: buildTickData(600, [
-      { pix: 0, height: 20, label: 'Bar 1' },
-      { pix: 100, height: 10 },
-      { pix: 200, height: 20, label: 'Bar 2' },
-      { pix: 300, height: 10 },
-      { pix: 400, height: 20, label: 'Bar 3' },
-      { pix: 500, height: 10 },
-    ]),
-  },
+  args: buildTickProps(600, [
+    { pixel: 0, type: 'major', label: 'Bar 1' },
+    { pixel: 100, type: 'minor' },
+    { pixel: 200, type: 'major', label: 'Bar 2' },
+    { pixel: 300, type: 'minor' },
+    { pixel: 400, type: 'major', label: 'Bar 3' },
+    { pixel: 500, type: 'minor' },
+  ]),
 };
 
 export const DenseTickMarks: Story = {
-  args: {
-    tickData: buildTickData(
-      500,
-      Array.from({ length: 50 }, (_, i) => ({
-        pix: i * 10,
-        height: i % 10 === 0 ? 20 : i % 5 === 0 ? 10 : 4,
+  args: buildTickProps(
+    500,
+    Array.from(
+      { length: 50 },
+      (_, i): DemoTick => ({
+        pixel: i * 10,
+        type: i % 10 === 0 ? 'major' : i % 5 === 0 ? 'minor' : 'minorMinor',
         label: i % 10 === 0 ? `${i / 10}s` : undefined,
-      }))
-    ),
-  },
+      })
+    )
+  ),
 };

@@ -29,7 +29,7 @@ Notes of the dawcore package (`@dawcore/components`). Read before adding or chan
 
 - `<daw-waveform>` — Chunked canvas rendering (1000px chunks; bars straddling a chunk boundary are marked dirty on BOTH chunks and drawn by the next chunk at a negative local x — `barWidth+barGap` rarely divides 1000). Receives peaks as JS properties. Uses dirty pixel tracking for incremental rendering — `updatePeaks(startIndex, endIndex)` marks a range dirty without full redraw. Bits derived from typed array (Int8Array→8, Int16Array→16). Drawing batched via `requestAnimationFrame`.
 - `<daw-playhead>` — Pure visual element; exposes `setPosition(px)`. The editor's `PlaybackAnimationController` drives it each frame (single RAF loop that also dispatches `daw-timeupdate`).
-- `<daw-ruler>` — Temporal time scale with tick marks (temporal mode only; beats & bars deferred). Computes ticks once in `willUpdate()`, reused by both `render()` and `updated()`.
+- `<daw-ruler>` — The time ruler (core's `computeTimeTicks`) or, with `scaleMode` `'beats'`, the beats ruler (core's `computeMusicalTicks`, through `musical-tick-cache.ts`, shared with `<daw-grid>`), for the chunks in `visibleStart`–`visibleEnd` only. Computes the ticks of those chunks once in `willUpdate()`, reused by both `render()` (the label spans) and `updated()` (the canvases). The drawing and labels are `aria-hidden`.
 
 **Control elements:**
 

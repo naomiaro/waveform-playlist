@@ -116,18 +116,53 @@ describe('<WaveformTimescale> label callbacks', () => {
     );
     await waitFor(() => expect(calls.size).toBeGreaterThan(0));
 
-    expect([...calls.keys()].slice(0, 4)).toEqual(['0:00', '0:05', '0:10', '0:15']);
+    // At 48000 Hz and 4096 samples per pixel (11.72 px/s) core's time table
+    // gives major 60 s, minor 15 s, minorMinor 5 s: the labelled ticks are the
+    // minor ones, and the 5 s ticks in between carry no label.
+    expect([...calls.keys()].slice(0, 4)).toEqual(['0:00', '0:15', '0:30', '0:45']);
     expect(calls.has('1:00')).toBe(true);
-    expect(calls.has('2:20')).toBe(true);
+    expect(calls.has('2:15')).toBe(true);
 
     // The label parses to the real time, and the pixel position agrees with it:
-    // the floor of the time's samples / samplesPerPixel (#722).
+    // the pixel of the label's sample (#722), here floor(seconds * sampleRate /
+    // samplesPerPixel), as the labelled times are whole seconds.
     for (const [label, pixelPosition] of calls) {
       const ms = labelToMs(label);
       expect(pixelPosition).toBe(Math.floor((ms * SAMPLE_RATE) / (1000 * SAMPLES_PER_PIXEL)));
     }
     expect(labelToMs('1:00')).toBe(60000);
-    expect(labelToMs('2:20')).toBe(140000);
+    expect(labelToMs('2:15')).toBe(135000);
+  });
+
+  it('labelCharWidth spaces the labels, and a change of it redraws them', async () => {
+    // At 48000 Hz and 4096 samples per pixel minor labels are 15 s (175.8 px)
+    // apart and major labels 60 s (703 px). At 50 px a character '0:15' is
+    // 208 px wide: the minor labels are left out, the major ones stay.
+    let labels = new Set<string>();
+    // One function for both renders: only labelCharWidth changes.
+    const renderTick = (label: string) => {
+      labels.add(label);
+      return null;
+    };
+    const tree = (labelCharWidth?: number) => (
+      <TestProvider
+        tracks={TRACKS}
+        sampleRate={SAMPLE_RATE}
+        samplesPerPixel={SAMPLES_PER_PIXEL}
+        createAdapter={createAdapter}
+      >
+        <ComposedWaveform labelCharWidth={labelCharWidth} renderTick={renderTick} />
+      </TestProvider>
+    );
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const view = render(tree());
+    await waitFor(() => expect(labels.has('0:15')).toBe(true));
+
+    labels = new Set();
+    view.rerender(tree(50));
+    await waitFor(() => expect(labels.has('1:00')).toBe(true));
+    expect(labels.has('0:15')).toBe(false);
+    expect(labels.has('0:00')).toBe(true);
   });
 
   it('renderTimestamp is no longer a prop', () => {

@@ -1356,6 +1356,17 @@ describe('audit wave 6 — lifecycle & rendering state', () => {
     editor.remove();
   });
 
+  it('does not hand a viewport to the spectrogram controller before the scroll container is attached', () => {
+    const editor = setupEditor();
+    const setViewport = vi.fn();
+    editor._spectrogramController = { dispose: vi.fn(), setViewport };
+    expect(editor._viewport.attached).toBe(false);
+    editor.updated(new Map());
+    expect(setViewport).not.toHaveBeenCalled();
+    expect(editor._lastSpectrogramViewport).toBeNull();
+    editor.remove();
+  });
+
   it('MIME-rejected files dispatch daw-files-load-error', async () => {
     const editor = setupEditor();
     const events: CustomEvent[] = [];

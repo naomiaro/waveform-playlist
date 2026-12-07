@@ -26,7 +26,10 @@ function paramsMatch(a: MusicalTickParams, b: MusicalTickParams): boolean {
     a.startPixel === b.startPixel &&
     a.endPixel === b.endPixel &&
     meterEntriesMatch(a.meterEntries, b.meterEntries) &&
-    (a.ppqn ?? 960) === (b.ppqn ?? 960)
+    (a.ppqn ?? 960) === (b.ppqn ?? 960) &&
+    a.labelCharWidth === b.labelCharWidth &&
+    // By identity: two functions cannot be compared by what they return.
+    a.pixelOf === b.pixelOf
   );
 }
 

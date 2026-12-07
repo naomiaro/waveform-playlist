@@ -31,7 +31,7 @@ Waveform Playlist is published on two lines:
 | **Stable** | `latest` | [naomiaro.github.io/waveform-playlist](https://naomiaro.github.io/waveform-playlist/) | [`main`](https://github.com/naomiaro/waveform-playlist/tree/main) |
 | **Next** | `next`: prereleases | [naomiaro.github.io/waveform-playlist/next](https://naomiaro.github.io/waveform-playlist/next/) | [`dev`](https://github.com/naomiaro/waveform-playlist/tree/dev) |
 
-**This README describes next**, the code on `dev`, and its links go to the next docs. The stable release's README is [on `main`](https://github.com/naomiaro/waveform-playlist/blob/main/README.md). To move a project from v16 to v17, see the [upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading).
+**This README describes next**, the code on `dev`, and its links go to the next docs. The stable release's README is [on `main`](https://github.com/naomiaro/waveform-playlist/blob/main/README.md). To move a project from v16 to v17, or from v17 to what is published under `@next`, see the [upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading).
 
 ## Install
 
@@ -94,7 +94,7 @@ function App() {
 - [**Getting Started**](https://naomiaro.github.io/waveform-playlist/next/docs/react/getting-started/installation) - Installation and basic usage
 - [**Guides**](https://naomiaro.github.io/waveform-playlist/next/docs/react/guides/loading-audio) - In-depth tutorials
 - [**API Reference**](https://naomiaro.github.io/waveform-playlist/next/docs/react/api/components) - Component and hook documentation
-- [**Upgrade guide**](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading) - From v16 to v17, one section per change
+- [**Upgrade guide**](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading) - From v16 to v17 and from v17 to the next major, one section per change
 
 ## Community
 

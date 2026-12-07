@@ -456,6 +456,11 @@ daw-editor {
   --daw-track-background: #16213e;
   --daw-ruler-color: #c49a6c;
   --daw-ruler-background: #0f0f1a;
+  --daw-ruler-minor-tick-color: rgba(196, 154, 108, 0.6); /* default: --daw-ruler-color at 60 % */
+  --daw-ruler-minor-label-color: rgba(196, 154, 108, 0.75); /* default: --daw-ruler-color at 75 % */
+  --daw-grid-highlight: rgba(255, 255, 255, 0.02); /* beats mode: every other beat */
+  --daw-grid-major-line: rgba(255, 255, 255, 0.1);
+  --daw-grid-minor-line: rgba(255, 255, 255, 0.06);
   --daw-selection-color: rgba(99, 199, 95, 0.3);
   --daw-controls-background: #1a1a2e;
   --daw-controls-text: #e0d4c8;
@@ -659,7 +664,136 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Changes to `@dawcore/components` a page can observe between the last stable release (0.0.38) and this one, each with what to search for and what to write instead. Do the renames of the first entry before the others (the rest of this section uses the new names), then install the new peers. `@dawcore/*` is versioned `0.0.x`, so these come in a patch release.
+Changes to `@dawcore/components` a page can observe, each with what to search for and what to write instead, in two parts: [from 0.0.39 to the next release](#from-0039-to-the-next-release) (published under `@next`) and [from 0.0.38 to 0.0.39](#from-0038-to-0039). Coming from 0.0.38, apply that part first. `@dawcore/*` is versioned `0.0.x`, so these come in patch releases.
+
+### From 0.0.39 to the next release
+
+The changes since 0.0.39 that are published under `@next`.
+
+### Install `@waveform-playlist/core` 14
+
+`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`). With core 13 installed the editor's modules cannot import them.
+
+**Find:**
+
+```bash
+grep -n '"@waveform-playlist/core"' package.json
+```
+
+**Replace with:**
+
+```bash
+npm install @dawcore/components@next @waveform-playlist/core@next
+```
+
+### `--daw-grid-bar-highlight` is renamed `--daw-grid-highlight`; the grid stripes beats and draws a line at every ruler tick
+
+In beats mode `<daw-grid>` now stripes every other beat, counted from each meter segment's first beat, where it alternated bars; it draws stripes only where a beat is 12 px or more and under 512 px. The stripe colour's custom property is renamed to match: `--daw-grid-highlight` (default `rgba(255,255,255,0.02)`). The old name is no longer read, so a page that set it gets the default stripe colour. The grid also draws a full-height line at every tick of the ruler, the subdivisions included (it drew bar and beat lines only): major ticks (bar lines, or every few bars when zoomed out) in `--daw-grid-major-line`, the others in `--daw-grid-minor-line`.
+
+**Find:**
+
+```bash
+grep -rn -- '--daw-grid-bar-highlight' .
+```
+
+**Replace with:**
+
+```css
+/* Before */
+daw-editor {
+  --daw-grid-bar-highlight: rgba(255, 255, 255, 0.04);
+}
+
+/* After */
+daw-editor {
+  --daw-grid-highlight: rgba(255, 255, 255, 0.04);
+}
+```
+
+With subdivision lines now drawn, a `--daw-grid-minor-line` chosen for beat lines alone may look busy when zoomed in; lower its alpha if so.
+
+### The ruler draws new ticks and labels, and only the visible range
+
+`<daw-ruler>` draws `@waveform-playlist/core`'s rulers, the ones the React editor draws, and computes and draws only the chunks in its visible range (the editor passes it `visibleStart` and `visibleEnd`, as it does to the grid). Nothing to replace in a page that only shows the editor; what changes is on screen and in tests that read the ruler:
+
+- **Time ruler.** The steps come from a table keyed by pixels per second, from the finest step of one sample or more at the sample rate (50 µs at 44.1 and 48 kHz, 10 µs at 192 kHz; zoomed in further that step is kept) to days. Labels are `m:ss` below an hour and `h:mm:ss` from an hour, with decimals when the minor step has a fraction of a second (`0:02.5`), on major ticks and, where they fit, on minor ones. Before, `m:ss` on the major ticks only, with minutes counting on past an hour (`75:00`). A tick is drawn at the pixel of its sample, the pixel a clip starting at that time is drawn at: at 1 sample per pixel or more within 1 px of its exact position (0 or 1 px right at a whole number of samples per pixel) where a step is not a whole number of samples (1/200 s at 44100 Hz is 220.5 samples), and zoomed in further within half a sample of it (up to about a thousandth of a sample more at rates that do not divide the clip-time grid).
+- **Beats ruler.** Subdivisions down to 1/32 of a beat when zoomed in, a tick every few bars when zoomed out. Bar labels are thinned so they never overlap (they overlapped when zoomed out); `bar.beat` labels appear from 48 px a beat (60 px before), where they fit. Ticks, and the grid's lines, sit at `Math.round(tick / ticksPerPixel)`, the pixel clips and annotations are drawn at; they were drawn at the fraction `tick / ticksPerPixel`.
+- **Drawing.** Major ticks are as high as the ruler, minor ticks a quarter, the finest an eighth, and a one-pixel line crosses the middle. Labels sit 2 px right of their tick, at the top, a major label bold (beats labels were centred on their tick, time labels 4 px right). Label spacing follows the label font (0.7rem at the page's root font size), so with larger text fewer labels are drawn.
+- **Colours.** Two new custom properties: `--daw-ruler-minor-tick-color` for the minor and finest ticks (default: `--daw-ruler-color` at 60 % opacity) and `--daw-ruler-minor-label-color` for the minor labels (default: `--daw-ruler-color` at 75 %). They are not set in the editor's own styles, so they can be set on `<daw-editor>` or any ancestor.
+- **Accessibility.** The ruler's drawing and labels are `aria-hidden`: a screen reader's virtual cursor no longer reads the labels.
+
+**Find:** tests and screenshots that read the ruler's labels (by text, count or colour), and styles that expect every tick in `--daw-ruler-color`:
+
+```bash
+grep -rn "daw-ruler" .
+```
+
+**Replace with:** the new label text in tests, and, for solid colours instead of the faded defaults:
+
+```css
+daw-editor {
+  --daw-ruler-minor-tick-color: #8a6c4c;
+  --daw-ruler-minor-label-color: #a8865f;
+}
+```
+
+### Visual elements used on their own draw the first 2.5 window widths until given a visible range
+
+This affects you only if a page uses `<daw-waveform>`, `<daw-piano-roll>`, `<daw-grid>` or `<daw-ruler>` outside a `<daw-editor>` (the editor gives each its visible range). Their `visibleStart` and `visibleEnd` now default to the first 2.5 window widths from pixel 0 (`@waveform-playlist/core`'s `initialVisibleRange()`): past that nothing is drawn until the page sets a range. `<daw-waveform>`, `<daw-piano-roll>` and `<daw-grid>` defaulted to `-Infinity` and `Infinity` and drew every chunk; `<daw-ruler>` had no visible range and drew every chunk. A `visibleStart` or `visibleEnd` that is not a finite number (`NaN`, `-Infinity`, `Infinity`) now draws nothing. And a `<daw-ruler>` or `<daw-grid>` given an empty `meterEntries` draws 4/4 from tick 0 (it drew nothing; the editor never passes an empty list).
+
+**Find:**
+
+```bash
+grep -rnE "<daw-(waveform|piano-roll|grid|ruler)|['\"]daw-(waveform|piano-roll|grid|ruler)['\"]|visibleStart|visibleEnd" .
+```
+
+(and keep the elements created outside a `<daw-editor>`.)
+
+**Replace with:** the range the page scrolls, in the element's pixels, updated on scroll:
+
+```js
+// Before: everything drawn by default, or explicitly
+waveform.visibleStart = -Infinity;
+waveform.visibleEnd = Infinity;
+
+// After: what the scroll container shows, with some overscan
+const update = () => {
+  const width = scroller.clientWidth;
+  waveform.visibleStart = Math.max(0, scroller.scrollLeft - 1.5 * width);
+  waveform.visibleEnd = scroller.scrollLeft + 2.5 * width;
+};
+scroller.addEventListener('scroll', update, { passive: true });
+update();
+```
+
+For an element short enough to draw whole, `visibleStart = 0` and `visibleEnd` its width in pixels.
+
+### `<daw-spectrogram>` has no `visibleStart` or `visibleEnd`
+
+The two properties are removed from `<daw-spectrogram>`. It never read them: its viewport goes through the spectrogram controller. A page that set them set nothing.
+
+**Find:**
+
+```bash
+grep -rnE "visibleStart|visibleEnd" .
+```
+
+(and keep the hits on a `<daw-spectrogram>`.)
+
+**Replace with:** remove the assignments.
+
+```js
+// Before
+spectrogram.visibleStart = start;
+spectrogram.visibleEnd = end;
+
+// After
+// (nothing)
+```
+
+### From 0.0.38 to 0.0.39
+
+The changes between 0.0.38 and 0.0.39. Do the renames of the first entry before the others (the rest of this part uses the new names), then install the new peers.
 
 ### Rename first: event fields, recording options, effect types and the engine class
 

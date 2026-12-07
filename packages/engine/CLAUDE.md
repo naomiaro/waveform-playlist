@@ -10,7 +10,7 @@
 
 **Key types:** `Arrangement`, `CreateArrangementOptions`, `RemoveTrackOptions`, `RemoveClipOptions`, `MixerChangeOptions`, `ClipBounds`, `TrackMixerValues`, `ArrangementSourcesValue`, `ArrangementSourceState`, `LoadSource` (the arrangement's public face; its tracks are core's `ArrangementTrack`, whose clips are `AudioClip | LoadingClip`), `PlayoutAdapter` (pluggable audio backend interface — requires `readonly audioContext: AudioContext`, `readonly ppqn: number`; optional `addWorkletModule`/`createAudioWorkletNode`/`createMediaStreamSource` for cross-context worklet support, `masterOutputNode` for analyzer/recorder tap), `EngineState` (state snapshot; its `tracks` is `readonly ClipTrack[]`, not a copy, and holds loaded clips only), `EngineEvents` (statechange, play/pause/stop). The gesture ids come from core's `createMixerGesture()` (see "Mixer gestures").
 
-**Operations:** `clipOperations.ts` (drag constraints, trim, split; `trackClipSpans`, what a move or a trim collides with; the two constraints widen every bound to include 0, so a delta of 0 changes nothing and a clip that already overlaps or starts before 0 can only move away from it), `viewportOperations.ts` (bounds, chunks, scroll threshold), `timelineOperations.ts` (duration, zoom, seek).
+**Operations:** `clipOperations.ts` (drag constraints, trim, split; `trackClipSpans`, what a move or a trim collides with; the two constraints widen every bound to include 0, so a delta of 0 changes nothing and a clip that already overlaps or starts before 0 can only move away from it), `timelineOperations.ts` (duration, zoom, seek).
 
 **No React, no Tone.js** — zero framework dependencies. Only peer dependency is `@waveform-playlist/core`.
 

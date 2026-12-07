@@ -185,17 +185,20 @@ describe('canvas sizes in device pixels are whole numbers (#998)', () => {
       cleanup();
     });
 
-    const scale = (ticks: Map<number, number>) => (
+    // Every tick for every chunk: the chunk draws only those inside its CSS width.
+    const scale = (pixels: number[]) => (
       <WaveformViewInfoContext value={{ ...viewInfo, timeScaleHeight: 15 }}>
         <StyledTimeScale
-          tickData={{ widthX: LENGTH, canvasInfo: ticks, timeMarkersWithPositions: [] }}
+          widthX={LENGTH}
+          chunkTicks={() => pixels.map((pixel) => ({ pixel, type: 'major' as const }))}
+          renderChunkLabels={() => null}
         />
       </WaveformViewInfoContext>
     );
 
     it('rounds width and height', () => {
       setDevicePixelRatio(1.5);
-      const { container } = render(scale(new Map([[0, 15]])));
+      const { container } = render(scale([0]));
       // 15 × 1.5 = 22.5 → 23
       expect(sizeAttributes(container)).toEqual([
         ['1500', '23'],
@@ -209,15 +212,10 @@ describe('canvas sizes in device pixels are whole numbers (#998)', () => {
       // The last chunk is 1 CSS px wide (1000..1001); rounded up it is 2 device
       // px at 1.5, which divided by 1.5 would reach past pixel 1001.
       setDevicePixelRatio(1.5);
-      render(
-        scale(
-          new Map([
-            [1000, 15],
-            [1001, 15],
-          ])
-        )
-      );
-      expect(fillRects.get(1)?.map(([x]) => x)).toEqual([0]);
+      render(scale([1000, 1001]));
+      // The full-height ticks (the middle line is 1 px high).
+      const ticks = fillRects.get(1)?.filter(([, , , h]) => h === 15);
+      expect(ticks?.map(([x]) => x)).toEqual([0]);
     });
   });
 });

@@ -10,15 +10,17 @@ interface FakeQuery {
 }
 let queries: FakeQuery[];
 const live = () => queries.filter((q) => q.listeners.size > 0);
+/** The live device-pixel-ratio queries (the ruler also follows `(forced-colors: active)`). */
+const liveRatio = () => live().filter((q) => q.media.startsWith('(resolution:'));
 
 function setRatio(value: number) {
   vi.stubGlobal('devicePixelRatio', value);
 }
 
-/** What the browser does when the ratio changes: notify the live queries. */
+/** What the browser does when the ratio changes: notify the live resolution queries. */
 function changeRatio(value: number) {
   setRatio(value);
-  for (const q of live()) for (const cb of [...q.listeners]) cb();
+  for (const q of liveRatio()) for (const cb of [...q.listeners]) cb();
 }
 
 let rafCallbacks: Array<(time: number) => void>;
@@ -42,7 +44,9 @@ beforeEach(() => {
     queries.push(q);
     return {
       media,
-      matches: true,
+      // The ratio query matches; the page is not in forced colours, so the
+      // ruler's forced-colours listener never fires here.
+      matches: media !== '(forced-colors: active)',
       addEventListener: (_: string, cb: () => void) => q.listeners.add(cb),
       removeEventListener: (_: string, cb: () => void) => q.listeners.delete(cb),
     };
@@ -126,12 +130,12 @@ describe('the canvas elements follow a change of the device pixel ratio (#998)',
   it('keeps one page-wide subscription, re-made for the new ratio, and none when no element is left', async () => {
     const a = await mount('daw-waveform', { length: 10, waveHeight: 10 });
     const b = await mount('daw-ruler', { scaleMode: 'beats', totalWidth: 10, rulerHeight: 10 });
-    expect(live().map((q) => q.media)).toEqual(['(resolution: 1dppx)']);
+    expect(liveRatio().map((q) => q.media)).toEqual(['(resolution: 1dppx)']);
 
     changeRatio(2);
     await a.updateComplete;
     await b.updateComplete;
-    expect(live().map((q) => q.media)).toEqual(['(resolution: 2dppx)']);
+    expect(liveRatio().map((q) => q.media)).toEqual(['(resolution: 2dppx)']);
 
     a.remove();
     b.remove();

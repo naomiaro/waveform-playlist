@@ -2491,7 +2491,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       const vs = this._viewport.visibleStart;
       const ve = this._viewport.visibleEnd;
       const spp = this._renderSpp;
-      if (Number.isFinite(vs) && Number.isFinite(ve)) {
+      if (this._viewport.attached) {
         const prev = this._lastSpectrogramViewport;
         if (prev && prev.vs === vs && prev.ve === ve && prev.spp === spp) return;
         this._lastSpectrogramViewport = { vs, ve, spp };
@@ -5626,6 +5626,8 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                   .ppqn=${this.ppqn}
                   .totalWidth=${this._totalWidth}
                   .rulerHeight=${RULER_HEIGHT}
+                  .visibleStart=${this._viewport.visibleStart}
+                  .visibleEnd=${this._viewport.visibleEnd}
                 ></daw-ruler>
               </div>
             </div>
@@ -5840,8 +5842,6 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
                                     .samplesPerPixel=${this._renderSpp}
                                     .sampleRate=${this.effectiveSampleRate}
                                     .clipOffsetSeconds=${clip.offset ?? 0}
-                                    .visibleStart=${this._viewport.visibleStart}
-                                    .visibleEnd=${this._viewport.visibleEnd}
                                     .originX=${clipLeft}
                                   ></daw-spectrogram>`
                               )

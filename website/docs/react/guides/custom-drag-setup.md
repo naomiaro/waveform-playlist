@@ -24,6 +24,7 @@ For standard clip interactions, use `ClipInteractionProvider` instead — it eli
 import { useMemo } from 'react';
 import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
+import type { Modifiers } from '@dnd-kit/abstract'; // The type of a modifier list
 import {
   useAudioSettings,      // sampleRate: what a pixel is in seconds
   useZoom,
@@ -114,60 +115,42 @@ function PlaylistWithDrag() {
 
 ## Adding Snap-to-Grid
 
+A snap is one function: it takes an absolute timeline position in samples (of the provider's sample rate) and returns the snapped position. Give the same function to `SnapToGridModifier` (clip moves) and to `useClipDragHandlers` as `snapSamplePosition` (boundary trims), so both land on the same grid. Core exports the two grids the library uses itself, `snapSampleToBeats` and `snapSampleToStep`. Keep the function's identity stable (`useMemo` or `useCallback`), so the `modifiers` array is not rebuilt on every render.
+
 ### Beats & Bars Snap
 
-For musical grid snapping, add `SnapToGridModifier` in beats mode and a `snapSamplePosition` callback for boundary trim snapping:
+For musical grid snapping, snap with `snapSampleToBeats`:
 
 ```tsx
-import {
-  samplesToTicks,
-  ticksToSamples,
-  snapToGrid,
-  ticksPerBeat,
-  ticksPerBar,
-} from '@waveform-playlist/core';
+import { snapSampleToBeats } from '@waveform-playlist/core';
 import { useBeatsAndBars } from '@waveform-playlist/ui-components';
 
 function PlaylistWithBeatsSnap() {
   const arrangement = useArrangement();
   const { sampleRate } = useAudioSettings();
   const { samplesPerPixel } = useZoom();
-  const beatsAndBars = useBeatsAndBars();
+  const beatsAndBars = useBeatsAndBars(); // null outside a BeatsAndBarsProvider
 
-  const { bpm, timeSignature, snapTo } = beatsAndBars;
-
-  // Snap function for boundary trims (snaps absolute sample position to grid)
-  const snapSamplePosition = useMemo(() => {
-    if (snapTo === 'off') return undefined;
-    const gridTicks =
-      snapTo === 'bar' ? ticksPerBar(timeSignature) : ticksPerBeat(timeSignature);
-    return (samplePos: number) => {
-      const ticks = samplesToTicks(samplePos, bpm, sampleRate);
-      const snapped = snapToGrid(ticks, gridTicks);
-      return ticksToSamples(snapped, bpm, sampleRate);
-    };
-  }, [snapTo, bpm, timeSignature, sampleRate]);
+  // One snap function for moves and trims; undefined when the snap is off
+  const snap = useMemo(() => {
+    if (!beatsAndBars || beatsAndBars.snapTo === 'off') return undefined;
+    const { bpm, timeSignature, snapTo } = beatsAndBars;
+    const meterEntries = [{ tick: 0, numerator: timeSignature[0], denominator: timeSignature[1] }];
+    return (samplePos: number) =>
+      snapSampleToBeats(samplePos, { snapTo, bpm, sampleRate, meterEntries });
+  }, [beatsAndBars, sampleRate]);
 
   const sensors = useDragSensors();
   const { onDragStart, onDragMove, onDragEnd } = useClipDragHandlers({
-    snapSamplePosition, // Snaps boundary trims to grid
+    snapSamplePosition: snap, // Snaps boundary trims to the grid
   });
 
   // Build modifiers array — snap modifier only when snap is enabled
   const modifiers = useMemo(() => {
-    const mods = [RestrictToHorizontalAxis];
+    const mods: Modifiers = [RestrictToHorizontalAxis];
 
-    if (snapTo !== 'off') {
-      mods.push(
-        SnapToGridModifier.configure({
-          mode: 'beats',
-          snapTo,
-          bpm,
-          timeSignature,
-          samplesPerPixel,
-          sampleRate,
-        })
-      );
+    if (snap) {
+      mods.push(SnapToGridModifier.configure({ snap, samplesPerPixel }));
     }
 
     mods.push(
@@ -178,7 +161,7 @@ function PlaylistWithBeatsSnap() {
       })
     );
     return mods;
-  }, [snapTo, bpm, timeSignature, arrangement, samplesPerPixel, sampleRate]);
+  }, [snap, arrangement, samplesPerPixel, sampleRate]);
 
   return (
     <DragDropProvider
@@ -196,29 +179,43 @@ function PlaylistWithBeatsSnap() {
 }
 ```
 
+`snapSampleToBeats` converts the position to ticks, snaps it within its bar and converts it back, at the transport's 192 ticks per quarter note unless you pass `ppqn`. For a meter that changes, pass the meter entries instead of one.
+
 ### Timescale Snap
 
-For time-based grid snapping (derived from the current zoom level):
+For time-based grid snapping, snap to the smallest tick step the timescale draws at the current zoom, the `minorMinor` step of `timeRulerSteps`:
 
 ```tsx
-import { getScaleInfo } from '@waveform-playlist/ui-components';
+import { snapSampleToStep, timeRulerSteps } from '@waveform-playlist/core';
 
 // In your component:
-const gridSamples = Math.round(
-  (getScaleInfo(samplesPerPixel).smallStep / 1000) * sampleRate
-);
+const snap = useMemo(() => {
+  // A fraction of seconds, { num, den }, one sample or more; null for a zoom or rate that is not a finite number above 0
+  const step = timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)?.minorMinor;
+  return step ? (samplePos: number) => snapSampleToStep(samplePos, step, sampleRate) : undefined;
+}, [samplesPerPixel, sampleRate]);
 
-// Snap modifier for clip moves
-SnapToGridModifier.configure({
-  mode: 'timescale',
-  gridSamples,
-  samplesPerPixel,
-})
+// The same function for boundary trims; undefined does not snap
+const { onDragStart, onDragMove, onDragEnd } = useClipDragHandlers({ snapSamplePosition: snap });
 
-// Snap function for boundary trims
-const snapSamplePosition = (samplePos: number) =>
-  Math.round(samplePos / gridSamples) * gridSamples;
+// Snap modifier for clip moves, only when there is a step
+const modifiers = useMemo(() => {
+  const mods: Modifiers = [RestrictToHorizontalAxis];
+  if (snap) {
+    mods.push(SnapToGridModifier.configure({ snap, samplesPerPixel }));
+  }
+  mods.push(
+    ClipCollisionModifier.configure({
+      tracks: () => arrangement.getTracks(),
+      samplesPerPixel,
+      sampleRate,
+    })
+  );
+  return mods;
+}, [snap, arrangement, samplesPerPixel, sampleRate]);
 ```
+
+`snapSampleToStep` lands on the tick's own sample, the sample a clip at the tick's time starts at and whose pixel the ruler draws the tick at (`Math.round(k * num * sampleRate / den)` at the common rates), also where a step is not a whole number of samples (1/200 s at 44100 Hz is 220.5 samples). For a step under one sample, which the ruler never draws, it returns the position unchanged. `ClipInteractionProvider` with `snap` builds this same function for you, except in beats mode, where it snaps to the beats grid, or not at all with `snapTo: 'off'`.
 
 ## Modifier Order
 
@@ -241,7 +238,7 @@ There are two separate snap mechanisms:
 | **`SnapToGridModifier`** | Clip **moves** (whole clip dragging) | `modifiers` array on `DragDropProvider` |
 | **`snapSamplePosition`** | Boundary **trims** (adjusting clip edges) | `useClipDragHandlers()` option |
 
-Both snap the **absolute position** to the grid, not the drag delta. This means an off-grid clip will snap to the nearest grid line when moved.
+Both snap the **absolute position** to the grid, not the drag delta. This means an off-grid clip will snap to the nearest grid line when moved. Give both the same function, and moves and trims land on the same grid.
 
 ## Annotation Edges Need No Wiring Here
 
@@ -290,14 +287,15 @@ The [Custom Drag Setup example](/examples/custom-drag-setup) runs this setup, wi
 
 ## `ClipInteractionOptions`
 
-Clips read two options from context: whether they can be dragged and trimmed, and whether their trim handles are widened for touch (24px instead of 8px). `Waveform` takes neither as a prop. `ClipInteractionProvider` sets both for you; with your own `DragDropProvider`, `ClipInteractionOptions` is how you set them:
+Clips read two options from context: whether they can be dragged and trimmed, and whether their trim handles are widened for touch (24px instead of 8px). `Waveform` takes neither as a prop. `ClipInteractionProvider` sets both for you; with your own `DragDropProvider`, `ClipInteractionOptions` is how you set them. A third, `snap`, is read by a `ClipInteractionProvider` below it, not by the clips: with your own `DragDropProvider` you wire the snap yourself (above).
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `enabled` | `boolean` | inherited, `false` at the top | Clips below can be dragged and trimmed. Without it they show no trim handles and their headers do not drag |
 | `touchOptimized` | `boolean` | inherited, `false` at the top | Clips below get 24px trim handles |
+| `snap` | `boolean \| SnapFunction` | inherited, `false` at the top | The snap a `ClipInteractionProvider` below uses when it has no `snap` of its own |
 
-A prop you leave out keeps the value from the nearest `ClipInteractionOptions` or `ClipInteractionProvider` above, so it can also be nested to change one option for part of the tree. `ClipInteractionProvider` follows the same rule for its own `touchOptimized`: left out, it takes the value from above for its sensors and for the handles.
+A prop you leave out keeps the value from the nearest `ClipInteractionOptions` or `ClipInteractionProvider` above, so it can also be nested to change one option for part of the tree. `ClipInteractionProvider` follows the same rule for its own `touchOptimized` (left out, it takes the value from above for its sensors and for the handles) and for its own `snap`.
 
 ```tsx
 <ClipInteractionProvider touchOptimized>
@@ -336,23 +334,9 @@ The tracks, the engine and the zoom level are not options: the hook works on the
 
 ### `SnapToGridModifier.configure(options)`
 
-**Beats mode:**
-
 | Option | Type | Description |
 |--------|------|-------------|
-| `mode` | `'beats'` | Snap in PPQN tick space |
-| `snapTo` | `'bar' \| 'beat'` | Grid resolution |
-| `bpm` | `number` | Beats per minute |
-| `timeSignature` | `[number, number]` | Time signature |
-| `samplesPerPixel` | `number` | Current zoom level |
-| `sampleRate` | `number` | Audio sample rate |
-
-**Timescale mode:**
-
-| Option | Type | Description |
-|--------|------|-------------|
-| `mode` | `'timescale'` | Snap by sample count |
-| `gridSamples` | `number` | Samples per grid line |
+| `snap` | `(samplePosition: number) => number` | Snaps an absolute timeline position, in samples of the view, and returns the snapped one: core's `snapSampleToBeats` or `snapSampleToStep`, or your own. Keep its identity stable |
 | `samplesPerPixel` | `number` | Current zoom level |
 
 ## See Also

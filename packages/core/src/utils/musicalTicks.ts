@@ -1,5 +1,7 @@
 import { ticksPerBeat, ticksPerBar } from './beatsAndBars';
+import { segmentTicks, type BeatRange, type BeatSegment } from './beatRuler';
 import type { MeterEntry } from './meterDetection';
+import { resolveLabelCharWidth } from './rulerLabels';
 
 export type { MeterEntry } from './meterDetection';
 
@@ -59,35 +61,33 @@ export function snapToTicks(snapTo: SnapTo, timeSignature: [number, number], ppq
 }
 
 /**
- * Three-tier tick hierarchy (following Audacity's model):
- *   major      — Bar boundaries. Always labeled, strongest grid lines.
- *   minor      — Beat boundaries. Labeled when wide enough, medium grid lines.
- *   minorMinor — Subdivisions (eighths, sixteenths). Never labeled, ruler ticks only (no grid).
+ * Three-tier tick hierarchy (the beats tiers are `beatRulerSteps`):
+ *   major      — Bar lines (every bar, or every few bars when zoomed out). Labelled
+ *                when the label fits, strongest grid lines.
+ *   minor      — Beats or beat fractions. Beat ticks carry `bar.beat` labels at
+ *                48 px a beat or more, when the label fits.
+ *   minorMinor — The finest step. Never labelled.
  */
 export type TickType = 'major' | 'minor' | 'minorMinor';
-
-/** Zoom level category used to select which subdivision to iterate at. */
-export type ZoomLevel = 'coarse' | 'bar' | 'beat' | 'eighth' | 'sixteenth';
 
 /** A single musical tick with rendering metadata. */
 export interface MusicalTick {
   /** Pixel position of the tick in the timeline. */
   pixel: number;
-  /** Three-tier type: major (bar), minor (beat), minorMinor (subdivision). */
+  /** Three-tier type: major (bar), minor, minorMinor (finest step). */
   type: TickType;
-  /** Human-readable label. Present for major ticks always; minor ticks when zoomed in. */
+  /** Present when the label is drawn. */
   label?: string;
-  /** 0-based global bar index (for alternating bar-level striping). */
+  /** 0-based global bar index of the bar the tick is in. */
   barIndex: number;
+  /** 0-based beat index within the tick's meter segment, present when the tick is on a beat. */
+  beat?: number;
 }
 
 /** Result of computeMusicalTicks(). */
 export interface MusicalTickData {
   ticks: MusicalTick[];
   pixelsPerQuarterNote: number;
-  zoomLevel: ZoomLevel;
-  /** At 'coarse' zoom: how many quarter notes between rendered tick lines. */
-  coarseQuarterNoteStep?: number;
 }
 
 /** Parameters for computeMusicalTicks(). */
@@ -95,216 +95,217 @@ export interface MusicalTickParams {
   meterEntries: MeterEntry[];
   /** Ticks per pixel (zoom level — lower value = more zoomed in). */
   ticksPerPixel: number;
+  /** First visible pixel (inclusive). */
   startPixel: number;
+  /** End of the visible range (exclusive). */
   endPixel: number;
   /** Pulses per quarter note. Defaults to 960. */
   ppqn?: number;
+  /**
+   * The pixel a tick is drawn at. Default `(tick) => Math.round(tick / ticksPerPixel)`.
+   * It must stay within one pixel of `tick / ticksPerPixel` and never decrease.
+   */
+  pixelOf?: (tick: number) => number;
+  /** Width of one label character in pixels. Default 7; a value that is not a finite number above 0 means 7. */
+  labelCharWidth?: number;
 }
 
-/** Minimum pixels per musical unit before switching to a coarser zoom level. */
-export const MIN_PIXELS_PER_UNIT = 8;
+// Frozen: `meterSegmentsInRange` hands this entry to its callers, and a
+// write to it would change 4/4 for every later call.
+const DEFAULT_METER_ENTRIES: readonly MeterEntry[] = Object.freeze([
+  Object.freeze({ tick: 0, numerator: 4, denominator: 4 }),
+]);
 
-/** Minimum pixels between beat labels for readable text. */
-const MIN_PIXELS_PER_LABEL = 60;
+/** The bars before each segment, per ppqn, for the entries as they were when counted. */
+interface BarCounts {
+  /** A copy of the entries the counts were made from. */
+  snapshot: readonly MeterEntry[];
+  byPpqn: Map<number, readonly number[]>;
+}
+
+/** Keyed by the `meterEntries` array, and checked against its values on every call. */
+const barCountsCache = new WeakMap<readonly MeterEntry[], BarCounts>();
+
+/** True when `entries` still holds the values of `snapshot` (an array changed in place does not). */
+function sameEntries(snapshot: readonly MeterEntry[], entries: readonly MeterEntry[]): boolean {
+  if (snapshot.length !== entries.length) return false;
+  for (let index = 0; index < entries.length; index++) {
+    const was = snapshot[index];
+    const now = entries[index];
+    if (
+      was.tick !== now.tick ||
+      was.numerator !== now.numerator ||
+      was.denominator !== now.denominator
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** The cache entry for `entries`, made again when its values changed since it was counted. */
+function barCountsFor(entries: readonly MeterEntry[]): BarCounts {
+  const known = barCountsCache.get(entries);
+  if (known && sameEntries(known.snapshot, entries)) return known;
+  const fresh: BarCounts = {
+    snapshot: entries.map(({ tick, numerator, denominator }) => ({ tick, numerator, denominator })),
+    byPpqn: new Map(),
+  };
+  barCountsCache.set(entries, fresh);
+  return fresh;
+}
+
+/** Whole bars of a segment; a partial bar at its end is not counted, as `ticksToBarBeat` counts. */
+function segmentBars(entries: readonly MeterEntry[], index: number, ppqn: number): number {
+  const next = entries[index + 1];
+  if (!next) return 0;
+  const meter = entries[index];
+  const barTicks = ticksPerBar([meter.numerator, meter.denominator], ppqn);
+  const bars = Math.floor((next.tick - meter.tick) / barTicks);
+  return Number.isFinite(bars) && bars > 0 ? bars : 0;
+}
 
 /**
- * Determines the zoom level and computes which tick lines to render for a
- * given viewport. Pure tick arithmetic — no BPM or sample rate required.
- *
- * Walks meter entries in segments, so bar/beat boundaries and labels are
- * correct across meter changes.
+ * The bars before each segment, counted once per `meterEntries` array and ppqn
+ * while the array's values stay the same: checking them costs one comparison per
+ * entry, no ticks.
+ */
+function barsBeforeEachSegment(entries: readonly MeterEntry[], ppqn: number): readonly number[] {
+  const { byPpqn } = barCountsFor(entries);
+  const cached = byPpqn.get(ppqn);
+  if (cached) return cached;
+  const offsets: number[] = [0];
+  for (let index = 1; index < entries.length; index++) {
+    offsets.push(offsets[index - 1] + segmentBars(entries, index - 1, ppqn));
+  }
+  byPpqn.set(ppqn, offsets);
+  return offsets;
+}
+
+/** Index of the last entry at or before `tick`, or 0 when every entry is after it. */
+function segmentIndexAt(entries: readonly MeterEntry[], tick: number): number {
+  let low = 0;
+  let high = entries.length - 1;
+  let found = 0;
+  while (low <= high) {
+    const mid = (low + high) >>> 1;
+    if (entries[mid].tick <= tick) {
+      found = mid;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return found;
+}
+
+/** One meter segment that reaches into a tick range, from {@link meterSegmentsInRange}. */
+export interface MeterSegmentInRange {
+  /** The segment's entry; for an empty meter list a frozen 4/4 entry at tick 0, shared by every call. */
+  meter: MeterEntry;
+  /** The entry's index in the meter list. */
+  index: number;
+  /** The segment's first tick, the entry's `tick`. */
+  start: number;
+  /** Exclusive: the next entry's tick, or `Number.MAX_SAFE_INTEGER` for the last segment. */
+  end: number;
+  /** False for the last segment: no meter change follows it. */
+  hasNext: boolean;
+}
+
+/**
+ * The meter segments that reach into `[startTick, endTick)`, in order: the
+ * segment of the last entry at or before `startTick` (the first entry's when
+ * every entry is after it), then each entry before `endTick`. Found with a
+ * binary search, then one step per segment in the range, so the work does not
+ * depend on the entries before the range. Empty `meterEntries` mean 4/4 from
+ * tick 0. Empty when either bound is `NaN`. The entries are sorted by `tick`,
+ * as everywhere else.
+ */
+export function meterSegmentsInRange(
+  meterEntries: readonly MeterEntry[],
+  startTick: number,
+  endTick: number
+): MeterSegmentInRange[] {
+  const segments: MeterSegmentInRange[] = [];
+  if (Number.isNaN(startTick) || Number.isNaN(endTick)) return segments;
+  const entries = meterEntries.length > 0 ? meterEntries : DEFAULT_METER_ENTRIES;
+  for (
+    let index = segmentIndexAt(entries, startTick);
+    index < entries.length && entries[index].tick < endTick;
+    index++
+  ) {
+    const next = entries[index + 1];
+    segments.push({
+      meter: entries[index],
+      index,
+      start: entries[index].tick,
+      end: next ? next.tick : Number.MAX_SAFE_INTEGER,
+      hasNext: next !== undefined,
+    });
+  }
+  return segments;
+}
+
+function isPositiveFinite(value: number): boolean {
+  return Number.isFinite(value) && value > 0;
+}
+
+/**
+ * The ticks of the beats ruler whose pixel is in `[startPixel, endPixel)`, sorted
+ * by pixel, with the tiers of `beatRulerSteps` per meter segment. Bars restart at
+ * each segment; labels depend only on the tick, the zoom and the meter entries,
+ * never on the range, so per-chunk calls give the same ticks as one call. The
+ * work is bounded by the range and the meter entries in it. Empty when
+ * `ticksPerPixel` or `ppqn` is not a finite number above 0, or a bound is not a
+ * finite number. Empty `meterEntries` mean 4/4 from tick 0.
  */
 export function computeMusicalTicks(params: MusicalTickParams): MusicalTickData {
-  const { meterEntries, ticksPerPixel, startPixel, endPixel, ppqn = 960 } = params;
-
-  const firstMeter = meterEntries[0] ?? { tick: 0, numerator: 4, denominator: 4 };
-
-  // Guard against invalid inputs that would cause division by zero or infinite loops
-  if (ticksPerPixel <= 0 || ppqn <= 0 || firstMeter.denominator <= 0) {
-    return { ticks: [], pixelsPerQuarterNote: 0, zoomLevel: 'coarse' };
+  const { ticksPerPixel, startPixel, endPixel, ppqn = 960 } = params;
+  if (
+    !isPositiveFinite(ticksPerPixel) ||
+    !isPositiveFinite(ppqn) ||
+    !Number.isFinite(startPixel) ||
+    !Number.isFinite(endPixel)
+  ) {
+    return { ticks: [], pixelsPerQuarterNote: 0 };
   }
-
-  // pixelsPerQuarterNote is constant across meters — only depends on ppqn and zoom
-  const pixelsPerQuarterNote = ppqn / ticksPerPixel;
-
-  // All zoom thresholds derived from pixelsPerQuarterNote (meter-independent).
-  // Quarter note subdivisions: half = 2×, eighth = 0.5×, sixteenth = 0.25×.
-  // "Bar" threshold uses 4× quarter note (a 4/4 bar) — conservative minimum.
-  const tpEighth = ppqn / 2;
-  const tpSixteenth = ppqn / 4;
-  const pixelsPerEighth = tpEighth / ticksPerPixel;
-  const pixelsPerSixteenth = tpSixteenth / ticksPerPixel;
-
-  let zoomLevel: ZoomLevel;
-  if (pixelsPerQuarterNote * 4 < MIN_PIXELS_PER_UNIT) {
-    zoomLevel = 'coarse';
-  } else if (pixelsPerQuarterNote < MIN_PIXELS_PER_UNIT) {
-    zoomLevel = 'bar';
-  } else if (pixelsPerEighth < MIN_PIXELS_PER_UNIT) {
-    zoomLevel = 'beat';
-  } else if (pixelsPerSixteenth < MIN_PIXELS_PER_UNIT) {
-    zoomLevel = 'eighth';
-  } else {
-    zoomLevel = 'sixteenth';
-  }
-
-  // Coarse step in quarter notes — meter-independent so all segments
-  // render at the same visual density regardless of time signature.
-  let coarseQuarterNoteStep: number | undefined;
-  let coarseQuarterNotes = 0;
-  if (zoomLevel === 'coarse') {
-    coarseQuarterNotes = 2;
-    while ((coarseQuarterNotes * ppqn) / ticksPerPixel < MIN_PIXELS_PER_UNIT) {
-      coarseQuarterNotes *= 2;
-    }
-    coarseQuarterNoteStep = coarseQuarterNotes;
-  }
-
-  const startTick = startPixel * ticksPerPixel;
-  const endTick = endPixel * ticksPerPixel;
-
-  // Build the list of meter segments: [start, end) in ticks, with per-segment bar offset
-  const segments: Array<{
-    segmentStartTick: number;
-    segmentEndTick: number;
-    meter: MeterEntry;
-    barOffset: number; // cumulative bar count before this segment
-  }> = [];
-
-  {
-    let cumulativeBars = 0;
-    for (let i = 0; i < meterEntries.length; i++) {
-      const meter = meterEntries[i];
-      const segmentStart = meter.tick;
-      const segmentEnd =
-        i + 1 < meterEntries.length ? meterEntries[i + 1].tick : Number.MAX_SAFE_INTEGER;
-
-      const ts: [number, number] = [meter.numerator, meter.denominator];
-      const tpBar = ticksPerBar(ts, ppqn);
-
-      segments.push({
-        segmentStartTick: segmentStart,
-        segmentEndTick: segmentEnd,
-        meter,
-        barOffset: cumulativeBars,
-      });
-
-      // Count how many whole bars fit in this segment (for finite segments)
-      if (segmentEnd !== Number.MAX_SAFE_INTEGER) {
-        const segmentLen = segmentEnd - segmentStart;
-        cumulativeBars += Math.floor(segmentLen / tpBar);
-      }
-    }
-  }
-
-  const ticks: MusicalTick[] = [];
-
-  // Walk each meter segment and emit ticks within the visible range
-  for (const { segmentStartTick, segmentEndTick, meter, barOffset } of segments) {
-    const ts: [number, number] = [meter.numerator, meter.denominator];
-    const tpBeat = ticksPerBeat(ts, ppqn);
-    const tpBar = ticksPerBar(ts, ppqn);
-
-    // Determine step size for this segment
-    let stepTicks: number;
-    if (zoomLevel === 'coarse') {
-      stepTicks = coarseQuarterNotes * ppqn;
-    } else if (zoomLevel === 'bar') {
-      stepTicks = tpBar;
-    } else if (zoomLevel === 'beat') {
-      stepTicks = tpBeat;
-    } else if (zoomLevel === 'eighth') {
-      stepTicks = tpEighth;
-    } else {
-      stepTicks = tpSixteenth;
-    }
-
-    // Visible tick range of this segment. The first emitted step may sit
-    // before segmentTickStart (its bar/segment anchor is off-screen); the
-    // pixel guard below skips it.
-    const segmentTickStart = Math.max(segmentStartTick, startTick);
-    const segmentTickEnd = Math.min(segmentEndTick - 1, endTick);
-
-    if (segmentTickStart > segmentTickEnd) {
-      continue;
-    }
-
-    // Grid lines restart at each bar line (the rule snapTickToGrid and
-    // @dawcore/transport's quantizeTick follow), so a step that does not
-    // divide the bar — eighths in 7/16 — never crosses one. The coarse level
-    // is meter-independent by design (constant visual density) and keeps
-    // stepping from the segment start.
-    const restartAtBar = zoomLevel !== 'coarse';
-    const offsetIntoSegment = segmentTickStart - segmentStartTick;
-    const anchorTick = restartAtBar
-      ? segmentStartTick + Math.floor(offsetIntoSegment / tpBar) * tpBar
-      : segmentStartTick;
-    const firstStepTick =
-      anchorTick + Math.floor((segmentTickStart - anchorTick) / stepTicks) * stepTicks;
-    const nextGridTick = (tick: number): number => {
-      const next = tick + stepTicks;
-      if (!restartAtBar) return next;
-      const nextBarTick =
-        segmentStartTick + (Math.floor((tick - segmentStartTick) / tpBar) + 1) * tpBar;
-      return Math.min(next, nextBarTick);
-    };
-
-    for (
-      let tick = firstStepTick;
-      tick <= segmentTickEnd && tick < segmentEndTick;
-      tick = nextGridTick(tick)
-    ) {
-      const pixel = tick / ticksPerPixel;
-
-      if (pixel < startPixel || pixel > endPixel) {
-        continue;
-      }
-
-      // Classify into three-tier hierarchy
-      const tickOffsetInSegment = tick - segmentStartTick;
-      let type: TickType;
-      if (tickOffsetInSegment % tpBar === 0) {
-        type = 'major';
-      } else if (tickOffsetInSegment % tpBeat === 0) {
-        type = 'minor';
-      } else {
-        type = 'minorMinor';
-      }
-
-      // Cumulative bar index for zebra striping
-      const barIndexInSegment = Math.floor(tickOffsetInSegment / tpBar);
-      const barIndex = barOffset + barIndexInSegment;
-
-      // Labels: major always, minor only when wide enough, minorMinor never
-      let label: string | undefined;
-      if (type === 'major') {
-        label = `${barIndex + 1}`;
-      } else if (type === 'minor' && tpBeat / ticksPerPixel >= MIN_PIXELS_PER_LABEL) {
-        const beatInBar = Math.floor((tickOffsetInSegment % tpBar) / tpBeat) + 1;
-        label = `${barIndex + 1}.${beatInBar}`;
-      }
-
-      ticks.push({ pixel, type, barIndex, ...(label !== undefined ? { label } : {}) });
-    }
-  }
-
-  // Sort by pixel (segments are ordered, but floating point steps may cause slight reordering)
-  ticks.sort((a, b) => a.pixel - b.pixel);
-
-  const result: MusicalTickData = {
-    ticks,
-    pixelsPerQuarterNote,
-    zoomLevel,
-    ...(coarseQuarterNoteStep !== undefined ? { coarseQuarterNoteStep } : {}),
+  const entries = params.meterEntries.length > 0 ? params.meterEntries : DEFAULT_METER_ENTRIES;
+  const range: BeatRange = {
+    ticksPerPixel,
+    startPixel,
+    endPixel,
+    startTick: (startPixel - 1) * ticksPerPixel,
+    endTick: (endPixel + 1) * ticksPerPixel,
+    pixelOf: params.pixelOf ?? ((tick) => Math.round(tick / ticksPerPixel)),
+    labelCharWidth: resolveLabelCharWidth(params.labelCharWidth),
   };
-
-  return result;
+  const barsBefore = barsBeforeEachSegment(entries, ppqn);
+  const ticks: MusicalTick[] = [];
+  // One turn per meter entry in view.
+  for (const { meter, index, start, end, hasNext } of meterSegmentsInRange(
+    entries,
+    range.startTick,
+    range.endTick
+  )) {
+    const segment: BeatSegment = {
+      start,
+      end,
+      numerator: meter.numerator,
+      ticksPerBeat: ticksPerBeat([meter.numerator, meter.denominator], ppqn),
+      barsBefore: barsBefore[index],
+      hasNext,
+    };
+    // Appended one by one: a spread of a large segment overflows the call stack.
+    for (const tick of segmentTicks(segment, range)) ticks.push(tick);
+  }
+  return { ticks, pixelsPerQuarterNote: ppqn / ticksPerPixel };
 }
 
 /**
  * Convert an absolute tick to a 1-based bar.beat position, honoring meter
- * changes. Bars/beats are counted per meter segment (the same walk
- * `computeMusicalTicks` uses to build its `barOffset` accumulator). Beat is
+ * changes. Bars/beats are counted per meter segment (the same whole-bar count
+ * `computeMusicalTicks` uses for the bars before a segment). Beat is
  * the integer beat the tick falls WITHIN (floor, 1-based) — a tick exactly on
  * a bar line is beat 1.
  *

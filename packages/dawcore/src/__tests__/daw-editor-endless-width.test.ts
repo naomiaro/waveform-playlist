@@ -125,21 +125,20 @@ describe('daw-ruler effective duration', () => {
     ruler.samplesPerPixel = 1024;
     ruler.sampleRate = 48000;
     ruler.willUpdate();
-    // Tick data should be computed (non-null) for an empty editor with totalWidth
-    expect(ruler._tickData).not.toBeNull();
+    // Ticks are computed for an empty editor with totalWidth
+    expect(ruler._widthX).toBe(2400);
+    expect(ruler._ticks.length).toBeGreaterThan(0);
   });
 
   it('covers the larger of natural duration and totalWidth-derived duration', () => {
     const ruler = document.createElement('daw-ruler') as any;
-    // Natural = 4s but totalWidth represents 25s — ruler should cover 25s.
+    // Natural = 4s but totalWidth represents 25.6s — ruler should cover 25.6s.
     ruler.duration = 4;
     ruler.totalWidth = 1200; // 1200 * 1024 / 48000 = 25.6s
     ruler.samplesPerPixel = 1024;
     ruler.sampleRate = 48000;
     ruler.willUpdate();
-    expect(ruler._tickData).not.toBeNull();
-    // widthX should reflect the 25s coverage, not the 4s coverage
-    expect(ruler._tickData.widthX).toBeGreaterThan(800);
+    expect(ruler._widthX).toBe(1200);
   });
 
   it('uses natural duration when it exceeds totalWidth-derived', () => {
@@ -149,18 +148,18 @@ describe('daw-ruler effective duration', () => {
     ruler.samplesPerPixel = 1024;
     ruler.sampleRate = 48000;
     ruler.willUpdate();
-    expect(ruler._tickData).not.toBeNull();
-    // widthX should reflect the 60s coverage
-    expect(ruler._tickData.widthX).toBeGreaterThan(2000);
+    // 60 s at 1024 samples per pixel is 2812.5 px
+    expect(ruler._widthX).toBe(2813);
   });
 
-  it('returns null tickData when both duration and totalWidth are 0', () => {
+  it('has no ticks when both duration and totalWidth are 0', () => {
     const ruler = document.createElement('daw-ruler') as any;
     ruler.duration = 0;
     ruler.totalWidth = 0;
     ruler.samplesPerPixel = 1024;
     ruler.sampleRate = 48000;
     ruler.willUpdate();
-    expect(ruler._tickData).toBeNull();
+    expect(ruler._widthX).toBe(0);
+    expect(ruler._ticks).toEqual([]);
   });
 });

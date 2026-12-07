@@ -352,7 +352,19 @@ Animated vertical line showing current playback position. Uses `requestAnimation
 
 ### `<daw-ruler>`
 
-Time ruler with tick marks above the timeline. Shows hours:minutes:seconds labels with adaptive tick density based on zoom level.
+The ruler above the timeline, in two modes (`scaleMode`): the time ruler, with labels `m:ss` below an hour and `h:mm:ss` from an hour (decimals when its minor step has a fraction of a second, `0:02.5`), and the beats ruler, with bar numbers and `bar.beat` labels from 48 px a beat. The ticks adapt to the zoom (time steps from 5 µs to days; beat subdivisions down to 1/32 of a beat, groups of bars when zoomed out). Labels sit on major ticks and, where they fit, on minor ones, thinned so they never overlap; their spacing follows the label font (0.7rem at the page's root font size, followed when only the text size changes). Major ticks are as high as the ruler, minor ticks a quarter, the finest an eighth, with a line across the middle. The drawing and the labels are `aria-hidden`.
+
+Only the visible range is computed and drawn: it renders a 1000px canvas, and its ticks, for each chunk in `visibleStart`–`visibleEnd`. A range that is not a finite number draws nothing.
+
+Properties (set by `<daw-editor>`): `samplesPerPixel`, `sampleRate`, `duration`, `rulerHeight`, `scaleMode` (`'temporal'` or `'beats'`), `ticksPerPixel`, `meterEntries` (an empty list means 4/4 from tick 0), `ppqn`, `totalWidth`, `visibleStart`, `visibleEnd` (default: core's `initialVisibleRange()`, the first 2.5 window widths).
+
+CSS custom properties: `--daw-ruler-color` (ticks, labels, the middle line), `--daw-ruler-background`, `--daw-ruler-minor-tick-color` (minor and finest ticks; default `--daw-ruler-color` at 60 % opacity), `--daw-ruler-minor-label-color` (minor labels; default `--daw-ruler-color` at 75 %). In forced colours the ticks and the middle line are drawn in the system text colour (`CanvasText`) and these properties are not read; the browser forces the labels' colour and the background.
+
+### `<daw-grid>`
+
+The beats grid behind the tracks in beats mode, following `<daw-ruler>`: a full-height line at every ruler tick (major ticks in `--daw-grid-major-line`, default `rgba(255,255,255,0.1)`; the others in `--daw-grid-minor-line`, default `rgba(255,255,255,0.06)`), and a stripe on every other beat, counted from each meter segment's first beat, in segments whose beat is 12 px or more and under 512 px (`--daw-grid-highlight`, default `rgba(255,255,255,0.02)`). Same chunked rendering as `<daw-waveform>`: only the chunks in `visibleStart`–`visibleEnd` are drawn.
+
+Properties (set by `<daw-editor>`): `ticksPerPixel`, `meterEntries` (an empty list means 4/4 from tick 0), `ppqn`, `visibleStart`, `visibleEnd` (default: core's `initialVisibleRange()`), `length`, `height`.
 
 ### `<daw-selection>`
 
@@ -695,9 +707,9 @@ When `file-drop` is enabled, drag audio files onto the editor:
 
 ## Virtual Scrolling
 
-For long timelines, only visible waveform chunks are rendered:
+For long timelines, only visible chunks are rendered:
 
-- `<daw-waveform>` uses 1000px canvas chunks
-- `ViewportController` tracks scroll position with 1.5x overscan
-- Chunks outside the visible range are not rendered
+- `<daw-waveform>`, `<daw-piano-roll>`, `<daw-grid>` and `<daw-ruler>` use 1000px canvas chunks; the ruler and the grid also compute their ticks for the visible chunks only, so a timeline of any length draws its ruler
+- `ViewportController` tracks scroll position with 1.5x overscan; before the scroll area is measured, the visible range is the first 2.5 window widths
+- Chunks outside the visible range are not rendered; outside an editor these elements draw the first 2.5 window widths until given `visibleStart` and `visibleEnd`
 - Controls column stays fixed while waveforms scroll

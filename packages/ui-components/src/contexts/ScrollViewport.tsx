@@ -9,13 +9,24 @@ import React, {
   useSyncExternalStore,
   ReactNode,
 } from 'react';
+import {
+  VIEWPORT_OVERSCAN,
+  calculateViewportBounds,
+  getVisibleChunkIndices,
+  initialViewportWidth,
+  initialVisibleRange,
+  shouldUpdateViewport,
+} from '@waveform-playlist/core';
+
+/** Window width assumed where there is no window: a server render, and the render that hydrates it. */
+const SERVER_WINDOW_WIDTH = 1024;
 
 export interface ScrollViewport {
   scrollLeft: number;
   containerWidth: number;
-  /** Left edge of the rendering window in pixels. Includes a 1.5× container-width over-scan buffer to the left of the visible area. */
+  /** Left edge of the rendering window in pixels. Includes an over-scan buffer of `VIEWPORT_OVERSCAN` (1.5) container widths to the left of the visible area. */
   visibleStart: number;
-  /** Right edge of the rendering window in pixels. Includes a 1.5× container-width over-scan buffer to the right of the visible area. */
+  /** Right edge of the rendering window in pixels. Includes an over-scan buffer of `VIEWPORT_OVERSCAN` (1.5) container widths to the right of the visible area. */
   visibleEnd: number;
 }
 
@@ -33,19 +44,9 @@ class ViewportStore {
     // Seed with the container's width when its ref is already set, otherwise
     // estimate from window.innerWidth. Inside WaveformFrame the ref is not set
     // yet (the store is made in the provider's first render, before the scroll
-    // area's ref is attached), so the seed there is window.innerWidth. A seed
-    // prevents the first render from mounting ALL canvas chunks
-    // (viewport=null → no filtering), only to prune them to ~3 visible chunks
-    // after the first measurement.
-    const width =
-      containerEl?.clientWidth ?? (typeof window !== 'undefined' ? window.innerWidth : 1024);
-    const buffer = width * 1.5;
-    this._state = {
-      scrollLeft: 0,
-      containerWidth: width,
-      visibleStart: 0,
-      visibleEnd: width + buffer,
-    };
+    // area's ref is attached), so the seed there is window.innerWidth.
+    const width = containerEl?.clientWidth ?? initialViewportWidth();
+    this._state = { scrollLeft: 0, containerWidth: width, ...initialVisibleRange(width) };
   }
 
   subscribe = (callback: () => void): (() => void) => {
@@ -56,8 +57,9 @@ class ViewportStore {
   getSnapshot = (): ScrollViewport | null => this._state;
 
   /**
-   * Update viewport state. Applies a 100px scroll threshold to skip updates
-   * that don't affect chunk visibility (1000px chunks with 1.5× overscan buffer).
+   * Update viewport state. Applies a scroll threshold (`VIEWPORT_SCROLL_THRESHOLD`,
+   * 100 px) to skip updates that don't affect chunk visibility (1000px chunks
+   * with an overscan buffer of `VIEWPORT_OVERSCAN` container widths).
    * Only notifies listeners when the state actually changes.
    *
    * Listener notification is deferred by one frame via requestAnimationFrame
@@ -66,20 +68,20 @@ class ViewportStore {
    * notifications can trigger "Should not already be working" errors.
    */
   update(scrollLeft: number, containerWidth: number): void {
-    const buffer = containerWidth * 1.5;
-    const visibleStart = Math.max(0, scrollLeft - buffer);
-    const visibleEnd = scrollLeft + containerWidth + buffer;
-
     // Skip update if scroll hasn't moved enough to matter for chunk visibility.
     if (
       this._state &&
       this._state.containerWidth === containerWidth &&
-      Math.abs(this._state.scrollLeft - scrollLeft) < 100
+      !shouldUpdateViewport(this._state.scrollLeft, scrollLeft)
     ) {
       return;
     }
 
-    this._state = { scrollLeft, containerWidth, visibleStart, visibleEnd };
+    this._state = {
+      scrollLeft,
+      containerWidth,
+      ...calculateViewportBounds(scrollLeft, containerWidth, VIEWPORT_OVERSCAN),
+    };
 
     // Defer listener notification to the next frame so it doesn't fire
     // during React's concurrent render time-slice. getSnapshot() returns
@@ -107,6 +109,14 @@ const ViewportStoreContext = createContext<ViewportStore | null>(null);
 // Stable no-op subscribe for when no provider exists
 const EMPTY_SUBSCRIBE = () => () => {};
 const NULL_SNAPSHOT = () => null;
+
+/**
+ * The visible range of a server render and of the hydrating render that must
+ * match it: a fixed window width, independent of `window`. The client's own
+ * snapshot (the store's, or `initialVisibleRange()` without a provider) takes
+ * over after hydration.
+ */
+const SERVER_VISIBLE_RANGE = initialVisibleRange(SERVER_WINDOW_WIDTH);
 
 type ScrollViewportProviderProps = {
   containerRef: React.RefObject<HTMLElement | null>;
@@ -204,6 +214,11 @@ export function useScrollViewportSelector<T>(selector: (viewport: ScrollViewport
 /**
  * Returns the indices of canvas chunks that are currently visible (plus overscan buffer).
  * Only triggers a re-render when the set of visible chunks changes, not on every scroll pixel.
+ * The work is bounded by the visible range, not by the number of chunks. Without a
+ * `ScrollViewportProvider` above, the visible range is core's `initialVisibleRange()`:
+ * the first 2.5 window widths from pixel 0. A server render (and the hydrating
+ * render) uses the first 2.5 × 1024 px, whatever the window. A width that is
+ * not a finite number above 0 has no visible chunk.
  *
  * @param totalWidth Total width in CSS pixels of the content being chunked.
  * @param chunkWidth Width of each chunk in CSS pixels (typically MAX_CANVAS_WIDTH, 1000).
@@ -216,28 +231,16 @@ export function useVisibleChunkIndices(
   chunkWidth: number,
   originX: number = 0
 ): number[] {
-  const visibleChunkKey = useScrollViewportSelector((viewport) => {
-    const totalChunks = Math.ceil(totalWidth / chunkWidth);
-    const indices: number[] = [];
-
-    for (let i = 0; i < totalChunks; i++) {
-      const chunkLeft = i * chunkWidth;
-      const thisChunkWidth = Math.min(totalWidth - chunkLeft, chunkWidth);
-
-      if (viewport) {
-        // Convert local chunk coordinates to global viewport space
-        const chunkLeftGlobal = originX + chunkLeft;
-        const chunkEndGlobal = chunkLeftGlobal + thisChunkWidth;
-        if (chunkEndGlobal <= viewport.visibleStart || chunkLeftGlobal >= viewport.visibleEnd) {
-          continue;
-        }
-      }
-
-      indices.push(i);
-    }
-
-    return indices.join(',');
-  });
+  const store = use(ViewportStoreContext);
+  // Core's visibleChunkRange, enumerated: the chunks are in local
+  // coordinates, the range in the scroll container's (hence originX).
+  const keyOf = ({ visibleStart, visibleEnd }: { visibleStart: number; visibleEnd: number }) =>
+    getVisibleChunkIndices(totalWidth, chunkWidth, visibleStart, visibleEnd, originX).join(',');
+  const visibleChunkKey = useSyncExternalStore(
+    store ? store.subscribe : EMPTY_SUBSCRIBE,
+    () => keyOf(store?.getSnapshot() ?? initialVisibleRange()),
+    () => keyOf(SERVER_VISIBLE_RANGE)
+  );
 
   // Memoize on the key string so the returned array is referentially stable
   // between renders — safe to use directly in useLayoutEffect dependency arrays.

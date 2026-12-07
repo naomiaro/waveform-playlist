@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('@waveform-playlist/core', async () => {
   const actual = await vi.importActual('@waveform-playlist/core');
@@ -7,7 +7,6 @@ vi.mock('@waveform-playlist/core', async () => {
     computeMusicalTicks: vi.fn((params) => ({
       ticks: [],
       pixelsPerQuarterNote: 960 / params.ticksPerPixel,
-      zoomLevel: 'beat',
     })),
   };
 });
@@ -90,9 +89,74 @@ describe('getCachedMusicalTicks', () => {
     expect(computeMusicalTicks).toHaveBeenCalledTimes(1);
   });
 
+  it('recomputes after a call with startPixel 0 when the next starts at 5000', () => {
+    getCachedMusicalTicks(params);
+    getCachedMusicalTicks({ ...params, startPixel: 5000, endPixel: 6000 });
+    expect(computeMusicalTicks).toHaveBeenCalledTimes(2);
+  });
+
+  it('recomputes on a changed labelCharWidth', () => {
+    getCachedMusicalTicks({ ...params, labelCharWidth: 7 });
+    getCachedMusicalTicks({ ...params, labelCharWidth: 7 });
+    expect(computeMusicalTicks).toHaveBeenCalledTimes(1);
+    getCachedMusicalTicks({ ...params, labelCharWidth: 14 });
+    expect(computeMusicalTicks).toHaveBeenCalledTimes(2);
+  });
+
+  it('recomputes on a different pixelOf, and not on the same one', () => {
+    const roundTo = (tick: number) => Math.round(tick / 4);
+    const floorTo = (tick: number) => Math.floor(tick / 4);
+    getCachedMusicalTicks({ ...params, pixelOf: roundTo });
+    getCachedMusicalTicks({ ...params, pixelOf: roundTo });
+    expect(computeMusicalTicks).toHaveBeenCalledTimes(1);
+    getCachedMusicalTicks({ ...params, pixelOf: floorTo });
+    expect(computeMusicalTicks).toHaveBeenCalledTimes(2);
+  });
+
   it('does not mutate the input meterEntries array', () => {
     const entries = [{ tick: 0, numerator: 4, denominator: 4 }];
     getCachedMusicalTicks({ ...params, meterEntries: entries });
     expect(entries).toEqual([{ tick: 0, numerator: 4, denominator: 4 }]);
+  });
+});
+
+describe('<daw-ruler> and <daw-grid> share one cache entry', () => {
+  beforeEach(() => {
+    clearMusicalTickCache();
+    vi.mocked(computeMusicalTicks).mockClear();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+  });
+
+  it('computes the ticks once for a ruler and a grid at the same range and zoom', async () => {
+    await import('../elements/daw-ruler');
+    await import('../elements/daw-grid');
+    const shared = {
+      ticksPerPixel: 24,
+      meterEntries: [{ tick: 0, numerator: 3, denominator: 4 }],
+      ppqn: 960,
+      visibleStart: 1000,
+      visibleEnd: 2500,
+    };
+    const ruler = Object.assign(document.createElement('daw-ruler'), shared, {
+      scaleMode: 'beats' as const,
+      totalWidth: 5000,
+    });
+    const grid = Object.assign(document.createElement('daw-grid'), shared, {
+      meterEntries: [{ tick: 0, numerator: 3, denominator: 4 }],
+      length: 5000,
+    });
+    document.body.append(ruler, grid);
+    await ruler.updateComplete;
+    await grid.updateComplete;
+    expect(computeMusicalTicks).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(computeMusicalTicks).mock.calls[0][0]).toMatchObject({
+      startPixel: 1000,
+      endPixel: 3000,
+    });
   });
 });

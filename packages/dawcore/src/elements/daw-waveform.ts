@@ -2,13 +2,17 @@ import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Peaks, Bits } from '@waveform-playlist/core';
 import {
+  MAX_CANVAS_WIDTH,
+  getVisibleChunkIndices,
+  initialVisibleRange,
+} from '@waveform-playlist/core';
+import {
   addBarToPath,
   aggregatePeaks,
   scalePeakByGain,
   calculateBarRects,
   type BarRect,
 } from '../utils/peak-rendering';
-import { getVisibleChunkIndices } from '../utils/viewport';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 
@@ -23,8 +27,6 @@ export interface WaveformSegment {
   /** End pixel position within the waveform. */
   pixelEnd: number;
 }
-
-const MAX_CANVAS_WIDTH = 1000;
 
 /** Layout/data properties that require a full redraw when changed. */
 const LAYOUT_PROPS = new Set([
@@ -125,9 +127,9 @@ export class DawWaveformElement extends LitElement {
    *  them. The editor feeds it a clip's gain under `gain-scaled-waveforms`. */
   @property({ type: Number, attribute: false }) gain = 1;
   /** Visible viewport start in pixels (relative to timeline origin). */
-  @property({ type: Number, attribute: false }) visibleStart = -Infinity;
+  @property({ type: Number, attribute: false }) visibleStart = initialVisibleRange().visibleStart;
   /** Visible viewport end in pixels (relative to timeline origin). */
-  @property({ type: Number, attribute: false }) visibleEnd = Infinity;
+  @property({ type: Number, attribute: false }) visibleEnd = initialVisibleRange().visibleEnd;
   /** This element's left offset on the timeline (for viewport intersection). */
   @property({ type: Number, attribute: false }) originX = 0;
   /** When set, draws per-segment with independent samples-per-pixel ratios. */

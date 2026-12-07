@@ -1,5 +1,8 @@
 import {
   MAX_CANVAS_WIDTH,
+  VIEWPORT_OVERSCAN,
+  calculateViewportBounds,
+  initialViewportWidth,
   parseSpectrogramCanvasId,
   type SpectrogramConfig,
   type ColorMapValue,
@@ -107,28 +110,25 @@ export function groupContiguousIndices(
 /**
  * Classify a channel's chunks into viewport / buffer / remaining tiers.
  *
- * The buffer uses a 1.5× viewport-width overscan to match
+ * The buffer uses core's `VIEWPORT_OVERSCAN` (1.5 viewport widths) to match
  * `useVisibleChunkIndices` in ScrollViewport, so FFT covers every mounted
- * canvas. When `viewport` is `null` (no scroll container yet), every chunk is
- * treated as in-viewport.
+ * canvas. When `viewport` is `null` (no scroll container yet), the viewport is
+ * the initial one, as the rulers read it: scrolled to 0 and core's
+ * `initialViewportWidth()` wide, so the viewport, buffer and remaining tiers
+ * all apply.
  */
 export function classifyChunkTiers(
   channelInfo: ChannelChunkInfo,
   clipPixelOffset = 0,
   viewport: ViewportMetrics | null
 ): ChunkTiers {
-  if (!viewport) {
-    return {
-      viewportIndices: channelInfo.canvasWidths.map((_, i) => i),
-      bufferIndices: [],
-      remainingIndices: [],
-    };
-  }
-
-  const { scrollLeft, viewportWidth } = viewport;
-  const buffer = viewportWidth * 1.5;
-  const bufferStart = Math.max(0, scrollLeft - buffer);
-  const bufferEnd = scrollLeft + viewportWidth + buffer;
+  const scrollLeft = viewport?.scrollLeft ?? 0;
+  const viewportWidth = viewport?.viewportWidth ?? initialViewportWidth();
+  const { visibleStart: bufferStart, visibleEnd: bufferEnd } = calculateViewportBounds(
+    scrollLeft,
+    viewportWidth,
+    VIEWPORT_OVERSCAN
+  );
 
   const viewportIndices: number[] = [];
   const bufferIndices: number[] = [];

@@ -27,6 +27,8 @@ export interface ComposedWaveformProps {
   /** The panel of a track (the children of the controls part). */
   trackControls?: ReactNode;
   renderTick?: (label: string, pixelPosition: number) => ReactNode;
+  /** The timescale part's `labelCharWidth`. */
+  labelCharWidth?: number;
   renderPlayhead?: RenderPlayheadFunction;
   /** The label of an annotation box (the box part's `getLabel`). */
   getLabel?: GetAnnotationBoxLabelFn;
@@ -49,6 +51,7 @@ export interface ComposedWaveformProps {
 export const ComposedWaveform: React.FC<ComposedWaveformProps> = ({
   trackControls,
   renderTick,
+  labelCharWidth,
   renderPlayhead,
   getLabel,
   className,
@@ -63,7 +66,9 @@ export const ComposedWaveform: React.FC<ComposedWaveformProps> = ({
   controlsWidth,
 }) => (
   <WaveformRoot className={className}>
-    {noTimescale ? null : <WaveformTimescale renderTick={renderTick} />}
+    {noTimescale ? null : (
+      <WaveformTimescale renderTick={renderTick} labelCharWidth={labelCharWidth} />
+    )}
     <WaveformLoopRegion />
     {noControls ? null : (
       <WaveformTrackControls width={controlsWidth}>
