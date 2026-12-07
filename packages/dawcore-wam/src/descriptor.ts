@@ -64,10 +64,12 @@ export async function fetchWamDescriptor(
   pluginUrl: string,
   options: FetchWamDescriptorOptions = {}
 ): Promise<WamDescriptorInfo | null> {
-  const { signal } = options;
-  assertStallTimeout(options.stallTimeout);
+  // `null` from plain JavaScript is options not given, as `undefined` is.
+  const given = options ?? {};
+  const { signal } = given;
+  assertStallTimeout(given.stallTimeout);
   signal?.throwIfAborted();
-  const fetchFn = options.fetchFn ?? defaultFetch(options.stallTimeout);
+  const fetchFn = given.fetchFn ?? defaultFetch(given.stallTimeout);
 
   // Resolve descriptor URL; unresolvable pluginUrl returns null without calling fetchFn
   let descriptorUrl: string;

@@ -407,23 +407,50 @@ describe('parseMidiUrl', () => {
     ).rejects.toThrowError(/^Failed to fetch https:\/\/example\.com\/missing\.mid: 404$/);
   });
 
+  /** parseMidiUrl as plain JavaScript may call it. */
+  const callLoosely = parseMidiUrl as unknown as (
+    url: string,
+    ...rest: unknown[]
+  ) => Promise<{ tracks: unknown[] }>;
+
   it.each([
-    ['a signal as the third argument (the old shape)', (s: AbortSignal) => [{}, s]],
-    ['a signal as the second argument', (s: AbortSignal) => [s]],
+    ['an AbortSignal', () => new AbortController().signal],
+    // A signal from another realm (an iframe) fails instanceof: it is told by its shape.
+    ['an object shaped like a signal', () => ({ aborted: false, addEventListener() {} })],
   ])(
-    '%s rejects with a TypeError that names the new shape, before fetching',
-    async (_name, args) => {
+    'a signal in the options place (%s) rejects with a TypeError that names the new shape, before fetching',
+    async (_name, signal) => {
       const fetchMock = vi.fn();
       vi.stubGlobal('fetch', fetchMock);
-      const call = parseMidiUrl as unknown as (url: string, ...rest: unknown[]) => Promise<unknown>;
-      const error = await call('/song.mid', ...args(new AbortController().signal)).catch(
-        (e: unknown) => e
-      );
+      const error = await callLoosely('/song.mid', signal()).catch((e: unknown) => e);
       expect(error).toBeInstanceOf(TypeError);
       expect((error as Error).message).toMatch(/parseMidiUrl\(url, \{ signal \}\)/);
       expect(fetchMock).not.toHaveBeenCalled();
     }
   );
+
+  it('a third argument is ignored: the old @dawcore/components call parseMidiUrl(url, undefined, signal) loads', async () => {
+    const bytes = createTestMidi({
+      tracks: [{ name: 'Piano', channel: 0, notes: [{ midi: 60, time: 0, duration: 1 }] }],
+    });
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(bytes));
+    vi.stubGlobal('fetch', fetchMock);
+    const parsed = await callLoosely('/song.mid', undefined, new AbortController().signal);
+    expect(parsed.tracks).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('null options are options not given', async () => {
+    const bytes = createTestMidi({
+      tracks: [{ name: 'Piano', channel: 0, notes: [{ midi: 60, time: 0, duration: 1 }] }],
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(bytes))
+    );
+    const parsed = await callLoosely('/song.mid', null);
+    expect(parsed.tracks).toHaveLength(1);
+  });
 
   it('propagates fetch abort rejections unchanged', async () => {
     const abortError = new DOMException('The operation was aborted.', 'AbortError');

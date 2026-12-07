@@ -1744,7 +1744,8 @@ type WamManifestFetch = (url: string, init?: { signal?: AbortSignal }) => Promis
 interface WamManifestResponse { ok: boolean; status: number; statusText: string; json(): Promise<unknown> }
 // fetchWamLibrary passes a TimeoutError (a stalled manifest) and the abort's reason on as they are, not wrapped,
 // also when the abort lands while a fetchFn's json() reads the body. Its messages name the manifest without
-// its query string, fragment or credentials; a response that is not ok: "fetchWamLibrary: Failed to fetch <url>: <status>".
+// its query string, fragment or credentials; a response that is not ok:
+// "[waveform-playlist] fetchWamLibrary: Failed to fetch <url>: <status>".
 // Loading a plugin's module (import() of its URL) has no time limit: the import is not timed and cannot be cancelled.
 ```
 
@@ -2001,7 +2002,7 @@ interface ParsedMidiTrack {
 }
 ```
 
-Pure functions — no React, no DOM. `parseMidiFile` takes an `ArrayBuffer`, `parseMidiUrl` fetches with core's `fetchArrayBuffer` (its stall limit, abort and messages; see Utilities) then parses. Notes are in seconds (tempo-adjusted by `@tonejs/midi`).
+Pure functions — no React, no DOM. `parseMidiFile` takes an `ArrayBuffer`, `parseMidiUrl` fetches with core's `fetchArrayBuffer` (its stall limit, abort and messages; see Utilities) then parses. A signal passed where the options go, `parseMidiUrl(url, signal)`, rejects with a `TypeError`; a third argument is ignored. Notes are in seconds (tempo-adjusted by `@tonejs/midi`).
 
 ### editor.loadMidi (Web Components, from `@dawcore/components`)
 
@@ -2045,8 +2046,9 @@ class SoundFontCache {
   static fromUrl(url: string, options?: { context?: BaseAudioContext } & FetchArrayBufferOptions): Promise<SoundFontCache>;
   // Fetch with core's fetchArrayBuffer (signal; stallTimeout, ms without data, default 30000, Infinity: no limit) and parse.
   // Rejects with an Error named 'TimeoutError' on a stall, `Failed to fetch <url>: <status>` for a response that is
-  // not ok, `Failed to parse SoundFont <url>: …` for a file that does not parse, the signal's reason on an abort.
-  // A failed load keeps the font loaded before.
+  // not ok, an Error `Failed to fetch <url>` for a network failure (not fetch's TypeError), `Failed to parse
+  // SoundFont <url>: …` for a file that does not parse, the signal's reason on an abort, and a TypeError for a
+  // signal passed as the second argument (load(url, signal)). A failed load keeps the font loaded before.
   load(url: string, options?: FetchArrayBufferOptions): Promise<void>;
   loadFromBuffer(data: ArrayBuffer): void;
   readonly isLoaded: boolean;
@@ -4447,7 +4449,8 @@ function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid): numbe
 // One fetch with a stall limit (from @waveform-playlist/core). Every fetch the library makes goes
 // through it, except probeRangeSupport (a timer of its own): audio (the arrangement's
 // defaultLoadSource), peaks, MIDI, SoundFonts, WAM manifests and descriptors. A WAM plugin's module
-// import() and an <audio> element's source are not fetched by the library.
+// import(), an AudioWorklet module's audioWorklet.addModule(url) (the worklets, <daw-editor>'s
+// addWorkletModule) and an <audio> element's source are not fetched by the library.
 const DEFAULT_STALL_TIMEOUT = 30_000;
 interface FetchArrayBufferOptions {
   signal?: AbortSignal;   // aborts the fetch; rejects with its reason, as fetch() does
@@ -4466,6 +4469,7 @@ isTimeLimit(milliseconds: number): boolean;               // false for Infinity 
 assertTimeLimit(value: number, label: string): void;      // throws unless a number above 0
 timeoutError(message: string): Error;                     // an Error named 'TimeoutError'
 followSignal(signal: AbortSignal): { controller: AbortController; release(): void }; // a controller that follows signal
+isAbortSignal(value: unknown): value is AbortSignal;     // a duck test (aborted + addEventListener): a signal of another realm too
 
 // Whether a server answers range requests (206 → 'supported', 200 → 'unsupported', anything else 'unknown')
 type RangeSupport = 'supported' | 'unsupported' | 'unknown';

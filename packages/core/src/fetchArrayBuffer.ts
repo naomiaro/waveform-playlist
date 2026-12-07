@@ -129,9 +129,11 @@ export async function fetchArrayBuffer(
   url: string,
   options: FetchArrayBufferOptions = {}
 ): Promise<ArrayBuffer> {
-  const stallTimeout = options.stallTimeout ?? DEFAULT_STALL_TIMEOUT;
+  // `null` from plain JavaScript is options not given, as `undefined` is.
+  const given = options ?? {};
+  const stallTimeout = given.stallTimeout ?? DEFAULT_STALL_TIMEOUT;
   assertTimeLimit(stallTimeout, 'stallTimeout');
-  const signal = options.signal ?? new AbortController().signal;
+  const signal = given.signal ?? new AbortController().signal;
   signal.throwIfAborted();
   const label = sourceLabel(url);
   const watch = watchForStall(signal, stallTimeout, label);

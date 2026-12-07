@@ -153,14 +153,16 @@ export async function fetchWamLibrary(
   manifestUrl: string,
   options: FetchWamLibraryOptions = {}
 ): Promise<WamLibraryResult> {
-  const { signal } = options;
-  assertStallTimeout(options.stallTimeout);
+  // `null` from plain JavaScript is options not given, as `undefined` is.
+  const given = options ?? {};
+  const { signal } = given;
+  assertStallTimeout(given.stallTimeout);
   signal?.throwIfAborted();
-  const fetchFn = options.fetchFn ?? defaultFetch(options.stallTimeout);
-  const baseUrl = options.baseUrl ?? manifestUrl;
+  const fetchFn = given.fetchFn ?? defaultFetch(given.stallTimeout);
+  const baseUrl = given.baseUrl ?? manifestUrl;
   const label = sourceLabel(manifestUrl);
 
-  const response = await fetchManifest(fetchFn, manifestUrl, label, signal, !options.fetchFn);
+  const response = await fetchManifest(fetchFn, manifestUrl, label, signal, !given.fetchFn);
   const manifest = await parseManifestJson(response, label, signal);
   // A fetchFn that ignored the signal: the abort is still the outcome.
   signal?.throwIfAborted();

@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fetchArrayBuffer } from '../fetchArrayBuffer';
-import { followSignal, isTimeLimit } from '../timeLimits';
+import { followSignal, isAbortSignal, isTimeLimit } from '../timeLimits';
 
 /** A fetch the test answers by hand. It rejects with the signal's reason when aborted, as fetch does. */
 function heldFetch() {
@@ -391,6 +391,21 @@ describe('isTimeLimit', () => {
   });
 });
 
+describe('isAbortSignal', () => {
+  it('is true for a signal and for an object of its shape (a signal of another realm)', () => {
+    expect(isAbortSignal(new AbortController().signal)).toBe(true);
+    expect(isAbortSignal({ aborted: true, addEventListener() {} })).toBe(true);
+  });
+
+  it('is false for options and for what is not an object', () => {
+    for (const value of [{}, { signal: new AbortController().signal }, null, undefined, 'x']) {
+      expect(isAbortSignal(value)).toBe(false);
+    }
+    expect(isAbortSignal({ aborted: 'no', addEventListener() {} })).toBe(false);
+    expect(isAbortSignal({ aborted: false })).toBe(false);
+  });
+});
+
 describe('followSignal', () => {
   it('is aborted at once, with the same reason, for a signal that is already aborted', () => {
     const outer = new AbortController();
@@ -473,6 +488,12 @@ describe('fetchArrayBuffer: a fetch that throws, and a response that is not ok',
   it('an empty status text (HTTP/2) leaves the status alone, with no trailing space', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue(new Response('no', { status: 404 })) as never;
     await expect(fetchArrayBuffer('a.sf2')).rejects.toThrow(/^Failed to fetch a\.sf2: 404$/);
+  });
+
+  it('null options are options not given', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue(new Response(new Uint8Array([1, 2]))) as never;
+    const bytes = await fetchArrayBuffer('a.mp3', null as never);
+    expect(bytes.byteLength).toBe(2);
   });
 
   it('rejects at once for a signal that is already aborted, and does not fetch', async () => {

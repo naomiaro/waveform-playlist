@@ -140,19 +140,37 @@ describe('SoundFontCache.fromUrl', () => {
     expect(seen[0].aborted).toBe(true);
   });
 
-  it('load(url, signal), the old shape, rejects with a TypeError that names the new one', async () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
-    const load = new SoundFontCache().load as unknown as (
+  it.each([
+    ['an AbortSignal', () => new AbortController().signal],
+    // A signal from another realm (an iframe) fails instanceof: it is told by its shape.
+    ['an object shaped like a signal', () => ({ aborted: false, addEventListener() {} })],
+  ])(
+    'load(url, signal), the old shape, with %s rejects with a TypeError that names the new one',
+    async (_name, signal) => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+      const cache = new SoundFontCache();
+      const load = cache.load.bind(cache) as unknown as (url: string, s: unknown) => Promise<void>;
+      const error = await load('/a.sf2', signal()).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(TypeError);
+      expect((error as Error).message).toMatch(/load\(url, \{ signal \}\)/);
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it('null options are options not given, in load and fromUrl', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okResponse()));
+    const cache = new SoundFontCache();
+    await (cache.load.bind(cache) as unknown as (url: string, o: null) => Promise<void>)(
+      '/a.sf2',
+      null
+    );
+    expect(cache.isLoaded).toBe(true);
+    const fromUrl = SoundFontCache.fromUrl as unknown as (
       url: string,
-      signal: AbortSignal
-    ) => Promise<void>;
-    const error = await load
-      .call(new SoundFontCache(), '/a.sf2', new AbortController().signal)
-      .catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(TypeError);
-    expect((error as Error).message).toMatch(/load\(url, \{ signal \}\)/);
-    expect(fetchMock).not.toHaveBeenCalled();
+      o: null
+    ) => Promise<SoundFontCache>;
+    await expect(fromUrl('/a.sf2', null)).resolves.toBeInstanceOf(SoundFontCache);
   });
 
   it('passes a provided context through to the constructor', async () => {

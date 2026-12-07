@@ -781,6 +781,24 @@ describe('fetchWamLibrary — a fetchFn of the app', () => {
     await expect(fetchWamLibrary(MANIFEST_URL, { fetchFn })).rejects.toBe(stall);
   });
 
+  it('null options are options not given', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify([{ name: 'Reverb', url: 'https://plugins.example.com/reverb/index.js' }])
+          )
+      )
+    );
+    try {
+      const { entries } = await fetchWamLibrary(MANIFEST_URL, null as never);
+      expect(entries).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('is not called for a signal that is already aborted', async () => {
     const controller = new AbortController();
     const reason = new Error('gone');

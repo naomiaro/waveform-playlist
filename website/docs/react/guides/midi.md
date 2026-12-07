@@ -166,7 +166,7 @@ const cache = await SoundFontCache.fromUrl('/soundfonts/piano.sf2');
 
 Without a `soundFontCache`, MIDI tracks fall back to Tone.js PolySynth synthesis. SoundFont playback uses the `midiProgram` field on each clip to select the correct instrument samples.
 
-`fromUrl(url, { context, signal, stallTimeout })` and `cache.load(url, { signal, stallTimeout })` reject when the file cannot be read: an `Error` whose `name` is `'TimeoutError'` when it receives no data for 30 seconds (`stallTimeout` changes the time, `Infinity` for no limit), `Failed to fetch <url>: <status>` for a response that is not ok, `Failed to parse SoundFont <url>: …` for a file that is not a SoundFont, and the signal's reason on an abort. A `load` that fails keeps the font the cache had.
+`fromUrl(url, { context, signal, stallTimeout })` and `cache.load(url, { signal, stallTimeout })` reject when the file cannot be read: an `Error` whose `name` is `'TimeoutError'` when it receives no data for 30 seconds (`stallTimeout` changes the time, `Infinity` for no limit), `Failed to fetch <url>: <status>` for a response that is not ok, an `Error` whose message is `Failed to fetch <url>` for a network failure or a refused cross-origin request (not `fetch`'s bare `TypeError`), `Failed to parse SoundFont <url>: …` for a file that is not a SoundFont, and the signal's reason on an abort. A signal passed as `load`'s second argument, `load(url, signal)`, rejects with a `TypeError`: it goes in the options. A `load` that fails keeps the font the cache had.
 
 #### Loading the SoundFont late
 
@@ -354,7 +354,7 @@ const parsed = await parseMidiUrl('/music/song.mid');
 const merged = await parseMidiUrl('/music/song.mid', { flatten: true, signal: controller.signal });
 ```
 
-The fetch fails as `loadMidiTracks`' does: no data for 30 seconds (or `stallTimeout`) rejects with an `Error` whose `name` is `'TimeoutError'`, and a response that is not ok with `Failed to fetch <url>: <status>`.
+The fetch fails as `loadMidiTracks`' does: no data for 30 seconds (or `stallTimeout`) rejects with an `Error` whose `name` is `'TimeoutError'`, a response that is not ok with `Failed to fetch <url>: <status>`, and a network failure or a refused cross-origin request with an `Error` whose message is `Failed to fetch <url>` (not `fetch`'s bare `TypeError`). The signal goes in the options: `parseMidiUrl(url, signal)` rejects with a `TypeError`, and a third argument is ignored.
 
 ## Track Naming
 

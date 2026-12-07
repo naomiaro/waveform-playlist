@@ -52,6 +52,19 @@ export function timeoutError(message: string): Error {
 }
 
 /**
+ * Whether `value` looks like an `AbortSignal`: an `aborted` flag and
+ * `addEventListener`. A duck test, not `instanceof`, so that a signal made in
+ * another realm (an iframe) is recognised too. What a loader that takes an
+ * options object uses to refuse a signal passed in the options' place.
+ */
+export function isAbortSignal(value: unknown): value is AbortSignal {
+  const candidate = value as { aborted?: unknown; addEventListener?: unknown } | null | undefined;
+  return (
+    typeof candidate?.aborted === 'boolean' && typeof candidate.addEventListener === 'function'
+  );
+}
+
+/**
  * A controller that is aborted when `signal` is, with the same reason, and
  * that its holder may abort for a reason of its own. `release()` stops
  * following.

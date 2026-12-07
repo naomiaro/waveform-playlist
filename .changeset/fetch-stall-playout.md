@@ -6,6 +6,6 @@
 
 - A response that is not ok rejects with `Failed to fetch <url>: <status> <statusText>` (it was `Failed to fetch SoundFont <url>: …`); a file that does not parse still rejects with `Failed to parse SoundFont <url>: …`. Both name the URL without its query string, fragment or credentials.
 - A network failure or a refused cross-origin request rejects with an `Error` whose message is `Failed to fetch <url>`, not with `fetch`'s bare `TypeError`: a test of `error instanceof TypeError` no longer matches it.
-- A signal passed as the second argument, the old `load(url, signal)`, rejects with a `TypeError` that names the new shape.
+- A signal passed as the second argument, the old `load(url, signal)`, rejects with a `TypeError` that names the new shape (an object shaped like a signal too, so a signal of another realm is caught). `null` options are options not given, in `load` and `fromUrl`.
 
 See the upgrade guide.

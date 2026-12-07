@@ -35,6 +35,13 @@ describe('probeRangeSupport', () => {
     expect((init.signal as AbortSignal).aborted).toBe(true);
   });
 
+  it('null options are options not given', async () => {
+    const { impl } = fetchReturning(206);
+    await expect(probeRangeSupport('https://host/audio.mp3', impl, null as never)).resolves.toBe(
+      'supported'
+    );
+  });
+
   it('returns "unsupported" on 200 (host ignored Range, returned full body)', async () => {
     const { impl } = fetchReturning(200);
     await expect(probeRangeSupport('https://host/audio.mp3', impl)).resolves.toBe('unsupported');

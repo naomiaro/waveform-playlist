@@ -49,7 +49,8 @@ export async function probeRangeSupport(
   fetchImpl: FetchLike = fetch,
   options: ProbeRangeSupportOptions = {}
 ): Promise<RangeSupport> {
-  const stallTimeout = options.stallTimeout ?? DEFAULT_STALL_TIMEOUT;
+  // `null` from plain JavaScript is options not given, as `undefined` is.
+  const stallTimeout = (options ?? {}).stallTimeout ?? DEFAULT_STALL_TIMEOUT;
   assertTimeLimit(stallTimeout, 'stallTimeout');
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;

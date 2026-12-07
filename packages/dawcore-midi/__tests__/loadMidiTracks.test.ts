@@ -277,6 +277,11 @@ describe('loadMidiTracks', () => {
       }
     );
 
+    it('null options are options not given', async () => {
+      const tracks = await loadMidiTracks(midiBlob(), null as never);
+      expect(tracks).toHaveLength(2);
+    });
+
     it('a bad number is reported before an aborted signal', async () => {
       const controller = new AbortController();
       controller.abort();

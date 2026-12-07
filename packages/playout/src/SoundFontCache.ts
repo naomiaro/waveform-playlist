@@ -2,6 +2,7 @@ import { SoundFont2, GeneratorType } from 'soundfont2';
 import type { Generator, ZoneMap } from 'soundfont2';
 import {
   fetchArrayBuffer,
+  isAbortSignal,
   sourceLabel,
   type FetchArrayBufferOptions,
 } from '@waveform-playlist/core';
@@ -230,7 +231,8 @@ export class SoundFontCache {
     url: string,
     options: { context?: BaseAudioContext } & FetchArrayBufferOptions = {}
   ): Promise<SoundFontCache> {
-    const { context, ...fetchOptions } = options;
+    // `null` from plain JavaScript is options not given, as `undefined` is.
+    const { context, ...fetchOptions } = options ?? {};
     const cache = new SoundFontCache(context);
     await cache.load(url, fetchOptions);
     return cache;
@@ -247,11 +249,12 @@ export class SoundFontCache {
    * not parse with `Failed to parse SoundFont <url>: …`; messages name the
    * URL without its query string, fragment or credentials. A failed load
    * keeps the font loaded before. A signal passed as the second argument
-   * (the old `load(url, signal)`) rejects with a `TypeError`.
+   * (the old `load(url, signal)`) rejects with a `TypeError`; `null` options
+   * are options not given.
    */
   async load(url: string, options: FetchArrayBufferOptions = {}): Promise<void> {
     // A plain-JS caller of the old load(url, signal) would otherwise lose its signal silently.
-    if (options instanceof AbortSignal) {
+    if (isAbortSignal(options)) {
       throw new TypeError(
         '[waveform-playlist] SoundFontCache.load takes the signal in its options: ' +
           'load(url, { signal }), not load(url, signal)'

@@ -391,6 +391,22 @@ describe('fetchWamDescriptor — default fetch', () => {
     }
   );
 
+  it('null options are options not given', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ hasAudioInput: true })))
+    );
+    try {
+      const result = await fetchWamDescriptor(
+        'https://plugins.example.com/effect/index.js',
+        null as never
+      );
+      expect(result).toEqual({ hasAudioInput: true });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('a fetchFn of the app receives the signal', async () => {
     const controller = new AbortController();
     const fetchFn = vi.fn(async (_url: string, _init?: { signal?: AbortSignal }) => makeResponse({}));

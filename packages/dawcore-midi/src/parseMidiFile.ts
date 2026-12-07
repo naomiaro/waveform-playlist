@@ -1,6 +1,7 @@
 import { Midi } from '@tonejs/midi';
 import {
   fetchArrayBuffer,
+  isAbortSignal,
   type FetchArrayBufferOptions,
   type MidiNoteData,
 } from '@waveform-playlist/core';
@@ -190,22 +191,24 @@ export interface ParseMidiUrlOptions extends ParseMidiOptions, FetchArrayBufferO
  * response that is not ok rejects with `Failed to fetch <url>: <status>`;
  * messages name the URL without its query string, fragment or credentials.
  *
- * The signal goes in the options: a signal passed as the second argument, or
- * a third argument (the old `parseMidiUrl(url, options, signal)`), rejects
- * with a `TypeError`.
+ * The signal goes in the options: a signal passed in the options' place,
+ * `parseMidiUrl(url, signal)`, rejects with a `TypeError`. A third argument
+ * is ignored (the old `parseMidiUrl(url, options, signal)`, which
+ * `@dawcore/components` 0.0.39 still makes: its MIDI URLs load, without the
+ * abort). `null` options are options not given.
  */
 export async function parseMidiUrl(
   url: string,
   options: ParseMidiUrlOptions = {}
 ): Promise<ParsedMidi> {
-  // A plain-JS caller of the old shape would otherwise lose its signal silently.
-  if (options instanceof AbortSignal || arguments.length > 2) {
+  // A signal where the options go would otherwise be read as empty options.
+  if (isAbortSignal(options)) {
     throw new TypeError(
       '[waveform-playlist] parseMidiUrl takes the signal in its options: ' +
-        'parseMidiUrl(url, { signal }), not a separate argument'
+        'parseMidiUrl(url, { signal }), not parseMidiUrl(url, signal)'
     );
   }
-  const { signal, stallTimeout, ...parseOptions } = options;
+  const { signal, stallTimeout, ...parseOptions } = options ?? {};
   const buffer = await fetchArrayBuffer(url, { signal, stallTimeout });
   return parseMidiFile(buffer, parseOptions);
 }

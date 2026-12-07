@@ -159,9 +159,11 @@ export async function loadMidiTracks(
   src: string | File | Blob,
   options: LoadMidiTracksOptions = {}
 ): Promise<ClipTrack[]> {
-  assertPlacement(options);
+  // `null` from plain JavaScript is options not given, as `undefined` is.
+  const given = options ?? {};
+  assertPlacement(given);
   // A null `start` or `duration` was not given: `createMidiTrack` reads both with `??`.
-  const { flatten, start, duration, name, signal, stallTimeout } = options;
+  const { flatten, start, duration, name, signal, stallTimeout } = given;
   signal?.throwIfAborted();
   const parsed = await parseSource(src, flatten, signal, stallTimeout);
   // A fetch that resolved although the signal aborted meanwhile.
