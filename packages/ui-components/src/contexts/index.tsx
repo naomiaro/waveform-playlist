@@ -20,7 +20,6 @@ export type { ScrollViewport } from './ScrollViewport';
 export type {
   BeatsAndBarsContextValue,
   BeatsAndBarsProviderProps,
-  BeatsAndBarsSnapTo,
   ScaleMode,
 } from './BeatsAndBars';
 

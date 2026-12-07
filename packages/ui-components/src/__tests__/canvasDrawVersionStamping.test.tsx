@@ -590,7 +590,7 @@ describe('SmartScale', () => {
 
   describe('in beats mode', () => {
     const scale = (bpm: number, renderTick?: (label: string) => React.ReactNode) => (
-      <BeatsAndBarsProvider bpm={bpm} timeSignature={[4, 4]} snapTo="off">
+      <BeatsAndBarsProvider bpm={bpm} timeSignature={[4, 4]}>
         <SmartScale durationMs={30000} renderTick={renderTick} />
       </BeatsAndBarsProvider>
     );
