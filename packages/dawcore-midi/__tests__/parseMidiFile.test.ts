@@ -327,12 +327,6 @@ describe('parseMidiUrl', () => {
     vi.unstubAllGlobals();
   });
 
-  const songBytes = () =>
-    createTestMidi({
-      name: 'Fetched Song',
-      tracks: [{ name: 'Piano', channel: 0, notes: [{ midi: 60, time: 0, duration: 1.0 }] }],
-    });
-
   /** A fetch that never answers; it rejects with its signal's reason when aborted, as fetch does. */
   const stubHangingFetch = () => {
     const seen: AbortSignal[] = [];
@@ -357,7 +351,7 @@ describe('parseMidiUrl', () => {
         { name: 'Bass', channel: 1, notes: [{ midi: 36, time: 0.5, duration: 1.0 }] },
       ],
     });
-    const fetchMock = vi.fn(async () => new Response(twoTracks));
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(twoTracks));
     vi.stubGlobal('fetch', fetchMock);
     const flat = await parseMidiUrl('https://example.com/song.mid', { flatten: true });
     expect(flat.name).toBe('Fetched Song');
