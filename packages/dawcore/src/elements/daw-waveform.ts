@@ -1,19 +1,17 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import type { Peaks, Bits } from '@waveform-playlist/core';
+import type { Peaks, Bits, BarRect } from '@waveform-playlist/core';
 import {
   MAX_CANVAS_WIDTH,
   FORCED_SYSTEM_COLORS,
   getVisibleChunkIndices,
   initialVisibleRange,
-} from '@waveform-playlist/core';
-import {
   addBarToPath,
   aggregatePeaks,
+  barStep,
   scalePeakByGain,
   calculateBarRects,
-  type BarRect,
-} from '../utils/peak-rendering';
+} from '@waveform-playlist/core';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 import { ForcedColorsController } from '../controllers/forced-colors-controller';
@@ -79,7 +77,9 @@ function groupDirtyByChunk(
     // dirty for the same bar, or its clipped remainder is a permanent 1-2px
     // gap at every boundary. _drawChunk's loop is global-indexed, so the
     // next chunk draws the bar at a negative local x.
-    const endChunkIdx = Math.floor((barPixel + barWidth - 1) / MAX_CANVAS_WIDTH);
+    // The bar's last pixel, also for a fractional barWidth that reaches a
+    // fraction of a pixel into the next chunk.
+    const endChunkIdx = Math.floor((Math.ceil(barPixel + barWidth) - 1) / MAX_CANVAS_WIDTH);
     if (endChunkIdx !== chunkIdx) {
       mark(endChunkIdx, barPixel);
     }
@@ -212,7 +212,7 @@ export class DawWaveformElement extends LitElement {
       return;
     }
 
-    const step = this.barWidth + this.barGap;
+    const step = barStep(this.barWidth, this.barGap);
     const halfHeight = this.waveHeight / 2;
     const bits = this.bits;
     // In forced colours a canvas keeps its own colours: the bars are drawn in
@@ -344,7 +344,7 @@ export class DawWaveformElement extends LitElement {
     scaleToCanvas(ctx, canvas, canvasWidth, this.waveHeight);
     ctx.fillStyle = waveColor;
 
-    const step = Math.max(1, Math.round(this.barWidth + this.barGap));
+    const step = barStep(this.barWidth, this.barGap);
     const barRadius = this.roundedBars ? this.barWidth / 2 : null;
     if (barRadius !== null) ctx.beginPath();
 

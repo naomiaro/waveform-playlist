@@ -321,6 +321,8 @@ function OceanThemedPlaylist() {
 From `packages/ui-components/src/wfpl-theme.ts`. `WaveformColor` is a string or a gradient (see [Gradient Colors](#gradient-colors)). The optional keys have a fallback in the component that reads them: `spectrogramBackgroundColor` is the background of the area a spectrogram is drawn in. It is what shows until the spectrogram has been drawn and where a part of it is not mounted; a drawn spectrogram is opaque and covers it. It is `#000` in both built-in themes and when the key is missing. `placeholderClipOpacity` is the opacity of a `Clip` drawn with `isPlaceholder` (a clip whose audio is still loading), the whole clip including its header; neither built-in theme sets it, and it is 0.5 when the key is missing or is not a number from 0 to 1. No provider produces a placeholder clip yet, so it shows only where an app renders `Clip` with that prop itself. `timeMinorTickColor` and `timeMinorLabelColor` colour the timescale's minor ticks and labels; neither built-in theme sets them, and when a key is missing the timescale draws them in `timeColor` faded (ticks at 60 % opacity, labels at 75 %). Set them for solid colours, for example where the faded colour does not have enough contrast with `timescaleBackgroundColor`. In forced colours (a high-contrast theme) the timescale's ticks are drawn in the system text colour and its labels are not faded, whatever the theme says.
 
 ```typescript
+import type { WaveformDrawMode } from '@waveform-playlist/core'; // 'inverted' | 'normal'
+
 interface WaveformTheme {
   // Waveform drawing mode - controls how colors are applied
   waveformDrawMode?: WaveformDrawMode;

@@ -4105,6 +4105,80 @@ const FORCED_SYSTEM_COLORS: {
   readonly loopRegion: 'Highlight'; // React's loop region: the same fill, dashed edges, solid triangles
 };
 
+// Waveform bars (peakBars.ts): the bar drawing of both editors, ui-components'
+// Channel and dawcore's <daw-waveform>. Peaks are interleaved [min, max] pairs,
+// one pair per pixel.
+
+/** 'normal' paints the peak region; 'inverted' paints the regions without audio. */
+type WaveformDrawMode = 'inverted' | 'normal';
+
+/** A bar's peaks, normalized to [-1, 1], min <= max. */
+interface AggregatedPeak {
+  min: number;
+  max: number;
+}
+
+/** A rectangle to fill (or add to a path) for a bar. */
+interface BarRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * The distance in peaks (pixels) from one bar to the next: barWidth + barGap
+ * rounded up to a whole number, and at least 1 (also for NaN). With a gap of
+ * 0 or more it is never below the bar, so bars never overlap. The bar keeps
+ * its barWidth.
+ */
+function barStep(barWidth: number, barGap: number): number;
+
+/**
+ * Min-of-mins and max-of-maxes of the peaks [startIndex, endIndex), normalized
+ * by 2^(bits-1). null when startIndex is past the data.
+ */
+function aggregatePeaks(
+  data: Peaks,
+  bits: Bits,
+  startIndex: number,
+  endIndex: number
+): AggregatedPeak | null;
+
+/**
+ * The peak scaled by |gain| and clamped to [-1, 1] (display only). The same
+ * object at a gain of 1 or a gain that is not finite.
+ */
+function scalePeakByGain(peak: AggregatedPeak, gain: number): AggregatedPeak;
+
+/**
+ * The rectangles of one bar over its peaks' real range: a bar whose peaks
+ * share a sign stays on its side of the centre line (halfHeight). 'normal'
+ * gives one rect (the peak region), 'inverted' two (above and below it).
+ */
+function calculateBarRects(
+  x: number,
+  barWidth: number,
+  halfHeight: number,
+  minPeak: number,
+  maxPeak: number,
+  drawMode: WaveformDrawMode
+): BarRect[];
+
+/**
+ * Adds rect to ctx's current path with rounded corners (ctx.roundRect), or
+ * square ones where the canvas has no roundRect. The caller calls beginPath()
+ * and fill(). The piano rolls draw their notes with it too.
+ */
+function addBarToPath(ctx: CanvasRenderingContext2D, rect: BarRect, radius: number): void;
+
+/** The first bar position on the step grid that reaches into a canvas chunk starting at canvasStartGlobal. */
+function calculateFirstBarPosition(
+  canvasStartGlobal: number,
+  barWidth: number,
+  step: number
+): number;
+
 /**
  * Inclusive indices of the chunks that intersect [visibleStart, visibleEnd).
  * Chunk i covers [originX + i * chunkWidth, originX + (i + 1) * chunkWidth),

@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
 import { Channel } from '../components/Channel';
-import { barStep } from '../utils/peakRendering';
 import { WaveformViewInfoContext, useWaveformViewInfo } from '../contexts/WaveformViewInfo';
 
 // #689: the distance from one bar to the next is at least one pixel. With a
 // step of 0 the first bar position was NaN and nothing was drawn; with a
-// negative step the loop over the bars would not end.
+// negative step the loop over the bars would not end. #819: a fractional step
+// is rounded up to whole peaks (core's barStep), so each bar reads whole peaks.
 
 function createMockCtx() {
   return {
@@ -34,21 +34,6 @@ const baseProps = {
   drawMode: 'normal' as const,
 };
 
-describe('barStep', () => {
-  it('is the bar and its gap', () => {
-    expect(barStep(1, 0)).toBe(1);
-    expect(barStep(4, 2)).toBe(6);
-    expect(barStep(1.5, 0)).toBe(1.5);
-  });
-
-  it('is one pixel when the bar and its gap come to less, or to no number', () => {
-    expect(barStep(0, 0)).toBe(1);
-    expect(barStep(2, -5)).toBe(1);
-    expect(barStep(0.25, 0.25)).toBe(1);
-    expect(barStep(Number.NaN, 0)).toBe(1);
-  });
-});
-
 describe('Channel with bars that give no step', () => {
   let mockCtx: ReturnType<typeof createMockCtx>;
 
@@ -72,6 +57,23 @@ describe('Channel with bars that give no step', () => {
   it('ends for a negative step', () => {
     render(<Channel {...baseProps} barWidth={2} barGap={-5} />);
     expect(mockCtx.fillRect.mock.calls.map((call) => call[0])).toEqual([0, 1, 2, 3]);
+  });
+
+  it('steps by whole peaks for a fractional bar, and draws each bar from its peaks', () => {
+    // Peaks of growing size: a bar that read a max as a min, or no peak at
+    // all, would come out with another height.
+    const data = new Int8Array([-16, 16, -32, 32, -48, 48, -64, 64]);
+    render(<Channel {...baseProps} data={data} barWidth={1.5} barGap={0} />);
+    const bars = mockCtx.fillRect.mock.calls.map(([x, , width, height]) => ({
+      x,
+      width,
+      height,
+    }));
+    // Step 2 (1.5 rounded up): bar 0 spans peaks 0-1 (32/128 of 40), bar 2 peaks 2-3 (64/128).
+    expect(bars).toEqual([
+      { x: 0, width: 1.5, height: 20 },
+      { x: 2, width: 1.5, height: 40 },
+    ]);
   });
 });
 

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
+import type { DawPianoRollElement } from '../elements/daw-piano-roll';
 
 let rafCallbacks: Array<(time: number) => void>;
 
@@ -92,6 +93,44 @@ describe('DawPianoRollElement', () => {
 
     expect(mockCtx.clearRect).toHaveBeenCalled();
     expect(mockCtx.fill).toHaveBeenCalledTimes(2); // one per note
+    document.body.removeChild(el);
+    vi.restoreAllMocks();
+  });
+
+  it('draws notes with square corners on a canvas without roundRect (#819)', async () => {
+    const mockCtx = {
+      clearRect: vi.fn(),
+      resetTransform: vi.fn(),
+      scale: vi.fn(),
+      fillRect: vi.fn(),
+      beginPath: vi.fn(),
+      rect: vi.fn(),
+      fill: vi.fn(),
+      fillStyle: '',
+      globalAlpha: 1,
+      imageSmoothingEnabled: false,
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      mockCtx as unknown as CanvasRenderingContext2D
+    );
+
+    const el = document.createElement('daw-piano-roll') as DawPianoRollElement;
+    el.length = 1000;
+    el.sampleRate = 48000;
+    el.samplesPerPixel = 480; // 100 px per second
+    el.midiNotes = [
+      { midi: 60, name: 'C4', time: 0.1, duration: 0.2, velocity: 0.8 },
+      { midi: 64, name: 'E4', time: 0.4, duration: 0.2, velocity: 0.6 },
+    ];
+    document.body.appendChild(el);
+    await el.updateComplete;
+    flushRaf();
+
+    expect(mockCtx.rect.mock.calls.map(([x, , w]) => [x, w])).toEqual([
+      [10, 20],
+      [40, 20],
+    ]);
+    expect(mockCtx.fill).toHaveBeenCalledTimes(2);
     document.body.removeChild(el);
     vi.restoreAllMocks();
   });

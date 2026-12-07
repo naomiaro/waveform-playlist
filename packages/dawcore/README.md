@@ -674,7 +674,7 @@ The changes since 0.0.39 that are published under `@next`.
 
 ### Install `@waveform-playlist/core` 14
 
-`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`), the snap with functions the first core 14 prerelease does not have either (`snapSample`, `snapTick`, `snapsInTicks`, `isSnapTo`), the meter checks with functions 14.0.0-next.1 does not have (`meterProblem`, `meterEntriesProblem`), the `ppqn` checks with a function 14.0.0-next.2 does not have (`isValidPpqn`), the forced-colours drawing with names 14.0.0-next.3 does not have (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`), and the loaders' fetches and checks with names 14.0.0-next.4 does not have (`fetchPeaksFile`, `refuseSignalAsOptions`, `sourceLabel`, `assertTimeLimit`). With an older core installed the editor's modules cannot import them.
+`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`), the snap with functions the first core 14 prerelease does not have either (`snapSample`, `snapTick`, `snapsInTicks`, `isSnapTo`), the meter checks with functions 14.0.0-next.1 does not have (`meterProblem`, `meterEntriesProblem`), the `ppqn` checks with a function 14.0.0-next.2 does not have (`isValidPpqn`), the forced-colours drawing with names 14.0.0-next.3 does not have (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`), the loaders' fetches and checks with names 14.0.0-next.4 does not have (`fetchPeaksFile`, `refuseSignalAsOptions`, `sourceLabel`, `assertTimeLimit`), and the waveform bars and piano-roll notes with names 14.0.0-next.6 does not have (`barStep`, `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects`, `addBarToPath`). With an older core installed the editor's modules cannot import them.
 
 **Find:**
 
@@ -1089,6 +1089,22 @@ expect(row.textContent).toContain('62:05.250');
 // After
 expect(row.textContent).toContain('1:02:05.250');
 ```
+
+### A fractional `bar-width` plus `bar-gap` steps by whole pixels, and a bar whose peaks share a sign stays on its side (#819)
+
+`<daw-waveform>` draws its bars with `@waveform-playlist/core`'s bar helpers, which the React editor uses too.
+
+- **The distance from one bar to the next, `bar-width` plus `bar-gap`, is rounded up to whole pixels, and is at least 1, in every draw.** `<daw-editor bar-width="1.5">` (or `<daw-player>`) now draws a 1.5 px bar every 2 px, and `bar-width="1.25"` a 1.25 px bar every 2 px: the step is never below the bar, so bars never overlap. In 0.0.39 only a waveform with `segments` used a whole step, rounded to the nearest pixel (1.25 stepped by 1, so its bars overlapped). The full draw and the redraw of changed peaks (during a recording) stepped by the fraction, and a bar at a fractional position read its peaks from the middle of a min/max pair: it took a max as its min, or got no peak and was not drawn. The bar keeps its width.
+- **A bar covers its peaks' real range.** When you zoom in on low-frequency audio, a bar's min and max can both be positive (or both negative). That bar was drawn mirrored across the centre line, from −|min| to +|max|. It now stays on its side of the line. Bars that cross the centre line are drawn exactly as before.
+- **`<daw-piano-roll>` draws its notes with square corners on a canvas without `roundRect`** (Safari before 16, Firefox before 112). In 0.0.39 it threw there.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules 'bar-width|bar-gap|barWidth|barGap' .
+```
+
+**Replace with:** a whole `bar-width` plus `bar-gap` keeps the bars where they were. Tests or screenshots that check bar positions or heights take the new ones.
 
 ### From 0.0.38 to 0.0.39
 

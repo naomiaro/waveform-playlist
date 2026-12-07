@@ -100,6 +100,28 @@ import {
 const all = getVisibleChunkIndices(totalWidth, 1000, 0, totalWidth);
 ```
 
+## `WaveformDrawMode` is imported from `@waveform-playlist/core`
+
+**Packages:** `@waveform-playlist/ui-components` (removed there), `@waveform-playlist/core` (added there).
+
+The waveform bar drawing of both editors is in core (`barStep`, `aggregatePeaks`, `calculateBarRects`, `addBarToPath`), and so is the type of its draw mode. The type is the same, `'inverted' | 'normal'`, and the theme's `waveformDrawMode` key takes the same values.
+
+**Find:**
+
+```bash
+grep -rnw 'WaveformDrawMode' src
+```
+
+**Replace with:**
+
+```ts
+// Before
+import type { WaveformDrawMode } from '@waveform-playlist/ui-components';
+
+// After
+import type { WaveformDrawMode } from '@waveform-playlist/core';
+```
+
 ## `getScaleInfo` is removed: the time ruler's steps are core's `timeRulerSteps`
 
 **Package:** `@waveform-playlist/ui-components`.
@@ -444,6 +466,23 @@ grep -rnE "renderTick|timeColor" src
   <WaveformEditor />
 </WebAudioProvider>
 ```
+
+## The waveform bars step by whole pixels, and a bar whose peaks share a sign stays on its side
+
+**Packages:** `@waveform-playlist/ui-components` (`Channel`, drawn by `WaveformTracks`), `@waveform-playlist/browser`.
+
+Nothing to replace in code. What changes is on screen, and in tests that read the canvas calls.
+
+- **A fractional `barWidth + barGap` is rounded up to whole pixels, and is at least 1.** That sum is the distance from one bar to the next. `<WaveformViewOptions barWidth={1.5}>` now draws a 1.5 px bar every 2 px, and `barWidth={1.25}` a 1.25 px bar every 2 px. With a `barGap` of 0 or more the step is never below the bar, so bars never overlap. Before, the bars were 1.5 px apart, and a bar at a fractional position read its peaks from the middle of a min/max pair: it took a max as its min, or got no peak and was not drawn. The bar keeps its `barWidth`. The same rule applies in `<daw-waveform>`.
+- **A bar covers its peaks' real range.** When you zoom in on low-frequency audio, a bar's min and max can both be positive (or both negative). That bar was drawn mirrored across the centre line, from −|min| to +|max|. It now stays on its side of the line. Bars that cross the centre line are drawn exactly as before.
+
+**Find:** a fractional `barWidth` or `barGap`, and tests or screenshots that check the x positions or heights of the bars:
+
+```bash
+grep -rnE 'barWidth|barGap' src
+```
+
+**Replace with:** a whole `barWidth + barGap` keeps the bars where they were. For tests, core's `barStep(barWidth, barGap)` and `calculateBarRects` give the step and the rectangles the editors draw.
 
 ## `BeatsAndBarsProvider` checks its tempo and meter, and its value has `hasTempo`
 
