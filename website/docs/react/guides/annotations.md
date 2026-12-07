@@ -594,7 +594,7 @@ const {
   store,                      // AnnotationStore | undefined (usePlaybackControls().annotationStore)
   activeAnnotationId,         // string | null
   onActiveAnnotationChange,   // (id: string | null) => void (optional; without it the selection keys are off)
-  duration,                   // number: the latest an end may be, in seconds; Infinity for no end
+  duration,                   // number: the latest an end may be, in seconds; Infinity for none but the 2^22 s limit
   linkEndpoints,              // boolean
   continuousPlay,             // boolean (optional, default false)
   enabled,                    // boolean (optional, default true)
@@ -642,7 +642,7 @@ function MyAnnotationBoxes({ duration }: { duration: number }) {
     preview: annotationPreview,          // shows the drag without writing to the store per move
     samplesPerPixel,
     sampleRate,                          // default 48000; pass the provider's
-    duration,                            // seconds; an edge does not go past it (Infinity: no end)
+    duration,                            // seconds; an edge does not go past it (Infinity: only the 2^22 s limit)
     linkEndpoints,
   });
 

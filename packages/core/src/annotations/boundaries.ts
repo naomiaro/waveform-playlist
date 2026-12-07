@@ -119,10 +119,15 @@ function moveEnd(
   const updated = [...annotations];
   const annotation = annotations[annotationIndex];
   const next = annotations[annotationIndex + 1] as AnnotationData | undefined;
-  // Unlike the start, the minimum comes last: an annotation that starts at or
-  // after `duration` (or within the minimum of `endLimit`) keeps its end after
-  // its start (start + minimum); the store refuses such an end past the limit.
-  const end = Math.max(annotation.start + minDuration, Math.min(newTime, duration, endLimit));
+  // Unlike the start, the minimum comes after `duration`: an annotation that
+  // starts at or after `duration` keeps its end after its start (start +
+  // minimum). `endLimit` comes last, as the 0 bound of a start does (#748):
+  // an annotation that starts within the minimum of the limit stays inside it,
+  // shorter than the minimum, since the store refuses an end past it (#1141).
+  const end = Math.min(
+    Math.max(annotation.start + minDuration, Math.min(newTime, duration)),
+    endLimit
+  );
 
   if (!next) {
     updated[annotationIndex] = { ...annotation, end };

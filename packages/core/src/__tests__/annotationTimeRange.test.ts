@@ -45,6 +45,16 @@ describe('isAnnotationTime', () => {
   });
 });
 
+describe('isAnnotationTime is a boolean, not a type guard', () => {
+  it('leaves a number a number where it is false (checked by the package typecheck)', () => {
+    // As a guard (`seconds is number`) the false branch would narrow `t` to
+    // `never`, and `t.toFixed` would not compile.
+    const describeTime = (t: number) => (isAnnotationTime(t) ? 'in range' : `out: ${t.toFixed(1)}`);
+    expect(describeTime(-1)).toBe('out: -1.0');
+    expect(describeTime(1)).toBe('in range');
+  });
+});
+
 describe('the store refuses an annotation time out of range (#1141)', () => {
   it('a negative start or end throws a TypeError naming the field and the value', () => {
     expect(() => createAnnotationStore([sec('a', -1, 1)])).toThrow(
@@ -180,6 +190,28 @@ describe('the boundary edits stop an end at the limit, as clip edits do (#1141)'
   it('a shorter duration still stops it first, and a time below the limit is left alone', () => {
     expect(moveEnd([sec('a', 0, 1)], 1e300, 20)[0].end).toBe(20);
     expect(moveEnd([sec('a', 0, 1)], LIMIT - 2)[0].end).toBe(LIMIT - 2);
+  });
+
+  it('an annotation shorter than the minimum at the limit stays inside it, as one at 0 does (#748)', () => {
+    // Starts within the minimum duration (0.1 s) of the limit.
+    const [moved] = moveEnd([sec('z', LIMIT - 0.05, LIMIT - 0.01)], LIMIT + 100);
+    expect(moved.end).toBe(LATEST);
+    expect(createAnnotationStore([moved]).getAnnotations()[0].end).toBe(LATEST);
+    // A move to the left keeps it inside too.
+    expect(moveEnd([sec('z', LIMIT - 0.05, LIMIT - 0.01)], LIMIT - 0.02)[0].end).toBe(LATEST);
+  });
+
+  it('a start moved toward the limit stops the minimum before its end', () => {
+    const [moved] = updateAnnotationBoundaries({
+      annotationIndex: 0,
+      newTime: LIMIT + 5,
+      isDraggingStart: true,
+      annotations: [sec('a', LIMIT - 10, LATEST)],
+      duration: Infinity,
+      linkEndpoints: false,
+    });
+    expect(moved.start).toBe(LATEST - 0.1);
+    expect(createAnnotationStore([moved]).getAnnotations()).toHaveLength(1);
   });
 
   it('endLimit: Infinity (a run in ticks) has no limit of its own', () => {

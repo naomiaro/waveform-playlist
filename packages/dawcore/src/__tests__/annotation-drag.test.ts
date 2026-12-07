@@ -4,7 +4,7 @@ import '../elements/daw-annotation-track';
 import { AnnotationDragHandler } from '../interactions/annotation-drag';
 import { trackOwner } from '../annotations/track-annotations';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
-import type { SnapTo } from '@waveform-playlist/core';
+import { CLIP_TIME_LIMIT_UNITS, clipTimeSeconds, type SnapTo } from '@waveform-playlist/core';
 import { probeListeners } from './helpers/listener-probe';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -335,6 +335,20 @@ describe('AnnotationDragHandler', () => {
     // Written back from the store's values at drag start, not through ticks.
     expect(t.data('b')).toMatchObject({ start: 3.0004, end: 5, startTick: 2880, endTick: 4800 });
     handler._onPointerUp(fakePointer(t.boundary('a'), 288));
+  });
+
+  it('a seconds drag stops an end at the last time below the clip-time limit (#1141)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const t = await trackWithLane(
+      '<daw-annotation id="z" start="4194300" end="4194301">Z</daw-annotation>',
+      [['z', 'end']]
+    );
+    handler.onPointerDown(fakePointer(t.boundary('z'), 300), t.track);
+    handler._onPointerMove(fakePointer(t.boundary('z'), 300 + 100000)); // far past the limit
+    expect(t.data('z')?.end).toBe(clipTimeSeconds(CLIP_TIME_LIMIT_UNITS - 1));
+    handler._onPointerUp(fakePointer(t.boundary('z'), 300 + 100000));
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it('a tick drag has no limit in ticks: only the seconds are judged (#1141)', async () => {

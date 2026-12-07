@@ -1617,7 +1617,7 @@ function useAnnotationDragHandlers(options: {
   store: AnnotationStore | undefined; // usePlaybackControls().annotationStore
   samplesPerPixel: number;
   sampleRate?: number; // default 48000; pass the provider's
-  duration: number; // how far an end may be moved, in seconds; Infinity for no end
+  duration: number; // how far an end may be moved, in seconds; Infinity for no end but the 2^22 s limit
   linkEndpoints: boolean;
   preview?: AnnotationPreviewHandle;
 }): { onDragStart; onDragMove; onDragEnd };

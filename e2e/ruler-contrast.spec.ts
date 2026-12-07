@@ -740,15 +740,18 @@ test.describe('dawcore ruler in the browser', WEBCOMPONENTS_TAGS, () => {
     page,
   }) => {
     await openDawcore(page, 'annotations.html');
-    // The timeline reaches the end of the last annotation (temporal mode). The
-    // longest an annotation can make it: an end a second below 2^22 s, the
-    // clip-time limit the annotation store holds every time under (#1141).
+    // The timeline reaches the end of the last annotation (temporal mode): an
+    // end a second below 2^22 s, the clip-time limit the annotation store holds
+    // every time under (#1141).
     const END = 2 ** 22 - 1;
-    // At 48 kHz and 1024 samples per pixel.
-    const width = Math.floor((END * 48000) / 1024);
     const result = await page.evaluate(
-      async ({ end, width }) => {
+      async ({ end }) => {
         const editor = document.querySelector('daw-editor')!;
+        const { audioContext, samplesPerPixel } = editor as unknown as {
+          audioContext: AudioContext;
+          samplesPerPixel: number;
+        };
+        const width = Math.floor((end * audioContext.sampleRate) / samplesPerPixel);
         const ruler = editor.shadowRoot!.querySelector('daw-ruler') as unknown as RulerProbe;
         const annotations = document.querySelectorAll('daw-annotation');
         const start = performance.now();
@@ -760,15 +763,17 @@ test.describe('dawcore ruler in the browser', WEBCOMPONENTS_TAGS, () => {
         await new Promise((resolve) => requestAnimationFrame(resolve));
         return {
           ms: performance.now() - start,
+          width,
           totalWidth: ruler.totalWidth,
           canvases: ruler.shadowRoot!.querySelectorAll('canvas').length,
           labels: ruler.shadowRoot!.querySelectorAll('.label').length,
         };
       },
-      { end: END, width }
+      { end: END }
     );
     test.info().annotations.push({ type: `${END} s`, description: JSON.stringify(result) });
-    expect(result.totalWidth).toBeGreaterThanOrEqual(width);
+    expect(result.width).toBeGreaterThan(1e8);
+    expect(result.totalWidth).toBeGreaterThanOrEqual(result.width);
     expect(result.ms).toBeLessThan(2000);
     expect(result.canvases).toBeGreaterThan(0);
     expect(result.canvases).toBeLessThanOrEqual(3);

@@ -1789,7 +1789,10 @@ function useAnnotationDragHandlers(options: {
   store: AnnotationStore | undefined;
   samplesPerPixel: number;
   sampleRate?: number; // default 48000; pass the provider's
-  /** How far an end may be moved, in seconds; `Infinity` for no end (the multitrack views pass it, #851; `<MediaElementWaveform />` passes the audio's length). */
+  /** How far an end may be moved, in seconds; `Infinity` for no end but the
+   *  last time below 2^22 s, the limit of an annotation's times (core's
+   *  `updateAnnotationBoundaries`, #1141). The multitrack views pass `Infinity`
+   *  (#851); `<MediaElementWaveform />` passes the audio's length. */
   duration: number;
   linkEndpoints: boolean;
   preview?: AnnotationPreviewHandle; // `annotationPreview` from usePlaybackControls() (either provider)
@@ -1812,7 +1815,8 @@ function useAnnotationKeyboardControls(options: {
   store: AnnotationStore | undefined;
   activeAnnotationId: string | null;
   onActiveAnnotationChange?: (id: string | null) => void; // without it the selection keys are off
-  /** How far an end may be moved, in seconds; `Infinity` for no end
+  /** How far an end may be moved, in seconds; `Infinity` for no end but the
+   *  last time below 2^22 s, the limit of an annotation's times
    *  (`<KeyboardShortcuts annotations>` passes it: the multitrack timeline has
    *  no end, #851). */
   duration: number;
