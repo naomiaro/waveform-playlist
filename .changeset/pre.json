@@ -26,6 +26,10 @@
   },
   "changesets": [
     "bounded-peer-ranges",
+    "snap-values-browser",
+    "snap-values-core",
+    "snap-values-dawcore",
+    "snap-values-ui-components",
     "viewport-bounded-rulers-browser",
     "viewport-bounded-rulers-core",
     "viewport-bounded-rulers-dawcore",
