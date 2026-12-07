@@ -483,6 +483,96 @@ if (context?.hasTempo) {
 }
 ```
 
+## A peaks file that stops arriving fails after 30 seconds
+
+**Packages:** `@waveform-playlist/browser`, `core`.
+
+`loadWaveformData`, `loadPeaksFromWaveformData` and `getWaveformDataMetadata` read the file with core's `fetchArrayBuffer`. A request that receives no data for 30 seconds (no response yet, or no new bytes) rejects with an `Error` whose `name` is `'TimeoutError'`; before, it waited for ever and the app's "Loading…" stayed. A download that keeps arriving is never cut off. `WaveformDataLoadOptions` has `stallTimeout` beside `signal`: the time in milliseconds, `Infinity` for the old wait.
+
+The other rejections changed too:
+
+- A response that is not ok rejects with `Failed to fetch <url>: <status> <statusText>`, the status alone when the text is empty (HTTP/2). It was `Failed to fetch waveform data: <statusText>`, which was often `Failed to fetch waveform data: ` with nothing after it.
+- A network failure or a refused cross-origin request rejects with an `Error` whose message is `Failed to fetch <url>`, not with `fetch`'s bare `TypeError`: a test of `err instanceof TypeError` no longer matches it.
+- The URL in a message has no query string, fragment, user name or password.
+- A JSON peaks file that parses to something other than an object (an array, `null`) rejects with an `Error` naming the file.
+- `fetch` receives a signal of the loader's own that follows yours. A `fetch` mock that compares the signal it receives with yours no longer finds it; check that it aborts when yours does.
+
+**Find:**
+
+```bash
+grep -rnE "loadWaveformData|loadPeaksFromWaveformData|getWaveformDataMetadata|Failed to fetch waveform data" --exclude-dir=node_modules .
+```
+
+**Replace with:** a `catch` that shows the error, where your code had only a loading state, and a check of the name where a stall needs its own message:
+
+```tsx
+import { loadWaveformData } from '@waveform-playlist/browser';
+
+// Before
+loadWaveformData('/peaks/song.dat').then(setPeaks);
+
+// After
+loadWaveformData('/peaks/song.dat')
+  .then(setPeaks)
+  .catch((err: unknown) => {
+    const stalled = err instanceof Error && err.name === 'TimeoutError';
+    setError(stalled ? 'The peaks file stopped arriving.' : String(err));
+  });
+
+// The old wait, if a slow server needs it
+loadWaveformData('/peaks/song.dat', { stallTimeout: Infinity });
+```
+
+## `SoundFontCache.load` takes an options object, and a SoundFont that stops arriving fails
+
+**Package:** `@waveform-playlist/playout`.
+
+`SoundFontCache.load(url, signal)` is now `load(url, { signal, stallTimeout })`; a signal passed as the second argument rejects with a `TypeError` that names the new shape (as it does in `fromUrl`, and in every call of the library that takes its signal in an options object). Both it and `SoundFontCache.fromUrl(url, { context, signal, stallTimeout })` read the file with core's `fetchArrayBuffer`: no data for 30 seconds rejects with an `Error` whose `name` is `'TimeoutError'`, and the font loaded before stays loaded. `stallTimeout` sets the time in milliseconds, `Infinity` for the old wait. A response that is not ok rejects with `Failed to fetch <url>: <status> <statusText>`; it was `Failed to fetch SoundFont <url>: …`. A file that does not parse still rejects with `Failed to parse SoundFont <url>: …`. Both name the URL without its query string, fragment or credentials. A network failure or a refused cross-origin request rejects with an `Error` whose message is `Failed to fetch <url>`, not with `fetch`'s bare `TypeError` (`err instanceof TypeError` no longer matches it).
+
+**Find:** the files that name `SoundFontCache` or the old message, then each `.load(` call on a cache in them (or on a cache they hand to other code):
+
+```bash
+grep -rnwE --exclude-dir=node_modules "SoundFontCache|Failed to fetch SoundFont" .
+```
+
+**Replace with:**
+
+```ts
+import { SoundFontCache } from '@waveform-playlist/playout';
+
+// Before
+await cache.load('/soundfonts/piano.sf2', controller.signal);
+
+// After
+await cache.load('/soundfonts/piano.sf2', { signal: controller.signal });
+```
+
+`fromUrl` already took an options object and needs no change.
+
+## `parseMidiUrl` takes the signal in its options
+
+**Package:** `@dawcore/midi`.
+
+`parseMidiUrl(url, options, signal)` is now `parseMidiUrl(url, { flatten, signal, stallTimeout })` (`ParseMidiUrlOptions`). A third argument no longer compiles in TypeScript, and in plain JavaScript it is ignored: the call loads, and the signal does not abort it. A signal passed where the options go, `parseMidiUrl(url, signal)`, rejects with a `TypeError` that names the new shape. The fetch is core's `fetchArrayBuffer`: no data for 30 seconds rejects with an `Error` whose `name` is `'TimeoutError'`, and `stallTimeout` sets the time (`Infinity` for no limit). `loadMidiTracks` takes `stallTimeout` too. A response that is not ok rejects with `Failed to fetch <url>: <status>`, the URL without its query string or credentials; it was `Failed to fetch MIDI file <url>: <status>`. A network failure or a refused cross-origin request rejects with an `Error` whose message is `Failed to fetch <url>`, not with `fetch`'s bare `TypeError` (`err instanceof TypeError` no longer matches it).
+
+**Find:**
+
+```bash
+grep -rnwE --exclude-dir=node_modules "parseMidiUrl|Failed to fetch MIDI file" .
+```
+
+**Replace with:**
+
+```ts
+import { parseMidiUrl } from '@dawcore/midi';
+
+// Before
+const midi = await parseMidiUrl('/song.mid', { flatten: true }, controller.signal);
+
+// After
+const midi = await parseMidiUrl('/song.mid', { flatten: true, signal: controller.signal });
+```
+
 ## `createToneAdapter` throws for a `ppqn` that is not a whole number from 1 to 2^53 − 1
 
 **Packages:** `@waveform-playlist/playout`.

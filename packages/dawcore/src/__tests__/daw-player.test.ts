@@ -740,6 +740,39 @@ describe('DawPlayerElement — waveform', () => {
       expect(el.shadowRoot!.querySelectorAll('daw-waveform').length).toBe(0);
     });
 
+    it('fires daw-ready once a peaks-src that receives no data fails after 30 s (#1074)', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(
+          (_url: string, init: RequestInit) =>
+            new Promise((_resolve, reject) => {
+              const signal = init.signal as AbortSignal;
+              signal.addEventListener('abort', () => reject(signal.reason));
+            })
+        )
+      );
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        const el = makePlayer();
+        el.src = 'episode.mp3';
+        el.peaksSrc = 'stalled.dat';
+        await el.updateComplete;
+        const ready = vi.fn();
+        el.addEventListener('daw-ready', ready);
+        el.audioElement!.dispatchEvent(new Event('loadedmetadata'));
+        await vi.advanceTimersByTimeAsync(29_999);
+        expect(ready).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(ready).toHaveBeenCalledTimes(1);
+        expect(String(warn.mock.lastCall?.[0])).toContain('TimeoutError');
+        expect(el.shadowRoot!.querySelectorAll('daw-waveform').length).toBe(0);
+      } finally {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+      }
+    });
+
     it('fires daw-ready exactly once when peaks-src succeeds (no double-fire)', async () => {
       vi.spyOn(peaksLoader, 'loadWaveformDataFromUrl').mockResolvedValue(
         fakeWaveformData(2) as never

@@ -41,6 +41,8 @@ import {
   isLoadingClip,
   isSnapTo,
   isValidPpqn,
+  refuseSignalAsOptions,
+  sourceLabel,
   trackKind,
   endlessTimelineEnd,
 } from '@waveform-playlist/core';
@@ -3216,7 +3218,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           ' Hz do not match AudioContext at ' +
           contextRate +
           ' Hz — ignoring ' +
-          peaksSrc +
+          sourceLabel(peaksSrc) +
           ', generating from audio'
       );
       return null;
@@ -3224,7 +3226,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       if (isAbortError(err)) return null; // a swap: nothing failed
       console.warn(
         '[dawcore] Failed to load peaks from ' +
-          peaksSrc +
+          sourceLabel(peaksSrc) +
           ': ' +
           String(err) +
           ' — falling back to AudioBuffer generation'
@@ -4461,8 +4463,16 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * already aborted rejects at once and queues nothing.
    */
   addTrack(given: TrackConfig = {}, options: EditorCallOptions = {}): Promise<string> {
+    // A bare signal where the options go (#1074): a rejection, as every other refusal here.
+    try {
+      refuseSignalAsOptions(options, 'addTrack', 'addTrack(config, { signal })');
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    // null options are options not given (#1074), as in every loader.
+    const opts = options ?? {};
     // `undoable: true`: a group of one, entered as one step (#994).
-    return this._addTrack(given, options, options.undoable === true ? {} : undefined);
+    return this._addTrack(given, opts, opts.undoable === true ? {} : undefined);
   }
   /**
    * `addTrack`, and for `loadMidi()` the tracks of one call: with a `group`
@@ -4784,7 +4794,15 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * `AbortError`; its loading clip stays in the arrangement swapped out.
    */
   addClip(trackId: string, config: ClipConfig, options: EditorCallOptions = {}): Promise<string> {
-    const callerSignal = options.signal;
+    // A bare signal where the options go (#1074): a rejection, as every other refusal here.
+    try {
+      refuseSignalAsOptions(options, 'addClip', 'addClip(trackId, config, { signal })');
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    // null options are options not given (#1074), as in every loader.
+    const opts = options ?? {};
+    const callerSignal = opts.signal;
     if (callerSignal?.aborted) return Promise.reject(reasonOf(callerSignal));
     if (!config.src) {
       return Promise.reject(
@@ -4903,7 +4921,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       });
       if (this._isEntered(trackId)) {
         seen = true;
-        this._loadAndAppendClip(trackId, clipDesc, options.undoable === true);
+        this._loadAndAppendClip(trackId, clipDesc, opts.undoable === true);
       } else if (pending) {
         // It enters with its track.
         this._pending = new Map(this._pending).set(

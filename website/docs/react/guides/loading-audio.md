@@ -323,6 +323,8 @@ function MyEditor() {
 
 The provider is rendered after the track is in because the playlist's [ready](#ready) happens once per mount: a provider mounted over an empty arrangement is ready at once, with no tracks.
 
+`loadWaveformData` rejects when the file cannot be read, and the `catch` above then adds the track without peaks. That includes a request that stops arriving: no response, or no new bytes, for 30 seconds rejects with an `Error` whose `name` is `'TimeoutError'`. A download that keeps arriving is never cut off. Pass `stallTimeout` (milliseconds, `Infinity` for no limit) to change the time, and `signal` to abort the fetch: `loadWaveformData(url, { signal, stallTimeout: 10_000 })`. A response that is not ok rejects with `Failed to fetch <url>: <status>`.
+
 When `waveformData` is provided:
 1. The library uses BBC peaks instead of computing from audio
 2. Zoom is supported via `resample()` at different samples-per-pixel

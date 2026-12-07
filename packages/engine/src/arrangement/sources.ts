@@ -14,7 +14,15 @@
  * from the loader and from what those passes found.
  */
 
-import { createSourceLoader, createValueSource, isLoadingClip } from '@waveform-playlist/core';
+import {
+  createSourceLoader,
+  createValueSource,
+  followSignal,
+  isLoadingClip,
+  isTimeLimit,
+  sourceLabel,
+  timeoutError,
+} from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
   AudioClip,
@@ -24,9 +32,7 @@ import type {
   SourceState,
   ValueSource,
 } from '@waveform-playlist/core';
-import { sourceLabel } from './loadSource';
 import type { LoadSource } from './loadSource';
-import { followSignal, isLimit, secondsText, timeoutError } from './loadLimits';
 import { fitArrivedClip, resolveLoadingClip } from './resolveLoadingClip';
 import { trackClipSpans } from '../operations/clipOperations';
 import type { ResolvedLoadingClip } from './resolveLoadingClip';
@@ -372,7 +378,7 @@ function loadWithin(
   context: { signal: AbortSignal; audioContext: BaseAudioContext }
 ): Promise<AudioBuffer> {
   const { timeout, stallTimeout } = limits;
-  if (!isLimit(timeout)) return loadSource(src, { ...context, stallTimeout });
+  if (!isTimeLimit(timeout)) return loadSource(src, { ...context, stallTimeout });
   // The caller has checked that `context.signal` is not aborted: the listener
   // below, which clears the timer, would not run for an abort before this line.
   const { controller, release } = followSignal(context.signal);
@@ -380,7 +386,7 @@ function loadWithin(
   const timedOut = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
       const error = timeoutError(
-        `Loading ${sourceLabel(src)} took longer than ${secondsText(timeout)}`
+        `Loading ${sourceLabel(src)} took longer than ${timeout / 1000} s`
       );
       reject(error);
       controller.abort(error);

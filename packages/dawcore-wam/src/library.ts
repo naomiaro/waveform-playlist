@@ -1,3 +1,10 @@
+import {
+  assertTimeLimit,
+  fetchArrayBuffer,
+  refuseSignalAsOptions,
+  sourceLabel,
+} from '@waveform-playlist/core';
+
 const PREFIX = '[waveform-playlist] ';
 
 /** Minimal structural view of a fetch Response — keeps tests free of the full Response type. */
@@ -8,8 +15,15 @@ export interface WamManifestResponse {
   json(): Promise<unknown>;
 }
 
-/** Injectable for tests — production uses global fetch. */
-export type WamManifestFetch = (url: string) => Promise<WamManifestResponse>;
+/**
+ * A fetch of the app's own, in place of the default one. It receives the
+ * call's `signal` (when one was given) to abort its request with; the stall
+ * limit (`stallTimeout`) does not apply to it.
+ */
+export type WamManifestFetch = (
+  url: string,
+  init?: { signal?: AbortSignal }
+) => Promise<WamManifestResponse>;
 
 /** A plugin listed in a `library.json` manifest. `url` feeds straight into plugin loading. */
 export interface WamLibraryEntry {
@@ -36,7 +50,17 @@ export interface WamLibraryResult {
 }
 
 export interface FetchWamLibraryOptions {
+  /** A fetch of the app's own; the default is the global `fetch` with a stall limit. */
   fetchFn?: WamManifestFetch;
+  /** Aborts the fetch; the call rejects with the signal's `reason`. */
+  signal?: AbortSignal;
+  /**
+   * How long the default fetch may go without receiving data, in
+   * milliseconds: no response yet, or no new bytes. Default 30000; `Infinity`
+   * for no limit. A fetch that stalls rejects with an `Error` named
+   * `'TimeoutError'`. Not applied to a `fetchFn` of your own.
+   */
+  stallTimeout?: number;
   /**
    * Base for resolving relative plugin/thumbnail URLs. Defaults to the
    * manifest URL itself. Registries like webaudiomodules.com keep entry
@@ -45,8 +69,55 @@ export interface FetchWamLibraryOptions {
   baseUrl?: string;
 }
 
-/** Internal default for injectable fetchFn options — shared with descriptor.ts, not part of the public API. */
-export const defaultFetch: WamManifestFetch = (url) => fetch(url);
+/**
+ * The default fetch, as a `WamManifestFetch`: the global `fetch` through
+ * core's `fetchArrayBuffer`, with its stall limit. A response that is not ok
+ * rejects (core's message names the source and the status). Shared with
+ * descriptor.ts, not part of the public API.
+ */
+export function defaultFetch(stallTimeout: number | undefined): WamManifestFetch {
+  return async (url, init = {}) => {
+    const bytes = await fetchArrayBuffer(url, { signal: init.signal, stallTimeout });
+    return {
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      json: async () => JSON.parse(new TextDecoder().decode(bytes)) as unknown,
+    };
+  };
+}
+
+/**
+ * An abort of the caller's signal, or a limit it ran into: what a caller
+ * tells apart by `name`, so it is passed on as it is, never wrapped.
+ */
+export function isAbortOrTimeout(error: unknown): boolean {
+  const name = (error as { name?: unknown } | null)?.name;
+  return name === 'AbortError' || name === 'TimeoutError';
+}
+
+/**
+ * Throws an abort of `signal`, or `error` when it is an abort or a limit: what
+ * a catch around the app's fetch or its `json()` passes on unwrapped.
+ */
+export function rethrowAbortOrTimeout(error: unknown, signal: AbortSignal | undefined): void {
+  signal?.throwIfAborted();
+  if (isAbortOrTimeout(error)) throw error;
+}
+
+/** Checks `stallTimeout` as core's loaders do: `undefined` and `null` take the default. */
+export function assertStallTimeout(stallTimeout: number | undefined): void {
+  if (stallTimeout != null) assertTimeLimit(stallTimeout, 'stallTimeout');
+}
+
+/** `fetchFn(url)` with the signal, when one was given. */
+export function callFetch(
+  fetchFn: WamManifestFetch,
+  url: string,
+  signal: AbortSignal | undefined
+): Promise<WamManifestResponse> {
+  return signal ? fetchFn(url, { signal }) : fetchFn(url);
+}
 
 /** Path segments that name a build artifact directory, not the plugin itself. */
 const GENERIC_URL_SEGMENTS = new Set([
@@ -74,17 +145,34 @@ const GENERIC_URL_SEGMENTS = new Set([
  * (name derived from the URL). Invalid entries are skipped with a warning in
  * `warnings` instead of failing the manifest; unreachable manifests, invalid
  * JSON, unrecognized shapes, and zero valid entries reject with clear errors.
+ *
+ * The default fetch fails a manifest that receives no data for
+ * `stallTimeout` milliseconds (30 seconds by default) with an `Error` named
+ * `'TimeoutError'`; an abort of `signal` rejects with its reason. Both are
+ * passed on as they are, not wrapped in a message of this function, also when
+ * they come from a `fetchFn` of the app or from its response's `json()`.
+ * Messages name the manifest without its query string, fragment, user name
+ * and password (core's `sourceLabel`).
  */
 export async function fetchWamLibrary(
   manifestUrl: string,
   options: FetchWamLibraryOptions = {}
 ): Promise<WamLibraryResult> {
-  const fetchFn = options.fetchFn ?? defaultFetch;
-  const baseUrl = options.baseUrl ?? manifestUrl;
+  refuseSignalAsOptions(options, 'fetchWamLibrary', 'fetchWamLibrary(url, { signal })');
+  // `null` from plain JavaScript is options not given, as `undefined` is.
+  const given = options ?? {};
+  const { signal } = given;
+  assertStallTimeout(given.stallTimeout);
+  signal?.throwIfAborted();
+  const fetchFn = given.fetchFn ?? defaultFetch(given.stallTimeout);
+  const baseUrl = given.baseUrl ?? manifestUrl;
+  const label = sourceLabel(manifestUrl);
 
-  const response = await fetchManifest(fetchFn, manifestUrl);
-  const manifest = await parseManifestJson(response, manifestUrl);
-  const rawEntries = extractRawEntries(manifest, manifestUrl);
+  const response = await fetchManifest(fetchFn, manifestUrl, label, signal, !given.fetchFn);
+  const manifest = await parseManifestJson(response, label, signal);
+  // A fetchFn that ignored the signal: the abort is still the outcome.
+  signal?.throwIfAborted();
+  const rawEntries = extractRawEntries(manifest, label);
 
   const entries: WamLibraryEntry[] = [];
   const warnings: string[] = [];
@@ -101,7 +189,7 @@ export async function fetchWamLibrary(
     throw new Error(
       PREFIX +
         'fetchWamLibrary: manifest at "' +
-        manifestUrl +
+        label +
         '" contains no valid plugin entries (' +
         String(warnings.length) +
         ' skipped).' +
@@ -112,54 +200,61 @@ export async function fetchWamLibrary(
   return { entries, warnings };
 }
 
+/**
+ * `ownFetch` is true for the default fetch, whose errors are core's and
+ * already name the manifest ("Failed to fetch <label>: 404 Not Found").
+ */
 async function fetchManifest(
   fetchFn: WamManifestFetch,
-  manifestUrl: string
+  manifestUrl: string,
+  label: string,
+  signal: AbortSignal | undefined,
+  ownFetch: boolean
 ): Promise<WamManifestResponse> {
   let response: WamManifestResponse;
   try {
-    response = await fetchFn(manifestUrl);
+    response = await callFetch(fetchFn, manifestUrl, signal);
   } catch (err) {
+    rethrowAbortOrTimeout(err, signal);
     throw new Error(
       PREFIX +
-        'fetchWamLibrary: could not fetch manifest at "' +
-        manifestUrl +
-        '": ' +
-        errorMessage(err)
+        (ownFetch
+          ? 'fetchWamLibrary: ' + errorMessage(err)
+          : 'fetchWamLibrary: could not fetch manifest at "' + label + '": ' + errorMessage(err))
     );
   }
   if (!response.ok) {
-    throw new Error(
-      PREFIX +
-        'fetchWamLibrary: manifest request for "' +
-        manifestUrl +
-        '" failed with HTTP ' +
-        String(response.status) +
-        ' ' +
-        response.statusText
-    );
+    // The words of core's fetch, so that a fetchFn of the app reads the same.
+    // statusText is often empty on HTTP/2: the code is always there.
+    const status = response.statusText
+      ? String(response.status) + ' ' + response.statusText
+      : String(response.status);
+    throw new Error(PREFIX + 'fetchWamLibrary: Failed to fetch ' + label + ': ' + status);
   }
   return response;
 }
 
 async function parseManifestJson(
   response: WamManifestResponse,
-  manifestUrl: string
+  label: string,
+  signal: AbortSignal | undefined
 ): Promise<unknown> {
   try {
     return await response.json();
   } catch (err) {
+    // An abort while the app's fetch reads the body is the abort, not bad JSON.
+    rethrowAbortOrTimeout(err, signal);
     throw new Error(
       PREFIX +
         'fetchWamLibrary: manifest at "' +
-        manifestUrl +
+        label +
         '" is not valid JSON: ' +
         errorMessage(err)
     );
   }
 }
 
-function extractRawEntries(manifest: unknown, manifestUrl: string): unknown[] {
+function extractRawEntries(manifest: unknown, label: string): unknown[] {
   if (Array.isArray(manifest)) {
     return manifest;
   }
@@ -172,7 +267,7 @@ function extractRawEntries(manifest: unknown, manifestUrl: string): unknown[] {
   throw new Error(
     PREFIX +
       'fetchWamLibrary: manifest at "' +
-      manifestUrl +
+      label +
       '" has an unrecognized shape. Expected a top-level array of entries or an object with a "plugins" array.'
   );
 }

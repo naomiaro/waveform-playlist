@@ -82,7 +82,7 @@ The clips' times are seconds, so no sample rate is passed and the tracks play on
 ## API
 
 - `parseMidiFile(data: ArrayBuffer, options?)` — parse MIDI data into `ParsedMidi`
-- `parseMidiUrl(url: string, options?, signal?)` — fetch and parse a `.mid` URL
+- `parseMidiUrl(url: string, options?: ParseMidiUrlOptions)` — fetch and parse a `.mid` URL; the options are the parse's `flatten` and the fetch's `signal` and `stallTimeout` (core's `fetchArrayBuffer`)
 - Options: `{ flatten?: boolean }` — merge all MIDI tracks into a single track
 - `loadMidiTracks(src: string | File | Blob, options?: LoadMidiTracksOptions)` — a file as `kind: 'midi'` tracks:
 
@@ -95,12 +95,15 @@ interface LoadMidiTracksOptions {
   // before anything is fetched or read; a null start or duration was not given
   name?: string; // names the track and its clip when the file yields exactly one track
   signal?: AbortSignal; // an aborted signal rejects with the signal's reason
+  stallTimeout?: number; // a URL: ms the fetch may go without receiving data (default 30000; Infinity: no limit)
 }
 ```
 
-- Types: `ParsedMidi`, `ParsedMidiTrack`, `ParseMidiOptions`, `LoadMidiTracksOptions`, `MidiLoadOptions`, `MidiLoadResult`. The last two are `editor.loadMidi()`'s (`@dawcore/components`): `MidiLoadOptions` is `{ startTime?, signal?, undoable? }` (`undoable: false` adds the tracks with no undo step, for content the page loads itself; left out, the call is one undo step), and `MidiLoadResult.trackIds` holds the ids of the tracks added (no `<daw-track>` element is created)
+- Types: `ParsedMidi`, `ParsedMidiTrack`, `ParseMidiOptions`, `ParseMidiUrlOptions`, `LoadMidiTracksOptions`, `MidiLoadOptions`, `MidiLoadResult`. The last two are `editor.loadMidi()`'s (`@dawcore/components`): `MidiLoadOptions` is `{ startTime?, signal?, stallTimeout?, undoable? }` (`undoable: false` adds the tracks with no undo step, for content the page loads itself; left out, the call is one undo step), and `MidiLoadResult.trackIds` holds the ids of the tracks added (no `<daw-track>` element is created)
 
-A URL that does not answer with an OK status rejects with `Failed to fetch MIDI file <url>: <status>`, with the status text after the code when there is one (`Failed to fetch MIDI file /missing.mid: 404 Not Found`); data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
+A URL that receives no data for `stallTimeout` milliseconds (30 seconds by default; no response yet, or no new bytes) rejects with an `Error` whose `name` is `'TimeoutError'`; a download that keeps arriving is never cut off. A URL that does not answer with an OK status rejects with `Failed to fetch <url>: <status>`, with the status text after the code when there is one (`Failed to fetch /missing.mid: 404 Not Found`) and the URL without its query string or credentials; a network failure or a refused cross-origin request with an `Error` whose message is `Failed to fetch <url>` (not `fetch`'s bare `TypeError`); data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
+
+`parseMidiUrl` takes the signal in its options. A signal passed where the options go, `parseMidiUrl(url, signal)`, rejects with a `TypeError` that names the new shape, and `null` options are options not given. A third argument is ignored: the old `parseMidiUrl(url, options, signal)` loads, but its signal does not abort the fetch. That is the call of an older `@dawcore/components` (0.0.39 and the prereleases before this one), which calls `parseMidiUrl(url, undefined, signal)`, loads MIDI URLs with this `@dawcore/midi` under the default 30-second stall limit. Its abort of `loadMidi(url)` still rejects with the abort and adds no tracks once the fetch ends, but it no longer cancels the fetch, so a fetch that hangs rejects at 30 seconds with the `TimeoutError`. Upgrade `@dawcore/components` to cancel the fetch on an abort, and to set a `stallTimeout` other than 30 seconds. `loadMidiTracks(src, signal)` rejects with the same `TypeError`.
 
 Coming from `@waveform-playlist/midi`: change the import. Its `useMidiTracks` hook (13.x) was removed; the [upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading) has the replacement for each of its options.
 

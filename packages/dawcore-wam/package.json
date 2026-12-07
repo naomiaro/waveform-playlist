@@ -44,6 +44,7 @@
     "README.md"
   ],
   "dependencies": {
+    "@waveform-playlist/core": "workspace:*",
     "@webaudiomodules/api": "2.0.0-alpha.6",
     "@webaudiomodules/sdk": "0.0.12"
   },

@@ -113,6 +113,12 @@ waveform-playlist/
   - `utils/snap.ts` — the snaps of both editors, for every `SnapTo` value: `snapTick` (a position in ticks: a musical value through `snapTickToGrid`, `'smart'` on the beats ruler's drawn step), `snapTickLine` (the same line, or `null` where there is no grid) and `snapSample` (a position in samples: time values through `snapSampleToStep`, musical values through ticks with a `SnapTempo`), `constantTempo`; and `snapSampleToStep` (a ruler step, through the tick's index, so it lands on the ruler's ticks) and `snapSampleToBeats` (the musical grid at one bpm), to compose a snap of one's own
   - `utils/snapValues.ts` — the list of snap values for both editors: `SNAP_TO_VALUES`, `isSnapTo`, `isTimeSnap`, `isMusicalSnap`, `snapsInTicks`
   - `utils/tempoMeterRules.ts` — the tempo and meter rules of both editors and `@dawcore/transport`: `isValidTempo`, `meterProblem` (a whole numerator 1-32 over a power of 2 up to 32, a beat of whole ticks at the ppqn), `meterEntriesProblem` (whole ticks from 0, increasing, each change on a bar line of the meter before it)
+  - `fetchArrayBuffer.ts` — `fetchArrayBuffer(url, { signal, stallTimeout })`: the fetch every fetch of the library goes through, except `probeRangeSupport` (a timer of its own): audio, peaks, MIDI, SoundFonts, WAM manifests and descriptors (a WAM plugin's module `import()`, an AudioWorklet module's `audioWorklet.addModule(url)` and an `<audio>` element's source are not fetches of the library); a request that receives no data for `stallTimeout` (30 s by default) fails with an `Error` named `TimeoutError`
+  - `fetchPeaksFile.ts` — `fetchPeaksFile(src, options)`: a peaks file through `fetchArrayBuffer`, a `.dat` path as bytes, anything else as a JSON object (core does not depend on `waveform-data`)
+  - `timeLimits.ts` — `DEFAULT_STALL_TIMEOUT`, `isTimeLimit`, `assertTimeLimit`, `timeoutError`, `followSignal`: the time limits on a load, shared by the stall limit and the engine's `sourceTimeout`
+  - `utils/abort.ts` — `isAbortSignal` (a duck test) and `refuseSignalAsOptions`: the `TypeError` every call that takes its signal in an options object (the loaders, `<daw-editor>`'s `addTrack`, `addClip` and `loadFiles`) gives for a signal passed where its options go
+  - `sourceLabel.ts` — `sourceLabel(src)`: what an error message calls a source (a URL without its query, fragment and credentials)
+  - `probeRangeSupport.ts` — `probeRangeSupport(url, fetchImpl?, { stallTimeout })`: whether a server answers range requests, `'unknown'` when no response starts in time
   - `keyboard.ts` — `KeyboardShortcut` type, `handleKeyboardEvent()` (matches event to shortcut array)
   - `shortcuts.ts` — the built-in key bindings of both editors (`DEFAULT_*_SHORTCUTS`), `bindShortcuts`, `remapBindings`, `remapUndoBindings`, the shortcut map types
   - `clipFades.ts` — `scheduleClipFades(param, schedule)`, `ClipFadeSchedule`: a clip's fade envelope on its gain `AudioParam` for one start of its source (curve types, a start mid-clip, the fade-out at the clip's own end); `scheduleLiveClipFades(param, context, schedule, clipLabel)`: the same for a player on a live context. The offline exports (dawcore's `exportAudio()`, browser's `useExportWav`) call the first; the players (transport's `ClipPlayer`, playout's `ToneTrack`, `MediaElementTrack`) call the second
@@ -158,8 +164,7 @@ interface AudioClip {
   - `arrangement/types.ts` — `Arrangement` (tracks, mix, history, the take's mute (`recordingTrackIds`), `sources`, `retry`), `ClipBounds`, `AddTrackOptions`, `AddClipOptions`, `RemoveTrackOptions`, `RemoveClipOptions`, `MixerChangeOptions`, `CreateArrangementOptions` (`tracks`, `undoLimit`, `loadSource`, `sourceTimeout`, `sourceStallTimeout`)
   - `arrangement/Arrangement.ts` — `ArrangementImpl` (internal): tracks (loaded and loading clips), mix, history, transactions, ordered delivery of changes
   - `arrangement/sources.ts` — `ArrangementSources`: which sources the states name, the one source loader, the switch of a loading clip to a loaded one, `ArrangementSourcesValue`
-  - `arrangement/loadSource.ts` — `LoadSource`, `defaultLoadSource` (fetch or read, then decode; a fetch that receives no data for the stall limit fails)
-  - `arrangement/loadLimits.ts` — What the two limits on a load share: the checks of `sourceTimeout` and `sourceStallTimeout`, the `TimeoutError`, a controller that follows a signal
+  - `arrangement/loadSource.ts` — `LoadSource`, `defaultLoadSource` (core's `fetchArrayBuffer` or a read, then decode; a fetch that receives no data for the stall limit fails)
   - `arrangement/resolveLoadingClip.ts` — A `LoadingClip` and its `AudioBuffer` become an `AudioClip`, or the reason they cannot
   - `arrangement/attach.ts` — The two attach points under `Symbol.for` keys: `attachDecodeContext()` and the engine's time base
   - `arrangement/mixer.ts` — `TrackMixerValues`; the mix as pure functions over a Map by track id
@@ -493,7 +498,7 @@ The browser package includes utilities for loading pre-computed waveform data in
 **Location:** `packages/browser/src/waveformDataLoader.ts`
 
 **Functions:**
-- `loadWaveformData(src, options?)` - Load .dat or .json waveform file, returns WaveformData instance (`options.signal` aborts the fetch)
+- `loadWaveformData(src, options?)` - Load .dat or .json waveform file through core's `fetchPeaksFile`, returns WaveformData instance (`options.signal` aborts the fetch; a file that receives no data for `options.stallTimeout`, 30 s by default, rejects with a `TimeoutError`)
 - `waveformDataToPeaks(waveformData, channelIndex)` - Convert to our Peaks format (Int8Array/Int16Array)
 - `loadPeaksFromWaveformData(src, channelIndex, options?)` - Combined load + convert
 - `getWaveformDataMetadata(src, options?)` - Get metadata without full conversion
@@ -751,10 +756,10 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 #### `@dawcore/midi`
 
 - **Purpose:** Framework-agnostic MIDI file loading and parsing — no React, no DOM, no Lit. Houses `parseMidiFile()`/`parseMidiUrl()`, `loadMidiTracks()` (with `LoadMidiTracksOptions`) and the `MidiLoadOptions`/`MidiLoadResult` types. Separates `@tonejs/midi` into an opt-in package so audio-only users don't pay the bundle cost.
-- **`loadMidiTracks()`** (`src/loadMidiTracks.ts`): loads a URL, a `File` or a `Blob` and resolves to `ClipTrack[]` (`kind: 'midi'`, notes in `clip.midiNotes`), whose tracks a React app adds to the arrangement `WebAudioProvider` plays. One file gives one `ClipTrack` per MIDI track; `flatten: true` merges them into one, keeping per-note channel identity via `MidiNoteData.channel`. `sampleRate` is required (MIDI has no sample rate of its own). Moved here from `@waveform-playlist/midi`, which is no longer in the workspace (#807).
+- **`loadMidiTracks()`** (`src/loadMidiTracks.ts`): loads a URL, a `File` or a `Blob` and resolves to `ClipTrack[]` (`kind: 'midi'`, notes in `clip.midiNotes`), whose tracks a React app adds to the arrangement `WebAudioProvider` plays. One file gives one `ClipTrack` per MIDI track; `flatten: true` merges them into one, keeping per-note channel identity via `MidiNoteData.channel`. Clip times are seconds, so no sample rate is needed. Moved here from `@waveform-playlist/midi`, which is no longer in the workspace (#807).
 - **Data pipeline only:** MIDI synthesis (PolySynth, SoundFont, Transport scheduling) lives in `@waveform-playlist/playout` via `MidiToneTrack`.
 - **Consumers:** `@dawcore/components` (optional peer — `editor.loadMidi()` dynamic-imports this package on first call and builds its tracks from the parser) and React apps (`loadMidiTracks()`).
-- **Dependencies:** `@waveform-playlist/core` (`MidiNoteData`, `ClipTrack`, `createClipFromSeconds`, `createTrack`), `@tonejs/midi`. No peer dependencies — truly framework-agnostic.
+- **Dependencies:** `@waveform-playlist/core` (`MidiNoteData`, `ClipTrack`, `createClipFromSeconds`, `createTrack`, `fetchArrayBuffer`, `assertTimeLimit`), `@tonejs/midi`. No peer dependencies — truly framework-agnostic.
 - **Location:** `packages/dawcore-midi/`
 
 #### `@dawcore/wam`
@@ -764,11 +769,12 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `host.ts` — `ensureWamHost(audioContext)`: idempotent per-context host initialization (accepts suspended `OfflineAudioContext` for offline export)
   - `loader.ts` — `loadWamFactory(url)` (URL-cached dynamic import), `createWamInstance(url, ctx, hostGroupId)` and `createWamInstanceFromFactory(factory, …)` with effect-only descriptor validation (audio input + output required); wrapper `WamPluginInstance` splits GUI and audio lifecycles
   - `gui.ts` — plain-DOM GUI helpers: `createParameterPanel` / `createWamParameterPanel` (generic slider panel fallback for headless plugins, themable via `--daw-*` CSS vars)
-  - `library.ts` — `fetchWamLibrary(manifestUrl)`: schema-validated `library.json` plugin discovery (webaudiomodules.com community format and variants)
+  - `library.ts` — `fetchWamLibrary(manifestUrl, { signal, stallTimeout })`: schema-validated `library.json` plugin discovery (webaudiomodules.com community format and variants), fetched through core's `fetchArrayBuffer` (a manifest that stalls rejects with its `TimeoutError`)
+  - `descriptor.ts` — `fetchWamDescriptor(pluginUrl, { signal, stallTimeout })`: a plugin's `descriptor.json` flags, `null` when it cannot be read or stalls
   - `transport-bridge.ts` — `createWamTransportBridge(transport, getPluginNodes)`: broadcasts `wam-transport` events (tempo, time signature, bar position) to live plugin nodes on play/pause/stop/seek/tempo/meter changes
   - `cloneInstanceInto(instance, targetContext, hostGroupId)` — re-instantiates a plugin on another context (e.g. `OfflineAudioContext`) and transfers state, for offline export
 - **No DOM frameworks:** No Lit/React — UI-flavored pieces are plain-DOM factories so a future React layer can reuse them
-- **Dependencies:** `@webaudiomodules/api`, `@webaudiomodules/sdk` (exact-pinned alpha SDKs)
+- **Dependencies:** `@waveform-playlist/core` (the fetch with a stall limit), `@webaudiomodules/api`, `@webaudiomodules/sdk` (exact-pinned alpha SDKs)
 - **Location:** `packages/dawcore-wam/`
 
 #### `@dawcore/faust`

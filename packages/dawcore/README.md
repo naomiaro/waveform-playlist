@@ -511,7 +511,7 @@ JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrange
 Methods:
 
 - Playback: `play(startTime?)`, `pause()`, `stop()`, `togglePlayPause()`, `seekTo(time)`
-- Loading: `loadFiles(files, options?)`, `loadMidi(urlOrFile, options?)`, `ready()`. Each call (and each file drop) is one undo step for all the tracks it adds, or none with `options.undoable: false` (content the page loads itself); the files of one call load side by side. `options.signal` cancels the call (an `AbortError`; what it added is taken out, with no undo step)
+- Loading: `loadFiles(files, options?)`, `loadMidi(urlOrFile, options?)`, `ready()`. Each call (and each file drop) is one undo step for all the tracks it adds, or none with `options.undoable: false` (content the page loads itself); the files of one call load side by side. `options.signal` cancels the call (an `AbortError`; what it added is taken out, with no undo step). `loadMidi`'s `options.stallTimeout` is how long the fetch of a URL may go without receiving data, in milliseconds (30000 by default; `Infinity` for no limit): a fetch that stalls rejects with an `Error` named `'TimeoutError'` and adds no tracks
 - Display: `setTimeFormat(format)` — sugar over the `timeFormat` property, fires `daw-time-format-change`
 - Tracks & clips: `addTrack(config, options?)`, `removeTrack(id)`, `updateTrack(id, partial, options?)` (`options.gesture`: the mix changes of every call that shares it are one undo step, as a slider drag is), `reorderTrack(id, toIndex)`, `addClip(trackId, config, options?)`, `removeClip(trackId, clipId)`, `updateClip(trackId, clipId, partial)`. They are calls on `editor.arrangement`: `addTrack` and `addClip` create no element and are no undo step (what the page adds stays through every Undo) unless `options.undoable` is `true` (a user's own "Add track" button; an `addClip` on a track still waiting to enter arrives with the track, with no step of its own), `updateTrack` / `updateClip` / `reorderTrack` write and move no element, and `removeTrack` / `removeClip` remove the element when there is one, as one undo step
 - Editing: `splitAtPlayhead()`, `undo()`, `redo()`, `setSelection(start, end)`
@@ -674,7 +674,7 @@ The changes since 0.0.39 that are published under `@next`.
 
 ### Install `@waveform-playlist/core` 14
 
-`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`), the snap with functions the first core 14 prerelease does not have either (`snapSample`, `snapTick`, `snapsInTicks`, `isSnapTo`), the meter checks with functions 14.0.0-next.1 does not have (`meterProblem`, `meterEntriesProblem`), the `ppqn` checks with a function 14.0.0-next.2 does not have (`isValidPpqn`), and the forced-colours drawing with names 14.0.0-next.3 does not have (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`). With an older core installed the editor's modules cannot import them.
+`@dawcore/components` now needs `@waveform-playlist/core` 14, published under `@next` until its stable release: the ruler, the grid and the visual elements compute their ticks and visible chunks with functions core 13 does not have (`computeTimeTicks`, `getVisibleChunkIndices`, `initialVisibleRange`, `calculateViewportBounds`, `shouldUpdateViewport`, `meterSegmentsInRange`, `observeRootFontSize`), the snap with functions the first core 14 prerelease does not have either (`snapSample`, `snapTick`, `snapsInTicks`, `isSnapTo`), the meter checks with functions 14.0.0-next.1 does not have (`meterProblem`, `meterEntriesProblem`), the `ppqn` checks with a function 14.0.0-next.2 does not have (`isValidPpqn`), the forced-colours drawing with names 14.0.0-next.3 does not have (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`), and the loaders' fetches and checks with names 14.0.0-next.4 does not have (`fetchPeaksFile`, `refuseSignalAsOptions`, `sourceLabel`, `assertTimeLimit`). With an older core installed the editor's modules cannot import them.
 
 **Find:**
 
@@ -929,6 +929,93 @@ grep -rnE "start-tick|end-tick|startTick|endTick" .
 (and keep the editors in time mode with `snap-to` set.)
 
 **Replace with:** nothing to change for a page that wants the snap; `editor.snapTo = 'off'` for free edges, as in the previous entry.
+
+### A `peaks-src` that stops arriving fails after 30 seconds, and `<daw-player>` fires `daw-ready` (#1074)
+
+A pre-computed peaks file whose request receives no data for 30 seconds (no response yet, or no new bytes) now fails. A download that keeps arriving is never cut off. There is no attribute for the time.
+
+- `<daw-clip peaks-src>`: the editor warns `[dawcore] Failed to load peaks from <file>: TimeoutError: No data arrived from <file> for 30 s — falling back to AudioBuffer generation`, where `<file>` is the URL without its query string, fragment, user name and password (the sample-rate warning names the file the same way now), and draws the clip from its audio. The next clip that names the file fetches it again. Before, the request stayed pending for ever, and every clip with the same `peaks-src` waited on it.
+- `<daw-player peaks-src>`: the player warns `[dawcore] <daw-player> failed to load peaks-src: …`, draws its scrubber without a waveform and fires `daw-ready`. Before, a request that stalled kept `daw-ready` from firing (one that failed already fired it).
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "peaks-src|peaksSrc|daw-ready" .
+```
+
+**Replace with:** nothing has to change. A page that waits for `daw-ready` before it enables its controls now enables them when the peaks stall too, as it already did when their fetch failed; a page that needs the waveform watches the console warning above.
+
+### `editor.loadMidi()` fails a file that stops arriving; install `@dawcore/midi` 0.0.7-next.5 (#1074)
+
+`editor.loadMidi(url)` rejects with an `Error` whose `name` is `'TimeoutError'` when the MIDI file receives no data for 30 seconds, and adds no tracks. `editor.loadMidi(url, { stallTimeout })` sets the time in milliseconds (`Infinity` for no limit); a `File` is not timed, and a `stallTimeout` that is not a number above 0 rejects for a `File` as for a URL. Before, the call waited for ever.
+
+The editor passes the signal and the limit to `@dawcore/midi`'s `parseMidiUrl` in its options, `parseMidiUrl(url, { signal, stallTimeout })`, which `@dawcore/midi` takes from 0.0.7-next.5 (it took the signal as a third argument). With an older `@dawcore/midi` installed, an abort of `loadMidi`'s `signal` no longer cancels the fetch. The other way round, an older `@dawcore/components` (0.0.39 and the prereleases before this one), which calls `parseMidiUrl(url, undefined, signal)`, loads MIDI URLs with this `@dawcore/midi` under the default 30-second stall limit. Its abort of `loadMidi(url)` still rejects with the abort and adds no tracks once the fetch ends, but it no longer cancels the fetch, so a fetch that hangs rejects at 30 seconds with the `TimeoutError`. Upgrade `@dawcore/components` to cancel the fetch on an abort, and to set a `stallTimeout` other than 30 seconds. A page that calls `parseMidiUrl` itself moves its signal into the options too: a third argument is now ignored, and a signal passed where the options go, `parseMidiUrl(url, signal)`, rejects with a `TypeError` that names the new shape (as `editor.loadMidi(url, signal)` does). A response that is not ok now rejects with `Failed to fetch <url>: <status>`, the URL without its query string or credentials (it was `Failed to fetch MIDI file <url>: …`), and a network failure with an `Error` whose message is `Failed to fetch <url>`, not `fetch`'s bare `TypeError` (`error instanceof TypeError` no longer matches it).
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "loadMidi|parseMidiUrl|@dawcore/midi" .
+```
+
+**Replace with:**
+
+```bash
+npm install @dawcore/midi@next
+```
+
+```js
+// Before
+const midi = await parseMidiUrl('/song.mid', { flatten: true }, controller.signal);
+
+// After
+const midi = await parseMidiUrl('/song.mid', { flatten: true, signal: controller.signal });
+```
+
+### `addTrack`, `addClip` and `loadFiles` refuse a signal where their options go (#1074)
+
+`editor.addTrack(config, signal)`, `editor.addClip(trackId, config, signal)` and `editor.loadFiles(files, signal)`, a signal passed where the options go, now reject with a `TypeError` that names the new shape and add nothing: `[waveform-playlist] addTrack takes the signal in its options: addTrack(config, { signal }), not addTrack(config, signal)`. The three methods take the signal in their options, `{ signal }`, since 0.0.39; before this release a bare signal was read as options without one, so the call added and loaded as if it had no signal, and aborting it cancelled nothing.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "\.(addTrack|addClip|loadFiles)\(" .
+```
+
+**Replace with:** the signal in the options:
+
+```js
+// Before
+await editor.addTrack({ name: 'Vocals' }, controller.signal);
+
+// After
+await editor.addTrack({ name: 'Vocals' }, { signal: controller.signal });
+```
+
+### `fetchWamLibrary` and `fetchWamDescriptor` fail a manifest that stops arriving (#1074)
+
+`@dawcore/wam`'s `fetchWamLibrary` rejects with an `Error` whose `name` is `'TimeoutError'` when the manifest receives no data for 30 seconds; `fetchWamDescriptor` gives `null` for a descriptor that stalls, as for any descriptor it cannot read. Both take `signal` (an abort rejects with its reason) and `stallTimeout` (milliseconds, `Infinity` for no limit; a value that is not a number above 0 rejects, also with a `fetchFn`). `fetchWamLibrary` passes a `TimeoutError` or an abort on as it is, also one that lands while the response of a `fetchFn` reads its body (`fetchWamDescriptor` passes on only the abort, and gives `null` for a `TimeoutError`): before, `fetchWamLibrary` wrapped every failure of the fetch in `fetchWamLibrary: could not fetch manifest at …`. When a signal was given, a `fetchFn` of your own receives `{ signal }` as its second argument; it is not timed. Loading a plugin's module (the `import()` of its URL) still has no time limit: the import is not timed and cannot be cancelled.
+
+`fetchWamLibrary`'s messages name the manifest without its query string, fragment, user name and password, and a response that is not ok reads as core's fetch does, with any `fetchFn`:
+
+- Before: `[waveform-playlist] fetchWamLibrary: manifest request for "<url>" failed with HTTP 404 Not Found`
+- After: `[waveform-playlist] fetchWamLibrary: Failed to fetch <url>: 404 Not Found` (the status alone when the status text is empty, as on HTTP/2)
+
+A network failure of the default fetch reads `[waveform-playlist] fetchWamLibrary: Failed to fetch <url>`.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "fetchWamLibrary|fetchWamDescriptor|could not fetch manifest|manifest request for" .
+```
+
+**Replace with:** nothing has to change. To cancel the fetch when the page leaves the picker, pass a signal, and pass it on to the `fetch` of a `fetchFn` of your own:
+
+```js
+const { entries } = await fetchWamLibrary(url, {
+  signal: controller.signal,
+  fetchFn: (u, init) => fetch(u, { signal: init?.signal, headers }),
+});
+```
 
 ### From 0.0.38 to 0.0.39
 

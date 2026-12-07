@@ -14,3 +14,4 @@ export * from './meterLevels';
 export * from './snap';
 export * from './tempoMeterRules';
 export * from './snapValues';
+export * from './abort';

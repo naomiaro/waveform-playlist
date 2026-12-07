@@ -1,7 +1,9 @@
 import {
   type ClipTrack,
   type MidiNoteData,
+  assertTimeLimit,
   createClipFromSeconds,
+  refuseSignalAsOptions,
   createTrack,
 } from '@waveform-playlist/core';
 import { parseMidiFile, parseMidiUrl, type ParsedMidi } from './parseMidiFile';
@@ -72,6 +74,13 @@ export interface LoadMidiTracksOptions {
   name?: string;
   /** Aborts the fetch and the load; the promise rejects with the signal's reason. */
   signal?: AbortSignal;
+  /**
+   * For a URL: how long the fetch may go without receiving data, in
+   * milliseconds (no response yet, or no new bytes). Default 30000;
+   * `Infinity` for no limit. A fetch that stalls rejects with an `Error`
+   * named `'TimeoutError'`. Reading a `File` or `Blob` is not timed.
+   */
+  stallTimeout?: number;
 }
 
 const PREFIX = '[waveform-playlist] loadMidiTracks: ';
@@ -102,6 +111,8 @@ function assertPlacement(options: LoadMidiTracksOptions): void {
     if (start < 0) throw new RangeError(`${PREFIX}start must be >= 0, got ${String(start)}`);
   }
   if (duration != null) assertPositive(duration, 'duration');
+  // Checked for every source, a File or Blob included, as the fetch would.
+  if (options.stallTimeout != null) assertTimeLimit(options.stallTimeout, 'stallTimeout');
 }
 
 /**
@@ -112,9 +123,10 @@ function assertPlacement(options: LoadMidiTracksOptions): void {
 async function parseSource(
   src: string | File | Blob,
   flatten: boolean | undefined,
-  signal: AbortSignal | undefined
+  signal: AbortSignal | undefined,
+  stallTimeout: number | undefined
 ): Promise<ParsedMidi> {
-  if (typeof src === 'string') return parseMidiUrl(src, { flatten }, signal);
+  if (typeof src === 'string') return parseMidiUrl(src, { flatten, signal, stallTimeout });
   const bytes = await src.arrayBuffer();
   signal?.throwIfAborted();
   return parseMidiFile(bytes, { flatten });
@@ -137,7 +149,9 @@ async function parseSource(
  *
  * If `signal` aborts, the promise rejects with the signal's reason (an
  * `AbortError` for `controller.abort()`) and no tracks are returned, wherever
- * in the load the abort lands.
+ * in the load the abort lands. A URL whose fetch receives no data for
+ * `stallTimeout` milliseconds (30 seconds by default) rejects with an `Error`
+ * named `'TimeoutError'`.
  *
  * @example
  * const tracks = await loadMidiTracks('/song.mid');
@@ -146,11 +160,14 @@ export async function loadMidiTracks(
   src: string | File | Blob,
   options: LoadMidiTracksOptions = {}
 ): Promise<ClipTrack[]> {
-  assertPlacement(options);
+  refuseSignalAsOptions(options, 'loadMidiTracks', 'loadMidiTracks(src, { signal })');
+  // `null` from plain JavaScript is options not given, as `undefined` is.
+  const given = options ?? {};
+  assertPlacement(given);
   // A null `start` or `duration` was not given: `createMidiTrack` reads both with `??`.
-  const { flatten, start, duration, name, signal } = options;
+  const { flatten, start, duration, name, signal, stallTimeout } = given;
   signal?.throwIfAborted();
-  const parsed = await parseSource(src, flatten, signal);
+  const parsed = await parseSource(src, flatten, signal, stallTimeout);
   // A fetch that resolved although the signal aborted meanwhile.
   signal?.throwIfAborted();
   const tracks = buildMidiTracks(parsed, { start, duration });

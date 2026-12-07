@@ -123,7 +123,7 @@ const { hostGroupId } = await ensureWamHost(audioContext);
 
 Two standard ways to find plugins in the WAM ecosystem, both supported:
 
-**URL paste** — a direct URL to a plugin's ES module (its `index.js`) loads as-is. The descriptor is validated at load time, so a pasted URL either becomes a live plugin or fails with a clear error:
+**URL paste** — a direct URL to a plugin's ES module (its `index.js`) loads as-is. The descriptor is validated at load time, so a pasted URL either becomes a live plugin or fails with a clear error. Loading the module (`import()` of its URL) has no time limit: the import is not timed and cannot be cancelled, and the call waits as long as it does.
 
 ```typescript
 import { createWamInstance } from '@dawcore/wam';
@@ -147,6 +147,8 @@ const { entries, warnings } = await fetchWamLibrary(
 // entries: [{ name, url, description?, vendor?, thumbnail?, keywords?, category? }, ...]
 // warnings: per-entry messages for invalid entries that were skipped
 ```
+
+The default fetch is `@waveform-playlist/core`'s `fetchArrayBuffer`: a manifest that receives no data for 30 seconds (no response yet, or no new bytes) rejects with an `Error` whose `name` is `'TimeoutError'`. Pass `stallTimeout` (milliseconds, `Infinity` for no limit) to change the time and `signal` to abort; an abort rejects with the signal's reason. Neither is wrapped in a message of the library, also when the abort lands while the response of a `fetchFn` reads its body. A `stallTimeout` that is not a number above 0 rejects, also with a `fetchFn`, and a signal passed where the options go (`fetchWamLibrary(url, signal)`) rejects with a `TypeError` that names the new shape. When a signal was given, a `fetchFn` of your own receives `{ signal }` as its second argument; it is not timed. The library's messages name the manifest without its query string, fragment, user name and password; a response that is not ok rejects with `[waveform-playlist] fetchWamLibrary: Failed to fetch <url>: <status>`, with the default fetch and with a `fetchFn`.
 
 An entry's `url` feeds straight into `createWamInstance(url, ...)`. Descriptor validation still happens at load time — manifests can lie.
 
@@ -177,7 +179,7 @@ Each entry is either:
 
 Relative plugin and thumbnail URLs are resolved against the manifest URL — or against `options.baseUrl` for registries (like webaudiomodules.com) that keep paths relative to a directory next to the manifest.
 
-Invalid entries (missing name, missing/unresolvable URL) are skipped with a per-entry message collected into `warnings` — one bad entry never fails the manifest. An unreachable manifest, invalid JSON, an unrecognized shape, or zero valid entries rejects with a `[waveform-playlist]`-prefixed error.
+Invalid entries (missing name, missing/unresolvable URL) are skipped with a per-entry message collected into `warnings` — one bad entry never fails the manifest. An unreachable manifest, invalid JSON, an unrecognized shape, or zero valid entries rejects with a `[waveform-playlist]`-prefixed error; a stall rejects with its `TimeoutError` and an abort with the signal's reason, as they are.
 
 `category` (e.g. `Effect`/`Modulation`/`Instrument`/`MIDI`/`Video`, as tagged by the webaudiomodules.com registry) is a cheap fallback for filtering non-effect entries out of a picker UI before ever loading them — see descriptor probing below for a more reliable, per-entry check.
 
@@ -194,7 +196,7 @@ const info = await fetchWamDescriptor(
 // info: { apiVersion?, hasAudioInput?, hasAudioOutput?, hasMidiInput?, hasMidiOutput?, isInstrument? } | null
 ```
 
-Best-effort and read-only — returns `null` when the plugin ships no readable descriptor (unreachable, non-OK response, invalid JSON, wrong shape); absence is expected for many registries, not an error. A descriptor with no boolean flags resolves to `{}` (distinct from `null`): the SDK defaults `hasAudioInput`/`hasAudioOutput` to `true` at runtime, so treat a **missing** flag as capable and gate only on an explicit `false` — never require `=== true`. `apiVersion` is asymmetric the same way: the SDK only stamps it reliably on the *runtime* instance descriptor, so a static probe can positively identify WAM 1.0 (a declared value starting with `"1"`) but an absent field usually just means a WAM 2.0 build that omitted it. `createWamInstance` remains authoritative at load time regardless of what this probe reports.
+Best-effort and read-only — returns `null` when the plugin ships no readable descriptor (unreachable, non-OK response, invalid JSON, wrong shape, or no data for `stallTimeout`, 30 seconds by default); an abort of `signal` rejects with its reason instead. Absence is expected for many registries, not an error. A descriptor with no boolean flags resolves to `{}` (distinct from `null`): the SDK defaults `hasAudioInput`/`hasAudioOutput` to `true` at runtime, so treat a **missing** flag as capable and gate only on an explicit `false` — never require `=== true`. `apiVersion` is asymmetric the same way: the SDK only stamps it reliably on the *runtime* instance descriptor, so a static probe can positively identify WAM 1.0 (a declared value starting with `"1"`) but an absent field usually just means a WAM 2.0 build that omitted it. `createWamInstance` remains authoritative at load time regardless of what this probe reports.
 
 ### Plugin GUIs
 

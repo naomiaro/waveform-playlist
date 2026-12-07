@@ -172,6 +172,16 @@ const descriptor = await fetchWamDescriptor(entries[0].url);
 
 Declared `apiVersion` values starting with `1` mark legacy WAM 1.0 entries (rejected on insert), while an absent field usually means a WAM 2.0 SDK build.
 
+Both take `signal` and `stallTimeout`. A manifest whose fetch receives no data for 30 seconds (no response yet, or no new bytes) makes `fetchWamLibrary` reject with an `Error` whose `name` is `'TimeoutError'`; a descriptor that stalls gives `null`, as one that cannot be read. `stallTimeout` changes the time in milliseconds (`Infinity` for no limit). An abort of `signal` rejects with its reason, and neither a stall nor an abort is wrapped in a message of the library. A `stallTimeout` that is not a number above 0 rejects, also with a `fetchFn`. A `fetchFn` of your own (an option of both) receives `{ signal }` as its second argument when a signal was given, and is not timed; an abort that lands while its response's `json()` reads the body rejects with the signal's reason too:
+
+```ts
+const controller = new AbortController();
+const { entries } = await fetchWamLibrary(manifestUrl, {
+  signal: controller.signal,
+  stallTimeout: 10_000,
+});
+```
+
 Install note: `@dawcore/wam` is an **optional peer dependency** of `@waveform-playlist/browser` — install it explicitly:
 
 ```bash
@@ -227,6 +237,8 @@ Runnable demo: `pnpm example:dawcore-wam` — community-library picker, GUIs, pe
 You can write an effect in [Faust](https://faust.grame.fr/), compile it ahead of time to a WAM plugin, and load it by URL like any other, or compile it to an AudioWorklet effect and register it with `registerEffect()` from `@waveform-playlist/core`. See [Precompiled Faust Effects](./faust-effects.md) — including which generated files are LGPL or GPL, and how to leave the GPL part out.
 
 ## Limitations
+
+- **Loading a plugin has no time limit.** `addWamEffect`, `addWamEffectToTrack`, `editor.addWamPlugin`, `editor.addTrackWamPlugin` and `createWamInstance` load the plugin's module with `import()` of its URL, which is not timed and cannot be cancelled: the call waits as long as the import does. The manifest and descriptor fetches above do have a limit. To give up on a plugin, race the call against a timer of your own; a call that resolves later still adds the plugin, so take it out of the chain then.
 
 - **Don't mutate effect chains or add tracks while a WAV export is in flight** — the offline render swaps Tone's global context during the graph build, so nodes created in that window land on the offline context. See [Exporting with WAM plugins](#exporting-with-wam-plugins).
 - **No tempo/transport broadcast on the Tone adapter** ([#537](https://github.com/naomiaro/waveform-playlist/issues/537)). `@dawcore/wam`'s transport bridge (tempo-synced delays, LFOs, arpeggiators) needs a query surface the Tone adapter's `transport` doesn't implement yet. WAM plugins on the Tone backend receive audio but no transport/tempo events (a one-time console warning notes the skip). **If you need transport sync today, use the [native backend](#web-components-daw-editor-on-the-native-backend), where the bridge is active — and which also works in Firefox.** In practice no insertable community-registry effect currently consumes transport events — the plugins that do sync (sequencers, modulators) lack effect audio I/O and are rejected at insert — so with registry plugins this gap has no audible impact.
