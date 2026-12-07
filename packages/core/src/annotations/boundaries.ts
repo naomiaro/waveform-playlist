@@ -41,7 +41,7 @@ export interface AnnotationBoundaryUpdate {
   newTime: number;
   isDraggingStart: boolean;
   annotations: readonly AnnotationData[];
-  /** The latest an end may be, in seconds; `Infinity` for none but `endLimit`. */
+  /** The latest an end may be, in the run's unit; `Infinity` for none but `endLimit`. */
   duration: number;
   linkEndpoints: boolean;
 }

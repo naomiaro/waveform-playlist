@@ -1221,7 +1221,7 @@ interface AnnotationBoundaryUpdate {
   linkEndpoints: boolean;
 }
 const LINK_THRESHOLD: number; // 0.01 s: edges this close are linked
-const MIN_ANNOTATION_DURATION: number; // 0.1 s: the shortest an edit makes an annotation
+const MIN_ANNOTATION_DURATION: number; // 0.1 s: the length a boundary edit keeps, where 0 and endLimit allow
 const ANNOTATION_LINK_THRESHOLD_TICKS: number; // 0.5: half a tick is "equal"
 function annotationMinDurationTicks(ppqn: number): number; // a 128th note, max(1, round(ppqn / 32))
 /** Unit constants of a run; the defaults are seconds. In ticks pass
