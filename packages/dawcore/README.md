@@ -947,6 +947,26 @@ const midi = await parseMidiUrl('/song.mid', { flatten: true }, controller.signa
 const midi = await parseMidiUrl('/song.mid', { flatten: true, signal: controller.signal });
 ```
 
+### `addTrack`, `addClip` and `loadFiles` refuse a signal where their options go (#1074)
+
+`editor.addTrack(config, signal)`, `editor.addClip(trackId, config, signal)` and `editor.loadFiles(files, signal)`, a signal passed where the options go, now reject with a `TypeError` that names the new shape and add nothing: `[waveform-playlist] addTrack takes the signal in its options: addTrack(config, { signal }), not addTrack(config, signal)`. The three methods take the signal in their options, `{ signal }`, since 0.0.39; before this release a bare signal was read as options without one, so the call added and loaded as if it had no signal, and aborting it cancelled nothing.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "\.(addTrack|addClip|loadFiles)\(" .
+```
+
+**Replace with:** the signal in the options:
+
+```js
+// Before
+await editor.addTrack({ name: 'Vocals' }, controller.signal);
+
+// After
+await editor.addTrack({ name: 'Vocals' }, { signal: controller.signal });
+```
+
 ### `fetchWamLibrary` and `fetchWamDescriptor` fail a manifest that stops arriving (#1074)
 
 `@dawcore/wam`'s `fetchWamLibrary` rejects with an `Error` whose `name` is `'TimeoutError'` when the manifest receives no data for 30 seconds; `fetchWamDescriptor` gives `null` for a descriptor that stalls, as for any descriptor it cannot read. Both take `signal` (an abort rejects with its reason) and `stallTimeout` (milliseconds, `Infinity` for no limit; a value that is not a number above 0 rejects, also with a `fetchFn`). `fetchWamLibrary` passes a `TimeoutError` or an abort on as it is, also one that lands while the response of a `fetchFn` reads its body (`fetchWamDescriptor` passes on only the abort, and gives `null` for a `TimeoutError`): before, `fetchWamLibrary` wrapped every failure of the fetch in `fetchWamLibrary: could not fetch manifest at …`. When a signal was given, a `fetchFn` of your own receives `{ signal }` as its second argument; it is not timed. Loading a plugin's module (the `import()` of its URL) still has no time limit: the import is not timed and cannot be cancelled.

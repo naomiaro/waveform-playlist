@@ -20,9 +20,11 @@ export function isAbortSignal(value: unknown): value is AbortSignal {
 /**
  * Throws a `TypeError` when `options` is a signal (`isAbortSignal`): the
  * signal goes in the options. `entry` names the call in the message and
- * `shape` its new form with `{ signal }`, e.g. `refuseSignalAsOptions(options,
- * 'parseMidiUrl', 'parseMidiUrl(url, { signal })')`; the message gives the
- * old form, `shape` with `signal` in place of `{ signal }`.
+ * `shape` its new form, e.g. `refuseSignalAsOptions(options, 'parseMidiUrl',
+ * 'parseMidiUrl(url, { signal })')`. `shape` must contain `{ signal }`
+ * exactly once: the message builds the old form by replacing it with
+ * `signal`, so a shape without it gives the same text twice and a second one
+ * is left as it is.
  */
 export function refuseSignalAsOptions(options: unknown, entry: string, shape: string): void {
   if (!isAbortSignal(options)) return;

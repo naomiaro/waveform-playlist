@@ -2033,6 +2033,7 @@ interface EditorCallOptions {
                                                // loadFiles: left out, one step for all its files (a user's drop or pick); false, no step (content the page loads itself)
 }
 // addTrack adds to the arrangement played when it is called; a swap before the track enters rejects it (AbortError)
+// A signal passed where the options go, addTrack(config, signal), rejects with a TypeError naming addTrack(config, { signal }) and adds nothing; addClip and loadFiles too
 ```
 
 Created tracks are MIDI tracks (`kind="midi"`), drawn as piano rolls, with no `<daw-track>` element (`addTrack` creates none since #848), and enter together as one undo step, or none with `{ undoable: false }` (#994; `editor.addTrack()` alone is none unless `{ undoable: true }`). **Cleanup-on-failure:** any per-track rejection removes every track the call added (by id); a track whose `addTrack` rejected never entered (the call waits for every `addTrack` with `Promise.allSettled`). Each removal is for good, with no undo step, and the call's one undo step then changes nothing and is dropped. If `@dawcore/midi` is not installed, rejects with a friendly install hint and `console.warn`s the original module-resolution error.
@@ -4471,9 +4472,9 @@ timeoutError(message: string): Error;                     // an Error named 'Tim
 followSignal(signal: AbortSignal): { controller: AbortController; release(): void }; // a controller that follows signal
 isAbortSignal(value: unknown): value is AbortSignal;     // a duck test (aborted + addEventListener): a signal of another realm too
 refuseSignalAsOptions(options: unknown, entry: string, shape: string): void; // TypeError for a signal where options go
-// Every loader that takes { signal } in an options object (fetchArrayBuffer, fetchPeaksFile, the peaks loaders,
-// parseMidiUrl, loadMidiTracks, editor.loadMidi, SoundFontCache.load/fromUrl, fetchWamLibrary/Descriptor) rejects a
-// signal passed in the options' place: "[waveform-playlist] parseMidiUrl takes the signal in its options:
+// Every call that takes { signal } in an options object (fetchArrayBuffer, fetchPeaksFile, the peaks loaders,
+// parseMidiUrl, loadMidiTracks, SoundFontCache.load/fromUrl, fetchWamLibrary/Descriptor, and <daw-editor>'s
+// loadMidi, loadFiles, addTrack, addClip) rejects a signal passed in the options' place: "[waveform-playlist] parseMidiUrl takes the signal in its options:
 // parseMidiUrl(url, { signal }), not parseMidiUrl(url, signal)", and so on. null options are options not given.
 
 // Whether a server answers range requests (206 → 'supported', 200 → 'unsupported', anything else 'unknown')

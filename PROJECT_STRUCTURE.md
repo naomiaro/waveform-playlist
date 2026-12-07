@@ -115,7 +115,7 @@ waveform-playlist/
   - `fetchArrayBuffer.ts` — `fetchArrayBuffer(url, { signal, stallTimeout })`: the fetch every fetch of the library goes through, except `probeRangeSupport` (a timer of its own): audio, peaks, MIDI, SoundFonts, WAM manifests and descriptors (a WAM plugin's module `import()`, an AudioWorklet module's `audioWorklet.addModule(url)` and an `<audio>` element's source are not fetches of the library); a request that receives no data for `stallTimeout` (30 s by default) fails with an `Error` named `TimeoutError`
   - `fetchPeaksFile.ts` — `fetchPeaksFile(src, options)`: a peaks file through `fetchArrayBuffer`, a `.dat` path as bytes, anything else as a JSON object (core does not depend on `waveform-data`)
   - `timeLimits.ts` — `DEFAULT_STALL_TIMEOUT`, `isTimeLimit`, `assertTimeLimit`, `timeoutError`, `followSignal`: the time limits on a load, shared by the stall limit and the engine's `sourceTimeout`
-  - `utils/abort.ts` — `isAbortSignal` (a duck test) and `refuseSignalAsOptions`: the `TypeError` every loader gives for a signal passed where its options go
+  - `utils/abort.ts` — `isAbortSignal` (a duck test) and `refuseSignalAsOptions`: the `TypeError` every call that takes its signal in an options object (the loaders, `<daw-editor>`'s `addTrack`, `addClip` and `loadFiles`) gives for a signal passed where its options go
   - `sourceLabel.ts` — `sourceLabel(src)`: what an error message calls a source (a URL without its query, fragment and credentials)
   - `probeRangeSupport.ts` — `probeRangeSupport(url, fetchImpl?, { stallTimeout })`: whether a server answers range requests, `'unknown'` when no response starts in time
   - `keyboard.ts` — `KeyboardShortcut` type, `handleKeyboardEvent()` (matches event to shortcut array)

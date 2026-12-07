@@ -11,6 +11,7 @@
 
 import type { DawFilesLoadErrorDetail, LoadFilesResult } from '../events';
 import { reasonOf, untilAborted } from './abort';
+import { refuseSignalAsOptions } from '@waveform-playlist/core';
 import type { EditorCallOptions } from '../types';
 import type { Arrangement } from '@waveform-playlist/engine';
 
@@ -40,6 +41,7 @@ export async function loadFiles(
   files: FileList | File[],
   options: EditorCallOptions = {}
 ): Promise<LoadFilesResult> {
+  refuseSignalAsOptions(options, 'loadFiles', 'loadFiles(files, { signal })');
   const signal = options.signal;
   if (signal?.aborted) throw reasonOf(signal);
   if (!files) {

@@ -40,6 +40,7 @@ import {
   isDecidedPanLaw,
   isLoadingClip,
   isSnapTo,
+  refuseSignalAsOptions,
   sourceLabel,
   trackKind,
   endlessTimelineEnd,
@@ -4412,6 +4413,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * already aborted rejects at once and queues nothing.
    */
   addTrack(given: TrackConfig = {}, options: EditorCallOptions = {}): Promise<string> {
+    // A bare signal where the options go (#1074): a rejection, as every other refusal here.
+    try {
+      refuseSignalAsOptions(options, 'addTrack', 'addTrack(config, { signal })');
+    } catch (err) {
+      return Promise.reject(err);
+    }
     // `undoable: true`: a group of one, entered as one step (#994).
     return this._addTrack(given, options, options.undoable === true ? {} : undefined);
   }
@@ -4735,6 +4742,12 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
    * `AbortError`; its loading clip stays in the arrangement swapped out.
    */
   addClip(trackId: string, config: ClipConfig, options: EditorCallOptions = {}): Promise<string> {
+    // A bare signal where the options go (#1074): a rejection, as every other refusal here.
+    try {
+      refuseSignalAsOptions(options, 'addClip', 'addClip(trackId, config, { signal })');
+    } catch (err) {
+      return Promise.reject(err);
+    }
     const callerSignal = options.signal;
     if (callerSignal?.aborted) return Promise.reject(reasonOf(callerSignal));
     if (!config.src) {
