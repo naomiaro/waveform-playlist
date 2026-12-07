@@ -422,6 +422,19 @@ describe('<daw-ruler> ticks', () => {
     });
   });
 
+  it('does not render again when it moves with no change of forced colours', async () => {
+    forcedColors(false);
+    mockCanvasContext();
+    const el = await mountRuler({ duration: 60, visibleStart: 0, visibleEnd: 900 });
+    const other = document.createElement('div');
+    document.body.appendChild(other);
+    other.appendChild(el);
+    expect(el.isUpdatePending).toBe(false);
+    el.remove();
+    document.body.appendChild(el);
+    expect(el.isUpdatePending).toBe(false);
+  });
+
   it('draws each tick on its own chunk, at its local pixel', async () => {
     const { strokes } = mockCanvasContext();
     // Beats at 4 ticks per pixel: a bar every 960 px, so bar 3 is at pixel 1920.

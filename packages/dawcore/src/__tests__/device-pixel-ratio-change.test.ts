@@ -17,10 +17,10 @@ function setRatio(value: number) {
   vi.stubGlobal('devicePixelRatio', value);
 }
 
-/** What the browser does when the ratio changes: notify the live queries. */
+/** What the browser does when the ratio changes: notify the live resolution queries. */
 function changeRatio(value: number) {
   setRatio(value);
-  for (const q of live()) for (const cb of [...q.listeners]) cb();
+  for (const q of liveRatio()) for (const cb of [...q.listeners]) cb();
 }
 
 let rafCallbacks: Array<(time: number) => void>;
@@ -44,7 +44,9 @@ beforeEach(() => {
     queries.push(q);
     return {
       media,
-      matches: true,
+      // The ratio query matches; the page is not in forced colours, so the
+      // ruler's forced-colours listener never fires here.
+      matches: media !== '(forced-colors: active)',
       addEventListener: (_: string, cb: () => void) => q.listeners.add(cb),
       removeEventListener: (_: string, cb: () => void) => q.listeners.delete(cb),
     };

@@ -30,12 +30,18 @@
  * React case where the site's theme (dark) disagrees with the forced palette
  * (light), the old ticks were 1.75:1 (major) and 1.38:1 (minor).
  *
- * 200 % text: the check is of the result, labels that do not overlap. It
- * does not tell the font-size rule apart: with the label width estimate held
- * at its 16 px value, no labels overlapped at a 32 px root either, at any
- * dawcore zoom from 32 to 200000 samples per pixel or 1 to 3000 ticks per
- * pixel (the 48 px spacing keeps these short labels apart). The unit tests
- * of each ruler check that the spacing follows the root font size.
+ * 200 % text (a 32 px root): the check is of the result, labels that do
+ * not overlap. Each ruler estimates a label's width from the root font size.
+ * At most zooms near the start of the timeline the labels are short and the
+ * 48 px spacing keeps them apart whatever the estimate, so the walks over
+ * the zoom levels do not tell the font-size rule apart. Long labels do: hour
+ * labels ("1:00:00") at 0.08 px a second, four-digit bars at bar 1000, and
+ * "100.2"-style beats at bar 100. Run with the estimate held at its 16 px
+ * value (the served code rewritten so the root font reads 16), every
+ * long-label test fails, counting overlapping pairs among all drawn labels:
+ * dawcore hours 36, dawcore bar 1000 at 80 ticks per pixel 57, React bar 100
+ * at 100 BPM and 512 samples per pixel 28, React bar 1000 at 108 BPM and 2048
+ * samples per pixel 34. With the real estimate each has none.
  */
 import { test, expect, type Page } from '@playwright/test';
 
@@ -52,6 +58,10 @@ const LABEL_MIN_RATIO = 4.5;
 const LARGE_ROOT_FONT = 'html { font-size: 32px }';
 /** Largest difference in a channel between a rendered tier and the forced text colour. */
 const FORCED_CHANNEL_TOLERANCE = 8;
+/** A zoom of the dawcore 200 % test that draws hour labels: 0.08 px a second. */
+const HOURS_PIXELS_PER_SECOND = 0.08;
+/** A dawcore label at the 32 px root: 0.7rem. */
+const LARGE_DAWCORE_LABEL = '22.4px';
 
 type Surface = 'react' | 'dawcore';
 type Tier = 'major' | 'minor' | 'minorMinor';
@@ -79,6 +89,8 @@ interface RulerGeometry {
   hidden: boolean;
   /** The computed text colour of that element, `rgb(…)`: the forced text colour in forced colours. */
   textColor: string;
+  /** The left edge of that element on screen: a label's place in the timeline is its x minus this. */
+  originX: number;
   labels: LabelBox[];
 }
 
@@ -138,6 +150,7 @@ async function rulerGeometry(page: Page, surface: Surface): Promise<RulerGeometr
       canvasCount: canvases.length,
       hidden: wrapper.getAttribute('aria-hidden') === 'true',
       textColor: getComputedStyle(wrapper).color,
+      originX: wrapper.getBoundingClientRect().x,
       labels: labels.map((label) => {
         const r = label.getBoundingClientRect();
         const style = getComputedStyle(label);
@@ -163,7 +176,7 @@ async function measureRuler(page: Page, geometry: RulerGeometry): Promise<Measur
   const { clip } = geometry;
   const png = (await page.screenshot({ clip })).toString('base64');
   return page.evaluate(
-    async ({ png, clip, labels }) => {
+    async ({ png, clip, labels }): Promise<Measured> => {
       const img = new Image();
       img.src = `data:image/png;base64,${png}`;
       await img.decode();
@@ -173,18 +186,18 @@ async function measureRuler(page: Page, geometry: RulerGeometry): Promise<Measur
       const ctx = canvas.getContext('2d')!;
       ctx.drawImage(img, 0, 0);
       const data = ctx.getImageData(0, 0, img.width, img.height).data;
-      const at = (x: number, y: number): [number, number, number] => {
+      const at = (x: number, y: number): Rgb => {
         const i = (y * img.width + x) * 4;
         return [data[i], data[i + 1], data[i + 2]];
       };
-      const lum = ([r, g, b]: number[]) => {
+      const lum = ([r, g, b]: Rgb) => {
         const ch = (v: number) => {
           const c = v / 255;
           return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
         };
         return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b);
       };
-      const ratio = (a: number[], b: number[]) => {
+      const ratio = (a: Rgb, b: Rgb) => {
         const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
         return (hi + 0.05) / (lo + 0.05);
       };
@@ -206,15 +219,20 @@ async function measureRuler(page: Page, geometry: RulerGeometry): Promise<Measur
         counts.set(key, (counts.get(key) ?? 0) + 1);
       }
       const bgKey = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
-      const background = bgKey.split(',').map(Number) as [number, number, number];
+      const [r, g, b] = bgKey.split(',').map(Number);
+      const background: Rgb = [r, g, b];
       // Below 1.15:1 a pixel is background (antialiasing, noise).
       const drawn = (x: number, y: number) => ratio(at(x, y), background) > 1.15;
 
-      const ticks: { x: number; tier: 'major' | 'minor' | 'minorMinor'; rgb: number[] }[] = [];
+      const ticks: Measured['ticks'] = [];
       const majorColumns = new Set<number>();
       for (let x = 0; x < img.width; x++) {
         if (!drawn(x, bottomRow)) continue;
-        const tier = drawn(x, majorRow) ? 'major' : drawn(x, minorRow) ? 'minor' : 'minorMinor';
+        const tier: Tier = drawn(x, majorRow)
+          ? 'major'
+          : drawn(x, minorRow)
+            ? 'minor'
+            : 'minorMinor';
         if (tier === 'major') majorColumns.add(x);
         ticks.push({ x: x + clip.x, tier, rgb: at(x, bottomRow) });
       }
@@ -228,7 +246,7 @@ async function measureRuler(page: Page, geometry: RulerGeometry): Promise<Measur
         const x1 = Math.min(img.width, Math.floor(label.x + label.width - clip.x));
         const y0 = Math.max(0, Math.ceil(label.y - clip.y));
         const y1 = Math.min(middleRow - 1, Math.floor(label.y + label.height - clip.y));
-        let best: number[] | null = null;
+        let best: Rgb | null = null;
         let bestRatio = 0;
         for (let y = y0; y < y1; y++) {
           for (let x = x0; x < x1; x++) {
@@ -245,7 +263,7 @@ async function measureRuler(page: Page, geometry: RulerGeometry): Promise<Measur
       return { background, ticks, labels: inks };
     },
     { png, clip, labels: geometry.labels }
-  ) as Promise<Measured>;
+  );
 }
 
 interface TierReport {
@@ -367,16 +385,75 @@ async function setReactMode(page: Page, mode: 'temporal' | 'beats') {
   }).toPass({ timeout: 10_000 });
 }
 
-/** More zoom steps than the example has: a bound for the loops over them. */
-const ZOOM_STEPS_MAX = 12;
+/**
+ * The example's zoom: it starts at 1024 samples per pixel, among the default
+ * levels 256 to 8192, so two steps in reach the closest and five out the farthest.
+ */
+const ZOOM_IN_STEPS = 2;
+const ZOOM_OUT_STEPS = 5;
 
-/** Presses a zoom button and waits for the labels to move: a zoom moves every label but the first. */
+/** Each label's text and place in the timeline: a scroll does not change it, a zoom does. */
+async function labelPlaces(page: Page): Promise<string> {
+  const { labels, originX } = await rulerGeometry(page, 'react');
+  return labels.map((l) => `${l.text}@${Math.round(l.x - originX)}`).join(' ');
+}
+
+/**
+ * Presses a zoom button and waits for the zoom: the labels' places in the
+ * timeline change, and two reads in a row agree. Places on screen are not
+ * enough, since a late scroll adjustment of the previous zoom moves them too.
+ */
 async function zoomStep(page: Page, button: ReturnType<Page['getByRole']>) {
-  const positions = async () =>
-    (await rulerGeometry(page, 'react')).labels.map((l) => `${l.text}@${l.x}`).join(' ');
-  const before = await positions();
+  const before = await labelPlaces(page);
   await button.click();
-  await expect.poll(positions).not.toBe(before);
+  let last = before;
+  await expect
+    .poll(async () => {
+      const now = await labelPlaces(page);
+      const settled = now !== before && now === last;
+      last = now;
+      return settled;
+    })
+    .toBe(true);
+}
+
+/**
+ * Scrolls the timeline to a pixel and waits until it stays there: the
+ * endless timeline grows as it scrolls, so the first frames cannot reach it.
+ */
+async function scrollTimeline(page: Page, surface: Surface, target: number) {
+  const reached = await page.evaluate(
+    async ({ surface, target }) => {
+      const area =
+        surface === 'react'
+          ? document.querySelector('[data-scroll-container]')
+          : document.querySelector('daw-editor')?.shadowRoot?.querySelector('.scroll-area');
+      if (!area) throw new Error(`no ${surface} scroll area on the page`);
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      for (let i = 0; i < 400 && Math.abs(area.scrollLeft - target) >= 2; i++) {
+        area.scrollLeft = target;
+        area.dispatchEvent(new Event('scroll'));
+        await frame();
+      }
+      for (let i = 0; i < 4; i++) await frame();
+      return area.scrollLeft;
+    },
+    { surface, target }
+  );
+  expect(Math.abs(reached - target), `scrolled to ${target} px`).toBeLessThan(2);
+}
+
+/** The pixel where a bar starts in the React timeline, from the bar numbers the ruler shows now. */
+async function barPixel(page: Page, bar: number): Promise<number> {
+  const { labels, originX } = await rulerGeometry(page, 'react');
+  const bars = labels
+    .filter((l) => /^\d+$/.test(l.text))
+    .map((l) => ({ bar: Number(l.text), x: l.x - originX }))
+    .sort((a, b) => a.bar - b.bar);
+  expect(bars.length, 'two bar numbers to measure a bar from').toBeGreaterThan(1);
+  const [first, second] = bars;
+  const barWidth = (second.x - first.x) / (second.bar - first.bar);
+  return Math.round(first.x + (bar - first.bar) * barWidth);
 }
 
 /** Chooses the site's theme with its toggle, which goes from the system's to light to dark. */
@@ -448,15 +525,41 @@ test.describe('React ruler in the browser', REACT_TAGS, () => {
       }
     };
     // Every zoom level of the example, from the closest out.
-    for (let i = 0; i < ZOOM_STEPS_MAX && (await zoomIn.isEnabled()); i++) {
-      await zoomStep(page, zoomIn);
-    }
+    for (let i = 0; i < ZOOM_IN_STEPS; i++) await zoomStep(page, zoomIn);
+    await expect(zoomIn).toHaveAttribute('aria-disabled', 'true');
     await checkBothModes('closest zoom');
-    for (let step = 1; step <= ZOOM_STEPS_MAX && (await zoomOut.isEnabled()); step++) {
+    for (let step = 1; step <= ZOOM_OUT_STEPS; step++) {
       await zoomStep(page, zoomOut);
       await checkBothModes(`${step} steps out`);
     }
+    await expect(zoomOut).toHaveAttribute('aria-disabled', 'true');
   });
+
+  // Long bar numbers far into the timeline, at zooms where a label width
+  // estimate made at a 16 px root lets them overlap at a 32 px root (see the
+  // header). One zoom step from the example's 1024 samples per pixel.
+  const LONG_LABEL_CASES = [
+    { bpm: '100', zoom: 'Zoom In', bar: 100, labels: /^\d{3}(\.\d+)?$/ },
+    { bpm: '108', zoom: 'Zoom Out', bar: 1000, labels: /^\d{4}(\.\d+)?$/ },
+  ] as const;
+  for (const { bpm, zoom, bar, labels } of LONG_LABEL_CASES) {
+    test(`labels do not overlap at 200 % text size at bar ${bar}, ${bpm} BPM, one ${zoom}`, async ({
+      page,
+      baseURL,
+    }) => {
+      await openReact(page, baseURL, 'beats');
+      await page.addStyleTag({ content: LARGE_ROOT_FONT });
+      await page.getByRole('spinbutton', { name: 'BPM' }).fill(bpm);
+      await zoomStep(page, page.getByRole('button', { name: zoom }));
+      await scrollTimeline(page, 'react', await barPixel(page, bar));
+      await expect
+        .poll(async () =>
+          (await rulerGeometry(page, 'react')).labels.some((l) => labels.test(l.text))
+        )
+        .toBe(true);
+      await expectNoLabelOverlap(page, 'react', `React beats, ${bpm} BPM, bar ${bar}`, '24px');
+    });
+  }
 });
 
 // --- dawcore -------------------------------------------------------------
@@ -585,5 +688,49 @@ test.describe('dawcore ruler in the browser', WEBCOMPONENTS_TAGS, () => {
       const what = `dawcore beats, ${ticksPerPixel} ticks per pixel`;
       await expectNoLabelOverlap(page, 'dawcore', what, fontSize);
     }
+  });
+
+  // Long labels, at zooms where a label width estimate made at a 16 px root
+  // lets them overlap at a 32 px root (see the header).
+  test('labels do not overlap at 200 % text size where hours are labelled', async ({ page }) => {
+    await openDawcore(page, 'beats-grid.html');
+    await page.addStyleTag({ content: LARGE_ROOT_FONT });
+    // Hours: 0.08 px a second, where the ruler steps by 15 minutes if its
+    // labels ("1:00:00") are taken for their 16 px width.
+    const sampleRate = await page.evaluate(
+      () =>
+        (document.querySelector('daw-editor') as unknown as { audioContext: AudioContext })
+          .audioContext.sampleRate
+    );
+    const samplesPerPixel = Math.round(sampleRate / HOURS_PIXELS_PER_SECOND);
+    await setEditor(page, { scaleMode: 'temporal', samplesPerPixel });
+    await expect
+      .poll(async () => (await rulerGeometry(page, 'dawcore')).labels.map((l) => l.text))
+      .toContain('1:00:00');
+    await expectNoLabelOverlap(
+      page,
+      'dawcore',
+      `dawcore temporal, ${samplesPerPixel} samples per pixel`,
+      LARGE_DAWCORE_LABEL
+    );
+  });
+
+  test('labels do not overlap at 200 % text size at four-digit bars', async ({ page }) => {
+    await openDawcore(page, 'beats-grid.html');
+    await page.addStyleTag({ content: LARGE_ROOT_FONT });
+    // 80 ticks per pixel (12 px a beat at 960 ticks a beat), at bar 1000.
+    await setEditor(page, { scaleMode: 'beats', ticksPerPixel: 80 });
+    await scrollTimeline(page, 'dawcore', 48_000);
+    await expect
+      .poll(async () =>
+        (await rulerGeometry(page, 'dawcore')).labels.some((l) => /^\d{4}$/.test(l.text))
+      )
+      .toBe(true);
+    await expectNoLabelOverlap(
+      page,
+      'dawcore',
+      'dawcore beats, 80 ticks per pixel, bar 1000',
+      LARGE_DAWCORE_LABEL
+    );
   });
 });
