@@ -186,7 +186,7 @@ export interface EditorEngineOptions {
   /**
    * Pulses per quarter note when there is no adapter, or when the adapter's `ppqn` is not a whole
    * number of 1 or more. A valid `adapter.ppqn` is used before it. Either one that is given but is
-   * not a whole number of 1 or more is ignored with a console warning: the next valid one is used,
+   * not a whole number from 1 to 2^53 - 1 is ignored with a console warning: the next valid one is used,
    * else 960. `undefined` or `null` is passed over without a warning.
    */
   ppqn?: number;

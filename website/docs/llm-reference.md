@@ -2051,7 +2051,7 @@ interface EditorEngineOptions {
   attachDecodeContext?: boolean; // Default: true: an engine with an adapter gives its arrangement adapter.audioContext to decode with, and takes it away in dispose().
                                 // false: the host calls attachDecodeContext() itself. An engine without an adapter attaches nothing
   bpm?: number;                 // Default: 120. Throws unless a positive finite number; null takes the default
-  ppqn?: number;                // Used when there is no adapter, or its ppqn is not a whole number >= 1 (default 960); a given invalid one is ignored with a warning, null without one
+  ppqn?: number;                // Used when there is no adapter, or its ppqn is not a whole number from 1 to 2^53 - 1 (default 960); a given invalid one is ignored with a warning, null without one
 }
 
 function createArrangement(options?: CreateArrangementOptions): Arrangement;

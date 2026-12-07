@@ -641,7 +641,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
   }
   private _bpm = 120;
-  /** Ticks per quarter note: a whole number of 1 or more, written as digits;
+  /** Ticks per quarter note: a whole number from 1 to 2^53 - 1, written as digits;
    *  anything else is ignored with a warning, as for `bpm` (it places
    *  tick-based annotations in time), and so is a ppqn the meter cannot use
    *  (a beat that is not a whole number of ticks, a meter change off its bar
@@ -4155,7 +4155,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       console.warn(
         "[dawcore] the adapter's ppqn " +
           String(adapter.ppqn) +
-          ' is not a whole number of 1 or more; <daw-editor> keeps ' +
+          ' is not a whole number from 1 to 2^53 - 1; <daw-editor> keeps ' +
           this._ppqn
       );
 

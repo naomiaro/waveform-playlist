@@ -110,6 +110,10 @@ describe('Transport', () => {
         /^\[waveform-playlist\] Transport: ppqn must be a whole number from 1 to 2\^53 - 1/
       );
     }
+    // The ppqn is named before another bad option.
+    expect(() => new Transport(ctx, { ppqn: 0, tempo: 0 })).toThrow(
+      /^\[waveform-playlist\] Transport: ppqn must be/
+    );
     expect(() => new Transport(ctx, { ppqn: 4, denominator: 32 })).toThrow(
       /^\[waveform-playlist\] Transport: a beat at ppqn 4/
     );

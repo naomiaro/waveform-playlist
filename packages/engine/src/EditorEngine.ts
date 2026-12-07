@@ -30,9 +30,9 @@ const DEFAULT_SAMPLES_PER_PIXEL = 1024;
 const DEFAULT_ZOOM_LEVELS = [256, 512, 1024, 2048, 4096, 8192];
 const DEFAULT_PPQN = 960;
 
-/** A valid PPQN is a whole number of 1 or more (#985). */
+/** A valid PPQN is a whole number from 1 to 2^53 - 1 (#985, #1144). */
 function validPpqn(value: number | undefined): number | undefined {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : undefined;
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 ? value : undefined;
 }
 
 type EventName = keyof EngineEvents;
@@ -105,7 +105,7 @@ export class EditorEngine {
     }
     this._zoomIndex = zoomIndex;
     this._bpm = options.bpm ?? 120;
-    // Adapter is the source of truth for PPQN when it supplies a whole number >= 1;
+    // Adapter is the source of truth for PPQN when it supplies a whole number from 1 to 2^53 - 1;
     // otherwise fall back to options.ppqn (when valid) or 960 (#985). A value
     // that is not given (undefined or null) is passed over without a warning.
     const adapterPpqn = options.adapter?.ppqn;
@@ -115,12 +115,12 @@ export class EditorEngine {
     this._ppqn = validAdapterPpqn ?? validOptionPpqn ?? DEFAULT_PPQN;
     if (adapterPpqn != null && validAdapterPpqn === undefined) {
       console.warn(
-        `[waveform-playlist/engine] EditorEngine: adapter ppqn ${String(adapterPpqn)} is not a whole number of 1 or more; ignoring it, using ${this._ppqn}`
+        `[waveform-playlist/engine] EditorEngine: adapter ppqn ${String(adapterPpqn)} is not a whole number from 1 to 2^53 - 1; ignoring it, using ${this._ppqn}`
       );
     }
     if (optionPpqn != null && validOptionPpqn === undefined) {
       console.warn(
-        `[waveform-playlist/engine] EditorEngine: ppqn ${String(optionPpqn)} is not a whole number of 1 or more; ignoring it, using ${this._ppqn}`
+        `[waveform-playlist/engine] EditorEngine: ppqn ${String(optionPpqn)} is not a whole number from 1 to 2^53 - 1; ignoring it, using ${this._ppqn}`
       );
     }
 
