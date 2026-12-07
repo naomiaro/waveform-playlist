@@ -19,7 +19,7 @@ export type WaveformViewInfo = {
   barGap: number;
   /** Draw bars with pill-shaped rounded caps (radius barWidth/2). Default: false */
   roundedBars: boolean;
-  /** Width in pixels of the playhead line. Default: barWidth + barGap. */
+  /** Width in pixels of the playhead line. Default: barWidth + barGap, at least 1. */
   progressBarWidth: number;
 };
 

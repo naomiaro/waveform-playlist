@@ -121,6 +121,25 @@ describe.each(DRAWN)(
   }
 );
 
+// Core's rules (#1161): 0 and Infinity cannot be drawn, as React's <WaveformViewOptions> refuses them.
+describe.each([
+  ['daw-editor', 'bar-width', 'barWidth', 1, ['0', 'Infinity', '1e400']],
+  ['daw-player', 'bar-width', 'barWidth', 1, ['0', 'Infinity', '1e400']],
+  ['daw-editor', 'bar-gap', 'barGap', 0, ['-0.5', 'Infinity', '1e400']],
+  ['daw-editor', 'wave-height', 'waveHeight', 80, ['0', '2147483648']],
+] as const)(
+  '<%s %s> refuses what core cannot draw',
+  (tag, attribute, property, fallback, texts) => {
+    it.each(texts)('%s draws the default', async (text) => {
+      silence();
+      const el = make(tag);
+      el.setAttribute(attribute, text);
+      await el.updateComplete;
+      expect(el[property]).toBe(fallback);
+    });
+  }
+);
+
 describe('<daw-player playback-rate>', () => {
   it('text that is not a number plays at 1, a number outside 0.25-4 is clamped', async () => {
     const warn = silence();

@@ -3472,7 +3472,7 @@ interface WaveformViewOptionsProps {
   barGap?: number;
   /** Draw bars with rounded caps (radius `barWidth / 2`). Default: false */
   roundedBars?: boolean;
-  /** Width in pixels of the playhead line. Default: `barWidth + barGap` */
+  /** Width in pixels of the playhead line. Default: `barWidth + barGap`, at least 1 */
   progressBarWidth?: number;
   children?: ReactNode;
 }
@@ -3487,7 +3487,7 @@ interface WaveformViewOptionsProps {
 
 - A prop left out is inherited from the `<WaveformViewOptions>` above (`??`, so `0` and `false` are values), then from the defaults. A nested one cannot return an option to its default: write the value (`progressBarWidth={7}` outside and `barWidth={4}` inside leaves the playhead 7 px).
 - It goes ABOVE a root. A root reads the options above itself, so one written among a root's children does nothing for that root, the parts inside it are not recognised, and a development build warns once.
-- Corrected by the root with core's rules (the ones `<daw-editor>` draws with), one development warning per message: `waveHeight` is cut to whole pixels and becomes the default (80) when it is then not from 1 to `MAX_PIXELS` (`drawnPixels`); a `barWidth` that is not a finite number above 0 becomes 1 (`isValidBarWidth`); a `barGap` that is not a finite number of 0 or more becomes 0 (`isValidBarGap`); a `progressBarWidth` that is not a finite number above 0 becomes `barWidth + barGap` (leave `<WaveformPlayhead>` out to draw no playhead). A `barWidth + barGap` under 1 is drawn with a step of 1 (core's `barStep`); the gap is not raised. `null` means not given.
+- Corrected by the root with core's rules (the ones `<daw-editor>` draws with), one development warning per message: `waveHeight` is cut to whole pixels and becomes the default (80) when it is then not from 1 to `MAX_PIXELS` (`drawnPixels`); a `barWidth` that is not a finite number above 0 becomes 1 (`isValidBarWidth`); a `barGap` that is not a finite number of 0 or more becomes 0 (`isValidBarGap`); a `progressBarWidth` that is not a finite number above 0 becomes `barWidth + barGap`, at least 1 (leave `<WaveformPlayhead>` out to draw no playhead). A `barWidth + barGap` under 1 is drawn with a step of 1 (core's `barStep`) and a playhead of 1; the gap is not raised. `null` means not given.
 - Inside a root, the resolved values are read with `useWaveformViewInfo()` from `@waveform-playlist/ui-components`.
 - The multitrack view (`<Waveform />`, `<WaveformEditor />`, `WaveformRoot`) always fills its scroll container and has no end: it is drawn one to two container widths past the further of the visible right edge and the playhead, in steps of one container width (core's `endlessTimelineEnd`), and to the end of the furthest annotation. The `<MediaElementWaveform />` timeline is as long as its audio.
 - Two roots under one provider share zoom, selection and playback and may differ in view options. Each registers its scrolling element with the provider (`usePlaybackControls().getScrollContainers()` lists them): automatic scroll centres the playhead in every view, a zoom keeps each view anchored on its own (the pointer anchors only the view under it), and a spectrogram track draws in every view. Another zoom level: under `MediaElementProvider`, another provider (each is independent); under `WebAudioProvider` with the default Tone.js engine, not available by adding a provider (one instance per page, shared Tone.js transport; issue #805).
@@ -3507,7 +3507,7 @@ type WaveformViewInfo = {
   barGap: number;
   /** Draw bars with pill-shaped rounded caps (radius barWidth/2). Default: false */
   roundedBars: boolean;
-  /** Width in pixels of the playhead line. Default: barWidth + barGap. */
+  /** Width in pixels of the playhead line. Default: barWidth + barGap, at least 1. */
   progressBarWidth: number;
 };
 const useWaveformViewInfo: () => WaveformViewInfo;      // use(WaveformViewInfoContext)

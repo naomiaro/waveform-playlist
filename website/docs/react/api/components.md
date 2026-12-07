@@ -233,7 +233,7 @@ The row of annotation boxes, under either root. It needs the `AnnotationProvider
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `getLabel` | `GetAnnotationBoxLabelFn` | the annotation's id | Label of a box, from the annotation and its index. Pass a function that keeps its identity (defined outside the component, or memoized): a new one renders every box |
-| `height` | `number` | `30` | Height of the row in pixels |
+| `height` | `number` | `32` | Height of the row in whole pixels (core's `DEFAULT_ANNOTATION_LANE_HEIGHT`, as `<daw-annotation-track height>`) |
 
 A click on a box selects its annotation (`activeAnnotationId`) and plays it from its start; with continuous play off, playback ends where the annotation ends. The selected box has the active look. The box the playhead is in while playing (`playingAnnotationId`) has `aria-current="true"` and, when it is not the selected one, a lighter background (theme key `annotationBoxPlayingBackground`, optional).
 
@@ -273,7 +273,7 @@ import { WebAudioProvider, Waveform, WaveformViewOptions } from '@waveform-playl
 | `barWidth` | `number` | `1` | Width in pixels of a waveform bar |
 | `barGap` | `number` | `0` | Space in pixels between two bars |
 | `roundedBars` | `boolean` | `false` | Draw bars with rounded caps (radius `barWidth / 2`). Most visible with `barWidth` of 3 or more and a `barGap` above 0 |
-| `progressBarWidth` | `number` | `barWidth + barGap` | Width in pixels of the playhead line |
+| `progressBarWidth` | `number` | `barWidth + barGap`, at least 1 | Width in pixels of the playhead line |
 | `children` | `ReactNode` | - | The tree the options apply to |
 
 The type is `WaveformViewOptionsProps`.
@@ -299,7 +299,7 @@ The type is `WaveformViewOptionsProps`.
 - a `waveHeight` is cut to whole pixels (80.9 draws 80); one that is then below 1 or above 2147483647, or is not a finite number, is replaced by the default, 80;
 - a `barWidth` that is not a finite number above 0 (0, a negative number, `NaN`, `Infinity`) is replaced by the default, 1;
 - a `barGap` that is not a finite number of 0 or more (a negative number, `NaN`, `Infinity`) is replaced by the default, 0;
-- a `progressBarWidth` that is not a finite number above 0 is replaced by `barWidth + barGap` (as corrected). To draw no playhead, leave `<WaveformPlayhead>` out.
+- a `progressBarWidth` that is not a finite number above 0 is replaced by `barWidth + barGap` (as corrected, at least 1). To draw no playhead, leave `<WaveformPlayhead>` out.
 
 These are the rules `<daw-editor>` draws its `wave-height`, `bar-width` and `bar-gap` with (core's `drawnPixels`, `isValidBarWidth`, `isValidBarGap`). A `barWidth + barGap` under 1 is drawn: the next bar is one pixel on (core's `barStep`).
 

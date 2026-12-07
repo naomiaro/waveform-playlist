@@ -221,8 +221,9 @@ wrong, not that the twin is missing.
   same thing are two implementations by design. Share what they compute, not
   what they render.
 - Nothing a user or an app can observe stays separate: two defaults that
-  differ (dawcore's `<daw-annotation-track height>` 32, React's 30) are made
-  one by "The two editors always match" above.
+  differ are made one by "The two editors always match" above (the
+  annotation lane height, dawcore's 32 and React's 30, became core's
+  `DEFAULT_ANNOTATION_LANE_HEIGHT`).
 - Descriptions and other drawn text: each editor passes its own (skill
   `translatable-strings`).
 

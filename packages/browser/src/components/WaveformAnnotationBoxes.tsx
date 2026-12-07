@@ -1,7 +1,7 @@
 import React, { use } from 'react';
 import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
-import { DEFAULT_ANNOTATION_LANE_HEIGHT, drawnPixels } from '@waveform-playlist/core';
+import { DEFAULT_ANNOTATION_LANE_HEIGHT, MAX_PIXELS, drawnPixels } from '@waveform-playlist/core';
 import { useTheme, type WaveformTheme } from '@waveform-playlist/ui-components';
 import {
   useActiveAnnotation,
@@ -128,7 +128,7 @@ function resolveRowHeight(height: number): number {
   try {
     if (process.env.NODE_ENV !== 'production') {
       warnOnce(
-        `<WaveformAnnotationBoxes height> must be whole pixels from 1: ${String(height)} ` +
+        `<WaveformAnnotationBoxes height> must be whole pixels from 1 to ${MAX_PIXELS}: ${String(height)} ` +
           `is replaced by ${DEFAULT_ANNOTATION_LANE_HEIGHT}.`
       );
     }

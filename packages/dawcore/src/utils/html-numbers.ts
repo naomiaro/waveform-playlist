@@ -18,7 +18,7 @@ import {
   DEFAULT_BAR_GAP,
   DEFAULT_BAR_WIDTH,
   DEFAULT_WAVE_HEIGHT,
-  drawnPixels,
+  MAX_PIXELS,
   isValidBarGap,
   isValidBarWidth,
 } from '@waveform-playlist/core';
@@ -182,10 +182,10 @@ export const ATTRIBUTE_TEXT = {
   toAttribute: (value: unknown): string => String(value),
 };
 
-/** Whole pixels from 1 to core's `MAX_PIXELS` (core's `drawnPixels`). */
+/** Whole pixels from 1 to core's `MAX_PIXELS`: core's `drawnPixels` for a value already cut to whole. */
 export const POSITIVE_PIXELS: NumberRule = {
   kind: 'integer',
-  isValid: (n) => drawnPixels(n) === n,
+  isValid: (n) => n >= 1 && n <= MAX_PIXELS,
 };
 
 /** A finite number above 0, read by HTML's float rules. */

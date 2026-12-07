@@ -1,6 +1,13 @@
 import React, { FunctionComponent, useLayoutEffect } from 'react';
 import styled from 'styled-components';
-import type { Peaks, Bits, WaveformDrawMode } from '@waveform-playlist/core';
+import {
+  DEFAULT_BAR_GAP,
+  DEFAULT_BAR_WIDTH,
+  DEFAULT_WAVE_HEIGHT,
+  type Peaks,
+  type Bits,
+  type WaveformDrawMode,
+} from '@waveform-playlist/core';
 import { WaveformColor, isWaveformGradient, waveformColorToCss } from '../wfpl-theme';
 import { useVisibleChunkIndices } from '../contexts/ScrollViewport';
 import { useClipViewportOrigin } from '../contexts/ClipViewportOrigin';
@@ -138,11 +145,11 @@ export const Channel: FunctionComponent<ChannelProps> = (props) => {
     index,
     className,
     devicePixelRatio = 1,
-    waveHeight = 80,
+    waveHeight = DEFAULT_WAVE_HEIGHT,
     waveOutlineColor = '#E0EFF1',
     waveFillColor = 'grey',
-    barWidth = 1,
-    barGap = 0,
+    barWidth = DEFAULT_BAR_WIDTH,
+    barGap = DEFAULT_BAR_GAP,
     roundedBars = false,
     gain = 1,
     transparentBackground = false,

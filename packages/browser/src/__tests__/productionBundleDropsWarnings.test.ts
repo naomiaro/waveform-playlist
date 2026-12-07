@@ -29,9 +29,9 @@ const WARNINGS = [
   // VisualizationOverlays
   '<WaveformLoopRegion> is drawn among the tracks',
   // WaveformAnnotationBoxes
-  'height> must be whole pixels from 1',
+  'height> must be whole pixels from 1 to',
   // WaveformViewOptions
-  'waveHeight> must be whole pixels from 1',
+  'waveHeight> must be whole pixels from 1 to',
   'barWidth> must be a finite number of pixels above 0',
   'barGap> must be a finite number of pixels, 0 or more',
   'progressBarWidth> must be a finite number of pixels above 0',

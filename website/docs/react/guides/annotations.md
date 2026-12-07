@@ -401,7 +401,7 @@ The row of annotation boxes. It is a part of the view: a child of `WaveformRoot`
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `getLabel` | `(annotation: AnnotationData, index: number) => string` | the annotation's id | The label of a box. Pass a function that keeps its identity (defined outside the component, or memoized): a new one renders every box. |
-| `height` | `number` | `30` | Height of the row in pixels. |
+| `height` | `number` | `32` | Height of the row in whole pixels (core's `DEFAULT_ANNOTATION_LANE_HEIGHT`). |
 
 A click on a box selects its annotation and plays it from its start. The box of the selected annotation has the active look; the box the playhead is in while playing has `aria-current="true"` and, when it is not the selected one, a lighter look.
 

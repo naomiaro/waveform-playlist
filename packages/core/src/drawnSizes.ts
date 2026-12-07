@@ -34,7 +34,8 @@ export const MAX_PIXELS = 2147483647;
  * height and an annotation lane's height.
  */
 export function drawnPixels(value: number): number | null {
-  if (!Number.isFinite(value)) return null;
+  // No finiteness test: `Math.trunc` keeps NaN (every comparison below is
+  // false) and Infinity (above MAX_PIXELS).
   const pixels = Math.trunc(value);
   return pixels >= 1 && pixels <= MAX_PIXELS ? pixels : null;
 }

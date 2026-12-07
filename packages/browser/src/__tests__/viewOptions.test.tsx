@@ -562,7 +562,8 @@ describe('WaveformViewOptions (#689)', () => {
       expect(seen.zero.progressBarWidth).toBe(1);
       expect(seen.negative.progressBarWidth).toBe(2);
       expect(seen.none.progressBarWidth).toBe(1);
-      expect(seen.thin.progressBarWidth).toBe(0.5);
+      // The playhead is at least one pixel, as the step is: 1, as in the release.
+      expect(seen.thin.progressBarWidth).toBe(1);
       const messages = warn.mock.calls.map((call) => String(call[0]));
       expect(messages.filter((m) => m.includes('barWidth')).length).toBe(1);
       // One per message: the two negative gaps are two messages.

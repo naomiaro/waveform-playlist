@@ -514,19 +514,19 @@ The two editors draw with one set of rules from core (`drawnPixels`, `isValidBar
 
 | Option | Before | After |
 | --- | --- | --- |
-| `barGap` below 0 | drawn as given when `barWidth + barGap` stayed at 1 or more (`barWidth={3} barGap={-1.5}`: the bars overlapped), else raised to `1 - barWidth` | 0 |
-| `barWidth + barGap` under 1 with a gap of 0 or more (`barWidth={0.5}`) | the gap raised to `1 - barWidth` (0.5); the playhead's default width 1 | the gap kept; the bars still step one pixel (core's `barStep`); the playhead's default width `barWidth + barGap`, 0.5 |
-| `waveHeight` with a fraction | drawn as given (80.9, or 0.5) | cut to whole pixels: 80.9 draws 80; below 1 once cut (0.5) draws 80 |
+| `barGap` below 0 | drawn as given when `barWidth + barGap` stayed at 1 or more (`barWidth={3} barGap={-1.5}`: the bars overlapped, the playhead's default width 1.5), else raised to `1 - barWidth` | 0 (`barWidth={3} barGap={-1.5}`: the playhead's default width 3) |
+| `barWidth + barGap` under 1 with a gap of 0 or more (`barWidth={0.5}`) | the gap raised to `1 - barWidth` (0.5) | the gap kept; the bars still step one pixel (core's `barStep`); the playhead's default width is still 1 |
+| `waveHeight` with a fraction | drawn as given (80.9, or 0.5) | cut to whole pixels: 80.9 draws 80; below 1 once cut (0.5), or above 2147483647, draws 80 |
 | `Infinity` for `waveHeight`, `barWidth`, `barGap`, `progressBarWidth` | used | the default (80, 1, 0, `barWidth + barGap`) |
 | `<WaveformAnnotationBoxes>` without `height`, and `AnnotationBoxesWrapper` without `height` | 30 px | 32 px (core's `DEFAULT_ANNOTATION_LANE_HEIGHT`) |
-| `<WaveformAnnotationBoxes height>` with a fraction | drawn as given | cut to whole pixels; below 1 once cut draws 32 |
+| `<WaveformAnnotationBoxes height>` with a fraction | drawn as given | cut to whole pixels; below 1 once cut, or above 2147483647, draws 32 |
 
 The ready-made views (`<Waveform />`, `<WaveformEditor />`, `<MediaElementWaveform />`) draw the 32 px row too.
 
 **Find:**
 
 ```bash
-grep -rnE 'barGap|waveHeight|progressBarWidth|WaveformAnnotationBoxes|AnnotationBoxesWrapper' src
+grep -rnE 'barGap|barWidth|waveHeight|progressBarWidth|WaveformAnnotationBoxes|AnnotationBoxesWrapper|<Waveform[ />]|WaveformEditor|MediaElementWaveform' src
 ```
 
 **Replace with:** a `barGap` of 0 or more, and whole pixels for the heights. To keep the 30 px annotation row, write it:

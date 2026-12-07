@@ -14,6 +14,7 @@ import {
   DEFAULT_BAR_GAP,
   DEFAULT_BAR_WIDTH,
   DEFAULT_WAVE_HEIGHT,
+  MAX_PIXELS,
   drawnPixels,
   isValidBarGap,
   isValidBarWidth,
@@ -29,7 +30,7 @@ export interface WaveformViewOptionsValue {
   barGap?: number;
   /** Draw bars with rounded caps (radius `barWidth / 2`). Default: false */
   roundedBars?: boolean;
-  /** Width in pixels of the playhead line. Default: `barWidth + barGap` */
+  /** Width in pixels of the playhead line. Default: `barWidth + barGap`, at least 1 */
   progressBarWidth?: number;
 }
 
@@ -100,7 +101,7 @@ const isDrawableWidth = (value: number) => Number.isFinite(value) && value > 0;
  * message: a row height is cut to whole pixels and must then be from 1 to
  * `MAX_PIXELS`; a bar width must be a finite number above 0; a gap a finite
  * number of 0 or more; a playhead width that is not a finite number above 0
- * becomes the bar and its gap.
+ * becomes the bar and its gap (at least 1).
  */
 export function useResolvedViewOptions(): ResolvedViewOptions {
   const options = use(WaveformViewOptionsContext);
@@ -114,7 +115,7 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
     try {
       if (process.env.NODE_ENV !== 'production') {
         warnOnce(
-          `<WaveformViewOptions waveHeight> must be whole pixels from 1: ${String(givenWaveHeight)} ` +
+          `<WaveformViewOptions waveHeight> must be whole pixels from 1 to ${MAX_PIXELS}: ${String(givenWaveHeight)} ` +
             `is replaced by ${DEFAULT_WAVE_HEIGHT}.`
         );
       }
@@ -149,21 +150,23 @@ export function useResolvedViewOptions(): ResolvedViewOptions {
     }
     barGap = DEFAULT_BAR_GAP;
   }
-  // As wide as a bar and its gap unless a width is given.
-  let progressBarWidth = options.progressBarWidth ?? barWidth + barGap;
+  // As wide as a bar and its gap, at least one pixel (the bars step at least
+  // one pixel too, core's barStep), unless a width is given.
+  const barAndGap = Math.max(1, barWidth + barGap);
+  let progressBarWidth = options.progressBarWidth ?? barAndGap;
   if (!isDrawableWidth(progressBarWidth)) {
     try {
       if (process.env.NODE_ENV !== 'production') {
         warnOnce(
           `<WaveformViewOptions progressBarWidth> must be a finite number of pixels above 0: ` +
-            `${String(progressBarWidth)} is replaced by the bar and its gap, ${barWidth + barGap}. ` +
+            `${String(progressBarWidth)} is replaced by the bar and its gap, ${barAndGap}. ` +
             'Leave <WaveformPlayhead> out to draw no playhead.'
         );
       }
     } catch {
       // No `process` (no bundler): a production page.
     }
-    progressBarWidth = barWidth + barGap;
+    progressBarWidth = barAndGap;
   }
 
   // A new object on every call: the roots read its fields, and the frame
