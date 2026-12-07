@@ -672,6 +672,18 @@ describe('fetchWamLibrary — a fetchFn of the app', () => {
     expect(fetchFn.mock.calls[0][1]?.signal).toBe(controller.signal);
   });
 
+  it('an abort with a reason of its own rejects with that reason, not a fetch failure', async () => {
+    const controller = new AbortController();
+    const reason = new Error('the user left the page');
+    const fetchFn = vi.fn(async (_url: string, init?: { signal?: AbortSignal }) => {
+      controller.abort(reason);
+      throw init?.signal?.reason;
+    });
+    await expect(
+      fetchWamLibrary(MANIFEST_URL, { fetchFn, signal: controller.signal })
+    ).rejects.toBe(reason);
+  });
+
   it('a TimeoutError it rejects with is passed on unwrapped', async () => {
     const stall = Object.assign(new Error('slow'), { name: 'TimeoutError' });
     const fetchFn = vi.fn(async () => {

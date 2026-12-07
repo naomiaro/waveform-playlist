@@ -350,12 +350,22 @@ describe('parseMidiUrl', () => {
   };
 
   it('fetches and parses a MIDI file with the parse options', async () => {
-    const fetchMock = vi.fn(async () => new Response(songBytes()));
+    const twoTracks = createTestMidi({
+      name: 'Fetched Song',
+      tracks: [
+        { name: 'Piano', channel: 0, notes: [{ midi: 60, time: 0, duration: 1.0 }] },
+        { name: 'Bass', channel: 1, notes: [{ midi: 36, time: 0.5, duration: 1.0 }] },
+      ],
+    });
+    const fetchMock = vi.fn(async () => new Response(twoTracks));
     vi.stubGlobal('fetch', fetchMock);
-    const result = await parseMidiUrl('https://example.com/song.mid', { flatten: true });
-    expect(result.name).toBe('Fetched Song');
-    expect(result.tracks).toHaveLength(1);
+    const flat = await parseMidiUrl('https://example.com/song.mid', { flatten: true });
+    expect(flat.name).toBe('Fetched Song');
+    expect(flat.tracks).toHaveLength(1);
+    expect(flat.tracks[0].notes).toHaveLength(2);
     expect(fetchMock.mock.calls[0][0]).toBe('https://example.com/song.mid');
+    const split = await parseMidiUrl('https://example.com/song.mid');
+    expect(split.tracks).toHaveLength(2);
   });
 
   it('takes the signal in its options: an abort rejects with the reason and cancels the fetch', async () => {
