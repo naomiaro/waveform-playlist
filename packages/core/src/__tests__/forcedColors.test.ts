@@ -7,12 +7,14 @@ describe('forced colours', () => {
     expect(FORCED_COLORS_QUERY).toBe('(forced-colors: active)');
   });
 
-  it('draws the content in the system text colour and the grid in the grey text colour', () => {
+  it('draws the content in the text colour, the grid in grey text, the position and range in the selection colour', () => {
     expect(FORCED_SYSTEM_COLORS).toEqual({
       waveform: 'CanvasText',
       pianoRollNote: 'CanvasText',
       rulerTick: 'CanvasText',
       gridLine: 'GrayText',
+      playhead: 'Highlight',
+      selection: 'Highlight',
     });
   });
 

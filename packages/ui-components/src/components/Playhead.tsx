@@ -1,5 +1,17 @@
 import React, { useRef, useEffect } from 'react';
-import styled from 'styled-components';
+import styled, { css } from 'styled-components';
+import { FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+
+/**
+ * Forced colours force a background to the page colour, which hid the line:
+ * there it takes a system colour (#1140).
+ */
+const forcedPlayheadFill = css`
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    background: ${FORCED_SYSTEM_COLORS.playhead};
+  }
+`;
 
 interface PlayheadLineProps {
   readonly $position: number;
@@ -20,6 +32,7 @@ const PlayheadLine = styled.div.attrs<PlayheadLineProps>((props) => ({
   z-index: 100; /* Above clips (10), fades (50) and the selection (60) beside it; the track controls are outside the scroll area */
   pointer-events: none;
   will-change: transform;
+  ${forcedPlayheadFill}
 `;
 
 /**
@@ -91,6 +104,11 @@ const MarkerTriangle = styled.div<{ $color: string }>`
   border-left: 7px solid transparent;
   border-right: 7px solid transparent;
   border-top: 10px solid ${(props) => props.$color};
+
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    border-top-color: ${FORCED_SYSTEM_COLORS.playhead};
+  }
 `;
 
 const MarkerLine = styled.div<{ $color: string }>`
@@ -100,6 +118,7 @@ const MarkerLine = styled.div<{ $color: string }>`
   width: 2px;
   height: 100%;
   background: ${(props) => props.$color};
+  ${forcedPlayheadFill}
 `;
 
 /**

@@ -4,7 +4,9 @@
  * draws. Both editors draw their canvases in these system colours while
  * {@link FORCED_COLORS_QUERY} matches, and redraw when it changes. A canvas
  * `fillStyle` or `strokeStyle` given a system colour keyword resolves to the
- * forced palette.
+ * forced palette. The playhead and the selection are elements, whose
+ * backgrounds the browser forces to the page colour: they opt out of that
+ * (`forced-color-adjust: none`) and use these system colours instead.
  */
 
 /** The media query that matches while the page is shown in forced colours. */
@@ -20,10 +22,17 @@ export const FORCED_COLORS_QUERY = '(forced-colors: active)';
  * - `rulerTick`: every tier of the time ruler's ticks and its middle line.
  * - `gridLine`: the beats grid's lines (`<daw-grid>`), major solid and minor
  *   dashed; the beat stripes are not drawn.
+ * - `playhead`: the playhead line (and the marker of React's
+ *   `PlayheadWithMarker`), an element whose background the browser would
+ *   force to the page colour.
+ * - `selection`: the time selection, an element too: a see-through fill of
+ *   this colour over the waveform, and solid edges at its start and end.
  */
 export const FORCED_SYSTEM_COLORS = Object.freeze({
   waveform: 'CanvasText',
   pianoRollNote: 'CanvasText',
   rulerTick: 'CanvasText',
   gridLine: 'GrayText',
+  playhead: 'Highlight',
+  selection: 'Highlight',
 } as const);
