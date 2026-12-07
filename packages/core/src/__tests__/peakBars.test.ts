@@ -1,10 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
+  addBarToPath,
   aggregatePeaks,
+  barStep,
   calculateBarRects,
   calculateFirstBarPosition,
   scalePeakByGain,
-} from '../utils/peakRendering';
+} from '../peakBars';
 
 /**
  * Helper: builds an Int16Array of interleaved [min, max] peak pairs.
@@ -260,5 +262,68 @@ describe('scalePeakByGain', () => {
     const peak = { min: -0.25, max: 0.5 };
     expect(scalePeakByGain(peak, NaN)).toBe(peak);
     expect(scalePeakByGain(peak, Infinity)).toBe(peak);
+  });
+});
+
+describe('barStep', () => {
+  it('is the bar and its gap when they come to a whole number', () => {
+    expect(barStep(1, 0)).toBe(1);
+    expect(barStep(4, 2)).toBe(6);
+  });
+
+  it('rounds a fractional bar and gap to a whole number of peaks (#819)', () => {
+    expect(barStep(1.5, 0)).toBe(2);
+    expect(barStep(1.25, 0)).toBe(1);
+    expect(barStep(2.4, 0)).toBe(2);
+    expect(barStep(2, 1.6)).toBe(4);
+  });
+
+  it('is one peak when the bar and its gap come to less, or to no number', () => {
+    expect(barStep(0, 0)).toBe(1);
+    expect(barStep(2, -5)).toBe(1);
+    expect(barStep(0.25, 0.25)).toBe(1);
+    expect(barStep(0.2, 0.2)).toBe(1);
+    expect(barStep(Number.NaN, 0)).toBe(1);
+    expect(barStep(Number.POSITIVE_INFINITY, 0)).toBe(Number.POSITIVE_INFINITY);
+  });
+});
+
+describe('calculateBarRects for a bar whose peaks share a sign (#819)', () => {
+  const h2 = 50;
+
+  it('draws a bar above the centre line where both peaks are positive', () => {
+    expect(calculateBarRects(0, 1, h2, 0.2, 0.6, 'normal')).toEqual([
+      { x: 0, y: 20, width: 1, height: 20 },
+    ]);
+  });
+
+  it('draws a bar below the centre line where both peaks are negative', () => {
+    expect(calculateBarRects(0, 1, h2, -0.6, -0.2, 'normal')).toEqual([
+      { x: 0, y: 60, width: 1, height: 20 },
+    ]);
+  });
+
+  it('leaves the gaps on both sides of such a bar in inverted mode', () => {
+    expect(calculateBarRects(0, 1, h2, 0.2, 0.6, 'inverted')).toEqual([
+      { x: 0, y: 0, width: 1, height: 20 },
+      { x: 0, y: 40, width: 1, height: 60 },
+    ]);
+  });
+});
+
+describe('addBarToPath', () => {
+  const rect = { x: 1, y: 2, width: 3, height: 4 };
+
+  it('adds a rounded rectangle where the canvas has roundRect', () => {
+    const ctx = { roundRect: vi.fn(), rect: vi.fn() };
+    addBarToPath(ctx as unknown as CanvasRenderingContext2D, rect, 1.5);
+    expect(ctx.roundRect).toHaveBeenCalledWith(1, 2, 3, 4, 1.5);
+    expect(ctx.rect).not.toHaveBeenCalled();
+  });
+
+  it('adds a square rectangle where the canvas has no roundRect', () => {
+    const ctx = { rect: vi.fn() };
+    addBarToPath(ctx as unknown as CanvasRenderingContext2D, rect, 1.5);
+    expect(ctx.rect).toHaveBeenCalledWith(1, 2, 3, 4);
   });
 });

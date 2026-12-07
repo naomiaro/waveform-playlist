@@ -1,31 +1,26 @@
 import React, { FunctionComponent, useLayoutEffect } from 'react';
 import styled from 'styled-components';
-import type { Peaks, Bits } from '@waveform-playlist/core';
-import {
-  WaveformColor,
-  WaveformDrawMode,
-  isWaveformGradient,
-  waveformColorToCss,
-} from '../wfpl-theme';
+import type { Peaks, Bits, WaveformDrawMode } from '@waveform-playlist/core';
+import { WaveformColor, isWaveformGradient, waveformColorToCss } from '../wfpl-theme';
 import { useVisibleChunkIndices } from '../contexts/ScrollViewport';
 import { useClipViewportOrigin } from '../contexts/ClipViewportOrigin';
 import { useChunkedCanvasRefs } from '../hooks/useChunkedCanvasRefs';
 import { canvasPixels, scaleToCanvas } from '../utils/canvasPixels';
 import { useIdentityVersion } from '../hooks/useIdentityVersion';
-import { MAX_CANVAS_WIDTH, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
-import { useForcedColors } from '../hooks/useForcedColors';
 import {
+  MAX_CANVAS_WIDTH,
+  FORCED_SYSTEM_COLORS,
   addBarToPath,
   aggregatePeaks,
   scalePeakByGain,
   calculateBarRects,
   calculateFirstBarPosition,
   barStep,
-} from '../utils/peakRendering';
+} from '@waveform-playlist/core';
+import { useForcedColors } from '../hooks/useForcedColors';
 
 // Re-export WaveformColor for consumers
 export type { WaveformColor } from '../wfpl-theme';
-export type { WaveformDrawMode } from '../wfpl-theme';
 
 /**
  * Creates a Canvas gradient from a WaveformColor configuration

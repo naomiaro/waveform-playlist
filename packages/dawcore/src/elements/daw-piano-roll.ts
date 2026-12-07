@@ -5,6 +5,7 @@ import type { MidiNoteData } from '@waveform-playlist/core';
 import {
   MAX_CANVAS_WIDTH,
   FORCED_SYSTEM_COLORS,
+  addBarToPath,
   getVisibleChunkIndices,
   initialVisibleRange,
 } from '@waveform-playlist/core';
@@ -198,8 +199,9 @@ export class DawPianoRollElement extends LitElement {
         ctx.fillStyle = color;
         ctx.globalAlpha = alpha;
 
+        // Square corners where the canvas has no roundRect.
         ctx.beginPath();
-        ctx.roundRect(x, y, w, noteHeight, 1);
+        addBarToPath(ctx, { x, y, width: w, height: noteHeight }, 1);
         ctx.fill();
       }
       ctx.globalAlpha = 1;

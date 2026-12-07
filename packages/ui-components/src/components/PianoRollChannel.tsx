@@ -1,7 +1,7 @@
 import React, { FunctionComponent, useLayoutEffect, useMemo } from 'react';
 import styled from 'styled-components';
 import type { MidiNoteData } from '@waveform-playlist/core';
-import { MAX_CANVAS_WIDTH, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import { MAX_CANVAS_WIDTH, FORCED_SYSTEM_COLORS, addBarToPath } from '@waveform-playlist/core';
 import { useForcedColors } from '../hooks/useForcedColors';
 import { useVisibleChunkIndices } from '../contexts/ScrollViewport';
 import { useClipViewportOrigin } from '../contexts/ClipViewportOrigin';
@@ -155,10 +155,10 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
         ctx.fillStyle = color;
         ctx.globalAlpha = alpha;
 
-        // Rounded rectangle (1px radius)
-        const r = 1;
+        // Rounded rectangle (1px radius); square corners where the canvas has
+        // no roundRect.
         ctx.beginPath();
-        ctx.roundRect(x, y, w, noteHeight, r);
+        addBarToPath(ctx, { x, y, width: w, height: noteHeight }, 1);
         ctx.fill();
       }
 

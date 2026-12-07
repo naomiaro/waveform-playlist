@@ -9,6 +9,7 @@ import { useIdentityVersion } from '../hooks/useIdentityVersion';
 import { useForcedColors } from '../hooks/useForcedColors';
 import { MAX_CANVAS_WIDTH, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import type { TickType } from '@waveform-playlist/core';
+import { defaultTheme } from '../wfpl-theme';
 
 /** Opacity of minor and minorMinor ticks when `timeMinorTickColor` is not set. */
 const MINOR_TICK_ALPHA = 0.6;
@@ -31,7 +32,7 @@ const TimeScaleScroll = styled.div.attrs<TimeScaleScrollProps>((props) => ({
 }))<TimeScaleScrollProps>`
   position: relative;
   overflow: visible; /* Allow time labels to render above the container */
-  border-bottom: 1px solid ${(props) => props.theme.timeColor};
+  border-bottom: 1px solid ${(props) => props.theme?.timeColor ?? defaultTheme.timeColor};
   box-sizing: border-box;
 `;
 
@@ -74,10 +75,6 @@ export interface TimeScaleProps {
   readonly renderChunkLabels: (chunkIndex: number) => ReactNode;
 }
 
-interface TimeScalePropsWithTheme extends TimeScaleProps {
-  readonly theme: DefaultTheme;
-}
-
 /** Height of a tick of `type` on a timescale `height` pixels high, drawn from the bottom. */
 function tickHeight(type: TickType, height: number): number {
   if (type === 'major') return height;
@@ -100,13 +97,12 @@ function fillTicks(
   }
 }
 
-export const TimeScale: FunctionComponent<TimeScalePropsWithTheme> = (props) => {
-  const {
-    theme: { timeColor, timeMinorTickColor, timeMinorLabelColor },
-    widthX,
-    chunkTicks,
-    renderChunkLabels,
-  } = props;
+export const TimeScale: FunctionComponent<TimeScaleProps> = (props) => {
+  const { theme, widthX, chunkTicks, renderChunkLabels } = props;
+  // Without a ThemeProvider there is no theme: the default theme's colour.
+  const timeColor = theme?.timeColor ?? defaultTheme.timeColor;
+  const timeMinorTickColor = theme?.timeMinorTickColor;
+  const timeMinorLabelColor = theme?.timeMinorLabelColor;
   const { canvasRef, canvasMapRef } = useChunkedCanvasRefs();
   const { timeScaleHeight } = use(WaveformViewInfoContext);
   const devicePixelRatio = useDevicePixelRatio();
