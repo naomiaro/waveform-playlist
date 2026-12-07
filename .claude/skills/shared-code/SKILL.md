@@ -1,9 +1,9 @@
 ---
 name: shared-code
-description: Use when adding, changing or fixing behaviour in one of the two editors (React in packages/browser, ui-components, annotations, recording, spectrogram; web components in packages/dawcore) or in one of two sibling packages - a key binding, a default value, a limit, a formula, a parser, a validation, a table of names - before writing it, to find whether the other side already has it; when a bug is fixed on one side only; when a review or an issue says the two editors behave differently; and when a test file copies another package's tests.
+description: Use when writing, changing or fixing a rule in ANY package - a validation, a limit, a default, a formula, a parser, a fetch or timeout policy, a mapping of states to colours, a key binding, a table of names, an error message's condition, not a literal that only styles one view - before writing it, to put it in core (or engine, or the @dawcore/<feature> package of a feature that has one) from the first line and to find every existing copy; when adding or fixing behaviour in one of the two editors (React in packages/browser, ui-components, annotations, recording, spectrogram; web components in packages/dawcore) that the other also has; when a bug is fixed on one side only; when a review or an issue says the two editors behave differently; when a design is about to offer "a copy in each package" as an option; and when a test file copies another package's tests.
 ---
 
-# Shared code: one implementation for both editors
+# Shared code: one implementation, in core by default
 
 **Logic that both editors need exists once, in the lowest package both can
 reach, and both read it.** (Maintainer, 2026-12-03: "make react and dawcore
@@ -11,13 +11,69 @@ share code".) A second copy is a second owner of a rule: a fix lands in one
 editor, the other keeps the bug, and the copies drift until the editors
 disagree.
 
+**Core is the default home of a rule, not an option to offer** (maintainer,
+2026-12-07: "the app no longer gets duplicated code everywhere and shared code
+in core happens by default"). See "Core by default" below.
+
 This is the code-level sibling of the skill `state-ownership` (one owner per
 piece of state) and of root `CLAUDE.md`, "One Owner per Exported Name".
+
+## Core by default
+
+- **A rule is written in core from its first line, also when only one package
+  needs it today.** A rule is anything that decides an answer without a
+  framework: a validation (`ppqn` is a whole number from 1 to 2^53 - 1), a
+  limit and its default (an annotation's minimum length, core's
+  `MIN_ANNOTATION_DURATION`), a formula, a parser, a fetch policy, a media
+  query and the system colours drawn under it, an error message's condition.
+  Kept in a hook, a Lit element or an adapter, it is the copy the next package
+  writes again. About tracks, clips, undo or loading, it goes in engine. The
+  framework-free half of a feature that has its own `@dawcore/<feature>`
+  package goes there, whether or not it needs a library: the spectrogram's FFT,
+  colour maps and frequency scales in `@dawcore/spectrogram`, the MIDI parser
+  in `@dawcore/midi` (root `CLAUDE.md`, "`@dawcore/*` Framework Split"; "Where
+  the one implementation goes" below).
+- **It is not a question for the maintainer.** A design message names the new
+  export and its signature as part of the design. It does not offer "matching
+  literals in each package", "keep it local for now" or "a separate PR to share
+  it later" as an option: those are the weaker shape and are not offered
+  (maintainer, 2026-12-07; the same principle as root `CLAUDE.md`'s "a weaker
+  shape as the non-breaking option"). The maintainer rules on the name and the
+  shape, not on whether it goes to core.
+- **Every package, not only the two editors.** Copies can be in any package:
+  transport, engine, playout, media-element-playout, `@dawcore/midi`,
+  `@dawcore/wam`, as well as browser, ui-components and dawcore. Search all
+  of `packages` ("How to find the twin" below) for the rule's condition, its
+  message text and its literal.
+- **Copies found are moved in the same PR.** When a change touches a rule and
+  the search finds other copies of it, all of them move onto the core one in
+  that PR; the rule's own tests move to core, and each package keeps a test
+  through its own surface ("Moving code down changes its tests' home" below). A
+  behaviour that differed between copies goes to the maintainer first ("Before
+  telling the maintainer" below). Not a follow-up issue, unless the move is too
+  large for the PR (root `CLAUDE.md`, "Lows are fixed, not left"): then it goes
+  to the maintainer with the reason, and into an issue of its own.
+- **What stays out of core:** code that needs a framework, a component's own
+  DOM, an audio engine or a runtime dependency (core has none:
+  `packages/core/CLAUDE.md`), and a literal that only styles one view ("What
+  stays separate" below). Split such code: the decision goes to core (or to
+  the feature's `@dawcore/<feature>` package, above), the drawing or the wiring
+  stays.
+- **Parallel PRs that add core exports merge one at a time.** They all edit
+  core's `src/index.ts` (or `src/utils/index.ts`), core's README export table
+  and `CLAUDE.md`, `llm-reference.md`, `llms.txt` and the hand-written core
+  peer floors of the packages that import the new names, and every merge
+  publishes a new core prerelease. Between two such merges, merge `dev` into
+  the next branch, resolve those files, and re-read the floors (skill
+  `release`, "Hand-written peer floors").
 
 ## When to look
 
 Before writing, and again in review of the final diff:
 
+- **Any new or changed rule in any package.** Search all of `packages` for
+  copies of it, then write it in core (above), before the first line of the
+  change.
 - **Any change to what a user or an app can observe in one editor.** Ask
   "does the other editor do this too?" before the first line. If it does, the
   change is to the shared code, or it creates the shared code.
@@ -28,8 +84,9 @@ Before writing, and again in review of the final diff:
   `1024`), a threshold, a list of accepted values, an error message's
   condition. Rules are shared; a literal that only styles one view is not.
 - **A function with no framework in its body** inside a React hook or a Lit
-  element: no hook call, no `this`, no DOM of the component. It is a candidate
-  for core whether or not the twin has it yet.
+  element: no hook call, no `this`, no DOM of the component. It goes to core,
+  or to its feature's `@dawcore/<feature>` package ("Core by default"),
+  whether or not the twin has it yet.
 - **A test file that imports only another package's function.** It is a copy
   of that package's tests: delete it, and keep in this package the tests of
   what this package adds (the list it builds, the order, the wiring).
@@ -56,7 +113,18 @@ the two sides name things differently:
   `additionalShortcuts` / `customShortcuts`, `linkEndpoints` / `link-endpoints`;
 - the core helper one side already calls, and its wrapper: `git grep -n -w -e
   matchesKeyBinding -e handleKeyboardEvent -- packages` lists every caller,
-  and a side that calls neither has its own copy.
+  and a side that calls neither has its own copy;
+- for a rule, its condition and its message, across every package, not only
+  the editors:
+  - `git grep -n -F "isSafeInteger(ppqn" -- packages`
+  - `git grep -n -F "forced-colors: active" -- packages`
+  - `git grep -n -w clampToFullScale -- packages` (one helper copied into
+    dawcore's and ui-components' peak rendering)
+
+  A copy is often written another way (engine's `validPpqn` is
+  `Number.isSafeInteger(value) && value >= 1`, which the first search misses;
+  dawcore's is a number spec with a `rule`), so also grep the value's name next
+  to `throw`, `warn` and `return null`.
 
 An empty result for something both editors plainly do means the search is
 wrong, not that the twin is missing.
