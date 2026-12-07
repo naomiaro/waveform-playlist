@@ -155,6 +155,12 @@ describe('meterEntriesProblem', () => {
     expect(problem).toContain(String(bar44 + ppqn));
   });
 
+  it('names a ppqn that is not a whole number of 1 or more, not an entry', () => {
+    expect(meterEntriesProblem([{ tick: 0, numerator: 4, denominator: 4 }], 0)).toMatch(
+      /^ppqn must be a whole number of 1 or more, got 0$/
+    );
+  });
+
   it('judges bar lines at the ppqn it is given', () => {
     // 3840 is one bar of 4/4 at 960 PPQN and two at 480; at 1000 a bar is 4000 ticks.
     const entries = [

@@ -968,7 +968,7 @@ export class Transport {
           sampleRate
       );
     }
-    if (ppqn <= 0 || !Number.isInteger(ppqn)) {
+    if (!Number.isSafeInteger(ppqn) || ppqn < 1) {
       throw new Error(
         '[waveform-playlist] Transport: ppqn must be a positive integer, got ' + ppqn
       );

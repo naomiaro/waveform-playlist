@@ -94,6 +94,22 @@ describe('Transport', () => {
     vi.unstubAllGlobals();
   });
 
+  it('refuses a tempo or a meter option that breaks the rules, with its own message', () => {
+    const ctx = mockAudioContext();
+    expect(() => new Transport(ctx, { tempo: NaN })).toThrow(
+      /^\[waveform-playlist\] Transport: tempo must be a finite number above 0/
+    );
+    expect(() => new Transport(ctx, { denominator: 6 })).toThrow(
+      /^\[waveform-playlist\] Transport: denominator must be a power of 2/
+    );
+    expect(() => new Transport(ctx, { numerator: 1.5 })).toThrow(
+      /^\[waveform-playlist\] Transport: numerator must be a whole number/
+    );
+    expect(() => new Transport(ctx, { ppqn: 4, denominator: 32 })).toThrow(
+      /^\[waveform-playlist\] Transport: a beat at ppqn 4/
+    );
+  });
+
   it('starts in stopped state', () => {
     const ctx = mockAudioContext();
     const transport = new Transport(ctx);

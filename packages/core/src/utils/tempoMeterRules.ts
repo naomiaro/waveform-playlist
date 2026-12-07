@@ -87,6 +87,9 @@ export function meterEntriesProblem(entries: unknown, ppqn: number): string | nu
   if (!Array.isArray(entries) || entries.length === 0) {
     return 'a meter list needs at least one entry, the first at tick 0';
   }
+  if (!Number.isSafeInteger(ppqn) || ppqn < 1) {
+    return `ppqn must be a whole number of 1 or more, got ${shown(ppqn)}`;
+  }
   for (let index = 0; index < entries.length; index++) {
     const problem = entryProblem(entries[index], index, ppqn);
     if (problem !== null) return problem;
