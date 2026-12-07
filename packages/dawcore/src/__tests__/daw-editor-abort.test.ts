@@ -14,6 +14,7 @@ import {
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
+import type { LoadFilesResult } from '../events';
 
 const proto = HTMLElement.prototype as unknown as { attachInternals?: () => unknown };
 const original = proto.attachInternals;
@@ -496,4 +497,42 @@ describe("a signal in the options' place (#1074)", () => {
       expect(ed.canUndo).toBe(canUndo);
     }
   );
+});
+
+describe('null options are options not given (#1074)', () => {
+  const file = (name: string) => {
+    const f = new File([new Uint8Array(8)], name, { type: 'audio/wav' });
+    (f as unknown as { arrayBuffer: () => Promise<ArrayBuffer> }).arrayBuffer = async () =>
+      new ArrayBuffer(8);
+    return f;
+  };
+  // The call returns a promise; it does not throw.
+  function promiseOf<T>(call: () => Promise<T>): Promise<T> {
+    let p: Promise<T> | undefined;
+    expect(() => (p = call())).not.toThrow();
+    return p!;
+  }
+
+  it('addTrack(config, null) adds the track, with no undo step', async () => {
+    const { ed } = await setup('');
+    const id = await promiseOf(() => ed.addTrack({ name: 'X' }, null));
+    expect(ed.arrangement.getTracks().map((t: { id: string }) => t.id)).toEqual([id]);
+    expect(ed.canUndo).toBe(false);
+  });
+
+  it('addClip(trackId, config, null) adds and loads the clip', async () => {
+    const { ed } = await setup();
+    const trackId = ed.arrangement.getTracks()[0].id;
+    const id = await promiseOf(() => ed.addClip(trackId, { src: '/b.wav' }, null));
+    expect(clipIdsOf(ed.arrangement, trackId)).toEqual([id]);
+  });
+
+  it('loadFiles(files, null) loads the files as one undo step', async () => {
+    const { ed } = await setup('');
+    const result = await promiseOf<LoadFilesResult>(() => ed.loadFiles([file('one.wav')], null));
+    expect(result.loaded).toHaveLength(1);
+    expect(result.failed).toEqual([]);
+    expect(ed.arrangement.getTracks().map((t: { name: string }) => t.name)).toEqual(['one']);
+    expect(ed.canUndo).toBe(true);
+  });
 });

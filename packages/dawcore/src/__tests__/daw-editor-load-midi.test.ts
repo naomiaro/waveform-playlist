@@ -155,6 +155,16 @@ describe('<daw-editor>.loadMidi', () => {
     expect(mockParseMidiUrl).not.toHaveBeenCalled();
   });
 
+  it('null options are options not given: it loads as with none (#1074)', async () => {
+    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 1 }));
+    const loading = editor.loadMidi('/midi/a.mid', null as never);
+    expect(loading).toBeInstanceOf(Promise);
+    const result = await loading;
+    expect(result.trackIds).toHaveLength(1);
+    expect(mockParseMidiUrl.mock.lastCall?.[1]).toMatchObject({ stallTimeout: undefined });
+    expect(editor.arrangement!.canUndo).toBe(true); // one undo step, the default
+  });
+
   it('parses a File source via parseMidiFile', async () => {
     const buf = new ArrayBuffer(8);
     const file = {

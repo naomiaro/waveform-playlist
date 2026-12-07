@@ -283,7 +283,9 @@ export class ArrangementImpl implements Arrangement {
   private readonly _sources: ArrangementSources;
   readonly undoLimit: number;
 
-  constructor(options: ArrangementOptions = {}) {
+  constructor(passed: ArrangementOptions = {}) {
+    // null options are options not given (#1074), as in every loader.
+    const options = passed ?? {};
     // null is "not given", as for every optional number.
     const timeout = options.sourceTimeout ?? Infinity;
     const stallTimeout = options.sourceStallTimeout ?? DEFAULT_STALL_TIMEOUT;

@@ -39,9 +39,11 @@ export interface FileLoaderHost {
 export async function loadFiles(
   host: FileLoaderHost,
   files: FileList | File[],
-  options: EditorCallOptions = {}
+  passed: EditorCallOptions = {}
 ): Promise<LoadFilesResult> {
-  refuseSignalAsOptions(options, 'loadFiles', 'loadFiles(files, { signal })');
+  refuseSignalAsOptions(passed, 'loadFiles', 'loadFiles(files, { signal })');
+  // null options are options not given (#1074), as in every loader.
+  const options = passed ?? {};
   const signal = options.signal;
   if (signal?.aborted) throw reasonOf(signal);
   if (!files) {

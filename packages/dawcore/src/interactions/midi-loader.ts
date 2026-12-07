@@ -54,9 +54,11 @@ const installHint = (): string =>
 export async function loadMidiImpl(
   host: MidiLoaderHost,
   source: string | File,
-  options: MidiLoadOptions = {}
+  passed: MidiLoadOptions = {}
 ): Promise<MidiLoadResult> {
-  refuseSignalAsOptions(options, 'loadMidi', 'loadMidi(source, { signal })');
+  refuseSignalAsOptions(passed, 'loadMidi', 'loadMidi(source, { signal })');
+  // null options are options not given (#1074), as in every loader.
+  const options = passed ?? {};
   // Reject NaN / Infinity / negative startTime up front. Without this, every
   // clip silently inherits the bogus value and the timeline corrupts.
   const startTime = options.startTime ?? 0;

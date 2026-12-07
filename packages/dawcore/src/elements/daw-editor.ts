@@ -4419,8 +4419,10 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     } catch (err) {
       return Promise.reject(err);
     }
+    // null options are options not given (#1074), as in every loader.
+    const opts = options ?? {};
     // `undoable: true`: a group of one, entered as one step (#994).
-    return this._addTrack(given, options, options.undoable === true ? {} : undefined);
+    return this._addTrack(given, opts, opts.undoable === true ? {} : undefined);
   }
   /**
    * `addTrack`, and for `loadMidi()` the tracks of one call: with a `group`
@@ -4748,7 +4750,9 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     } catch (err) {
       return Promise.reject(err);
     }
-    const callerSignal = options.signal;
+    // null options are options not given (#1074), as in every loader.
+    const opts = options ?? {};
+    const callerSignal = opts.signal;
     if (callerSignal?.aborted) return Promise.reject(reasonOf(callerSignal));
     if (!config.src) {
       return Promise.reject(
@@ -4867,7 +4871,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       });
       if (this._isEntered(trackId)) {
         seen = true;
-        this._loadAndAppendClip(trackId, clipDesc, options.undoable === true);
+        this._loadAndAppendClip(trackId, clipDesc, opts.undoable === true);
       } else if (pending) {
         // It enters with its track.
         this._pending = new Map(this._pending).set(
