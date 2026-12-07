@@ -44,6 +44,15 @@ import {
   endlessTimelineEnd,
 } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
+import {
+  DEFAULT_TIME_SIGNATURE,
+  meterAtAdapterPpqn,
+  meterPpqnProblem,
+  readMeterEntries,
+  readTimeSignature,
+  shownValue,
+  type TimeSignature,
+} from '../utils/editor-meter';
 import type { DawTrackElement } from './daw-track';
 import type { DawClipElement } from './daw-clip';
 import type { DawPlayheadElement } from './daw-playhead';
@@ -632,19 +641,59 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     }
   }
   private _bpm = 120;
-  @property({ attribute: false })
-  timeSignature: [number, number] = [4, 4];
-  @property({ attribute: false })
-  meterEntries?: MeterEntry[];
+  /** The meter when `meterEntries` is not set: a whole numerator from 1 to 32
+   *  over a power of 2 up to 32 whose beat is a whole number of ticks at
+   *  `ppqn` (core's `meterProblem`). Anything else is ignored with a warning
+   *  and the meter stays as it was; `null` and `undefined` set 4/4. The
+   *  editor keeps a frozen copy. */
+  @property({ attribute: false, noAccessor: true })
+  get timeSignature(): TimeSignature {
+    return this._timeSignature;
+  }
+  set timeSignature(given: TimeSignature | null | undefined) {
+    const read = readTimeSignature(given, this._ppqn);
+    if ('problem' in read) {
+      console.warn(
+        '[dawcore] daw-editor: timeSignature ' + shownValue(given) + ' ignored: ' + read.problem
+      );
+      return;
+    }
+    const old = this._timeSignature;
+    this._timeSignature = read.value;
+    this.requestUpdate('timeSignature', old);
+  }
+  private _timeSignature: TimeSignature = DEFAULT_TIME_SIGNATURE;
+  /** Meter changes: the first at tick 0, ticks increasing, each on a bar line
+   *  of the meter before it, each meter as `timeSignature` takes it (core's
+   *  `meterEntriesProblem`). A list that breaks a rule is ignored with a
+   *  warning and the old one is kept; `null`, `undefined` and an empty list
+   *  clear it, and `timeSignature` applies. The editor keeps a frozen copy. */
+  @property({ attribute: false, noAccessor: true })
+  get meterEntries(): readonly MeterEntry[] | undefined {
+    return this._meterEntryList;
+  }
+  set meterEntries(given: readonly MeterEntry[] | null | undefined) {
+    const read = readMeterEntries(given, this._ppqn);
+    if ('problem' in read) {
+      console.warn('[dawcore] daw-editor: meterEntries ignored: ' + read.problem);
+      return;
+    }
+    const old = this._meterEntryList;
+    this._meterEntryList = read.value;
+    this.requestUpdate('meterEntries', old);
+  }
+  private _meterEntryList: readonly MeterEntry[] | undefined = undefined;
   /** MeterEntries for grid/ruler: explicit meterEntries if set, otherwise derived from timeSignature. */
-  get _meterEntries(): MeterEntry[] {
-    if (this.meterEntries && this.meterEntries.length > 0) return this.meterEntries;
-    return [{ tick: 0, numerator: this.timeSignature[0], denominator: this.timeSignature[1] }];
+  get _meterEntries(): readonly MeterEntry[] {
+    if (this._meterEntryList !== undefined) return this._meterEntryList;
+    return [{ tick: 0, numerator: this._timeSignature[0], denominator: this._timeSignature[1] }];
   }
   /** Ticks per quarter note: a whole number of 1 or more, written as digits;
    *  anything else is ignored with a warning, as for `bpm` (it places
-   *  tick-based annotations in time). Removing the attribute sets 960. The
-   *  adapter's `ppqn` replaces it when the engine is built. */
+   *  tick-based annotations in time), and so is a ppqn the meter cannot use
+   *  (a beat that is not a whole number of ticks, a meter change off its bar
+   *  line). Removing the attribute sets 960. The adapter's `ppqn` replaces it
+   *  when the engine is built, and the meter gives way to it. */
   @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
   get ppqn(): number {
     return this._ppqn;
@@ -653,6 +702,11 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     const old = this._ppqn;
     const value = requestedNumber(given, PPQN);
     if (value == null) return;
+    const meter = meterPpqnProblem(value, this._timeSignature, this._meterEntryList);
+    if (meter !== null) {
+      console.warn('[dawcore] daw-editor: ppqn ' + String(value) + ' ignored: ' + meter);
+      return;
+    }
     this._ppqn = value;
     this.requestUpdate('ppqn', old);
     // The seconds of tick-based annotations follow (#983, the sweep's
@@ -4043,6 +4097,27 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
   /** Last versions the statechange handler worked from; reset for each engine. */
   private _lastTracksVersion = -1;
   private _lastMixerVersion = -1;
+  /** The adapter's ppqn wins over the page's meter (#1144): the parts of the
+   *  meter it cannot use are dropped, each with a warning, before the ppqn
+   *  goes through its setter, which then accepts it. */
+  private _takeAdapterPpqn(ppqn: number): void {
+    const meter = meterAtAdapterPpqn(ppqn, this._timeSignature, this._meterEntryList);
+    for (const line of meter.dropped) {
+      console.warn("[dawcore] the adapter's ppqn " + String(ppqn) + ': ' + line);
+    }
+    if (meter.meterEntries !== this._meterEntryList) {
+      const old = this._meterEntryList;
+      this._meterEntryList = meter.meterEntries;
+      this.requestUpdate('meterEntries', old);
+    }
+    if (meter.timeSignature !== this._timeSignature) {
+      const old = this._timeSignature;
+      this._timeSignature = meter.timeSignature;
+      this.requestUpdate('timeSignature', old);
+    }
+    this.ppqn = ppqn;
+  }
+
   private _buildEngine(): EditorEngine {
     if (!this._externalAdapter) {
       throw new Error(noAdapterError());
@@ -4072,7 +4147,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
     // would name <daw-editor ppqn> for the adapter's value. The engine ignores
     // an invalid adapter ppqn and uses the editor's as its fallback, so both
     // agree on the page's ppqn (#985).
-    if (numberUnder(adapter.ppqn, PPQN.rule) !== null) this.ppqn = adapter.ppqn;
+    if (numberUnder(adapter.ppqn, PPQN.rule) !== null) this._takeAdapterPpqn(adapter.ppqn);
     else
       console.warn(
         "[dawcore] the adapter's ppqn " +

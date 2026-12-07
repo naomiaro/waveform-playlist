@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import React from 'react';
 import { render, screen, cleanup } from '@testing-library/react';
 import { ThemeProvider } from 'styled-components';
@@ -11,6 +11,13 @@ const renderWithTheme = (ui: React.ReactElement) =>
 describe('SegmentedVUMeter', () => {
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('warns in development about peakLevels of another length', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    renderWithTheme(<SegmentedVUMeter levels={[0.5, 0.3]} peakLevels={[0.5]} />);
+    expect(String(warn.mock.calls[0]?.[0])).toContain('peakLevels length (1)');
   });
 
   it('renders correct number of segments per channel', () => {

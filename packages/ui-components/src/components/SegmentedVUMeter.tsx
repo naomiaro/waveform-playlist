@@ -286,14 +286,18 @@ const SegmentedVUMeterInner: React.FC<SegmentedVUMeterProps> = ({
   const labels = channelLabels ?? getDefaultLabels(channelCount);
   const resolvedLabelColor = labelColor ?? DEFAULT_LABEL_COLOR;
 
-  if (
-    process.env.NODE_ENV !== 'production' &&
-    peakLevels != null &&
-    peakLevels.length !== channelCount
-  ) {
-    console.warn(
-      `[waveform-playlist] SegmentedVUMeter: peakLevels length (${peakLevels.length}) does not match levels length (${channelCount})`
-    );
+  try {
+    if (
+      process.env.NODE_ENV !== 'production' &&
+      peakLevels != null &&
+      peakLevels.length !== channelCount
+    ) {
+      console.warn(
+        `[waveform-playlist] SegmentedVUMeter: peakLevels length (${peakLevels.length}) does not match levels length (${channelCount})`
+      );
+    }
+  } catch {
+    /* no process: production */
   }
 
   const isMultiChannel = channelCount >= 2;

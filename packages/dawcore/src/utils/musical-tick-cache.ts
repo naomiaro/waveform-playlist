@@ -4,10 +4,7 @@ import type { MusicalTickParams, MusicalTickData, MeterEntry } from '@waveform-p
 let cachedParams: MusicalTickParams | null = null;
 let cachedResult: MusicalTickData | null = null;
 
-function meterEntriesMatch(
-  a: { tick: number; numerator: number; denominator: number }[],
-  b: { tick: number; numerator: number; denominator: number }[]
-): boolean {
+function meterEntriesMatch(a: readonly MeterEntry[], b: readonly MeterEntry[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
     if (

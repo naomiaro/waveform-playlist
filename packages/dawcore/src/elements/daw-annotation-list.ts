@@ -30,7 +30,7 @@ function formatAnnotationTime(seconds: number): string {
 /** Structural view of the host editor — only what bars-mode formatting touches. */
 interface AnnotationListHostEditor extends HTMLElement {
   _secondsToTicks(seconds: number): number;
-  _meterEntries: MeterEntry[];
+  _meterEntries: readonly MeterEntry[];
   ppqn: number;
 }
 

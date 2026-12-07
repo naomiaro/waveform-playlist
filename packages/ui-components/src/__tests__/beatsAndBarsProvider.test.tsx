@@ -1,9 +1,26 @@
 import React from 'react';
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
 import { BeatsAndBarsProvider, useBeatsAndBars } from '../contexts/BeatsAndBars';
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+function seenWith(bpm: number, timeSignature: [number, number]) {
+  let seen: ReturnType<typeof useBeatsAndBars> = null;
+  const Probe = () => {
+    seen = useBeatsAndBars();
+    return null;
+  };
+  const view = render(
+    <BeatsAndBarsProvider bpm={bpm} timeSignature={timeSignature}>
+      <Probe />
+    </BeatsAndBarsProvider>
+  );
+  return { seen: () => seen, view, Probe };
+}
 
 describe('BeatsAndBarsProvider', () => {
   it('provides the tempo and meter, and no snap value (a leftover snapTo is ignored)', () => {
@@ -25,6 +42,52 @@ describe('BeatsAndBarsProvider', () => {
       scaleMode: 'beats',
       ticksPerBeat: 192,
       ticksPerBar: 576,
+      hasTempo: true,
     });
+  });
+
+  it.each([
+    [0, [4, 4]],
+    [NaN, [4, 4]],
+    [Infinity, [4, 4]],
+    [-120, [4, 4]],
+    [120, [4, 0]],
+    [120, [1.5, 4]],
+    [120, [4, 6]],
+    [120, [33, 4]],
+  ] as Array<[number, [number, number]]>)(
+    'bpm %s and %j: no tempo, the values kept as passed, and a development warning',
+    (bpm, timeSignature) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { seen } = seenWith(bpm, timeSignature);
+      expect(seen()?.hasTempo).toBe(false);
+      expect(seen()?.bpm).toBe(bpm);
+      expect(seen()?.timeSignature).toEqual(timeSignature);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0][0])).toMatch(/^BeatsAndBarsProvider: .* there is no tempo/);
+    }
+  );
+
+  it('warns once per bad value, and not for a good one', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { view, Probe } = seenWith(0, [4, 4]);
+    view.rerender(
+      <BeatsAndBarsProvider bpm={0} timeSignature={[4, 4]} scaleMode="temporal">
+        <Probe />
+      </BeatsAndBarsProvider>
+    );
+    expect(warn).toHaveBeenCalledTimes(1);
+    view.rerender(
+      <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]}>
+        <Probe />
+      </BeatsAndBarsProvider>
+    );
+    expect(warn).toHaveBeenCalledTimes(1);
+    view.rerender(
+      <BeatsAndBarsProvider bpm={120} timeSignature={[4, 0]}>
+        <Probe />
+      </BeatsAndBarsProvider>
+    );
+    expect(warn).toHaveBeenCalledTimes(2);
   });
 });

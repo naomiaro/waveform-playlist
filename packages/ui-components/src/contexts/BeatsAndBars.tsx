@@ -1,5 +1,11 @@
-import React, { createContext, use, useMemo } from 'react';
-import { ticksPerBeat, ticksPerBar } from '@waveform-playlist/core';
+import React, { createContext, use, useEffect, useMemo } from 'react';
+import {
+  PPQN,
+  isValidTempo,
+  meterProblem,
+  ticksPerBeat,
+  ticksPerBar,
+} from '@waveform-playlist/core';
 
 export type ScaleMode = 'beats' | 'temporal';
 
@@ -9,6 +15,12 @@ export interface BeatsAndBarsContextValue {
   scaleMode: ScaleMode;
   ticksPerBeat: number;
   ticksPerBar: number;
+  /** Whether `bpm` and `timeSignature` make a tempo: `bpm` a finite number
+   *  above 0, the meter a whole numerator from 1 to 32 over a power of 2 up to
+   *  32 (core's `isValidTempo` and `meterProblem`). Without one the beats
+   *  ruler draws no ticks and a musical snap value does not snap; `bpm` and
+   *  `timeSignature` are still the values the app passed. */
+  hasTempo: boolean;
 }
 
 export interface BeatsAndBarsProviderProps {
@@ -23,6 +35,13 @@ export interface BeatsAndBarsProviderProps {
 
 const BeatsAndBarsContext = createContext<BeatsAndBarsContextValue | null>(null);
 
+/** Why `bpm` and `timeSignature` make no tempo, or `null` when they make one. */
+function tempoProblem(bpm: number, numerator: number, denominator: number): string | null {
+  if (!isValidTempo(bpm)) return `bpm must be a finite number above 0, got ${String(bpm)}`;
+  const meter = meterProblem(numerator, denominator, PPQN);
+  return meter === null ? null : `timeSignature: ${meter}`;
+}
+
 export function BeatsAndBarsProvider({
   bpm,
   timeSignature,
@@ -30,6 +49,19 @@ export function BeatsAndBarsProvider({
   children,
 }: BeatsAndBarsProviderProps) {
   const [numerator, denominator] = timeSignature;
+  const problem = tempoProblem(bpm, numerator, denominator);
+  useEffect(() => {
+    if (problem === null) return;
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        console.warn(
+          `BeatsAndBarsProvider: ${problem}; there is no tempo: the beats ruler draws no ticks and a musical snap value does not snap.`
+        );
+      }
+    } catch {
+      /* no process: production */
+    }
+  }, [problem]);
   const value = useMemo<BeatsAndBarsContextValue>(() => {
     const ts: [number, number] = [numerator, denominator];
     const tpBeat = ticksPerBeat(ts);
@@ -40,8 +72,9 @@ export function BeatsAndBarsProvider({
       scaleMode,
       ticksPerBeat: tpBeat,
       ticksPerBar: tpBar,
+      hasTempo: problem === null,
     };
-  }, [bpm, numerator, denominator, scaleMode]);
+  }, [bpm, numerator, denominator, scaleMode, problem]);
 
   return <BeatsAndBarsContext value={value}>{children}</BeatsAndBarsContext>;
 }

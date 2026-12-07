@@ -1,0 +1,158 @@
+import { describe, it, expect } from 'vitest';
+import { isValidTempo, meterProblem, meterEntriesProblem } from '../utils/tempoMeterRules';
+
+describe('isValidTempo', () => {
+  it('accepts a finite number above 0', () => {
+    for (const bpm of [120, 0.5, 300.25, 1e-3]) expect(isValidTempo(bpm)).toBe(true);
+  });
+
+  it('refuses 0, negatives, non-finite numbers and non-numbers', () => {
+    for (const bpm of [0, -0, -120, NaN, Infinity, -Infinity, '120', null, undefined, {}]) {
+      expect(isValidTempo(bpm)).toBe(false);
+    }
+  });
+});
+
+describe('meterProblem', () => {
+  it('accepts whole numerators 1-32 over powers of 2 up to 32', () => {
+    for (const [n, d] of [
+      [4, 4],
+      [1, 1],
+      [32, 32],
+      [7, 8],
+      [6, 8],
+      [5, 16],
+      [3, 2],
+    ]) {
+      expect(meterProblem(n, d, 960)).toBeNull();
+    }
+  });
+
+  it('refuses a numerator that is not a whole number from 1 to 32', () => {
+    for (const n of [0, -1, 1.5, 33, NaN, Infinity, '4', null, undefined]) {
+      expect(meterProblem(n, 4, 960)).toMatch(/numerator must be a whole number from 1 to 32/);
+    }
+  });
+
+  it('refuses a denominator that is not a power of 2 from 1 to 32', () => {
+    for (const d of [0, -4, 3, 6, 12, 64, 2.5, NaN, Infinity, '4', null, undefined]) {
+      expect(meterProblem(4, d, 960)).toMatch(/denominator must be a power of 2 from 1 to 32/);
+    }
+  });
+
+  it('refuses a meter whose beat is not a whole number of ticks at the ppqn', () => {
+    // ppqn 4: a 32nd note is 4 * 4 / 32 = 0.5 ticks.
+    expect(meterProblem(4, 32, 4)).toMatch(/ppqn 4 .* denominator 32/);
+    expect(meterProblem(4, 16, 4)).toBeNull();
+    expect(meterProblem(4, 4, 1)).toBeNull();
+    expect(meterProblem(4, 8, 1)).toMatch(/ppqn 1/);
+  });
+
+  it('names the value it refuses', () => {
+    expect(meterProblem(1.5, 4, 960)).toContain('1.5');
+    expect(meterProblem(4, 6, 960)).toContain('6');
+  });
+});
+
+describe('meterEntriesProblem', () => {
+  const ppqn = 960;
+  const bar44 = 4 * ppqn;
+  const bar78 = 7 * (ppqn / 2);
+
+  it('accepts a list that starts at tick 0, increases, and changes only on bar lines', () => {
+    expect(meterEntriesProblem([{ tick: 0, numerator: 4, denominator: 4 }], ppqn)).toBeNull();
+    expect(
+      meterEntriesProblem(
+        [
+          { tick: 0, numerator: 4, denominator: 4 },
+          { tick: 2 * bar44, numerator: 7, denominator: 8 },
+          { tick: 2 * bar44 + 3 * bar78, numerator: 3, denominator: 4 },
+        ],
+        ppqn
+      )
+    ).toBeNull();
+  });
+
+  it('refuses a value that is not a non-empty array', () => {
+    for (const value of [[], null, undefined, 'x', {}, 4]) {
+      expect(meterEntriesProblem(value, ppqn)).toMatch(/at least one entry/);
+    }
+  });
+
+  it('refuses an entry that is not an object', () => {
+    expect(meterEntriesProblem([null], ppqn)).toMatch(/entry 0 is not/);
+    expect(meterEntriesProblem([{ tick: 0, numerator: 4, denominator: 4 }, 'x'], ppqn)).toMatch(
+      /entry 1 is not/
+    );
+  });
+
+  it('refuses a list whose first entry is not at tick 0', () => {
+    expect(meterEntriesProblem([{ tick: bar44, numerator: 4, denominator: 4 }], ppqn)).toMatch(
+      /first entry must be at tick 0/
+    );
+  });
+
+  it('refuses an entry whose meter fails the meter rule, naming it', () => {
+    const problem = meterEntriesProblem(
+      [
+        { tick: 0, numerator: 4, denominator: 4 },
+        { tick: bar44, numerator: 4, denominator: 0 },
+      ],
+      ppqn
+    );
+    expect(problem).toMatch(/entry 1/);
+    expect(problem).toMatch(/denominator/);
+  });
+
+  it('refuses ticks that do not strictly increase', () => {
+    const sameTick = [
+      { tick: 0, numerator: 4, denominator: 4 },
+      { tick: bar44, numerator: 3, denominator: 4 },
+      { tick: bar44, numerator: 5, denominator: 4 },
+    ];
+    expect(meterEntriesProblem(sameTick, ppqn)).toMatch(/entry 2 .* after entry 1/);
+    const unsorted = [
+      { tick: 0, numerator: 4, denominator: 4 },
+      { tick: 2 * bar44, numerator: 3, denominator: 4 },
+      { tick: bar44, numerator: 5, denominator: 4 },
+    ];
+    expect(meterEntriesProblem(unsorted, ppqn)).toMatch(/entry 2 .* after entry 1/);
+  });
+
+  it('refuses a tick that is not a finite number', () => {
+    for (const tick of [NaN, Infinity, '3840', undefined]) {
+      expect(
+        meterEntriesProblem(
+          [
+            { tick: 0, numerator: 4, denominator: 4 },
+            { tick, numerator: 3, denominator: 4 },
+          ],
+          ppqn
+        )
+      ).toMatch(/entry 1/);
+    }
+  });
+
+  it('refuses an entry that is not on a bar line of the meter before it', () => {
+    const problem = meterEntriesProblem(
+      [
+        { tick: 0, numerator: 4, denominator: 4 },
+        { tick: bar44 + ppqn, numerator: 3, denominator: 4 },
+      ],
+      ppqn
+    );
+    expect(problem).toMatch(/entry 1 .* not on a bar line/);
+    expect(problem).toContain(String(bar44 + ppqn));
+  });
+
+  it('judges bar lines at the ppqn it is given', () => {
+    // 3840 is one bar of 4/4 at 960 PPQN and two at 480; at 1000 a bar is 4000 ticks.
+    const entries = [
+      { tick: 0, numerator: 4, denominator: 4 },
+      { tick: 3840, numerator: 7, denominator: 8 },
+    ];
+    expect(meterEntriesProblem(entries, 960)).toBeNull();
+    expect(meterEntriesProblem(entries, 480)).toBeNull();
+    expect(meterEntriesProblem(entries, 1000)).toMatch(/not on a bar line/);
+  });
+});

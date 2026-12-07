@@ -158,6 +158,7 @@ describe('beats snap', () => {
     timeSignature: [4, 4],
     ticksPerBeat: 192,
     ticksPerBar: 768,
+    hasTempo: true,
   });
 
   it('snaps moves and trims to the beat or bar line', () => {
@@ -220,7 +221,13 @@ describe('an app snap function', () => {
   });
 
   it('replaces the beats snap too', () => {
-    beatsContext = { scaleMode: 'beats', bpm: 120, timeSignature: [4, 4], ticksPerBeat: 192 };
+    beatsContext = {
+      scaleMode: 'beats',
+      bpm: 120,
+      timeSignature: [4, 4],
+      ticksPerBeat: 192,
+      hasTempo: true,
+    };
     const { modifierSnap, trimSnap } = mount(1024, custom);
     expect(modifierSnap).toBe(custom);
     expect(trimSnap).toBe(custom);
