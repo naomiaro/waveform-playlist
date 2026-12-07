@@ -528,10 +528,18 @@ describe('fetchWamLibrary — manifest errors', () => {
     );
   });
 
-  it('rejects with the HTTP status when the manifest request fails', async () => {
+  it('rejects with the HTTP status when the manifest request fails, in the words of the default fetch', async () => {
     const fetchFn = makeFetchFn(null, { ok: false, status: 404, statusText: 'Not Found' });
 
-    await expect(fetchWamLibrary(MANIFEST_URL, { fetchFn })).rejects.toThrow(/HTTP 404/);
+    await expect(fetchWamLibrary(MANIFEST_URL, { fetchFn })).rejects.toThrow(
+      '[waveform-playlist] fetchWamLibrary: Failed to fetch ' + MANIFEST_URL + ': 404 Not Found'
+    );
+  });
+
+  it('an empty status text (HTTP/2) leaves the status alone, with no trailing space', async () => {
+    const fetchFn = makeFetchFn(null, { ok: false, status: 404, statusText: '' });
+
+    await expect(fetchWamLibrary(MANIFEST_URL, { fetchFn })).rejects.toThrow(new RegExp(': 404$'));
   });
 
   it('rejects with a clear error when the manifest is not valid JSON', async () => {
@@ -571,6 +579,66 @@ describe('fetchWamLibrary — manifest errors', () => {
     );
   });
 });
+
+describe('fetchWamLibrary — messages name the manifest without its secrets', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const SECRET_URL = 'https://alice:pw@plugins.example.com/library.json?token=SECRET#frag';
+  const LABEL = 'https://plugins.example.com/library.json';
+
+  const fetchWith = (response: ReturnType<typeof makeResponse>) => vi.fn(async () => response);
+
+  it.each([
+    [
+      'a fetchFn that throws',
+      () => ({ fetchFn: vi.fn(async () => Promise.reject(new Error('down'))) }),
+    ],
+    [
+      'a fetchFn whose response is not ok',
+      () => ({ fetchFn: makeFetchFn(null, { ok: false, status: 500 }) }),
+    ],
+    [
+      'a body that is not JSON',
+      () => ({
+        fetchFn: fetchWith({
+          ...makeResponse(null),
+          json: () => Promise.reject(new SyntaxError('Unexpected token')),
+        }),
+      }),
+    ],
+    ['an unrecognized shape', () => ({ fetchFn: makeFetchFn({ nope: 1 }) })],
+    ['no valid entries', () => ({ fetchFn: makeFetchFn([{ url: 'x.js' }]) })],
+  ])('%s', async (_name, options) => {
+    const error = (await fetchWamLibrary(SECRET_URL, options()).catch((e: Error) => e)) as Error;
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).toContain(LABEL);
+    expect(error.message).not.toMatch(/alice|pw@|SECRET|frag/);
+  });
+
+  it.each([
+    [
+      'a response that is not ok',
+      async () => new Response('', { status: 404, statusText: 'Not Found' }),
+      ': 404 Not Found',
+    ],
+    ['a network failure', async () => Promise.reject(new TypeError('Failed to fetch')), ''],
+  ])('the default fetch, for %s, names it once', async (_name, answer, status) => {
+    vi.stubGlobal('fetch', vi.fn(answer));
+    await expect(fetchWamLibrary(SECRET_URL)).rejects.toThrow(
+      new RegExp(
+        '^' +
+          escapeRegExp('[waveform-playlist] fetchWamLibrary: Failed to fetch ' + LABEL + status) +
+          '$'
+      )
+    );
+  });
+});
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 /** A global fetch that never answers; it rejects with its signal's reason when aborted, as fetch does. */
 function stubHangingFetch(): AbortSignal[] {
@@ -688,6 +756,58 @@ describe('fetchWamLibrary — a fetchFn of the app', () => {
       fetchWamLibrary(MANIFEST_URL, { fetchFn, signal: controller.signal })
     ).rejects.toBe(reason);
   });
+
+  it('an abort while its response reads the body rejects with the reason, not "not valid JSON"', async () => {
+    const controller = new AbortController();
+    const reason = new DOMException('stop', 'AbortError');
+    const fetchFn = vi.fn(async () => ({
+      ...makeResponse(null),
+      json: () => {
+        controller.abort(reason);
+        return Promise.reject(new DOMException('This operation was aborted', 'AbortError'));
+      },
+    }));
+    await expect(
+      fetchWamLibrary(MANIFEST_URL, { fetchFn, signal: controller.signal })
+    ).rejects.toBe(reason);
+  });
+
+  it("a TimeoutError from its response's json() is passed on unwrapped", async () => {
+    const stall = Object.assign(new Error('slow body'), { name: 'TimeoutError' });
+    const fetchFn = vi.fn(async () => ({
+      ...makeResponse(null),
+      json: () => Promise.reject(stall),
+    }));
+    await expect(fetchWamLibrary(MANIFEST_URL, { fetchFn })).rejects.toBe(stall);
+  });
+
+  it('is not called for a signal that is already aborted', async () => {
+    const controller = new AbortController();
+    const reason = new Error('gone');
+    controller.abort(reason);
+    const fetchFn = makeFetchFn([]);
+    await expect(
+      fetchWamLibrary(MANIFEST_URL, { fetchFn, signal: controller.signal })
+    ).rejects.toBe(reason);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['0', 0, RangeError],
+    ['NaN', NaN, TypeError],
+    ['a string', '5' as unknown as number, TypeError],
+  ] as Array<[string, number, ErrorConstructor]>)(
+    'a stallTimeout of %s throws, also with a fetchFn of the app, before fetching',
+    async (_name, stallTimeout, type) => {
+      const fetchFn = makeFetchFn([]);
+      const error = await fetchWamLibrary(MANIFEST_URL, { fetchFn, stallTimeout }).catch(
+        (e: unknown) => e
+      );
+      expect(error).toBeInstanceOf(type);
+      expect((error as Error).message).toMatch(/stallTimeout/);
+      expect(fetchFn).not.toHaveBeenCalled();
+    }
+  );
 
   it('a TimeoutError it rejects with is passed on unwrapped', async () => {
     const stall = Object.assign(new Error('slow'), { name: 'TimeoutError' });

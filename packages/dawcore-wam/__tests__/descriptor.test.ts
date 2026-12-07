@@ -341,6 +341,56 @@ describe('fetchWamDescriptor — default fetch', () => {
     await expect(pending).rejects.toBe(reason);
   });
 
+  it('an abort while the response of a fetchFn reads the body rejects with the reason, not null', async () => {
+    const controller = new AbortController();
+    const reason = new DOMException('stop', 'AbortError');
+    const fetchFn = vi.fn(async () => ({
+      ...makeResponse({}),
+      json: () => {
+        controller.abort(reason);
+        return Promise.reject(new DOMException('This operation was aborted', 'AbortError'));
+      },
+    }));
+    await expect(
+      fetchWamDescriptor('https://plugins.example.com/effect/index.js', {
+        fetchFn,
+        signal: controller.signal,
+      })
+    ).rejects.toBe(reason);
+  });
+
+  it('a fetchFn that ignores the signal and answers after the abort still gives the abort', async () => {
+    const controller = new AbortController();
+    const reason = new Error('gone');
+    const fetchFn = vi.fn(async () => {
+      controller.abort(reason);
+      return makeResponse({ hasAudioInput: true });
+    });
+    await expect(
+      fetchWamDescriptor('https://plugins.example.com/effect/index.js', {
+        fetchFn,
+        signal: controller.signal,
+      })
+    ).rejects.toBe(reason);
+  });
+
+  it.each([
+    ['0', 0, RangeError],
+    ['NaN', NaN, TypeError],
+    ['a string', '5' as unknown as number, TypeError],
+  ] as Array<[string, number, ErrorConstructor]>)(
+    'a stallTimeout of %s throws before fetching, not null',
+    async (_name, stallTimeout, type) => {
+      const fetchFn = makeFetchFn({});
+      const error = await fetchWamDescriptor('https://plugins.example.com/effect/index.js', {
+        fetchFn,
+        stallTimeout,
+      }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(type);
+      expect(fetchFn).not.toHaveBeenCalled();
+    }
+  );
+
   it('a fetchFn of the app receives the signal', async () => {
     const controller = new AbortController();
     const fetchFn = vi.fn(async (_url: string, _init?: { signal?: AbortSignal }) => makeResponse({}));

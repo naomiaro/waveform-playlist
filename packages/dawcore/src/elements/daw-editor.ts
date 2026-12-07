@@ -40,6 +40,7 @@ import {
   isDecidedPanLaw,
   isLoadingClip,
   isSnapTo,
+  sourceLabel,
   trackKind,
   endlessTimelineEnd,
 } from '@waveform-playlist/core';
@@ -3183,7 +3184,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
           ' Hz do not match AudioContext at ' +
           contextRate +
           ' Hz — ignoring ' +
-          peaksSrc +
+          sourceLabel(peaksSrc) +
           ', generating from audio'
       );
       return null;
@@ -3191,7 +3192,7 @@ export class DawEditorElement extends LitElement implements MidiLoaderHost, Trac
       if (isAbortError(err)) return null; // a swap: nothing failed
       console.warn(
         '[dawcore] Failed to load peaks from ' +
-          peaksSrc +
+          sourceLabel(peaksSrc) +
           ': ' +
           String(err) +
           ' — falling back to AudioBuffer generation'

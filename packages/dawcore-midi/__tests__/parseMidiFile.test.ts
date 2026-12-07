@@ -407,6 +407,24 @@ describe('parseMidiUrl', () => {
     ).rejects.toThrowError(/^Failed to fetch https:\/\/example\.com\/missing\.mid: 404$/);
   });
 
+  it.each([
+    ['a signal as the third argument (the old shape)', (s: AbortSignal) => [{}, s]],
+    ['a signal as the second argument', (s: AbortSignal) => [s]],
+  ])(
+    '%s rejects with a TypeError that names the new shape, before fetching',
+    async (_name, args) => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+      const call = parseMidiUrl as unknown as (url: string, ...rest: unknown[]) => Promise<unknown>;
+      const error = await call('/song.mid', ...args(new AbortController().signal)).catch(
+        (e: unknown) => e
+      );
+      expect(error).toBeInstanceOf(TypeError);
+      expect((error as Error).message).toMatch(/parseMidiUrl\(url, \{ signal \}\)/);
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  );
+
   it('propagates fetch abort rejections unchanged', async () => {
     const abortError = new DOMException('The operation was aborted.', 'AbortError');
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(abortError));

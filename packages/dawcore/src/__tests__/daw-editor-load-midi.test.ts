@@ -127,6 +127,23 @@ describe('<daw-editor>.loadMidi', () => {
     await expect(editor.loadMidi('/midi/s.mid')).rejects.toBe(stall);
   });
 
+  it.each([
+    ['-1', -1, RangeError],
+    ['NaN', NaN, TypeError],
+  ] as Array<[string, number, ErrorConstructor]>)(
+    'a stallTimeout of %s rejects for a File as for a URL, before reading or fetching',
+    async (_name, stallTimeout, errorClass) => {
+      const file = { arrayBuffer: vi.fn(async () => new ArrayBuffer(8)) } as unknown as File;
+      for (const source of ['/midi/a.mid', file]) {
+        const error = await editor.loadMidi(source, { stallTimeout }).catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(errorClass);
+        expect((error as Error).message).toMatch(/stallTimeout/);
+      }
+      expect(file.arrayBuffer).not.toHaveBeenCalled();
+      expect(mockParseMidiUrl).not.toHaveBeenCalled();
+    }
+  );
+
   it('parses a File source via parseMidiFile', async () => {
     const buf = new ArrayBuffer(8);
     const file = {

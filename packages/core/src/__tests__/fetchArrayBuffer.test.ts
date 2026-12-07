@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fetchArrayBuffer } from '../fetchArrayBuffer';
-import { followSignal } from '../timeLimits';
+import { followSignal, isTimeLimit } from '../timeLimits';
 
 /** A fetch the test answers by hand. It rejects with the signal's reason when aborted, as fetch does. */
 function heldFetch() {
@@ -21,7 +21,7 @@ function heldFetch() {
 }
 
 /** A real Response over a stream the test feeds chunk by chunk. */
-function streamedResponse() {
+function streamedResponse(init: ResponseInit = { status: 200 }) {
   let controller!: ReadableStreamDefaultController<Uint8Array>;
   const cancelled = vi.fn();
   const body = new ReadableStream<Uint8Array>({
@@ -31,7 +31,7 @@ function streamedResponse() {
     cancel: cancelled,
   });
   return {
-    response: new Response(body, { status: 200 }),
+    response: new Response(body, init),
     push: (...bytes: number[]) => controller.enqueue(new Uint8Array(bytes)),
     close: () => controller.close(),
     cancelled,
@@ -313,6 +313,51 @@ describe('fetchArrayBuffer: a download that stops arriving', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('cancels the body of a response that is not ok', async () => {
+    const calls = heldFetch();
+    const seen = watch(load('a.mp3', {}));
+    const stream = streamedResponse({ status: 503, statusText: 'Service Unavailable' });
+    calls[0].respond(stream.response);
+    await advance(0);
+    expect(seen.error).toMatchObject({ message: 'Failed to fetch a.mp3: 503 Service Unavailable' });
+    expect(stream.cancelled).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops following the caller's signal once the fetch is done", async () => {
+    const calls = heldFetch();
+    const controller = new AbortController();
+    const seen = watch(load('a.mp3', { signal: controller.signal }));
+    const stream = streamedResponse();
+    calls[0].respond(stream.response);
+    stream.push(1);
+    stream.close();
+    await advance(0);
+    expect(seen.state).toBe('resolved');
+    // A long-lived signal (one per playback, for example) is aborted later:
+    // the finished fetch no longer listens to it.
+    controller.abort();
+    expect(calls[0].signal.aborted).toBe(false);
+  });
+
+  it('a response without a body stream that is read after an abort still rejects with the abort', async () => {
+    const calls = heldFetch();
+    const controller = new AbortController();
+    const seen = watch(load('a.mp3', { signal: controller.signal }));
+    let read!: (bytes: ArrayBuffer) => void;
+    calls[0].respond({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      body: null,
+      arrayBuffer: () => new Promise<ArrayBuffer>((resolve) => (read = resolve)),
+    });
+    await advance(0);
+    controller.abort();
+    read(new ArrayBuffer(4));
+    await advance(0);
+    expect(seen.error).toMatchObject({ name: 'AbortError' });
+  });
+
   it.each([
     ['0', 0, RangeError, /stallTimeout must be > 0, got 0/],
     ['a negative number', -1, RangeError, /stallTimeout must be > 0, got -1/],
@@ -330,6 +375,20 @@ describe('fetchArrayBuffer: a download that stops arriving', () => {
       expect(calls).toHaveLength(0);
     }
   );
+});
+
+describe('isTimeLimit', () => {
+  it('is false for Infinity and for a time no timer holds, true up to the longest delay', () => {
+    expect(isTimeLimit(Infinity)).toBe(false);
+    expect(isTimeLimit(2 ** 31)).toBe(false);
+    expect(isTimeLimit(2 ** 31 - 1)).toBe(true);
+    expect(isTimeLimit(30_000)).toBe(true);
+  });
+
+  it('does not check the value: 0 and negatives answer true (assertTimeLimit runs first)', () => {
+    expect(isTimeLimit(0)).toBe(true);
+    expect(isTimeLimit(-1)).toBe(true);
+  });
 });
 
 describe('followSignal', () => {

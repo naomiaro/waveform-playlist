@@ -246,9 +246,17 @@ export class SoundFontCache {
    * not ok rejects with `Failed to fetch <url>: <status>`, a file that does
    * not parse with `Failed to parse SoundFont <url>: …`; messages name the
    * URL without its query string, fragment or credentials. A failed load
-   * keeps the font loaded before.
+   * keeps the font loaded before. A signal passed as the second argument
+   * (the old `load(url, signal)`) rejects with a `TypeError`.
    */
   async load(url: string, options: FetchArrayBufferOptions = {}): Promise<void> {
+    // A plain-JS caller of the old load(url, signal) would otherwise lose its signal silently.
+    if (options instanceof AbortSignal) {
+      throw new TypeError(
+        '[waveform-playlist] SoundFontCache.load takes the signal in its options: ' +
+          'load(url, { signal }), not load(url, signal)'
+      );
+    }
     const arrayBuffer = await fetchArrayBuffer(url, options);
     try {
       this.sf2 = new SoundFont2(new Uint8Array(arrayBuffer));

@@ -711,6 +711,43 @@ describe('Phase 3 refactor: _resolvePeaks + .dat preview', () => {
     editor.remove();
   });
 
+  it.each([
+    [
+      'a fetch that fails',
+      () => vi.fn().mockRejectedValue(new Error('404 not found')),
+      'Failed to load peaks',
+    ],
+    [
+      'a sample-rate mismatch',
+      () => vi.fn().mockResolvedValue(makeWaveformData(44100)),
+      'Pre-computed peaks',
+    ],
+  ])(
+    'the warning for %s names the peaks without their secrets',
+    async (_name, fetchPeaks, words) => {
+      const { editor } = await setupLoadingEditor();
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const peaksSrc = 'https://alice:pw@x.test/a.dat?token=SECRET#frag';
+      editor._fetchPeaks = fetchPeaks();
+      try {
+        await editor.addTrack({ name: 'T', clips: [{ src: '/a.opus', peaksSrc }] });
+        await settle(editor);
+        expect(editor._fetchPeaks).toHaveBeenCalledWith(peaksSrc);
+        const warns = warnSpy.mock.calls
+          .map((args) => String(args[0]))
+          .filter((m) => m.includes(words));
+        expect(warns.length).toBeGreaterThanOrEqual(1);
+        for (const warning of warns) {
+          expect(warning).toContain('https://x.test/a.dat');
+          expect(warning).not.toMatch(/alice|pw@|SECRET|frag/);
+        }
+      } finally {
+        warnSpy.mockRestore();
+        editor.remove();
+      }
+    }
+  );
+
   it('a .dat preview whose fetch stalls warns, falls back, and is fetched again next time (#1074)', async () => {
     const { editor, pipeline } = await setupLoadingEditor();
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});

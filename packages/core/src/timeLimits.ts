@@ -18,6 +18,8 @@ const MAX_TIMER_DELAY = 2 ** 31 - 1;
 /**
  * Whether a number of milliseconds is a limit a timer can enforce. False for
  * `Infinity` and for a time no timer can hold (about 24.8 days): no limit.
+ * It does not check the value (it answers true for 0 and for a negative
+ * number): call it after `assertTimeLimit`.
  */
 export function isTimeLimit(milliseconds: number): boolean {
   return milliseconds <= MAX_TIMER_DELAY;

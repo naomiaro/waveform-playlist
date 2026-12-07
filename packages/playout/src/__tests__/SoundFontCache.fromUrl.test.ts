@@ -140,6 +140,21 @@ describe('SoundFontCache.fromUrl', () => {
     expect(seen[0].aborted).toBe(true);
   });
 
+  it('load(url, signal), the old shape, rejects with a TypeError that names the new one', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const load = new SoundFontCache().load as unknown as (
+      url: string,
+      signal: AbortSignal
+    ) => Promise<void>;
+    const error = await load
+      .call(new SoundFontCache(), '/a.sf2', new AbortController().signal)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(TypeError);
+    expect((error as Error).message).toMatch(/load\(url, \{ signal \}\)/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('passes a provided context through to the constructor', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okResponse()));
     const ctx = { sampleRate: 48000 } as unknown as BaseAudioContext;

@@ -255,6 +255,28 @@ describe('loadMidiTracks', () => {
       expect(read).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['0', 0, RangeError],
+      ['NaN', NaN, TypeError],
+      ["'5'", '5', TypeError],
+    ] as Array<[string, unknown, ErrorConstructor]>)(
+      'stallTimeout: %s, for a URL and for a Blob',
+      async (_label, stallTimeout, errorClass) => {
+        const fetchMock = vi.fn(async (_url: string) => new Response(twoTrackBytes()));
+        vi.stubGlobal('fetch', fetchMock);
+        const blob = midiBlob();
+        const read = vi.spyOn(blob, 'arrayBuffer');
+        const options = { stallTimeout } as never;
+        for (const src of ['/song.mid', blob]) {
+          const error: unknown = await loadMidiTracks(src, options).catch((e) => e);
+          expect(error).toBeInstanceOf(errorClass);
+          expect((error as Error).message).toMatch(/stallTimeout/);
+        }
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(read).not.toHaveBeenCalled();
+      }
+    );
+
     it('a bad number is reported before an aborted signal', async () => {
       const controller = new AbortController();
       controller.abort();

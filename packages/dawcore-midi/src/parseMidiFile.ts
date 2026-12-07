@@ -189,11 +189,23 @@ export interface ParseMidiUrlOptions extends ParseMidiOptions, FetchArrayBufferO
  * a fetch that stalls rejects with an `Error` named `'TimeoutError'`. A
  * response that is not ok rejects with `Failed to fetch <url>: <status>`;
  * messages name the URL without its query string, fragment or credentials.
+ *
+ * The signal goes in the options: a signal passed as the second argument, or
+ * a third argument (the old `parseMidiUrl(url, options, signal)`), rejects
+ * with a `TypeError`.
  */
 export async function parseMidiUrl(
   url: string,
   options: ParseMidiUrlOptions = {}
 ): Promise<ParsedMidi> {
+  // A plain-JS caller of the old shape would otherwise lose its signal silently.
+  // eslint-disable-next-line prefer-rest-params
+  if (options instanceof AbortSignal || arguments.length > 2) {
+    throw new TypeError(
+      '[waveform-playlist] parseMidiUrl takes the signal in its options: ' +
+        'parseMidiUrl(url, { signal }), not a separate argument'
+    );
+  }
   const { signal, stallTimeout, ...parseOptions } = options;
   const buffer = await fetchArrayBuffer(url, { signal, stallTimeout });
   return parseMidiFile(buffer, parseOptions);

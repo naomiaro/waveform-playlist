@@ -1,6 +1,7 @@
 import {
   type ClipTrack,
   type MidiNoteData,
+  assertTimeLimit,
   createClipFromSeconds,
   createTrack,
 } from '@waveform-playlist/core';
@@ -109,6 +110,8 @@ function assertPlacement(options: LoadMidiTracksOptions): void {
     if (start < 0) throw new RangeError(`${PREFIX}start must be >= 0, got ${String(start)}`);
   }
   if (duration != null) assertPositive(duration, 'duration');
+  // Checked for every source, a File or Blob included, as the fetch would.
+  if (options.stallTimeout != null) assertTimeLimit(options.stallTimeout, 'stallTimeout');
 }
 
 /**

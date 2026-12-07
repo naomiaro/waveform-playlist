@@ -13,13 +13,7 @@ import {
   type Peaks,
 } from '@waveform-playlist/core';
 
-/**
- * Options of the loaders below: `signal` aborts the fetch (the call rejects
- * with the signal's `reason`, as `fetch()` does), and `stallTimeout` is how
- * long the fetch may go without receiving data, in milliseconds: no response
- * yet, or no new bytes (default 30000; `Infinity` for no limit). A fetch that
- * stalls rejects with an `Error` named `'TimeoutError'`.
- */
+/** Options of the loaders below: `signal` and `stallTimeout`, as core's `FetchArrayBufferOptions`. */
 export type WaveformDataLoadOptions = FetchArrayBufferOptions;
 
 /**

@@ -1,7 +1,7 @@
 // WamManifestFetch is the package's shared structural fetch boundary
 // (a (url) => Promise of a structural Response view) — same injectable shape
 // as fetchWamLibrary, deliberately reused rather than redefined.
-import { callFetch, defaultFetch, type WamManifestFetch } from './library';
+import { assertStallTimeout, callFetch, defaultFetch, type WamManifestFetch } from './library';
 
 /**
  * Capability flags from a plugin's static `descriptor.json`. Fields present
@@ -37,7 +37,8 @@ export interface FetchWamDescriptorOptions {
    * How long the default fetch may go without receiving data, in
    * milliseconds (default 30000; `Infinity` for no limit). A descriptor that
    * stalls gives `null`, as any descriptor that cannot be read. Not applied
-   * to a `fetchFn` of your own.
+   * to a `fetchFn` of your own. A value that is not a number above 0 throws
+   * (`TypeError`, or `RangeError` for 0 or less).
    */
   stallTimeout?: number;
 }
@@ -56,13 +57,15 @@ export interface FetchWamDescriptorOptions {
  * Authoritative validation still happens at load time in `createWamInstance`.
  *
  * A descriptor whose fetch receives no data for `stallTimeout` (30 seconds
- * by default) gives `null` too. An abort of `signal` rejects with its reason.
+ * by default) gives `null` too. An abort of `signal` rejects with its reason,
+ * also when it lands while the response's `json()` reads the body.
  */
 export async function fetchWamDescriptor(
   pluginUrl: string,
   options: FetchWamDescriptorOptions = {}
 ): Promise<WamDescriptorInfo | null> {
   const { signal } = options;
+  assertStallTimeout(options.stallTimeout);
   signal?.throwIfAborted();
   const fetchFn = options.fetchFn ?? defaultFetch(options.stallTimeout);
 
@@ -93,6 +96,8 @@ export async function fetchWamDescriptor(
   try {
     payload = await response.json();
   } catch {
+    // An abort while the app's fetch reads the body is the abort, not bad JSON.
+    signal?.throwIfAborted();
     return null;
   }
 

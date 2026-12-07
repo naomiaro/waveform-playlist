@@ -10,6 +10,7 @@
 import type { MidiLoadOptions, MidiLoadResult } from '@dawcore/midi';
 import type { EditorCallOptions, TrackConfig } from '../types';
 import type { Arrangement } from '@waveform-playlist/engine';
+import { assertTimeLimit } from '@waveform-playlist/core';
 import { installCommand } from '../utils/install-command';
 import { reasonOf } from './abort';
 
@@ -65,6 +66,8 @@ export async function loadMidiImpl(
         ')'
     );
   }
+  // Checked for a File too, as for a URL (whose fetch would check it).
+  if (options.stallTimeout != null) assertTimeLimit(options.stallTimeout, 'stallTimeout');
 
   // (1) Dynamic-import the optional peer dep. Log the original error so
   // debugging isn't blocked when the failure is something other than

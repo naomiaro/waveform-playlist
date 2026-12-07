@@ -160,6 +160,8 @@ export async function fetchArrayBuffer(
       const status = response.statusText
         ? `${response.status} ${response.statusText}`
         : String(response.status);
+      // The body is not read: end it, so the connection is not held for it.
+      response.body?.cancel().catch(() => {});
       throw new Error(`Failed to fetch ${label}: ${status}`);
     }
     if (response.body) return await readBody(response.body, watch);
