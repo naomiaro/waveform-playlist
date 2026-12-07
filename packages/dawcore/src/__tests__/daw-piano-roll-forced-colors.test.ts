@@ -2,6 +2,7 @@
 // keeps its own colours, and a note faded by velocity (alpha 0.3 for the
 // softest) would fall under 3:1 against the forced page colour.
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
+import type { DawPianoRollElement } from '../elements/daw-piano-roll';
 import type { MidiNoteData } from '@waveform-playlist/core';
 import { forcedColors, restoreMatchMedia } from './helpers/forced-colors';
 
@@ -27,7 +28,9 @@ function recordingCtx() {
     fill: () =>
       fills.push({ fillStyle: ctx.fillStyle as string, globalAlpha: ctx.globalAlpha as number }),
   };
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as any);
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+    ctx as unknown as CanvasRenderingContext2D
+  );
   return fills;
 }
 
@@ -40,10 +43,10 @@ beforeAll(async () => {
   await import('../elements/daw-piano-roll');
 });
 
-let el: any = null;
+let el: DawPianoRollElement | null = null;
 
 async function mountRoll(selected = false) {
-  el = document.createElement('daw-piano-roll');
+  el = document.createElement('daw-piano-roll') as DawPianoRollElement;
   el.style.setProperty('--daw-piano-roll-note-color', '#2a7070');
   el.style.setProperty('--daw-piano-roll-selected-note-color', '#3d9e9e');
   Object.assign(el, { length: 100, samplesPerPixel: 480, sampleRate: 48000, selected });

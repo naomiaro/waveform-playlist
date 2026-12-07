@@ -2,6 +2,7 @@
 // `--daw-wave-color` (2.57:1 on the forced white). In forced colours they are
 // drawn in CanvasText, solid, and redrawn when forced colours turn on or off.
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
+import type { DawWaveformElement } from '../elements/daw-waveform';
 import { forcedColors, restoreMatchMedia } from './helpers/forced-colors';
 
 let rafCallbacks: Array<(time: number) => void>;
@@ -40,17 +41,21 @@ let el: HTMLElement | null = null;
 const PEAKS = new Int16Array([-16384, 16384, -16384, 16384, -16384, 16384, -16384, 16384]);
 
 /** A waveform with bars, drawn, its canvas drawing into `ctx`. */
-async function mountWaveform(setup: (el: any) => void, ctx: Record<string, unknown>) {
-  el = document.createElement('daw-waveform');
-  el.style.setProperty('--daw-wave-color', '#c49a6c');
-  setup(el);
-  document.body.appendChild(el);
-  await (el as any).updateComplete;
-  const canvas = el.shadowRoot!.querySelector('canvas')!;
-  vi.spyOn(canvas, 'getContext').mockReturnValue(ctx as any);
-  (el as any).peaks = PEAKS;
+async function mountWaveform(
+  setup: (el: DawWaveformElement) => void,
+  ctx: Record<string, unknown>
+): Promise<DawWaveformElement> {
+  const wf = document.createElement('daw-waveform') as DawWaveformElement;
+  el = wf;
+  wf.style.setProperty('--daw-wave-color', '#c49a6c');
+  setup(wf);
+  document.body.appendChild(wf);
+  await wf.updateComplete;
+  const canvas = wf.shadowRoot!.querySelector('canvas')!;
+  vi.spyOn(canvas, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+  wf.peaks = PEAKS;
   flushRaf();
-  return el as any;
+  return wf;
 }
 
 beforeEach(() => {
