@@ -118,6 +118,19 @@ describe('an editor edit out of range is refused, not thrown (#1141)', () => {
     expect(() => createAnnotationStore([sec('a', NaN, 1)])).toThrow(/needs numeric start and end/);
   });
 
+  it('a tick that is not a finite number is left to the shape check too', () => {
+    for (const bad of [-Infinity, NaN, Infinity, '-5']) {
+      const startBad = { ...tick('a', 0, 960), startTick: bad as number };
+      const endBad = { ...tick('a', 0, 960), endTick: bad as number };
+      expect(annotationEntryProblem([], startBad)?.rule).not.toBe('outOfRange');
+      expect(annotationEntryProblem([], endBad)?.rule).not.toBe('outOfRange');
+      expect(() => createAnnotationStore([startBad])).toThrow(
+        /startTick or endTick that is not a number/
+      );
+    }
+    expect(annotationEntryProblem([], tick('a', -1, 960))).toMatchObject({ field: 'startTick' });
+  });
+
   it('annotationEntryProblem reports it before endsBeforeStart and before mixed', () => {
     // Ends before it starts too.
     expect(annotationEntryProblem([], sec('a', 5, -1))).toEqual({

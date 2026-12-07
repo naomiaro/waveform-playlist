@@ -79,18 +79,23 @@ function secondsOutOfRange(value: unknown): boolean {
   return Number.isFinite(value) && !isAnnotationTime(value);
 }
 
+/** A finite tick below 0. */
+function tickOutOfRange(value: unknown): boolean {
+  return Number.isFinite(value) && (value as number) < 0;
+}
+
 /**
  * The first time of `a` out of range: seconds by `isAnnotationTime`, a given
  * tick below 0. A value that is not a finite number (`NaN`, an infinity, a
  * string) is not judged here: the store's shape check refuses it with its own
- * `TypeError`, and `annotationEntryProblem` leaves it to its caller's shape
- * check.
+ * `TypeError`, and this rule leaves it to its caller's shape check (an older
+ * rule, such as `endsBeforeStart`, may still report it).
  */
 function outOfRange(a: Edges): AnnotationTimeField | null {
   if (secondsOutOfRange(a.start)) return 'start';
   if (secondsOutOfRange(a.end)) return 'end';
-  if (a.startTick != null && a.startTick < 0) return 'startTick';
-  if (a.endTick != null && a.endTick < 0) return 'endTick';
+  if (tickOutOfRange(a.startTick)) return 'startTick';
+  if (tickOutOfRange(a.endTick)) return 'endTick';
   return null;
 }
 
