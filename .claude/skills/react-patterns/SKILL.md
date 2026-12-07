@@ -45,6 +45,7 @@ The conventions (React 19, `use()`, one source per option, boolean props) are in
 - **Count the component layers a design adds before promising render counts.** A part that is a wrapper around the component that draws adds a component to every whole-view render; fold the wrapper into that component. Say "+N on whole-view renders" in the design.
 - **A render of a view root alone is about 15 components, not 1** (the root, `WaveformFrame` and its styled elements). Count the frame under the root before quoting a cost such as "the root renders once more on a selection".
 - **Module state that two copies of a package must share goes on `globalThis` under a versioned `Symbol.for` key** (core's effect registry). `browser` pins core exactly, so an app whose own core version differs installs two copies; a module-level `Map` in each is two registries. Test it with `vi.resetModules()` and a second `import()`.
+- **`useSyncExternalStore`'s `getServerSnapshot` also runs in the browser, during hydration.** It must return what the server rendered and must not read `window`, `document` or `matchMedia` (ui-components' `useForcedColors` answers `false`, `useRootFontSize` 16 px): React re-renders with `getSnapshot` right after hydration. A server snapshot that reads the page makes the hydrating render differ from the server's HTML.
 
 ## Odds
 

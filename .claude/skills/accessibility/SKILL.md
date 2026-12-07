@@ -100,6 +100,13 @@ The table has one row per line below. A line that does not apply says why.
   (`{ tag: ['@react', '@accessibility'] }`); `accessibility` already lists
   every React route, because the axe spec opens them all (skill
   `e2e-playwright`).
+- **A canvas is not changed by forced colours:** it keeps the author's
+  colours on the forced background. Draw in system colours (`CanvasText`)
+  while `matchMedia('(forced-colors: active)')` matches, and redraw on its
+  `change` (both rulers do; #1140 tracks the waveforms and `<daw-grid>`). In
+  Chromium a canvas `fillStyle` of `CanvasText` resolves to the forced
+  palette. Measure it by sampling the canvas's pixels under
+  `emulateMedia({ forcedColors: 'active' })`.
 - **chrome-devtools MCP**: the accessibility tree (`take_snapshot`) and
   `lighthouse_audit` (skill `browser-probes`).
 - **Measuring a rendered control** (contrast, ring, size):
