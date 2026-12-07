@@ -11,7 +11,8 @@ import {
   annotationProblemMessage,
   isAnnotationTime,
 } from '../annotations/listRules';
-import { CLIP_TIME_LIMIT_SECONDS } from '../clipTime';
+import { CLIP_TIME_LIMIT_SECONDS, CLIP_TIME_LIMIT_UNITS, clipTimeSeconds } from '../clipTime';
+import { updateAnnotationBoundaries } from '../annotations/boundaries';
 import { formatAnnotationTime } from '../annotations/formatTime';
 import { formatRulerTime } from '../utils/timeRuler';
 import type { AnnotationData } from '../types';
@@ -107,6 +108,31 @@ describe('an editor edit out of range is refused, not thrown (#1141)', () => {
     expect(() => createAnnotationStore([sec('a', NaN, 1)])).toThrow(/needs numeric start and end/);
   });
 
+  it('annotationEntryProblem reports it before endsBeforeStart and before mixed', () => {
+    // Ends before it starts too.
+    expect(annotationEntryProblem([], sec('a', 5, -1))).toEqual({
+      rule: 'outOfRange',
+      annotation: sec('a', 5, -1),
+      field: 'end',
+    });
+    // Of the other kind than the held list too.
+    expect(annotationEntryProblem([sec('a', 0, 1)], tick('b', -1, 960))).toMatchObject({
+      rule: 'outOfRange',
+      field: 'startTick',
+    });
+  });
+
+  it('annotationListProblem judges each annotation in order, the range first for each', () => {
+    // b and c overlap before d is reached: the list's first problem is theirs.
+    expect(
+      annotationListProblem([sec('b', 0, 5), sec('c', 1, 2), sec('d', 6, LIMIT)])
+    ).toMatchObject({ rule: 'overlap' });
+    expect(annotationListProblem([sec('b', 0, 5), sec('d', 6, LIMIT)])).toMatchObject({
+      rule: 'outOfRange',
+      field: 'end',
+    });
+  });
+
   it('annotationEntryProblem and annotationListProblem report it', () => {
     expect(annotationEntryProblem([sec('a', 0, 1)], sec('b', 2, LIMIT))).toMatchObject({
       rule: 'outOfRange',
@@ -121,6 +147,43 @@ describe('an editor edit out of range is refused, not thrown (#1141)', () => {
     ).toBe(
       `annotation "b" has an end of 1e+300; an annotation's times must be from 0 to less than ${LIMIT} seconds (2^22, about 48 days).`
     );
+  });
+});
+
+describe('the boundary edits stop an end at the limit, as clip edits do (#1141)', () => {
+  const LATEST = clipTimeSeconds(CLIP_TIME_LIMIT_UNITS - 1);
+  const moveEnd = (
+    list: AnnotationData[],
+    newTime: number,
+    duration = Infinity,
+    endLimit?: number
+  ) =>
+    updateAnnotationBoundaries(
+      {
+        annotationIndex: 0,
+        newTime,
+        isDraggingStart: false,
+        annotations: list,
+        duration,
+        linkEndpoints: false,
+      },
+      endLimit === undefined ? {} : { endLimit }
+    );
+
+  it('a seconds-based end stops at the last time below the limit, one the store takes', () => {
+    const [moved] = moveEnd([sec('a', LIMIT - 10, LIMIT - 5)], 1e300);
+    expect(moved.end).toBe(LATEST);
+    expect(isAnnotationTime(moved.end)).toBe(true);
+    expect(createAnnotationStore([moved]).getAnnotations()[0].end).toBe(LATEST);
+  });
+
+  it('a shorter duration still stops it first, and a time below the limit is left alone', () => {
+    expect(moveEnd([sec('a', 0, 1)], 1e300, 20)[0].end).toBe(20);
+    expect(moveEnd([sec('a', 0, 1)], LIMIT - 2)[0].end).toBe(LIMIT - 2);
+  });
+
+  it('endLimit: Infinity (a run in ticks) has no limit of its own', () => {
+    expect(moveEnd([sec('a', 0, 1)], 1e12, Infinity, Infinity)[0].end).toBe(1e12);
   });
 });
 

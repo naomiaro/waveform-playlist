@@ -62,7 +62,7 @@ function AnnotatedPlaylist() {
 
 The store still holds the annotations and `useAnnotations()` still returns them.
 
-`start` and `end` must be finite numbers (seconds), no two annotations may have the same `id`, and the list follows the rules in [What a List Must Be](#what-a-list-must-be) (no overlaps, none ending before it starts, one kind). The store checks every list it is given, in every build, and throws a `TypeError` for one that breaks a rule (see [What the store refuses](#what-the-store-refuses)). Convert Aeneas fragments with [`parseAeneas`](#aeneas-format) first.
+`start` and `end` must be finite numbers (seconds), no two annotations may have the same `id`, and the list follows the rules in [What a List Must Be](#what-a-list-must-be) (times from 0 to less than 2^22 seconds, no overlaps, none ending before it starts, one kind). The store checks every list it is given, in every build, and throws a `TypeError` for one that breaks a rule (see [What the store refuses](#what-the-store-refuses)). Convert Aeneas fragments with [`parseAeneas`](#aeneas-format) first.
 
 The store keeps the list in time order: `getAnnotations()` returns it sorted by start (by `startTick` in a tick-based list), whatever order it was given in.
 
@@ -337,7 +337,7 @@ What each option does:
 | Option | On |
 |--------|----|
 | `editable` | The boxes show a handle on each edge, and an edge can be dragged. In the list, the text and the id of a row can be edited in place, and the `actions` buttons are shown. |
-| `linkEndpoints` | See [Linked Endpoints](#linked-endpoints) for the edge drag. The boundary shortcuts read it too, and follow the same rules as a drag (they have no upper limit: the multitrack timeline has no end): with it on, a nudged edge moves the touching edge of the neighbour with it, and stops at a neighbour it does not touch. It is also handed to list actions. |
+| `linkEndpoints` | See [Linked Endpoints](#linked-endpoints) for the edge drag. The boundary shortcuts read it too, and follow the same rules as a drag (the multitrack timeline has no end, so they stop an end only at the last time below 2^22 seconds, the limit of an annotation's times): with it on, a nudged edge moves the touching edge of the neighbour with it, and stops at a neighbour it does not touch. It is also handed to list actions. |
 | `continuousPlay` | A clicked annotation plays from its start and playback runs on. Off: playback ends where the annotation ends. The option is about a play of an annotation only (a click on its box or row, Enter, `playAnnotation`): a play started any other way is never cut at an annotation's end. |
 
 ### The Selected Annotation and the Playing One

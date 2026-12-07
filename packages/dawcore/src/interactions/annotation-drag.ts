@@ -294,6 +294,8 @@ export class AnnotationDragHandler {
       {
         linkThreshold: ANNOTATION_LINK_THRESHOLD_TICKS,
         minDuration: annotationMinDurationTicks(this._host.ppqn),
+        // Ticks have no limit of their own: the store judges their seconds (#1141).
+        endLimit: Infinity,
       }
     );
   }

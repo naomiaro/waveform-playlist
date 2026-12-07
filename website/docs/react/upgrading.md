@@ -623,15 +623,15 @@ An annotation's `start` and `end` are now from 0 to less than 2^22 seconds (4,19
 [waveform-playlist] Invalid annotations: annotation "a" has a start of -1; an annotation's times must be from 0 to less than 4194304 seconds (2^22, about 48 days).
 ```
 
-Before, the store took such a list (a `start` of -1, an `end` of 2^22 or of 1e300, a `startTick` of -5), and the list printed a negative time as `0:00.000`. The built-in edits (an edge drag, the boundary keys) stop a start at 0; an `AnnotationList` action of yours that moves a time out of range is refused with a warning, as one that makes two annotations overlap is. `updateAnnotationsIfValid` and `annotationEntryProblem` return the new problem `{ rule: 'outOfRange', annotation, field }` for such a list, where `field` (type `AnnotationTimeField`) is `'start'`, `'end'`, `'startTick'` or `'endTick'`. A time that is not a finite number is still the store's shape check (`needs numeric start and end`), as before.
+Before, the store took such a list (a `start` of -1, an `end` of 2^22 or of 1e300, a `startTick` of -5), and the list printed a negative time as `0:00.000`. The built-in edits (an edge drag, the boundary keys) stop a start at 0, and now stop an end at the last time below 2^22 s (under the multitrack view a drag and the boundary keys of `<KeyboardShortcuts annotations>` have no other end, and such an edit was refused there with a warning; core's `updateAnnotationBoundaries` takes the limit as a new option, `endLimit`); an `AnnotationList` action of yours that moves a time out of range is refused with a warning, as one that makes two annotations overlap is. `updateAnnotationsIfValid` returns the new problem `{ rule: 'outOfRange', annotation, field }` for such a list, and `annotationEntryProblem` for such an annotation, where `field` (type `AnnotationTimeField`) is `'start'`, `'end'`, `'startTick'` or `'endTick'`. A time that is not a finite number is still the store's shape check (`needs numeric start and end`), as before.
 
 **Find:**
 
 ```bash
-grep -rnE --exclude-dir=node_modules "createAnnotationStore|useCreateAnnotationStore|annotationStore|\.rule\b" .
+grep -rnE --exclude-dir=node_modules "createAnnotationStore|useCreateAnnotationStore|annotationStore|AnnotationProblem|\.rule\b" .
 ```
 
-It finds where your annotations reach a store, and a `switch` or a `Record` over `problem.rule`: TypeScript does not report a `switch` without a `default` that lacks the new value, so look at each.
+It finds where your annotations reach a store, and a `switch` or a `Record` over `problem.rule`. TypeScript reports a `Record<AnnotationProblem['rule'], …>` without the new key, and a `switch` that must return a value in every case; it does not report a `switch` without a `default` that runs only for its effects, so look at each.
 
 **Replace with:** check the times where you load them, with core's `isAnnotationTime`, or with the `firstAnnotationProblem` check of the annotations guide; and give `'outOfRange'` its case:
 
@@ -640,8 +640,13 @@ It finds where your annotations reach a store, and a `switch` or a `Record` over
 store.set(loaded);
 
 // After
-import { isAnnotationTime } from '@waveform-playlist/core';
-store.set(loaded.filter((a) => isAnnotationTime(a.start) && isAnnotationTime(a.end)));
+import { isAnnotationTime, type AnnotationData } from '@waveform-playlist/core';
+const inRange = (a: AnnotationData) =>
+  isAnnotationTime(a.start) &&
+  isAnnotationTime(a.end) &&
+  (a.startTick ?? 0) >= 0 &&
+  (a.endTick ?? 0) >= 0;
+store.set(loaded.filter(inRange));
 ```
 
 ```ts

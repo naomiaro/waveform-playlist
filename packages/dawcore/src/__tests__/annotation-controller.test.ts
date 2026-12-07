@@ -216,9 +216,11 @@ describe('AnnotationController', () => {
     const over = tickEl('over', 4800, 9600);
     track.replaceChildren(ok, over);
     await flush();
+    const overBefore = [over.start, over.end];
     controller.deriveSecondsCaches();
     expect([ok.start, ok.end]).toEqual([1, 2]);
-    expect(over.end).not.toBe(2 ** 22);
+    // Both of its seconds are left as they were, the start too.
+    expect([over.start, over.end]).toEqual(overBefore);
     const messages = warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('tick'));
     expect(messages).toEqual([
       `[dawcore] daw-annotation "over": tick-to-seconds gave ${2 ** 22} — seconds left as they are`,

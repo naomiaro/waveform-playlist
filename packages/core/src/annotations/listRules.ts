@@ -11,8 +11,9 @@
  * - no annotation ends before it starts (a start equal to its end is allowed);
  * - no two overlap (touching is allowed).
  *
- * A tick-based list is judged on its ticks: its seconds are a cache an editor
- * derives from them. A seconds-based list is judged on the clip-time grid, so
+ * Apart from the range, a tick-based list is judged on its ticks: its seconds
+ * are a cache an editor derives from them (they are still held to the range,
+ * as a clip's seconds are). A seconds-based list is judged on the clip-time grid, so
  * annotations an app laid end to end in decimal seconds touch.
  */
 import type { AnnotationData } from '../types/annotations';
@@ -58,8 +59,10 @@ function judgedEdges(a: Edges): readonly [number, number] {
  * True for a time an annotation may have: a finite number of seconds from 0
  * to less than `CLIP_TIME_LIMIT_SECONDS`, judged on the clip-time grid as a
  * clip's times are (a hair below the limit that rounds to it is refused).
+ * A `boolean`, not a type guard: it is false for numbers too, and a guard
+ * would narrow a `number` to `never` where it is false.
  */
-export function isAnnotationTime(seconds: unknown): seconds is number {
+export function isAnnotationTime(seconds: unknown): boolean {
   return (
     typeof seconds === 'number' &&
     Number.isFinite(seconds) &&
@@ -73,14 +76,15 @@ export type AnnotationTimeField = 'start' | 'end' | 'startTick' | 'endTick';
 
 /** A finite number of seconds that `isAnnotationTime` refuses. */
 function secondsOutOfRange(value: unknown): boolean {
-  return typeof value === 'number' && Number.isFinite(value) && !isAnnotationTime(value);
+  return Number.isFinite(value) && !isAnnotationTime(value);
 }
 
 /**
  * The first time of `a` out of range: seconds by `isAnnotationTime`, a given
- * tick below 0. A value that is not a finite number is not judged here: the
- * store's shape check refuses it with its own `TypeError`, as core's
- * `clipTimeOverLimit` leaves such a value to the clip checks.
+ * tick below 0. A value that is not a finite number (`NaN`, an infinity, a
+ * string) is not judged here: the store's shape check refuses it with its own
+ * `TypeError`, and `annotationEntryProblem` leaves it to its caller's shape
+ * check.
  */
 function outOfRange(a: Edges): AnnotationTimeField | null {
   if (secondsOutOfRange(a.start)) return 'start';
@@ -111,8 +115,8 @@ export type AnnotationProblem =
 
 /**
  * The rule `candidate` would break if added to `held` (a list that follows
- * the rules), or null. A time out of range is reported first, and mixed
- * before an overlap: annotations of two kinds are not compared.
+ * the rules), or null. A time out of range is reported first, before
+ * `endsBeforeStart` and `mixed`, and mixed before an overlap: annotations of two kinds are not compared.
  */
 export function annotationEntryProblem(
   held: readonly AnnotationData[],

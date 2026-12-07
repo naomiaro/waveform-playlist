@@ -33,7 +33,8 @@ interface AnnotationListHostEditor extends HTMLElement {
 export class DawAnnotationListElement extends LitElement {
   @property() for = '';
 
-  /** `'time'` (default): m:ss.mmm clock times, unchanged. `'bars'`: B.b – B.b
+  /** `'time'` (default): clock times by core's `formatAnnotationTime`,
+   *  m:ss.mmm below an hour and h:mm:ss.mmm from one. `'bars'`: B.b – B.b
    *  bar.beat ranges resolved via the host editor's meter map — falls back
    *  to time display (and warns once) when no `<daw-editor>` ancestor is
    *  found via `this.track?.closest('daw-editor')`. */

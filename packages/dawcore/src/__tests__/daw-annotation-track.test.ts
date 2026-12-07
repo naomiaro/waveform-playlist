@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { probeListeners } from './helpers/listener-probe';
+import { CLIP_TIME_LIMIT_UNITS, clipTimeSeconds } from '@waveform-playlist/core';
 import '../elements/daw-annotation';
 import '../elements/daw-annotation-track';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
@@ -212,6 +213,20 @@ describe('<daw-annotation-track>', () => {
     editor.remove();
   });
 
+  it('moveEndBoundary stops a seconds-based end at the last time below the clip-time limit (#1141)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const editor = document.createElement('daw-editor');
+    document.body.appendChild(editor);
+    editor.appendChild(track);
+    track.editable = true;
+    track.activeAnnotationId = 'c'; // last annotation, end=6
+    track.moveEndBoundary(2 ** 22 * 1000); // past the limit
+    expect(track.annotations[2].end).toBe(clipTimeSeconds(CLIP_TIME_LIMIT_UNITS - 1));
+    expect(warn).not.toHaveBeenCalled();
+    editor.remove();
+    warn.mockRestore();
+  });
+
   it('playActive with continuous-play off plays the annotation range on the host editor', () => {
     const editor = document.createElement('daw-editor');
     document.body.appendChild(editor);
@@ -243,6 +258,29 @@ describe('<daw-annotation-track>', () => {
     await flush();
     expect(spy).toHaveBeenCalled();
     t2.remove();
+  });
+
+  it('moveEndBoundary on a tick annotation has no limit in ticks: only its seconds are judged (#1141)', async () => {
+    const editor = document.createElement('daw-editor');
+    document.body.appendChild(editor);
+    Object.assign(editor, {
+      _secondsToTicks: (s: number) => Math.round(s * 960),
+      _ticksToSeconds: (t: number) => t / 960,
+      ppqn: 960,
+    });
+    const track2 = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
+    track2.editable = true;
+    // Ticks above 2^22, at seconds far below the limit (5000 s).
+    track2.innerHTML =
+      '<daw-annotation id="ta" start-tick="4800000" end-tick="4800960" start="5000" end="5001"></daw-annotation>';
+    editor.appendChild(track2);
+    await flush();
+    track2.activeAnnotationId = 'ta';
+    track2.moveEndBoundary(500);
+    const el = track2.querySelector('#ta') as HTMLElement & { endTick: number | null; end: number };
+    expect(el.endTick).toBe(4801440);
+    expect(el.end).toBeCloseTo(5001.5);
+    editor.remove();
   });
 
   it('moveEndBoundary on a tick annotation edits in tick space and re-derives seconds', async () => {

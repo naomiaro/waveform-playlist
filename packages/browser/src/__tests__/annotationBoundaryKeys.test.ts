@@ -14,7 +14,13 @@
 // neighbour's edge (9 times past its other edge, 3 times onto it); a
 // neighbour is now a hard stop, and the edge stops at it.
 import { describe, it, expect } from 'vitest';
-import type { AnnotationData } from '@waveform-playlist/core';
+import {
+  CLIP_TIME_LIMIT_SECONDS,
+  CLIP_TIME_LIMIT_UNITS,
+  clipTimeSeconds,
+  createAnnotationStore,
+  type AnnotationData,
+} from '@waveform-playlist/core';
 import { moveAnnotationEnd, moveAnnotationStart } from '../utils/annotationBoundaryKeys';
 import baseline from './fixtures/annotationBoundaryKeys.baseline.json';
 
@@ -103,5 +109,23 @@ describe('moveAnnotationStart / moveAnnotationEnd', () => {
     const list = Object.freeze([Object.freeze(A('a', 0, 1)), Object.freeze(A('b', 1, 2))]);
     expect(() => moveAnnotationStart(list, 1, 0.01, { linkEndpoints: true })).not.toThrow();
     expect(list[1].start).toBe(1);
+  });
+});
+
+describe('the end key on a timeline with no end (#1141)', () => {
+  it('stops an end at the last time below the clip-time limit, which the store takes', () => {
+    const LATEST = clipTimeSeconds(CLIP_TIME_LIMIT_UNITS - 1);
+    const list: AnnotationData[] = [
+      {
+        id: 'a',
+        start: CLIP_TIME_LIMIT_SECONDS - 10,
+        end: CLIP_TIME_LIMIT_SECONDS - 0.05,
+        lines: [],
+      },
+    ];
+    // <KeyboardShortcuts> passes duration: Infinity (the timeline has no end).
+    const [a] = moveAnnotationEnd(list, 0, 0.1, { linkEndpoints: false, duration: Infinity });
+    expect(a.end).toBe(LATEST);
+    expect(createAnnotationStore([a]).getAnnotations()[0].end).toBe(LATEST);
   });
 });

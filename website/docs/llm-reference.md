@@ -1195,7 +1195,7 @@ function annotationProblemMessage(problem: AnnotationProblem): string;
 /** True for a time an annotation may have: a finite number of seconds from 0
  *  to less than CLIP_TIME_LIMIT_SECONDS (2^22), judged on the clip-time grid
  *  as a clip's times are. */
-function isAnnotationTime(seconds: unknown): seconds is number;
+function isAnnotationTime(seconds: unknown): boolean; // not a type guard: false for numbers out of range too
 /** The time both annotation lists print, and the `formatTime` a custom row
  *  gets: `m:ss.mmm`, `h:mm:ss.mmm` from an hour with hours that keep counting
  *  (`formatRulerTime(seconds, 3)`). A negative, NaN or infinite time is

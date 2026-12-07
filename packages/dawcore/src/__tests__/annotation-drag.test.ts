@@ -337,6 +337,19 @@ describe('AnnotationDragHandler', () => {
     handler._onPointerUp(fakePointer(t.boundary('a'), 288));
   });
 
+  it('a tick drag has no limit in ticks: only the seconds are judged (#1141)', async () => {
+    host.scaleMode = 'beats'; // 10 ticks per px; 960 ticks per second
+    // Ticks above 2^22, at seconds far below the limit (5000 s).
+    const t = await trackWithLane(
+      '<daw-annotation id="a" start="5000" end="5001" start-tick="4800000" end-tick="4800960">A</daw-annotation>',
+      [['a', 'end']]
+    );
+    handler.onPointerDown(fakePointer(t.boundary('a'), 288), t.track);
+    handler._onPointerMove(fakePointer(t.boundary('a'), 336)); // +480 ticks
+    expect(t.data('a')?.endTick).toBe(4801440);
+    handler._onPointerUp(fakePointer(t.boundary('a'), 336));
+  });
+
   it('an annotation the page added in the path during a drag stops the edge, as in React (#960)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const t = await trackWithLane('<daw-annotation id="b" start="3" end="5">B</daw-annotation>', [

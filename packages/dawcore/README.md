@@ -1025,15 +1025,15 @@ An annotation's `start` and `end` must be less than 2^22 seconds (4,194,304 s, a
 [dawcore] daw-annotation "c": annotation "c" has an end of 4194304; an annotation's times must be from 0 to less than 4194304 seconds (2^22, about 48 days). The change is refused.
 ```
 
-Before, the track took such a time. A negative `start` or `end` was refused already, by the attribute (`<daw-annotation> start "-1" is invalid — ignored`). The annotation store refuses both now, so a list given to the store directly with a negative time throws. In an editor, a tick-based annotation whose ticks give a time at the limit or past it at the editor's tempo keeps the seconds it had, with the warning `[dawcore] daw-annotation "<id>": tick-to-seconds gave <value> — seconds left as they are`, as a result that is not a finite number or is negative did before; the other annotations of the track still get theirs. Before, such a time was written to the list.
+Before, the track took such a time. A negative `start` or `end` was refused already, by the attribute (`<daw-annotation> start "-1" is invalid — ignored`). Core's annotation store (`createAnnotationStore`, which a React editor takes) refuses both now, so a list given to it with a negative time throws. A drag of a seconds-based end, the boundary keys and `moveEndBoundary` now stop it at the last time below the limit (before, such an edit was refused with a warning); a tick-based end is still refused there, with the warning, as its seconds depend on the tempo. In an editor, a tick-based annotation whose ticks give a time at the limit or past it at the editor's tempo keeps the seconds it had, with the warning `[dawcore] daw-annotation "<id>": tick-to-seconds gave <value> — seconds left as they are`, as a result that is not a finite number or is negative did before; the other annotations of the track still get theirs. Before, such a time was written to the list.
 
 **Find:**
 
 ```bash
-grep -rnE --exclude-dir=node_modules "<daw-annotation |\.(start|end) = " .
+grep -rnE --exclude-dir=node_modules "<daw-annotation|\.(start|end) ?=|setAttribute\(.(start|end)" .
 ```
 
-It finds markup and page sets of annotation times; look for a time computed from data that can reach 48 days.
+It finds markup and page sets of annotation times (it also finds other elements' `start` and `end`); look for a time computed from data that can reach 48 days.
 
 **Replace with:** a time below the limit, checked where it comes from with core's `isAnnotationTime`:
 

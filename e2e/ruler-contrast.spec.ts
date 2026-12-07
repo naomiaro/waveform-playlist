@@ -1,6 +1,6 @@
 /**
  * The rulers of both editors in the browser: the rendered contrast of each
- * tier, forced colours, a 1e300 s timeline, and labels at 200 % text size.
+ * tier, forced colours, a timeline at the clip-time limit, and labels at 200 % text size.
  *
  * Contrast is measured on the rendered pixels (skill `accessibility`): a
  * screenshot of the ruler is drawn into a canvas in the page and read with
@@ -736,32 +736,39 @@ test.describe('dawcore ruler in the browser', WEBCOMPONENTS_TAGS, () => {
     expect((await rulerGeometry(page, 'dawcore')).hidden).toBe(true);
   });
 
-  test('a 1e300 s timeline renders its ruler within 2 s, with at most 3 canvases', async ({
+  test('a timeline at the clip-time limit renders its ruler within 2 s, with at most 3 canvases', async ({
     page,
   }) => {
     await openDawcore(page, 'annotations.html');
-    // The timeline reaches the end of the last annotation (temporal mode).
-    const result = await page.evaluate(async () => {
-      const editor = document.querySelector('daw-editor')!;
-      const ruler = editor.shadowRoot!.querySelector('daw-ruler') as unknown as RulerProbe;
-      const annotations = document.querySelectorAll('daw-annotation');
-      const start = performance.now();
-      annotations[annotations.length - 1].setAttribute('end', '1e300');
-      while (ruler.totalWidth < 1e300 && performance.now() - start < 5000) {
+    // The timeline reaches the end of the last annotation (temporal mode). The
+    // longest an annotation can make it: an end a second below 2^22 s, the
+    // clip-time limit the annotation store holds every time under (#1141).
+    const END = 2 ** 22 - 1;
+    // At 48 kHz and 1024 samples per pixel.
+    const width = Math.floor((END * 48000) / 1024);
+    const result = await page.evaluate(
+      async ({ end, width }) => {
+        const editor = document.querySelector('daw-editor')!;
+        const ruler = editor.shadowRoot!.querySelector('daw-ruler') as unknown as RulerProbe;
+        const annotations = document.querySelectorAll('daw-annotation');
+        const start = performance.now();
+        annotations[annotations.length - 1].setAttribute('end', String(end));
+        while (ruler.totalWidth < width && performance.now() - start < 5000) {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+        }
+        await ruler.updateComplete;
         await new Promise((resolve) => requestAnimationFrame(resolve));
-      }
-      await ruler.updateComplete;
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      return {
-        ms: performance.now() - start,
-        totalWidth: ruler.totalWidth,
-        canvases: ruler.shadowRoot!.querySelectorAll('canvas').length,
-        labels: ruler.shadowRoot!.querySelectorAll('.label').length,
-      };
-    });
-    test.info().annotations.push({ type: '1e300 s', description: JSON.stringify(result) });
-    // 1e300 s at 48 kHz and 1024 samples per pixel.
-    expect(result.totalWidth).toBeGreaterThan(1e300);
+        return {
+          ms: performance.now() - start,
+          totalWidth: ruler.totalWidth,
+          canvases: ruler.shadowRoot!.querySelectorAll('canvas').length,
+          labels: ruler.shadowRoot!.querySelectorAll('.label').length,
+        };
+      },
+      { end: END, width }
+    );
+    test.info().annotations.push({ type: `${END} s`, description: JSON.stringify(result) });
+    expect(result.totalWidth).toBeGreaterThanOrEqual(width);
     expect(result.ms).toBeLessThan(2000);
     expect(result.canvases).toBeGreaterThan(0);
     expect(result.canvases).toBeLessThanOrEqual(3);

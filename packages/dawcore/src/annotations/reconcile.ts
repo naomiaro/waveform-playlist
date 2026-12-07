@@ -61,8 +61,8 @@ export interface ReconcileResult<E> {
 
 /**
  * Why an entry was refused: another element holds its id, or it breaks a rule of
- * the list (#960: it ends before it starts, mixes tick-based and seconds-based
- * annotations, or overlaps one).
+ * the list (a time out of range, #1141; #960: it ends before it starts, mixes
+ * tick-based and seconds-based annotations, or overlaps one).
  */
 export type EntryRefusal<E> = { heldBy: E } | { problem: AnnotationProblem };
 
