@@ -13,6 +13,59 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 The changes since v17.0.0 that are published under `@next`. They are breaking in `@waveform-playlist/browser`, `core`, `engine` and `ui-components`; upgrade all `@waveform-playlist/*` packages together, to their `@next` versions.
 
+## Rename first: the snap value is `snap`, a value of core's `SnapTo`
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`, `core`.
+
+Apply this entry before the others of this part: the entries below use the new names, in their **Find** patterns and in their "Before" code too.
+
+One value now decides whether a clip move or trim snaps, and to what: `snap` on `ClipInteractionProvider` (or `ClipInteractionOptions`), a value of core's `SnapTo` or a function of your own. `BeatsAndBarsProvider` keeps the tempo, the meter and the scale mode, and no longer takes the snap value.
+
+| Before                                                                       | After                                                                                        |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `BeatsAndBarsSnapTo` (`ui-components`)                                       | `SnapTo` (`@waveform-playlist/core`)                                                         |
+| `<BeatsAndBarsProvider snapTo="beat">` with `<ClipInteractionProvider snap>` | `<BeatsAndBarsProvider>` with `<ClipInteractionProvider snap="beat">` (`"bar"` the same way) |
+| `<ClipInteractionProvider snap>` with no beats grid                          | `<ClipInteractionProvider snap="smart">`                                                     |
+| `snap={false}`                                                               | `snap="off"`, or leave it out                                                                |
+| `useBeatsAndBars().snapTo`                                                   | your app's own snap value: the provider no longer has it                                     |
+
+What a leftover does: a `snapTo` prop on `BeatsAndBarsProvider` is ignored, and `useBeatsAndBars().snapTo` reads `undefined`. A boolean `snap` (from JavaScript, where TypeScript does not stop it) is not a `SnapTo`: clips do not snap, with a development warning and silently in production. So code left as it was stops snapping.
+
+**Find:**
+
+```bash
+grep -rnwE 'BeatsAndBarsSnapTo|snapTo|snap' src
+```
+
+`snap` also finds your own words; the lines to change are the `snap` props of `ClipInteractionProvider` and `ClipInteractionOptions` and the `snapTo` of `BeatsAndBarsProvider`.
+
+**Replace with:**
+
+```tsx
+// Before
+import { BeatsAndBarsProvider, type BeatsAndBarsSnapTo } from '@waveform-playlist/ui-components';
+
+const [snapTo, setSnapTo] = useState<BeatsAndBarsSnapTo>('beat');
+<BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]} snapTo={snapTo}>
+  <ClipInteractionProvider snap={snapTo !== 'off'}>
+    <WaveformEditor />
+  </ClipInteractionProvider>
+</BeatsAndBarsProvider>;
+
+// After
+import type { SnapTo } from '@waveform-playlist/core';
+import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
+
+const [snap, setSnap] = useState<SnapTo>('beat');
+<BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]}>
+  <ClipInteractionProvider snap={snap}>
+    <WaveformEditor />
+  </ClipInteractionProvider>
+</BeatsAndBarsProvider>;
+```
+
+Before, `snapTo="off"` with `snap` snapped to the timescale grid; the entry on snap values below says what to write for that.
+
 ## `calculateViewportBounds`, `getVisibleChunkIndices` and `shouldUpdateViewport` are imported from `@waveform-playlist/core`
 
 **Packages:** `@waveform-playlist/engine` (removed there), `@waveform-playlist/core` (added there).
@@ -82,7 +135,7 @@ const snap = (samplePos: number) =>
 
 **Package:** `@waveform-playlist/browser`.
 
-`SnapToGridModifier.configure()` takes `{ snap, samplesPerPixel }`: `snap` gets an absolute timeline position in samples of the view and returns the snapped position. The options `mode`, `gridSamples` and the beats options (`snapTo`, `bpm`, `timeSignature`, `sampleRate`) are removed. Core exports the two snaps the library uses itself: `snapSampleToBeats(samplePos, { snapTo, bpm, sampleRate, meterEntries, ppqn? })` for the beats grid (`ppqn` defaults to `PPQN`, 192, the one `ticksToSamples` uses; for a constant meter, `meterEntries` is `[{ tick: 0, numerator, denominator }]`) and `snapSampleToStep(samplePos, step, sampleRate)` for a ruler step. `snapSampleToBeats` lands where the beats mode landed, and returns the position unchanged for `snapTo: 'off'`. The same function can be the `snapSamplePosition` of `useClipDragHandlers`, so moves and trims snap alike. Keep its identity stable (`useMemo`, `useCallback`), so the `modifiers` array you hand to `DragDropProvider` is not rebuilt on every render.
+`SnapToGridModifier.configure()` takes `{ snap, samplesPerPixel }`: `snap` gets an absolute timeline position in samples of the view and returns the snapped position. The options `mode`, `gridSamples` and the beats options (`snapTo`, `bpm`, `timeSignature`, `sampleRate`) are removed. `useSnapFunction(value)` returns the snap function `ClipInteractionProvider` builds for a snap value (the zoom, the sample rate and the `BeatsAndBarsProvider` above are read for you), or `undefined` for no snap; it works under either provider. The same function can be the `snapSamplePosition` of `useClipDragHandlers`, so moves and trims snap alike. Its identity changes only when one of its inputs does, so the `modifiers` array you hand to `DragDropProvider` is not rebuilt on every render; a function of your own needs `useMemo` or `useCallback` for that.
 
 **Find:**
 
@@ -105,42 +158,41 @@ SnapToGridModifier.configure({
 SnapToGridModifier.configure({ mode: 'timescale', gridSamples, samplesPerPixel });
 
 // After
-import { snapSampleToBeats, snapSampleToStep, timeRulerSteps } from '@waveform-playlist/core';
+import { useSnapFunction } from '@waveform-playlist/browser';
 
-const beatsSnap = useCallback(
-  (samplePos: number) =>
-    snapSampleToBeats(samplePos, {
-      snapTo,
-      bpm,
-      sampleRate,
-      meterEntries: [{ tick: 0, numerator: timeSignature[0], denominator: timeSignature[1] }],
-    }),
-  [snapTo, bpm, sampleRate, timeSignature]
+const beatsSnap = useSnapFunction('beat'); // or 'bar', '1/16' …: needs a BeatsAndBarsProvider above
+const timescaleSnap = useSnapFunction('smart'); // the ruler's smallest step
+const modifiers = useMemo(
+  () => (beatsSnap ? [SnapToGridModifier.configure({ snap: beatsSnap, samplesPerPixel })] : []),
+  [beatsSnap, samplesPerPixel]
 );
-SnapToGridModifier.configure({ snap: beatsSnap, samplesPerPixel });
-
-const step = useMemo(
-  () => timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)?.minorMinor,
-  [sampleRate, samplesPerPixel]
-);
-const timescaleSnap = useCallback(
-  (samplePos: number) => (step ? snapSampleToStep(samplePos, step, sampleRate) : samplePos),
-  [step, sampleRate]
-);
-SnapToGridModifier.configure({ snap: timescaleSnap, samplesPerPixel });
 ```
 
-A `gridSamples` you computed for a grid of your own becomes `(samplePos) => Math.round(samplePos / gridSamples) * gridSamples`.
+A `gridSamples` you computed for a grid of your own becomes `(samplePos) => Math.round(samplePos / gridSamples) * gridSamples`. Core's `snapSampleToStep(samplePos, step, sampleRate)` and `snapSampleToBeats(samplePos, { snapTo, bpm, sampleRate, meterEntries, ppqn? })` help compose one.
 
-## `snap` is inherited like `touchOptimized`, and can be your own function
+## `snap` is a snap value or your own function, inherited like `touchOptimized`
 
 **Package:** `@waveform-playlist/browser`.
 
-`snap` is an option of `ClipInteractionOptions` as well as of `ClipInteractionProvider`, of type `boolean | SnapFunction` (the type is exported), and it is inherited the way `touchOptimized` is. Left out of a `ClipInteractionProvider`, it is the value of the nearest `ClipInteractionOptions` or `ClipInteractionProvider` above (`false` at the top); before, it was `false`. So a `ClipInteractionProvider` nested in one with `snap` now snaps, and a `<ClipInteractionOptions snap>` above a provider turns snapping on.
+`snap` is an option of `ClipInteractionOptions` as well as of `ClipInteractionProvider`, of type `SnapTo | SnapFunction` (`SnapTo` from `@waveform-playlist/core`; `SnapFunction` is exported), and it is inherited the way `touchOptimized` is. Left out of a `ClipInteractionProvider`, or `null`, it is the value of the nearest `ClipInteractionOptions` or `ClipInteractionProvider` above (`'off'` at the top); before, it was `false`. So a `ClipInteractionProvider` nested in one that snaps now snaps, and a `<ClipInteractionOptions snap="smart">` above a provider turns snapping on.
 
-- `true`: the built-in snap: the beats grid when a `BeatsAndBarsProvider` is in beats mode with `snapTo` `'bar'` or `'beat'`, else the timescale grid (see the next entry). One case changed: in beats mode with `snapTo: 'off'`, clips no longer snap. They snapped to the timescale grid, which the beats ruler does not draw. To keep that snap, pass a function: `snapSampleToStep` with the `minorMinor` of `timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)` ("Timescale Snap" in the [custom drag setup guide](/docs/react/guides/custom-drag-setup#timescale-snap)).
-- A function: your own snap, for clip moves and trims alike. It gets an absolute timeline position in samples of the view and returns the snapped one. Keep its identity stable (`useMemo`, `useCallback`): the drag modifiers are rebuilt when it changes. Core's `snapSampleToBeats` and `snapSampleToStep` are the built-in snaps, to compose with.
-- `false`: no snap, also under a snapping provider.
+- `'off'`: no snap, also under a snapping provider.
+- `'smart'`: the smallest step the ruler on screen draws at the zoom: the time ruler's (the next entry), or the beats ruler's under a `BeatsAndBarsProvider` in beats mode. No snap where the ruler draws no step.
+- A musical value (`'bar'`, `'beat'`, `'1/2'`, `'1/4'`, `'1/8'`, `'1/16'`, `'1/32'`, `'1/64'`, `'1/128'`, and the triplets `'1/2T'` to `'1/64T'`): the beats grid of the `BeatsAndBarsProvider` above, in either of its scale modes, `'temporal'` included. Without a `BeatsAndBarsProvider` it does not snap, with a development warning.
+- A time value (`'second'`, `'decisecond'`, `'centisecond'`, `'millisecond'`, `'sample'`): that step, whatever the ruler shows; `'sample'` rounds to the nearest whole sample.
+- A function: your own snap, for clip moves and trims alike. It gets an absolute timeline position in samples of the view and returns the snapped one. Keep its identity stable (`useMemo`, `useCallback`): the drag modifiers are rebuilt when it changes.
+- Anything else, a boolean included: no snap, with a development warning (silent in production).
+
+What each setup did with `snap`, and what to write now:
+
+| Before (v17)                                                                       | Now                                                                                                      |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `snap`, no `BeatsAndBarsProvider`: the timescale grid                              | `snap="smart"`                                                                                           |
+| `snap` under `BeatsAndBarsProvider snapTo="beat"` or `"bar"` in beats mode         | `snap="beat"` or `snap="bar"`                                                                            |
+| `snap` under `BeatsAndBarsProvider snapTo="off"` in beats mode: the timescale grid | a time value for a fixed step (`snap="decisecond"` …); `snap="smart"` there gives the beats ruler's step |
+| `snap` under `BeatsAndBarsProvider` in `'temporal'` mode: the timescale grid       | `snap="smart"`; `snap="beat"` now snaps to the beats there                                               |
+| `snap={false}`, or left out                                                        | `snap="off"`, or left out                                                                                |
+| a provider nested in one with `snap`, without `snap`: no snap                      | it inherits the outer value: write `snap="off"` on it                                                    |
 
 **Find:**
 
@@ -150,7 +202,7 @@ grep -rnwE 'ClipInteractionProvider|ClipInteractionOptions' src
 
 (and keep the providers inside another `ClipInteractionProvider` or a `ClipInteractionOptions`.)
 
-**Replace with:** a nested provider that must not snap says so:
+**Replace with:** each `snap` as the table says, and a nested provider that must not snap says so:
 
 ```tsx
 // Before
@@ -162,19 +214,19 @@ grep -rnwE 'ClipInteractionProvider|ClipInteractionOptions' src
 </ClipInteractionProvider>
 
 // After
-<ClipInteractionProvider snap>
+<ClipInteractionProvider snap="smart">
   <WaveformEditor />
-  <ClipInteractionProvider snap={false}>
+  <ClipInteractionProvider snap="off">
     <WaveformEditor />
   </ClipInteractionProvider>
 </ClipInteractionProvider>
 ```
 
-## The timescale snap is the ruler's smallest step
+## `'smart'` in the time scale is the ruler's smallest step
 
 **Package:** `@waveform-playlist/browser`.
 
-With `snap` and no beats grid, a clip move or trim snaps to the smallest tick step the ruler draws at the current zoom (the `minorMinor` of core's `timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)`). The steps are larger than before, and they depend on the sample rate too:
+With `snap="smart"` and no beats ruler, a clip move or trim snaps to the smallest tick step the ruler draws at the current zoom (the `minorMinor` of core's `timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)`). The steps are larger than the timescale grid of a v17 `snap` without a beats grid, and they depend on the sample rate too:
 
 | Samples per pixel (48000 Hz) | Step before | Step now |
 | ---------------------------- | ----------- | -------- |
@@ -183,19 +235,15 @@ With `snap` and no beats grid, a clip move or trim snaps to the smallest tick st
 | 2048, 4096                   | 0.5 s       | 5 s      |
 | 8192                         | 1 s         | 5 s      |
 
-The snapped position is the tick's own sample, the sample a clip at the tick's time starts at (core's `snapSampleToStep`; `Math.round(k * num * sampleRate / den)` at the common rates). The step is never under one sample: zoomed in further, the ruler and the snap keep the finest step of one sample or more. The beats snap is unchanged.
+The snapped position is the tick's own sample, the sample a clip at the tick's time starts at (core's `snapSampleToStep`; `Math.round(k * num * sampleRate / den)` at the common rates). The step is never under one sample: zoomed in further, the ruler and the snap keep the finest step of one sample or more.
 
-**Find:** `snap` on `ClipInteractionProvider` and `ClipInteractionOptions` (the pattern of the entry above) in a view without a `BeatsAndBarsProvider` in beats mode, and tests that expect a clip at a multiple of the old step.
+**Find:** `snap="smart"` on `ClipInteractionProvider` and `ClipInteractionOptions` (written by the rename entry), and tests that expect a clip at a multiple of the old step.
 
-**Replace with:** nothing for the built-in step. For a finer grid, pass a function of your own:
+**Replace with:** nothing for the ruler's step. For a fixed step, a time value:
 
 ```tsx
 // A grid of 0.1 s, at any zoom
-const snap = useCallback(
-  (samplePos: number) => snapSampleToStep(samplePos, { num: 1, den: 10 }, sampleRate),
-  [sampleRate]
-);
-<ClipInteractionProvider snap={snap}>{/* … */}</ClipInteractionProvider>;
+<ClipInteractionProvider snap="decisecond">{/* … */}</ClipInteractionProvider>
 ```
 
 ## `TimeScale` takes the width and the ticks of one chunk; `PrecomputedTickData` is removed

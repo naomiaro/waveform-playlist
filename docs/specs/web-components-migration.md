@@ -98,7 +98,7 @@ React packages without a Web Components equivalent yet: the recording arming sur
 | `<daw-time-format>`         | setTimeFormat()                                                | Select for time display format (`hh:mm:ss.sss`, `hh:mm:ss`, `seconds`). Affects time display and selection inputs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `<daw-tempo>`               | editor.bpm property                                            | **Not implemented (#464).** Editable BPM input. Reflects current tempo. Drives grid/ruler musical time and snap. Display-only when consumer tick callbacks make the external tempo map authoritative (#407).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `<daw-time-signature>`      | editor.timeSignature property                                  | **Not implemented (#464).** Editable time signature (e.g., `4/4`, `3/4`, `6/8`). Drives ruler subdivisions and snap grid.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `<daw-snap-to>`             | `editor.snapTo`                                                | **Not implemented (#465).** Select for snap granularity. Controls clip drag/trim snapping in beats mode; `<daw-grid>` line density follows the zoom. See [Snap Subdivisions](#snap-subdivisions).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `<daw-snap-to>`             | `editor.snapTo`                                                | **Not implemented (#465).** Select for the snap value (core's `SnapTo`). Controls the snapping of clip moves and trims, selections, seek clicks and annotation edges, in both scale modes; `<daw-grid>` line density follows the zoom. See [Snap Subdivisions](#snap-subdivisions).                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `<daw-scale-mode>`          | `editor.scaleMode`                                             | **Not implemented (#465).** Select for ruler display mode (`beats`, `temporal`). Switches between bar:beat and minutes:seconds ruler.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `<daw-zoom-in>`             | zoomIn()                                                       | **Not implemented (#462).** Zoom in button. Unavailable (`aria-disabled`) at maximum zoom.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `<daw-zoom-out>`            | zoomOut()                                                      | **Not implemented (#462).** Zoom out button. Unavailable (`aria-disabled`) at minimum zoom.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -159,25 +159,37 @@ Only the chunks in the visible range are drawn, and the ticks are computed for t
 
 ### Snap Subdivisions
 
-Expand `SnapTo` from `'bar' | 'beat' | 'off'` to support note subdivisions and triplets:
+`SnapTo` (core, `src/utils/musicalTicks.ts`) is the one snap value of both editors: musical values, time values, `'smart'` and `'off'`. `SNAP_TO_VALUES` (core, `src/utils/snapValues.ts`) lists them in menu order, and `isSnapTo` tells a value from any other string.
 
 ```typescript
 type SnapTo =
+  | 'off'
+  | 'smart' // the smallest step the ruler on screen draws at the zoom
   | 'bar' // ticksPerBar
   | 'beat' // ticksPerBeat (quarter in 4/4, eighth in 6/8)
   | '1/2'
   | '1/4'
   | '1/8'
   | '1/16'
-  | '1/32' // straight subdivisions
+  | '1/32'
+  | '1/64'
+  | '1/128' // straight subdivisions
   | '1/2T'
   | '1/4T'
   | '1/8T'
-  | '1/16T' // triplets (2/3 of straight value)
-  | 'off';
+  | '1/16T'
+  | '1/32T'
+  | '1/64T' // triplets (2/3 of straight value)
+  | 'second'
+  | 'decisecond'
+  | 'centisecond'
+  | 'millisecond' // time steps
+  | 'sample'; // the nearest whole sample
 ```
 
-**Snap grid** (where `editor.snapTo` snaps a clip move or trim, the selection and an annotation edge in beats mode, and where the React editor's built-in beats snap lands through core's `snapSampleToBeats`):
+**Where `editor.snapTo` snaps:** clip moves and trims, the selection, a seek click, and the edges of annotations (seconds- and tick-based), in both scale modes. The value decides, not the ruler: a musical value snaps to the beats grid in time mode too (through `bpm` and the meter, or the tick callbacks), and a time value snaps to its step in beats mode too. `'smart'` is the one value that follows the ruler drawn: the time ruler's smallest step in time mode (`timeRulerSteps(...).minorMinor`), the beats ruler's in beats mode (`beatRulerSteps(...).stepBeats` at the position's meter segment, which can be a group of beats or of bars). `'off'`, a removed attribute, `null` and `undefined` do not snap; a value that is not a `SnapTo` is kept as the page set it, snaps nothing, and warns once per value. The React editor's `ClipInteractionProvider` takes the same values (its clip moves and trims only).
+
+**Snap grid** of the musical values:
 
 | SnapTo  | Grid ticks (at 960 PPQN, 4/4) | Musical value                      |
 | ------- | ----------------------------- | ---------------------------------- |
@@ -188,21 +200,28 @@ type SnapTo =
 | `1/8`   | 480                           | eighth note                        |
 | `1/16`  | 240                           | sixteenth note                     |
 | `1/32`  | 120                           | thirty-second note                 |
+| `1/64`  | 60                            | sixty-fourth note                  |
+| `1/128` | 30                            | hundred-twenty-eighth note         |
+| `1/2T`  | 1280                          | half triplet (1920 \* 2/3)         |
 | `1/4T`  | 640                           | quarter triplet (960 \* 2/3)       |
 | `1/8T`  | 320                           | eighth triplet (480 \* 2/3)        |
 | `1/16T` | 160                           | sixteenth triplet (240 \* 2/3)     |
+| `1/32T` | 80                            | thirty-second triplet (120 \* 2/3) |
+| `1/64T` | 40                            | sixty-fourth triplet (60 \* 2/3)   |
 
-The `T` suffix denotes triplet — the note value is multiplied by 2/3. For compound meters (6/8), `beat` is an eighth note (480 ticks), so `1/8T` would be 320 ticks (eighth triplet).
+The `T` suffix denotes triplet — the note value is multiplied by 2/3. For compound meters (6/8), `beat` is an eighth note (480 ticks), so `1/8T` would be 320 ticks (eighth triplet). Every musical value is a whole number of ticks at 192 and at 960 PPQN.
 
 **`<daw-snap-to>` element** renders a select/dropdown with these options. The current value would set `editor.snapTo`, which drives the snapping above. Grid line density does not follow it: `<daw-grid>` and `<daw-ruler>` take theirs from the zoom (core's `computeMusicalTicks` and `beatRulerSteps`).
 
-**Utility function** (shipped in `@waveform-playlist/core` — `src/utils/musicalTicks.ts`):
+**Utility functions** (shipped in `@waveform-playlist/core` — `src/utils/musicalTicks.ts`, `src/utils/snap.ts`):
 
 ```typescript
 function snapToTicks(snapTo: SnapTo, timeSignature: [number, number], ppqn = 960): number;
+function snapTick(tick: number, snapTo: SnapTo, grid: TickSnapGrid): number;
+function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid): number;
 ```
 
-Single source of truth for converting `SnapTo` → tick count, used by `snapTickToGrid` (dawcore's drags; core's `snapSampleToBeats`, which the React editor's built-in beats snap calls). Positions snap via `snapTickToGrid`, whose grid restarts at each bar line (#643): in 7/8 a quarter-note grid is 0, 960, 1920, 2880, then the bar line at 3360 — the same lines `computeMusicalTicks` draws and `@dawcore/transport`'s `quantizeTick` snaps to.
+`snapToTicks` is the single source of truth for converting a musical `SnapTo` → tick count (0 for any other value), used by `snapTickToGrid`. Positions snap via `snapTickToGrid`, whose grid restarts at each bar line (#643): in 7/8 a quarter-note grid is 0, 960, 1920, 2880, then the bar line at 3360 — the same lines `computeMusicalTicks` draws and `@dawcore/transport`'s `quantizeTick` snaps to. `snapTick` snaps a position in ticks (a musical value through `snapTickToGrid`, `'smart'` on the beats ruler's step); `snapSample` snaps a position in samples with any value (a time value through `snapSampleToStep`; a musical value, or `'smart'` in beats mode, through ticks with the tempo it is given, unrounded). dawcore's drags call them through `src/interactions/snap-position.ts`: a site that holds seconds (clips, selection, seek, seconds-based annotations) gets seconds back, never rounded through ticks; a tick-based annotation gets ticks (a time value snaps its time and converts back).
 
 ### Multi-Track Record Arming
 
@@ -333,7 +352,7 @@ file-drop            Boolean   false    Accept dropped audio files (MIDI: #492)
 time-format          String    hh:mm:ss.sss  The starting time display format ('hh:mm:ss.sss' | 'hh:mm:ss' | 'seconds'); editor.timeFormat is live and never writes it
 scale-mode           String    temporal 'temporal' | 'beats': minutes:seconds or bars & beats ruler; 'beats' draws the grid
 ticks-per-pixel      Number    24       Zoom level in beats mode
-snap-to              String    off      Snap granularity (the SnapTo union, see Snap Subdivisions)
+snap-to              String    off      Snap value of every snap site, in both scale modes (the SnapTo union, see Snap Subdivisions)
 bpm                  Number    120      Tempo; display/grid only while both tick callbacks are set (#407)
 ppqn                 Number    960      Ticks per quarter note; replaced by a valid adapter.ppqn when the engine is built
 eager-resume         String    —        Resume the AudioContext on the first pointerdown/keydown: bare attribute = on the editor, "document", or a CSS selector
@@ -953,7 +972,7 @@ The four control elements (`<daw-mute-button>`, `<daw-solo-button>`, `<daw-volum
 - `PointerHandler` — timeline interactions: click-to-seek, drag-to-select, track selection.
 - `ClipPointerHandler` — clip move and boundary trim via `setPointerCapture`, with a small `DRAG_THRESHOLD` to distinguish clicks from drags.
 
-Both handlers talk to the engine through narrow contracts (`moveClip`, `trimClip`, `constrainTrimDelta`, `getClipBounds`) so collision and bounds logic stays engine-side, and a drag previews in the view and makes one `moveClip` / `trimClip` call on release, which is its one undo step; a cancel writes nothing (#848). Snapping uses `snapTickToGrid` / `snapToTicks` from `@waveform-playlist/core` driven by the editor's `snapTo` value.
+Both handlers talk to the engine through narrow contracts (`moveClip`, `trimClip`, `constrainTrimDelta`, `getClipBounds`) so collision and bounds logic stays engine-side, and a drag previews in the view and makes one `moveClip` / `trimClip` call on release, which is its one undo step; a cancel writes nothing (#848). Snapping uses `snapTick` / `snapSample` from `@waveform-playlist/core` (through `src/interactions/snap-position.ts`) driven by the editor's `snapTo` value, at clip moves and trims, the selection and a seek click, in both scale modes.
 
 Note for E2E tests: synthetic `dispatchEvent(new PointerEvent(...))` cannot drive these handlers — `setPointerCapture` throws for fabricated pointerIds. Use real input (`page.mouse.*`).
 
@@ -1575,7 +1594,7 @@ annotationTrack.moveEndBoundary(deltaMs: number): void
 - Auto-scrolls to center the active annotation on keyboard selection change
 - Respects `link-endpoints` — a moved edge moves the touching edge of its neighbour, and stops where that neighbour reaches its minimum duration; without it (and for a neighbour that does not touch), a neighbour's edge is a hard stop. Annotations further along never move (#748)
 - Boundary constraints: minimum 0.1s duration for seconds-based annotations, no end bound (the timeline has none, #851), so annotations may extend past the audio. In temporal mode (not beats mode) the timeline width also extends to cover the furthest annotation end, keeping such annotations reachable/scrollable. Tick-based annotations use a tick-space minimum duration instead: `max(1, round(ppqn / 32))` ticks (a 128th note, floored at 1 tick so it's never zero even at very low PPQN) — boundary math runs entirely in tick space (`ANNOTATION_LINK_THRESHOLD_TICKS` link threshold) so edits stay tempo-independent.
-- In `scale-mode="beats"` with `snapTo` set to anything other than `'off'`, dragging a tick-based annotation's boundary snaps the target tick to the grid (`snapTickToGrid`) before applying boundary/link math — same snap behavior as clip drag. Seconds-based annotations and non-drag boundary edits (`moveStartBoundary`/`moveEndBoundary`) never snap.
+- With `snapTo` set to a snap value other than `'off'`, in either scale mode, dragging an annotation's boundary snaps the target position before applying boundary/link math — same snap behavior as clip drag: a seconds-based annotation's edge in seconds, a tick-based annotation's edge in ticks (a time value snaps the edge's time and converts it back; the boundary merge then rounds to a whole tick). Non-drag boundary edits (`moveStartBoundary`/`moveEndBoundary`) never snap.
 - Navigation shortcuts always active; boundary editing requires `editable` attribute
 - `selectNext`/`selectPrevious` with no active selection jump to the first/last annotation respectively rather than a no-op (see [Navigation with no active selection](#daw-annotation-track-api))
 - Multiple `keyboard-controls` tracks: a consumed key acts on the first-registered track only (capture-phase `stopImmediatePropagation` — see [Capture-phase keyboard priority](#daw-annotation-track-api))

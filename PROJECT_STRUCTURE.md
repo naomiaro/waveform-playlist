@@ -107,9 +107,10 @@ waveform-playlist/
   - `rootFontSize.ts` — `rootFontSizePx()` and `observeRootFontSize(callback)`: the root font size the rulers of both editors space their labels by, and one page-wide observation of its changes (a hidden 1rem element under a `ResizeObserver`); dawcore's `RootFontSizeController` and ui-components' `useRootFontSize` call it
   - `utils/timeRuler.ts` — the time ruler of both editors: `timeRulerSteps(pixelsPerSecond, sampleRate)` (the major, minor and minorMinor steps of a zoom as fractions of seconds, from a table keyed by pixels per second, never under one sample), `formatRulerTime` (`m:ss`, `h:mm:ss`), `computeTimeTicks` (the ticks and drawn labels in a pixel range), types `RulerStep`, `TimeRulerSteps`, `TimeTick`, `TimeTickParams`
   - `utils/beatRuler.ts` — the beats ruler's tiers: `beatRulerSteps(pixelsPerBeat, numerator)` (`BeatRulerSteps`), and the ticks and labels of one meter segment in a range (internal, `segmentTicks`)
-  - `utils/musicalTicks.ts` — `computeMusicalTicks` (the beats ruler's ticks in a pixel range, segment by segment over the meter entries), `meterSegmentsInRange` (those segments in a tick range; dawcore's grid stripes read them too), `snapTickToGrid`, `snapToTicks`, `ticksToBarBeat`, `SnapTo`, `TickType`, `MusicalTick`
+  - `utils/musicalTicks.ts` — `computeMusicalTicks` (the beats ruler's ticks in a pixel range, segment by segment over the meter entries), `meterSegmentsInRange` (those segments in a tick range; dawcore's grid stripes read them too), `snapTickToGrid`, `snapToTicks`, `ticksToBarBeat`, `SnapTo` (the one snap value of both editors: musical values, time values, `'smart'`, `'off'`), `TickType`, `MusicalTick`
   - `utils/rulerLabels.ts` — (internal) the width rule both rulers thin their labels with: characters × `labelCharWidth` plus padding
-  - `utils/snap.ts` — the built-in snaps of the React editor's clip moves and trims: `snapSampleToStep` (a ruler step, through the tick's index, so it lands on the ruler's ticks) and `snapSampleToBeats` (the musical grid of `snapTickToGrid`)
+  - `utils/snap.ts` — the snaps of both editors, for every `SnapTo` value: `snapTick` (a position in ticks: a musical value through `snapTickToGrid`, `'smart'` on the beats ruler's drawn step) and `snapSample` (a position in samples: time values through `snapSampleToStep`, musical values through ticks with a `SnapTempo`), `constantTempo`; and `snapSampleToStep` (a ruler step, through the tick's index, so it lands on the ruler's ticks) and `snapSampleToBeats` (the musical grid at one bpm), to compose a snap of one's own
+  - `utils/snapValues.ts` — the list of snap values for both editors: `SNAP_TO_VALUES`, `isSnapTo`, `isTimeSnap`, `isMusicalSnap`, `snapsInTicks`
   - `keyboard.ts` — `KeyboardShortcut` type, `handleKeyboardEvent()` (matches event to shortcut array)
   - `shortcuts.ts` — the built-in key bindings of both editors (`DEFAULT_*_SHORTCUTS`), `bindShortcuts`, `remapBindings`, `remapUndoBindings`, the shortcut map types
   - `clipFades.ts` — `scheduleClipFades(param, schedule)`, `ClipFadeSchedule`: a clip's fade envelope on its gain `AudioParam` for one start of its source (curve types, a start mid-clip, the fade-out at the clip's own end); `scheduleLiveClipFades(param, context, schedule, clipLabel)`: the same for a player on a live context. The offline exports (dawcore's `exportAudio()`, browser's `useExportWav`) call the first; the players (transport's `ClipPlayer`, playout's `ToneTrack`, `MediaElementTrack`) call the second
@@ -236,7 +237,7 @@ interface AudioClip {
   ├── contexts/          # React contexts
   │   ├── ScrollViewport.tsx    # Virtual scrolling: viewport state, chunk visibility
   │   ├── ClipViewportOrigin.tsx # Clip pixel offset for correct chunk culling
-  │   ├── BeatsAndBars.tsx      # BPM, time signature, snap config, scale mode
+  │   ├── BeatsAndBars.tsx      # BPM, time signature, scale mode
   │   └── ...                   # Theme, playlist info, device pixel ratio contexts
   ├── utils/             # Utilities (time formatting, peak rendering, stopUnavailableClicks: the click stop of an aria-disabled button); the unit conversions are core's
   ├── styled/            # Shared styled components
@@ -303,7 +304,7 @@ interface AudioClip {
   - `AutomaticScrollCheckbox` - Auto-scroll toggle
   - `TrackMenu` - Per-track dropdown menu
   - `TrackControls/` - Mute, solo, volume, pan controls
-  - `BeatsAndBarsProvider` - Context for BPM, time signature, snap-to-grid config. Drives `SmartScale` beats/bars mode and the beats snap of `ClipInteractionProvider`. `useBeatsAndBars()` hook for consumers.
+  - `BeatsAndBarsProvider` - Context for BPM, time signature and scale mode (no snap value: that is `ClipInteractionProvider`'s `snap`). Drives `SmartScale` beats/bars mode, and gives browser's `useSnapFunction` the tempo of a musical snap value. `useBeatsAndBars()` hook for consumers.
 - **Virtual Scrolling:**
   - `ScrollViewportProvider` wraps the scrollable container, tracks scroll position via `useSyncExternalStore` with RAF-throttled listener + ResizeObserver
   - `useScrollViewport()` returns full viewport state; `useScrollViewportSelector()` for fine-grained subscriptions
@@ -367,6 +368,7 @@ interface AudioClip {
   │   ├── useSelectedTrack.ts           # Selected track ID (owned by the hook, handed to the engine)
   │   ├── useSelectionDrag.ts           # The selection drag of both views; commits on release during playback
   │   ├── useSelectionState.ts          # Selection state (owned by the hook, handed to the engine)
+  │   ├── useSnapFunction.ts            # The snap function of a snap value (core's SnapTo), as ClipInteractionProvider builds it (exported)
   │   ├── useStoredAnnotations.ts       # The annotations of an AnnotationStore (useSyncExternalStore)
   │   ├── useTimeFormat.ts              # Time formatting
   │   ├── useTrackDynamicEffects.ts     # Per-track effects
@@ -697,6 +699,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `<daw-player>` — Lightweight single-track player, independent of `<daw-editor>`. Wraps `MediaElementPlayout` from `@waveform-playlist/media-element-playout` directly — no `EditorEngine`, no `PlayoutAdapter`, no AudioContext. Attributes: `src`, `peaks-src` (pre-computed BBC `.dat`/`.json` peaks), `wave-height`, `timescale`, `mono`, `bar-width`, `bar-gap`, `rounded-bars`, `playback-rate`. Composes `<daw-ruler>`/`<daw-waveform>`/`<daw-playhead>` internally; scrubber fallback when `peaks-src` is omitted.
 - **Clip Interactions:**
   - `ClipPointerHandler` (`interactions/clip-pointer-handler.ts`) — Move (header drag) and trim (boundary drag) with engine delegation
+  - `snap-position.ts` — the snap of every site (clip move and trim, selection, seek click, annotation edges) in both scale modes: `snapSecondsAt` / `snapTickAt` over core's `snapTick` and `snapSample`, from the editor's `snapTo`
   - `splitAtPlayhead` (`interactions/split-handler.ts`) — Split clip at current playhead position (S key)
   - `takenBeforeAnnotationKeys` (`interactions/shortcuts-first.ts`) — the connected `<daw-keyboard-shortcuts>` elements, asked by `<daw-annotation-track>` before it takes a key (a custom shortcut, or Stop while playing)
   - `clip-peak-sync.ts` — Regenerates peaks after split/trim via `_syncPeaksForChangedClips`
@@ -1175,6 +1178,7 @@ Business logic is extracted into reusable custom hooks that can be used by any c
 - `useArrangementTracks` / `useArrangementSources` - An arrangement's tracks (loading clips included) / where each audio source is
 - `useClipDragHandlers` - Clip drag-to-move and boundary trimming on the provider's arrangement (one call and one undo step each, on release; a trim is previewed in the view while dragged)
 - `useClipSplitting` - Split clips at playhead; `splitClipAt(trackId, clipId, splitTime)` takes ids (arrangement.splitClip)
+- `useSnapFunction` - The snap function of a snap value (core's `SnapTo`, or a function), from the zoom, the rate and the `BeatsAndBarsProvider`; what `ClipInteractionProvider` gives its move modifier and trims
 - `useAnnotationDragHandlers` - Annotation edge drag logic (called by `WaveformAnnotationBoxes`; exported for a custom row of boxes)
 - `useAnnotationKeyboardControls` - Annotation navigation & editing
 - `useKeyboardShortcuts` - Flexible keyboard shortcut system

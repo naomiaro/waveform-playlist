@@ -226,6 +226,7 @@ Uses tsup (same as all other packages). tsup auto-externalizes `dependencies` an
 
 **Key Hooks:**
 
+- `useSnapFunction` - The snap function of a snap value (core's `SnapTo`, or a function returned as is), as `ClipInteractionProvider` builds it; reads the zoom, the rate and `useBeatsAndBars()`, under either provider (`notes/clip-drag-and-snap.md`)
 - `useClipDragHandlers` - Drag-to-move and boundary trimming on the provider's arrangement (`{ snapSamplePosition? }`, the zoom read from `useZoom()`; no `tracks`, `engineRef` or `samplesPerPixel` option): a move is one `arrangement.moveClip()` on drop, a trim a view-only preview and then one `arrangement.trimClip()` on release; clips found by id
 - `useClipSplitting` - Split clips at playhead (no options: the zoom is read from `useZoom()`); `splitClipAt(trackId, clipId, splitTime)` takes ids and makes one `arrangement.splitClip()`
 - `useKeyboardShortcuts` - Flexible keyboard shortcut system

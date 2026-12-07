@@ -5,7 +5,7 @@ description: "Display bar and beat markers, configure BPM and time signatures, a
 
 # Beats & Bars
 
-Waveform Playlist can display a musical timescale with bar and beat markers instead of the default time-based scale. Clips can snap to the beat or bar grid when dragged.
+Waveform Playlist can display a musical timescale with bar and beat markers instead of the default time-based scale. Clips can snap to the bar, beat or note grid when dragged.
 
 ## Setup
 
@@ -16,7 +16,7 @@ import { WebAudioProvider, WaveformEditor } from '@waveform-playlist/browser';
 import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
 
 <WebAudioProvider arrangement={arrangement}>
-  <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]} snapTo="beat">
+  <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]}>
     <WaveformEditor />
   </BeatsAndBarsProvider>
 </WebAudioProvider>
@@ -32,20 +32,21 @@ The beats timescale adapts its ticks to the zoom: subdivisions down to 1/32 of a
 |------|------|---------|-------------|
 | `bpm` | `number` | — | Beats per minute |
 | `timeSignature` | `[number, number]` | — | Time signature as `[beats, noteValue]`, e.g., `[4, 4]` |
-| `snapTo` | `'bar' \| 'beat' \| 'off'` (type `BeatsAndBarsSnapTo`) | — | Grid resolution for snap-to-grid. Required |
-| `scaleMode` | `'beats' \| 'temporal'` | `'beats'` | Which timescale is drawn |
+| `scaleMode` | `'beats' \| 'temporal'` | `'beats'` | Which timescale is drawn. In `'temporal'` mode the tempo stays available, so a musical snap value still snaps to beats |
+
+The provider holds the tempo and the meter, not the snap: the snap value is `ClipInteractionProvider`'s `snap` (below).
 
 ## Snap-to-Grid
 
-Wrap the view with `ClipInteractionProvider` to enable drag/move/trim with snap-to-grid. Set `snap` to enable snapping — it detects beats mode from `BeatsAndBarsProvider` context:
+Wrap the view with `ClipInteractionProvider` to enable drag/move/trim, and give it a `snap` value to snap clip moves and trims:
 
 ```tsx
 import { WebAudioProvider, WaveformEditor, ClipInteractionProvider } from '@waveform-playlist/browser';
 import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
 
 <WebAudioProvider arrangement={arrangement}>
-  <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]} snapTo="beat">
-    <ClipInteractionProvider snap>
+  <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]}>
+    <ClipInteractionProvider snap="beat">
       <WaveformEditor />
     </ClipInteractionProvider>
   </BeatsAndBarsProvider>
@@ -54,19 +55,23 @@ import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
 
 `ClipInteractionProvider` handles all the drag sensors, collision detection, snap modifiers, and drag handlers internally. Clips inside a `ClipInteractionProvider` can be dragged and trimmed; `Waveform` needs no prop for it.
 
-When `snap` is `true`, the provider reads from `BeatsAndBarsProvider` context:
-- If `scaleMode="beats"` and `snapTo` is `"beat"` or `"bar"` → clips snap to the beat/bar grid
-- If `scaleMode="beats"` and `snapTo` is `"off"` → clips do not snap (the beats timescale draws no time grid to snap to)
-- Otherwise (`scaleMode="temporal"`, or no `BeatsAndBarsProvider`) → clips snap to the timescale grid: the smallest tick step the timescale draws at the current zoom (at 48000 Hz, half a second at 256 or 512 samples per pixel, a second at 1024, five seconds from 2048 to 8192), landing exactly on its ticks. That step is never under one sample: zoomed in further, the timescale and the snap keep the finest step of one sample or more.
+`snap` takes a value of core's `SnapTo` (the list is `SNAP_TO_VALUES`, in the order a "Snap" menu shows them), and the value alone decides what a drag snaps to:
 
-`snap` can also be a function, your own snap for moves and trims alike: it gets an absolute timeline position in samples and returns the snapped one. Core's `snapSampleToBeats` and `snapSampleToStep` are the built-in grids, to compose with; keep the function's identity stable (`useCallback`, `useMemo`). Left out, `snap` is inherited from a `ClipInteractionOptions` or `ClipInteractionProvider` above, so a nested provider that must not snap says `snap={false}`.
+- **`'off'`**: no snap.
+- **`'smart'`**: the smallest step the timescale on screen draws at the current zoom, landing exactly on its ticks. With the time timescale (no `BeatsAndBarsProvider`, or `scaleMode="temporal"`) that is a time step (at 48000 Hz, half a second at 256 or 512 samples per pixel, a second at 1024, five seconds from 2048 to 8192), never under one sample: zoomed in further, the timescale and the snap keep the finest step of one sample or more. With the beats timescale it is the step that timescale draws: a subdivision of a beat, a beat, or a group of beats or of bars when zoomed out. Where the timescale draws no step, there is no snap.
+- **Musical values**: `'bar'`, `'beat'`, the note values `'1/2'`, `'1/4'`, `'1/8'`, `'1/16'`, `'1/32'`, `'1/64'`, `'1/128'`, and the triplets `'1/2T'`, `'1/4T'`, `'1/8T'`, `'1/16T'`, `'1/32T'`, `'1/64T'`. They snap to the grid of the `BeatsAndBarsProvider`'s tempo and meter, in either `scaleMode`. Without a `BeatsAndBarsProvider` there is no tempo: a musical value does not snap, and development builds warn.
+- **Time values**: `'second'`, `'decisecond'`, `'centisecond'`, `'millisecond'` snap to that step, whatever the timescale shows; `'sample'` rounds to the nearest whole sample.
+
+A value that is not a `SnapTo` (a leftover boolean `snap` from plain JavaScript, for one) does not snap, and development builds warn.
+
+`snap` can also be a function, your own snap for moves and trims alike: it gets an absolute timeline position in samples and returns the snapped one; keep the function's identity stable (`useCallback`, `useMemo`). Left out, `snap` is inherited from a `ClipInteractionOptions` or `ClipInteractionProvider` above (`'off'` at the top), so a nested provider that must not snap says `snap="off"`.
 
 ```tsx
 import { snapSampleToStep } from '@waveform-playlist/core';
 
-// Snap to tenths of a second at any zoom
+// Snap to fifths of a second at any zoom
 const snap = useCallback(
-  (samplePos: number) => snapSampleToStep(samplePos, { num: 1, den: 10 }, sampleRate),
+  (samplePos: number) => snapSampleToStep(samplePos, { num: 1, den: 5 }, sampleRate),
   [sampleRate]
 );
 
@@ -77,26 +82,20 @@ const snap = useCallback(
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `snap` | `boolean \| SnapFunction` | inherited, `false` at the top | `true`: the built-in snap (beats grid, none, or timescale grid, from context). A function: your own snap. `false`: no snap |
+| `snap` | `SnapTo \| SnapFunction` | inherited, `'off'` at the top | A `SnapTo` value (above), or a function: your own snap |
 | `touchOptimized` | `boolean` | inherited, `false` at the top | 250ms delay activation for touch input, and wider (24px) clip trim handles |
 
 :::info Advanced: Manual DragDropProvider Setup
 
-For full control over drag sensors, modifiers, and handlers, you can bypass `ClipInteractionProvider` and configure `DragDropProvider` directly with `useClipDragHandlers`, `useDragSensors`, `ClipCollisionModifier`, and `SnapToGridModifier`. See the [LLM API Reference](/docs/llm-reference) for the complete hook and modifier signatures.
+For full control over drag sensors, modifiers, and handlers, you can bypass `ClipInteractionProvider` and configure `DragDropProvider` directly with `useClipDragHandlers`, `useDragSensors`, `ClipCollisionModifier`, and `SnapToGridModifier`; `useSnapFunction(snap)` gives the same snap function `ClipInteractionProvider` builds for a value. See [Custom Drag Setup](/docs/react/guides/custom-drag-setup), and the [LLM API Reference](/docs/llm-reference) for the complete hook and modifier signatures.
 
 :::
 
-### Snap Modes
-
-- **`'bar'`** — Clips snap to bar boundaries (e.g., every 4 beats in 4/4 time)
-- **`'beat'`** — Clips snap to individual beat boundaries
-- **`'off'`** — Free positioning, no snapping
-
-The modifier snaps the clip's **absolute position** to the grid, not the drag delta. This means an off-grid clip will snap to the nearest grid line, not stay at its original offset.
+The snap applies to the clip's **absolute position**, not the drag delta. This means an off-grid clip will snap to the nearest grid line, not stay at its original offset.
 
 ## PPQN (Pulses Per Quarter Note)
 
-All beat/bar math uses **192 PPQN** — the same resolution as [Tone.js](https://tonejs.github.io/)'s internal transport. Positions are converted to integer ticks to avoid floating-point errors with non-integer beat durations.
+All beat/bar math uses **192 PPQN** — the same resolution as [Tone.js](https://tonejs.github.io/)'s internal transport. Every musical snap value is a whole number of ticks at 192 PPQN, so its grid lines do not drift with non-integer beat durations. The snap converts a position to ticks without rounding it to a whole tick first, so it always lands on the nearer line.
 
 The core math utilities are available from `@waveform-playlist/core`:
 
@@ -108,6 +107,8 @@ import {
   ticksToSamples,    // (ticks, bpm, sampleRate, ppqn = PPQN) => samples
   snapToGrid,        // (ticks, gridTicks) => nearest grid tick
   snapSampleToBeats, // (samplePos, { snapTo, bpm, sampleRate, meterEntries, ppqn? }) => the snapped sample
+  snapSample,        // (sample, snapTo, grid) => the snapped sample, for any SnapTo value
+  constantTempo,     // (bpm, timeSignature, ppqn = PPQN) => the tempo snapSample converts through
   PPQN,              // 192
 } from '@waveform-playlist/core';
 ```
@@ -137,7 +138,7 @@ The provider props are reactive — changing `bpm` or `timeSignature` re-renders
 const [bpm, setBpm] = useState(120);
 const [timeSig, setTimeSig] = useState<[number, number]>([4, 4]);
 
-<BeatsAndBarsProvider bpm={bpm} timeSignature={timeSig} snapTo="beat">
+<BeatsAndBarsProvider bpm={bpm} timeSignature={timeSig}>
   <input
     type="number"
     value={bpm}
