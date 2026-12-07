@@ -8,6 +8,7 @@ import {
 } from '@waveform-playlist/core';
 import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
 import { labelCharWidth } from '../utils/ruler-label-width';
+import { RootFontSizeController } from '../controllers/root-font-size-controller';
 import { stripeRanges, type StripeRange } from '../utils/grid-stripes';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
@@ -38,6 +39,14 @@ const DEFAULT_MINOR_LINE = 'rgba(255,255,255,0.06)';
 export class DawGridElement extends LitElement {
   /** The device pixel ratio, followed: a change re-renders the canvases (#998). */
   private _dpr = new DevicePixelRatioController(this);
+
+  constructor() {
+    super();
+    // The root font size, followed: the ticks are asked for with the ruler's
+    // label width, so the grid shares the ruler's cached entry after a change.
+    new RootFontSizeController(this);
+  }
+
   @property({ type: Number, attribute: false }) ticksPerPixel = 24;
   @property({ attribute: false }) meterEntries: MeterEntry[] = [
     { tick: 0, numerator: 4, denominator: 4 },

@@ -12,6 +12,7 @@ import { labelCharWidth } from '../utils/ruler-label-width';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 import { ForcedColorsController } from '../controllers/forced-colors-controller';
+import { RootFontSizeController } from '../controllers/root-font-size-controller';
 
 /** What the ruler draws of a tick, from either tick function. */
 interface RulerTick {
@@ -50,6 +51,12 @@ export class DawRulerElement extends LitElement {
   @property({ type: Number, attribute: false }) visibleStart = initialVisibleRange().visibleStart;
   /** End of the visible range (exclusive). */
   @property({ type: Number, attribute: false }) visibleEnd = initialVisibleRange().visibleEnd;
+
+  constructor() {
+    super();
+    // The root font size, followed: a change spaces the labels again.
+    new RootFontSizeController(this);
+  }
 
   /** Width of the whole ruler in pixels. */
   private _widthX = 0;

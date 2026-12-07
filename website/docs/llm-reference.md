@@ -3702,7 +3702,7 @@ interface WaveformTheme {
 }
 ```
 
-The timescale, labels included, is `aria-hidden`. Labels sit 2 px right of their tick, at the top, a major label bold. A label character counts as 0.625 × the labels' font size, read from the page's root font size during render (16 px in a server render).
+The timescale, labels included, is `aria-hidden`. Labels sit 2 px right of their tick, at the top, a major label bold. A label character counts as 0.625 × the labels' font size, at the page's root font size, followed when only the text size changes (16 px in a server render and the render that hydrates it).
 
 ---
 

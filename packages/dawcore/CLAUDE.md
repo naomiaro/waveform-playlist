@@ -194,7 +194,7 @@ Custom properties on `<daw-editor>` or any ancestor, inherited through Shadow DO
 
 - `peak-rendering.ts` — `aggregatePeaks`, `calculateBarRects`, `calculateFirstBarPosition`, `addBarToPath` (rounded-bar path builder with square-corner fallback when `ctx.roundRect` is missing) (from `ui-components` — keep mirrored)
 - `<daw-waveform>` rounded bars batch into one path per region draw (`_drawBarRects` with radius hoisted out of the loop) — don't reintroduce per-bar `beginPath`/`fill` in the 60fps dirty-redraw path
-- The rulers are core's (`computeTimeTicks`, `computeMusicalTicks`), as in the React editor; nothing of them is copied here. `musical-tick-cache.ts` keeps the last `computeMusicalTicks` result, which `<daw-ruler>` and `<daw-grid>` share; `ruler-label-width.ts` is the label character width both pass (0.625 × the 0.7rem label font at the root font size); `grid-stripes.ts` computes `<daw-grid>`'s beat stripes for a range
+- The rulers are core's (`computeTimeTicks`, `computeMusicalTicks`), as in the React editor; nothing of them is copied here. `musical-tick-cache.ts` keeps the last `computeMusicalTicks` result, which `<daw-ruler>` and `<daw-grid>` share; `ruler-label-width.ts` is the label character width both pass (0.625 × the 0.7rem label font at the root font size), and both follow a change of that size with `RootFontSizeController` (`utils/root-font-size.ts`: a hidden 1rem element under one `ResizeObserver` per page); `grid-stripes.ts` computes `<daw-grid>`'s beat stripes for a range
 
 ## Typed Events
 

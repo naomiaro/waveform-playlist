@@ -4,6 +4,7 @@ import { WaveformViewInfoContext } from '../contexts/WaveformViewInfo';
 import { useBeatsAndBars } from '../contexts/BeatsAndBars';
 import { StyledTimeScale } from './TimeScale';
 import { useForcedColors } from '../hooks/useForcedColors';
+import { useRootFontSize } from '../hooks/useRootFontSize';
 import type { RulerTick } from './TimeScale';
 import {
   MAX_CANVAS_WIDTH,
@@ -44,22 +45,10 @@ export interface SmartScaleProps {
 const LABEL_CHAR_EM = 0.625;
 /** The default labels' font size in rem (`RulerLabel` below). */
 const LABEL_FONT_REM = 0.75;
-/** Root font size used when the page's cannot be read. */
-const DEFAULT_ROOT_FONT_PX = 16;
 /** A label's distance from its tick, in pixels. */
 const LABEL_OFFSET_PX = 2;
 /** Opacity of a minor label when `timeMinorLabelColor` is not set. */
 const MINOR_LABEL_OPACITY = 0.75;
-
-/** The width of a default label's character at the page's root font size. */
-function defaultLabelCharWidth(): number {
-  const rootFontPx =
-    typeof document === 'undefined'
-      ? NaN
-      : parseFloat(getComputedStyle(document.documentElement).fontSize);
-  const fontPx = Number.isFinite(rootFontPx) && rootFontPx > 0 ? rootFontPx : DEFAULT_ROOT_FONT_PX;
-  return LABEL_CHAR_EM * LABEL_FONT_REM * fontPx;
-}
 
 interface RulerLabelProps {
   readonly $left: number;
@@ -100,12 +89,14 @@ export const SmartScale: FunctionComponent<SmartScaleProps> = ({
   const { samplesPerPixel, sampleRate } = use(WaveformViewInfoContext);
   const beatsAndBars = useBeatsAndBars();
   const forcedColors = useForcedColors();
+  // Followed, so a change of the text size alone spaces the labels again.
+  const rootFontPx = useRootFontSize();
   // A width that is not a finite number above 0 means the default here, not
   // core's fixed fallback.
   const charWidth =
     labelCharWidth !== undefined && Number.isFinite(labelCharWidth) && labelCharWidth > 0
       ? labelCharWidth
-      : defaultLabelCharWidth();
+      : LABEL_CHAR_EM * LABEL_FONT_REM * rootFontPx;
 
   const rawWidth = secondsToPixels(duration / 1000, samplesPerPixel, sampleRate);
   // A width that is not finite (an endless duration or sample rate, a zoom of
