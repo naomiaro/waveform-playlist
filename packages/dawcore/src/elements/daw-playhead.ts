@@ -1,5 +1,5 @@
 import { LitElement, html, css, unsafeCSS } from 'lit';
-import { FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import { customElement } from 'lit/decorators.js';
 
 @customElement('daw-playhead')
@@ -25,7 +25,7 @@ export class DawPlayheadElement extends LitElement {
     }
     /* Forced colours force a background to the page colour, which hid the
        line: there it takes a system colour (#1140). */
-    @media (forced-colors: active) {
+    @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
       div {
         forced-color-adjust: none;
         background: ${unsafeCSS(FORCED_SYSTEM_COLORS.playhead)};

@@ -20,6 +20,7 @@ import { resolve } from 'node:path';
 import WaveformData from 'waveform-data';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import type { PlayheadProps } from '@waveform-playlist/ui-components';
+import { defaultTheme } from '@waveform-playlist/ui-components';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import { FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
@@ -366,6 +367,19 @@ describe('the default playhead in forced colours', () => {
     expect(forcedRule?.[1]).toBe(
       `forced-color-adjust:none;background:${FORCED_SYSTEM_COLORS.playhead};`
     );
+  });
+
+  // Outside forced colours the line keeps the theme's colour, from the class
+  // rule: an inline style would win over the forced-colours rule above.
+  it("draws the theme's playhead colour from its class rule, not an inline style", async () => {
+    const { view } = await mountMediaElement();
+    const line = view.container.querySelector<HTMLElement>('[data-playhead]')!;
+    const probe = document.createElement('div');
+    probe.style.backgroundColor = defaultTheme.playheadColor;
+    expect(probe.style.backgroundColor).not.toBe('');
+    expect(line.style.background).toBe('');
+    expect(line.style.backgroundColor).toBe('');
+    expect(getComputedStyle(line).backgroundColor).toBe(probe.style.backgroundColor);
   });
 });
 

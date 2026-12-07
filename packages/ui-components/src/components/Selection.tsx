@@ -1,6 +1,6 @@
 import React from 'react';
 import styled from 'styled-components';
-import { FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 
 interface SelectionOverlayProps {
   readonly $left: number;
@@ -25,7 +25,7 @@ const SelectionOverlay = styled.div.attrs<SelectionOverlayProps>((props) => ({
   /* Forced colours force a background to the page colour, so the selection
      takes the system selection colour: a see-through fill over the waveform
      and solid edges at its start and end (#1140). */
-  @media (forced-colors: active) {
+  @media ${FORCED_COLORS_QUERY} {
     forced-color-adjust: none;
     opacity: 1;
     box-sizing: border-box;

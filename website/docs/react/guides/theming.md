@@ -470,12 +470,14 @@ const playheadOnly = {
   waveFillColor: '#f0f0f0',
 };
 
-// Progress only - set playhead to transparent
+// Progress only - a transparent playhead line
 const progressOnly = {
   playheadColor: 'transparent',
   waveProgressColor: 'orange',
 };
 ```
+
+A transparent `playheadColor` hides the line only outside forced colours. In forced colours the progress fill is not drawn, so the playhead stays a `Highlight` line whatever its theme colour: it is then the only mark of the position (see [Forced Colors](#forced-colors-high-contrast)). To draw no playhead at all, leave `<WaveformPlayhead>` out of the view ([Composing the View](/docs/react/guides/composing-the-view)).
 
 See the [Styling Example](/examples/styling) for live demonstrations.
 
@@ -528,18 +530,18 @@ For scrolling playlists, prefer solid colors instead.
 
 ## Forced Colors (High Contrast)
 
-When the user's system shows pages in forced colours (a high-contrast theme; the `forced-colors: active` media query), the browser replaces the colours of elements with the system palette, but it does not change what a canvas draws, and it gives an element's background the page colour. So in forced colours the editor draws its canvases, the playhead, the selection and the loop region in system colours of its own, and these theme keys are not read:
+When the user's system shows pages in forced colours (a high-contrast theme; the `forced-colors: active` media query), the browser replaces the colours of elements with the system palette, but it does not change what a canvas draws, and it gives an element's background the page colour. So in forced colours the editor draws its waveform, MIDI and timescale canvases, the playhead, the selection and the loop region in system colours of its own, and these theme keys are not read:
 
 | Part | In forced colours | Theme keys not read |
 | --- | --- | --- |
 | Waveform bars | `CanvasText`, solid, on a selected track too. The rest of the canvas is transparent, so the page colour shows around the bars. The played part is not shaded. | `waveformDrawMode`, `waveOutlineColor`, `waveFillColor` (gradients too), `waveProgressColor`, `selectedWaveOutlineColor`, `selectedWaveFillColor` |
 | MIDI notes | `CanvasText`, solid (the velocity is not shown) | `pianoRollNoteColor`, `pianoRollSelectedNoteColor` |
 | Timescale ticks | `CanvasText`, every tier; the labels are not faded | `timeColor`, `timeMinorTickColor`, `timeMinorLabelColor` |
-| Playhead | A solid `Highlight` line (and `Highlight` marker for `PlayheadWithMarker`) | `playheadColor` |
+| Playhead | A solid `Highlight` line (and `Highlight` marker for `PlayheadWithMarker`), also when `playheadColor` is `transparent`: leave `<WaveformPlayhead>` out to draw none | `playheadColor` |
 | Selection | A see-through `Highlight` fill with 2 px solid `Highlight` edges at its start and end | `selectionColor` |
 | Loop region | The same see-through fill, with dashed 2 px `Highlight` edges and `Highlight` triangles: the shape tells it from the selection | `loopRegionColor`, `loopMarkerColor` |
 
-The other parts are elements, and the browser gives them the system colours itself. `Playhead` and `PlayheadWithMarker`, passed to `renderPlayhead`, keep their forced-colours rule; a playhead element of your own gets none from the library. To match the editor in parts of your own, `@waveform-playlist/core` exports the media query (`FORCED_COLORS_QUERY`) and the system colour of each part (`FORCED_SYSTEM_COLORS`).
+The spectrogram keeps its colours, which are the data: its canvases and the frequency labels beside it (`SpectrogramLabels`) are drawn as in the normal theme. Most other parts are elements, and the browser gives them the system colours itself. Three are known to fall short in Chromium's forced-colours emulation (the browser these were run in): the Volume and Pan sliders disappear ([#1149](https://github.com/naomiaro/waveform-playlist/issues/1149)), the selected track's tint disappears ([#1116](https://github.com/naomiaro/waveform-playlist/issues/1116)), and the fade curves (`FadeOverlay`, an SVG `path` with a `fill`) keep their own colour (`fadeOverlayColor`). `Playhead` and `PlayheadWithMarker`, passed to `renderPlayhead`, keep their forced-colours rule; a playhead element of your own gets none from the library. To match the editor in parts of your own, `@waveform-playlist/core` exports the media query (`FORCED_COLORS_QUERY`) and the system colour of each part (`FORCED_SYSTEM_COLORS`).
 
 ## Best Practices
 

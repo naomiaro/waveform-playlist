@@ -1,6 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import styled from 'styled-components';
-import { FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 
 // Draggable marker handle for timescale area
 interface DraggableMarkerHandleProps {
@@ -58,7 +58,7 @@ const DraggableMarkerHandle = styled.div.attrs<DraggableMarkerHandleProps>((prop
   /* Forced colours force a background to the page colour, which hid the
      lines: there they are dashed, which tells the loop from the selection's
      solid edges by shape (#1140). */
-  @media (forced-colors: active) {
+  @media ${FORCED_COLORS_QUERY} {
     &::before {
       forced-color-adjust: none;
       opacity: 1;
@@ -100,7 +100,7 @@ const TimescaleLoopShade = styled.div.attrs<TimescaleLoopShadeProps>((props) => 
   }
 
   /* See-through, as the selection is: the ruler shows through it. */
-  @media (forced-colors: active) {
+  @media ${FORCED_COLORS_QUERY} {
     forced-color-adjust: none;
     background: color-mix(in srgb, ${FORCED_SYSTEM_COLORS.loopRegion} 30%, transparent);
   }

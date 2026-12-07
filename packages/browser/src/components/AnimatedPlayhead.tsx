@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useId } from 'react';
 import styled from 'styled-components';
-import { FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import { useWaveformViewInfo } from '@waveform-playlist/ui-components';
 import {
   useCurrentTime,
@@ -28,7 +28,7 @@ const PlayheadLine = styled.div.attrs<{ $color: string; $width: number }>((props
 
   /* Forced colours force a background to the page colour, which hid the
      line: there it takes a system colour (#1140). */
-  @media (forced-colors: active) {
+  @media ${FORCED_COLORS_QUERY} {
     forced-color-adjust: none;
     background: ${FORCED_SYSTEM_COLORS.playhead};
   }

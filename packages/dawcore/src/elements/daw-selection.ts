@@ -1,5 +1,5 @@
 import { LitElement, html, css, unsafeCSS } from 'lit';
-import { FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import { customElement, property } from 'lit/decorators.js';
 
 @customElement('daw-selection')
@@ -25,7 +25,7 @@ export class DawSelectionElement extends LitElement {
     /* Forced colours force a background to the page colour, so the selection
        takes the system selection colour: a see-through fill over the waveform
        and solid edges at its start and end (#1140). */
-    @media (forced-colors: active) {
+    @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
       div {
         forced-color-adjust: none;
         box-sizing: border-box;
