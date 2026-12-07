@@ -1,4 +1,4 @@
-import { isValidTempo } from '@waveform-playlist/core';
+import { isValidPpqn, isValidTempo } from '@waveform-playlist/core';
 import type { Tick, TempoEntry, TempoInterpolation } from '../types';
 
 const CURVE_EPSILON = 1e-15;
@@ -147,7 +147,7 @@ export class TempoMap {
     init: number | readonly TempoEntry[] = 120,
     token?: TempoMapInternalToken
   ) {
-    if (!Number.isSafeInteger(ppqn) || ppqn < 1) {
+    if (!isValidPpqn(ppqn)) {
       throw new Error(
         '[waveform-playlist] TempoMap: ppqn must be a whole number from 1 to 2^53 - 1, got ' + ppqn
       );

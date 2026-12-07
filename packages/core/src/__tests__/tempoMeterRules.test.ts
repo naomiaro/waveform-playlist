@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { isValidTempo, meterProblem, meterEntriesProblem } from '../utils/tempoMeterRules';
+import {
+  isValidPpqn,
+  isValidTempo,
+  meterProblem,
+  meterEntriesProblem,
+  ppqnProblem,
+} from '../utils/tempoMeterRules';
 
 describe('isValidTempo', () => {
   it('accepts a finite number above 0', () => {
@@ -9,6 +15,70 @@ describe('isValidTempo', () => {
   it('refuses 0, negatives, non-finite numbers and non-numbers', () => {
     for (const bpm of [0, -0, -120, NaN, Infinity, -Infinity, '120', null, undefined, {}]) {
       expect(isValidTempo(bpm)).toBe(false);
+    }
+  });
+});
+
+const VALID_PPQNS = [1, 2, 192, 960, 1000, Number.MAX_SAFE_INTEGER];
+const INVALID_PPQNS: unknown[] = [
+  0,
+  -0,
+  -1,
+  -960,
+  1.5,
+  960.0001,
+  2 ** 53,
+  2 ** 60,
+  NaN,
+  Infinity,
+  -Infinity,
+  '960',
+  null,
+  undefined,
+  {},
+];
+
+describe('isValidPpqn', () => {
+  it('accepts a whole number from 1 to 2^53 - 1', () => {
+    for (const ppqn of VALID_PPQNS) expect(isValidPpqn(ppqn)).toBe(true);
+  });
+
+  it('refuses anything else', () => {
+    for (const ppqn of INVALID_PPQNS) expect(isValidPpqn(ppqn)).toBe(false);
+  });
+});
+
+describe('ppqnProblem', () => {
+  it('is null for a ppqn isValidPpqn accepts', () => {
+    for (const ppqn of VALID_PPQNS) expect(ppqnProblem(ppqn)).toBeNull();
+  });
+
+  it('names the rule and the value for anything else', () => {
+    expect(ppqnProblem(1.5)).toBe('ppqn must be a whole number from 1 to 2^53 - 1, got 1.5');
+    expect(ppqnProblem(2 ** 53)).toBe(
+      'ppqn must be a whole number from 1 to 2^53 - 1, got 9007199254740992'
+    );
+    expect(ppqnProblem('960')).toBe(
+      'ppqn must be a whole number from 1 to 2^53 - 1, got the string "960"'
+    );
+    expect(ppqnProblem(undefined)).toBe(
+      'ppqn must be a whole number from 1 to 2^53 - 1, got undefined'
+    );
+    expect(ppqnProblem({})).toBe(
+      'ppqn must be a whole number from 1 to 2^53 - 1, got a value of type object'
+    );
+  });
+
+  it('agrees with isValidPpqn, and is the first check of meterProblem and meterEntriesProblem', () => {
+    const entries = [{ tick: 0, numerator: 4, denominator: 4 }];
+    for (const ppqn of [...VALID_PPQNS, ...INVALID_PPQNS]) {
+      const problem = ppqnProblem(ppqn);
+      expect(problem === null).toBe(isValidPpqn(ppqn));
+      // A ppqn refused is named before a bad meter or a bad list.
+      if (problem !== null) {
+        expect(meterProblem(0, 3, ppqn as number)).toBe(problem);
+        expect(meterEntriesProblem(entries, ppqn as number)).toBe(problem);
+      }
     }
   });
 });

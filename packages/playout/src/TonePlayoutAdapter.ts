@@ -1,5 +1,5 @@
 import type { PanLaw, PlayoutTrack, Track } from '@waveform-playlist/core';
-import { trackPanLaw, trackKind } from '@waveform-playlist/core';
+import { ppqnProblem, trackPanLaw, trackKind } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import { TonePlayout } from './TonePlayout';
 import type { EffectsFunction } from './TonePlayout';
@@ -23,7 +23,9 @@ export interface ToneAdapterOptions {
   trackEffects?: (trackId: string) => TrackEffectsFunction | undefined;
   /** When provided, MIDI clips use SoundFont sample playback instead of PolySynth */
   soundFontCache?: SoundFontCache;
-  /** Pulses per quarter note. Defaults to 192 (Tone.js native). */
+  /** Ticks (pulses) per quarter note: a whole number from 1 to 2^53 - 1.
+   *  Defaults to 192 (Tone.js native); `null` is read as not given. Any other
+   *  value throws, as the native `Transport` constructor does. */
   ppqn?: number;
 }
 
@@ -62,7 +64,20 @@ export function isToneAdapter(adapter: PlayoutAdapter | null | undefined): adapt
   return typeof (adapter as Partial<ToneAdapter>)?.setSoundFontCache === 'function';
 }
 
+/** The tick resolution of the adapter: 192 when not given; a ppqn core's rule
+ *  refuses (`ppqnProblem`) throws, with the error text of the native
+ *  `Transport`, so both shipped adapters refuse the same input the same way
+ *  (#1147). */
+function adapterPpqn(given: number | null | undefined): number {
+  const ppqn = given ?? 192;
+  const problem = ppqnProblem(ppqn);
+  if (problem !== null) throw new Error('[waveform-playlist] createToneAdapter: ' + problem);
+  return ppqn;
+}
+
 export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
+  // Checked before anything is built: a refused ppqn leaves no Tone graph behind.
+  const _ppqn = adapterPpqn(options?.ppqn);
   // Ensure the global shared context exists BEFORE creating the playout.
   // Without this, TonePlayout's Volume is created on Tone's default context,
   // which is replaced by getGlobalContext() later — causing cross-context errors.
@@ -83,7 +98,6 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
   let _loopEnd = 0;
   let _audioInitialized = false;
   let _pendingInit: Promise<void> | null = null;
-  const _ppqn = options?.ppqn ?? 192;
   let _bpm = 120;
   let _soundFontCache = options?.soundFontCache;
   // Snapshot of the adapter's tracks, kept fresh by setTracks/addTrack/

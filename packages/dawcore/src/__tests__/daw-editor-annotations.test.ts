@@ -193,7 +193,7 @@ describe('<daw-editor> annotation lanes', () => {
     editor.remove();
   });
 
-  it('the sweep runs on a store change, on registration, on ppqn and on tempo callback changes', async () => {
+  it('the sweep runs on a store change, on registration and on tempo callback changes; a refused ppqn sweeps nothing', async () => {
     const warn = vi.spyOn(console, 'warn');
     const editor = await makeEditor();
     editor.innerHTML +=
@@ -213,10 +213,12 @@ describe('<daw-editor> annotation lanes', () => {
     // A store change (a page request): derived in the same task.
     el.startTick = 480;
     expect(el.start).toBeCloseTo(0.25);
-    // ppqn: 480 ticks per quarter, so 480 ticks = 0.5 s and 1920 = 2 s.
+    // ppqn: refused once the engine is built (#1146), so nothing is swept.
+    // The ppqn sweep runs on an editor without an engine (a test below).
     editor.ppqn = 480;
-    expect(el.start).toBeCloseTo(0.5);
-    expect(el.end).toBeCloseTo(2);
+    expect(editor.ppqn).toBe(960);
+    expect(el.start).toBeCloseTo(0.25);
+    expect(el.end).toBeCloseTo(1);
     // The tempo callbacks (both set: a variable-tempo map). While only one is
     // set the sweep waits: no missing-callback warning.
     editor.ticksToSeconds = (t: number) => t / 100;
@@ -279,19 +281,19 @@ describe('<daw-editor> annotation lanes', () => {
     ]);
     noneInverted();
 
-    // ppqn
+    // ppqn: refused once the engine is built (#1146): the drag goes on and
+    // nothing is swept. (A ppqn set without an engine: a test below.)
     await editor.updateComplete;
     dragAEnd();
+    const during = track.annotations;
+    const refused = vi.spyOn(console, 'warn').mockImplementation(() => {});
     editor.ppqn = 480;
-    expect(drag.isActive).toBe(false);
-    expect(track.annotations[0]).toMatchObject({
-      startTick: 1920,
-      endTick: 5760,
-      start: 4,
-      end: 12,
-    });
-    expect(track.annotations[1]).toMatchObject({ start: 12, end: 20 });
-    noneInverted();
+    expect(refused).toHaveBeenCalledTimes(1);
+    refused.mockRestore();
+    expect(editor.ppqn).toBe(960);
+    expect(drag.isActive).toBe(true);
+    expect(track.annotations).toEqual(during);
+    drag.cancel();
 
     // a tempo callback (one set already counts)
     await editor.updateComplete;
@@ -307,7 +309,7 @@ describe('<daw-editor> annotation lanes', () => {
     editor.remove();
   });
 
-  it('a bpm set during a drag on an editor without an engine cancels it and sweeps', async () => {
+  it('a bpm or ppqn set during a drag on an editor without an engine cancels it and sweeps', async () => {
     // No adapter: no engine, so no statechange.
     const editor = document.createElement('daw-editor') as Awaited<ReturnType<typeof makeEditor>>;
     document.body.appendChild(editor);
@@ -346,6 +348,25 @@ describe('<daw-editor> annotation lanes', () => {
     // With no drag (no commit to sweep after), the set still sweeps.
     editor.bpm = 120;
     expect(track.annotations[1]).toMatchObject({ start: 3, end: 5 });
+    // ppqn: with no engine the page's ppqn is taken; 480 ticks per quarter at
+    // 120 BPM, so 1920 ticks = 2 s.
+    await editor.updateComplete;
+    drag.onPointerDown(pointer(500), track);
+    drag._onPointerMove(pointer(547));
+    expect(drag.isActive).toBe(true);
+    editor.ppqn = 480;
+    expect(drag.isActive).toBe(false);
+    expect(track.annotations).toMatchObject([
+      { id: 'a', startTick: 1920, endTick: 5760, start: 2, end: 6 },
+      { id: 'b', startTick: 5760, endTick: 9600, start: 6, end: 10 },
+    ]);
+    // With no drag (no cancel that writes the lane back), the ppqn set still
+    // sweeps: 240 ticks per quarter at 120 BPM, so 1920 ticks = 4 s.
+    editor.ppqn = 240;
+    expect(track.annotations).toMatchObject([
+      { id: 'a', startTick: 1920, endTick: 5760, start: 4, end: 12 },
+      { id: 'b', startTick: 5760, endTick: 9600, start: 12, end: 20 },
+    ]);
     editor.remove();
   });
 
