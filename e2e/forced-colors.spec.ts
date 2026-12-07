@@ -1,0 +1,248 @@
+/**
+ * #1140: in forced colours (a high-contrast theme) the browser replaces the
+ * colours of elements but not what a canvas draws, and it gives an element's
+ * background the page colour. Before, the React waveform was white bars on the
+ * forced white page, dawcore's bars were 2.57:1, the beats grid was invisible,
+ * and the playhead, the selection and React's loop region disappeared.
+ *
+ * Both editors now draw in core's `FORCED_SYSTEM_COLORS`: the bars and notes
+ * in CanvasText, the grid in GrayText, the playhead, the selection and the
+ * loop region in Highlight, the selection's edges solid and the loop region's
+ * dashed. React's fades (SVG, whose fill Chromium does not force) take a
+ * see-through GrayText fill and a GrayText line along the curve. The expected
+ * colours are resolved in the page (a probe element per system colour), so
+ * the test holds in either palette.
+ */
+import { test, expect, type Page } from '@playwright/test';
+
+const REACT_TAGS = { tag: ['@react', '@accessibility'] };
+const WEBCOMPONENTS_TAGS = { tag: ['@webcomponents', '@accessibility'] };
+
+const DAWCORE_BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
+
+const SCHEMES = ['light', 'dark'] as const;
+
+/** Share of a canvas's drawn pixels that must be the expected colour (edges may blend). */
+const MIN_SHARE = 0.99;
+
+/** The computed colour of a system colour keyword, as an element in forced colours gets it. */
+async function systemColor(page: Page, keyword: string): Promise<string> {
+  return page.evaluate((kw) => {
+    const probe = document.createElement('div');
+    probe.style.cssText = `forced-color-adjust: none; color: ${kw}`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  }, keyword);
+}
+
+/** `rgb(…)`/`rgba(…)` to its three channels. */
+const rgbOf = (css: string) => (css.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number).join(',');
+
+/**
+ * Where the canvases are: `selector` in the document, or, with `editorPart`,
+ * the canvases in the shadow root of each such element inside `<daw-editor>`.
+ */
+type CanvasPlace = { selector: string } | { editorPart: string };
+
+/** The share of the drawn pixels (alpha above 0) of the canvases that are `rgb`. */
+async function drawnShare(page: Page, place: CanvasPlace, rgb: string) {
+  return page.evaluate(
+    ({ place, rgb }) => {
+      const canvases: HTMLCanvasElement[] =
+        'selector' in place
+          ? [...document.querySelectorAll<HTMLCanvasElement>(place.selector)]
+          : [
+              ...document
+                .querySelector('daw-editor')!
+                .shadowRoot!.querySelectorAll(place.editorPart),
+            ].flatMap((el) => [...el.shadowRoot!.querySelectorAll('canvas')]);
+      let drawn = 0;
+      let match = 0;
+      for (const canvas of canvases) {
+        if (!canvas.width || !canvas.height) continue;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) continue;
+        const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] === 0) continue;
+          drawn++;
+          if (`${data[i]},${data[i + 1]},${data[i + 2]}` === rgb) match++;
+        }
+      }
+      return { drawn, share: drawn ? match / drawn : 0 };
+    },
+    { place, rgb }
+  );
+}
+
+async function forcedPage(page: Page, scheme: (typeof SCHEMES)[number]) {
+  await page.emulateMedia({ colorScheme: scheme, forcedColors: 'active' });
+}
+
+test.describe('Forced colours: React editor', REACT_TAGS, () => {
+  for (const scheme of SCHEMES) {
+    test(`waveform, playhead, selection and loop region take system colours, ${scheme} palette`, async ({
+      page,
+      baseURL,
+    }) => {
+      await forcedPage(page, scheme);
+      await page.goto(`${baseURL}/examples/beats-and-bars`);
+      await expect(page.locator('[data-waveform-state="ready"]')).toBeVisible({ timeout: 60_000 });
+      const canvasText = await systemColor(page, 'CanvasText');
+      const highlight = await systemColor(page, 'Highlight');
+
+      // The waveform canvases: every drawn pixel is the text colour.
+      await expect(async () => {
+        const { drawn, share } = await drawnShare(
+          page,
+          { selector: '[data-scroll-container] canvas[data-index]' },
+          rgbOf(canvasText)
+        );
+        expect(drawn).toBeGreaterThan(1000);
+        expect(share).toBeGreaterThanOrEqual(MIN_SHARE);
+      }).toPass({ timeout: 10_000 });
+
+      // The resting playhead.
+      await expect(page.locator('[data-playhead]').first()).toHaveCSS(
+        'background-color',
+        highlight
+      );
+
+      // A selection dragged over the tracks: solid edges of the selection colour.
+      const track = page.locator('[data-clip-container]').first();
+      await track.scrollIntoViewIfNeeded();
+      const box = (await track.boundingBox())!;
+      const y = box.y + box.height / 2;
+      await page.mouse.move(box.x + 50, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 200, y, { steps: 5 });
+      await page.mouse.up();
+      const selection = page.locator('[data-selection]');
+      await expect(selection).toHaveCSS('border-left-style', 'solid');
+      await expect(selection).toHaveCSS('border-left-color', highlight);
+      await expect(selection).toHaveCSS('border-right-style', 'solid');
+
+      // A loop region: the same colour, dashed edges, so the shape tells it apart.
+      await page.getByRole('button', { name: /^Loop/ }).click();
+      const creator = page.locator('[data-timescale-loop-creator]');
+      const strip = (await creator.boundingBox())!;
+      const stripY = strip.y + strip.height / 2;
+      await page.mouse.move(strip.x + 300, stripY);
+      await page.mouse.down();
+      await page.mouse.move(strip.x + 500, stripY, { steps: 5 });
+      await page.mouse.up();
+      await expect(page.locator('[data-loop-region-timescale]')).toBeVisible();
+      for (const edge of ['start', 'end']) {
+        await expect(async () => {
+          const line = await page.locator(`[data-loop-marker-handle="${edge}"]`).evaluate((el) => {
+            const cs = getComputedStyle(el, '::before');
+            return { style: cs.borderLeftStyle, color: cs.borderLeftColor };
+          });
+          expect(line).toEqual({ style: 'dashed', color: highlight });
+        }).toPass({ timeout: 5_000 });
+      }
+    });
+  }
+});
+
+// The fades are SVG paths, whose `fill` Chromium does not force: a stylesheet
+// rule gives the faded part a see-through GrayText fill and the curve a solid
+// 1 px GrayText line.
+test.describe('Forced colours: React fades', REACT_TAGS, () => {
+  for (const scheme of SCHEMES) {
+    test(`fades take a see-through fill and a line along the curve, ${scheme} palette`, async ({
+      page,
+      baseURL,
+    }) => {
+      await forcedPage(page, scheme);
+      await page.goto(`${baseURL}/examples/fades`);
+      const area = page.locator('[data-fade-area]').first();
+      const curve = page.locator('[data-fade-curve]').first();
+      await expect(area).toBeAttached({ timeout: 60_000 });
+      const grayText = await systemColor(page, 'GrayText');
+
+      await expect(area).toHaveCSS('fill', grayText);
+      await expect(area).toHaveCSS('fill-opacity', '0.3');
+      await expect(curve).toHaveCSS('stroke', grayText);
+      await expect(curve).toHaveCSS('stroke-width', '1px');
+      await expect(curve).toHaveCSS('vector-effect', 'non-scaling-stroke');
+      await expect(curve).toHaveCSS('fill', 'none');
+    });
+  }
+});
+
+interface EditorProbe extends HTMLElement {
+  engine?: unknown;
+  arrangement?: {
+    getTracks(): { id: string }[];
+    sources: { getSnapshot(): { isLoading: boolean } };
+  };
+  setSelection(start: number, end: number): void;
+}
+
+async function openDawcore(page: Page, file: string) {
+  await page.goto(`${DAWCORE_BASE}/${file}`);
+  await page.waitForFunction(
+    () => {
+      const editor = document.querySelector('daw-editor') as EditorProbe | null;
+      if (!editor?.engine || !editor.arrangement) return false;
+      const ids = new Set(editor.arrangement.getTracks().map((t) => t.id));
+      const declared = [...editor.querySelectorAll('daw-track')] as unknown as {
+        trackId: string;
+      }[];
+      return (
+        declared.every((t) => ids.has(t.trackId)) &&
+        !editor.arrangement.sources.getSnapshot().isLoading
+      );
+    },
+    null,
+    { timeout: 60_000 }
+  );
+}
+
+test.describe('Forced colours: dawcore editor', WEBCOMPONENTS_TAGS, () => {
+  for (const scheme of SCHEMES) {
+    test(`waveform, grid, playhead and selection take system colours, ${scheme} palette`, async ({
+      page,
+    }) => {
+      await forcedPage(page, scheme);
+      await openDawcore(page, 'beats-grid.html');
+      const canvasText = await systemColor(page, 'CanvasText');
+      const grayText = await systemColor(page, 'GrayText');
+      const highlight = await systemColor(page, 'Highlight');
+
+      await expect(async () => {
+        const waves = await drawnShare(page, { editorPart: 'daw-waveform' }, rgbOf(canvasText));
+        expect(waves.drawn).toBeGreaterThan(1000);
+        expect(waves.share).toBeGreaterThanOrEqual(MIN_SHARE);
+        const grid = await drawnShare(page, { editorPart: 'daw-grid' }, rgbOf(grayText));
+        expect(grid.drawn).toBeGreaterThan(100);
+        expect(grid.share).toBeGreaterThanOrEqual(MIN_SHARE);
+      }).toPass({ timeout: 10_000 });
+
+      await page.evaluate(() =>
+        (document.querySelector('daw-editor') as EditorProbe).setSelection(1, 3)
+      );
+      await expect(async () => {
+        const parts = await page.evaluate(() => {
+          const root = document.querySelector('daw-editor')!.shadowRoot!;
+          const div = (tag: string) => root.querySelector(tag)?.shadowRoot?.querySelector('div');
+          const playhead = div('daw-playhead');
+          const selection = div('daw-selection');
+          return {
+            playhead: playhead ? getComputedStyle(playhead).backgroundColor : null,
+            selectionEdge: selection
+              ? [
+                  getComputedStyle(selection).borderLeftStyle,
+                  getComputedStyle(selection).borderLeftColor,
+                ]
+              : null,
+          };
+        });
+        expect(parts).toEqual({ playhead: highlight, selectionEdge: ['solid', highlight] });
+      }).toPass({ timeout: 5_000 });
+    });
+  }
+});

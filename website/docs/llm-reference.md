@@ -1704,6 +1704,17 @@ interface ToneEffectsTransport {
 
 // On ToneAdapter (createToneAdapter() return type):
 //   readonly transport: ToneEffectsTransport;
+
+interface ToneAdapterOptions {
+  effects?: EffectsFunction;                                           // master chain
+  trackEffects?: (trackId: string) => TrackEffectsFunction | undefined; // asked per track build
+  soundFontCache?: SoundFontCache;                                     // MIDI through SoundFont samples
+  /** Ticks per quarter note: a whole number from 1 to 2^53 - 1 (default 192,
+   *  Tone.js native; null is read as not given). Any other value throws, with
+   *  the rule and the error text of the native Transport constructor (core's ppqnProblem). */
+  ppqn?: number;
+}
+function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter;
 ```
 
 ```typescript
@@ -4016,6 +4027,29 @@ function rootFontSizePx(): number;
  */
 function observeRootFontSize(callback: (rootFontPx: number) => void): () => void;
 
+// Forced colours (forcedColors.ts): the system colour each part of both editors
+// takes while the page is shown in forced colours (a high-contrast theme). The
+// canvases draw in it (a canvas keeps its own colours there); the playhead, the
+// selection and React's loop region are elements that opt out of forcing
+// (`forced-color-adjust: none`) and use it; React's fades are SVG, whose fill
+// Chromium does not force, and a stylesheet rule colours them. The theme keys and CSS custom
+// properties of those parts are not read in forced colours.
+
+/** The media query that matches while the page is shown in forced colours. */
+const FORCED_COLORS_QUERY: '(forced-colors: active)';
+
+/** Frozen. */
+const FORCED_SYSTEM_COLORS: {
+  readonly waveform: 'CanvasText'; // the bars, solid; a selected track's too; the played part is not shaded
+  readonly pianoRollNote: 'CanvasText'; // the notes, solid (no velocity)
+  readonly rulerTick: 'CanvasText'; // every tier of the ruler's ticks, time or beats, and its middle line
+  readonly gridLine: 'GrayText'; // <daw-grid>: major lines solid, the others dashed, no stripes
+  readonly fade: 'GrayText'; // React's FadeOverlay: a see-through fill and a solid 1 px line along the curve
+  readonly playhead: 'Highlight'; // the line (and PlayheadWithMarker's marker)
+  readonly selection: 'Highlight'; // a see-through fill with solid 2 px edges
+  readonly loopRegion: 'Highlight'; // React's loop region: the same fill, dashed edges, solid triangles
+};
+
 /**
  * Inclusive indices of the chunks that intersect [visibleStart, visibleEnd).
  * Chunk i covers [originX + i * chunkWidth, originX + (i + 1) * chunkWidth),
@@ -4280,6 +4314,15 @@ function isSnapTo(value: unknown): value is SnapTo;
 
 /** True for a tempo that can be played: a finite number of beats per minute above 0. */
 function isValidTempo(bpm: unknown): bpm is number;
+
+/** True for a ppqn (ticks per quarter note): a whole number from 1 to 2^53 - 1.
+ *  The one ppqn rule of both editors, the engine, `@dawcore/transport` and the Tone.js adapter. */
+function isValidPpqn(ppqn: unknown): ppqn is number;
+
+/** Why `ppqn` is not a ppqn ("ppqn must be a whole number from 1 to 2^53 - 1, got …"),
+ *  or `null` when it is one; a value that is not a number is named with its type.
+ *  `meterProblem` checks it first, `meterEntriesProblem` once the list is a non-empty array. */
+function ppqnProblem(ppqn: unknown): string | null;
 
 /**
  * Why `numerator`/`denominator` is not a meter at `ppqn` ticks per quarter

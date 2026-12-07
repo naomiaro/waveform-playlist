@@ -1,7 +1,8 @@
 import React, { FunctionComponent, useLayoutEffect, useMemo } from 'react';
 import styled from 'styled-components';
 import type { MidiNoteData } from '@waveform-playlist/core';
-import { MAX_CANVAS_WIDTH } from '@waveform-playlist/core';
+import { MAX_CANVAS_WIDTH, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import { useForcedColors } from '../hooks/useForcedColors';
 import { useVisibleChunkIndices } from '../contexts/ScrollViewport';
 import { useClipViewportOrigin } from '../contexts/ClipViewportOrigin';
 import { useChunkedCanvasRefs } from '../hooks/useChunkedCanvasRefs';
@@ -95,14 +96,22 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
     return { minMidi: Math.max(0, min - 1), maxMidi: Math.min(127, max + 1) };
   }, [midiNotes]);
 
-  const color = isSelected ? selectedNoteColor : noteColor;
+  // Forced colours (#1140): every note in the system text colour, solid. A
+  // canvas keeps its own colours, and a note faded by velocity would fall
+  // under 3:1 against the forced page colour, so velocity is not shown.
+  const forcedColors = useForcedColors();
+  const color = forcedColors
+    ? FORCED_SYSTEM_COLORS.pianoRollNote
+    : isSelected
+      ? selectedNoteColor
+      : noteColor;
 
   // Fingerprint of everything the drawing depends on. Each canvas is stamped
   // with it after drawing, so when only the set of visible chunks changes
   // (scrolling) the chunks already on screen are skipped and only newly mounted
   // ones are drawn. Same scheme as Channel.
   const notesVersion = useIdentityVersion(midiNotes);
-  const drawVersion = `${notesVersion}-${waveHeight}-${devicePixelRatio}-${samplesPerPixel}-${sampleRate}-${clipOffsetSeconds}-${color}-${minMidi}-${maxMidi}-${length}`;
+  const drawVersion = `${notesVersion}-${waveHeight}-${devicePixelRatio}-${samplesPerPixel}-${sampleRate}-${clipOffsetSeconds}-${color}-${minMidi}-${maxMidi}-${length}-${forcedColors}`;
 
   // useLayoutEffect so canvas drawing completes before the browser paints —
   // prevents flicker from clearRect being visible for one frame.
@@ -141,8 +150,8 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
         // MIDI note 127 is at top (y=0), note 0 at bottom
         const y = ((maxMidi - note.midi) / noteRange) * waveHeight;
 
-        // Velocity maps to opacity: 0.3 (pp) → 1.0 (ff)
-        const alpha = 0.3 + note.velocity * 0.7;
+        // Velocity maps to opacity: 0.3 (pp) → 1.0 (ff); solid in forced colours.
+        const alpha = forcedColors ? 1 : 0.3 + note.velocity * 0.7;
         ctx.fillStyle = color;
         ctx.globalAlpha = alpha;
 
@@ -165,6 +174,7 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
     sampleRate,
     clipOffsetSeconds,
     color,
+    forcedColors,
     minMidi,
     maxMidi,
     length,

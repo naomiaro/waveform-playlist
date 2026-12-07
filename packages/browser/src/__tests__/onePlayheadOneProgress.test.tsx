@@ -19,8 +19,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import WaveformData from 'waveform-data';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
-import type { PlayheadProps } from '@waveform-playlist/ui-components';
+import type { PlayheadProps, WaveformTheme } from '@waveform-playlist/ui-components';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
+import { FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
 import { MediaElementProvider } from '../MediaElementProvider';
@@ -156,11 +157,19 @@ function createFakePlayout() {
   return fake;
 }
 
-async function mountMediaElement(playlist: React.ReactElement = <ComposedMediaElementWaveform />) {
+async function mountMediaElement(
+  playlist: React.ReactElement = <ComposedMediaElementWaveform />,
+  theme?: Partial<WaveformTheme>
+) {
   const fake = createFakePlayout();
   const createPlayout = () => fake as unknown as MediaElementPlayout;
   const view = render(
-    <MediaElementProvider track={ME_TRACK} samplesPerPixel={ME_SPP} createPlayout={createPlayout}>
+    <MediaElementProvider
+      track={ME_TRACK}
+      samplesPerPixel={ME_SPP}
+      createPlayout={createPlayout}
+      theme={theme}
+    >
       {playlist}
       <ControlsProbe />
       <RefsProbe />
@@ -346,6 +355,37 @@ describe('a custom playhead gets the same props under both providers', () => {
     const webAudio = capturePlayhead();
     await mountWebAudio(<ComposedWaveform renderPlayhead={webAudio.renderPlayhead} />);
     expectRemovedPropsToBeAbsent(webAudio.last());
+  });
+});
+
+// #1140: in forced colours the browser forces a background to the page
+// colour, which hid the line. The rule that takes it out of that is read
+// from the injected style text (jsdom evaluates no media query).
+describe('the default playhead in forced colours', () => {
+  it("opts out of the forced background and takes core's playhead colour", async () => {
+    const { view } = await mountMediaElement();
+    const line = view.container.querySelector<HTMLElement>('[data-playhead]')!;
+    const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('\n');
+    const forcedRule = [...line.classList]
+      .map((c) =>
+        css.match(new RegExp(`@media \\(forced-colors: active\\)\\{\\.${c}\\{([^}]*)\\}`))
+      )
+      .find(Boolean);
+    expect(forcedRule?.[1]).toBe(
+      `forced-color-adjust:none;background:${FORCED_SYSTEM_COLORS.playhead};`
+    );
+  });
+
+  // Outside forced colours the line keeps the theme's colour, from the class
+  // rule: an inline style would win over the forced-colours rule above.
+  it("draws the theme's playhead colour from its class rule, not an inline style", async () => {
+    // A colour that is neither the default theme's nor the line's own fallback
+    // (both red), so the theme is what reaches the line.
+    const { view } = await mountMediaElement(undefined, { playheadColor: '#123456' });
+    const line = view.container.querySelector<HTMLElement>('[data-playhead]')!;
+    expect(line.style.background).toBe('');
+    expect(line.style.backgroundColor).toBe('');
+    expect(getComputedStyle(line).backgroundColor).toBe('rgb(18, 52, 86)');
   });
 });
 

@@ -102,11 +102,30 @@ The table has one row per line below. A line that does not apply says why.
   `e2e-playwright`).
 - **A canvas is not changed by forced colours:** it keeps the author's
   colours on the forced background. Draw in system colours (`CanvasText`)
-  while `matchMedia('(forced-colors: active)')` matches, and redraw on its
-  `change` (both rulers do; #1140 tracks the waveforms and `<daw-grid>`). In
-  Chromium a canvas `fillStyle` of `CanvasText` resolves to the forced
-  palette. Measure it by sampling the canvas's pixels under
-  `emulateMedia({ forcedColors: 'active' })`.
+  while `matchMedia(FORCED_COLORS_QUERY)` (core) matches, and redraw on its
+  `change`: the waveform, piano-roll and ruler canvases of both editors and
+  dawcore's grid do, with the colour from core's `FORCED_SYSTEM_COLORS` (one
+  entry per part, shared by both editors). The spectrogram's canvases and
+  `SpectrogramLabels` keep their colours: the colours are the data. In
+  Chromium a canvas `fillStyle` of `CanvasText` or `GrayText` resolves to the
+  forced palette (`AccentColor` does not). Measure it by sampling the
+  canvas's pixels under `emulateMedia({ forcedColors: 'active' })`.
+- **An element whose background is the mark** (a playhead line, a selection
+  or loop shade) disappears in forced colours: the browser gives its
+  background the page colour and keeps only the author's alpha. Opt it out
+  with `forced-color-adjust: none` and a system colour from
+  `FORCED_SYSTEM_COLORS` in an `@media ${FORCED_COLORS_QUERY}` rule
+  (`unsafeCSS` around it in Lit); a colour in an inline style wins over that
+  rule, so keep it in the stylesheet. Chromium does not force the `fill` of
+  an SVG `path` (its computed `fill` keeps the author colour); a stylesheet
+  rule wins over the `fill` attribute, so React's `FadeOverlay` sets
+  `fill: GrayText` with `fill-opacity: 0.3` there, plus a second path along
+  the curve stroked 1 px `GrayText` (`vector-effect: non-scaling-stroke`, as
+  its viewBox is stretched). A see-through fill of a system colour is under 3:1 against the
+  page (30 % `Highlight`: 1.6 to 1.75), so the edges carry the contrast, and
+  two marks of one colour differ by shape (the selection's edges solid, the
+  loop region's dashed). Chromium's emulation paints `Highlight` at 0.8
+  alpha: measure rendered pixels, not the computed colour.
 - **chrome-devtools MCP**: the accessibility tree (`take_snapshot`) and
   `lighthouse_audit` (skill `browser-probes`).
 - **Measuring a rendered control** (contrast, ring, size):

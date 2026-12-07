@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
+import { forcedColors, restoreMatchMedia } from './helpers/forced-colors';
 import type { DawRulerElement } from '../elements/daw-ruler';
 
 beforeAll(async () => {
@@ -108,44 +109,12 @@ const TEN_HOURS_AT_THE_END = {
   visibleEnd: 13_500_000,
 };
 
-const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
-
 afterEach(() => {
   document.body.innerHTML = '';
   document.documentElement.style.fontSize = '';
   vi.restoreAllMocks();
-  if (originalMatchMedia) Object.defineProperty(window, 'matchMedia', originalMatchMedia);
-  else delete (window as { matchMedia?: unknown }).matchMedia;
+  restoreMatchMedia();
 });
-
-/**
- * Installs a `matchMedia` whose `(forced-colors: active)` is `active`, and
- * returns a switch that changes it and tells the listeners, as the browser
- * does when a high-contrast theme is turned on or off.
- */
-function forcedColors(active: boolean): (next: boolean) => void {
-  let matches = active;
-  const listeners = new Set<() => void>();
-  Object.defineProperty(window, 'matchMedia', {
-    configurable: true,
-    writable: true,
-    value: (query: string) => ({
-      get matches() {
-        return query === '(forced-colors: active)' && matches;
-      },
-      // Only the forced-colours query changes here: other queries (the
-      // device pixel ratio's) keep no listener.
-      addEventListener: (_type: string, listener: () => void) => {
-        if (query === '(forced-colors: active)') listeners.add(listener);
-      },
-      removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
-    }),
-  });
-  return (next) => {
-    matches = next;
-    [...listeners].forEach((listener) => listener());
-  };
-}
 
 describe('DawRulerElement', () => {
   it('is registered as a custom element', () => {

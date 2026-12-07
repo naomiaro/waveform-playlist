@@ -4,11 +4,13 @@ import type { PropertyValues } from 'lit';
 import type { MidiNoteData } from '@waveform-playlist/core';
 import {
   MAX_CANVAS_WIDTH,
+  FORCED_SYSTEM_COLORS,
   getVisibleChunkIndices,
   initialVisibleRange,
 } from '@waveform-playlist/core';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
+import { ForcedColorsController } from '../controllers/forced-colors-controller';
 import { ATTRIBUTE_TEXT, POSITIVE, drawnNumber } from '../utils/html-numbers';
 import type { DrawnNumberSpec } from '../utils/html-numbers';
 
@@ -41,6 +43,8 @@ const LAYOUT_PROPS = new Set([
 export class DawPianoRollElement extends LitElement {
   /** The device pixel ratio, followed: a change re-renders the canvases (#998). */
   private _dpr = new DevicePixelRatioController(this);
+  /** Forced colours, followed: a change redraws the notes in the system text colour (#1140). */
+  private _forcedColors = new ForcedColorsController(this);
   @property({ attribute: false }) midiNotes: MidiNoteData[] = [];
   @property({ type: Number, attribute: false }) length = 0;
   @property({ type: Number, attribute: false }) waveHeight = 128;
@@ -134,6 +138,9 @@ export class DawPianoRollElement extends LitElement {
   }
 
   private _getNoteColor(): string {
+    // A canvas keeps its own colours in forced colours: the notes are drawn
+    // in a system colour, which resolves to the forced palette (#1140).
+    if (this._forcedColors.active) return FORCED_SYSTEM_COLORS.pianoRollNote;
     const cs = getComputedStyle(this);
     const note = cs.getPropertyValue('--daw-piano-roll-note-color').trim() || '#2a7070';
     const selectedColor =
@@ -151,6 +158,9 @@ export class DawPianoRollElement extends LitElement {
     const noteHeight = Math.max(2, this.waveHeight / noteRange);
     const pixelsPerSecond = this.sampleRate / this.samplesPerPixel;
     const color = this._getNoteColor();
+    // Velocity is shown as opacity, but not in forced colours, where a faded
+    // note would fall under 3:1 against the forced page colour.
+    const forced = this._forcedColors.active;
 
     for (const canvas of canvases) {
       // Read data-index (matching daw-waveform pattern)
@@ -184,7 +194,7 @@ export class DawPianoRollElement extends LitElement {
         const w = Math.max(2, note.duration * pixelsPerSecond);
         const y = ((maxMidi - note.midi) / noteRange) * this.waveHeight;
 
-        const alpha = 0.3 + note.velocity * 0.7;
+        const alpha = forced ? 1 : 0.3 + note.velocity * 0.7;
         ctx.fillStyle = color;
         ctx.globalAlpha = alpha;
 

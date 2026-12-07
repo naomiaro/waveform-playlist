@@ -50,3 +50,4 @@ export type { MixerGesture } from './mixerGesture';
 export * from './effects/registry';
 export * from './viewport';
 export * from './rootFontSize';
+export * from './forcedColors';

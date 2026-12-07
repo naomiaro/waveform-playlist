@@ -18,7 +18,7 @@
 
 ## Tempo/Meter Support (Single-Value Only)
 
-`TonePlayoutAdapter` implements `setTempo`, `setMeter`, `ticksToSeconds`, `secondsToTicks` with single-tempo/meter semantics. Throws `Error('Multiple tempo changes not supported by TonePlayoutAdapter')` if `atTick` is provided. `ppqn` configurable via `ToneAdapterOptions` (default 192, Tone.js native). `audioContext` getter returns `getGlobalAudioContext()`.
+`TonePlayoutAdapter` implements `setTempo`, `setMeter`, `ticksToSeconds`, `secondsToTicks` with single-tempo/meter semantics. Throws `Error('Multiple tempo changes not supported by TonePlayoutAdapter')` if `atTick` is provided. `ppqn` configurable via `ToneAdapterOptions` (default 192, Tone.js native; `null` reads as not given); a ppqn core's `ppqnProblem` refuses (not a whole number from 1 to 2^53 - 1) throws before anything is built, with the native `Transport`'s rule and error text (`[waveform-playlist] createToneAdapter: ppqn must be …`), so both shipped adapters refuse the same input the same way (maintainer, 2026-12-07). `audioContext` getter returns `getGlobalAudioContext()`.
 
 ## Correctness Invariants
 

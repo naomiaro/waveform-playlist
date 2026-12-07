@@ -3,7 +3,7 @@
 // with the parameters it was drawn with and skip the ones that are current.
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render as rtlRender, cleanup, screen, act } from '@testing-library/react';
+import { render as rtlRender, cleanup, screen } from '@testing-library/react';
 import { ThemeProvider } from 'styled-components';
 import type { MidiNoteData } from '@waveform-playlist/core';
 
@@ -21,6 +21,7 @@ import { SmartScale } from '../components/SmartScale';
 import { defaultTheme } from '../wfpl-theme';
 import { WaveformViewInfoContext, useWaveformViewInfo } from '../contexts/WaveformViewInfo';
 import { BeatsAndBarsProvider } from '../contexts/BeatsAndBars';
+import { forcedColors, removeMatchMedia } from './helpers/forcedColors';
 
 // TimeScale reads its tick colour from the theme.
 const Themed: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -90,36 +91,8 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   // jsdom has no matchMedia: remove the one a forced-colours test installed.
-  delete (window as { matchMedia?: unknown }).matchMedia;
+  removeMatchMedia();
 });
-
-/**
- * Installs a `matchMedia` whose `(forced-colors: active)` is `active`, and
- * returns a switch that changes it and tells the listeners, as the browser
- * does when a high-contrast theme is turned on or off.
- */
-function forcedColors(active: boolean): (next: boolean) => void {
-  let matches = active;
-  const listeners = new Set<() => void>();
-  Object.defineProperty(window, 'matchMedia', {
-    configurable: true,
-    value: (query: string) => ({
-      get matches() {
-        return query === '(forced-colors: active)' && matches;
-      },
-      // Only the forced-colours query changes here: other queries (the
-      // device pixel ratio's) keep no listener.
-      addEventListener: (_type: string, listener: () => void) => {
-        if (query === '(forced-colors: active)') listeners.add(listener);
-      },
-      removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
-    }),
-  });
-  return (next) => {
-    matches = next;
-    act(() => [...listeners].forEach((listener) => listener()));
-  };
-}
 
 const clears = () =>
   Object.fromEntries([...log.entries()].sort(([a], [b]) => a - b).map(([i, e]) => [i, e.clears]));

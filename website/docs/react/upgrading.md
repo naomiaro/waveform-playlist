@@ -573,6 +573,46 @@ const midi = await parseMidiUrl('/song.mid', { flatten: true }, controller.signa
 const midi = await parseMidiUrl('/song.mid', { flatten: true, signal: controller.signal });
 ```
 
+## `createToneAdapter` throws for a `ppqn` that is not a whole number from 1 to 2^53 − 1
+
+**Packages:** `@waveform-playlist/playout`.
+
+`createToneAdapter({ ppqn })` throws an `Error` for a `ppqn` that is not a whole number from 1 to 2^53 − 1 (`0`, `1.5`, `NaN`, `2 ** 53`, the string `"960"`), before it builds anything, with the rule and the text of `@dawcore/transport`'s `Transport`: `[waveform-playlist] createToneAdapter: ppqn must be a whole number from 1 to 2^53 - 1, got 1.5`. `null` and leaving it out give 192, as before. Before (`@waveform-playlist/playout` 13 with `@waveform-playlist/engine` 14), the adapter kept any value, and the engine, which the provider builds with no `ppqn` of its own, did this with it:
+
+- A whole number above 2^53 − 1 (`2 ** 53`): the engine took it too, so the two agreed.
+- A string of digits (`"480"`, from plain JavaScript): the engine takes only a number from an adapter, so it ignored the string with a warning and used 960, while the adapter's arithmetic read the string as the number. The two counted in different ticks unless the string was `"960"`. It now throws: pass the number.
+- `0`, a negative or fractional number, `NaN`, an infinity, or any other string: the engine ignored it with a warning and used 960, while the adapter converted ticks at the value it kept.
+
+The provider's default adapter passes no `ppqn` and is not affected. In a `createAdapter` factory the throw reaches `WebAudioProvider`'s `onError`, and the provider stays in its loading state, as for any factory that throws.
+
+**Find:**
+
+```bash
+grep -rn --exclude-dir=node_modules ppqn .
+```
+
+It finds a call that prettier wrapped over several lines and options built in a variable; inspect each match that reaches `createToneAdapter`.
+
+**Replace with:** a whole number of ticks per quarter note, or no `ppqn` for 192:
+
+```tsx
+// Before
+<WebAudioProvider arrangement={arrangement} createAdapter={() => createToneAdapter({ ppqn: 480.5 })}>
+
+// After
+<WebAudioProvider arrangement={arrangement} createAdapter={() => createToneAdapter({ ppqn: 480 })}>
+```
+
+In plain JavaScript, a string of digits becomes the number it names:
+
+```js
+// Before
+createToneAdapter({ ppqn: '480' });
+
+// After
+createToneAdapter({ ppqn: 480 });
+```
+
 ## From v16 to v17
 
 The changes between v16 and v17. Each package is versioned independently: v16 and v17 are the release numbers, and each package has its own version in them. Upgrade all `@waveform-playlist/*` packages together, to these versions:
