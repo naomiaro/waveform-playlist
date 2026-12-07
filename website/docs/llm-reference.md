@@ -4334,7 +4334,8 @@ interface TickSnapGrid {
  * other value (`'off'`, a time value, a value that is not a `SnapTo`), a zoom
  * at which the ruler draws no step, and a meter or ppqn that gives no grid (a
  * denominator of 0) return `tick` unchanged, never `NaN`. The result
- * is not rounded to a whole tick; a zero result is `+0`.
+ * is not rounded to a whole tick; a line at zero is `+0`, and a tick left
+ * unchanged comes back exactly as given.
  */
 function snapTick(tick: number, snapTo: SnapTo, grid: TickSnapGrid): number;
 
