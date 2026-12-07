@@ -163,8 +163,9 @@ function snapTickToBeatRuler(tick: number, grid: TickSnapGrid): number | null {
  * Snap a position in ticks: a musical value on its grid (`snapTickToGrid`),
  * `'smart'` on the step the beats ruler draws at `grid.ticksPerPixel`. Any
  * other value (`'off'`, a time value, a value that is not a `SnapTo`), a zoom
- * at which the ruler draws no step, and a meter or ppqn that gives no grid (a
- * denominator of 0) return `tick` unchanged, never `NaN`. The result
+ * at which the ruler draws no step or a tick no meter segment holds
+ * (`'smart'`), and a meter or ppqn that gives no grid (a denominator of 0)
+ * return `tick` unchanged, never `NaN`. The result
  * is not rounded to a whole tick; a line at zero is `+0`, and a tick left
  * unchanged comes back exactly as given.
  */
@@ -175,8 +176,9 @@ export function snapTick(tick: number, snapTo: SnapTo, grid: TickSnapGrid): numb
 /**
  * The line `snapTick` snaps a tick to, or `null` where there is no grid: a
  * value that does not snap in ticks (`'off'`, a time value, a value that is
- * not a `SnapTo`), a zoom at which the beats ruler draws no step, or a meter
- * or ppqn that gives no grid (a denominator of 0). A line equal to `tick` is
+ * not a `SnapTo`), a zoom at which the beats ruler draws no step or a tick no
+ * meter segment holds (`'smart'`), or a meter or ppqn that gives no grid (a
+ * denominator of 0). A line equal to `tick` is
  * a line, not `null`, so a caller that holds a time can keep it exactly where
  * there is no grid and still convert a line back. A line at zero is `+0`.
  */

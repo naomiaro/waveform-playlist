@@ -972,7 +972,7 @@ The four control elements (`<daw-mute-button>`, `<daw-solo-button>`, `<daw-volum
 - `PointerHandler` — timeline interactions: click-to-seek, drag-to-select, track selection.
 - `ClipPointerHandler` — clip move and boundary trim via `setPointerCapture`, with a small `DRAG_THRESHOLD` to distinguish clicks from drags.
 
-Both handlers talk to the engine through narrow contracts (`moveClip`, `trimClip`, `constrainTrimDelta`, `getClipBounds`) so collision and bounds logic stays engine-side, and a drag previews in the view and makes one `moveClip` / `trimClip` call on release, which is its one undo step; a cancel writes nothing (#848). Snapping uses `snapTick` / `snapSample` from `@waveform-playlist/core` (through `src/interactions/snap-position.ts`) driven by the editor's `snapTo` value, at clip moves and trims, the selection and a seek click, in both scale modes.
+Both handlers talk to the engine through narrow contracts (`moveClip`, `trimClip`, `constrainTrimDelta`, `getClipBounds`) so collision and bounds logic stays engine-side, and a drag previews in the view and makes one `moveClip` / `trimClip` call on release, which is its one undo step; a cancel writes nothing (#848). Snapping uses `snapTickLine` / `snapTick` / `snapSample` from `@waveform-playlist/core` (through `src/interactions/snap-position.ts`) driven by the editor's `snapTo` value, at clip moves and trims, the selection and a seek click, in both scale modes.
 
 Note for E2E tests: synthetic `dispatchEvent(new PointerEvent(...))` cannot drive these handlers — `setPointerCapture` throws for fabricated pointerIds. Use real input (`page.mouse.*`).
 
