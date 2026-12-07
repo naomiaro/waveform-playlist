@@ -547,4 +547,36 @@ describe("a ppqn the page set and the adapter's replaces", () => {
     expect(editor.ppqn).toBe(480);
     expect(replaced(warn)).toEqual([]);
   });
+
+  it('keeps the page’s mark through an attribute removal the engine refuses', async () => {
+    const warn = silence();
+    const editor = await build(adapterWithPpqn(192), (e) => e.setAttribute('ppqn', '192'));
+    expect(replaced(warn)).toEqual([]);
+    editor.removeAttribute('ppqn'); // asks for 960: refused, the engine keeps 192
+    await editor.updateComplete;
+    expect(editor.ppqn).toBe(192);
+    await rebuild(editor, adapterWithPpqn(480));
+    expect(editor.ppqn).toBe(480);
+    expect(replaced(warn)).toEqual([
+      "[dawcore] daw-editor: ppqn 192 replaced by the adapter's ppqn 480, which the engine is built with",
+    ]);
+  });
+
+  it('keeps the page’s mark through an attribute removal the meter refuses (no engine)', async () => {
+    const warn = silence();
+    const editor = await build(adapterWithPpqn(192), (e) => {
+      e.setAttribute('ppqn', '4');
+      // 4/16 at ppqn 4: a bar is 4 ticks, so tick 4 is on a bar line; at 960 it is not.
+      e.meterEntries = [
+        { tick: 0, numerator: 4, denominator: 16 },
+        { tick: 4, numerator: 4, denominator: 16 },
+      ];
+      e.removeAttribute('ppqn'); // asks for 960: refused by the meter
+      expect(e.ppqn).toBe(4);
+    });
+    expect(editor.ppqn).toBe(192);
+    expect(replaced(warn)).toEqual([
+      "[dawcore] daw-editor: ppqn 4 replaced by the adapter's ppqn 192, which the engine is built with",
+    ]);
+  });
 });
