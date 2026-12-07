@@ -357,7 +357,7 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 
 #### What goes to the maintainer, and how
 
-**A difference between React and dawcore is not a question under any rule of this section (maintainer, 2026-12-07: "React and daw-core should always match behaviour").** The skill `shared-code`, "The two editors always match", says which behaviour both get; the result is reported. A new shape of a public value that the alignment needs still goes to the maintainer before it is built.
+**A difference between React and dawcore is not a question under any rule of this file (maintainer, 2026-12-07: "React and daw-core should always match behaviour").** The skill `shared-code`, "The two editors always match", says which behaviour both get; the result is reported. A new shape of a public value that the alignment needs still goes to the maintainer before it is built.
 
 **Before fixing an interaction bug, state the behaviour choice and ask;** do not build the narrow fix first. For UI behaviour the maintainer is trying by hand (keys, focus, playback), open the PR and leave it for them; describe behaviour by stating where focus is and what the native control would do with the key.
 

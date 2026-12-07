@@ -38,7 +38,11 @@ piece of state) and of root `CLAUDE.md`, "One Owner per Exported Name".
 - **Which behaviour both get is decided without asking, in this order:**
   1. a ruling of the maintainer on that question, on either side (grep the
      notes, skills and issue bodies for "(maintainer" and the input's name in
-     both spellings, `barGap` and `bar-gap`): the other side follows it. A
+     both spellings, `barGap` and `bar-gap`, and search PR bodies for "The
+     maintainer's choices"): the other side follows it. A ruling made before
+     2026-12-07 that kept the two editors different is superseded by this
+     rule (#977's "keep 30 (React) and 32 (dawcore)" is one): skip it, go on
+     to step 2, and say in the report which ruling the change replaces. A
      ruling about how one editor corrects or reports a bad value (React's
      "clamp and warn" in `useResolvedViewOptions`; dawcore's "an invalid
      number draws its default", after the native elements) is not a ruling
@@ -55,8 +59,9 @@ piece of state) and of root `CLAUDE.md`, "One Owner per Exported Name".
   4. otherwise (a default, a key, a gesture where neither side refuses): the
      behaviour already in core, else the one that follows a native element or
      the platform's guidance, else dawcore's, whose inputs follow the native
-     elements (#975). For dawcore's annotation lane height of 32 against
-     React's 30, that is 32.
+     elements (the maintainer's rule from #975, applied to every number
+     attribute in #980). For the annotation lane height (dawcore 32, React
+     30; #977's "keep both" is superseded), that is 32.
 
   Write the rule once, in core (below), and have both editors call it.
 - **Only two things go to the maintainer:** a choice steps 1 to 4 do not
