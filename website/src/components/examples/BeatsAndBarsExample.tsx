@@ -1,7 +1,7 @@
 import { sitePath } from '../../utils/sitePath';
 import React, { useState } from 'react';
 import styled from 'styled-components';
-import { createTrack, type ArrangementTrack, type LoadingClip } from '@waveform-playlist/core';
+import { createTrack, type ArrangementTrack, type LoadingClip, type SnapTo } from '@waveform-playlist/core';
 import {
   WebAudioProvider,
   ClipInteractionProvider,
@@ -24,7 +24,6 @@ import {
   BaseSelectSmall,
   BaseInputSmall,
   InlineLabel,
-  type BeatsAndBarsSnapTo,
   type ScaleMode,
 } from '@waveform-playlist/ui-components';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
@@ -149,21 +148,45 @@ const buildTracks = (): ArrangementTrack[] =>
     };
   });
 
+/** Every snap value, in the dropdown's groups: core's `SnapTo`. */
+const MUSICAL_SNAPS: ReadonlyArray<[SnapTo, string]> = [
+  ['bar', 'Bar'],
+  ['beat', 'Beat'],
+  ['1/2', '1/2'],
+  ['1/4', '1/4'],
+  ['1/8', '1/8'],
+  ['1/16', '1/16'],
+  ['1/32', '1/32'],
+  ['1/64', '1/64'],
+  ['1/128', '1/128'],
+  ['1/2T', '1/2T'],
+  ['1/4T', '1/4T'],
+  ['1/8T', '1/8T'],
+  ['1/16T', '1/16T'],
+  ['1/32T', '1/32T'],
+  ['1/64T', '1/64T'],
+];
+const TIME_SNAPS: ReadonlyArray<[SnapTo, string]> = [
+  ['second', 'Second'],
+  ['decisecond', 'Decisecond'],
+  ['centisecond', 'Centisecond'],
+  ['millisecond', 'Millisecond'],
+  ['sample', 'Sample'],
+];
+
 export function BeatsAndBarsExample() {
   const { theme } = useDocusaurusTheme();
 
   const [scaleMode, setScaleMode] = useState<ScaleMode>('beats');
   const [bpm, setBpm] = useState(126);
   const [timeSignature, setTimeSignature] = useState<[number, number]>([4, 4]);
-  const [snapTo, setSnapTo] = useState<BeatsAndBarsSnapTo>('beat');
-  const [temporalSnap, setTemporalSnap] = useState(true);
+  // One snap value decides whether clips snap and to what, in either scale.
+  const [snap, setSnap] = useState<SnapTo>('smart');
 
   // The arrangement owns the tracks and loads their audio
   const arrangement = useCreateArrangement(buildTracks);
   const sources = useArrangementSources(arrangement);
   const settledCount = sources.sources.size - sources.pendingCount;
-
-  const snap = scaleMode === 'beats' ? snapTo !== 'off' : temporalSnap;
 
   return (
     <WebAudioProvider
@@ -174,7 +197,7 @@ export function BeatsAndBarsExample() {
       automaticScroll
       theme={theme}
     >
-      <BeatsAndBarsProvider bpm={bpm} timeSignature={timeSignature} snapTo={snapTo} scaleMode={scaleMode}>
+      <BeatsAndBarsProvider bpm={bpm} timeSignature={timeSignature} scaleMode={scaleMode}>
         <ClipInteractionProvider snap={snap}>
           <KeyboardShortcuts playback clipSplitting undo />
           <Controls>
@@ -211,71 +234,64 @@ export function BeatsAndBarsExample() {
                 </BaseSelectSmall>
               </InlineLabel>
             </ControlGroup>
-            {scaleMode === 'beats' ? (
-              <>
-                <ControlGroup>
-                  <InlineLabel>
-                    BPM{' '}
-                    <BaseInputSmall
-                      type="number"
-                      min={20}
-                      max={300}
-                      value={bpm}
-                      onChange={(e) => {
-                        const val = Number(e.target.value);
-                        if (val >= 20 && val <= 300) setBpm(val);
-                      }}
-                      style={{ width: 60 }}
-                    />
-                  </InlineLabel>
-                </ControlGroup>
-                <ControlGroup>
-                  <InlineLabel>
-                    Time Sig{' '}
-                    <BaseSelectSmall
-                      value={`${timeSignature[0]}/${timeSignature[1]}`}
-                      onChange={(e) => {
-                        const [num, den] = e.target.value.split('/').map(Number);
-                        setTimeSignature([num, den]);
-                      }}
-                    >
-                      <option value="4/4">4/4</option>
-                      <option value="3/4">3/4</option>
-                      <option value="6/8">6/8</option>
-                      <option value="2/2">2/2</option>
-                      <option value="5/4">5/4</option>
-                      <option value="7/8">7/8</option>
-                    </BaseSelectSmall>
-                  </InlineLabel>
-                </ControlGroup>
-                <ControlGroup>
-                  <InlineLabel>
-                    Snap{' '}
-                    <BaseSelectSmall
-                      value={snapTo}
-                      onChange={(e) => setSnapTo(e.target.value as BeatsAndBarsSnapTo)}
-                    >
-                      <option value="bar">Bar</option>
-                      <option value="beat">Beat</option>
-                      <option value="off">Off</option>
-                    </BaseSelectSmall>
-                  </InlineLabel>
-                </ControlGroup>
-              </>
-            ) : (
-              <ControlGroup>
-                <InlineLabel>
-                  Snap{' '}
-                  <BaseSelectSmall
-                    value={temporalSnap ? 'on' : 'off'}
-                    onChange={(e) => setTemporalSnap(e.target.value === 'on')}
-                  >
-                    <option value="on">On</option>
-                    <option value="off">Off</option>
-                  </BaseSelectSmall>
-                </InlineLabel>
-              </ControlGroup>
-            )}
+            <ControlGroup>
+              <InlineLabel>
+                BPM{' '}
+                <BaseInputSmall
+                  type="number"
+                  min={20}
+                  max={300}
+                  value={bpm}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    if (val >= 20 && val <= 300) setBpm(val);
+                  }}
+                  style={{ width: 60 }}
+                />
+              </InlineLabel>
+            </ControlGroup>
+            <ControlGroup>
+              <InlineLabel>
+                Time Sig{' '}
+                <BaseSelectSmall
+                  value={`${timeSignature[0]}/${timeSignature[1]}`}
+                  onChange={(e) => {
+                    const [num, den] = e.target.value.split('/').map(Number);
+                    setTimeSignature([num, den]);
+                  }}
+                >
+                  <option value="4/4">4/4</option>
+                  <option value="3/4">3/4</option>
+                  <option value="6/8">6/8</option>
+                  <option value="2/2">2/2</option>
+                  <option value="5/4">5/4</option>
+                  <option value="7/8">7/8</option>
+                </BaseSelectSmall>
+              </InlineLabel>
+            </ControlGroup>
+            <ControlGroup>
+              <InlineLabel>
+                Snap{' '}
+                <BaseSelectSmall value={snap} onChange={(e) => setSnap(e.target.value as SnapTo)}>
+                  <option value="off">Off</option>
+                  <option value="smart">Smart</option>
+                  <optgroup label="Musical">
+                    {MUSICAL_SNAPS.map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Time">
+                    {TIME_SNAPS.map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </optgroup>
+                </BaseSelectSmall>
+              </InlineLabel>
+            </ControlGroup>
           </Controls>
 
           <LoadingBadgeFrame>

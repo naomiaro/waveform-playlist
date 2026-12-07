@@ -102,7 +102,7 @@
 
   <script type="module">import '@dawcore/components';</script>
 
-  <daw-editor id="editor" scale-mode="beats" ticks-per-pixel="24" bpm="120" snap-to="beat"
+  <daw-editor id="editor" scale-mode="beats" ticks-per-pixel="24" bpm="120" snap-to="smart"
               samples-per-pixel="1024" wave-height="80" timescale file-drop clip-headers interactive-clips>
     <daw-keyboard-shortcuts playback splitting undo></daw-keyboard-shortcuts>
   </daw-editor>
@@ -120,16 +120,31 @@
     <label class="label" for="snap-select">Snap</label>
     <select id="snap-select">
       <option value="off">Off</option>
-      <option value="bar">Bar</option>
-      <option value="beat" selected>Beat</option>
-      <option value="1/2">1/2</option>
-      <option value="1/4">1/4</option>
-      <option value="1/8">1/8</option>
-      <option value="1/16">1/16</option>
-      <option value="1/32">1/32</option>
-      <option value="1/4T">1/4T</option>
-      <option value="1/8T">1/8T</option>
-      <option value="1/16T">1/16T</option>
+      <option value="smart" selected>Smart</option>
+      <optgroup label="Musical">
+        <option value="bar">Bar</option>
+        <option value="beat">Beat</option>
+        <option value="1/2">1/2</option>
+        <option value="1/4">1/4</option>
+        <option value="1/8">1/8</option>
+        <option value="1/16">1/16</option>
+        <option value="1/32">1/32</option>
+        <option value="1/64">1/64</option>
+        <option value="1/128">1/128</option>
+        <option value="1/2T">1/2T</option>
+        <option value="1/4T">1/4T</option>
+        <option value="1/8T">1/8T</option>
+        <option value="1/16T">1/16T</option>
+        <option value="1/32T">1/32T</option>
+        <option value="1/64T">1/64T</option>
+      </optgroup>
+      <optgroup label="Time">
+        <option value="second">Second</option>
+        <option value="decisecond">Decisecond</option>
+        <option value="centisecond">Centisecond</option>
+        <option value="millisecond">Millisecond</option>
+        <option value="sample">Sample</option>
+      </optgroup>
     </select>
     <span class="separator"></span>
     <label class="label">Metro</label>

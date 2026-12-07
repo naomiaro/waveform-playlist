@@ -28,8 +28,10 @@ export default function BeatsAndBarsPage(): React.ReactElement {
         <h1>Beats &amp; Bars Example</h1>
         <p>
           Timescale displays bar and beat markers based on BPM and time signature.
-          Clips snap to the selected grid resolution when dragged. Switch between
-          bar-level and beat-level snap, or disable snapping entirely.
+          One Snap value decides whether a dragged clip snaps and to what, in
+          either scale: Smart follows the ruler on screen, a musical value (a bar,
+          a beat, a subdivision or a triplet) snaps to the tempo's grid, and a time
+          value (a second down to a sample) snaps to that step.
         </p>
 
         <LazyExample />
@@ -47,9 +49,9 @@ export default function BeatsAndBarsPage(): React.ReactElement {
           <p>
             For example, at 192 PPQN in 4/4 time, each bar contains{' '}
             <code>192 &times; 4 = 768</code> ticks. Snap-to-grid quantizes clip
-            positions to the nearest tick boundary at the selected resolution (bar or
-            beat), ensuring clips align perfectly with the musical grid regardless of
-            tempo or time signature.
+            positions to the nearest tick boundary at the selected resolution (a
+            bar, a beat or a subdivision), ensuring clips align perfectly with the
+            musical grid regardless of tempo or time signature.
           </p>
 
           <h3 style={{ marginTop: '1.5rem' }}>How PPQN relates to BPM</h3>
@@ -74,7 +76,8 @@ export default function BeatsAndBarsPage(): React.ReactElement {
           <p style={{ marginTop: '1rem' }}>
             Try it: change the BPM above and watch the timescale markers shift
             as each bar occupies a different number of audio samples. Drag a
-            clip with snap enabled — it locks to the nearest beat or bar line.
+            clip with a musical snap value — it locks to the nearest line of that
+            grid, in the Temporal scale too.
           </p>
         </div>
 
