@@ -118,7 +118,7 @@ Task-specific notes live in project skills (`.claude/skills/<name>/SKILL.md`), l
 | Skill                  | Load it when                                                                                                         |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `state-ownership`      | designing, planning or reviewing a change that adds, moves or shares state                                           |
-| `shared-code`          | a rule in any package (it goes in core by default); behaviour one editor shares with the other                       |
+| `shared-code`          | a rule in any package (it goes in core by default); the two editors always behave the same, which needs no question  |
 | `translatable-strings` | a React component draws or announces text                                                                            |
 | `accessibility`        | building, changing or reviewing anything a user operates or perceives; WCAG questions; accessibility tests or issues |
 | `design-proposals`     | proposing a design, a fix or an option; removing or moving anything public                                           |
@@ -356,6 +356,8 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 **Before the merge is asked for, the session's learnings go where they belong, in the PR that produced them (maintainer, 2026-12-01):** `revise-claude-md` for the CLAUDE.md files, and the project skills (`.claude/skills/<name>/SKILL.md`) and the package notes for the rest; the PR text lists which file took which learning.
 
 #### What goes to the maintainer, and how
+
+**A difference between React and dawcore is not a question under any rule of this file (maintainer, 2026-12-07: "React and daw-core should always match behaviour").** The skill `shared-code`, "The two editors always match", says which behaviour both get; the result is reported. A new shape of a public value that the alignment needs still goes to the maintainer before it is built.
 
 **Before fixing an interaction bug, state the behaviour choice and ask;** do not build the narrow fix first. For UI behaviour the maintainer is trying by hand (keys, focus, playback), open the PR and leave it for them; describe behaviour by stating where focus is and what the native control would do with the key.
 
